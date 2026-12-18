@@ -6,11 +6,15 @@ import {
   assetPartsPath,
   assetTypePartPath,
   assetTypePartsPath,
+  binCountPath,
+  binCountResult,
+  dueCountBins,
   flattenPartBins,
   parseAddAssetPartAnswer,
   parseAddAssetTypePartAnswer,
   parseAssetPartsView,
   parseAssetTypePartsView,
+  parsePartBinView,
   parsePartDetail,
   parsePartsError,
   parsePartsList,
@@ -20,6 +24,114 @@ import {
 } from "../src/parts.ts";
 
 describe("parts session contract (#1102)", () => {
+  it("preserves the count flag from the existing Parts response", () => {
+    const bin = {
+      id: "placement-a",
+      bin_id: "bin-a",
+      bin_name: "A",
+      storeroom_id: "room-a",
+      storeroom_name: "Main",
+      on_hand: 0,
+      reserved: 0,
+      available: 0,
+      on_order: 0,
+    };
+    assert.equal(parsePartBinView(bin).needs_count, undefined);
+    assert.equal(
+      parsePartBinView({ ...bin, balance_version: 3 }).balance_version,
+      3,
+    );
+    assert.throws(
+      () => parsePartBinView({ ...bin, balance_version: -1 }),
+      SessionViewError,
+    );
+    assert.equal(
+      parsePartBinView({ ...bin, needs_count: true }).needs_count,
+      true,
+    );
+    assert.equal(
+      parsePartBinView({ ...bin, needs_count: false }).needs_count,
+      false,
+    );
+    assert.throws(
+      () => parsePartBinView({ ...bin, needs_count: "true" }),
+      SessionViewError,
+    );
+  });
+
+  it("checks the exact count confirmation before advancing the UI", () => {
+    assert.equal(
+      binCountPath("site/id", "bin/id"),
+      "/api/sites/site%2Fid/part-bins/bin%2Fid/counts",
+    );
+    assert.equal(
+      binCountResult({ id: "count", outcome: "awaiting_approval" }, "count"),
+      "awaiting_approval",
+    );
+    assert.throws(
+      () => binCountResult({ id: "other", outcome: "posted" }, "count"),
+      SessionViewError,
+    );
+  });
+
+  it("lists scheduled or flagged placements and excludes clear or unknown flags", () => {
+    const counts = { on_hand: 0, reserved: 0, available: 0, on_order: 0 };
+    const placement = (id: string, needs_count?: boolean) => ({
+      id,
+      bin_id: id,
+      bin_name: id,
+      storeroom_id: "room",
+      storeroom_name: "Main",
+      needs_count,
+      ...counts,
+    });
+    const storeroom = {
+      id: "room",
+      name: "Main",
+      totals: counts,
+      bins: [
+        placement("A", true),
+        placement("B", false),
+        placement("C"),
+        {
+          ...placement("D", false),
+          count_schedule: {
+            priority: true,
+            due: true,
+            due_at: "2026-12-18T12:00:00.000Z",
+          },
+        },
+      ],
+    };
+    const part = parsePartDetail({
+      part: {
+        id: "seal",
+        site_id: null,
+        scope: "shared",
+        code: "PRT-0001",
+        name: "Seal",
+        stock_unit: "each",
+        qr_token: "pAAAAAAAAAAAAAAAAAAAAAA",
+        description: null,
+        manufacturer: null,
+        manufacturer_part_number: null,
+        totals: counts,
+        storerooms: [storeroom],
+      },
+    }).part;
+    const otherPart = { ...part, id: "bearing" };
+    assert.deepEqual(
+      dueCountBins([part, otherPart]).map(({ part, bin }) => [part.id, bin.id]),
+      [
+        ["seal", "A"],
+        ["seal", "D"],
+        ["bearing", "A"],
+        ["bearing", "D"],
+      ],
+    );
+    assert.deepEqual(dueCountBins([]), []);
+  });
+
   it("sums A1 + A2 + B4 without double counting and keeps on_order separate", () => {
     const a1 = { bin_id: "bin-a1", on_hand: 10, reserved: 2, on_order: 0 };
     const a2 = { bin_id: "bin-a2", on_hand: 4, reserved: 1, on_order: 4 };

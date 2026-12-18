@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import type { Role } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import { sweepGuests } from "../src/auth.ts";
@@ -70,6 +75,7 @@ const staff: Record<string, [string, Role]> = {
 
 interface Plant {
   id: string;
+  organisation_id: string;
   asset: string;
   otherAsset: string;
 }
@@ -102,7 +108,12 @@ async function plant(name: string): Promise<Plant> {
       name: "Boiler B-1",
       location_id: store.id,
     });
-    return { id: site.id, asset: asset.id, otherAsset: other.id };
+    return {
+      id: site.id,
+      organisation_id: site.organisation_id,
+      asset: asset.id,
+      otherAsset: other.id,
+    };
   });
 }
 
@@ -487,6 +498,413 @@ describe("what a guest sees (#176)", () => {
 });
 
 describe("a guest's work on assigned work orders (#176)", () => {
+  it("binds an explicit count assignment to one guest, work order and site bin", async () => {
+    const site = await plant("Guest Count Plant");
+    const other = await plant("Other Count Plant");
+    const mine = await workOrder(site);
+    const theirs = await workOrder(site, site.otherAsset);
+    const kai = await guest(site, "Kai Count");
+    assert.equal((await assign(mine, [kai.id])).status, 200);
+    const stockAt = (plant: Plant) =>
+      withActor(h.pool, h.admin, async (tx) => {
+        const room = await createRecord(tx, "storeroom", {
+          site_id: plant.id,
+          name: "Store",
+        });
+        const bin = await createRecord(tx, "storeroom_bin", {
+          site_id: plant.id,
+          storeroom_id: room.id,
+          name: "Shelf",
+        });
+        const part = await createRecord(tx, "part", {
+          organisation_id: plant.organisation_id,
+          site_id: plant.id,
+          name: "Seal",
+          stock_unit: "each",
+        });
+        return createRecord(tx, "part_bin", {
+          site_id: plant.id,
+          storeroom_id: room.id,
+          bin_id: bin.id,
+          part_id: part.id,
+          on_hand: 10,
+        });
+      });
+    const stock = await stockAt(site);
+    const otherStock = await stockAt(other);
+    const assignCount = (order: string, bin: string, person: string) =>
+      withActor(h.pool, h.admin, (tx) =>
+        createRecord<
+          RecordFields & {
+            guest_id: string;
+            work_order_id: string;
+            part_bin_id: string;
+          }
+        >(tx, "work_order_bin_count_assignment", {
+          id: randomUUID(),
+          site_id: site.id,
+          work_order_id: order,
+          part_bin_id: bin,
+          guest_id: person,
+        }),
+      );
+    await assert.rejects(
+      assignCount(theirs, stock.id, kai.id),
+      /bin_count_assignment_scope/,
+    );
+    await assert.rejects(
+      assignCount(mine, otherStock.id, kai.id),
+      /bin_count_assignment_scope/,
+    );
+    await assert.rejects(
+      assignCount(mine, stock.id, id("Dana")),
+      /bin_count_assignment_scope/,
+    );
+    const assignment = await assignCount(mine, stock.id, kai.id);
+    assert.equal(assignment.guest_id, kai.id);
+    assert.equal(assignment.work_order_id, mine);
+    assert.equal(assignment.part_bin_id, stock.id);
+    const detailPath = `/api/work-orders/${mine}`;
+    const assignmentPath = `${detailPath}/bin-count-assignment`;
+    const projected = await call(kai.token, "GET", detailPath);
+    assert.deepEqual(projected.body.assigned_bin_count, {
+      id: assignment.id,
+      bin_id: stock.id,
+      part_name: "Seal",
+      storeroom_name: "Store",
+      bin_name: "Shelf",
+      balance_version: 0,
+      state: "ready",
+    });
+    assert.equal((await call(kai.token, "GET", assignmentPath)).status, 403);
+    assert.equal(
+      (await call(as("Planner"), "GET", assignmentPath)).status,
+      403,
+    );
+    assert.equal(
+      (await call(as("Supervisor"), "GET", assignmentPath)).body.assignment.id,
+      assignment.id,
+    );
+    assert.equal(
+      (
+        await call(
+          kai.token,
+          "POST",
+          `/api/sites/${site.id}/part-bins/${otherStock.id}/counts`,
+          {
+            id: assignment.id,
+            balance_version: projected.body.assigned_bin_count.balance_version,
+            counted_at: new Date().toISOString(),
+            quantity: "8",
+            reason: "Wrong bin",
+          },
+        )
+      ).status,
+      403,
+    );
+    const version = await h.pool.query<{ version: number }>(
+      "SELECT coalesce((field_versions ->> 'on_hand')::int, 0) AS version FROM part_bin WHERE id = $1",
+      [stock.id],
+    );
+    const made = new Date().toISOString();
+    const count = {
+      change_id: randomUUID(),
+      table: "part_bin_count",
+      op: "create",
+      record_id: assignment.id,
+      site_id: site.id,
+      made_at: made,
+      made_offline: true,
+      access: 0,
+      base: {},
+      fields: {
+        part_bin_id: stock.id,
+        balance_version: version.rows[0]?.version ?? 0,
+        quantity: "8",
+        reason: "Guest counted eight seals",
+      },
+    };
+    const liveAssignment = await assignCount(mine, stock.id, kai.id);
+    const live = {
+      ...count,
+      change_id: randomUUID(),
+      record_id: liveAssignment.id,
+      fields: { ...count.fields, quantity: "10" },
+    };
+    const pushLive = (change: typeof count) =>
+      call(kai.token, "POST", "/api/sync/push", { changes: [change] });
+    for (const denied of [
+      { ...live, record_id: randomUUID() },
+      { ...live, fields: { ...live.fields, part_bin_id: otherStock.id } },
+      { ...live, access: live.access + 1 },
+    ]) {
+      const result = await pushLive({ ...denied, change_id: randomUUID() });
+      assert.equal(result.body.receipts?.[0]?.outcome, "refused");
+    }
+    const posted = await pushLive(live);
+    assert.equal(
+      posted.body.receipts?.[0]?.outcome,
+      "applied",
+      JSON.stringify(posted.body),
+    );
+    assert.equal((await pushLive(live)).body.receipts?.[0]?.replayed, true);
+    const changedReplay = await pushLive({
+      ...live,
+      fields: { ...live.fields, quantity: "9" },
+    });
+    assert.equal(changedReplay.body.receipts?.[0]?.outcome, "refused");
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT created_by FROM part_bin_count WHERE id = $1",
+          [liveAssignment.id],
+        )
+      ).rows,
+      [{ created_by: kai.id }],
+    );
+
+    count.made_at = new Date().toISOString();
+    await toComplete(mine);
+    const closed = await call(
+      as("Supervisor"),
+      "POST",
+      `/api/work-orders/${mine}/close`,
+      { from: "complete" },
+    );
+    assert.equal(closed.status, 200);
+    const readStock = async () =>
+      (
+        await h.pool.query<{ on_hand: string }>(
+          "SELECT on_hand FROM part_bin WHERE id = $1",
+          [stock.id],
+        )
+      ).rows[0]?.on_hand;
+    const rejected = await call(kai.token, "POST", "/api/sync/ended-guest", {
+      changes: [{ ...count, change_id: randomUUID(), record_id: randomUUID() }],
+    });
+    assert.notEqual(rejected.body.receipts?.[0]?.outcome, "late");
+    const alreadyPosted = await call(
+      kai.token,
+      "POST",
+      "/api/sync/ended-guest",
+      {
+        changes: [{ ...live, change_id: randomUUID() }],
+      },
+    );
+    assert.notEqual(alreadyPosted.body.receipts?.[0]?.outcome, "late");
+    const held = await call(kai.token, "POST", "/api/sync/ended-guest", {
+      changes: [count],
+    });
+    const receipt = held.body.receipts?.[0];
+    assert.equal(receipt?.outcome, "late", JSON.stringify(held.body));
+    const duplicate = await call(kai.token, "POST", "/api/sync/ended-guest", {
+      changes: [count],
+    });
+    assert.equal(duplicate.body.receipts?.[0]?.review_id, receipt.review_id);
+    assert.equal(duplicate.body.receipts?.[0]?.replayed, true);
+    assert.equal(await readStock(), "10.000");
+    const approval = await push(as("Supervisor"), {
+      table: "sync_conflict",
+      op: "command",
+      record_id: receipt.review_id,
+      site_id: site.id,
+      made_at: new Date().toISOString(),
+      fields: { kind: "accept", seen: 0 },
+    });
+    assert.equal(
+      approval.receipt?.outcome,
+      "applied",
+      JSON.stringify(approval.body),
+    );
+    assert.equal(await readStock(), "10.000");
+    await withActor(h.pool, "system:migration", (tx) =>
+      tx.client.query(
+        "UPDATE sync_conflict SET undo_until = clock_timestamp() - interval '1 second' WHERE id = $1",
+        [receipt.review_id],
+      ),
+    );
+    assert.equal(await h.sync.finalizeDue(), 1);
+    assert.equal(await h.sync.finalizeDue(), 0);
+    assert.equal(await readStock(), "8.000");
+    const applied = await h.pool.query(
+      "SELECT created_by, reason FROM part_bin_count WHERE id = $1",
+      [assignment.id],
+    );
+    assert.deepEqual(applied.rows, [
+      { created_by: kai.id, reason: count.fields.reason },
+    ]);
+
+    // The active guest still follows the site's value threshold.
+    const jo = await guest(site, "Jo Discrepancy");
+    assert.equal((await assign(theirs, [jo.id])).status, 200);
+    const discrepancy = await assignCount(theirs, stock.id, jo.id);
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "site", site.id, {
+        count_approval_threshold: "4",
+      });
+      const ledger = await tx.client.query<{ id: string }>(
+        `SELECT c.id FROM part_site_cost c JOIN part_bin b
+           ON b.site_id = c.site_id AND b.part_id = c.part_id
+         WHERE b.id = $1 AND c.deleted_at IS NULL`,
+        [stock.id],
+      );
+      assert.ok(ledger.rows[0]);
+      await updateRecord(tx, "part_site_cost", ledger.rows[0].id, {
+        stock_value: "32",
+        average_cost: "4",
+        has_cost_basis: true,
+      });
+    });
+    const threshold = await call(jo.token, "POST", "/api/sync/push", {
+      changes: [
+        {
+          ...count,
+          change_id: randomUUID(),
+          record_id: discrepancy.id,
+          made_at: new Date().toISOString(),
+          fields: {
+            ...count.fields,
+            balance_version:
+              (
+                await h.pool.query<{ version: number }>(
+                  "SELECT (field_versions ->> 'on_hand')::int AS version FROM part_bin WHERE id = $1",
+                  [stock.id],
+                )
+              ).rows[0]?.version ?? 0,
+            quantity: "7",
+          },
+        },
+      ],
+    });
+    const pending = threshold.body.receipts?.[0];
+    assert.equal(pending?.outcome, "late", JSON.stringify(threshold.body));
+    assert.equal(await readStock(), "8.000");
+    const accepted = await push(as("Supervisor"), {
+      table: "sync_conflict",
+      op: "command",
+      record_id: pending.review_id,
+      site_id: site.id,
+      made_at: new Date().toISOString(),
+      fields: { kind: "accept", seen: 0 },
+    });
+    assert.equal(
+      accepted.receipt?.outcome,
+      "applied",
+      JSON.stringify(accepted.body),
+    );
+    assert.equal(await readStock(), "8.000");
+    await withActor(h.pool, "system:migration", (tx) =>
+      tx.client.query(
+        "UPDATE sync_conflict SET undo_until = clock_timestamp() - interval '1 second' WHERE id = $1",
+        [pending.review_id],
+      ),
+    );
+    assert.equal(await h.sync.finalizeDue(), 1);
+    assert.equal(await readStock(), "7.000");
+    const nextOrder = await workOrder(site);
+    await assign(nextOrder, [jo.id]);
+    const nextPath = `/api/work-orders/${nextOrder}`;
+    const optionsPath = `${nextPath}/bin-count-assignment`;
+    const assignBin = { kind: "assign", guest_id: jo.id, bin_id: stock.id };
+    const supervisor = as("Supervisor");
+    assert.equal(
+      (await call(jo.token, "GET", nextPath)).body.assigned_bin_count,
+      undefined,
+    );
+    assert.equal(
+      (await call(as("Planner"), "POST", optionsPath, assignBin)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(supervisor, "POST", optionsPath, {
+          ...assignBin,
+          bin_id: otherStock.id,
+        })
+      ).status,
+      404,
+    );
+    const created = await call(supervisor, "POST", optionsPath, assignBin);
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    assert.equal(
+      (await call(supervisor, "POST", optionsPath, assignBin)).body.id,
+      created.body.id,
+    );
+    const cached = (await call(jo.token, "GET", nextPath)).body
+      .assigned_bin_count;
+    assert.equal(cached.id, created.body.id);
+    assert.equal(
+      (
+        await call(supervisor, "POST", optionsPath, {
+          kind: "revoke",
+          assignment_id: cached.id,
+        })
+      ).status,
+      200,
+    );
+    const stale = await call(jo.token, "POST", "/api/sync/push", {
+      changes: [
+        {
+          ...count,
+          change_id: randomUUID(),
+          record_id: cached.id,
+          made_at: new Date().toISOString(),
+          fields: {
+            ...count.fields,
+            balance_version: cached.balance_version,
+            quantity: "5",
+          },
+        },
+      ],
+    });
+    assert.equal(
+      stale.body.receipts?.[0]?.outcome,
+      "refused",
+      JSON.stringify(stale.body),
+    );
+    assert.equal(await readStock(), "7.000");
+    const replacement = await call(supervisor, "POST", optionsPath, assignBin);
+    assert.equal(replacement.status, 200);
+    const online = (await call(jo.token, "GET", nextPath)).body
+      .assigned_bin_count;
+    assert.equal(online.id, replacement.body.id);
+    assert.notEqual(online.id, cached.id);
+    const submissionPath = `/api/sites/${site.id}/part-bins/${online.bin_id}/counts`;
+    const input = {
+      id: online.id,
+      balance_version: online.balance_version,
+      counted_at: new Date().toISOString(),
+      quantity: "7",
+      reason: "Verified seven seals",
+    };
+    assert.equal(
+      (await call(jo.token, "POST", submissionPath, input)).body.outcome,
+      "posted",
+    );
+    assert.equal(
+      (await call(jo.token, "GET", nextPath)).body.assigned_bin_count.state,
+      "recorded",
+    );
+    assert.equal(
+      (
+        await call(supervisor, "POST", optionsPath, {
+          kind: "revoke",
+          assignment_id: online.id,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await call(jo.token, "GET", nextPath)).body.assigned_bin_count,
+      undefined,
+    );
+    assert.equal(
+      (await call(jo.token, "POST", submissionPath, input)).status,
+      403,
+    );
+    assert.equal(await readStock(), "7.000");
+  });
+
   it("logs time, photos and recordings, types the close-out and completes, and nothing else", async () => {
     const site = await plant("Work Plant");
     const mine = await workOrder(site);

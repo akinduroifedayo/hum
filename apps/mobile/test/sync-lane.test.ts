@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { MEDIA_PART_BYTES } from "@hum/session";
 import type { PushRequest, Receipt, SyncedRow } from "@hum/sync";
-import { DeviceStore, httpTransport } from "@hum/sync/device";
+import { DeviceStore, httpTransport, keepForReview } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { localEditsFor } from "../src/audit/local.ts";
 import { addLocation, renameLocation } from "../src/locations/store.ts";
@@ -870,6 +870,45 @@ describe("phone sync lane", () => {
     await wait(60_000);
     assert.equal(server.requests.length, calls);
     assert.equal(store.pendingCount(), 1);
+  });
+
+  it("hands an unanswered count to review when its reconnect push discovers guest access ended", async () => {
+    const store = openStore();
+    store.create("part_bin_count", SITE, {
+      part_bin_id: "bin-1",
+      balance_version: 1,
+      quantity: "8",
+      reason: "Physical count",
+    });
+    const change = store.outbox()[0]?.change;
+    assert.ok(change);
+    store.queueSaved();
+    const server = hum();
+    server.mode = { status: 401, error: "guest_access_ended" };
+    const { lane, events } = start(store, server);
+    lane.sync();
+    await settle();
+    assert.deepEqual(events.lost, ["guest_access_ended"]);
+    assert.deepEqual(server.pushes()[0]?.changes, [change.change_id]);
+
+    await keepForReview(store, async ({ changes }) => {
+      assert.deepEqual(changes, [change]);
+      return {
+        receipts: [
+          {
+            change_id: change.change_id,
+            outcome: "late",
+            review_id: "review-1",
+            record_version: 0,
+            field_versions: {},
+            conflicts: [],
+          },
+        ],
+      };
+    });
+    const receipt = store.outbox()[0]?.receipt;
+    assert.ok(receipt?.outcome === "late");
+    assert.equal(receipt.review_id, "review-1");
   });
 
   it("once retired, never touches the store when a late answer arrives, and starts nothing", async () => {

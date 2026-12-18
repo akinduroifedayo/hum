@@ -273,6 +273,12 @@ export function PartIssues({
                     date: dateOf(issue, timeZone),
                   })}
                 </span>
+                {issue.counted_in_id && issue.variance !== undefined && (
+                  <span>
+                    {t("session.part-issue.countVarianceOffset")} ·{" "}
+                    {movementMoney(issue.currency, issue.variance)}
+                  </span>
+                )}
                 {issue.returned_quantity > 0 && item && (
                   <ReturnHistory
                     key={issue.returned_quantity}
@@ -473,8 +479,12 @@ function ReturnHistory({
                 )}
                 {row.variance !== undefined && (
                   <span>
-                    {t("session.part-issue.variance")} ·{" "}
-                    {movementMoney(row.currency, row.variance)}
+                    {t(
+                      row.counted_in_id
+                        ? "session.part-issue.countVarianceOffset"
+                        : "session.part-issue.variance",
+                    )}{" "}
+                    · {movementMoney(row.currency, row.variance)}
                   </span>
                 )}
               </li>

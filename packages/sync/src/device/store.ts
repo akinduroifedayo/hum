@@ -181,6 +181,16 @@ CREATE TABLE IF NOT EXISTS sync_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS stock_count_copy (
+  site_id TEXT PRIMARY KEY,
+  projection TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS assigned_bin_count_copy (
+  work_order_id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  person_id TEXT NOT NULL,
+  projection TEXT NOT NULL
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS request_copy (
   id TEXT PRIMARY KEY,
   site_id TEXT NOT NULL,
@@ -796,6 +806,75 @@ export class DeviceStore {
         ? [{ ...refusal, seq: entry.seq }]
         : [];
     });
+  }
+
+  queueStaffBinCount(
+    site: string,
+    id: string,
+    countedAt: string,
+    fields: Record<string, Json>,
+  ): void {
+    this.enqueue(
+      "create",
+      "part_bin_count",
+      id,
+      site,
+      fields,
+      {},
+      {
+        made_at: countedAt,
+        made_offline: true,
+      },
+    );
+  }
+
+  stockCountCopy(site: string): unknown {
+    const copy = this.db.get<{ projection: string }>(
+      "SELECT projection FROM stock_count_copy WHERE site_id = ?",
+      [site],
+    );
+    return copy ? JSON.parse(copy.projection) : null;
+  }
+
+  saveStockCountCopy(site: string, projection: string | null): void {
+    if (projection === null) {
+      this.db.run("DELETE FROM stock_count_copy WHERE site_id = ?", [site]);
+      return;
+    }
+    this.db.run(
+      "INSERT OR REPLACE INTO stock_count_copy (site_id, projection) VALUES (?, ?)",
+      [site, projection],
+    );
+  }
+
+  assignedBinCountCopy(order: string, site: string, person: string): unknown {
+    const copy = this.db.get<{ projection: string }>(
+      `SELECT projection FROM assigned_bin_count_copy
+       WHERE work_order_id = ? AND site_id = ? AND person_id = ?`,
+      [order, site, person],
+    );
+    return copy ? JSON.parse(copy.projection) : null;
+  }
+
+  saveAssignedBinCountCopy(
+    order: string,
+    site: string,
+    person: string,
+    projection: Json,
+  ): void {
+    if (projection === null) {
+      this.db.run(
+        `DELETE FROM assigned_bin_count_copy
+         WHERE work_order_id = ? AND site_id = ? AND person_id = ?`,
+        [order, site, person],
+      );
+      return;
+    }
+    this.db.run(
+      `INSERT OR REPLACE INTO assigned_bin_count_copy
+       (work_order_id, site_id, person_id, projection) VALUES (?, ?, ?, ?)`,
+      [order, site, person, JSON.stringify(projection)],
+    );
   }
 
   record(table: string, id: string): LocalRecord | undefined {
@@ -1496,6 +1575,11 @@ export class DeviceStore {
     );
   }
 
+  /** Releases in-memory claims after the sync lane cancels its requests. */
+  releaseInterruptedUploads(): void {
+    this.sending.clear();
+  }
+
   /**
    * Changes Hum hasn't answered, oldest first, leaving out any in a try:
    * what a guest's phone hands to the review queue once their access ended
@@ -1535,6 +1619,26 @@ export class DeviceStore {
             "UPDATE outbox SET record_id = ?, change = json_set(change, '$.record_id', ?) WHERE seq = ?",
             [receipt.downtime_id, receipt.downtime_id, entry.seq],
           );
+        }
+        if (entry.change.table === "part_bin_count") {
+          const params = [entry.change.site_id, entry.change.record_id];
+          if (receipt.outcome === "applied" || receipt.outcome === "late") {
+            this.db.run(
+              `UPDATE assigned_bin_count_copy
+               SET projection = json_set(projection, '$.state', ?)
+               WHERE site_id = ? AND json_extract(projection, '$.id') = ?`,
+              [
+                receipt.outcome === "applied" ? "recorded" : "review",
+                ...params,
+              ],
+            );
+          } else if (receipt.outcome === "refused") {
+            this.db.run(
+              `DELETE FROM assigned_bin_count_copy
+               WHERE site_id = ? AND json_extract(projection, '$.id') = ?`,
+              params,
+            );
+          }
         }
         this.rebaseLaterEdits(entry, receipt);
         this.keepAcceptedReportCopy(entry.change, receipt);
@@ -1652,6 +1756,20 @@ export class DeviceStore {
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
       }
+      this.db.run(
+        `DELETE FROM assigned_bin_count_copy AS c
+         WHERE NOT EXISTS (
+           SELECT 1 FROM server_record r
+           WHERE r.table_name = 'work_order' AND r.id = c.work_order_id
+             AND r.site_id = c.site_id
+             AND json_extract(r.row, '$.deleted_at') IS NULL
+             AND json_extract(r.row, '$.status') NOT IN ('closed', 'cancelled')
+             AND EXISTS (
+               SELECT 1 FROM json_each(r.row, '$.assignee_ids')
+               WHERE value = c.person_id
+             )
+         )`,
+      );
       this.reconcilePulledRequestCopies();
       this.db.run(
         `UPDATE request_copy SET refusal = 'no_access' WHERE awaiting_receipt = 1
@@ -1820,7 +1938,9 @@ export class DeviceStore {
     const member = new Set(sites);
     const held = this.db.all<{ site_id: string }>(
       `SELECT site_id FROM sync_cursor UNION SELECT site_id FROM server_record
-       UNION SELECT site_id FROM sync_redownload`,
+       UNION SELECT site_id FROM sync_redownload
+       UNION SELECT site_id FROM assigned_bin_count_copy
+       UNION SELECT site_id FROM stock_count_copy`,
     );
     for (const { site_id } of held) {
       if (member.has(site_id) || site_id === COMPANY_WIDE) continue;
@@ -1838,6 +1958,10 @@ export class DeviceStore {
          )`,
         [site_id],
       );
+      this.db.run("DELETE FROM assigned_bin_count_copy WHERE site_id = ?", [
+        site_id,
+      ]);
+      this.saveStockCountCopy(site_id, null);
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
@@ -1880,11 +2004,15 @@ export class DeviceStore {
       on_the_spot,
       reason,
       linkedWorkOrderId,
+      made_at = new Date().toISOString(),
       made_offline = this.isOffline?.(),
     }: Pick<
       Change,
       "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
-    > & { linkedWorkOrderId?: string | undefined } = {},
+    > & {
+      linkedWorkOrderId?: string | undefined;
+      made_at?: string;
+    } = {},
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1894,7 +2022,7 @@ export class DeviceStore {
       op,
       fields,
       base,
-      made_at: new Date().toISOString(),
+      made_at,
       ...(made_offline === undefined ? {} : { made_offline }),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),

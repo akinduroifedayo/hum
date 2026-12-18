@@ -223,6 +223,14 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ],
   },
   {
+    table: "part_bin_count",
+    scope: "site_id",
+    ops: ["create"],
+    needs: "recordBinCount",
+    writable: ["part_bin_id", "quantity", "balance_version", "reason"],
+    hidden: ["unit_cost", "variance"],
+  },
+  {
     table: "serial_spare_repair_cycle",
     scope: "site_id",
     ops: ["create"],

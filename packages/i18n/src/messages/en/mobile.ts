@@ -1702,6 +1702,12 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.afterClosed": "After it was Closed",
   "mobile.inbox.copy.inboxCopy.afterCancelled": "After it was Cancelled",
   "mobile.inbox.copy.inboxCopy.completedAt": "Marked Complete",
+  "mobile.inbox.copy.inboxCopy.countReplayed":
+    "Late count applied. Later movements kept.",
+  "mobile.inbox.copy.inboxCopy.countTiming":
+    "Recount needed: count and movement recorded within five minutes",
+  "mobile.inbox.copy.inboxCopy.countDiscrepancy":
+    "Count adjustment awaiting approval",
   "mobile.inbox.copy.inboxCopy.afterCompleted":
     "Before they saw it marked Complete",
   "mobile.inbox.copy.inboxCopy.afterSignedOff": "Recorded after sign-off",
@@ -5306,6 +5312,35 @@ export const mobile = {
   "mobile.parts.copy.stockCopy.reserved": "Reserved",
   "mobile.parts.copy.stockCopy.available": "Available",
   "mobile.parts.copy.stockCopy.onOrder": "On order",
+  "mobile.parts.copy.stockCopy.counts": "Counts",
+  "mobile.parts.copy.stockCopy.backFromCounts": "Back to Stock",
+  "mobile.parts.copy.binCount.action": "Count bin",
+  "mobile.work-orders.assignBinCount.open": "Assign bin count",
+  "mobile.work-orders.assignBinCount.confirm": "Assign count",
+  "mobile.work-orders.assignBinCount.revoke": "Revoke assignment",
+  "mobile.work-orders.assignBinCount.noGuest":
+    "No eligible guest on this work order",
+  "mobile.work-orders.assignBinCount.noBin": "No eligible bin at this site",
+  "mobile.work-orders.assignBinCount.pickGuest": "Choose guest",
+  "mobile.work-orders.assignBinCount.pickBin": "Choose bin",
+  "mobile.work-orders.assignBinCount.failed":
+    "Could not update the assignment. Try again.",
+  "mobile.work-orders.guestBinCount.title": "Assigned bin count",
+  "mobile.work-orders.guestBinCount.ready": "Ready to count",
+  "mobile.work-orders.guestBinCount.review": "Sent for review",
+  "mobile.work-orders.guestBinCount.rejected": "Count rejected",
+  "mobile.parts.copy.binCount.quantity": "Counted quantity",
+  "mobile.parts.copy.binCount.reason": "Reason",
+  "mobile.parts.copy.binCount.save": "Record count",
+  "mobile.parts.copy.binCount.pending": "Pending sync",
+  "mobile.parts.copy.binCount.recorded": "Count recorded",
+  "mobile.parts.copy.binCount.awaiting": "Awaiting approval",
+  "mobile.parts.copy.binCount.failed":
+    "Could not confirm the count. Try again.",
+  "mobile.parts.copy.binCount.refused":
+    "Could not record this count. Refresh the bin before trying again.",
+  "mobile.parts.copy.stockCopy.dueBins": "Bins due for counting",
+  "mobile.parts.copy.stockCopy.noDueBins": "No bins due for counting",
   "mobile.parts.copy.stockCopy.binsHeading": "Storerooms and bins",
   "mobile.parts.copy.stockCopy.tabDetails": "Details",
   "mobile.parts.copy.stockCopy.tabActivity": "Activity",

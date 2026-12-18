@@ -65,6 +65,9 @@ const WHY_CHOICES: ReadonlyArray<[WhyLateFilter, string]> = [
   ["closed", copy.afterClosed],
   ["cancelled", copy.afterCancelled],
   ["completed", copy.afterCompleted],
+  ["count_discrepancy", copy.countDiscrepancy],
+  ["count_timing", copy.countTiming],
+  ["count_replayed", copy.countReplayed],
 ];
 
 const RECORD_CHOICES: ReadonlyArray<[RecordFilter, string]> = [
@@ -280,7 +283,13 @@ export function ReviewTimeline({
               ? copy.workOrderWas(lockedName(item), "cancelled")
               : entry.late_reason === "completed"
                 ? copy.workOrderCompleted(lockedName(item))
-                : copy.authorAccessEnded(name),
+                : entry.late_reason === "count_replayed"
+                  ? copy.countReplayed
+                  : entry.late_reason === "count_timing"
+                    ? copy.countTiming
+                    : entry.late_reason === "count_discrepancy"
+                      ? copy.countDiscrepancy
+                      : copy.authorAccessEnded(name),
       detail: retirement?.reason ? `“${retirement.reason}”` : null,
     },
     {
@@ -493,7 +502,13 @@ export function ReviewSheet({
               ? copy.lateTitleLocked("cancelled")
               : entry.late_reason === "completed"
                 ? copy.lateTitleCompleted(name)
-                : copy.lateTitleAccess(name)}
+                : entry.late_reason === "count_replayed"
+                  ? copy.countReplayed
+                  : entry.late_reason === "count_timing"
+                    ? copy.countTiming
+                    : entry.late_reason === "count_discrepancy"
+                      ? copy.countDiscrepancy
+                      : copy.lateTitleAccess(name)}
       </SheetTitle>
       <p className="inbox-who-line">
         {picked

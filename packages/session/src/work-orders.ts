@@ -747,7 +747,119 @@ export function parseWorkOrdersView(body: unknown): WorkOrdersView | null {
     : null;
 }
 
+export type BinCountAssignmentCommand =
+  | { kind: "assign"; guest_id: string; bin_id: string }
+  | { kind: "revoke"; assignment_id: string };
+
+export interface BinCountAssignmentOptions {
+  guests: { id: string; name: string }[];
+  bins: {
+    id: string;
+    part_name: string;
+    storeroom_name: string;
+    bin_name: string;
+  }[];
+  assignment: {
+    id: string;
+    guest_id: string;
+    bin_id: string;
+    guest_name: string;
+    part_name: string;
+    storeroom_name: string;
+    bin_name: string;
+  } | null;
+}
+
+export function binCountAssignmentPath(id: string): string {
+  return `/api/work-orders/${encodeURIComponent(id)}/bin-count-assignment`;
+}
+
+function binChoiceOf(value: unknown) {
+  if (!isObject(value)) return null;
+  const { id, part_name, storeroom_name, bin_name } = value;
+  return typeof id === "string" &&
+    typeof part_name === "string" &&
+    typeof storeroom_name === "string" &&
+    typeof bin_name === "string"
+    ? { id, part_name, storeroom_name, bin_name }
+    : null;
+}
+
+export function parseBinCountAssignmentOptions(
+  value: unknown,
+): BinCountAssignmentOptions | null {
+  if (!isObject(value)) return null;
+  const guests = listOf(value.guests, (guest) =>
+    isObject(guest) &&
+    typeof guest.id === "string" &&
+    typeof guest.name === "string"
+      ? { id: guest.id, name: guest.name }
+      : null,
+  );
+  const bins = listOf(value.bins, binChoiceOf);
+  if (!guests || !bins) return null;
+  if (value.assignment === null) return { guests, bins, assignment: null };
+  const assigned = binChoiceOf(value.assignment);
+  if (!assigned || !isObject(value.assignment)) return null;
+  const { guest_id, bin_id, guest_name } = value.assignment;
+  return typeof guest_id === "string" &&
+    typeof bin_id === "string" &&
+    typeof guest_name === "string"
+    ? {
+        guests,
+        bins,
+        assignment: { ...assigned, guest_id, bin_id, guest_name },
+      }
+    : null;
+}
+
+export interface AssignedBinCount {
+  id: string;
+  bin_id: string;
+  part_name: string;
+  storeroom_name: string;
+  bin_name: string;
+  balance_version: number;
+  state: "ready" | "review" | "recorded" | "rejected";
+}
+
+export function assignedBinCountOf(value: unknown): AssignedBinCount | null {
+  if (!isObject(value)) return null;
+  const {
+    id,
+    bin_id,
+    part_name,
+    storeroom_name,
+    bin_name,
+    balance_version,
+    state,
+  } = value;
+  return typeof id === "string" &&
+    typeof bin_id === "string" &&
+    typeof part_name === "string" &&
+    typeof storeroom_name === "string" &&
+    typeof bin_name === "string" &&
+    typeof balance_version === "number" &&
+    Number.isSafeInteger(balance_version) &&
+    balance_version >= 0 &&
+    (state === "ready" ||
+      state === "review" ||
+      state === "recorded" ||
+      state === "rejected")
+    ? {
+        id,
+        bin_id,
+        part_name,
+        storeroom_name,
+        bin_name,
+        balance_version,
+        state,
+      }
+    : null;
+}
+
 export interface WorkOrderDetail {
+  assigned_bin_count?: AssignedBinCount;
   work_order: WorkOrder;
   events: WorkOrderEvent[];
   /** Its photos and recordings that aren't deleted, oldest first (#160). */
@@ -879,6 +991,8 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
   const agentFields = listOf(body.agent_fields ?? [], agentFieldOf);
   const grantFields = listOf(body.agent_grant_fields ?? [], grantFieldOf);
+  const assignedBinCount = assignedBinCountOf(body.assigned_bin_count);
+  if (body.assigned_bin_count !== undefined && !assignedBinCount) return null;
   const guestRejections =
     body.guest_rejections === undefined
       ? undefined
@@ -918,6 +1032,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
           ? { agent_grant_fields: grantFields }
           : {}),
         ...(guestRejections ? { guest_rejections: guestRejections } : {}),
+        ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
       }
     : null;
 }

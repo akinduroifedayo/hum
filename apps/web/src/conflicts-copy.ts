@@ -174,6 +174,9 @@ export const conflictsCopy = {
   afterClosed: t("web.conflicts-copy.conflictsCopy.afterClosed"),
   afterCancelled: t("web.conflicts-copy.conflictsCopy.afterCancelled"),
   afterSignedOff: t("web.conflicts-copy.conflictsCopy.afterSignedOff"),
+  countDiscrepancy: t("web.conflicts-copy.conflictsCopy.countDiscrepancy"),
+  countTiming: t("web.conflicts-copy.conflictsCopy.countTiming"),
+  countReplayed: t("web.conflicts-copy.conflictsCopy.countReplayed"),
   afterCompleted: t("web.conflicts-copy.conflictsCopy.afterCompleted"),
   discardedKept: t("web.conflicts-copy.conflictsCopy.discardedKept"),
   lateTitleCompleted: (name: string) =>

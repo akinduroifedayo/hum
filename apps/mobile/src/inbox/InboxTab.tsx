@@ -582,6 +582,9 @@ function LateRow({
     access_ended: copy.afterAccessEnded,
     completed: copy.afterCompleted,
     signed_off: copy.resultAfterSignOff,
+    count_discrepancy: copy.countDiscrepancy,
+    count_timing: copy.countTiming,
+    count_replayed: copy.countReplayed,
   }[entry.late_reason];
   const received = timeText(entry.client_received_at, new Date(), timeZone);
   const final = !entry.pending && entry.status === "resolved";
@@ -861,7 +864,13 @@ function LateSheet({
                   ? copy.lateTitleCompleted(name)
                   : entry.late_reason === "signed_off"
                     ? copy.resultAfterSignOff
-                    : copy.lateTitleAccess(name)}
+                    : entry.late_reason === "count_replayed"
+                      ? copy.countReplayed
+                      : entry.late_reason === "count_timing"
+                        ? copy.countTiming
+                        : entry.late_reason === "count_discrepancy"
+                          ? copy.countDiscrepancy
+                          : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {picked
@@ -969,6 +978,9 @@ function LateSheet({
               access_ended: copy.accessEndedAt,
               completed: copy.completedAt,
               signed_off: copy.signedOffAt,
+              count_discrepancy: copy.countDiscrepancy,
+              count_timing: copy.countTiming,
+              count_replayed: copy.countReplayed,
             }[entry.late_reason]
           }
           value={at(entry.late_at)}

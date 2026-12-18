@@ -60,6 +60,7 @@ export const partIssue = {
   "session.part-issue.returnHistory": "Return history",
   "session.part-issue.credit": "Credit",
   "session.part-issue.variance": "Variance",
+  "session.part-issue.countVarianceOffset": "Count variance offset",
   "session.part-issue.receiptCost": "Receipt unit cost",
   "session.part-issue.costOnSync": "Cost confirmed on sync",
   "session.part-issue.noCost": "No cost",

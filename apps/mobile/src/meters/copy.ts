@@ -131,6 +131,9 @@ const lateReasons = {
   cancelled: "mobile.meters.lateCancelled",
   completed: "mobile.meters.lateCompleted",
   signed_off: "mobile.meters.lateSignedOff",
+  count_replayed: "mobile.inbox.copy.inboxCopy.countReplayed",
+  count_timing: "mobile.inbox.copy.inboxCopy.countTiming",
+  count_discrepancy: "mobile.inbox.copy.inboxCopy.countDiscrepancy",
 } as const satisfies Record<LateReason, string>;
 
 export const lateText = (reason: LateReason) =>

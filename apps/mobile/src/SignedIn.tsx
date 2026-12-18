@@ -32,11 +32,7 @@ import {
   siteToday,
   subTypesFor,
 } from "@hum/session";
-import {
-  type DeviceStore,
-  httpTransport,
-  keepForReview,
-} from "@hum/sync/device";
+import { type DeviceStore, httpTransport } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import {
@@ -548,16 +544,7 @@ export function SignedIn({
             answer.error.error === "guest_access_ended"
           ) {
             started.retire();
-            const reason = answer.error.reason;
-            // Queued assigned work goes to the Review queue before the gate
-            // shows (#177); the rest, and every file's bytes, stay here.
-            void keepForReview(opened, (request) =>
-              transport.pushEndedGuest(request),
-            )
-              .catch((err: unknown) =>
-                console.error("could not keep queued work for review:", err),
-              )
-              .finally(() => lost({ guest_access_ended: reason }));
+            lost({ guest_access_ended: answer.error.reason });
           }
           move({ type: "answer", answer });
         });
@@ -749,14 +736,35 @@ export function SignedIn({
     setRevision((r) => r + 1);
     lane.current?.sync();
   }, []);
+  const guestCountEndsOn = session?.guest?.ends_on;
+  const guestCountTimeZone = session ? currentSite(session).time_zone : null;
   const partsApi = useMemo(
     () =>
       createPartsApi(server, token, {
         kitJournal: phoneKitJournal(server),
         transferActor: personId,
+        ...(guestCountEndsOn && guestCountTimeZone && siteId
+          ? {
+              guestCountScope: {
+                store: () => store.current,
+                person: personId,
+                site: siteId,
+                endsOn: guestCountEndsOn,
+                timeZone: guestCountTimeZone,
+              },
+            }
+          : {}),
         movementDevice: { store: () => store.current, onWrite: onLocalWrite },
       }),
-    [server, token, personId, onLocalWrite],
+    [
+      server,
+      token,
+      personId,
+      onLocalWrite,
+      siteId,
+      guestCountEndsOn,
+      guestCountTimeZone,
+    ],
   );
   const meterApi = useMemo(
     () => (siteId ? metersApi(server, token, siteId) : null),

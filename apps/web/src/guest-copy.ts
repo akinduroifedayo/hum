@@ -2,6 +2,10 @@ import { t } from "@hum/i18n/web";
 
 /** Every word a contractor guest's web shows (#176, DESIGN.md "Contractors as Guests"). */
 export const guestCopy = {
+  assignedBinCount: t("web.guest-copy.guestCopy.assignedBinCount"),
+  countReady: t("web.guest-copy.guestCopy.countReady"),
+  countReview: t("web.guest-copy.guestCopy.countReview"),
+  countRejected: t("web.guest-copy.guestCopy.countRejected"),
   today: t("web.guest-copy.guestCopy.today"),
   account: t("web.guest-copy.guestCopy.account"),
   badge: t("web.guest-copy.guestCopy.badge"),

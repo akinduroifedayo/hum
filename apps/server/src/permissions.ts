@@ -30,7 +30,7 @@ export type RouteRule =
   | {
       kind: "action";
       action: Action;
-      guest?: "assignedWorkOrder";
+      guest?: "assignedWorkOrder" | "assignedBinCount";
       requestOwner?: true;
     }
   | {
@@ -384,6 +384,14 @@ export const ROUTE_RULES = {
     why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, issue 170)",
   },
   "GET /api/work-orders/:id": readAssigned,
+  "GET /api/work-orders/:id/bin-count-assignment": {
+    kind: "action",
+    action: "assignGuestBinCount",
+  },
+  "POST /api/work-orders/:id/bin-count-assignment": {
+    kind: "action",
+    action: "assignGuestBinCount",
+  },
   "GET /api/work-orders/:id/close-out-settings": readAssigned,
   "PATCH /api/work-orders/:id": {
     kind: "anyOf",
@@ -744,6 +752,16 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/storerooms/:storeroomId/bins": {
     kind: "action",
     action: "editParts",
+  },
+  "PATCH /api/sites/:siteId/storeroom-bins/:binId/count-priority": {
+    kind: "action",
+    action: "editParts",
+  },
+  "PATCH /api/sites/:siteId/count-approval-threshold": siteSettings,
+  "POST /api/sites/:siteId/part-bins/:binId/counts": {
+    kind: "action",
+    action: "recordBinCount",
+    guest: "assignedBinCount",
   },
   "GET /api/sites/:siteId/parts": read,
   "POST /api/sites/:siteId/parts": {

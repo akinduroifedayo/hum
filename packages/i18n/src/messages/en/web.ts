@@ -1372,6 +1372,20 @@ export const web = {
     "You signed out. Sign in again when you’re ready.",
   "web.auth-copy.authCopy.sessionEndedTitle": "Your session ended",
   "web.auth-copy.authCopy.guestEndedTitle": "Your guest access ended",
+  "web.work-orders.assignBinCount.open": "Assign bin count",
+  "web.work-orders.assignBinCount.confirm": "Assign count",
+  "web.work-orders.assignBinCount.revoke": "Revoke assignment",
+  "web.work-orders.assignBinCount.noGuest":
+    "No eligible guest on this work order",
+  "web.work-orders.assignBinCount.noBin": "No eligible bin at this site",
+  "web.work-orders.assignBinCount.pickGuest": "Choose guest",
+  "web.work-orders.assignBinCount.pickBin": "Choose bin",
+  "web.work-orders.assignBinCount.failed":
+    "Could not update the assignment. Try again.",
+  "web.guest-copy.guestCopy.assignedBinCount": "Assigned bin count",
+  "web.guest-copy.guestCopy.countReady": "Ready to count",
+  "web.guest-copy.guestCopy.countReview": "Sent for review",
+  "web.guest-copy.guestCopy.countRejected": "Count rejected",
   "web.guest-copy.guestCopy.today": "Today",
   "web.guest-copy.guestCopy.account": "Your account",
   "web.guest-copy.guestCopy.badge": "Guest",
@@ -2071,6 +2085,12 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.afterSignedOff": "Recorded after sign-off",
   "web.conflicts-copy.conflictsCopy.discardedKept":
     "Change discarded. Hum kept what it has.",
+  "web.conflicts-copy.conflictsCopy.countReplayed":
+    "Late count applied. Later movements kept.",
+  "web.conflicts-copy.conflictsCopy.countTiming":
+    "Recount needed: count and movement recorded within five minutes",
+  "web.conflicts-copy.conflictsCopy.countDiscrepancy":
+    "Count adjustment awaiting approval",
   "web.conflicts-copy.conflictsCopy.afterCompleted":
     "Before they saw it marked Complete",
   "web.conflicts-copy.conflictsCopy.lateTitleCompleted":
@@ -6821,6 +6841,20 @@ export const web = {
   "web.parts-copy.partsCopy.metricReserved": "Reserved",
   "web.parts-copy.partsCopy.metricAvailable": "Available",
   "web.parts-copy.partsCopy.metricOnOrder": "On order",
+  "web.parts-copy.partsCopy.counts": "Counts",
+  "web.parts-copy.partsCopy.backFromCounts": "Back to Parts",
+  "web.parts-copy.binCount.action": "Count bin",
+  "web.parts-copy.binCount.quantity": "Counted quantity",
+  "web.parts-copy.binCount.reason": "Reason",
+  "web.parts-copy.binCount.save": "Record count",
+  "web.parts-copy.binCount.awaiting": "Awaiting approval",
+  "web.parts-copy.binCount.recorded": "Count recorded",
+  "web.parts-copy.binCount.failed": "Could not confirm the count. Try again.",
+  "web.parts-copy.binCount.recount":
+    "Stock changed while you counted. Refresh the bin and recount.",
+  "web.parts-copy.binCount.blocked": "This count could not be recorded.",
+  "web.parts-copy.partsCopy.dueBins": "Bins due for counting",
+  "web.parts-copy.partsCopy.noDueBins": "No bins due for counting",
   "web.parts-copy.partsCopy.binsHeading": "Storerooms and bins",
   "web.parts-copy.partsCopy.colStoreroom": "Storeroom",
   "web.parts-copy.partsCopy.colBin": "Bin",

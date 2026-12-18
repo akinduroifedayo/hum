@@ -355,6 +355,7 @@ export function syncLane(options: {
     clearTimeout(retryTimer);
     clearTimeout(savedTimer);
     cancelRequest?.();
+    store.releaseInterruptedUploads();
   };
 
   return {

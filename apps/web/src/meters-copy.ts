@@ -105,6 +105,9 @@ const lateReasons = {
   cancelled: "web.meters.lateCancelled",
   completed: "web.meters.lateCompleted",
   signed_off: "web.meters.lateSignedOff",
+  count_replayed: "web.conflicts-copy.conflictsCopy.countReplayed",
+  count_timing: "web.conflicts-copy.conflictsCopy.countTiming",
+  count_discrepancy: "web.conflicts-copy.conflictsCopy.countDiscrepancy",
 } as const satisfies Record<LateReason, string>;
 
 export const lateText = (reason: LateReason) =>

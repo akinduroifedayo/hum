@@ -187,6 +187,7 @@ import {
   useArrivalFocus,
 } from "../sites/ui";
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
+import { AssignBinCount } from "./AssignBinCount";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
@@ -210,6 +211,7 @@ import {
   recordPageCopy as recordCopy,
   workOrderCopy as words,
 } from "./copy.ts";
+import { GuestBinCount } from "./GuestBinCount";
 import { type GuestInviteOutcome, guestFormProblem } from "./guest-invite.ts";
 import {
   ManualTimeSheet,
@@ -2179,6 +2181,28 @@ function WorkOrderPage({
             agentSet={agentSet.problem}
           />
         </Group>
+        {data.may("assignGuestBinCount") &&
+        data.partIssueAccess &&
+        !isLocked(order.status) ? (
+          <AssignBinCount
+            key={order.id}
+            order={order.id}
+            label={`${code} · ${order.title}`}
+            api={data.partIssueAccess.api}
+            online={status.connection === "online"}
+          />
+        ) : null}
+        {data.guest && data.partIssueAccess && !isLocked(order.status) ? (
+          <GuestBinCount
+            key={order.id}
+            order={order.id}
+            site={order.site_id}
+            siteName={data.siteName}
+            api={data.partIssueAccess.api}
+            online={status.connection === "online"}
+            syncedAt={data.kitSyncRevision}
+          />
+        ) : null}
         {data.media ? (
           <View
             onLayout={(e) => {

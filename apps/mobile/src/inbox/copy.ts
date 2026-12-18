@@ -75,6 +75,9 @@ export const inboxCopy = {
   afterAccessEnded: t("mobile.inbox.copy.inboxCopy.afterAccessEnded"),
   afterClosed: t("mobile.inbox.copy.inboxCopy.afterClosed"),
   afterCancelled: t("mobile.inbox.copy.inboxCopy.afterCancelled"),
+  countDiscrepancy: t("mobile.inbox.copy.inboxCopy.countDiscrepancy"),
+  countTiming: t("mobile.inbox.copy.inboxCopy.countTiming"),
+  countReplayed: t("mobile.inbox.copy.inboxCopy.countReplayed"),
   afterCompleted: t("mobile.inbox.copy.inboxCopy.afterCompleted"),
   completedAt: t("mobile.inbox.copy.inboxCopy.completedAt"),
   someone: t("mobile.inbox.copy.inboxCopy.someone"),
@@ -406,6 +409,9 @@ export function lateReasonWords(reason: LateReason): string {
     cancelled: inboxCopy.afterCancelled,
     completed: inboxCopy.afterCompleted,
     signed_off: inboxCopy.afterSignedOff,
+    count_discrepancy: inboxCopy.countDiscrepancy,
+    count_timing: inboxCopy.countTiming,
+    count_replayed: inboxCopy.countReplayed,
   }[reason];
 }
 

@@ -87,6 +87,16 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.editParts.specLabel"),
         allowed: masterData,
       },
+      recordBinCount: {
+        specLabel: t("session.roles.permissions.recordBinCount.specLabel"),
+        allowed: ["Technician", ...masterData],
+        specRule: "Parts rule 10",
+      },
+      assignGuestBinCount: {
+        specLabel: t("session.roles.permissions.assignGuestBinCount.specLabel"),
+        allowed: ["Storekeeper", "Supervisor", "Manager", "Admin"],
+        specRule: "Parts rule 10",
+      },
       editSharedParts: {
         specLabel: t("session.roles.permissions.editSharedParts.specLabel"),
         allowed: ["Manager", "Admin"],
