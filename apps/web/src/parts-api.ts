@@ -25,15 +25,21 @@ import {
   parsePartsList,
   parsePlacePartAnswer,
   parseReservationError,
+  parseSerialSpareReceipt,
+  parseSerialSpares,
   parseShipment,
   parseStoreroomAnswer,
   parseStoreroomsList,
   partKitClient,
   type ReservationClient,
   reservationClient,
+  type SerialSpareCommand,
+  type SerialSpares,
   type Shipment,
   type StoreroomBinSummary,
   type StoreroomSummary,
+  serialSpareActionPath,
+  serialSparesPath,
   type TransferApi,
   transferClient,
   transferFailure,
@@ -45,6 +51,17 @@ export type PartsFailure = api.Failure<PartsError>;
 export type PartsResult<T> = api.Result<T, PartsError>;
 
 export interface PartsApi {
+  serialSpares?(
+    site: string,
+    part: string,
+    signal?: AbortSignal,
+  ): Promise<PartsResult<SerialSpares>>;
+  serialSpareAction?(
+    site: string,
+    cycle: string,
+    command: SerialSpareCommand,
+  ): Promise<PartsResult<"confirmed">>;
+
   transfers?: TransferApi;
   transferByProjection?: (siteId: string, id: string) => Promise<Shipment>;
   reservations?: ReservationClient;
@@ -133,6 +150,18 @@ export function createPartsApi(
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
+    serialSpares: (site, part, signal) =>
+      call(
+        serialSparesPath(site, part),
+        { method: "GET", signal },
+        parseSerialSpares,
+      ),
+    serialSpareAction: (site, cycle, body) =>
+      call(
+        serialSpareActionPath(site, cycle),
+        { method: "POST", body },
+        parseSerialSpareReceipt,
+      ),
     async transferByProjection(siteId, id) {
       const path = `${siteBase(siteId)}/part-transfers/${encodeURIComponent(id)}`;
       const result = await move(path, { method: "GET" }, (value) => value);

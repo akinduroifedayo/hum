@@ -55,6 +55,7 @@ export interface PartSummary {
   manufacturer: string | null;
   manufacturer_part_number: string | null;
   stock_unit: string;
+  tracks_serial_spares?: boolean;
   totals: StockCounts;
   valuation?: PartSiteValuation;
   storerooms: readonly PartStoreroomView[];
@@ -317,6 +318,7 @@ export function parsePartSummary(value: unknown, path = "part"): PartSummary {
       `${path}.manufacturer_part_number`,
     ),
     stock_unit: str(value.stock_unit, `${path}.stock_unit`),
+    ...(value.tracks_serial_spares === true && { tracks_serial_spares: true }),
     totals: parseStockCounts(value.totals, `${path}.totals`),
     ...(value.valuation !== undefined
       ? {

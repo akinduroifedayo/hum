@@ -525,6 +525,13 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.workPartsMoved",
   },
+  serial_spare_inspection_failed: {
+    record: "work_order",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "lead" },
+    what: "session.notifications.what.serialSpareInspectionFailed",
+  },
   work_parts_short: {
     record: "work_order",
     queue: null,

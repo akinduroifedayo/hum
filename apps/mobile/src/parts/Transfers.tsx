@@ -10,11 +10,13 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ScanScreen } from "../labels/ScanScreen";
 import { HumText, useShell } from "../shell/ui";
 import {
   VendorButton as Button,
@@ -33,6 +35,8 @@ export function Transfers(
   const { colors } = useShell();
   const [model] = useState(() => transferView(props));
   useSyncExternalStore(model.subscribe, model.version);
+  const [scanning, setScanning] = useState(false);
+  const [typeSerial, setTypeSerial] = useState(false);
   const revision = props.revision;
   useEffect(() => {
     model.connect(props.online);
@@ -42,7 +46,31 @@ export function Transfers(
     if (revision && props.online) void model.load();
   }, [model, revision, props.online]);
   const s = model.snapshot();
+  const locked = s.saving || s.retry || s.pending;
   const close = props.onClose ?? (() => model.choose(null));
+  const scanner =
+    scanning && s.serialPicker && !locked ? (
+      <ScanScreen
+        siteName={
+          props.session.sites.find((site) => site.id === props.site)?.name ?? ""
+        }
+        resolve={async (value) => ({
+          outcome: model.scanSerial(value) ? "selected" : "unknown",
+        })}
+        matches={() => []}
+        decide={() => ({ outcome: "unknown" })}
+        nameOfSite={() => ""}
+        opening={null}
+        onClearOpening={() => {}}
+        onOpen={() => {}}
+        onSwitch={() => {}}
+        onTypeInstead={() => {
+          setTypeSerial(true);
+          setScanning(false);
+        }}
+        onClose={() => setScanning(false)}
+      />
+    ) : null;
   const form = (
     <KeyboardAvoidingView
       style={{ flex: 1, padding: spacing.md, gap: spacing.md }}
@@ -72,7 +100,7 @@ export function Transfers(
                 {f.options.map((x) => (
                   <Button
                     key={x.id}
-                    disabled={s.saving || s.retry}
+                    disabled={locked}
                     onPress={() => model.edit(f.key, x.id)}
                   >
                     {(f.value === x.id ? "✓ " : "") + x.label}
@@ -83,7 +111,7 @@ export function Transfers(
               <TextInput
                 accessibilityLabel={spokenText(f.label)}
                 keyboardType="decimal-pad"
-                editable={!s.saving && !s.retry}
+                editable={!locked}
                 value={f.value}
                 onChangeText={(text) => model.edit(f.key, text)}
                 style={[
@@ -97,9 +125,109 @@ export function Transfers(
             )}
           </View>
         ))}
-        {s.details.map((d) => (
-          <Value key={d.label + d.value} label={d.label} value={d.value} />
-        ))}
+        {s.serialPicker ? (
+          <View style={styles.body}>
+            <Note>{w.serial}</Note>
+            {s.serialPicker.reading ? <Note>{w.load}</Note> : null}
+            {!s.serialPicker.reading && s.serialPicker.options === null ? (
+              <Button
+                disabled={s.saving || s.retry || !s.online}
+                onPress={() => void model.readSerials()}
+              >
+                {w.retry}
+              </Button>
+            ) : null}
+            {s.serialPicker.options?.length === 0 ? (
+              <Note>{w.noSerials}</Note>
+            ) : null}
+            {!!s.serialPicker.options?.length && (
+              <>
+                <Button
+                  disabled={locked}
+                  onPress={() => {
+                    setTypeSerial(false);
+                    setScanning(true);
+                  }}
+                >
+                  {w.scan}
+                </Button>
+                <Note>{w.scanSerial}</Note>
+                <TextInput
+                  accessibilityLabel={spokenText(w.scanSerial)}
+                  autoFocus={typeSerial}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!locked}
+                  maxLength={120}
+                  value={s.serialPicker.scanDraft}
+                  onChangeText={model.editScan}
+                  onSubmitEditing={() => model.scanSerial()}
+                  style={[
+                    styles.button,
+                    {
+                      color: colors.textPrimary,
+                      borderColor: colors.hairlineStrong,
+                    },
+                  ]}
+                />
+                <Button
+                  disabled={locked || !s.serialPicker.scanDraft.trim()}
+                  onPress={() => model.scanSerial()}
+                >
+                  {w.addSerial}
+                </Button>
+              </>
+            )}
+            {s.serialPicker.options?.map((serial) => {
+              const selected = s.serialPicker?.selected ?? [];
+              const checked = selected.includes(serial);
+              const disabled = locked;
+              return (
+                <Pressable
+                  key={serial}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={spokenText(serial)}
+                  accessibilityState={{ checked, disabled }}
+                  disabled={disabled}
+                  onPress={() =>
+                    model.selectSerials(
+                      checked
+                        ? selected.filter((value) => value !== serial)
+                        : [...selected, serial],
+                    )
+                  }
+                  style={[
+                    styles.button,
+                    { borderColor: colors.hairlineStrong },
+                  ]}
+                >
+                  <HumText type="row-title" color={colors.textPrimary}>
+                    {checked ? "✓ " : ""}
+                    {serial}
+                  </HumText>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        {s.details.map((d) =>
+          d.serials ? (
+            <View key={d.label} style={styles.body}>
+              <Note>{d.label}</Note>
+              {d.serials.map((serial) => (
+                <HumText
+                  key={serial}
+                  type="row-title"
+                  color={colors.textPrimary}
+                >
+                  {serial}
+                </HumText>
+              ))}
+            </View>
+          ) : (
+            <Value key={d.label + d.value} label={d.label} value={d.value} />
+          ),
+        )}
         {s.loading ? <Note>{w.load}</Note> : null}
         {s.note ? <Note>{s.note}</Note> : null}
       </ScrollView>
@@ -119,7 +247,7 @@ export function Transfers(
       </Button>
     </KeyboardAvoidingView>
   );
-  if (props.onClose) return form;
+  if (props.onClose) return scanner ?? form;
   return (
     <View style={styles.body}>
       {s.canStart && !props.history ? (
@@ -159,7 +287,7 @@ export function Transfers(
           onRequestClose={s.saving ? undefined : close}
         >
           <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-            {form}
+            {scanner ?? form}
           </SafeAreaView>
         </Modal>
       ) : null}

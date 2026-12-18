@@ -58,6 +58,7 @@ import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
 import { createRequestsService } from "../src/requests.ts";
+import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
@@ -158,6 +159,7 @@ export function services(
     }),
     parts: createPartsService({ pool }),
     partMovements: createPartMovementsService(pool),
+    serialSpareInspection: createSerialSpareInspectionService(pool),
     vendors: createVendorsService({
       pool,
       ...(now && { now: () => new Date(now()) }),

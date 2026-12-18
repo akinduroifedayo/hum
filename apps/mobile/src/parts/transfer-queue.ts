@@ -42,6 +42,13 @@ export function transferQueue(
           typeof b.source_on_hand !== "number"
         )
           return false;
+        const serials = b.serial_numbers;
+        if (
+          serials !== undefined &&
+          (!Array.isArray(serials) ||
+            !serials.every((serial) => typeof serial === "string"))
+        )
+          return false;
         store.command(
           table,
           b.id,
@@ -52,6 +59,7 @@ export function transferQueue(
             destination_bin_id: b.destination_bin_id,
             quantity: b.quantity,
             source_on_hand: b.source_on_hand,
+            ...(serials && { serial_numbers: serials }),
           },
           site,
         );

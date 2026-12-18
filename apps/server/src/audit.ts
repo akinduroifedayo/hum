@@ -231,6 +231,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_part_reservation",
   "work_order_part_pick",
   "part_movement",
+  "serial_spare_action",
+  "serial_spare_repair_cycle",
   // An agent's proposal belongs to its record's Activity (#572, #575).
   "agent_proposal",
   ...DOCUMENT_TABLES,
@@ -300,6 +302,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
   WHEN 'part_movement' THEN 'Parts'
+  WHEN 'serial_spare_repair_cycle' THEN 'Work orders'
+  WHEN 'serial_spare_action' THEN 'Work orders'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'comment' THEN 'Comments' WHEN 'comment_version' THEN 'Comments'
@@ -366,6 +370,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'asset_type' THEN 'Fields'
   WHEN e.table_name IN ('person', 'login') AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
+  WHEN e.table_name IN ('serial_spare_action', 'serial_spare_repair_cycle') THEN 'Work'
   WHEN e.table_name = 'part_movement' AND e.subject_table <> 'part' THEN 'Work'
   WHEN e.table_name = 'part_movement' THEN 'Placements'
   WHEN e.table_name IN ('part_bin', 'part_transfer_site') THEN 'Placements'
@@ -558,6 +563,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                  (SELECT x.table_name FROM sync_conflict x
                   WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
                  e.after_value ->> 'table_name') END
+           WHEN e.table_name IN ('serial_spare_action', 'serial_spare_repair_cycle') THEN 'work_order'
            WHEN e.table_name = 'part_movement' THEN
              CASE WHEN e.after_value ->> 'work_order_id' IS NOT NULL THEN 'work_order'
                   WHEN e.after_value ->> 'asset_id' IS NOT NULL THEN 'asset'
@@ -574,6 +580,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_signoff', 'checkpoint_result', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
              THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name = 'serial_spare_repair_cycle' THEN e.after_value ->> 'repair_work_order_id'
+           WHEN e.table_name = 'serial_spare_action' THEN
+             (SELECT c.repair_work_order_id::text FROM serial_spare_repair_cycle c
+              WHERE c.id = (e.after_value ->> 'cycle_id')::uuid AND c.site_id = e.site_id)
            WHEN e.table_name = 'part_movement' THEN coalesce(e.after_value ->> 'work_order_id',
              e.after_value ->> 'asset_id', e.after_value ->> 'part_id')
            WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
@@ -603,12 +613,14 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       ) AS changed
     FROM audit_entry e
     LEFT JOIN LATERAL (
-      SELECT ch.payload -> 'fields' ->> 'work_order_id' AS order_id
+      SELECT coalesce(c.repair_work_order_id::text, ch.payload -> 'fields' ->> 'work_order_id') AS order_id
       FROM sync_change ch
+      LEFT JOIN serial_spare_repair_cycle c ON ch.table_name = 'serial_spare_action'
+        AND c.id::text = lower(ch.payload -> 'fields' ->> 'cycle_id') AND c.site_id = ch.site_id
       WHERE e.table_name = 'sync_conflict'
         AND e.after_value ->> 'route' = 'review_queue'
         AND e.after_value ->> 'table_name' IN (
-          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result')
+          'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result', 'serial_spare_action')
         AND ch.change_id = e.after_value ->> 'change_id'
         AND ch.site_id = e.site_id
       UNION ALL
@@ -630,7 +642,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site')
+                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -2429,6 +2441,19 @@ function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
   const changed = new Set(row.changed);
+  if (row.table_name === "serial_spare_repair_cycle") {
+    if (row.action === "create")
+      return sessionText("session.serialSpare.audit.removed");
+    if (changed.has("repair_cost_id"))
+      return sessionText("session.serialSpare.audit.costLinked");
+  }
+  if (row.table_name === "serial_spare_action") {
+    if (after.kind === "release")
+      return sessionText("session.serialSpare.audit.released");
+    return after.outcome === "pass"
+      ? sessionText("session.serialSpare.audit.passed")
+      : sessionText("session.notifications.what.serialSpareInspectionFailed");
+  }
   if (row.table_name === "part_transfer_site") {
     if (row.action === "create")
       return sessionText("session.notifications.what.part_transfer_dispatched");

@@ -2197,6 +2197,7 @@ export function Shell({
             />
           ) : settings === "parts" && partsApi ? (
             <PartsPage
+              onOpenRepairOrder={openWorkOrder}
               siteId={site.id}
               siteName={site.name}
               session={session}

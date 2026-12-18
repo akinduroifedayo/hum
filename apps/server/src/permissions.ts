@@ -751,6 +751,26 @@ export const ROUTE_RULES = {
     actions: ["editParts", "editSharedParts"],
     why: "local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)",
   },
+  "GET /api/sites/:siteId/part-bins/:binId/available-serials": {
+    kind: "action",
+    action: "issueParts",
+  },
+  "GET /api/sites/:siteId/work-orders/:orderId/serial-repair": read,
+  "GET /api/sites/:siteId/parts/:partId/serial-spares": read,
+  "GET /api/sites/:siteId/serial-spare-cycles/:cycleId": read,
+  "POST /api/sites/:siteId/serial-spare-cycles/:cycleId/removal": {
+    kind: "action",
+    action: "inspectSerialSpare",
+  },
+  "POST /api/sites/:siteId/serial-spare-cycles/:cycleId/repair-cost": {
+    kind: "action",
+    action: "addOtherCost",
+  },
+  "POST /api/sites/:siteId/serial-spare-cycles/:cycleId/actions": {
+    kind: "anyOf",
+    actions: ["inspectSerialSpare", "releaseSerialSpare"],
+    why: "inspection and stock release require separate actions (Parts rule 14)",
+  },
   "GET /api/sites/:siteId/part-issues": read,
   "GET /api/sites/:siteId/part-issues/:issueId": read,
   "GET /api/sites/:siteId/part-costs": read,

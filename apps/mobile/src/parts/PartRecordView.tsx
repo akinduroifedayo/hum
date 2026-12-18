@@ -43,6 +43,7 @@ import {
 } from "./model.ts";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { PhonePartIssues } from "./PartIssues";
+import { PhoneSerialSpares } from "./SerialSpares.tsx";
 import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 
@@ -58,6 +59,7 @@ export interface PartRecordViewProps {
   onBack: () => void;
   onPartUpdated?: (part: PartSummary) => void;
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
+  onOpenRepairOrder?: (id: string) => void;
   onSignedOut: () => void;
 }
 
@@ -80,6 +82,7 @@ export function PartRecordView({
   onBack,
   onPartUpdated,
   onPrintLabel,
+  onOpenRepairOrder,
   onSignedOut,
 }: PartRecordViewProps) {
   const { colors, scheme } = useShell();
@@ -359,6 +362,23 @@ export function PartRecordView({
                 </View>
               ))}
             </View>
+          )}
+          {perms.mayRead && (
+            <PhoneSerialSpares
+              key={`${siteId}/${part.id}/${session.person.name}`}
+              api={api}
+              site={siteId}
+              part={part}
+              online={online}
+              mayInspect={mayHere(session, "inspectSerialSpare")}
+              onOpenRepairOrder={onOpenRepairOrder}
+              onSignedOut={onSignedOut}
+              onStockChanged={() => {
+                void api.detail(siteId, part.id).then((answer) => {
+                  if (answer.kind === "ok") onPartUpdated?.(answer.value.part);
+                });
+              }}
+            />
           )}
         </View>
       ),

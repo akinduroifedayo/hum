@@ -333,7 +333,7 @@ Decided with Ife on 2026-12-02 and extended on 2026-12-14 in [the M4 decision ma
 12. **Transfers** between storerooms and sites pass through an in-transit state. For different currencies, the receiving site's authorised cost manager records the shipment-date exchange rate. Keep the original amount, rate and conversion with the shipment. A $100 spare shipped at €0.90 per dollar adds €90 to stock value on receipt even if the rate has since risen to €0.92.
 13. **Vendors:** several per part, with a preferred vendor, last price and typical lead time. These feed purchase requests and readiness dates.
 14. **Serialised and repairable parts** are tracked one by one by serial number through install, removal, repair and return to stock. Keep the original serial number. Charge the repair once to the repair work order and exclude that expense from the next issue.
-   - A technician records a passing inspection before a storekeeper releases the spare to stock. At a site without a storekeeper, anyone with stock-release permission can release it after it passes. One person with both permissions can perform both steps there. Record both actions separately.
+   - A technician records a passing inspection before a storekeeper releases the spare to stock. At a site without a storekeeper, anyone with stock-release permission can release it after it passes. Manager and Admin are the default fallback roles. One person with both permissions can perform both steps there. Record both actions separately.
    - A failed inspection leaves the spare unavailable. Recalculate shortages and alert affected work order leads. A person decides whether to repair or replace it.
 
 ## Assets, roles and multi-site rules
@@ -474,6 +474,8 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Reserve parts for a work order (Parts rule 2) | no | no | no | no | yes | no | no | no | no |
 | Move a part reservation to another work order (Parts rule 2) | no | no | no | no | yes | no | no | no | no |
 | Pick and stage reserved parts, and mark a kit ready (Parts rule 5) | no | no | no | no | no | yes | no | no | no |
+| Inspect serialised spares (Parts rule 14) | no | no | yes | no | no | no | no | no | no |
+| Release inspected serialised spares (Parts rule 14) | no | no | no | no | no | yes | no | yes | yes |
 | Dispatch stock transfers (Parts rule 12) | no | no | yes | no | no | yes | no | no | no |
 | Receive stock transfers (Parts rule 12) | no | no | yes | no | no | yes | no | no | no |
 | Record a shipment exchange rate (Parts rule 12) | no | no | no | no | no | no | no | yes | yes |

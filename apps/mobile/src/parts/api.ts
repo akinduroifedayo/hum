@@ -7,6 +7,7 @@ import {
   assetPartsPath,
   assetTypePartPath,
   assetTypePartsPath,
+  availableSerialsPath,
   type KitJournal,
   type LinkPartInput,
   type NewBinInput,
@@ -22,6 +23,7 @@ import {
   parseAddAssetTypePartAnswer,
   parseAssetPartsView,
   parseAssetTypePartsView,
+  parseAvailableSerials,
   parseBinAnswer,
   parseOpeningBalanceActivity,
   parsePartDetail,
@@ -30,15 +32,27 @@ import {
   parsePartsList,
   parsePlacePartAnswer,
   parseReservationError,
+  parseSerialRepairOrder,
+  parseSerialRepairReceipt,
+  parseSerialSpareReceipt,
+  parseSerialSpares,
   parseShipment,
   parseStoreroomAnswer,
   parseStoreroomsList,
   partKitClient,
   type ReservationClient,
   reservationClient,
+  type SerialRepairCommand,
+  type SerialRepairOrder,
+  type SerialSpareCommand,
+  type SerialSpares,
   type Shipment,
   type StoreroomBinSummary,
   type StoreroomSummary,
+  serialRepairCommandPath,
+  serialRepairOrderPath,
+  serialSpareActionPath,
+  serialSparesPath,
   type TransferApi,
   transferClient,
   transferFailure,
@@ -48,11 +62,39 @@ import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { newDeviceId } from "../auth/device-id.ts";
 import { type PhonePartIssuesApi, phonePartIssues } from "./part-issue-api.ts";
 import type { PhoneMovementDevice } from "./part-issue-queue.ts";
+import { serialSparesDevice } from "./serial-spares-device.ts";
 import { phonePartVendorApi } from "./vendor-api.ts";
 
 export type PartsAnswer<T> = Answer<T, PartsError>;
 
 export interface PartsApi {
+  availableSerials?(
+    site: string,
+    bin: string,
+    signal: AbortSignal,
+  ): Promise<PartsAnswer<string[]>>;
+  serialRepairOrder?(
+    site: string,
+    order: string,
+    signal: AbortSignal,
+  ): Promise<PartsAnswer<SerialRepairOrder>>;
+  serialRepair?(
+    site: string,
+    id: string,
+    body: SerialRepairCommand,
+  ): Promise<PartsAnswer<string>>;
+  serialSpares?(
+    site: string,
+    part: string,
+    signal?: AbortSignal,
+  ): Promise<PartsAnswer<SerialSpares>>;
+  serialSpareAction?(
+    site: string,
+    cycle: string,
+    command: SerialSpareCommand,
+  ): Promise<PartsAnswer<"confirmed">>;
+  serialSparesDevice?: ReturnType<typeof serialSparesDevice>;
+
   movements?: PhonePartIssuesApi;
   transfers?: TransferApi;
   transferNotice?: {
@@ -145,6 +187,18 @@ export function partsApi(
 ): PartsApi {
   const call = apiCaller(baseUrl, parsePartsError, options);
   const move = apiCaller(baseUrl, transferFailure, options);
+  const serialCall = apiCaller(
+    baseUrl,
+    (body) =>
+      parsePartsError(body) ??
+      (body &&
+      typeof body === "object" &&
+      "error" in body &&
+      typeof body.error === "string"
+        ? { error: "bad_request" as const }
+        : null),
+    options,
+  );
   const kitCall = apiCaller(baseUrl, parsePartKitError, options);
   const reservationCall = apiCaller(baseUrl, parseReservationError, options);
   const siteBase = (siteId: string) =>
@@ -166,6 +220,37 @@ export function partsApi(
     return result.value;
   }
   return {
+    availableSerials: (site, bin, signal) =>
+      serialCall(
+        availableSerialsPath(site, bin),
+        { method: "GET", signal, token, secret: true },
+        parseAvailableSerials,
+      ),
+    serialRepairOrder: (site, order, signal) =>
+      serialCall(
+        serialRepairOrderPath(site, order),
+        { method: "GET", signal, token, secret: true },
+        parseSerialRepairOrder,
+      ),
+    serialRepair: (site, id, body) =>
+      serialCall(
+        serialRepairCommandPath(site, id, body),
+        { method: "POST", body, token, secret: true },
+        (value) => parseSerialRepairReceipt(value, id),
+      ),
+    serialSpares: (site, part, signal) =>
+      call(
+        serialSparesPath(site, part),
+        { method: "GET", signal, token, secret: true },
+        parseSerialSpares,
+      ),
+    serialSpareAction: (site, cycle, body) =>
+      serialCall(
+        serialSpareActionPath(site, cycle),
+        { method: "POST", body, token, secret: true },
+        parseSerialSpareReceipt,
+      ),
+    serialSparesDevice: serialSparesDevice(options.movementDevice),
     movements: phonePartIssues(baseUrl, token, options),
     transfers: transferClient(
       transferRequest,

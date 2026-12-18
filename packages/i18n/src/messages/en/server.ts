@@ -1079,6 +1079,8 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.part.manufacturer": "Manufacturer",
   "server.audit-columns.AUDIT_COLUMNS.part.manufacturer_part_number":
     "Manufacturer part number",
+  "server.audit-columns.AUDIT_COLUMNS.part.tracks_serial_spares":
+    "Tracks serialised spares",
   "server.audit-columns.AUDIT_COLUMNS.part.stock_unit": "Stock unit",
   "server.audit-columns.AUDIT_COLUMNS.storeroom.name": "Storeroom name",
   "server.audit-columns.AUDIT_COLUMNS.storeroom.description": "Description",

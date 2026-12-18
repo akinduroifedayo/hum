@@ -116,6 +116,8 @@ export const roleMatrixGroups = perLanguage(
           "reserveParts",
           "movePartReservations",
           "kitPartReservations",
+          "inspectSerialSpare",
+          "releaseSerialSpare",
           "dispatchPartTransfers",
           "receivePartTransfers",
           "recordPartTransferRate",
@@ -132,6 +134,8 @@ export const roleMatrixGroups = perLanguage(
 export function roleMatrixQualifier(action: Action): string | null {
   if (level(action) === "company")
     return t("session.role-matrix.roleMatrixQualifier");
+  if (action === "releaseSerialSpare")
+    return t("session.role-matrix.serialSpareRelease");
   if (action === "editSites")
     return t("session.role-matrix.roleMatrixQualifier.2");
   if (action === "sendAppRequest")

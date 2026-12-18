@@ -114,6 +114,51 @@ export const session = {
     "Check the recorded status before trying again.",
   "session.purchases.reapproval": "Fresh approval required",
   "session.purchases.retained": "Approval retained",
+  "session.serialSpare.audit.removed": "Recorded removal of a serialised spare",
+  "session.serialSpare.audit.costLinked":
+    "Linked repair expense to a serialised spare",
+  "session.serial-spare.number": "Serial number",
+  "session.serial-spare.issueOne": "Issue 1 unit",
+  "session.serial-spare.chooseNumber": "Choose an eligible serial",
+  "session.serial-spare.noEligible": "No eligible serials in this bin",
+  "session.serial-spare.removal": "Record removal",
+  "session.serial-spare.removed": "Removed for repair",
+  "session.serial-spare.linkCost": "Link repair cost",
+  "session.serial-spare.noCosts":
+    "Add an Other Cost on this work order before linking it.",
+  "session.serial-spare.linkedCost": "Linked repair cost",
+  "session.serial-spare.scanNumber": "Scan or enter the serial number",
+  "session.serial-spare.heading": "Serialised spares",
+  "session.serial-spare.empty": "No serialised spares yet",
+  "session.serial-spare.awaiting_inspection": "Awaiting inspection",
+  "session.serial-spare.passed": "Passed, awaiting release",
+  "session.serial-spare.failed": "Failed, unavailable",
+  "session.serial-spare.released": "Released to stock",
+  "session.serial-spare.pending": "Pending",
+  "session.serial-spare.inspect": "Record inspection",
+  "session.serial-spare.release": "Release 1 unit",
+  "session.serial-spare.details": "Serialised spare",
+  "session.serial-spare.result": "Inspection result",
+  "session.serial-spare.pass": "Pass",
+  "session.serial-spare.fail": "Fail",
+  "session.serial-spare.openOrder": "Open repair work order {code}",
+  "session.serial-spare.order": "Repair work order",
+  "session.serial-spare.inspector": "Inspected by {name} · {at}",
+  "session.serial-spare.bin": "Return bin",
+  "session.serial-spare.projected": "Projected available",
+  "session.serial-spare.loading": "Loading serialised spares…",
+  "session.serial-spare.retry": "Retry",
+  "session.serial-spare.cancel": "Cancel",
+  "session.serial-spare.done": "Done",
+  "session.serial-spare.changed":
+    "This spare changed. Review the latest details before trying again.",
+  "session.serial-spare.unavailable": "Could not load serialised spares.",
+  "session.serial-spare.offline": "Offline · last confirmed details",
+  "session.serial-spare.releaseOffline": "Connect to release this spare.",
+  "session.serial-spare.uncertain":
+    "Could not confirm this action. Retry to check or complete it.",
+  "session.serial-spare.failedHelp":
+    "This spare stays unavailable. Review the repair work order to decide whether to repair or replace it.",
   "session.part-vendor.heading": "Vendors",
   "session.part-vendor.name": "Vendor",
   "session.part-vendor.local": "Local",
@@ -923,6 +968,16 @@ export const session = {
   "session.roles.permissions.editSharedVendors.specLabel":
     "Add and edit shared vendors",
   ...partIssue,
+  "session.serialSpare.audit.released": "Released a serialised spare to stock",
+  "session.serialSpare.audit.passed": "A serialised spare passed inspection",
+  "session.notifications.what.serialSpareInspectionFailed":
+    "A serialised spare failed inspection",
+  "session.roles.permissions.inspectSerialSpare.specLabel":
+    "Inspect serialised spares",
+  "session.roles.permissions.releaseSerialSpare.specLabel":
+    "Release inspected serialised spares",
+  "session.role-matrix.serialSpareRelease":
+    "Managers and Admins can release only at sites without a storekeeper.",
   "session.roles.permissions.bookOpeningBalances.specLabel":
     "Book opening stock balances",
   "session.roles.permissions.reserveParts.specLabel":
@@ -939,6 +994,16 @@ export const session = {
   "session.transfer.site": "Receiving site",
   "session.transfer.bin": "Destination bin",
   "session.transfer.qty": "Quantity",
+  "session.transfer.expected": "Expected",
+  "session.transfer.oneUnit": "{count} unit",
+  "session.transfer.units": "{count} units",
+  "session.transfer.serials": "Serial numbers",
+  "session.transfer.scan": "Scan serial",
+  "session.transfer.addSerial": "Select serial",
+  "session.transfer.serialUnavailable":
+    "This serial is unavailable in the source bin.",
+  "session.transfer.serialsChanged":
+    "Available serials changed. Review the refreshed list before dispatching.",
   "session.transfer.transit": "In transit",
   "session.transfer.received": "Received",
   "session.transfer.send": "Dispatch {amount}",

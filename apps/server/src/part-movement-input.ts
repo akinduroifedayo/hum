@@ -36,6 +36,7 @@ export const partIssueFields = [
   "cost_centre",
   "reason",
   "seen_on_hand",
+  "serial_number",
 ] as const;
 export const partReturnFields = [
   "issue_id",
@@ -74,6 +75,7 @@ export function parsePartMovement(id: unknown, value: unknown) {
   const asset = partMovementId(fields.asset_id);
   const centre = textOf(fields.cost_centre, 120);
   const reason = textOf(fields.reason, 500);
+  const serialNumber = textOf(fields.serial_number, 120);
   const seen = quantityOf(fields.seen_on_hand);
   if (
     !bin ||
@@ -85,6 +87,8 @@ export function parsePartMovement(id: unknown, value: unknown) {
     (fields.asset_id != null && !asset) ||
     (fields.cost_centre != null && !centre) ||
     (fields.reason != null && !reason) ||
+    (fields.serial_number !== undefined &&
+      (!serialNumber || quantity !== 1000)) ||
     (fields.seen_on_hand != null && seen === null)
   )
     return null;
@@ -97,6 +101,7 @@ export function parsePartMovement(id: unknown, value: unknown) {
     asset,
     centre,
     reason,
+    ...(serialNumber && { serialNumber }),
     quantity,
     seen,
   };

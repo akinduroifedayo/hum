@@ -47,6 +47,7 @@ export const transferErrorStatus = {
   role_refused: 403,
   transfer_review_required: 409,
   insufficient_stock: 409,
+  transfer_serials_changed: 409,
   shipment_rate_required: 409,
   transfer_already_received: 409,
   shipment_rate_fixed: 409,
@@ -126,6 +127,19 @@ async function dispatch(
   if (scaled(bin.on_hand, 3) - scaled(bin.picked, 3) < scaled(quantity, 3))
     return { error: "insufficient_stock" };
 
+  if (bin.tracks_serial_spares !== Boolean(command.serials))
+    return { error: "bad_request" };
+  if (command.serials) {
+    const available = await tx.client.query(
+      `SELECT 1 FROM available_part_serial
+       WHERE site_id = $1 AND part_bin_id = $2 AND part_id = $3
+         AND serial_number = ANY($4::text[])`,
+      [site, command.source, bin.part_id, command.serials],
+    );
+    if (available.rowCount !== command.serials.length)
+      return { error: "transfer_serials_changed" };
+  }
+
   const book = await siteBook(tx, site, bin.part_id);
   if (book && Number(book.on_hand) < command.units)
     return { error: "balance_out_of_range" };
@@ -159,6 +173,7 @@ async function dispatch(
     destination_bin_id: command.bin,
     quantity,
     source_on_hand: bin.on_hand,
+    ...(command.serials && { serial_numbers: command.serials }),
     dispatch_key: key,
     dispatched_at: dispatchedAt,
     shipment_date: shipmentDate,

@@ -219,7 +219,23 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "seen_on_hand",
       "issue_id",
       "seen_returned",
+      "serial_number",
     ],
+  },
+  {
+    table: "serial_spare_repair_cycle",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["original_issue_id", "repair_work_order_id"],
+    needs: "inspectSerialSpare",
+  },
+  {
+    table: "serial_spare_action",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["cycle_id", "outcome"],
+    needs: "inspectSerialSpare",
+    hidden: ["passing_kind", "passing_outcome"],
   },
   {
     table: "part_site_cost",

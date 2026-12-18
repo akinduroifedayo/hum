@@ -429,3 +429,194 @@ test("transfers move physical stock once, reconcile cover and book the shipment-
     },
   ]);
 });
+
+for (const crossSite of [false, true]) {
+  test(`serial transfer preserves identity ${crossSite ? "across sites and currencies" : "between bins at one site"}`, async (t) => {
+    const h = await startSyncHarness();
+    t.after(() => h.close());
+    const sender = await h.person("Example Dispatch Keeper");
+    const recipient = crossSite
+      ? await h.person("Example Receiving Keeper")
+      : sender;
+    const source = await h.createSite(
+      "Example Source",
+      [sender],
+      ["Storekeeper"],
+    );
+    const destination = crossSite
+      ? await h.createSite("Example Destination", [recipient], ["Storekeeper"])
+      : source;
+    const { part, from, to } = await withActor(h.pool, h.admin, async (tx) => {
+      if (crossSite) {
+        await updateRecord(tx, "site", source.id, { currency: "USD" });
+        await updateRecord(tx, "site", destination.id, { currency: "EUR" });
+        await createRecord(tx, "site_member", {
+          site_id: destination.id,
+          person_id: sender,
+          roles: ["Viewer"],
+        });
+      }
+      const part = await createRecord(tx, "part", {
+        organisation_id: source.organisation_id,
+        site_id: null,
+        name: "Example Tracked Chuck",
+        code: "EX-TRACKED",
+        stock_unit: "each",
+        tracks_serial_spares: true,
+      });
+      async function place(site: string, name: string) {
+        const store = await createRecord(tx, "storeroom", {
+          site_id: site,
+          name,
+        });
+        const bin = await createRecord(tx, "storeroom_bin", {
+          site_id: site,
+          storeroom_id: store.id,
+          name: "Example Bin",
+        });
+        const placement = await createRecord(tx, "part_bin", {
+          site_id: site,
+          storeroom_id: store.id,
+          bin_id: bin.id,
+          part_id: part.id,
+        });
+        return { bin: bin.id, placement: placement.id };
+      }
+      const from = await place(source.id, "Example Dispatch Store");
+      const to = await place(destination.id, "Example Receiving Store");
+      return { part: part.id, from, to };
+    });
+    const tokens = new Map<string, string>();
+    async function call<T = unknown>(
+      person: string,
+      url: string,
+      body?: unknown,
+      status = 200,
+    ) {
+      let token = tokens.get(person);
+      if (!token) {
+        token = (await h.signIn(person)).token;
+        tokens.set(person, token);
+      }
+      const response = await h.app.request(url, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { ...h.bearer(token), "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const result = await response.json();
+      assert.equal(response.status, status, JSON.stringify(result));
+      return result as T;
+    }
+    const serial = "EX-TRANSFER-A";
+    const stays = "EX-TRANSFER-B";
+    await call(h.admin, `/api/sites/${source.id}/parts/opening-balances`, {
+      source: "person",
+      rows: [serial, stays].map((serial_number) => ({
+        part_id: part,
+        bin_id: from.bin,
+        quantity: 1,
+        unit_cost: 100,
+        source_ref: serial_number,
+        serial_number,
+      })),
+    });
+    const picker = (site: string, bin: string) =>
+      `/api/sites/${site}/part-bins/${bin}/available-serials`;
+    const atSource = () => call(sender, picker(source.id, from.placement));
+    const atDestination = () =>
+      call(recipient, picker(destination.id, to.placement));
+    assert.deepEqual(await atSource(), { serials: [serial, stays] });
+    const shipment = {
+      id: randomUUID(),
+      source_part_bin_id: from.placement,
+      destination_site_id: destination.id,
+      destination_bin_id: to.bin,
+      quantity: 1,
+      source_on_hand: 2,
+    };
+    await call(sender, path(source.id), shipment, 400);
+    await call(
+      sender,
+      path(source.id),
+      { ...shipment, quantity: 2, serial_numbers: [serial, serial] },
+      400,
+    );
+    assert.deepEqual(
+      await call(
+        sender,
+        path(source.id),
+        { ...shipment, serial_numbers: ["UNKNOWN"] },
+        409,
+      ),
+      { error: "transfer_serials_changed" },
+    );
+    const dispatch = { ...shipment, serial_numbers: [serial] };
+    const madeAt = new Date().toISOString();
+    if (crossSite) {
+      const { id, ...fields } = dispatch;
+      const change: Change = {
+        change_id: randomUUID(),
+        record_id: id,
+        site_id: source.id,
+        table: "part_transfer_site",
+        op: "command",
+        fields: { ...fields, kind: "dispatch_part_transfer" },
+        base: {},
+        made_at: madeAt,
+        made_offline: true,
+      };
+      const push = () =>
+        call<PushResponse>(sender, "/api/sync/push", { changes: [change] });
+      assert.equal((await push()).receipts[0]?.outcome, "applied");
+      assert.equal((await push()).receipts[0]?.replayed, true);
+    }
+    const transit = await call<TransferView>(
+      sender,
+      path(source.id),
+      { ...dispatch, made_at: madeAt },
+      201,
+    );
+    assert.deepEqual(transit.serial_numbers, [serial]);
+    await call(sender, path(source.id), { ...dispatch, made_at: madeAt }, 201);
+    assert.deepEqual(await atSource(), { serials: [stays] });
+    assert.deepEqual(await atDestination(), { serials: [] });
+
+    const incoming = `${path(destination.id)}/${shipment.id}`;
+    const receipt = { change_id: randomUUID(), destination_on_hand: 0 };
+    if (crossSite) {
+      await call(sender, `${incoming}/receive`, receipt, 403);
+      assert.deepEqual(
+        await call(recipient, `${incoming}/receive`, receipt, 409),
+        {
+          error: "shipment_rate_required",
+        },
+      );
+      await call(h.admin, `${incoming}/rate`, { rate: "0.90" });
+      assert.deepEqual(await atDestination(), { serials: [] });
+    }
+    const received = await call<TransferView>(
+      recipient,
+      `${incoming}/receive`,
+      receipt,
+    );
+    assert.equal(received.status, "received");
+    assert.deepEqual(received.serial_numbers, [serial]);
+    await call(recipient, `${incoming}/receive`, receipt);
+    assert.deepEqual(
+      await call(
+        recipient,
+        `${incoming}/receive`,
+        { ...receipt, change_id: randomUUID() },
+        409,
+      ),
+      { error: "transfer_already_received" },
+    );
+    assert.deepEqual(await atSource(), { serials: [stays] });
+    assert.deepEqual(await atDestination(), { serials: [serial] });
+    const { rows } = await h.pool.query(
+      "SELECT on_hand FROM part_bin WHERE id = $1",
+      [to.placement],
+    );
+    assert.equal(rows[0]?.on_hand, "1.000");
+  });
+}

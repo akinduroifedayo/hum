@@ -109,6 +109,9 @@ const eventLabels: Record<NotificationKind, string> = {
   ),
   work_parts_reserved: t("session.notifications.what.workPartsReserved"),
   work_parts_moved: t("session.notifications.what.workPartsMoved"),
+  serial_spare_inspection_failed: t(
+    "session.notifications.what.serialSpareInspectionFailed",
+  ),
   work_parts_short: t("session.notifications.what.workPartsShort"),
   work_parts_issued: t("session.notifications.what.workPartsIssued"),
   work_parts_returned: t("session.notifications.what.workPartsReturned"),

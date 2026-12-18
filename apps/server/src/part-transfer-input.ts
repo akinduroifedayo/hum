@@ -54,13 +54,32 @@ export function parseTransferCommand(value: unknown) {
   if (!isTransferObject(value)) return null;
   if (
     value.kind === "dispatch_part_transfer" &&
-    Object.keys(value).length === 6
+    Object.keys(value).length ===
+      (Object.hasOwn(value, "serial_numbers") ? 7 : 6)
   ) {
     const source = transferId(value.source_part_bin_id);
     const destination = transferId(value.destination_site_id);
     const bin = transferId(value.destination_bin_id);
     const units = quantity(value.quantity);
     const expected = quantity(value.source_on_hand);
+    let serials: string[] | undefined;
+    if (Object.hasOwn(value, "serial_numbers")) {
+      const input = value.serial_numbers;
+      if (
+        !Array.isArray(input) ||
+        input.length !== units ||
+        !input.every(
+          (serial): serial is string =>
+            typeof serial === "string" &&
+            serial.length > 0 &&
+            serial.length <= 120 &&
+            serial === serial.trim(),
+        ) ||
+        new Set(input).size !== input.length
+      )
+        return null;
+      serials = [...input].sort();
+    }
     if (
       source &&
       destination &&
@@ -76,6 +95,7 @@ export function parseTransferCommand(value: unknown) {
         bin,
         units,
         expected,
+        ...(serials && { serials }),
       } as const;
   }
   if (

@@ -159,6 +159,13 @@ import {
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
 import { sendOfflineRequest } from "./requests.ts";
 import { applyCheckpointResult, routeEntryAsset } from "./route-checkpoints.ts";
+import {
+  parseSyncedSerialInspection,
+  parseSyncedSerialRemoval,
+  recordSerialRemoval,
+  repairOrderForInspection,
+  writeSerialInspection,
+} from "./serial-spare-inspection-store.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
@@ -539,6 +546,8 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "comment",
   "comment_version",
   "work_order_other_cost",
+  "serial_spare_action",
+  "serial_spare_repair_cycle",
   "meter_reading",
   TRANSFER_SITE,
   // A new file for a Closed or Cancelled work order, one on a Retired asset,
@@ -567,6 +576,8 @@ function entryWorkOrderOf(table: string, change: Change): string | null {
   // A close-out's edits and its confirms alike (#162).
   if (table === "work_order_closeout") return change.record_id;
   if (table === "media" && change.fields.comment_id != null) return null;
+  if (table === "serial_spare_repair_cycle" && change.op === "create")
+    return parseSyncedSerialRemoval(change.fields)?.orderId ?? null;
   const order = change.fields.work_order_id;
   return WORK_ORDER_ENTRY_TABLES.includes(table) &&
     change.op === "create" &&
@@ -574,6 +585,22 @@ function entryWorkOrderOf(table: string, change: Change): string | null {
     UUID_TEXT.test(order)
     ? order
     : null;
+}
+
+async function serialInspectionOrder(tx: ActorTx, change: Change) {
+  const inspection = parseSyncedSerialInspection(
+    change.record_id,
+    change.fields,
+  );
+  return inspection
+    ? repairOrderForInspection(tx, change.site_id, inspection.cycleId)
+    : null;
+}
+
+async function reviewOrderOf(tx: ActorTx, table: string, change: Change) {
+  return table === "serial_spare_action"
+    ? serialInspectionOrder(tx, change)
+    : entryWorkOrderOf(table, change);
 }
 
 interface RecordCommand {
@@ -1329,6 +1356,66 @@ export function createSyncService({
         record_version: 1,
         field_versions:
           entry.table === "comment_version" ? { number: result.number } : {},
+        conflicts: [],
+      };
+    }
+    if (entry.table === "serial_spare_repair_cycle") {
+      const removal = parseSyncedSerialRemoval(change.fields);
+      if (!removal) return refuse(change, "invalid", "bad_request");
+      const result = await recordSerialRemoval(
+        tx,
+        change.site_id,
+        change.record_id,
+        removal.issueId,
+        removal.orderId,
+        late,
+      );
+      if (result.error)
+        return refuse(
+          change,
+          result.error === "role_refused"
+            ? "not_allowed"
+            : result.error === "not_found"
+              ? "unknown_record"
+              : "invalid",
+          result.error,
+        );
+      const row = await versionOf(tx, entry.table, change.record_id);
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: row.version,
+        field_versions: row.field_versions,
+        conflicts: [],
+      };
+    }
+    if (entry.table === "serial_spare_action") {
+      const inspection = parseSyncedSerialInspection(
+        change.record_id,
+        change.fields,
+      );
+      if (!inspection) return refuse(change, "invalid", "bad_request");
+      const result = await writeSerialInspection(
+        tx,
+        change.site_id,
+        inspection,
+      );
+      if (result.kind === "deny")
+        return refuse(
+          change,
+          result.reason === "forbidden"
+            ? "not_allowed"
+            : result.reason === "not_found"
+              ? "unknown_record"
+              : "invalid",
+          result.reason,
+        );
+      const row = await versionOf(tx, entry.table, change.record_id);
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: row.version,
+        field_versions: row.field_versions,
         conflicts: [],
       };
     }
@@ -2299,7 +2386,7 @@ export function createSyncService({
     const pmCompletion = isCompletionCommand(entry.table, change);
     const orderId = pmCompletion
       ? change.record_id
-      : entryWorkOrderOf(entry.table, change);
+      : await reviewOrderOf(tx, entry.table, change);
     if (orderId !== null) {
       const order = await tx.client.query<{
         status: string;
@@ -2602,7 +2689,7 @@ export function createSyncService({
     const orderId =
       isCompletionCommand(entry.table, sent) && record?.pm_id
         ? sent.record_id
-        : entryWorkOrderOf(entry.table, sent);
+        : await reviewOrderOf(tx, entry.table, sent);
     if (!orderId) return { state: lifecycleOf(record), assetRetired: false };
     const order = await tx.client.query<{
       status: string;
@@ -2640,6 +2727,11 @@ export function createSyncService({
     sent: Change,
   ): Promise<void> {
     if (
+      entry.table === "serial_spare_action" ||
+      entry.table === "serial_spare_repair_cycle"
+    )
+      await lockPartReservations(tx, conflict.site_id);
+    else if (
       entry.table === "work_order" &&
       sent.op === "command" &&
       (parsePartReservationCommand(sent.fields) ||
@@ -3055,7 +3147,8 @@ export function createSyncService({
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
     if (effect === "reopen_then_apply") {
-      const orderId = entryWorkOrderOf(entry.table, sent) ?? conflict.record_id;
+      const orderId =
+        (await reviewOrderOf(tx, entry.table, sent)) ?? conflict.record_id;
       const reopened = await reopenForLateEntry(
         tx,
         who,
@@ -3407,6 +3500,21 @@ export function createSyncService({
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
     if (entry.table === "part_movement")
       return syncPartMovement(tx, who, entry, change, author);
+    if (entry.table === "serial_spare_action") {
+      if (change.made_offline !== true) return refuse(change, "op_not_allowed");
+      return syncSerialInspection(tx, who, entry, change, author);
+    }
+    if (entry.table === "serial_spare_repair_cycle") {
+      if (change.made_offline !== true) return refuse(change, "op_not_allowed");
+      const removal = parseSyncedSerialRemoval(change.fields);
+      if (!removal) return refuse(change, "invalid", "bad_request");
+      await lockPartReservations(tx, change.site_id);
+      const recorded = await tx.client.query(
+        "SELECT 1 FROM serial_spare_repair_cycle WHERE id = $1 OR original_issue_id = $2",
+        [change.record_id, removal.issueId],
+      );
+      if (recorded.rowCount) return apply(tx, who, entry, change);
+    }
     const late = requestCreate
       ? null
       : await lateness(tx, who, entry, change, author);
@@ -3436,6 +3544,63 @@ export function createSyncService({
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
       return refuse(change, "invalid", requestCreate ? "bad_request" : why);
     }
+  }
+
+  async function syncSerialInspection(
+    tx: ActorTx,
+    who: Identity,
+    entry: WritableTable,
+    change: Change,
+    author: Author,
+  ): Promise<Receipt> {
+    const inspection = parseSyncedSerialInspection(
+      change.record_id,
+      change.fields,
+    );
+    if (!inspection) return refuse(change, "invalid", "bad_request");
+    await lockPartReservations(tx, change.site_id);
+
+    // An inspection already committed by the online route can replay after
+    // the order closes. The writer compares the original author and outcome.
+    const recorded = await tx.client.query(
+      `SELECT 1 FROM serial_spare_action
+       WHERE id = $1 OR (site_id = $2 AND cycle_id = $3 AND kind = 'inspect')`,
+      [inspection.id, change.site_id, inspection.cycleId],
+    );
+    if (recorded.rowCount) return apply(tx, who, entry, change);
+    if (!(await serialInspectionOrder(tx, change)))
+      return refuse(change, "unknown_record");
+
+    const prior = await tx.client.query<{
+      id: string;
+      record_id: string;
+      client_person_id: string;
+      fields: Change["fields"];
+    }>(
+      `SELECT c.id, c.record_id, c.client_person_id, ch.payload -> 'fields' AS fields
+       FROM sync_conflict c JOIN sync_change ch ON ch.change_id = c.change_id
+       WHERE c.site_id = $1 AND c.table_name = 'serial_spare_action'
+         AND c.route = 'review_queue'
+         AND (c.record_id = $2 OR (
+           (c.status = 'open' OR c.undo_until IS NOT NULL)
+           AND lower(ch.payload -> 'fields' ->> 'cycle_id') = $3
+         ))
+       ORDER BY (c.record_id = $2) DESC, c.sync_seq LIMIT 1`,
+      [change.site_id, change.record_id, inspection.cycleId],
+    );
+    const kept = prior.rows[0];
+    if (kept && kept.record_id !== inspection.id)
+      return refuse(change, "invalid", "inspection_under_review");
+    if (kept)
+      return kept.client_person_id === who.person_id &&
+        isDeepStrictEqual(kept.fields, change.fields)
+        ? bareLate(change.change_id, kept.id)
+        : refuse(change, "change_id_taken");
+
+    const late = await lateness(tx, who, entry, change, author);
+    return late
+      ? routeToReview(tx, who, entry, change, late)
+      : apply(tx, who, entry, change);
   }
 
   async function syncPartMovement(
@@ -3532,6 +3697,10 @@ export function createSyncService({
           (!(
             isRequestCreate(change) ||
             isRequestCreate(stored.payload) ||
+            change.table === "serial_spare_action" ||
+            stored.payload.table === "serial_spare_action" ||
+            change.table === "serial_spare_repair_cycle" ||
+            stored.payload.table === "serial_spare_repair_cycle" ||
             change.table === "part_movement" ||
             stored.payload.table === "part_movement" ||
             change.table === TRANSFER_SITE ||

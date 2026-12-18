@@ -256,3 +256,147 @@ test("the exact Inbox shipment opens and posts its rate only as receiving cost m
     }
   }
 });
+
+test("tracked transfer dispatch uses the selected source serials as its quantity", async () => {
+  const site = currentSite(sampleSession).id;
+  const counts = { on_hand: 3, available: 3, reserved: 0, on_order: 0 };
+  const store = { id: "store", name: "Store" };
+  const part = parsePartDetail({
+    part: {
+      id: "part",
+      scope: "shared",
+      site_id: null,
+      code: "TRACKED",
+      qr_token: "pAAAAAAAAAAAAAAAAAAAAAA",
+      name: "Tracked part",
+      description: null,
+      manufacturer: null,
+      manufacturer_part_number: null,
+      stock_unit: "each",
+      tracks_serial_spares: true,
+      totals: counts,
+      storerooms: [
+        {
+          ...store,
+          totals: counts,
+          bins: ["first", "second"].map((id) => ({
+            ...counts,
+            id,
+            bin_id: id + "-bin",
+            bin_name: id,
+            storeroom_id: store.id,
+            storeroom_name: store.name,
+          })),
+        },
+      ],
+    },
+  }).part;
+  const transfers: unknown[] = [];
+  let eligibleAtSecond = ["B", "C"];
+  let stale = true;
+  const api = transferClient(
+    async (path, body) => {
+      if (body) {
+        transfers.push(body);
+        if (stale) {
+          stale = false;
+          eligibleAtSecond = ["C", "D"];
+          throw new Error("transfer_serials_changed");
+        }
+        const end = {
+          site_id: site,
+          site_name: "Here",
+          bin_id: "bin",
+          bin_name: "Bin",
+          storeroom_name: store.name,
+        };
+        return {
+          ...body,
+          sync_id: "shipment",
+          part_id: part.id,
+          source: end,
+          destination: end,
+          status: "in_transit",
+          needs_rate: false,
+          cost: null,
+        };
+      }
+      if (path.includes("available-serials"))
+        return { serials: path.includes("/first/") ? ["A"] : eligibleAtSecond };
+      if (path.endsWith("/storerooms"))
+        return {
+          storerooms: [
+            {
+              ...store,
+              site_id: site,
+              description: null,
+              bins: [
+                {
+                  id: "target",
+                  storeroom_id: store.id,
+                  name: "Target",
+                  part_count: 0,
+                },
+              ],
+            },
+          ],
+        };
+      return path.includes("part-transfers") ? { transfers: [] } : { part };
+    },
+    () => "shipment",
+  );
+  const model = transferView({
+    site,
+    session: { ...sampleSession, rolesAt: { D02: ["Storekeeper"] } },
+    part,
+    api,
+    online: true,
+    signedOut: () => assert.fail(),
+    updated: () => {},
+  });
+  await model.load();
+  model.choose("new");
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.ok(!model.snapshot().fields.some((f) => f.key === "quantity"));
+  model.selectSerials(["A"]);
+  model.edit("source", "second");
+  assert.deepEqual(model.snapshot().serialPicker?.selected, []);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  model.edit("bin", "target");
+  assert.equal(model.scanSerial("A"), false);
+  assert.equal(model.scanSerial(" B "), true);
+  assert.equal(model.scanSerial("B"), true);
+  model.editScan("C");
+  assert.equal(model.scanSerial(), true);
+  assert.deepEqual(model.snapshot().serialPicker?.selected, ["B", "C"]);
+  assert.equal(model.snapshot().valid, true);
+  await model.submit();
+  assert.equal(model.snapshot().active, "new");
+  assert.equal(model.snapshot().valid, false);
+  assert.match(model.snapshot().note, /Review the refreshed list/);
+  assert.deepEqual(model.snapshot().serialPicker?.options, ["C", "D"]);
+  assert.deepEqual(model.snapshot().serialPicker?.selected, []);
+  assert.equal(
+    model.snapshot().fields.find((f) => f.key === "bin")?.value,
+    "target",
+  );
+  model.selectSerials(["C", "D"]);
+  await model.submit();
+  const [firstDispatch, dispatch] = transfers as {
+    quantity: number;
+    serial_numbers: string[];
+  }[];
+  assert.equal(firstDispatch?.quantity, 2);
+  assert.deepEqual(firstDispatch?.serial_numbers, ["B", "C"]);
+  assert.equal(dispatch?.quantity, 2);
+  assert.deepEqual(dispatch?.serial_numbers, ["C", "D"]);
+  assert.deepEqual(model.snapshot().details.find((d) => d.serials)?.serials, [
+    "C",
+    "D",
+  ]);
+  assert.equal(
+    model.snapshot().details.find((d) => d.label === "Expected")?.value,
+    "2 units",
+  );
+  model.dispose();
+});

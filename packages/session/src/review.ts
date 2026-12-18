@@ -230,6 +230,8 @@ export const WORK_ORDER_ENTRY_TABLES: readonly string[] = [
   "media",
   ...CHECKLIST_TABLES,
   "work_order_other_cost",
+  "serial_spare_action",
+  "serial_spare_repair_cycle",
   "meter_reading",
 ];
 
@@ -288,7 +290,9 @@ export function acceptEffect(
   // Checklist entries and other costs on Cancelled work stay as notes.
   if (
     CHECKLIST_TABLES.includes(entry.table_name) ||
-    entry.table_name === "work_order_other_cost"
+    entry.table_name === "work_order_other_cost" ||
+    entry.table_name === "serial_spare_action" ||
+    entry.table_name === "serial_spare_repair_cycle"
   )
     return recordState === "closed"
       ? "reopen_then_apply"

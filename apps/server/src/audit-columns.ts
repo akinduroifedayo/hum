@@ -2313,6 +2313,9 @@ export const AUDIT_COLUMNS = perLanguage(
         manufacturer_part_number: literal(
           t("server.audit-columns.AUDIT_COLUMNS.part.manufacturer_part_number"),
         ),
+        tracks_serial_spares: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.part.tracks_serial_spares"),
+        ),
         stock_unit: literal(
           t("server.audit-columns.AUDIT_COLUMNS.part.stock_unit"),
         ),
@@ -2529,6 +2532,43 @@ export const AUDIT_COLUMNS = perLanguage(
         quantity: count(t("server.audit.partKit.pickedQuantity")),
         staging_spot: literal(t("server.audit.partKit.stagingSpot")),
       },
+      serial_spare_repair_cycle: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "part_id",
+          "part_bin_id",
+          "repair_work_order_id",
+          "repair_cost_id",
+          "original_issue_id",
+          "superseded_at",
+        ),
+        serial_number: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.serial_number"),
+        ),
+      },
+      serial_spare_action: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "cycle_id",
+          "kind",
+          "passing_inspection_id",
+          "passing_kind",
+          "passing_outcome",
+        ),
+        outcome: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.outcome"),
+          {
+            pass: t(
+              "server.audit-columns.AUDIT_COLUMNS.checklist_result.outcome.pass",
+            ),
+            fail: t(
+              "server.audit-columns.AUDIT_COLUMNS.checklist_result.outcome.fail",
+            ),
+          },
+        ),
+      },
       part_movement: {
         ...RECORD,
         variance: "hidden",
@@ -2543,6 +2583,9 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         part_bin_id: reference(t("server.audit.partReservation.bin")),
         issue_id: literal(sessionText("session.part-issue.issued")),
+        serial_number: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.serial_number"),
+        ),
         work_order_id: reference(t("server.pm.order")),
         checkpoint_id: reference(sessionText("session.part-issue.checkpoint")),
         asset_id: reference(sessionText("session.part-issue.asset")),
@@ -2573,6 +2616,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       part_opening_balance: {
         ...RECORD,
+        serial_number: literal(sessionText("session.serial-spare.number")),
         site_id: "hidden",
         storeroom_id: reference(
           t(

@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
 import "./transfers.css";
 
@@ -100,6 +101,7 @@ function TransferDialog({ model, title }: { model: Model; title: string }) {
   const id = useId();
   const header = useModalDialog(ref);
   const s = model.snapshot();
+  const locked = s.saving || s.retry || s.pending;
   return (
     <dialog
       ref={ref}
@@ -129,7 +131,7 @@ function TransferDialog({ model, title }: { model: Model; title: string }) {
                 id={id + f.key}
                 required
                 value={f.value}
-                disabled={s.saving || s.retry}
+                disabled={locked}
                 onChange={(e) => model.edit(f.key, e.target.value)}
               >
                 <option value="">
@@ -146,19 +148,83 @@ function TransferDialog({ model, title }: { model: Model; title: string }) {
                 id={id + f.key}
                 required
                 inputMode="decimal"
-                disabled={s.saving || s.retry}
+                disabled={locked}
                 value={f.value}
                 onChange={(e) => model.edit(f.key, e.target.value)}
               />
             )}
           </label>
         ))}
-        {s.details.map((d) => (
-          <div key={d.label + d.value} className="transfer-line">
-            <span>{d.label}</span>
-            <strong>{d.value}</strong>
-          </div>
-        ))}
+        {s.serialPicker ? (
+          s.serialPicker.reading ? (
+            <p role="status">{w.load}</p>
+          ) : s.serialPicker.options === null ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={s.saving || s.retry || !s.online}
+              onClick={() => void model.readSerials()}
+            >
+              {w.retry}
+            </button>
+          ) : s.serialPicker.options.length ? (
+            <>
+              <label className="parts-field">
+                {w.scanSerial}
+                <input
+                  disabled={locked}
+                  maxLength={120}
+                  value={s.serialPicker.scanDraft}
+                  onChange={(e) => model.editScan(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    model.scanSerial();
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={locked || !s.serialPicker.scanDraft.trim()}
+                onClick={() => model.scanSerial()}
+              >
+                {w.addSerial}
+              </button>
+              <CheckboxGroup
+                label={w.serial}
+                value={s.serialPicker.selected}
+                isDisabled={locked}
+                onChange={model.selectSerials}
+              >
+                {s.serialPicker.options.map((serial) => (
+                  <Checkbox key={serial} value={serial}>
+                    {serial}
+                  </Checkbox>
+                ))}
+              </CheckboxGroup>
+            </>
+          ) : (
+            <p>{w.noSerials}</p>
+          )
+        ) : null}
+        {s.details.map((d) =>
+          d.serials ? (
+            <div key={d.label}>
+              <strong>{d.label}</strong>
+              <ul className="stock-transfer-serials">
+                {d.serials.map((serial) => (
+                  <li key={serial}>{serial}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div key={d.label + d.value} className="transfer-line">
+              <span>{d.label}</span>
+              <strong>{d.value}</strong>
+            </div>
+          ),
+        )}
         {s.loading ? <p role="status">{w.load}</p> : null}
         {s.note ? <p role="alert">{s.note}</p> : null}
         <div className="parts-dialog-actions">

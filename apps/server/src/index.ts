@@ -66,6 +66,7 @@ import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
+import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
@@ -259,6 +260,7 @@ const services = databaseUrl
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),
+      serialSpareInspection: createSerialSpareInspectionService(pool),
       vendors: createVendorsService({ pool }),
       purchasing,
       openingBalances: createOpeningBalancesService({ pool }),

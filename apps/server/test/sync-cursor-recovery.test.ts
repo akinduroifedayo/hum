@@ -42,8 +42,17 @@ async function restoreInto(from: pg.Pool, to: pg.Pool): Promise<void> {
       const rows = await from.query<{ rows: unknown }>(
         `SELECT coalesce(json_agg(t), '[]'::json) AS rows FROM "${table}" t`,
       );
+      const columns = await client.query<{ names: string }>(
+        `SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) AS names
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = $1 AND is_generated = 'NEVER'`,
+        [table],
+      );
+      const names = columns.rows[0]?.names;
+      assert.ok(names, table);
       await client.query(
-        `INSERT INTO "${table}" OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_recordset(NULL::"${table}", $1)`,
+        `INSERT INTO "${table}" (${names}) OVERRIDING SYSTEM VALUE
+         SELECT ${names} FROM json_populate_recordset(NULL::"${table}", $1)`,
         [JSON.stringify(rows.rows[0]?.rows ?? [])],
       );
       const stamped = await client.query(

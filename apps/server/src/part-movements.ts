@@ -39,6 +39,7 @@ interface Movement extends RecordFields, Target {
   part_id: string;
   part_bin_id: string;
   issue_id: string | null;
+  serial_number: string | null;
   quantity: string;
   unit_cost: string;
   amount: string;
@@ -67,6 +68,8 @@ type MovementError = {
     | "work_order_locked"
     | "asset_retired"
     | "id_taken"
+    | "serial_spare_requires_release"
+    | "serial_spare_issue_cost_missing"
     | "return_quantity"
     | "part_balance_changed";
 };
@@ -92,6 +95,7 @@ const movementView = (row: Movement) => ({
   part_id: row.part_id,
   part_bin_id: row.part_bin_id,
   issue_id: row.issue_id,
+  ...(row.serial_number && { serial_number: row.serial_number }),
   work_order_id: row.work_order_id,
   checkpoint_id: row.checkpoint_id,
   asset_id: row.asset_id,
@@ -275,6 +279,7 @@ function sameIntent(kept: Movement, input: PartMovementInput) {
   return (
     kept.issue_id === null &&
     kept.part_bin_id === input.bin &&
+    kept.serial_number === (input.serialNumber ?? null) &&
     kept.work_order_id === input.order &&
     kept.checkpoint_id === input.checkpoint &&
     (input.order !== null || kept.asset_id === input.asset) &&
@@ -345,15 +350,55 @@ export async function applyPartMovement(
   input: PartMovementInput,
   options: Options = {},
 ) {
+  return postPartMovement(tx, site, input, options);
+}
+
+export async function postSerialSpareRelease(
+  tx: ActorTx,
+  site: string,
+  releaseId: string,
+  issueId: string,
+) {
+  return postPartMovement(
+    tx,
+    site,
+    { kind: "return", id: releaseId, issue: issueId, quantity: 1000, seen: 0 },
+    {},
+    true,
+  );
+}
+
+async function postPartMovement(
+  tx: ActorTx,
+  site: string,
+  input: PartMovementInput,
+  options: Options,
+  serialRelease = false,
+) {
   const allowed = await access(tx.client, tx.actor, site);
   if (!allowed) return { error: "not_found" } as const;
   const action = input.kind === "return" ? "returnParts" : "issueParts";
-  if (!mayDo(allowed.roles, action)) return { error: "role_refused" } as const;
+  if (!serialRelease && !mayDo(allowed.roles, action))
+    return { error: "role_refused" } as const;
   await lockPartReservations(tx, site);
   await tx.client.query(
     "SELECT pg_advisory_xact_lock(hashtextextended('part-movement:' || $1::uuid::text, 0))",
     [input.id],
   );
+  const repairCycle =
+    input.kind === "return"
+      ? (
+          await tx.client.query<{ release_id: string | null }>(
+            `SELECT a.id AS release_id FROM serial_spare_repair_cycle c
+             LEFT JOIN serial_spare_action a ON a.cycle_id = c.id AND a.kind = 'release'
+               AND a.id = $3 AND a.created_by = $4 AND c.superseded_at IS NULL
+             WHERE c.site_id = $1 AND c.original_issue_id = $2`,
+            [site, input.issue, input.id, tx.actor],
+          )
+        ).rows[0]
+      : undefined;
+  if (serialRelease ? !repairCycle?.release_id : repairCycle)
+    return { error: "serial_spare_requires_release" } as const;
   const kept = (
     await tx.client.query<Movement>(
       "SELECT * FROM part_movement WHERE id = $1",
@@ -362,6 +407,7 @@ export async function applyPartMovement(
   ).rows[0];
   if (kept) {
     if (
+      serialRelease ||
       kept.site_id !== site ||
       kept.created_by !== tx.actor ||
       !sameIntent(kept, input)
@@ -378,12 +424,24 @@ export async function applyPartMovement(
       ? await readIssue(tx.client, site, input.issue)
       : undefined;
   if (input.kind === "return" && !issue) return { error: "not_found" } as const;
-  const resolved = await resolveTarget(tx, site, input, issue, options);
+  if (!serialRelease && issue?.serial_number)
+    return { error: "serial_spare_requires_release" } as const;
+  if (serialRelease && issue?.no_cost)
+    return { error: "serial_spare_issue_cost_missing" } as const;
+  const resolved =
+    serialRelease && issue
+      ? { target: targetOf(issue), late: null }
+      : await resolveTarget(tx, site, input, issue, options);
   if ("error" in resolved) return resolved;
 
   const bin = (
-    await tx.client.query<{ id: string; part_id: string; on_hand: string }>(
-      `SELECT b.id, b.part_id, b.on_hand FROM part_bin b JOIN part p ON p.id = b.part_id
+    await tx.client.query<{
+      id: string;
+      part_id: string;
+      on_hand: string;
+      tracks_serial_spares: boolean;
+    }>(
+      `SELECT b.id, b.part_id, b.on_hand, p.tracks_serial_spares FROM part_bin b JOIN part p ON p.id = b.part_id
      JOIN storeroom_bin sb ON sb.id = b.bin_id JOIN storeroom sr ON sr.id = b.storeroom_id
      WHERE b.site_id = $1 AND b.id = $2 AND b.deleted_at IS NULL AND p.deleted_at IS NULL
        AND sb.deleted_at IS NULL AND sr.deleted_at IS NULL FOR NO KEY UPDATE OF b`,
@@ -391,6 +449,25 @@ export async function applyPartMovement(
     )
   ).rows[0];
   if (!bin) return { error: "not_found" } as const;
+  const serialNumber =
+    input.kind === "issue" ? input.serialNumber : issue?.serial_number;
+  if (input.kind === "issue" && (bin.tracks_serial_spares || serialNumber)) {
+    if (
+      !bin.tracks_serial_spares ||
+      !serialNumber ||
+      input.quantity !== 1000 ||
+      !resolved.target.asset_id ||
+      resolved.late ||
+      qty(bin.on_hand) < 1000n
+    )
+      return { error: "bad_request" } as const;
+    const available = await tx.client.query(
+      `SELECT 1 FROM available_part_serial
+       WHERE site_id = $1 AND part_bin_id = $2 AND serial_number = $3`,
+      [site, bin.id, serialNumber],
+    );
+    if (!available.rowCount) return { error: "part_balance_changed" } as const;
+  }
   const quantity = BigInt(input.quantity);
   const returned = issue ? qty(issue.returned) : 0n;
   if (
@@ -453,10 +530,11 @@ export async function applyPartMovement(
   )
     return { error: "bad_request" } as const;
 
-  await actAs(tx, allowed.roles, action, {
-    siteId: site,
-    madeAt: options.madeAt ?? null,
-  });
+  if (!serialRelease)
+    await actAs(tx, allowed.roles, action, {
+      siteId: site,
+      madeAt: options.madeAt ?? null,
+    });
   const staged =
     !issue && resolved.target.work_order_id
       ? await consumePartReservations(
@@ -475,6 +553,7 @@ export async function applyPartMovement(
     part_id: bin.part_id,
     part_bin_id: bin.id,
     issue_id: issue?.id ?? null,
+    ...(serialNumber && { serial_number: serialNumber }),
     quantity: quantityText(quantity),
     unit_cost: moneyText(unitCost),
     amount: moneyText(posted.amount),
@@ -521,14 +600,14 @@ export async function applyPartMovement(
       on_hand: quantityText(onHand),
     });
   await reconcilePartBinReservations(tx, site, bin.id);
-  if (row.work_order_id)
+  if (!serialRelease && row.work_order_id)
     await emitEvent(tx, {
       kind: issue ? "work_parts_returned" : "work_parts_issued",
       siteId: site,
       recordId: row.work_order_id,
       payload: { movement_id: row.id },
     });
-  else
+  else if (!serialRelease)
     await emitEvent(tx, {
       kind: issue ? "part_returned" : "part_issued",
       siteId: site,
