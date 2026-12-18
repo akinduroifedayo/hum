@@ -69,6 +69,21 @@ export const partIssue = {
   "session.part-issue.rechargeRequired":
     "Choose an asset or enter a cost centre for this charge.",
   "session.part-issue.movement": "Stock movement",
+  "session.part-issue.returnedMovement": "Returned",
+  "session.part-issue.stockRecorded": "Stock movement recorded",
+  "session.part-issue.stockArrival":
+    "{name} recorded this movement at {made}. Hum received it at {received}.",
+  "session.part-issue.stockAwaitingDecision":
+    "Stock movement recorded. The amount awaits settlement.",
+  "session.part-issue.acceptStockHelp":
+    "Settle the pending amount against its original destination.",
+  "session.part-issue.pendingCharge": "Pending charge",
+  "session.part-issue.pendingCredit": "Pending credit",
+  "session.part-issue.rechargeTo": "Re-charge to",
+  "session.part-issue.creditTo": "Credit to",
+  "session.part-issue.rechargeTarget": "Settlement target",
+  "session.part-issue.stockSettlementHelp":
+    "Settle the pending amount. The recorded stock movement stays in history.",
   "session.part-issue.typedAdditional": "Additional typed parts",
   "session.part-issue.typedQuantity": "{name} · {quantity}",
   "session.part-issue.reconciled": "Confirmed quantities",

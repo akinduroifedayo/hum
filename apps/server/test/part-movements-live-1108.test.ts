@@ -4,7 +4,12 @@ import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { Change, PullResponse, PushResponse } from "@hum/sync";
 import { dispatchEvents } from "../src/notifications.ts";
-import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  PASSWORD,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 test("stock movements apply once, settle late charges and keep site and cost history scoped", async (t) => {
   let clock = Date.now();
@@ -228,7 +233,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
       "GET",
       `${sitePath}/part-costs?work_order_id=${order.id}`,
     ),
-    { currency: "EUR", parts_cost: "16.0000" },
+    { currency: "EUR", parts_cost: "16.0000", pending_parts_cost: "0.0000" },
   );
   const pull = await api<PullResponse>(tech, "POST", "/api/sync/pull", {
     cursors: {},
@@ -265,6 +270,12 @@ test("stock movements apply once, settle late charges and keep site and cost his
   const result = (await push(tech, [late])).receipts[0];
   assert.equal(result?.outcome, "late");
   if (result?.outcome !== "late") throw Error("Missing late receipt");
+  const costPath = `${sitePath}/part-costs?work_order_id=${order.id}`;
+  assert.deepEqual(await api(viewer, "GET", costPath), {
+    currency: "EUR",
+    parts_cost: "16.0000",
+    pending_parts_cost: "5.3333",
+  });
   const decision: Change = {
     ...change,
     table: "sync_conflict",
@@ -395,6 +406,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
       await api(viewer, "GET", `${sitePath}/part-costs?${filter}`),
       {
         parts_cost: routeAmount,
+        pending_parts_cost: "0.0000",
         currency: "EUR",
       },
     );
@@ -406,6 +418,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
     ),
     {
       parts_cost: (16 + Number(routeAmount)).toFixed(4),
+      pending_parts_cost: "0.0000",
       currency: "EUR",
     },
   );
@@ -545,4 +558,553 @@ test("stock movements apply once, settle late charges and keep site and cost his
     "SELECT kind FROM notification WHERE kind IN ('work_parts_issued', 'work_parts_returned', 'part_issued', 'part_returned')",
   );
   assert.equal(silent.rowCount, 0);
+
+  await t.test(
+    "#1109 late stale return posts once and requires a destination to reject",
+    async () => {
+      const returning = {
+        ...change,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+      };
+      const lateReturn = (await push(tech, [returning])).receipts[0];
+      assert.equal(lateReturn?.outcome, "late");
+      if (lateReturn?.outcome !== "late") throw Error("Missing late return");
+      assert.deepEqual(lateReturn.conflicts, []);
+      assert.equal((await push(tech, [returning])).receipts[0]?.replayed, true);
+      const retry = (
+        await push(tech, [{ ...returning, change_id: randomUUID() }])
+      ).receipts[0];
+      assert.equal(retry?.outcome, "late");
+      assert.equal(retry.review_id, lateReturn.review_id);
+      const history = await h.pool.query(
+        "SELECT route FROM sync_conflict WHERE record_id = $1",
+        [returning.record_id],
+      );
+      assert.deepEqual(history.rows, [{ route: "review_queue" }]);
+      const settings = await api<{ events: { kind: string }[] }>(
+        h.admin,
+        "GET",
+        `/api/notification-settings?site=${site.id}`,
+      );
+      assert.equal(
+        settings.events.some(({ kind }) => kind === "review_entry_waiting"),
+        false,
+      );
+      const waitingPath = `/api/notifications/waiting?site=${site.id}`;
+      type Waiting = {
+        review: { count: number } | null;
+        conflicts: { count: number } | null;
+      };
+      assert.equal(
+        (await api<Waiting>(h.admin, "GET", waitingPath)).review?.count,
+        1,
+      );
+      assert.equal(
+        (await api<Waiting>(tech, "GET", waitingPath)).conflicts?.count,
+        1,
+      );
+      for (const person of [tech, viewer, remote])
+        assert.equal(
+          (await api<Waiting>(person, "GET", waitingPath)).review,
+          null,
+        );
+      for (let attempt = 0; attempt < 2; attempt++)
+        assert.equal(
+          (await dispatchEvents(h.pool)).some(
+            (notice) => notice.kind === "review_entry_waiting",
+          ),
+          false,
+        );
+      const reviewEvents = await h.pool.query(
+        `SELECT e.dispatched_at IS NOT NULL AS dispatched,
+           (SELECT count(*)::int FROM notification WHERE record_id = $1) AS inbox_rows
+         FROM hum_event e WHERE e.kind = 'review_entry_waiting' AND e.record_id = $1`,
+        [lateReturn.review_id],
+      );
+      assert.deepEqual(reviewEvents.rows, [
+        { dispatched: true, inbox_rows: 0 },
+      ]);
+      type StockReview = {
+        review: {
+          row: { id: string };
+          record: { current_fields: Record<string, unknown> } | null;
+        }[];
+      };
+      const reviewFor = async (person: string) =>
+        (
+          await api<StockReview>(person, "GET", `${sitePath}/conflicts`)
+        ).review.find(({ row }) => row.id === lateReturn.review_id);
+      const stockFields = (await reviewFor(h.admin))?.record?.current_fields;
+      assert.equal(stockFields?.issue_id, issueId);
+      assert.equal(stockFields?.amount, "8.0000");
+      assert.equal(stockFields?.currency, "EUR");
+      assert.equal(stockFields?.pending, true);
+      assert.match(String(stockFields?.work_order_code ?? ""), /^WO/);
+      assert.equal(
+        (await reviewFor(viewer))?.record?.current_fields.amount,
+        undefined,
+      );
+      const reject = {
+        ...decision,
+        record_id: lateReturn.review_id,
+        fields: { kind: "reject", reason: "Credit the example asset" },
+      };
+      assert.equal(
+        (await push(viewer, [{ ...reject, change_id: randomUUID() }]))
+          .receipts[0]?.outcome,
+        "refused",
+      );
+      assert.equal(
+        (await push(h.admin, [{ ...reject, change_id: randomUUID() }]))
+          .receipts[0]?.outcome,
+        "refused",
+      );
+      assert.deepEqual(await api(viewer, "GET", costPath), {
+        currency: "EUR",
+        parts_cost: "16.0000",
+        pending_parts_cost: "-8.0000",
+      });
+      assert.equal(
+        (
+          await push(h.admin, [
+            {
+              ...reject,
+              change_id: randomUUID(),
+              fields: {
+                ...reject.fields,
+                recharge: { asset_id: assets.child.id },
+              },
+            },
+          ])
+        ).receipts[0]?.outcome,
+        "applied",
+      );
+      clock += 60_000;
+      await h.sync.finalizeDue();
+      const reviewPull = async (person: string) =>
+        (
+          await api<PullResponse>(person, "POST", "/api/sync/pull", {
+            cursors: {},
+          })
+        ).pages
+          .flatMap(({ rows }) => rows)
+          .find(
+            ({ table, row }) =>
+              table === "sync_conflict" && row.id === lateReturn.review_id,
+          );
+      assert.equal(
+        (await reviewPull(tech))?.row.reject_reason,
+        reject.fields.reason,
+      );
+      assert.equal((await reviewPull(viewer))?.row.reject_reason ?? null, null);
+      assert.equal(await reviewPull(remote), undefined);
+      const auditPath = `${sitePath}/audit?record=${order.id}&table=work_order`;
+      const hasRejection = async (person: string) =>
+        JSON.stringify(await api(person, "GET", auditPath)).includes(
+          reject.fields.reason,
+        );
+      assert.equal(await hasRejection(tech), true);
+      assert.equal(await hasRejection(h.admin), true);
+      assert.equal(await hasRejection(viewer), false);
+      const posted = await h.pool.query(
+        `SELECT m.pending, m.recharged_asset_id, w.status,
+        (SELECT sum(quantity)::text FROM part_movement WHERE issue_id = $2) AS returned
+        FROM part_movement m JOIN work_order w ON w.id = m.work_order_id WHERE m.id = $1`,
+        [returning.record_id, issueId],
+      );
+      assert.deepEqual(posted.rows, [
+        {
+          pending: false,
+          recharged_asset_id: assets.child.id,
+          status: "cancelled",
+          returned: "4.000",
+        },
+      ]);
+      assert.deepEqual(await api(viewer, "GET", costPath), {
+        currency: "EUR",
+        parts_cost: "16.0000",
+        pending_parts_cost: "0.0000",
+      });
+    },
+  );
+
+  await t.test(
+    "#1109 accepting a late charge preserves a cancelled PM cycle outcome",
+    async () => {
+      await api(planner, "POST", `/api/work-orders/${routeOrder}/cancel`, {
+        from: "approved",
+        reason: "Example round skipped",
+      });
+      const outcome = async () =>
+        (
+          await h.pool.query(
+            `SELECT o.* FROM pm_cycle_outcome o JOIN work_order w ON w.pm_id = o.pm_id
+       WHERE w.id = $1 ORDER BY o.cycle_index`,
+            [routeOrder],
+          )
+        ).rows;
+      const before = await outcome();
+      assert.equal(before.length, 1);
+      assert.equal(before[0]?.outcome, "skipped");
+      const routeIssue = {
+        ...late,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+        fields: {
+          ...late.fields,
+          work_order_id: routeOrder,
+          checkpoint_id: checkpoint.id,
+        },
+      };
+      const review = (await push(tech, [routeIssue])).receipts[0];
+      assert.equal(review?.outcome, "late");
+      if (review?.outcome !== "late") throw Error("Missing late PM charge");
+      assert.equal(
+        (
+          await push(h.admin, [
+            {
+              ...decision,
+              change_id: randomUUID(),
+              record_id: review.review_id,
+              fields: { kind: "accept", seen: review.record_version },
+            },
+          ])
+        ).receipts[0]?.outcome,
+        "applied",
+      );
+      clock += 60_000;
+      await h.sync.finalizeDue();
+      assert.deepEqual(await outcome(), before);
+      const posted = await h.pool.query(
+        `SELECT w.status, m.pending FROM work_order w JOIN part_movement m ON m.work_order_id = w.id
+       WHERE m.id = $1`,
+        [routeIssue.record_id],
+      );
+      assert.deepEqual(posted.rows, [{ status: "cancelled", pending: false }]);
+    },
+  );
+
+  await t.test(
+    "#1109 contractor expiry preserves the stock permission boundary",
+    async () => {
+      const { guest, link } = await api<{
+        guest: { id: string };
+        link: { token: string };
+      }>(
+        planner,
+        "POST",
+        `${sitePath}/guests`,
+        {
+          name: "Example Stock Contractor",
+          email: "stock.contractor@example.test",
+          ends_on: "2099-12-31",
+        },
+        201,
+      );
+      const { token } = await api<{ token: string }>(
+        guest.id,
+        "POST",
+        `/api/links/${link.token}`,
+        {
+          password: PASSWORD,
+          client: "phone",
+          device_id: randomUUID(),
+        },
+      );
+      tokens.set(guest.id, token);
+      await api(planner, "PATCH", `/api/work-orders/${affected}`, {
+        lead_id: tech,
+        assignee_ids: [guest.id],
+      });
+      const stock = {
+        ...late,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+        access: 0,
+        fields: { ...late.fields, work_order_id: affected },
+        made_at: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+      };
+      assert.equal(
+        (await push(guest.id, [stock])).receipts[0]?.outcome,
+        "refused",
+      );
+      await withActor(h.pool, "system:migration", (tx) =>
+        tx.client.query(
+          "UPDATE site_guest SET ends_on = current_date - 2 WHERE person_id = $1",
+          [guest.id],
+        ),
+      );
+      const expired = await api(
+        guest.id,
+        "POST",
+        "/api/sync/pull",
+        { cursors: {} },
+        401,
+      );
+      assert.deepEqual(expired, {
+        error: "guest_access_ended",
+        reason: "end_date",
+      });
+      const expiredStock = { ...stock, change_id: randomUUID() };
+      const queued = await api<PushResponse>(
+        guest.id,
+        "POST",
+        "/api/sync/ended-guest",
+        { changes: [expiredStock] },
+      );
+      assert.deepEqual(queued.receipts, []);
+      const records = await h.pool.query(
+        `SELECT id FROM part_movement WHERE id = $1
+       UNION ALL SELECT id FROM sync_conflict WHERE table_name = 'part_movement' AND record_id = $1`,
+        [stock.record_id],
+      );
+      assert.deepEqual(records.rows, []);
+    },
+  );
+
+  await t.test(
+    "#1109 seen completion posts normally and accepting on Closed reopens",
+    async () => {
+      const supervisor = await h.person("Example Movement Supervisor");
+      await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: site.id,
+          person_id: supervisor,
+          roles: ["Supervisor"],
+        }),
+      );
+      tokens.set(supervisor, (await h.signIn(supervisor)).token);
+      const asset = await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "asset", {
+          site_id: site.id,
+          location_id: fixture.location.id,
+          name: "Example Retired Pump",
+        }),
+      );
+      const created = await api<{ work_order: { id: string } }>(
+        planner,
+        "POST",
+        `${sitePath}/work-orders`,
+        {
+          asset_id: asset.id,
+          location_id: null,
+          title: "Fit another example seal",
+          work_type: "corrective",
+          urgency: "normal",
+        },
+        201,
+      );
+      const id = created.work_order.id;
+      const work = `/api/work-orders/${id}`;
+      await api(planner, "POST", `${work}/plan`, { from: "approved" });
+      await readyToSchedule(h.pool, planner, id);
+      await api(planner, "POST", `${work}/schedule`, { from: "planned" });
+      await api(tech, "POST", `${work}/start`, { from: "scheduled" });
+      const schedule = await h.pool.query<{ week_start: string }>(
+        "SELECT date_trunc('week', scheduled_day::timestamp)::date::text AS week_start FROM work_order WHERE id = $1",
+        [id],
+      );
+      const week = schedule.rows[0]?.week_start;
+      assert.ok(week);
+      const weekPath = `${sitePath}/weeks/${week}`;
+      const lock = await api<{ week: { locked: boolean } }>(
+        planner,
+        "POST",
+        `${weekPath}/lock`,
+      );
+      assert.ok(lock.week);
+      const whileLocked = {
+        ...late,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+        fields: { ...late.fields, work_order_id: id },
+      };
+      assert.equal(
+        (await push(tech, [whileLocked])).receipts[0]?.outcome,
+        "applied",
+      );
+      await api(supervisor, "POST", `${work}/complete`, {
+        from: "in_progress",
+      });
+      const status = await h.pool.query<{ version: number }>(
+        "SELECT (field_versions->>'status')::int AS version FROM work_order WHERE id = $1",
+        [id],
+      );
+      const seen = status.rows[0]?.version;
+      assert.ok(seen);
+      const issueAfter = (seen_status: number): Change => ({
+        ...late,
+        change_id: randomUUID(),
+        record_id: randomUUID(),
+        seen_status,
+        fields: { ...late.fields, work_order_id: id, seen_on_hand: 99 },
+      });
+      assert.equal(
+        (await push(tech, [issueAfter(seen)])).receipts[0]?.outcome,
+        "applied",
+      );
+      const unseen = (await push(tech, [issueAfter(seen - 1)])).receipts[0];
+      assert.equal(unseen?.outcome, "late");
+      await api(supervisor, "POST", `${work}/close`, { from: "complete" });
+      const closedIssue = issueAfter(seen);
+      const closed = (await push(tech, [closedIssue])).receipts[0];
+      assert.equal(closed?.outcome, "late");
+      if (closed?.outcome !== "late") throw Error("Missing closed late entry");
+      assert.equal(
+        (
+          await push(supervisor, [
+            {
+              ...decision,
+              change_id: randomUUID(),
+              record_id: closed.review_id,
+              fields: { kind: "accept", seen: closed.record_version },
+            },
+          ])
+        ).receipts[0]?.outcome,
+        "applied",
+      );
+      clock += 60_000;
+      await h.sync.finalizeDue();
+      const reopened = await h.pool.query(
+        `SELECT w.status, e.reason, m.pending FROM work_order w
+       JOIN work_order_event e ON e.work_order_id = w.id
+       JOIN part_movement m ON m.work_order_id = w.id
+       WHERE m.id = $1 ORDER BY e.sync_seq DESC LIMIT 1`,
+        [closedIssue.record_id],
+      );
+      assert.deepEqual(reopened.rows, [
+        {
+          status: "in_progress",
+          reason: "Late offline entry",
+          pending: false,
+        },
+      ]);
+      await api(supervisor, "POST", `${work}/complete`, {
+        from: "in_progress",
+      });
+      await api(supervisor, "POST", `${work}/close`, { from: "complete" });
+      await api(h.admin, "POST", `/api/assets/${asset.id}/retire`, {
+        reason: "Example pump was replaced",
+        children: "move_up",
+        child_ids: [],
+      });
+      const retiredIssue = issueAfter(seen);
+      const retired = (await push(tech, [retiredIssue])).receipts[0];
+      assert.equal(retired?.outcome, "late");
+      if (retired?.outcome !== "late")
+        throw Error("Missing retired late entry");
+      assert.equal(
+        (
+          await push(supervisor, [
+            {
+              ...decision,
+              change_id: randomUUID(),
+              record_id: retired.review_id,
+              fields: { kind: "accept", seen: retired.record_version },
+            },
+          ])
+        ).receipts[0]?.outcome,
+        "applied",
+      );
+      clock += 60_000;
+      await h.sync.finalizeDue();
+      const kept = await h.pool.query(
+        `SELECT w.status, m.pending, c.late_reason FROM work_order w
+         JOIN part_movement m ON m.work_order_id = w.id
+         JOIN sync_conflict c ON c.record_id = m.id AND c.table_name = 'part_movement'
+         WHERE m.id = $1`,
+        [retiredIssue.record_id],
+      );
+      assert.deepEqual(kept.rows, [
+        {
+          status: "closed",
+          pending: false,
+          late_reason: "retired",
+        },
+      ]);
+    },
+  );
+
+  await t.test(
+    "#1109 a separately credited return settles while its issue awaits review",
+    async () => {
+      const issue = {
+        ...late,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+      };
+      const issueReview = (await push(tech, [issue])).receipts[0];
+      assert.equal(issueReview?.outcome, "late");
+      if (issueReview?.outcome !== "late") throw Error("Missing issue review");
+      const returning = {
+        ...issue,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+        fields: { issue_id: issue.record_id, quantity: 1 },
+      };
+      const returnReview = (await push(tech, [returning])).receipts[0];
+      assert.equal(returnReview?.outcome, "late");
+      if (returnReview?.outcome !== "late")
+        throw Error("Missing return review");
+
+      const stock = async () =>
+        (
+          await h.pool.query(
+            "SELECT on_hand FROM part_site_cost WHERE site_id = $1 AND part_id = $2",
+            [site.id, fixture.part.id],
+          )
+        ).rows;
+      const stockBefore = await stock();
+      assert.equal(stockBefore.length, 1);
+      assert.equal((await push(tech, [returning])).receipts[0]?.replayed, true);
+      const assetCosts = `${sitePath}/part-costs?asset_id=${assets.child.id}`;
+      type Cost = { parts_cost: string; pending_parts_cost: string };
+      const before = await api<Cost>(viewer, "GET", assetCosts);
+      const rejected = (
+        await push(h.admin, [
+          {
+            ...decision,
+            record_id: returnReview.review_id,
+            change_id: randomUUID(),
+            fields: {
+              kind: "reject",
+              reason: "Credit the example asset",
+              recharge: { asset_id: assets.child.id },
+            },
+          },
+        ])
+      ).receipts[0];
+      assert.equal(rejected?.outcome, "applied");
+      clock += 60_000;
+      await h.sync.finalizeDue();
+      const {
+        rows: [posted],
+      } = await h.pool.query(
+        `SELECT m.pending, i.pending AS issue_pending, m.amount::text,
+        c.status, c.resolution, m.recharged_asset_id, ic.status AS issue_status
+       FROM part_movement m JOIN part_movement i ON i.id = m.issue_id
+       JOIN sync_conflict c ON c.id = $2
+       JOIN sync_conflict ic ON ic.id = $3 WHERE m.id = $1`,
+        [returning.record_id, returnReview.review_id, issueReview.review_id],
+      );
+      assert.ok(posted);
+      assert.deepEqual(posted, {
+        pending: false,
+        issue_pending: true,
+        amount: "4.0000",
+        status: "resolved",
+        resolution: "rejected",
+        recharged_asset_id: assets.child.id,
+        issue_status: "open",
+      });
+      assert.deepEqual(await stock(), stockBefore);
+      assert.deepEqual(await api<Cost>(viewer, "GET", assetCosts), {
+        ...before,
+        parts_cost: (Number(before.parts_cost) - Number(posted.amount)).toFixed(
+          4,
+        ),
+      });
+    },
+  );
 });

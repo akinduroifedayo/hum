@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { partRecharge } from "@hum/session";
+import { movementMoney, partRecharge, pendingStockReview } from "@hum/session";
 import { reviewedMovementFields } from "../src/parts/part-issue-review.ts";
 
 test("rebases a refused return only within the reviewed balance", () => {
@@ -23,4 +23,27 @@ test("a reviewer supplies exactly one recharge target", () => {
   assert.deepEqual(partRecharge("centre", "  Utilities  "), {
     cost_centre: "Utilities",
   });
+});
+
+test("#1109 names the existing charge or credit separately from the movement", () => {
+  const fields = {
+    issue_id: null,
+    quantity: "1.000",
+    pending: true,
+    currency: "EUR",
+    amount: "8.0000",
+  };
+  const issue = pendingStockReview(fields);
+  assert.equal(issue?.movement, "Issued");
+  assert.equal(issue?.targetLabel, "Re-charge to");
+  assert.equal(issue?.charge, movementMoney("EUR", "8.0000"));
+  const returned = pendingStockReview({
+    ...fields,
+    issue_id: "original-issue",
+  });
+  assert.equal(returned?.movement, "Returned");
+  assert.equal(returned?.targetLabel, "Credit to");
+  assert.equal(returned?.chargeLabel, "Pending credit");
+  assert.equal(returned?.charge, issue?.charge);
+  assert.equal(pendingStockReview({ ...fields, pending: false })?.charge, null);
 });

@@ -73,6 +73,62 @@ const retiredPump = {
   version: 7,
 };
 
+it("#1109 links a late return to its work order and sends its credit destination", () => {
+  const item = {
+    entry: detail("late-stock", {
+      table_name: "part_movement",
+      op: "create",
+      late_reason: "closed",
+      fields: { issue_id: BAY, quantity: 1 },
+    }),
+    record: { ...retiredPump, state: "closed", work_order_id: PUMP },
+  };
+  assert.ok(item.entry.detail);
+  const stock = view([item], true);
+  assert.equal(reviewQueueOf(stock, "any", "work_order").items.length, 1);
+  assert.equal(lateOf(stock, PIA, "work_order", PUMP)?.open, 1);
+  assert.equal(acceptLabel({ ...item, entry: item.entry }), "Accept & reopen");
+  assert.equal(
+    acceptLabel({
+      ...item,
+      entry: item.entry,
+      record: { ...item.record, asset_retired: true },
+    }),
+    "Accept & attach (status unchanged)",
+  );
+  assert.equal(
+    acceptLabel({
+      ...item,
+      entry: item.entry,
+      record: { ...item.record, state: "cancelled" },
+    }),
+    "Accept & attach (status unchanged)",
+  );
+  assert.equal(
+    acceptLabel({
+      ...item,
+      entry: item.entry,
+      record: { ...item.record, state: "complete" },
+    }),
+    "Accept",
+  );
+  assert.deepEqual(
+    decisionChange(
+      { ...item, entry: item.entry },
+      {
+        kind: "reject",
+        reason: " Credit the bench ",
+        recharge: { cost_centre: "Bench" },
+      },
+    ).fields,
+    {
+      kind: "reject",
+      reason: "Credit the bench",
+      recharge: { cost_centre: "Bench" },
+    },
+  );
+});
+
 describe("the web review queue (#77)", () => {
   const queue = view(
     [

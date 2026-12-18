@@ -2109,7 +2109,7 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.reject": "Reject",
   "web.conflicts-copy.conflictsCopy.rejectWithReason": "Reject with reason",
   "web.conflicts-copy.conflictsCopy.reviewIntro":
-    "Late entries wait here for a Supervisor, Manager or Admin. Nothing in them is applied until someone accepts.",
+    "Late entries wait here for a Supervisor, Manager or Admin to review.",
   "web.conflicts-copy.conflictsCopy.lateEntriesExplained":
     "An entry is late when it reaches Hum after its asset was Retired or after its author’s access ended.",
   "web.conflicts-copy.conflictsCopy.fieldEdited": "{field} edited",

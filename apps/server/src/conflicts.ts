@@ -227,7 +227,8 @@ const RECORD_SQL = `CASE c.table_name
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
   WHEN 'part_movement' THEN (
     SELECT to_jsonb(m) || jsonb_build_object('code', p.code, 'name', p.name,
-      'state', w.status, 'asset_retired', a.state = 'retired')
+      'state', w.status, 'asset_retired', a.state = 'retired', 'work_order_code', w.code,
+      'amount', m.amount::text)
     FROM part_movement m JOIN part p ON p.id = m.part_id
     LEFT JOIN work_order w ON w.id = m.work_order_id
     LEFT JOIN asset a ON a.id = m.asset_id
@@ -456,7 +457,20 @@ export function createConflictsService({
                       ? record.location_id
                       : null,
                   current_fields: Object.fromEntries(
-                    entryFields(row)
+                    [
+                      ...entryFields(row),
+                      ...(row.table_name === "part_movement" &&
+                      row.detail === true
+                        ? [
+                            "amount",
+                            "currency",
+                            "issue_id",
+                            "pending",
+                            "quantity",
+                            "work_order_code",
+                          ]
+                        : []),
+                    ]
                       .filter((field) => Object.hasOwn(record, field))
                       .map((field) => [field, record[field]]),
                   ),
