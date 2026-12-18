@@ -617,7 +617,10 @@ export function createPartMovementsService(pool: Pool) {
         ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) END`;
       const amount =
         "CASE WHEN m.issue_id IS NULL THEN m.amount ELSE -m.amount END";
-      const pending = "(m.pending OR coalesce(i.pending, false))";
+      const pending = `(m.pending OR (
+        m.recharged_asset_id IS NULL AND m.recharged_cost_centre IS NULL
+        AND coalesce(i.pending, false)
+      ))`;
       const { rows } = await pool.query<{
         parts_cost: string;
         pending_parts_cost: string;

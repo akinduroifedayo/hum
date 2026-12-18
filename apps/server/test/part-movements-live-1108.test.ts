@@ -1025,4 +1025,86 @@ test("stock movements apply once, settle late charges and keep site and cost his
       ]);
     },
   );
+
+  await t.test(
+    "#1109 a separately credited return settles while its issue awaits review",
+    async () => {
+      const issue = {
+        ...late,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+      };
+      const issueReview = (await push(tech, [issue])).receipts[0];
+      assert.equal(issueReview?.outcome, "late");
+      if (issueReview?.outcome !== "late") throw Error("Missing issue review");
+      const returning = {
+        ...issue,
+        record_id: randomUUID(),
+        change_id: randomUUID(),
+        fields: { issue_id: issue.record_id, quantity: 1 },
+      };
+      const returnReview = (await push(tech, [returning])).receipts[0];
+      assert.equal(returnReview?.outcome, "late");
+      if (returnReview?.outcome !== "late")
+        throw Error("Missing return review");
+
+      const stock = async () =>
+        (
+          await h.pool.query(
+            "SELECT on_hand FROM part_site_cost WHERE site_id = $1 AND part_id = $2",
+            [site.id, fixture.part.id],
+          )
+        ).rows;
+      const stockBefore = await stock();
+      assert.equal(stockBefore.length, 1);
+      assert.equal((await push(tech, [returning])).receipts[0]?.replayed, true);
+      const assetCosts = `${sitePath}/part-costs?asset_id=${assets.child.id}`;
+      type Cost = { parts_cost: string; pending_parts_cost: string };
+      const before = await api<Cost>(viewer, "GET", assetCosts);
+      const rejected = (
+        await push(h.admin, [
+          {
+            ...decision,
+            record_id: returnReview.review_id,
+            change_id: randomUUID(),
+            fields: {
+              kind: "reject",
+              reason: "Credit the example asset",
+              recharge: { asset_id: assets.child.id },
+            },
+          },
+        ])
+      ).receipts[0];
+      assert.equal(rejected?.outcome, "applied");
+      clock += 60_000;
+      await h.sync.finalizeDue();
+      const {
+        rows: [posted],
+      } = await h.pool.query(
+        `SELECT m.pending, i.pending AS issue_pending, m.amount::text,
+        c.status, c.resolution, m.recharged_asset_id, ic.status AS issue_status
+       FROM part_movement m JOIN part_movement i ON i.id = m.issue_id
+       JOIN sync_conflict c ON c.id = $2
+       JOIN sync_conflict ic ON ic.id = $3 WHERE m.id = $1`,
+        [returning.record_id, returnReview.review_id, issueReview.review_id],
+      );
+      assert.ok(posted);
+      assert.deepEqual(posted, {
+        pending: false,
+        issue_pending: true,
+        amount: "4.0000",
+        status: "resolved",
+        resolution: "rejected",
+        recharged_asset_id: assets.child.id,
+        issue_status: "open",
+      });
+      assert.deepEqual(await stock(), stockBefore);
+      assert.deepEqual(await api<Cost>(viewer, "GET", assetCosts), {
+        ...before,
+        parts_cost: (Number(before.parts_cost) - Number(posted.amount)).toFixed(
+          4,
+        ),
+      });
+    },
+  );
 });
