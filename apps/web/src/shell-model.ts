@@ -344,6 +344,7 @@ export function sheetFor(width: number, rootFontPx: number): boolean {
 }
 
 export type ShellPage =
+  | "purchases"
   | "work-orders"
   | "pms"
   | "assets"
@@ -357,6 +358,7 @@ export type ShellPage =
   | "ai"
   | "priority"
   | "hold-reasons"
+  | "purchase-approval-settings"
   | "close-out"
   | "request-links"
   | "crews"
@@ -371,6 +373,7 @@ export type ShellPage =
 
 /** The nav item a page keeps selected. */
 export type NavSection =
+  | "purchases"
   | "work-orders"
   | "pms"
   | "assets"
@@ -391,6 +394,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   pms: "pms",
   assets: "assets",
   parts: "parts",
+  purchases: "purchases",
   reports: "reports",
   conflicts: "conflicts",
   notifications: "notifications",
@@ -405,6 +409,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   priority: "manage",
   "hold-reasons": "manage",
   "close-out": "manage",
+  "purchase-approval-settings": "manage",
   "request-links": "manage",
   crews: "manage",
   "mail-service": "manage",

@@ -548,7 +548,17 @@ export function Dock({
         tooltip: { title: purchaseCopy.title, badge: purchaseCopy.fixture },
         go: fixture.onPurchases,
       }
-    : null;
+    : mayHere(session, "readPurchases")
+      ? {
+          key: "purchases",
+          label: purchaseCopy.title,
+          icon: "part",
+          current: section === "purchases",
+          unbuilt: false,
+          tooltip: { title: purchaseCopy.title },
+          go: () => onPage("purchases"),
+        }
+      : null;
   const destinations = [
     ...modules.filter((m) => !fixture || m.id === "parts").map(moduleAt),
     ...(purchaseAt ? [purchaseAt] : []),
@@ -583,19 +593,24 @@ export function Dock({
   );
 
   if (nav === "bar") {
-    const more = [...moreModules.map(moduleAt), ...below];
+    const more = [
+      ...moreModules.map(moduleAt),
+      ...(purchaseAt && !fixture ? [purchaseAt] : []),
+      ...below,
+    ];
     const ownTitles: Record<OwnTitlePage, string> = {
       "delivery-log": t("web.deliveryLog.title"),
       notifications: notificationsCopy.title,
       "notification-settings": notificationsCopy.title,
       request: t("web.requestView.request"),
     };
-    const title = fixture?.purchases
-      ? purchaseCopy.title
-      : narrowTitleIsOwn(page)
-        ? ownTitles[page]
-        : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
-          manageLabel);
+    const title =
+      fixture?.purchases || page === "purchases"
+        ? purchaseCopy.title
+        : narrowTitleIsOwn(page)
+          ? ownTitles[page]
+          : ([...modules.map(moduleAt), ...below].find((d) => d.current)
+              ?.label ?? manageLabel);
     return (
       <>
         <header className="shell-narrow-head">
@@ -740,6 +755,9 @@ export function Dock({
             : modules.map((m, i) => (
                 <Fragment key={m.id}>
                   <li>{tile(moduleAt(m), i + 1)}</li>
+                  {m.id === "parts" && purchaseAt && (
+                    <li>{tile(purchaseAt, i + 2)}</li>
+                  )}
                   {import.meta.env.DEV &&
                     m.id === "parts" &&
                     typeof window !== "undefined" &&

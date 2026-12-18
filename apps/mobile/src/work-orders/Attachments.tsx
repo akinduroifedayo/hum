@@ -103,16 +103,16 @@ const sourceOf = (row: AttachmentRow, media: PhoneMedia): Source | null =>
 
 /** Photos and recordings after Plan: the capture row, thumbnails and voice notes (DESIGN.md #145). */
 export function Attachments({
-  media,
-  order,
+  record,
   onReveal,
   heading = true,
   voice,
   onVoiceBusy,
   online = true,
 }: {
-  media: PhoneMedia;
-  order: WorkOrderNode;
+  record:
+    | { media: PhoneMedia; order: WorkOrderNode }
+    | { onRecording: (draft: { uri: string; durationMs: number }) => void };
   /** Brings a refusal or failure into view when it appears (its y and height in this section). */
   onReveal?: (y: number, height: number) => void;
   /** The close-out sheet's capture row has no section title (#162 P1). */
@@ -124,12 +124,20 @@ export function Attachments({
   online?: boolean;
 }) {
   const { colors, reduceMotion, fontScale } = useShell();
-  const view = attachmentsOf(
-    media.itemsOf(order.id),
-    { roles: media.roles, personId: media.personId, guest: media.guest },
-    order.status,
-    media.limit,
-  );
+  const media = "media" in record ? record.media : null;
+  const view =
+    "media" in record
+      ? attachmentsOf(
+          record.media.itemsOf(record.order.id),
+          {
+            roles: record.media.roles,
+            personId: record.media.personId,
+            guest: record.media.guest,
+          },
+          record.order.status,
+          record.media.limit,
+        )
+      : { capture: true, rows: [] };
   const [camera, setCamera] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Every recording reads its meter: the live waveform and the saved
@@ -209,7 +217,17 @@ export function Attachments({
     peaks?: number[] | null;
   }) => {
     try {
-      const result = await media.attach(order.id, taken);
+      if ("onRecording" in record) {
+        if (
+          taken.kind === "recording" &&
+          taken.durationMs &&
+          taken.durationMs > 0
+        )
+          record.onRecording({ uri: taken.uri, durationMs: taken.durationMs });
+        else say(words.notSaved(words.aVoiceNote));
+        return;
+      }
+      const result = await record.media.attach(record.order.id, taken);
       say(result.ok ? null : result.problem);
     } catch {
       say(words.notSaved(noun(taken.kind)));
@@ -311,7 +329,7 @@ export function Attachments({
   const pendingSeek = useRef<number | null>(null);
   const load = (row: AttachmentRow): boolean => {
     if (playingId === row.id && failedId !== row.id) return true;
-    const source = sourceOf(row, media);
+    const source = media ? sourceOf(row, media) : null;
     if (!source) return false;
     pendingSeek.current = null;
     player.pause();
@@ -399,31 +417,33 @@ export function Attachments({
             fontScale >= largeTextScale && styles.tilesStacked,
           ]}
         >
-          <Press
-            label={words.photo}
-            state={{ disabled: busy }}
-            onPress={
-              busy
-                ? undefined
-                : () => {
-                    say(null);
-                    setCamera(true);
-                  }
-            }
-            style={[
-              styles.tile,
-              {
-                minHeight: voice ? 80 : 50,
-                backgroundColor: colors.surface,
-                borderColor: colors.hairlineStrong,
-              },
-            ]}
-          >
-            <Icon name="camera" size={22} color={colors.textPrimary} />
-            <HumText type="body-large" color={colors.textPrimary}>
-              {words.photo}
-            </HumText>
-          </Press>
+          {media && (
+            <Press
+              label={words.photo}
+              state={{ disabled: busy }}
+              onPress={
+                busy
+                  ? undefined
+                  : () => {
+                      say(null);
+                      setCamera(true);
+                    }
+              }
+              style={[
+                styles.tile,
+                {
+                  minHeight: voice ? 80 : 50,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairlineStrong,
+                },
+              ]}
+            >
+              <Icon name="camera" size={22} color={colors.textPrimary} />
+              <HumText type="body-large" color={colors.textPrimary}>
+                {words.photo}
+              </HumText>
+            </Press>
+          )}
           <Press
             label={
               voice
@@ -539,7 +559,7 @@ export function Attachments({
           </HumText>
         </View>
       ) : null}
-      {photos.length > 0 ? (
+      {media && photos.length > 0 ? (
         <View style={styles.thumbs}>
           {photos.map((row) => {
             const source = sourceOf(row, media);
@@ -597,7 +617,7 @@ export function Attachments({
           })}
         </View>
       ) : null}
-      {recordings.length > 0 ? (
+      {media && recordings.length > 0 ? (
         <View
           style={[
             styles.box,

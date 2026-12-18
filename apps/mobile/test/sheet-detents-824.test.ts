@@ -277,7 +277,11 @@ describe("the three sheets use it (#824 G1)", () => {
       composer,
       /useState\(kept\?\.body \?\? edit\?\.body \?\? ""\)/,
     );
-    assert.equal((composer.match(/\bsent\(\);/g) ?? []).length, 2);
+    assert.match(
+      composer,
+      /const purchaseAttachment = recording\?\.uri \?\? photos\[0\];\s+if \(purchasePhoto && purchaseAttachment\) \{[\s\S]*?if \(problem\) setProblem\(problem\);\s+else sent\(\);\s+return;/,
+    );
+    assert.equal((composer.match(/\bsent\(\);/g) ?? []).length, 3);
     assert.doesNotMatch(composer, /<Modal/);
   });
 });

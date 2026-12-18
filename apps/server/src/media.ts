@@ -303,7 +303,8 @@ export function createMediaService({
               missing_reason: null,
             }),
           });
-          recordingVerified = row.kind === "recording";
+          recordingVerified =
+            row.kind === "recording" && row.work_order_id !== null;
           // Its draft is there before anything may close the work order.
           if (recordingVerified) await drafts?.claim(tx, id);
           await closeWhenFree(tx, row);

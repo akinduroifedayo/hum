@@ -33,6 +33,7 @@ import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
+import { VoiceNote } from "../work-orders/VoiceNote.tsx";
 import "./comments.css";
 
 type ThreadRows = {
@@ -278,9 +279,17 @@ export function CommentRow({
             </p>
             {comment.photos.length ? (
               <div className="comment-photos">
-                {comment.photos.map((photo) => (
-                  <BrowserCommentPhoto photo={photo} key={photo.id} />
-                ))}
+                {comment.photos.map((photo) => {
+                  if (photo.durationMs === undefined)
+                    return <BrowserCommentPhoto photo={photo} key={photo.id} />;
+                  return photo.verified ? (
+                    <VoiceNote
+                      mediaId={photo.id}
+                      durationMs={photo.durationMs}
+                      key={photo.id}
+                    />
+                  ) : null;
+                })}
               </div>
             ) : null}
           </>

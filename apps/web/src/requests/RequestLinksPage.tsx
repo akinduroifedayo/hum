@@ -71,6 +71,7 @@ export interface RequestLinksPageProps {
     ((leave: () => void, stay?: () => void) => () => void) | null
   >;
   nav: {
+    onPurchasing?: () => void;
     onSites?: () => void;
     onPeople?: () => void;
     onAssetTypes: () => void;
@@ -286,6 +287,7 @@ export function RequestLinksPage({
       siteName={site.name}
       count={null}
       notify={notify}
+      onPurchasing={guarded(nav.onPurchasing)}
       onSites={guarded(nav.onSites)}
       onAssetTypes={guarded(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={guarded(nav.onPeople)}

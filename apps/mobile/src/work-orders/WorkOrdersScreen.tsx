@@ -2209,7 +2209,10 @@ function WorkOrderPage({
               view.current.attachments = e.nativeEvent.layout.y;
             }}
           >
-            <Attachments media={data.media} order={order} onReveal={reveal} />
+            <Attachments
+              record={{ media: data.media, order }}
+              onReveal={reveal}
+            />
           </View>
         ) : null}
       </>

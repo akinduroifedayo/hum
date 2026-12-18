@@ -25,8 +25,11 @@ export type ManageOverlay =
   | "ai"
   | "labour"
   | "settings"
-  | "notifications";
-export type ScreenId = Exclude<ManageOverlay, "notifications"> | "locations";
+  | "notifications"
+  | "purchase-approval-settings";
+export type ScreenId =
+  | Exclude<ManageOverlay, "notifications" | "purchase-approval-settings">
+  | "locations";
 
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }

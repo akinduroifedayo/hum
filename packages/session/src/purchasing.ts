@@ -41,6 +41,55 @@ export interface PurchaseOrderRecord {
   terms: PurchaseTerms;
 }
 
+export function purchaseOrderPath(siteId: string, orderId: string): string {
+  return `/api/sites/${encodeURIComponent(siteId)}/purchase-orders/${encodeURIComponent(orderId)}`;
+}
+
+export function parsePurchaseOrder(
+  value: unknown,
+  siteId: string,
+  orderId: string,
+): PurchaseOrderRecord {
+  if (typeof value !== "object" || value === null || !("order" in value))
+    throw new Error("invalid_purchase_order");
+  const order = value.order as Partial<PurchaseOrderRecord> | null;
+  if (
+    !order ||
+    order.site_id !== siteId ||
+    order.id !== orderId ||
+    typeof order.version !== "number" ||
+    !Number.isSafeInteger(order.version) ||
+    order.version < 1 ||
+    (order.status !== "pending" &&
+      order.status !== "approved" &&
+      order.status !== "rejected" &&
+      order.status !== "dispatched") ||
+    typeof order.part !== "string" ||
+    typeof order.vendor !== "string" ||
+    typeof order.currency !== "string" ||
+    (order.lead_days !== null && typeof order.lead_days !== "number") ||
+    typeof order.terms !== "object" ||
+    order.terms === null ||
+    typeof order.terms.vendor_id !== "string" ||
+    typeof order.terms.stock_units !== "number" ||
+    typeof order.terms.total_cost !== "string" ||
+    (order.terms.expected_date !== null &&
+      typeof order.terms.expected_date !== "string")
+  )
+    throw new Error("invalid_purchase_order");
+  return {
+    id: order.id,
+    site_id: order.site_id,
+    version: order.version,
+    status: order.status,
+    part: order.part,
+    vendor: order.vendor,
+    currency: order.currency,
+    lead_days: order.lead_days,
+    terms: order.terms,
+  };
+}
+
 export function purchaseTerms(
   offer: PurchaseOffer,
   units: number,

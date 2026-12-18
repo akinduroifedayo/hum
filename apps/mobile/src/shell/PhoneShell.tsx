@@ -93,6 +93,11 @@ import {
   PurchaseFixtureScreen,
   PurchaseHarness,
 } from "../parts/PurchaseFixtureScreen";
+import {
+  PurchaseOrderNotice,
+  type PurchaseTarget,
+} from "../parts/PurchaseOrderNotice.tsx";
+import type { PhonePurchases } from "../parts/purchase-order-api.ts";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
@@ -1094,6 +1099,7 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for a Manager who reads site records (#523). */
   compliance?: ComplianceStore | null;
+  purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
     api: PartsApi;
@@ -1143,6 +1149,7 @@ function Frame({
   syncedAt = null,
   compliance = null,
   parts = null,
+  purchaseOrder,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -1156,6 +1163,11 @@ function Frame({
   const [transferNotice, setTransferNotice] = useState<{
     id: string;
     siteId: string;
+  } | null>(null);
+  const [purchaseNotice, setPurchaseNotice] = useState<{
+    target: PurchaseTarget | null;
+    scope: string;
+    api: PhonePurchases;
   } | null>(null);
   const [scannedStockActive, setScannedStockActive] = useState(false);
   const [stockAddToken, setStockAddToken] = useState(0);
@@ -1218,6 +1230,17 @@ function Frame({
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
+  const orderScope =
+    purchaseOrder && !guest && held.some((role) => can(role, "readPurchases"))
+      ? JSON.stringify([site.id, held])
+      : null;
+  useEffect(() => {
+    setPurchaseNotice((notice) =>
+      notice?.scope === orderScope && notice.api === purchaseOrder
+        ? notice
+        : null,
+    );
+  }, [orderScope, purchaseOrder]);
   const who = { held, guest: Boolean(guest) };
   const layout = tabLayout(who);
   // A site switch or role change that drops the open tab goes Home.
@@ -1623,6 +1646,23 @@ function Frame({
   useBack(inboxPop, inboxPushed);
 
   const openInboxRecord = (record: RecordRef) => {
+    if (
+      record.table === "purchase_order" ||
+      record.table === "purchase_request"
+    ) {
+      if (orderScope && purchaseOrder)
+        setPurchaseNotice({
+          target: {
+            id: record.id,
+            kind: record.table === "purchase_order" ? "order" : "request",
+            ...(record.commentId && { commentId: record.commentId }),
+          },
+          scope: orderScope,
+          api: purchaseOrder,
+        });
+      else showMessage(purchaseCopy.denied);
+      return;
+    }
     if (record.table === "part_transfer_site") {
       setTransferNotice({ id: record.id, siteId: site.id });
       return;
@@ -2013,7 +2053,7 @@ function Frame({
   const keyboardShown = useKeyboardShown();
   const purchaseTyping = purchaseVisible && keyboardShown;
   const moreRows =
-    layout.more.length > 0 || pms || purchaseScope ? (
+    layout.more.length > 0 || pms || purchaseScope || orderScope ? (
       <SheetSection title={null} first>
         {layout.more.map((id) => {
           const badge = id === "inbox" && tabBadge ? tabBadge : null;
@@ -2040,11 +2080,20 @@ function Frame({
             />
           );
         })}
-        {purchaseScope ? (
+        {purchaseScope || orderScope ? (
           <SheetButton
             label={purchaseCopy.title}
             icon={<IconTile name="part" />}
-            onPress={() => setPurchaseOpen(purchaseScope)}
+            onPress={() => {
+              if (purchaseScope && harness) setPurchaseOpen(purchaseScope);
+              else if (purchaseOrder && orderScope)
+                setPurchaseNotice({
+                  target: null,
+                  scope: orderScope,
+                  api: purchaseOrder,
+                });
+              else if (purchaseScope) setPurchaseOpen(purchaseScope);
+            }}
           />
         ) : null}
         {pms ? (
@@ -2808,6 +2857,26 @@ function Frame({
           online={status.connection === "online"}
           onSignedOut={onSignOut}
           onClose={() => setTransferNotice(null)}
+        />
+      ) : null}
+      {purchaseNotice &&
+      purchaseNotice.api === purchaseOrder &&
+      purchaseNotice.scope === orderScope ? (
+        <PurchaseOrderNotice
+          key={JSON.stringify([orderScope, purchaseNotice.target])}
+          api={purchaseNotice.api}
+          target={purchaseNotice.target}
+          siteId={site.id}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          prepare={
+            held.some((role) => can(role, "preparePurchases"))
+              ? parts?.api
+              : undefined
+          }
+          jobs={workOrders?.orders ?? []}
+          online={status.connection === "online"}
+          onClose={() => setPurchaseNotice(null)}
         />
       ) : null}
       <SiteSheet

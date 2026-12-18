@@ -13,6 +13,7 @@ import {
   type PurchaseDraft,
   type PurchaseEntry,
   type PurchaseFixturePort,
+  type PurchaseOrderRecord,
   type PurchaseQuote,
   partCountOf,
   purchaseFixture,
@@ -22,6 +23,7 @@ import {
   siteToday,
   spokenText,
   vendorCopy,
+  vendorMoney,
   purchaseCopy as w,
 } from "@hum/session";
 import { sha256Hex } from "@hum/sync";
@@ -80,7 +82,7 @@ import {
   vendorStyles as ui,
 } from "./vendor-controls";
 
-function Choice({
+export function PurchaseChoice({
   label,
   selected,
   choose,
@@ -164,7 +166,7 @@ type FieldFocus = {
   onLayout: () => void;
 };
 
-function Field({
+export function PurchaseField({
   label,
   value,
   change,
@@ -261,9 +263,13 @@ function Value({
 }
 
 function quoteFields(
-  quote: PurchaseQuote,
+  quote:
+    | PurchaseQuote
+    | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">,
 ): { label: string; value: string; mono?: boolean; warning?: boolean }[] {
   const q = quote.terms;
+  const amount = (price: string) =>
+    "currency" in quote ? vendorMoney(price, quote.currency) : `$${price}`;
   return [
     { label: w.vendor, value: quote.vendor },
     {
@@ -272,40 +278,55 @@ function quoteFields(
       mono: q.packs !== null,
     },
     { label: w.stockUnits, value: String(q.stock_units), mono: true },
-    { label: w.packPrice, value: `$${q.pack_price}`, mono: true },
+    { label: w.packPrice, value: amount(q.pack_price), mono: true },
     {
       label: w.unitPrice,
       value:
         q.unit_price === null
           ? w.unknown
-          : `${q.unit_price_exact ? "" : "≈ "}$${q.unit_price}`,
+          : `${q.unit_price_exact ? "" : "≈ "}${amount(q.unit_price)}`,
       mono: q.unit_price !== null,
     },
-    { label: vendorCopy.lead, value: vendorCopy.unknown },
+    {
+      label: vendorCopy.lead,
+      value:
+        "lead_days" in quote && quote.lead_days !== null
+          ? vendorCopy.days(quote.lead_days)
+          : vendorCopy.unknown,
+    },
     {
       label: w.expected,
       value: q.expected_date ? dayWithYear(q.expected_date) : w.unknown,
     },
-    { label: w.total, value: `$${q.total_cost}`, mono: true },
-    {
-      label: w.projected,
-      value: `${quote.projected} · ${w.projectionBreakdown(quote.projected - q.stock_units, q.stock_units)}`,
-    },
-    {
-      label: w.excess,
-      value: String(quote.excess),
-      mono: true,
-      warning: quote.excess > 0,
-    },
+    { label: w.total, value: amount(q.total_cost), mono: true },
+    ...("projected" in quote
+      ? [
+          {
+            label: w.projected,
+            value: `${quote.projected} · ${w.projectionBreakdown(quote.projected - q.stock_units, q.stock_units)}`,
+          },
+          {
+            label: w.excess,
+            value: String(quote.excess),
+            mono: true,
+            warning: quote.excess > 0,
+          },
+        ]
+      : []),
   ];
 }
 
-function Quote({
+export function PurchaseQuoteView({
   quote,
   approved,
 }: {
-  quote: PurchaseQuote;
-  approved?: PurchaseQuote | undefined;
+  quote:
+    | PurchaseQuote
+    | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">;
+  approved?:
+    | PurchaseQuote
+    | Pick<PurchaseOrderRecord, "terms" | "currency" | "vendor" | "lead_days">
+    | undefined;
 }) {
   const { colors } = useShell();
   const fields = quoteFields(quote);
@@ -369,9 +390,9 @@ function Settings({
   const [manager, setManager] = useState(client.escalation);
   return (
     <View style={ui.body}>
-      <Field label={w.limit} value={limit} change={setLimit} decimal />
+      <PurchaseField label={w.limit} value={limit} change={setLimit} decimal />
       <Note>{w.limitsOff}</Note>
-      <Field label={w.escalation} value={manager} change={setManager} />
+      <PurchaseField label={w.escalation} value={manager} change={setManager} />
       <Button
         disabled={!client.online}
         onPress={() => {
@@ -385,7 +406,7 @@ function Settings({
   );
 }
 
-function DateField({
+export function PurchaseDateField({
   value,
   change,
   disabled,
@@ -484,7 +505,7 @@ function Editor({
       <Note>{w.vendor}</Note>
       <View style={ui.actions}>
         {client.offers.map((o) => (
-          <Choice
+          <PurchaseChoice
             key={o.id}
             label={o.preferred ? `${o.name} · ${w.preferred}` : o.name}
             selected={draft.offer === o.id}
@@ -493,7 +514,7 @@ function Editor({
           />
         ))}
       </View>
-      <Field
+      <PurchaseField
         label={w.units}
         focus={unitsFocus}
         value={draft.units}
@@ -509,14 +530,14 @@ function Editor({
         change={(units) => setDraft({ ...draft, units })}
       />
       {editing ? (
-        <DateField
+        <PurchaseDateField
           value={quote ? (quote.terms.expected_date ?? "") : draft.date}
           disabled={busy}
           timeZone={timeZone}
           change={(date) => setDraft({ ...draft, date })}
         />
       ) : (
-        <Field
+        <PurchaseField
           label={w.jobUnits}
           value={draft.jobUnits}
           numeric
@@ -864,7 +885,7 @@ export function PurchaseFixtureScreen({
             <View style={ui.actions}>
               {!port &&
                 purchaseRoles.map((role) => (
-                  <Choice
+                  <PurchaseChoice
                     label={w[role]}
                     key={role}
                     selected={client.role === role}
@@ -1101,7 +1122,7 @@ export function PurchaseFixtureScreen({
                 />
               ))}
               {quote ? (
-                <Quote
+                <PurchaseQuoteView
                   quote={quote}
                   approved={
                     !original &&
@@ -1484,7 +1505,7 @@ function CommentCard({
         client.role === "Manager") ? (
         <>
           <View style={ui.actions}>
-            <Choice
+            <PurchaseChoice
               label={w.previous}
               selected={history}
               choose={() => setHistory(!history)}

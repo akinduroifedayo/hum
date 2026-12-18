@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/session";
 import { roleName } from "./code-words.ts";
 import { viewerMay } from "./guests.ts";
-import { type Media, mediaMissingOf } from "./media.ts";
+import { type Media, mayPlayRecording, mediaMissingOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { inRoleOrder } from "./people.ts";
 import { can, isRole, type Role } from "./roles.ts";
@@ -115,7 +115,7 @@ export interface CommentVersionRow {
 export type CommentPhoto = Pick<
   Media,
   "id" | "verified_at" | "deleted_at" | "purged_at" | "missing"
-> & { comment_id: string | null };
+> & { comment_id: string | null; duration_ms?: number };
 
 /** A request whose comments carry over to a work order (rule 9), and its asset or location name. */
 export interface CarriedFrom {
@@ -190,7 +190,10 @@ function recordOf(row: Record<string, unknown>): CommentRecordRef | null {
 export function commentPhotoOf(row: unknown): CommentPhoto | null {
   if (
     !isObject(row) ||
-    row.kind !== "photo" ||
+    (row.kind !== "photo" &&
+      (row.kind !== "recording" ||
+        typeof row.duration_ms !== "number" ||
+        row.duration_ms <= 0)) ||
     !isId(row.id) ||
     !isId(row.comment_id)
   )
@@ -202,6 +205,9 @@ export function commentPhotoOf(row: unknown): CommentPhoto | null {
     deleted_at: timeOf(row.deleted_at),
     purged_at: timeOf(row.purged_at),
     missing: mediaMissingOf(row),
+    ...(row.kind === "recording" && typeof row.duration_ms === "number"
+      ? { duration_ms: row.duration_ms }
+      : {}),
   };
 }
 
@@ -530,7 +536,7 @@ export interface CommentView {
   toRequester: boolean;
   /** A request's comment shown on the work order it went into (rule 9). */
   carriedFrom: CarriedFrom | null;
-  photos: { id: string; verified: boolean }[];
+  photos: { id: string; verified: boolean; durationMs?: number }[];
   /** A photo isn't verified yet (and isn't marked Missing): the comment shows Uploading (rule 4). */
   uploading: boolean;
 }
@@ -617,7 +623,11 @@ export function commentThread(input: {
     const editLeftMs = left !== null && left > 0 ? left : null;
     const photos = input.media.filter(
       (m) =>
-        m.comment_id === c.id && m.deleted_at === null && m.purged_at === null,
+        m.comment_id === c.id &&
+        m.deleted_at === null &&
+        m.purged_at === null &&
+        (m.duration_ms === undefined ||
+          mayPlayRecording(viewer.roles, authorId, viewer.id)),
     );
     const carriedFrom =
       c.record.table === "request" ? (carried.get(c.record.id) ?? null) : null;
@@ -654,6 +664,7 @@ export function commentThread(input: {
       photos: photos.map((m) => ({
         id: m.id,
         verified: m.verified_at !== null,
+        ...(m.duration_ms !== undefined ? { durationMs: m.duration_ms } : {}),
       })),
       uploading: photos.some(
         (m) => m.verified_at === null && m.missing === null,

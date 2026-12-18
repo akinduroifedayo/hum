@@ -676,8 +676,7 @@ export function CloseOutSheet({
                 // only when half shows it whole above the bar (#824 G1).
                 <SheetFirstField bar={barHeight}>
                   <Attachments
-                    media={media}
-                    order={order}
+                    record={{ media, order }}
                     heading={false}
                     voice={
                       closeOut.aiEnabled === true ? closeOut.voice : undefined

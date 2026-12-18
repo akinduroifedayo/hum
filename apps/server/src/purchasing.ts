@@ -1,7 +1,15 @@
-import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  can,
   dayIn,
   type NewPurchaseRequest,
+  type PurchaseAction,
   type PurchaseDecision,
   type PurchaseOrderEdit,
   purchaseDemand,
@@ -9,6 +17,7 @@ import {
   purchaseLimitCovers,
   purchaseProjection,
   purchaseTerms,
+  type Action as RoleAction,
 } from "@hum/session";
 import type { Pool } from "pg";
 import {
@@ -40,14 +49,18 @@ import {
   stockPosition,
 } from "./purchasing-data.ts";
 
-type Action =
-  | "read"
-  | "submit"
-  | "decide_request"
-  | "create_order"
-  | "edit_order"
-  | "decide_order"
-  | "dispatch_fixture";
+export const PURCHASE_ACTIONS = {
+  read: "readPurchases",
+  submit: "preparePurchases",
+  decide_request: "decidePurchases",
+  create_order: "preparePurchases",
+  edit_order: "preparePurchases",
+  decide_order: "decidePurchases",
+  dispatch_fixture: "recordPurchaseDispatch",
+  configure: "configurePurchaseAuthority",
+} as const satisfies Record<string, RoleAction>;
+
+type Action = keyof typeof PURCHASE_ACTIONS;
 
 interface PurchaseActor {
   personId: string;
@@ -68,6 +81,7 @@ interface PurchaseAuthority {
 
 /** Server construction only. Every grant is evaluated with current site and roles. */
 export interface PurchasingPolicy {
+  persistedAuthority?: boolean;
   authorize(
     actor: PurchaseActor,
     action: Action,
@@ -76,6 +90,7 @@ export interface PurchasingPolicy {
   limitsEnabled?(siteId: string, currency: string): boolean;
   requestApprover?(siteId: string, subject: PurchaseSubject): string | null;
   escalationApprover?(siteId: string, subject: PurchaseSubject): string | null;
+  approvers?(db: PurchaseDb, siteId: string): Promise<readonly string[]>;
   demand?(
     siteId: string,
     partId: string,
@@ -88,6 +103,34 @@ export interface PurchasingPolicy {
 }
 
 export const denyPurchasing: PurchasingPolicy = { authorize: () => null };
+
+/** Ordinary signed-in purchasing, with the site's limits off by default. */
+export const signedInPurchasing: PurchasingPolicy = {
+  persistedAuthority: true,
+  authorize({ held }, action) {
+    if (action === "dispatch_fixture") return null;
+    return held.site.some((role) => can(role, PURCHASE_ACTIONS[action]))
+      ? {}
+      : null;
+  },
+  async approvers(db, site) {
+    return (await activePurchaseManagers(db, site)).map(({ id }) => id);
+  },
+};
+
+async function activePurchaseManagers(db: PurchaseDb, site: string) {
+  const { rows } = await db.query<{ id: string; name: string }>(
+    `SELECT p.id, p.name FROM site_member m
+     JOIN person p ON p.id::text = m.person_id
+       AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+     WHERE m.site_id = $1 AND m.deleted_at IS NULL
+       AND 'Manager' = ANY(m.roles)
+       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
+     ORDER BY p.id`,
+    [site],
+  );
+  return rows;
+}
 
 const errors = {
   not_found: 404,
@@ -201,6 +244,26 @@ interface DecisionInput {
   reason: string | null;
 }
 
+type PurchaseLimits = Record<string, { request: string; order: string }>;
+
+interface PurchaseAuthoritySettings {
+  escalation_person_id: string | null;
+  limits: PurchaseLimits | null;
+}
+
+interface PurchaseAuthorityRow extends PurchaseAuthoritySettings, RecordFields {
+  currency: string;
+}
+
+async function siteAuthority(db: PurchaseDb, site: string) {
+  const { rows } = await db.query<PurchaseAuthorityRow>(
+    `SELECT id, currency, version, escalation_person_id, limits
+     FROM purchase_authority WHERE site_id = $1`,
+    [site],
+  );
+  return rows[0];
+}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createPurchasingService({
@@ -215,8 +278,34 @@ export function createPurchasingService({
   fixtureDispatch?: boolean;
   now?: () => Date;
 }) {
-  const limitsOn = (site: string, currency: string) =>
-    policy.limitsEnabled?.(site, currency) ?? false;
+  async function decisionAuthority(
+    db: PurchaseDb,
+    actor: LiveActor,
+    action: "decide_request" | "decide_order",
+    subject: PurchaseSubject,
+  ) {
+    const grant = policy.authorize(actor, action, subject);
+    if (policy.persistedAuthority) {
+      const settings = await siteAuthority(db, actor.siteId);
+      const limits = settings?.limits ?? null;
+      const entry =
+        settings?.currency === actor.currency
+          ? limits?.[actor.personId.toLowerCase()]
+          : undefined;
+      return {
+        grant,
+        enabled: limits !== null,
+        ceiling: entry
+          ? BigInt(action === "decide_request" ? entry.request : entry.order)
+          : null,
+      };
+    }
+    return {
+      grant,
+      enabled: policy.limitsEnabled?.(actor.siteId, actor.currency) ?? false,
+      ceiling: grant?.ceilingMinor ?? null,
+    };
+  }
 
   function authority(
     actor: PurchaseActor,
@@ -238,7 +327,12 @@ export function createPurchasingService({
   ): Promise<PurchaseErrorCode | null> {
     const subject = subjectOf(request, order);
     const action = order ? "decide_order" : "decide_request";
-    const grant = policy.authorize(actor, action, subject);
+    const { grant, enabled, ceiling } = await decisionAuthority(
+      db,
+      actor,
+      action,
+      subject,
+    );
     if (
       !actor.held.site.includes("Manager") ||
       !policy.authorize(actor, "read", subject) ||
@@ -259,7 +353,6 @@ export function createPurchasingService({
       revised.currency !== actor.currency
     )
       return "offer_unavailable";
-    const enabled = limitsOn(actor.siteId, actor.currency);
     if (order) {
       const previous = await approvalCeiling(db, request, null);
       if (!previous.approved) return "invalid_state";
@@ -269,7 +362,7 @@ export function createPurchasingService({
     if (
       !purchaseLimitCovers(
         enabled,
-        grant.ceilingMinor ?? null,
+        ceiling,
         original.total_minor,
         revised.total_minor,
       )
@@ -285,8 +378,22 @@ export function createPurchasingService({
   ) {
     const site = request.site_id;
     const subject = subjectOf(request, order);
-    for (const select of [policy.requestApprover, policy.escalationApprover]) {
-      const person = select?.call(policy, site, subject)?.toLowerCase();
+    const settings = policy.persistedAuthority
+      ? await siteAuthority(tx.client, site)
+      : undefined;
+    const people = policy.approvers
+      ? [
+          ...(await policy.approvers(tx.client, site)).filter(
+            (person) => person !== settings?.escalation_person_id,
+          ),
+          settings?.escalation_person_id,
+        ]
+      : [
+          policy.requestApprover?.(site, subject),
+          policy.escalationApprover?.(site, subject),
+        ];
+    for (const selected of people) {
+      const person = selected?.toLowerCase();
       if (!person || !uuid.test(person)) continue;
       const actor = await liveActor(tx.client, person, site, true);
       if (
@@ -349,6 +456,54 @@ export function createPurchasingService({
 
   type LiveActor = NonNullable<Awaited<ReturnType<typeof liveActor>>>;
 
+  async function viewFor(
+    db: PurchaseDb,
+    actor: LiveActor,
+    request: RequestRow,
+    order: OrderRow | null,
+  ) {
+    const view = await purchaseView(db, request, order);
+    const current = view.order ?? view;
+    const labels = (
+      await db.query<{ part: string | null; vendor: string | null }>(
+        `SELECT (SELECT name FROM part WHERE id = $1) AS part,
+                (SELECT name FROM vendor WHERE id = $2) AS vendor`,
+        [request.part_id, current.terms?.vendor_id ?? null],
+      )
+    ).rows[0];
+    const subject = subjectOf(request, order);
+    const actions: PurchaseAction[] = [];
+    if (current.status === "pending") {
+      for (const decision of ["approve", "reject"] as const)
+        if (!(await decisionRefusal(db, actor, request, order, decision)))
+          actions.push(decision);
+    }
+    if (
+      order === null &&
+      request.status === "approved" &&
+      policy.authorize(actor, "create_order", subject)
+    )
+      actions.push("create");
+    if (
+      order &&
+      (order.status === "approved" || order.status === "pending") &&
+      policy.authorize(actor, "edit_order", subject)
+    )
+      actions.push("edit");
+    if (
+      fixtureDispatch &&
+      order?.status === "approved" &&
+      policy.authorize(actor, "dispatch_fixture", subject)
+    )
+      actions.push("dispatch");
+    return {
+      ...view,
+      part_name: labels?.part ?? request.part_id,
+      vendor_name: labels?.vendor ?? current.terms?.vendor_id ?? "",
+      available_actions: actions,
+    };
+  }
+
   function transact<T>(
     person: string,
     site: string,
@@ -396,7 +551,6 @@ export function createPurchasingService({
       actor: LiveActor,
       request: RequestRow,
       order: OrderRow | null,
-      grant: PurchaseAuthority,
     ) => Promise<T>,
   ) {
     return transact(person, site, true, async (tx, actor) => {
@@ -416,7 +570,8 @@ export function createPurchasingService({
           actor.held.site.includes("Storekeeper"),
           "role_refused",
         );
-      return run(tx, actor, request, order, authority(actor, action, subject));
+      authority(actor, action, subject);
+      return run(tx, actor, request, order);
     });
   }
 
@@ -466,6 +621,65 @@ export function createPurchasingService({
     canReadOrder,
     readableCommentOrders,
 
+    approvalSettings(person: string, site: string) {
+      return transact(person, site, false, async (tx, actor) => {
+        requirePurchase(policy.persistedAuthority, "role_refused");
+        authority(actor, "configure", null);
+        const row = await siteAuthority(tx.client, site);
+        return {
+          currency: actor.currency,
+          version: row?.version ?? 0,
+          escalation_person_id: row?.escalation_person_id ?? null,
+          limits: row?.limits ?? null,
+          managers: await activePurchaseManagers(tx.client, site),
+        };
+      });
+    },
+
+    configureApproval(
+      person: string,
+      site: string,
+      version: number,
+      currency: string,
+      settings: PurchaseAuthoritySettings,
+    ) {
+      return transact(person, site, true, async (tx, actor) => {
+        requirePurchase(policy.persistedAuthority, "role_refused");
+        authority(actor, "configure", null);
+        const before = await siteAuthority(tx.client, site);
+        requirePurchase((before?.version ?? 0) === version, "version_changed");
+        requirePurchase(actor.currency === currency, "version_changed");
+        const managers = new Set(Object.keys(settings.limits ?? {}));
+        if (settings.escalation_person_id)
+          managers.add(settings.escalation_person_id);
+        for (const manager of [...managers].sort()) {
+          const eligible = await liveActor(tx.client, manager, site, true);
+          requirePurchase(
+            eligible?.held.site.includes("Manager"),
+            "bad_request",
+          );
+        }
+        const fields = { currency, ...settings };
+        const row = before
+          ? await updateRecord<PurchaseAuthorityRow>(
+              tx,
+              "purchase_authority",
+              before.id,
+              fields,
+            )
+          : await createRecord<PurchaseAuthorityRow>(tx, "purchase_authority", {
+              site_id: site,
+              ...fields,
+            });
+        return {
+          currency,
+          version: row.version,
+          ...settings,
+          managers: await activePurchaseManagers(tx.client, site),
+        };
+      });
+    },
+
     list(person: string, site: string, before: string | null) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "read", null);
@@ -501,7 +715,7 @@ export function createPurchasingService({
               hasMore = true;
               break;
             }
-            requests.push(await purchaseView(tx.client, row, order));
+            requests.push(await viewFor(tx.client, actor, row, order));
           }
           if (hasMore || rows.length < 50) break;
           cursor = rows.at(-1)?.id ?? null;
@@ -532,21 +746,19 @@ export function createPurchasingService({
           policy.authorize(actor, "read", subjectOf(request, order)),
           "not_found",
         );
-        const terms = await loadTerms(tx.client, site, order.terms_id);
-        const labels = (
-          await tx.client.query<{ part: string; vendor: string }>(
-            "SELECT p.name AS part, v.name AS vendor FROM part p CROSS JOIN vendor v WHERE p.id = $1 AND v.id = $2",
-            [request.part_id, terms.vendor_id],
-          )
-        ).rows[0];
+        const view = await viewFor(tx.client, actor, request, order);
+        const terms =
+          view.order?.terms ??
+          (await loadTerms(tx.client, site, order.terms_id));
         return {
+          request: view,
           order: {
             id: order.id,
             site_id: site,
             version: order.version,
             status: order.status,
-            part: labels?.part ?? request.part_id,
-            vendor: labels?.vendor ?? terms.vendor_id,
+            part: view.part_name,
+            vendor: view.vendor_name,
             currency: terms.currency,
             lead_days: terms.lead_time_days,
             terms,
@@ -566,7 +778,7 @@ export function createPurchasingService({
           policy.authorize(actor, "read", subjectOf(row, order)),
           "not_found",
         );
-        const request = await purchaseView(tx.client, row, order);
+        const request = await viewFor(tx.client, actor, row, order);
         const position = policy.authorize(actor, "read", null)
           ? await plan(
               tx.client,
@@ -708,7 +920,7 @@ export function createPurchasingService({
           });
         await recordPurchaseHistory(tx, row, null, "submitted");
         await approvalNotice(tx, row, null);
-        return { request: await purchaseView(tx.client, row, null) };
+        return { request: await viewFor(tx.client, actor, row, null) };
       });
     },
 
@@ -724,7 +936,7 @@ export function createPurchasingService({
         site,
         id,
         "decide_request",
-        async (tx, actor, request, _order, grant) => {
+        async (tx, actor, request) => {
           requirePurchase(request.version === version, "version_changed");
           requirePurchase(request.status === "pending", "invalid_state");
           const refusal = await decisionRefusal(
@@ -735,8 +947,12 @@ export function createPurchasingService({
             input.decision,
           );
           if (refusal) throw new PurchaseRefusal(refusal);
-          const enabled = limitsOn(site, actor.currency);
-          const ceiling = grant.ceilingMinor ?? null;
+          const { enabled, ceiling } = await decisionAuthority(
+            tx.client,
+            actor,
+            "decide_request",
+            subjectOf(request, null),
+          );
           const action = input.decision === "approve" ? "approved" : "rejected";
           const row = await updateRecord<RequestRow>(
             tx,
@@ -755,7 +971,7 @@ export function createPurchasingService({
             recordId: id,
             payload: { action },
           });
-          return { request: await purchaseView(tx.client, row, null) };
+          return { request: await viewFor(tx.client, actor, row, null) };
         },
       );
     },
@@ -821,7 +1037,7 @@ export function createPurchasingService({
             recordId: row.id,
             payload: { action: "created" },
           });
-          return { request: await purchaseView(tx.client, request, row) };
+          return { request: await viewFor(tx.client, actor, request, row) };
         },
       );
     },
@@ -886,7 +1102,9 @@ export function createPurchasingService({
             offer.lead_time_days === before.lead_time_days &&
             revised.expected_date === before.expected_date
           )
-            return { request: await purchaseView(tx.client, request, current) };
+            return {
+              request: await viewFor(tx.client, actor, request, current),
+            };
 
           const status = purchaseIncrease(before, revised)
             ? "pending"
@@ -934,7 +1152,7 @@ export function createPurchasingService({
                 });
             }
           }
-          return { request: await purchaseView(tx.client, request, row) };
+          return { request: await viewFor(tx.client, actor, request, row) };
         },
       );
     },
@@ -951,7 +1169,7 @@ export function createPurchasingService({
         site,
         id,
         "decide_order",
-        async (tx, actor, request, order, grant) => {
+        async (tx, actor, request, order) => {
           const current = requirePurchase(order, "not_found");
           requirePurchase(current.version === version, "version_changed");
           requirePurchase(current.status === "pending", "invalid_state");
@@ -963,8 +1181,12 @@ export function createPurchasingService({
             input.decision,
           );
           if (refusal) throw new PurchaseRefusal(refusal);
-          const enabled = limitsOn(site, actor.currency);
-          const ceiling = grant.ceilingMinor ?? null;
+          const { enabled, ceiling } = await decisionAuthority(
+            tx.client,
+            actor,
+            "decide_order",
+            subjectOf(request, current),
+          );
           const action = input.decision === "approve" ? "approved" : "rejected";
           const row = await updateRecord<OrderRow>(
             tx,
@@ -983,7 +1205,7 @@ export function createPurchasingService({
             recordId: row.id,
             payload: { action },
           });
-          return { request: await purchaseView(tx.client, request, row) };
+          return { request: await viewFor(tx.client, actor, request, row) };
         },
       );
     },
@@ -1027,7 +1249,12 @@ export function createPurchasingService({
             requestApproval.approved && orderApproval.approved,
             "invalid_state",
           );
-          const enabled = limitsOn(site, actor.currency);
+          const { enabled } = await decisionAuthority(
+            tx.client,
+            actor,
+            "decide_order",
+            subjectOf(request, current),
+          );
           requirePurchase(
             purchaseLimitCovers(
               enabled,
@@ -1083,7 +1310,7 @@ export function createPurchasingService({
             recordId: row.id,
             payload: { action: "dispatched" },
           });
-          return { request: await purchaseView(tx.client, request, row) };
+          return { request: await viewFor(tx.client, actor, request, row) };
         },
       );
     },

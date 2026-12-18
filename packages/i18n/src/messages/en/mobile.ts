@@ -3,6 +3,19 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.purchase-approval.section": "Purchasing",
+  "mobile.purchase-approval.title": "Limits and escalation",
+  "mobile.purchase-approval.reload": "Discard and reload",
+  "mobile.purchase-approval.stale":
+    "These settings changed. Reload before saving.",
+  "mobile.purchase-approval.invalid":
+    "Enter a valid amount for both limits, or leave both blank.",
+  "mobile.purchase-approval.limits": "Approval limits",
+  "mobile.purchase-approval.request": "Request limit",
+  "mobile.purchase-approval.order": "Order limit",
+  "mobile.purchase-approval.no-escalation": "No escalation manager",
+  "mobile.purchase-approval.leave": "Discard unsaved purchasing settings?",
+  "mobile.purchase-approval.save": "Save changes",
   "mobile.purchases.fixtureControls": "Fixture controls",
   "mobile.purchases.unitsInvalid": "Enter a positive whole number of units.",
   "mobile.purchases.jobUnitsInvalid":
@@ -62,6 +75,7 @@ export const mobile = {
   "mobile.comments.write": "Write a comment…",
   "mobile.comments.canReadRequest": "Can read this request",
   "mobile.comments.canRead": "Can read {record}",
+  "mobile.comments.removeRecording": "Remove recording",
   "mobile.comments.removePhoto": "Remove photo",
   "mobile.comments.lateEdit":
     "Your edit wasn’t applied. It reached Hum after the 15 minutes.",

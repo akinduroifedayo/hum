@@ -1,6 +1,7 @@
+import { can } from "@hum/session";
 import type { Pool } from "pg";
 import { rolesAt } from "./access.ts";
-import type { PurchasingPolicy } from "./purchasing.ts";
+import { PURCHASE_ACTIONS, type PurchasingPolicy } from "./purchasing.ts";
 
 interface SiteRules {
   primary: string;
@@ -19,7 +20,9 @@ export function purchasingFixture() {
     site: string,
     rules: SiteRules,
   ) {
-    if (!(await rolesAt(db, actor, site)).site.includes("Admin")) return false;
+    const held = await rolesAt(db, actor, site);
+    if (!held.site.some((role) => can(role, "configurePurchaseAuthority")))
+      return false;
     for (const manager of new Set([
       rules.primary,
       ...(rules.escalation ? [rules.escalation] : []),
@@ -48,12 +51,9 @@ export function purchasingFixture() {
     authorize({ personId, siteId, held }, action) {
       const rules = sites.get(siteId);
       if (!rules) return null;
-      const buyer = held.site.includes("Storekeeper");
-      const manager = held.site.includes("Manager");
-      if (action === "read") return buyer || manager ? {} : null;
-      if (action !== "decide_request" && action !== "decide_order")
-        return buyer ? {} : null;
-      if (!manager) return null;
+      if (!held.site.some((role) => can(role, PURCHASE_ACTIONS[action])))
+        return null;
+      if (action !== "decide_request" && action !== "decide_order") return {};
       const limit = rules.limits?.get(personId);
       if (rules.limits && !limit) return null;
       return limit

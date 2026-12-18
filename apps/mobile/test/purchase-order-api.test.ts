@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type PurchaseRequestRecord, purchaseTerms } from "@hum/session";
+import { phonePurchases } from "../src/parts/purchase-order-api.ts";
+
+const quote = purchaseTerms(
+  {
+    vendor_id: "vendor-a",
+    pack_size: 1,
+    whole_pack_only: true,
+    lead_time_days: 4,
+    last_price: "17.50",
+  },
+  2,
+  "2026-12-19",
+  true,
+);
+assert.ok(quote);
+const terms = { ...quote, currency: "USD", lead_time_days: 4 };
+const order = {
+  id: "order-a",
+  site_id: "site-a",
+  version: 3,
+  status: "approved" as const,
+  part: "Example filter",
+  vendor: "Example supplier",
+  currency: "USD",
+  lead_days: 4,
+  terms,
+};
+const request: PurchaseRequestRecord = {
+  id: "request-a",
+  site_id: "site-a",
+  part_bin_id: "bin-a",
+  part_name: order.part,
+  vendor_name: order.vendor,
+  jobs: [],
+  version: 2,
+  status: "approved",
+  terms,
+  order,
+  available_actions: [],
+};
+const signal = new AbortController().signal;
+
+test("reads the authorized order and corresponding request in the signed-in site", async () => {
+  const api = phonePurchases("https://example.invalid", "invented-token", {
+    fetch: async (url, init) => {
+      assert.equal(
+        url,
+        "https://example.invalid/api/sites/site-a/purchase-orders/order-a",
+      );
+      assert.equal(init.method, "GET");
+      assert.equal(
+        new Headers(init.headers).get("authorization"),
+        "Bearer invented-token",
+      );
+      return Response.json({ order, request });
+    },
+  });
+  assert.deepEqual(
+    await api.record("site-a", { kind: "order", id: "order-a" }, signal),
+    {
+      kind: "ok",
+      value: request,
+    },
+  );
+});
+
+test("denial and a mismatched site or order never expose order terms", async () => {
+  const denied = phonePurchases("https://example.invalid", "invented-token", {
+    fetch: async () => Response.json({ order, request }, { status: 404 }),
+  });
+  const target = { kind: "order", id: "order-a" } as const;
+  assert.deepEqual(await denied.record("site-a", target, signal), {
+    kind: "refused",
+    error: "unavailable",
+  });
+
+  const mismatch = phonePurchases("https://example.invalid", "invented-token", {
+    fetch: async () => Response.json({ order, request }),
+  });
+  assert.deepEqual(await mismatch.record("site-b", target, signal), {
+    kind: "unreachable",
+  });
+  assert.deepEqual(
+    await mismatch.record("site-a", { ...target, id: "order-b" }, signal),
+    {
+      kind: "unreachable",
+    },
+  );
+});
+
+test("lists scoped records and sends a pending order decision at the reviewed version", async () => {
+  const pending: PurchaseRequestRecord = {
+    ...request,
+    order: { ...order, status: "pending" },
+    available_actions: ["approve", "reject"],
+  };
+  const requests: string[] = [];
+  const api = phonePurchases("https://example.invalid", "invented-token", {
+    fetch: async (url, init) => {
+      const { pathname, search } = new URL(url);
+      requests.push(pathname + search);
+      if (init.method === "POST") {
+        assert.deepEqual(JSON.parse(String(init.body)), {
+          version: 3,
+          decision: "approve",
+        });
+        return Response.json({ request });
+      }
+      return pathname.endsWith("/purchase-requests")
+        ? Response.json({ requests: [pending], next: null })
+        : Response.json({ request: pending });
+    },
+  });
+  assert.deepEqual(await api.list("site-a", signal, "older-record"), {
+    kind: "ok",
+    value: { rows: [pending], next: null },
+  });
+  assert.deepEqual(
+    await api.record("site-a", { kind: "request", id: "request-a" }, signal),
+    {
+      kind: "ok",
+      value: pending,
+    },
+  );
+  assert.deepEqual(await api.act(pending, "approve", signal), {
+    kind: "ok",
+    value: request,
+  });
+  assert.equal((await api.act(pending, "dispatch", signal)).kind, "refused");
+  assert.deepEqual(requests, [
+    "/api/sites/site-a/purchase-requests?before=older-record",
+    "/api/sites/site-a/purchase-requests/request-a",
+    "/api/sites/site-a/purchase-requests/request-a/order/decision",
+  ]);
+});
+
+test("previews and creates a site request, then submits a versioned order amendment", async () => {
+  const input = { part_bin_id: "bin-a", part_vendor_id: "offer-a", units: 2 };
+  const created = { ...request, order: null, status: "pending" };
+  const preview = { terms, currency: "USD", demand: null, projection: null };
+  const jobs = [{ work_order_id: "work-a", units: 1 }];
+  const amendment = { version: 3, units: 4, expected_date: "2026-12-31" };
+  const seen: unknown[] = [];
+  const api = phonePurchases("https://example.invalid", "invented-token", {
+    fetch: async (url, init) => {
+      const { pathname } = new URL(url);
+      seen.push([init.method, pathname, JSON.parse(String(init.body))]);
+      if (pathname.endsWith("/preview")) return Response.json(preview);
+      if (init.method === "PATCH")
+        return Response.json({ error: "version_conflict" }, { status: 409 });
+      return Response.json({ request: created }, { status: 201 });
+    },
+  });
+  assert.deepEqual(await api.preview("site-a", input, signal), {
+    kind: "ok",
+    value: preview,
+  });
+  assert.deepEqual(await api.submit("site-a", { ...input, jobs }, signal), {
+    kind: "ok",
+    value: created,
+  });
+  assert.equal((await api.amend(request, amendment, signal)).kind, "refused");
+  assert.deepEqual(seen, [
+    ["POST", "/api/sites/site-a/purchase-requests/preview", input],
+    ["POST", "/api/sites/site-a/purchase-requests", { ...input, jobs }],
+    ["PATCH", "/api/sites/site-a/purchase-requests/request-a/order", amendment],
+  ]);
+});

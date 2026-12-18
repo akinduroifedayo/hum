@@ -81,7 +81,7 @@ export function PurchaseRecordTerms({
   approved,
 }: {
   quote: PurchaseQuote | PurchaseOrderRecord;
-  approved?: PurchaseQuote | null;
+  approved?: PurchaseQuote | PurchaseOrderRecord | null;
 }) {
   const current = values(quote);
   const previous = approved && values(approved);

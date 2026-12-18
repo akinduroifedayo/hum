@@ -1,5 +1,6 @@
 /* Purchases uses the Parts list and sheet inside the existing shell. */
-:where(.purchase-shell:not(.is-narrow)) > .purchase {
+:where(.purchase-shell:not(.is-narrow)) > .purchase,
+:where(.shell:not(.is-narrow)) > .purchase-live {
   grid-column: 2 / -1;
 }
 .purchase-shell .dock-badge {
@@ -406,4 +407,32 @@
 }
 .purchase-order-landing .purchase-record {
   flex: 1;
+}
+
+.purchase-approval-settings {
+  padding: var(--space-lg);
+  overflow-wrap: anywhere;
+}
+.purchase-approval-settings form {
+  max-width: 36rem;
+}
+.purchase-approval-settings :is(fieldset, label) {
+  min-inline-size: 0;
+}
+.purchase-approval-settings fieldset {
+  margin: 0 0 var(--space-md);
+  border: 0;
+  padding: 0;
+}
+.purchase-approval-settings fieldset fieldset {
+  border-block-start: 1px solid var(--border-control);
+  padding-block-start: var(--space-sm);
+}
+.purchase-approval-settings label:has(:is(input, select)) {
+  display: grid;
+  gap: var(--space-sm);
+  margin-block: var(--space-sm);
+}
+.purchase-approval-settings form > button + button {
+  margin-inline-start: var(--space-sm);
 }

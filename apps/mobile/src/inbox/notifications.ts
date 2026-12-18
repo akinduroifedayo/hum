@@ -479,6 +479,20 @@ export interface SavedNotifications {
   pendingRead: string[];
 }
 
+/** Cached purchase notices follow the current site's effective read access. */
+export function visibleNotifications(
+  saved: SavedNotifications | null,
+  mayReadPurchases: boolean,
+): SavedNotifications | null {
+  if (!saved || mayReadPurchases) return saved;
+  const rows = saved.rows.filter(
+    (row) =>
+      row.record_table !== "purchase_order" &&
+      row.record_table !== "purchase_request",
+  );
+  return rows.length === saved.rows.length ? saved : { ...saved, rows };
+}
+
 // 2: one copy per site, with its `siteId` (version 1 held every site's rows).
 const SAVED_VERSION = 2;
 
@@ -546,6 +560,7 @@ export type RowTarget =
       id: string;
       code: string | null;
       name: string;
+      commentId?: string;
     }
   /** Not on this phone yet: the rule 9 fetching state. */
   | { kind: "fetch"; table: string; id: string; code: string; name: string }
@@ -560,16 +575,25 @@ export const OPENS_BY_ID: readonly string[] = [
 ];
 
 export function rowTarget(
-  row: Pick<NotificationView, "record_table" | "record_id" | "code" | "title">,
+  row: Pick<
+    NotificationView,
+    "record_table" | "record_id" | "code" | "title" | "comment_id"
+  >,
   onPhone: (table: string, id: string) => boolean,
 ): RowTarget {
-  if (row.record_table === "part_transfer_site")
+  if (
+    row.record_table === "part_transfer_site" ||
+    row.record_table === "purchase_order" ||
+    row.record_table === "purchase_request"
+  )
     return {
       kind: "open",
       table: row.record_table,
       id: row.record_id,
       code: row.code,
       name: row.title ?? "",
+      ...(row.record_table === "purchase_order" &&
+        row.comment_id && { commentId: row.comment_id }),
     };
   if (!OPENS_BY_ID.includes(row.record_table)) return { kind: "none" };
   const name = row.title || (copy.nouns[row.record_table] ?? "");
@@ -597,6 +621,7 @@ export function recordTarget(
       record_table: record.table,
       record_id: record.id,
       title: row?.title ?? null,
+      ...(row?.comment_id && { comment_id: row.comment_id }),
       code: row?.code ?? record.code ?? null,
     },
     onPhone,

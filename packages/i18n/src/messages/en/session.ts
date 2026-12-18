@@ -966,6 +966,16 @@ export const session = {
   "session.roles.permissions.scoreCriticality.specLabel": "Score criticality",
   "session.roles.permissions.editAssetTypes.specLabel":
     "Create and change asset types",
+  "session.roles.permissions.readPurchases.specLabel":
+    "View purchase requests and orders",
+  "session.roles.permissions.preparePurchases.specLabel":
+    "Prepare and amend purchase requests and orders",
+  "session.roles.permissions.decidePurchases.specLabel":
+    "Approve or reject purchase requests and orders",
+  "session.roles.permissions.recordPurchaseDispatch.specLabel":
+    "Record a purchase order dispatch",
+  "session.roles.permissions.configurePurchaseAuthority.specLabel":
+    "Set site purchasing limits and escalation",
   "session.roles.permissions.recordBinCount.specLabel": "Record bin counts",
   "session.roles.permissions.assignGuestBinCount.specLabel":
     "Assign and revoke guest bin counts",

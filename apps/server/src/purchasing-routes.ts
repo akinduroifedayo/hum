@@ -103,6 +103,7 @@ type Result = Awaited<
     | PurchasingService["list"]
     | PurchasingService["preview"]
     | PurchasingService["submit"]
+    | PurchasingService["approvalSettings"]
   >
 >;
 
@@ -158,6 +159,75 @@ export function mountPurchasingRoutes(
       return run(c, body, person, site, id, body.version);
     });
   }
+
+  const settings = "/api/sites/:siteId/purchase-approval-settings";
+  app.get(
+    settings,
+    handler(async (c, person, site) =>
+      send(c, await service.approvalSettings(person, site)),
+    ),
+  );
+  app.put(
+    settings,
+    handler(async (c, person, site) => {
+      const body = fields(await c.req.json().catch(() => null), [
+        "version",
+        "currency",
+        "escalation_person_id",
+        "limits",
+      ]);
+      if (
+        !body ||
+        !(body.version === 0 || integer(body.version, 2_147_483_647)) ||
+        typeof body.currency !== "string" ||
+        !/^[A-Z]{3}$/.test(body.currency)
+      )
+        return bad(c);
+      const escalation = uuid(body.escalation_person_id);
+      if (!escalation && body.escalation_person_id !== null) return bad(c);
+      let limits: Record<string, { request: string; order: string }> | null =
+        null;
+      if (body.limits !== null) {
+        if (
+          typeof body.limits !== "object" ||
+          !body.limits ||
+          Array.isArray(body.limits)
+        )
+          return bad(c);
+        const entries = Object.entries(body.limits);
+        if (entries.length > 1000) return bad(c);
+        limits = {};
+        for (const [key, value] of entries) {
+          const id = uuid(key);
+          const entry = fields(value, ["request", "order"]);
+          if (
+            !id ||
+            Object.hasOwn(limits, id) ||
+            !entry ||
+            typeof entry.request !== "string" ||
+            !/^(0|[1-9][0-9]{0,23})$/.test(entry.request) ||
+            typeof entry.order !== "string" ||
+            !/^(0|[1-9][0-9]{0,23})$/.test(entry.order)
+          )
+            return bad(c);
+          limits[id] = { request: entry.request, order: entry.order };
+        }
+      }
+      return send(
+        c,
+        await service.configureApproval(
+          person,
+          site,
+          body.version,
+          body.currency,
+          {
+            escalation_person_id: escalation,
+            limits,
+          },
+        ),
+      );
+    }),
+  );
 
   app.get(
     root,

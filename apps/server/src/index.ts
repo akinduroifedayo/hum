@@ -61,7 +61,7 @@ import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
 import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
-import { createPurchasingService } from "./purchasing.ts";
+import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
@@ -153,7 +153,10 @@ const closeOutDrafts = createCloseOutDrafts({
   pool,
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
 });
-const purchasing = createPurchasingService({ pool });
+const purchasing = createPurchasingService({
+  pool,
+  policy: signedInPurchasing,
+});
 const media = createMediaService({
   pool,
   drafts: closeOutDrafts,

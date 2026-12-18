@@ -202,7 +202,9 @@ export function purchaseWrites(
           version.body === null ? [] : [version.body],
         ),
         queued: false,
-        photos: comment.photos.filter((p) => p.verified).map((p) => p.id),
+        photos: comment.photos
+          .filter((p) => p.verified && p.durationMs === undefined)
+          .map((p) => p.id),
       }));
       return { comments, mayComment: result.viewer.may_comment };
     },

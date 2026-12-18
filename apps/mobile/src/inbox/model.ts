@@ -41,6 +41,7 @@ export type InboxStore = Pick<
 >;
 
 export interface RecordRef {
+  commentId?: string;
   table: string;
   id: string;
   code: string | null;

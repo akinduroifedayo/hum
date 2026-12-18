@@ -10,6 +10,7 @@ export const LEAVE_GUARDED_PAGES = [
   "priority",
   "hold-reasons",
   "close-out",
+  "purchase-approval-settings",
   "notification-settings",
   "notification-defaults",
   "ai",
@@ -48,6 +49,8 @@ export function leaveIntro(page: LeaveGuardedPage, site: string): string {
       return priorityCopy.leaveIntro(site);
     case "hold-reasons":
       return t("web.leave-guard.intro.hold-reasons", { site });
+    case "purchase-approval-settings":
+      return t("web.purchase-approval.leave", { site });
     case "close-out":
       return t("web.leave-guard.intro.close-out", { site });
     case "notification-settings":

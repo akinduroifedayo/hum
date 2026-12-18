@@ -12,7 +12,7 @@ import {
   notificationFeed,
 } from "./notification-feed.ts";
 import { phoneNotificationShelf } from "./notification-shelf.ts";
-import { SKELETON_DELAY_MS } from "./notifications.ts";
+import { SKELETON_DELAY_MS, visibleNotifications } from "./notifications.ts";
 import { notificationsApi } from "./notifications-api.ts";
 
 export interface Notifications {
@@ -48,12 +48,21 @@ export function useNotifications(options: {
   /** The open site; null before a session has one. */
   siteId: string | null;
   enabled: boolean;
+  mayReadPurchases: boolean;
   online: boolean;
   /** Bumps after each sync. */
   syncedAt: string | number | null;
 }): Notifications {
-  const { server, token, personId, siteId, enabled, online, syncedAt } =
-    options;
+  const {
+    server,
+    token,
+    personId,
+    siteId,
+    enabled,
+    mayReadPurchases,
+    online,
+    syncedAt,
+  } = options;
   // A site switch makes a new feed over that site's saved copy.
   const feed: NotificationFeed | null = useMemo(
     () =>
@@ -76,7 +85,7 @@ export function useNotifications(options: {
   // `syncedAt` is the trigger: each sync, and each reconnect, asks again.
   useEffect(() => {
     if (feed && online) void feed.refresh();
-  }, [feed, online, syncedAt]);
+  }, [feed, online, mayReadPurchases, syncedAt]);
 
   const [waitedPastDelay, setWaited] = useState(false);
   useEffect(() => {
@@ -93,5 +102,11 @@ export function useNotifications(options: {
     (ids: readonly string[]) => feed?.markRead(ids),
     [feed],
   );
-  return { state, waitedPastDelay, refresh, markRead };
+  const saved = visibleNotifications(state.saved, mayReadPurchases);
+  return {
+    state: saved === state.saved ? state : { ...state, saved },
+    waitedPastDelay,
+    refresh,
+    markRead,
+  };
 }

@@ -108,6 +108,7 @@ describe("schema contract", () => {
         "pm_interval_proposal",
         "pm_procedure",
         "pm_version",
+        "purchase_authority",
         "purchase_history",
         "purchase_order",
         "purchase_request",
