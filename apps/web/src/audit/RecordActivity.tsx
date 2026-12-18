@@ -362,6 +362,44 @@ function CarriedLabel({
   );
 }
 
+/** Shared kind selector for record timelines, including the isolated purchase fixture. */
+export function ActivityKindSelect({
+  kind,
+  kinds,
+  kindName,
+  label,
+  onChange,
+  className = "",
+}: {
+  kind: string | null;
+  kinds: readonly string[];
+  kindName: (kind: string) => string;
+  label: (kind: string | null) => string;
+  onChange: (kind: string | null) => void;
+  className?: string;
+}) {
+  return (
+    <label className={`audit-chip audit-kind-chip ${className}`}>
+      <span className="audit-chip-text" aria-hidden="true">
+        {words.kindChip(kind === null ? null : kindName(kind))}
+      </span>
+      <select
+        aria-label={words.kind}
+        value={kind ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+      >
+        <option value="">{label(null)}</option>
+        {kinds.map((k) => (
+          <option key={k} value={k}>
+            {label(k)}
+          </option>
+        ))}
+      </select>
+      <Icon id="chevron-down" size={iconSize.compact} />
+    </label>
+  );
+}
+
 function KindMenu({ activity }: { activity: RecordActivityState }) {
   const { kinds, kind, state } = activity;
   if (kinds.length === 0) return null;
@@ -394,26 +432,14 @@ function KindMenu({ activity }: { activity: RecordActivityState }) {
           ))}
         </fieldset>
       ) : null}
-      <label
-        className={`audit-chip audit-kind-chip${activity.thread ? " comment-kind-menu" : ""}`}
-      >
-        <span className="audit-chip-text" aria-hidden="true">
-          {words.kindChip(kind === null ? null : auditActivityName(kind))}
-        </span>
-        <select
-          aria-label={words.kind}
-          value={kind ?? ""}
-          onChange={(e) => activity.setKind(e.target.value || null)}
-        >
-          <option value="">{label(null)}</option>
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {label(k)}
-            </option>
-          ))}
-        </select>
-        <Icon id="chevron-down" size={iconSize.compact} />
-      </label>
+      <ActivityKindSelect
+        kind={kind}
+        kinds={kinds}
+        kindName={auditActivityName}
+        label={label}
+        onChange={activity.setKind}
+        className={activity.thread ? "comment-kind-menu" : ""}
+      />
     </>
   );
 }

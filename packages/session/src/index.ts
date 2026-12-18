@@ -75,6 +75,8 @@ export * from "./pm-schedule.ts";
 export * from "./pm-state-controls.ts";
 export * from "./pm-state-text.ts";
 export * from "./pms.ts";
+export * from "./purchase-client.ts";
+export * from "./purchase-writes.ts";
 export * from "./purchasing.ts";
 export * from "./push-payload.ts";
 export * from "./region-currency.ts";
