@@ -3,15 +3,20 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { Change } from "@hum/sync";
-import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 test("unseeded serial lifecycle boundaries through authenticated app routes", async (t) => {
-  const clock = Date.now();
+  let clock = Date.now();
   const h = await startSyncHarness({ now: () => clock });
   t.after(() => h.close());
   const tech = await h.person("Example Movement Technician");
   const keeper = await h.person("Example Movement Keeper");
   const planner = await h.person("Example Movement Planner");
+  const supervisor = await h.person("Example Movement Supervisor");
   const viewer = await h.person("Example Movement Viewer");
   const remote = await h.person("Example Remote Keeper");
   const site = await h.createSite(
@@ -26,6 +31,7 @@ test("unseeded serial lifecycle boundaries through authenticated app routes", as
     for (const [person, role] of [
       [keeper, "Storekeeper"],
       [planner, "Planner"],
+      [supervisor, "Supervisor"],
       [viewer, "Viewer"],
     ])
       await createRecord(tx, "site_member", {
@@ -63,7 +69,15 @@ test("unseeded serial lifecycle boundaries through authenticated app routes", as
   });
 
   const tokens = new Map<string, string>();
-  for (const person of [tech, keeper, planner, viewer, remote, h.admin])
+  for (const person of [
+    tech,
+    keeper,
+    planner,
+    supervisor,
+    viewer,
+    remote,
+    h.admin,
+  ])
     tokens.set(person, (await h.signIn(person)).token);
   async function api<T>(
     person: string,
@@ -111,6 +125,7 @@ test("unseeded serial lifecycle boundaries through authenticated app routes", as
     cost: number,
     ref: string,
     partId = fixture.part.id,
+    serialNumber = serial,
   ) {
     const booked = await api<{ rows: { status: string }[] }>(
       keeper,
@@ -125,7 +140,7 @@ test("unseeded serial lifecycle boundaries through authenticated app routes", as
             quantity,
             unit_cost: cost,
             source_ref: ref,
-            serial_number: serial,
+            serial_number: serialNumber,
           },
         ],
       },
@@ -341,4 +356,74 @@ test("unseeded serial lifecycle boundaries through authenticated app routes", as
       .length,
     1,
   );
+
+  const lateSerial = "EX-LATE";
+  await receipt(1, 4, "example-1119-late", fixture.part.id, lateSerial);
+  const orderPath = `/api/work-orders/${order.id}`;
+  await api(planner, "POST", `${orderPath}/plan`, { from: "approved" });
+  await readyToSchedule(h.pool, planner, order.id);
+  await api(planner, "POST", `${orderPath}/schedule`, { from: "planned" });
+  await api(tech, "POST", `${orderPath}/start`, { from: "scheduled" });
+  await api(supervisor, "POST", `${orderPath}/complete`, {
+    from: "in_progress",
+  });
+  await api(supervisor, "POST", `${orderPath}/close`, { from: "complete" });
+
+  const lateIssue: Change = {
+    ...offlineRemoval,
+    change_id: randomUUID(),
+    record_id: randomUUID(),
+    table: "part_movement",
+    fields: {
+      part_bin_id: binId,
+      work_order_id: order.id,
+      quantity: 1,
+      seen_on_hand: 1,
+      serial_number: lateSerial,
+    },
+  };
+  const latePush = () =>
+    transport
+      .push({ changes: [lateIssue] })
+      .then(({ receipts }) => receipts[0]);
+  const waiting = await latePush();
+  assert.equal(waiting?.outcome, "late");
+  if (waiting?.outcome !== "late") throw Error("Missing pending serial issue");
+  assert.equal((await latePush())?.replayed, true);
+  assert.deepEqual(await api(tech, "GET", available), { serials: [] });
+
+  const stockAndCharge = async () =>
+    (
+      await h.pool.query(
+        `SELECT b.on_hand::text, i.serial_number, i.pending, i.amount::text
+       FROM part_movement i JOIN part_bin b ON b.id = i.part_bin_id WHERE i.id = $1`,
+        [lateIssue.record_id],
+      )
+    ).rows;
+  const charged = {
+    on_hand: "0.000",
+    serial_number: lateSerial,
+    amount: "4.0000",
+  };
+  assert.deepEqual(await stockAndCharge(), [{ ...charged, pending: true }]);
+
+  const reviewToken = tokens.get(supervisor);
+  assert.ok(reviewToken);
+  const decision = await h.httpTransport(reviewToken).push({
+    changes: [
+      {
+        ...lateIssue,
+        table: "sync_conflict",
+        op: "command",
+        record_id: waiting.review_id,
+        change_id: randomUUID(),
+        fields: { kind: "accept", seen: waiting.record_version },
+      },
+    ],
+  });
+  assert.equal(decision.receipts[0]?.outcome, "applied");
+  clock += 60_000;
+  await h.sync.finalizeDue();
+  assert.deepEqual(await stockAndCharge(), [{ ...charged, pending: false }]);
+  assert.deepEqual(await api(tech, "GET", available), { serials: [] });
 });

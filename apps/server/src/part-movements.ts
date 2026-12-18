@@ -457,7 +457,6 @@ async function postPartMovement(
       !serialNumber ||
       input.quantity !== 1000 ||
       !resolved.target.asset_id ||
-      resolved.late ||
       qty(bin.on_hand) < 1000n
     )
       return { error: "bad_request" } as const;

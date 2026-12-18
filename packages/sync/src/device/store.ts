@@ -1937,7 +1937,16 @@ export class DeviceStore {
       table === "part_movement" && typeof fields.issue_id === "string"
         ? this.record("part_movement", fields.issue_id)?.data
         : undefined;
-    const movedFor = original?.work_order_id ?? fields.work_order_id;
+    const repairCycle =
+      table === "serial_spare_action" && typeof fields.cycle_id === "string"
+        ? this.record("serial_spare_repair_cycle", fields.cycle_id)?.data
+        : undefined;
+    const movedFor =
+      table === "serial_spare_repair_cycle"
+        ? fields.repair_work_order_id
+        : (repairCycle?.repair_work_order_id ??
+          original?.work_order_id ??
+          fields.work_order_id);
     const order =
       table === "work_order" || table === "work_order_closeout"
         ? op === "create" && table === "work_order"
