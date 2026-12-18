@@ -131,6 +131,7 @@ export function serialSparesDevice(device: PhoneMovementDevice | undefined) {
         { cycle_id: cycle, outcome: command.outcome },
         undefined,
         command.id,
+        spare.repair_order?.id,
       );
       device.onWrite();
       return true;

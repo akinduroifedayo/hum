@@ -12,6 +12,30 @@ test("a cached, eligible inspection queues once as offline; release never queues
   const cycle = "00000000-0000-4000-8000-000000000002";
   const id = "00000000-0000-4000-8000-000000000003";
   const part = "00000000-0000-4000-8000-000000000004";
+  const order = "00000000-0000-4000-8000-000000000005";
+  // The Stock query can resolve the repair order before its cycle is pulled.
+  store.applyPull({
+    sites: [site],
+    pages: [
+      {
+        site_id: site,
+        cursor: "work-order-only",
+        more: false,
+        rows: [
+          {
+            table: "work_order",
+            row: {
+              id: order,
+              site_id: site,
+              version: 6,
+              field_versions: { status: 6 },
+              status: "in_progress",
+            },
+          },
+        ],
+      },
+    ],
+  });
   let writes = 0;
   const device = serialSparesDevice({
     store: () => store,
@@ -25,7 +49,7 @@ test("a cached, eligible inspection queues once as offline; release never queues
     eligibility: { inspect: true, release: false },
     inspection_pending: false,
     inspector: null,
-    repair_order: null,
+    repair_order: { id: order, code: "WO-5" },
     return_bin: "A",
     projected_available: 1,
   };
@@ -44,5 +68,6 @@ test("a cached, eligible inspection queues once as offline; release never queues
   assert.equal(changes.length, 1);
   assert.equal(changes[0]?.record_id, id);
   assert.equal(changes[0]?.made_offline, true);
+  assert.equal(changes[0]?.seen_status, 6);
   assert.deepEqual(changes[0]?.fields, { cycle_id: cycle, outcome: "pass" });
 });

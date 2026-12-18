@@ -5,6 +5,9 @@ import { checkSchemaContract, createRecord, withActor } from "@hum/db";
 import type { AuditPage } from "@hum/session";
 import { parseSerialSpares, serialSparesPath } from "@hum/session";
 import type { Change } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { serialSparesDevice } from "../../mobile/src/parts/serial-spares-device.ts";
 import type { ConflictsView } from "../src/conflicts.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { applyPartMovement } from "../src/part-movements.ts";
@@ -598,17 +601,59 @@ test("serial inspection and release commit separately and only once", async (t) 
   await readyToSchedule(db.pool, planner, order.id);
   await work(planner, order.id, "schedule", { from: "planned" });
   await work(technician, order.id, "start", { from: "scheduled" });
-  await work(supervisor, order.id, "complete", { from: "in_progress" });
-  const seen = await db.pool.query<{ version: number }>(
-    "SELECT (field_versions ->> 'status')::int AS version FROM work_order WHERE id = $1",
-    [order.id],
-  );
-  const statusVersion = seen.rows[0]?.version;
-  assert.ok(statusVersion && statusVersion > 1);
-  const unseen = await push(technician, {
-    ...offlinePass(unseenCycle.id),
-    seen_status: statusVersion - 1,
+  const versionSql =
+    "SELECT (field_versions ->> 'status')::int AS version FROM work_order WHERE id = $1";
+  const beforeComplete = await db.pool.query<{ version: number }>(versionSql, [
+    order.id,
+  ]);
+  const cachedVersion = beforeComplete.rows[0]?.version;
+  assert.ok(cachedVersion);
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  store.applyPull({
+    sites: [site.id],
+    pages: [
+      {
+        site_id: site.id,
+        cursor: "work-order-only",
+        more: false,
+        rows: [
+          {
+            table: "work_order",
+            row: {
+              id: order.id,
+              site_id: site.id,
+              version: cachedVersion,
+              field_versions: { status: cachedVersion },
+              status: "in_progress",
+            },
+          },
+        ],
+      },
+    ],
   });
+  const device = serialSparesDevice({ store: () => store, onWrite: () => {} });
+  device.save(site.id, part.id, await list(technician));
+  assert.equal(
+    store.record("serial_spare_repair_cycle", unseenCycle.id),
+    undefined,
+  );
+  assert.equal(
+    device.queue(site.id, part.id, unseenCycle.id, {
+      id: randomUUID(),
+      kind: "inspect",
+      outcome: "pass",
+    }),
+    true,
+  );
+  const queuedInspection = store.outbox()[0]?.change;
+  assert.ok(queuedInspection);
+  assert.equal(queuedInspection.seen_status, cachedVersion);
+  await work(supervisor, order.id, "complete", { from: "in_progress" });
+  const seen = await db.pool.query<{ version: number }>(versionSql, [order.id]);
+  const statusVersion = seen.rows[0]?.version;
+  assert.ok(statusVersion && statusVersion > cachedVersion);
+  const unseen = await push(technician, queuedInspection);
   assert.ok(unseen.outcome === "late");
   assert.deepEqual(
     (

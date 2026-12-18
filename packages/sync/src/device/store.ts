@@ -558,7 +558,8 @@ export class DeviceStore {
   /**
    * Creates a record on the device. It is stored before this returns. `id`
    * is for a record whose id is given, such as a work order's close-out
-   * (#162), which shares the work order's.
+   * (#162), which shares the work order's. The linked order from a Stock
+   * inspection result is local context for stamping, never a writable field.
    */
   create(
     table: string,
@@ -566,6 +567,7 @@ export class DeviceStore {
     fields: Record<string, Json>,
     nameplate?: NameplateInput,
     id?: string,
+    linkedWorkOrderId?: string,
   ): { change_id: string; record_id: string } {
     const recordId = id ?? this.newId();
     const changeId = this.enqueue(
@@ -577,6 +579,7 @@ export class DeviceStore {
       {},
       {
         nameplate,
+        linkedWorkOrderId,
       },
     );
     return { change_id: changeId, record_id: recordId };
@@ -1876,11 +1879,12 @@ export class DeviceStore {
       nameplate,
       on_the_spot,
       reason,
+      linkedWorkOrderId,
       made_offline = this.isOffline?.(),
     }: Pick<
       Change,
       "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
-    > = {},
+    > & { linkedWorkOrderId?: string | undefined } = {},
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1897,7 +1901,7 @@ export class DeviceStore {
       ...(on_the_spot ? { on_the_spot } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...this.access(),
-      ...this.seenStatus(op, table, recordId, fields),
+      ...this.seenStatus(op, table, recordId, fields, linkedWorkOrderId),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)
@@ -1932,6 +1936,7 @@ export class DeviceStore {
     table: string,
     recordId: string,
     fields: Record<string, Json>,
+    linkedWorkOrderId?: string,
   ): { seen_status?: number } {
     const original =
       table === "part_movement" && typeof fields.issue_id === "string"
@@ -1944,9 +1949,9 @@ export class DeviceStore {
     const movedFor =
       table === "serial_spare_repair_cycle"
         ? fields.repair_work_order_id
-        : (repairCycle?.repair_work_order_id ??
-          original?.work_order_id ??
-          fields.work_order_id);
+        : table === "serial_spare_action"
+          ? (repairCycle?.repair_work_order_id ?? linkedWorkOrderId)
+          : (original?.work_order_id ?? fields.work_order_id);
     const order =
       table === "work_order" || table === "work_order_closeout"
         ? op === "create" && table === "work_order"
@@ -1962,6 +1967,11 @@ export class DeviceStore {
     );
     if (!row) return {};
     const versions = (JSON.parse(row.row) as ServerRow).field_versions ?? {};
+    if (
+      versions.status === undefined &&
+      (table === "serial_spare_action" || table === "serial_spare_repair_cycle")
+    )
+      return {};
     return { seen_status: versions.status ?? 1 };
   }
 
