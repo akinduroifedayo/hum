@@ -90,6 +90,7 @@ describe("notification events (#413)", () => {
       "work_order",
       "request",
       "asset",
+      "purchase_order",
     ]);
     assert.equal(NOTIFICATION_EVENTS.work_commented.record, "work_order");
   });

@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { authApi } from "./src/auth/api";
+import { newDeviceId } from "./src/auth/device-id";
 import { newProfile, type Profile } from "./src/auth/profile";
 import { PurchaseHarness } from "./src/parts/PurchaseFixtureScreen";
 import { SignedIn } from "./src/SignedIn";
@@ -29,6 +30,23 @@ async function connect() {
       siteId,
       binId,
       jobId,
+      comments: {
+        personId: () => personId,
+        newId: newDeviceId,
+        async request(path, body) {
+          const response = await fetch(server + "/api" + path, {
+            method: body === undefined ? "GET" : "POST",
+            headers: {
+              authorization: "Bearer " + token,
+              "content-type": "application/json",
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          });
+          const result = await response.json();
+          if (!response.ok) throw Error(result.error);
+          return result;
+        },
+      },
       offerIds: new Map([["north-box", offer]]),
       async request(path, method, body) {
         const response = await fetch(server + "/api" + path, {

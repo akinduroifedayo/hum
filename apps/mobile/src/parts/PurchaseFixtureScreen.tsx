@@ -6,6 +6,7 @@ import {
   isDay,
   MAX_PURCHASE_UNITS,
   type PurchaseClient,
+  type PurchaseComment,
   type PurchaseDraft,
   type PurchaseEntry,
   type PurchaseFixturePort,
@@ -28,6 +29,7 @@ import {
   type ReactNode,
   type Ref,
   useContext,
+  useEffect,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -1120,11 +1122,12 @@ export function PurchaseFixtureScreen({
               ) : null}
               {row && !draft ? (
                 <PurchaseActivity
-                  key={row.id}
+                  key={JSON.stringify([row.id, client.actor, client.role])}
                   row={row}
                   client={client}
                   refresh={refresh}
-                  order={Boolean(row.orderId && !original)}
+                  order={Boolean(row.orderId && !original && visible)}
+                  writes={writes}
                   timeZone={timeZone}
                 />
               ) : null}
@@ -1194,10 +1197,70 @@ function PurchaseActivity({
   refresh,
   order,
   timeZone,
-}: ActivityProps & { order: boolean; timeZone: string }) {
+  writes,
+}: ActivityProps & {
+  order: boolean;
+  timeZone: string;
+  writes: ReturnType<typeof purchaseWrites>;
+}) {
   const { colors } = useShell();
   const [kind, setKind] = useState<string | null>(null);
-  const comments = order ? client.comments(row) : [];
+  const [thread, setThread] = useState<{
+    comments: PurchaseComment[];
+    mayComment: boolean;
+  }>();
+  const [unavailable, setUnavailable] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const online = client.online;
+  const persistent = writes.persistentComments;
+  useEffect(() => {
+    setThread(undefined);
+    setUnavailable(false);
+    if (!persistent || !order || !online) return;
+    let active = true;
+    void writes.orderComments(row).then(
+      (value) => {
+        if (active) setThread(value);
+      },
+      () => {
+        if (active) setUnavailable(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [persistent, order, online, row, writes, retry]);
+  const comments = order
+    ? persistent
+      ? online
+        ? (thread?.comments ?? [])
+        : []
+      : client.comments(row)
+    : [];
+  async function change(
+    change: NonNullable<Parameters<typeof writes.orderComments>[1]>,
+  ) {
+    setBusy(true);
+    try {
+      setThread(await writes.orderComments(row, change));
+      return "";
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "not_found") {
+        setThread(undefined);
+        setUnavailable(true);
+        return w.denied;
+      }
+      return code === "comment_edit_window" ? w.late : w.badComment;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const controls = {
+    change: persistent ? change : undefined,
+    busy: busy || (persistent && (!online || !thread?.mayComment)),
+  };
   const items = [
     ...comments.map((comment) => ({ comment, at: comment.at })),
     ...(order && kind === "Comments"
@@ -1228,12 +1291,23 @@ function PurchaseActivity({
           onChange={setKind}
         />
       ) : null}
-      {!items.length ? <Note>{w.empty}</Note> : null}
+      {order && persistent && (unavailable || !online) ? (
+        <View style={ui.actions}>
+          <Note error>{online ? w.denied : w.live}</Note>
+          {online ? (
+            <Button onPress={() => setRetry((n) => n + 1)}>{w.retry}</Button>
+          ) : null}
+        </View>
+      ) : null}
+      {!items.length && (!order || !persistent || thread) ? (
+        <Note>{w.empty}</Note>
+      ) : null}
       {items.map((item) => {
         if ("comment" in item)
           return (
             <CommentCard
               key={item.comment.id}
+              {...controls}
               item={item.comment}
               client={client}
               row={row}
@@ -1260,14 +1334,27 @@ function PurchaseActivity({
           </View>
         );
       })}
-      {order && can(client.role, "commentOnRecords") ? (
-        <Composer client={client} row={row} refresh={refresh} />
+      {order &&
+      (persistent
+        ? online && thread?.mayComment
+        : can(client.role, "commentOnRecords")) ? (
+        <Composer {...controls} client={client} row={row} refresh={refresh} />
       ) : null}
     </View>
   );
 }
 
-type CommentItem = ReturnType<PurchaseClient["comments"]>[number];
+type CommentItem = PurchaseComment;
+type CommentControls = {
+  change:
+    | ((
+        input: NonNullable<
+          Parameters<ReturnType<typeof purchaseWrites>["orderComments"]>[1]
+        >,
+      ) => Promise<string>)
+    | undefined;
+  busy: boolean;
+};
 
 function CommentCard({
   item,
@@ -1275,10 +1362,13 @@ function CommentCard({
   row,
   refresh,
   timeZone,
-}: ActivityProps & { item: CommentItem; timeZone: string }) {
+  change,
+  busy,
+}: ActivityProps & CommentControls & { item: CommentItem; timeZone: string }) {
   const { colors } = useShell();
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
+  const [failure, setFailure] = useState("");
   return (
     <View style={[styles.comment, { borderBottomColor: colors.hairline }]}>
       <View style={styles.line}>
@@ -1303,7 +1393,9 @@ function CommentCard({
         {item.withdrawn ? w.withdrawn : item.body}
       </HumText>
       {item.previous.length > 0 &&
-      (client.role === "Admin" || client.role === "Manager") ? (
+      (change !== undefined ||
+        client.role === "Admin" ||
+        client.role === "Manager") ? (
         <>
           <View style={ui.actions}>
             <Choice
@@ -1339,9 +1431,12 @@ function CommentCard({
           </View>
         </View>
       ) : null}
+      {failure ? <Note error>{failure}</Note> : null}
       {item.mine && !item.withdrawn ? (
         editing ? (
           <Composer
+            change={change}
+            busy={busy}
             client={client}
             row={row}
             refresh={refresh}
@@ -1351,10 +1446,17 @@ function CommentCard({
         ) : (
           <View style={ui.actions}>
             {item.editable ? (
-              <Button onPress={() => setEditing(true)}>{w.editComment}</Button>
+              <Button disabled={busy} onPress={() => setEditing(true)}>
+                {w.editComment}
+              </Button>
             ) : null}
             <Button
-              onPress={() => {
+              disabled={busy}
+              onPress={async () => {
+                if (change) {
+                  setFailure(await change({ withdraw: item.id }));
+                  return;
+                }
                 client.withdraw(row, item.id);
                 refresh();
               }}
@@ -1374,19 +1476,30 @@ function Composer({
   refresh,
   edit,
   finish,
-}: ActivityProps & { edit?: CommentItem; finish?: () => void }) {
+  change,
+  busy,
+}: ActivityProps &
+  CommentControls & { edit?: CommentItem; finish?: () => void }) {
   const { colors } = useShell();
   const [body, setBody] = useState(edit?.body ?? "");
   const [refused, setRefused] = useState("");
-  const post = () => {
-    if (client.comment(row, body, refused === w.late ? undefined : edit?.id)) {
-      setBody("");
-      setRefused("");
-      finish?.();
-    } else {
+  const post = async () => {
+    const id = refused === w.late ? undefined : edit?.id;
+    if (change) {
+      const failure = await change({ body, ...(id ? { id } : {}) });
+      if (failure) {
+        setRefused(failure);
+        return;
+      }
+    } else if (!client.comment(row, body, id)) {
       setRefused(client.notice);
       client.notice = "";
+      refresh();
+      return;
     }
+    setBody("");
+    setRefused("");
+    finish?.();
     refresh();
   };
   return (
@@ -1410,7 +1523,7 @@ function Composer({
       />
       {refused ? <Note error>{refused}</Note> : null}
       <View style={ui.actions}>
-        <Button disabled={!body.trim()} onPress={post}>
+        <Button disabled={busy || !body.trim()} onPress={post}>
           {refused === w.late ? w.postNew : edit ? w.save : w.postComment}
         </Button>
         {finish ? <Button onPress={finish}>{w.discard}</Button> : null}

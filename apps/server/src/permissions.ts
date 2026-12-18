@@ -794,6 +794,7 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/purchase-requests": purchase("submit"),
   "POST /api/sites/:siteId/purchase-requests/preview": purchase("read"),
   "GET /api/sites/:siteId/purchase-requests/:requestId": purchase("read"),
+  "GET /api/sites/:siteId/purchase-orders/:orderId": purchase("read"),
   "POST /api/sites/:siteId/purchase-requests/:requestId/decision":
     purchase("decide_request"),
   "POST /api/sites/:siteId/purchase-requests/:requestId/order":

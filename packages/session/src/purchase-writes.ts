@@ -1,7 +1,13 @@
 import {
+  commentRowOf,
+  commentThread,
+  commentVersionRowOf,
+} from "./comments.ts";
+import {
   purchaseCopy as copy,
   type PurchaseAction,
   type PurchaseClient,
+  type PurchaseComment,
   type PurchaseDraft,
   type PurchaseEntry,
 } from "./purchase-client.ts";
@@ -26,6 +32,18 @@ type WireRecord = {
   } | null;
 };
 export type PurchaseFixturePort = {
+  comments?: {
+    personId: () => string;
+    newId: () => string;
+    request: (
+      path: string,
+      body?: object,
+    ) => Promise<{
+      comments: unknown[];
+      versions: unknown[];
+      viewer: { may_comment: boolean; sees_history: boolean };
+    }>;
+  };
   siteId: string;
   binId: string;
   jobId: string;
@@ -36,11 +54,14 @@ export type PurchaseFixturePort = {
     body: object,
   ) => Promise<WireRecord>;
 };
+type CommentChange = { body: string; id?: string } | { withdraw: string };
+
 export function purchaseWrites(
   client: PurchaseClient,
   port?: PurchaseFixturePort,
 ) {
   const ids = new Map<string, string>();
+  const orderIds = new Map<string, string>();
   const root = "/sites/" + port?.siteId + "/purchase-requests";
   let writing = false;
   const apply = (record: WireRecord, row: PurchaseEntry) => {
@@ -60,6 +81,7 @@ export function purchaseWrites(
     if (!record.order) updated.original = updated.quote;
     if (source.status === "approved") updated.approved = updated.quote;
     ids.set(row.id, record.id);
+    if (record.order) orderIds.set(row.id, record.order.id);
     client.rows = client.rows.map((r) => (r === row ? updated : r));
   };
   // An uncertain write is never repeated. Clear the stale snapshot until the
@@ -67,10 +89,86 @@ export function purchaseWrites(
   function uncertain() {
     client.rows = [];
     ids.clear();
+    orderIds.clear();
     client.online = false;
     client.notice = copy.sendAgain;
   }
   return {
+    persistentComments: !!port,
+    async orderComments(row: PurchaseEntry, change?: CommentChange) {
+      const api = port?.comments;
+      const orderId = orderIds.get(row.id);
+      if (!client.online) throw new Error("offline");
+      if (!api || !orderId || !row.orderId || !client.rows.includes(row))
+        throw new Error("not_found");
+      const personId = api.personId();
+      const role = client.role;
+      const result = await (change === undefined
+        ? api.request(
+            `/comments?table=purchase_order&record=${encodeURIComponent(orderId)}`,
+          )
+        : "withdraw" in change
+          ? api.request(
+              `/comments/${encodeURIComponent(change.withdraw)}/versions`,
+              {
+                id: api.newId(),
+                kind: "withdraw",
+              },
+            )
+          : change.id
+            ? api.request(
+                `/comments/${encodeURIComponent(change.id)}/versions`,
+                {
+                  id: api.newId(),
+                  kind: "edit",
+                  body: change.body,
+                },
+              )
+            : api.request("/comments", {
+                id: api.newId(),
+                table: "purchase_order",
+                record: orderId,
+                body: change.body,
+              }));
+      if (
+        personId !== api.personId() ||
+        role !== client.role ||
+        !client.rows.includes(row)
+      )
+        throw new Error("not_found");
+      const comments: PurchaseComment[] = commentThread({
+        comments: result.comments
+          .map(commentRowOf)
+          .filter((comment) => comment !== null)
+          .filter(
+            (comment) =>
+              comment.site_id === port.siteId &&
+              comment.record.table === "purchase_order" &&
+              comment.record.id === orderId,
+          ),
+        versions: result.versions
+          .map(commentVersionRowOf)
+          .filter((version) => version !== null)
+          .filter((version) => version.site_id === port.siteId),
+        media: [],
+        viewer: { id: personId, name: client.actor, roles: [role] },
+        historyAccess: result.viewer.sees_history === true,
+        now: Date.now(),
+      }).map((comment) => ({
+        id: comment.id,
+        author: comment.author.name,
+        at: comment.madeAt,
+        body: comment.body ?? "",
+        withdrawn: comment.withdrawn !== null,
+        editable: result.viewer.may_comment && comment.mayEdit,
+        mine: result.viewer.may_comment && comment.author.id === personId,
+        previous: (comment.history?.slice(1) ?? []).flatMap((version) =>
+          version.body === null ? [] : [version.body],
+        ),
+        queued: false,
+      }));
+      return { comments, mayComment: result.viewer.may_comment };
+    },
     async submit(draft: PurchaseDraft) {
       if (!port) return client.submit(draft);
       const offer = port.offerIds.get(draft.offer);

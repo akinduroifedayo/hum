@@ -176,6 +176,7 @@ const purchasing = createPurchasingService({ pool });
 const notifications = createNotificationsService({
   pool,
   purchaseNoticeAccess: purchasing.canReadNotice,
+  purchaseOrderRead: purchasing.canReadOrder,
 });
 
 // Email (#413, Notifications rule 8) goes through each site's own mail
@@ -247,6 +248,7 @@ const services = databaseUrl
         pool,
         proofs: nameplateProofs,
         drafting: closeOutDrafts.drafting,
+        readablePurchaseCommentOrders: purchasing.readableCommentOrders,
       }),
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
@@ -272,7 +274,10 @@ const services = databaseUrl
       media,
       documents: createDocumentsService({ pool }),
       requests: createRequestsService({ pool, media, mail: siteMail }),
-      comments: createCommentsService(pool, { mail: siteMail }),
+      comments: createCommentsService(pool, {
+        mail: siteMail,
+        purchaseOrderRead: purchasing.canReadOrder,
+      }),
       requestSuggestions: createRequestSuggestions({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
@@ -499,6 +504,7 @@ const dispatchNotifications = async () => {
     await dispatchEvents(pool, {
       mailer: notificationMailer,
       purchaseNoticeAccess: purchasing.canReadNotice,
+      purchaseOrderRead: purchasing.canReadOrder,
       ...(push && { enqueuePush: push.enqueue }),
     });
   } catch (err) {

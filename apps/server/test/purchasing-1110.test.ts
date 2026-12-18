@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { updateRecord, withActor } from "@hum/db";
 import { purchaseFixture, purchaseWrites } from "@hum/session";
@@ -122,6 +123,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     const dispatch = () =>
       dispatchEvents(h.appPool, {
         purchaseNoticeAccess: h.purchasing?.canReadNotice,
+        purchaseOrderRead: h.purchasing?.canReadOrder,
       });
     assert.deepEqual(await dispatch(), []);
     assert.deepEqual(await dispatch(), []);
@@ -408,6 +410,154 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     );
     const final = (await request<PurchaseResponse>(buyer, path, 200)).request;
     assert.equal(final.order?.status, "dispatched");
+
+    const orderId = final.order.id;
+    const commentId = randomUUID();
+    const post = (commentSite: string) =>
+      withActor(h.pool, buyer, async (tx) => {
+        await tx.client.query(
+          `INSERT INTO comment (id, site_id, purchase_order_id, made_at)
+           VALUES ($1, $2, $3, clock_timestamp())`,
+          [commentId, commentSite, orderId],
+        );
+        await tx.client.query(
+          `INSERT INTO comment_version (id, site_id, comment_id, kind, body, made_at)
+           VALUES ($1, $2, $1, 'post', 'Check the delivery docket.', clock_timestamp())`,
+          [commentId, commentSite],
+        );
+      });
+    await assert.rejects(post(other.id), { message: "comment_record_missing" });
+    await post(site.id);
+
+    const readOrderPath = `/sites/${site.id}/purchase-orders/${orderId}`;
+    const openedOrder = await request<{
+      order: { id: string; site_id: string };
+    }>(reviewer, readOrderPath, 200);
+    assert.equal(openedOrder.order.id, orderId);
+    assert.equal(openedOrder.order.site_id, site.id);
+    await request(
+      reviewer,
+      `/sites/${other.id}/purchase-orders/${orderId}`,
+      404,
+    );
+    await request(lead, readOrderPath, 404);
+    await request(outsider, readOrderPath, 404);
+    const threadPath = `/comments?table=purchase_order&record=${orderId}`;
+    const orderComment = {
+      id: randomUUID(),
+      table: "purchase_order",
+      record: orderId,
+      body: "@Reviewer @Lead",
+      mentions: [
+        { kind: "person", id: reviewer, label: "Reviewer", at: 0 },
+        { kind: "person", id: lead, label: "Lead", at: 10 },
+      ],
+    };
+    await request(lead, threadPath, 404);
+    await request(outsider, threadPath, 404);
+    await request(lead, "/comments", 404, "POST", orderComment);
+    await request(buyer, "/comments", 201, "POST", orderComment);
+    await request(reviewer, threadPath, 200);
+    const generalAudit = await request<{ entries: unknown[] }>(
+      admin,
+      `/sites/${site.id}/audit?kind=Comments`,
+      200,
+    );
+    assert.deepEqual(generalAudit.entries, []);
+    await dispatch();
+
+    const mention = async (person: string) =>
+      (
+        await request<NotificationPage>(person, "/notifications", 200)
+      ).notifications.filter(
+        (n) => n.kind === "mentioned" && n.record_id === orderId,
+      );
+    assert.equal((await mention(reviewer)).length, 1);
+    assert.equal((await mention(lead)).length, 0);
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT mentions FROM comment_version WHERE id = $1",
+          [orderComment.id],
+        )
+      ).rows[0]?.mentions,
+      [orderComment.mentions[0]],
+    );
+
+    const readerIdentity = {
+      ...(await h.signIn(reviewer)),
+      client: "phone" as const,
+    };
+    const staffIdentity = {
+      ...(await h.signIn(lead)),
+      client: "phone" as const,
+    };
+    const readerPull = await h.sync.pull(readerIdentity, { cursors: {} });
+    const readerPage = readerPull.pages.find(
+      (page) => page.site_id === site.id,
+    );
+    assert.ok(readerPage);
+    const carriesComment = (page: typeof readerPage) =>
+      page.rows.filter(({ row }) => row.id === orderComment.id);
+    assert.deepEqual(
+      carriesComment(readerPage)
+        .map(({ table }) => table)
+        .sort(),
+      ["comment", "comment_version"],
+    );
+    const staffPull = await h.sync.pull(staffIdentity, { cursors: {} });
+    const staffPage = staffPull.pages.find((page) => page.site_id === site.id);
+    assert.ok(staffPage);
+    assert.deepEqual(carriesComment(staffPage), []);
+
+    const setRole = (role: string) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", fixture.member.id, { roles: [role] }),
+      );
+    await setRole("Technician");
+    await request(reviewer, readOrderPath, 404);
+    await request(reviewer, threadPath, 404);
+    assert.equal((await mention(reviewer)).length, 0);
+    await assert.rejects(
+      h.sync.pull(readerIdentity, {
+        cursors: { [site.id]: readerPage.cursor },
+      }),
+      { name: "CursorRefused" },
+    );
+    const freshPull = await h.sync.pull(readerIdentity, { cursors: {} });
+    const revokedPage = freshPull.pages.find(
+      (page) => page.site_id === site.id,
+    );
+    assert.ok(revokedPage);
+    assert.deepEqual(carriesComment(revokedPage), []);
+    await setRole("Manager");
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          `SELECT c.purchase_order_id, c.created_by, v.body, v.number
+           FROM comment c JOIN comment_version v ON v.comment_id = c.id
+           WHERE c.id = $1`,
+          [commentId],
+        )
+      ).rows,
+      [
+        {
+          purchase_order_id: orderId,
+          created_by: buyer,
+          body: "Check the delivery docket.",
+          number: 1,
+        },
+      ],
+    );
+    assert.deepEqual(
+      (await request<PurchaseResponse>(buyer, path, 200)).request,
+      final,
+    );
+    assert.deepEqual(await stock(), {
+      on_hand: "10.000",
+      reserved: "7.000",
+      on_order: "16.000",
+    });
     assert.equal(
       final.history.filter((entry) => entry.action === "dispatched").length,
       1,
@@ -487,6 +637,18 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       binId: fixture.placement.id,
       jobId: fixture.job.id,
       offerIds: new Map([["north-box", fixture.first.id]]),
+      comments: {
+        personId: () => person,
+        newId: randomUUID,
+        request: (path, body) =>
+          request(
+            person,
+            path,
+            body === undefined ? 200 : 201,
+            body === undefined ? "GET" : "POST",
+            body,
+          ),
+      },
       async request(url, method, body) {
         const status =
           method === "POST" && (url === root || url.endsWith("/order"))
@@ -538,6 +700,53 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     assert.equal(persisted.order?.status, "dispatched");
     assert.equal(persisted.order?.version, selected().version);
     assert.equal(persisted.history.length, selected().history.length);
+    assert.equal((await stock()).on_order, "52.000");
+
+    const fixtureOrder = selected();
+    assert.notEqual(fixtureOrder.orderId, persisted.order?.id);
+    assert.deepEqual(await writes.orderComments(fixtureOrder), {
+      comments: [],
+      mayComment: true,
+    });
+    const posted = await writes.orderComments(fixtureOrder, {
+      body: "Fixture order comment",
+    });
+    const [comment] = posted.comments;
+    assert.ok(comment);
+    assert.equal(comment.body, "Fixture order comment");
+    assert.equal(comment.mine, true);
+    assert.equal(comment.queued, false);
+    const edited = await writes.orderComments(fixtureOrder, {
+      id: comment.id,
+      body: "Fixture order edit",
+    });
+    assert.equal(edited.comments[0]?.body, "Fixture order edit");
+
+    assert.deepEqual(edited.comments[0]?.previous, ["Fixture order comment"]);
+
+    // Keep the Storekeeper display role while reading as the signed-in reviewer.
+    person = reviewer;
+    const readback = await writes.orderComments(fixtureOrder);
+    assert.equal(readback.comments[0]?.body, "Fixture order edit");
+    assert.equal(readback.comments[0]?.mine, false);
+    assert.deepEqual(readback.comments[0]?.previous, ["Fixture order comment"]);
+
+    await setRole("Storekeeper");
+    const readbackWithoutHistory = await writes.orderComments(fixtureOrder);
+    assert.equal(
+      readbackWithoutHistory.comments[0]?.body,
+      "Fixture order edit",
+    );
+    assert.deepEqual(readbackWithoutHistory.comments[0]?.previous, []);
+
+    person = buyer;
+    client.as("Storekeeper");
+    const withdrawn = await writes.orderComments(fixtureOrder, {
+      withdraw: comment.id,
+    });
+    assert.equal(withdrawn.comments[0]?.withdrawn, true);
+    assert.equal(withdrawn.comments[0]?.body, "");
+    assert.equal(withdrawn.comments[0]?.editable, false);
     assert.equal((await stock()).on_order, "52.000");
   } finally {
     await h.close();

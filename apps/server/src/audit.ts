@@ -655,7 +655,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             -- An interval proposal shows when a person decides it (issue 526).
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
-            AND ${comments}::boolean)
+            AND ${comments}::boolean
+            AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.purchase_order_id IS NOT NULL
+              AND c.id::text = CASE WHEN e.table_name = 'comment'
+                THEN e.record_id::text ELSE e.after_value ->> 'comment_id' END))
         -- A grant is that site's Admins' business only.
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)

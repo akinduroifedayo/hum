@@ -229,7 +229,10 @@ describe("thread and landing", () => {
 describe("shell wiring", () => {
   it("keeps Dock.tsx untouched: the page sits over the page it opened from", () => {
     assert.match(shell, /settings = requestView\s*\? \("request" as const\)/);
-    assert.match(shell, /if \(next !== page \|\| requestView\)/);
+    assert.match(
+      shell,
+      /if \(next !== page \|\| requestView \|\| purchaseOrder\)/,
+    );
   });
 
   it("an email link to a request opens the page, which looks the notification up", () => {
@@ -242,7 +245,9 @@ describe("shell wiring", () => {
   });
 
   it("a site switch closes the page before a pending record opens", () => {
-    const close = shell.indexOf("setRequestView(null);\n  }, [site.id]);");
+    const close = shell.search(
+      /setRequestView\(null\);\s*setPurchaseOrder\(null\);\s*}, \[site\.id\]\);/,
+    );
     const pending = shell.indexOf(
       "openTargetRef.current(pendingRecord.target)",
     );

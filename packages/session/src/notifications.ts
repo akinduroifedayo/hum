@@ -269,7 +269,7 @@ export const NOTIFICATION_EVENTS = {
   },
   /** Rule 3, Comments rule 3: a comment mentions me or my crew (`payload.comment_id`, `person_ids`, `crew_ids`). */
   mentioned: {
-    record: ["work_order", "request", "asset"],
+    record: ["work_order", "request", "asset", "purchase_order"],
     queue: null,
     channels: pushAndInbox,
     tell: { kind: "mentioned" },

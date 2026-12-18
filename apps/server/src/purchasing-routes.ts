@@ -99,6 +99,7 @@ function bad(c: Context) {
 type Result = Awaited<
   ReturnType<
     | PurchasingService["detail"]
+    | PurchasingService["orderDetail"]
     | PurchasingService["list"]
     | PurchasingService["preview"]
     | PurchasingService["submit"]
@@ -197,6 +198,16 @@ export function mountPurchasingRoutes(
       )
         return bad(c);
       return send(c, await service.preview(person, site, bin, offer, units));
+    }),
+  );
+
+  app.get(
+    "/api/sites/:siteId/purchase-orders/:orderId",
+    handler(async (c, person, site) => {
+      const id = uuid(c.req.param("orderId"));
+      return id
+        ? send(c, await service.orderDetail(person, site, id))
+        : c.json({ error: "not_found" }, 404);
     }),
   );
 

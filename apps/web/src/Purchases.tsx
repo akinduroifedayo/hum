@@ -4,9 +4,11 @@ import {
   MAX_PURCHASE_UNITS,
   type PurchaseAction,
   type PurchaseClient,
+  type PurchaseComment,
   type PurchaseDraft,
   type PurchaseEntry,
   type PurchaseFixturePort,
+  type PurchaseOrderRecord,
   type PurchaseQuote,
   type PurchaseRole,
   purchaseWrites,
@@ -52,24 +54,33 @@ const leadEstimate = (date: string | null) => {
   const days = (Date.parse(date) - Date.parse(fixtureDay)) / 86_400_000;
   return days >= 0 ? t("web.purchases.leadDays", { count: days }) : w.unknown;
 };
-function values(quote: PurchaseQuote) {
+function values(quote: PurchaseQuote | PurchaseOrderRecord) {
   const q = quote.terms;
+  const renderPrice = (value: string | null) =>
+    value !== null && "currency" in quote
+      ? `${value} ${quote.currency}`
+      : price(value);
   return [
     quote.vendor,
     q.packs == null ? w.unknown : `${q.packs} × ${q.pack_size}`,
     q.stock_units,
-    price(q.pack_price),
-    (q.unit_price && !q.unit_price_exact ? "≈ " : "") + price(q.unit_price),
+    renderPrice(q.pack_price),
+    (q.unit_price && !q.unit_price_exact ? "≈ " : "") +
+      renderPrice(q.unit_price),
     siteDate(q.expected_date),
-    leadEstimate(q.expected_date),
-    price(q.total_cost),
+    "lead_days" in quote
+      ? quote.lead_days === null
+        ? w.unknown
+        : t("web.purchases.leadDays", { count: quote.lead_days })
+      : leadEstimate(q.expected_date),
+    renderPrice(q.total_cost),
   ];
 }
-function Terms({
+export function PurchaseRecordTerms({
   quote,
   approved,
 }: {
-  quote: PurchaseQuote;
+  quote: PurchaseQuote | PurchaseOrderRecord;
   approved?: PurchaseQuote | null;
 }) {
   const current = values(quote);
@@ -131,22 +142,24 @@ function Terms({
           </dl>
         </div>
       </section>
-      <div className="purchase-line">
-        <div>
-          <strong>
-            {w.projected} · {quote.projected}
-          </strong>
-          <p className="purchase-projection-detail">
-            {w.projectionBreakdown(
-              quote.projected - quote.terms.stock_units,
-              quote.terms.stock_units,
-            )}
-          </p>
+      {"projected" in quote && (
+        <div className="purchase-line">
+          <div>
+            <strong>
+              {w.projected} · {quote.projected}
+            </strong>
+            <p className="purchase-projection-detail">
+              {w.projectionBreakdown(
+                quote.projected - quote.terms.stock_units,
+                quote.terms.stock_units,
+              )}
+            </p>
+          </div>
+          <span className={quote.excess > 0 ? "purchase-warn" : ""}>
+            {w.excess} · {quote.excess}
+          </span>
         </div>
-        <span className={quote.excess > 0 ? "purchase-warn" : ""}>
-          {w.excess} · {quote.excess}
-        </span>
-      </div>
+      )}
     </>
   );
 }
@@ -345,17 +358,77 @@ function Activity({
   row,
   client,
   refresh,
+  writes,
 }: {
   row: PurchaseEntry;
   client: PurchaseClient;
   refresh: () => void;
+  writes: ReturnType<typeof purchaseWrites>;
 }) {
   const [kind, filter] = useState<string | null>(null);
   const [text, write] = useState("");
   const [editing, edit] = useState<string>();
   const [refusal, refuse] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
-  const comments = row.orderId ? client.comments(row) : [];
+  const [thread, setThread] = useState<{
+    comments: PurchaseComment[];
+    mayComment: boolean;
+  }>();
+  const [unavailable, setUnavailable] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const online = client.online;
+  const persistent = writes.persistentComments;
+  useEffect(() => {
+    setThread(undefined);
+    setUnavailable(false);
+    if (!persistent || !row.orderId || !online) return;
+    let active = true;
+    void writes.orderComments(row).then(
+      (value) => {
+        if (active) setThread(value);
+      },
+      () => {
+        if (active) setUnavailable(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [persistent, row, online, writes, retry]);
+  const comments = row.orderId
+    ? persistent
+      ? online
+        ? (thread?.comments ?? [])
+        : []
+      : client.comments(row)
+    : [];
+  async function change(
+    change: NonNullable<Parameters<typeof writes.orderComments>[1]>,
+  ) {
+    if (!online || busy) return false;
+    setBusy(true);
+    try {
+      setThread(await writes.orderComments(row, change));
+      return true;
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      refuse(
+        code === "comment_edit_window"
+          ? w.late
+          : code === "not_found"
+            ? w.denied
+            : w.badComment,
+      );
+      if (code === "not_found") {
+        setThread(undefined);
+        setUnavailable(true);
+      }
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   const kinds = [
     ...new Set(row.history.map((event) => event.action)),
     ...(row.orderId ? ["comments"] : []),
@@ -371,8 +444,13 @@ function Activity({
     refuse("");
     input.current?.focus();
   }
-  function save() {
+  async function save() {
     if (!client.online) return;
+    if (persistent) {
+      const id = refusal === w.late ? undefined : editing;
+      if (await change({ body: text, ...(id ? { id } : {}) })) clear();
+      return;
+    }
     if (client.comment(row, text, refusal === w.late ? undefined : editing))
       clear();
     else {
@@ -404,7 +482,23 @@ function Activity({
         </div>
       </div>
       <div className="purchase-events">
-        {!events.length && <p>{w.empty}</p>}
+        {persistent && row.orderId && (unavailable || !online) && (
+          <p role="status">
+            {!online ? w.live : w.denied}
+            {online && (
+              <button
+                type="button"
+                className={link}
+                onClick={() => setRetry((n) => n + 1)}
+              >
+                {w.retry}
+              </button>
+            )}
+          </p>
+        )}
+        {!events.length && (!persistent || !row.orderId || thread) && (
+          <p>{w.empty}</p>
+        )}
         <ol className="audit-activity">
           {events.map((event) => {
             const time = (
@@ -495,7 +589,7 @@ function Activity({
                     {event.queued && <> · {w.queued}</>}
                   </p>
                   <p>{event.withdrawn ? w.withdrawn : event.body}</p>
-                  {restricted && event.previous.length > 0 && (
+                  {(persistent || restricted) && event.previous.length > 0 && (
                     <details>
                       <summary>{w.previous}</summary>
                       <ol>
@@ -553,8 +647,14 @@ function Activity({
                       <button
                         type="button"
                         className={link}
-                        disabled={!client.online || editing === event.id}
+                        disabled={
+                          !client.online || busy || editing === event.id
+                        }
                         onClick={() => {
+                          if (persistent) {
+                            void change({ withdraw: event.id });
+                            return;
+                          }
                           client.withdraw(row, event.id);
                           refresh();
                         }}
@@ -569,52 +669,59 @@ function Activity({
           })}
         </ol>
       </div>
-      {row.orderId && (
-        <form
-          className="purchase-compose"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <label>
-            {editing ? w.editComment : w.comments}
-            <textarea
-              ref={input}
-              rows={3}
-              required
-              value={text}
-              onChange={(e) => {
-                write(e.target.value);
-                if (refusal !== w.late) refuse("");
-              }}
-            />
-          </label>
-          {refusal && (
-            <p className="purchase-warn" role="alert">
-              {refusal}
-            </p>
-          )}
-          <div className="purchase-line">
-            {(editing || text.length > 0) && (
-              <button type="button" className={link} onClick={clear}>
-                {w.discard}
-              </button>
+      {row.orderId &&
+        (!persistent ||
+          (online && (thread?.mayComment || editing || text))) && (
+          <form
+            className="purchase-compose"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <label>
+              {editing ? w.editComment : w.comments}
+              <textarea
+                ref={input}
+                rows={3}
+                required
+                value={text}
+                onChange={(e) => {
+                  write(e.target.value);
+                  if (refusal !== w.late) refuse("");
+                }}
+              />
+            </label>
+            {refusal && (
+              <p className="purchase-warn" role="alert">
+                {refusal}
+              </p>
             )}
-            <button
-              type="submit"
-              className={secondary}
-              disabled={!client.online || !text.trim()}
-            >
-              {refusal === w.late
-                ? w.postNew
-                : editing
-                  ? w.save
-                  : w.postComment}
-            </button>
-          </div>
-        </form>
-      )}
+            <div className="purchase-line">
+              {(editing || text.length > 0) && (
+                <button type="button" className={link} onClick={clear}>
+                  {w.discard}
+                </button>
+              )}
+              <button
+                type="submit"
+                className={secondary}
+                disabled={
+                  !client.online ||
+                  busy ||
+                  (persistent && !thread?.mayComment) ||
+                  !text.trim()
+                }
+              >
+                {refusal === w.late
+                  ? w.postNew
+                  : editing
+                    ? w.save
+                    : w.postComment}
+              </button>
+            </div>
+          </form>
+        )}
     </aside>
   );
 }
@@ -984,7 +1091,7 @@ export function Purchases({
                     />
                   )}
                   {quote ? (
-                    <Terms
+                    <PurchaseRecordTerms
                       quote={quote}
                       approved={
                         editing || row?.status === "pending"
@@ -1107,6 +1214,7 @@ export function Purchases({
                     row={row}
                     client={c}
                     refresh={refresh}
+                    writes={writes}
                   />
                 )}
               </div>

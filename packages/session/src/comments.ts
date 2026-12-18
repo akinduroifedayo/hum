@@ -18,8 +18,13 @@ import type { SiteCrew, SitePerson, WorkOrderPlan } from "./schedule.ts";
 
 // What and limits.
 
-/** The records that take comments in this ticket (rule 1's first three). */
-export const COMMENT_TABLES = ["work_order", "request", "asset"] as const;
+/** The records that currently take comments (rule 1). */
+export const COMMENT_TABLES = [
+  "work_order",
+  "request",
+  "asset",
+  "purchase_order",
+] as const;
 export type CommentTable = (typeof COMMENT_TABLES)[number];
 
 /** The record a comment sits on. */
@@ -252,7 +257,7 @@ export function commentVersionRowOf(row: unknown): CommentVersionRow | null {
 
 /** Why a comment or version can't be taken, before any role or record check. */
 export type CommentProblem =
-  /** Not exactly one of `work_order_id`, `request_id`, `asset_id`. */
+  /** Not exactly one comment parent. */
   | "bad_record"
   /** `to_requester` that isn't true or false, or true off a request. */
   | "bad_to_requester"
@@ -336,7 +341,7 @@ export interface CommentViewer {
 /** The record being commented on: for a work order, who it is assigned to (a guest only ever as one of `assignee_ids`). */
 export type CommentTarget =
   | ({ table: "work_order"; id: string } & Pick<WorkOrderPlan, "assignee_ids">)
-  | { table: "request" | "asset"; id: string };
+  | { table: Exclude<CommentTable, "work_order">; id: string };
 
 /** Supervisors, Managers and Admins see earlier versions and withdrawn words (rule 6); never a guest. */
 export function seesCommentHistory(
@@ -537,9 +542,11 @@ export function commentThread(input: {
   viewer: CommentViewer;
   now: number;
   carried?: readonly CarriedFrom[];
+  /** Granted by the thread API for online readers. */
+  historyAccess?: boolean;
 }): CommentView[] {
   const { viewer, now } = input;
-  const history = seesCommentHistory(viewer);
+  const history = input.historyAccess ?? seesCommentHistory(viewer);
   const versionsOf = new Map<string, CommentVersionRow[]>();
   for (const v of input.versions) {
     const list = versionsOf.get(v.comment_id) ?? [];

@@ -15,6 +15,7 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { crewMembers, emitEvent } from "./events.ts";
+import type { PurchaseOrderRead } from "./purchasing.ts";
 import { emailUpdatesOf, type SiteCanEmail } from "./request-email.ts";
 
 type Db = Pool | PoolClient;
@@ -59,6 +60,7 @@ export async function commentOwner(db: Db, id: string) {
     work_order_id: string | null;
     request_id: string | null;
     asset_id: string | null;
+    purchase_order_id: string | null;
     to_requester: boolean;
     created_by: string;
   }>("SELECT * FROM comment WHERE id = $1", [id]);
@@ -86,7 +88,12 @@ async function targetOf(db: Db, ref: CommentRecordRef) {
   return { ...row, target };
 }
 
-async function readers(db: Db, site: string, record: CommentTarget) {
+async function readers(
+  db: Db,
+  site: string,
+  record: CommentTarget,
+  purchaseOrderRead?: PurchaseOrderRead,
+) {
   const { rows } = await db.query<{
     id: string;
     name: string;
@@ -114,23 +121,36 @@ async function readers(db: Db, site: string, record: CommentTarget) {
     "SELECT id, name, member_ids, archived_at FROM site_crew WHERE site_id = $1 AND deleted_at IS NULL AND archived_at IS NULL",
     [site],
   );
-  const people = rows.map(({ id, name, company_role, roles, guest }) => ({
-    id,
-    name,
-    roles: [
-      ...new Set(
-        [...(company_role ? [company_role] : []), ...(roles ?? [])].filter(
-          isRole,
+  const allowed = new Set<string>();
+  if (record.table === "purchase_order" && purchaseOrderRead) {
+    for (const row of rows) {
+      if (await purchaseOrderRead(db, row.id, record.id)) allowed.add(row.id);
+    }
+  }
+  const people = rows
+    .filter((row) => record.table !== "purchase_order" || allowed.has(row.id))
+    .map(({ id, name, company_role, roles, guest }) => ({
+      id,
+      name,
+      roles: [
+        ...new Set(
+          [...(company_role ? [company_role] : []), ...(roles ?? [])].filter(
+            isRole,
+          ),
         ),
-      ),
-    ],
-    active: true,
-    ...(guest ? { guest: true as const } : {}),
-  }));
+      ],
+      active: true,
+      ...(guest ? { guest: true as const } : {}),
+    }));
   return mentionable({
     members: people.filter((p) => !p.guest),
     guests: people.filter((p) => p.guest),
-    crews: crews.rows,
+    crews:
+      record.table === "purchase_order"
+        ? crews.rows.filter((crew) =>
+            crew.member_ids.some((id) => allowed.has(id)),
+          )
+        : crews.rows,
     record,
   });
 }
@@ -140,11 +160,14 @@ async function keptMentions(
   site: string,
   target: CommentTarget,
   value: unknown,
+  purchaseOrderRead?: PurchaseOrderRead,
 ) {
   const given = commentMentionsOf(value) ?? [];
   if (given.length === 0) return given;
   const allowed = new Set(
-    (await readers(db, site, target)).map((m) => `${m.kind}:${m.id}`),
+    (await readers(db, site, target, purchaseOrderRead)).map(
+      (m) => `${m.kind}:${m.id}`,
+    ),
   );
   return given.filter((m) => allowed.has(`${m.kind}:${m.id}`));
 }
@@ -193,9 +216,15 @@ export async function readThread(
   person: string,
   ref: CommentRecordRef,
   mail?: SiteCanEmail,
+  purchaseOrderRead?: PurchaseOrderRead,
 ) {
   const parent = await targetOf(db, ref);
-  if (!parent) return { error: "not_found" } as const;
+  if (
+    !parent ||
+    (ref.table === "purchase_order" &&
+      !(await purchaseOrderRead?.(db, person, ref.id)))
+  )
+    return { error: "not_found" } as const;
   const held =
     ref.table === "work_order"
       ? await rolesOnWorkOrder(db, person, {
@@ -268,7 +297,7 @@ export async function readThread(
       sees_history: history,
     },
     mentionable: mayComment
-      ? await readers(db, parent.site_id, parent.target)
+      ? await readers(db, parent.site_id, parent.target, purchaseOrderRead)
       : [],
     ...(ref.table === "request"
       ? {
@@ -330,6 +359,7 @@ async function applyEntry(
     madeAt: Date | null;
     offline: boolean;
     photos?: Photo[];
+    purchaseOrderRead?: PurchaseOrderRead;
   },
 ): Promise<(CommentRecordRef & { number: number }) | CommentError> {
   const { id, site, fields, madeAt, offline, photos = [] } = input;
@@ -343,7 +373,13 @@ async function applyEntry(
   if (!ref || (!posted && owner?.site_id !== site))
     return { error: "not_found" };
   const parent = await targetOf(tx.client, ref);
-  if (!parent || parent.site_id !== site) return { error: "not_found" };
+  if (
+    !parent ||
+    parent.site_id !== site ||
+    (ref.table === "purchase_order" &&
+      !(await input.purchaseOrderRead?.(tx.client, tx.actor, ref.id)))
+  )
+    return { error: "not_found" };
   const held =
     ref.table === "work_order"
       ? await rolesOnWorkOrder(tx.client, tx.actor, {
@@ -375,7 +411,13 @@ async function applyEntry(
   const mentions =
     kind === "withdraw"
       ? []
-      : await keptMentions(tx.client, site, parent.target, fields.mentions);
+      : await keptMentions(
+          tx.client,
+          site,
+          parent.target,
+          fields.mentions,
+          input.purchaseOrderRead,
+        );
   const existing = await tx.client.query<{
     comment_id: string;
     number: number;
@@ -529,7 +571,10 @@ export const applyCommentVersion = (tx: ActorTx, input: EntryInput) =>
 
 export function createCommentsService(
   pool: Pool,
-  { mail }: { mail?: SiteCanEmail } = {},
+  {
+    mail,
+    purchaseOrderRead,
+  }: { mail?: SiteCanEmail; purchaseOrderRead?: PurchaseOrderRead } = {},
 ) {
   async function write(
     person: string,
@@ -546,10 +591,11 @@ export function createCommentsService(
           site: parent.site_id,
           madeAt: null,
           offline: false,
+          purchaseOrderRead,
         });
         return "error" in result
           ? result
-          : readThread(tx.client, person, result, mail);
+          : readThread(tx.client, person, result, mail, purchaseOrderRead);
       });
     } catch (err) {
       if (!(err instanceof pg.DatabaseError)) throw err;
@@ -569,7 +615,7 @@ export function createCommentsService(
   }
   return {
     read: (person: string, ref: CommentRecordRef) =>
-      readThread(pool, person, ref, mail),
+      readThread(pool, person, ref, mail, purchaseOrderRead),
     post: (
       person: string,
       ref: CommentRecordRef,

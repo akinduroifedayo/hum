@@ -122,6 +122,7 @@ export function services(
   pageSize?: number,
   now?: () => number,
   ai?: HarnessAi,
+  purchasing?: ReturnType<typeof createPurchasingService>,
 ) {
   const auth = createAuthService({ pool });
   const closeOutDrafts = createCloseOutDrafts({
@@ -144,6 +145,7 @@ export function services(
       pageSize,
       now,
       drafting: closeOutDrafts.drafting,
+      readablePurchaseCommentOrders: purchasing?.readableCommentOrders,
     }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
@@ -237,19 +239,20 @@ export async function startSyncHarness(
 ) {
   const db = await freshDatabase(options.migrationDirectory);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
-  const { auth, sync, relay, ...rest } = services(
-    db.appPool,
-    options.registry,
-    options.pageSize,
-    options.now,
-    options.ai,
-  );
   const purchasing =
     options.purchasing &&
     createPurchasingService({
       pool: db.appPool,
       ...options.purchasing,
     });
+  const { auth, sync, relay, ...rest } = services(
+    db.appPool,
+    options.registry,
+    options.pageSize,
+    options.now,
+    options.ai,
+    purchasing,
+  );
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
     services: {
@@ -258,10 +261,15 @@ export async function startSyncHarness(
       ...rest,
       ...(purchasing && {
         purchasing,
+        comments: createCommentsService(db.appPool, {
+          mail: (siteId) => siteHasMail(db.appPool, siteId),
+          purchaseOrderRead: purchasing.canReadOrder,
+        }),
         notifications: createNotificationsService({
           pool: db.appPool,
           now: options.now,
           purchaseNoticeAccess: purchasing.canReadNotice,
+          purchaseOrderRead: purchasing.canReadOrder,
         }),
       }),
     },
