@@ -31,6 +31,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { closeIfAutomatic } from "./close-out.ts";
+import type { PurchaseOrderRead } from "./purchasing.ts";
 
 /** The actor that clears recordings the site no longer keeps (AI rule 9). */
 export const RETENTION_ACTOR = "system:retention";
@@ -95,6 +96,7 @@ interface MediaRow {
   own_request: boolean;
   comment_id: string | null;
   work_order_id: string | null;
+  purchase_order_id: string | null;
   kind: MediaKind;
   mime_type: string;
   byte_size: string;
@@ -126,19 +128,22 @@ function refusal(err: unknown): MediaError | null {
  * the file lets roles do (play anyone's recording, mark Missing, delete)
  * stays closed to them.
  */
-async function visible(
+async function visibleFile(
   db: Db,
   personId: string,
   id: string,
+  purchaseOrderRead: PurchaseOrderRead | undefined,
   lock = "",
 ): Promise<{ row: MediaRow; roles: ReturnType<typeof heldList> } | null> {
   const found = await db.query<MediaRow>(
     `SELECT m.id, m.site_id, m.work_order_id, m.comment_id, m.kind, m.mime_type, m.byte_size, m.part_size,
             m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at,
             m.missing_at, m.missing_by, m.missing_reason, m.created_by,
+            c.purchase_order_id,
             EXISTS (SELECT 1 FROM request r WHERE r.id = m.request_id
                     AND r.created_by = $1::text AND r.deleted_at IS NULL) AS own_request
      FROM media m JOIN site s ON s.id = m.site_id
+     LEFT JOIN comment c ON c.id = m.comment_id
      WHERE m.id = $2::uuid
        AND (${siteVisibleTo("$1")} OR EXISTS (
          SELECT 1 FROM work_order w
@@ -147,6 +152,11 @@ async function visible(
   );
   const row = found.rows[0];
   if (!row) return null;
+  if (
+    row.purchase_order_id &&
+    !(await purchaseOrderRead?.(db, personId, row.purchase_order_id))
+  )
+    return null;
   const held = row.work_order_id
     ? await rolesOnWorkOrder(db, personId, {
         id: row.work_order_id,
@@ -215,12 +225,16 @@ export function createMediaService({
   pool,
   now = () => new Date(),
   drafts,
+  purchaseOrderRead,
 }: {
   pool: Pool;
   /** The server's clock, for retention. */
   now?: () => Date;
   drafts?: RecordingDrafts;
+  purchaseOrderRead?: PurchaseOrderRead;
 }): MediaService {
+  const visible = (db: Db, personId: string, id: string, lock?: string) =>
+    visibleFile(db, personId, id, purchaseOrderRead, lock);
   return {
     async parts(personId, id) {
       const found = await visible(pool, personId, id);

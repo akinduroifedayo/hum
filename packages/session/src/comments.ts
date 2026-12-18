@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/session";
 import { roleName } from "./code-words.ts";
 import { viewerMay } from "./guests.ts";
-import type { Media } from "./media.ts";
+import { type Media, mediaMissingOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { inRoleOrder } from "./people.ts";
 import { can, isRole, type Role } from "./roles.ts";
@@ -18,7 +18,7 @@ import type { SiteCrew, SitePerson, WorkOrderPlan } from "./schedule.ts";
 
 // What and limits.
 
-/** The records that currently take comments (rule 1). */
+/** The records that take comments (rule 1). */
 export const COMMENT_TABLES = [
   "work_order",
   "request",
@@ -111,7 +111,7 @@ export interface CommentVersionRow {
   created_at: string | null;
 }
 
-/** A comment's photo (rule 4): a work order `media` row carrying `comment_id`. */
+/** A comment's photo (rule 4): a `media` row carrying `comment_id`. */
 export type CommentPhoto = Pick<
   Media,
   "id" | "verified_at" | "deleted_at" | "purged_at" | "missing"
@@ -184,6 +184,25 @@ function recordOf(row: Record<string, unknown>): CommentRecordRef | null {
   const [only] = given;
   if (given.length !== 1 || !only || !isId(only.id)) return null;
   return { table: only.table, id: only.id };
+}
+
+/** Reads attachment status from an already authorized comment thread. */
+export function commentPhotoOf(row: unknown): CommentPhoto | null {
+  if (
+    !isObject(row) ||
+    row.kind !== "photo" ||
+    !isId(row.id) ||
+    !isId(row.comment_id)
+  )
+    return null;
+  return {
+    id: row.id,
+    comment_id: row.comment_id,
+    verified_at: timeOf(row.verified_at),
+    deleted_at: timeOf(row.deleted_at),
+    purged_at: timeOf(row.purged_at),
+    missing: mediaMissingOf(row),
+  };
 }
 
 /** A comment from a row; null when malformed. */

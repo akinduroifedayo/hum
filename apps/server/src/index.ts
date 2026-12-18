@@ -153,9 +153,11 @@ const closeOutDrafts = createCloseOutDrafts({
   pool,
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
 });
+const purchasing = createPurchasingService({ pool });
 const media = createMediaService({
   pool,
   drafts: closeOutDrafts,
+  purchaseOrderRead: purchasing.canReadOrder,
 });
 const nameplateProofs = aiConfig.secretKey
   ? createNameplateProofs(aiConfig.secretKey)
@@ -173,7 +175,6 @@ if (relayUrl && !relayKey)
   console.error(
     "HUM_PUSH_RELAY_URL is set without HUM_PUSH_RELAY_KEY: no pushes.",
   );
-const purchasing = createPurchasingService({ pool });
 const notifications = createNotificationsService({
   pool,
   purchaseNoticeAccess: purchasing.canReadNotice,
@@ -250,6 +251,7 @@ const services = databaseUrl
         proofs: nameplateProofs,
         drafting: closeOutDrafts.drafting,
         readablePurchaseCommentOrders: purchasing.readableCommentOrders,
+        purchaseOrderRead: purchasing.canReadOrder,
       }),
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
@@ -266,7 +268,10 @@ const services = databaseUrl
       openingBalances: createOpeningBalancesService({ pool }),
       partTransfers: createPartTransfersService(pool),
       audit: createAuditService({ pool }),
-      conflicts: createConflictsService({ pool }),
+      conflicts: createConflictsService({
+        pool,
+        readablePurchaseCommentOrders: purchasing.readableCommentOrders,
+      }),
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
       workOrders: createWorkOrdersService({

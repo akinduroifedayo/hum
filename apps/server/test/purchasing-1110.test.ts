@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { updateRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import { purchaseFixture, purchaseWrites } from "@hum/session";
-import { SYNC_REGISTRY } from "@hum/sync";
+import { type Change, SYNC_REGISTRY } from "@hum/sync";
+import { FaultInjectingTransport } from "@hum/sync/testing";
 import type { NotificationPage } from "../src/notification-inbox.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { createPurchasingService } from "../src/purchasing.ts";
 import type { purchaseView } from "../src/purchasing-data.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
 type PurchaseResponse = { request: Awaited<ReturnType<typeof purchaseView>> };
 
 test("purchase approvals, history, live access and fixture dispatch follow the site", async () => {
+  let skew = 0;
   const {
     h,
     configure,
@@ -29,7 +32,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     other,
     fixture,
     rules,
-  } = await purchasePhoneData();
+  } = await purchasePhoneData(() => Date.now() + skew);
   try {
     const tokens = new Map<string, string>();
     async function request<T>(
@@ -457,6 +460,296 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     await request(outsider, threadPath, 404);
     await request(lead, "/comments", 404, "POST", orderComment);
     await request(buyer, "/comments", 201, "POST", orderComment);
+    let offlineTransport: FaultInjectingTransport | undefined;
+    const phone = await h.device(
+      buyer,
+      "purchase-offline-comments",
+      (transport) => {
+        offlineTransport = new FaultInjectingTransport(transport, {}, 1110);
+        return offlineTransport;
+      },
+      undefined,
+      () => true,
+    );
+    assert.ok(offlineTransport);
+    offlineTransport.setProfile({ offline: true });
+    const photoId = randomUUID();
+    const label = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    const labelHash = createHash("sha256").update(label).digest();
+    const photoFields = {
+      byte_size: label.length,
+      part_size: 65536,
+      part_count: 1,
+      digest: createHash("sha256").update(labelHash).digest("hex"),
+    };
+    const queued = phone.store.savePurchaseCommentPhoto(
+      site.id,
+      orderId,
+      "Queued delivery note",
+      { id: photoId, path: "/fixture/label.jpg", fields: photoFields },
+    );
+    assert.deepEqual(phone.store.mediaToUpload(), []);
+    phone.store.create("comment_version", site.id, {
+      comment_id: queued.record_id,
+      kind: "edit",
+      body: "Corrected delivery note",
+    });
+    assert.equal(await phone.engine.push(), false);
+    phone.restart();
+    offlineTransport.setProfile({ offline: false, dropReplyRate: 1 });
+    assert.equal(await phone.engine.push(), false);
+    phone.restart();
+    offlineTransport.setProfile({ dropReplyRate: 0 });
+    assert.equal(await phone.engine.push(), true);
+    assert.equal(await phone.engine.pull(), true);
+    assert.equal(phone.store.mediaToUpload()[0]?.media_id, photoId);
+    const partUpload = await h.app.request(
+      `http://hum.test/api/media/${photoId}/parts/0`,
+      {
+        method: "PUT",
+        headers: {
+          ...h.bearer((await h.signIn(buyer)).token),
+          origin: "https://hum.example.test",
+          "content-type": "application/octet-stream",
+          "x-hum-part-sha256": labelHash.toString("hex"),
+        },
+        body: new Uint8Array(label),
+      },
+    );
+    assert.equal(partUpload.status, 200, await partUpload.clone().text());
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT id, verified_at IS NOT NULL AS verified FROM media WHERE comment_id = $1",
+          [queued.record_id],
+        )
+      ).rows,
+      [{ id: photoId, verified: true }],
+    );
+    const { rows: offlineVersions } = await h.pool.query(
+      `SELECT c.purchase_order_id, v.body, v.made_offline, v.number
+       FROM comment c JOIN comment_version v ON v.comment_id = c.id
+       WHERE c.id = $1 ORDER BY v.number`,
+      [queued.record_id],
+    );
+    assert.deepEqual(offlineVersions, [
+      {
+        purchase_order_id: orderId,
+        body: "Queued delivery note",
+        made_offline: true,
+        number: 1,
+      },
+      {
+        purchase_order_id: orderId,
+        body: "Corrected delivery note",
+        made_offline: true,
+        number: 2,
+      },
+    ]);
+    assert.equal(
+      (
+        await h.pool.query("SELECT 1 FROM sync_conflict WHERE record_id = $1", [
+          queued.record_id,
+        ])
+      ).rowCount,
+      0,
+    );
+    const buyerPhone = { ...(await h.signIn(buyer)), client: "phone" as const };
+    const staleAccess = (await h.sync.pull(buyerPhone, { cursors: {} })).access;
+    await withActor(h.pool, h.admin, (tx) =>
+      tx.client.query(
+        "UPDATE person SET access_generation = access_generation + 1 WHERE id = $1",
+        [buyer],
+      ),
+    );
+    const heldPhotoId = randomUUID();
+    const heldMedia = () =>
+      h.pool.query<{ comment_id: string }>(
+        "SELECT comment_id FROM media WHERE id = $1",
+        [heldPhotoId],
+      );
+    const expired: Change = {
+      change_id: randomUUID(),
+      table: "comment",
+      op: "create",
+      site_id: site.id,
+      record_id: randomUUID(),
+      base: {},
+      fields: {
+        purchase_order_id: orderId,
+        body: "Held delivery note",
+        photos: [{ id: heldPhotoId, mime_type: "image/jpeg", ...photoFields }],
+      },
+      made_at: new Date().toISOString(),
+      made_offline: true,
+      access: staleAccess,
+    };
+    const [held] = await h.sync.push(buyerPhone, [expired]);
+    assert.equal(held?.outcome, "late", JSON.stringify(held));
+    assert.ok(held?.outcome === "late");
+    const [retried] = await h.sync.push(buyerPhone, [expired]);
+    assert.deepEqual(retried, { ...held, replayed: true });
+    assert.equal((await heldMedia()).rowCount, 0);
+    const [changed] = await h.sync.push(buyerPhone, [
+      { ...expired, fields: { ...expired.fields, photos: [] } },
+    ]);
+    assert.equal(changed?.outcome, "refused");
+    assert.equal(
+      (
+        await h.pool.query("SELECT 1 FROM comment WHERE id = $1", [
+          expired.record_id,
+        ])
+      ).rowCount,
+      0,
+    );
+    const reviewerQueue = await request<{ review: { row: { id: string } }[] }>(
+      reviewer,
+      `/sites/${site.id}/conflicts`,
+      200,
+    );
+    assert.equal(
+      reviewerQueue.review.some(({ row }) => row.id === held.review_id),
+      true,
+    );
+    const leadQueue = await request<{ review: { row: { id: string } }[] }>(
+      lead,
+      `/sites/${site.id}/conflicts`,
+      200,
+    );
+    assert.equal(
+      leadQueue.review.some(({ row }) => row.id === held.review_id),
+      false,
+    );
+    const supervisor = await h.person("Supervisor without purchasing access");
+    await withActor(h.pool, h.admin, async (tx) => {
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: supervisor,
+        roles: ["Supervisor"],
+      });
+    });
+    const accept: Change = {
+      ...expired,
+      change_id: randomUUID(),
+      table: "sync_conflict",
+      op: "command",
+      record_id: held.review_id,
+      fields: { kind: "accept", seen: 0 },
+      made_offline: false,
+      access: undefined,
+    };
+    const supervisorPhone = {
+      ...(await h.signIn(supervisor)),
+      client: "phone" as const,
+    };
+    const [denied] = await h.sync.push(supervisorPhone, [accept]);
+    assert.equal(denied?.outcome, "refused", JSON.stringify(denied));
+    const restrictedPull = await h.sync.pull(supervisorPhone, { cursors: {} });
+    assert.ok(
+      restrictedPull.pages.every(({ rows }) =>
+        rows.every(({ row }) => row.id !== held.review_id),
+      ),
+    );
+    const [acceptedReview] = await h.sync.push(
+      { ...(await h.signIn(reviewer)), client: "phone" },
+      [{ ...accept, change_id: randomUUID() }],
+    );
+    assert.equal(
+      acceptedReview?.outcome,
+      "applied",
+      JSON.stringify(acceptedReview),
+    );
+    const reviewerRole = (role: string) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", fixture.member.id, { roles: [role] }),
+      );
+    await reviewerRole("Technician");
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+    assert.equal(await h.sync.finalizeDue(), 1);
+    assert.equal(
+      (
+        await h.pool.query("SELECT 1 FROM comment WHERE id = $1", [
+          expired.record_id,
+        ])
+      ).rowCount,
+      0,
+    );
+    assert.equal((await heldMedia()).rowCount, 0);
+    await reviewerRole("Manager");
+    const [approvedAgain] = await h.sync.push(
+      { ...(await h.signIn(reviewer)), client: "phone" },
+      [{ ...accept, change_id: randomUUID() }],
+    );
+    assert.equal(
+      approvedAgain?.outcome,
+      "applied",
+      JSON.stringify(approvedAgain),
+    );
+    skew += REVIEW_UNDO_GRACE_MS + 1;
+    assert.equal(await h.sync.finalizeDue(), 1);
+    assert.equal(await h.sync.finalizeDue(), 0);
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT body, made_offline FROM comment_version WHERE comment_id = $1",
+          [expired.record_id],
+        )
+      ).rows,
+      [{ body: "Held delivery note", made_offline: true }],
+    );
+    assert.deepEqual((await heldMedia()).rows, [
+      { comment_id: expired.record_id },
+    ]);
+    const attachmentId = randomUUID();
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    const partHash = createHash("sha256").update(bytes).digest();
+    const attachedComment = {
+      ...orderComment,
+      id: randomUUID(),
+      body: "Delivery label",
+      mentions: [],
+      photos: [
+        {
+          id: attachmentId,
+          mime_type: "image/jpeg",
+          byte_size: bytes.length,
+          part_size: 65536,
+          part_count: 1,
+          digest: createHash("sha256").update(partHash).digest("hex"),
+        },
+      ],
+    };
+    await request(lead, "/comments", 404, "POST", attachedComment);
+    assert.equal(
+      (await h.pool.query("SELECT 1 FROM media WHERE id = $1", [attachmentId]))
+        .rowCount,
+      0,
+    );
+    await request(buyer, "/comments", 201, "POST", attachedComment);
+    const content = `/media/${attachmentId}/content`;
+    await request(lead, content, 404);
+    const upload = await h.app.request(
+      `http://hum.test/api/media/${attachmentId}/parts/0`,
+      {
+        method: "PUT",
+        headers: {
+          ...h.bearer((await h.signIn(buyer)).token),
+          origin: "https://hum.example.test",
+          "content-type": "application/octet-stream",
+          "x-hum-part-sha256": partHash.toString("hex"),
+        },
+        body: new Uint8Array(bytes),
+      },
+    );
+    assert.equal(upload.status, 200, await upload.clone().text());
+    const verified = (await upload.json()) as { verified_at: string | null };
+    assert.ok(verified.verified_at);
+    await request(lead, content, 404);
+    const downloaded = await h.app.request(`http://hum.test/api${content}`, {
+      headers: h.bearer((await h.signIn(reviewer)).token),
+    });
+    assert.equal(downloaded.status, 200);
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
     await request(reviewer, threadPath, 200);
     const generalAudit = await request<{ entries: unknown[] }>(
       admin,
@@ -509,6 +802,12 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     const staffPage = staffPull.pages.find((page) => page.site_id === site.id);
     assert.ok(staffPage);
     assert.deepEqual(carriesComment(staffPage), []);
+    const carriesPhoto = (page: typeof readerPage) =>
+      page.rows.some(
+        ({ table, row }) => table === "media" && row.id === attachmentId,
+      );
+    assert.equal(carriesPhoto(readerPage), true);
+    assert.equal(carriesPhoto(staffPage), false);
 
     const setRole = (role: string) =>
       withActor(h.pool, h.admin, (tx) =>
@@ -516,6 +815,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       );
     await setRole("Technician");
     await request(reviewer, readOrderPath, 404);
+    await request(reviewer, content, 404);
     await request(reviewer, threadPath, 404);
     assert.equal((await mention(reviewer)).length, 0);
     await assert.rejects(
@@ -530,6 +830,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     );
     assert.ok(revokedPage);
     assert.deepEqual(carriesComment(revokedPage), []);
+    assert.equal(carriesPhoto(revokedPage), false);
     await setRole("Manager");
     assert.deepEqual(
       (
@@ -747,6 +1048,54 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     assert.equal(withdrawn.comments[0]?.withdrawn, true);
     assert.equal(withdrawn.comments[0]?.body, "");
     assert.equal(withdrawn.comments[0]?.editable, false);
+
+    const [photoPlan] = attachedComment.photos;
+    assert.ok(photoPlan);
+    const photoDraft = {
+      body: "Fixture photo retry",
+      postId: randomUUID(),
+      photo: { ...photoPlan, id: randomUUID() },
+    };
+    // Repeat the phone's exact POST after a lost reply, then repeat the same PUT.
+    for (let i = 0; i < 2; i++) {
+      const answer = await writes.orderComments(fixtureOrder, photoDraft);
+      const saved = answer.comments.find(
+        (entry) => entry.id === photoDraft.postId,
+      );
+      assert.ok(saved);
+      assert.deepEqual(saved.photos, []);
+    }
+    for (let i = 0; i < 2; i++) {
+      const sent = await h.app.request(
+        `http://hum.test/api/media/${photoDraft.photo.id}/parts/0`,
+        {
+          method: "PUT",
+          headers: {
+            ...h.bearer((await h.signIn(buyer)).token),
+            origin: "https://hum.example.test",
+            "content-type": "application/octet-stream",
+            "x-hum-part-sha256": partHash.toString("hex"),
+          },
+          body: new Uint8Array(bytes),
+        },
+      );
+      assert.equal(sent.status, 200, await sent.clone().text());
+    }
+    const thread = await writes.orderComments(fixtureOrder);
+    assert.deepEqual(
+      thread.comments
+        .filter((entry) => entry.id === photoDraft.postId)
+        .map((entry) => entry.photos),
+      [[photoDraft.photo.id]],
+    );
+    assert.deepEqual(
+      (
+        await h.pool.query("SELECT id FROM media WHERE comment_id = $1", [
+          photoDraft.postId,
+        ])
+      ).rows,
+      [{ id: photoDraft.photo.id }],
+    );
     assert.equal((await stock()).on_order, "52.000");
   } finally {
     await h.close();

@@ -47,6 +47,27 @@ async function connect() {
           return result;
         },
       },
+      photos: {
+        async putPart(id, index, bytes, digest) {
+          const response = await fetch(
+            `${server}/api/media/${encodeURIComponent(id)}/parts/${index}`,
+            {
+              method: "PUT",
+              headers: {
+                authorization: "Bearer " + token,
+                "content-type": "application/octet-stream",
+                "x-hum-part-sha256": digest,
+              },
+              body: new Uint8Array(bytes).buffer,
+            },
+          );
+          if (!response.ok) throw Error("photo_upload");
+        },
+        content: (id) => ({
+          uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
+          headers: { authorization: "Bearer " + token },
+        }),
+      },
       offerIds: new Map([["north-box", offer]]),
       async request(path, method, body) {
         const response = await fetch(server + "/api" + path, {
@@ -67,7 +88,15 @@ async function connect() {
     async ready(client, writes, refresh) {
       if (seen.has(client)) return;
       seen.add(client);
-      await writes.submit({ ...client.draft(), jobUnits: "2" });
+      const id = await writes.submit({ ...client.draft(), jobUnits: "2" });
+      const request = client.rows.find((row) => row.id === id);
+      if (!request) return;
+      client.as("Manager");
+      const approved = await writes.act(request, "approve");
+      client.as("Storekeeper");
+      const approvedRequest = client.rows.find((row) => row.id === id);
+      if (approved && approvedRequest)
+        await writes.act(approvedRequest, "create");
       refresh();
     },
   };

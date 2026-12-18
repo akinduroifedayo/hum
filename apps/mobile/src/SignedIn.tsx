@@ -255,7 +255,12 @@ import {
   guestInviteOutcome,
   inviteGuestApi,
 } from "./work-orders/guest-invite.ts";
-import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
+import {
+  attachFile,
+  deleteFile,
+  keepPurchaseCommentPhoto,
+  readPart,
+} from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
 import { phoneKitJournal } from "./work-orders/part-kit-journal.ts";
@@ -2461,6 +2466,21 @@ export function SignedIn({
         siteId: currentSite(shown).id,
         zone: currentSite(shown).time_zone,
         write: onLocalWrite,
+        queuePurchasePhoto: async (orderId, body, uri, allowed) => {
+          const problem = await keepPurchaseCommentPhoto(
+            opened,
+            server,
+            personId,
+            currentSite(shown).id,
+            orderId,
+            body,
+            uri,
+            fileLimit(opened),
+            () => store.current === opened && allowed(),
+          );
+          if (!problem) onLocalWrite();
+          return problem;
+        },
         attach: async (workOrderId, commentId, uri) => {
           const result = await attachFile(
             opened,

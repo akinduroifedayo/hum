@@ -1,4 +1,5 @@
 import {
+  commentPhotoOf,
   commentRowOf,
   commentThread,
   commentVersionRowOf,
@@ -31,6 +32,14 @@ type WireRecord = {
     terms?: PurchaseTerms | undefined;
   } | null;
 };
+export type PurchaseCommentPhotoDraft = {
+  id: string;
+  byte_size: number;
+  part_size: number;
+  part_count: number;
+  digest: string;
+  mime_type: string;
+};
 export type PurchaseFixturePort = {
   comments?: {
     personId: () => string;
@@ -41,8 +50,18 @@ export type PurchaseFixturePort = {
     ) => Promise<{
       comments: unknown[];
       versions: unknown[];
+      media?: unknown[];
       viewer: { may_comment: boolean; sees_history: boolean };
     }>;
+  };
+  photos?: {
+    putPart: (
+      id: string,
+      index: number,
+      bytes: Uint8Array,
+      digest: string,
+    ) => Promise<void>;
+    content: (id: string) => { uri: string; headers: Record<string, string> };
   };
   siteId: string;
   binId: string;
@@ -54,7 +73,14 @@ export type PurchaseFixturePort = {
     body: object,
   ) => Promise<WireRecord>;
 };
-type CommentChange = { body: string; id?: string } | { withdraw: string };
+type CommentChange =
+  | {
+      body: string;
+      id?: string;
+      postId?: string;
+      photo?: PurchaseCommentPhotoDraft;
+    }
+  | { withdraw: string };
 
 export function purchaseWrites(
   client: PurchaseClient,
@@ -95,6 +121,11 @@ export function purchaseWrites(
   }
   return {
     persistentComments: !!port,
+    commentPhotos: port?.photos,
+    commentOrderId: (row: PurchaseEntry, siteId: string) =>
+      siteId === port?.siteId && client.rows.includes(row) && row.orderId
+        ? orderIds.get(row.id)
+        : undefined,
     async orderComments(row: PurchaseEntry, change?: CommentChange) {
       const api = port?.comments;
       const orderId = orderIds.get(row.id);
@@ -125,7 +156,10 @@ export function purchaseWrites(
                 },
               )
             : api.request("/comments", {
-                id: api.newId(),
+                id: change.postId ?? api.newId(),
+                ...(change.photo === undefined
+                  ? {}
+                  : { photos: [change.photo] }),
                 table: "purchase_order",
                 record: orderId,
                 body: change.body,
@@ -150,7 +184,9 @@ export function purchaseWrites(
           .map(commentVersionRowOf)
           .filter((version) => version !== null)
           .filter((version) => version.site_id === port.siteId),
-        media: [],
+        media: (result.media ?? [])
+          .map(commentPhotoOf)
+          .filter((photo) => photo !== null),
         viewer: { id: personId, name: client.actor, roles: [role] },
         historyAccess: result.viewer.sees_history === true,
         now: Date.now(),
@@ -166,6 +202,7 @@ export function purchaseWrites(
           version.body === null ? [] : [version.body],
         ),
         queued: false,
+        photos: comment.photos.filter((p) => p.verified).map((p) => p.id),
       }));
       return { comments, mayComment: result.viewer.may_comment };
     },

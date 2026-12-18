@@ -107,6 +107,7 @@ import {
   applyCommentVersion,
   commentId,
   commentOwner,
+  commentPhotos,
   latestCommentVersion,
 } from "./comments.ts";
 import {
@@ -114,6 +115,8 @@ import {
   conflictVisibility,
   holdUndo,
   releaseUndo,
+  reviewPurchaseOrderSql,
+  reviewPurchaseVisibleSql,
   undoLeft,
   undoWindow,
 } from "./conflicts.ts";
@@ -162,7 +165,10 @@ import {
   type PmError,
   parsePmSkip,
 } from "./pms.ts";
-import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
+import type {
+  PurchaseOrderRead,
+  ReadablePurchaseCommentOrders,
+} from "./purchasing.ts";
 import { sendOfflineRequest } from "./requests.ts";
 import { applyCheckpointResult, routeEntryAsset } from "./route-checkpoints.ts";
 import {
@@ -1075,8 +1081,10 @@ export function createSyncService({
   proofs = processNameplateProofs,
   drafting = NO_DRAFTING,
   readablePurchaseCommentOrders,
+  purchaseOrderRead,
 }: {
   pool: Pool;
+  purchaseOrderRead?: PurchaseOrderRead;
   readablePurchaseCommentOrders?: ReadablePurchaseCommentOrders;
   proofs?: ReturnType<typeof createNameplateProofs>;
   /**
@@ -1345,6 +1353,8 @@ export function createSyncService({
         fields: change.fields,
         madeAt: deviceTime(change.made_at),
         offline: change.made_offline === true,
+        purchaseOrderRead,
+        photos: commentPhotos(change.fields.photos) ?? [],
       });
       if ("error" in result)
         return refuse(
@@ -1992,6 +2002,29 @@ export function createSyncService({
    * first, so the first choice to reach Hum stands and a later one is
    * refused `settled_first` (Foundation rule 14).
    */
+  async function mayReadPurchaseReview(
+    tx: ActorTx,
+    person: string,
+    conflict: ConflictRecord,
+  ) {
+    if (
+      conflict.table_name !== "comment" &&
+      conflict.table_name !== "comment_version"
+    )
+      return true;
+    const { rows } = await tx.client.query<{ order_id: string | null }>(
+      `SELECT ${reviewPurchaseOrderSql("c")} AS order_id
+       FROM sync_conflict c WHERE c.id = $1`,
+      [conflict.id],
+    );
+    const order = rows[0]?.order_id;
+    return (
+      order == null ||
+      (UUID_TEXT.test(order) &&
+        (await purchaseOrderRead?.(tx.client, person, order)) === true)
+    );
+  }
+
   async function conflictCommand(
     tx: ActorTx,
     who: Identity,
@@ -2018,6 +2051,11 @@ export function createSyncService({
     if (!anyone && conflict.client_person_id !== who.person_id)
       return refuse(change, "not_allowed");
     const reviewing = conflict.route === "review_queue";
+    if (
+      reviewing &&
+      !(await mayReadPurchaseReview(tx, who.person_id, conflict))
+    )
+      return refuse(change, "unknown_record");
     const table = tables.get(conflict.table_name);
     const entry = table && "needs" in table ? table : undefined;
     if (
@@ -2897,6 +2935,7 @@ export function createSyncService({
     const decided = byId.get(conflict.resolved_change_id ?? "");
     const command = decided && parseConflictCommand(decided.payload.fields);
     if (!sent || !decided || command?.kind !== "accept") return false;
+    if (!(await mayReadPurchaseReview(tx, reviewer, conflict))) return false;
     const who: Identity = {
       person_id: reviewer,
       device_id: decided.device_id,
@@ -3633,6 +3672,13 @@ export function createSyncService({
         !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
+    if (
+      entry.table === "comment" &&
+      change.fields.photos !== undefined &&
+      (!commentId(change.fields.purchase_order_id) ||
+        !commentPhotos(change.fields.photos))
+    )
+      return refuse(change, "invalid", "bad_comment_photos");
     if (entry.table === "part_movement")
       return syncPartMovement(tx, who, entry, change, author);
     if (entry.table === "serial_spare_action") {
@@ -3701,7 +3747,46 @@ export function createSyncService({
         conflicts: [],
       };
     }
-    if (late) return routeToReview(tx, who, entry, change, late);
+    if (late) {
+      if (entry.table === "comment" || entry.table === "comment_version") {
+        const problem = commentProblem(entry.table, change.fields);
+        if (problem) return refuse(change, "invalid", problem);
+        if (
+          entry.table === "comment" &&
+          change.fields.purchase_order_id != null
+        ) {
+          const order = commentId(change.fields.purchase_order_id);
+          if (
+            !order ||
+            !(await purchaseOrderRead?.(tx.client, who.person_id, order))
+          )
+            return refuse(change, "unknown_record");
+          const found = await tx.client.query(
+            "SELECT 1 FROM purchase_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+            [order, change.site_id],
+          );
+          if (!found.rowCount) return refuse(change, "unknown_record");
+        }
+        if (entry.table === "comment_version") {
+          const parent = await commentOwner(
+            tx.client,
+            String(change.fields.comment_id),
+          );
+          if (
+            parent?.purchase_order_id &&
+            (parent.site_id !== change.site_id ||
+              parent.created_by !== who.person_id ||
+              !(await purchaseOrderRead?.(
+                tx.client,
+                who.person_id,
+                parent.purchase_order_id,
+              )))
+          )
+            return refuse(change, "unknown_record");
+        }
+      }
+      return routeToReview(tx, who, entry, change, late);
+    }
 
     await tx.client.query("SAVEPOINT apply_change");
     try {
@@ -3883,6 +3968,10 @@ export function createSyncService({
             stored.payload.table === "part_bin_count" ||
             change.table === "part_movement" ||
             stored.payload.table === "part_movement" ||
+            (change.table === "comment" &&
+              change.fields.photos !== undefined) ||
+            (stored.payload.table === "comment" &&
+              stored.payload.fields.photos !== undefined) ||
             change.table === TRANSFER_SITE ||
             stored.payload.table === TRANSFER_SITE ||
             (change.table === "work_order" &&
@@ -4247,7 +4336,12 @@ export function createSyncService({
     const photos = projectsPhotos ? `$${++n}` : "";
     const commentHistory = projectsComments ? `$${++n}` : "";
     const purchaseOrders =
-      tables.has("comment") || projectsComments ? `$${++n}` : "";
+      tables.has("comment") ||
+      projectsComments ||
+      tables.has("media") ||
+      projectsConflicts
+        ? `$${++n}`
+        : "";
     return {
       person,
       seesAll,
@@ -4275,7 +4369,14 @@ export function createSyncService({
                : t.table === "comment_version"
                  ? ` AND EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
                        AND (c.purchase_order_id IS NULL OR c.purchase_order_id = ANY(${params.purchaseOrders}::uuid[])))`
-                 : ""
+                 : t.table === "media"
+                   ? ` AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
+                         AND c.purchase_order_id IS NOT NULL
+                         AND NOT (c.purchase_order_id = ANY(${params.purchaseOrders}::uuid[])))`
+                   : t.table === "sync_conflict"
+                     ? // i18n-ignore: SQL conjunction in the pull filter.
+                       ` AND ${reviewPurchaseVisibleSql("x", params.purchaseOrders)}`
+                     : ""
            }${
              // A phone's people to pick and tell: never an outside agent (#571).
              t.table === "site_member"
@@ -4543,7 +4644,10 @@ export function createSyncService({
         const c = found.rows[0];
         if (!c) return { error: "not_found" as const };
         const held = await rolesAt(tx.client, who.person_id, c.site_id);
-        if (!mayDo(held, "readSiteRecords"))
+        if (
+          !mayDo(held, "readSiteRecords") ||
+          !(await mayReadPurchaseReview(tx, who.person_id, c))
+        )
           return { error: "not_found" as const };
         const t = now();
         const was = undoWindow(c);

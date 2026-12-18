@@ -8,6 +8,7 @@ import {
   type CommentVersionRow,
   type CommentViewer,
   commentActivity,
+  commentPhotoOf,
   commentProblem,
   commentRowOf,
   commentThread,
@@ -351,6 +352,50 @@ test("the thread is newest first by device time, ties by id; photos and Uploadin
   const marked = views.find((v) => v.id === late.id);
   assert.equal(marked?.photos.length, 1);
   assert.equal(marked?.uploading, false);
+});
+
+test("a purchase order comment shows a queued post and only its live photos", () => {
+  const order = id();
+  const post = commentRowOf({
+    id: id(),
+    site_id: SITE,
+    purchase_order_id: order,
+    made_at: at(3),
+    made_offline: true,
+    body: "Delivery docket attached",
+  });
+  assert.ok(post);
+  assert.deepEqual(post.record, { table: "purchase_order", id: order });
+  assert.equal(
+    commentProblem("comment", {
+      purchase_order_id: order,
+      body: "Delivery docket attached",
+    }),
+    null,
+  );
+
+  const photo = { id: id(), comment_id: post.id, kind: "photo" };
+  assert.equal(commentPhotoOf({ ...photo, comment_id: null }), null);
+  assert.equal(commentPhotoOf({ ...photo, kind: "recording" }), null);
+  const thread = (verified_at: string | null) =>
+    commentThread({
+      comments: [post],
+      versions: [],
+      media: [
+        commentPhotoOf({ ...photo, verified_at }),
+        commentPhotoOf({ ...photo, id: id(), comment_id: id() }),
+        commentPhotoOf({ ...photo, id: id(), purged_at: at(5) }),
+      ].filter((row) => row !== null),
+      viewer: dana,
+      now: T0,
+    })[0];
+
+  assert.equal(thread(null)?.madeOffline, true);
+  assert.equal(thread(null)?.reachedAt, null);
+  assert.deepEqual(thread(null)?.photos, [{ id: photo.id, verified: false }]);
+  assert.equal(thread(null)?.uploading, true);
+  assert.deepEqual(thread(at(4))?.photos, [{ id: photo.id, verified: true }]);
+  assert.equal(thread(at(4))?.uploading, false);
 });
 
 test("mentionSegments cuts the body at valid mentions only", () => {

@@ -48,6 +48,12 @@ export interface PhoneCommentAccess {
   siteId: string;
   zone: string;
   write: () => void;
+  queuePurchasePhoto?: (
+    orderId: string,
+    body: string,
+    uri: string,
+    allowed: () => boolean,
+  ) => Promise<string>;
   attach: (
     order: string,
     comment: string,

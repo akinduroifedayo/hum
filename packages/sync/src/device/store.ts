@@ -998,6 +998,41 @@ export class DeviceStore {
     return this.db.transaction(() => this.insertMedia(media));
   }
 
+  /** Queues the comment and keeps its captured JPEG until Hum verifies it. */
+  savePurchaseCommentPhoto(
+    siteId: string,
+    orderId: string,
+    body: string,
+    photo: Pick<NewMedia, "path"> & {
+      id: string;
+      fields: Pick<
+        NewMedia["fields"],
+        "byte_size" | "part_size" | "part_count" | "digest"
+      >;
+    },
+  ) {
+    return this.db.transaction(() => {
+      const saved = this.create("comment", siteId, {
+        purchase_order_id: orderId,
+        body,
+        photos: [{ id: photo.id, mime_type: "image/jpeg", ...photo.fields }],
+      });
+      this.insertMediaCopy(photo.id, {
+        siteId,
+        recordTable: "comment",
+        recordId: saved.record_id,
+        path: photo.path,
+        fields: {
+          ...photo.fields,
+          kind: "photo",
+          mime_type: "image/jpeg",
+          duration_ms: null,
+        },
+      });
+      return saved;
+    });
+  }
+
   /** Saves the report and original photos before the first online send. */
   keepRequestCopy(
     siteId: string,

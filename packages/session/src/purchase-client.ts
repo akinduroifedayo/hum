@@ -63,6 +63,7 @@ export type PurchaseComment = {
   previous: string[];
   queued: boolean;
   refusedEdit?: string;
+  photos?: readonly string[];
 };
 type EntryComment = Omit<PurchaseComment, "mine" | "editable"> & {
   orderId: string;
