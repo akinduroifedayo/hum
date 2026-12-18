@@ -246,3 +246,60 @@ describe("web parts fit API client (#1104)", () => {
     });
   });
 });
+
+it("resolves the notified transfer only through its site's projection", async () => {
+  const from = {
+    site_id: "source",
+    site_name: "Source",
+    bin_id: "a",
+    bin_name: "A",
+    storeroom_name: "Stock",
+  };
+  const to = {
+    ...from,
+    site_id: "destination",
+    site_name: "Destination",
+    bin_id: "b",
+    bin_name: "B",
+  };
+  const shipment = {
+    id: "shipment",
+    sync_id: "projection",
+    part_id: "part",
+    part_name: "Seal",
+    part_code: "P-001",
+    quantity: 2,
+    status: "in_transit",
+    shipment_date: "2026-12-17",
+    received_at: null,
+    needs_rate: false,
+    source: from,
+    destination: to,
+    cost: null,
+  };
+  const api = createPartsApi(async (path, init) => {
+    assert.equal(init?.method, "GET");
+    switch (path) {
+      case "/api/sites/destination/part-transfers/projection":
+        return Response.json(shipment);
+      case "/api/sites/source/part-transfers/mismatched":
+        return Response.json(shipment);
+      case "/api/sites/unrelated/part-transfers/projection":
+        return Response.json({ error: "not_found" }, { status: 404 });
+      default:
+        assert.fail(String(path));
+    }
+  });
+  assert.deepEqual(
+    await api.transferByProjection?.("destination", "projection"),
+    shipment,
+  );
+  await assert.rejects(
+    api.transferByProjection?.("source", "mismatched") ?? assert.fail(),
+    /invalid_shipment/,
+  );
+  await assert.rejects(
+    api.transferByProjection?.("unrelated", "projection") ?? assert.fail(),
+    /not_found/,
+  );
+});

@@ -116,6 +116,10 @@ export const roleMatrixGroups = perLanguage(
           "reserveParts",
           "movePartReservations",
           "kitPartReservations",
+          "dispatchPartTransfers",
+          "receivePartTransfers",
+          "recordPartTransferRate",
+
           "editSparePartsList",
         ],
       },

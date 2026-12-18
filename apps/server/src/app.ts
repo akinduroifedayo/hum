@@ -214,6 +214,8 @@ import type {
 } from "./opening-balances.ts";
 import { registerPartMovementRoutes } from "./part-movement-routes.ts";
 import type { PartMovementsService } from "./part-movements.ts";
+import { mountPartTransferRoutes } from "./part-transfer-routes.ts";
+import type { PartTransfersService } from "./part-transfers.ts";
 import type {
   NewBinInput,
   NewPartInput,
@@ -1028,6 +1030,7 @@ export function createApp({
     /** Without it, the vendor and pack-economics routes don't exist (#1103). */
     vendors?: VendorsService;
     purchasing?: PurchasingService;
+    partTransfers?: PartTransfersService;
     /** Without it, the opening balances routes don't exist (#1105). */
     openingBalances?: OpeningBalancesService;
     meters?: ReturnType<typeof createMetersService>;
@@ -1109,6 +1112,7 @@ export function createApp({
     vendors,
     purchasing,
     openingBalances,
+    partTransfers,
     meters,
     pms,
     routes,
@@ -5237,6 +5241,15 @@ export function createApp({
         return "error" in res ? partsError(c, res) : c.json(res);
       },
     );
+  }
+
+  if (partTransfers) {
+    mountPartTransferRoutes(app, partTransfers, async (c) => {
+      if (agentCallers.has(c.req.raw))
+        return c.json({ error: "role_refused" }, 403);
+      const who = await identify(c);
+      return who.ok ? who.identity.person_id : deny(c, who.error, 401);
+    });
   }
 
   if (purchasing) {

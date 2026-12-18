@@ -95,6 +95,7 @@ import {
 } from "../parts/PurchaseFixtureScreen";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
+import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
   PmComplianceReport,
@@ -1152,6 +1153,10 @@ function Frame({
   const [chosen, setTab] = useState<TabId>(defaultTab);
   const [requestOpen, setRequestOpen] = useState<string | null>(null);
   const [stockRecordOpen, setStockRecordOpen] = useState(false);
+  const [transferNotice, setTransferNotice] = useState<{
+    id: string;
+    siteId: string;
+  } | null>(null);
   const [scannedStockActive, setScannedStockActive] = useState(false);
   const [stockAddToken, setStockAddToken] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
@@ -1618,6 +1623,10 @@ function Frame({
   useBack(inboxPop, inboxPushed);
 
   const openInboxRecord = (record: RecordRef) => {
+    if (record.table === "part_transfer_site") {
+      setTransferNotice({ id: record.id, siteId: site.id });
+      return;
+    }
     if (record.table === "equipment_flag") {
       setFlagsOpen({ kind: "detail", id: record.id });
       return;
@@ -2780,6 +2789,23 @@ function Frame({
             selectTab("assets");
           }}
           onClose={() => setFlagsOpen(null)}
+        />
+      ) : null}
+      {parts?.api.transferNotice && transferNotice?.siteId === site.id ? (
+        <TransferNotice
+          key={JSON.stringify([
+            site.id,
+            transferNotice.id,
+            session.rolesAt,
+            session.sites,
+          ])}
+          api={parts.api.transferNotice}
+          projectionId={transferNotice.id}
+          site={site.id}
+          session={session}
+          online={status.connection === "online"}
+          onSignedOut={onSignOut}
+          onClose={() => setTransferNotice(null)}
         />
       ) : null}
       <SiteSheet

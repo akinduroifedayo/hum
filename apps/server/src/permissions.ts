@@ -829,6 +829,20 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editVendors",
   },
+  "GET /api/sites/:siteId/part-transfers": read,
+  "GET /api/sites/:siteId/part-transfers/:id": read,
+  "POST /api/sites/:siteId/part-transfers": {
+    kind: "action",
+    action: "dispatchPartTransfers",
+  },
+  "POST /api/sites/:siteId/part-transfers/:id/rate": {
+    kind: "action",
+    action: "recordPartTransferRate",
+  },
+  "POST /api/sites/:siteId/part-transfers/:id/receive": {
+    kind: "action",
+    action: "receivePartTransfers",
+  },
   "GET /api/sites/:siteId/parts/opening-balances": read,
   "POST /api/sites/:siteId/parts/opening-balances": {
     kind: "action",

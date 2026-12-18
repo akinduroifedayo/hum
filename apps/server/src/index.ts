@@ -51,6 +51,7 @@ import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createOpeningBalancesService } from "./opening-balances.ts";
 import { createPartMovementsService } from "./part-movements.ts";
+import { createPartTransfersService } from "./part-transfers.ts";
 import { createPartsService } from "./parts.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
@@ -259,6 +260,7 @@ const services = databaseUrl
       vendors: createVendorsService({ pool }),
       purchasing,
       openingBalances: createOpeningBalancesService({ pool }),
+      partTransfers: createPartTransfersService(pool),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),

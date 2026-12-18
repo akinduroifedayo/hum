@@ -43,6 +43,7 @@ import {
 } from "./model.ts";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { PhonePartIssues } from "./PartIssues";
+import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 
 export interface PartRecordViewProps {
@@ -509,6 +510,26 @@ export function PartRecordView({
           </Pressable>
         </View>
 
+        {api.transfers && perms.mayRead ? (
+          <Transfers
+            key={JSON.stringify([
+              siteId,
+              part.id,
+              session.rolesAt,
+              session.sites,
+            ])}
+            site={siteId}
+            part={part}
+            session={session}
+            api={api.transfers}
+            queue={api.transferQueue}
+            revision={api.transferRevision}
+            online={online}
+            signedOut={onSignedOut}
+            updated={onPartUpdated ?? (() => {})}
+            history={tab === "activity"}
+          />
+        ) : null}
         {tab === "activity" ? (
           <>
             {perms.mayRead ? (

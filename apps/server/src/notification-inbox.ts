@@ -257,16 +257,19 @@ async function load(
     `SELECT n.id, n.site_id, n.kind, n.record_table, n.record_id, n.first_event_at,
             n.last_event_at, n.update_count, n.read_at,
             to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
-            CASE n.record_table WHEN 'work_order' THEN w.code WHEN 'asset' THEN ast.code END AS code,
+            CASE n.record_table WHEN 'work_order' THEN w.code WHEN 'asset' THEN ast.code
+              WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code' END AS code,
             CASE n.record_table
               WHEN 'work_order' THEN w.title
               WHEN 'equipment_flag' THEN f.name
               WHEN 'request' THEN coalesce(ra.name, rl.name)
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
+              WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
             END AS title,
             d.title_message_key AS document_title_message_key
      FROM notification n
+     LEFT JOIN part_transfer_site transfer ON n.record_table = 'part_transfer_site' AND transfer.id = n.record_id
      LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
      LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
      LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id

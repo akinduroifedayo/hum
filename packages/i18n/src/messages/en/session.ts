@@ -929,6 +929,58 @@ export const session = {
     "Reserve parts for a work order",
   "session.roles.permissions.movePartReservations.specLabel":
     "Move a part reservation to another work order",
+  "session.notifications.what.part_transfer_rate_recorded":
+    "Shipment rate recorded",
+  "session.notifications.what.part_transfer_received": "Transfer received",
+  "session.notifications.what.part_transfer_dispatched": "Stock in transit",
+  "session.transfer.heading": "Transfer stock",
+  "session.transfer.from": "From",
+  "session.transfer.to": "To",
+  "session.transfer.site": "Receiving site",
+  "session.transfer.bin": "Destination bin",
+  "session.transfer.qty": "Quantity",
+  "session.transfer.transit": "In transit",
+  "session.transfer.received": "Received",
+  "session.transfer.send": "Dispatch {amount}",
+  "session.transfer.take": "Receive {amount}",
+  "session.transfer.rate": "Record shipment rate",
+  "session.transfer.await": "Awaiting the receiving cost manager",
+  "session.transfer.cancel": "Close",
+  "session.transfer.retry": "Try again",
+  "session.transfer.review":
+    "Stock changed. Review the refreshed balances before confirming again.",
+  "session.transfer.offline":
+    "Offline. Connect to load transfers or check the latest balances.",
+  "session.transfer.pending": "Pending · waiting for sync",
+  "session.transfer.unknown":
+    "Could not confirm the transfer. Retry the same request.",
+  "session.transfer.failed": "Could not load transfers.",
+  "session.transfer.empty": "No transfers yet",
+  "session.transfer.onHand": "On hand",
+  "session.transfer.load": "Loading transfers…",
+  "session.transfer.select": "Choose…",
+  "session.transfer.history": "Transfer history",
+  "session.transfer.invalid":
+    "Check the bins and enter a positive quantity within stock.",
+  "session.transfer.direction": "{to} per {from}",
+  "session.transfer.preview": "Receipt value",
+  "session.transfer.date": "Shipment date",
+  "session.transfer.unchanged": "Destination on hand stays unchanged",
+  "session.transfer.rateInvalid":
+    "Enter a positive rate with up to eight decimal places.",
+  "session.transfer.unavailable": "Transfer unavailable",
+  "session.transfer.balance": "Source on hand",
+  "session.transfer.new": "Dispatch stock",
+  "session.transfer.none": "No other eligible bin here",
+  "session.transfer.record": "Transfer {id}",
+  "session.transfer.saving": "Saving…",
+  "session.roles.permissions.dispatchPartTransfers.specLabel":
+    "Dispatch stock transfers",
+  "session.roles.permissions.receivePartTransfers.specLabel":
+    "Receive stock transfers",
+  "session.roles.permissions.recordPartTransferRate.specLabel":
+    "Record a shipment exchange rate",
+
   "session.roles.permissions.kitPartReservations.specLabel":
     "Pick and stage reserved parts, and mark a kit ready",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",

@@ -138,6 +138,27 @@ export const permissions = perLanguage(
         allowed: ["Storekeeper"],
         specRule: "Parts rule 5",
       },
+      dispatchPartTransfers: {
+        specLabel: t(
+          "session.roles.permissions.dispatchPartTransfers.specLabel",
+        ),
+        allowed: ["Technician", "Storekeeper"],
+        specRule: "Parts rule 12",
+      },
+      receivePartTransfers: {
+        specLabel: t(
+          "session.roles.permissions.receivePartTransfers.specLabel",
+        ),
+        allowed: ["Technician", "Storekeeper"],
+        specRule: "Parts rule 12",
+      },
+      recordPartTransferRate: {
+        specLabel: t(
+          "session.roles.permissions.recordPartTransferRate.specLabel",
+        ),
+        allowed: ["Manager", "Admin"],
+        specRule: "Parts rule 12",
+      },
       printQrLabels: {
         specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
         allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),

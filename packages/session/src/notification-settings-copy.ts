@@ -115,6 +115,15 @@ const eventLabels: Record<NotificationKind, string> = {
   part_issued: t("session.notifications.what.partIssued"),
   part_returned: t("session.notifications.what.partReturned"),
   work_parts_picked: t("session.notifications.what.workPartsPicked"),
+  part_transfer_dispatched: t(
+    "session.notifications.what.part_transfer_dispatched",
+  ),
+  part_transfer_received: t(
+    "session.notifications.what.part_transfer_received",
+  ),
+  part_transfer_rate_recorded: t(
+    "session.notifications.what.part_transfer_rate_recorded",
+  ),
   work_parts_kit_ready: t("session.notifications.what.workPartsKitReady"),
 };
 

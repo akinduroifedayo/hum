@@ -461,6 +461,28 @@ describe("opening the record", () => {
     );
   });
 
+  it("routes dispatch and receipt to their site's transfer projection", () => {
+    for (const [kind, siteId] of [
+      ["part_transfer_dispatched", "destination-site"],
+      ["part_transfer_received", "source-site"],
+    ] as const) {
+      const transfer = row({
+        kind,
+        record_table: "part_transfer_site",
+        record_id: "projection-id",
+        site_id: siteId,
+      });
+      assert.deepEqual(recordTarget(transfer), {
+        kind: "part_transfer_site",
+        id: "projection-id",
+        siteId,
+      });
+      assert.deepEqual(recordTarget({ ...transfer, site_id: null }), {
+        kind: "notifications",
+      });
+    }
+  });
+
   it("gives every kind that makes a notification a target", () => {
     for (const kind of Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]) {
       if (!makesNotification(kind)) continue;

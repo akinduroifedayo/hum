@@ -327,6 +327,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'asset_part' THEN 'Parts' WHEN 'asset_type_part' THEN 'Parts'
   WHEN 'vendor' THEN 'Parts' WHEN 'part_vendor' THEN 'Parts'
   WHEN 'part_site_cost' THEN 'Parts' WHEN 'part_opening_balance' THEN 'Parts'
+  WHEN 'part_transfer_site' THEN 'Parts'
   ELSE 'People and roles' END`;
 
 /**
@@ -367,7 +368,7 @@ const ACTIVITY_SQL = `CASE
        AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
   WHEN e.table_name = 'part_movement' AND e.subject_table <> 'part' THEN 'Work'
   WHEN e.table_name = 'part_movement' THEN 'Placements'
-  WHEN e.table_name = 'part_bin' THEN 'Placements'
+  WHEN e.table_name IN ('part_bin', 'part_transfer_site') THEN 'Placements'
   WHEN e.table_name IN ('part_site_cost', 'part_opening_balance') THEN 'Opening balances'
   WHEN e.subject_table = 'person' THEN 'Roles and access'
   ELSE 'Field edits' END`;
@@ -561,7 +562,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              CASE WHEN e.after_value ->> 'work_order_id' IS NOT NULL THEN 'work_order'
                   WHEN e.after_value ->> 'asset_id' IS NOT NULL THEN 'asset'
                   ELSE 'part' END
-           WHEN e.table_name = 'part_vendor' THEN 'part'
+           WHEN e.table_name IN ('part_vendor', 'part_transfer_site') THEN 'part'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
@@ -593,7 +594,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              (SELECT x.record_id::text FROM sync_conflict x
               WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
              e.record_id::text)
-           WHEN e.table_name = 'part_vendor' THEN e.after_value ->> 'part_id'
+           WHEN e.table_name IN ('part_vendor', 'part_transfer_site') THEN e.after_value ->> 'part_id'
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k
@@ -621,7 +622,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement')
+                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -1435,6 +1436,29 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
 function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   const show = (column: string, value: unknown) =>
     showValue(row.table_name, column, value, context);
+  if (row.table_name === "part_transfer_site") {
+    const snapshot = objectOf(row.after_value.snapshot);
+    return [
+      {
+        name: sessionText("session.transfer.qty"),
+        before: null,
+        after: String(snapshot.quantity),
+      },
+      ...(["source", "destination"] as const).map((end) => {
+        const place = objectOf(snapshot[end]);
+        return {
+          name:
+            end === "source"
+              ? sessionText("session.transfer.from")
+              : sessionText("session.transfer.to"),
+          before: null,
+          after: [place.site_name, place.storeroom_name, place.bin_name].join(
+            " / ",
+          ),
+        };
+      }),
+    ];
+  }
   if (row.table_name === "label_print") {
     const values = row.after_value;
     const once = (column: string): AuditField => ({
@@ -2394,6 +2418,15 @@ function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
   const changed = new Set(row.changed);
+  if (row.table_name === "part_transfer_site") {
+    if (row.action === "create")
+      return sessionText("session.notifications.what.part_transfer_dispatched");
+    if (objectOf(after.snapshot).status === "received")
+      return sessionText("session.notifications.what.part_transfer_received");
+    return sessionText(
+      "session.notifications.what.part_transfer_rate_recorded",
+    );
+  }
   if (row.event_kind === "closed" && row.created_by === AUTO_CLOSE_ACTOR)
     return t("server.audit.actionOf");
   if (row.event_kind)

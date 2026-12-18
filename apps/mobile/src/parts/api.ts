@@ -30,13 +30,18 @@ import {
   parsePartsList,
   parsePlacePartAnswer,
   parseReservationError,
+  parseShipment,
   parseStoreroomAnswer,
   parseStoreroomsList,
   partKitClient,
   type ReservationClient,
   reservationClient,
+  type Shipment,
   type StoreroomBinSummary,
   type StoreroomSummary,
+  type TransferApi,
+  transferClient,
+  transferFailure,
   type UpdatePartInput,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
@@ -49,6 +54,13 @@ export type PartsAnswer<T> = Answer<T, PartsError>;
 
 export interface PartsApi {
   movements?: PhonePartIssuesApi;
+  transfers?: TransferApi;
+  transferNotice?: {
+    lookup(siteId: string, projectionId: string): Promise<Shipment>;
+    transfers: TransferApi;
+  };
+  transferQueue?: import("@hum/session").MovementQueue | undefined;
+  transferRevision?: number | undefined;
   partVendors(siteId: string, partId: string): PartVendorApi;
   reservations?: ReservationClient;
   listParts(
@@ -128,15 +140,57 @@ export function partsApi(
   options: ApiOptions & {
     kitJournal?: KitJournal;
     movementDevice?: PhoneMovementDevice;
+    transferActor?: string;
   } = {},
 ): PartsApi {
   const call = apiCaller(baseUrl, parsePartsError, options);
+  const move = apiCaller(baseUrl, transferFailure, options);
   const kitCall = apiCaller(baseUrl, parsePartKitError, options);
   const reservationCall = apiCaller(baseUrl, parseReservationError, options);
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
+  async function transferRequest(path: string, body?: Record<string, unknown>) {
+    const result = await move(
+      path,
+      {
+        ...(body ? { method: "POST", body } : { method: "GET" }),
+        secret: true,
+        token,
+      },
+      (x) => x,
+    );
+    if (result.kind !== "ok")
+      throw new Error(
+        result.kind === "refused" ? result.error.error : "unreachable",
+      );
+    return result.value;
+  }
   return {
     movements: phonePartIssues(baseUrl, token, options),
+    transfers: transferClient(
+      transferRequest,
+      newDeviceId,
+      options.kitJournal,
+      options.transferActor,
+    ),
+    transferNotice: {
+      async lookup(siteId, projectionId) {
+        const value = await transferRequest(
+          `${siteBase(siteId)}/part-transfers/${encodeURIComponent(projectionId)}`,
+        );
+        if (
+          typeof value !== "object" ||
+          value === null ||
+          !("sync_id" in value) ||
+          value.sync_id !== projectionId ||
+          !("part_id" in value) ||
+          typeof value.part_id !== "string"
+        )
+          throw new Error("invalid_shipment");
+        return parseShipment(value, siteId, value.part_id);
+      },
+      transfers: transferClient(transferRequest, newDeviceId),
+    },
     partVendors: phonePartVendorApi(baseUrl, token, options),
     reservations: reservationClient(
       async (path, signal, body) => {

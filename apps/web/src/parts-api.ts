@@ -25,13 +25,18 @@ import {
   parsePartsList,
   parsePlacePartAnswer,
   parseReservationError,
+  parseShipment,
   parseStoreroomAnswer,
   parseStoreroomsList,
   partKitClient,
   type ReservationClient,
   reservationClient,
+  type Shipment,
   type StoreroomBinSummary,
   type StoreroomSummary,
+  type TransferApi,
+  transferClient,
+  transferFailure,
   type UpdatePartInput,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -40,6 +45,8 @@ export type PartsFailure = api.Failure<PartsError>;
 export type PartsResult<T> = api.Result<T, PartsError>;
 
 export interface PartsApi {
+  transfers?: TransferApi;
+  transferByProjection?: (siteId: string, id: string) => Promise<Shipment>;
   reservations?: ReservationClient;
   listParts(
     siteId: string,
@@ -115,13 +122,47 @@ function kitJournal() {
   }
 }
 
-export function createPartsApi(fetchImpl: api.Fetch = api.humFetch): PartsApi {
+export function createPartsApi(
+  fetchImpl: api.Fetch = api.humFetch,
+  actor?: string,
+): PartsApi {
   const call = api.createCaller(fetchImpl, parsePartsError);
+  const move = api.createCaller(fetchImpl, transferFailure);
   const kitCall = api.createCaller(fetchImpl, parsePartKitError);
   const reservationCall = api.createCaller(fetchImpl, parseReservationError);
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
+    async transferByProjection(siteId, id) {
+      const path = `${siteBase(siteId)}/part-transfers/${encodeURIComponent(id)}`;
+      const result = await move(path, { method: "GET" }, (value) => value);
+      if (!result.ok) throw new Error(result.error.error);
+      const value = result.value;
+      if (
+        typeof value !== "object" ||
+        value === null ||
+        !("sync_id" in value) ||
+        value.sync_id !== id ||
+        !("part_id" in value) ||
+        typeof value.part_id !== "string"
+      )
+        throw new Error("invalid_shipment");
+      return parseShipment(value, siteId, value.part_id);
+    },
+    transfers: transferClient(
+      async (path, body) => {
+        const result = await move(
+          path,
+          body ? { method: "POST", body } : { method: "GET" },
+          (x) => x,
+        );
+        if (!result.ok) throw new Error(result.error.error);
+        return result.value;
+      },
+      () => crypto.randomUUID(),
+      kitJournal(),
+      actor,
+    ),
     reservations: reservationClient(
       async (path, signal, body) => {
         const answer = await reservationCall(

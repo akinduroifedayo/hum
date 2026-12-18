@@ -17,6 +17,7 @@ describe("sync registry", () => {
       ["asset_downtime", "recordAssetDowntime"],
       ["work_order", "editWorkOrders"],
       ["part_movement", ["issueParts", "returnParts"]],
+      ["part_transfer_site", "dispatchPartTransfers"],
       ["work_order_time", "startAndCompleteWork"],
       ["work_order_closeout", "startAndCompleteWork"],
       ["checklist_result", "startAndCompleteWork"],

@@ -143,6 +143,13 @@ import {
   pendingPartMovement,
 } from "./part-movements.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
+import { TRANSFER_SITE } from "./part-transfer-data.ts";
+import { parseTransferCommand } from "./part-transfer-input.ts";
+import {
+  applyTransferCommand,
+  lockTransferCommand,
+  type TransferError,
+} from "./part-transfers.ts";
 import {
   applyPmSkip,
   lockPmOrdersOnMeter,
@@ -382,7 +389,8 @@ function commandRefusal(
     | DowntimeError
     | WorkOrderCommandError
     | PmError
-    | TriageCommandError,
+    | TriageCommandError
+    | TransferError,
 ): Receipt {
   switch (result.error) {
     case "not_found":
@@ -530,6 +538,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "comment_version",
   "work_order_other_cost",
   "meter_reading",
+  TRANSFER_SITE,
   // A new file for a Closed or Cancelled work order, one on a Retired asset,
   // or one queued before its author's access ended (#177, WO rule 18). The
   // bytes of a file already attached and marked Missing are not an entry:
@@ -583,6 +592,7 @@ interface RecordCommand {
     | WorkOrderCommandError
     | PmError
     | TriageCommandError
+    | TransferError
   >;
 }
 
@@ -590,7 +600,27 @@ function recordCommand(
   table: string,
   fields: Record<string, Json>,
   drafting: CloseOutDrafting,
+  changeId: string,
 ): RecordCommand | null {
+  if (table === TRANSFER_SITE) {
+    const command = parseTransferCommand(fields);
+    return (
+      command && {
+        kind: command.kind,
+        apply: (tx, _person, id, site, at, now) =>
+          applyTransferCommand(
+            tx,
+            site,
+            id,
+            changeId,
+            command,
+            at,
+            now(),
+            true,
+          ),
+      }
+    );
+  }
   if (table === "pm") {
     const command = parsePmSkip(fields);
     return (
@@ -688,6 +718,7 @@ function recordCommand(
 }
 
 const COMMAND_SHOWS: Record<string, readonly string[]> = {
+  [TRANSFER_SITE]: ["snapshot"],
   asset: ["state", "location_id", "parent_id", "criticality"],
   asset_downtime: ["stopped_at", "restarted_at"],
   request: ["state"],
@@ -1654,7 +1685,12 @@ export function createSyncService({
     author: Author,
   ): Promise<Receipt> {
     if (entry.table === "equipment_flag") return flagCommand(tx, who, change);
-    const parsed = recordCommand(entry.table, change.fields, drafting);
+    const parsed = recordCommand(
+      entry.table,
+      change.fields,
+      drafting,
+      change.change_id,
+    );
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
@@ -2606,7 +2642,18 @@ export function createSyncService({
         parsePartKitCommand(sent.fields))
     )
       await lockPartReservations(tx, conflict.site_id);
-    else if (parseLateChoice(conflict.late_choice))
+    else if (entry.table === TRANSFER_SITE) {
+      const transfer = parseTransferCommand(sent.fields);
+      if (transfer)
+        await lockTransferCommand(
+          tx,
+          sent.site_id,
+          sent.record_id,
+          sent.change_id,
+          transfer,
+          true,
+        );
+    } else if (parseLateChoice(conflict.late_choice))
       await tx.client.query(
         "SELECT 1 FROM sync_conflict WHERE id = $1 FOR UPDATE",
         [sent.record_id],
@@ -2992,7 +3039,7 @@ export function createSyncService({
       });
     const parsed =
       sent.op === "command"
-        ? recordCommand(entry.table, sent.fields, drafting)
+        ? recordCommand(entry.table, sent.fields, drafting, sent.change_id)
         : null;
     const needs =
       sent.op === "command"
@@ -3483,6 +3530,8 @@ export function createSyncService({
             isRequestCreate(stored.payload) ||
             change.table === "part_movement" ||
             stored.payload.table === "part_movement" ||
+            change.table === TRANSFER_SITE ||
+            stored.payload.table === TRANSFER_SITE ||
             (change.table === "work_order" &&
               (parsePartReservationCommand(change.fields) ||
                 parsePartKitCommand(change.fields))) ||
@@ -3580,7 +3629,12 @@ export function createSyncService({
       return null;
     const guest: HeldRoles = { company: null, site: [], guest: true };
     if (change.op === "command") {
-      const parsed = recordCommand(entry.table, change.fields, drafting);
+      const parsed = recordCommand(
+        entry.table,
+        change.fields,
+        drafting,
+        change.change_id,
+      );
       const needs = parsed && entry.commands?.[parsed.kind];
       if (!needs || !mayDo(guest, needs)) return null;
     } else {
