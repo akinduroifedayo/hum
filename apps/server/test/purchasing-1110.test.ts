@@ -733,7 +733,10 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
 
     await setRole("Storekeeper");
     const readbackWithoutHistory = await writes.orderComments(fixtureOrder);
-    assert.equal(readbackWithoutHistory.comments[0]?.body, "Fixture order edit");
+    assert.equal(
+      readbackWithoutHistory.comments[0]?.body,
+      "Fixture order edit",
+    );
     assert.deepEqual(readbackWithoutHistory.comments[0]?.previous, []);
 
     person = buyer;
