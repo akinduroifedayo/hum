@@ -27,7 +27,10 @@ import {
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
 import { canReadTransferSnapshot } from "./part-transfer-data.ts";
-import type { PurchasingNoticeAccess } from "./purchasing.ts";
+import type {
+  PurchaseOrderRead,
+  PurchasingNoticeAccess,
+} from "./purchasing.ts";
 import { emailRecipients, pushDecisions } from "./push-rules.ts";
 
 /**
@@ -611,6 +614,7 @@ async function dispatchOne(
   now: Date,
   mailer: NotificationMailer | null,
   purchaseNoticeAccess: PurchasingNoticeAccess | undefined,
+  purchaseOrderRead: PurchaseOrderRead | undefined,
 ): Promise<PushCandidate[]> {
   if (
     mailer &&
@@ -678,13 +682,16 @@ async function dispatchOne(
                 ? event.payload.order_version
                 : null,
             )) === true
-          : await canRead(
-              client,
-              person,
-              event.record_table,
-              event.record_id,
-              held,
-            );
+          : event.record_table === "purchase_order"
+            ? (await purchaseOrderRead?.(client, person, event.record_id)) ===
+              true
+            : await canRead(
+                client,
+                person,
+                event.record_table,
+                event.record_id,
+                held,
+              );
     if (!reads) continue;
     const told = await deliver(client, event, kind, person);
     // Only a new notification pushes or emails; one joining a group doesn't (rule 6).
@@ -798,11 +805,13 @@ export async function dispatchEvents(
     mailer = null,
     enqueuePush,
     purchaseNoticeAccess,
+    purchaseOrderRead,
   }: {
     batch?: number;
     now?: () => Date;
     mailer?: NotificationMailer | null;
     purchaseNoticeAccess?: PurchasingNoticeAccess;
+    purchaseOrderRead?: PurchaseOrderRead;
     enqueuePush?: (
       db: PoolClient,
       candidates: readonly PushCandidate[],
@@ -832,6 +841,7 @@ export async function dispatchEvents(
           now(),
           mailer,
           purchaseNoticeAccess,
+          purchaseOrderRead,
         );
         await enqueuePush?.(client, ready);
         candidates.push(...ready);

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 
+import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import "../delivery-log.css";
 import "../request-view.css";
 import {
@@ -373,6 +374,10 @@ export function Shell({
     [assetsApi, documents, mayAddAssetDocuments],
   );
   const [page, setPageState] = useState<ShellPage>("assets");
+  const [purchaseOrder, setPurchaseOrder] = useState<Extract<
+    RecordTarget,
+    { kind: "purchase_order" }
+  > | null>(null);
   const [transferOpening, setTransferOpening] = useState<{
     siteId: string;
     id: string;
@@ -418,6 +423,7 @@ export function Shell({
     setOpenPerson(null);
     setPeopleKind("people");
     setRequestView(null);
+    setPurchaseOrder(null);
     setTransferOpening(null);
     setPageState(next);
   }, []);
@@ -921,7 +927,10 @@ export function Shell({
   const placeNow = useRef("");
   placeNow.current = `${page}:${site.id}`;
   const showNotifications = () => {
-    if (page === "notifications" && !requestView) return;
+    if (page === "notifications") {
+      if (requestView || purchaseOrder) setPage("notifications");
+      return;
+    }
     if (page !== "notification-settings") setNotificationsBack(page);
     setPage("notifications");
   };
@@ -993,6 +1002,15 @@ export function Shell({
         setOpenPartId(null);
         setPage("parts");
         setTransferOpening({ siteId: target.siteId, id: target.id });
+        return;
+      case "purchase_order":
+        if (target.siteId !== site.id) {
+          showNotifications();
+          return;
+        }
+        showNotifications();
+        setRequestView(null);
+        setPurchaseOrder(target);
         return;
       case "purchase_request":
         notifications.setFilter("all");
@@ -1132,6 +1150,7 @@ export function Shell({
     requestSiteRef.current = site.id;
     setTransferOpening(null);
     setRequestView(null);
+    setPurchaseOrder(null);
   }, [site.id]);
   useEffect(() => {
     if (!pendingRecord || pendingRecord.siteId !== site.id) return;
@@ -1176,7 +1195,7 @@ export function Shell({
   };
   const openNotificationsPage = () => {
     setPanelOpen(false);
-    if (page === "notifications" && !requestView) return;
+    if (page === "notifications" && !requestView && !purchaseOrder) return;
     guard(() =>
       leavePage(() => {
         if (page === "notifications") setPage("notifications");
@@ -1201,7 +1220,7 @@ export function Shell({
     // PMs again from PMs goes back to the list, as the crumb does.
     if (next === "pms" && page === "pms" && !requestView)
       guard(() => pms.openList());
-    else if (next !== page || requestView)
+    else if (next !== page || requestView || purchaseOrder)
       guard(() => leavePage(() => setPage(next)));
   };
   const [workOrdersOpening, setWorkOrdersOpening] = useState(false);
@@ -2015,7 +2034,24 @@ export function Shell({
             }
             narrowStatus={nav === "bar" ? statusBar : undefined}
           />
-          {settings === "request" && requestView && workOrders?.triage ? (
+          {purchaseOrder?.siteId === site.id ? (
+            <PurchaseOrderPage
+              key={`${site.id}:${purchaseOrder.id}:${purchaseOrder.commentId}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`}
+              id={purchaseOrder.id}
+              commentId={purchaseOrder.commentId}
+              site={site}
+              viewer={{
+                id: assetTypes.identity.personId,
+                name: session.person.name,
+                roles: [
+                  ...(session.rolesAt[site.code] ?? []),
+                  ...(session.companyRole ? [session.companyRole] : []),
+                ],
+              }}
+              online={sites.online}
+              onBack={() => setPurchaseOrder(null)}
+            />
+          ) : settings === "request" && requestView && workOrders?.triage ? (
             <RequestViewPage
               key={requestView.key}
               session={session}

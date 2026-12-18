@@ -29,6 +29,18 @@ export interface PurchaseTerms {
   expected_date: string | null;
 }
 
+export interface PurchaseOrderRecord {
+  id: string;
+  site_id: string;
+  version: number;
+  status: PurchaseOrderStatus;
+  part: string;
+  vendor: string;
+  currency: string;
+  lead_days: number | null;
+  terms: PurchaseTerms;
+}
+
 export function purchaseTerms(
   offer: PurchaseOffer,
   units: number,

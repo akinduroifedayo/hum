@@ -1,0 +1,169 @@
+import { t } from "@hum/i18n/web";
+import {
+  type CommentViewer,
+  type PurchaseOrderRecord,
+  purchaseCopy as w,
+} from "@hum/session";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createCaller, humFetch } from "./api-call.ts";
+import {
+  CommentRow,
+  CommentThreadState,
+  useCommentThread,
+} from "./comments/Thread.tsx";
+import { PurchaseRecordTerms } from "./Purchases.tsx";
+import { TryAgain } from "./shell/States.tsx";
+
+const call = createCaller(humFetch, () => null);
+
+export function PurchaseOrderPage({
+  id,
+  commentId,
+  site,
+  viewer,
+  online,
+  onBack,
+}: {
+  id: string;
+  commentId: string | null;
+  site: { id: string; name: string; time_zone: string };
+  viewer: CommentViewer;
+  online: boolean;
+  onBack: () => void;
+}) {
+  const [revision, recheck] = useState(0);
+  const [result, setResult] = useState<{
+    revision: number;
+    order: PurchaseOrderRecord | null;
+  }>();
+  const activity = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const didLand = useRef(false);
+  const [highlight, setHighlight] = useState(true);
+  const current = online && result?.revision === revision ? result : null;
+  const order = current?.order;
+  const thread = useCommentThread(
+    order ? { table: "purchase_order", id } : null,
+    viewer,
+    `${site.id}:${viewer.id}:${revision}`,
+    online,
+    0,
+  );
+  const landed =
+    !thread?.failed && thread?.comments.some((c) => c.id === commentId);
+
+  useEffect(() => {
+    if (!online) {
+      setResult(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    void call(
+      `/api/sites/${encodeURIComponent(site.id)}/purchase-orders/${encodeURIComponent(id)}`,
+      { method: "GET", signal: controller.signal },
+      (body) => {
+        const { order } = body as { order?: PurchaseOrderRecord };
+        if (order?.id !== id || order.site_id !== site.id || !order.terms)
+          throw new Error("Invalid purchase order");
+        return order;
+      },
+    ).then((answer) => {
+      if (!controller.signal.aborted)
+        setResult({ revision, order: answer.ok ? answer.value : null });
+    });
+    return () => controller.abort();
+  }, [site.id, id, online, revision]);
+
+  useEffect(() => {
+    const visible = () => {
+      if (document.visibilityState === "visible") recheck((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, []);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!landed || didLand.current) return;
+    const row = activity.current?.querySelector<HTMLElement>(
+      `#comment-${CSS.escape(commentId ?? "")}`,
+    );
+    if (!row) return;
+    didLand.current = true;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  }, [commentId, landed]);
+
+  useEffect(() => {
+    if (!landed || !highlight) return;
+    const timeout = window.setTimeout(() => setHighlight(false), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [landed, highlight]);
+
+  return (
+    <main className="purchase purchase-order-landing">
+      <div className="purchase-record">
+        <section className="parts-detail-pane purchase-detail purchase-stack">
+          <button type="button" className="purchase-link" onClick={onBack}>
+            ‹ {t("web.purchases.backToNotifications")}
+          </button>
+          <header className="purchase-section purchase-line">
+            <div className="parts-detail-title-group">
+              <small>{site.name}</small>
+              <small>
+                {w.order} / {id}
+                {order && ` · ${w.version} ${order.version}`}
+              </small>
+              <h1 ref={heading} tabIndex={-1} className="hum-type-title-page">
+                {order?.vendor ?? w.order}
+              </h1>
+            </div>
+            {order && (
+              <span className="purchase-badge" data-state={order.status}>
+                {order.status === "pending"
+                  ? t("web.purchases.needsApproval")
+                  : w[order.status]}
+              </span>
+            )}
+          </header>
+          {order ? (
+            <>
+              <h2 className="hum-type-title-section">{order.part}</h2>
+              <PurchaseRecordTerms quote={order} />
+            </>
+          ) : !online || current ? (
+            <div role="alert">
+              <p>{online ? w.denied : w.live}</p>
+              {online && <TryAgain onClick={() => recheck((n) => n + 1)} />}
+            </div>
+          ) : (
+            <p role="status">{t("web.purchases.loadingOrder")}</p>
+          )}
+        </section>
+        {thread && (
+          <aside
+            ref={activity}
+            className="purchase-activity"
+            aria-label={w.activity}
+          >
+            <h2 className="hum-type-title-section">{w.activity}</h2>
+            <CommentThreadState thread={thread} />
+            {!thread.failed &&
+              thread.comments.map((comment) => (
+                <CommentRow
+                  key={comment.id}
+                  comment={comment}
+                  zone={site.time_zone}
+                  landed={comment.id === commentId}
+                  tinted={highlight && comment.id === commentId}
+                />
+              ))}
+          </aside>
+        )}
+      </div>
+    </main>
+  );
+}

@@ -290,6 +290,12 @@ export type RecordTarget =
   | { kind: "request"; id: string; commentId?: string }
   | { kind: "part_transfer_site"; id: string; siteId: string }
   | { kind: "purchase_request"; id: string; notificationId: string }
+  | {
+      kind: "purchase_order";
+      id: string;
+      siteId: string | null;
+      commentId: string | null;
+    }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -317,7 +323,12 @@ const RECORD_TARGETS: {
     id: row.record_id,
     notificationId: row.id,
   }),
-  purchase_order: () => ({ kind: "notifications" }),
+  purchase_order: (row) => ({
+    kind: "purchase_order",
+    id: row.record_id,
+    siteId: row.site_id,
+    commentId: row.comment_id ?? null,
+  }),
   sync_conflict: () => ({ kind: "conflicts" }),
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),

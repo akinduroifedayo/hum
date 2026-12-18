@@ -17,7 +17,10 @@ import {
   textList,
   UUID_TEXT,
 } from "./notifications.ts";
-import type { PurchasingNoticeAccess } from "./purchasing.ts";
+import type {
+  PurchaseOrderRead,
+  PurchasingNoticeAccess,
+} from "./purchasing.ts";
 
 /**
  * The notification inbox (#413, Notifications rules 1, 4, 6, 7 and 11): a
@@ -244,6 +247,7 @@ async function load(
   only: string | null,
   site: InboxSite,
   purchaseNoticeAccess?: PurchasingNoticeAccess,
+  purchaseOrderRead?: PurchaseOrderRead,
 ): Promise<NotificationPage | NotificationsError> {
   const person = await inboxOwner(db, personId);
   if (!person) return { error: "no_inbox" };
@@ -339,13 +343,15 @@ async function load(
               row.record_id,
               false,
             )) === true
-          : await canRead(
-              db,
-              personId,
-              row.record_table,
-              row.record_id,
-              person,
-            );
+          : row.record_table === "purchase_order"
+            ? (await purchaseOrderRead?.(db, personId, row.record_id)) === true
+            : await canRead(
+                db,
+                personId,
+                row.record_table,
+                row.record_id,
+                person,
+              );
       readable.set(key, ok);
     }
     if (ok && isNotificationKind(row.kind)) shown.push(row);
@@ -453,6 +459,7 @@ export async function notificationView(
   personId: string,
   id: string,
   purchaseNoticeAccess?: PurchasingNoticeAccess,
+  purchaseOrderRead?: PurchaseOrderRead,
 ): Promise<NotificationView | null | NotificationsError> {
   if (!UUID_TEXT.test(id)) return null;
   const page = await load(
@@ -463,6 +470,7 @@ export async function notificationView(
     id.toLowerCase(),
     null,
     purchaseNoticeAccess,
+    purchaseOrderRead,
   );
   return "error" in page ? page : (page.notifications[0] ?? null);
 }
@@ -471,10 +479,12 @@ export function createNotificationsService({
   pool,
   now = Date.now,
   purchaseNoticeAccess,
+  purchaseOrderRead,
 }: {
   pool: Pool;
   now?: () => number;
   purchaseNoticeAccess?: PurchasingNoticeAccess;
+  purchaseOrderRead?: PurchaseOrderRead;
 }): NotificationsService {
   return {
     list(personId, filter, before, site = null) {
@@ -486,11 +496,18 @@ export function createNotificationsService({
         null,
         site,
         purchaseNoticeAccess,
+        purchaseOrderRead,
       );
     },
 
     get(personId, id) {
-      return notificationView(pool, personId, id, purchaseNoticeAccess);
+      return notificationView(
+        pool,
+        personId,
+        id,
+        purchaseNoticeAccess,
+        purchaseOrderRead,
+      );
     },
 
     async waiting(personId, site = null) {

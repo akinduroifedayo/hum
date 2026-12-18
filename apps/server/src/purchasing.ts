@@ -175,6 +175,18 @@ function subjectOf(
   };
 }
 
+export type PurchaseOrderRead = (
+  db: PurchaseDb,
+  person: string,
+  orderId: string,
+) => Promise<boolean>;
+
+export type ReadablePurchaseCommentOrders = (
+  db: PurchaseDb,
+  person: string,
+  site: string,
+) => Promise<readonly string[]>;
+
 export type PurchasingNoticeAccess = (
   db: PurchaseDb,
   personId: string,
@@ -408,8 +420,51 @@ export function createPurchasingService({
     });
   }
 
+  const canReadOrder: PurchaseOrderRead = async (db, person, id) => {
+    const order = (
+      await db.query<OrderRow>("SELECT * FROM purchase_order WHERE id = $1", [
+        id,
+      ])
+    ).rows[0];
+    if (!order) return false;
+    const actor = await liveActor(db, person, order.site_id);
+    if (!actor) return false;
+    const request = await getRequest(db, order.site_id, order.request_id);
+    return (
+      !!request && !!policy.authorize(actor, "read", subjectOf(request, order))
+    );
+  };
+
+  const readableCommentOrders: ReadablePurchaseCommentOrders = async (
+    db,
+    person,
+    site,
+  ) => {
+    const actor = await liveActor(db, person, site);
+    if (!actor) return [];
+    const { rows } = await db.query<OrderRow>(
+      `SELECT o.* FROM purchase_order o WHERE o.site_id = $1
+       AND EXISTS (SELECT 1 FROM comment c WHERE c.purchase_order_id = o.id)
+       ORDER BY o.id`,
+      [site],
+    );
+    const ids: string[] = [];
+    for (const order of rows) {
+      const request = await getRequest(db, site, order.request_id);
+      if (
+        request &&
+        policy.authorize(actor, "read", subjectOf(request, order))
+      ) {
+        ids.push(order.id);
+      }
+    }
+    return ids;
+  };
+
   return {
     canReadNotice,
+    canReadOrder,
+    readableCommentOrders,
 
     list(person: string, site: string, before: string | null) {
       return transact(person, site, false, async (tx, actor) => {
@@ -454,6 +509,48 @@ export function createPurchasingService({
         return {
           requests,
           next: hasMore ? (requests.at(-1)?.id ?? null) : null,
+        };
+      });
+    },
+
+    orderDetail(person: string, site: string, id: string) {
+      return transact(person, site, false, async (tx, actor) => {
+        const order = requirePurchase(
+          (
+            await tx.client.query<OrderRow>(
+              "SELECT * FROM purchase_order WHERE site_id = $1 AND id = $2",
+              [site, id],
+            )
+          ).rows[0],
+          "not_found",
+        );
+        const request = requirePurchase(
+          await getRequest(tx.client, site, order.request_id),
+          "not_found",
+        );
+        requirePurchase(
+          policy.authorize(actor, "read", subjectOf(request, order)),
+          "not_found",
+        );
+        const terms = await loadTerms(tx.client, site, order.terms_id);
+        const labels = (
+          await tx.client.query<{ part: string; vendor: string }>(
+            "SELECT p.name AS part, v.name AS vendor FROM part p CROSS JOIN vendor v WHERE p.id = $1 AND v.id = $2",
+            [request.part_id, terms.vendor_id],
+          )
+        ).rows[0];
+        return {
+          order: {
+            id: order.id,
+            site_id: site,
+            version: order.version,
+            status: order.status,
+            part: labels?.part ?? request.part_id,
+            vendor: labels?.vendor ?? terms.vendor_id,
+            currency: terms.currency,
+            lead_days: terms.lead_time_days,
+            terms,
+          },
         };
       });
     },

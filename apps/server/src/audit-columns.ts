@@ -1238,6 +1238,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "work_order_id",
           "request_id",
           "asset_id",
+          "purchase_order_id",
           "author_name",
           "author_role",
           "made_at",

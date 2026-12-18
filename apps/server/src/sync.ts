@@ -156,6 +156,7 @@ import {
   type PmError,
   parsePmSkip,
 } from "./pms.ts";
+import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
 import { sendOfflineRequest } from "./requests.ts";
 import { applyCheckpointResult, routeEntryAsset } from "./route-checkpoints.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
@@ -341,9 +342,10 @@ function siteReaderCursorEpoch(
   visibility: ReturnType<typeof conflictVisibility>,
   handlesFlags: boolean,
   commentHistory: boolean,
+  purchaseOrders: readonly string[],
 ): string {
   return epochOf(
-    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:labour-setting-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:labour-setting-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}${purchaseOrders.length ? `:purchase-comments:${purchaseOrders.join(",")}` : ""}`,
   );
 }
 
@@ -1039,8 +1041,10 @@ export function createSyncService({
   now = Date.now,
   proofs = processNameplateProofs,
   drafting = NO_DRAFTING,
+  readablePurchaseCommentOrders,
 }: {
   pool: Pool;
+  readablePurchaseCommentOrders?: ReadablePurchaseCommentOrders;
   proofs?: ReturnType<typeof createNameplateProofs>;
   /**
    * Whether a site drafts close-outs (#165): the Complete gate asks it, and
@@ -3829,7 +3833,17 @@ export function createSyncService({
     const handles = projectsFlags ? `$${++n}` : "";
     const photos = projectsPhotos ? `$${++n}` : "";
     const commentHistory = projectsComments ? `$${++n}` : "";
-    return { person, seesAll, seesDetails, handles, photos, commentHistory };
+    const purchaseOrders =
+      tables.has("comment") || projectsComments ? `$${++n}` : "";
+    return {
+      person,
+      seesAll,
+      seesDetails,
+      handles,
+      photos,
+      commentHistory,
+      purchaseOrders,
+    };
   })();
   const pageSql = (() => {
     const where = (t: SyncedTable) =>
@@ -3842,6 +3856,13 @@ export function createSyncService({
              t.table === "comment_version"
                ? ` AND (${params.commentHistory}::boolean OR ${latestCommentVersion("x")})`
                : ""
+           }${
+             t.table === "comment"
+               ? ` AND (x.purchase_order_id IS NULL OR x.purchase_order_id = ANY(${params.purchaseOrders}::uuid[]))`
+               : t.table === "comment_version"
+                 ? ` AND EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
+                       AND (c.purchase_order_id IS NULL OR c.purchase_order_id = ANY(${params.purchaseOrders}::uuid[])))`
+                 : ""
            }${
              // A phone's people to pick and tell: never an outside agent (#571).
              t.table === "site_member"
@@ -4039,6 +4060,7 @@ export function createSyncService({
       visibility: ReturnType<typeof conflictVisibility>;
       handlesFlags: boolean;
       commentHistory: boolean;
+      purchaseOrders: readonly string[];
     },
     photos: number,
   ): Promise<{ page: PullPage; photos: number }> {
@@ -4058,6 +4080,7 @@ export function createSyncService({
       ...(projectsFlags ? [viewer.handlesFlags] : []),
       ...(projectsPhotos ? [photos] : []),
       ...(projectsComments ? [viewer.commentHistory] : []),
+      ...(params.purchaseOrders ? [viewer.purchaseOrders] : []),
     ]);
     const sentinel = res.rows.findIndex(
       (r) => r.table_name === PHOTO_TABLE && r.row === null,
@@ -4253,6 +4276,24 @@ export function createSyncService({
         const linked = new Map(
           linkedRes.rows.map((r) => [r.site_id, r.linked] as const),
         );
+        const visible = await client.query<{ site_id: string }>(
+          `SELECT s.id::text AS site_id FROM site s
+           WHERE ${siteVisibleTo("$1")} ORDER BY s.id`,
+          [who.person_id],
+        );
+        const sites = visible.rows
+          .map(({ site_id }) => site_id)
+          .filter((site) => readsSite(site) || requestsOnly(site));
+        const purchaseOrders = new Map<string, readonly string[]>();
+        if (params.purchaseOrders && readablePurchaseCommentOrders) {
+          for (const site of sites) {
+            if (!readsSite(site)) continue;
+            purchaseOrders.set(
+              site,
+              await readablePurchaseCommentOrders(client, who.person_id, site),
+            );
+          }
+        }
         const siteEpoch = (site: string) =>
           requestsOnly(site)
             ? requesterViewEpoch(epoch, who.person_id, linked.get(site) ?? "")
@@ -4261,6 +4302,7 @@ export function createSyncService({
                 visibility(site),
                 handlesFlags(site),
                 commentHistory(site),
+                purchaseOrders.get(site) ?? [],
               );
         const foreign = [...cursors]
           .filter(([site, c]) => c.epoch !== siteEpoch(site))
@@ -4270,14 +4312,6 @@ export function createSyncService({
           "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",
         );
         const xmin = BigInt(snapshot.rows[0]?.xmin ?? "0");
-        const visible = await client.query<{ site_id: string }>(
-          `SELECT s.id::text AS site_id FROM site s
-           WHERE ${siteVisibleTo("$1")} ORDER BY s.id`,
-          [who.person_id],
-        );
-        const sites = visible.rows
-          .map(({ site_id }) => site_id)
-          .filter((site) => readsSite(site) || requestsOnly(site));
         const pages: PullPage[] = [];
         let photos = photoPageLimit;
         for (const site of sites) {
@@ -4306,6 +4340,7 @@ export function createSyncService({
               visibility: visibility(site),
               handlesFlags: handlesFlags(site),
               commentHistory: commentHistory(site),
+              purchaseOrders: purchaseOrders.get(site) ?? [],
             },
             photos,
           );

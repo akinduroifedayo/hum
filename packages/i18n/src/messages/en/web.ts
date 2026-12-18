@@ -8,6 +8,8 @@ export const web = {
   "web.purchases.fixtureActor": "Fixture actor",
   "web.purchases.confirmExternalDispatch":
     "Confirm that the order has already been sent outside Hum.",
+  "web.purchases.backToNotifications": "Back to notifications",
+  "web.purchases.loadingOrder": "Loading purchase order…",
   "web.purchases.backToPurchases": "Back to Purchases",
   "web.purchases.leadEstimate": "Lead estimate",
   "web.purchases.leadDays": { one: "{count} day", other: "{count} days" },

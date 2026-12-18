@@ -397,3 +397,13 @@
   flex: 1;
   overflow: auto;
 }
+
+.purchase-order-landing {
+  grid-column: 2 / -1;
+}
+.is-narrow > .purchase-order-landing {
+  grid-column: 1 / -1;
+}
+.purchase-order-landing .purchase-record {
+  flex: 1;
+}
