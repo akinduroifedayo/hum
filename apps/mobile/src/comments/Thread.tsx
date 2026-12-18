@@ -315,9 +315,23 @@ function CommentRecording({
           ? workOrderCopy.pauseVoiceNote
           : workOrderCopy.playVoiceNote("")
       }
-      onPress={() => {
-        if (status.playing) player.pause();
-        else player.play();
+      onPress={async () => {
+        if (status.playing) {
+          player.pause();
+          return;
+        }
+        if (
+          status.didJustFinish ||
+          status.playbackState === "ended" ||
+          (status.duration > 0 && status.currentTime >= status.duration)
+        ) {
+          try {
+            await player.seekTo(0);
+          } catch {
+            return;
+          }
+        }
+        player.play();
       }}
     />
   );
