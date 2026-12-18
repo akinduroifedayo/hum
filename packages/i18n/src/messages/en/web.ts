@@ -5,6 +5,20 @@ import type { Catalog } from "../../index.ts";
 export const web = {
   "web.purchases.exampleManager": "Casey",
   "web.purchases.needsApproval": "Needs approval",
+  "web.purchases.fixtureActor": "Fixture actor",
+  "web.purchases.confirmExternalDispatch":
+    "Confirm that the order has already been sent outside Hum.",
+  "web.purchases.backToPurchases": "Back to Purchases",
+  "web.purchases.leadEstimate": "Lead estimate",
+  "web.purchases.leadDays": { one: "{count} day", other: "{count} days" },
+  "web.purchases.vendorChanged": "Vendor changed",
+  "web.purchases.unitsIncreased": "Stock units increased",
+  "web.purchases.costIncreased": "{amount} increase",
+  "web.purchases.unitCostIncreased": "Unit cost increased",
+  "web.purchases.invalidUnits":
+    "Enter a positive whole quantity that fits the offer.",
+  "web.purchases.invalidJobUnits":
+    "Enter whole job units within the requested quantity.",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",

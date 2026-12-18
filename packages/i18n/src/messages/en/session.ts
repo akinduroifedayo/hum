@@ -57,6 +57,8 @@ export const session = {
   "session.purchases.total": "Total",
   "session.purchases.expected": "Expected arrival",
   "session.purchases.projected": "Projected availability",
+  "session.purchases.projectionBreakdown":
+    "{expected} expected + {proposed} proposed",
   "session.purchases.excess": "Above maximum",
   "session.purchases.need": "Need",
   "session.purchases.pending": "Pending",

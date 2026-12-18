@@ -159,6 +159,7 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
+import { useKeyboardShown } from "./pinned-bar";
 import { closePmAt, openPmFrom, type PmsOpen } from "./pm-trail.ts";
 import {
   IconTile,
@@ -1566,6 +1567,7 @@ function Frame({
       return;
     }
     if (id !== "more" && !reaches(layout, id)) return;
+    setPurchaseOpen(null);
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
     if (id !== "inbox" || tab === "inbox") setInboxNav(null);
@@ -1997,6 +1999,10 @@ function Frame({
         : null,
     );
   }, [harness, purchaseScope]);
+  const purchaseVisible =
+    tab === "more" && purchaseScope !== null && purchaseOpen === purchaseScope;
+  const keyboardShown = useKeyboardShown();
+  const purchaseTyping = purchaseVisible && keyboardShown;
   const moreRows =
     layout.more.length > 0 || pms || purchaseScope ? (
       <SheetSection title={null} first>
@@ -2080,15 +2086,6 @@ function Frame({
         },
       ]}
     >
-      {purchaseScope ? (
-        <PurchaseFixtureScreen
-          key={purchaseScope}
-          port={harness?.port}
-          visible={tab === "more" && purchaseOpen === purchaseScope}
-          online={status.connection === "online"}
-          close={() => setPurchaseOpen(null)}
-        />
-      ) : null}
       <View
         style={[
           styles.fill,
@@ -2107,10 +2104,43 @@ function Frame({
         }) ? (
           <TabWash />
         ) : null}
-        {(tab === "stock" ||
-          scannedStockActive ||
-          Boolean(parts?.openPartId)) &&
-        parts ? (
+        {purchaseScope ? (
+          <PurchaseFixtureScreen
+            key={purchaseScope}
+            port={harness?.port}
+            visible={purchaseVisible}
+            online={status.connection === "online"}
+            close={() => setPurchaseOpen(null)}
+            siteName={site.name}
+            timeZone={site.time_zone}
+            top={topInset + spacing.sm}
+            bottom={
+              // Android tabs already occupy layout space. Purchases hides Add.
+              rail || !ios
+                ? safeBottom + spacing.md
+                : messagesBottom + spacing.md
+            }
+            rootBar={
+              <View style={styles.header}>
+                <HeaderBar {...headerProps} />
+              </View>
+            }
+            rootTitle={
+              <HeaderTitle {...headerProps} title={purchaseCopy.title} />
+            }
+            navigation={(back, onBack) => (
+              <InboxBar
+                back={back}
+                background={colors.surface}
+                onBack={onBack}
+              />
+            )}
+          />
+        ) : null}
+        {purchaseVisible ? null : (tab === "stock" ||
+            scannedStockActive ||
+            Boolean(parts?.openPartId)) &&
+          parts ? (
           <StockScreen
             siteId={site.id}
             siteName={site.name}
@@ -2491,6 +2521,7 @@ function Frame({
             importantForAccessibility="no-hide-descendants"
             style={[
               styles.bottomFade,
+              purchaseVisible && styles.hidden,
               { bottom: bottomFade.bottom, height: bottomFade.height },
             ]}
           >
@@ -2536,19 +2567,19 @@ function Frame({
           />
         ) : null}
 
-        {ios ? (
+        {purchaseTyping ? null : ios ? (
           <IosBottom
             items={layout.bar}
             active={barSelection(tab, layout)}
             badges={badges}
             onSelect={selectTab}
-            add={add}
+            add={purchaseVisible ? null : add}
             bottom={bottomInset}
             onHeight={setBarHeight}
           />
         ) : (
           <>
-            {add ? (
+            {add && !purchaseVisible ? (
               <View style={[styles.androidFab, { bottom: fabBottom }]}>
                 {add.icon === "flag" || add.request ? (
                   <ExtendedFab

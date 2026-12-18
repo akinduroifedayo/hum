@@ -37,7 +37,13 @@ export type PurchaseEntry = {
   quote: PurchaseQuote;
   approved: PurchaseQuote | null;
   jobs: PurchaseJob[];
-  history: { actor: string; at: string; action: string; version: number }[];
+  history: {
+    actor: string;
+    at: string;
+    action: string;
+    version: number;
+    termsChange?: { before: PurchaseQuote; after: PurchaseQuote };
+  }[];
 };
 
 export type PurchaseAction =
@@ -143,6 +149,8 @@ export const purchaseCopy = {
   total: t("session.purchases.total"),
   expected: t("session.purchases.expected"),
   projected: t("session.purchases.projected"),
+  projectionBreakdown: (expected: number, proposed: number) =>
+    t("session.purchases.projectionBreakdown", { expected, proposed }),
   excess: t("session.purchases.excess"),
   need: t("session.purchases.need"),
   pending: t("session.purchases.pending"),
@@ -652,7 +660,12 @@ class Fixture implements PurchaseClient {
         break;
     }
     next.history = [
-      this.event(action === "edit" ? c.edited : this.notice, next.version),
+      {
+        ...this.event(action === "edit" ? c.edited : this.notice, next.version),
+        ...(action === "edit"
+          ? { termsChange: { before: row.quote, after: next.quote } }
+          : {}),
+      },
       ...row.history,
     ];
     this.rows = this.rows.map((item) => (item === row ? next : item));

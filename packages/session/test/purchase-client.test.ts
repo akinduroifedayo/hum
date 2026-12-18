@@ -51,6 +51,12 @@ test("PO-048 compares the approved price to the new vendor, then records dispatc
   assert.equal(row.approved?.terms.total_cost, "60.00");
   assert.equal(row.quote.terms.total_cost, "72.00");
   assert.equal(row.quote.terms.packs, 2);
+  const [edit] = row.history;
+  assert.equal(edit?.action, copy.edited);
+  assert.deepEqual(edit.termsChange, {
+    before: row.approved,
+    after: row.quote,
+  });
   assert.equal(row.requestStatus, "approved");
   assert.equal(row.status, "pending");
   assert.deepEqual(f.inbox, [row.id]);

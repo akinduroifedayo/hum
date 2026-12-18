@@ -1,18 +1,32 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  can,
+  dayWithYear,
+  formatMinor,
+  isDay,
+  MAX_PURCHASE_UNITS,
   type PurchaseClient,
   type PurchaseDraft,
   type PurchaseEntry,
   type PurchaseFixturePort,
   type PurchaseQuote,
   purchaseFixture,
+  purchaseIncrease,
   purchaseRoles,
   purchaseWrites,
+  siteToday,
+  spokenText,
+  vendorCopy,
   purchaseCopy as w,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
+import DateTimePicker, {
+  DateTimePickerAndroid,
+} from "@react-native-community/datetimepicker";
 import {
   createContext,
+  type ReactNode,
+  type Ref,
   useContext,
   useLayoutEffect,
   useReducer,
@@ -22,116 +36,309 @@ import {
 import {
   AccessibilityInfo,
   type HostInstance,
+  Keyboard,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   View,
 } from "react-native";
-import { AndroidModalFrame, FullScreenTask } from "../shell/frame";
-import { HumText, useShell } from "../shell/ui";
+import { Segments } from "../asset-types/ui";
+import { timeText } from "../audit/model.ts";
+import { KindFilter } from "../audit/ui";
+import { RowPill } from "../locations/LocationRow";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import {
+  PinnedActionBar,
+  PinnedBarScope,
+  useKeyboardShown,
+} from "../shell/pinned-bar";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
+import { BackControl } from "../sites/ui";
 import {
   VendorButton as Button,
   VendorNote as Note,
   vendorStyles as ui,
-  VendorValue as Value,
 } from "./vendor-controls";
 
 function Choice({
   label,
   selected,
   choose,
+  disabled = false,
 }: {
   label: string;
   selected: boolean;
   choose: () => void;
+  disabled?: boolean;
 }) {
   const { colors } = useShell();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={choose}
       style={[
         ui.button,
         {
-          backgroundColor: selected ? colors.ctaPrimaryBg : colors.surface,
-          borderColor: selected ? colors.ctaPrimaryBg : colors.hairlineStrong,
+          backgroundColor: selected ? colors.surfaceElevated : colors.surface,
+          borderColor: selected ? colors.textSecondary : colors.hairlineStrong,
         },
       ]}
     >
-      <HumText
-        type="row-title"
-        color={selected ? colors.ctaPrimaryFg : colors.textPrimary}
-      >
-        {label}
+      <View style={styles.line}>
+        {selected ? (
+          <Icon name="check" color={colors.textPrimary} size={16} />
+        ) : null}
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.shrink}
+        >
+          {label}
+        </HumText>
+      </View>
+    </Pressable>
+  );
+}
+
+function Action({
+  children,
+  onPress,
+  disabled = false,
+  ref,
+}: {
+  children: string;
+  onPress: () => void;
+  disabled?: boolean;
+  ref?: Ref<HostInstance>;
+}) {
+  const { colors } = useShell();
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        ui.button,
+        {
+          backgroundColor: colors.ctaPrimaryBg,
+          borderColor: colors.ctaPrimaryBg,
+          opacity: disabled ? 0.5 : 1,
+        },
+      ]}
+    >
+      <HumText type="row-title" color={colors.ctaPrimaryFg}>
+        {children}
       </HumText>
     </Pressable>
   );
 }
+
+type FieldFocus = {
+  ref: Ref<HostInstance>;
+  onFocus: () => void;
+  onBlur: () => void;
+  onLayout: () => void;
+};
 
 function Field({
   label,
   value,
   change,
   numeric = false,
+  decimal = false,
+  error,
+  disabled = false,
+  focus,
 }: {
   label: string;
   value: string;
   change: (v: string) => void;
+  focus?: FieldFocus | undefined;
   numeric?: boolean;
+  decimal?: boolean;
+  error?: string | undefined;
+  disabled?: boolean;
 }) {
   const { colors } = useShell();
   return (
-    <View style={ui.body}>
+    <View ref={focus?.ref} onLayout={focus?.onLayout} style={ui.body}>
       <Note>{label}</Note>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
+        onFocus={focus?.onFocus}
+        onBlur={focus?.onBlur}
+        editable={!disabled}
         value={value}
         onChangeText={change}
-        keyboardType={numeric ? "decimal-pad" : "default"}
+        keyboardType={
+          decimal ? "decimal-pad" : numeric ? "number-pad" : "default"
+        }
         autoCorrect={false}
         style={[
           styles.field,
           {
             color: colors.textPrimary,
-            borderColor: colors.controlLine,
+            borderColor: error ? colors.redlineText : colors.controlLine,
             backgroundColor: colors.surface,
           },
         ]}
       />
+      {error ? <Note error>{error}</Note> : null}
     </View>
   );
 }
 
-function Quote({ quote, title }: { quote: PurchaseQuote; title: string }) {
-  const { colors } = useShell();
-  const { terms: q } = quote;
+function Value({
+  label,
+  value,
+  mono = false,
+  warning = false,
+  total = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  warning?: boolean;
+  total?: boolean;
+}) {
+  const { colors, fontScale } = useShell();
   return (
-    <View style={[ui.card, { borderColor: colors.hairlineStrong }]}>
-      <HumText type="title-section" color={colors.textPrimary}>
-        {title}
+    <View
+      style={[
+        styles.pair,
+        fontScale > 1.35 && styles.stackedPair,
+        { borderBottomColor: colors.hairline },
+        warning && { backgroundColor: colors.amberBg },
+      ]}
+    >
+      <HumText
+        type={total ? "row-title" : "body"}
+        color={
+          warning
+            ? colors.amberText
+            : total
+              ? colors.textPrimary
+              : colors.textSecondary
+        }
+        style={fontScale <= 1.35 ? styles.pairText : undefined}
+      >
+        {label}
       </HumText>
-      <Value label={w.vendor} value={quote.vendor} />
-      <View style={styles.grid}>
-        {q.packs !== null ? (
-          <Value label={w.packs} value={`${q.packs} × ${q.pack_size}`} />
-        ) : null}
-        <Value label={w.stockUnits} value={String(q.stock_units)} />
-        <Value label={w.packPrice} value={`$${q.pack_price}`} />
-        <Value
-          label={w.unitPrice}
-          value={
-            q.unit_price === null
-              ? w.unknown
-              : `${q.unit_price_exact ? "" : "≈ "}$${q.unit_price}`
-          }
-        />
-        <Value label={w.expected} value={q.expected_date ?? w.unknown} />
-        <Value label={w.total} value={`$${q.total_cost}`} />
-        <Value label={w.projected} value={String(quote.projected)} />
-        <Value label={w.excess} value={String(quote.excess)} />
+      <HumText
+        type={total || warning ? "row-title" : "body"}
+        mono={mono}
+        color={warning ? colors.amberText : colors.textPrimary}
+        style={fontScale <= 1.35 ? [styles.pairText, styles.right] : undefined}
+      >
+        {value}
+      </HumText>
+    </View>
+  );
+}
+
+function quoteFields(
+  quote: PurchaseQuote,
+): { label: string; value: string; mono?: boolean; warning?: boolean }[] {
+  const q = quote.terms;
+  return [
+    { label: w.vendor, value: quote.vendor },
+    {
+      label: w.packs,
+      value: q.packs === null ? w.unknown : `${q.packs} × ${q.pack_size}`,
+      mono: q.packs !== null,
+    },
+    { label: w.stockUnits, value: String(q.stock_units), mono: true },
+    { label: w.packPrice, value: `$${q.pack_price}`, mono: true },
+    {
+      label: w.unitPrice,
+      value:
+        q.unit_price === null
+          ? w.unknown
+          : `${q.unit_price_exact ? "" : "≈ "}$${q.unit_price}`,
+      mono: q.unit_price !== null,
+    },
+    { label: vendorCopy.lead, value: vendorCopy.unknown },
+    {
+      label: w.expected,
+      value: q.expected_date ? dayWithYear(q.expected_date) : w.unknown,
+    },
+    { label: w.total, value: `$${q.total_cost}`, mono: true },
+    {
+      label: w.projected,
+      value: `${quote.projected} · ${w.projectionBreakdown(quote.projected - q.stock_units, q.stock_units)}`,
+    },
+    {
+      label: w.excess,
+      value: String(quote.excess),
+      mono: true,
+      warning: quote.excess > 0,
+    },
+  ];
+}
+
+function Quote({
+  quote,
+  approved,
+}: {
+  quote: PurchaseQuote;
+  approved?: PurchaseQuote | undefined;
+}) {
+  const { colors } = useShell();
+  const fields = quoteFields(quote);
+  const previous = approved ? quoteFields(approved) : [];
+  return (
+    <View style={ui.body}>
+      <HumText type="title-section" color={colors.textPrimary}>
+        {approved ? w.review : w.terms}
+      </HumText>
+      <View
+        style={[
+          styles.group,
+          {
+            backgroundColor: colors.surfaceElevated,
+            borderColor: colors.hairline,
+          },
+        ]}
+      >
+        {fields.map((field, index) => {
+          const before = previous[index];
+          if (!before) return <Value key={field.label} {...field} />;
+          return (
+            <View
+              key={field.label}
+              style={[
+                styles.comparison,
+                { borderBottomColor: colors.hairline },
+              ]}
+            >
+              <HumText type="row-title" color={colors.textPrimary}>
+                {field.label}
+              </HumText>
+              <Value
+                label={w.approved}
+                value={before.value}
+                mono={before.mono ?? false}
+                warning={before.warning ?? false}
+              />
+              <Value
+                label={w.proposed}
+                value={field.value}
+                mono={field.mono ?? false}
+                warning={field.warning ?? false}
+              />
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -148,7 +355,7 @@ function Settings({
   const [manager, setManager] = useState(client.escalation);
   return (
     <View style={ui.body}>
-      <Field label={w.limit} value={limit} change={setLimit} numeric />
+      <Field label={w.limit} value={limit} change={setLimit} decimal />
       <Note>{w.limitsOff}</Note>
       <Field label={w.escalation} value={manager} change={setManager} />
       <Button
@@ -164,17 +371,100 @@ function Settings({
   );
 }
 
+function DateField({
+  value,
+  change,
+  disabled,
+  timeZone,
+}: {
+  value: string;
+  change: (date: string) => void;
+  disabled: boolean;
+  timeZone: string;
+}) {
+  const { platform } = useShell();
+  const [picking, setPicking] = useState(false);
+  // The picker edits a calendar day at local noon; the site supplies today's date.
+  const selected = new Date(
+    `${isDay(value) ? value : siteToday(new Date(), timeZone)}T12:00:00`,
+  );
+  const choose = (date: Date) => {
+    change(
+      [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map((part) => String(part).padStart(2, "0"))
+        .join("-"),
+    );
+  };
+  return (
+    <View style={ui.body}>
+      <Note>{w.date}</Note>
+      <View style={ui.actions}>
+        <Button
+          disabled={disabled}
+          onPress={() => {
+            if (platform === "android") {
+              DateTimePickerAndroid.open({
+                mode: "date",
+                value: selected,
+                onValueChange: (_, date) => choose(date),
+              });
+            } else setPicking(!picking);
+          }}
+        >
+          {value ? dayWithYear(value) : w.unknown}
+        </Button>
+        {value ? (
+          <Button
+            disabled={disabled}
+            onPress={() => {
+              change("");
+              setPicking(false);
+            }}
+          >
+            {w.clear}
+          </Button>
+        ) : null}
+      </View>
+      {picking && !disabled ? (
+        <DateTimePicker
+          mode="date"
+          display="inline"
+          value={selected}
+          onValueChange={(_, date) => choose(date)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 function Editor({
   client,
   draft,
   setDraft,
   editing,
+  quote,
+  busy,
+  timeZone,
+  unitsFocus,
 }: {
   editing: boolean;
+  unitsFocus?: FieldFocus | undefined;
+  timeZone: string;
+  quote: PurchaseQuote | null | undefined;
+  busy: boolean;
   client: PurchaseClient;
   draft: PurchaseDraft;
   setDraft: (v: PurchaseDraft) => void;
 }) {
+  const units = Number(draft.units);
+  const unitsInvalid =
+    !/^\d+$/.test(draft.units) ||
+    !Number.isSafeInteger(units) ||
+    units < 1 ||
+    units > MAX_PURCHASE_UNITS;
+  const jobInvalid =
+    !editing &&
+    (!/^\d*$/.test(draft.jobUnits) || Number(draft.jobUnits) > units);
   return (
     <View style={ui.body}>
       <Note>{w.vendor}</Note>
@@ -184,20 +474,31 @@ function Editor({
             key={o.id}
             label={o.preferred ? `${o.name} · ${w.preferred}` : o.name}
             selected={draft.offer === o.id}
+            disabled={busy}
             choose={() => setDraft({ ...draft, offer: o.id })}
           />
         ))}
       </View>
       <Field
         label={w.units}
+        focus={unitsFocus}
         value={draft.units}
         numeric
+        disabled={busy}
+        error={
+          unitsInvalid
+            ? t("mobile.purchases.unitsInvalid")
+            : !quote && !jobInvalid
+              ? w.invalid
+              : undefined
+        }
         change={(units) => setDraft({ ...draft, units })}
       />
       {editing ? (
-        <Field
-          label={w.date}
-          value={draft.date}
+        <DateField
+          value={quote ? (quote.terms.expected_date ?? "") : draft.date}
+          disabled={busy}
+          timeZone={timeZone}
           change={(date) => setDraft({ ...draft, date })}
         />
       ) : (
@@ -205,6 +506,8 @@ function Editor({
           label={w.jobUnits}
           value={draft.jobUnits}
           numeric
+          disabled={busy}
+          error={jobInvalid ? t("mobile.purchases.jobUnitsInvalid") : undefined}
           change={(jobUnits) => setDraft({ ...draft, jobUnits })}
         />
       )}
@@ -229,22 +532,73 @@ export function PurchaseFixtureScreen({
   port,
   online,
   close,
+  siteName,
+  timeZone,
+  top,
+  bottom,
+  rootBar,
+  rootTitle,
+  navigation,
 }: {
   visible: boolean;
   port?: PurchaseFixturePort;
   online: boolean;
   close: () => void;
+  siteName: string;
+  timeZone: string;
+  top: number;
+  bottom: number;
+  rootBar: ReactNode;
+  rootTitle: ReactNode;
+  navigation: (back: string, onBack: () => void) => ReactNode;
 }) {
   const [client] = useState(() => purchaseFixture(!port));
   const [writes] = useState(() => purchaseWrites(client, port));
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const { colors, platform, fontScale } = useShell();
+  const keyboard = useKeyboardShown();
+  const safeBottom = useBottomInset();
   const [orders, setOrders] = useState(!port);
   const [query, setQuery] = useState("");
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PurchaseDraft | null>(null);
   const [confirm, setConfirm] = useState(false);
   const origin = useRef<HostInstance | null>(null);
+  const newRequest = useRef<HostInstance | null>(null);
+  const queueScroll = useRef<ScrollViewInstance>(null);
+  const detailScroll = useRef<ScrollViewInstance>(null);
+  const unitsField = useRef<HostInstance>(null);
+  const unitsFocused = useRef(false);
+  const detailHeight = useRef(0);
+
+  function revealUnits() {
+    if (
+      platform !== "android" ||
+      !unitsFocused.current ||
+      !Keyboard.isVisible()
+    )
+      return;
+    const scroll = detailScroll.current;
+    const content = scroll?.getInnerViewRef();
+    if (!scroll || !content || detailHeight.current <= 0) return;
+    unitsField.current?.measureLayout(content, (_x, y, _width, height) => {
+      if (!unitsFocused.current || !Keyboard.isVisible()) return;
+      // Reveal the label, input and error together above the docked actions.
+      scroll.scrollTo({
+        y: Math.max(0, y + height + spacing.md - detailHeight.current),
+        animated: false,
+      });
+    });
+  }
+
+  function layoutDetail(event: LayoutChangeEvent) {
+    detailHeight.current = event.nativeEvent.layout.height;
+    revealUnits();
+  }
+  const queuePosition = useRef(0);
+  const [actorControls, setActorControls] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
   const row = client.rows.find((r) => r.id === id);
   const detail = Boolean(row || draft);
   useLayoutEffect(() => {
@@ -253,26 +607,38 @@ export function PurchaseFixtureScreen({
     refresh();
   }, [client, online]);
   useLayoutEffect(() => {
-    if (!detail && origin.current) {
+    if (visible && !detail) {
       const target = origin.current;
       origin.current = null;
-      const frame = requestAnimationFrame(() =>
-        AccessibilityInfo.sendAccessibilityEvent(target, "focus"),
-      );
+      const frame = requestAnimationFrame(() => {
+        queueScroll.current?.scrollTo({
+          y: queuePosition.current,
+          animated: false,
+        });
+        if (target) AccessibilityInfo.sendAccessibilityEvent(target, "focus");
+      });
       return () => cancelAnimationFrame(frame);
     }
-  }, [detail]);
+  }, [detail, visible]);
   const harness = useContext(PurchaseHarness);
   useLayoutEffect(() => {
     if (visible && online && harness) harness.ready(client, writes, refresh);
   }, [visible, online, harness, client, writes]);
-  if (!visible) return null;
   const back = () => {
+    if (writing.current) return;
+    Keyboard.dismiss();
     if (confirm) setConfirm(false);
-    else if (draft) setDraft(null);
-    else if (row) setId(null);
-    else close();
+    else if (draft) {
+      setDraft(null);
+      if (!row) setId(null);
+      if (client.notice !== w.sendAgain) client.notice = "";
+    } else if (row) {
+      setId(null);
+      if (client.notice !== w.sendAgain) client.notice = "";
+    } else close();
   };
+  useBack(back, visible);
+  if (!visible) return null;
   const queue = client.rows.filter((r) => !orders || r.orderId);
   const matches = queue.filter((r) =>
     [
@@ -280,6 +646,7 @@ export function PurchaseFixtureScreen({
       r.orderId,
       (orders ? r.quote : r.original).vendor,
       w[orders ? r.status : r.requestStatus],
+      siteName,
       client.site,
       client.part,
     ]
@@ -288,285 +655,530 @@ export function PurchaseFixtureScreen({
       .includes(query.trim().toLowerCase()),
   );
   const original = !orders && Boolean(row?.orderId);
+  const recordStatus = row ? (orders ? row.status : row.requestStatus) : null;
   const quote = draft
-    ? client.preview(draft, row)
+    ? id && !row
+      ? null
+      : client.preview(draft, row)
     : original
       ? row?.original
       : row?.quote;
-  const actions = row && !original && online ? client.actions(row) : [];
+  const actions =
+    row && !original && online && client.online ? client.actions(row) : [];
   const blocked = row && !original ? client.blocked(row) : "";
   const onOrder = row?.status === "dispatched" || actions.includes("dispatch");
-  const submit = async () => {
-    if (!draft || !online) return;
-    if (row) {
-      if (await writes.act(row, "edit", draft)) setDraft(null);
-    } else {
-      const next = await writes.submit(draft);
-      if (next) {
-        setDraft(null);
-        setId(next);
-      }
+  const runWrite = async (write: () => Promise<void>) => {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      await write();
+    } finally {
+      writing.current = false;
+      setBusy(false);
+      refresh();
     }
-    refresh();
   };
+  const startDraft = (next: PurchaseDraft) => {
+    client.notice = "";
+    setDraft(next);
+  };
+  const submit = () =>
+    runWrite(async () => {
+      if (
+        !draft ||
+        !online ||
+        !client.online ||
+        (id && !row) ||
+        client.notice === w.sendAgain
+      )
+        return;
+      if (row) {
+        if (await writes.act(row, "edit", draft)) setDraft(null);
+      } else {
+        const next = await writes.submit(draft);
+        if (next) {
+          setDraft(null);
+          setId(next);
+        }
+      }
+    });
   const controls = (
-    <View style={[styles.controls, { borderTopColor: colors.hairline }]}>
+    <View style={ui.body}>
       {client.notice ? <Note>{client.notice}</Note> : null}
       {quote ? (
-        <Value label={w.total} value={`$${quote.terms.total_cost}`} />
+        <Value
+          label={w.total}
+          value={`$${quote.terms.total_cost}`}
+          mono
+          total
+        />
       ) : null}
+      {!draft && blocked ? <Note>{blocked}</Note> : null}
       <View style={ui.actions}>
         {original && row?.orderId ? (
           <Button onPress={() => setOrders(true)}>{row.orderId}</Button>
         ) : null}
         {confirm ? <Note>{w.dispatchHelp}</Note> : null}
         {draft ? (
-          <Button onPress={submit} disabled={!quote || !online}>
+          <Action
+            onPress={submit}
+            disabled={
+              !quote ||
+              !online ||
+              !client.online ||
+              busy ||
+              client.notice === w.sendAgain
+            }
+          >
             {row ? w.save : w.submit}
-          </Button>
+          </Action>
         ) : row ? (
           actions
             .filter((action) => !confirm || action === "dispatch")
-            .map((action) => (
-              <Button
-                key={action}
-                onPress={async () => {
-                  if (action === "edit") setDraft(client.draft(row));
-                  else if (action === "dispatch" && !confirm) setConfirm(true);
-                  else {
-                    const ok = await writes.act(row, action);
-                    if (ok && action === "create") setOrders(true);
-                    setConfirm(false);
-                    refresh();
-                  }
-                }}
-              >
-                {confirm ? w.confirm : w[action]}
-              </Button>
-            ))
+            .map((action) => {
+              const DecisionButton =
+                action === "approve" ||
+                action === "create" ||
+                action === "dispatch"
+                  ? Action
+                  : Button;
+              return (
+                <DecisionButton
+                  key={action}
+                  disabled={busy}
+                  onPress={() => {
+                    if (action === "edit") startDraft(client.draft(row));
+                    else if (action === "dispatch" && !confirm)
+                      setConfirm(true);
+                    else
+                      void runWrite(async () => {
+                        const ok = await writes.act(row, action);
+                        if (ok && action === "create") setOrders(true);
+                        setConfirm(false);
+                      });
+                  }}
+                >
+                  {confirm ? w.confirm : w[action]}
+                </DecisionButton>
+              );
+            })
         ) : null}
-        {confirm || draft ? <Button onPress={back}>{w.cancel}</Button> : null}
+        {confirm || draft ? (
+          <Button disabled={busy} onPress={back}>
+            {w.cancel}
+          </Button>
+        ) : null}
       </View>
     </View>
   );
   const footerInline = fontScale > 1.35;
+  const bottomSpace = keyboard ? 0 : bottom;
+  const detailBottom = footerInline
+    ? bottomSpace
+    : Math.max(0, bottomSpace - safeBottom);
   return (
-    <FullScreenTask onRequestClose={back}>
-      <AndroidModalFrame style={{ backgroundColor: colors.surface }}>
-        <KeyboardAvoidingView
-          style={styles.fill}
-          behavior={platform === "ios" ? "padding" : undefined}
-        >
-          <View style={[styles.header, { borderBottomColor: colors.hairline }]}>
-            <Button onPress={back}>{w.back}</Button>
-            <View style={styles.fill}>
-              <HumText
-                accessibilityRole="header"
-                type="title-section"
-                color={colors.textPrimary}
-              >
-                {(orders ? row?.orderId : null) ??
-                  row?.id ??
-                  (draft ? w.newRequest : w.title)}
-              </HumText>
-              <Note>
-                {client.site} · {w.fixture}
-              </Note>
-            </View>
-          </View>
-          {!online ? (
-            <Note>
-              {w.offline} · {w.live}
-            </Note>
-          ) : null}
-          <ScrollView
-            style={detail ? styles.hidden : styles.fill}
-            contentContainerStyle={styles.body}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View
-              style={[
-                ui.card,
-                {
-                  borderColor: colors.hairline,
-                  backgroundColor: colors.surfaceElevated,
-                },
-              ]}
+    <KeyboardAvoidingView
+      style={[
+        styles.fill,
+        { paddingTop: top },
+        detail && { backgroundColor: colors.surface },
+      ]}
+      behavior="padding"
+    >
+      {detail ? navigation(w.title, back) : rootBar}
+      <ScrollView
+        ref={queueScroll}
+        style={detail ? styles.hidden : styles.fill}
+        accessibilityElementsHidden={detail}
+        importantForAccessibility={detail ? "no-hide-descendants" : "auto"}
+        contentContainerStyle={[styles.body, { paddingBottom: bottomSpace }]}
+        keyboardShouldPersistTaps="handled"
+        onScroll={(event) => {
+          if (!detail)
+            queuePosition.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+      >
+        <View style={styles.line}>
+          <View style={styles.shrink}>{rootTitle}</View>
+          {!orders && client.role === "Storekeeper" ? (
+            <Action
+              ref={newRequest}
+              disabled={client.notice === w.sendAgain}
+              onPress={() => {
+                Keyboard.dismiss();
+                origin.current = newRequest.current;
+                setId(null);
+                startDraft(client.draft());
+              }}
             >
-              <Note>
-                {client.actor} · {w[client.role]}
-              </Note>
-              <View style={ui.actions}>
-                {!port &&
-                  purchaseRoles.map((role) => (
-                    <Choice
-                      label={w[role]}
-                      key={role}
-                      selected={client.role === role}
-                      choose={() => {
-                        client.as(role);
-                        refresh();
-                      }}
-                    />
-                  ))}
-                {!port && client.escalation ? (
-                  <Button
-                    onPress={() => {
-                      client.escalate();
+              {w.newRequest}
+            </Action>
+          ) : null}
+        </View>
+        <View style={styles.line}>
+          <BackControl
+            label={t("mobile.shell.copy.tabLabels.more")}
+            showLabelOnAndroid
+            onPress={back}
+          />
+          <Note>
+            {w.fixture} · {client.actor} · {w[client.role]}
+          </Note>
+        </View>
+        {!online || !client.online ? (
+          <Note>
+            {w.offline} · {w.live}
+          </Note>
+        ) : null}
+        {!port ? (
+          <Button onPress={() => setActorControls(!actorControls)}>
+            {t("mobile.purchases.fixtureControls")}
+          </Button>
+        ) : null}
+        {actorControls && !port ? (
+          <View
+            style={[
+              ui.card,
+              {
+                borderColor: colors.hairline,
+                backgroundColor: colors.surfaceElevated,
+              },
+            ]}
+          >
+            <View style={ui.actions}>
+              {!port &&
+                purchaseRoles.map((role) => (
+                  <Choice
+                    label={w[role]}
+                    key={role}
+                    selected={client.role === role}
+                    choose={() => {
+                      client.as(role);
                       refresh();
                     }}
-                  >
-                    {client.escalation}
-                  </Button>
-                ) : null}
-              </View>
-              {client.role === "Admin" ? (
-                <Settings client={client} refresh={refresh} />
-              ) : null}
-              {client.inbox.map((key) => (
+                  />
+                ))}
+              {!port && client.escalation ? (
                 <Button
-                  key={key}
                   onPress={() => {
-                    setId(key);
-                    setOrders(
-                      Boolean(client.rows.find((r) => r.id === key)?.orderId),
-                    );
+                    client.escalate();
+                    refresh();
                   }}
-                >{`${w.inbox} · ${key}`}</Button>
-              ))}
+                >
+                  {client.escalation}
+                </Button>
+              ) : null}
             </View>
-            {client.notice ? <Note>{client.notice}</Note> : null}
-            <View style={ui.actions}>
-              <Choice
-                label={w.requests}
-                selected={!orders}
-                choose={() => setOrders(false)}
-              />
-              <Choice
-                label={w.orders}
-                selected={orders}
-                choose={() => setOrders(true)}
-              />
-            </View>
-            {!orders && client.role === "Storekeeper" ? (
-              <Button onPress={() => setDraft(client.draft())}>
-                {w.newRequest}
-              </Button>
+            {client.role === "Admin" ? (
+              <Settings client={client} refresh={refresh} />
             ) : null}
-            <Field label={w.search} value={query} change={setQuery} />
-            {query ? (
-              <Button onPress={() => setQuery("")}>{w.clear}</Button>
-            ) : null}
-            {!matches.length ? (
-              <Note>{queue.length ? w.noMatches : w.empty}</Note>
-            ) : null}
-            {matches.map((item) => (
+          </View>
+        ) : null}
+        {client.inbox.map((key) => (
+          <Button
+            key={key}
+            onPress={() => {
+              Keyboard.dismiss();
+              setId(key);
+              setOrders(
+                Boolean(client.rows.find((r) => r.id === key)?.orderId),
+              );
+            }}
+          >{`${w.inbox} · ${key}`}</Button>
+        ))}
+        {client.notice && !detail ? <Note>{client.notice}</Note> : null}
+        <Segments
+          choices={[
+            { value: "requests", label: w.requests },
+            { value: "orders", label: w.orders },
+          ]}
+          value={orders ? "orders" : "requests"}
+          onChange={(value) => setOrders(value === "orders")}
+          label={w.title}
+          stackLarge
+        />
+        <View
+          style={[
+            styles.search,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairlineStrong,
+            },
+          ]}
+        >
+          <Icon name="search" size={18} color={colors.textSecondary} />
+          <TextInput
+            accessibilityLabel={spokenText(w.search)}
+            placeholder={w.search}
+            placeholderTextColor={colors.textMuted}
+            value={query}
+            onChangeText={setQuery}
+            style={[styles.searchInput, { color: colors.textPrimary }]}
+            autoCorrect={false}
+          />
+          {query ? (
+            <Button onPress={() => setQuery("")}>{w.clear}</Button>
+          ) : null}
+        </View>
+        {!matches.length ? (
+          <Note>{queue.length ? w.noMatches : w.empty}</Note>
+        ) : null}
+        {matches.length ? (
+          <View
+            style={[
+              styles.group,
+              { borderColor: colors.hairline, backgroundColor: colors.surface },
+            ]}
+          >
+            {matches.map((item, index) => (
               <QueueRow
                 key={item.id}
                 item={item}
                 orders={orders}
+                separator={index > 0}
                 open={(target) => {
+                  Keyboard.dismiss();
                   origin.current = target;
+                  if (client.notice === w.submitted) client.notice = "";
                   setId(item.id);
                 }}
               />
             ))}
-          </ScrollView>
-          {detail ? (
-            <View style={styles.fill}>
-              <ScrollView
-                key={draft ? "draft" : id}
-                contentContainerStyle={styles.body}
-                keyboardShouldPersistTaps="handled"
+          </View>
+        ) : null}
+      </ScrollView>
+      {detail ? (
+        <PinnedBarScope
+          style={{ marginBottom: detailBottom }}
+          bar={
+            footerInline ? null : (
+              <PinnedActionBar background={colors.surface}>
+                {controls}
+              </PinnedActionBar>
+            )
+          }
+        >
+          {(clearance) => (
+            <ScrollView
+              key={draft ? "draft" : id}
+              ref={detailScroll}
+              onLayout={layoutDetail}
+              contentContainerStyle={[
+                styles.body,
+                clearance ? { paddingBottom: clearance + spacing.lg } : null,
+              ]}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.line}>
+                <LargeTitle
+                  style={styles.amount}
+                  kind="record"
+                  text={
+                    (orders ? row?.orderId : null) ?? row?.id ?? w.newRequest
+                  }
+                />
+                {recordStatus ? (
+                  <RowPill
+                    fit
+                    pill={{
+                      label: w[recordStatus],
+                      tone:
+                        recordStatus === "pending"
+                          ? "amber"
+                          : recordStatus === "rejected"
+                            ? "redline"
+                            : "clear",
+                      reason: null,
+                    }}
+                  />
+                ) : null}
+              </View>
+              <Note>
+                {siteName} · {w.fixture}
+              </Note>
+              {row ? (
+                <Note>
+                  {w.request} {row.id} · {row.requester} · {w.version}{" "}
+                  {row.version}
+                </Note>
+              ) : null}
+              <HumText type="title-section" color={colors.textPrimary}>
+                {client.part}
+              </HumText>
+              <Value label={w.bin} value={client.bin} mono />
+              {!online || !client.online ? (
+                <Note>
+                  {w.offline} · {w.live}
+                </Note>
+              ) : null}
+              <View
+                style={[
+                  styles.metricsWrap,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.hairline,
+                  },
+                ]}
               >
-                <HumText type="title-section" color={colors.textPrimary}>
-                  {client.part} · {client.bin}
-                </HumText>
-                {row ? (
-                  <Note>
-                    {w.request} {row.id} · {row.requester} · {w.version}{" "}
-                    {row.version} · {w[orders ? row.status : row.requestStatus]}
-                  </Note>
-                ) : null}
-                <View style={styles.grid}>
-                  <Value label={w.onOrder} value={String(client.onOrder)} />
-                  <Value label={w.need} value={String(client.demand.needed)} />
-                  <Value
-                    label={w.pending}
-                    value={String(client.demand.pending)}
-                  />
-                  <Value
-                    label={w.remaining}
-                    value={String(client.demand.remaining)}
-                  />
-                </View>
-                {draft ? (
-                  <>
-                    <Value label={w.job} value={client.job} />
-                    <Editor
-                      editing={Boolean(row)}
-                      client={client}
-                      draft={draft}
-                      setDraft={setDraft}
-                    />
-                  </>
-                ) : (
-                  row?.jobs.map((job) => (
-                    <Value
-                      key={job.work_order_id}
-                      label={job.work_order_id}
-                      value={`${w.jobUnits} · ${job.units}`}
-                    />
-                  ))
-                )}
-                {!original &&
-                row?.approved &&
-                (draft || row.status === "pending") ? (
-                  <Quote quote={row.approved} title={w.approved} />
-                ) : null}
-                {quote ? (
-                  <Quote
-                    quote={quote}
-                    title={
-                      !original &&
-                      row?.approved &&
-                      (draft || row.status === "pending")
-                        ? w.proposed
-                        : w.terms
-                    }
-                  />
-                ) : (
-                  <Note error>{w.invalid}</Note>
-                )}
-                {!draft && blocked ? <Note>{blocked}</Note> : null}
-                {!draft && !original && row && onOrder ? (
-                  <Value
-                    label={
-                      row.status === "dispatched" ? w.onOrder : w.afterDispatch
-                    }
-                    value={String(row.quote.terms.stock_units)}
-                  />
-                ) : null}
-                {!draft && actions.includes("dispatch") ? (
-                  <Note>{w.dispatchHelp}</Note>
-                ) : null}
-                {row ? (
-                  <PurchaseActivity
-                    key={row.id}
-                    row={row}
+                {(
+                  [
+                    [w.need, client.demand.needed],
+                    [w.pending, client.demand.pending],
+                    [w.remaining, client.demand.remaining],
+                    [w.onOrder, client.onOrder],
+                  ] as const
+                ).map(([label, value]) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.metricCell,
+                      { flexBasis: fontScale > 1.35 ? "100%" : "45%" },
+                    ]}
+                  >
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {label}
+                    </HumText>
+                    <HumText
+                      type="title-section"
+                      mono
+                      color={colors.textPrimary}
+                    >
+                      {value}
+                    </HumText>
+                  </View>
+                ))}
+              </View>
+              {draft ? (
+                <>
+                  <Value label={w.job} value={client.job} mono />
+                  <Editor
+                    editing={Boolean(row)}
                     client={client}
-                    refresh={refresh}
-                    order={Boolean(row.orderId && !original)}
+                    draft={draft}
+                    setDraft={setDraft}
+                    quote={quote}
+                    busy={busy}
+                    timeZone={timeZone}
+                    unitsFocus={
+                      platform === "android"
+                        ? {
+                            ref: unitsField,
+                            onFocus: () => {
+                              unitsFocused.current = true;
+                              revealUnits();
+                            },
+                            onBlur: () => {
+                              unitsFocused.current = false;
+                            },
+                            onLayout: revealUnits,
+                          }
+                        : undefined
+                    }
                   />
-                ) : null}
-                {footerInline ? controls : null}
-              </ScrollView>
-              {footerInline ? null : controls}
-            </View>
-          ) : null}
-        </KeyboardAvoidingView>
-      </AndroidModalFrame>
-    </FullScreenTask>
+                </>
+              ) : null}
+              {row?.jobs.map((job) => (
+                <Value
+                  key={job.work_order_id}
+                  label={job.work_order_id}
+                  value={`${w.jobUnits} · ${job.units}`}
+                />
+              ))}
+              {quote ? (
+                <Quote
+                  quote={quote}
+                  approved={
+                    !original &&
+                    row?.approved &&
+                    (draft || row.status === "pending")
+                      ? row.approved
+                      : undefined
+                  }
+                />
+              ) : !draft ? (
+                <Note error>{w.invalid}</Note>
+              ) : null}
+              {quote &&
+              !original &&
+              row?.approved &&
+              (draft || row.status === "pending") &&
+              purchaseIncrease(row.approved.terms, quote.terms) ? (
+                <Reapproval before={row.approved} after={quote} />
+              ) : null}
+              {!draft && !original && row && onOrder ? (
+                <Value
+                  label={
+                    row.status === "dispatched" ? w.onOrder : w.afterDispatch
+                  }
+                  value={String(row.quote.terms.stock_units)}
+                />
+              ) : null}
+              {!draft && !confirm && actions.includes("dispatch") ? (
+                <Note>{w.dispatchHelp}</Note>
+              ) : null}
+              {row && !draft ? (
+                <PurchaseActivity
+                  key={row.id}
+                  row={row}
+                  client={client}
+                  refresh={refresh}
+                  order={Boolean(row.orderId && !original)}
+                  timeZone={timeZone}
+                />
+              ) : null}
+              {footerInline ? controls : null}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}
+
+function Reapproval({
+  before,
+  after,
+}: {
+  before: PurchaseQuote;
+  after: PurchaseQuote;
+}) {
+  const b = before.terms;
+  const a = after.terms;
+  const delta = BigInt(a.total_minor) - BigInt(b.total_minor);
+  const unitIncrease =
+    BigInt(a.pack_price.replace(".", "")) * BigInt(b.pack_size) >
+    BigInt(b.pack_price.replace(".", "")) * BigInt(a.pack_size);
+  return (
+    <View style={ui.body}>
+      <Note>{w.reapproval}</Note>
+      {b.vendor_id !== a.vendor_id ? (
+        <Note>
+          {t("mobile.purchases.vendorChanged", {
+            before: before.vendor,
+            after: after.vendor,
+          })}
+        </Note>
+      ) : null}
+      {a.stock_units > b.stock_units ? (
+        <Note>
+          {t("mobile.purchases.unitsIncreased", {
+            count: a.stock_units - b.stock_units,
+          })}
+        </Note>
+      ) : null}
+      {delta > 0n ? (
+        <Note>
+          {t("mobile.purchases.costIncreased", {
+            amount: `$${formatMinor(delta)}`,
+          })}
+        </Note>
+      ) : null}
+      {unitIncrease ? (
+        <Note>{t("mobile.purchases.unitCostIncreased")}</Note>
+      ) : null}
+    </View>
   );
 }
 
@@ -581,13 +1193,14 @@ function PurchaseActivity({
   client,
   refresh,
   order,
-}: ActivityProps & { order: boolean }) {
+  timeZone,
+}: ActivityProps & { order: boolean; timeZone: string }) {
   const { colors } = useShell();
-  const [commentsOnly, setCommentsOnly] = useState(false);
+  const [kind, setKind] = useState<string | null>(null);
   const comments = order ? client.comments(row) : [];
   const items = [
     ...comments.map((comment) => ({ comment, at: comment.at })),
-    ...(order && commentsOnly
+    ...(order && kind === "Comments"
       ? []
       : row.history.map((event) => ({ event, at: event.at }))),
   ].sort((a, b) => b.at.localeCompare(a.at));
@@ -601,16 +1214,19 @@ function PurchaseActivity({
         {w.activity}
       </HumText>
       {order ? (
-        <>
-          <View style={ui.actions}>
-            <Choice
-              label={w.comments}
-              selected={commentsOnly}
-              choose={() => setCommentsOnly(!commentsOnly)}
-            />
-          </View>
-          <Composer client={client} row={row} refresh={refresh} />
-        </>
+        <KindFilter
+          chips={[
+            {
+              value: null,
+              label: t("mobile.audit.copy.activity.all"),
+              count: row.history.length + comments.length,
+            },
+            // i18n-ignore: Internal audit kind key. The label uses localized copy.
+            { value: "Comments", label: w.comments, count: comments.length },
+          ]}
+          value={kind}
+          onChange={setKind}
+        />
       ) : null}
       {!items.length ? <Note>{w.empty}</Note> : null}
       {items.map((item) => {
@@ -622,17 +1238,31 @@ function PurchaseActivity({
               client={client}
               row={row}
               refresh={refresh}
+              timeZone={timeZone}
             />
           );
         const h = item.event;
         return (
-          <Value
+          <View
             key={`${h.version}/${h.at}/${h.action}`}
-            label={`${h.actor} · ${h.at}`}
-            value={`${h.action} · ${w.version} ${h.version}`}
-          />
+            style={[styles.event, { borderBottomColor: colors.hairline }]}
+          >
+            <Icon name="history" size={20} color={colors.textSecondary} />
+            <View style={styles.shrink}>
+              <HumText type="row-title" color={colors.textPrimary}>
+                {h.action}
+              </HumText>
+              <Note>
+                {h.actor} · {timeText(h.at, new Date(), timeZone)} · {w.version}{" "}
+                {h.version}
+              </Note>
+            </View>
+          </View>
         );
       })}
+      {order && can(client.role, "commentOnRecords") ? (
+        <Composer client={client} row={row} refresh={refresh} />
+      ) : null}
     </View>
   );
 }
@@ -644,14 +1274,25 @@ function CommentCard({
   client,
   row,
   refresh,
-}: ActivityProps & { item: CommentItem }) {
+  timeZone,
+}: ActivityProps & { item: CommentItem; timeZone: string }) {
   const { colors } = useShell();
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
   return (
-    <View style={[ui.card, { borderColor: colors.hairline }]}>
+    <View style={[styles.comment, { borderBottomColor: colors.hairline }]}>
+      <View style={styles.line}>
+        <Icon name="comment" size={20} color={colors.textSecondary} />
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.shrink}
+        >
+          {item.author}
+        </HumText>
+      </View>
       <Note>
-        {item.author} · {item.at}
+        {timeText(item.at, new Date(), timeZone)}
         {!item.withdrawn &&
         (item.previous.length > 0 || ("edited" in item && item.edited === true))
           ? ` · ${t("mobile.comments.edited")}`
@@ -738,12 +1379,13 @@ function Composer({
   const [body, setBody] = useState(edit?.body ?? "");
   const [refused, setRefused] = useState("");
   const post = () => {
-    if (client.comment(row, body, refused ? undefined : edit?.id)) {
+    if (client.comment(row, body, refused === w.late ? undefined : edit?.id)) {
       setBody("");
       setRefused("");
       finish?.();
-    } else if (edit && client.notice === w.late) {
-      setRefused(w.late);
+    } else {
+      setRefused(client.notice);
+      client.notice = "";
     }
     refresh();
   };
@@ -754,7 +1396,7 @@ function Composer({
         autoFocus={Boolean(edit)}
         value={body}
         onChangeText={setBody}
-        accessibilityLabel={edit ? w.editComment : w.postComment}
+        accessibilityLabel={spokenText(edit ? w.editComment : w.postComment)}
         placeholder={t("mobile.comments.write")}
         placeholderTextColor={colors.textMuted}
         style={[
@@ -769,7 +1411,7 @@ function Composer({
       {refused ? <Note error>{refused}</Note> : null}
       <View style={ui.actions}>
         <Button disabled={!body.trim()} onPress={post}>
-          {refused ? w.postNew : edit ? w.save : w.postComment}
+          {refused === w.late ? w.postNew : edit ? w.save : w.postComment}
         </Button>
         {finish ? <Button onPress={finish}>{w.discard}</Button> : null}
       </View>
@@ -780,39 +1422,61 @@ function Composer({
 function QueueRow({
   item,
   orders,
+  separator,
   open,
 }: {
   item: PurchaseEntry;
   orders: boolean;
+  separator: boolean;
   open: (node: HostInstance | null) => void;
 }) {
   const { colors } = useShell();
   const ref = useRef<HostInstance | null>(null);
   const quote = orders ? item.quote : item.original;
+  const status = orders ? item.status : item.requestStatus;
   return (
     <Pressable
       ref={ref}
       accessibilityRole="button"
       onPress={() => open(ref.current)}
       style={({ pressed }) => [
-        ui.card,
-        {
-          backgroundColor: pressed ? colors.surfaceElevated : colors.surface,
-          borderColor: colors.hairlineStrong,
+        styles.queueRow,
+        { backgroundColor: pressed ? colors.surfaceElevated : colors.surface },
+        separator && {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.hairline,
         },
       ]}
     >
-      <Note>
-        {orders ? item.orderId : item.id} ·{" "}
-        {w[orders ? item.status : item.requestStatus]}
-      </Note>
-      <View style={styles.grid}>
-        <HumText type="row-title" color={colors.textPrimary}>
+      <View style={styles.line}>
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.shrink}
+        >
           {quote.vendor}
         </HumText>
-        <HumText mono type="row-title" color={colors.textPrimary}>
+        <HumText
+          mono
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.amount}
+        >
           ${quote.terms.total_cost}
         </HumText>
+      </View>
+      <View style={styles.line}>
+        <HumText type="meta" mono color={colors.textSecondary}>
+          {orders ? item.orderId : item.id}
+        </HumText>
+        {status === "pending" ? (
+          <RowPill
+            fit
+            pill={{ label: w.pending, tone: "amber", reason: null }}
+          />
+        ) : (
+          <Note>{w[status]}</Note>
+        )}
       </View>
     </Pressable>
   );
@@ -821,25 +1485,74 @@ function QueueRow({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: "none" },
-  header: {
+  line: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  shrink: { flexShrink: 1, flexGrow: 1, gap: spacing.unit },
+  metricsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
     padding: spacing.md,
-    borderBottomWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sm,
+  },
+  metricCell: { flexGrow: 1, minWidth: 96, gap: spacing.unit },
+  comparison: {
+    padding: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  group: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sm,
+    overflow: "hidden",
+  },
+  queueRow: { minHeight: 60, padding: spacing.lg, gap: spacing.unit },
+  pair: {
+    minHeight: 48,
+    padding: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  stackedPair: { flexDirection: "column", alignItems: "stretch" },
+  pairText: { flexShrink: 1, flexGrow: 1, flexBasis: 0 },
+  right: { textAlign: "right" },
+  amount: { flexShrink: 1 },
+  search: {
+    minHeight: 48,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
+  searchInput: { minHeight: 48, flex: 1, fontSize: 16 },
+  event: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  comment: {
+    minHeight: 48,
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   field: {
     minHeight: 48,
     borderRadius: radius.sm,
     borderWidth: 1,
     padding: spacing.sm,
+    fontSize: 16,
   },
   body: { padding: spacing.lg, gap: spacing.md },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-    justifyContent: "space-between",
-  },
-  controls: { borderTopWidth: 1, padding: spacing.md, gap: spacing.sm },
 });
