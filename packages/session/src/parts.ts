@@ -8,6 +8,28 @@ import { bool, isObject, SessionViewError, str } from "./parse.ts";
  * Matches the server responses in `apps/server/src/parts.ts` (#1171).
  */
 
+export interface BinCountInput {
+  id: string;
+  balance_version: number;
+  counted_at: string;
+  quantity: string;
+  reason: string;
+}
+
+export function binCountPath(site: string, bin: string): string {
+  return `/api/sites/${encodeURIComponent(site)}/part-bins/${encodeURIComponent(bin)}/counts`;
+}
+
+export function binCountResult(value: unknown, id: string) {
+  if (
+    !isObject(value) ||
+    value.id !== id ||
+    (value.outcome !== "posted" && value.outcome !== "awaiting_approval")
+  )
+    throw new SessionViewError("invalid count confirmation");
+  return value.outcome;
+}
+
 export type PartScope = "local" | "shared";
 
 export interface StockCounts {
@@ -23,6 +45,9 @@ export interface PartBinView extends StockCounts {
   bin_name: string;
   storeroom_id: string;
   storeroom_name: string;
+  balance_version?: number;
+  needs_count?: boolean;
+  count_schedule?: { priority: boolean; due_at: string | null; due: boolean };
   /** Opening balance quantity booked into this bin (#1105). */
   opening_quantity?: number;
   /** Opening balance value contributed by this bin in the site's currency (#1105). */
@@ -273,6 +298,19 @@ export function parsePartBinView(value: unknown, path = "bin"): PartBinView {
     value.opening_value === undefined
       ? undefined
       : num(value.opening_value, `${path}.opening_value`);
+  const version = value.balance_version;
+  if (
+    version !== undefined &&
+    (typeof version !== "number" ||
+      !Number.isSafeInteger(version) ||
+      version < 0)
+  ) {
+    throw new SessionViewError(`${path}.balance_version is invalid`);
+  }
+  const schedule = value.count_schedule;
+  if (schedule !== undefined && !isObject(schedule)) {
+    throw new SessionViewError(`${path}.count_schedule is not an object`);
+  }
   return {
     id: str(value.id, `${path}.id`),
     bin_id: str(value.bin_id, `${path}.bin_id`),
@@ -280,6 +318,25 @@ export function parsePartBinView(value: unknown, path = "bin"): PartBinView {
     storeroom_id: str(value.storeroom_id, `${path}.storeroom_id`),
     storeroom_name: str(value.storeroom_name, `${path}.storeroom_name`),
     ...counts,
+    ...(version === undefined ? {} : { balance_version: version }),
+    ...(value.needs_count === undefined
+      ? {}
+      : { needs_count: bool(value.needs_count, `${path}.needs_count`) }),
+    ...(schedule === undefined
+      ? {}
+      : {
+          count_schedule: {
+            priority: bool(
+              schedule.priority,
+              `${path}.count_schedule.priority`,
+            ),
+            due_at:
+              schedule.due_at === null
+                ? null
+                : str(schedule.due_at, `${path}.count_schedule.due_at`),
+            due: bool(schedule.due, `${path}.count_schedule.due`),
+          },
+        }),
     ...(opening_quantity !== undefined ? { opening_quantity } : {}),
     ...(opening_value !== undefined ? { opening_value } : {}),
   };
@@ -663,6 +720,16 @@ export function sumPartPlacements(
 }
 
 /** Flatten all bin placements across storerooms for one part. */
+export function dueCountBins(parts: readonly PartSummary[]) {
+  return parts.flatMap((part) =>
+    flattenPartBins(part)
+      .filter(
+        (bin) => bin.needs_count === true || bin.count_schedule?.due === true,
+      )
+      .map((bin) => ({ part, bin })),
+  );
+}
+
 export function flattenPartBins(part: PartSummary): readonly PartBinView[] {
   return part.storerooms.flatMap((s) => s.bins);
 }

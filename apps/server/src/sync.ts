@@ -136,6 +136,12 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
+import {
+  approveBinCount,
+  assignedGuestCount,
+  postLiveBinCount,
+  reverseReplayedCount,
+} from "./part-count-posting.ts";
 import { parsePartMovement, parsePartRecharge } from "./part-movement-input.ts";
 import {
   applyPartMovement,
@@ -2014,7 +2020,14 @@ export function createSyncService({
     const reviewing = conflict.route === "review_queue";
     const table = tables.get(conflict.table_name);
     const entry = table && "needs" in table ? table : undefined;
-    if (!entry && !(reviewing && conflict.table_name === "document_note"))
+    if (
+      !entry &&
+      !(
+        reviewing &&
+        (conflict.table_name === "document_note" ||
+          conflict.table_name === "part_bin_count")
+      )
+    )
       return refuse(change, "unknown_table");
     if (
       reviewing
@@ -2555,7 +2568,35 @@ export function createSyncService({
     if (!sent) return refuse(change, "unknown_record");
     const choice = parseLateChoice(conflict.late_choice);
     let resolution: "accepted" | "noted" | "rejected" = "rejected";
-    if (!entry) {
+    if (conflict.table_name === "part_bin_count") {
+      if (conflict.client_person_id === who.person_id)
+        return refuse(change, "not_allowed");
+      if (
+        command.kind === "accept" &&
+        (conflict.late_reason === "count_timing" ||
+          conflict.late_reason === "count_replayed")
+      ) {
+        if (command.seen !== 0)
+          return refuse(change, "invalid", "review_changed");
+        resolution = "noted";
+      } else if (command.kind === "accept") {
+        if (command.seen !== 0)
+          return refuse(change, "invalid", "review_changed");
+        await tx.client.query("SAVEPOINT count_review_check");
+        const result = await applyCountReview(
+          tx,
+          who,
+          held,
+          conflict,
+          sent,
+          change,
+        );
+        await tx.client.query("ROLLBACK TO SAVEPOINT count_review_check");
+        await tx.client.query("RELEASE SAVEPOINT count_review_check");
+        if (result) return result;
+        resolution = "accepted";
+      }
+    } else if (!entry) {
       if (command.kind === "accept") {
         if (command.seen !== 0)
           return refuse(change, "invalid", "review_changed");
@@ -2786,6 +2827,49 @@ export function createSyncService({
    * change, through the same checks as at the decision. False when it no
    * longer applies; the caller opens the entry again.
    */
+  async function applyCountReview(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    conflict: ConflictRecord,
+    sent: Change,
+    decision: Change,
+  ) {
+    if (
+      !mayDo(held, "settleAnyConflict") ||
+      who.person_id === conflict.client_person_id
+    )
+      return refuse(decision, "not_allowed");
+    return withAuthorAuditContext(
+      tx,
+      who,
+      held,
+      conflict,
+      { sent, decision },
+      async (author) => {
+        if (conflict.late_reason === "access_ended") {
+          const input = parseOfflineBinCount(sent);
+          const posted =
+            input &&
+            (await postLiveBinCount(author, conflict.site_id, input, {
+              approvedGuest: true,
+            }));
+          return posted && posted.outcome === "posted"
+            ? null
+            : refuse(decision, "invalid", "review_changed");
+        }
+        return (await approveBinCount(
+          author,
+          conflict.site_id,
+          conflict.record_id,
+          conflict.change_id,
+        ))
+          ? null
+          : refuse(decision, "invalid", "review_changed");
+      },
+    );
+  }
+
   async function applyDecision(
     { client }: ActorTx,
     conflict: ConflictRecord,
@@ -2794,7 +2878,12 @@ export function createSyncService({
     const tx: ActorTx = { actor: reviewer, client };
     const table = tables.get(conflict.table_name);
     const entry = table && "needs" in table ? table : undefined;
-    if (!entry && conflict.table_name !== "document_note") return false;
+    if (
+      !entry &&
+      conflict.table_name !== "document_note" &&
+      conflict.table_name !== "part_bin_count"
+    )
+      return false;
     const changes = await tx.client.query<{
       change_id: string;
       payload: Change;
@@ -2832,6 +2921,16 @@ export function createSyncService({
         siteId: conflict.site_id,
         madeAt: deviceTime(decision.made_at),
       });
+      if (conflict.table_name === "part_bin_count") {
+        const applied =
+          command.seen === 0 &&
+          (await applyCountReview(tx, who, held, conflict, sent, decision)) ===
+            null;
+        if (!applied)
+          await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
+        await tx.client.query("RELEASE SAVEPOINT apply_decision");
+        return applied;
+      }
       if (!entry) {
         const applied =
           mayDo(held, "settleAnyConflict") &&
@@ -2916,6 +3015,17 @@ export function createSyncService({
         return false;
       const reviewer = conflict.resolved_by ?? "";
       if (
+        conflict.table_name === "part_bin_count" &&
+        (reviewer === conflict.client_person_id ||
+          !mayDo(
+            await rolesAt(tx.client, reviewer, conflict.site_id),
+            "settleAnyConflict",
+          ))
+      ) {
+        await reopen(tx, conflict.id);
+        return true;
+      }
+      if (
         conflict.table_name !== "meter_reading" &&
         conflict.table_name !== "part_movement" &&
         conflict.resolution === "accepted" &&
@@ -2936,6 +3046,31 @@ export function createSyncService({
       ) {
         await reopen(tx, conflict.id);
         return true;
+      }
+      if (
+        conflict.table_name === "part_bin_count" &&
+        conflict.late_reason === "count_replayed" &&
+        conflict.resolution === "rejected"
+      ) {
+        const actorTx = { client: tx.client, actor: reviewer };
+        const held = await rolesAt(tx.client, reviewer, conflict.site_id);
+        await actAs(actorTx, held, "settleAnyConflict", {
+          siteId: conflict.site_id,
+          madeAt: new Date(now()),
+        });
+        if (
+          !conflict.reject_reason ||
+          !(await reverseReplayedCount(
+            actorTx,
+            conflict.site_id,
+            conflict.record_id,
+            conflict.change_id,
+            conflict.reject_reason,
+          ))
+        ) {
+          await reopen(tx, conflict.id);
+          return true;
+        }
       }
       if (conflict.table_name === "meter_reading") {
         const actorTx = { client: tx.client, actor: reviewer };
@@ -3479,7 +3614,7 @@ export function createSyncService({
       if (change.made_offline !== true) return refuse(change, "op_not_allowed");
       if (await queuedBeforeAccessEnded(tx, who, change, author))
         return refuse(change, "not_allowed");
-    } else if (needs !== "membership") {
+    } else if (needs !== "membership" && entry.table !== "part_bin_count") {
       const held = await rolesForChange(tx, who, change);
       if (
         !(held.guest && entry.table === "meter_reading") &&
@@ -3523,6 +3658,48 @@ export function createSyncService({
         late?.reason === "access_ended" &&
         (await rolesForChange(tx, who, change)).guest === true;
       return fileReading(tx, who, entry, change, late, heldGuest);
+    }
+    if (entry.table === "part_bin_count") {
+      if (change.made_offline !== true) return refuse(change, "op_not_allowed");
+      if (late) return refuse(change, "not_allowed");
+      const input = parseOfflineBinCount(change);
+      if (!input) return refuse(change, "invalid", "bad_request");
+      const result = await postLiveBinCount(tx, change.site_id, input, {
+        deviceId: who.device_id,
+        currentGuestAccess: change.access === author.access_generation,
+      });
+      if (result.outcome === "awaiting_approval")
+        return bareLate(change.change_id, result.reviewId);
+      if ("error" in result && result.error)
+        return refuse(
+          change,
+          result.error === "role_refused"
+            ? "not_allowed"
+            : result.error === "not_found"
+              ? "unknown_record"
+              : "invalid",
+          result.error,
+        );
+      if (result.outcome !== "posted")
+        return refuse(change, "invalid", result.outcome);
+      // Guests see the outcome on the assigned order, never a Stock record in pull.
+      const held = await rolesAt(tx.client, who.person_id, change.site_id);
+      if (!mayDo(held, "readSiteRecords"))
+        return {
+          change_id: change.change_id,
+          outcome: "applied",
+          record_version: 0,
+          field_versions: {},
+          conflicts: [],
+        };
+      const row = await versionOf(tx, entry.table, change.record_id);
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: row.version,
+        field_versions: row.field_versions,
+        conflicts: [],
+      };
     }
     if (late) return routeToReview(tx, who, entry, change, late);
 
@@ -3618,6 +3795,7 @@ export function createSyncService({
     try {
       const applied = await applyPartMovement(tx, change.site_id, input, {
         offline: offline || restored,
+        deviceId: who.device_id,
         madeAt: deviceTime(change.made_at),
         seenStatus: change.seen_status,
         ...(restored && { accessEndedAt: await accessEndedAt(tx, who, now) }),
@@ -3701,6 +3879,8 @@ export function createSyncService({
             stored.payload.table === "serial_spare_action" ||
             change.table === "serial_spare_repair_cycle" ||
             stored.payload.table === "serial_spare_repair_cycle" ||
+            change.table === "part_bin_count" ||
+            stored.payload.table === "part_bin_count" ||
             change.table === "part_movement" ||
             stored.payload.table === "part_movement" ||
             change.table === TRANSFER_SITE ||
@@ -3897,6 +4077,65 @@ export function createSyncService({
     };
   }
 
+  function parseOfflineBinCount(change: Change) {
+    const { part_bin_id, balance_version, quantity, reason } = change.fields;
+    const countedAt = deviceTime(change.made_at);
+    if (
+      change.op !== "create" ||
+      change.made_offline !== true ||
+      !countedAt ||
+      !UUID_TEXT.test(change.record_id) ||
+      typeof part_bin_id !== "string" ||
+      !UUID_TEXT.test(part_bin_id) ||
+      typeof balance_version !== "number" ||
+      !Number.isSafeInteger(balance_version) ||
+      balance_version < 0 ||
+      typeof quantity !== "string" ||
+      !/^(?:0|[1-9][0-9]{0,10})(?:[.][0-9]{1,3})?$/.test(quantity) ||
+      typeof reason !== "string" ||
+      !reason ||
+      reason !== reason.trim() ||
+      reason.includes("\0") ||
+      reason.length > 500
+    )
+      return null;
+    const [whole, fraction = ""] = quantity.split(".");
+    return {
+      id: change.record_id,
+      bin: part_bin_id,
+      countedAt,
+      balanceVersion: balance_version,
+      quantity: BigInt(whole + fraction.padEnd(3, "0")),
+      reason,
+    };
+  }
+
+  async function endedGuestCountEntry(
+    tx: ActorTx,
+    who: EndedGuest,
+    change: Change,
+  ): Promise<SyncedTable | null> {
+    const input = parseOfflineBinCount(change);
+    if (
+      !input ||
+      change.access === undefined ||
+      change.site_id !== who.site_id ||
+      change.resends !== undefined ||
+      change.on_the_spot ||
+      Object.keys(change.fields).length !== 4 ||
+      !(await assignedGuestCount(tx, who.site_id, input))
+    )
+      return null;
+    const prior = await tx.client.query(
+      `SELECT 1 FROM part_bin_count WHERE site_id = $1 AND id = $2
+       UNION ALL SELECT 1 FROM sync_conflict
+       WHERE site_id = $1 AND table_name = 'part_bin_count' AND record_id = $2
+         AND late_reason IN ('access_ended', 'count_discrepancy')`,
+      [who.site_id, input.id],
+    );
+    return prior.rowCount ? null : (tables.get("part_bin_count") ?? null);
+  }
+
   async function pushEndedOne(
     who: EndedGuest,
     change: Change,
@@ -3924,7 +4163,9 @@ export function createSyncService({
         const kept = stored.response;
         return stored.person_id === who.person_id &&
           stored.device_id === who.device_id &&
-          kept.outcome === "late"
+          kept.outcome === "late" &&
+          (change.table !== "part_bin_count" ||
+            isDeepStrictEqual(change, stored.payload))
           ? { ...bareLate(kept.change_id, kept.review_id), replayed: true }
           : null;
       }
@@ -3949,7 +4190,10 @@ export function createSyncService({
         )
           return null;
       }
-      const entry = await endedGuestMay(tx, who, change);
+      const entry =
+        change.table === "part_bin_count"
+          ? await endedGuestCountEntry(tx, who, change)
+          : await endedGuestMay(tx, who, change);
       if (!entry) return null;
       await setAuditContext(tx, {
         device: {

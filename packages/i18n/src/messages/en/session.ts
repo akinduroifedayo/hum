@@ -766,6 +766,15 @@ export const session = {
   "session.conflicts.FIELD_LABELS.work_order.scheduled_shift_id": "Shift",
   "session.conflicts.FIELD_LABELS.work_order.scheduled_start_time":
     "Start time",
+  "session.conflicts.FIELD_LABELS.part_bin_count.proposed_adjustment":
+    "Adjustment",
+  "session.conflicts.FIELD_LABELS.part_bin_count.reason": "Reason",
+  "session.conflicts.FIELD_LABELS.part_bin_count.counted_quantity":
+    "Counted quantity",
+  "session.conflicts.FIELD_LABELS.part_bin_count.counted_at":
+    "Count recorded at",
+  "session.conflicts.FIELD_LABELS.part_bin_count.movement_quantity":
+    "Movement quantity",
   "session.conflicts.FIELD_LABELS.work_order_closeout.problem": "Problem",
   "session.conflicts.FIELD_LABELS.work_order_closeout.cause": "Cause",
   "session.conflicts.FIELD_LABELS.work_order_closeout.remedy": "Remedy",
@@ -957,6 +966,9 @@ export const session = {
   "session.roles.permissions.scoreCriticality.specLabel": "Score criticality",
   "session.roles.permissions.editAssetTypes.specLabel":
     "Create and change asset types",
+  "session.roles.permissions.recordBinCount.specLabel": "Record bin counts",
+  "session.roles.permissions.assignGuestBinCount.specLabel":
+    "Assign and revoke guest bin counts",
   "session.roles.permissions.editParts.specLabel":
     "Add and edit parts, storerooms, bins and placements",
   "session.roles.permissions.editSharedParts.specLabel":

@@ -370,6 +370,12 @@ export function PhonePartIssues({
                 {t("session.part-issue.pending")}
               </HumText>
             )}
+            {issue.counted_in_id && issue.variance !== undefined && (
+              <HumText type="meta" color={colors.textSecondary}>
+                {t("session.part-issue.countVarianceOffset")} ·{" "}
+                {movementMoney(issue.currency, issue.variance)}
+              </HumText>
+            )}
             {issue.returned_quantity > 0 && item && (
               <PhoneReturnHistory
                 key={issue.returned_quantity}
@@ -567,8 +573,12 @@ function PhoneReturnHistory({
               )}
               {row.variance !== undefined && (
                 <HumText type="body" color={colors.textPrimary}>
-                  {t("session.part-issue.variance")} ·{" "}
-                  {movementMoney(row.currency, row.variance)}
+                  {t(
+                    row.counted_in_id
+                      ? "session.part-issue.countVarianceOffset"
+                      : "session.part-issue.variance",
+                  )}{" "}
+                  · {movementMoney(row.currency, row.variance)}
                 </HumText>
               )}
             </View>

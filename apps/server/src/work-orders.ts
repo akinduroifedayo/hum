@@ -1,7 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type ActorTx,
+  createRecord,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   type AssetWorkView,
+  type BinCountAssignmentCommand,
+  type BinCountAssignmentOptions,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutCommand,
@@ -170,6 +179,15 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  binCountAssignmentOptions(
+    personId: string,
+    id: string,
+  ): Promise<BinCountAssignmentOptions | WorkOrderError>;
+  changeBinCountAssignment(
+    personId: string,
+    id: string,
+    command: BinCountAssignmentCommand,
+  ): Promise<{ id: string } | WorkOrderError>;
   /** A guest's Today (#176): the work orders assigned to them; none for anyone else. */
   guestWork(personId: string): Promise<GuestWork>;
   create(
@@ -412,6 +430,38 @@ async function readGuestDetail(
   guestId: string,
 ): Promise<WorkOrderDetail> {
   const full = await readDetail(db, id);
+  const assignedBinCount = (
+    await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
+      `SELECT a.id, b.id AS bin_id, p.name AS part_name,
+              room.name AS storeroom_name, bin.name AS bin_name,
+              coalesce((b.field_versions ->> 'on_hand')::int, 0) AS balance_version,
+              CASE
+                WHEN c.id IS NOT NULL THEN 'recorded'
+                WHEN review.resolution = 'rejected' AND review.undo_until IS NULL THEN 'rejected'
+                WHEN review.id IS NOT NULL THEN 'review'
+                ELSE 'ready'
+              END AS state
+       FROM work_order_bin_count_assignment a
+       JOIN work_order w ON w.id = a.work_order_id AND w.site_id = a.site_id
+       JOIN part_bin b ON b.id = a.part_bin_id AND b.site_id = a.site_id
+       JOIN part p ON p.id = b.part_id AND p.deleted_at IS NULL
+       JOIN storeroom room ON room.id = b.storeroom_id AND room.deleted_at IS NULL
+       JOIN storeroom_bin bin ON bin.id = b.bin_id AND bin.deleted_at IS NULL
+       LEFT JOIN part_bin_count c ON c.id = a.id AND c.site_id = a.site_id
+       LEFT JOIN LATERAL (
+         SELECT id, resolution, undo_until FROM sync_conflict
+         WHERE site_id = a.site_id AND table_name = 'part_bin_count'
+           AND record_id = a.id AND client_person_id = a.guest_id::text
+           AND route = 'review_queue'
+         ORDER BY created_at DESC, id DESC LIMIT 1
+       ) review ON true
+       WHERE w.id = $1 AND a.guest_id = $2 AND w.assignee_ids ? $2::text
+         AND hum_site_guest(a.site_id, $2::text)
+         AND a.deleted_at IS NULL AND w.deleted_at IS NULL AND b.deleted_at IS NULL
+       ORDER BY a.created_at DESC, a.id DESC LIMIT 1`,
+      [id, guestId],
+    )
+  ).rows[0];
   const rejected = await db.query<{ id: string; reason: string }>(
     `SELECT c.id, c.reject_reason AS reason
      FROM work_order w
@@ -430,6 +480,7 @@ async function readGuestDetail(
   return {
     ...full,
     guest_rejections: rejected.rows,
+    ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
     work_order: guestView(full.work_order, guestId),
     events: [],
     holds: [],
@@ -1343,6 +1394,131 @@ export function createWorkOrdersService({
           return { error: "priority_setting_changed" };
         throw err;
       }
+    },
+
+    async binCountAssignmentOptions(personId, id) {
+      const visible = await visibleOrder(personId, id);
+      if (!visible) return { error: "not_found" };
+      if (!mayDo(visible.held, "assignGuestBinCount"))
+        return { error: "role_refused" };
+      const [guests, bins, assignments] = await Promise.all([
+        pool.query<BinCountAssignmentOptions["guests"][number]>(
+          `SELECT p.id, p.name FROM work_order w
+           JOIN person p ON w.assignee_ids ? p.id::text
+           WHERE w.id = $1 AND w.deleted_at IS NULL AND p.deleted_at IS NULL
+             AND hum_site_guest(w.site_id, p.id::text)
+           ORDER BY p.name, p.id`,
+          [id],
+        ),
+        pool.query<BinCountAssignmentOptions["bins"][number]>(
+          `SELECT b.id, p.name AS part_name, r.name AS storeroom_name, sb.name AS bin_name
+           FROM part_bin b
+           JOIN part p ON p.id = b.part_id AND p.deleted_at IS NULL AND NOT p.tracks_serial_spares
+           JOIN storeroom r ON r.id = b.storeroom_id AND r.deleted_at IS NULL
+           JOIN storeroom_bin sb ON sb.id = b.bin_id AND sb.deleted_at IS NULL
+           WHERE b.site_id = $1 AND b.deleted_at IS NULL
+           ORDER BY p.name, r.name, sb.name, b.id`,
+          [visible.site_id],
+        ),
+        pool.query<NonNullable<BinCountAssignmentOptions["assignment"]>>(
+          `SELECT a.id, a.guest_id, a.part_bin_id AS bin_id, g.name AS guest_name, p.name AS part_name,
+                  r.name AS storeroom_name, sb.name AS bin_name
+           FROM work_order_bin_count_assignment a
+           JOIN person g ON g.id = a.guest_id
+           JOIN part_bin b ON b.id = a.part_bin_id
+           JOIN part p ON p.id = b.part_id
+           JOIN storeroom r ON r.id = b.storeroom_id
+           JOIN storeroom_bin sb ON sb.id = b.bin_id
+           WHERE a.work_order_id = $1 AND a.site_id = $2 AND a.deleted_at IS NULL
+           ORDER BY a.created_at DESC, a.id DESC LIMIT 1`,
+          [id, visible.site_id],
+        ),
+      ]);
+      return {
+        guests: guests.rows,
+        bins: bins.rows,
+        assignment: assignments.rows[0] ?? null,
+      };
+    },
+
+    changeBinCountAssignment(personId, id, command) {
+      return withActor(pool, personId, async (tx) => {
+        const order = (
+          await tx.client.query<{ site_id: string; status: string }>(
+            "SELECT site_id, status FROM work_order WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
+            [id],
+          )
+        ).rows[0];
+        if (!order) return { error: "not_found" };
+        const held = await rolesAt(tx.client, personId, order.site_id);
+        if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+        if (!mayDo(held, "assignGuestBinCount"))
+          return { error: "role_refused" };
+        const assignment = (
+          await tx.client.query<{
+            id: string;
+            guest_id: string;
+            part_bin_id: string;
+          }>(
+            `SELECT id, guest_id, part_bin_id FROM work_order_bin_count_assignment
+             WHERE work_order_id = $1 AND site_id = $2 AND deleted_at IS NULL
+             ORDER BY created_at DESC, id DESC LIMIT 1 FOR NO KEY UPDATE`,
+            [id, order.site_id],
+          )
+        ).rows[0];
+        await actAs(tx, held, "assignGuestBinCount");
+        if (command.kind === "revoke") {
+          if (assignment?.id !== command.assignment_id)
+            return { error: "not_found" };
+          const pendingReview = await tx.client.query(
+            `SELECT 1 FROM sync_conflict WHERE site_id = $1 AND record_id = $2
+             AND table_name = 'part_bin_count' AND route = 'review_queue'
+             AND (resolution IS NULL OR undo_until IS NOT NULL)`,
+            [order.site_id, assignment.id],
+          );
+          if (pendingReview.rowCount) return { error: "bad_request" };
+          await removeRecord(
+            tx,
+            "work_order_bin_count_assignment",
+            assignment.id,
+          );
+          return { id: assignment.id };
+        }
+        if (order.status === "closed" || order.status === "cancelled")
+          return { error: "bad_request" };
+        const eligible = await tx.client.query(
+          `SELECT 1 FROM work_order w
+           JOIN person g ON g.id = $2 AND g.deleted_at IS NULL
+           JOIN part_bin b ON b.id = $3 AND b.site_id = w.site_id AND b.deleted_at IS NULL
+           JOIN part p ON p.id = b.part_id AND p.deleted_at IS NULL AND NOT p.tracks_serial_spares
+           JOIN storeroom r ON r.id = b.storeroom_id AND r.deleted_at IS NULL
+           JOIN storeroom_bin sb ON sb.id = b.bin_id AND sb.deleted_at IS NULL
+           WHERE w.id = $1 AND w.assignee_ids ? g.id::text
+             AND hum_site_guest(w.site_id, g.id::text)`,
+          [id, command.guest_id, command.bin_id],
+        );
+        if (!eligible.rowCount) return { error: "not_found" };
+        if (assignment) {
+          if (
+            assignment.guest_id === command.guest_id &&
+            assignment.part_bin_id === command.bin_id
+          )
+            return { id: assignment.id };
+          return { error: "bad_request" };
+        }
+        const created = await createRecord(
+          tx,
+          "work_order_bin_count_assignment",
+          {
+            id: randomUUID(),
+            site_id: order.site_id,
+            work_order_id: id,
+            guest_id: command.guest_id,
+            part_bin_id: command.bin_id,
+          },
+        );
+        return { id: created.id };
+      });
     },
 
     async guestWork(personId) {

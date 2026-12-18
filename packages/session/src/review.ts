@@ -30,7 +30,10 @@ export type LateReason =
   | "closed"
   | "cancelled"
   | "completed"
-  | "signed_off";
+  | "signed_off"
+  | "count_discrepancy"
+  | "count_timing"
+  | "count_replayed";
 
 const LATE_REASONS: readonly LateReason[] = [
   "retired",
@@ -39,6 +42,9 @@ const LATE_REASONS: readonly LateReason[] = [
   "cancelled",
   "completed",
   "signed_off",
+  "count_discrepancy",
+  "count_timing",
+  "count_replayed",
 ];
 
 export function isLateReason(value: unknown): value is LateReason {
@@ -252,6 +258,11 @@ export function acceptEffect(
   recordState: string | null,
   assetRetired = false,
 ): AcceptEffect {
+  if (
+    entry.late_reason === "count_timing" ||
+    entry.late_reason === "count_replayed"
+  )
+    return "keep_as_note";
   if (entry.table_name === "meter_reading") return "attach";
   if (entry.table_name === "part_movement")
     return entry.late_reason === "retired" ||
@@ -420,6 +431,28 @@ const TRIAGE_STATES = {
 
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.table_name === "part_bin_count") {
+    const observed = entry.fields.counted_quantity ?? entry.fields.quantity;
+    const details =
+      entry.late_reason === "count_timing"
+        ? {
+            counted_quantity: observed,
+            counted_at: entry.fields.counted_at,
+            movement_quantity: entry.fields.movement_quantity,
+          }
+        : {
+            counted_quantity: observed,
+            ...(entry.late_reason === "access_ended"
+              ? { counted_at: entry.client_made_at }
+              : { proposed_adjustment: entry.fields.proposed_adjustment }),
+            reason: entry.fields.reason,
+          };
+    return Object.entries(details).map(([field, now]) => ({
+      field: conflictFieldLabel(entry.table_name, field),
+      now,
+      was: field === "counted_quantity" ? was?.expected_quantity : undefined,
+    }));
+  }
   if (entry.table_name === "document_note")
     return [
       {

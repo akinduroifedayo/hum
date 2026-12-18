@@ -107,6 +107,8 @@ export const roleMatrixGroups = perLanguage(
         name: t("session.role-matrix.roleMatrixGroups.name.10"),
         actions: [
           "editParts",
+          "recordBinCount",
+          "assignGuestBinCount",
           "editSharedParts",
           "editVendors",
           "editSharedVendors",

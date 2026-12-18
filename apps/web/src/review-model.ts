@@ -69,6 +69,9 @@ const WHY_LATE: Record<LateReason, string> = {
   cancelled: copy.afterCancelled,
   completed: copy.afterCompleted,
   signed_off: copy.afterSignedOff,
+  count_discrepancy: copy.countDiscrepancy,
+  count_timing: copy.countTiming,
+  count_replayed: copy.countReplayed,
 };
 
 export function whyLate(reason: LateReason): string {

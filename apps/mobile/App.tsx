@@ -9,6 +9,7 @@ import {
   SESSION_STATUS_PATH,
   type SessionLoss,
 } from "@hum/session";
+import { httpTransport, keepForReview } from "@hum/sync/device";
 import { nativeFontFamilies } from "@hum/tokens";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
@@ -40,6 +41,7 @@ import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
+import { REQUEST_MS } from "./src/sync/lane.ts";
 import { TokensSample } from "./src/TokensSample";
 import { phoneWeekPms } from "./src/work-orders/week-pms-storage.ts";
 
@@ -105,17 +107,64 @@ export function App() {
   const server = profile?.server;
   const signedInAs = useRef(profile);
   signedInAs.current = profile;
-  const loseSession = useCallback((error: SessionLoss) => {
-    dispatch({ type: "session-lost", error });
-    void forgetToken();
-    const lost = signedInAs.current;
-    if (lost) {
+  const endedReview = useRef<{
+    server: string;
+    personId: string;
+    token: string;
+  } | null>(null);
+  const loseSession = useCallback(
+    (error: SessionLoss) => {
+      const lost = signedInAs.current;
+      if (!lost || !token) return;
+      signedInAs.current = null;
+      if (typeof error === "object") {
+        endedReview.current = {
+          server: lost.server,
+          personId: lost.view.person.id,
+          token,
+        };
+      }
+      dispatch({ type: "session-lost", error });
+      void forgetToken();
       phoneCompliance.clear(lost.server, lost.view.person.id);
       phoneWeekPms.clear(lost.server, lost.view.person.id);
+      // Hum ended the push device with the session; the extension lets it go.
+      void clearPushAccess();
+    },
+    [token],
+  );
+
+  useEffect(() => {
+    if (state.kind !== "session-ended") return;
+    const handoff = endedReview.current;
+    if (!handoff) return;
+    endedReview.current = null;
+    const { server, personId, token } = handoff;
+    // SignedIn has unmounted and retired ordinary sync. Open only the former
+    // guest's outbox, for the write-only review intake.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_MS);
+    async function submit() {
+      const store = openPhoneStore(server, personId);
+      try {
+        const transport = httpTransport({
+          baseUrl: server,
+          token: () => token,
+          fetch: credentialFetch(server, devBuild),
+        });
+        await keepForReview(store, (request) =>
+          transport.pushEndedGuest(request, controller.signal),
+        );
+      } finally {
+        store.close();
+      }
     }
-    // Hum ended the push device with the session; the extension lets it go.
-    void clearPushAccess();
-  }, []);
+    void submit()
+      .catch((err: unknown) =>
+        console.error("could not keep queued work for review:", err),
+      )
+      .finally(() => clearTimeout(timeout));
+  }, [state.kind]);
   useEffect(() => {
     if (!token || !server) return;
     const send = credentialFetch(server, devBuild);

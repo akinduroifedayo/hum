@@ -9,6 +9,8 @@ import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { readPartCloseOut } from "./part-close-out.ts";
+import { reconcileWithPostedCount } from "./part-count-reconciliation.ts";
+import { queueCountTimingReview } from "./part-count-timing-review.ts";
 import type { PartMovementInput } from "./part-movement-input.ts";
 import {
   costPartIssue,
@@ -45,6 +47,7 @@ interface Movement extends RecordFields, Target {
   amount: string;
   variance: string;
   receipt_unit_cost: string | null;
+  counted_in_id: string | null;
   currency: string;
   no_cost: boolean;
   pending: boolean;
@@ -81,6 +84,7 @@ type LateMovement = {
 interface Options {
   madeAt?: Date | null;
   offline?: boolean;
+  deviceId?: string;
   seenStatus?: number | undefined;
   accessEndedAt?: Date;
 }
@@ -106,6 +110,7 @@ const movementView = (row: Movement) => ({
   unit_cost: row.unit_cost,
   amount: row.amount,
   variance: row.variance,
+  ...(row.counted_in_id ? { counted_in_id: row.counted_in_id } : {}),
   receipt_unit_cost: row.receipt_unit_cost,
   currency: row.currency,
   no_cost: row.no_cost,
@@ -305,17 +310,18 @@ async function movementResult(db: Db, row: Movement) {
   };
 }
 
-async function readCostBook(tx: ActorTx, site: string, part: string) {
+export async function readCostBook(tx: ActorTx, site: string, part: string) {
   return (
     await tx.client.query<{
       id: string;
+      version: number;
       on_hand: string;
       stock_value: string;
       average_cost: string;
       variance: string;
       has_cost_basis: boolean;
     }>(
-      `SELECT id, on_hand, stock_value, average_cost, variance, has_cost_basis
+      `SELECT id, version, on_hand, stock_value, average_cost, variance, has_cost_basis
      FROM part_site_cost WHERE site_id = $1 AND part_id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE`,
       [site, part],
     )
@@ -440,8 +446,11 @@ async function postPartMovement(
       part_id: string;
       on_hand: string;
       tracks_serial_spares: boolean;
+      balance_version: number;
     }>(
-      `SELECT b.id, b.part_id, b.on_hand, p.tracks_serial_spares FROM part_bin b JOIN part p ON p.id = b.part_id
+      `SELECT b.id, b.part_id, b.on_hand, p.tracks_serial_spares,
+              coalesce((b.field_versions ->> 'on_hand')::int, 0) AS balance_version
+       FROM part_bin b JOIN part p ON p.id = b.part_id
      JOIN storeroom_bin sb ON sb.id = b.bin_id JOIN storeroom sr ON sr.id = b.storeroom_id
      WHERE b.site_id = $1 AND b.id = $2 AND b.deleted_at IS NULL AND p.deleted_at IS NULL
        AND sb.deleted_at IS NULL AND sr.deleted_at IS NULL FOR NO KEY UPDATE OF b`,
@@ -478,6 +487,35 @@ async function postPartMovement(
   if (issue && quantity > qty(issue.quantity) - returned)
     return { error: "return_quantity" } as const;
 
+  const counted =
+    options.offline && options.madeAt
+      ? (
+          await tx.client.query<{
+            id: string;
+            counted_at: Date;
+            counted_on_hand: string;
+          }>(
+            `SELECT c.id, c.counted_at, c.counted_on_hand FROM part_bin_count c
+           WHERE c.site_id = $1 AND c.part_bin_id = $2
+             AND NOT EXISTS (SELECT 1 FROM part_bin_count_reversal r WHERE r.count_id = c.id)
+           ORDER BY counted_at DESC, created_at DESC, id DESC LIMIT 1`,
+            [site, bin.id],
+          )
+        ).rows[0]
+      : undefined;
+  const timing =
+    counted && options.madeAt
+      ? reconcileWithPostedCount(
+          { bin: bin.id, madeAt: counted.counted_at, quantity: 0n },
+          {
+            bin: bin.id,
+            madeAt: options.madeAt,
+            quantityDelta: issue ? quantity : -quantity,
+          },
+        )
+      : undefined;
+  const countedIn = timing?.outcome === "offset" ? counted?.id : undefined;
+
   const previous = await readCostBook(tx, site, bin.part_id);
   const book = {
     onHand: qty(previous?.on_hand ?? "0"),
@@ -513,7 +551,16 @@ async function postPartMovement(
         quantity,
         preferred == null ? null : money(preferred),
       );
-  const variance = money(previous?.variance ?? "0") + posted.variance;
+  // The count already moved physical stock and its value. Keep the issue
+  // charge or return credit, and balance it against variance exactly once.
+  const movementVariance = countedIn
+    ? issue
+      ? posted.amount
+      : -posted.amount
+    : posted.variance;
+  const variance = money(previous?.variance ?? "0") + movementVariance;
+  const bookOnHand = countedIn ? book.onHand : posted.onHand;
+  const bookValue = countedIn ? book.value : posted.value;
   const unitCost =
     "unitCost" in posted ? posted.unitCost : money(issue?.unit_cost ?? "0");
   const noCost = "noCost" in posted ? posted.noCost : issue?.no_cost === true;
@@ -521,9 +568,10 @@ async function postPartMovement(
   const fits = (value: bigint, limit: bigint) =>
     value > -limit && value < limit;
   if (
-    !fits(posted.onHand, 10n ** 14n) ||
-    !fits(qty(bin.on_hand) + (issue ? quantity : -quantity), 10n ** 14n) ||
-    ![posted.value, posted.amount, posted.variance, variance].every((value) =>
+    !fits(bookOnHand, 10n ** 14n) ||
+    (!countedIn &&
+      !fits(qty(bin.on_hand) + (issue ? quantity : -quantity), 10n ** 14n)) ||
+    ![bookValue, posted.amount, movementVariance, variance].every((value) =>
       fits(value, 10n ** 16n),
     )
   )
@@ -544,7 +592,8 @@ async function postPartMovement(
         )
       : 0;
   const onHand =
-    qty(bin.on_hand) + (issue ? quantity : BigInt(staged) - quantity);
+    qty(bin.on_hand) +
+    (countedIn ? 0n : issue ? quantity : BigInt(staged) - quantity);
   const row = await createRecord<Movement>(tx, "part_movement", {
     ...resolved.target,
     id: input.id,
@@ -556,7 +605,8 @@ async function postPartMovement(
     quantity: quantityText(quantity),
     unit_cost: moneyText(unitCost),
     amount: moneyText(posted.amount),
-    variance: moneyText(posted.variance),
+    variance: moneyText(movementVariance),
+    counted_in_id: countedIn ?? null,
     receipt_unit_cost:
       "receiptUnitCost" in posted ? moneyText(posted.receiptUnitCost) : null,
     currency: allowed.currency,
@@ -567,23 +617,25 @@ async function postPartMovement(
     recharged_location_id: issue?.recharged_location_id ?? null,
     recharged_cost_centre: issue?.recharged_cost_centre ?? null,
   });
-  if ("hole" in posted && posted.hole > 0n)
+  if (!countedIn && "hole" in posted && posted.hole > 0n)
     await tx.client.query(
       "INSERT INTO part_issue_hole (id, site_id, part_id, remaining) VALUES ($1, $2, $3, $4)",
       [row.id, site, bin.part_id, quantityText(posted.hole)],
     );
-  if ("filled" in posted) await saveFilledHoles(tx, posted.filled);
+  if (!countedIn && "filled" in posted)
+    await saveFilledHoles(tx, posted.filled);
 
   const costFields = {
-    on_hand: quantityText(posted.onHand),
-    stock_value: moneyText(posted.value),
+    on_hand: quantityText(bookOnHand),
+    stock_value: moneyText(bookValue),
     variance: moneyText(variance),
     average_cost: moneyText(
-      "average" in posted ? posted.average : (book.average ?? 0n),
+      !countedIn && "average" in posted ? posted.average : (book.average ?? 0n),
     ),
-    has_cost_basis: !("average" in posted)
-      ? (previous?.has_cost_basis ?? false)
-      : !noCost || book.average !== null,
+    has_cost_basis:
+      countedIn || !("average" in posted)
+        ? (previous?.has_cost_basis ?? false)
+        : !noCost || book.average !== null,
   };
   if (previous)
     await updateRecord(tx, "part_site_cost", previous.id, costFields);
@@ -594,10 +646,40 @@ async function postPartMovement(
       part_id: bin.part_id,
       currency: allowed.currency,
     });
-  if (onHand !== qty(bin.on_hand))
-    await updateRecord(tx, "part_bin", bin.id, {
+  if (onHand !== qty(bin.on_hand)) {
+    const updated = await updateRecord(tx, "part_bin", bin.id, {
       on_hand: quantityText(onHand),
     });
+    await tx.client.query(
+      `INSERT INTO part_bin_count_movement
+       (movement_id, site_id, part_bin_id, previous_version, balance_version, delta)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        row.id,
+        site,
+        bin.id,
+        bin.balance_version,
+        updated.field_versions.on_hand,
+        quantityText(onHand - qty(bin.on_hand)),
+      ],
+    );
+  }
+  if (timing?.outcome === "recount" && counted) {
+    await updateRecord(tx, "part_bin", bin.id, { needs_count: true });
+    if (options.deviceId)
+      await queueCountTimingReview(
+        tx,
+        site,
+        options.deviceId,
+        {
+          id: counted.id,
+          bin: bin.id,
+          quantity: counted.counted_on_hand,
+          madeAt: counted.counted_at,
+        },
+        { id: row.id, quantity: row.quantity, madeAt: row.made_at },
+      );
+  }
   await reconcilePartBinReservations(tx, site, bin.id);
   if (!serialRelease && row.work_order_id)
     await emitEvent(tx, {

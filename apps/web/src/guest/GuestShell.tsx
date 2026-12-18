@@ -1,4 +1,5 @@
 import {
+  type AssignedBinCount,
   type CloseOutChanges,
   type CloseOutCommand,
   currentSite,
@@ -29,6 +30,8 @@ import {
   guestToday,
 } from "../guest-model.ts";
 import { emailLink } from "../links.ts";
+import { BinCountDialog } from "../parts/BinCountDialog.tsx";
+import { partsCopy } from "../parts-copy.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { RequestRefused } from "../requests/RequestViewPage.tsx";
 import type { DraftPhoto } from "../requests-model.ts";
@@ -339,6 +342,8 @@ function Work({
   const [typing, setTyping] = useState(false);
   const [saves, setSaves] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
+  const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
+  const [openingCount, setOpeningCount] = useState(false);
 
   const load = useCallback(async () => {
     const got = await works.detail(id);
@@ -382,6 +387,34 @@ function Work({
 
   const value = detail.value;
   const order = value.work_order;
+  const assignedCount = value.assigned_bin_count;
+  const countState =
+    assignedCount &&
+    {
+      ready: guestCopy.countReady,
+      review: guestCopy.countReview,
+      recorded: partsCopy.binCount.recorded,
+      rejected: guestCopy.countRejected,
+    }[assignedCount.state];
+  const openCount = async () => {
+    setOpeningCount(true);
+    try {
+      const got = await works.detail(id);
+      if (!got.ok) {
+        setDetail({ kind: "failed" });
+        return;
+      }
+      setDetail({ kind: "ready", value: got.value });
+      const fresh = got.value.assigned_bin_count;
+      if (fresh?.state === "ready") setCountForm(fresh);
+    } finally {
+      setOpeningCount(false);
+    }
+  };
+  const closeCount = () => {
+    setCountForm(null);
+    if (online) void load();
+  };
   const nowIso = new Date().toISOString();
   const act = async (action: GuestAction) => {
     if (!online || busy) return;
@@ -540,6 +573,46 @@ function Work({
       ) : null}
       {order.description ? (
         <p className="guest-body">{order.description}</p>
+      ) : null}
+
+      {assignedCount ? (
+        <section
+          className="guest-group"
+          aria-labelledby={`${order.id}-assigned-count`}
+        >
+          <h2 id={`${order.id}-assigned-count`} className="guest-group-title">
+            {guestCopy.assignedBinCount}
+          </h2>
+          <p className="guest-body">
+            {assignedCount.part_name} · {assignedCount.storeroom_name} ·{" "}
+            {assignedCount.bin_name}
+          </p>
+          <p className="guest-note">{countState}</p>
+          {assignedCount.state === "ready" ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online || openingCount}
+              onClick={() => void openCount()}
+            >
+              {partsCopy.binCount.action}
+            </button>
+          ) : null}
+          {countForm?.id === assignedCount.id ? (
+            <BinCountDialog
+              siteId={site.id}
+              siteName={site.name}
+              part={countForm.part_name}
+              bin={{ ...countForm, id: countForm.bin_id }}
+              balanceVersion={countForm.balance_version}
+              assignmentId={countForm.id}
+              online={online}
+              onClose={closeCount}
+              onSaved={closeCount}
+              onSignedOut={closeCount}
+            />
+          ) : null}
+        </section>
       ) : null}
 
       <section className="guest-group" aria-labelledby={`${order.id}-time`}>

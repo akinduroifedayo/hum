@@ -17,6 +17,7 @@ describe("sync registry", () => {
       ["asset_downtime", "recordAssetDowntime"],
       ["work_order", "editWorkOrders"],
       ["part_movement", ["issueParts", "returnParts"]],
+      ["part_bin_count", "recordBinCount"],
       ["serial_spare_repair_cycle", "inspectSerialSpare"],
       ["serial_spare_action", "inspectSerialSpare"],
       ["part_transfer_site", "dispatchPartTransfers"],

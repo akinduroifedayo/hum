@@ -197,6 +197,7 @@ import {
   workOrdersEmptyOf,
 } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { AssignBinCount } from "./AssignBinCount.tsx";
 import { ChecklistSection } from "./ChecklistSection.tsx";
 import {
   CloseOutEditor,
@@ -3085,6 +3086,14 @@ function WorkOrderSheet({
                   </div>
                 </dl>
               </section>
+              {may("assignGuestBinCount") && !isLocked(order.status) ? (
+                <AssignBinCount
+                  key={order.id}
+                  order={order.id}
+                  label={`${codeOf(order)} · ${order.title}`}
+                  online={online}
+                />
+              ) : null}
               {timeStrip ? (
                 <TimeWorkedStrip
                   strip={timeStrip}

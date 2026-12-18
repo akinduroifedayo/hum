@@ -2544,6 +2544,48 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.binCountAssignmentOptions(
+        req.personId,
+        req.id,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.post("/api/work-orders/:id/bin-count-assignment", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      const command =
+        body?.kind === "assign" &&
+        typeof body.guest_id === "string" &&
+        UUID.test(body.guest_id) &&
+        typeof body.bin_id === "string" &&
+        UUID.test(body.bin_id)
+          ? {
+              kind: "assign" as const,
+              guest_id: body.guest_id.toLowerCase(),
+              bin_id: body.bin_id.toLowerCase(),
+            }
+          : body?.kind === "revoke" &&
+              typeof body.assignment_id === "string" &&
+              UUID.test(body.assignment_id)
+            ? {
+                kind: "revoke" as const,
+                assignment_id: body.assignment_id.toLowerCase(),
+              }
+            : null;
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.changeBinCountAssignment(
+        req.personId,
+        req.id,
+        command,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.patch("/api/work-orders/:id", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -5006,6 +5048,106 @@ export function createApp({
         input,
       );
       return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+
+    app.patch(
+      "/api/sites/:siteId/storeroom-bins/:binId/count-priority",
+      async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const { siteId, binId } = c.req.param();
+        if (!UUID.test(siteId) || !UUID.test(binId))
+          return partsError(c, { error: "not_found" });
+        const body = (await readBody(c)) as Record<string, unknown> | null;
+        if (typeof body?.priority !== "boolean")
+          return partsError(c, {
+            error: "bad_request",
+            field: "priority",
+            problem: "invalid",
+          });
+        const res = await parts.setBinCountPriority(
+          who.identity.person_id,
+          siteId.toLowerCase(),
+          binId.toLowerCase(),
+          body.priority,
+        );
+        return "error" in res ? partsError(c, res) : c.json(res);
+      },
+    );
+
+    app.patch("/api/sites/:siteId/count-approval-threshold", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      const threshold = body?.threshold;
+      if (threshold !== null && typeof threshold !== "string")
+        return partsError(c, {
+          error: "bad_request",
+          field: "threshold",
+          problem: "invalid",
+        });
+      const res = await parts.setCountApprovalThreshold(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        threshold,
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/part-bins/:binId/counts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const { siteId, binId } = c.req.param();
+      if (!UUID.test(siteId) || !UUID.test(binId))
+        return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (
+        !body ||
+        typeof body.id !== "string" ||
+        !UUID.test(body.id) ||
+        typeof body.counted_at !== "string" ||
+        typeof body.balance_version !== "number" ||
+        typeof body.quantity !== "string" ||
+        !/^(?:0|[1-9][0-9]{0,10})(?:\.[0-9]{1,3})?$/.test(body.quantity) ||
+        typeof body.reason !== "string"
+      )
+        return partsError(c, { error: "bad_request" });
+      const [whole, fraction = ""] = body.quantity.split(".");
+      const result = await parts.submitBinCount(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        {
+          id: body.id.toLowerCase(),
+          bin: binId.toLowerCase(),
+          countedAt: new Date(body.counted_at),
+          balanceVersion: body.balance_version,
+          quantity: BigInt(whole + fraction.padEnd(3, "0")),
+          reason: body.reason,
+        },
+        who.identity.device_id,
+      );
+      if ("error" in result && result.error !== undefined) {
+        if (
+          result.error === "id_taken" ||
+          result.error === "serial_count_required"
+        )
+          return c.json(result, 409);
+        return partsError(c, { error: result.error });
+      }
+      if (result.outcome === "awaiting_approval")
+        return c.json(
+          {
+            outcome: result.outcome,
+            id: result.id,
+            review_id: result.reviewId,
+          },
+          202,
+        );
+      if (result.outcome !== "posted")
+        return c.json({ outcome: result.outcome }, 409);
+      return c.json({ outcome: "posted", id: result.count.id });
     });
 
     app.get("/api/sites/:siteId/parts", async (c) => {

@@ -1,4 +1,5 @@
 import {
+  dueCountBins,
   type LabelRecord,
   mayHere,
   type PartSummary,
@@ -21,6 +22,7 @@ import {
   verifiedSiteTotals,
 } from "../parts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { BinCountDialog } from "./BinCountDialog.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
 import { PartIssues } from "./PartIssues.tsx";
@@ -66,7 +68,25 @@ export function PartsPage({
   onSignedOut: () => void;
 }) {
   const perms = partsPermissions(session);
+  const mayCount = mayHere(session, "recordBinCount");
   const [state, dispatch] = useReducer(partsReducer, siteId, initialPartsState);
+  const [countsSite, setCountsSite] = useState<string | null>(null);
+  const [countTarget, setCountTarget] = useState<{
+    siteId: string;
+    part: string;
+    bin: ReturnType<typeof dueCountBins>[number]["bin"];
+    balanceVersion: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!mayCount || (countTarget && countTarget.siteId !== siteId))
+      setCountTarget(null);
+  }, [countTarget, mayCount, siteId]);
+  const showCounts = countsSite === siteId && perms.mayRead;
+  useEffect(() => {
+    if (countsSite !== null && (!perms.mayRead || countsSite !== siteId)) {
+      setCountsSite(null);
+    }
+  }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
   const [addBinOpen, setAddBinOpen] = useState(false);
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
@@ -259,6 +279,11 @@ export function PartsPage({
   );
   const hasQuery = state.query.trim().length > 0;
 
+  const dueBins =
+    showCounts && state.siteId === siteId && state.load.kind === "loaded"
+      ? dueCountBins(state.load.parts)
+      : [];
+
   const openQrLabel = (record: LabelRecord) => {
     if (!onPrintLabel) {
       setQrRetryPart(record);
@@ -280,7 +305,19 @@ export function PartsPage({
       <section className="parts-list-pane" aria-label={words.pageTitle}>
         <div className="parts-list-head">
           <h1 className="hum-type-title-page">{words.pageTitle}</h1>
-          {perms.mayAddPart ? (
+          {perms.mayRead ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => {
+                setCountsSite(showCounts ? null : siteId);
+                dispatch({ type: "select", partId: null });
+              }}
+            >
+              {showCounts ? words.backFromCounts : words.counts}
+            </button>
+          ) : null}
+          {!showCounts && perms.mayAddPart ? (
             <button
               type="button"
               className="hum-btn hum-btn--primary"
@@ -342,6 +379,54 @@ export function PartsPage({
               {words.tryAgain}
             </button>
           </div>
+        ) : showCounts ? (
+          state.siteId === siteId && (
+            <section aria-label={words.dueBins}>
+              <h2>{words.dueBins}</h2>
+              <ul className="parts-results">
+                {dueBins.map(({ part, bin }) => (
+                  <li key={bin.id} className="parts-result-item">
+                    <button
+                      type="button"
+                      className="parts-result-btn"
+                      onClick={(event) => {
+                        selectedRowRef.current = event.currentTarget;
+                        dispatch({ type: "select", partId: part.id });
+                      }}
+                    >
+                      <span className="parts-result-main">
+                        <span className="parts-result-name">{part.name}</span>
+                        <span className="parts-result-meta">
+                          {bin.storeroom_name} · {bin.bin_name}
+                        </span>
+                      </span>
+                    </button>
+                    {mayCount && typeof bin.balance_version === "number" && (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        disabled={!online}
+                        onClick={() => {
+                          if (typeof bin.balance_version === "number")
+                            setCountTarget({
+                              siteId,
+                              part: part.name,
+                              bin,
+                              balanceVersion: bin.balance_version,
+                            });
+                        }}
+                      >
+                        {words.binCount.action}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {dueBins.length === 0 ? (
+                <p role="status">{words.noDueBins}</p>
+              ) : null}
+            </section>
+          )
         ) : state.load.parts.length === 0 ? (
           <div className="parts-empty-state">
             <h2 className="hum-type-title-section">
@@ -794,6 +879,26 @@ export function PartsPage({
         )}
       </section>
 
+      {countTarget && countTarget.siteId === siteId && mayCount && (
+        <BinCountDialog
+          siteId={siteId}
+          siteName={siteName}
+          part={countTarget.part}
+          bin={countTarget.bin}
+          balanceVersion={countTarget.balanceVersion}
+          online={online}
+          onSignedOut={onSignedOut}
+          onClose={() => setCountTarget(null)}
+          onSaved={(queued) => {
+            setCountTarget(null);
+            void loadList(siteId, state.query);
+            notify(
+              queued ? words.binCount.awaiting : words.binCount.recorded,
+              true,
+            );
+          }}
+        />
+      )}
       {addPartOpen ? (
         <AddPartDialog
           siteId={siteId}

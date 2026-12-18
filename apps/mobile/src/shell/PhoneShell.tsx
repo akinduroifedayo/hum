@@ -2157,6 +2157,7 @@ function Frame({
             session={session}
             api={parts.api}
             online={status.connection === "online"}
+            syncedAt={syncedAt}
             auditAccess={locations.audit ?? null}
             initialPartId={parts.openPartId}
             onClearInitialPart={parts.onClearOpenPart}

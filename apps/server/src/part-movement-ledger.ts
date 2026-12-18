@@ -23,7 +23,7 @@ function least(first: bigint, second: bigint) {
 }
 const divide = (dividend: bigint, divisor: bigint) =>
   (dividend + divisor / 2n) / divisor;
-const extendedCost = (quantity: bigint, price: bigint) =>
+export const extendedCost = (quantity: bigint, price: bigint) =>
   divide(quantity * price, 1000n);
 
 export interface PartCostBook {

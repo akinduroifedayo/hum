@@ -18,6 +18,7 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { assetsOf, commandAsset } from "../src/assets/store.ts";
 import { localEditsFor } from "../src/audit/local.ts";
+import { partsApi } from "../src/parts/api.ts";
 import { sheetLayout } from "../src/shell/layout.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
@@ -138,11 +139,12 @@ function pullAgain(
   });
 }
 
-function phone(): DeviceStore {
+function phone(isOffline?: () => boolean): DeviceStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-work-"));
   dirs.push(dir);
   const store = DeviceStore.open(
     nodeSqliteDriver(path.join(dir, "phone.sqlite")),
+    isOffline,
   );
   store.applyPull({
     sites: [SITE],
@@ -1090,4 +1092,245 @@ describe("priority on the phone (#156)", () => {
       "You changed WO-0041 to Priority 1 on this phone at 04:52. Someone had already changed its priority. Nothing else changed.",
     );
   });
+});
+
+it("reopens only its assigned guest count after a cold offline launch", async () => {
+  let store = phone();
+  pullAgain(store, 2, { assignee_ids: [ME.id] });
+  const bin = "eac42b30-6777-4a47-a227-6227c562cf6b";
+  const input = {
+    id: "159e9f18-20c1-4b69-8c2e-ba0979ce909c",
+    balance_version: 4,
+    counted_at: new Date().toISOString(),
+    quantity: "8",
+    reason: "Counted assigned bin",
+  };
+  const assignment = {
+    id: input.id,
+    bin_id: bin,
+    balance_version: input.balance_version,
+    part_name: "Seal",
+    storeroom_name: "Store",
+    bin_name: "Shelf",
+    state: "ready",
+  };
+  let writes = 0;
+  let response: object | null = { assigned_bin_count: assignment };
+  const client = (person = ME.id, endsOn = "2099-12-31") =>
+    partsApi("https://hum.example", "fixture", {
+      fetch: async () => {
+        if (response === null) throw new TypeError("offline");
+        return Response.json({
+          work_order: PULLED_ORDER,
+          events: [],
+          ...response,
+        });
+      },
+      guestCountScope: {
+        store: () => store,
+        person,
+        site: SITE,
+        endsOn,
+        timeZone: "America/Chicago",
+      },
+      movementDevice: {
+        store: () => store,
+        onWrite: () => {
+          writes += 1;
+        },
+      },
+    });
+  const order = PULLED_ORDER.id;
+  const online = client();
+  assert.equal(online.cachedAssignedBinCount?.(order), null);
+  assert.equal(online.queueBinCount?.(SITE, bin, input, order), false);
+  assert.deepEqual(await online.assignedBinCount?.(order), {
+    kind: "ok",
+    value: assignment,
+  });
+  store.close();
+  response = null;
+  store = DeviceStore.open(
+    nodeSqliteDriver(path.join(dirs.at(-1) ?? "", "phone.sqlite")),
+    () => true,
+  );
+  const api = client();
+  assert.deepEqual(api.cachedAssignedBinCount?.(order), assignment);
+  assert.equal(client("another-person").cachedAssignedBinCount?.(order), null);
+  assert.equal(
+    client(ME.id, "2000-01-01").cachedAssignedBinCount?.(order),
+    null,
+  );
+  assert.equal((await api.assignedBinCount?.(order))?.kind, "unreachable");
+  assert.deepEqual(api.cachedAssignedBinCount?.(order), assignment);
+  assert.equal(store.record("part_bin", bin), undefined);
+  assert.equal(api.queueBinCount?.(SITE, bin, input), false);
+  assert.equal(api.queueBinCount?.(SITE, bin, input, bin), false);
+  assert.equal(api.queueBinCount?.(SITE, order, input, order), false);
+  assert.equal(
+    api.queueBinCount?.(SITE, bin, { ...input, balance_version: 3 }, order),
+    false,
+  );
+  assert.equal(
+    api.queueBinCount?.(SITE, bin, { ...input, id: order }, order),
+    false,
+  );
+  assert.equal(api.queueBinCount?.(SITE, bin, input, order), true);
+  assert.equal(api.queueBinCount?.(SITE, bin, input, order), false);
+  assert.equal(api.assignedCountPending?.(input.id), true);
+  assert.equal(writes, 1);
+  const queued = store.outbox().map(({ change }) => ({
+    id: change.record_id,
+    table: change.table,
+    offline: change.made_offline,
+    fields: change.fields,
+  }));
+  assert.deepEqual(queued, [
+    {
+      id: input.id,
+      table: "part_bin_count",
+      offline: true,
+      fields: {
+        part_bin_id: bin,
+        balance_version: 4,
+        quantity: "8",
+        reason: input.reason,
+      },
+    },
+  ]);
+  const [sent] = store.outbox();
+  assert.ok(sent);
+  store.applyReceipts([
+    {
+      change_id: sent.change.change_id,
+      outcome: "late",
+      review_id: "review-1",
+      record_version: 0,
+      field_versions: {},
+      conflicts: [],
+    },
+  ]);
+  assert.equal(api.cachedAssignedBinCount?.(order)?.state, "review");
+  assert.equal(api.queueBinCount?.(SITE, bin, input, order), false);
+
+  pullAgain(store, 3, { assignee_ids: [] });
+  assert.equal(api.cachedAssignedBinCount?.(order), null);
+  assert.equal(api.queueBinCount?.(SITE, bin, input, order), false);
+  pullAgain(store, 4, { assignee_ids: [ME.id] });
+  assert.equal(api.cachedAssignedBinCount?.(order), null);
+  response = { assigned_bin_count: assignment };
+  assert.equal((await api.assignedBinCount?.(order))?.kind, "ok");
+  assert.deepEqual(api.cachedAssignedBinCount?.(order), assignment);
+  response = {};
+  assert.deepEqual(await api.assignedBinCount?.(order), {
+    kind: "ok",
+    value: null,
+  });
+  assert.equal(client().cachedAssignedBinCount?.(order), null);
+  store.close();
+});
+
+it("keeps the original staff count after a lost POST reply while still online", async () => {
+  const bin = "eac42b30-6777-4a47-a227-6227c562cf6b";
+  const input = {
+    id: "159e9f18-20c1-4b69-8c2e-ba0979ce909c",
+    balance_version: 4,
+    counted_at: new Date(Date.now() - 1000).toISOString(),
+    quantity: "8",
+    reason: "Read shelf count",
+  };
+  const store = phone(() => false);
+  store.applyPull({
+    sites: [SITE],
+    pages: [
+      {
+        site_id: SITE,
+        cursor: "count",
+        more: false,
+        rows: [row("part_bin", { id: bin, site_id: SITE })],
+      },
+    ],
+  });
+  let submitted: unknown;
+  const api = partsApi("https://hum.example", "fixture", {
+    fetch: async (_url, request) => {
+      submitted = JSON.parse(String(request?.body));
+      throw new TypeError("The connection dropped before the reply");
+    },
+    movementDevice: { store: () => store, onWrite: () => {} },
+  });
+
+  assert.deepEqual(await api.submitBinCount?.(SITE, bin, input), {
+    kind: "ok",
+    value: "pending",
+  });
+  assert.deepEqual(submitted, input);
+  assert.equal(api.queueBinCount?.(SITE, bin, input), false);
+  const [entry] = store.outbox();
+  assert.equal(store.outbox().length, 1);
+  assert.equal(entry?.change.record_id, input.id);
+  assert.equal(entry?.change.made_at, input.counted_at);
+  assert.equal(entry?.change.made_offline, true);
+  assert.deepEqual(entry?.change.fields, {
+    part_bin_id: bin,
+    balance_version: input.balance_version,
+    quantity: input.quantity,
+    reason: input.reason,
+  });
+  store.close();
+});
+
+it("reloads due count bins only for the cached site after reopening the store", () => {
+  let store = phone();
+  const client = () =>
+    partsApi("https://hum.example", "fixture", {
+      movementDevice: { store: () => store, onWrite: () => {} },
+    });
+  const totals = { on_hand: 10, reserved: 0, available: 10, on_order: 0 };
+  const part = {
+    id: LINE,
+    scope: "local" as const,
+    site_id: SITE,
+    code: "PRT-001",
+    qr_token: "seal",
+    name: "Seal",
+    description: null,
+    manufacturer: null,
+    manufacturer_part_number: null,
+    stock_unit: "each",
+    totals,
+    storerooms: [
+      {
+        id: "store",
+        name: "Store",
+        totals,
+        bins: [
+          {
+            ...totals,
+            id: "bin-record",
+            bin_id: "bin",
+            bin_name: "Shelf",
+            storeroom_id: "store",
+            storeroom_name: "Store",
+            balance_version: 4,
+            needs_count: true,
+          },
+        ],
+      },
+    ],
+  };
+  client().saveStockCounts?.(SITE, [
+    part,
+    { ...part, id: "not-due", storerooms: [] },
+  ]);
+  store.close();
+  store = DeviceStore.open(
+    nodeSqliteDriver(path.join(dirs.at(-1) ?? "", "phone.sqlite")),
+    () => true,
+  );
+  assert.deepEqual(client().cachedStockCounts?.(SITE), [part]);
+  assert.equal(client().cachedStockCounts?.("another-site"), null);
+  store.applyPull({ sites: [], pages: [] });
+  assert.equal(client().cachedStockCounts?.(SITE), null);
+  store.close();
 });

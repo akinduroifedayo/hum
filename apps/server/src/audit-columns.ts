@@ -811,6 +811,7 @@ export const AUDIT_COLUMNS = perLanguage(
         "created_by",
       ),
       site: {
+        count_approval_threshold: "hidden",
         ...RECORD,
         allow_reserved_as_kitted: yesNo(
           t("server.audit.partReservation.reserveOnly"),
@@ -1168,6 +1169,15 @@ export const AUDIT_COLUMNS = perLanguage(
             ),
             signed_off: t(
               "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off",
+            ),
+            count_replayed: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_replayed",
+            ),
+            count_timing: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_timing",
+            ),
+            count_discrepancy: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_discrepancy",
             ),
           },
         ),
@@ -2329,6 +2339,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
       },
       storeroom_bin: {
+        count_priority: "hidden",
         ...RECORD,
         site_id: "hidden",
         storeroom_id: reference(
@@ -2339,6 +2350,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
       },
       part_bin: {
+        last_completed_count_at: "hidden",
         ...RECORD,
         needs_count: yesNo(sessionText("session.part-issue.count")),
         site_id: "hidden",
@@ -2570,6 +2582,7 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
       },
       part_movement: {
+        counted_in_id: "hidden",
         ...RECORD,
         variance: "hidden",
         receipt_unit_cost: count(

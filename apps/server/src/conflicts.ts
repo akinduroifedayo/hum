@@ -242,6 +242,17 @@ const RECORD_SQL = `CASE c.table_name
     LEFT JOIN serial_spare_action ins ON ins.id = c.record_id AND ins.site_id = c.site_id
     WHERE ch.change_id = c.change_id AND ch.site_id = c.site_id)
   WHEN 'serial_spare_repair_cycle' THEN ${entryWorkOrderSql("repair_work_order_id")}
+  WHEN 'part_bin_count' THEN (
+    SELECT jsonb_build_object('id', b.id, 'code', p.code, 'name', p.name || ' · ' || sb.name,
+      'version', 0, 'field_versions', '{}'::jsonb)
+    FROM sync_change ch
+    JOIN part_bin b ON b.id::text = coalesce(
+      ch.payload -> 'fields' ->> 'bin', ch.payload -> 'fields' ->> 'part_bin_id'
+    ) AND b.site_id = c.site_id
+    JOIN part p ON p.id = b.part_id
+    JOIN storeroom_bin sb ON sb.id = b.bin_id
+    WHERE ch.change_id = c.change_id AND b.deleted_at IS NULL
+  )
   WHEN 'part_movement' THEN (
     SELECT to_jsonb(m) || jsonb_build_object('code', p.code, 'name', p.name,
       'state', w.status, 'asset_retired', a.state = 'retired', 'work_order_code', w.code,

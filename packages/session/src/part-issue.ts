@@ -73,6 +73,7 @@ export interface PartIssueView {
   recharged_asset_id?: string | null;
   recharged_cost_centre?: string | null;
   variance?: string;
+  counted_in_id?: string | null;
   receipt_unit_cost?: string | null;
 }
 
@@ -225,6 +226,9 @@ export function parsePartMovement(value: unknown, site: string): PartMovement {
     created_at: str(row.created_at, "created_at"),
     created_by: str(row.created_by, "created_by"),
     pending: bool(row.pending, "pending"),
+    ...(row.counted_in_id === undefined
+      ? {}
+      : { counted_in_id: nullable(row.counted_in_id, "counted_in_id") }),
     ...(row.variance === undefined
       ? {}
       : { variance: money(row.variance, "variance") }),

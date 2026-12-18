@@ -38,6 +38,7 @@ describe("Parts catalogue, storerooms, bins and stock counts (#1102)", () => {
   let siteB: Site;
   let storekeeperA: string;
   let companyManager: string;
+  let companyAdmin: string;
   let techA: string;
   let viewerB: string;
   const tokens = new Map<string, string>();
@@ -76,6 +77,7 @@ describe("Parts catalogue, storerooms, bins and stock counts (#1102)", () => {
     h = await startSyncHarness();
     storekeeperA = await h.person("Example Storekeeper A");
     companyManager = await h.person("Example Company Manager");
+    companyAdmin = await h.person("Example Company Admin");
     techA = await h.person("Example Technician A");
     viewerB = await h.person("Example Viewer B");
 
@@ -88,6 +90,7 @@ describe("Parts catalogue, storerooms, bins and stock counts (#1102)", () => {
         person_id: techA,
         roles: ["Technician"],
       });
+      await updateRecord(tx, "person", companyAdmin, { company_role: "Admin" });
       await updateRecord(tx, "person", companyManager, {
         company_role: "Manager",
       });
@@ -470,5 +473,81 @@ describe("Parts catalogue, storerooms, bins and stock counts (#1102)", () => {
     const kinds = new Set(events.rows.map((r) => r.kind));
     assert.ok(kinds.has("part_created"));
     assert.ok(kinds.has("part_placed"));
+  });
+
+  it("authorizes count policy writes at the bin and site", async () => {
+    const prefix = `/api/sites/${siteA.id}`;
+    const room = await send("POST", `${prefix}/storerooms`, storekeeperA, {
+      name: "Count policy room",
+    });
+    assert.equal(room.status, 201);
+    const { storeroom } = (await room.json()) as { storeroom: { id: string } };
+    const created = await send(
+      "POST",
+      `${prefix}/storerooms/${storeroom.id}/bins`,
+      storekeeperA,
+      { name: "Count policy bin" },
+    );
+    assert.equal(created.status, 201);
+    const { bin } = (await created.json()) as { bin: { id: string } };
+    const binPath = `storeroom-bins/${bin.id}/count-priority`;
+    assert.equal(
+      (await send("PATCH", `${prefix}/${binPath}`, techA, { priority: true }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await send(
+          "PATCH",
+          `/api/sites/${siteB.id}/${binPath}`,
+          companyManager,
+          { priority: true },
+        )
+      ).status,
+      404,
+    );
+    const prioritized = await send(
+      "PATCH",
+      `${prefix}/${binPath}`,
+      storekeeperA,
+      {
+        priority: true,
+      },
+    );
+    assert.equal(prioritized.status, 200, await prioritized.text());
+    const storedBin = await h.pool.query(
+      "SELECT count_priority FROM storeroom_bin WHERE id = $1",
+      [bin.id],
+    );
+    assert.equal(storedBin.rows[0].count_priority, true);
+
+    const setting = `${prefix}/count-approval-threshold`;
+    assert.equal(
+      (await send("PATCH", setting, storekeeperA, { threshold: "25.50" }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (await send("PATCH", setting, companyAdmin, { threshold: "-1" })).status,
+      400,
+    );
+    const set = await send("PATCH", setting, companyAdmin, {
+      threshold: "25.50",
+    });
+    assert.equal(set.status, 200, await set.text());
+    const storedThreshold = async () =>
+      (
+        await h.pool.query(
+          "SELECT count_approval_threshold FROM site WHERE id = $1",
+          [siteA.id],
+        )
+      ).rows[0].count_approval_threshold;
+    assert.equal(await storedThreshold(), "25.5000");
+    const cleared = await send("PATCH", setting, companyAdmin, {
+      threshold: null,
+    });
+    assert.equal(cleared.status, 200, await cleared.text());
+    assert.equal(await storedThreshold(), null);
   });
 });

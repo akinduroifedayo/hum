@@ -411,6 +411,18 @@
   box-shadow: var(--shadow-modal);
 }
 
+@media (max-width: 767px) {
+  .guest-bin-assignment-dialog {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - var(--space-lg));
+    margin: auto 0 0;
+    padding-bottom: max(var(--space-lg), env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+}
+
 .parts-dialog::backdrop {
   background: var(--scrim);
 }

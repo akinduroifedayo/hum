@@ -3,11 +3,23 @@ import {
   type AddAssetTypePartAnswer,
   type AssetPartsView,
   type AssetTypePartsView,
+  type AssignedBinCount,
   assetPartPath,
   assetPartsPath,
   assetTypePartPath,
   assetTypePartsPath,
+  assignedBinCountOf,
   availableSerialsPath,
+  type BinCountAssignmentCommand,
+  type BinCountAssignmentOptions,
+  type BinCountInput,
+  binCountAssignmentPath,
+  binCountPath,
+  binCountResult,
+  dayIn,
+  dueCountBins,
+  isLocked,
+  isWorkOrderStatus,
   type KitJournal,
   type LinkPartInput,
   type NewBinInput,
@@ -25,6 +37,7 @@ import {
   parseAssetTypePartsView,
   parseAvailableSerials,
   parseBinAnswer,
+  parseBinCountAssignmentOptions,
   parseOpeningBalanceActivity,
   parsePartDetail,
   parsePartKitError,
@@ -39,6 +52,7 @@ import {
   parseShipment,
   parseStoreroomAnswer,
   parseStoreroomsList,
+  parseWorkOrderDetail,
   partKitClient,
   type ReservationClient,
   reservationClient,
@@ -58,6 +72,7 @@ import {
   transferFailure,
   type UpdatePartInput,
 } from "@hum/session";
+import type { DeviceStore } from "@hum/sync/device";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { newDeviceId } from "../auth/device-id.ts";
 import { type PhonePartIssuesApi, phonePartIssues } from "./part-issue-api.ts";
@@ -95,6 +110,37 @@ export interface PartsApi {
   ): Promise<PartsAnswer<"confirmed">>;
   serialSparesDevice?: ReturnType<typeof serialSparesDevice>;
 
+  cachedStockCounts?: (site: string) => readonly PartSummary[] | null;
+  saveStockCounts?: (
+    site: string,
+    parts: readonly PartSummary[] | null,
+  ) => void;
+  pendingBinCounts?: (site: string) => ReadonlySet<string>;
+  queueBinCount?: (
+    site: string,
+    bin: string,
+    input: BinCountInput,
+    assignedOrder?: string,
+  ) => boolean;
+  binCountAssignmentOptions?(
+    order: string,
+    signal?: AbortSignal,
+  ): Promise<PartsAnswer<BinCountAssignmentOptions>>;
+  changeBinCountAssignment?(
+    order: string,
+    command: BinCountAssignmentCommand,
+  ): Promise<PartsAnswer<string>>;
+  assignedBinCount?(
+    order: string,
+    signal?: AbortSignal,
+  ): Promise<PartsAnswer<AssignedBinCount | null>>;
+  cachedAssignedBinCount?(order: string): AssignedBinCount | null;
+  assignedCountPending?(id: string): boolean;
+  submitBinCount?: (
+    site: string,
+    bin: string,
+    input: BinCountInput,
+  ) => Promise<PartsAnswer<"posted" | "awaiting_approval" | "pending">>;
   movements?: PhonePartIssuesApi;
   transfers?: TransferApi;
   transferNotice?: {
@@ -181,11 +227,72 @@ export function partsApi(
   token: string,
   options: ApiOptions & {
     kitJournal?: KitJournal;
-    movementDevice?: PhoneMovementDevice;
+    movementDevice?: Omit<PhoneMovementDevice, "store"> & {
+      store: () => DeviceStore | null;
+    };
     transferActor?: string;
+    guestCountScope?: {
+      store: () => DeviceStore | null;
+      person: string;
+      site: string;
+      endsOn: string;
+      timeZone: string;
+    };
   } = {},
 ): PartsApi {
+  const guestScope = options.guestCountScope;
+  const guestOrderScope = (order: string) => {
+    const store = guestScope?.store();
+    const record = store?.record("work_order", order);
+    if (
+      !guestScope ||
+      !store ||
+      !record ||
+      record.site_id !== guestScope.site ||
+      record.data.deleted_at ||
+      !Array.isArray(record.data.assignee_ids) ||
+      !record.data.assignee_ids.includes(guestScope.person) ||
+      !isWorkOrderStatus(record.data.status) ||
+      isLocked(record.data.status) ||
+      dayIn(guestScope.timeZone, new Date()) > guestScope.endsOn
+    )
+      return null;
+    return { ...guestScope, store };
+  };
+  const cachedAssignedBinCount = (order: string) => {
+    const scope = guestOrderScope(order);
+    return scope
+      ? assignedBinCountOf(
+          scope.store.assignedBinCountCopy(order, scope.site, scope.person),
+        )
+      : null;
+  };
+  const pendingBinCounts = (site: string) => {
+    const pending = new Set<string>();
+    for (const entry of options.movementDevice?.store()?.outbox() ?? []) {
+      const bin = entry.change.fields.part_bin_id;
+      if (
+        entry.change.site_id === site &&
+        entry.change.table === "part_bin_count" &&
+        (entry.state !== "sent" || entry.awaitingCopy) &&
+        typeof bin === "string"
+      )
+        pending.add(bin);
+    }
+    return pending;
+  };
   const call = apiCaller(baseUrl, parsePartsError, options);
+  const count = apiCaller<PartsError>(
+    baseUrl,
+    (body) =>
+      typeof body === "object" &&
+      body !== null &&
+      "outcome" in body &&
+      (body.outcome === "recount" || body.outcome === "rejected")
+        ? { error: "bad_request" }
+        : parsePartsError(body),
+    options,
+  );
   const move = apiCaller(baseUrl, transferFailure, options);
   const serialCall = apiCaller(
     baseUrl,
@@ -219,6 +326,56 @@ export function partsApi(
       );
     return result.value;
   }
+  const queueBinCount: NonNullable<PartsApi["queueBinCount"]> = (
+    site,
+    bin,
+    input,
+    assignedOrder,
+  ) => {
+    const device = options.movementDevice;
+    const store = device?.store();
+    if (!store || !device) return false;
+    if (guestScope || assignedOrder) {
+      const assignment = assignedOrder
+        ? cachedAssignedBinCount(assignedOrder)
+        : null;
+      if (
+        guestScope?.site !== site ||
+        assignment?.state !== "ready" ||
+        assignment.id !== input.id ||
+        assignment.bin_id !== bin ||
+        assignment.balance_version !== input.balance_version
+      )
+        return false;
+    } else if (store.record("part_bin", bin)?.site_id !== site) {
+      return false;
+    }
+    if (
+      store.record("part_bin_count", input.id) ||
+      pendingBinCounts(site).has(bin)
+    )
+      return false;
+    const fields = {
+      part_bin_id: bin,
+      balance_version: input.balance_version,
+      quantity: input.quantity,
+      reason: input.reason,
+    };
+    if (guestScope) {
+      store.create(
+        "part_bin_count",
+        site,
+        fields,
+        undefined,
+        input.id,
+        assignedOrder,
+      );
+    } else {
+      store.queueStaffBinCount(site, input.id, input.counted_at, fields);
+    }
+    device.onWrite();
+    return true;
+  };
   return {
     availableSerials: (site, bin, signal) =>
       serialCall(
@@ -251,6 +408,103 @@ export function partsApi(
         parseSerialSpareReceipt,
       ),
     serialSparesDevice: serialSparesDevice(options.movementDevice),
+    pendingBinCounts,
+    binCountAssignmentOptions: (order, signal) =>
+      call(
+        binCountAssignmentPath(order),
+        { method: "GET", token, secret: true, signal },
+        (body) => {
+          const options = parseBinCountAssignmentOptions(body);
+          if (!options) throw new Error("invalid bin count options");
+          return options;
+        },
+      ),
+    changeBinCountAssignment: (order, command) =>
+      call(
+        binCountAssignmentPath(order),
+        { method: "POST", token, secret: true, body: command },
+        (body) => {
+          if (
+            typeof body !== "object" ||
+            body === null ||
+            !("id" in body) ||
+            typeof body.id !== "string"
+          )
+            throw new Error("invalid bin count assignment confirmation");
+          return body.id;
+        },
+      ),
+    assignedBinCount: async (order, signal) => {
+      const before = guestOrderScope(order);
+      const answer = await call(
+        `/api/work-orders/${encodeURIComponent(order)}`,
+        { method: "GET", token, secret: true, signal },
+        (value) => {
+          const detail = parseWorkOrderDetail(value);
+          if (!detail) throw new Error("invalid work order");
+          if (
+            detail.work_order.id !== order ||
+            detail.work_order.site_id !== guestScope?.site
+          )
+            throw new Error("unexpected work order");
+          return detail.assigned_bin_count ?? null;
+        },
+      );
+      if (!signal?.aborted && answer.kind !== "unreachable") {
+        const scope = guestOrderScope(order);
+        if (scope && scope.store === before?.store) {
+          scope.store.saveAssignedBinCountCopy(
+            order,
+            scope.site,
+            scope.person,
+            answer.kind === "ok" && answer.value ? { ...answer.value } : null,
+          );
+        }
+      }
+      return answer;
+    },
+    cachedAssignedBinCount,
+    assignedCountPending: (id) =>
+      options.movementDevice
+        ?.store()
+        ?.outbox()
+        .some(
+          ({ change, state }) =>
+            change.table === "part_bin_count" &&
+            change.record_id === id &&
+            state !== "sent",
+        ) ?? false,
+    cachedStockCounts: (site) => {
+      const copy = options.movementDevice?.store()?.stockCountCopy(site);
+      return copy ? parsePartsList(copy).parts : null;
+    },
+    saveStockCounts: (site, parts) => {
+      const dueParts = parts && [
+        ...new Set(dueCountBins(parts).map(({ part }) => part)),
+      ];
+      options.movementDevice
+        ?.store()
+        ?.saveStockCountCopy(
+          site,
+          dueParts ? JSON.stringify({ parts: dueParts }) : null,
+        );
+    },
+    queueBinCount,
+    submitBinCount: async (site, bin, input) => {
+      const answer = await count(
+        binCountPath(site, bin),
+        { method: "POST", body: input, token, secret: true },
+        (body) => binCountResult(body, input.id),
+      );
+      if (
+        answer.kind === "unreachable" &&
+        !guestScope &&
+        queueBinCount(site, bin, input)
+      ) {
+        return { kind: "ok", value: "pending" };
+      }
+      return answer;
+    },
     movements: phonePartIssues(baseUrl, token, options),
     transfers: transferClient(
       transferRequest,

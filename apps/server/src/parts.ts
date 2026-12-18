@@ -26,6 +26,8 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { emitEvent } from "./events.ts";
+import { postLiveBinCount } from "./part-count-posting.ts";
+import { nextBinCountAt } from "./part-count-reconciliation.ts";
 import { countsFrom, type StockCounts } from "./stock-counts.ts";
 import { roundQty } from "./stock-quantity.ts";
 
@@ -49,7 +51,9 @@ export interface PartBinView extends StockCounts {
   bin_name: string;
   storeroom_id: string;
   storeroom_name: string;
+  balance_version?: number;
   needs_count: boolean;
+  count_schedule?: { priority: boolean; due_at: string | null; due: boolean };
   opening_quantity: number;
   opening_value: number;
 }
@@ -216,6 +220,23 @@ export interface PartsService {
     storeroomId: string,
     input: NewBinInput,
   ): Promise<{ bin: StoreroomBinSummary } | PartsError>;
+  setBinCountPriority(
+    personId: string,
+    siteId: string,
+    binId: string,
+    priority: boolean,
+  ): Promise<{ priority: boolean } | PartsError>;
+  setCountApprovalThreshold(
+    personId: string,
+    siteId: string,
+    threshold: string | null,
+  ): Promise<{ threshold: string | null } | PartsError>;
+  submitBinCount(
+    personId: string,
+    siteId: string,
+    input: Parameters<typeof postLiveBinCount>[2],
+    deviceId: string,
+  ): Promise<Awaited<ReturnType<typeof postLiveBinCount>>>;
   listParts(
     personId: string,
     siteId: string,
@@ -318,7 +339,10 @@ interface PlacementRow {
   storeroom_id: string;
   storeroom_name: string;
   on_hand: string;
+  balance_version: number;
   needs_count: boolean;
+  count_priority: boolean;
+  last_completed_count_at: Date | null;
   reserved: string;
   on_order: string;
   opening_quantity: string;
@@ -352,6 +376,7 @@ function buildPartSummaries(
   costs: ReadonlyMap<string, SiteCostRow>,
   siteCurrency: string,
 ): PartSummary[] {
+  const now = new Date();
   const byPart = new Map<string, PlacementRow[]>();
   for (const row of placements) {
     const list = byPart.get(row.part_id);
@@ -378,6 +403,7 @@ function buildPartSummaries(
         Number(r.reserved),
         Number(r.on_order),
       );
+      const dueAt = nextBinCountAt(r.count_priority, r.last_completed_count_at);
       const binView: PartBinView = {
         id: r.id,
         bin_id: r.bin_id,
@@ -385,7 +411,13 @@ function buildPartSummaries(
         storeroom_id: r.storeroom_id,
         storeroom_name: r.storeroom_name,
         ...c,
+        balance_version: r.balance_version,
         needs_count: r.needs_count,
+        count_schedule: {
+          priority: r.count_priority,
+          due_at: dueAt?.toISOString() ?? null,
+          due: r.needs_count || dueAt === null || dueAt <= now,
+        },
         opening_quantity: roundQty(Number(r.opening_quantity)),
         opening_value: roundMoney(Number(r.opening_value)),
       };
@@ -510,6 +542,8 @@ async function loadPartsForSite(
     `SELECT pb.id::text, pb.part_id::text, pb.bin_id::text, sb.name AS bin_name,
             pb.storeroom_id::text, sr.name AS storeroom_name,
             pb.on_hand::text, pb.reserved::text, pb.on_order::text, pb.needs_count,
+            coalesce((pb.field_versions ->> 'on_hand')::int, 0) AS balance_version,
+            sb.count_priority, pb.last_completed_count_at,
             coalesce(ob.opening_quantity, 0)::text AS opening_quantity,
             coalesce(ob.opening_value, 0)::text AS opening_value
      FROM part_bin pb
@@ -701,6 +735,69 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
             return { error: "duplicate_name" } as const;
           throw err;
         }
+      });
+    },
+
+    async setBinCountPriority(personId, siteId, binId, priority) {
+      return withActor(pool, personId, async (tx) => {
+        if (!(await visibleSiteOrg(tx.client, personId, siteId)))
+          return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "editParts"))
+          return { error: "role_refused" } as const;
+        const bin = await tx.client.query(
+          `SELECT 1 FROM storeroom_bin b
+           JOIN storeroom r ON r.id = b.storeroom_id AND r.site_id = b.site_id
+           WHERE b.id = $1::uuid AND b.site_id = $2::uuid
+             AND b.deleted_at IS NULL AND r.deleted_at IS NULL
+           FOR UPDATE OF b`,
+          [binId, siteId],
+        );
+        if (!bin.rowCount) return { error: "not_found" } as const;
+        await actAs(tx, held, "editParts");
+        await updateRecord(tx, "storeroom_bin", binId, {
+          count_priority: priority,
+        });
+        return { priority };
+      });
+    },
+
+    async setCountApprovalThreshold(personId, siteId, threshold) {
+      if (
+        threshold !== null &&
+        !/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,4})?$/.test(threshold)
+      )
+        return {
+          error: "bad_request",
+          field: "threshold",
+          problem: "invalid",
+        } as const;
+      return withActor(pool, personId, async (tx) => {
+        if (!(await visibleSiteOrg(tx.client, personId, siteId)))
+          return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "editSites"))
+          return { error: "role_refused" } as const;
+        await actAs(tx, held, "editSites");
+        await updateRecord(tx, "site", siteId, {
+          count_approval_threshold: threshold,
+        });
+        return { threshold };
+      });
+    },
+
+    submitBinCount(personId, siteId, input, deviceId) {
+      return withActor(pool, personId, async (tx) => {
+        // Order a connected submission against the same access-end lock as sync.
+        const person = await tx.client.query(
+          "SELECT 1 FROM person WHERE id = $1 AND access_ended_at IS NULL AND deleted_at IS NULL FOR SHARE",
+          [personId],
+        );
+        if (!person.rowCount) return { error: "role_refused" } as const;
+        return postLiveBinCount(tx, siteId, input, {
+          deviceId,
+          currentGuestAccess: true,
+        });
       });
     },
 

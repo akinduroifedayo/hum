@@ -1,5 +1,7 @@
 import {
+  dueCountBins,
   type LabelRecord,
+  mayHere,
   type PartScope,
   type PartSummary,
   type Session,
@@ -22,6 +24,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
+import { BinCountSheet } from "./BinCountSheet";
 import { stockCopy as words } from "./copy.ts";
 import {
   filterOfflineParts,
@@ -33,6 +36,7 @@ import {
   verifiedStockTotals,
 } from "./model.ts";
 import { PartRecordView } from "./PartRecordView";
+import { VendorButton } from "./vendor-controls";
 
 /** In-memory per-site last synced snapshot so offline Stock shows cached data. */
 const siteSnapshots = new Map<string, StockSnapshot>();
@@ -43,6 +47,7 @@ export function StockScreen({
   session,
   api,
   online,
+  syncedAt,
   auditAccess,
   initialPartId,
   onClearInitialPart,
@@ -57,6 +62,7 @@ export function StockScreen({
   session: Session;
   api: PartsApi;
   online: boolean;
+  syncedAt?: number | null;
   auditAccess: AuditAccess | null;
   initialPartId?: string | null;
   onClearInitialPart?: () => void;
@@ -69,7 +75,29 @@ export function StockScreen({
   const { colors, scheme } = useShell();
   const bottomInset = useBottomInset();
   const perms = stockPermissions(session);
+  const mayCount = mayHere(session, "recordBinCount");
   const [state, dispatch] = useReducer(stockReducer, siteId, initialStockState);
+  const [countsSite, setCountsSite] = useState<string | null>(null);
+  const [countTarget, setCountTarget] = useState<{
+    siteId: string;
+    bin: ReturnType<typeof dueCountBins>[number]["bin"];
+    part: string;
+    version: number;
+  } | null>(null);
+  const [countNotice, setCountNotice] = useState<{
+    site: string;
+    words: string;
+  }>();
+  useEffect(() => {
+    if (!mayCount || (countTarget && countTarget.siteId !== siteId))
+      setCountTarget(null);
+  }, [countTarget, mayCount, siteId]);
+  const showCounts = countsSite === siteId && perms.mayRead;
+  useEffect(() => {
+    if (countsSite !== null && (!perms.mayRead || countsSite !== siteId)) {
+      setCountsSite(null);
+    }
+  }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
   const listScrollRef = useRef<ScrollViewInstance>(null);
 
@@ -110,6 +138,10 @@ export function StockScreen({
       setAddPartOpen(false);
       return true;
     }
+    if (showCounts && state.openPartId === null) {
+      setCountsSite(null);
+      return true;
+    }
     return false;
   });
 
@@ -140,12 +172,14 @@ export function StockScreen({
         return;
       }
       if (!online) {
-        const snap = siteSnapshots.get(activeSiteId);
-        if (snap) {
+        const parts =
+          siteSnapshots.get(activeSiteId)?.parts ??
+          (mayCount ? api.cachedStockCounts?.(activeSiteId) : null);
+        if (parts) {
           dispatch({
             type: "loaded",
             siteId: activeSiteId,
-            parts: filterOfflineParts(snap.parts, query),
+            parts: filterOfflineParts(parts, query),
             offline: true,
           });
         } else {
@@ -170,15 +204,18 @@ export function StockScreen({
             res.error.error === "not_found")
         ) {
           siteSnapshots.delete(activeSiteId);
+          api.saveStockCounts?.(activeSiteId, null);
           dispatch({ type: "access_lost", siteId: activeSiteId });
           return;
         }
-        const snap = siteSnapshots.get(activeSiteId);
-        if (snap) {
+        const parts =
+          siteSnapshots.get(activeSiteId)?.parts ??
+          (mayCount ? api.cachedStockCounts?.(activeSiteId) : null);
+        if (parts) {
           dispatch({
             type: "loaded",
             siteId: activeSiteId,
-            parts: filterOfflineParts(snap.parts, query),
+            parts: filterOfflineParts(parts, query),
             offline: true,
           });
           return;
@@ -187,6 +224,7 @@ export function StockScreen({
         return;
       }
       if (!query.trim()) {
+        if (mayCount) api.saveStockCounts?.(activeSiteId, res.value.parts);
         siteSnapshots.set(activeSiteId, {
           siteId: activeSiteId,
           parts: res.value.parts,
@@ -200,12 +238,12 @@ export function StockScreen({
         offline: false,
       });
     },
-    [api, online, perms.mayRead, onSignedOut],
+    [api, mayCount, online, perms.mayRead, onSignedOut],
   );
 
   useEffect(() => {
     void loadList(siteId, state.query);
-  }, [siteId, state.query, loadList]);
+  }, [siteId, state.query, loadList, showCounts ? syncedAt : null]);
 
   // Open a part pushed from Scan QR.
   useEffect(() => {
@@ -323,8 +361,41 @@ export function StockScreen({
 
   // Top-level Stock search screen.
   const hasQuery = state.query.trim().length > 0;
+  const pendingCounts =
+    showCounts && mayCount ? api.pendingBinCounts?.(siteId) : undefined;
+  const dueBins =
+    showCounts && state.siteId === siteId && state.load.kind === "loaded"
+      ? dueCountBins(state.load.parts)
+      : [];
   return (
     <View style={styles.fill}>
+      {countTarget?.siteId === siteId && mayCount && api.submitBinCount && (
+        <BinCountSheet
+          siteId={siteId}
+          siteName={siteName}
+          part={countTarget.part}
+          bin={countTarget.bin}
+          version={countTarget.version}
+          send={api.submitBinCount}
+          queue={api.queueBinCount}
+          online={online}
+          onSignedOut={onSignedOut}
+          onClose={() => setCountTarget(null)}
+          onSaved={(outcome) => {
+            setCountTarget(null);
+            if (outcome !== "pending") {
+              setCountNotice({
+                site: siteId,
+                words:
+                  outcome === "posted"
+                    ? words.binCount.recorded
+                    : words.binCount.awaiting,
+              });
+              void loadList(siteId, state.query);
+            }
+          }}
+        />
+      )}
       <ScrollView
         ref={listScrollRef}
         onScroll={(e) =>
@@ -342,6 +413,21 @@ export function StockScreen({
         <HumText type="large-title" color={colors.textPrimary}>
           {words.title}
         </HumText>
+
+        {perms.mayRead ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setCountsSite(showCounts ? null : siteId)}
+            style={[
+              styles.secondaryBtn,
+              { borderColor: colors.hairlineStrong },
+            ]}
+          >
+            <HumText type="row-title" color={colors.textPrimary}>
+              {showCounts ? words.backFromCounts : words.counts}
+            </HumText>
+          </Pressable>
+        ) : null}
 
         <View style={styles.searchRow}>
           <TextInput
@@ -449,6 +535,81 @@ export function StockScreen({
               </HumText>
             </Pressable>
           </View>
+        ) : showCounts ? (
+          state.siteId === siteId && (
+            <View style={styles.emptyCard}>
+              <HumText type="title-section" color={colors.textPrimary}>
+                {words.dueBins}
+              </HumText>
+              {countNotice?.site === siteId && (
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  accessibilityLiveRegion="polite"
+                >
+                  {countNotice.words}
+                </HumText>
+              )}
+              {dueBins.length === 0 ? (
+                <HumText type="meta" color={colors.textSecondary}>
+                  {words.noDueBins}
+                </HumText>
+              ) : (
+                <View style={styles.listGroup}>
+                  {dueBins.map(({ part, bin }) => (
+                    <View key={bin.id}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          dispatch({ type: "open", partId: part.id, part })
+                        }
+                        style={[
+                          styles.listRow,
+                          {
+                            borderTopWidth: 1,
+                            borderTopColor: colors.hairline,
+                          },
+                        ]}
+                      >
+                        <View style={styles.listRowMain}>
+                          <HumText type="row-title" color={colors.textPrimary}>
+                            {part.name}
+                          </HumText>
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {bin.storeroom_name} · {bin.bin_name}
+                          </HumText>
+                        </View>
+                      </Pressable>
+                      {pendingCounts?.has(bin.id) ? (
+                        <HumText type="meta" color={colors.textSecondary}>
+                          {words.binCount.pending}
+                        </HumText>
+                      ) : mayCount &&
+                        api.submitBinCount &&
+                        typeof bin.balance_version === "number" ? (
+                        <VendorButton
+                          disabled={!online && !api.queueBinCount}
+                          onPress={() => {
+                            if (typeof bin.balance_version === "number") {
+                              setCountNotice(undefined);
+                              setCountTarget({
+                                siteId,
+                                bin,
+                                part: part.name,
+                                version: bin.balance_version,
+                              });
+                            }
+                          }}
+                        >
+                          {words.binCount.action}
+                        </VendorButton>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )
         ) : state.load.parts.length === 0 ? (
           <View style={styles.emptyCard}>
             <HumText type="row-title" color={colors.textPrimary}>

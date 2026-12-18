@@ -282,6 +282,19 @@ const FIELD_LABELS: Record<string, Record<string, string>> = perLanguage(
         "session.conflicts.FIELD_LABELS.work_order.scheduled_start_time",
       ),
     },
+    part_bin_count: {
+      proposed_adjustment: t(
+        "session.conflicts.FIELD_LABELS.part_bin_count.proposed_adjustment",
+      ),
+      reason: t("session.conflicts.FIELD_LABELS.part_bin_count.reason"),
+      counted_quantity: t(
+        "session.conflicts.FIELD_LABELS.part_bin_count.counted_quantity",
+      ),
+      counted_at: t("session.conflicts.FIELD_LABELS.part_bin_count.counted_at"),
+      movement_quantity: t(
+        "session.conflicts.FIELD_LABELS.part_bin_count.movement_quantity",
+      ),
+    },
     work_order_closeout: {
       problem: t("session.conflicts.FIELD_LABELS.work_order_closeout.problem"),
       cause: t("session.conflicts.FIELD_LABELS.work_order_closeout.cause"),

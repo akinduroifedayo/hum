@@ -18,6 +18,8 @@ export const server = {
   "server.audit.partReservation.picked": "Picked quantity",
   "server.audit.partReservation.reserved": "Reserved quantity",
   "server.audit.partReservation.shortage": "Shortage",
+  "server.audit.partCount.recorded": "Count recorded",
+  "server.audit.partCount.reversed": "Count reversed",
   "server.audit.partKit.picked": "Reserved parts picked to staging",
   "server.audit.partKit.markedReady": "Parts kit marked ready",
   "server.audit.partKit.readyCleared": "Parts kit sign-off cleared",
@@ -699,6 +701,12 @@ export const server = {
     "After it was Cancelled",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.completed":
     "Before the author saw it marked Complete",
+  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_replayed":
+    "Late count applied with later movements replayed",
+  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_timing":
+    "Count and movement timing unclear",
+  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_discrepancy":
+    "Count adjustment awaiting approval",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off":
     "After the checklist was signed off",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.reject_reason": "Reason",
