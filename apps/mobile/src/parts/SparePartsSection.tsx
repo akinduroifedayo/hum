@@ -39,6 +39,7 @@ import {
   validateLinkPart,
 } from "./fit-model.ts";
 import { verifiedStockTotals } from "./model.ts";
+import { PhonePartCost } from "./PartIssues";
 import { PartRecordModal } from "./PartRecordView";
 
 export interface SparePartsAccess {
@@ -239,6 +240,15 @@ export function AssetSparePartsSection({
 
   return (
     <View style={styles.section}>
+      {mayRead && api.movements && (
+        <PhonePartCost
+          movement={api.movements}
+          site={siteId}
+          scope={{ asset_id: assetId }}
+          online={online}
+          revision={auditAccess?.writes ?? 0}
+        />
+      )}
       <View style={[styles.headerRow, stacked && styles.headerRowStack]}>
         <View style={styles.titlePair}>
           <HumText type="row-title" color={colors.textPrimary}>

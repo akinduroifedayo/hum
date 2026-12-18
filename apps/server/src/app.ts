@@ -212,6 +212,8 @@ import type {
   OpeningBalanceError,
   OpeningBalancesService,
 } from "./opening-balances.ts";
+import { registerPartMovementRoutes } from "./part-movement-routes.ts";
+import type { PartMovementsService } from "./part-movements.ts";
 import type {
   NewBinInput,
   NewPartInput,
@@ -1022,6 +1024,7 @@ export function createApp({
     assets?: AssetsService;
     /** Without it, the parts and storeroom routes don't exist (#1102). */
     parts?: PartsService;
+    partMovements?: PartMovementsService;
     /** Without it, the vendor and pack-economics routes don't exist (#1103). */
     vendors?: VendorsService;
     purchasing?: PurchasingService;
@@ -1102,6 +1105,7 @@ export function createApp({
     assetTypes,
     assets,
     parts,
+    partMovements,
     vendors,
     purchasing,
     openingBalances,
@@ -4891,6 +4895,14 @@ export function createApp({
       return "error" in res ? obError(c, res) : c.json(res, 200);
     });
   }
+
+  if (partMovements)
+    registerPartMovementRoutes(app, partMovements, async (c) => {
+      const who = await identify(c);
+      return who.ok
+        ? { person: who.identity.person_id }
+        : { response: deny(c, who.error, 401) };
+    });
 
   if (parts) {
     const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {

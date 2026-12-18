@@ -10,6 +10,12 @@ import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import {
+  costPartReceipt,
+  decimalText,
+  decimalUnits,
+} from "./part-movement-ledger.ts";
+import { readHoleLayers, saveFilledHoles } from "./part-movements.ts";
+import {
   lockPartReservations,
   reconcilePartBinReservations,
 } from "./part-reservation-store.ts";
@@ -441,8 +447,9 @@ export function createOpeningBalancesService({
             on_hand: string;
             stock_value: string;
             opening_value: string;
+            variance: string;
           }>(
-            `SELECT id::text, on_hand::text, stock_value::text, opening_value::text
+            `SELECT id::text, on_hand::text, stock_value::text, opening_value::text, variance::text
              FROM part_site_cost
              WHERE site_id = $1::uuid AND part_id = $2::uuid AND deleted_at IS NULL
              FOR UPDATE`,
@@ -450,58 +457,59 @@ export function createOpeningBalancesService({
           );
 
           const previous = existingCost.rows[0];
-          const amounts = await tx.client.query<{
-            bin_on_hand: string;
-            on_hand: string;
-            row_value: string;
-            stock_value: string;
-            opening_value: string;
-            average_cost: string;
-          }>(
-            `WITH balance AS (
-               SELECT $1::numeric + $3::numeric AS bin_on_hand,
-                      $1::numeric + $4::numeric AS on_hand,
-                      round($1::numeric * $2::numeric, 4) AS row_value
-             ), totals AS (
-               SELECT *, row_value + $5::numeric AS stock_value,
-                         row_value + $6::numeric AS opening_value
-               FROM balance
-             )
-             SELECT bin_on_hand::text, on_hand::text, row_value::text,
-                    stock_value::text, opening_value::text,
-                    greatest(0, round(stock_value / nullif(on_hand, 0), 4))::text AS average_cost
-             FROM totals
-             WHERE abs(bin_on_hand) < 1e11 AND abs(on_hand) < 1e11
-               AND abs(stock_value) < 1e12 AND opening_value < 1e12
-               AND (on_hand <= 0 OR round(stock_value / nullif(on_hand, 0), 4) < 1e10)`,
-            [
-              qty,
-              unitCost,
-              existingBin.rows[0]?.on_hand ?? "0",
-              previous?.on_hand ?? "0",
-              previous?.stock_value ?? "0",
-              previous?.opening_value ?? "0",
-            ],
+          const units = decimalUnits(qty.toFixed(3), 3);
+          const price = decimalUnits(unitCost.toFixed(4), 4);
+          const receiptValue = (units * price + 500n) / 1000n;
+          const binOnHand =
+            decimalUnits(existingBin.rows[0]?.on_hand ?? "0", 3) + units;
+          const priorValue = decimalUnits(previous?.stock_value ?? "0", 4);
+          const next = costPartReceipt(
+            {
+              onHand: decimalUnits(previous?.on_hand ?? "0", 3),
+              value: priorValue,
+              average: null,
+            },
+            units,
+            { receiptUnitCost: price, receiptValue },
+            await readHoleLayers(tx, siteId, partRow.id),
           );
-          const next = amounts.rows[0];
-          if (!next) {
+          const openingValue =
+            decimalUnits(previous?.opening_value ?? "0", 4) + receiptValue;
+          const variance =
+            decimalUnits(previous?.variance ?? "0", 4) +
+            receiptValue +
+            priorValue -
+            next.value;
+          const within = (value: bigint, limit: bigint) =>
+            value > -limit && value < limit;
+          if (
+            !within(binOnHand, 10n ** 14n) ||
+            !within(next.onHand, 10n ** 14n) ||
+            !within(next.average, 10n ** 14n) ||
+            ![next.value, openingValue, variance].every((amount) =>
+              within(amount, 10n ** 16n),
+            )
+          ) {
             outcomes.push(withhold("balance_out_of_range"));
             continue;
           }
-          const rowValue = Number(next.row_value);
+          const rowMoney = decimalText(receiptValue, 4);
+          const rowValue = Number(rowMoney);
           const costFields = {
-            on_hand: next.on_hand,
-            stock_value: next.stock_value,
-            average_cost: next.average_cost,
-            opening_value: next.opening_value,
+            on_hand: decimalText(next.onHand, 3),
+            stock_value: decimalText(next.value, 4),
+            average_cost: decimalText(next.average, 4),
+            opening_value: decimalText(openingValue, 4),
+            variance: decimalText(variance, 4),
             has_cost_basis: true,
           };
+          await saveFilledHoles(tx, next.filled);
 
           let partBinId: string;
           if (existingBin.rows[0]) {
             partBinId = existingBin.rows[0].id;
             await updateRecord(tx, "part_bin", partBinId, {
-              on_hand: next.bin_on_hand,
+              on_hand: decimalText(binOnHand, 3),
             });
           } else {
             const createdBin = await createRecord<RecordFields>(
@@ -543,7 +551,7 @@ export function createOpeningBalancesService({
               source_ref: rawSourceRef,
               quantity: qty,
               unit_cost: unitCost,
-              total_value: next.row_value,
+              total_value: rowMoney,
               currency: site.currency,
               note: rawNote,
             },

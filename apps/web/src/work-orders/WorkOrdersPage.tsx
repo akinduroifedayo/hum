@@ -17,6 +17,7 @@ import {
   isLocked,
   latestEvent,
   type MediaKind,
+  madeFromPm,
   mainPhotoPath,
   mayAttachMedia,
   mayHere,
@@ -106,6 +107,7 @@ import {
   uploadCardOf,
   type Viewer,
 } from "../media-model.ts";
+import { PartIssues } from "../parts/PartIssues.tsx";
 import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { provenancePoints } from "../pm-meter-copy.ts";
@@ -1322,11 +1324,55 @@ export function WorkOrdersPage({
           mayBuildChecklists: may("buildChecklists"),
         }
       : null;
+  const [cataloguePresence, setCataloguePresence] = useState<{
+    orderId: string;
+    hasParts: boolean;
+  } | null>(null);
+  const onCataloguePresence = useCallback(
+    (orderId: string, hasParts: boolean) => {
+      setCataloguePresence({ orderId, hasParts });
+    },
+    [],
+  );
+  const partsUsed =
+    reads && order ? (
+      <PartIssues
+        key={`${site.id}/${personId}/${order.id}`}
+        site={site.id}
+        timeZone={site.time_zone}
+        online={online}
+        mayIssue={may("issueParts") && !isLocked(order.status)}
+        mayReturn={may("returnParts")}
+        job={{
+          id: order.id,
+          code: codeOf(order),
+          route: madeFromPm(order) && order.asset_id === null,
+          checkpoints:
+            checklist.load.kind === "loaded"
+              ? checklist.load.record.checkpoints
+                  .filter(({ state }) => state === "active")
+                  .map(({ id, asset_id }) => ({
+                    id,
+                    assetId: asset_id,
+                    name: assetById.get(asset_id)?.name ?? asset_id,
+                  }))
+              : [],
+        }}
+        onCataloguePresence={onCataloguePresence}
+        onChanged={() => {
+          loadDetail(order.id);
+          (reservations ?? liveReservations)?.refresh();
+        }}
+      />
+    ) : null;
   const closeOut =
     !closeOutShared || !order || !detail ? null : closing ? (
       <CloseOutEditor
         key={order.id}
         {...closeOutShared}
+        catalogueParts={
+          cataloguePresence?.orderId === order.id && cataloguePresence.hasParts
+        }
         mayDecideDraft={confirmation.role === "edit"}
         checkpointProgress={
           checklist.load.kind === "loaded" &&
@@ -1864,7 +1910,12 @@ export function WorkOrdersPage({
                   }
                   loading={loading}
                   closing={closing}
-                  closeOut={closeOut}
+                  closeOut={
+                    <>
+                      {partsUsed}
+                      {closeOut}
+                    </>
+                  }
                   subTypes={subTypes}
                   timeZone={site.time_zone}
                   placeText={placeText(order)}

@@ -1,6 +1,7 @@
 import {
   flattenPartBins,
   type LabelRecord,
+  mayHere,
   type PartSummary,
   partLabelRecord,
   type Session,
@@ -41,6 +42,7 @@ import {
   verifiedStockTotals,
 } from "./model.ts";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
+import { PhonePartIssues } from "./PartIssues";
 import { VendorOffers } from "./VendorOffers.tsx";
 
 export interface PartRecordViewProps {
@@ -534,6 +536,21 @@ export function PartRecordView({
         ) : (
           <View style={styles.sectionStack}>
             {PART_DETAILS_ORDER.map((section) => sections[section])}
+            {perms.mayRead && api.movements && (
+              <PhonePartIssues
+                key={`${siteId}/${part.id}`}
+                access={{ siteId, api, revision: auditAccess?.writes ?? 0 }}
+                online={online}
+                part={part}
+                timeZone={
+                  session.sites.find((site) => site.id === siteId)?.time_zone ??
+                  "UTC"
+                }
+                mayIssue={mayHere(session, "issueParts")}
+                mayReturn={mayHere(session, "returnParts")}
+                onStockChanged={onPartUpdated}
+              />
+            )}
           </View>
         )}
       </ScrollView>

@@ -49,6 +49,7 @@ export interface PartBinView extends StockCounts {
   bin_name: string;
   storeroom_id: string;
   storeroom_name: string;
+  needs_count: boolean;
   opening_quantity: number;
   opening_value: number;
 }
@@ -315,6 +316,7 @@ interface PlacementRow {
   storeroom_id: string;
   storeroom_name: string;
   on_hand: string;
+  needs_count: boolean;
   reserved: string;
   on_order: string;
   opening_quantity: string;
@@ -381,6 +383,7 @@ function buildPartSummaries(
         storeroom_id: r.storeroom_id,
         storeroom_name: r.storeroom_name,
         ...c,
+        needs_count: r.needs_count,
         opening_quantity: roundQty(Number(r.opening_quantity)),
         opening_value: roundMoney(Number(r.opening_value)),
       };
@@ -503,7 +506,7 @@ async function loadPartsForSite(
   const placeRes = await db.query<PlacementRow>(
     `SELECT pb.id::text, pb.part_id::text, pb.bin_id::text, sb.name AS bin_name,
             pb.storeroom_id::text, sr.name AS storeroom_name,
-            pb.on_hand::text, pb.reserved::text, pb.on_order::text,
+            pb.on_hand::text, pb.reserved::text, pb.on_order::text, pb.needs_count,
             coalesce(ob.opening_quantity, 0)::text AS opening_quantity,
             coalesce(ob.opening_value, 0)::text AS opening_value
      FROM part_bin pb
@@ -993,6 +996,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           storeroom_id: binRow.storeroom_id,
           storeroom_name: binRow.storeroom_name,
           ...zeroCounts(),
+          needs_count: false,
           opening_quantity: 0,
           opening_value: 0,
         };

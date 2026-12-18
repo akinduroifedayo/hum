@@ -40,6 +40,7 @@ import {
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -740,10 +741,20 @@ export function SignedIn({
   const costReader = useMemo(() => costApi(server, token), [server, token]);
   const timeReader = useMemo(() => timeApi(server, token), [server, token]);
   const [openPartId, setOpenPartId] = useState<string | null>(null);
+  const onLocalWrite = useCallback(() => {
+    const opened = store.current;
+    if (!opened) return;
+    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
+    setRevision((r) => r + 1);
+    lane.current?.sync();
+  }, []);
   const partsApi = useMemo(
     () =>
-      createPartsApi(server, token, { kitJournal: phoneKitJournal(server) }),
-    [server, token],
+      createPartsApi(server, token, {
+        kitJournal: phoneKitJournal(server),
+        movementDevice: { store: () => store.current, onWrite: onLocalWrite },
+      }),
+    [server, token, onLocalWrite],
   );
   const meterApi = useMemo(
     () => (siteId ? metersApi(server, token, siteId) : null),
@@ -1275,12 +1286,6 @@ export function SignedIn({
   };
 
   const opened = store.current;
-  const onLocalWrite = () => {
-    if (!opened) return;
-    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
-    setRevision((r) => r + 1);
-    lane.current?.sync();
-  };
   if (!session) {
     const queued = opened ? queuedRequests(opened, null, new Set()) : [];
     return (
@@ -1952,6 +1957,9 @@ export function SignedIn({
               }
             : null,
           orders: workOrderData.orders,
+          partIssueAccess: siteId
+            ? { siteId, api: partsApi, revision }
+            : undefined,
           reservationClient: partsApi.reservations,
           refreshReservations: onLocalWrite,
           kitSyncRevision: profile.syncedAt,
@@ -2698,6 +2706,9 @@ export function SignedIn({
                   opened?.resend(changeId, fields);
                   onLocalWrite();
                 },
+                partRechargeAssets: assetNodes.filter(
+                  ({ state }) => state !== "retired",
+                ),
                 decide: (item, decision) => {
                   if (!opened) return;
                   rememberChoice(

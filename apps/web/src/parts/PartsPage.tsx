@@ -1,5 +1,6 @@
 import {
   type LabelRecord,
+  mayHere,
   type PartSummary,
   partLabelRecord,
   type Session,
@@ -21,6 +22,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
+import { PartIssues } from "./PartIssues.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
 
@@ -175,6 +177,12 @@ export function PartsPage({
   }, [state.selectedId]);
 
   const selected = state.detail;
+  const detailScope = useRef({
+    siteId,
+    id: selected?.id,
+    allowed: perms.mayRead,
+  });
+  detailScope.current = { siteId, id: selected?.id, allowed: perms.mayRead };
   const totals = selected ? verifiedSiteTotals(selected) : null;
   const partActivity = useRecordActivity(
     "part",
@@ -462,6 +470,33 @@ export function PartsPage({
               </div>
             ) : (
               <div className="parts-detail-body">
+                {perms.mayRead && state.siteId === siteId && (
+                  <PartIssues
+                    key={`${siteId}/${selected.id}/${session.person.name}`}
+                    site={siteId}
+                    timeZone={
+                      session.sites.find((site) => site.id === siteId)
+                        ?.time_zone
+                    }
+                    part={selected}
+                    api={api}
+                    online={online}
+                    mayIssue={mayHere(session, "issueParts")}
+                    mayReturn={mayHere(session, "returnParts")}
+                    onChanged={() => {
+                      void api.detail(siteId, selected.id).then((answer) => {
+                        if (
+                          answer.ok &&
+                          detailScope.current.allowed &&
+                          detailScope.current.id === selected.id &&
+                          detailScope.current.siteId === siteId
+                        )
+                          onOpeningDetailLoaded(answer.value.part);
+                      });
+                    }}
+                    onSignedOut={onSignedOut}
+                  />
+                )}
                 <section className="parts-totals-section">
                   <h3>{words.siteTotalsHeading(siteName)}</h3>
                   <div className="parts-totals-grid">

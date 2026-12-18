@@ -16,6 +16,7 @@ describe("sync registry", () => {
       ["equipment_flag", "flagEquipment"],
       ["asset_downtime", "recordAssetDowntime"],
       ["work_order", "editWorkOrders"],
+      ["part_movement", ["issueParts", "returnParts"]],
       ["work_order_time", "startAndCompleteWork"],
       ["work_order_closeout", "startAndCompleteWork"],
       ["checklist_result", "startAndCompleteWork"],

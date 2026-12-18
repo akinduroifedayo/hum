@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/web";
+import type { MovementReviewDecision } from "@hum/session";
 import {
   auditMonoValue,
   type ConflictDetail,
@@ -435,7 +436,7 @@ export function ConflictInboxPage({
   /** Accept or reject a late entry; true once Hum took it. */
   const decide = async (
     late: ReviewItem,
-    decision: { kind: "accept" } | { kind: "reject"; reason: string },
+    decision: MovementReviewDecision,
   ): Promise<boolean> => {
     if (busy || !online) return false;
     setBusy(true);
@@ -719,7 +720,13 @@ export function ConflictInboxPage({
           show={show}
           onMove={move}
           onAccept={() => void decide(reviewItem, { kind: "accept" })}
-          onReject={(reason) => decide(reviewItem, { kind: "reject", reason })}
+          onReject={(reason, recharge) =>
+            decide(reviewItem, {
+              kind: "reject",
+              reason,
+              ...(recharge && { recharge }),
+            })
+          }
           onOpenRecord={onOpenRecord}
         />
       ) : load.kind === "loaded" ? (

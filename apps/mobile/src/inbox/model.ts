@@ -1,4 +1,5 @@
 import { recordText } from "@hum/i18n/session";
+import type { MovementReviewDecision } from "@hum/session";
 import {
   type AcceptEffect,
   acceptEffect,
@@ -25,6 +26,10 @@ import {
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
+import {
+  type MovementBalanceReview,
+  movementBalanceReview,
+} from "../parts/part-issue-review.ts";
 import { decidedFirst } from "../requests/model.ts";
 import { readingInputOf } from "../work-orders/checklist.ts";
 
@@ -69,6 +74,7 @@ export type InboxItem =
       record: RecordRef | null;
       /** A refused triage decision (#168): who decided the request first. */
       decided?: { state: string; by: string | null } | null;
+      movementBalance?: MovementBalanceReview;
     }
   | {
       kind: "settled_first";
@@ -155,7 +161,8 @@ function entryOrderId(
 ): string | null {
   if (table === "work_order" || table === "work_order_closeout") return id;
   if (table === "media" && fields?.comment_id) return null;
-  return WORK_ORDER_ENTRY_TABLES.includes(table) &&
+  return (WORK_ORDER_ENTRY_TABLES.includes(table) ||
+    table === "part_movement") &&
     typeof fields?.work_order_id === "string"
     ? fields.work_order_id
     : null;
@@ -342,11 +349,11 @@ function lateItems(
     const entry = parseReviewRow(row.data);
     if (!entry?.detail || entry.site_id !== siteId) continue;
     const target = store.record(entry.table_name, entry.record_id);
-    const orderId = entryOrderId(
-      entry.table_name,
-      entry.record_id,
-      entry.fields,
-    );
+    const fields =
+      entry.table_name === "part_movement"
+        ? { ...entry.fields, ...target?.data }
+        : entry.fields;
+    const orderId = entryOrderId(entry.table_name, entry.record_id, fields);
     const order = orderId ? store.record("work_order", orderId) : undefined;
     const assetId = order?.data.asset_id;
     const asset =
@@ -358,12 +365,7 @@ function lateItems(
     const item: LateItem = {
       id: entry.id,
       entry,
-      record: entryRecord(
-        store,
-        entry.table_name,
-        entry.record_id,
-        entry.fields,
-      ),
+      record: entryRecord(store, entry.table_name, entry.record_id, fields),
       now: {
         state:
           typeof order?.data.status === "string"
@@ -426,11 +428,15 @@ export function lateShownAt(item: LateItem, now: number): boolean {
 
 export function decisionFields(
   item: LateItem,
-  decision: { kind: "accept" } | { kind: "reject"; reason: string },
+  decision: MovementReviewDecision,
 ): Record<string, Json> {
   return decision.kind === "accept"
     ? { kind: "accept", seen: item.now.version }
-    : { kind: "reject", reason: decision.reason.trim() };
+    : {
+        kind: "reject",
+        reason: decision.reason.trim(),
+        ...(decision.recharge && { recharge: decision.recharge }),
+      };
 }
 
 /** Show the record's own entries and entries belonging to its work order. */
@@ -600,10 +606,12 @@ export function inboxOf(
             store.record("sync_conflict", change.record_id)?.data,
           )
         : null;
+    const movementBalance = movementBalanceReview(store, refusal);
     items.push({
       kind: "not_applied",
       id: change.change_id,
       refusal,
+      ...(movementBalance && { movementBalance }),
       record: conflict
         ? recordRef(store, conflict.table_name, conflict.record_id)
         : entryRecord(store, change.table, change.record_id, change.fields),

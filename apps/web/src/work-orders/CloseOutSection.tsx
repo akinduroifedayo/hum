@@ -137,6 +137,7 @@ export function CloseOutEditor({
   checkpointProgress,
   mayDecideDraft,
   saveForLater = false,
+  catalogueParts = false,
   ...shared
 }: Shared & {
   /**
@@ -144,6 +145,7 @@ export function CloseOutEditor({
    * confirming or completing (a guest's web, #152 board 13).
    */
   saveForLater?: boolean;
+  catalogueParts?: boolean;
   onCancel: () => void;
   onCompleted: () => void;
   onRetryLists: () => void;
@@ -227,6 +229,7 @@ export function CloseOutEditor({
         fromPm: madeFromPm(order),
         mayBuildChecklists,
         draftPending: pending,
+        catalogueParts,
       })
     : null;
   const proposal = proposalView({
@@ -323,6 +326,7 @@ export function CloseOutEditor({
       rule,
       workedMs,
       draftPending: webDraftPending(current),
+      catalogueParts,
     });
     if (confirmBeforeComplete(state)) {
       const confirmed = await works.confirmCloseOut(order.id, {

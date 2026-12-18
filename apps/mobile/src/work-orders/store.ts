@@ -96,6 +96,7 @@ import {
 import type { Change, Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
+import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
 import { checklistOf } from "./checklist.ts";
 
 const TABLE = "work_order";
@@ -1310,6 +1311,7 @@ export function closeOutStateOf(
       draft,
     }),
     draftState: draft?.state ?? null,
+    catalogueParts: hasCatalogueParts(store, order.site_id, order.id),
   });
 }
 

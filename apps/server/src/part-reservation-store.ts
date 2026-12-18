@@ -23,18 +23,24 @@ import {
   pickPartReservation,
 } from "./part-reservations.ts";
 import { countsFrom } from "./stock-counts.ts";
+import { quantityFromMillis, quantityMillis } from "./stock-quantity.ts";
 import { partsStockReadiness } from "./work-order-readiness.ts";
 
 type Db = Pool | PoolClient;
 const TABLE = "work_order_part_reservation";
 const PICK_TABLE = "work_order_part_pick";
 const LINE = `r.id, r.site_id, r.work_order_id, r.part_bin_id, r.moved_from_id,
-  r.queue_position::float8, r.requested::float8, r.picked::float8,
+  r.queue_position::float8, r.requested::float8,
+  (r.picked + r.issued - r.issued_from_picks)::float8 AS picked,
+  r.picked::float8 AS historical_picked, r.issued::float8, r.issued_from_picks::float8,
   r.reserved::float8, r.shortage::float8, r.created_by, r.deleted_at`;
 const PICK = `pk.id, pk.site_id, pk.work_order_id, pk.reservation_id, pk.part_bin_id,
   pk.quantity::float8, pk.staging_spot, pk.created_by, pk.created_at, pk.deleted_at`;
 
 interface Line extends AllocatedPartReservation {
+  historical_picked: number;
+  issued: number;
+  issued_from_picks: number;
   site_id: string;
   part_bin_id: string;
   moved_from_id: string | null;
@@ -319,7 +325,15 @@ async function saveAllocation(
     // other adjustments. Picks update picked and reserved together atomically.
     if (row && (row.reserved !== next.reserved || row.picked !== next.picked))
       await updateRecord(tx, TABLE, row.id, {
-        ...(row.picked !== next.picked ? { picked: next.picked } : {}),
+        ...(row.picked !== next.picked
+          ? {
+              picked: quantityFromMillis(
+                quantityMillis(row.historical_picked) +
+                  quantityMillis(next.picked) -
+                  quantityMillis(row.picked),
+              ),
+            }
+          : {}),
         ...(row.reserved !== next.reserved ? { reserved: next.reserved } : {}),
       });
     if (next.shortage > (row?.shortage ?? 0)) short.add(next.work_order_id);
@@ -406,6 +420,59 @@ export async function reconcilePartBinReservations(
     before,
     allocatePartReservations(bin.on_hand, before),
   );
+}
+
+/** Use this job's already staged stock first, then release its shelf holds.
+ * Picks stay in history and the issue records how much of each need it filled.
+ */
+export async function consumePartReservations(
+  tx: ActorTx,
+  workOrderId: string,
+  binId: string,
+  quantity: number,
+) {
+  const lines = (await binLines(tx.client, binId)).filter(
+    (line) => line.work_order_id === workOrderId,
+  );
+  let remaining = quantity;
+  let staged = 0;
+  const consumption = new Map<
+    string,
+    { picked: number; held: number; shortage: number }
+  >();
+  for (const line of lines) {
+    const picked = Math.min(
+      remaining,
+      quantityMillis(line.historical_picked) -
+        quantityMillis(line.issued_from_picks),
+    );
+    consumption.set(line.id, { picked, held: 0, shortage: 0 });
+    staged += picked;
+    remaining -= picked;
+  }
+  for (const line of lines) {
+    const used = consumption.get(line.id);
+    if (!used) continue;
+    used.held = Math.min(remaining, quantityMillis(line.reserved));
+    remaining -= used.held;
+  }
+  for (const line of lines) {
+    const used = consumption.get(line.id);
+    if (!used) continue;
+    used.shortage = Math.min(remaining, quantityMillis(line.shortage));
+    remaining -= used.shortage;
+    if (used.picked + used.held + used.shortage === 0) continue;
+    await updateRecord(tx, TABLE, line.id, {
+      issued: quantityFromMillis(
+        quantityMillis(line.issued) + used.picked + used.held + used.shortage,
+      ),
+      issued_from_picks: quantityFromMillis(
+        quantityMillis(line.issued_from_picks) + used.picked,
+      ),
+      reserved: quantityFromMillis(quantityMillis(line.reserved) - used.held),
+    });
+  }
+  return staged;
 }
 
 async function reservationResult(

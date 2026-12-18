@@ -751,6 +751,17 @@ export const ROUTE_RULES = {
     actions: ["editParts", "editSharedParts"],
     why: "local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)",
   },
+  "GET /api/sites/:siteId/part-issues": read,
+  "GET /api/sites/:siteId/part-issues/:issueId": read,
+  "GET /api/sites/:siteId/part-costs": read,
+  "POST /api/sites/:siteId/part-issues": {
+    kind: "action",
+    action: "issueParts",
+  },
+  "POST /api/sites/:siteId/part-issues/:issueId/returns": {
+    kind: "action",
+    action: "returnParts",
+  },
   "GET /api/sites/:siteId/parts/:id": read,
   "PATCH /api/sites/:siteId/parts/:id": {
     kind: "anyOf",

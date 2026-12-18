@@ -41,11 +41,14 @@ import {
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { newDeviceId } from "../auth/device-id.ts";
+import { type PhonePartIssuesApi, phonePartIssues } from "./part-issue-api.ts";
+import type { PhoneMovementDevice } from "./part-issue-queue.ts";
 import { phonePartVendorApi } from "./vendor-api.ts";
 
 export type PartsAnswer<T> = Answer<T, PartsError>;
 
 export interface PartsApi {
+  movements?: PhonePartIssuesApi;
   partVendors(siteId: string, partId: string): PartVendorApi;
   reservations?: ReservationClient;
   listParts(
@@ -122,7 +125,10 @@ export interface PartsApi {
 export function partsApi(
   baseUrl: string,
   token: string,
-  options: ApiOptions & { kitJournal?: KitJournal } = {},
+  options: ApiOptions & {
+    kitJournal?: KitJournal;
+    movementDevice?: PhoneMovementDevice;
+  } = {},
 ): PartsApi {
   const call = apiCaller(baseUrl, parsePartsError, options);
   const kitCall = apiCaller(baseUrl, parsePartKitError, options);
@@ -130,6 +136,7 @@ export function partsApi(
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
+    movements: phonePartIssues(baseUrl, token, options),
     partVendors: phonePartVendorApi(baseUrl, token, options),
     reservations: reservationClient(
       async (path, signal, body) => {

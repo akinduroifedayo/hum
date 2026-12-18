@@ -22,6 +22,7 @@ import {
   isAssignedTo,
   isLocked,
   type MainPhoto,
+  madeFromPm,
   mayAddOtherCostOn,
   mayAttachMedia,
   mayMarkCheckOn,
@@ -147,6 +148,10 @@ import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
 import { assetWorkLook } from "../locations/record-page";
+import {
+  type PhonePartIssueAccess,
+  PhonePartIssues,
+} from "../parts/PartIssues";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
@@ -342,6 +347,7 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  partIssueAccess?: PhonePartIssueAccess;
   reservationClient?: ReservationClient;
   refreshReservations?: () => void;
   kitSyncRevision?: number | null;
@@ -1006,6 +1012,32 @@ function WorkOrderPage({
   }));
   const checklist = data.checklist?.read(order);
   const run = checklist ? (data.route?.read(order, checklist) ?? null) : null;
+  const access = data.partIssueAccess;
+  const [cataloguePresence, setCataloguePresence] = useState(false);
+  const partMovements =
+    access && access.siteId === order.site_id && data.may("readSiteRecords") ? (
+      <PhonePartIssues
+        key={`${access.siteId}/${data.personId}/${order.id}`}
+        access={access}
+        online={status.connection === "online"}
+        timeZone={data.timeZone}
+        mayIssue={data.may("issueParts") && !isLocked(order.status)}
+        mayReturn={data.may("returnParts")}
+        job={{
+          id: order.id,
+          code: codeOf(order),
+          route: madeFromPm(order) && order.asset_id === null,
+          checkpoints: (run?.checkpoints ?? []).map(({ id, asset_id }) => ({
+            id,
+            name:
+              data.assets.find((asset) => asset.id === asset_id)?.name ??
+              asset_id,
+          })),
+        }}
+        currentCatalogue={reservations?.catalog}
+        onCataloguePresence={setCataloguePresence}
+      />
+    ) : null;
   const canRunChecklist = mayRecordChecklist(
     order,
     data.personId,
@@ -1975,6 +2007,7 @@ function WorkOrderPage({
           onSetBack={(check) => setStep({ kind: "setBack", check })}
           onChoose={() => setStep({ kind: "checks" })}
         />
+        {step.kind !== "closeOut" ? partMovements : null}
         {reservations && (
           <PartsRequired
             key={[
@@ -2417,6 +2450,8 @@ function WorkOrderPage({
       {step.kind === "closeOut" && data.closeOut && closing ? (
         <CloseOutSheet
           closeOut={data.closeOut}
+          partMovements={partMovements}
+          catalogueParts={cataloguePresence}
           order={order}
           {...closing}
           sheet={sheet}

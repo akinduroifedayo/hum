@@ -111,6 +111,8 @@ export const roleMatrixGroups = perLanguage(
           "editVendors",
           "editSharedVendors",
           "bookOpeningBalances",
+          "issueParts",
+          "returnParts",
           "reserveParts",
           "movePartReservations",
           "kitPartReservations",

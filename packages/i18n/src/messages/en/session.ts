@@ -1,4 +1,5 @@
 import type { Catalog } from "../../index.ts";
+import { partIssue } from "./part-issue.ts";
 
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
@@ -811,6 +812,7 @@ export const session = {
     "Add and edit vendors and part vendor links",
   "session.roles.permissions.editSharedVendors.specLabel":
     "Add and edit shared vendors",
+  ...partIssue,
   "session.roles.permissions.bookOpeningBalances.specLabel":
     "Book opening stock balances",
   "session.roles.permissions.reserveParts.specLabel":

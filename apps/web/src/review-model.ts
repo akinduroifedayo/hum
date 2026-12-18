@@ -1,4 +1,6 @@
+import { t as movementText } from "@hum/i18n/session";
 import { t } from "@hum/i18n/web";
+import type { MovementReviewDecision } from "@hum/session";
 import {
   type AcceptEffect,
   acceptEffect,
@@ -105,7 +107,7 @@ export function openTarget(
   item: ReviewItem,
 ): { table: string; id: string } | null {
   if (!item.record || item.entry.table_name === "request") return null;
-  if (!isLateCheckpoint(item))
+  if (!isLateCheckpoint(item) && item.entry.table_name !== "part_movement")
     return { table: item.entry.table_name, id: item.entry.record_id };
   const id = item.record.work_order_id;
   return id ? { table: "work_order", id } : null;
@@ -156,7 +158,7 @@ export function lateCheckpointNote(item: ReviewItem): string | null {
 
 export function decisionChange(
   item: ReviewItem,
-  decision: { kind: "accept" } | { kind: "reject"; reason: string },
+  decision: MovementReviewDecision,
 ): InboxChange {
   return {
     table: "sync_conflict",
@@ -166,7 +168,11 @@ export function decisionChange(
     fields:
       decision.kind === "accept"
         ? { kind: "accept", seen: item.record?.version ?? 0 }
-        : { kind: "reject", reason: decision.reason.trim() },
+        : {
+            kind: "reject",
+            reason: decision.reason.trim(),
+            ...(decision.recharge && { recharge: decision.recharge }),
+          },
     base: {},
   };
 }
@@ -176,6 +182,8 @@ export function decisionRefusalText(
   reason: string,
   detail?: string,
 ): string {
+  if (detail === "part_recharge_required")
+    return movementText("session.part-issue.rechargeRequired");
   if (detail === "review_changed") return copy.reviewChanged;
   if (detail === "author_not_allowed")
     return copy.authorNotAllowed(item.entry.client_name ?? copy.someone);

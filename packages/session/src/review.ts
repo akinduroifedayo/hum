@@ -251,6 +251,14 @@ export function acceptEffect(
   assetRetired = false,
 ): AcceptEffect {
   if (entry.table_name === "meter_reading") return "attach";
+  if (entry.table_name === "part_movement")
+    return entry.late_reason === "retired" ||
+      assetRetired ||
+      recordState === "cancelled"
+      ? "attach"
+      : recordState === "closed"
+        ? "reopen_then_apply"
+        : "apply";
   // A Retired asset wins over Closed (#153): time and files attach, the
   // rest is kept as a note with its fields unchanged (Foundation rule 14's
   // label), and the work order is never reopened.
