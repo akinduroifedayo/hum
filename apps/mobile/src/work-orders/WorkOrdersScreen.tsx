@@ -1026,6 +1026,10 @@ function WorkOrderPage({
         job={{
           id: order.id,
           code: codeOf(order),
+          assetName: order.asset_id
+            ? (data.assets.find((asset) => asset.id === order.asset_id)?.name ??
+              order.asset_id)
+            : undefined,
           route: madeFromPm(order) && order.asset_id === null,
           checkpoints: (run?.checkpoints ?? []).map(({ id, asset_id }) => ({
             id,

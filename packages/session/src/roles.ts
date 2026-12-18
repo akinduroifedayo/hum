@@ -123,6 +123,16 @@ export const permissions = perLanguage(
         allowed: ["Planner"],
         specRule: "Parts rule 2",
       },
+      inspectSerialSpare: {
+        specLabel: t("session.roles.permissions.inspectSerialSpare.specLabel"),
+        allowed: ["Technician"],
+        specRule: "Parts rule 14",
+      },
+      releaseSerialSpare: {
+        specLabel: t("session.roles.permissions.releaseSerialSpare.specLabel"),
+        allowed: ["Storekeeper", "Manager", "Admin"],
+        specRule: "Parts rule 14",
+      },
       issueParts: {
         specLabel: t("session.roles.permissions.issueParts.specLabel"),
         allowed: ["Technician", "Storekeeper"],

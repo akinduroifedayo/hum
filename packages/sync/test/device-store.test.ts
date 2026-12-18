@@ -114,6 +114,7 @@ it("reads the pulled copy of an edited record and excludes a pulled tombstone", 
 it("stamps an entry on a work order with the status version this phone showed (#177)", () => {
   const store = seededStore();
   const ORDER = "4d2a0c1e-7b3f-4e8a-9c6d-2f1e0a9b8c7d";
+  const CYCLE = "5d2a0c1e-7b3f-4e8a-9c6d-2f1e0a9b8c7d";
   try {
     store.applyPull(
       pullOf([
@@ -128,6 +129,16 @@ it("stamps an entry on a work order with the status version this phone showed (#
               status: "complete",
               version: 6,
               field_versions: { status: 6 },
+            },
+          },
+          {
+            table: "serial_spare_repair_cycle",
+            row: {
+              id: CYCLE,
+              site_id: SITE,
+              repair_work_order_id: ORDER,
+              version: 1,
+              field_versions: {},
             },
           },
         ],
@@ -154,12 +165,22 @@ it("stamps an entry on a work order with the status version this phone showed (#
       kind: "start",
       started_at: "2026-12-07T09:00:00.000Z",
     });
+    store.create("serial_spare_repair_cycle", SITE, {
+      original_issue_id: ORG,
+      repair_work_order_id: ORDER,
+    });
+    store.create("serial_spare_action", SITE, {
+      cycle_id: CYCLE,
+      outcome: "pass",
+    });
     assert.deepEqual(
       store.outbox().map((e) => [e.change.table, e.change.seen_status]),
       [
         ["work_order_time", 6],
         ["work_order_closeout", 6],
         ["work_order_time", undefined],
+        ["serial_spare_repair_cycle", 6],
+        ["serial_spare_action", 6],
       ],
     );
   } finally {

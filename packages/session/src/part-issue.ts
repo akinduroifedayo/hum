@@ -13,6 +13,7 @@ export type PartIssueInput = PartCharge & {
   part_bin_id: string;
   quantity: number;
   seen_on_hand?: number;
+  serial_number?: string;
 };
 
 export interface PartReturnInput {
@@ -48,6 +49,7 @@ export type PartCostScope =
 
 export interface PartIssueView {
   id: string;
+  serial_number?: string;
   site_id: string;
   part_id: string;
   part_bin_id: string;
@@ -205,6 +207,9 @@ export function parsePartMovement(value: unknown, site: string): PartMovement {
     part_id: str(row.part_id, "part_id"),
     part_bin_id: str(row.part_bin_id, "part_bin_id"),
     issue_id: nullable(row.issue_id, "issue_id"),
+    ...(row.serial_number == null
+      ? {}
+      : { serial_number: str(row.serial_number, "serial_number") }),
     quantity: number(row.quantity),
     work_order_id: nullable(row.work_order_id, "work_order_id"),
     checkpoint_id: nullable(row.checkpoint_id, "checkpoint_id"),

@@ -45,6 +45,7 @@ export type OpeningBalanceSource = "import" | "person";
 
 export interface OpeningBalanceRowInput {
   source_ref?: string | null;
+  serial_number?: string;
   part_id: string;
   bin_id: string;
   quantity: number | string;
@@ -61,6 +62,7 @@ export type OpeningBalanceWithholdReason =
   | "missing_cost"
   | "invalid_cost"
   | "invalid_quantity"
+  | "invalid_serial_number"
   | "balance_out_of_range"
   | "invalid_source_ref"
   | "note_too_long"
@@ -397,8 +399,12 @@ export function createOpeningBalancesService({
             continue;
           }
 
-          const partRes = await tx.client.query<{ id: string; code: string }>(
-            `SELECT id::text, code
+          const partRes = await tx.client.query<{
+            id: string;
+            code: string;
+            tracks_serial_spares: boolean;
+          }>(
+            `SELECT id::text, code, tracks_serial_spares
              FROM part
              WHERE id = $1::uuid AND organisation_id = $2::uuid
                AND (site_id IS NULL OR site_id = $3::uuid)
@@ -425,6 +431,38 @@ export function createOpeningBalancesService({
           if (!binRow) {
             outcomes.push(withhold("bin_not_found"));
             continue;
+          }
+
+          const serial =
+            typeof raw?.serial_number === "string"
+              ? raw.serial_number.trim()
+              : "";
+          if (
+            raw?.serial_number !== undefined ||
+            partRow.tracks_serial_spares
+          ) {
+            if (
+              !partRow.tracks_serial_spares ||
+              !serial ||
+              serial.length > 120 ||
+              parsedQty.value !== 1
+            ) {
+              outcomes.push(withhold("invalid_serial_number"));
+              continue;
+            }
+            await tx.client.query(
+              "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+              [`serial-spare:${partRow.id}:${serial}`],
+            );
+            const duplicate = await tx.client.query(
+              `SELECT 1 FROM part_opening_balance WHERE part_id = $1 AND serial_number = $2
+               UNION ALL SELECT 1 FROM part_movement WHERE part_id = $1 AND serial_number = $2 LIMIT 1`,
+              [partRow.id, serial],
+            );
+            if (duplicate.rowCount) {
+              outcomes.push(withhold("invalid_serial_number"));
+              continue;
+            }
           }
 
           const qty = parsedQty.value;
@@ -554,6 +592,7 @@ export function createOpeningBalancesService({
               total_value: rowMoney,
               currency: site.currency,
               note: rawNote,
+              ...(serial && { serial_number: serial }),
             },
           );
 

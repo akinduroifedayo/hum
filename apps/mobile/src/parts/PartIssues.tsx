@@ -38,6 +38,7 @@ import type {
   PhoneMovementIntent,
   QueuedPartIssue,
 } from "./part-issue-queue.ts";
+import { PhoneSerialRepair } from "./SerialRepair.tsx";
 
 type ReturnCandidate = PartIssueView | QueuedPartIssue;
 
@@ -50,13 +51,20 @@ export interface PhonePartIssueAccess {
 export interface PartIssueJob {
   id: string;
   code: string;
+  assetName?: string | undefined;
   route: boolean;
   checkpoints: readonly Option[];
 }
 
 type CatalogueItem = Pick<
   PartSummary,
-  "name" | "code" | "id" | "site_id" | "stock_unit" | "storerooms"
+  | "name"
+  | "code"
+  | "id"
+  | "site_id"
+  | "stock_unit"
+  | "storerooms"
+  | "tracks_serial_spares"
 >;
 const emptyCatalogue: readonly CatalogueItem[] = [];
 
@@ -253,6 +261,7 @@ export function PhonePartIssues({
     "part_id" in issue ? partFor(issue) : partForQueued(issue);
   const allowedReturn = (issue: PartIssueView) =>
     mayReturn &&
+    !issue.serial_number &&
     !issue.pending &&
     issue.remaining_quantity > 0 &&
     !pending.some(({ issueId }) => issueId === issue.id);
@@ -323,10 +332,12 @@ export function PhonePartIssues({
               : "session.part-issue.issue",
           )}{" "}
           · {entry.quantity}
+          {entry.serial && ` · ${entry.serial}`}
         </HumText>
       ))}
       {mayReturn &&
         snapshot?.queuedIssues.map((issue) =>
+          !issue.serial_number &&
           !pending.some(({ issueId }) => issueId === issue.id) &&
           candidatePart(issue) ? (
             <TextButton
@@ -347,6 +358,7 @@ export function PhonePartIssues({
             </HumText>
             <HumText type="meta" color={colors.textSecondary}>
               {issueDate(issue, timeZone)}
+              {issue.serial_number && ` · ${issue.serial_number}`}
             </HumText>
             {issue.no_cost && (
               <HumText type="meta" color={colors.textSecondary}>
@@ -431,6 +443,17 @@ export function PhonePartIssues({
             {t("session.part-issue.typedHistory")}
           </HumText>
         </View>
+      )}
+      {job && (
+        <PhoneSerialRepair
+          key={`${siteId}/${job.id}`}
+          api={api}
+          site={siteId}
+          order={job.id}
+          code={job.code}
+          online={online}
+          revision={revision}
+        />
       )}
       {open && (open === "issue" ? mayIssue : mayReturn) && (
         <MovementSheet
@@ -609,6 +632,7 @@ function MovementSheet({
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [quantity, setQuantity] = useState("1");
+  const [serial, setSerial] = useState("");
   const [error, setError] = useState("");
   const [picked, setPicked] = useState(0);
   const quantityRef = useRef<TextInputInstance>(null);
@@ -622,9 +646,42 @@ function MovementSheet({
     (!original && bins.length === 1 ? bins[0] : undefined);
   const binKey = bin?.id;
   const onHand = bin ? (movement.onHand(site, bin.id) ?? bin.on_hand) : null;
-  const count = stockQuantity(quantity);
+  const trackedIssue = !original && item?.tracks_serial_spares;
+  const [serialRead, setSerialRead] = useState<{
+    bin: string;
+    rows: string[] | null;
+  }>();
+  const [serialAttempt, setSerialAttempt] = useState(0);
+  const serialBin = trackedIssue ? binKey : undefined;
+  const eligible =
+    serialRead?.bin === serialBin
+      ? serialRead?.rows
+      : serialBin && !online
+        ? api.serialSparesDevice?.available(site, serialBin)
+        : undefined;
+  const validSerial = eligible?.includes(serial.trim());
+  useEffect(() => {
+    if (!serialBin || !online || !api.availableSerials) return;
+    const request = new AbortController();
+    void api
+      .availableSerials(site, serialBin, request.signal)
+      .then((answer) => {
+        if (request.signal.aborted) return;
+        if (answer.kind === "ok")
+          api.serialSparesDevice?.saveAvailable(site, serialBin, answer.value);
+        setSerialRead({
+          bin: serialBin,
+          rows: answer.kind === "ok" ? answer.value : null,
+        });
+      });
+    return () => request.abort();
+  }, [site, serialBin, online, api, syncRevision, serialAttempt]);
+  const count = trackedIssue ? 1 : stockQuantity(quantity);
   const projected =
-    count !== null && onHand !== null && !original
+    count !== null &&
+    onHand !== null &&
+    !original &&
+    (!trackedIssue || validSerial)
       ? stockDifference(onHand, Math.max(0, stockDifference(count, picked)))
       : null;
   const left =
@@ -694,10 +751,17 @@ function MovementSheet({
       const input = partIssueInput(
         id,
         { ...bin, on_hand: onHand },
-        quantity,
+        trackedIssue ? "1" : quantity,
         to,
       );
-      if (input) intent = { kind: "issue", input };
+      if (input && (!trackedIssue || validSerial))
+        intent = {
+          kind: "issue",
+          input: {
+            ...input,
+            ...(trackedIssue && { serial_number: serial.trim() }),
+          },
+        };
     }
     if (!intent) {
       setError(
@@ -788,6 +852,7 @@ function MovementSheet({
               if (foundPart.current?.id === record.id) {
                 setItem(foundPart.current);
                 setBin("");
+                setSerial("");
               }
               foundPart.current = null;
               setScanning(false);
@@ -855,6 +920,7 @@ function MovementSheet({
                       onPress={() => {
                         setItem(found);
                         setBin("");
+                        setSerial("");
                       }}
                     />
                   ))}
@@ -924,6 +990,7 @@ function MovementSheet({
                           onPress={() => {
                             setItem(undefined);
                             setBin("");
+                            setSerial("");
                           }}
                         />
                       )}
@@ -939,6 +1006,7 @@ function MovementSheet({
                           selected={binId}
                           onSelect={(id) => {
                             setBin(id);
+                            setSerial("");
                             setPicked(0);
                           }}
                         />
@@ -948,6 +1016,9 @@ function MovementSheet({
                           {detail(
                             `${t("session.part-issue.charge")} · ${t("session.part-issue.jobCharge", { code: job.code })}`,
                           )}
+                          {trackedIssue &&
+                            job.assetName &&
+                            detail(job.assetName)}
                           {job.route && (
                             <Choices
                               label={t("session.part-issue.checkpoint")}
@@ -1018,39 +1089,87 @@ function MovementSheet({
                       )}
                     </>
                   )}
-                  <View style={styles.stack}>
-                    {detail(t("session.part-issue.quantity"))}
-                    <View style={styles.quantity}>
-                      <TextButton
-                        label="−"
-                        accessibilityLabel={spokenText(
-                          t("session.part-issue.less"),
+                  {trackedIssue ? (
+                    <View style={styles.stack}>
+                      {serialBin &&
+                        eligible === undefined &&
+                        detail(
+                          t(
+                            online
+                              ? "session.part-issue.loading"
+                              : "session.part-issue.offline",
+                          ),
                         )}
-                        onPress={() =>
-                          setQuantity(stepStockQuantity(quantity, -1))
-                        }
-                      />
-                      <TextInput
-                        ref={quantityRef}
-                        accessibilityLabel={spokenText(
-                          t("session.part-issue.quantity"),
-                        )}
-                        keyboardType="decimal-pad"
-                        style={[...fieldStyle, styles.fill]}
-                        value={quantity}
-                        onChangeText={setQuantity}
-                      />
-                      <TextButton
-                        label="+"
-                        accessibilityLabel={spokenText(
-                          t("session.part-issue.more"),
-                        )}
-                        onPress={() =>
-                          setQuantity(stepStockQuantity(quantity, 1))
-                        }
-                      />
+                      {eligible === null && (
+                        <PrimaryButton
+                          tone="secondary"
+                          label={t("session.part-issue.retry")}
+                          onPress={() => setSerialAttempt((value) => value + 1)}
+                        />
+                      )}
+                      {eligible?.length === 0 &&
+                        detail(t("session.serial-spare.noEligible"))}
+                      {!!eligible?.length && (
+                        <>
+                          {detail(t("session.serial-spare.scanNumber"))}
+                          <TextInput
+                            accessibilityLabel={spokenText(
+                              t("session.serial-spare.scanNumber"),
+                            )}
+                            style={fieldStyle}
+                            maxLength={120}
+                            value={serial}
+                            onChangeText={setSerial}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                          />
+                          <Choices
+                            label={t("session.serial-spare.chooseNumber")}
+                            rows={eligible.map((number) => ({
+                              id: number,
+                              name: number,
+                            }))}
+                            selected={validSerial ? serial.trim() : ""}
+                            onSelect={setSerial}
+                          />
+                        </>
+                      )}
                     </View>
-                  </View>
+                  ) : (
+                    <View style={styles.stack}>
+                      {detail(t("session.part-issue.quantity"))}
+                      <View style={styles.quantity}>
+                        <TextButton
+                          label="−"
+                          accessibilityLabel={spokenText(
+                            t("session.part-issue.less"),
+                          )}
+                          onPress={() =>
+                            setQuantity(stepStockQuantity(quantity, -1))
+                          }
+                        />
+                        <TextInput
+                          ref={quantityRef}
+                          accessibilityLabel={spokenText(
+                            t("session.part-issue.quantity"),
+                          )}
+                          keyboardType="decimal-pad"
+                          style={[...fieldStyle, styles.fill]}
+                          value={quantity}
+                          onChangeText={setQuantity}
+                        />
+                        <TextButton
+                          label="+"
+                          accessibilityLabel={spokenText(
+                            t("session.part-issue.more"),
+                          )}
+                          onPress={() =>
+                            setQuantity(stepStockQuantity(quantity, 1))
+                          }
+                        />
+                      </View>
+                    </View>
+                  )}
                   {!original &&
                     onHand !== null &&
                     detail(
@@ -1082,16 +1201,22 @@ function MovementSheet({
               <View style={styles.header}>
                 <PrimaryButton
                   label={
-                    count === null
-                      ? label
-                      : t(
-                          original
-                            ? "session.part-issue.returnQuantity"
-                            : "session.part-issue.issueQuantity",
-                          { quantity: count, unit: item.stock_unit },
-                        )
+                    trackedIssue
+                      ? t("session.serial-spare.issueOne")
+                      : count === null
+                        ? label
+                        : t(
+                            original
+                              ? "session.part-issue.returnQuantity"
+                              : "session.part-issue.issueQuantity",
+                            { quantity: count, unit: item.stock_unit },
+                          )
                   }
-                  disabled={original ? original.remaining_quantity <= 0 : !bin}
+                  disabled={
+                    original
+                      ? original.remaining_quantity <= 0
+                      : !bin || (!!trackedIssue && !validSerial)
+                  }
                   onPress={submit}
                 />
               </View>

@@ -38,6 +38,7 @@ type Found = { site_id: string; record: LabelRecord };
 
 export type ScanResolution =
   | PhoneLabelOutcome
+  | { outcome: "selected" }
   | { outcome: "requester_report"; report: RequesterReportSeed }
   | { outcome: "public_request"; ref: LabelRef };
 
@@ -63,6 +64,7 @@ export function ScanScreen({
   onSwitch,
   onReport,
   onPublicRequest,
+  onTypeInstead,
   onClose,
 }: {
   siteName: string;
@@ -76,6 +78,7 @@ export function ScanScreen({
   onSwitch: (siteId: string, record: LabelRecord, via: LabelVia) => void;
   onReport?: (report: RequesterReportSeed) => void;
   onPublicRequest?: (ref: LabelRef) => void;
+  onTypeInstead?: () => void;
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -123,6 +126,10 @@ export function ScanScreen({
     try {
       const outcome = await resolve(data);
       if (!active.current) return;
+      if (outcome.outcome === "selected") {
+        close();
+        return;
+      }
       if (outcome.outcome === "requester_report") {
         if (onReport) onReport(outcome.report);
         else settle({ outcome: "no_access" }, "scan");
@@ -148,6 +155,11 @@ export function ScanScreen({
     setStep({ kind: "scanning" });
   };
   const typing = () => {
+    if (onTypeInstead) {
+      active.current = false;
+      onTypeInstead();
+      return;
+    }
     onClearOpening();
     setStep({ kind: "typing", query: "" });
   };

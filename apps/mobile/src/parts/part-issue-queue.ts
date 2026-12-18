@@ -55,6 +55,7 @@ export function queuePartMovement(
 
 export interface QueuedPartIssue {
   id: string;
+  serial_number?: string;
   quantity: number;
   part_bin_id: string;
   work_order_id: string | null;
@@ -134,6 +135,10 @@ export function phoneMovementSnapshot(
     return [
       {
         id: record.id,
+        serial:
+          typeof fields.serial_number === "string"
+            ? fields.serial_number
+            : null,
         issueId,
         quantity: fields.quantity,
         binId:
@@ -143,7 +148,7 @@ export function phoneMovementSnapshot(
   });
   const changes = store.outbox();
   const queuedIssues: QueuedPartIssue[] = pending.flatMap(
-    ({ id, issueId, quantity, binId }) => {
+    ({ id, serial, issueId, quantity, binId }) => {
       if (issueId || !binId) return [];
       const original = store.record(table, id);
       const data = original?.data;
@@ -155,6 +160,7 @@ export function phoneMovementSnapshot(
           id,
           quantity,
           part_bin_id: binId,
+          ...(serial && { serial_number: serial }),
           work_order_id: text("work_order_id"),
           asset_id: text("asset_id"),
           cost_centre: text("cost_centre"),

@@ -47,6 +47,7 @@ export function StockScreen({
   initialPartId,
   onClearInitialPart,
   onPrintLabel,
+  onOpenRepairOrder,
   onSignedOut,
   onRecordOpenChange,
   openAddPartToken,
@@ -60,6 +61,7 @@ export function StockScreen({
   initialPartId?: string | null;
   onClearInitialPart?: () => void;
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
+  onOpenRepairOrder?: (id: string) => void;
   onSignedOut: () => void;
   onRecordOpenChange?: (open: boolean) => void;
   openAddPartToken?: number;
@@ -313,6 +315,7 @@ export function StockScreen({
         onBack={() => dispatch({ type: "close" })}
         onPartUpdated={onPartUpdated}
         onPrintLabel={onPrintLabel}
+        onOpenRepairOrder={onOpenRepairOrder}
         onSignedOut={onSignedOut}
       />
     );

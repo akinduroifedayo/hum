@@ -7,8 +7,9 @@ export async function sourceStock(tx: ActorTx, site: string, id: string) {
     bin_id: string;
     on_hand: string;
     picked: string;
+    tracks_serial_spares: boolean;
   }>(
-    `SELECT pb.part_id, pb.bin_id, pb.on_hand,
+    `SELECT pb.part_id, pb.bin_id, pb.on_hand, p.tracks_serial_spares,
        coalesce((SELECT sum(r.picked) FROM work_order_part_reservation r
          WHERE r.part_bin_id = pb.id AND r.deleted_at IS NULL), 0) AS picked
      FROM part_bin pb JOIN part p ON p.id = pb.part_id AND p.deleted_at IS NULL

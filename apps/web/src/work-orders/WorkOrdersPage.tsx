@@ -373,6 +373,16 @@ export function WorkOrdersPage({
     [view?.break_in_work_order_ids],
   );
   const subTypes = view?.sub_types ?? [];
+  const [cataloguePresence, setCataloguePresence] = useState<{
+    orderId: string;
+    hasParts: boolean;
+  } | null>(null);
+  const onCataloguePresence = useCallback(
+    (orderId: string, hasParts: boolean) => {
+      setCataloguePresence({ orderId, hasParts });
+    },
+    [],
+  );
   const may = useCallback((a: Action) => mayHere(session, a), [session]);
   // Hidden, not greyed, for anyone who doesn't triage (`147`).
   const triages = triage !== undefined && may("triageRequests");
@@ -1037,16 +1047,6 @@ export function WorkOrdersPage({
     }
   };
 
-  const [cataloguePresence, setCataloguePresence] = useState<{
-    orderId: string;
-    hasParts: boolean;
-  } | null>(null);
-  const onCataloguePresence = useCallback(
-    (orderId: string, hasParts: boolean) => {
-      setCataloguePresence({ orderId, hasParts });
-    },
-    [],
-  );
   const mayCreate = may("planWorkOrders");
   const dialogs = (
     <WorkOrderDialogs
@@ -1346,6 +1346,9 @@ export function WorkOrdersPage({
         job={{
           id: order.id,
           code: codeOf(order),
+          assetName: order.asset_id
+            ? (assetById.get(order.asset_id)?.name ?? order.asset_id)
+            : undefined,
           route: madeFromPm(order) && order.asset_id === null,
           checkpoints:
             checklist.load.kind === "loaded"

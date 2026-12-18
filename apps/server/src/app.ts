@@ -261,6 +261,8 @@ import {
   readNewShift,
   readShiftChange,
 } from "./schedule.ts";
+import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-routes.ts";
+import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -1027,6 +1029,7 @@ export function createApp({
     /** Without it, the parts and storeroom routes don't exist (#1102). */
     parts?: PartsService;
     partMovements?: PartMovementsService;
+    serialSpareInspection?: SerialSpareInspectionService;
     /** Without it, the vendor and pack-economics routes don't exist (#1103). */
     vendors?: VendorsService;
     purchasing?: PurchasingService;
@@ -1109,6 +1112,7 @@ export function createApp({
     assets,
     parts,
     partMovements,
+    serialSpareInspection,
     vendors,
     purchasing,
     openingBalances,
@@ -4907,6 +4911,18 @@ export function createApp({
         ? { person: who.identity.person_id }
         : { response: deny(c, who.error, 401) };
     });
+
+  if (serialSpareInspection)
+    registerSerialSpareInspectionRoutes(
+      app,
+      serialSpareInspection,
+      async (c) => {
+        const who = await identify(c);
+        return who.ok
+          ? { person: who.identity.person_id }
+          : { response: deny(c, who.error, 401) };
+      },
+    );
 
   if (parts) {
     const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {

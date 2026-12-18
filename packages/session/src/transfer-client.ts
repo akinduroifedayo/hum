@@ -7,6 +7,10 @@ import {
   parseStoreroomsList,
 } from "./parts.ts";
 import { mayHere, type Session } from "./sample-session.ts";
+import {
+  availableSerialsPath,
+  parseAvailableSerials,
+} from "./serial-spares.ts";
 
 interface End {
   site_id: string;
@@ -22,6 +26,7 @@ export interface Shipment {
   part_name: string;
   part_code: string;
   quantity: number;
+  serial_numbers?: string[];
   status: "in_transit" | "received";
   shipment_date: string;
   received_at: string | null;
@@ -64,6 +69,10 @@ export function parseShipment(
     (value.source.site_id !== site && value.destination.site_id !== site) ||
     typeof value.quantity !== "number" ||
     !(value.quantity > 0) ||
+    (value.serial_numbers !== undefined &&
+      (!Array.isArray(value.serial_numbers) ||
+        value.serial_numbers.length !== value.quantity ||
+        !value.serial_numbers.every((serial) => typeof serial === "string"))) ||
     typeof value.needs_rate !== "boolean" ||
     (value.status !== "received" && value.status !== "in_transit") ||
     (value.cost !== null &&
@@ -139,6 +148,11 @@ export function transferClient(
           throw new Error("invalid_list");
         return data.transfers.map(parse);
       },
+      async availableSerials(bin: string) {
+        return parseAvailableSerials(
+          await request(availableSerialsPath(site, bin)),
+        );
+      },
       async detail() {
         const p = parsePartDetail(
           await request(root + "/parts/" + encodeURIComponent(part)),
@@ -180,6 +194,7 @@ export function transferClient(
         bin: string,
         quantity: number,
         balance: number,
+        serials?: string[],
       ): TransferIntent {
         return {
           path: base,
@@ -190,6 +205,7 @@ export function transferClient(
             destination_bin_id: bin,
             quantity,
             source_on_hand: balance,
+            ...(serials && { serial_numbers: serials }),
             made_at: new Date().toISOString(),
           },
         };
@@ -226,6 +242,7 @@ export function transferClient(
             e instanceof Error &&
             [
               "transfer_review_required",
+              "transfer_serials_changed",
               "insufficient_stock",
               "balance_out_of_range",
               "role_refused",

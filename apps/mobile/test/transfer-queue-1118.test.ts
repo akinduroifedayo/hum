@@ -41,3 +41,24 @@ test("offline dispatch remains a single unchanged command with no optimistic del
     store.close();
   }
 });
+
+test("offline tracked dispatch carries the selected serials through the queue", () => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  try {
+    const site = id(1);
+    const queue = transferQueue(store, site, () => {});
+    const move = transferClient(
+      async () => null,
+      () => id(6),
+    )(site, id(2)).dispatch(id(3), id(4), id(5), 2, 5, [
+      "SERIAL-A",
+      "SERIAL-B",
+    ]);
+    assert.ok(queue.enqueue(move));
+    const [entry] = store.commandsShown("part_transfer_site");
+    assert.deepEqual(entry?.fields.serial_numbers, ["SERIAL-A", "SERIAL-B"]);
+    assert.ok(!store.record("part_transfer_site", id(6)));
+  } finally {
+    store.close();
+  }
+});

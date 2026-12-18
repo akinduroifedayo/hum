@@ -80,6 +80,7 @@ export interface PartSummary {
   manufacturer: string | null;
   manufacturer_part_number: string | null;
   stock_unit: string;
+  tracks_serial_spares?: boolean;
   totals: StockCounts;
   valuation: PartSiteValuation;
   storerooms: readonly PartStoreroomView[];
@@ -306,6 +307,7 @@ interface PartRow {
   manufacturer: string | null;
   manufacturer_part_number: string | null;
   stock_unit: string;
+  tracks_serial_spares?: boolean;
 }
 
 interface PlacementRow {
@@ -438,6 +440,7 @@ function buildPartSummaries(
       manufacturer: p.manufacturer,
       manufacturer_part_number: p.manufacturer_part_number,
       stock_unit: p.stock_unit,
+      ...(p.tracks_serial_spares && { tracks_serial_spares: true }),
       totals: total,
       valuation,
       storerooms,
@@ -489,7 +492,7 @@ async function loadPartsForSite(
   const whereSql = where.join(" AND ");
   const partRes = await db.query<PartRow>(
     `SELECT p.id::text, p.organisation_id::text, p.site_id::text, p.code, p.name,
-            p.description, p.manufacturer, p.manufacturer_part_number, p.stock_unit
+            p.description, p.manufacturer, p.manufacturer_part_number, p.stock_unit, p.tracks_serial_spares
      FROM part p
      WHERE ${whereSql}
      ORDER BY lower(p.name), p.code, p.id`,

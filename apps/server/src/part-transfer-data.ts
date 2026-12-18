@@ -31,6 +31,7 @@ export interface Transfer extends RecordFields {
   dispatched_at: Date;
   received_at: Date | null;
   quantity: string;
+  serial_numbers: string[];
   original_currency: string;
   receiving_currency: string;
   original_value: string;
@@ -104,6 +105,9 @@ function transferView(row: TransferDisplay, syncId: string, seesCost: boolean) {
     part_name: row.part_name,
     part_code: row.part_code,
     quantity: Number(row.quantity),
+    ...(row.serial_numbers.length > 0 && {
+      serial_numbers: row.serial_numbers,
+    }),
     in_transit_quantity: row.received_at ? 0 : Number(row.quantity),
     status: row.received_at ? ("received" as const) : ("in_transit" as const),
     shipment_date: row.shipment_day,

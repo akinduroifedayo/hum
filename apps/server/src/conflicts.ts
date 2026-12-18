@@ -183,15 +183,19 @@ export interface ConflictsService {
 }
 
 /** The work order a time entry or file was made for, by its sent change (#158, #177). */
-const ENTRY_WORK_ORDER_SQL = `(
+const entryWorkOrderSql = (
+  field: "work_order_id" | "repair_work_order_id",
+) => `(
     SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
                               'state', CASE WHEN ch.payload -> 'fields' ->> 'comment_id' IS NULL THEN w.status END,
                               'asset_retired', ch.payload -> 'fields' ->> 'comment_id' IS NULL AND a.state = 'retired', 'version', 0,
                               'field_versions', '{}'::jsonb)
     FROM sync_change ch
-    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
+    JOIN work_order w ON w.id::text = lower(ch.payload -> 'fields' ->> '${field}')
     LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
     WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+
+const ENTRY_WORK_ORDER_SQL = entryWorkOrderSql("work_order_id");
 
 /**
  * A route's checkpoint result or step (#522): its work order, named by the
@@ -225,6 +229,19 @@ const RECORD_SQL = `CASE c.table_name
     LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
     LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
+  WHEN 'serial_spare_action' THEN (
+    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
+      'state', w.status, 'asset_retired', a.state = 'retired',
+      'version', coalesce(ins.version, 0), 'field_versions', coalesce(ins.field_versions, '{}'::jsonb),
+      'outcome', ins.outcome)
+    FROM sync_change ch
+    JOIN serial_spare_repair_cycle rc ON rc.site_id = c.site_id
+      AND rc.id::text = lower(ch.payload -> 'fields' ->> 'cycle_id')
+    JOIN work_order w ON w.id = rc.repair_work_order_id AND w.site_id = rc.site_id
+    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
+    LEFT JOIN serial_spare_action ins ON ins.id = c.record_id AND ins.site_id = c.site_id
+    WHERE ch.change_id = c.change_id AND ch.site_id = c.site_id)
+  WHEN 'serial_spare_repair_cycle' THEN ${entryWorkOrderSql("repair_work_order_id")}
   WHEN 'part_movement' THEN (
     SELECT to_jsonb(m) || jsonb_build_object('code', p.code, 'name', p.name,
       'state', w.status, 'asset_retired', a.state = 'retired', 'work_order_code', w.code,

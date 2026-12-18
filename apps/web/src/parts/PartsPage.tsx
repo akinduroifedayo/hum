@@ -24,6 +24,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
 import { PartIssues } from "./PartIssues.tsx";
+import { SerialSparesSection } from "./SerialSpares.tsx";
 import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
@@ -42,6 +43,7 @@ export function PartsPage({
   originReturn,
   onPrintLabel,
   notify,
+  onOpenRepairOrder,
   onSignedOut,
 }: {
   siteId: string;
@@ -60,6 +62,7 @@ export function PartsPage({
     mode: "single" | "batch",
   ) => void;
   notify: (text: string, done?: boolean) => void;
+  onOpenRepairOrder?: (id: string) => void;
   onSignedOut: () => void;
 }) {
   const perms = partsPermissions(session);
@@ -715,6 +718,32 @@ export function PartsPage({
                   )}
                 </section>
 
+                {perms.mayRead && state.siteId === siteId && (
+                  <SerialSparesSection
+                    key={`serial-spares/${siteId}/${selected.id}/${session.person.name}`}
+                    api={api}
+                    site={siteId}
+                    part={selected}
+                    online={online}
+                    onOpen={() => {
+                      if (!state.narrowDetailOpen)
+                        dispatch({ type: "select", partId: selected.id });
+                    }}
+                    onOpenRepairOrder={onOpenRepairOrder}
+                    onSignedOut={onSignedOut}
+                    onStockChanged={() => {
+                      void api.detail(siteId, selected.id).then((answer) => {
+                        if (
+                          answer.ok &&
+                          detailScope.current.allowed &&
+                          detailScope.current.id === selected.id &&
+                          detailScope.current.siteId === siteId
+                        )
+                          onOpeningDetailLoaded(answer.value.part);
+                      });
+                    }}
+                  />
+                )}
                 {documentsApi && state.siteId === siteId ? (
                   <section
                     className="parts-documents-section"

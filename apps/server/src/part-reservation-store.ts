@@ -316,6 +316,7 @@ async function saveAllocation(
   bin: Bin,
   before: readonly Line[],
   allocation: PartReservationAllocation,
+  notifyShortage = true,
 ) {
   const prior = new Map(before.map((row) => [row.id, row]));
   const short = new Set<string>();
@@ -336,7 +337,8 @@ async function saveAllocation(
           : {}),
         ...(row.reserved !== next.reserved ? { reserved: next.reserved } : {}),
       });
-    if (next.shortage > (row?.shortage ?? 0)) short.add(next.work_order_id);
+    if (notifyShortage && next.shortage > (row?.shortage ?? 0))
+      short.add(next.work_order_id);
   }
   if (
     bin.on_hand !== allocation.on_hand ||
@@ -409,6 +411,7 @@ export async function reconcilePartBinReservations(
   tx: ActorTx,
   siteId: string,
   binId: string,
+  notifyShortage = true,
 ) {
   const bin = await readBin(tx.client, binId, siteId, true);
   if (!bin) return;
@@ -419,6 +422,7 @@ export async function reconcilePartBinReservations(
     bin,
     before,
     allocatePartReservations(bin.on_hand, before),
+    notifyShortage,
   );
 }
 

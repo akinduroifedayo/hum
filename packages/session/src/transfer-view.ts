@@ -45,6 +45,14 @@ export const transferWords = {
   new: t("session.transfer.new"),
   none: t("session.transfer.none"),
   saving: t("session.transfer.saving"),
+  expected: t("session.transfer.expected"),
+  serial: t("session.transfer.serials"),
+  scan: t("session.transfer.scan"),
+  scanSerial: t("session.serial-spare.scanNumber"),
+  addSerial: t("session.transfer.addSerial"),
+  serialUnavailable: t("session.transfer.serialUnavailable"),
+  serialsChanged: t("session.transfer.serialsChanged"),
+  noSerials: t("session.serial-spare.noEligible"),
 };
 const w = transferWords;
 type Choice = { id: string; label: string };
@@ -90,6 +98,11 @@ export function transferView(props: TransferProps) {
     disposed = false;
   let attempt: TransferIntent | null = null;
   let seq = 0;
+  let serialRead = 0;
+  let serialOptions: string[] | null = null;
+  let chosenSerials: string[] = [];
+  let scanDraft = "";
+  let readingSerials = false;
   let version = 0;
   const listeners = new Set<() => void>();
   function emit() {
@@ -156,6 +169,72 @@ export function transferView(props: TransferProps) {
       }
     }
   }
+  async function readSerials(message = "") {
+    if (saving || attempt || active !== "new" || !part.tracks_serial_spares)
+      return;
+    const request = ++serialRead;
+    const source = draft.source;
+    note = message;
+    chosenSerials = [];
+    scanDraft = "";
+    serialOptions = null;
+    readingSerials = Boolean(source && online);
+    emit();
+    if (!readingSerials) return;
+    try {
+      const options = await client.availableSerials(source);
+      if (request === serialRead && active === "new" && !disposed)
+        serialOptions = options;
+    } catch (e) {
+      if (request === serialRead && active === "new" && !disposed) {
+        if (denied(e)) redact();
+        else note = w.failed;
+      }
+    } finally {
+      if (request === serialRead) {
+        readingSerials = false;
+        emit();
+      }
+    }
+  }
+  function selectSerials(serials: string[]) {
+    if (
+      saving ||
+      attempt ||
+      props.queue?.pending() ||
+      active !== "new" ||
+      !serialOptions
+    )
+      return;
+    chosenSerials = [...new Set(serials)].filter((serial) =>
+      serialOptions?.includes(serial),
+    );
+    note = "";
+    emit();
+  }
+  function editScan(value: string) {
+    scanDraft = value;
+    emit();
+  }
+  function scanSerial(raw = scanDraft) {
+    if (
+      saving ||
+      attempt ||
+      props.queue?.pending() ||
+      active !== "new" ||
+      !serialOptions
+    )
+      return false;
+    const serial = raw.trim();
+    if (!serialOptions.includes(serial)) {
+      note = w.serialUnavailable;
+      emit();
+      return false;
+    }
+    scanDraft = "";
+    selectSerials([...chosenSerials, serial]);
+    return true;
+  }
   async function destinations(id: string) {
     const n = ++seq;
     bins = [];
@@ -188,14 +267,17 @@ export function transferView(props: TransferProps) {
     }
   }
   function edit(key: Field, value: string) {
-    if (saving || attempt) return;
+    if (saving || attempt || props.queue?.pending()) return;
     if (key === "site") {
       void destinations(value);
       return;
     }
     draft = { ...draft, [key]: value };
     note = "";
-    if (key === "source") draft.bin = "";
+    if (key === "source") {
+      draft.bin = "";
+      void readSerials();
+    }
     emit();
   }
   function choose(id: string | null) {
@@ -204,14 +286,22 @@ export function transferView(props: TransferProps) {
     note = "";
     draft = { ...blank };
     bins = [];
+    serialRead++;
+    serialOptions = null;
+    chosenSerials = [];
+    readingSerials = false;
     if (id === "new") {
       draft.source = flattenPartBins(part)[0]?.id ?? "";
       void destinations(site);
+      void readSerials();
     } else emit();
   }
   function snapshot() {
     const source = flattenPartBins(part).find((b) => b.id === draft.source);
-    const qty = transferQuantity(draft.quantity);
+    const tracked = Boolean(part.tracks_serial_spares);
+    const qty = tracked
+      ? chosenSerials.length
+      : transferQuantity(draft.quantity);
     const selected = rows.find((r) => r.id === active);
     const fields: {
       key: Field;
@@ -219,14 +309,19 @@ export function transferView(props: TransferProps) {
       value: string;
       options?: Choice[];
     }[] = [];
-    const details: { label: string; value: string }[] = [];
+    const details: { label: string; value: string; serials?: string[] }[] = [];
     const detail = (label: string, value: string | number) =>
       details.push({ label, value: String(value) });
     let primary = "",
       valid = false;
     const queue = props.queue;
     const pending = queue?.pending() ?? false;
-    const amount = (n: number) => n + " " + part.stock_unit;
+    const amount = (n: number) =>
+      tracked
+        ? t(n === 1 ? "session.transfer.oneUnit" : "session.transfer.units", {
+            count: n,
+          })
+        : n + " " + part.stock_unit;
     if (active === "new" && rights.dispatch) {
       const targets = bins.filter((b) => b.id !== source?.bin_id);
       fields.push(
@@ -252,14 +347,15 @@ export function transferView(props: TransferProps) {
             .map((s) => ({ id: s.id, label: s.name })),
         },
         { key: "bin", label: w.bin, value: draft.bin, options: targets },
-        { key: "quantity", label: w.qty, value: draft.quantity },
       );
+      if (!tracked)
+        fields.push({ key: "quantity", label: w.qty, value: draft.quantity });
       valid =
         !!source &&
         !!qty &&
         qty <= source.on_hand &&
         targets.some((b) => b.id === draft.bin);
-      if (source && qty) {
+      if (source && qty && !pending) {
         detail(w.balance, source.on_hand + " → " + round(source.on_hand - qty));
         detail(w.transit, amount(qty));
         const dest = targets.find((b) => b.id === draft.bin);
@@ -275,7 +371,9 @@ export function transferView(props: TransferProps) {
       detail(w.from, path(r.source));
       detail(w.to, path(r.destination));
       detail(w.date, r.shipment_date);
-      detail(w.qty, amount(r.quantity));
+      detail(r.serial_numbers?.length ? w.expected : w.qty, amount(r.quantity));
+      if (r.serial_numbers?.length)
+        details.push({ label: w.serial, value: "", serials: r.serial_numbers });
       const cost = r.cost;
       if (cost) {
         detail(w.from, cost.original_currency + " " + cost.original_value);
@@ -316,8 +414,10 @@ export function transferView(props: TransferProps) {
         r.destination.site_id === site
       ) {
         const current = arrivalBalance(part, r);
-        detail(w.onHand, current + " → " + round(current + r.quantity));
-        detail(w.transit, r.quantity + " → 0");
+        if (!pending) {
+          detail(w.onHand, current + " → " + round(current + r.quantity));
+          detail(w.transit, r.quantity + " → 0");
+        }
         primary = t("session.transfer.take", { amount: amount(r.quantity) });
         valid = true;
       }
@@ -325,8 +425,18 @@ export function transferView(props: TransferProps) {
     return {
       fields,
       details,
+      serialPicker:
+        active === "new" && tracked && source
+          ? {
+              options: serialOptions,
+              selected: chosenSerials,
+              reading: readingSerials,
+              scanDraft,
+            }
+          : null,
       primary,
       active,
+      online,
       loading,
       saving,
       loaded,
@@ -378,8 +488,11 @@ export function transferView(props: TransferProps) {
               source.id,
               draft.site,
               draft.bin,
-              Number(draft.quantity),
+              part.tracks_serial_spares
+                ? chosenSerials.length
+                : Number(draft.quantity),
               source.on_hand,
+              part.tracks_serial_spares ? chosenSerials : undefined,
             )
           : null);
     if (!intent) return;
@@ -391,7 +504,8 @@ export function transferView(props: TransferProps) {
       if (!online) {
         if (!attempt && props.queue?.enqueue(intent, selected)) {
           note = w.pending;
-          active = null;
+          if (!selected?.serial_numbers?.length && !part.tracks_serial_spares)
+            active = null;
         } else note = w.offline;
         return;
       }
@@ -417,6 +531,23 @@ export function transferView(props: TransferProps) {
       ) {
         attempt = intent;
         note = w.unknown;
+      } else if (
+        e instanceof Error &&
+        [
+          "transfer_serials_changed",
+          "transfer_review_required",
+          "insufficient_stock",
+        ].includes(e.message) &&
+        part.tracks_serial_spares &&
+        active === "new"
+      ) {
+        attempt = null;
+        saving = false;
+        const source = draft.source;
+        chosenSerials = [];
+        await load();
+        if (!disposed && active === "new" && draft.source === source)
+          await readSerials(w.serialsChanged);
       } else {
         attempt = null;
         refresh = true;
@@ -433,6 +564,10 @@ export function transferView(props: TransferProps) {
     snapshot,
     choose,
     edit,
+    selectSerials,
+    scanSerial,
+    editScan,
+    readSerials,
     submit,
     load,
     subscribe(f: () => void) {
@@ -445,9 +580,14 @@ export function transferView(props: TransferProps) {
     connect(value: boolean) {
       disposed = false;
       online = value;
-      if (value) void load();
-      else {
+      if (value) {
+        void load();
+        if (active === "new" && !attempt && !saving && !props.queue?.pending())
+          void readSerials();
+      } else {
         seq++;
+        serialRead++;
+        readingSerials = false;
         loading = false;
         rows = rows.map((r) => ({ ...r, cost: null }));
         emit();
@@ -456,6 +596,7 @@ export function transferView(props: TransferProps) {
     dispose() {
       disposed = true;
       seq++;
+      serialRead++;
     },
   };
 }

@@ -2151,6 +2151,7 @@ function Frame({
             Boolean(parts?.openPartId)) &&
           parts ? (
           <StockScreen
+            onOpenRepairOrder={(id) => setWorkOrderOpen({ kind: "page", id })}
             siteId={site.id}
             siteName={site.name}
             session={session}

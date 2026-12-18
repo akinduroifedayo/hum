@@ -34,6 +34,7 @@ import { createLabelsApi } from "../labels-api.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { createPartsApi, type PartsApi } from "../parts-api.ts";
 import { partIssueApi } from "./part-issue-api.ts";
+import { SerialRepair } from "./SerialRepair.tsx";
 import "./part-issue.css";
 
 const catalogue = createPartsApi();
@@ -44,6 +45,7 @@ type Option = { id: string; name: string; assetId?: string };
 type Job = {
   id: string;
   code: string;
+  assetName?: string | undefined;
   route: boolean;
   checkpoints: readonly Option[];
 };
@@ -258,6 +260,7 @@ export function PartIssues({
                       item?.stock_unit ?? "",
                     )}
                   </span>
+                  {issue.serial_number && <span> · {issue.serial_number}</span>}
                   {issue.pending && (
                     <span> · {t("session.part-issue.pending")}</span>
                   )}
@@ -280,6 +283,7 @@ export function PartIssues({
                   />
                 )}
                 {mayReturn &&
+                  !issue.serial_number &&
                   item &&
                   !issue.pending &&
                   issue.remaining_quantity > 0 && (
@@ -340,6 +344,16 @@ export function PartIssues({
           )}
           <p>{t("session.part-issue.typedHistory")}</p>
         </div>
+      )}
+      {job && (
+        <SerialRepair
+          key={`${site}/${job.id}`}
+          site={site}
+          order={job.id}
+          code={job.code}
+          online={online}
+          revision={revision}
+        />
       )}
       {message && <p role="status">{message}</p>}
       {open && (open === "issue" ? mayIssue : mayReturn) && (
@@ -513,6 +527,7 @@ function MovementDialog({
   const [targetValue, setTargetValue] = useState("");
   const [reason, setReason] = useState("");
   const [quantity, setQuantity] = useState("1");
+  const [serial, setSerial] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<Intent | null>(null);
   const [busy, setBusy] = useState(false);
@@ -527,19 +542,42 @@ function MovementDialog({
   const bins = item ? flattenPartBins(item) : [];
   const chosen = bins.find((bin) => bin.id === (issue?.part_bin_id ?? binId));
   const bin = chosen ?? (!original && bins.length === 1 ? bins[0] : undefined);
-  const count = stockQuantity(quantity);
-  const projected =
-    !original && bin && count !== null
-      ? stockDifference(
-          bin.on_hand,
-          Math.max(0, stockDifference(count, picked ?? 0)),
-        )
-      : null;
+  const trackedIssue = !original && item?.tracks_serial_spares;
+  const count = trackedIssue ? 1 : stockQuantity(quantity);
   const left =
     issue && count !== null && count <= issue.remaining_quantity
       ? stockDifference(issue.remaining_quantity, count)
       : null;
   const editable = online && !busy && !retry && !looking;
+  const serialBin = trackedIssue ? bin?.id : undefined;
+  const [serialRead, setSerialRead] = useState<{
+    bin: string;
+    rows: string[] | null;
+  }>();
+  const [serialAttempt, setSerialAttempt] = useState(0);
+  const eligible = serialRead?.bin === serialBin ? serialRead?.rows : undefined;
+  const validSerial = eligible?.includes(serial.trim());
+  const projected =
+    !original && bin && count !== null && (!trackedIssue || validSerial)
+      ? stockDifference(
+          bin.on_hand,
+          Math.max(0, stockDifference(count, picked ?? 0)),
+        )
+      : null;
+  useEffect(() => {
+    if (!serialBin || !online) return;
+    const request = new AbortController();
+    void partIssueApi
+      .availableSerials(site, serialBin, request.signal)
+      .then((answer) => {
+        if (!request.signal.aborted)
+          setSerialRead({
+            bin: serialBin,
+            rows: answer.ok ? answer.value : null,
+          });
+      });
+    return () => request.abort();
+  }, [site, serialBin, online, serialAttempt]);
 
   useEffect(() => {
     if (job || !online) return;
@@ -598,6 +636,7 @@ function MovementDialog({
         if (answer.ok) {
           setPart(answer.value.part);
           setBinId("");
+          setSerial("");
           setLooking(false);
           return;
         }
@@ -632,8 +671,20 @@ function MovementDialog({
           : target === "asset"
             ? { asset_id: targetValue, reason }
             : { cost_centre: targetValue, reason };
-        const input = partIssueInput(id, bin, quantity, charge);
-        if (input) intent = { kind: "issue", input };
+        const input = partIssueInput(
+          id,
+          bin,
+          trackedIssue ? "1" : quantity,
+          charge,
+        );
+        if (input && (!trackedIssue || validSerial))
+          intent = {
+            kind: "issue",
+            input: {
+              ...input,
+              ...(trackedIssue && { serial_number: serial.trim() }),
+            },
+          };
       }
     }
     if (!intent) {
@@ -672,6 +723,7 @@ function MovementDialog({
       setRetry(null);
       if (code === "part_balance_changed" || code === "return_quantity") {
         setBalanceChanged(true);
+        setSerialAttempt((value) => value + 1);
         setError(t("session.part-issue.balanceChanged"));
         onRefresh();
         if (!original && item) {
@@ -770,6 +822,7 @@ function MovementDialog({
                   onClick={() => {
                     setPart(result);
                     setBinId("");
+                    setSerial("");
                   }}
                 >
                   {result.name} · {result.code}
@@ -838,6 +891,7 @@ function MovementDialog({
                       onClick={() => {
                         setPart(undefined);
                         setBinId("");
+                        setSerial("");
                       }}
                     >
                       {t("session.part-issue.search")}
@@ -856,6 +910,7 @@ function MovementDialog({
                         onChange={(event) => {
                           setPicked(null);
                           setBinId(event.target.value);
+                          setSerial("");
                         }}
                       >
                         <option value="">
@@ -874,6 +929,7 @@ function MovementDialog({
                       <p>
                         {t("session.part-issue.charge")} ·{" "}
                         {t("session.part-issue.jobCharge", { code: job.code })}
+                        {trackedIssue && job.assetName && ` · ${job.assetName}`}
                       </p>
                       {job.route && (
                         <label>
@@ -980,36 +1036,90 @@ function MovementDialog({
                   )}
                 </>
               )}
-              <div className="part-issue-quantity">
-                <button
-                  type="button"
-                  disabled={!editable}
-                  aria-label={t("session.part-issue.less")}
-                  onClick={() => setQuantity(stepStockQuantity(quantity, -1))}
-                >
-                  −
-                </button>
-                <label>
-                  {t("session.part-issue.quantity")}
-                  <input
-                    className="hum-input"
-                    data-quantity
-                    inputMode="decimal"
-                    required
+              {trackedIssue ? (
+                <div className="part-issue-fields">
+                  {serialBin && eligible === undefined && (
+                    <p role="status">{t("session.part-issue.loading")}</p>
+                  )}
+                  {eligible === null && (
+                    <p>
+                      {t("session.part-issue.loadFailed")}{" "}
+                      <button
+                        type="button"
+                        onClick={() => setSerialAttempt((value) => value + 1)}
+                      >
+                        {t("session.part-issue.retry")}
+                      </button>
+                    </p>
+                  )}
+                  {eligible?.length === 0 && (
+                    <p>{t("session.serial-spare.noEligible")}</p>
+                  )}
+                  {!!eligible?.length && (
+                    <>
+                      <label>
+                        {t("session.serial-spare.scanNumber")}
+                        <input
+                          className="hum-input"
+                          disabled={!editable}
+                          maxLength={120}
+                          value={serial}
+                          onChange={(event) => setSerial(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t("session.serial-spare.chooseNumber")}
+                        <select
+                          className="hum-input"
+                          disabled={!editable}
+                          value={validSerial ? serial.trim() : ""}
+                          onChange={(event) => setSerial(event.target.value)}
+                        >
+                          <option value="">
+                            {t("session.part-issue.choose")}
+                          </option>
+                          {eligible.map((number) => (
+                            <option key={number} value={number}>
+                              {number}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="part-issue-quantity">
+                  <button
+                    type="button"
                     disabled={!editable}
-                    value={quantity}
-                    onChange={(event) => setQuantity(event.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={!editable}
-                  aria-label={t("session.part-issue.more")}
-                  onClick={() => setQuantity(stepStockQuantity(quantity, 1))}
-                >
-                  +
-                </button>
-              </div>
+                    aria-label={t("session.part-issue.less")}
+                    onClick={() => setQuantity(stepStockQuantity(quantity, -1))}
+                  >
+                    −
+                  </button>
+                  <label>
+                    {t("session.part-issue.quantity")}
+                    <input
+                      className="hum-input"
+                      data-quantity
+                      inputMode="decimal"
+                      required
+                      disabled={!editable}
+                      value={quantity}
+                      onChange={(event) => setQuantity(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!editable}
+                    aria-label={t("session.part-issue.more")}
+                    onClick={() => setQuantity(stepStockQuantity(quantity, 1))}
+                  >
+                    +
+                  </button>
+                </div>
+              )}
               {!original && bin && (
                 <p>
                   {t("session.part-issue.onHand")} ·{" "}
@@ -1056,23 +1166,27 @@ function MovementDialog({
               disabled={
                 busy ||
                 !online ||
-                (original ? !issue || issue.remaining_quantity <= 0 : !bin)
+                (original
+                  ? !issue || issue.remaining_quantity <= 0
+                  : !bin || (!!trackedIssue && !validSerial && !retry))
               }
             >
               {retry
                 ? t("session.part-issue.retry")
-                : count === null
-                  ? t(
-                      original
-                        ? "session.part-issue.return"
-                        : "session.part-issue.issue",
-                    )
-                  : t(
-                      original
-                        ? "session.part-issue.returnQuantity"
-                        : "session.part-issue.issueQuantity",
-                      { quantity: count, unit: item.stock_unit },
-                    )}
+                : trackedIssue
+                  ? t("session.serial-spare.issueOne")
+                  : count === null
+                    ? t(
+                        original
+                          ? "session.part-issue.return"
+                          : "session.part-issue.issue",
+                      )
+                    : t(
+                        original
+                          ? "session.part-issue.returnQuantity"
+                          : "session.part-issue.issueQuantity",
+                        { quantity: count, unit: item.stock_unit },
+                      )}
             </button>
           )}
         </div>

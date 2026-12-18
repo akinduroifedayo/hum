@@ -92,6 +92,7 @@ export * from "./route-view.ts";
 export * from "./routes.ts";
 export * from "./sample-session.ts";
 export * from "./schedule.ts";
+export * from "./serial-spares.ts";
 export * from "./session-status.ts";
 export * from "./show-more.ts";
 export * from "./sites.ts";
