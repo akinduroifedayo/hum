@@ -336,13 +336,55 @@ test("the stock target upgrade preserves purchases and each lifecycle stage cont
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "part_vendor", second.id, { whole_pack_only: false }),
     );
-    const six = await submit(6, second.id);
+    // Seed the purchase in the historical schema before running today's app.
+    const six = await withActor(h.pool, buyer, async (tx) => {
+      const {
+        rows: [offer],
+      } = await tx.client.query<{ vendor_id: string }>(
+        "SELECT vendor_id FROM part_vendor WHERE id = $1",
+        [second.id],
+      );
+      assert.ok(offer);
+      const terms = await createRecord(tx, "purchase_terms", {
+        site_id: site.id,
+        part_id: part.id,
+        part_vendor_id: second.id,
+        vendor_id: offer.vendor_id,
+        currency: "EUR",
+        pack_size: 12,
+        whole_pack_only: false,
+        pack_price: "60.00",
+        lead_time_days: 2,
+        stock_units: 6,
+        total_minor: 3000,
+        expected_date: "2028-03-01",
+      });
+      return createRecord(tx, "purchase_request", {
+        site_id: site.id,
+        part_bin_id: placement.id,
+        part_id: part.id,
+        terms_id: terms.id,
+        requested_units: 6,
+      });
+    });
     await copyFile(join(migrationsDir, migration), join(previous, migration));
     assert.deepEqual(await migrate(h.pool, previous), [migration]);
     assert.deepEqual(await migrate(h.pool, previous), []);
+    assert.deepEqual(
+      (
+        await h.pool.query("SELECT * FROM purchase_request WHERE id = $1", [
+          six.id,
+        ])
+      ).rows[0],
+      six,
+    );
+    await migrate(h.pool);
     const existing = await purchasing.detail(buyer, site.id, six.id);
     assert.ok("request" in existing);
-    assert.deepEqual(existing.request, six);
+    assert.equal(existing.request.id, six.id);
+    assert.equal(existing.request.version, six.version);
+    assert.equal(existing.request.terms?.stock_units, 6);
+    assert.equal(existing.request.destination, undefined);
     const pending = await read();
     assert.equal(pending.available, baseline.available);
     assert.equal(pending.onOrder, baseline.onOrder);

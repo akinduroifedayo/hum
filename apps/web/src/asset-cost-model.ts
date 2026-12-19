@@ -66,7 +66,9 @@ export function rollupGroupOf(group: AssetCostGroup): RollupGroup {
           },
           other: [],
         }
-      : { labour: null, other: group.lines },
+      : group.kind === "other"
+        ? { labour: null, other: group.lines }
+        : { labour: null, other: [], purchases: group.lines },
   ).reverse();
   return {
     key: group.key,
@@ -85,7 +87,12 @@ export function rollupGroupOf(group: AssetCostGroup): RollupGroup {
  * then says the selected asset has none, rather than the period.
  */
 export function anyCostLines(cost: CostSummary): boolean {
-  return cost.other.lines > 0 || (!labourHidden(cost) && cost.labour.lines > 0);
+  return (
+    cost.parts.lines > 0 ||
+    cost.services.lines > 0 ||
+    cost.other.lines > 0 ||
+    (!labourHidden(cost) && cost.labour.lines > 0)
+  );
 }
 
 export interface RollupFilter {
@@ -190,7 +197,7 @@ export function groupTitle(group: RollupGroup, code: string): string {
 export function groupDetail(group: RollupGroup): string {
   if (group.hours !== null) return group.hours;
   const [first] = group.lines;
-  const description = first?.kind === "other" ? first.description : "";
+  const description = first && first.kind !== "labour" ? first.description : "";
   return group.lines.length > 1
     ? words.andMore(description, group.lines.length - 1)
     : description;

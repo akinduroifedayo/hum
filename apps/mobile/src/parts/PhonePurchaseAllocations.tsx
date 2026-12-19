@@ -2,10 +2,12 @@ import {
   type AllocationBatch,
   type AllocationLineDraft,
   type AllocationPreview,
+  directPurchaseCopy,
   formatMinor,
   groupAllocationDraft,
   type PartVendorSummary,
   type PurchaseRequestRecord,
+  purchaseDestinationLabel,
   spokenText,
   purchaseCopy as w,
 } from "@hum/session";
@@ -228,16 +230,23 @@ export function PhonePurchaseAllocations({
                 }
               </HumText>
               <Note>{`${formatMinor(BigInt(order.total_minor))} ${order.currency} · ${w[order.status]}`}</Note>
-              {order.lines.map((line) => (
-                <View key={line.request_id}>
-                  <Note>
-                    {sources.find(({ id }) => id === line.request_id)
-                      ?.part_name ?? line.request_id}
-                  </Note>
-                  <Note>{`${line.request_id} · ${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs} · ${w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
-                  <Note>{`${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${order.currency}`}</Note>
-                </View>
-              ))}
+              {order.lines.map((line) => {
+                const source = sources.find(({ id }) => id === line.request_id);
+                const destination = source?.destination;
+                return (
+                  <View key={line.request_id}>
+                    <Note>{source?.part_name ?? line.request_id}</Note>
+                    {destination && (
+                      <Note>
+                        {directPurchaseCopy.label(destination.line_kind)} ·{" "}
+                        {purchaseDestinationLabel(destination)}
+                      </Note>
+                    )}
+                    <Note>{`${line.request_id} · ${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
+                    <Note>{`${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${order.currency}`}</Note>
+                  </View>
+                );
+              })}
             </View>
           ))
         : sources.map((source) => (

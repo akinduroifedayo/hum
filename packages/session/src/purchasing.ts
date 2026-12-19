@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type PurchaseReceiving,
   parsePurchaseReceiving,
@@ -33,6 +34,67 @@ export interface PurchaseTerms {
   expected_date: string | null;
 }
 
+export const purchaseLineKinds = ["stock", "item", "service"] as const;
+export type PurchaseLineKind = (typeof purchaseLineKinds)[number];
+
+export type PurchaseServiceDate = {
+  vendor_date: string | null;
+  version: number;
+  updated_at: string;
+  activity: { at: string; vendor_date: string | null; version: number }[];
+};
+
+export const directPurchaseCopy = {
+  label(kind: PurchaseLineKind) {
+    if (kind === "item") return t("session.direct-purchases.item");
+    if (kind === "service") return t("session.direct-purchases.service");
+    return t("session.direct-purchases.stock");
+  },
+  get lineKind() {
+    return t("session.direct-purchases.lineKind");
+  },
+  get vendorDate() {
+    return t("session.direct-purchases.vendorDate");
+  },
+  get saveDate() {
+    return t("session.direct-purchases.saveDate");
+  },
+  get removeDate() {
+    return t("session.direct-purchases.removeDate");
+  },
+  get addDate() {
+    return t("session.direct-purchases.addDate");
+  },
+  get dateRemoved() {
+    return t("session.direct-purchases.dateRemoved");
+  },
+  get waitingDispatch() {
+    return t("session.direct-purchases.waitingDispatch");
+  },
+  get waitingDate() {
+    return t("session.direct-purchases.waitingDate");
+  },
+  get serviceCompleted() {
+    return t("session.direct-purchases.serviceCompleted");
+  },
+  get completeService() {
+    return t("session.direct-purchases.completeService");
+  },
+  get workDestination() {
+    return t("session.direct-purchases.workDestination");
+  },
+};
+
+export function purchaseServiceDatePath(
+  site: string,
+  order: string,
+  line?: string,
+) {
+  return line
+    ? `/api/sites/${encodeURIComponent(site)}/purchase-allocated-orders/${encodeURIComponent(order)}/lines/${encodeURIComponent(line)}/service-date`
+    : `${purchaseOrderPath(site, order)}/service-date`;
+}
+
 export interface PurchaseOrderRecord {
   id: string;
   site_id: string;
@@ -44,6 +106,9 @@ export interface PurchaseOrderRecord {
   lead_days: number | null;
   terms: PurchaseTerms;
   receiving?: PurchaseReceiving;
+  destination?: DirectPurchaseDestination;
+  service_date?: PurchaseServiceDate | null;
+  can_record_service_date?: boolean;
 }
 
 export function purchaseOrderPath(siteId: string, orderId: string): string {
@@ -92,6 +157,13 @@ export function parsePurchaseOrder(
     currency: order.currency,
     lead_days: order.lead_days,
     terms: order.terms,
+    ...(order.destination && { destination: order.destination }),
+    ...(order.service_date !== undefined && {
+      service_date: order.service_date,
+    }),
+    ...(order.can_record_service_date !== undefined && {
+      can_record_service_date: order.can_record_service_date,
+    }),
     ...(order.receiving !== undefined
       ? { receiving: parsePurchaseReceiving(order.receiving) }
       : {}),
@@ -205,15 +277,27 @@ export interface PurchaseJob {
   units: number;
 }
 
-export interface NewPurchaseRequest {
-  part_bin_id: string;
+export type DirectPurchaseDestination = {
+  line_kind: "item" | "service";
+  part_id: string;
+  work_order_id: string;
+  work_order_code?: string;
+};
+
+export const purchaseDestinationLabel = (
+  destination: DirectPurchaseDestination,
+) => destination.work_order_code ?? destination.work_order_id;
+
+export type NewPurchaseRequest = {
+  part_bin_id: string | null;
+  destination?: DirectPurchaseDestination;
   part_vendor_id: string;
   units: number;
   jobs: readonly PurchaseJob[];
   replenishment?: ({ alert_id: string } | { pm_work_order_id: string }) & {
     review_token: string;
   };
-}
+};
 
 export interface PurchaseOrderEdit {
   part_vendor_id?: string;

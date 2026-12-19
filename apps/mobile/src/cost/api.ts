@@ -128,6 +128,7 @@ export function costApi(
         lines: costLines({
           labour: labour.value.lines,
           other: other.value.lines,
+          purchases: cost.value.purchase_lines,
           labourAllowed: !readout.excludes_labour,
         }),
         correct: other.value.correct,
@@ -177,23 +178,33 @@ export function costApi(
           return Promise.all([
             get(`/api/work-orders/${wo}/labour`, parseLabourLines),
             get(`/api/work-orders/${wo}/other-costs`, parseOtherCosts),
-          ]).then(([labour, other]) => ({ order, labour, other }));
+            get(`/api/work-orders/${wo}/cost`, parseWorkOrderCost),
+          ]).then(([labour, other, summary]) => ({
+            order,
+            labour,
+            other,
+            summary,
+          }));
         }),
       )) {
-        const { order, labour, other } = answers;
-        const bad = failure(key, labour) ?? failure(key, other);
+        const { order, labour, other, summary } = answers;
+        const bad =
+          failure(key, labour) ?? failure(key, other) ?? failure(key, summary);
         if (
           bad ||
           labour.kind !== "ok" ||
           !labour.value ||
           other.kind !== "ok" ||
-          !other.value
+          !other.value ||
+          summary.kind !== "ok" ||
+          !summary.value
         )
           return bad ?? { status: "failed", key, problem: "invalid" };
         orders.push({
           order: { id: order.id, code: order.code, asset_id: order.asset_id },
           labour: labour.value,
           other: other.value.lines,
+          purchases: summary.value.purchase_lines,
         });
       }
       return {

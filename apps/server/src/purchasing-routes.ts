@@ -52,6 +52,7 @@ function fields(
 function readRequest(value: unknown): NewPurchaseRequest | null {
   const body = fields(value, [
     "part_bin_id",
+    "destination",
     "part_vendor_id",
     "units",
     "jobs",
@@ -61,6 +62,35 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
   const bin = uuid(body.part_bin_id);
   const offer = uuid(body.part_vendor_id);
   const links = body.jobs ?? [];
+  if (body.destination !== undefined) {
+    const destination = fields(body.destination, [
+      "line_kind",
+      "part_id",
+      "work_order_id",
+    ]);
+    const part = uuid(destination?.part_id);
+    const work = uuid(destination?.work_order_id);
+    const kind = destination?.line_kind;
+    if (
+      !offer ||
+      !part ||
+      !work ||
+      (kind !== "item" && kind !== "service") ||
+      !integer(body.units, MAX_PURCHASE_UNITS) ||
+      body.part_bin_id != null ||
+      body.replenishment !== undefined ||
+      !Array.isArray(links) ||
+      links.length
+    )
+      return null;
+    return {
+      part_bin_id: null,
+      destination: { line_kind: kind, part_id: part, work_order_id: work },
+      part_vendor_id: offer,
+      units: body.units,
+      jobs: [],
+    };
+  }
   if (
     !bin ||
     !offer ||
@@ -222,6 +252,8 @@ function bad(c: Context) {
 
 type Result = Awaited<
   ReturnType<
+    | PurchasingService["previewDirect"]
+    | PurchasingService["saveServiceDate"]
     | PurchasingService["detail"]
     | PurchasingService["orderDetail"]
     | PurchasingService["receivableOrders"]
@@ -381,6 +413,23 @@ export function mountPurchasingRoutes(
       const input = readRequest(await c.req.json().catch(() => null));
       return input
         ? send(c, await service.submit(person, site, input), 201)
+        : bad(c);
+    }),
+  );
+
+  // i18n-ignore: API route pattern
+  app.post(
+    `${root}/direct-preview`,
+    handler(async (c, person, site) => {
+      const input = readRequest(await c.req.json().catch(() => null));
+      return input?.destination
+        ? send(
+            c,
+            await service.previewDirect(person, site, {
+              ...input,
+              destination: input.destination,
+            }),
+          )
         : bad(c);
     }),
   );
@@ -639,6 +688,44 @@ export function mountPurchasingRoutes(
   }
 
   const allocated = "/api/sites/:siteId/purchase-allocated-orders";
+  const saveServiceDate = (allocatedOrder: boolean) =>
+    handler(async (c, person, site) => {
+      const id = uuid(c.req.param(allocatedOrder ? "requestId" : "orderId"));
+      const line = allocatedOrder ? uuid(c.req.param("lineId")) : null;
+      if (!id || (allocatedOrder && !line))
+        return c.json({ error: "not_found" }, 404);
+      const body = fields(await c.req.json().catch(() => null), [
+        "vendor_date",
+        "version",
+      ]);
+      if (
+        !body ||
+        (body.vendor_date !== null &&
+          (typeof body.vendor_date !== "string" ||
+            !isIsoDate(body.vendor_date))) ||
+        typeof body.version !== "number" ||
+        !Number.isSafeInteger(body.version) ||
+        body.version < 0
+      )
+        return bad(c);
+      return send(
+        c,
+        await service.saveServiceDate(person, site, id, line, {
+          vendor_date: body.vendor_date,
+          version: body.version,
+        }),
+      );
+    });
+  app.put(
+    "/api/sites/:siteId/purchase-orders/:orderId/service-date",
+    saveServiceDate(false),
+  );
+  // i18n-ignore: API route pattern
+  app.put(
+    `${allocated}/:requestId/lines/:lineId/service-date`,
+    saveServiceDate(true),
+  );
+
   app.on(
     ["GET", "POST"],
     "/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment",

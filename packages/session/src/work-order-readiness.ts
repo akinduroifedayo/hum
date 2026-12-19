@@ -207,6 +207,23 @@ export function readinessWithPartsStock(
   );
 }
 
+export function readinessWithBoughtServices(
+  checks: Readiness,
+  booked: unknown,
+): ReadinessCheck[] {
+  if (typeof booked !== "boolean") return [...checks];
+  if (!checks.some(({ check }) => check === "tools_or_contractor_booked"))
+    return [
+      ...checks,
+      ...readinessOf({ tools_or_contractor_booked: { met: booked } }),
+    ];
+  return checks.map((check) =>
+    check.check === "tools_or_contractor_booked"
+      ? { ...check, met: booked }
+      : check,
+  );
+}
+
 export function unmetChecks(readiness: Readiness): ReadinessCheckName[] {
   return readiness.filter((c) => !c.met).map((c) => c.check);
 }

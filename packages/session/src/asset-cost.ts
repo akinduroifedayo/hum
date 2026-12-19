@@ -1,4 +1,5 @@
 import {
+  type DirectPurchaseCostLine,
   dayIn,
   hundredths,
   type LabourAccess,
@@ -41,6 +42,11 @@ export type AssetCostGroup = GroupBase &
   (
     | { kind: "labour"; hours_ms: number; lines: LabourLine[] }
     | { kind: "other"; hours_ms: null; lines: OtherCostLine[] }
+    | {
+        kind: "parts" | "services";
+        hours_ms: null;
+        lines: DirectPurchaseCostLine[];
+      }
   );
 
 /** `GET /api/assets/:id/cost/lines`. */
@@ -63,7 +69,7 @@ export interface AssetCostLinesQuery {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CURSOR = /^(\d{1,15})~([0-9a-f-]{36}:(?:labour|other))$/;
+const CURSOR = /^(\d{1,15})~([0-9a-f-]{36}:(?:labour|parts|services|other))$/;
 
 interface Place {
   ms: number;
@@ -107,7 +113,8 @@ export function parseCostLinesQuery(query: {
 function cursorPlace(cursor: string): Place | null {
   const [, ms, key] = CURSOR.exec(cursor) ?? [];
   if (!ms || !key) return null;
-  const kind = key.endsWith(":labour") ? "labour" : "other";
+  const kind = COST_KINDS.find((value) => key.endsWith(`:${value}`));
+  if (!kind) return null;
   return { ms: Number(ms), kind: COST_KINDS.indexOf(kind), key };
 }
 
@@ -133,6 +140,7 @@ export function assetCostLines(input: {
     scope: string;
     labour: WorkOrderLabour;
     other: readonly OtherCostLine[];
+    purchases?: readonly DirectPurchaseCostLine[];
   }[];
   query: AssetCostLinesQuery;
 }): AssetCostLines {
@@ -184,6 +192,24 @@ export function assetCostLines(input: {
         hours_ms: null,
         lines: spent,
       });
+    for (const kind of ["parts", "services"] as const) {
+      const bought = (wo.purchases ?? [])
+        .filter((line) => line.kind === kind && within(line.recorded_at))
+        .sort((a, b) => newestFirst(a.recorded_at, b.recorded_at));
+      const newest = bought[0];
+      if (newest)
+        groups.push({
+          ...base,
+          kind,
+          key: `${wo.id}:${kind}`,
+          at: newest.recorded_at,
+          amount: money(
+            bought.reduce((sum, line) => sum + hundredths(line.amount), 0n),
+          ),
+          hours_ms: null,
+          lines: bought,
+        });
+    }
   }
   groups.sort((a, b) => order(placeOf(a), placeOf(b)));
   const totals = new Map(input.scopes.map((id) => [id, 0n]));

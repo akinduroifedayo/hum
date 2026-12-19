@@ -78,6 +78,11 @@ export function allocatedReceiptOrder(
     currency: line.terms.currency,
     lead_days: line.terms.lead_time_days,
     terms: line.terms,
+    ...(line.destination && { destination: line.destination }),
+    ...(line.service_date !== undefined && { service_date: line.service_date }),
+    ...(line.can_record_service_date !== undefined && {
+      can_record_service_date: line.can_record_service_date,
+    }),
     receiving: line.receiving,
   };
 }

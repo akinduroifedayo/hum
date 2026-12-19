@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { SecondaryAction, Section, Tabs } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
+import { PurchaseOrderLink } from "../parts/PurchaseOrderLink.tsx";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
@@ -438,6 +439,12 @@ function GroupRow({
           {body}
         </Press>
       )}
+      {single && "purchase" in single && (
+        <PurchaseOrderLink
+          id={single.purchase.order_id}
+          allocated={single.purchase.allocated}
+        />
+      )}
       {onOpenWorkOrder ? (
         <TextButton
           align="start"
@@ -447,28 +454,35 @@ function GroupRow({
       ) : null}
       {open && !single
         ? group.lines.map((line) => (
-            <View
-              key={line.key}
-              accessible
-              style={{
-                flexDirection: "row",
-                gap: 8,
-                paddingLeft: 24,
-                paddingBottom: spacing.sm,
-              }}
-            >
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                style={{ flex: 1 }}
+            <View key={line.key}>
+              <View
+                accessible
+                style={{
+                  flexDirection: "row",
+                  gap: 8,
+                  paddingLeft: 24,
+                  paddingBottom: spacing.sm,
+                }}
               >
-                {lineTitle(line)}
-              </HumText>
-              <HumText type="meta" mono color={colors.textPrimary}>
-                {line.amount === null
-                  ? t("mobile.cost.CostReadout.pending")
-                  : `${currency} ${line.amount}`}
-              </HumText>
+                <HumText
+                  type="meta"
+                  color={colors.textSecondary}
+                  style={{ flex: 1 }}
+                >
+                  {lineTitle(line)}
+                </HumText>
+                <HumText type="meta" mono color={colors.textPrimary}>
+                  {line.amount === null
+                    ? t("mobile.cost.CostReadout.pending")
+                    : `${currency} ${line.amount}`}
+                </HumText>
+              </View>
+              {"purchase" in line && (
+                <PurchaseOrderLink
+                  id={line.purchase.order_id}
+                  allocated={line.purchase.allocated}
+                />
+              )}
             </View>
           ))
         : null}

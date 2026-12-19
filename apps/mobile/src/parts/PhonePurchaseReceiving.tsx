@@ -1,7 +1,9 @@
 import {
   allocatedReceiptOrder,
+  directPurchaseCopy,
   type PurchaseOrderRecord,
   purchaseCopy,
+  purchaseDestinationLabel,
   receiptQuantities,
   receivingCopy as w,
 } from "@hum/session";
@@ -102,12 +104,18 @@ export function PhonePurchaseReceiving({
     outstanding: failure && review !== null ? review : data.due,
     wholePackOnly: live.terms.whole_pack_only,
   });
+  const service = live.destination?.line_kind === "service";
+  const receivingTitle = service ? directPurchaseCopy.completeService : w.open;
   const fields = [
-    { key: "packs", label: w.packs },
-    ...(!live.terms.whole_pack_only
+    {
+      key: "packs",
+      label:
+        service && live.terms.pack_size === 1 ? purchaseCopy.units : w.packs,
+    },
+    ...(!live.terms.whole_pack_only && (!service || live.terms.pack_size > 1)
       ? [{ key: "looseUnits" as const, label: w.loose }]
       : []),
-    { key: "damagedUnits", label: w.damaged },
+    ...(!service ? [{ key: "damagedUnits" as const, label: w.damaged }] : []),
   ] as const;
   const changed = review !== null && data.due !== review;
   async function record() {
@@ -191,7 +199,13 @@ export function PhonePurchaseReceiving({
   }
   return (
     <>
-      <Note>{`${w.open} · ${live.id} · ${live.vendor}`}</Note>
+      <Note>{`${receivingTitle} · ${live.id} · ${live.vendor}`}</Note>
+      {live.destination && (
+        <Note>
+          {directPurchaseCopy.label(live.destination.line_kind)} ·{" "}
+          {purchaseDestinationLabel(live.destination)}
+        </Note>
+      )}
       <Note>{`${w.packSize} ${live.terms.pack_size} · ${w.due} ${data.due}`}</Note>
       {review === null ? (
         <>
@@ -259,7 +273,7 @@ export function PhonePurchaseReceiving({
               disabled={busy || (failure ? !checked : changed)}
               onPress={() => void record()}
             >
-              {w.record}
+              {service ? directPurchaseCopy.completeService : w.record}
             </Button>
           </>
         )

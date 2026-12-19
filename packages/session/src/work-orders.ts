@@ -60,6 +60,7 @@ import {
   type ReadinessCommand,
   readinessCommandProblem,
   readinessOf,
+  readinessWithBoughtServices,
   readinessWithPartsStock,
 } from "./work-order-readiness.ts";
 import {
@@ -113,6 +114,7 @@ export interface OnTheSpotWork {
 }
 
 export interface WorkOrder extends WorkOrderPlan {
+  purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
   id: string;
@@ -631,11 +633,17 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     // rows carry the stored checks plus the stock override.
     readiness: Array.isArray(row.readiness)
       ? readinessOf(row.readiness)
-      : readinessWithPartsStock(
-          readinessOf(row.readiness),
-          row.parts_kitted_stock_met,
-          Boolean(pm),
+      : readinessWithBoughtServices(
+          readinessWithPartsStock(
+            readinessOf(row.readiness),
+            row.parts_kitted_stock_met,
+            Boolean(pm) || row.parts_direct_purchase_required === true,
+          ),
+          row.purchase_services_booked,
         ),
+    ...(typeof row.purchase_services_booked === "boolean" && {
+      purchase_services_booked: row.purchase_services_booked,
+    }),
     ...(partsKit && { parts_kit: partsKit }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
@@ -863,7 +871,28 @@ export function assignedBinCountOf(value: unknown): AssignedBinCount | null {
     : null;
 }
 
+export interface WorkOrderServiceBooking {
+  key: number;
+  order_id: string | null;
+  allocated: boolean;
+  dispatched: boolean;
+  dated: boolean;
+}
+
+function serviceBookingOf(value: unknown): WorkOrderServiceBooking | null {
+  if (!isObject(value)) return null;
+  const { key, order_id, allocated, dispatched, dated } = value;
+  return typeof key === "number" &&
+    (typeof order_id === "string" || order_id === null) &&
+    typeof allocated === "boolean" &&
+    typeof dispatched === "boolean" &&
+    typeof dated === "boolean"
+    ? { key, order_id, allocated, dispatched, dated }
+    : null;
+}
+
 export interface WorkOrderDetail {
+  service_bookings?: WorkOrderServiceBooking[];
   assigned_bin_count?: AssignedBinCount;
   work_order: WorkOrder;
   events: WorkOrderEvent[];
@@ -977,6 +1006,8 @@ export function agentMarksOf(body: Record<string, unknown>): {
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!isObject(body)) return null;
   const order = workOrderOf(body.work_order);
+  const serviceBookings = listOf(body.service_bookings ?? [], serviceBookingOf);
+  if (!serviceBookings) return null;
   const events = listOf(body.events, workOrderEventOf);
   const media = listOf(body.media ?? [], mediaOf);
   const holds = listOf(body.holds ?? [], workOrderHoldOf);
@@ -1021,6 +1052,9 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     guestRejections !== null
     ? {
         work_order: order,
+        ...(serviceBookings.length > 0 && {
+          service_bookings: serviceBookings,
+        }),
         events,
         media,
         holds,

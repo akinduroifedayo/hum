@@ -87,6 +87,7 @@ export function CostSection({
   uploadReceipt,
   onReceiptSaved,
   detailFailed,
+  onOpenOrder,
   stripMax,
   children = (parts) => <CostStack parts={parts} />,
 }: {
@@ -107,6 +108,7 @@ export function CostSection({
    * read again. `attempt` is that failure (a new object each time); `retry`
    * reads the detail. */
   detailFailed: { attempt: object; retry: () => void } | null;
+  onOpenOrder?: ((id: string, allocated: boolean) => void) | undefined;
   stripMax?: 4 | 2;
   children?: (parts: CostParts) => ReactNode;
 }) {
@@ -200,6 +202,7 @@ export function CostSection({
         // Either read leaving labour out keeps every labour line hidden.
         labour: readout.excludesLabour ? null : view.labour,
         other: view.other.lines,
+        purchases: view.cost.purchase_lines,
       }),
     [view, readout],
   );
@@ -252,6 +255,7 @@ export function CostSection({
         <div className="cost-ledger-part">
           <CostLedger
             view={ledger}
+            onOpenOrder={onOpenOrder}
             otherById={otherById}
             receiptIds={receiptIds}
             timeZone={timeZone}

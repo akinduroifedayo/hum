@@ -1,7 +1,10 @@
 import {
   allocatedReceiptPath,
+  directPurchaseCopy,
   type PurchaseDelivery,
   type PurchaseOrderRecord,
+  purchaseCopy,
+  purchaseDestinationLabel,
   purchaseExceptionCopy,
   purchaseReceiptInput,
   purchaseReceiptsPath,
@@ -62,12 +65,18 @@ export function PurchaseReceiving({
     wholePackOnly: order.terms.whole_pack_only,
   });
   const changed = review !== null && review !== data.due;
+  const service = order.destination?.line_kind === "service";
+  const receivingTitle = service ? directPurchaseCopy.completeService : w.open;
   const fields = [
-    { key: "packs", label: w.packs },
-    ...(!order.terms.whole_pack_only
+    {
+      key: "packs",
+      label:
+        service && order.terms.pack_size === 1 ? purchaseCopy.units : w.packs,
+    },
+    ...(!order.terms.whole_pack_only && (!service || order.terms.pack_size > 1)
       ? [{ key: "looseUnits" as const, label: w.loose }]
       : []),
-    { key: "damagedUnits", label: w.damaged },
+    ...(!service ? [{ key: "damagedUnits" as const, label: w.damaged }] : []),
   ] as const;
   function close() {
     setOpen(false);
@@ -133,6 +142,12 @@ export function PurchaseReceiving({
   return (
     <section className="purchase-section purchase-stack">
       {allocationLine && <h3>{data.request_id}</h3>}
+      {order.destination && (
+        <p>
+          {directPurchaseCopy.label(order.destination.line_kind)} ·{" "}
+          {purchaseDestinationLabel(order.destination)}
+        </p>
+      )}
       {data.enabled && (!open || recorded) && (
         <button
           type="button"
@@ -142,12 +157,12 @@ export function PurchaseReceiving({
             setOpen(true);
           }}
         >
-          {w.open}
+          {receivingTitle}
         </button>
       )}
       {data.enabled && open && !recorded && (
         <>
-          <h2 className="hum-type-title-section">{w.open}</h2>
+          <h2 className="hum-type-title-section">{receivingTitle}</h2>
           <p>
             {w.packSize} {order.terms.pack_size} · {w.due} {data.due}
           </p>
@@ -231,7 +246,7 @@ export function PurchaseReceiving({
                   }
                   onClick={() => void record()}
                 >
-                  {w.record}
+                  {service ? directPurchaseCopy.completeService : w.record}
                 </button>
               </section>,
             )

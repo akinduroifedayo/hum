@@ -3,12 +3,14 @@ import {
   type AllocationLineDraft,
   type AllocationPreview,
   allocatedOrdersPath,
+  directPurchaseCopy,
   formatMinor,
   groupAllocationDraft,
   type PartVendorSummary,
   type PurchaseRequestRecord,
   parseAllocationPreview,
   parseSavedAllocations,
+  purchaseDestinationLabel,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -219,27 +221,43 @@ export function LivePurchaseAllocations({
                 {formatMinor(BigInt(order.total_minor))} {order.currency} ·{" "}
                 {w[order.status]}
               </p>
-              {order.lines.map((line) => (
-                <div key={line.request_id}>
-                  <strong>
-                    {sources.find((s) => s.id === line.request_id)?.part_name}
-                  </strong>
-                  <p>
-                    {line.request_id} · {w.assigned} {line.units} · {w.packs}{" "}
-                    {line.terms.packs} · {w.stockUnits} {line.terms.stock_units}{" "}
-                    · {w.packExcess} {line.terms.stock_units - line.units}
-                  </p>
-                  <p>
-                    {w.expected} {line.terms.expected_date ?? "–"} ·{" "}
-                    {line.terms.total_cost} {order.currency}
-                  </p>
-                </div>
-              ))}
+              {order.lines.map((line) => {
+                const source = sources.find(({ id }) => id === line.request_id);
+                const destination = source?.destination;
+                return (
+                  <div key={line.request_id}>
+                    <strong>{source?.part_name ?? line.request_id}</strong>
+                    {destination && (
+                      <p>
+                        {directPurchaseCopy.label(destination.line_kind)} ·{" "}
+                        {purchaseDestinationLabel(destination)}
+                      </p>
+                    )}
+                    <p>
+                      {line.request_id} · {w.assigned} {line.units} · {w.packs}{" "}
+                      {line.terms.packs} ·{" "}
+                      {destination ? w.units : w.stockUnits}{" "}
+                      {line.terms.stock_units} · {w.packExcess}{" "}
+                      {line.terms.stock_units - line.units}
+                    </p>
+                    <p>
+                      {w.expected} {line.terms.expected_date ?? "–"} ·{" "}
+                      {line.terms.total_cost} {order.currency}
+                    </p>
+                  </div>
+                );
+              })}
             </section>
           ))
         : sources.map((source) => (
             <section key={source.id} className="purchase-section">
               <h3>{source.part_name}</h3>
+              {source.destination && (
+                <p>
+                  {directPurchaseCopy.label(source.destination.line_kind)} ·{" "}
+                  {purchaseDestinationLabel(source.destination)}
+                </p>
+              )}
               <p>
                 {source.id} · {w.requested} {source.terms.stock_units} ·{" "}
                 {w.assigned}{" "}

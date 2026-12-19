@@ -5,14 +5,18 @@ import {
   allocatedOrdersPath,
   allocatedReceiptOrder,
   allocatedRevisionInput,
+  directPurchaseCopy,
   type PurchaseDecision,
   parseAllocatedOrder,
   parseAllocatedRevision,
+  purchaseDestinationLabel,
+  purchaseServiceDatePath,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
+import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
 
 const call = createCaller(humFetch, () => null);
 
@@ -198,11 +202,41 @@ export function LiveAllocatedOrder({
           </p>
           {record.lines.map((line) => (
             <section className="purchase-section" key={line.id}>
-              <h3>{line.request_id}</h3>
+              <h3>{line.part_name ?? line.request_id}</h3>
               <p>
-                {w.stockUnits} {line.terms.stock_units} · {w.packs}{" "}
-                {line.terms.packs} · {line.terms.total_cost}{" "}
-                {line.terms.currency}
+                {directPurchaseCopy.label(
+                  line.destination?.line_kind ?? "stock",
+                )}
+              </p>
+              {line.destination && (
+                <button
+                  type="button"
+                  className="purchase-link"
+                  disabled={!onOpenJob}
+                  onClick={() =>
+                    line.destination &&
+                    onOpenJob?.(line.destination.work_order_id)
+                  }
+                >
+                  {directPurchaseCopy.workDestination} ·{" "}
+                  {purchaseDestinationLabel(line.destination)}
+                </button>
+              )}
+              {line.destination?.line_kind === "service" && (
+                <ServiceVendorDate
+                  key={line.service_date?.version ?? 0}
+                  path={purchaseServiceDatePath(site, id, line.id)}
+                  saved={line.service_date ?? null}
+                  dispatched={record.order.status === "dispatched"}
+                  editable={online && !!line.can_record_service_date}
+                  zone={zone}
+                  refresh={() => reload((value) => value + 1)}
+                />
+              )}
+              <p>
+                {line.destination ? w.units : w.stockUnits}{" "}
+                {line.terms.stock_units} · {w.packs} {line.terms.packs} ·{" "}
+                {line.terms.total_cost} {line.terms.currency}
               </p>
               <p>
                 {w.expected} {line.terms.expected_date ?? "–"}

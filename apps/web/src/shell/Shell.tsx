@@ -452,6 +452,20 @@ export function Shell({
     setPurchaseInitial(null);
     setPageState(next);
   }, []);
+  function openCostPurchaseOrder(id: string, allocated: boolean) {
+    if (!mayPurchase) return;
+    if (allocated) {
+      setPage("purchases");
+      setPurchaseInitial({ siteId: site.id, id, allocatedId: id });
+    } else {
+      setPurchaseOrder({
+        kind: "purchase_order",
+        id,
+        siteId: site.id,
+        commentId: null,
+      });
+    }
+  }
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
@@ -2302,6 +2316,9 @@ export function Shell({
               api={workOrders.api}
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
+              onOpenPurchaseOrder={
+                mayPurchase ? openCostPurchaseOrder : undefined
+              }
               onOpenPurchaseRequest={(id) => {
                 setPurchaseInitial({
                   siteId: site.id,
@@ -3133,6 +3150,9 @@ export function Shell({
                       <AssetCostSection
                         key={`cost:${asset.id}`}
                         costApi={costApi}
+                        onOpenOrder={
+                          mayPurchase ? openCostPurchaseOrder : undefined
+                        }
                         asset={asset}
                         assets={assets}
                         timeZone={site.time_zone}

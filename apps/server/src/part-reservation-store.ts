@@ -79,6 +79,7 @@ interface Bin {
 interface KitState {
   parts_kit_marked_ready: boolean;
   parts_non_stock_pending: boolean;
+  parts_direct_purchase_required: boolean;
   pm_unplaced_parts: unknown;
 }
 
@@ -97,7 +98,12 @@ function partsOverride(
   policy: KitPolicy,
 ) {
   if (hasUnplacedNeeds(job, stock)) return false;
-  if (!stock.length && !job.parts_non_stock_pending) return null;
+  if (
+    !stock.length &&
+    !job.parts_non_stock_pending &&
+    !job.parts_direct_purchase_required
+  )
+    return null;
   return (
     partsStockReadiness({
       stock,
@@ -288,7 +294,7 @@ export async function refreshSitePartReadiness(
       `SELECT w.id FROM work_order w
        WHERE w.site_id = $1 AND w.deleted_at IS NULL
          AND w.status NOT IN ('closed', 'cancelled')
-         AND (w.parts_non_stock_pending OR w.pm_unplaced_parts <> '[]'::jsonb OR EXISTS (
+         AND (w.parts_non_stock_pending OR w.parts_direct_purchase_required OR w.pm_unplaced_parts <> '[]'::jsonb OR EXISTS (
            SELECT 1 FROM work_order_part_reservation r
            WHERE r.work_order_id = w.id AND r.deleted_at IS NULL
          ))
@@ -319,7 +325,7 @@ export async function refreshPartReadiness(
     else byOrder.set(row.work_order_id, [row]);
   }
   const jobs = await tx.client.query<KitState & { id: string }>(
-    `SELECT id, parts_kit_marked_ready, parts_non_stock_pending, pm_unplaced_parts FROM work_order
+    `SELECT id, parts_kit_marked_ready, parts_non_stock_pending, parts_direct_purchase_required, pm_unplaced_parts FROM work_order
      WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
        AND status NOT IN ('closed', 'cancelled') ORDER BY id FOR NO KEY UPDATE`,
     [siteId, ids],
@@ -498,7 +504,7 @@ export async function setReserveAsKitted(
     `SELECT w.id FROM work_order w
      WHERE w.site_id = $1 AND w.deleted_at IS NULL
        AND w.status NOT IN ('closed', 'cancelled')
-       AND (w.parts_non_stock_pending OR w.pm_unplaced_parts <> '[]'::jsonb OR EXISTS (
+       AND (w.parts_non_stock_pending OR w.parts_direct_purchase_required OR w.pm_unplaced_parts <> '[]'::jsonb OR EXISTS (
          SELECT 1 FROM work_order_part_reservation r
          WHERE r.work_order_id = w.id AND r.deleted_at IS NULL
        ))
@@ -606,7 +612,7 @@ async function reservationResult(
       parts_kitted_stock_met: boolean | null;
     }
   >(
-    `SELECT id, pm_id, readiness, parts_kitted_stock_met, parts_kit_marked_ready, parts_non_stock_pending, pm_unplaced_parts
+    `SELECT id, pm_id, readiness, parts_kitted_stock_met, parts_kit_marked_ready, parts_non_stock_pending, parts_direct_purchase_required, pm_unplaced_parts
      FROM work_order WHERE id = ANY($1::uuid[]) ORDER BY id`,
     [ids],
   );
@@ -865,7 +871,7 @@ async function kitResult(db: Db, orderId: string, binId?: string) {
   const found = await db.query<KitJobRow>(
     `SELECT id, site_id, code, title, status, pm_id, readiness, parts_kitted_stock_met,
             parts_kit_marked_ready, parts_kit_staging_spot, parts_kit_ready_at,
-            parts_kit_ready_by, parts_non_stock_pending, pm_unplaced_parts
+            parts_kit_ready_by, parts_non_stock_pending, parts_direct_purchase_required, pm_unplaced_parts
      FROM work_order WHERE id = $1 AND deleted_at IS NULL`,
     [orderId],
   );
@@ -954,7 +960,7 @@ export async function readSitePickList(
     `SELECT w.id, w.site_id, w.code, w.title, w.status, w.pm_id, w.readiness,
             w.parts_kitted_stock_met, w.parts_kit_marked_ready,
             w.parts_kit_staging_spot, w.parts_kit_ready_at,
-            w.parts_kit_ready_by, w.parts_non_stock_pending, w.pm_unplaced_parts
+            w.parts_kit_ready_by, w.parts_non_stock_pending, w.parts_direct_purchase_required, w.pm_unplaced_parts
      FROM work_order w
      JOIN (
        SELECT work_order_id, min(queue_position) AS first_pos
@@ -1028,7 +1034,7 @@ export async function applyPartKitCommand(
     parts_non_stock_pending: boolean;
     pm_unplaced_parts: unknown;
   }>(
-    `SELECT id, status, parts_kit_marked_ready, parts_kit_staging_spot, parts_non_stock_pending, pm_unplaced_parts
+    `SELECT id, status, parts_kit_marked_ready, parts_kit_staging_spot, parts_non_stock_pending, parts_direct_purchase_required, pm_unplaced_parts
      FROM work_order
      WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL
      FOR NO KEY UPDATE`,

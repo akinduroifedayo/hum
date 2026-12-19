@@ -115,6 +115,7 @@ export const roleMatrixGroups = perLanguage(
           "recordPurchaseDispatch",
           "recordPurchaseReceipt",
           "resolvePurchaseDelivery",
+          "recordPurchaseServiceDate",
           "configurePurchaseAuthority",
           "editSharedParts",
           "editVendors",

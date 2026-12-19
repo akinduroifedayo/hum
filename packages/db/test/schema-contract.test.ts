@@ -123,6 +123,7 @@ describe("schema contract", () => {
         "purchase_receipt",
         "purchase_request",
         "purchase_request_job",
+        "purchase_service_date",
         "purchase_terms",
         "push_device",
         "push_wake",

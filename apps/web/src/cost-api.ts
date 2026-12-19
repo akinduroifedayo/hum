@@ -6,6 +6,7 @@ import {
   type CategoryChange,
   type CategoryCorrection,
   type CostKind,
+  directPurchaseCostLineOf,
   isMultiplier,
   type LabourLine,
   type OtherCostCategory,
@@ -174,6 +175,11 @@ export function parseWorkOrderCost(body: unknown): WorkOrderCost | null {
   if (!isObject(body) || !isText(body.currency) || !isMoney(body.total))
     return null;
   const { labour } = body;
+  const purchases =
+    body.purchase_lines === undefined
+      ? undefined
+      : listOf(body.purchase_lines, directPurchaseCostLineOf);
+  if (purchases === null) return null;
   const parts = costKindOf(body.parts);
   const services = costKindOf(body.services);
   const other = costKindOf(body.other);
@@ -191,6 +197,7 @@ export function parseWorkOrderCost(body: unknown): WorkOrderCost | null {
   const amount = body.excludes_labour ? undefined : labour.amount;
   return {
     currency: body.currency,
+    ...(purchases && { purchase_lines: purchases }),
     labour: {
       ms: labour.ms,
       lines: labour.lines,
@@ -450,6 +457,13 @@ function costGroupOf(value: unknown): AssetCostGroup | null {
   if (value.kind === "other" && value.hours_ms === null) {
     const lines = listOf(value.lines, otherCostLineOf);
     return lines && { ...base, kind: "other", hours_ms: null, lines };
+  }
+  if (
+    (value.kind === "parts" || value.kind === "services") &&
+    value.hours_ms === null
+  ) {
+    const lines = listOf(value.lines, directPurchaseCostLineOf);
+    return lines && { ...base, kind: value.kind, hours_ms: null, lines };
   }
   return null;
 }

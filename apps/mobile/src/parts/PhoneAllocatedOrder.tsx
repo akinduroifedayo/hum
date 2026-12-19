@@ -4,8 +4,11 @@ import {
   type AllocatedRevision,
   allocatedReceiptOrder,
   allocatedRevisionInput,
+  directPurchaseCopy,
   type PurchaseDecision,
+  purchaseDestinationLabel,
   purchaseExceptionCopy,
+  purchaseServiceDatePath,
   receivingCopy,
   spokenText,
   purchaseCopy as w,
@@ -16,7 +19,11 @@ import { TextInput, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
 import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
 import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
-import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
+import {
+  PhonePurchaseReceiving,
+  PhoneReceiptSources,
+} from "./PhonePurchaseReceiving.tsx";
+import { PhoneServiceVendorDate } from "./PhoneServiceVendorDate.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -47,6 +54,7 @@ export function PhoneAllocatedOrder({
   const { colors } = useShell();
   const [record, setRecord] = useState<AllocatedOrderRecord>();
   const [receipt, setReceipt] = useState<AllocatedOrderRecord>();
+  const [serviceReceipt, setServiceReceipt] = useState<string>();
   const [reason, setReason] = useState("");
   const [failed, setFailed] = useState(false);
   const [attempt, reload] = useState(0);
@@ -187,7 +195,10 @@ export function PhoneAllocatedOrder({
             {record.vendor_name}
           </HumText>
           <Note>{`${record.order.id} · ${w.version} ${record.order.version} · ${w[record.order.status]}`}</Note>
-          {record.lines.some(({ receiving }) => receiving?.enabled) && (
+          {record.lines.some(
+            ({ destination, receiving }) =>
+              receiving?.enabled && destination?.line_kind !== "service",
+          ) && (
             <Button onPress={() => setReceipt(record)}>
               {receivingCopy.open}
             </Button>
@@ -196,8 +207,60 @@ export function PhoneAllocatedOrder({
             const receivingOrder = allocatedReceiptOrder(record, line);
             return (
               <View key={line.id}>
-                <Note>{line.request_id}</Note>
-                <Note>{`${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs} · ${line.terms.total_cost} ${line.terms.currency}`}</Note>
+                <Note>
+                  {line.part_name ?? line.request_id} ·{" "}
+                  {directPurchaseCopy.label(
+                    line.destination?.line_kind ?? "stock",
+                  )}
+                </Note>
+                {line.destination && (
+                  <Button
+                    disabled={!onOpenJob}
+                    onPress={() =>
+                      line.destination &&
+                      onOpenJob?.(line.destination.work_order_id)
+                    }
+                  >
+                    {purchaseDestinationLabel(line.destination)}
+                  </Button>
+                )}
+                {line.destination?.line_kind === "service" && (
+                  <>
+                    <PhoneServiceVendorDate
+                      key={line.service_date?.version ?? 0}
+                      api={api}
+                      path={purchaseServiceDatePath(site, id, line.id)}
+                      saved={line.service_date ?? null}
+                      dispatched={record.order.status === "dispatched"}
+                      editable={online && !!line.can_record_service_date}
+                      zone={zone}
+                      refresh={() => reload((value) => value + 1)}
+                    />
+                    {receivingOrder?.receiving?.enabled &&
+                      (serviceReceipt === line.id ? (
+                        <PhonePurchaseReceiving
+                          api={api}
+                          order={receivingOrder}
+                          allocationLine={line.id}
+                          online={online}
+                          onOpenRequest={onOpenRequest}
+                          onOpenJob={onOpenJob}
+                          onSaved={() => {
+                            setServiceReceipt(undefined);
+                            reload((value) => value + 1);
+                          }}
+                        />
+                      ) : (
+                        <Button
+                          disabled={!online}
+                          onPress={() => setServiceReceipt(line.id)}
+                        >
+                          {directPurchaseCopy.completeService}
+                        </Button>
+                      ))}
+                  </>
+                )}
+                <Note>{`${line.destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs} · ${line.terms.total_cost} ${line.terms.currency}`}</Note>
                 <Note>{`${w.expected} ${line.terms.expected_date ?? "–"}`}</Note>
                 {line.jobs.map((job) => (
                   <Note

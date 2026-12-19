@@ -4,6 +4,7 @@ import {
   type RecordFields,
   updateRecord,
 } from "@hum/db";
+import { receiptQuantities } from "@hum/session";
 import { decimalText, decimalUnits } from "./part-movement-ledger.ts";
 import {
   readCostBook,
@@ -97,6 +98,35 @@ export async function postPurchaseReceiptStock(
   return { receipt };
 }
 
+export async function postPurchaseReceiptDelivery(
+  tx: ActorTx,
+  site: string,
+  input: Omit<Parameters<typeof postPurchaseReceiptStock>[2], "bin"> & {
+    bin: string | null;
+  },
+) {
+  if (input.bin)
+    return postPurchaseReceiptStock(tx, site, { ...input, bin: input.bin });
+  const quantity = receiptQuantities(input.delivery, input.terms);
+  if (!quantity) return { error: "invalid_receipt" } as const;
+  const packSize = BigInt(input.terms.packSize);
+  const amount =
+    (decimalUnits(input.terms.packPrice, 4) * BigInt(quantity.accepted) +
+      packSize / 2n) /
+    packSize;
+  if (amount >= 10n ** 16n) return { error: "stock_capacity" } as const;
+  return {
+    error: undefined,
+    receipt: {
+      delivered: quantity.delivered,
+      accepted: quantity.accepted,
+      remaining: quantity.due,
+      excess: quantity.held,
+      posting: { receiptValue: decimalText(amount, 4), variance: "0.0000" },
+    },
+  } as const;
+}
+
 interface LegacyReceiptRow extends RecordFields {
   order_id: string | null;
   held_source_receipt_id: string | null;
@@ -161,7 +191,7 @@ export async function postPurchaseReceipt(
     return { error: "version_changed" } as const;
   if (outstanding === 0) return { error: "invalid_state" } as const;
 
-  const result = await postPurchaseReceiptStock(tx, site, {
+  const result = await postPurchaseReceiptDelivery(tx, site, {
     bin: order.part_bin_id,
     currency: order.currency,
     terms: {
@@ -206,7 +236,7 @@ export async function dispatchedReceiptLine(
   } = await db.query<{
     request_id: string;
     terms_id: string;
-    part_bin_id: string;
+    part_bin_id: string | null;
     currency: string;
     pack_size: number;
     whole_pack_only: boolean;

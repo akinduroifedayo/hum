@@ -856,9 +856,16 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/purchase-requests": purchase("read"),
   "POST /api/sites/:siteId/purchase-requests": purchase("submit"),
   "POST /api/sites/:siteId/purchase-requests/preview": purchase("read"),
+  "POST /api/sites/:siteId/purchase-requests/direct-preview":
+    purchase("submit"),
   "GET /api/sites/:siteId/purchase-requests/:requestId": purchase("read"),
   "GET /api/sites/:siteId/purchase-orders/receivable": purchase("receive"),
   "GET /api/sites/:siteId/purchase-orders/:orderId": purchase("read"),
+  "PUT /api/sites/:siteId/purchase-orders/:orderId/service-date": purchase(
+    "record_service_date",
+  ),
+  "PUT /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/service-date":
+    purchase("record_service_date"),
   "POST /api/sites/:siteId/purchase-orders/:orderId/receipts":
     purchase("receive"),
   "POST /api/sites/:siteId/purchase-orders/:orderId/balance-closure":

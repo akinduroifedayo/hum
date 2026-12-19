@@ -35,6 +35,7 @@ import {
   type Role,
   savedOtherCostCategories,
   savedTimeCategories,
+  sumDirectPurchaseCosts,
   type TimeCostRow,
   timeSheet,
   type WorkOrderCost,
@@ -59,6 +60,7 @@ import {
   workOrderVisibleTo,
 } from "./access.ts";
 import { csvCell } from "./csv.ts";
+import { directPurchaseCostRows } from "./direct-purchases.ts";
 import {
   applyOtherCost,
   assetTreeWorkOrders,
@@ -470,7 +472,13 @@ async function periodWorkOrders(
          OR EXISTS (
               SELECT 1 FROM work_order_other_cost o WHERE o.work_order_id = w.id
               AND o.kind = 'added'
-              AND o.recorded_at >= bounds.lo AND o.recorded_at < bounds.hi))
+              AND o.recorded_at >= bounds.lo AND o.recorded_at < bounds.hi)
+         OR EXISTS (
+              SELECT 1 FROM purchase_request q
+              JOIN purchase_receipt r ON r.site_id = q.site_id AND r.request_id = q.id
+              WHERE q.site_id = w.site_id AND q.destination_work_order_id = w.id
+                AND q.line_kind IN ('item', 'service') AND r.accepted_units > 0
+                AND r.created_at >= bounds.lo AND r.created_at < bounds.hi))
      ORDER BY w.id`,
     [assetId, period.from, period.to, timeZone, labour],
   );
@@ -609,6 +617,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     const holds = byOrder(await holdsOf(pool, workOrderIds));
     const costs = byOrder(await costRows(pool, workOrderIds));
     const other = byOrder(await otherCostRows(pool, workOrderIds));
+    const purchases = byOrder(await directPurchaseCostRows(pool, workOrderIds));
     const now = new Date().toISOString();
     const names = new Map<string, string>();
     const workOrders = workOrderIds.map((id) => ({
@@ -621,6 +630,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         access,
       }),
       other: otherCostLines(other.get(id) ?? []),
+      purchases: purchases.get(id) ?? [],
     }));
     return costInPeriod({
       currency: found.site.currency,
@@ -789,9 +799,16 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     async cost(personId, workOrderId) {
       const labour = await labourOf(pool, personId, workOrderId);
       if (!labour) return { error: "not_found" };
-      // Parts and services have no records yet (milestone 4).
       const other = otherCostLines(await otherCostRows(pool, [workOrderId]));
-      return workOrderCost(labour, { other: otherCostKind(other) });
+      const purchases = await directPurchaseCostRows(pool, [workOrderId]);
+      return {
+        ...workOrderCost(labour, {
+          parts: sumDirectPurchaseCosts(purchases, "parts"),
+          services: sumDirectPurchaseCosts(purchases, "services"),
+          other: otherCostKind(other),
+        }),
+        ...(purchases.length > 0 && { purchase_lines: purchases }),
+      };
     },
 
     async otherCostCategories(personId, siteId) {
@@ -967,12 +984,14 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         access.cost,
       );
       const ids = orders.map((o) => o.id);
-      const [timeRows, holdRows, costRowsRead, otherRows] = await Promise.all([
-        access.cost ? timeOf(pool, ids) : [],
-        access.cost ? holdsOf(pool, ids) : [],
-        access.cost ? costRows(pool, ids) : [],
-        otherCostRows(pool, ids),
-      ]);
+      const [timeRows, holdRows, costRowsRead, otherRows, purchaseRows] =
+        await Promise.all([
+          access.cost ? timeOf(pool, ids) : [],
+          access.cost ? holdsOf(pool, ids) : [],
+          access.cost ? costRows(pool, ids) : [],
+          otherCostRows(pool, ids),
+          directPurchaseCostRows(pool, ids),
+        ]);
       const people = await pool.query<{ id: string; name: string }>(
         "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
         [[...new Set(timeRows.map((t) => t.person_id))]],
@@ -982,6 +1001,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       const holds = byOrder(holdRows);
       const costs = byOrder(costRowsRead);
       const other = byOrder(otherRows);
+      const purchases = byOrder(purchaseRows);
       const now = new Date().toISOString();
       return assetCostLines({
         timeZone: found.site.time_zone,
@@ -999,6 +1019,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
             access,
           }),
           other: otherCostLines(other.get(o.id) ?? []),
+          purchases: purchases.get(o.id) ?? [],
         })),
         query,
       });

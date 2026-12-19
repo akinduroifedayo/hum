@@ -1,9 +1,12 @@
 import { t } from "@hum/i18n/web";
 import {
   type CommentViewer,
+  directPurchaseCopy,
   type PurchaseOrderRecord,
   parsePurchaseOrder,
+  purchaseDestinationLabel,
   purchaseOrderPath,
+  purchaseServiceDatePath,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -17,6 +20,7 @@ import {
 } from "./comments/Thread.tsx";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
+import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
 import { TryAgain } from "./shell/States.tsx";
 
 const call = createCaller(humFetch, () => null);
@@ -148,7 +152,32 @@ export function PurchaseOrderPage({
         {order ? (
           <>
             <h2 className="hum-type-title-section">{order.part}</h2>
+            {order.destination && (
+              <button
+                type="button"
+                className="purchase-link"
+                disabled={!onOpenJob}
+                onClick={() =>
+                  order.destination &&
+                  onOpenJob?.(order.destination.work_order_id)
+                }
+              >
+                {directPurchaseCopy.label(order.destination.line_kind)} ·{" "}
+                {purchaseDestinationLabel(order.destination)}
+              </button>
+            )}
             <PurchaseRecordTerms quote={order} />
+            {order.destination?.line_kind === "service" && (
+              <ServiceVendorDate
+                key={order.service_date?.version ?? 0}
+                path={purchaseServiceDatePath(site.id, order.id)}
+                saved={order.service_date ?? null}
+                dispatched={order.status === "dispatched"}
+                editable={online && !!order.can_record_service_date}
+                zone={site.time_zone}
+                refresh={() => recheck((value) => value + 1)}
+              />
+            )}
           </>
         ) : !online || current ? (
           <div role="alert">

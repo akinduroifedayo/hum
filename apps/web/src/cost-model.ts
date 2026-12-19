@@ -3,6 +3,7 @@ import {
   COST_KINDS,
   type CostKind,
   type CostKindId,
+  type DirectPurchaseCostLine,
   dayIn,
   hundredths,
   type OtherCostLine,
@@ -156,6 +157,14 @@ export type LedgerLine =
       category: string;
       receipt: boolean;
       amount: string;
+    }
+  | {
+      kind: "parts" | "services";
+      key: string;
+      at: string;
+      description: string;
+      purchase: DirectPurchaseCostLine;
+      amount: string;
     };
 
 export interface LedgerDay {
@@ -208,6 +217,7 @@ export function correctedFrom(change: CategoryChange): {
 export function ledgerLines(input: {
   labour: WorkOrderLabour | null;
   other: readonly OtherCostLine[];
+  purchases?: readonly DirectPurchaseCostLine[] | undefined;
 }): LedgerLine[] {
   const labour =
     input.labour && !input.labour.excludes_labour
@@ -242,7 +252,17 @@ export function ledgerLines(input: {
       amount: formatMoney(line.amount),
     }),
   );
-  return [...labour, ...other].sort(
+  const purchases = (input.purchases ?? []).map(
+    (line): LedgerLine => ({
+      kind: line.kind,
+      key: line.id,
+      at: line.recorded_at,
+      description: line.name,
+      purchase: line,
+      amount: formatMoney(line.amount),
+    }),
+  );
+  return [...labour, ...other, ...purchases].sort(
     (a, b) =>
       Date.parse(a.at) - Date.parse(b.at) ||
       COST_KINDS.indexOf(a.kind) - COST_KINDS.indexOf(b.kind) ||

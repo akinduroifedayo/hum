@@ -12,6 +12,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { SecondaryAction, Section } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
+import { PurchaseOrderLink } from "../parts/PurchaseOrderLink.tsx";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { LoadFailedNote } from "../shell/states";
@@ -231,6 +232,18 @@ function LineRow({
       )}
     </View>
   );
+  if ("purchase" in line)
+    return (
+      <View>
+        {row}
+        <View style={{ paddingLeft: spacing.lg + 24 }}>
+          <PurchaseOrderLink
+            id={line.purchase.order_id}
+            allocated={line.purchase.allocated}
+          />
+        </View>
+      </View>
+    );
   // Outside the row's own label, so the control stays reachable on its own.
   if (!onCorrect || line.kind !== "other" || !line.fix) return row;
   return (
