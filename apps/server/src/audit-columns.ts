@@ -2205,6 +2205,10 @@ export const AUDIT_COLUMNS = perLanguage(
         parts_non_stock_pending: yesNo(
           t("server.audit.partReservation.nonStockPending"),
         ),
+        parts_direct_purchase_required: "hidden",
+        purchase_services_booked: yesNo(
+          t("server.audit.purchases.servicesBooked"),
+        ),
         pm_id: reference(t("server.pm.record")),
         pm_cycle_index: count(t("server.pm.cycle")),
         pm_due_on: calendarDay(t("server.pm.due")),

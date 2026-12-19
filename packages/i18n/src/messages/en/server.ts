@@ -13,6 +13,7 @@ export const server = {
   "server.audit.partReservation.kitReady": "Picked kit marked ready",
   "server.audit.partReservation.unplacedPlannedParts": "Unplaced planned parts",
   "server.audit.partReservation.nonStockPending": "Non-stock parts outstanding",
+  "server.audit.purchases.servicesBooked": "Purchased services booked",
   "server.audit.partReservation.bin": "Part placement",
   "server.audit.partReservation.movedFrom": "Source reservation",
   "server.audit.partReservation.requested": "Required quantity",
