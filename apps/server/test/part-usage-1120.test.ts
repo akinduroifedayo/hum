@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { parsePartUsage } from "@hum/session";
+import { parsePartUsage, partUsagePath, partUsagePeriod } from "@hum/session";
 import { startSyncHarness } from "./sync-harness.ts";
 
 test("part usage scopes posted decimal quantities by movement time and fixed storeroom before paging", async (t) => {
@@ -10,7 +10,13 @@ test("part usage scopes posted decimal quantities by movement time and fixed sto
   t.after(() => h.close());
   const viewer = await h.person("Example Usage Viewer");
   const outsider = await h.person("Example Usage Outsider");
-  const site = await h.createSite("Example Usage Site", [viewer], ["Viewer"]);
+  const zone = "America/Santiago";
+  const site = await h.createSite(
+    "Example Usage Site",
+    [viewer],
+    ["Viewer"],
+    zone,
+  );
   const other = await h.createSite(
     "Example Other Site",
     [outsider],
@@ -84,7 +90,24 @@ test("part usage scopes posted decimal quantities by movement time and fixed sto
     await post(second.id, "2026-11-13T00:00:00Z", "90.000");
     await post(main.id, "2026-12-01T00:00:00Z", "80.000");
     await post(main.id, "2026-10-31T23:59:59Z", "70.000");
-    return { part, selected, remote, issue, later, returned };
+    const beforeGap = await post(
+      main.id,
+      "2026-09-06T03:59:59.999999Z",
+      "1.000",
+    );
+    const atGap = await post(main.id, "2026-09-06T04:00:00Z", "2.000");
+    const nextDay = await post(main.id, "2026-09-07T03:00:00Z", "4.000");
+    return {
+      part,
+      selected,
+      remote,
+      issue,
+      later,
+      returned,
+      beforeGap,
+      atGap,
+      nextDay,
+    };
   });
 
   const path = `/api/sites/${site.id}/parts/${fixture.part.id}/usage`;
@@ -143,6 +166,30 @@ test("part usage scopes posted decimal quantities by movement time and fixed sto
     usage: { issued: "0.000", returned: "0.000", net_used: "0.000" },
     next_cursor: null,
   });
+  for (const [day, movement, issued] of [
+    ["2026-09-05", fixture.beforeGap, "1.000"],
+    ["2026-09-06", fixture.atGap, "2.000"],
+    ["2026-09-07", fixture.nextDay, "4.000"],
+  ] as const) {
+    const period = partUsagePeriod(day, day, zone);
+    assert.ok(period);
+    const response = await h.app.request(
+      partUsagePath(site.id, fixture.part.id, {
+        ...period,
+        storeroom: fixture.selected.room.id,
+        mode: "usage",
+      }),
+      { headers: h.bearer(viewerToken) },
+    );
+    assert.equal(response.status, 200);
+    const page = parsePartUsage(await response.json());
+    assert.deepEqual(
+      page.movements.map((row) => row.id),
+      [movement.id],
+    );
+    assert.equal(page.usage.issued, issued);
+    assert.equal(page.nextCursor, null);
+  }
   assert.equal((await get({}, outsiderToken)).status, 404);
   assert.equal(
     (await get({ storeroom_id: fixture.remote.room.id })).status,

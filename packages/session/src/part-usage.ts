@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/session";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import { addDays, isDay } from "./schedule.ts";
-import { siteInstantOf } from "./sites.ts";
+import { siteDayBoundary } from "./sites.ts";
 
 export const partMovementKinds = [
   "issue",
@@ -19,9 +19,11 @@ export type PartUsageMode = "all" | "usage";
 
 export function partUsagePeriod(from: string, through: string, zone: string) {
   if (!isDay(from) || !isDay(through) || through < from) return null;
-  const start = siteInstantOf(`${from}T00:00`, zone);
-  const end = siteInstantOf(`${addDays(through, 1)}T00:00`, zone);
-  return start && end ? { from: start, until: end } : null;
+  const nextDay = addDays(through, 1);
+  if (!isDay(nextDay)) return null;
+  const start = siteDayBoundary(from, zone);
+  const end = siteDayBoundary(nextDay, zone);
+  return start < end ? { from: start, until: end } : null;
 }
 
 export interface PartUsageQuery {

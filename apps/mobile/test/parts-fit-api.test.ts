@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  AddAssetPartAnswer,
-  AddAssetTypePartAnswer,
-  AssetPartsView,
-  AssetTypePartsView,
+import {
+  type AddAssetPartAnswer,
+  type AddAssetTypePartAnswer,
+  type AssetPartsView,
+  type AssetTypePartsView,
+  partUsagePeriod,
 } from "@hum/session";
 import { partsApi } from "../src/parts/api.ts";
 
@@ -117,7 +118,7 @@ function client(status: number, body?: unknown) {
   return { api, sent };
 }
 
-it("loads scoped stock usage through the signed-in parts API", async () => {
+it("loads a Santiago calendar day through the signed-in parts API", async () => {
   const { api, sent } = client(200, {
     movements: [],
     usage: { issued: "3.125", returned: "1.100", net_used: "2.025" },
@@ -125,12 +126,13 @@ it("loads scoped stock usage through the signed-in parts API", async () => {
   });
   assert.ok(api.partUsage);
   const storeroom = "00000000-0000-4000-8000-000000000401";
-  const scope = {
-    storeroom,
-    from: "2026-11-01T00:00:00Z",
-    until: "2026-12-01T00:00:00Z",
-    mode: "usage" as const,
-  };
+  const period = partUsagePeriod(
+    "2026-09-06",
+    "2026-09-06",
+    "America/Santiago",
+  );
+  assert.ok(period);
+  const scope = { storeroom, ...period, mode: "usage" as const };
   const result = await api.partUsage(
     SITE_ID,
     PART_A,
@@ -152,8 +154,8 @@ it("loads scoped stock usage through the signed-in parts API", async () => {
   assert.equal(url.pathname, `/api/sites/${SITE_ID}/parts/${PART_A}/usage`);
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     storeroom_id: storeroom,
-    from: scope.from,
-    until: scope.until,
+    from: "2026-09-06T04:00:00.000Z",
+    until: "2026-09-07T03:00:00.000Z",
     mode: "usage",
     cursor: "next|row",
   });
