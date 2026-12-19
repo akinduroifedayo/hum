@@ -839,6 +839,17 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/purchase-requests/preview": purchase("read"),
   "GET /api/sites/:siteId/purchase-requests/:requestId": purchase("read"),
   "GET /api/sites/:siteId/purchase-orders/:orderId": purchase("read"),
+  "GET /api/sites/:siteId/purchase-allocated-orders/:requestId":
+    purchase("read"),
+  "POST /api/sites/:siteId/purchase-allocated-orders": purchase("create_order"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/preview":
+    purchase("create_order"),
+  "PATCH /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId":
+    purchase("edit_order"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/preview":
+    purchase("edit_order"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/decision":
+    purchase("decide_order"),
   "POST /api/sites/:siteId/purchase-requests/:requestId/decision":
     purchase("decide_request"),
   "POST /api/sites/:siteId/purchase-requests/:requestId/order":
