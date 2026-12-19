@@ -16,7 +16,7 @@ import {
 } from "./part-reservation-store.ts";
 import { sourceStock } from "./part-transfer-stock.ts";
 import { planPurchaseReceipt } from "./purchase-receipt-stock.ts";
-import { lockPurchasing } from "./purchasing-data.ts";
+import { lockPurchasing, type PurchaseDb } from "./purchasing-data.ts";
 
 /** Call inside the purchasing transaction after validating the dispatched line
  * and reserving the receipt identity. Only accepted units change stock.
@@ -29,6 +29,7 @@ export async function postPurchaseReceiptStock(
     currency: string;
     terms: Parameters<typeof planPurchaseReceipt>[1];
     delivery: Parameters<typeof planPurchaseReceipt>[0];
+    fromHeld?: boolean;
   },
 ) {
   await lockPartReservations(tx, site);
@@ -51,7 +52,8 @@ export async function postPurchaseReceiptStock(
 
   const accepted = BigInt(receipt.accepted) * 1000n;
   const onHand = decimalUnits(bin.on_hand, 3) + accepted;
-  const onOrder = decimalUnits(bin.on_order, 3) - accepted;
+  const onOrder =
+    decimalUnits(bin.on_order, 3) - (input.fromHeld ? 0n : accepted);
   const posting = receipt.posting;
   const variance =
     decimalUnits(previous?.variance ?? "0", 4) +
@@ -97,6 +99,7 @@ export async function postPurchaseReceiptStock(
 
 interface LegacyReceiptRow extends RecordFields {
   order_id: string | null;
+  held_source_receipt_id: string | null;
   allocation_id: string | null;
   request_id: string;
   packs: string;
@@ -134,6 +137,7 @@ export async function postPurchaseReceipt(
   );
   if (saved) {
     if (
+      saved.held_source_receipt_id !== null ||
       saved.order_id !== (allocationId ? null : orderId) ||
       saved.allocation_id !== allocationId ||
       saved.created_by !== tx.actor ||
@@ -145,39 +149,11 @@ export async function postPurchaseReceipt(
     return { receipt: saved, posted: false };
   }
 
-  const {
-    rows: [order],
-  } = await tx.client.query<{
-    request_id: string;
-    part_bin_id: string;
-    currency: string;
-    pack_size: number;
-    whole_pack_only: boolean;
-    pack_price: string;
-    outstanding: string;
-  }>(
-    allocationId
-      ? `SELECT a.request_id, q.part_bin_id, t.currency, t.pack_size, t.whole_pack_only, t.pack_price,
-                 t.stock_units - COALESCE((
-                   SELECT SUM(r.accepted_units) FROM purchase_receipt r
-                   WHERE r.site_id = a.site_id AND r.allocation_id = a.id
-                 ), 0) AS outstanding
-          FROM purchase_order_allocation a
-          JOIN purchase_allocated_order o ON o.site_id = a.site_id AND o.id = a.order_id
-          JOIN purchase_request q ON q.site_id = a.site_id AND q.id = a.request_id
-          JOIN purchase_terms t ON t.site_id = a.site_id AND t.id = a.terms_id
-          WHERE o.site_id = $1 AND o.id = $2 AND a.id = $3
-            AND o.status = 'dispatched' AND a.deleted_at IS NULL`
-      : `SELECT o.request_id, q.part_bin_id, t.currency, t.pack_size, t.whole_pack_only, t.pack_price,
-            t.stock_units - COALESCE((
-              SELECT SUM(r.accepted_units) FROM purchase_receipt r
-              WHERE r.site_id = o.site_id AND r.order_id = o.id
-            ), 0) AS outstanding
-     FROM purchase_order o
-     JOIN purchase_request q ON q.site_id = o.site_id AND q.id = o.request_id
-     JOIN purchase_terms t ON t.site_id = o.site_id AND t.id = o.terms_id
-     WHERE o.site_id = $1 AND o.id = $2 AND o.status = 'dispatched'`,
-    allocationId ? [site, orderId, allocationId] : [site, orderId],
+  const order = await dispatchedReceiptLine(
+    tx.client,
+    site,
+    orderId,
+    allocationId,
   );
   if (!order) return { error: "not_found" } as const;
   const outstanding = Number(order.outstanding);
@@ -217,4 +193,54 @@ export async function postPurchaseReceipt(
       variance: receipt.posting?.variance ?? "0.0000",
     }),
   };
+}
+
+export async function dispatchedReceiptLine(
+  db: PurchaseDb,
+  site: string,
+  orderId: string,
+  allocationId: string | null,
+) {
+  const {
+    rows: [order],
+  } = await db.query<{
+    request_id: string;
+    terms_id: string;
+    part_bin_id: string;
+    currency: string;
+    pack_size: number;
+    whole_pack_only: boolean;
+    pack_price: string;
+    outstanding: string;
+  }>(
+    allocationId
+      ? `SELECT a.request_id, a.terms_id, q.part_bin_id, t.currency, t.pack_size, t.whole_pack_only, t.pack_price,
+                 t.stock_units - COALESCE((
+                   SELECT SUM(r.accepted_units) FROM purchase_receipt r
+                   WHERE r.site_id = a.site_id AND r.allocation_id = a.id AND r.held_source_receipt_id IS NULL
+                 ), 0) - COALESCE((
+                   SELECT c.units FROM purchase_balance_closure c
+                   WHERE c.site_id = a.site_id AND c.allocation_id = a.id
+                 ), 0) AS outstanding
+          FROM purchase_order_allocation a
+          JOIN purchase_allocated_order o ON o.site_id = a.site_id AND o.id = a.order_id
+          JOIN purchase_request q ON q.site_id = a.site_id AND q.id = a.request_id
+          JOIN purchase_terms t ON t.site_id = a.site_id AND t.id = a.terms_id
+          WHERE o.site_id = $1 AND o.id = $2 AND a.id = $3
+            AND o.status = 'dispatched' AND o.deleted_at IS NULL AND a.deleted_at IS NULL AND q.deleted_at IS NULL`
+      : `SELECT o.request_id, o.terms_id, q.part_bin_id, t.currency, t.pack_size, t.whole_pack_only, t.pack_price,
+            t.stock_units - COALESCE((
+              SELECT SUM(r.accepted_units) FROM purchase_receipt r
+              WHERE r.site_id = o.site_id AND r.order_id = o.id AND r.held_source_receipt_id IS NULL
+            ), 0) - COALESCE((
+              SELECT c.units FROM purchase_balance_closure c
+              WHERE c.site_id = o.site_id AND c.order_id = o.id
+            ), 0) AS outstanding
+     FROM purchase_order o
+     JOIN purchase_request q ON q.site_id = o.site_id AND q.id = o.request_id
+     JOIN purchase_terms t ON t.site_id = o.site_id AND t.id = o.terms_id
+     WHERE o.site_id = $1 AND o.id = $2 AND o.status = 'dispatched' AND o.deleted_at IS NULL AND q.deleted_at IS NULL`,
+    allocationId ? [site, orderId, allocationId] : [site, orderId],
+  );
+  return order;
 }

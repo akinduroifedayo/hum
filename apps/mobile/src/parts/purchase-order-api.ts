@@ -10,6 +10,7 @@ import {
   parseAllocatedOrder,
   parseAllocatedRevision,
   parseAllocationPreview,
+  parseHeldAmendmentPreview,
   parsePurchaseOrder,
   parsePurchasePreview,
   parsePurchaseRequests,
@@ -66,6 +67,12 @@ export function phonePurchases(
     body,
   });
   return {
+    previewHeldAmendment(path: string, signal: AbortSignal) {
+      return call(path, get(signal), parseHeldAmendmentPreview);
+    },
+    resolveDelivery(path: string, body: object, signal: AbortSignal) {
+      return call(path, write(signal, "POST", body), () => null);
+    },
     allocatedOrder(site: string, id: string, signal: AbortSignal) {
       return call(
         `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}`,

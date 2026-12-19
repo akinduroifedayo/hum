@@ -1,0 +1,432 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import { parsePurchaseOrder, purchaseOrderPath } from "@hum/session";
+import { dispatchEvents } from "../src/notifications.ts";
+import { purchasePhoneData } from "./purchase-phone-data.ts";
+
+test("closing a damaged balance preserves the remaining shortage, cost and sibling incoming stock", async (t) => {
+  const { h, buyer, reviewer, site, other, lead, fixture } =
+    await purchasePhoneData();
+  t.after(() => h.close());
+  const purchasing = h.purchasing;
+  assert.ok(purchasing);
+
+  await withActor(h.pool, h.admin, async (tx) => {
+    await updateRecord(tx, "part_bin", fixture.placement.id, { reserved: 0 });
+    await createRecord(tx, "work_order_part_reservation", {
+      id: randomUUID(),
+      site_id: site.id,
+      work_order_id: fixture.job.id,
+      part_bin_id: fixture.placement.id,
+      requested: 22,
+      reserved: 10,
+    });
+  });
+  const submitted = await purchasing.submit(buyer, site.id, {
+    part_bin_id: fixture.placement.id,
+    part_vendor_id: fixture.first.id,
+    units: 12,
+    jobs: [{ work_order_id: fixture.job.id, units: 12 }],
+  });
+  assert.ok("request" in submitted, JSON.stringify(submitted));
+  const { request } = submitted;
+  const decision = await purchasing.decideRequest(
+    reviewer,
+    site.id,
+    request.id,
+    request.version,
+    { decision: "approve", reason: null },
+  );
+  assert.ok("request" in decision, JSON.stringify(decision));
+  const ordered = await purchasing.createOrder(
+    buyer,
+    site.id,
+    request.id,
+    decision.request.version,
+  );
+  assert.ok(
+    "request" in ordered && ordered.request.order,
+    JSON.stringify(ordered),
+  );
+  const order = ordered.request.order;
+  const dispatched = await purchasing.dispatchFixture(
+    buyer,
+    site.id,
+    request.id,
+    order.version,
+    true,
+  );
+  assert.ok("request" in dispatched, JSON.stringify(dispatched));
+  const received = await purchasing.receiveOrder(
+    buyer,
+    site.id,
+    order.id,
+    randomUUID(),
+    { packs: 1, looseUnits: 0, damagedUnits: 2 },
+    12,
+  );
+  assert.ok("receipt" in received, JSON.stringify(received));
+  const operation = randomUUID();
+  const [buyerSession, reviewerSession, leadSession] = await Promise.all(
+    [buyer, reviewer, lead].map((person) => h.signIn(person)),
+  );
+  assert.ok(buyerSession && reviewerSession && leadSession);
+  const close = (
+    session = buyerSession,
+    due = 2,
+    reason = "Supplier confirms this balance is unavailable",
+    siteId = site.id,
+  ) =>
+    h.app.request(`${purchaseOrderPath(siteId, order.id)}/balance-closure`, {
+      method: "POST",
+      headers: {
+        ...h.bearer(session.token),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        operation_id: operation,
+        due_before: due,
+        reason,
+      }),
+    });
+  assert.equal((await close(reviewerSession)).status, 403);
+  assert.equal(
+    (await close(buyerSession, 2, "Unavailable", other.id)).status,
+    404,
+  );
+  assert.equal((await close(buyerSession, 2, " ")).status, 400);
+  assert.equal((await close(buyerSession, 1)).status, 409);
+
+  const stock = async () =>
+    (
+      await h.pool.query(
+        `SELECT b.on_hand, b.on_order, c.stock_value, r.shortage
+       FROM part_bin b JOIN part_site_cost c ON c.part_id = b.part_id AND c.site_id = b.site_id
+       JOIN work_order_part_reservation r ON r.part_bin_id = b.id
+       WHERE b.id = $1 AND r.work_order_id = $2`,
+        [fixture.placement.id, fixture.job.id],
+      )
+    ).rows[0];
+  const before = await stock();
+  assert.deepEqual(before, {
+    on_hand: "20.000",
+    on_order: "6.000",
+    stock_value: "50.0000",
+    shortage: "2.000",
+  });
+  const countNotices = async () => {
+    await dispatchEvents(h.appPool);
+    const feed = await h.app.request("/api/notifications", {
+      headers: h.bearer(leadSession.token),
+    });
+    assert.equal(feed.status, 200);
+    const { notifications } = (await feed.json()) as {
+      notifications: {
+        kind: string;
+        record_id: string;
+        update_count: number;
+      }[];
+    };
+    return notifications
+      .filter(
+        ({ kind, record_id }) =>
+          kind === "purchase_plan_changed" && record_id === fixture.job.id,
+      )
+      .reduce((sum, row) => sum + row.update_count, 0);
+  };
+  const previousNotices = await countNotices();
+  const responses = await Promise.all([close(), close()]);
+  for (const response of responses)
+    assert.equal(response.status, 200, await response.clone().text());
+  assert.equal((await close(buyerSession, 2, "Different reason")).status, 409);
+  assert.deepEqual(await stock(), { ...before, on_order: "4.000" });
+  assert.equal(await countNotices(), previousNotices + 1);
+  assert.equal(await countNotices(), previousNotices + 1);
+
+  const read = await h.app.request(purchaseOrderPath(site.id, order.id), {
+    headers: h.bearer(buyerSession.token),
+  });
+  assert.equal(read.status, 200);
+  const { receiving } = parsePurchaseOrder(
+    await read.json(),
+    site.id,
+    order.id,
+  );
+  assert.equal(receiving?.due, 0);
+  assert.equal(receiving?.can_close, false);
+  assert.equal(receiving?.closure?.operation_id, operation);
+  assert.equal(receiving?.closure?.units, 2);
+  assert.equal(receiving?.history.length, 1);
+  assert.equal(receiving?.history[0]?.damaged, 2);
+  assert.deepEqual(
+    await purchasing.receiveOrder(
+      buyer,
+      site.id,
+      order.id,
+      randomUUID(),
+      { packs: 1, looseUnits: 0, damagedUnits: 0 },
+      2,
+    ),
+    { error: "version_changed" },
+  );
+  assert.deepEqual(await purchasing.receivableOrders(buyer, site.id, ""), {
+    orders: [],
+  });
+});
+
+test("a held supplier return has its own trace and never posts stock or cost", async (t) => {
+  const { h, buyer, reviewer, fixture, site } = await purchasePhoneData();
+  t.after(() => h.close());
+  const purchasing = h.purchasing;
+  assert.ok(purchasing);
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "part_vendor", fixture.first.id, {
+      whole_pack_only: false,
+    }),
+  );
+  const submitted = await purchasing.submit(buyer, site.id, {
+    part_bin_id: fixture.placement.id,
+    part_vendor_id: fixture.first.id,
+    units: 12,
+    jobs: [{ work_order_id: fixture.job.id, units: 12 }],
+  });
+  assert.ok("request" in submitted, JSON.stringify(submitted));
+  const { request } = submitted;
+  const accepted = await purchasing.decideRequest(
+    reviewer,
+    site.id,
+    request.id,
+    request.version,
+    { decision: "approve", reason: null },
+  );
+  assert.ok("request" in accepted, JSON.stringify(accepted));
+  const ordered = await purchasing.createOrder(
+    buyer,
+    site.id,
+    request.id,
+    accepted.request.version,
+  );
+  assert.ok(
+    "request" in ordered && ordered.request.order,
+    JSON.stringify(ordered),
+  );
+  const order = ordered.request.order;
+  const dispatched = await purchasing.dispatchFixture(
+    buyer,
+    site.id,
+    request.id,
+    order.version,
+    true,
+  );
+  assert.ok("request" in dispatched, JSON.stringify(dispatched));
+  const received = await purchasing.receiveOrder(
+    buyer,
+    site.id,
+    order.id,
+    randomUUID(),
+    { packs: 1, looseUnits: 2, damagedUnits: 0 },
+    12,
+  );
+  assert.ok("receipt" in received, JSON.stringify(received));
+  const operation = randomUUID();
+  const session = await h.signIn(buyer);
+  const endpoint = `${purchaseOrderPath(site.id, order.id)}/receipts/${received.receipt.id}/supplier-return`;
+  const submit = (id: string, units: number) =>
+    h.app.request(endpoint, {
+      method: "POST",
+      headers: {
+        ...h.bearer(session.token),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ operation_id: id, held_before: units }),
+    });
+  const snapshot = async () =>
+    (
+      await h.pool.query(
+        `SELECT b.on_hand, b.on_order, c.stock_value FROM part_bin b
+       JOIN part_site_cost c ON c.site_id = b.site_id AND c.part_id = b.part_id
+       WHERE b.id = $1`,
+        [fixture.placement.id],
+      )
+    ).rows[0];
+  const before = await snapshot();
+  assert.equal((await submit(operation, 1)).status, 409);
+  const replies = await Promise.all([
+    submit(operation, 2),
+    submit(operation, 2),
+  ]);
+  for (const response of replies)
+    assert.equal(response.status, 200, await response.clone().text());
+  assert.equal((await submit(randomUUID(), 2)).status, 409);
+  assert.deepEqual(await snapshot(), before);
+  const response = await h.app.request(purchaseOrderPath(site.id, order.id), {
+    headers: h.bearer(session.token),
+  });
+  const { receiving } = parsePurchaseOrder(
+    await response.json(),
+    site.id,
+    order.id,
+  );
+  assert.equal(receiving?.due, 0);
+  assert.equal(receiving?.can_return, false);
+  assert.equal(receiving?.history.length, 1);
+  const entry = receiving?.history[0];
+  assert.equal(entry?.accepted, 12);
+  assert.equal(entry?.held, 2);
+  assert.equal(entry?.supplier_return?.operation_id, operation);
+  assert.equal(entry?.supplier_return?.units, 2);
+});
+
+test("approved held units post once and keep the original physical delivery count", async (t) => {
+  const { h, buyer, reviewer, fixture, site } = await purchasePhoneData();
+  t.after(() => h.close());
+  const purchasing = h.purchasing;
+  assert.ok(purchasing);
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "part_vendor", fixture.first.id, {
+      whole_pack_only: false,
+    }),
+  );
+  const submitted = await purchasing.submit(buyer, site.id, {
+    part_bin_id: fixture.placement.id,
+    part_vendor_id: fixture.first.id,
+    units: 12,
+    jobs: [{ work_order_id: fixture.job.id, units: 12 }],
+  });
+  assert.ok("request" in submitted, JSON.stringify(submitted));
+  const { request } = submitted;
+  const accepted = await purchasing.decideRequest(
+    reviewer,
+    site.id,
+    request.id,
+    request.version,
+    { decision: "approve", reason: null },
+  );
+  assert.ok("request" in accepted, JSON.stringify(accepted));
+  const ordered = await purchasing.createOrder(
+    buyer,
+    site.id,
+    request.id,
+    accepted.request.version,
+  );
+  assert.ok(
+    "request" in ordered && ordered.request.order,
+    JSON.stringify(ordered),
+  );
+  const order = ordered.request.order;
+  const dispatched = await purchasing.dispatchFixture(
+    buyer,
+    site.id,
+    request.id,
+    order.version,
+    true,
+  );
+  assert.ok("request" in dispatched, JSON.stringify(dispatched));
+  const received = await purchasing.receiveOrder(
+    buyer,
+    site.id,
+    order.id,
+    randomUUID(),
+    { packs: 1, looseUnits: 2, damagedUnits: 0 },
+    12,
+  );
+  assert.ok("receipt" in received, JSON.stringify(received));
+  const preview = await purchasing.heldAmendment(
+    buyer,
+    site.id,
+    order.id,
+    null,
+    received.receipt.id,
+    { action: "preview" },
+  );
+  assert.ok("preview" in preview && preview.preview, JSON.stringify(preview));
+  assert.deepEqual(preview.preview, {
+    units: 2,
+    currency: "EUR",
+    current_order_total_minor: "6000",
+    order_total_minor: "7000",
+    request_total_minor: "7000",
+  });
+  const proposed = await purchasing.heldAmendment(
+    buyer,
+    site.id,
+    order.id,
+    null,
+    received.receipt.id,
+    {
+      action: "propose",
+      operation: randomUUID(),
+      orderTotal: "7000",
+      requestTotal: "7000",
+    },
+  );
+  assert.ok(
+    "amendment" in proposed && proposed.amendment,
+    JSON.stringify(proposed),
+  );
+  const attempt = (version: number, operation = randomUUID()) =>
+    purchasing.heldAmendment(
+      buyer,
+      site.id,
+      order.id,
+      null,
+      received.receipt.id,
+      { action: "accept", version, operation },
+    );
+  assert.deepEqual(await attempt(proposed.amendment.version), {
+    error: "invalid_state",
+  });
+  const decision = {
+    action: "decide",
+    version: proposed.amendment.version,
+    decision: { decision: "approve", reason: null },
+  } as const;
+  assert.deepEqual(
+    await purchasing.heldAmendment(
+      buyer,
+      site.id,
+      order.id,
+      null,
+      received.receipt.id,
+      decision,
+    ),
+    { error: "role_refused" },
+  );
+  const approved = await purchasing.heldAmendment(
+    reviewer,
+    site.id,
+    order.id,
+    null,
+    received.receipt.id,
+    decision,
+  );
+  assert.ok(
+    "amendment" in approved && approved.amendment,
+    JSON.stringify(approved),
+  );
+  const operation = randomUUID();
+  for (const accepted of await Promise.all([
+    attempt(approved.amendment.version, operation),
+    attempt(approved.amendment.version, operation),
+  ])) {
+    assert.ok(
+      "amendment" in accepted && accepted.amendment,
+      JSON.stringify(accepted),
+    );
+    assert.equal(accepted.amendment.status, "accepted");
+  }
+  const { rows } = await h.pool.query(
+    `SELECT sum(delivered_units)::text AS delivered, sum(accepted_units)::text AS accepted,
+            sum(receipt_value)::text AS cost, count(*)::text AS entries
+     FROM purchase_receipt WHERE site_id = $1 AND order_id = $2`,
+    [site.id, order.id],
+  );
+  assert.deepEqual(rows, [
+    { delivered: "14", accepted: "14", cost: "70.0000", entries: "2" },
+  ]);
+  assert.deepEqual(await purchasing.receivableOrders(buyer, site.id, ""), {
+    orders: [],
+  });
+});

@@ -26,6 +26,7 @@ import {
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
+import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
 import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
 import {
   PhonePurchaseReceiving,
@@ -640,9 +641,17 @@ export function PurchaseOrderNotice({
                         timeZone,
                       }).format(new Date(receipt.received_at))}
                     </Note>
-                    <Note>{`${receivingCopy.accepted} ${receipt.accepted} · ${receivingCopy.damaged} ${receipt.damaged} · ${receivingCopy.held} ${receipt.held} · ${receivingCopy.due} ${receipt.due}`}</Note>
+                    <Note>{`${receivingCopy.accepted} ${receipt.accepted} · ${receivingCopy.damaged} ${receipt.damaged} · ${receivingCopy.held} ${receipt.supplier_return || receipt.amendment?.status === "accepted" ? 0 : receipt.held} · ${receivingCopy.due} ${receipt.due}`}</Note>
                   </View>
                 ))}
+              {record.receivingOrder && (
+                <PhoneDeliveryResolution
+                  api={api}
+                  order={record.receivingOrder}
+                  online={online}
+                  reload={() => retry((n) => n + 1)}
+                />
+              )}
               {record.jobs.map((job) => (
                 <Note
                   key={job.work_order_id}

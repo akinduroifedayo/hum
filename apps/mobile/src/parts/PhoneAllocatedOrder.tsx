@@ -2,6 +2,7 @@ import {
   type AllocatedOrderDraft,
   type AllocatedOrderRecord,
   type AllocatedRevision,
+  allocatedReceiptOrder,
   allocatedRevisionInput,
   type PurchaseDecision,
   receivingCopy,
@@ -13,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
 import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
+import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
 import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
@@ -189,51 +191,63 @@ export function PhoneAllocatedOrder({
               {receivingCopy.open}
             </Button>
           )}
-          {record.lines.map((line) => (
-            <View key={line.id}>
-              <Note>{line.request_id}</Note>
-              <Note>{`${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs} · ${line.terms.total_cost} ${line.terms.currency}`}</Note>
-              <Note>{`${w.expected} ${line.terms.expected_date ?? "–"}`}</Note>
-              {line.jobs.map((job) => (
-                <Note
-                  key={job.work_order_id}
-                >{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
-              ))}
-              {line.receiving && line.receiving.history.length > 0 && (
-                <PhoneReceiptSources
-                  source={line.receiving}
-                  onOpenRequest={onOpenRequest}
-                  onOpenJob={onOpenJob}
-                />
-              )}
-              {line.receiving?.history.map((row) => (
-                <View key={row.id}>
-                  <Note>
-                    {new Intl.DateTimeFormat(undefined, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                      timeZone: zone,
-                    }).format(new Date(row.received_at))}
-                  </Note>
-                  <Note>{`${receivingCopy.accepted} ${row.accepted} · ${receivingCopy.damaged} ${row.damaged} · ${receivingCopy.held} ${row.held} · ${receivingCopy.due} ${row.due}`}</Note>
-                </View>
-              ))}
-              {record.can_edit && !draft && (
-                <Button
-                  onPress={() =>
-                    changeDraft({
-                      line: line.id,
-                      units: String(line.assigned_units),
-                      date: line.terms.expected_date ?? "",
-                      vendor: "",
-                    })
-                  }
-                >
-                  {w.edit}
-                </Button>
-              )}
-            </View>
-          ))}
+          {record.lines.map((line) => {
+            const receivingOrder = allocatedReceiptOrder(record, line);
+            return (
+              <View key={line.id}>
+                <Note>{line.request_id}</Note>
+                <Note>{`${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs} · ${line.terms.total_cost} ${line.terms.currency}`}</Note>
+                <Note>{`${w.expected} ${line.terms.expected_date ?? "–"}`}</Note>
+                {line.jobs.map((job) => (
+                  <Note
+                    key={job.work_order_id}
+                  >{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
+                ))}
+                {line.receiving && line.receiving.history.length > 0 && (
+                  <PhoneReceiptSources
+                    source={line.receiving}
+                    onOpenRequest={onOpenRequest}
+                    onOpenJob={onOpenJob}
+                  />
+                )}
+                {line.receiving?.history.map((row) => (
+                  <View key={row.id}>
+                    <Note>
+                      {new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: zone,
+                      }).format(new Date(row.received_at))}
+                    </Note>
+                    <Note>{`${receivingCopy.accepted} ${row.accepted} · ${receivingCopy.damaged} ${row.damaged} · ${receivingCopy.held} ${row.supplier_return || row.amendment?.status === "accepted" ? 0 : row.held} · ${receivingCopy.due} ${row.due}`}</Note>
+                  </View>
+                ))}
+                {receivingOrder && (
+                  <PhoneDeliveryResolution
+                    api={api}
+                    order={receivingOrder}
+                    line={line.id}
+                    online={online}
+                    reload={() => reload((n) => n + 1)}
+                  />
+                )}
+                {record.can_edit && !draft && (
+                  <Button
+                    onPress={() =>
+                      changeDraft({
+                        line: line.id,
+                        units: String(line.assigned_units),
+                        date: line.terms.expected_date ?? "",
+                        vendor: "",
+                      })
+                    }
+                  >
+                    {w.edit}
+                  </Button>
+                )}
+              </View>
+            );
+          })}
           {record.can_edit && draft && (
             <View style={{ gap: spacing.sm }}>
               <Note>

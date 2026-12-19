@@ -56,6 +56,7 @@ export interface BinRow {
   id: string;
   part_id: string;
   storeroom_id: string;
+  bin_name: string;
   on_order: string;
 }
 
@@ -110,7 +111,7 @@ export async function liveBin(
   lock = false,
 ) {
   const result = await db.query<BinRow>(
-    `SELECT pb.id, pb.part_id, pb.storeroom_id, pb.on_order
+    `SELECT pb.id, pb.part_id, pb.storeroom_id, b.name AS bin_name, pb.on_order
      FROM part_bin pb
      JOIN storeroom_bin b ON b.id = pb.bin_id
      JOIN storeroom r ON r.id = pb.storeroom_id

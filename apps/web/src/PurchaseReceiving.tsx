@@ -10,6 +10,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createCaller, humFetch } from "./api-call.ts";
+import { PurchaseDeliveryResolution } from "./PurchaseDeliveryResolution.tsx";
 import { recoverPurchaseReceipt } from "./purchase-receiving-recovery.ts";
 
 const call = createCaller(humFetch, (body) =>
@@ -236,6 +237,14 @@ export function PurchaseReceiving({
           )}
         </>
       )}
+      {!open &&
+        inRail(
+          <PurchaseDeliveryResolution
+            order={order}
+            line={allocationLine}
+            refresh={refresh}
+          />,
+        )}
       {data.history.length > 0 &&
         inRail(
           <section className="purchase-section purchase-stack">
@@ -252,7 +261,11 @@ export function PurchaseReceiving({
                 </time>
                 <p>
                   {w.accepted} {row.accepted} · {w.damaged} {row.damaged} ·{" "}
-                  {w.held} {row.held} · {w.due} {row.due}
+                  {w.held}{" "}
+                  {row.supplier_return || row.amendment?.status === "accepted"
+                    ? 0
+                    : row.held}{" "}
+                  · {w.due} {row.due}
                 </p>
               </article>
             ))}
