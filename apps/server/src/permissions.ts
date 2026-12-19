@@ -861,6 +861,8 @@ export const ROUTE_RULES = {
     purchase("edit_order"),
   "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts":
     purchase("receive"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/receipts":
+    purchase("receive"),
   "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/dispatch-fixture":
     purchase("dispatch_fixture"),
   "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/decision":

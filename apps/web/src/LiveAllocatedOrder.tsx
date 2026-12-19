@@ -23,6 +23,8 @@ export function LiveAllocatedOrder({
   online,
   close,
   onSaved,
+  onOpenRequest,
+  onOpenJob,
 }: {
   site: string;
   zone: string;
@@ -30,6 +32,8 @@ export function LiveAllocatedOrder({
   online: boolean;
   close: () => void;
   onSaved: () => void;
+  onOpenRequest?: ((id: string) => void) | undefined;
+  onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [record, setRecord] = useState<AllocatedOrderRecord>();
   const [receivingLines, setReceivingLines] = useState<string[]>([]);
@@ -358,6 +362,8 @@ export function LiveAllocatedOrder({
             order={order}
             allocationLine={lineId}
             rail={receiptRail}
+            onOpenRequest={onOpenRequest}
+            onOpenJob={onOpenJob}
             zone={zone}
             refresh={() => {
               setRecord(undefined);

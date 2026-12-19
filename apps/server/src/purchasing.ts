@@ -1129,6 +1129,83 @@ export function createPurchasingService({
     return ids;
   };
 
+  function receiveAllocatedOrder(
+    person: string,
+    site: string,
+    id: string,
+    lines: readonly {
+      allocation: string;
+      operation: string;
+      delivery: Parameters<typeof postPurchaseReceipt>[4];
+      due: number;
+    }[],
+  ) {
+    return transact(person, site, true, async (tx, actor) => {
+      requirePurchase(
+        actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
+        "role_refused",
+      );
+      const {
+        rows: [stored],
+      } = await tx.client.query<AllocatedOrderRow>(
+        "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL",
+        [site, id],
+      );
+      const order = requirePurchase(stored, "not_found");
+      const { rows } = await tx.client.query<{
+        id: string;
+        request_id: string;
+      }>(
+        "SELECT id, request_id FROM purchase_order_allocation WHERE site_id = $1 AND order_id = $2 AND deleted_at IS NULL",
+        [site, id],
+      );
+      requirePurchase(
+        lines.every(({ allocation }) =>
+          rows.some((row) => row.id === allocation),
+        ),
+        "not_found",
+      );
+      for (const row of rows) {
+        const request = requirePurchase(
+          await getRequest(tx.client, site, row.request_id),
+          "not_found",
+        );
+        const subject = {
+          ...subjectOf(request, null),
+          buyerId: order.created_by,
+        };
+        requirePurchase(policy.authorize(actor, "read", subject), "not_found");
+        authority(actor, "receive", subject);
+      }
+      requirePurchase(order.status === "dispatched", "invalid_state");
+      await actAs(tx, actor.held, PURCHASE_ACTIONS.receive);
+      const receipts = [];
+      const jobs: { work_order_id: string }[] = [];
+      for (const { allocation, operation, delivery, due } of lines) {
+        const result = await postPurchaseReceipt(
+          tx,
+          site,
+          id,
+          operation,
+          delivery,
+          due,
+          allocation,
+        );
+        if (result.error) throw new PurchaseRefusal(result.error);
+        if (result.posted && Number(result.receipt.accepted_units) > 0) {
+          const affected = await tx.client.query<{ work_order_id: string }>(
+            "SELECT work_order_id FROM purchase_order_allocation_job WHERE site_id = $1 AND allocation_id = $2 AND deleted_at IS NULL",
+            [site, allocation],
+          );
+          jobs.push(...affected.rows);
+        }
+        receipts.push(result.receipt);
+      }
+      await alertReceiptLeads(tx, site, jobs);
+      return { receipts };
+    });
+  }
+
   return {
     canReadNotice,
     canReadOrder,
@@ -1290,7 +1367,8 @@ export function createPurchasingService({
       });
     },
 
-    receiveAllocatedLine(
+    receiveAllocatedOrder,
+    async receiveAllocatedLine(
       person: string,
       site: string,
       id: string,
@@ -1299,67 +1377,11 @@ export function createPurchasingService({
       delivery: Parameters<typeof postPurchaseReceipt>[4],
       due: number,
     ) {
-      return transact(person, site, true, async (tx, actor) => {
-        requirePurchase(
-          actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
-          "role_refused",
-        );
-        const {
-          rows: [stored],
-        } = await tx.client.query<AllocatedOrderRow>(
-          "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL",
-          [site, id],
-        );
-        const order = requirePurchase(stored, "not_found");
-        const { rows } = await tx.client.query<{
-          id: string;
-          request_id: string;
-        }>(
-          "SELECT id, request_id FROM purchase_order_allocation WHERE site_id = $1 AND order_id = $2 AND deleted_at IS NULL",
-          [site, id],
-        );
-        requirePurchase(
-          rows.some((row) => row.id === allocation),
-          "not_found",
-        );
-        for (const row of rows) {
-          const request = requirePurchase(
-            await getRequest(tx.client, site, row.request_id),
-            "not_found",
-          );
-          const subject = {
-            ...subjectOf(request, null),
-            buyerId: order.created_by,
-          };
-          requirePurchase(
-            policy.authorize(actor, "read", subject),
-            "not_found",
-          );
-          authority(actor, "receive", subject);
-        }
-        requirePurchase(order.status === "dispatched", "invalid_state");
-        await actAs(tx, actor.held, PURCHASE_ACTIONS.receive);
-        const result = await postPurchaseReceipt(
-          tx,
-          site,
-          id,
-          operation,
-          delivery,
-          due,
-          allocation,
-        );
-        if (result.error) throw new PurchaseRefusal(result.error);
-        if (result.posted && Number(result.receipt.accepted_units) > 0) {
-          const { rows: jobs } = await tx.client.query<{
-            work_order_id: string;
-          }>(
-            "SELECT work_order_id FROM purchase_order_allocation_job WHERE site_id = $1 AND allocation_id = $2 AND deleted_at IS NULL",
-            [site, allocation],
-          );
-          await alertReceiptLeads(tx, site, jobs);
-        }
-        return { receipt: result.receipt };
-      });
+      const result = await receiveAllocatedOrder(person, site, id, [
+        { allocation, operation, delivery, due },
+      ]);
+      if ("error" in result) return result;
+      return { receipt: result.receipts[0] };
     },
 
     receivableOrders(person: string, site: string, search: string) {
@@ -1820,6 +1842,13 @@ export function createPurchasingService({
           lines.push({
             id: line.id,
             request_id: line.request_id,
+            part_name:
+              (
+                await client.query<{ name: string }>(
+                  "SELECT name FROM part WHERE id = $1",
+                  [request.part_id],
+                )
+              ).rows[0]?.name ?? request.part_id,
             jobs: line.jobs,
             assigned_units: line.assigned_units,
             terms,

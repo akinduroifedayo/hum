@@ -27,7 +27,10 @@ import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
 import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
-import { PhonePurchaseReceiving } from "./PhonePurchaseReceiving.tsx";
+import {
+  PhonePurchaseReceiving,
+  PhoneReceiptSources,
+} from "./PhonePurchaseReceiving.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
 import {
   PurchaseChoice,
@@ -279,7 +282,10 @@ export function PurchaseOrderNotice({
     setPickingReceipt(true);
   }
 
+  const [allocatedReceiptUnconfirmed, setAllocatedReceiptUnconfirmed] =
+    useState(false);
   function back() {
+    if (allocatedReceiptUnconfirmed) return;
     if (receiving) {
       setReceiving(false);
     } else if (allocation) {
@@ -364,6 +370,11 @@ export function PurchaseOrderNotice({
             <PhonePurchaseReceiving
               api={api}
               order={record.receivingOrder}
+              onOpenRequest={(id) => {
+                setReceiving(false);
+                select({ kind: "request", id });
+              }}
+              onOpenJob={onOpenJob}
               online={online}
               onSaved={() => {
                 setReceiving(false);
@@ -411,6 +422,9 @@ export function PurchaseOrderNotice({
               id={selection.id}
               online={online}
               revision={revision}
+              onReceiptUnconfirmed={setAllocatedReceiptUnconfirmed}
+              onOpenRequest={(id) => select({ kind: "request", id })}
+              onOpenJob={onOpenJob}
             />
           ) : allocation && prepare ? (
             <PhonePurchaseAllocations
@@ -602,6 +616,15 @@ export function PurchaseOrderNotice({
                   lead_days: version.terms.lead_time_days,
                 }}
               />
+              {online &&
+                record.receivingOrder?.receiving &&
+                record.receivingOrder.receiving.history.length > 0 && (
+                  <PhoneReceiptSources
+                    source={record.receivingOrder.receiving}
+                    onOpenRequest={(id) => select({ kind: "request", id })}
+                    onOpenJob={onOpenJob}
+                  />
+                )}
               {online && record.receivingOrder?.receiving?.enabled && (
                 <Button onPress={() => setReceiving(true)}>
                   {receivingCopy.open}

@@ -28,12 +28,16 @@ export function PurchaseReceiving({
   rail,
   zone,
   refresh,
+  onOpenRequest,
+  onOpenJob,
 }: {
   order: PurchaseOrderRecord | null | undefined;
   allocationLine?: string;
   rail?: HTMLElement | null;
   zone: string;
   refresh: () => void;
+  onOpenRequest?: ((id: string) => void) | undefined;
+  onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<PurchaseDelivery>(initial);
@@ -103,6 +107,27 @@ export function PurchaseReceiving({
     return rail ? createPortal(content, rail) : content;
   }
 
+  const sourceLink = (id: string, openSource?: (id: string) => void) =>
+    openSource ? (
+      <button
+        type="button"
+        className="purchase-link"
+        onClick={() => openSource(id)}
+      >
+        {id}
+      </button>
+    ) : (
+      id
+    );
+  const sources = (
+    <details>
+      <summary>{w.source}</summary>
+      <p>{sourceLink(data.request_id, onOpenRequest)}</p>
+      {data.jobs.map((job) => (
+        <p key={job}>{sourceLink(job, onOpenJob)}</p>
+      ))}
+    </details>
+  );
   return (
     <section className="purchase-section purchase-stack">
       {allocationLine && <h3>{data.request_id}</h3>}
@@ -161,7 +186,7 @@ export function PurchaseReceiving({
             inRail(
               <section className="purchase-section purchase-stack">
                 <h3 className="hum-type-title-section">{w.review}</h3>
-                {allocationLine && <p>{data.request_id}</p>}
+                {sources}
                 <dl className="purchase-receipt-quantities">
                   <dt>{w.accepted}</dt>
                   <dd>{quantities.accepted}</dd>
@@ -215,13 +240,7 @@ export function PurchaseReceiving({
         inRail(
           <section className="purchase-section purchase-stack">
             <h2 className="hum-type-title-section">{w.history}</h2>
-            <details>
-              <summary>{w.source}</summary>
-              <p>{data.request_id}</p>
-              {data.jobs.map((job) => (
-                <p key={job}>{job}</p>
-              ))}
-            </details>
+            {sources}
             {data.history.map((row) => (
               <article key={row.id}>
                 <time dateTime={row.received_at}>

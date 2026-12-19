@@ -6,6 +6,7 @@ import {
   receivingCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
 import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
@@ -14,18 +15,64 @@ import {
   VendorNote as Note,
 } from "./vendor-controls.tsx";
 
+export function PhoneReceiptSources({
+  source,
+  onOpenRequest,
+  onOpenJob,
+  disabled = false,
+}: {
+  source: { request_id: string; jobs: string[] };
+  onOpenRequest: (id: string) => void;
+  onOpenJob?: ((id: string) => void) | undefined;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Button onPress={() => setOpen(!open)}>{w.source}</Button>
+      {open && (
+        <>
+          <Button
+            disabled={disabled}
+            onPress={() => onOpenRequest(source.request_id)}
+          >
+            {source.request_id}
+          </Button>
+          {source.jobs.map((job) =>
+            onOpenJob ? (
+              <Button
+                key={job}
+                disabled={disabled}
+                onPress={() => onOpenJob(job)}
+              >
+                {job}
+              </Button>
+            ) : (
+              <Note key={job}>{job}</Note>
+            ),
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
 export function PhonePurchaseReceiving({
   api,
   order,
   allocationLine,
   online,
   onSaved,
+  onOpenRequest,
+  onOpenJob,
 }: {
   api: PhonePurchases;
   order: PurchaseOrderRecord;
   allocationLine?: string;
   online: boolean;
   onSaved: () => void;
+  onOpenRequest: (id: string) => void;
+  onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [live, setLive] = useState<PurchaseOrderRecord | null>(order);
   const [draft, setDraft] = useState({
@@ -174,6 +221,12 @@ export function PhonePurchaseReceiving({
             <Note>{`${w.damaged} ${quantities.damaged}`}</Note>
             <Note>{`${w.held} ${quantities.held}`}</Note>
             <Note>{`${w.due} ${quantities.due}`}</Note>
+            <PhoneReceiptSources
+              source={data}
+              onOpenRequest={onOpenRequest}
+              onOpenJob={onOpenJob}
+              disabled={busy || failure}
+            />
             {failure && (
               <Note error>{changed ? w.changed : w.unconfirmed}</Note>
             )}

@@ -208,6 +208,21 @@ export function phonePurchases(
         return parsePurchaseResponse(body, site, target.id);
       });
     },
+    receiveAllocated(
+      site: string,
+      id: string,
+      lines: {
+        allocation_id: string;
+        receipt: ReturnType<typeof purchaseReceiptInput>;
+      }[],
+      signal: AbortSignal,
+    ) {
+      return receiptCall(
+        `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}/receipts`,
+        write(signal, "POST", { lines }),
+        () => null,
+      );
+    },
     receive(
       order: PurchaseOrderRecord,
       operation: string,

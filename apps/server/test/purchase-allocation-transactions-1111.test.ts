@@ -537,6 +537,77 @@ test("split and combined orders keep request and job origins under the purchasin
       [fixture.placement.id],
     );
     assert.deepEqual(after, { on_hand: "32.000", on_order: "18.000" });
+
+    const combinedId = replaced.order.id;
+    const root = `/api/sites/${site.id}/purchase-allocated-orders/${combinedId}`;
+    const beforeBatch = parseAllocatedOrder(
+      await (await h.app.request(root, { headers: h.bearer(token) })).json(),
+      site.id,
+      combinedId,
+    );
+    const lines = beforeBatch.lines.map((line) => ({
+      allocation_id: line.id,
+      receipt: {
+        operation_id: randomUUID(),
+        due_before: line.receiving?.due,
+        packs: 1,
+        loose_units: 0,
+        damaged_units: 2,
+      },
+    }));
+    assert.equal(lines.length, 2);
+    const batch = (entries: typeof lines) =>
+      h.app.request(`${root}/receipts`, {
+        method: "POST",
+        headers: { ...h.bearer(token), "content-type": "application/json" },
+        body: JSON.stringify({ lines: entries }),
+      });
+    const [first, second] = lines;
+    assert.ok(first && second);
+    const stale = [
+      first,
+      { ...second, receipt: { ...second.receipt, due_before: 99 } },
+    ];
+    assert.equal((await batch(stale)).status, 409);
+    async function currentOrder() {
+      return parseAllocatedOrder(
+        await (await h.app.request(root, { headers: h.bearer(token) })).json(),
+        site.id,
+        combinedId,
+      );
+    }
+    assert.deepEqual((await currentOrder()).lines, beforeBatch.lines);
+    assert.equal((await batch([first, first])).status, 400);
+    const batchAttempts = await Promise.all([batch(lines), batch(lines)]);
+    assert.deepEqual(
+      batchAttempts.map(({ status }) => status),
+      [200, 200],
+    );
+    const [saved, repeated] = batchAttempts;
+    assert.ok(saved && repeated);
+    assert.deepEqual(await saved.json(), await repeated.json());
+    const completed = await currentOrder();
+    assert.deepEqual(
+      completed.lines.map((line, index) =>
+        line.receiving?.history
+          .filter(
+            ({ operation_id }) =>
+              operation_id === lines[index]?.receipt.operation_id,
+          )
+          .map(({ accepted, damaged, held, due }) => [
+            accepted,
+            damaged,
+            held,
+            due,
+          ]),
+      ),
+      beforeBatch.lines.map((line) => {
+        const due = line.receiving?.due ?? 0;
+        return [
+          [Math.min(10, due), 2, Math.max(10 - due, 0), Math.max(due - 10, 0)],
+        ];
+      }),
+    );
   } finally {
     await h.close();
   }

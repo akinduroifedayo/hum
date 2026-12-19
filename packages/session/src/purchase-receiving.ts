@@ -73,7 +73,7 @@ export function allocatedReceiptOrder(
   if (!line.receiving) return undefined;
   return {
     ...record.order,
-    part: line.request_id,
+    part: line.part_name ?? line.request_id,
     vendor: record.vendor_name,
     currency: line.terms.currency,
     lead_days: line.terms.lead_time_days,
@@ -221,6 +221,15 @@ export const receivingCopy = {
   },
   get packSize() {
     return t("session.purchase-receiving.packSize");
+  },
+  nextItem(item: string) {
+    return t("session.purchase-receiving.nextItem", { item });
+  },
+  get receiptTotals() {
+    return t("session.purchase-receiving.receiptTotals");
+  },
+  get previousItem() {
+    return t("session.purchase-receiving.previousItem");
   },
   get review() {
     return t("session.purchase-receiving.review");

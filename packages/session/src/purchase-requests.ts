@@ -373,6 +373,7 @@ export type AllocatedOrderRecord = {
   lines: {
     id: string;
     request_id: string;
+    part_name?: string;
     assigned_units: number;
     terms: Terms;
     jobs: PurchaseJob[];

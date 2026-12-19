@@ -2,10 +2,8 @@ import {
   type AllocatedOrderDraft,
   type AllocatedOrderRecord,
   type AllocatedRevision,
-  allocatedReceiptOrder,
   allocatedRevisionInput,
   type PurchaseDecision,
-  type PurchaseOrderRecord,
   receivingCopy,
   spokenText,
   purchaseCopy as w,
@@ -14,7 +12,8 @@ import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
-import { PhonePurchaseReceiving } from "./PhonePurchaseReceiving.tsx";
+import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
+import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -28,6 +27,9 @@ export function PhoneAllocatedOrder({
   id,
   online,
   revision,
+  onOpenRequest,
+  onOpenJob,
+  onReceiptUnconfirmed,
 }: {
   api: PhonePurchases;
   site: string;
@@ -35,13 +37,13 @@ export function PhoneAllocatedOrder({
   id: string;
   online: boolean;
   revision: number;
+  onOpenRequest: (id: string) => void;
+  onOpenJob?: ((id: string) => void) | undefined;
+  onReceiptUnconfirmed: (unconfirmed: boolean) => void;
 }) {
   const { colors } = useShell();
   const [record, setRecord] = useState<AllocatedOrderRecord>();
-  const [receipt, setReceipt] = useState<{
-    line: string;
-    order: PurchaseOrderRecord;
-  }>();
+  const [receipt, setReceipt] = useState<AllocatedOrderRecord>();
   const [reason, setReason] = useState("");
   const [failed, setFailed] = useState(false);
   const [attempt, reload] = useState(0);
@@ -158,18 +160,14 @@ export function PhoneAllocatedOrder({
         <Button onPress={() => reload((n) => n + 1)}>{w.retry}</Button>
       )}
       {receipt && (
-        <PhonePurchaseReceiving
-          key={receipt.line}
+        <PhoneAllocatedReceiving
           api={api}
-          order={receipt.order}
-          allocationLine={receipt.line}
-          online={Boolean(
-            online &&
-              record?.lines.some(
-                ({ id, receiving }) =>
-                  id === receipt.line && receiving?.enabled,
-              ),
-          )}
+          order={receipt}
+          online={Boolean(online && record)}
+          onOpenRequest={onOpenRequest}
+          onOpenJob={onOpenJob}
+          onUnconfirmed={onReceiptUnconfirmed}
+          onBack={() => setReceipt(undefined)}
           onSaved={() => {
             setReceipt(undefined);
             reload((n) => n + 1);
@@ -186,6 +184,11 @@ export function PhoneAllocatedOrder({
             {record.vendor_name}
           </HumText>
           <Note>{`${record.order.id} · ${w.version} ${record.order.version} · ${w[record.order.status]}`}</Note>
+          {record.lines.some(({ receiving }) => receiving?.enabled) && (
+            <Button onPress={() => setReceipt(record)}>
+              {receivingCopy.open}
+            </Button>
+          )}
           {record.lines.map((line) => (
             <View key={line.id}>
               <Note>{line.request_id}</Note>
@@ -196,15 +199,12 @@ export function PhoneAllocatedOrder({
                   key={job.work_order_id}
                 >{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
               ))}
-              {line.receiving?.enabled && !receipt && (
-                <Button
-                  onPress={() => {
-                    const order = allocatedReceiptOrder(record, line);
-                    if (order) setReceipt({ line: line.id, order });
-                  }}
-                >
-                  {receivingCopy.open}
-                </Button>
+              {line.receiving && line.receiving.history.length > 0 && (
+                <PhoneReceiptSources
+                  source={line.receiving}
+                  onOpenRequest={onOpenRequest}
+                  onOpenJob={onOpenJob}
+                />
               )}
               {line.receiving?.history.map((row) => (
                 <View key={row.id}>
