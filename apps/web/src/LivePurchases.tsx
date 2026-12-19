@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   allocatedPurchaseRows,
   type CommentViewer,
+  directPurchaseCopy,
   type PurchaseOrderRecord,
   type PurchaseRequestRecord,
   parsePurchaseRequests,
@@ -714,7 +715,9 @@ export function LivePurchases({
                 </header>
                 <section className="purchase-section">
                   <p>
-                    {w.bin} · {row.part_bin_id}
+                    {row.destination
+                      ? `${directPurchaseCopy.label(row.destination.line_kind)} · ${row.destination.work_order_id}`
+                      : `${w.bin} · ${row.part_bin_id}`}
                   </p>
                   {row.jobs.map((job) => (
                     <p key={job.work_order_id}>

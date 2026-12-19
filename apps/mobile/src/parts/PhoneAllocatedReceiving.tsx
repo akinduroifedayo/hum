@@ -1,5 +1,6 @@
 import {
   type AllocatedOrderRecord,
+  directPurchaseCopy,
   purchaseCopy,
   purchaseReceiptInput,
   receiptQuantities,
@@ -54,7 +55,10 @@ export function PhoneAllocatedReceiving({
   useEffect(() => () => abort.current?.abort(), []);
 
   const lines = order.lines
-    .filter(({ receiving }) => receiving?.enabled)
+    .filter(
+      ({ destination, receiving }) =>
+        receiving?.enabled && destination?.line_kind !== "service",
+    )
     .map((line) => ({
       ...line,
       receiving: live?.lines.find(({ id }) => id === line.id)?.receiving,
@@ -86,7 +90,9 @@ export function PhoneAllocatedReceiving({
     planned.every(({ quantities }) => quantities !== null) &&
     planned.some(({ blank }) => !blank);
   const name = (line: (typeof lines)[number]) =>
-    line.part_name ?? line.request_id;
+    line.destination
+      ? `${line.part_name ?? line.request_id} · ${directPurchaseCopy.label(line.destination.line_kind)} · ${line.destination.work_order_id}`
+      : (line.part_name ?? line.request_id);
 
   async function reconcile(
     payload: NonNullable<typeof submitted>,

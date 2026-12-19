@@ -4,6 +4,7 @@ import type {
   CostKindId,
   PeriodCost,
 } from "@hum/session";
+import { purchaseCopy } from "@hum/session";
 import {
   type ReactNode,
   useEffect,
@@ -85,6 +86,7 @@ export function AssetCostSection({
   timeZone,
   online,
   onOpenWorkOrder,
+  onOpenOrder,
   stripMax,
   children: place = (parts) => (
     <CostStack parts={parts} className="cost-section asset-cost" />
@@ -96,6 +98,7 @@ export function AssetCostSection({
   timeZone: string;
   online: boolean;
   onOpenWorkOrder: (id: string) => void;
+  onOpenOrder?: ((id: string, allocated: boolean) => void) | undefined;
   stripMax?: 4 | 2;
   children?: (parts: CostParts) => ReactNode;
 }) {
@@ -380,6 +383,7 @@ export function AssetCostSection({
                             open={open.has(group.key)}
                             onToggle={() => toggleGroup(group.key)}
                             onOpenWorkOrder={onOpenWorkOrder}
+                            onOpenOrder={onOpenOrder}
                           />
                         ))}
                       </ul>
@@ -453,11 +457,13 @@ function GroupRow({
   open,
   onToggle,
   onOpenWorkOrder,
+  onOpenOrder,
 }: {
   group: RollupGroup;
   assetName: string;
   open: boolean;
   onToggle: () => void;
+  onOpenOrder?: ((id: string, allocated: boolean) => void) | undefined;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const { code } = group.workOrder;
@@ -513,6 +519,20 @@ function GroupRow({
               {code}
             </button>
             <span className="asset-cost-asset">{assetName}</span>
+            {single && "purchase" in single && onOpenOrder && (
+              <button
+                type="button"
+                className="hum-tag-id"
+                onClick={() =>
+                  onOpenOrder(
+                    single.purchase.order_id,
+                    single.purchase.allocated,
+                  )
+                }
+              >
+                {purchaseCopy.orders} · {single.purchase.order_id}
+              </button>
+            )}
           </span>
         </span>
         <span className="cost-row-amount">
@@ -522,7 +542,11 @@ function GroupRow({
       {single ? null : (
         <ul id={linesId} className="cost-rows asset-cost-lines" hidden={!open}>
           {group.lines.map((line) => (
-            <CostRow key={`${line.kind}-${line.key}`} line={line} />
+            <CostRow
+              key={`${line.kind}-${line.key}`}
+              line={line}
+              onOpenOrder={onOpenOrder}
+            />
           ))}
         </ul>
       )}

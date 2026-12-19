@@ -5,10 +5,12 @@ import {
   parsePurchaseReceiving,
 } from "./purchase-receiving.ts";
 import type {
+  DirectPurchaseDestination,
   PurchaseDecision,
   PurchaseJob,
   PurchaseOrderStatus,
   PurchaseRequestStatus,
+  PurchaseServiceDate,
   PurchaseTerms,
 } from "./purchasing.ts";
 
@@ -27,7 +29,8 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   site_id: string;
   part_name: string;
   vendor_name: string;
-  part_bin_id: string;
+  part_bin_id: string | null;
+  destination?: DirectPurchaseDestination;
   part_id?: string;
   jobs: PurchaseJob[];
   order: RequestVersion<PurchaseOrderStatus> | null;
@@ -82,7 +85,12 @@ export function parsePurchaseRequest(
   if (
     record.site_id !== site ||
     (id !== undefined && record.id !== id) ||
-    typeof record.part_bin_id !== "string" ||
+    (record.destination
+      ? record.part_bin_id !== null ||
+        !["item", "service"].includes(record.destination.line_kind) ||
+        typeof record.destination.part_id !== "string" ||
+        typeof record.destination.work_order_id !== "string"
+      : typeof record.part_bin_id !== "string") ||
     (record.part_id !== undefined && typeof record.part_id !== "string") ||
     typeof record.part_name !== "string" ||
     typeof record.vendor_name !== "string" ||
@@ -374,6 +382,9 @@ export type AllocatedOrderRecord = {
     id: string;
     request_id: string;
     part_name?: string;
+    destination?: DirectPurchaseDestination;
+    service_date?: PurchaseServiceDate | null;
+    can_record_service_date?: boolean;
     assigned_units: number;
     terms: Terms;
     jobs: PurchaseJob[];

@@ -8,6 +8,7 @@ import {
 } from "@hum/db";
 import {
   can,
+  type DirectPurchaseDestination,
   dayIn,
   formatMinor,
   MAX_PURCHASE_UNITS,
@@ -32,6 +33,10 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  readServiceDate,
+  refreshDirectPurchaseReadiness,
+} from "./direct-purchases.ts";
 import { emitEvent } from "./events.ts";
 import { decimalText, decimalUnits } from "./part-movement-ledger.ts";
 import {
@@ -43,7 +48,7 @@ import { checkPurchaseAllocations } from "./purchase-allocations.ts";
 import {
   dispatchedReceiptLine,
   postPurchaseReceipt,
-  postPurchaseReceiptStock,
+  postPurchaseReceiptDelivery,
 } from "./purchase-receipt-posting.ts";
 import {
   alreadyNotified,
@@ -79,6 +84,7 @@ export const PURCHASE_ACTIONS = {
   dispatch_fixture: "recordPurchaseDispatch",
   receive: "recordPurchaseReceipt",
   resolve_delivery: "resolvePurchaseDelivery",
+  record_service_date: "recordPurchaseServiceDate",
   configure: "configurePurchaseAuthority",
 } as const satisfies Record<string, RoleAction>;
 
@@ -1577,6 +1583,7 @@ export function createPurchasingService({
       requirePurchase(order.status === "dispatched", "invalid_state");
       await actAs(tx, actor.held, PURCHASE_ACTIONS.receive);
       const receipts = [];
+      const receivedRequests: RequestRow[] = [];
       const jobs: { work_order_id: string }[] = [];
       for (const { allocation, operation, delivery, due } of lines) {
         const result = await postPurchaseReceipt(
@@ -1595,9 +1602,16 @@ export function createPurchasingService({
             [site, allocation],
           );
           jobs.push(...affected.rows);
+          const origin = await getRequest(
+            tx.client,
+            site,
+            result.receipt.request_id,
+          );
+          if (origin?.destination_work_order_id) receivedRequests.push(origin);
         }
         receipts.push(result.receipt);
       }
+      await refreshDirectPurchaseReadiness(tx, site, receivedRequests);
       await alertReceiptLeads(tx, site, jobs);
       return { receipts };
     });
@@ -1754,6 +1768,7 @@ export function createPurchasingService({
         );
         if (result.error) throw new PurchaseRefusal(result.error);
         if (result.posted && Number(result.receipt.accepted_units) > 0) {
+          await refreshDirectPurchaseReadiness(tx, site, [request]);
           await alertReceiptLeads(
             tx,
             site,
@@ -1761,6 +1776,77 @@ export function createPurchasingService({
           );
         }
         return { receipt: result.receipt };
+      });
+    },
+
+    saveServiceDate(
+      person: string,
+      site: string,
+      id: string,
+      allocation: string | null,
+      input: { vendor_date: string | null; version: number },
+    ) {
+      return transact(person, site, true, async (tx, actor) => {
+        const row = requirePurchase(
+          (
+            await tx.client.query<{
+              request_id: string;
+              created_by: string;
+              status: string;
+            }>(
+              allocation
+                ? `SELECT a.request_id, o.created_by, o.status FROM purchase_order_allocation a
+             JOIN purchase_allocated_order o ON o.site_id = a.site_id AND o.id = a.order_id
+             WHERE a.site_id = $1 AND o.id = $2 AND a.id = $3
+               AND a.deleted_at IS NULL AND o.deleted_at IS NULL`
+                : `SELECT request_id, created_by, status FROM purchase_order
+             WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL`,
+              allocation ? [site, id, allocation] : [site, id],
+            )
+          ).rows[0],
+          "not_found",
+        );
+        const request = requirePurchase(
+          await getRequest(tx.client, site, row.request_id),
+          "not_found",
+        );
+        requirePurchase(request.line_kind === "service", "not_found");
+        const subject = {
+          ...subjectOf(request, null),
+          buyerId: row.created_by,
+        };
+        requirePurchase(policy.authorize(actor, "read", subject), "not_found");
+        authority(actor, "record_service_date", subject);
+        requirePurchase(row.status !== "rejected", "invalid_state");
+        const current = await readServiceDate(tx.client, site, id, allocation);
+        if ((current?.vendor_date ?? null) === input.vendor_date)
+          return { service_date: current ?? null };
+        requirePurchase(
+          (current?.version ?? 0) === input.version,
+          "version_changed",
+        );
+        await actAs(tx, actor.held, PURCHASE_ACTIONS.record_service_date);
+        if (current)
+          await updateRecord(tx, "purchase_service_date", current.id, {
+            vendor_date: input.vendor_date,
+          });
+        else
+          await createRecord(tx, "purchase_service_date", {
+            site_id: site,
+            request_id: request.id,
+            order_id: allocation ? null : id,
+            allocation_id: allocation,
+            vendor_date: input.vendor_date,
+          });
+        await refreshDirectPurchaseReadiness(tx, site, [request]);
+        await alertReceiptLeads(
+          tx,
+          site,
+          await jobsFor(tx.client, site, request.id),
+        );
+        return {
+          service_date: await readServiceDate(tx.client, site, id, allocation),
+        };
       });
     },
 
@@ -1818,15 +1904,17 @@ export function createPurchasingService({
           return { closure: saved };
         }
         requirePurchase(Number(line.outstanding) === due, "version_changed");
-        const bin = requirePurchase(
-          await sourceStock(tx, site, line.part_bin_id),
-          "not_found",
-        );
-        const onOrder = decimalUnits(bin.on_order, 3) - BigInt(due) * 1000n;
-        requirePurchase(onOrder >= 0n, "stock_capacity");
-        await updateRecord(tx, "part_bin", line.part_bin_id, {
-          on_order: decimalText(onOrder, 3),
-        });
+        if (line.part_bin_id) {
+          const bin = requirePurchase(
+            await sourceStock(tx, site, line.part_bin_id),
+            "not_found",
+          );
+          const onOrder = decimalUnits(bin.on_order, 3) - BigInt(due) * 1000n;
+          requirePurchase(onOrder >= 0n, "stock_capacity");
+          await updateRecord(tx, "part_bin", line.part_bin_id, {
+            on_order: decimalText(onOrder, 3),
+          });
+        }
         const closure = await createRecord(tx, "purchase_balance_closure", {
           site_id: site,
           operation_id: operation,
@@ -1836,7 +1924,8 @@ export function createPurchasingService({
           units: due,
           reason,
         });
-        await reconcilePartBinReservations(tx, site, line.part_bin_id);
+        if (line.part_bin_id)
+          await reconcilePartBinReservations(tx, site, line.part_bin_id);
         const jobs = await deliveryJobs(client, site, request.id, allocation);
         const terms = await loadTerms(client, site, line.terms_id);
         await alertReceiptLeads(
@@ -2129,7 +2218,7 @@ export function createPurchasingService({
             [site, input.operation],
           );
           requirePurchase(used.length === 0, "receipt_conflict");
-          const result = await postPurchaseReceiptStock(tx, site, {
+          const result = await postPurchaseReceiptDelivery(tx, site, {
             bin: line.part_bin_id,
             currency: line.currency,
             terms: {
@@ -2162,6 +2251,7 @@ export function createPurchasingService({
             receipt_value: posting.receiptValue,
             variance: posting.variance,
           });
+          await refreshDirectPurchaseReadiness(tx, site, [request]);
           await alertReceiptLeads(
             tx,
             site,
@@ -2333,8 +2423,9 @@ export function createPurchasingService({
                   ),
                 due,
                 closure,
-                receiving_bin: (
-                  await liveBin(tx.client, site, request.part_bin_id)
+                receiving_bin: (request.part_bin_id
+                  ? await liveBin(tx.client, site, request.part_bin_id)
+                  : undefined
                 )?.bin_name,
                 close_jobs:
                   due > 0 &&
@@ -2395,6 +2486,20 @@ export function createPurchasingService({
             currency: terms.currency,
             lead_days: terms.lead_time_days,
             terms,
+            ...(request.line_kind !== "stock" && {
+              destination: view.destination,
+            }),
+            ...(request.line_kind === "service" && {
+              service_date:
+                (await readServiceDate(tx.client, site, id, null)) ?? null,
+              can_record_service_date:
+                order.status !== "rejected" &&
+                !!policy.authorize(
+                  actor,
+                  "record_service_date",
+                  subjectOf(request, order),
+                ),
+            }),
             receiving,
           },
         };
@@ -2413,13 +2518,14 @@ export function createPurchasingService({
           "not_found",
         );
         const request = await viewFor(tx.client, actor, row, order);
-        const position = policy.authorize(actor, "read", null)
-          ? await plan(
-              tx.client,
-              site,
-              await liveBin(tx.client, site, row.part_bin_id),
-            )
-          : null;
+        const position =
+          row.part_bin_id && policy.authorize(actor, "read", null)
+            ? await plan(
+                tx.client,
+                site,
+                await liveBin(tx.client, site, row.part_bin_id),
+              )
+            : null;
         const projection =
           position?.thresholds &&
           purchaseProjection(
@@ -2511,24 +2617,78 @@ export function createPurchasingService({
       });
     },
 
-    submit(person: string, site: string, input: NewPurchaseRequest) {
-      return transact(person, site, true, async (tx, actor) => {
+    previewDirect(
+      person: string,
+      site: string,
+      input: {
+        destination: DirectPurchaseDestination;
+        part_vendor_id: string;
+        units: number;
+      },
+    ) {
+      return transact(person, site, false, async (tx, actor) => {
         authority(actor, "submit", null);
-        const bin = requirePurchase(
-          await liveBin(tx.client, site, input.part_bin_id, true),
+        const destination = input.destination;
+        requirePurchase(
+          (await liveJobs(tx.client, site, [destination.work_order_id], false))
+            .length,
           "not_found",
         );
         const offer = requirePurchase(
           await liveOffer(
             tx.client,
             site,
-            bin.part_id,
+            destination.part_id,
             input.part_vendor_id,
-            true,
           ),
           "offer_unavailable",
         );
-        let requestJobs = input.jobs;
+        const terms = requirePurchase(
+          purchaseTerms(
+            offer,
+            input.units,
+            dayIn(actor.time_zone, now()),
+            true,
+          ),
+          "bad_request",
+        );
+        return {
+          currency: actor.currency,
+          terms,
+          available: 0,
+          onOrder: 0,
+          pending: 0,
+          demand: null,
+          projection: null,
+        };
+      });
+    },
+
+    submit(person: string, site: string, input: NewPurchaseRequest) {
+      return transact(person, site, true, async (tx, actor) => {
+        authority(actor, "submit", null);
+        const destination = input.destination;
+        const bin = input.part_bin_id
+          ? requirePurchase(
+              await liveBin(tx.client, site, input.part_bin_id, true),
+              "not_found",
+            )
+          : null;
+        const part = requirePurchase(
+          destination?.part_id ?? bin?.part_id,
+          "not_found",
+        );
+        requirePurchase(
+          !destination || (!bin && !input.replenishment),
+          "bad_request",
+        );
+        const offer = requirePurchase(
+          await liveOffer(tx.client, site, part, input.part_vendor_id, true),
+          "offer_unavailable",
+        );
+        let requestJobs = destination
+          ? [{ work_order_id: destination.work_order_id, units: input.units }]
+          : input.jobs;
         let reviewedTerms: Awaited<
           ReturnType<typeof replenishmentQuote>
         >["terms"] = null;
@@ -2540,7 +2700,7 @@ export function createPurchasingService({
             "alert_id" in input.replenishment
               ? { alert_id: input.replenishment.alert_id }
               : { pm_work_order_id: input.replenishment.pm_work_order_id },
-            bin.id,
+            requirePurchase(bin, "not_found").id,
             input.part_vendor_id,
             offer,
           );
@@ -2585,7 +2745,7 @@ export function createPurchasingService({
         );
         const saved = await saveTerms(tx, {
           site,
-          part: bin.part_id,
+          part: part,
           offer: input.part_vendor_id,
           currency: actor.currency,
           leadTime: offer.lead_time_days,
@@ -2593,8 +2753,10 @@ export function createPurchasingService({
         });
         const row = await createRecord<RequestRow>(tx, "purchase_request", {
           site_id: site,
-          part_bin_id: bin.id,
-          part_id: bin.part_id,
+          part_bin_id: bin?.id ?? null,
+          part_id: part,
+          line_kind: destination?.line_kind ?? "stock",
+          destination_work_order_id: destination?.work_order_id ?? null,
           terms_id: saved.id,
           requested_units: input.units,
         });
@@ -2606,6 +2768,7 @@ export function createPurchasingService({
             site_id: site,
             request_id: row.id,
           });
+        await refreshDirectPurchaseReadiness(tx, site, [row]);
         await recordPurchaseHistory(tx, row, null, "submitted");
         await approvalNotice(tx, row, null);
         return { request: await viewFor(tx.client, actor, row, null) };
@@ -2648,6 +2811,7 @@ export function createPurchasingService({
             id,
             { status: action },
           );
+          await refreshDirectPurchaseReadiness(tx, site, [row]);
           await recordPurchaseHistory(tx, row, null, action, {
             reason: input.reason,
             limitsEnabled: enabled,
@@ -2731,6 +2895,23 @@ export function createPurchasingService({
             jobs: line.jobs,
             assigned_units: line.assigned_units,
             terms,
+            ...(request.line_kind !== "stock" && {
+              destination: {
+                line_kind: request.line_kind,
+                part_id: request.part_id,
+                work_order_id: request.destination_work_order_id,
+              },
+            }),
+            ...(request.line_kind === "service" && {
+              service_date:
+                (await readServiceDate(client, site, id, line.id)) ?? null,
+              can_record_service_date:
+                order.status !== "rejected" &&
+                !!policy.authorize(actor, "record_service_date", {
+                  ...subjectOf(request, null),
+                  buyerId: order.created_by,
+                }),
+            }),
             ...(order.status === "dispatched" && {
               receiving: {
                 enabled:
@@ -2740,8 +2921,9 @@ export function createPurchasingService({
                   ),
                 request_id: request.id,
                 closure,
-                receiving_bin: (
-                  await liveBin(client, site, request.part_bin_id)
+                receiving_bin: (request.part_bin_id
+                  ? await liveBin(client, site, request.part_bin_id)
+                  : undefined
                 )?.bin_name,
                 close_jobs:
                   due > 0 &&
@@ -3779,12 +3961,14 @@ export function createPurchasingService({
         );
         requirePurchase(allocations.length > 0, "invalid_state");
         const byBin = new Map<string, number>();
+        const requests: RequestRow[] = [];
         let orderCost = 0n;
         for (const { request_id, terms_id } of allocations) {
           const request = requirePurchase(
             await getRequest(tx.client, site, request_id),
             "not_found",
           );
+          requests.push(request);
           const subject = {
             ...subjectOf(request, null),
             buyerId: order.created_by,
@@ -3849,10 +4033,11 @@ export function createPurchasingService({
             ),
             "purchase_limit",
           );
-          byBin.set(
-            request.part_bin_id,
-            (byBin.get(request.part_bin_id) ?? 0) + terms.stock_units,
-          );
+          if (request.part_bin_id)
+            byBin.set(
+              request.part_bin_id,
+              (byBin.get(request.part_bin_id) ?? 0) + terms.stock_units,
+            );
         }
 
         await actAs(tx, actor.held, PURCHASE_ACTIONS.dispatch_fixture);
@@ -3880,6 +4065,7 @@ export function createPurchasingService({
           id,
           { status: "dispatched" },
         );
+        await refreshDirectPurchaseReadiness(tx, site, requests);
         return { order: allocatedOrderView(dispatched) };
       });
     },
@@ -3956,27 +4142,32 @@ export function createPurchasingService({
             ),
             "offer_unavailable",
           );
-          const bin = requirePurchase(
-            await liveBin(tx.client, site, request.part_bin_id, true),
-            "not_found",
-          );
-          const stock = requirePurchase(
-            (
-              await tx.client.query<{ next: string }>(
-                `SELECT ($1::numeric + $2::bigint)::text AS next
+          if (request.part_bin_id) {
+            const bin = requirePurchase(
+              await liveBin(tx.client, site, request.part_bin_id, true),
+              "not_found",
+            );
+            const stock = requirePurchase(
+              (
+                await tx.client.query<{ next: string }>(
+                  `SELECT ($1::numeric + $2::bigint)::text AS next
            WHERE $1::numeric + $2::bigint <= 99999999999.999`,
-                [bin.on_order, terms.stock_units],
-              )
-            ).rows[0],
-            "stock_capacity",
-          );
-          await updateRecord(tx, "part_bin", bin.id, { on_order: stock.next });
+                  [bin.on_order, terms.stock_units],
+                )
+              ).rows[0],
+              "stock_capacity",
+            );
+            await updateRecord(tx, "part_bin", bin.id, {
+              on_order: stock.next,
+            });
+          }
           const row = await updateRecord<OrderRow>(
             tx,
             "purchase_order",
             current.id,
             { status: "dispatched" },
           );
+          await refreshDirectPurchaseReadiness(tx, site, [request]);
           await recordPurchaseHistory(tx, request, row, "dispatched");
           await emitEvent(tx, {
             kind: "purchase_order_changed",

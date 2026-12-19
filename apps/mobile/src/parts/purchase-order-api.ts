@@ -17,6 +17,7 @@ import {
   parsePurchaseResponse,
   parseReceivablePurchaseOrders,
   parseSavedAllocations,
+  parseWorkOrderDetail,
   purchaseCommand,
   purchaseOrderPath,
   purchaseReceiptInput,
@@ -84,6 +85,20 @@ export function phonePurchases(
     },
     resolveDelivery(path: string, body: object, signal: AbortSignal) {
       return exceptionCall(path, write(signal, "POST", body), () => null);
+    },
+    serviceBookings(id: string, signal: AbortSignal) {
+      return call(
+        `/api/work-orders/${encodeURIComponent(id)}`,
+        get(signal),
+        (body) => parseWorkOrderDetail(body)?.service_bookings ?? [],
+      );
+    },
+    saveServiceDate(
+      path: string,
+      body: { vendor_date: string | null; version: number },
+      signal: AbortSignal,
+    ) {
+      return call(path, { ...get(signal), method: "PUT", body }, () => null);
     },
     allocatedOrder(site: string, id: string, signal: AbortSignal) {
       return call(
@@ -166,6 +181,13 @@ export function phonePurchases(
       return call(
         `${purchaseRequestsPath(site)}/preview`,
         write(signal, "POST", input),
+        parsePurchasePreview,
+      );
+    },
+    previewDirect(site: string, body: NewPurchaseRequest, signal: AbortSignal) {
+      return call(
+        `${purchaseRequestsPath(site)}/direct-preview`,
+        write(signal, "POST", body),
         parsePurchasePreview,
       );
     },

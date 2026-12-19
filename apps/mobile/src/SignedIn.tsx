@@ -2015,6 +2015,10 @@ export function SignedIn({
           },
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
+          serviceBookings:
+            connection === "online" && !networkDown
+              ? purchaseOrder.serviceBookings
+              : undefined,
           costOf: (id, revision) => (
             <CostPanel
               key={`${held.join("|")}#${id}`}

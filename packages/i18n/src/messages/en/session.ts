@@ -4,6 +4,20 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.direct-purchases.lineKind": "Purchase type",
+  "session.direct-purchases.stock": "Stock part",
+  "session.direct-purchases.item": "Direct item",
+  "session.direct-purchases.service": "Service",
+  "session.direct-purchases.vendorDate": "Vendor date",
+  "session.direct-purchases.saveDate": "Save vendor date",
+  "session.direct-purchases.removeDate": "Remove vendor date",
+  "session.direct-purchases.addDate": "Add vendor date",
+  "session.direct-purchases.dateRemoved": "Vendor date removed",
+  "session.direct-purchases.waitingDispatch": "Order has not been sent",
+  "session.direct-purchases.waitingDate": "Vendor date is missing",
+  "session.direct-purchases.serviceCompleted": "Service recorded",
+  "session.direct-purchases.completeService": "Record service completion",
+  "session.direct-purchases.workDestination": "Work order destination",
   "session.purchase-exceptions.close": "Close unavailable balance",
   "session.purchase-exceptions.closeUnits": "Close {units} units",
   "session.purchase-exceptions.reason": "Reason",
@@ -1050,6 +1064,8 @@ export const session = {
     "Record a purchase order dispatch",
   "session.roles.permissions.recordPurchaseReceipt.specLabel":
     "Record a purchase order receipt",
+  "session.roles.permissions.recordPurchaseServiceDate.specLabel":
+    "Record the vendor date for a bought service",
   "session.roles.permissions.resolvePurchaseDelivery.specLabel":
     "Resolve purchase delivery exceptions",
   "session.roles.permissions.configurePurchaseAuthority.specLabel":

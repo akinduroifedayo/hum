@@ -470,6 +470,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Record a purchase order dispatch (Parts rule 7) | no | no | no | no | no | yes | no | no | no |
 | Record a purchase order receipt (Parts rule 7) | no | no | no | no | no | yes | no | no | no |
 | Resolve purchase delivery exceptions (Parts rule 7) | no | no | no | no | no | yes | no | no | no |
+| Record the vendor date for a bought service (Parts rule 8) | no | no | no | no | no | yes | no | no | no |
 | Set site purchasing limits and escalation (Parts rule 7) | no | no | no | no | no | no | no | no | yes |
 | Record bin counts (Parts rule 10) | no | no | yes | no | yes | yes | yes | yes | yes |
 | Assign and revoke guest bin counts (Parts rule 10) | no | no | no | no | no | yes | yes | yes | yes |

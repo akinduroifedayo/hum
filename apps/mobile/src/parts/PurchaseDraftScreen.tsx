@@ -1,10 +1,13 @@
 import {
   dayIn,
+  directPurchaseCopy as direct,
   MAX_PURCHASE_UNITS,
   type PartSummary,
   type PartVendorSummary,
+  type PurchaseLineKind,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
+  purchaseLineKinds,
   purchaseProjectionText,
   purchaseTerms,
   type ReplenishmentSuggestion,
@@ -71,6 +74,12 @@ export function PurchaseDraftScreen({
   );
   const [bin, setBin] = useState(
     record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
+  );
+  const [kind, setKind] = useState<PurchaseLineKind>(
+    record?.destination?.line_kind ?? "stock",
+  );
+  const [destinationWork, setDestinationWork] = useState(
+    record?.destination?.work_order_id ?? "",
   );
   const [vendor, setVendor] = useState("");
   const [offers, setOffers] = useState<{
@@ -142,7 +151,17 @@ export function PurchaseDraftScreen({
   }, [parts, siteId, part, attempt]);
   const quantity = /^\d+$/.test(units) ? Number(units) : 0;
   const validUnits = quantity > 0 && quantity <= MAX_PURCHASE_UNITS;
+  const destination =
+    kind === "stock"
+      ? undefined
+      : { line_kind: kind, work_order_id: destinationWork, part_id: part };
+  const hasDestination = destination
+    ? Boolean(destinationWork && part)
+    : Boolean(bin);
   const key = JSON.stringify([
+    kind,
+    destinationWork,
+    part,
     bin,
     vendor,
     quantity,
@@ -152,24 +171,41 @@ export function PurchaseDraftScreen({
     offline,
   ]);
   useEffect(() => {
-    if (before || offline || !bin || !vendor || (!coveredDraft && !validUnits))
+    if (
+      before ||
+      offline ||
+      !hasDestination ||
+      !vendor ||
+      (!coveredDraft && !validUnits)
+    )
       return;
     const controller = new AbortController();
-    void api
-      .preview(
-        siteId,
-        {
-          part_bin_id: bin,
-          part_vendor_id: vendor,
-          ...(coverageSource ?? { units: quantity }),
-        },
-        controller.signal,
-      )
-      .then((answer) => {
-        if (controller.signal.aborted) return;
-        if (answer.kind === "ok") setPreview({ key, value: answer.value });
-        else setError(w.conflict);
-      });
+    const read = destination
+      ? api.previewDirect(
+          siteId,
+          {
+            destination,
+            part_bin_id: null,
+            part_vendor_id: vendor,
+            units: quantity,
+            jobs: [],
+          },
+          controller.signal,
+        )
+      : api.preview(
+          siteId,
+          {
+            part_bin_id: bin,
+            part_vendor_id: vendor,
+            ...(coverageSource ?? { units: quantity }),
+          },
+          controller.signal,
+        );
+    void read.then((answer) => {
+      if (controller.signal.aborted) return;
+      if (answer.kind === "ok") setPreview({ key, value: answer.value });
+      else setError(w.conflict);
+    });
     return () => controller.abort();
   }, [
     api,
@@ -177,6 +213,10 @@ export function PurchaseDraftScreen({
     bin,
     vendor,
     quantity,
+    kind,
+    destinationWork,
+    part,
+    hasDestination,
     validUnits,
     siteId,
     key,
@@ -229,9 +269,9 @@ export function PurchaseDraftScreen({
     if (
       offline ||
       !terms ||
-      !validJobs ||
+      (!destination && !validJobs) ||
       writing.current ||
-      !bin ||
+      !hasDestination ||
       (coveredDraft && !reviewed?.review_token)
     )
       return;
@@ -256,10 +296,11 @@ export function PurchaseDraftScreen({
         : await api.submit(
             siteId,
             {
-              part_bin_id: bin,
+              part_bin_id: destination ? null : bin,
+              ...(destination && { destination }),
               part_vendor_id: vendor,
               units: reviewed?.units ?? quantity,
-              jobs: coveredDraft ? [] : jobUnits,
+              jobs: destination || coveredDraft ? [] : jobUnits,
               ...(coverageSource &&
                 reviewed?.review_token && {
                   replenishment: {
@@ -329,6 +370,22 @@ export function PurchaseDraftScreen({
       ))}
       {!before && (
         <>
+          {!coveredDraft && (
+            <View style={ui.body}>
+              <Note>{direct.lineKind}</Note>
+              <View style={ui.actions}>
+                {purchaseLineKinds.map((value) => (
+                  <PurchaseChoice
+                    key={value}
+                    label={direct.label(value)}
+                    selected={kind === value}
+                    disabled={offline || busy}
+                    choose={() => setKind(value)}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
           <Note>{w.part}</Note>
           {catalogue.map((item) => (
             <PurchaseChoice
@@ -345,16 +402,26 @@ export function PurchaseDraftScreen({
               }}
             />
           ))}
-          <Note>{w.bin}</Note>
-          {placements.map((item) => (
-            <PurchaseChoice
-              key={item.id}
-              label={`${item.storeroom_name} · ${item.bin_name}`}
-              selected={bin === item.id}
-              disabled={busy || suggestion !== undefined}
-              choose={() => setBin(item.id)}
-            />
-          ))}
+          <Note>{destination ? direct.workDestination : w.bin}</Note>
+          {destination
+            ? jobs.map((job) => (
+                <PurchaseChoice
+                  key={job.id}
+                  label={`${job.code ?? ""} · ${job.title}`}
+                  selected={destinationWork === job.id}
+                  disabled={busy}
+                  choose={() => setDestinationWork(job.id)}
+                />
+              ))
+            : placements.map((item) => (
+                <PurchaseChoice
+                  key={item.id}
+                  label={`${item.storeroom_name} · ${item.bin_name}`}
+                  selected={bin === item.id}
+                  disabled={busy || suggestion !== undefined}
+                  choose={() => setBin(item.id)}
+                />
+              ))}
         </>
       )}
       <Note>{w.vendor}</Note>
@@ -401,6 +468,7 @@ export function PurchaseDraftScreen({
         />
       ) : (
         !coveredDraft &&
+        !destination &&
         jobs.length > 0 && (
           <>
             <Button onPress={() => setShowJobs(!showJobs)} disabled={busy}>
@@ -474,7 +542,8 @@ export function PurchaseDraftScreen({
           disabled={
             offline ||
             !terms ||
-            !validJobs ||
+            (!destination && !validJobs) ||
+            !hasDestination ||
             busy ||
             (coveredDraft && !reviewed?.review_token)
           }

@@ -2,6 +2,7 @@ import {
   type CategoryChange,
   type OtherCostChange,
   type OtherCostLine,
+  purchaseCopy,
   siteClock,
 } from "@hum/session";
 import type { ReactNode } from "react";
@@ -41,12 +42,14 @@ export function CostLedger({
   view,
   onClearFilter,
   otherById,
+  onOpenOrder,
   receiptIds,
   timeZone,
   onAdd,
   onCorrect,
 }: {
   view: LedgerView | null;
+  onOpenOrder?: ((id: string, allocated: boolean) => void) | undefined;
   onClearFilter: () => void;
   otherById: ReadonlyMap<string, OtherCostLine>;
   receiptIds: ReadonlySet<string>;
@@ -85,6 +88,7 @@ export function CostLedger({
                   <CostRow
                     key={`${line.kind}-${line.key}`}
                     line={line}
+                    onOpenOrder={onOpenOrder}
                     other={
                       line.kind === "other"
                         ? otherById.get(line.key)
@@ -136,12 +140,14 @@ export function CostFilter({
 
 export function CostRow({
   line,
+  onOpenOrder,
   other,
   receiptIds,
   timeZone,
   onCorrect,
 }: {
   line: LedgerLine;
+  onOpenOrder?: ((id: string, allocated: boolean) => void) | undefined;
   other?: OtherCostLine | undefined;
   receiptIds?: ReadonlySet<string>;
   timeZone?: string;
@@ -169,7 +175,7 @@ export function CostRow({
                 {line.hours}
               </span>
             </>
-          ) : (
+          ) : line.kind === "other" ? (
             <>
               <span>{line.category}</span>
               {line.receipt ? (
@@ -183,7 +189,17 @@ export function CostRow({
                 />
               ) : null}
             </>
-          )}
+          ) : onOpenOrder ? (
+            <button
+              type="button"
+              className="hum-tag-id"
+              onClick={() =>
+                onOpenOrder(line.purchase.order_id, line.purchase.allocated)
+              }
+            >
+              {purchaseCopy.orders} · {line.purchase.order_id}
+            </button>
+          ) : null}
         </span>
         {line.kind === "labour" && timeZone && line.corrections.length > 0 ? (
           <CategoryHistory changes={line.corrections} timeZone={timeZone} />

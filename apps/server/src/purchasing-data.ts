@@ -26,7 +26,9 @@ export async function lockPurchasing(
 
 export interface RequestRow extends RecordFields {
   site_id: string;
-  part_bin_id: string;
+  part_bin_id: string | null;
+  line_kind: "stock" | "item" | "service";
+  destination_work_order_id: string | null;
   part_id: string;
   terms_id: string;
   requested_units: string;
@@ -136,6 +138,7 @@ export async function liveOffer(
   const result = await db.query<PurchaseOffer>(
     `SELECT pv.vendor_id, pv.pack_size, pv.whole_pack_only, pv.last_price, pv.lead_time_days
      FROM part_vendor pv JOIN vendor v ON v.id = pv.vendor_id
+     JOIN part p ON p.id = pv.part_id AND p.deleted_at IS NULL
      WHERE pv.site_id = $1 AND pv.part_id = $2 AND pv.id = $3
        AND pv.deleted_at IS NULL AND v.deleted_at IS NULL AND pv.last_price IS NOT NULL
      ${lockClause}`,
@@ -424,6 +427,13 @@ export async function purchaseView(
     id: request.id,
     site_id: site,
     part_bin_id: request.part_bin_id,
+    ...(request.line_kind !== "stock" && {
+      destination: {
+        line_kind: request.line_kind,
+        part_id: request.part_id,
+        work_order_id: request.destination_work_order_id,
+      },
+    }),
     part_id: request.part_id,
     requester_id: request.created_by,
     requested_units: Number(request.requested_units),

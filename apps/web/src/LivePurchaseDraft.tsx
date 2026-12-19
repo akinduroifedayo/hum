@@ -1,13 +1,16 @@
 import {
   dayIn,
+  directPurchaseCopy as direct,
   MAX_PURCHASE_UNITS,
   type PartSummary,
   type PartVendorSummary,
+  type PurchaseLineKind,
   type PurchaseOrderRecord,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
   parsePurchasePreview,
   parsePurchaseResponse,
+  purchaseLineKinds,
   purchaseProjectionText,
   purchaseRequestsPath,
   purchaseTerms,
@@ -73,6 +76,12 @@ export function LivePurchaseDraft({
   const [availableJobs, setAvailableJobs] = useState<
     Pick<WorkOrder, "id" | "code" | "title">[]
   >([]);
+  const [kind, setKind] = useState<PurchaseLineKind>(
+    record?.destination?.line_kind ?? "stock",
+  );
+  const [destinationWork, setDestinationWork] = useState(
+    record?.destination?.work_order_id ?? "",
+  );
   const [work, setWork] = useState<Record<string, string>>({});
   const [part, setPart] = useState(
     record?.part_id ?? suggestion?.part_id ?? shortage?.partId ?? "",
@@ -172,7 +181,17 @@ export function LivePurchaseDraft({
   const validJobs =
     links.every(({ units }) => units > 0 && units <= MAX_PURCHASE_UNITS) &&
     links.reduce((sum, job) => sum + job.units, 0) <= quantity;
+  const destination =
+    kind === "stock"
+      ? undefined
+      : { line_kind: kind, work_order_id: destinationWork, part_id: part };
+  const hasDestination = destination
+    ? Boolean(destinationWork && part)
+    : Boolean(bin);
   const previewKey = JSON.stringify([
+    kind,
+    destinationWork,
+    part,
     bin,
     vendor,
     quantity,
@@ -185,7 +204,7 @@ export function LivePurchaseDraft({
     if (
       before ||
       offline ||
-      !bin ||
+      !hasDestination ||
       !vendor ||
       (!coveredDraft &&
         (!Number.isSafeInteger(quantity) ||
@@ -195,11 +214,11 @@ export function LivePurchaseDraft({
       return;
     const abort = new AbortController();
     void call(
-      `${purchaseRequestsPath(site.id)}/preview`,
+      `${purchaseRequestsPath(site.id)}/${destination ? "direct-preview" : "preview"}`,
       {
         method: "POST",
         body: {
-          part_bin_id: bin,
+          ...(destination ? { destination } : { part_bin_id: bin }),
           part_vendor_id: vendor,
           ...(coverageSource ?? { units: quantity }),
         },
@@ -217,6 +236,10 @@ export function LivePurchaseDraft({
     bin,
     vendor,
     quantity,
+    kind,
+    destinationWork,
+    part,
+    hasDestination,
     previewKey,
     before,
     alertId,
@@ -257,8 +280,8 @@ export function LivePurchaseDraft({
     if (
       offline ||
       !preview ||
-      !bin ||
-      !validJobs ||
+      !hasDestination ||
+      (!destination && !validJobs) ||
       busy ||
       (coveredDraft && !reviewed?.review_token)
     )
@@ -292,10 +315,10 @@ export function LivePurchaseDraft({
               method: "POST",
               signal: abort.signal,
               body: {
-                part_bin_id: bin,
+                ...(destination ? { destination } : { part_bin_id: bin }),
                 part_vendor_id: vendor,
                 units: reviewed?.units ?? quantity,
-                jobs: coveredDraft ? [] : links,
+                jobs: destination || coveredDraft ? [] : links,
                 ...(coverageSource &&
                   reviewed?.review_token && {
                     replenishment: {
@@ -385,6 +408,24 @@ export function LivePurchaseDraft({
       ))}
       {!before && (
         <>
+          {!coveredDraft && (
+            <label className="parts-field">
+              {direct.lineKind}
+              <select
+                value={kind}
+                disabled={busy || offline}
+                onChange={(event) =>
+                  setKind(event.target.value as PurchaseLineKind)
+                }
+              >
+                {purchaseLineKinds.map((value) => (
+                  <option key={value} value={value}>
+                    {direct.label(value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="parts-field">
             {w.part}
             <select
@@ -408,22 +449,43 @@ export function LivePurchaseDraft({
               ))}
             </select>
           </label>
-          <label className="parts-field">
-            {w.bin}
-            <select
-              value={bin}
-              disabled={busy || suggestion !== undefined}
-              required
-              onChange={(event) => setBin(event.target.value)}
-            >
-              <option value="">{w.bin}</option>
-              {placements.map((item) => (
-                <option value={item.id} key={item.id}>
-                  {item.storeroom_name} · {item.bin_name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {destination ? (
+            <label className="parts-field">
+              {direct.workDestination}
+              <select
+                value={destinationWork}
+                required
+                disabled={busy}
+                onChange={(event) => setDestinationWork(event.target.value)}
+              >
+                <option value="">{w.job}</option>
+                {availableJobs
+                  .filter((job) => job.code)
+                  .map((job) => (
+                    <option key={job.id} value={job.id}>
+                      {job.code} · {job.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : (
+            <label className="parts-field">
+              {w.bin}
+              <select
+                value={bin}
+                disabled={busy || suggestion !== undefined}
+                required
+                onChange={(event) => setBin(event.target.value)}
+              >
+                <option value="">{w.bin}</option>
+                {placements.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.storeroom_name} · {item.bin_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       )}
       <label className="parts-field">
@@ -469,7 +531,7 @@ export function LivePurchaseDraft({
           />
         </label>
       )}
-      {!before && !coveredDraft && availableJobs.length > 0 && (
+      {!before && !destination && !coveredDraft && availableJobs.length > 0 && (
         <details>
           <summary>{w.job}</summary>
           {availableJobs.map((job) => (
@@ -544,8 +606,8 @@ export function LivePurchaseDraft({
               offline ||
               busy ||
               !preview ||
-              !bin ||
-              !validJobs ||
+              !hasDestination ||
+              (!destination && !validJobs) ||
               (coveredDraft && !reviewed?.review_token)
             }
           >

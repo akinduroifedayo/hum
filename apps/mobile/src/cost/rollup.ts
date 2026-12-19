@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   addDays,
+  type DirectPurchaseCostLine,
   dayIn,
   dayLabel,
   hundredths,
@@ -78,9 +79,10 @@ export interface RollupOrder {
   order: Pick<WorkOrder, "id" | "code" | "asset_id">;
   labour: { excludes_labour: boolean; lines: readonly LabourWireLine[] };
   other: readonly OtherWireLine[];
+  purchases?: readonly DirectPurchaseCostLine[] | undefined;
 }
 
-export type RollupKind = "labour" | "other";
+export type RollupKind = (typeof COST_KINDS)[number];
 
 export interface RollupGroup {
   /** `<work order id>:<kind>`. */
@@ -121,7 +123,7 @@ export function rollupGroups(input: {
     return day >= period.from && day <= period.to;
   };
   const groups: RollupGroup[] = [];
-  for (const { order, labour, other } of input.orders) {
+  for (const { order, labour, other, purchases } of input.orders) {
     const assetId = order.asset_id ?? input.selfId;
     const shown = input.labourShown && !labour.excludes_labour;
     // A running timer (ended_at null, or no cost yet) isn't counted.
@@ -137,9 +139,10 @@ export function rollupGroups(input: {
     const lines = costLines({
       labour: timed,
       other: spent,
+      purchases: purchases?.filter((line) => within(line.recorded_at)),
       labourAllowed: shown,
     }).reverse();
-    for (const kind of ["labour", "other"] as const) {
+    for (const kind of COST_KINDS) {
       const mine = lines.filter((l) => l.kind === kind);
       const newest = mine[0];
       if (!newest) continue;

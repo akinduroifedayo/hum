@@ -1,6 +1,9 @@
 import {
   type CostKind,
+  type DirectPurchaseCostLine,
   dayIn,
+  directPurchaseCopy,
+  directPurchaseCostLineOf,
   hundredths,
   money,
   type PeriodCost,
@@ -82,6 +85,15 @@ export type CostLine =
       fix: OtherFix | null;
       /** The newest correction, what the line was before it (rule 5). */
       corrected: OtherWireChange | null;
+    }
+  | {
+      kind: "parts" | "services";
+      key: string;
+      at: string;
+      title: string;
+      category: string;
+      amount: string;
+      purchase: DirectPurchaseCostLine;
     };
 
 /** A line's current row, as `POST /api/other-costs/:id/correct` replaces it. */
@@ -145,6 +157,16 @@ export function parseWorkOrderCost(value: unknown): WorkOrderCost | null {
   const services = kindOf(value.services);
   const other = kindOf(value.other);
   const { currency, total } = value;
+  const raw = value.purchase_lines;
+  const purchases = Array.isArray(raw)
+    ? raw.map(directPurchaseCostLineOf)
+    : undefined;
+  const purchaseLines = purchases?.filter((line) => line !== null);
+  if (
+    raw !== undefined &&
+    (!purchases || purchaseLines?.length !== purchases.length)
+  )
+    return null;
   if (
     !labour ||
     !parts ||
@@ -158,6 +180,7 @@ export function parseWorkOrderCost(value: unknown): WorkOrderCost | null {
     return null;
   return {
     currency,
+    ...(purchaseLines && { purchase_lines: purchaseLines }),
     labour,
     parts,
     services,
@@ -456,6 +479,7 @@ export function costLines(input: {
   labour: readonly LabourWireLine[];
   other: readonly OtherWireLine[];
   labourAllowed: boolean;
+  purchases?: readonly DirectPurchaseCostLine[] | undefined;
 }): CostLine[] {
   const labour = input.labourAllowed
     ? input.labour.map(
@@ -491,7 +515,20 @@ export function costLines(input: {
       corrected: line.corrections.at(-1) ?? null,
     }),
   );
-  return [...labour, ...other].sort(
+  const purchases = (input.purchases ?? []).map(
+    (line): CostLine => ({
+      kind: line.kind,
+      key: line.id,
+      at: line.recorded_at,
+      title: line.name,
+      category: directPurchaseCopy.label(
+        line.kind === "parts" ? "item" : "service",
+      ),
+      amount: line.amount,
+      purchase: line,
+    }),
+  );
+  return [...labour, ...other, ...purchases].sort(
     (a, b) =>
       Date.parse(a.at) - Date.parse(b.at) ||
       COST_KINDS.indexOf(a.kind) - COST_KINDS.indexOf(b.kind) ||

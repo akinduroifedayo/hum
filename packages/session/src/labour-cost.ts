@@ -598,7 +598,56 @@ export interface CostKind {
   lines: number;
 }
 
+export type DirectPurchaseCostLine = {
+  id: string;
+  kind: "parts" | "services";
+  order_id: string;
+  allocated: boolean;
+  name: string;
+  amount: string;
+  units: number;
+  recorded_at: string;
+};
+
+export function directPurchaseCostLineOf(
+  value: unknown,
+): DirectPurchaseCostLine | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, kind, order_id, allocated, name, amount, units, recorded_at } =
+    value as Record<string, unknown>;
+  if (
+    typeof id !== "string" ||
+    (kind !== "parts" && kind !== "services") ||
+    typeof order_id !== "string" ||
+    typeof allocated !== "boolean" ||
+    typeof name !== "string" ||
+    typeof amount !== "string" ||
+    !/^-?\d+\.\d{2}$/.test(amount) ||
+    typeof units !== "number" ||
+    !Number.isSafeInteger(units) ||
+    units <= 0 ||
+    typeof recorded_at !== "string" ||
+    !Number.isFinite(Date.parse(recorded_at))
+  )
+    return null;
+  return { id, kind, order_id, allocated, name, amount, units, recorded_at };
+}
+
+export function sumDirectPurchaseCosts(
+  lines: readonly DirectPurchaseCostLine[],
+  kind: DirectPurchaseCostLine["kind"],
+) {
+  const selected = lines.filter((line) => line.kind === kind);
+  return {
+    amount: money(
+      selected.reduce((sum, line) => sum + hundredths(line.amount), 0n),
+    ),
+    lines: selected.length,
+  };
+}
+
 export interface WorkOrderCost {
+  purchase_lines?: DirectPurchaseCostLine[];
   currency: string;
   /** Hours for every reader; the amount only with labour access (rule 7). */
   labour: { ms: number; lines: number; amount?: string };

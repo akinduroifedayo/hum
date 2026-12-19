@@ -93,6 +93,7 @@ import {
   PurchaseFixtureScreen,
   PurchaseHarness,
 } from "../parts/PurchaseFixtureScreen";
+import { PurchaseOrderLinkContext } from "../parts/PurchaseOrderLink.tsx";
 import {
   PurchaseOrderNotice,
   type PurchaseTarget,
@@ -2141,7 +2142,7 @@ function Frame({
     header
   );
 
-  return (
+  const body = (
     <View
       accessibilityElementsHidden={accessibilityHidden}
       importantForAccessibility={
@@ -2934,6 +2935,20 @@ function Frame({
         footer={sheetFooter}
       />
     </View>
+  );
+  const openPurchase =
+    orderScope && purchaseOrder
+      ? (id: string, allocated: boolean) =>
+          setPurchaseNotice({
+            target: { id, kind: allocated ? "allocation" : "order" },
+            api: purchaseOrder,
+            scope: orderScope,
+          })
+      : null;
+  return (
+    <PurchaseOrderLinkContext.Provider value={openPurchase}>
+      {body}
+    </PurchaseOrderLinkContext.Provider>
   );
 }
 

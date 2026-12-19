@@ -387,6 +387,15 @@ export function Shell({
     stockAlert?: boolean;
     sourceRequest?: boolean;
   } | null>(null);
+  function openCostPurchaseOrder(id: string, allocated: boolean) {
+    if (!mayPurchase) return;
+    setPurchaseInitial({
+      siteId: site.id,
+      id,
+      ...(allocated && { allocatedId: id }),
+    });
+    setPage("purchases");
+  }
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -2302,6 +2311,9 @@ export function Shell({
               api={workOrders.api}
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
+              onOpenPurchaseOrder={
+                mayPurchase ? openCostPurchaseOrder : undefined
+              }
               onOpenPurchaseRequest={(id) => {
                 setPurchaseInitial({
                   siteId: site.id,
@@ -3133,6 +3145,9 @@ export function Shell({
                       <AssetCostSection
                         key={`cost:${asset.id}`}
                         costApi={costApi}
+                        onOpenOrder={
+                          mayPurchase ? openCostPurchaseOrder : undefined
+                        }
                         asset={asset}
                         assets={assets}
                         timeZone={site.time_zone}

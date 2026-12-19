@@ -13,6 +13,7 @@ import {
   checkList,
   type DraftEdits,
   dayAndShift,
+  directPurchaseCopy,
   draftChanges,
   draftOf,
   draftOverride,
@@ -66,6 +67,7 @@ import {
   type WorkOrderEvent,
   type WorkOrderHold,
   type WorkOrderMove,
+  type WorkOrderServiceBooking,
   type WorkOrderStatus,
   type WorkSubType,
   withPmNames,
@@ -153,6 +155,8 @@ import {
   type PhonePartIssueAccess,
   PhonePartIssues,
 } from "../parts/PartIssues";
+import { PurchaseOrderLink } from "../parts/PurchaseOrderLink.tsx";
+import type { PhonePurchases } from "../parts/purchase-order-api.ts";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
@@ -392,6 +396,7 @@ export interface PhoneWorkOrders {
   edit: (id: string, changes: WorkOrderChanges) => WorkOrderResult;
   move: (id: string, move: WorkOrderMove) => MoveResult;
   overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
+  serviceBookings?: PhonePurchases["serviceBookings"] | undefined;
   /** A readiness change (#159), queued like any work order command. */
   readiness: (id: string, command: ReadinessCommand) => WorkOrderResult;
   /** #158: holds, site hold reasons, time sheet, and offline-first hold/time mutations. */
@@ -3024,6 +3029,18 @@ function ReadinessGroup({
   const may = (action: Action) =>
     data.may(action) && (action !== "markPermitOrLockoutCheck" || marks);
   const rows = readinessRowsOf(order, may, data.timeZone);
+  const [bookings, setBookings] = useState<WorkOrderServiceBooking[]>([]);
+  const loadBookings = data.serviceBookings;
+  useEffect(() => {
+    setBookings([]);
+    if (order.purchase_services_booked == null || !loadBookings) return;
+    const controller = new AbortController();
+    void loadBookings(order.id, controller.signal).then((answer) => {
+      if (!controller.signal.aborted && answer.kind === "ok")
+        setBookings(answer.value);
+    });
+    return () => controller.abort();
+  }, [order.id, order.purchase_services_booked, order.version, loadBookings]);
   const choose = mayChooseChecksOf(order, data.may);
   if (rows.length === 0 && !choose) return null;
   return (
@@ -3044,6 +3061,27 @@ function ReadinessGroup({
             <HumText type="body-large" color={colors.textPrimary}>
               {row.state}
             </HumText>
+            {row.check === "tools_or_contractor_booked" &&
+              bookings.map((booking) => (
+                <View key={booking.key}>
+                  {!booking.dispatched && (
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {directPurchaseCopy.waitingDispatch}
+                    </HumText>
+                  )}
+                  {!booking.dated && (
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {directPurchaseCopy.waitingDate}
+                    </HumText>
+                  )}
+                  {booking.order_id && (
+                    <PurchaseOrderLink
+                      id={booking.order_id}
+                      allocated={booking.allocated}
+                    />
+                  )}
+                </View>
+              ))}
             {row.by ? (
               <HumText type="meta" color={colors.textMuted}>
                 {row.by}
@@ -3054,7 +3092,11 @@ function ReadinessGroup({
                 {row.note}
               </HumText>
             ) : null}
-            {row.action ? (
+            {row.action &&
+            !(
+              row.check === "tools_or_contractor_booked" &&
+              order.purchase_services_booked !== undefined
+            ) ? (
               <TextButton
                 label={row.action.label}
                 align="start"

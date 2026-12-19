@@ -122,6 +122,7 @@ import {
   saveCloseOutSetting,
 } from "./close-out.ts";
 import { aiFieldsOf, readDraft } from "./close-out-draft.ts";
+import { serviceBookingsOf } from "./direct-purchases.ts";
 import {
   emitEvent,
   emitPlanChanges,
@@ -355,7 +356,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   (SELECT (x.schedule #>> '{open,asset_paused}')::boolean FROM pm x
     WHERE x.id = w.pm_id
       AND (x.schedule #>> '{open,cycle}')::int = w.pm_cycle_index) AS pm_asset_paused,
-  w.readiness, w.parts_kitted_stock_met, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.parts_kitted_stock_met, w.parts_direct_purchase_required, w.purchase_services_booked, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.reason_message_key, e.role, e.company_role,
@@ -1549,9 +1550,16 @@ export function createWorkOrdersService({
     async detail(personId, id) {
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
-      return visible.held.guest
-        ? readGuestDetail(pool, id, personId)
-        : readDetail(pool, id);
+      if (visible.held.guest) return readGuestDetail(pool, id, personId);
+      const detail = await readDetail(pool, id);
+      if (detail.work_order.purchase_services_booked == null) return detail;
+      const service_bookings = await serviceBookingsOf(
+        pool,
+        visible.site_id,
+        id,
+        mayDo(visible.held, "readPurchases"),
+      );
+      return { ...detail, service_bookings };
     },
 
     async create(personId, siteId, input) {

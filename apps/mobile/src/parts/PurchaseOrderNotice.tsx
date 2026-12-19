@@ -1,9 +1,11 @@
 import { t } from "@hum/i18n/mobile";
 import {
   allocatedPurchaseRows,
+  directPurchaseCopy,
   type PurchaseRequestRecord,
   type parseReceivablePurchaseOrders,
   purchaseExceptionCopy,
+  purchaseServiceDatePath,
   type ReplenishmentSuggestion,
   receivingCopy,
   replenishmentRows,
@@ -33,6 +35,7 @@ import {
   PhonePurchaseReceiving,
   PhoneReceiptSources,
 } from "./PhonePurchaseReceiving.tsx";
+import { PhoneServiceVendorDate } from "./PhoneServiceVendorDate.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
 import {
   PurchaseChoice,
@@ -629,7 +632,9 @@ export function PurchaseOrderNotice({
                 )}
               {online && record.receivingOrder?.receiving?.enabled && (
                 <Button onPress={() => setReceiving(true)}>
-                  {receivingCopy.open}
+                  {record.receivingOrder?.destination?.line_kind === "service"
+                    ? directPurchaseCopy.completeService
+                    : receivingCopy.open}
                 </Button>
               )}
               {online &&
@@ -653,6 +658,34 @@ export function PurchaseOrderNotice({
                     )}
                   </View>
                 ))}
+              {record.destination && (
+                <Button
+                  disabled={!online || !onOpenJob}
+                  onPress={() =>
+                    record.destination &&
+                    onOpenJob?.(record.destination.work_order_id)
+                  }
+                >
+                  {`${directPurchaseCopy.label(record.destination.line_kind)} · ${record.destination.work_order_id}`}
+                </Button>
+              )}
+              {record.receivingOrder?.destination?.line_kind === "service" && (
+                <PhoneServiceVendorDate
+                  key={record.receivingOrder.service_date?.version ?? 0}
+                  api={api}
+                  path={purchaseServiceDatePath(
+                    siteId,
+                    record.receivingOrder.id,
+                  )}
+                  saved={record.receivingOrder.service_date ?? null}
+                  dispatched={record.receivingOrder.status === "dispatched"}
+                  editable={
+                    online && !!record.receivingOrder.can_record_service_date
+                  }
+                  zone={timeZone}
+                  refresh={() => retry((value) => value + 1)}
+                />
+              )}
               {record.receivingOrder && (
                 <PhoneDeliveryResolution
                   api={api}

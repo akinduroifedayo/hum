@@ -11,6 +11,7 @@ import {
   confirmForCandidates,
   currentSite,
   defaultHoldReasons,
+  directPurchaseCopy,
   type HoldableStatus,
   type HoldReason,
   hasDayAndShift,
@@ -35,6 +36,7 @@ import {
   pmOrderSource,
   pmPartLine,
   priorities,
+  purchaseCopy,
   type ReadinessCheckName,
   readinessCheckLabels,
   readinessCount,
@@ -269,6 +271,7 @@ export interface WorkOrderChoices {
 export interface WorkOrdersPageProps {
   reservationClient?: ReservationClient;
   purchaseParts?: PartsApi | undefined;
+  onOpenPurchaseOrder?: ((id: string, allocated: boolean) => void) | undefined;
   onOpenPurchaseRequest?: ((id: string) => void) | undefined;
   reservations?: ReservationSource;
   session: Session;
@@ -324,6 +327,7 @@ export function WorkOrdersPage({
   reservationClient,
   purchaseParts,
   onOpenPurchaseRequest,
+  onOpenPurchaseOrder,
   reservations,
   session,
   personId,
@@ -1777,6 +1781,7 @@ export function WorkOrdersPage({
           ) : null}
           {detail && order ? (
             <CostSection
+              onOpenOrder={onOpenPurchaseOrder}
               key={`cost-${order.id}`}
               api={costApi}
               workOrderId={order.id}
@@ -1821,6 +1826,7 @@ export function WorkOrdersPage({
                       : undefined
                   }
                   detail={detail}
+                  onOpenPurchaseOrder={onOpenPurchaseOrder}
                   layout={recordLayout}
                   lead={leadSlot}
                   strip={
@@ -2691,6 +2697,7 @@ function Queue({
 }
 
 function WorkOrderSheet({
+  onOpenPurchaseOrder,
   renderPurchase,
   reservations,
   detail,
@@ -2762,6 +2769,7 @@ function WorkOrderSheet({
   planner: boolean;
   onAssign?: () => void;
   detail: WorkOrderDetail;
+  onOpenPurchaseOrder?: ((id: string, allocated: boolean) => void) | undefined;
   breakIn: boolean;
   source?: WorkOrder;
   followUps: readonly WorkOrder[];
@@ -2906,6 +2914,8 @@ function WorkOrderSheet({
             <>
               <Readiness
                 order={order}
+                bookings={detail.service_bookings}
+                onOpenPurchaseOrder={onOpenPurchaseOrder}
                 may={mayForOrder(order, may, viewer, plan.crews)}
                 online={online}
                 timeZone={timeZone}
@@ -3402,6 +3412,8 @@ function StatusBlock({
  */
 function Readiness({
   order,
+  bookings,
+  onOpenPurchaseOrder,
   may,
   online,
   timeZone,
@@ -3410,6 +3422,8 @@ function Readiness({
   onChooseChecks,
 }: {
   order: WorkOrder;
+  bookings: WorkOrderDetail["service_bookings"];
+  onOpenPurchaseOrder: ((id: string, allocated: boolean) => void) | undefined;
   may: (action: Action) => boolean;
   online: boolean;
   timeZone: string;
@@ -3435,13 +3449,44 @@ function Readiness({
               <dt>{row.label}</dt>
               <dd>
                 <span>{row.state}</span>
+                {row.check === "tools_or_contractor_booked" &&
+                  bookings?.map((booking) => (
+                    <span className="purchase-stack" key={booking.key}>
+                      {!booking.dispatched && (
+                        <span>{directPurchaseCopy.waitingDispatch}</span>
+                      )}
+                      {!booking.dated && (
+                        <span>{directPurchaseCopy.waitingDate}</span>
+                      )}
+                      {booking.order_id && online && onOpenPurchaseOrder && (
+                        <button
+                          type="button"
+                          className="wo-link"
+                          onClick={() =>
+                            booking.order_id &&
+                            onOpenPurchaseOrder(
+                              booking.order_id,
+                              booking.allocated,
+                            )
+                          }
+                        >
+                          {purchaseCopy.orders} · {booking.order_id}
+                        </button>
+                      )}
+                    </span>
+                  ))}
                 {row.by ? (
                   <span className="wo-media-line">{row.by}</span>
                 ) : null}
                 {row.note ? (
                   <span className="wo-media-note">{row.note}</span>
                 ) : null}
-                {row.action && online ? (
+                {row.action &&
+                online &&
+                !(
+                  row.check === "tools_or_contractor_booked" &&
+                  order.purchase_services_booked !== undefined
+                ) ? (
                   <button
                     type="button"
                     className="wo-link wo-media-mark"
