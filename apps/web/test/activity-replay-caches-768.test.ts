@@ -284,7 +284,7 @@ describe("a replay shows nothing read before it (#768, cause B)", () => {
       );
       assert.match(
         replays,
-        /if \(screen\?\.kind === "work_order"\) replayWorkOrder\(screen\.id\);/,
+        /if \(screen\?\.kind === "work_order"\) \{\s+replayWorkOrder\(screen\.id\);/,
       );
       assert.doesNotMatch(replays, /openWorkOrder\(|setPage\("work-orders"\)/);
       const replay = shell.slice(shell.indexOf("const replayWorkOrder ="));

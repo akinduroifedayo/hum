@@ -46,6 +46,7 @@ export * from "./part-issue.ts";
 export * from "./part-kit-client.ts";
 export * from "./part-kit-view.ts";
 export * from "./part-reservation-command.ts";
+export * from "./part-usage.ts";
 export * from "./part-vendor-copy.ts";
 export * from "./part-vendor-fields.ts";
 export * from "./part-vendor-state.ts";

@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { can, type Role } from "./roles.ts";
 import { addDays, isDay, siteToday } from "./schedule.ts";
-import { siteInstantOf } from "./sites.ts";
+import { siteDayBoundary } from "./sites.ts";
 import {
   timeSheet,
   type WorkOrderHold,
@@ -324,22 +324,9 @@ export interface WeekReportInput {
 
 /** Start inclusive, end exclusive, in the site's calendar rather than UTC. */
 export function siteWeekBounds(weekStart: string, timeZone: string) {
-  const midnight = (day: string): string => {
-    const at = siteInstantOf(`${day}T00:00`, timeZone);
-    if (at !== null) return at;
-    // When midnight repeats or is skipped, take the first instant of the day.
-    let before = Date.parse(`${addDays(day, -1)}T00:00:00Z`);
-    let after = Date.parse(`${addDays(day, 2)}T00:00:00Z`);
-    while (after - before > 1) {
-      const middle = Math.floor((before + after) / 2);
-      if (siteToday(new Date(middle), timeZone) < day) before = middle;
-      else after = middle;
-    }
-    return new Date(after).toISOString();
-  };
   return {
-    start: midnight(weekStart),
-    end: midnight(addDays(weekStart, 7)),
+    start: siteDayBoundary(weekStart, timeZone),
+    end: siteDayBoundary(addDays(weekStart, 7), timeZone),
   };
 }
 

@@ -17,6 +17,7 @@ import {
   siteRequestsOf,
 } from "./requests.ts";
 import type { Role } from "./roles.ts";
+import { siteToday } from "./schedule.ts";
 
 export interface SiteInput {
   name: string;
@@ -214,11 +215,10 @@ export function siteDateTimeInput(
   return `${year}-${two(month)}-${two(day)}T${siteClock(at, timeZone)}`;
 }
 
-/** Resolve a site-local entry. Refuse missing or repeated clock minutes. */
-export function siteInstantOf(value: string, timeZone: string): string | null {
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return null;
+function siteClockCandidates(value: string, timeZone: string) {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return new Set<number>();
   const wall = Date.parse(`${value}:00Z`);
-  if (!Number.isFinite(wall)) return null;
+  if (!Number.isFinite(wall)) return new Set<number>();
   const candidates = new Set<number>();
   const day = 24 * 60 * 60 * 1000;
   for (const sample of [wall - day, wall, wall + day]) {
@@ -228,10 +228,33 @@ export function siteInstantOf(value: string, timeZone: string): string | null {
     const at = wall - offset;
     if (siteDateTimeInput(new Date(at), timeZone) === value) candidates.add(at);
   }
+  return candidates;
+}
+
+/** Resolve a site-local entry. Refuse missing or repeated clock minutes. */
+export function siteInstantOf(value: string, timeZone: string): string | null {
+  const candidates = siteClockCandidates(value, timeZone);
   const [at] = candidates;
   return candidates.size === 1 && at !== undefined
     ? new Date(at).toISOString()
     : null;
+}
+
+/** First instant on or after the given site calendar date. */
+export function siteDayBoundary(day: string, timeZone: string): string {
+  const midnights = siteClockCandidates(`${day}T00:00`, timeZone);
+  if (midnights.size) return new Date(Math.min(...midnights)).toISOString();
+
+  // When midnight is skipped, the first instant may be later on the clock.
+  const midnightUtc = Date.parse(`${day}T00:00:00Z`);
+  let before = midnightUtc - 86_400_000;
+  let after = midnightUtc + 2 * 86_400_000;
+  while (after - before > 1) {
+    const middle = Math.floor((before + after) / 2);
+    if (siteToday(new Date(middle), timeZone) < day) before = middle;
+    else after = middle;
+  }
+  return new Date(after).toISOString();
 }
 
 /*

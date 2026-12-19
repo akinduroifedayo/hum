@@ -5,6 +5,8 @@ import {
   type PartSummary,
   partLabelRecord,
   type Session,
+  type StockTargetDraft,
+  type SuggestedUsageScope,
   stockTargetWords,
   transferWords,
 } from "@hum/session";
@@ -31,7 +33,9 @@ import {
   StockTargetsDialog,
 } from "./PartDialogs.tsx";
 import { PartIssues } from "./PartIssues.tsx";
+import { PartMovementActivity } from "./PartMovementActivity.tsx";
 import { SerialSparesSection } from "./SerialSpares.tsx";
+import { StockTargetSuggestion } from "./StockTargetSuggestion.tsx";
 import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
@@ -51,6 +55,8 @@ export function PartsPage({
   onPrintLabel,
   notify,
   onOpenRepairOrder,
+  onOpenActivityOrder,
+  covered = false,
   onSignedOut,
 }: {
   siteId: string;
@@ -70,9 +76,20 @@ export function PartsPage({
   ) => void;
   notify: (text: string, done?: boolean) => void;
   onOpenRepairOrder?: (id: string) => void;
+  onOpenActivityOrder?: (id: string, link: HTMLButtonElement) => void;
+  covered?: boolean;
   onSignedOut: () => void;
 }) {
   const perms = partsPermissions(session);
+  const site = session.sites.find((site) => site.id === siteId);
+  const zone = site?.time_zone ?? "UTC";
+  const maySeeSuggestion =
+    site && session.rolesAt[site.code]?.includes("Manager");
+  const [usageOrigin, setUsageOrigin] = useState<{
+    site: string;
+    part: string;
+    scope: SuggestedUsageScope;
+  }>();
   const mayCount = mayHere(session, "recordBinCount");
   const [state, dispatch] = useReducer(partsReducer, siteId, initialPartsState);
   const [countsSite, setCountsSite] = useState<string | null>(null);
@@ -98,6 +115,7 @@ export function PartsPage({
     site: string;
     part: string;
     room: string;
+    draft?: StockTargetDraft;
   }>();
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
   const selectedRowRef = useRef<HTMLButtonElement | null>(null);
@@ -313,6 +331,7 @@ export function PartsPage({
 
   return (
     <div
+      hidden={covered}
       className={`parts-page${state.narrowDetailOpen && state.selectedId ? " has-selected" : ""}`}
       data-testid="parts-page"
     >
@@ -620,7 +639,10 @@ export function PartsPage({
                 role="tab"
                 className="parts-tab-btn"
                 aria-selected={state.railTab === "details"}
-                onClick={() => dispatch({ type: "rail_tab", tab: "details" })}
+                onClick={() => {
+                  setUsageOrigin(undefined);
+                  dispatch({ type: "rail_tab", tab: "details" });
+                }}
               >
                 {words.tabsDetails}
               </button>
@@ -640,22 +662,37 @@ export function PartsPage({
                 {perms.mayRead &&
                 state.siteId === siteId &&
                 selected.id === state.selectedId ? (
-                  <OpeningBalanceActivity
-                    key={`${siteId}/${selected.id}`}
-                    api={api}
-                    siteId={siteId}
+                  <PartMovementActivity
+                    key={`${siteId}/${selected.id}/${mayHere(session, "readPurchases")}/${mayHere(session, "bookOpeningBalances")}`}
+                    site={siteId}
                     part={selected}
                     online={online}
-                    timeZone={
-                      session.sites.find((site) => site.id === siteId)
-                        ?.time_zone
+                    zone={zone}
+                    suggestedUsage={
+                      usageOrigin?.site === siteId &&
+                      usageOrigin.part === selected.id
+                        ? usageOrigin.scope
+                        : undefined
                     }
                     onSignedOut={onSignedOut}
-                    onDetailLoaded={onOpeningDetailLoaded}
-                  />
-                ) : null}
-                {partActivity ? (
-                  <RecordActivity activity={partActivity} />
+                    onOpenWorkOrder={onOpenActivityOrder}
+                  >
+                    <OpeningBalanceActivity
+                      api={api}
+                      siteId={siteId}
+                      part={selected}
+                      online={online}
+                      timeZone={
+                        session.sites.find((site) => site.id === siteId)
+                          ?.time_zone
+                      }
+                      onSignedOut={onSignedOut}
+                      onDetailLoaded={onOpeningDetailLoaded}
+                    />
+                    {partActivity ? (
+                      <RecordActivity activity={partActivity} />
+                    ) : null}
+                  </PartMovementActivity>
                 ) : null}
               </div>
             ) : (
@@ -832,6 +869,41 @@ export function PartsPage({
                                         {stockTargetWords.edit()}
                                       </button>
                                     )}
+                                  {maySeeSuggestion && (
+                                    <StockTargetSuggestion
+                                      key={`${siteId}/${selected.id}/${storeroom.id}`}
+                                      site={siteId}
+                                      part={selected.id}
+                                      room={storeroom.id}
+                                      unit={selected.stock_unit}
+                                      zone={zone}
+                                      online={online}
+                                      onSignedOut={onSignedOut}
+                                      onView={(scope) => {
+                                        setUsageOrigin({
+                                          site: siteId,
+                                          part: selected.id,
+                                          scope,
+                                        });
+                                        dispatch({
+                                          type: "rail_tab",
+                                          tab: "activity",
+                                        });
+                                      }}
+                                      onReview={
+                                        perms.mayEditLocal &&
+                                        api.updateStockTargets
+                                          ? (draft) =>
+                                              setTargetEdit({
+                                                site: siteId,
+                                                part: selected.id,
+                                                room: storeroom.id,
+                                                draft,
+                                              })
+                                          : undefined
+                                      }
+                                    />
+                                  )}
                                 </td>
                               </tr>
                             ),
@@ -973,6 +1045,7 @@ export function PartsPage({
             room={targetRoom.name}
             unit={selected.stock_unit}
             targets={targetRoom.stock_targets}
+            draft={targetEdit?.draft}
             online={online}
             save={api.updateStockTargets.bind(
               api,

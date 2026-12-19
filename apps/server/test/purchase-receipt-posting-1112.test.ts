@@ -4,8 +4,10 @@ import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   parsePartIssueList,
+  parsePartUsage,
   parsePurchaseOrder,
   partIssuePath,
+  partUsagePath,
   purchaseOrderPath,
   showsPartIssueNoCost,
 } from "@hum/session";
@@ -431,6 +433,44 @@ test("a dispatched order posts a concurrent receipt once and retains its request
   );
   assert.equal((await receive(0, site.id, damagedDelivery)).status, 200);
   assert.equal((await readOrder(0)).receiving?.history.length, 2);
+
+  const readStockActivity = async (index: number) => {
+    const session = sessions[index];
+    assert.ok(session);
+    const response = await h.app.request(
+      partUsagePath(site.id, fixture.part.id, {
+        storeroom: fixture.room.id,
+        from: new Date(Date.now() - 86_400_000).toISOString(),
+        until: new Date(Date.now() + 86_400_000).toISOString(),
+        mode: "all",
+      }),
+      { headers: h.bearer(session.token) },
+    );
+    assert.equal(response.status, 200);
+    const page = parsePartUsage(await response.json());
+    assert.deepEqual(page.usage, {
+      issued: "0.000",
+      returned: "0.000",
+      netUsed: "0.000",
+    });
+    return page.movements.filter((row) => row.kind === "receipt");
+  };
+  const storekeeperMoves = await readStockActivity(0);
+  const technicianMoves = await readStockActivity(3);
+  assert.deepEqual(
+    storekeeperMoves.map((row) => [row.quantity, row.sourceRef]),
+    [["4", request.id]],
+  );
+  assert.ok(storekeeperMoves[0]?.amount);
+  assert.deepEqual(
+    technicianMoves.map((row) => [
+      row.quantity,
+      row.sourceRef,
+      row.amount,
+      row.currency,
+    ]),
+    [["4", null, null, null]],
+  );
 
   await dispatchEvents(h.appPool);
   await dispatchEvents(h.appPool);

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  AddAssetPartAnswer,
-  AddAssetTypePartAnswer,
-  AssetPartsView,
-  AssetTypePartsView,
+import {
+  type AddAssetPartAnswer,
+  type AddAssetTypePartAnswer,
+  type AssetPartsView,
+  type AssetTypePartsView,
+  partUsagePeriod,
 } from "@hum/session";
 import { partsApi } from "../src/parts/api.ts";
 
@@ -116,6 +117,51 @@ function client(status: number, body?: unknown) {
   });
   return { api, sent };
 }
+
+it("loads a Santiago calendar day through the signed-in parts API", async () => {
+  const { api, sent } = client(200, {
+    movements: [],
+    usage: { issued: "3.125", returned: "1.100", net_used: "2.025" },
+    next_cursor: null,
+  });
+  assert.ok(api.partUsage);
+  const storeroom = "00000000-0000-4000-8000-000000000401";
+  const period = partUsagePeriod(
+    "2026-09-06",
+    "2026-09-06",
+    "America/Santiago",
+  );
+  assert.ok(period);
+  const scope = { storeroom, ...period, mode: "usage" as const };
+  const result = await api.partUsage(
+    SITE_ID,
+    PART_A,
+    scope,
+    "next|row",
+    new AbortController().signal,
+  );
+  assert.deepEqual(result, {
+    kind: "ok",
+    value: {
+      movements: [],
+      usage: { issued: "3.125", returned: "1.100", netUsed: "2.025" },
+      nextCursor: null,
+    },
+  });
+  const request = sent[0];
+  assert.ok(request);
+  const url = new URL(request.url);
+  assert.equal(url.pathname, `/api/sites/${SITE_ID}/parts/${PART_A}/usage`);
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    storeroom_id: storeroom,
+    from: "2026-09-06T04:00:00.000Z",
+    until: "2026-09-07T03:00:00.000Z",
+    mode: "usage",
+    cursor: "next|row",
+  });
+  assert.equal(request.auth, `Bearer ${TOKEN}`);
+  assert.equal(request.method, "GET");
+});
 
 describe("mobile parts fit API client (#1104)", () => {
   it("lists, links and unlinks asset parts with bearer auth", async () => {

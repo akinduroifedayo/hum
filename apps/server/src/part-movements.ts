@@ -6,7 +6,7 @@ import {
   withActor,
 } from "@hum/db";
 import type { Pool, PoolClient } from "pg";
-import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { actAs, heldList, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { readPartCloseOut } from "./part-close-out.ts";
 import { reconcileWithPostedCount } from "./part-count-reconciliation.ts";
@@ -24,6 +24,8 @@ import {
   lockPartReservations,
   reconcilePartBinReservations,
 } from "./part-reservation-store.ts";
+import { type PartUsageScope, readPartUsage } from "./part-usage.ts";
+import { readStockTargetSuggestion } from "./stock-target-suggestion.ts";
 
 type Db = Pool | PoolClient;
 
@@ -756,6 +758,31 @@ export function createPartMovementsService(pool: Pool) {
             closeout_parts: await readPartCloseOut(pool, order),
           }),
       };
+    },
+    async stockTargetSuggestion(
+      person: string,
+      site: string,
+      part: string,
+      room: string,
+    ) {
+      const allowed = await access(pool, person, site);
+      if (!allowed) return { error: "not_found" } as const;
+      if (!heldList(allowed.roles).includes("Manager"))
+        return { error: "role_refused" } as const;
+      return readStockTargetSuggestion(pool, site, part, room, new Date());
+    },
+    async usage(
+      person: string,
+      site: string,
+      part: string,
+      scope: PartUsageScope,
+    ) {
+      const allowed = await access(pool, person, site);
+      if (!allowed) return { error: "not_found" } as const;
+      return readPartUsage(pool, site, part, scope, {
+        receipt: mayDo(allowed.roles, "readPurchases"),
+        transferCost: mayDo(allowed.roles, "bookOpeningBalances"),
+      });
     },
     async detail(person: string, site: string, id: string) {
       if (!(await access(pool, person, site)))

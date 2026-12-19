@@ -303,7 +303,7 @@ export interface WorkOrdersPageProps {
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
   onOpenPm?: (id: string) => void;
-  pmEvidenceBack?: { orderId: string; label: string; onBack: () => void };
+  sourceBack?: { orderId: string; label: string; onBack: () => void };
   /** Opens the exact PM version an order carries, with Back to the order (#521). */
   onOpenPmVersion?: (
     id: string,
@@ -348,7 +348,7 @@ export function WorkOrdersPage({
   onWorkOrdersOpened,
   onOpenAsset,
   onOpenPm,
-  pmEvidenceBack,
+  sourceBack,
   onOpenPmVersion,
   onDowntimeChanged,
   onCrews,
@@ -1662,19 +1662,19 @@ export function WorkOrdersPage({
                   type="button"
                   className="at-crumb wo-crumb-link"
                   onClick={
-                    pmEvidenceBack?.orderId === selected
-                      ? pmEvidenceBack.onBack
+                    sourceBack?.orderId === selected
+                      ? sourceBack.onBack
                       : () => setSelected(null)
                   }
                 >
-                  {pmEvidenceBack?.orderId === selected
-                    ? pmEvidenceBack.label
+                  {sourceBack?.orderId === selected
+                    ? sourceBack.label
                     : words.workOrders}
                 </button>
               </li>
               {order && crumb ? (
                 <>
-                  {pmEvidenceBack?.orderId === selected ? null : (
+                  {sourceBack?.orderId === selected ? null : (
                     <li className="wo-crumb-view">
                       <button
                         type="button"

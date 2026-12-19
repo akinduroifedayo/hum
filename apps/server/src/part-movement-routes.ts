@@ -1,6 +1,7 @@
 import type { Context, Hono } from "hono";
 import { parsePartMovement, partMovementId } from "./part-movement-input.ts";
 import type { PartMovementsService } from "./part-movements.ts";
+import { partUsageScope } from "./part-usage.ts";
 
 function answer(
   c: Context,
@@ -37,6 +38,30 @@ export function registerPartMovementRoutes(
       if (!site) return c.json({ error: "not_found" }, 404);
       return handler(c, who.person, site);
     };
+
+  app.get(
+    "/api/sites/:siteId/parts/:partId/usage",
+    route(async (c, person, site) => {
+      const part = partMovementId(c.req.param("partId"));
+      if (!part) return c.json({ error: "not_found" }, 404);
+      const scope = partUsageScope(c.req.query());
+      if (!scope) return c.json({ error: "bad_request" }, 400);
+      return answer(c, await movements.usage(person, site, part, scope));
+    }),
+  );
+
+  app.get(
+    "/api/sites/:siteId/parts/:partId/stock-target-suggestion",
+    route(async (c, person, site) => {
+      const part = partMovementId(c.req.param("partId"));
+      const room = partMovementId(c.req.query("storeroom_id"));
+      if (!part || !room) return c.json({ error: "not_found" }, 404);
+      return answer(
+        c,
+        await movements.stockTargetSuggestion(person, site, part, room),
+      );
+    }),
+  );
 
   const base = "/api/sites/:siteId/part-issues";
   app.get(

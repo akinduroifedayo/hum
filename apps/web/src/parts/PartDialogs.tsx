@@ -1,6 +1,7 @@
 import {
   type PartScope,
   type PartSummary,
+  type StockTargetDraft,
   type StockTargets,
   type StoreroomSummary,
   stockTargetInput,
@@ -272,6 +273,7 @@ export function StockTargetsDialog({
   room,
   unit,
   targets,
+  draft,
   online,
   save,
   onSaved,
@@ -281,6 +283,7 @@ export function StockTargetsDialog({
   room: string;
   unit: string;
   targets: StockTargets;
+  draft?: StockTargetDraft;
   online: boolean;
   save: (
     input: StockTargets,
@@ -292,8 +295,12 @@ export function StockTargetsDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useModalDialog(ref);
-  const [minimum, setMinimum] = useState(String(targets.minimum ?? ""));
-  const [maximum, setMaximum] = useState(String(targets.maximum ?? ""));
+  const [minimum, setMinimum] = useState(
+    String(draft?.minimum ?? targets.minimum ?? ""),
+  );
+  const [maximum, setMaximum] = useState(
+    String(draft?.maximum ?? targets.maximum ?? ""),
+  );
   const [version] = useState(targets.version);
   const [error, setError] = useState<{
     field?: "minimum" | "maximum";

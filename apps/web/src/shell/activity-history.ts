@@ -52,6 +52,7 @@ export interface ActivityHistory {
   returned: (id: number) => void;
   /** A request opened from Activity: the source entry keeps `place`, one entry is added. */
   opened: (way: RequestWayIn, place: ActivityPlace | undefined) => void;
+  openedScreens: (source: string, destination: string) => boolean;
   /** The crumb or S5 `Back` on a request this history opened: traverse to its source. */
   back: () => boolean;
 }
@@ -254,6 +255,26 @@ export function useActivityHistory(shell: {
     [nav],
   );
 
+  const openedScreens = useCallback(
+    (source: string, destination: string) => {
+      if (!tabNavigation()) return false;
+      const siteId = latest.current.siteId;
+      const on = readStamp(history.state, token.current, siteId);
+      const idx = on?.idx ?? nav.here?.idx ?? 0;
+      const from = screenStamp(idx, token.current, siteId, source);
+      const to = screenStamp(idx + 1, token.current, siteId, destination);
+      history.replaceState(stampState(from), "");
+      history.pushState(stampState(to), "");
+      nav.moved(to);
+      armed.current = false;
+      for (const key of visits.current.keys())
+        if (key >= to.idx) visits.current.delete(key);
+      setReturning(null);
+      return true;
+    },
+    [nav],
+  );
+
   const back = useCallback(() => {
     if (nav.here?.entry.at !== "request" || !latest.current.onRequest())
       return false;
@@ -261,5 +282,5 @@ export function useActivityHistory(shell: {
     return true;
   }, [nav]);
 
-  return { returning, returned, opened, back };
+  return { returning, returned, opened, openedScreens, back };
 }

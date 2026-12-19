@@ -5,8 +5,10 @@ import {
   type PartSummary,
   partLabelRecord,
   type Session,
+  type StockTargetDraft,
   type StockTargets,
   type StoreroomSummary,
+  type SuggestedUsageScope,
   spokenText,
   stockTargetInput,
   stockTargetWords,
@@ -46,7 +48,9 @@ import {
 } from "./model.ts";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { PhonePartIssues } from "./PartIssues";
+import { PartMovementActivity } from "./PartMovementActivity.tsx";
 import { PhoneSerialSpares } from "./SerialSpares.tsx";
+import { StockTargetSuggestion } from "./StockTargetSuggestion.tsx";
 import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 
@@ -94,10 +98,20 @@ export function PartRecordView({
   const bottomInset = useBottomInset();
   const { width, fontScale } = useWindowDimensions();
   const perms = stockPermissions(session);
+  const site = session.sites.find((site) => site.id === siteId);
+  const zone = site?.time_zone ?? "UTC";
+  const maySeeSuggestion =
+    site && session.rolesAt[site.code]?.includes("Manager");
+  const [usageOrigin, setUsageOrigin] = useState<{
+    site: string;
+    part: string;
+    scope: SuggestedUsageScope;
+  }>();
   const [tab, setTab] = useState<"details" | "activity">("details");
   const [storerooms, setStorerooms] = useState<readonly StoreroomSummary[]>([]);
   const [addBinOpen, setAddBinOpen] = useState(placementOnly);
   const [targetRoomId, setTargetRoomId] = useState<string>();
+  const [targetDraft, setTargetDraft] = useState<StockTargetDraft>();
   const targetRoom = part.storerooms.find((room) => room.id === targetRoomId);
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
 
@@ -112,6 +126,29 @@ export function PartRecordView({
   const newBinInputRef = useRef<TextInputInstance>(null);
 
   const activity = useRecordActivity(auditAccess, "part", part.id);
+  const generalActivity = (
+    <>
+      {perms.mayRead ? (
+        <OpeningBalanceActivity
+          key={`${siteId}/${part.id}`}
+          api={api}
+          siteId={siteId}
+          part={part}
+          online={online}
+          writes={auditAccess?.writes ?? 0}
+          timeZone={session.sites.find((site) => site.id === siteId)?.time_zone}
+          onSignedOut={onSignedOut}
+          onDetailLoaded={onPartUpdated ?? (() => {})}
+        />
+      ) : null}
+      <ActivityPanel
+        activity={activity}
+        access={auditAccess}
+        name={part.name}
+        code={part.code}
+      />
+    </>
+  );
 
   useEffect(() => {
     setTab("details");
@@ -531,12 +568,44 @@ export function PartRecordView({
                           styles.secondaryBtn,
                           { borderColor: colors.hairlineStrong },
                         ]}
-                        onPress={() => setTargetRoomId(room.id)}
+                        onPress={() => {
+                          setTargetDraft(undefined);
+                          setTargetRoomId(room.id);
+                        }}
                       >
                         <HumText type="row-title" color={colors.textPrimary}>
                           {stockTargetWords.edit()}
                         </HumText>
                       </Pressable>
+                    )}
+                    {maySeeSuggestion && api.stockTargetSuggestion && (
+                      <StockTargetSuggestion
+                        key={`${siteId}/${part.id}/${room.id}`}
+                        site={siteId}
+                        part={part.id}
+                        room={room.id}
+                        unit={part.stock_unit}
+                        zone={zone}
+                        online={online}
+                        read={api.stockTargetSuggestion}
+                        onSignedOut={onSignedOut}
+                        onView={(scope) => {
+                          setUsageOrigin({
+                            site: siteId,
+                            part: part.id,
+                            scope,
+                          });
+                          setTab("activity");
+                        }}
+                        onReview={
+                          perms.mayEditLocal && api.updateStockTargets
+                            ? (draft) => {
+                                setTargetDraft(draft);
+                                setTargetRoomId(room.id);
+                              }
+                            : undefined
+                        }
+                      />
                     )}
                   </View>
                 ),
@@ -721,7 +790,10 @@ export function PartRecordView({
           <Pressable
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === "details" }}
-            onPress={() => setTab("details")}
+            onPress={() => {
+              setUsageOrigin(undefined);
+              setTab("details");
+            }}
             style={[
               styles.tabBtn,
               tab === "details" && { borderBottomColor: colors.brandViolet },
@@ -777,29 +849,27 @@ export function PartRecordView({
           />
         ) : null}
         {tab === "activity" ? (
-          <>
-            {perms.mayRead ? (
-              <OpeningBalanceActivity
-                key={`${siteId}/${part.id}`}
-                api={api}
-                siteId={siteId}
-                part={part}
-                online={online}
-                writes={auditAccess?.writes ?? 0}
-                timeZone={
-                  session.sites.find((site) => site.id === siteId)?.time_zone
-                }
-                onSignedOut={onSignedOut}
-                onDetailLoaded={onPartUpdated ?? (() => {})}
-              />
-            ) : null}
-            <ActivityPanel
-              activity={activity}
-              access={auditAccess}
-              name={part.name}
-              code={part.code}
-            />
-          </>
+          perms.mayRead && api.partUsage ? (
+            <PartMovementActivity
+              key={`${siteId}/${part.id}/${mayHere(session, "readPurchases")}/${mayHere(session, "bookOpeningBalances")}`}
+              site={siteId}
+              part={part}
+              zone={zone}
+              suggestedUsage={
+                usageOrigin?.site === siteId && usageOrigin.part === part.id
+                  ? usageOrigin.scope
+                  : undefined
+              }
+              online={online}
+              read={api.partUsage}
+              onOpenWorkOrder={onOpenRepairOrder}
+              onSignedOut={onSignedOut}
+            >
+              {generalActivity}
+            </PartMovementActivity>
+          ) : (
+            generalActivity
+          )
         ) : (
           <View style={styles.sectionStack}>
             {PART_DETAILS_ORDER.map((section) => sections[section])}
@@ -830,6 +900,7 @@ export function PartRecordView({
             room={targetRoom.name}
             unit={part.stock_unit}
             targets={targetRoom.stock_targets}
+            draft={targetDraft}
             online={online}
             save={api.updateStockTargets.bind(
               api,
@@ -861,6 +932,7 @@ function StockTargetsModal({
   room,
   unit,
   targets,
+  draft,
   online,
   save,
   onSaved,
@@ -870,6 +942,7 @@ function StockTargetsModal({
   room: string;
   unit: string;
   targets: StockTargets;
+  draft?: StockTargetDraft;
   online: boolean;
   save: (
     input: StockTargets,
@@ -880,8 +953,12 @@ function StockTargetsModal({
 }) {
   const { colors, scheme } = useShell();
   const scrim = scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
-  const [minimum, setMinimum] = useState(String(targets.minimum ?? ""));
-  const [maximum, setMaximum] = useState(String(targets.maximum ?? ""));
+  const [minimum, setMinimum] = useState(
+    String(draft?.minimum ?? targets.minimum ?? ""),
+  );
+  const [maximum, setMaximum] = useState(
+    String(draft?.maximum ?? targets.maximum ?? ""),
+  );
   const [version] = useState(targets.version);
   const [error, setError] = useState<{
     field?: "minimum" | "maximum";
