@@ -117,6 +117,7 @@ describe("schema contract", () => {
         "purchase_order",
         "purchase_order_allocation",
         "purchase_order_allocation_job",
+        "purchase_receipt",
         "purchase_request",
         "purchase_request_job",
         "purchase_terms",
