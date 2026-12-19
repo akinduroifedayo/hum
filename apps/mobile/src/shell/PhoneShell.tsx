@@ -2886,7 +2886,9 @@ function Frame({
           jobs={workOrders?.orders ?? []}
           canReceive={held.some((role) => can(role, "recordPurchaseReceipt"))}
           renderReceiptFab={(onPress, label) => (
-            <View style={[styles.androidFab, { bottom: spacing.lg }]}>
+            <View
+              style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
+            >
               <Fab onPress={onPress} label={label} />
             </View>
           )}
