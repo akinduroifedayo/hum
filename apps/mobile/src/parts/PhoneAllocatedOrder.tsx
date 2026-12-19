@@ -4,6 +4,7 @@ import {
   type AllocatedRevision,
   allocatedRevisionInput,
   type PurchaseDecision,
+  spokenText,
   purchaseCopy as w,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -192,7 +193,7 @@ export function PhoneAllocatedOrder({
               </Note>
               <Note>{w.units}</Note>
               <TextInput
-                accessibilityLabel={w.units}
+                accessibilityLabel={spokenText(w.units)}
                 keyboardType="number-pad"
                 editable={!busy}
                 value={draft.units}
@@ -201,7 +202,7 @@ export function PhoneAllocatedOrder({
               />
               <Note>{w.expected}</Note>
               <TextInput
-                accessibilityLabel={w.expected}
+                accessibilityLabel={spokenText(w.expected)}
                 // i18n-ignore: ISO 8601 date input format
                 placeholder="YYYY-MM-DD"
                 editable={!busy}
@@ -257,7 +258,7 @@ export function PhoneAllocatedOrder({
             <>
               <Note>{w.decisionReason}</Note>
               <TextInput
-                accessibilityLabel={w.decisionReason}
+                accessibilityLabel={spokenText(w.decisionReason)}
                 multiline
                 maxLength={2000}
                 value={reason}
