@@ -136,6 +136,19 @@ test("closing a damaged balance preserves the remaining shortage, cost and sibli
       )
       .reduce((sum, row) => sum + row.update_count, 0);
   };
+  const preflight = await h.app.request(purchaseOrderPath(site.id, order.id), {
+    headers: h.bearer(buyerSession.token),
+  });
+  const beforeClosure = parsePurchaseOrder(
+    await preflight.json(),
+    site.id,
+    order.id,
+  );
+  assert.equal(
+    beforeClosure.receiving?.close_jobs?.[0]?.lead,
+    "Example Job Lead",
+  );
+  assert.match(beforeClosure.receiving?.close_jobs?.[0]?.code ?? "", /^WO-/);
   const previousNotices = await countNotices();
   const responses = await Promise.all([close(), close()]);
   for (const response of responses)
@@ -429,4 +442,192 @@ test("approved held units post once and keep the original physical delivery coun
   assert.deepEqual(await purchasing.receivableOrders(buyer, site.id, ""), {
     orders: [],
   });
+});
+
+test("combined held amendments queue independently and notify the current approver once", async (t) => {
+  const { h, buyer, reviewer, site, fixture } = await purchasePhoneData();
+  t.after(() => h.close());
+  const service = h.purchasing;
+  assert.ok(service);
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "part_vendor", fixture.first.id, {
+      whole_pack_only: false,
+    }),
+  );
+  const lines = [];
+  for (const units of [12, 12]) {
+    const input = {
+      part_bin_id: fixture.placement.id,
+      part_vendor_id: fixture.first.id,
+      units,
+      jobs: [{ work_order_id: fixture.job.id, units }],
+    };
+    const submitted = await service.submit(buyer, site.id, input);
+    assert.ok("request" in submitted);
+    const approved = await service.decideRequest(
+      reviewer,
+      site.id,
+      submitted.request.id,
+      submitted.request.version,
+      { decision: "approve", reason: null },
+    );
+    assert.ok("request" in approved);
+    lines.push({
+      ...input,
+      request_id: approved.request.id,
+      version: approved.request.version,
+    });
+  }
+  const created = await service.createAllocatedOrders(buyer, site.id, [lines]);
+  assert.ok("orders" in created);
+  const order = created.orders[0];
+  assert.ok(order);
+  if (order.status === "pending") {
+    const approved = await service.decideAllocatedOrder(
+      reviewer,
+      site.id,
+      order.id,
+      order.version,
+      { decision: "approve", reason: null },
+    );
+    assert.ok("order" in approved, JSON.stringify(approved));
+    order.version = approved.order.version;
+  }
+  const dispatched = await service.dispatchAllocatedFixture(
+    buyer,
+    site.id,
+    order.id,
+    order.version,
+  );
+  assert.ok("order" in dispatched, JSON.stringify(dispatched));
+  const detail = await service.allocatedOrderDetail(buyer, site.id, order.id);
+  assert.ok("lines" in detail);
+  const receipts = [];
+  for (const line of detail.lines) {
+    const result = await service.receiveAllocatedLine(
+      buyer,
+      site.id,
+      order.id,
+      line.id,
+      randomUUID(),
+      { packs: 1, looseUnits: 2, damagedUnits: 0 },
+      12,
+    );
+    assert.ok("receipt" in result && result.receipt, JSON.stringify(result));
+    receipts.push({ line: line.id, receipt: result.receipt.id });
+  }
+  const [first, second] = receipts;
+  assert.ok(first && second);
+  const run = (
+    target: typeof first,
+    input: Parameters<typeof service.heldAmendment>[5],
+    person = buyer,
+  ) =>
+    service.heldAmendment(
+      person,
+      site.id,
+      order.id,
+      target.line,
+      target.receipt,
+      input,
+    );
+  const proposal = {
+    action: "propose",
+    operation: randomUUID(),
+    orderTotal: "13000",
+    requestTotal: "7000",
+  } as const;
+  const proposed = await run(first, proposal);
+  assert.ok(
+    "amendment" in proposed && proposed.amendment,
+    JSON.stringify(proposed),
+  );
+  assert.deepEqual(await run(first, proposal), proposed);
+  assert.deepEqual(await run(second, { action: "preview" }), {
+    error: "amendment_pending",
+  });
+
+  const options = { purchaseNoticeAccess: service.canReadNotice };
+  await dispatchEvents(h.appPool, options);
+  await dispatchEvents(h.appPool, options);
+  const { token } = await h.signIn(reviewer);
+  const inbox = await h.app.request("/api/notifications", {
+    headers: h.bearer(token),
+  });
+  assert.equal(inbox.status, 200);
+  const { notifications } = (await inbox.json()) as {
+    notifications: {
+      kind: string;
+      allocated_order_id?: string;
+      update_count: number;
+    }[];
+  };
+  const notices = notifications.filter(
+    ({ kind, allocated_order_id }) =>
+      kind === "purchase_request_needs_approval" &&
+      allocated_order_id === order.id,
+  );
+  assert.deepEqual(
+    notices.map(({ update_count }) => update_count),
+    [1],
+  );
+
+  const approved = await run(
+    first,
+    {
+      action: "decide",
+      version: proposed.amendment.version,
+      decision: { decision: "approve", reason: null },
+    },
+    reviewer,
+  );
+  assert.ok("amendment" in approved && approved.amendment);
+  assert.deepEqual(await run(second, { action: "preview" }), {
+    error: "amendment_pending",
+  });
+  const settled = await run(first, {
+    action: "accept",
+    operation: randomUUID(),
+    version: approved.amendment.version,
+  });
+  assert.ok(
+    "amendment" in settled && settled.amendment,
+    JSON.stringify(settled),
+  );
+
+  const current = await run(second, { action: "preview" });
+  assert.ok("preview" in current && current.preview);
+  assert.equal(current.preview.current_order_total_minor, "13000");
+  assert.equal(current.preview.order_total_minor, "14000");
+  const next = await run(second, {
+    action: "propose",
+    operation: randomUUID(),
+    orderTotal: "14000",
+    requestTotal: "7000",
+  });
+  assert.ok("amendment" in next && next.amendment, JSON.stringify(next));
+  const returned = await service.recordSupplierReturn(
+    buyer,
+    site.id,
+    order.id,
+    second.line,
+    {
+      receipt: second.receipt,
+      units: 2,
+      operation: randomUUID(),
+    },
+  );
+  assert.ok("supplier_return" in returned, JSON.stringify(returned));
+  assert.deepEqual(
+    await run(
+      second,
+      {
+        action: "decide",
+        version: next.amendment.version,
+        decision: { decision: "approve", reason: null },
+      },
+      reviewer,
+    ),
+    { error: "invalid_state" },
+  );
 });

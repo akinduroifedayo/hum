@@ -50,6 +50,18 @@ export function phonePurchases(
     options,
   );
 
+  const exceptionCall = apiCaller(
+    baseUrl,
+    (body) =>
+      body &&
+      typeof body === "object" &&
+      "error" in body &&
+      body.error === "amendment_pending"
+        ? ("amendment_pending" as const)
+        : null,
+    options,
+  );
+
   const get = (signal: AbortSignal) => ({
     method: "GET" as const,
     secret: true,
@@ -68,10 +80,10 @@ export function phonePurchases(
   });
   return {
     previewHeldAmendment(path: string, signal: AbortSignal) {
-      return call(path, get(signal), parseHeldAmendmentPreview);
+      return exceptionCall(path, get(signal), parseHeldAmendmentPreview);
     },
     resolveDelivery(path: string, body: object, signal: AbortSignal) {
-      return call(path, write(signal, "POST", body), () => null);
+      return exceptionCall(path, write(signal, "POST", body), () => null);
     },
     allocatedOrder(site: string, id: string, signal: AbortSignal) {
       return call(

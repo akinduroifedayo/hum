@@ -48,6 +48,7 @@ export function PhoneDeliveryResolution({
   const [review, setReview] = useState<Review | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState(false);
+  const [otherAmendment, setOtherAmendment] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const operation = useRef<string | null>(null);
@@ -56,7 +57,7 @@ export function PhoneDeliveryResolution({
   const [checked, setChecked] = useState(false);
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
   if (!data) return null;
-  const closingJobs = data.close_jobs ?? data.jobs;
+  const closingJobs = data.close_jobs ?? [];
 
   function path(row?: PurchaseReceiptEntry, amendment = false) {
     return purchaseExceptionPath(
@@ -79,6 +80,7 @@ export function PhoneDeliveryResolution({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
+    setOtherAmendment(false);
     const ok = await action(controller.signal);
     if (controller.signal.aborted) return;
     pending.current = null;
@@ -88,7 +90,12 @@ export function PhoneDeliveryResolution({
   async function preview(row: PurchaseReceiptEntry) {
     await run(async (signal) => {
       const response = await api.previewHeldAmendment(path(row, true), signal);
-      if (response.kind !== "ok") return false;
+      if (response.kind !== "ok") {
+        setOtherAmendment(
+          response.kind === "refused" && response.error === "amendment_pending",
+        );
+        return false;
+      }
       reset({ kind: "amend", row, preview: response.value });
       return true;
     });
@@ -127,6 +134,14 @@ export function PhoneDeliveryResolution({
         reset(null);
         reload();
         return true;
+      }
+      if (
+        response.kind === "refused" &&
+        response.error === "amendment_pending"
+      ) {
+        setOtherAmendment(true);
+        setChecked(true);
+        return false;
       }
       setChecked(false);
       return checkOutcome(signal);
@@ -211,7 +226,7 @@ export function PhoneDeliveryResolution({
             {online &&
               data.can_resolve &&
               !row.supplier_return &&
-              (!row.amendment || row.amendment.status === "rejected") && (
+              row.amendment?.status !== "accepted" && (
                 <Button
                   disabled={busy}
                   onPress={() => reset({ kind: "return", row })}
@@ -273,7 +288,13 @@ export function PhoneDeliveryResolution({
           {words.close}
         </Button>
       )}
-      {error && !review && <Note error>{receivingCopy.unconfirmed}</Note>}
+      {error && !review && (
+        <Note error>
+          {otherAmendment
+            ? words.amendmentAlreadyOpen
+            : receivingCopy.unconfirmed}
+        </Note>
+      )}
       {review && (
         <Modal
           presentationStyle="pageSheet"
@@ -297,11 +318,12 @@ export function PhoneDeliveryResolution({
                   <Note>
                     {words.close} · {receivingCopy.due} {review.due}
                   </Note>
-                  {closingJobs.length > 0 && (
-                    <Note>
-                      {words.notify} {closingJobs.join(", ")}
+                  {closingJobs.length > 0 && <Note>{words.notify}</Note>}
+                  {closingJobs.map((job) => (
+                    <Note key={job.id}>
+                      {words.workAndLead(job.code, job.title, job.lead)}
                     </Note>
-                  )}
+                  ))}
                   <PurchaseField
                     label={words.reason}
                     value={reason}
@@ -339,7 +361,11 @@ export function PhoneDeliveryResolution({
               )}
               {error && !recorded && (
                 <Note error>
-                  {stale ? receivingCopy.changed : receivingCopy.unconfirmed}
+                  {otherAmendment
+                    ? words.amendmentAlreadyOpen
+                    : stale
+                      ? receivingCopy.changed
+                      : receivingCopy.unconfirmed}
                 </Note>
               )}
               {error && operation.current && !checked && (

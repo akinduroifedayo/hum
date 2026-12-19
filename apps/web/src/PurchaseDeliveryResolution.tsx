@@ -16,7 +16,14 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 
-const call = createCaller<never>(humFetch, () => null);
+const call = createCaller(humFetch, (body) =>
+  body &&
+  typeof body === "object" &&
+  "error" in body &&
+  body.error === "amendment_pending"
+    ? { error: "amendment_pending" as const }
+    : null,
+);
 
 type Review =
   | { kind: "close"; due: number }
@@ -39,6 +46,7 @@ export function PurchaseDeliveryResolution({
   const [review, setReview] = useState<Review | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState(false);
+  const [otherAmendment, setOtherAmendment] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const operation = useRef<string | null>(null);
@@ -47,7 +55,7 @@ export function PurchaseDeliveryResolution({
   const [checked, setChecked] = useState(false);
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
   if (!data) return null;
-  const closingJobs = data.close_jobs ?? data.jobs;
+  const closingJobs = data.close_jobs ?? [];
 
   function path(row?: PurchaseReceiptEntry, amendment = false) {
     return purchaseExceptionPath(
@@ -70,6 +78,7 @@ export function PurchaseDeliveryResolution({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
+    setOtherAmendment(false);
     const ok = await action(controller.signal);
     if (controller.signal.aborted) return;
     pending.current = null;
@@ -83,7 +92,10 @@ export function PurchaseDeliveryResolution({
         { method: "GET", signal },
         parseHeldAmendmentPreview,
       );
-      if (!response.ok) return false;
+      if (!response.ok) {
+        setOtherAmendment(response.error.error === "amendment_pending");
+        return false;
+      }
       reset({ kind: "amend", row, preview: response.value });
       return true;
     });
@@ -141,6 +153,11 @@ export function PurchaseDeliveryResolution({
         reset(null);
         refresh();
         return true;
+      }
+      if (response.error.error === "amendment_pending") {
+        setOtherAmendment(true);
+        setChecked(true);
+        return false;
       }
       setChecked(false);
       return checkOutcome(signal);
@@ -236,7 +253,7 @@ export function PurchaseDeliveryResolution({
             {!review &&
               data.can_resolve &&
               !row.supplier_return &&
-              (!row.amendment || row.amendment.status === "rejected") && (
+              row.amendment?.status !== "accepted" && (
                 <button
                   type="button"
                   className="purchase-link"
@@ -321,7 +338,13 @@ export function PurchaseDeliveryResolution({
           {receivingCopy.refresh}
         </button>
       )}
-      {error && !recorded && <p role="status">{receivingCopy.unconfirmed}</p>}
+      {error && !recorded && (
+        <p role="status">
+          {otherAmendment
+            ? words.amendmentAlreadyOpen
+            : receivingCopy.unconfirmed}
+        </p>
+      )}
       {review && recorded && (
         <button
           type="button"
@@ -345,11 +368,12 @@ export function PurchaseDeliveryResolution({
               <p>
                 {order.part} · {receivingCopy.due} {review.due}
               </p>
-              {closingJobs.length > 0 && (
-                <p>
-                  {words.notify} {closingJobs.join(", ")}
+              {closingJobs.length > 0 && <p>{words.notify}</p>}
+              {closingJobs.map((job) => (
+                <p key={job.id}>
+                  {words.workAndLead(job.code, job.title, job.lead)}
                 </p>
-              )}
+              ))}
               <label>
                 {words.reason}
                 <textarea

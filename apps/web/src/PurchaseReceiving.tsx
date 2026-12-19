@@ -2,6 +2,7 @@ import {
   allocatedReceiptPath,
   type PurchaseDelivery,
   type PurchaseOrderRecord,
+  purchaseExceptionCopy,
   purchaseReceiptInput,
   purchaseReceiptsPath,
   receiptQuantities,
@@ -267,6 +268,14 @@ export function PurchaseReceiving({
                     : row.held}{" "}
                   · {w.due} {row.due}
                 </p>
+                {row.held_acceptance?.actor && (
+                  <p>
+                    {purchaseExceptionCopy.acceptedBy(
+                      row.held_acceptance.actor,
+                      row.held_acceptance.amendment_id,
+                    )}
+                  </p>
+                )}
               </article>
             ))}
           </section>,

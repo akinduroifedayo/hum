@@ -3,6 +3,7 @@ import {
   allocatedPurchaseRows,
   type PurchaseRequestRecord,
   type parseReceivablePurchaseOrders,
+  purchaseExceptionCopy,
   type ReplenishmentSuggestion,
   receivingCopy,
   replenishmentRows,
@@ -642,6 +643,14 @@ export function PurchaseOrderNotice({
                       }).format(new Date(receipt.received_at))}
                     </Note>
                     <Note>{`${receivingCopy.accepted} ${receipt.accepted} · ${receivingCopy.damaged} ${receipt.damaged} · ${receivingCopy.held} ${receipt.supplier_return || receipt.amendment?.status === "accepted" ? 0 : receipt.held} · ${receivingCopy.due} ${receipt.due}`}</Note>
+                    {receipt.held_acceptance?.actor && (
+                      <Note>
+                        {purchaseExceptionCopy.acceptedBy(
+                          receipt.held_acceptance.actor,
+                          receipt.held_acceptance.amendment_id,
+                        )}
+                      </Note>
+                    )}
                   </View>
                 ))}
               {record.receivingOrder && (

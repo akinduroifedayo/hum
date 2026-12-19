@@ -160,6 +160,7 @@ type Db = Pool | PoolClient;
 interface ListRow {
   allocated_order_id: string | null;
   allocated_order_version: number | null;
+  held_amendment_id: string | null;
   id: string;
   site_id: string | null;
   kind: string;
@@ -264,6 +265,7 @@ async function load(
     `SELECT n.id, n.site_id, n.kind, n.record_table, n.record_id, n.first_event_at,
             n.last_event_at, n.update_count, n.read_at,
             approval.payload->>'allocated_order_id' AS allocated_order_id,
+            approval.payload->>'held_amendment_id' AS held_amendment_id,
             (approval.payload->'order_version')::integer AS allocated_order_version,
             to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
             CASE n.record_table WHEN 'work_order' THEN w.code WHEN 'asset' THEN ast.code
@@ -282,7 +284,7 @@ async function load(
      FROM notification n
      LEFT JOIN LATERAL (
        SELECT e.payload FROM notification_item i JOIN hum_event e ON e.id = i.event_id
-       WHERE i.notification_id = n.id AND e.payload ? 'allocated_order_id'
+       WHERE i.notification_id = n.id AND (e.payload ? 'allocated_order_id' OR e.payload ? 'held_amendment_id')
        LIMIT 1
      ) approval ON n.kind = 'purchase_request_needs_approval'
      LEFT JOIN part_transfer_site transfer ON n.record_table = 'part_transfer_site' AND transfer.id = n.record_id
@@ -347,9 +349,11 @@ async function load(
       shown.push(row);
       continue;
     }
-    const key = row.allocated_order_id
-      ? `allocated:${row.allocated_order_id}:${row.allocated_order_version}`
-      : `${row.record_table}:${row.record_id}`;
+    const key =
+      row.held_amendment_id ??
+      (row.allocated_order_id
+        ? `allocated:${row.allocated_order_id}:${row.allocated_order_version}`
+        : `${row.record_table}:${row.record_id}`);
     let ok = readable.get(key);
     if (ok === undefined) {
       ok =
@@ -362,6 +366,7 @@ async function load(
               null,
               row.allocated_order_version,
               row.allocated_order_id,
+              row.held_amendment_id,
             )) === true
           : row.record_table === "purchase_order"
             ? (await purchaseOrderRead?.(db, personId, row.record_id)) === true

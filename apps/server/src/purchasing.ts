@@ -176,6 +176,7 @@ const errors = {
   invalid_receipt: 400,
   receipt_conflict: 409,
   serialized_stock: 409,
+  amendment_pending: 409,
 } as const;
 
 export type PurchaseErrorCode = keyof typeof errors;
@@ -273,6 +274,7 @@ export type PurchasingNoticeAccess = (
   orderId?: string | null,
   orderVersion?: number | null,
   allocatedOrderId?: string | null,
+  heldAmendmentId?: string | null,
 ) => Promise<boolean>;
 
 interface DecisionInput {
@@ -613,10 +615,16 @@ export function createPurchasingService({
                 'order_total_minor', a.order_total_minor::text,
                 'request_total_minor', a.request_total_minor::text,
                 'acceptance_operation_id', a.acceptance_operation_id
-              ) END AS amendment
+              ) END AS amendment,
+              CASE WHEN accepted.id IS NOT NULL THEN jsonb_build_object(
+                'amendment_id', accepted.id, 'actor', person.name
+              ) END AS held_acceptance
        FROM purchase_receipt r
        LEFT JOIN purchase_held_return h ON h.site_id = r.site_id AND h.receipt_id = r.id
        LEFT JOIN purchase_held_amendment a ON a.site_id = r.site_id AND a.receipt_id = r.id
+       LEFT JOIN purchase_held_amendment accepted
+         ON accepted.site_id = r.site_id AND accepted.receipt_id = r.held_source_receipt_id
+       LEFT JOIN person ON person.id::text = r.created_by
        WHERE r.site_id = $1 AND r.${allocated ? "allocation_id" : "order_id"} = $2
        ORDER BY r.created_at DESC, r.id DESC`,
       [site, id],
@@ -674,6 +682,31 @@ export function createPurchasingService({
       remaining -= units;
       return remaining < 0;
     });
+  }
+
+  async function closurePreview(
+    db: PurchaseDb,
+    site: string,
+    jobs: readonly PurchaseJob[],
+    accepted: number,
+  ) {
+    const ids = unfilledDeliveryJobs(jobs, accepted).map(
+      ({ work_order_id }) => work_order_id,
+    );
+    if (ids.length === 0) return [];
+    const { rows } = await db.query<{
+      id: string;
+      code: string;
+      title: string;
+      lead: string | null;
+    }>(
+      `SELECT w.id, w.code, w.title, p.name AS lead FROM work_order w
+       LEFT JOIN person p ON p.id = w.lead_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+       WHERE w.site_id = $1 AND w.id = ANY($2::uuid[]) AND w.deleted_at IS NULL
+       ORDER BY w.code, w.id`,
+      [site, ids],
+    );
+    return rows;
   }
 
   async function alertReceiptLeads(
@@ -808,7 +841,66 @@ export function createPurchasingService({
     orderId = null,
     orderVersion = null,
     allocatedOrderId = null,
+    heldAmendmentId = null,
   ) => {
+    if (heldAmendmentId) {
+      const {
+        rows: [amendment],
+      } = await db.query<
+        HeldAmendmentRow & {
+          site_id: string;
+          order_id: string;
+          allocation_id: string | null;
+          request_id: string;
+          buyer_id: string;
+        }
+      >(
+        `SELECT m.*, r.request_id, r.allocation_id,
+                COALESCE(r.order_id, a.order_id) AS order_id,
+                COALESCE(o.created_by, ao.created_by) AS buyer_id
+         FROM purchase_held_amendment m
+         JOIN purchase_receipt r ON r.site_id = m.site_id AND r.id = m.receipt_id
+         LEFT JOIN purchase_order o ON o.site_id = r.site_id AND o.id = r.order_id
+         LEFT JOIN purchase_order_allocation a ON a.site_id = r.site_id AND a.id = r.allocation_id
+         LEFT JOIN purchase_allocated_order ao ON ao.site_id = a.site_id AND ao.id = a.order_id
+         WHERE m.id = $1 AND r.request_id = $2 AND (
+           (o.status = 'dispatched' AND o.deleted_at IS NULL)
+           OR (ao.status = 'dispatched' AND ao.deleted_at IS NULL AND a.deleted_at IS NULL)
+         ) AND NOT EXISTS (
+           SELECT 1 FROM purchase_held_return h WHERE h.site_id = m.site_id AND h.receipt_id = r.id
+         )`,
+        [heldAmendmentId, id],
+      );
+      if (!amendment || (awaitingDecision && amendment.status !== "pending"))
+        return false;
+      const actor = await liveActor(db, person, amendment.site_id);
+      const request = await getRequest(db, amendment.site_id, id);
+      if (!actor || !request) return false;
+      if (!awaitingDecision) {
+        const origins = await amendmentOrigins(
+          db,
+          amendment.site_id,
+          amendment.order_id,
+          amendment.allocation_id,
+          request,
+        );
+        return origins.every((origin) =>
+          policy.authorize(actor, "read", {
+            ...subjectOf(origin, null),
+            buyerId: amendment.buyer_id,
+          }),
+        );
+      }
+      return canApproveHeldAmendment(
+        db,
+        actor,
+        request,
+        amendment.order_id,
+        amendment.allocation_id,
+        amendment.buyer_id,
+        amendment,
+      );
+    }
     if (allocatedOrderId) {
       const order = (
         await db.query<AllocatedOrderRow>(
@@ -1334,6 +1426,106 @@ export function createPurchasingService({
     return { totals, orderTotal, currentOrderTotal };
   }
 
+  async function amendmentOrigins(
+    db: PurchaseDb,
+    site: string,
+    order: string,
+    allocation: string | null,
+    request: RequestRow,
+  ) {
+    const origins = [request];
+    if (!allocation) return origins;
+    const { rows } = await db.query<{ request_id: string }>(
+      `SELECT request_id FROM purchase_order_allocation
+       WHERE site_id = $1 AND order_id = $2 AND deleted_at IS NULL AND request_id <> $3`,
+      [site, order, request.id],
+    );
+    for (const row of rows)
+      origins.push(
+        requirePurchase(
+          await getRequest(db, site, row.request_id),
+          "not_found",
+        ),
+      );
+    return origins;
+  }
+
+  async function canApproveHeldAmendment(
+    db: PurchaseDb,
+    actor: LiveActor,
+    request: RequestRow,
+    order: string,
+    allocation: string | null,
+    buyer: string,
+    amendment: HeldAmendmentRow,
+  ) {
+    if (actor.personId === amendment.created_by) return false;
+    const site = request.site_id;
+    const { totals, orderTotal } = await heldAmendmentTerms(
+      db,
+      site,
+      order,
+      allocation,
+      request.id,
+      Number(amendment.units),
+    );
+    if (
+      String(orderTotal) !== amendment.order_total_minor ||
+      String(totals.get(request.id)) !== amendment.request_total_minor
+    )
+      return false;
+    return Boolean(
+      await allocationApproval(
+        db,
+        actor,
+        buyer,
+        await amendmentOrigins(db, site, order, allocation, request),
+        totals,
+        orderTotal,
+      ),
+    );
+  }
+
+  async function heldAmendmentNotice(
+    tx: ActorTx,
+    request: RequestRow,
+    order: string,
+    allocation: string | null,
+    buyer: string,
+    amendment: HeldAmendmentRow,
+  ) {
+    for (const selected of await approvalRecipients(tx.client, request, null)) {
+      const person = selected?.toLowerCase();
+      if (!person || !uuid.test(person)) continue;
+      const actor = await liveActor(tx.client, person, request.site_id, true);
+      if (
+        !actor ||
+        !(await canApproveHeldAmendment(
+          tx.client,
+          actor,
+          request,
+          order,
+          allocation,
+          buyer,
+          amendment,
+        ))
+      )
+        continue;
+      await emitEvent(tx, {
+        kind: "purchase_request_needs_approval",
+        siteId: request.site_id,
+        recordId: request.id,
+        payload: {
+          person_id: person,
+          push: false,
+          held_amendment_id: amendment.id,
+          ...(allocation ? { allocated_order_id: order } : { order_id: order }),
+        },
+      });
+      return;
+    }
+  }
+
   function receiveAllocatedOrder(
     person: string,
     site: string,
@@ -1686,7 +1878,7 @@ export function createPurchasingService({
         );
         const { rows: amendments } = await tx.client.query(
           `SELECT 1 FROM purchase_held_amendment
-           WHERE site_id = $1 AND receipt_id = $2 AND status <> 'rejected'`,
+           WHERE site_id = $1 AND receipt_id = $2 AND status = 'accepted'`,
           [site, receipt],
         );
         requirePurchase(amendments.length === 0, "invalid_state");
@@ -1820,6 +2012,21 @@ export function createPurchasingService({
           const requestTotalText = String(
             requirePurchase(totals.get(request.id), "not_found"),
           );
+          if (input.action === "preview" || input.action === "propose") {
+            const { rows: openAmendments } = await client.query(
+              `SELECT 1 FROM purchase_held_amendment m
+               JOIN purchase_receipt r ON r.site_id = m.site_id AND r.id = m.receipt_id
+               LEFT JOIN purchase_order_allocation a ON a.site_id = r.site_id AND a.id = r.allocation_id
+               WHERE m.site_id = $1 AND m.status IN ('pending', 'approved')
+                 AND (r.request_id = $2 OR COALESCE(r.order_id, a.order_id) = $3)
+                 AND NOT EXISTS (
+                   SELECT 1 FROM purchase_held_return h WHERE h.site_id = m.site_id AND h.receipt_id = m.receipt_id
+                 )
+               LIMIT 1`,
+              [site, request.id, id],
+            );
+            requirePurchase(openAmendments.length === 0, "amendment_pending");
+          }
           if (input.action === "preview") {
             requirePurchase(!amendment, "invalid_state");
             return {
@@ -1844,20 +2051,27 @@ export function createPurchasingService({
                 input.requestTotal === requestTotalText,
               "version_changed",
             );
-            return {
-              amendment: await createRecord<HeldAmendmentRow>(
-                tx,
-                "purchase_held_amendment",
-                {
-                  site_id: site,
-                  receipt_id: receipt,
-                  operation_id: input.operation,
-                  units,
-                  order_total_minor: orderTotalText,
-                  request_total_minor: requestTotalText,
-                },
-              ),
-            };
+            const proposed = await createRecord<HeldAmendmentRow>(
+              tx,
+              "purchase_held_amendment",
+              {
+                site_id: site,
+                receipt_id: receipt,
+                operation_id: input.operation,
+                units,
+                order_total_minor: orderTotalText,
+                request_total_minor: requestTotalText,
+              },
+            );
+            await heldAmendmentNotice(
+              tx,
+              request,
+              id,
+              allocation,
+              buyer,
+              proposed,
+            );
+            return { amendment: proposed };
           }
 
           const confirmed = requirePurchase(amendment, "not_found");
@@ -1879,31 +2093,15 @@ export function createPurchasingService({
               "role_refused",
             );
             if (input.decision.decision === "approve") {
-              const origins = [request];
-              if (allocation) {
-                const { rows: requests } = await client.query<{
-                  request_id: string;
-                }>(
-                  `SELECT request_id FROM purchase_order_allocation
-                 WHERE site_id = $1 AND order_id = $2 AND deleted_at IS NULL AND request_id <> $3`,
-                  [site, id, request.id],
-                );
-                for (const row of requests)
-                  origins.push(
-                    requirePurchase(
-                      await getRequest(client, site, row.request_id),
-                      "not_found",
-                    ),
-                  );
-              }
               requirePurchase(
-                await allocationApproval(
+                await canApproveHeldAmendment(
                   client,
                   actor,
+                  request,
+                  id,
+                  allocation,
                   buyer,
-                  origins,
-                  totals,
-                  orderTotal,
+                  confirmed,
                 ),
                 "purchase_limit",
               );
@@ -2138,17 +2336,26 @@ export function createPurchasingService({
                 receiving_bin: (
                   await liveBin(tx.client, site, request.part_bin_id)
                 )?.bin_name,
-                close_jobs: unfilledDeliveryJobs(
-                  view.jobs,
-                  terms.stock_units - due,
-                ).map(({ work_order_id }) => work_order_id),
+                close_jobs:
+                  due > 0 &&
+                  policy.authorize(
+                    actor,
+                    "resolve_delivery",
+                    subjectOf(request, order),
+                  )
+                    ? await closurePreview(
+                        tx.client,
+                        site,
+                        view.jobs,
+                        terms.stock_units - due,
+                      )
+                    : [],
                 can_return:
                   history.some(
                     (entry) =>
                       entry.held > 0 &&
                       !entry.supplier_return &&
-                      (!entry.amendment ||
-                        entry.amendment.status === "rejected"),
+                      entry.amendment?.status !== "accepted",
                   ) &&
                   !!policy.authorize(
                     actor,
@@ -2536,10 +2743,19 @@ export function createPurchasingService({
                 receiving_bin: (
                   await liveBin(client, site, request.part_bin_id)
                 )?.bin_name,
-                close_jobs: unfilledDeliveryJobs(
-                  line.jobs,
-                  terms.stock_units - due,
-                ).map(({ work_order_id }) => work_order_id),
+                close_jobs:
+                  due > 0 &&
+                  policy.authorize(actor, "resolve_delivery", {
+                    ...subjectOf(request, null),
+                    buyerId: order.created_by,
+                  })
+                    ? await closurePreview(
+                        client,
+                        site,
+                        line.jobs,
+                        terms.stock_units - due,
+                      )
+                    : [],
                 can_decide_amendment:
                   actor.held.site.includes("Manager") &&
                   actor.personId !== order.created_by &&
@@ -2553,8 +2769,7 @@ export function createPurchasingService({
                     (entry) =>
                       entry.held > 0 &&
                       !entry.supplier_return &&
-                      (!entry.amendment ||
-                        entry.amendment.status === "rejected"),
+                      entry.amendment?.status !== "accepted",
                   ) &&
                   !!policy.authorize(actor, "resolve_delivery", {
                     ...subjectOf(request, null),

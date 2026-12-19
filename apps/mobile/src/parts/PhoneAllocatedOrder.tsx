@@ -5,6 +5,7 @@ import {
   allocatedReceiptOrder,
   allocatedRevisionInput,
   type PurchaseDecision,
+  purchaseExceptionCopy,
   receivingCopy,
   spokenText,
   purchaseCopy as w,
@@ -220,6 +221,14 @@ export function PhoneAllocatedOrder({
                       }).format(new Date(row.received_at))}
                     </Note>
                     <Note>{`${receivingCopy.accepted} ${row.accepted} · ${receivingCopy.damaged} ${row.damaged} · ${receivingCopy.held} ${row.supplier_return || row.amendment?.status === "accepted" ? 0 : row.held} · ${receivingCopy.due} ${row.due}`}</Note>
+                    {row.held_acceptance?.actor && (
+                      <Note>
+                        {purchaseExceptionCopy.acceptedBy(
+                          row.held_acceptance.actor,
+                          row.held_acceptance.amendment_id,
+                        )}
+                      </Note>
+                    )}
                   </View>
                 ))}
                 {receivingOrder && (

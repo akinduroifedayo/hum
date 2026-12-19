@@ -146,6 +146,7 @@ export interface PurchaseReceiptEntry {
   held: number;
   due: number;
   amendment?: PurchaseHeldAmendment | null;
+  held_acceptance?: { amendment_id: string; actor: string | null } | null;
   held_source_receipt_id?: string | null;
   supplier_return?: {
     operation_id: string;
@@ -186,7 +187,12 @@ export interface PurchaseReceiving {
   history: PurchaseReceiptEntry[];
   can_close?: boolean;
   receiving_bin?: string;
-  close_jobs?: string[];
+  close_jobs?: {
+    id: string;
+    code: string;
+    title: string;
+    lead: string | null;
+  }[];
   can_resolve?: boolean;
   can_decide_amendment?: boolean;
   can_return?: boolean;
@@ -246,7 +252,14 @@ export function parsePurchaseReceiving(value: unknown): PurchaseReceiving {
       receiving_bin: data.receiving_bin,
     }),
     ...(Array.isArray(data.close_jobs) &&
-      data.close_jobs.every((id) => typeof id === "string") && {
+      data.close_jobs.every(
+        (job) =>
+          job &&
+          typeof job.id === "string" &&
+          typeof job.code === "string" &&
+          typeof job.title === "string" &&
+          (job.lead === null || typeof job.lead === "string"),
+      ) && {
         close_jobs: data.close_jobs,
       }),
     ...(typeof data.can_resolve === "boolean" && {
@@ -383,6 +396,17 @@ export const purchaseExceptionCopy = {
   },
   get notify() {
     return t("session.purchase-exceptions.notify");
+  },
+  workAndLead(code: string, title: string, lead: string | null) {
+    return lead
+      ? t("session.purchase-exceptions.workAndLead", { code, title, lead })
+      : t("session.purchase-exceptions.workWithoutLead", { code, title });
+  },
+  acceptedBy(actor: string, reference: string) {
+    return t("session.purchase-exceptions.acceptedBy", { actor, reference });
+  },
+  get amendmentAlreadyOpen() {
+    return t("session.purchase-exceptions.amendmentAlreadyOpen");
   },
   get returnUnits() {
     return t("session.purchase-exceptions.return");

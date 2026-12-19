@@ -9,6 +9,12 @@ export const session = {
   "session.purchase-exceptions.reason": "Reason",
   "session.purchase-exceptions.notify":
     "Work that is still short stays short. Hum notifies the affected leads.",
+  "session.purchase-exceptions.workAndLead": "{code} · {title} · Notify {lead}",
+  "session.purchase-exceptions.workWithoutLead": "{code} · {title}",
+  "session.purchase-exceptions.acceptedBy":
+    "Accepted by {actor} · Amendment {reference}",
+  "session.purchase-exceptions.amendmentAlreadyOpen":
+    "Finish the open amendment for this order or request first.",
   "session.purchase-exceptions.return": "Record supplier return",
   "session.purchase-exceptions.reviewAmendment": "Review order amendment",
   "session.purchase-exceptions.acceptHeld": "Accept held units",
