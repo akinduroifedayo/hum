@@ -15,6 +15,7 @@ import {
   useCommentControls,
   useCommentThread,
 } from "./comments/Thread.tsx";
+import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import { TryAgain } from "./shell/States.tsx";
 
@@ -27,6 +28,9 @@ export function PurchaseOrderPage({
   viewer,
   online,
   onBack,
+  embedded = false,
+  onOpenRequest,
+  onOpenJob,
 }: {
   id: string;
   commentId: string | null;
@@ -34,6 +38,9 @@ export function PurchaseOrderPage({
   viewer: CommentViewer;
   online: boolean;
   onBack: () => void;
+  embedded?: boolean;
+  onOpenRequest?: ((id: string) => void) | undefined;
+  onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [revision, recheck] = useState(0);
   const [result, setResult] = useState<{
@@ -41,6 +48,7 @@ export function PurchaseOrderPage({
     order: PurchaseOrderRecord | null;
   }>();
   const activity = useRef<HTMLElement>(null);
+  const [receiptRail, setReceiptRail] = useState<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const didLand = useRef(false);
   const [highlight, setHighlight] = useState(true);
@@ -103,83 +111,105 @@ export function PurchaseOrderPage({
     return () => window.clearTimeout(timeout);
   }, [landed, highlight]);
 
-  return (
-    <main className="purchase purchase-order-landing">
-      <div className="purchase-record">
-        <section className="parts-detail-pane purchase-detail purchase-stack">
-          <button type="button" className="purchase-link" onClick={onBack}>
-            ‹ {t("web.purchases.backToNotifications")}
-          </button>
-          <header className="purchase-section purchase-line">
-            <div className="parts-detail-title-group">
-              <small>{site.name}</small>
-              <small>
-                {w.order} / {id}
-                {order && ` · ${w.version} ${order.version}`}
-              </small>
-              <h1 ref={heading} tabIndex={-1} className="hum-type-title-page">
-                {order?.vendor ?? w.order}
-              </h1>
-            </div>
-            {order && (
-              <span className="purchase-badge" data-state={order.status}>
-                {order.status === "pending"
-                  ? t("web.purchases.needsApproval")
-                  : w[order.status]}
-              </span>
-            )}
-          </header>
-          {order ? (
-            <>
-              <h2 className="hum-type-title-section">{order.part}</h2>
-              <PurchaseRecordTerms quote={order} />
-            </>
-          ) : !online || current ? (
-            <div role="alert">
-              <p>{online ? w.denied : w.live}</p>
-              {online && <TryAgain onClick={() => recheck((n) => n + 1)} />}
-            </div>
-          ) : (
-            <p role="status">{t("web.purchases.loadingOrder")}</p>
+  const detail = (
+    <div className="purchase-record">
+      <section className="parts-detail-pane purchase-detail purchase-stack">
+        <button
+          type="button"
+          className={
+            embedded ? "purchase-link purchase-order-back" : "purchase-link"
+          }
+          onClick={onBack}
+        >
+          ‹{" "}
+          {embedded
+            ? t("web.purchases.backToPurchases")
+            : t("web.purchases.backToNotifications")}
+        </button>
+        <header className="purchase-section purchase-line">
+          <div className="parts-detail-title-group">
+            <small>{site.name}</small>
+            <small>
+              {w.order} / {id}
+              {order && ` · ${w.version} ${order.version}`}
+            </small>
+            <h1 ref={heading} tabIndex={-1} className="hum-type-title-page">
+              {order?.vendor ?? w.order}
+            </h1>
+          </div>
+          {order && (
+            <span className="purchase-badge" data-state={order.status}>
+              {order.status === "pending"
+                ? t("web.purchases.needsApproval")
+                : w[order.status]}
+            </span>
           )}
-        </section>
-        {thread && (
-          <aside
-            ref={activity}
-            className="purchase-activity"
-            aria-label={w.activity}
-          >
-            <h2 className="hum-type-title-section">{w.activity}</h2>
-            <CommentThreadState thread={thread} />
-            {!thread.failed &&
-              thread.comments.map((comment) => (
-                <CommentRow
-                  key={comment.id}
-                  comment={comment}
-                  zone={site.time_zone}
-                  edit={controls.edit(comment)}
-                  withdraw={controls.withdraw(comment)}
-                  landed={comment.id === commentId}
-                  tinted={highlight && comment.id === commentId}
-                />
-              ))}
-            {controls.withdrawError ? (
-              <p className="comment-meta" role="status">
-                {t("web.comments.writeFailed")}
-              </p>
-            ) : null}
-            {!thread.failed && (
-              <CommentComposer
-                key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
-                thread={thread}
-                label={w.comments}
-                edit={controls.editing}
-                closeEdit={controls.clear}
-              />
-            )}
-          </aside>
+        </header>
+        {order ? (
+          <>
+            <h2 className="hum-type-title-section">{order.part}</h2>
+            <PurchaseRecordTerms quote={order} />
+          </>
+        ) : !online || current ? (
+          <div role="alert">
+            <p>{online ? w.denied : w.live}</p>
+            {online && <TryAgain onClick={() => recheck((n) => n + 1)} />}
+          </div>
+        ) : (
+          <p role="status">{t("web.purchases.loadingOrder")}</p>
         )}
-      </div>
-    </main>
+        <PurchaseReceiving
+          order={order}
+          rail={receiptRail}
+          onOpenRequest={onOpenRequest}
+          onOpenJob={onOpenJob}
+          zone={site.time_zone}
+          refresh={() => recheck((n) => n + 1)}
+        />
+      </section>
+      {(thread || result?.order?.receiving) && (
+        <aside
+          ref={activity}
+          className="purchase-activity"
+          aria-label={w.activity}
+        >
+          <h2 className="hum-type-title-section">{w.activity}</h2>
+          <div className="purchase-stack" ref={setReceiptRail} />
+          {thread && <CommentThreadState thread={thread} />}
+          {thread &&
+            !thread.failed &&
+            thread.comments.map((comment) => (
+              <CommentRow
+                key={comment.id}
+                comment={comment}
+                zone={site.time_zone}
+                edit={controls.edit(comment)}
+                withdraw={controls.withdraw(comment)}
+                landed={comment.id === commentId}
+                tinted={highlight && comment.id === commentId}
+              />
+            ))}
+          {controls.withdrawError ? (
+            <p className="comment-meta" role="status">
+              {t("web.comments.writeFailed")}
+            </p>
+          ) : null}
+          {thread && !thread.failed && (
+            <CommentComposer
+              key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
+              thread={thread}
+              label={w.comments}
+              edit={controls.editing}
+              closeEdit={controls.clear}
+            />
+          )}
+        </aside>
+      )}
+    </div>
+  );
+  return embedded ? (
+    detail
+  ) : (
+    <main className="purchase purchase-order-landing">{detail}</main>
   );
 }

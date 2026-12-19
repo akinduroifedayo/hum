@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   allocatedPurchaseRows,
+  type CommentViewer,
   type PurchaseOrderRecord,
   type PurchaseRequestRecord,
   parsePurchaseRequests,
@@ -24,6 +25,7 @@ import { createCaller, humFetch } from "./api-call.ts";
 import { LiveAllocatedOrder } from "./LiveAllocatedOrder.tsx";
 import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
+import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import type { PartsApi } from "./parts-api.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
@@ -34,8 +36,9 @@ const commands = ["reject", "approve", "create", "dispatch"] as const;
 export function LivePurchases({
   site,
   online,
-  onOpenOrder,
+  viewer,
   initialId,
+  sourceRequest = false,
   allocatedId,
   prepare,
   parts,
@@ -47,8 +50,9 @@ export function LivePurchases({
 }: {
   site: { id: string; name: string; currency: string; time_zone: string };
   online: boolean;
-  onOpenOrder: (order: string) => void;
+  viewer: CommentViewer;
   initialId?: string | undefined;
+  sourceRequest?: boolean | undefined;
   allocatedId?: string | undefined;
   prepare: boolean;
   parts: PartsApi | undefined;
@@ -60,6 +64,7 @@ export function LivePurchases({
 }) {
   const [queue, setQueue] =
     useState<ReturnType<typeof parsePurchaseRequests>>();
+  const [legacyOrder, setLegacyOrder] = useState<string>();
   const [allocated, openAllocated] = useState(allocatedId);
   const [picked, setPicked] = useState<string[]>([]);
   const [allocation, setAllocation] = useState<string[] | null>(null);
@@ -116,6 +121,11 @@ export function LivePurchases({
   );
   const row =
     matches.find((candidate) => candidate.id === selected) ?? matches[0];
+  const legacyId =
+    legacyOrder ??
+    (orders && open && row?.order?.status === "dispatched"
+      ? row.order.id
+      : undefined);
   const version = orders ? row?.order : row;
   const versionKey = version ? `${version.id}:${version.version}` : undefined;
   const confirm = versionKey !== undefined && confirmedVersion === versionKey;
@@ -231,11 +241,19 @@ export function LivePurchases({
             }
           : undefined,
       );
-      if (request.ok) setOrders(request.value.order !== null);
+      if (request.ok) setOrders(!sourceRequest && request.value.order !== null);
     }
     void load();
     return () => abort.abort();
-  }, [root, site.id, online, reload, initialId, allocatedRefresh]);
+  }, [
+    root,
+    site.id,
+    online,
+    reload,
+    initialId,
+    allocatedRefresh,
+    sourceRequest,
+  ]);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
@@ -328,7 +346,7 @@ export function LivePurchases({
   return (
     <main className="purchase purchase-live">
       <div
-        className={`purchase-body${(open && quote) || editor || allocation || allocated ? " open" : ""}`}
+        className={`purchase-body${(open && quote) || legacyId || editor || allocation || allocated ? " open" : ""}`}
       >
         <section
           className="parts-list-pane purchase-queue"
@@ -358,6 +376,7 @@ export function LivePurchases({
                 edit(null);
                 setAllocation(null);
                 openAllocated(undefined);
+                setLegacyOrder(undefined);
                 setOrders(keys.has("orders"));
                 setSelected(undefined);
                 setOpen(false);
@@ -491,6 +510,7 @@ export function LivePurchases({
                         edit(null);
                         setAllocation(null);
                         openAllocated(undefined);
+                        setLegacyOrder(undefined);
                         opener.current = event.currentTarget;
                         setSelected(item.id);
                         setConfirmedVersion(undefined);
@@ -531,9 +551,12 @@ export function LivePurchases({
           <LiveAllocatedOrder
             key={allocated}
             site={site.id}
+            zone={site.time_zone}
             id={allocated}
             online={online}
             close={() => openAllocated(undefined)}
+            onOpenRequest={onOpenRequest}
+            onOpenJob={onOpenJob}
             onSaved={() => {
               setQueue(undefined);
               refreshAllocatedQueue((n) => n + 1);
@@ -635,10 +658,29 @@ export function LivePurchases({
               }}
             />
           )}
+        {!stockAlert && !allocated && !allocation && !editor && legacyId && (
+          <PurchaseOrderPage
+            key={legacyId}
+            id={legacyId}
+            commentId={null}
+            site={site}
+            viewer={viewer}
+            online={online}
+            embedded
+            onOpenRequest={onOpenRequest}
+            onOpenJob={onOpenJob}
+            onBack={() => {
+              setLegacyOrder(undefined);
+              if (orders) setOpen(false);
+              requestAnimationFrame(() => opener.current?.focus());
+            }}
+          />
+        )}
         {!stockAlert &&
           !allocated &&
           !allocation &&
           !editor &&
+          !legacyId &&
           online &&
           row &&
           quote && (
@@ -684,7 +726,7 @@ export function LivePurchases({
                       type="button"
                       className="purchase-link"
                       onClick={() => {
-                        if (row.order) onOpenOrder(row.order.id);
+                        setLegacyOrder(row.order?.id);
                       }}
                     >
                       {orders ? w.activity : w.order}

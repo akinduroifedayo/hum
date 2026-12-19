@@ -1,0 +1,263 @@
+import {
+  allocatedReceiptPath,
+  type PurchaseDelivery,
+  type PurchaseOrderRecord,
+  purchaseReceiptInput,
+  purchaseReceiptsPath,
+  receiptQuantities,
+  receivingCopy as w,
+} from "@hum/session";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { createCaller, humFetch } from "./api-call.ts";
+import { recoverPurchaseReceipt } from "./purchase-receiving-recovery.ts";
+
+const call = createCaller(humFetch, (body) =>
+  body &&
+  typeof body === "object" &&
+  "error" in body &&
+  body.error === "version_changed"
+    ? { error: "version_changed" as const }
+    : null,
+);
+const initial = { packs: 0, looseUnits: 0, damagedUnits: 0 };
+
+export function PurchaseReceiving({
+  order,
+  allocationLine,
+  rail,
+  zone,
+  refresh,
+  onOpenRequest,
+  onOpenJob,
+}: {
+  order: PurchaseOrderRecord | null | undefined;
+  allocationLine?: string;
+  rail?: HTMLElement | null;
+  zone: string;
+  refresh: () => void;
+  onOpenRequest?: ((id: string) => void) | undefined;
+  onOpenJob?: ((id: string) => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<PurchaseDelivery>(initial);
+  const [review, setReview] = useState<number | null>(null);
+  const [submitted, setSubmitted] = useState<ReturnType<
+    typeof purchaseReceiptInput
+  > | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  const data = order?.receiving;
+  if (!order || !data) return null;
+  const recovery = submitted && recoverPurchaseReceipt(submitted, data);
+  const recorded = recovery?.state === "recorded";
+  const unconfirmed = Boolean(submitted && !recorded);
+  const quantities = receiptQuantities(draft, {
+    packSize: order.terms.pack_size,
+    outstanding: submitted?.due_before ?? data.due,
+    wholePackOnly: order.terms.whole_pack_only,
+  });
+  const changed = review !== null && review !== data.due;
+  const fields = [
+    { key: "packs", label: w.packs },
+    ...(!order.terms.whole_pack_only
+      ? [{ key: "looseUnits" as const, label: w.loose }]
+      : []),
+    { key: "damagedUnits", label: w.damaged },
+  ] as const;
+  function close() {
+    setOpen(false);
+    setReview(null);
+    setDraft(initial);
+    setSubmitted(null);
+  }
+  async function record() {
+    if (!order || !data?.enabled || pending.current) return;
+    const input = submitted
+      ? recovery?.state === "retry"
+        ? recovery.input
+        : null
+      : review !== null && !changed && quantities
+        ? purchaseReceiptInput(crypto.randomUUID(), review, draft)
+        : null;
+    if (!input) return;
+
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    const answer = await call(
+      allocationLine
+        ? allocatedReceiptPath(order.site_id, order.id, allocationLine)
+        : purchaseReceiptsPath(order.site_id, order.id),
+      { method: "POST", signal: controller.signal, body: input },
+      () => null,
+    );
+    if (controller.signal.aborted) return;
+    pending.current = null;
+    setBusy(false);
+    if (answer.ok) close();
+    else if (answer.error.error === "version_changed") setSubmitted(null);
+    else setSubmitted(input);
+    refresh();
+  }
+
+  function inRail(content: ReactNode) {
+    return rail ? createPortal(content, rail) : content;
+  }
+
+  const sourceLink = (id: string, openSource?: (id: string) => void) =>
+    openSource ? (
+      <button
+        type="button"
+        className="purchase-link"
+        onClick={() => openSource(id)}
+      >
+        {id}
+      </button>
+    ) : (
+      id
+    );
+  const sources = (
+    <details>
+      <summary>{w.source}</summary>
+      <p>{sourceLink(data.request_id, onOpenRequest)}</p>
+      {data.jobs.map((job) => (
+        <p key={job}>{sourceLink(job, onOpenJob)}</p>
+      ))}
+    </details>
+  );
+  return (
+    <section className="purchase-section purchase-stack">
+      {allocationLine && <h3>{data.request_id}</h3>}
+      {data.enabled && (!open || recorded) && (
+        <button
+          type="button"
+          className="hum-btn"
+          onClick={() => {
+            close();
+            setOpen(true);
+          }}
+        >
+          {w.open}
+        </button>
+      )}
+      {data.enabled && open && !recorded && (
+        <>
+          <h2 className="hum-type-title-section">{w.open}</h2>
+          <p>
+            {w.packSize} {order.terms.pack_size} · {w.due} {data.due}
+          </p>
+          {review === null ? (
+            <form
+              className="purchase-stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (quantities) setReview(data.due);
+              }}
+            >
+              {fields.map(({ key, label }) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={Number.isNaN(draft[key]) ? "" : draft[key]}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        [key]: event.currentTarget.valueAsNumber,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              {!quantities && Object.values(draft).some(Boolean) && (
+                <p role="alert">{w.invalid}</p>
+              )}
+              <button type="submit" className="hum-btn" disabled={!quantities}>
+                {w.review}
+              </button>
+            </form>
+          ) : (
+            quantities &&
+            inRail(
+              <section className="purchase-section purchase-stack">
+                <h3 className="hum-type-title-section">{w.review}</h3>
+                {sources}
+                <dl className="purchase-receipt-quantities">
+                  <dt>{w.accepted}</dt>
+                  <dd>{quantities.accepted}</dd>
+                  <dt>{w.damaged}</dt>
+                  <dd>{quantities.damaged}</dd>
+                  <dt>{w.held}</dt>
+                  <dd>{quantities.held}</dd>
+                  <dt>{w.due}</dt>
+                  <dd>{quantities.due}</dd>
+                </dl>
+                {changed && <p role="status">{w.changed}</p>}
+                {unconfirmed && (
+                  <div>
+                    <p role="status">{w.unconfirmed}</p>
+                    <button
+                      type="button"
+                      className="purchase-link"
+                      onClick={refresh}
+                    >
+                      {w.refresh}
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="purchase-link"
+                  disabled={busy || unconfirmed}
+                  onClick={() => {
+                    if (!pending.current && !unconfirmed) setReview(null);
+                  }}
+                >
+                  {w.back}
+                </button>
+                <button
+                  type="button"
+                  className="hum-btn"
+                  disabled={
+                    busy ||
+                    (unconfirmed ? recovery?.state !== "retry" : changed)
+                  }
+                  onClick={() => void record()}
+                >
+                  {w.record}
+                </button>
+              </section>,
+            )
+          )}
+        </>
+      )}
+      {data.history.length > 0 &&
+        inRail(
+          <section className="purchase-section purchase-stack">
+            <h2 className="hum-type-title-section">{w.history}</h2>
+            {sources}
+            {data.history.map((row) => (
+              <article key={row.id}>
+                <time dateTime={row.received_at}>
+                  {new Intl.DateTimeFormat(undefined, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: zone,
+                  }).format(new Date(row.received_at))}
+                </time>
+                <p>
+                  {w.accepted} {row.accepted} · {w.damaged} {row.damaged} ·{" "}
+                  {w.held} {row.held} · {w.due} {row.due}
+                </p>
+              </article>
+            ))}
+          </section>,
+        )}
+    </section>
+  );
+}

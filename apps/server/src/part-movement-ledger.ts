@@ -68,6 +68,7 @@ export function costPartReceipt(
   quantity: bigint,
   receipt: { receiptUnitCost: bigint; receiptValue: bigint },
   holes: readonly PartHole[],
+  options?: { valueOfRemaining(units: bigint): bigint },
 ) {
   const onHand = book.onHand + quantity;
   let unallocated = quantity;
@@ -86,7 +87,8 @@ export function costPartReceipt(
   const added =
     unallocated === quantity
       ? receipt.receiptValue
-      : extendedCost(unallocated, receipt.receiptUnitCost);
+      : (options?.valueOfRemaining(unallocated) ??
+        extendedCost(unallocated, receipt.receiptUnitCost));
   const value = book.value + holeValueReleased + added;
   const average =
     book.onHand <= 0n

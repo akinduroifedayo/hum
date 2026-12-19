@@ -11,6 +11,7 @@ import {
   partIssueInput,
   partReturnInput,
   partsCountForCloseOut,
+  showsPartIssueNoCost,
   spokenText,
   stepStockQuantity,
   stockDifference,
@@ -360,7 +361,7 @@ export function PhonePartIssues({
               {issueDate(issue, timeZone)}
               {issue.serial_number && ` · ${issue.serial_number}`}
             </HumText>
-            {issue.no_cost && (
+            {showsPartIssueNoCost(issue) && (
               <HumText type="meta" color={colors.textSecondary}>
                 {t("session.part-issue.noCost")}
               </HumText>

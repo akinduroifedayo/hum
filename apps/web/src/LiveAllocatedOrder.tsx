@@ -3,6 +3,7 @@ import {
   type AllocatedOrderRecord,
   type AllocatedRevision,
   allocatedOrdersPath,
+  allocatedReceiptOrder,
   allocatedRevisionInput,
   type PurchaseDecision,
   parseAllocatedOrder,
@@ -11,23 +12,32 @@ import {
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
+import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 
 const call = createCaller(humFetch, () => null);
 
 export function LiveAllocatedOrder({
   site,
+  zone,
   id,
   online,
   close,
   onSaved,
+  onOpenRequest,
+  onOpenJob,
 }: {
   site: string;
+  zone: string;
   id: string;
   online: boolean;
   close: () => void;
   onSaved: () => void;
+  onOpenRequest?: ((id: string) => void) | undefined;
+  onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [record, setRecord] = useState<AllocatedOrderRecord>();
+  const [receivingLines, setReceivingLines] = useState<string[]>([]);
+  const [receiptRail, setReceiptRail] = useState<HTMLElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [reason, setReason] = useState("");
   const [attempt, reload] = useState(0);
@@ -66,6 +76,12 @@ export function LiveAllocatedOrder({
     ).then((answer) => {
       if (controller.signal.aborted) return;
       setRecord(answer.ok ? answer.value : undefined);
+      if (answer.ok)
+        setReceivingLines(
+          answer.value.lines
+            .filter(({ receiving }) => receiving)
+            .map(({ id }) => id),
+        );
       setFailed(!answer.ok);
       if (!answer.ok || !answer.value.can_edit) changeDraft(undefined);
     });
@@ -157,7 +173,7 @@ export function LiveAllocatedOrder({
     if (result.ok) onSaved();
     reload((n) => n + 1);
   }
-  return (
+  const detail = (
     <section className="parts-detail-pane purchase-detail purchase-stack">
       <button className="purchase-link" type="button" onClick={close}>
         {w.back}
@@ -229,7 +245,10 @@ export function LiveAllocatedOrder({
                   disabled={busy}
                   value={draft.units}
                   onChange={(event) =>
-                    changeDraft({ ...draft, units: event.currentTarget.value })
+                    changeDraft({
+                      ...draft,
+                      units: event.currentTarget.value,
+                    })
                   }
                 />
               </label>
@@ -333,6 +352,40 @@ export function LiveAllocatedOrder({
           )}
         </>
       )}
+      {receivingLines.map((lineId) => {
+        const line = online && record?.lines.find(({ id }) => id === lineId);
+        const order =
+          line && record ? allocatedReceiptOrder(record, line) : undefined;
+        return (
+          <PurchaseReceiving
+            key={lineId}
+            order={order}
+            allocationLine={lineId}
+            rail={receiptRail}
+            onOpenRequest={onOpenRequest}
+            onOpenJob={onOpenJob}
+            zone={zone}
+            refresh={() => {
+              setRecord(undefined);
+              reload((n) => n + 1);
+            }}
+          />
+        );
+      })}
     </section>
+  );
+  return (
+    <div className="purchase-record">
+      {detail}
+      {receivingLines.length > 0 && (
+        <aside
+          className="purchase-activity"
+          aria-label={w.activity}
+          ref={setReceiptRail}
+        >
+          <h2 className="hum-type-title-section">{w.activity}</h2>
+        </aside>
+      )}
+    </div>
   );
 }

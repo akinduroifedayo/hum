@@ -131,14 +131,15 @@ function issueView(row: Issue) {
   };
 }
 
-const issueSelect = `SELECT i.*, coalesce((
+const issueColumns = `i.*, coalesce((
   SELECT sum(r.quantity) FROM part_movement r WHERE r.issue_id = i.id
-), 0)::text AS returned FROM part_movement i`;
+), 0)::text AS returned`;
 
 async function readIssue(db: Db, site: string, id: string) {
   return (
     await db.query<Issue>(
-      `${issueSelect} WHERE i.site_id = $1 AND i.id = $2 AND i.issue_id IS NULL`,
+      `SELECT ${issueColumns} FROM part_movement i
+       WHERE i.site_id = $1 AND i.id = $2 AND i.issue_id IS NULL`,
       [site, id],
     )
   ).rows[0];
@@ -725,8 +726,14 @@ export function createPartMovementsService(pool: Pool) {
     ) {
       if (!(await access(pool, person, site)))
         return { error: "not_found" } as const;
-      const { rows } = await pool.query<Issue>(
-        `${issueSelect}
+      const { rows } = await pool.query<
+        Issue & { awaiting_first_receipt: boolean }
+      >(
+        `SELECT ${issueColumns},
+          (i.no_cost AND NOT COALESCE(c.has_cost_basis, false)) AS awaiting_first_receipt
+        FROM part_movement i
+        LEFT JOIN part_site_cost c
+          ON c.site_id = i.site_id AND c.part_id = i.part_id AND c.deleted_at IS NULL
         WHERE i.site_id = $1 AND i.issue_id IS NULL
           AND ($2::uuid IS NULL OR i.work_order_id = $2)
           AND ($3::uuid IS NULL OR i.part_id = $3)
@@ -740,7 +747,10 @@ export function createPartMovementsService(pool: Pool) {
           )
         : null;
       return {
-        issues: rows.map(issueView),
+        issues: rows.map((row) => ({
+          ...issueView(row),
+          awaiting_first_receipt: row.awaiting_first_receipt,
+        })),
         ...(order &&
           closeout?.rows.length && {
             closeout_parts: await readPartCloseOut(pool, order),

@@ -2884,6 +2884,14 @@ function Frame({
               : undefined
           }
           jobs={workOrders?.orders ?? []}
+          canReceive={held.some((role) => can(role, "recordPurchaseReceipt"))}
+          renderReceiptFab={(onPress, label) => (
+            <View
+              style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
+            >
+              <Fab onPress={onPress} label={label} />
+            </View>
+          )}
           online={status.connection === "online"}
           onClose={() => setPurchaseNotice(null)}
           onOpenJob={(id) => {

@@ -383,6 +383,7 @@ export function Shell({
     id: string;
     allocatedId?: string;
     stockAlert?: boolean;
+    sourceRequest?: boolean;
   } | null>(null);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
@@ -2120,6 +2121,18 @@ export function Shell({
                 ],
               }}
               online={sites.online}
+              onOpenRequest={(id) => {
+                setPage("purchases");
+                setPurchaseInitial({
+                  siteId: site.id,
+                  id,
+                  sourceRequest: true,
+                });
+              }}
+              onOpenJob={(id) => {
+                setPurchaseOrder(null);
+                openWorkOrder(id);
+              }}
               onBack={() => setPurchaseOrder(null)}
             />
           ) : settings === "request" && requestView && workOrders?.triage ? (
@@ -2274,6 +2287,7 @@ export function Shell({
                 session.rolesAt[site.code],
                 purchaseInitial?.id,
                 purchaseInitial?.allocatedId,
+                purchaseInitial?.sourceRequest,
               ])}
               site={site}
               prepare={(session.rolesAt[site.code] ?? []).some((role) =>
@@ -2287,6 +2301,7 @@ export function Shell({
                   ? purchaseInitial.allocatedId
                   : undefined
               }
+              sourceRequest={purchaseInitial?.sourceRequest}
               initialId={
                 !purchaseInitial?.allocatedId &&
                 !purchaseInitial?.stockAlert &&
@@ -2302,17 +2317,17 @@ export function Shell({
               }
               onReturnToInbox={returnToStockAlertInbox}
               onOpenRequest={(id) =>
-                setPurchaseInitial({ siteId: site.id, id })
+                setPurchaseInitial({ siteId: site.id, id, sourceRequest: true })
               }
               onOpenJob={openWorkOrder}
-              onOpenOrder={(id) =>
-                setPurchaseOrder({
-                  kind: "purchase_order",
-                  siteId: site.id,
-                  id,
-                  commentId: null,
-                })
-              }
+              viewer={{
+                id: assetTypes.identity.personId,
+                name: session.person.name,
+                roles: [
+                  ...(session.rolesAt[site.code] ?? []),
+                  ...(session.companyRole ? [session.companyRole] : []),
+                ],
+              }}
             />
           ) : settings === "parts" && partsApi ? (
             <PartsPage
