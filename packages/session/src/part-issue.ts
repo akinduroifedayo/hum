@@ -64,6 +64,7 @@ export interface PartIssueView {
   amount: string;
   currency: string;
   no_cost: boolean;
+  awaiting_first_receipt?: boolean;
   made_at: string;
   created_at: string;
   created_by: string;
@@ -267,9 +268,21 @@ function parsePartIssue(value: unknown, site: string): PartIssueView {
   );
   return {
     ...issue,
+    ...(row.awaiting_first_receipt === undefined
+      ? {}
+      : {
+          awaiting_first_receipt: bool(
+            row.awaiting_first_receipt,
+            "awaiting_first_receipt",
+          ),
+        }),
     returned_quantity: number(row.returned_quantity),
     remaining_quantity: number(row.remaining_quantity),
   };
+}
+
+export function showsPartIssueNoCost(issue: PartIssueView) {
+  return issue.awaiting_first_receipt ?? issue.no_cost;
 }
 
 export function parsePartIssues(
