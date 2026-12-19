@@ -8,6 +8,7 @@ import {
   type PurchaseRequestRecord,
   parsePurchasePreview,
   parsePurchaseResponse,
+  purchaseProjectionText,
   purchaseRequestsPath,
   purchaseTerms,
   type ReplenishmentSuggestion,
@@ -495,8 +496,10 @@ export function LivePurchaseDraft({
       )}
       {verified?.projection && (
         <p>
-          {w.projected} · {verified.projection.projected_available} / {w.excess}{" "}
-          · {verified.projection.excess_over_maximum}
+          {purchaseProjectionText(
+            verified.projection,
+            verified.replenishment?.suggestion.maximum,
+          )}
         </p>
       )}
       {preview && (

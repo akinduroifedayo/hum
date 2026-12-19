@@ -5,6 +5,7 @@ import {
   type PartVendorSummary,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
+  purchaseProjectionText,
   purchaseTerms,
   type ReplenishmentSuggestion,
   replenishmentRows,
@@ -425,7 +426,12 @@ export function PurchaseDraftScreen({
         <Note>{`${w.need} · ${verified.demand.needed} / ${w.pending} · ${verified.demand.pending} / ${w.remaining} · ${verified.demand.remaining}`}</Note>
       )}
       {verified?.projection && (
-        <Note>{`${w.projected} · ${verified.projection.projected_available} / ${w.excess} · ${verified.projection.excess_over_maximum}`}</Note>
+        <Note>
+          {purchaseProjectionText(
+            verified.projection,
+            verified.replenishment?.suggestion.maximum,
+          )}
+        </Note>
       )}
       {terms && (
         <PurchaseQuoteView
