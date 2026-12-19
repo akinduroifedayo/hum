@@ -10,6 +10,7 @@ import {
   parseAllocatedOrder,
   parseAllocatedRevision,
   parseAllocationPreview,
+  parseHeldAmendmentPreview,
   parsePurchaseOrder,
   parsePurchasePreview,
   parsePurchaseRequests,
@@ -49,6 +50,18 @@ export function phonePurchases(
     options,
   );
 
+  const exceptionCall = apiCaller(
+    baseUrl,
+    (body) =>
+      body &&
+      typeof body === "object" &&
+      "error" in body &&
+      body.error === "amendment_pending"
+        ? ("amendment_pending" as const)
+        : null,
+    options,
+  );
+
   const get = (signal: AbortSignal) => ({
     method: "GET" as const,
     secret: true,
@@ -66,6 +79,12 @@ export function phonePurchases(
     body,
   });
   return {
+    previewHeldAmendment(path: string, signal: AbortSignal) {
+      return exceptionCall(path, get(signal), parseHeldAmendmentPreview);
+    },
+    resolveDelivery(path: string, body: object, signal: AbortSignal) {
+      return exceptionCall(path, write(signal, "POST", body), () => null);
+    },
     allocatedOrder(site: string, id: string, signal: AbortSignal) {
       return call(
         `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}`,

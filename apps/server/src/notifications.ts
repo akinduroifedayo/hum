@@ -697,6 +697,9 @@ async function dispatchOne(
               typeof event.payload.allocated_order_id === "string"
                 ? event.payload.allocated_order_id
                 : null,
+              typeof event.payload.held_amendment_id === "string"
+                ? event.payload.held_amendment_id
+                : null,
             )) === true
           : event.record_table === "purchase_order"
             ? (await purchaseOrderRead?.(client, person, event.record_id)) ===

@@ -58,6 +58,11 @@ const link = {
 const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
+const heldAmendment = {
+  kind: "anyOf",
+  actions: ["resolvePurchaseDelivery", "decidePurchases"],
+  why: "The action chooses live buyer resolution or independent order approval (Parts rule 7)",
+} as const;
 const agentKey = {
   kind: "public",
   why: "an agent's key is the credential; each tool call inside is its own /api call, under that route's rule (issue 574)",
@@ -856,6 +861,14 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/purchase-orders/:orderId": purchase("read"),
   "POST /api/sites/:siteId/purchase-orders/:orderId/receipts":
     purchase("receive"),
+  "POST /api/sites/:siteId/purchase-orders/:orderId/balance-closure":
+    purchase("resolve_delivery"),
+  "POST /api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/supplier-return":
+    purchase("resolve_delivery"),
+  "GET /api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment":
+    purchase("resolve_delivery"),
+  "POST /api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment":
+    heldAmendment,
   "GET /api/sites/:siteId/purchase-allocated-orders/:requestId":
     purchase("read"),
   "POST /api/sites/:siteId/purchase-allocated-orders": purchase("create_order"),
@@ -867,6 +880,14 @@ export const ROUTE_RULES = {
     purchase("edit_order"),
   "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts":
     purchase("receive"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/balance-closure":
+    purchase("resolve_delivery"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/supplier-return":
+    purchase("resolve_delivery"),
+  "GET /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment":
+    purchase("resolve_delivery"),
+  "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment":
+    heldAmendment,
   "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/receipts":
     purchase("receive"),
   "POST /api/sites/:siteId/purchase-allocated-orders/:requestId/dispatch-fixture":

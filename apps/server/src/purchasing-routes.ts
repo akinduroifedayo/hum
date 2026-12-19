@@ -226,6 +226,9 @@ type Result = Awaited<
     | PurchasingService["orderDetail"]
     | PurchasingService["receivableOrders"]
     | PurchasingService["dispatchAllocatedFixture"]
+    | PurchasingService["closeUnavailableBalance"]
+    | PurchasingService["recordSupplierReturn"]
+    | PurchasingService["heldAmendment"]
     | PurchasingService["receiveOrder"]
     | PurchasingService["receiveAllocatedLine"]
     | PurchasingService["receiveAllocatedOrder"]
@@ -504,7 +507,167 @@ export function mountPurchasingRoutes(
     });
   }
 
+  function closeBalance(allocatedLine: boolean) {
+    return handler(async (c, person, site) => {
+      const id = uuid(c.req.param(allocatedLine ? "requestId" : "orderId"));
+      const line = allocatedLine ? uuid(c.req.param("lineId")) : null;
+      if (!id || (allocatedLine && !line))
+        return c.json({ error: "not_found" }, 404);
+      const body = fields(await c.req.json().catch(() => null), [
+        "operation_id",
+        "due_before",
+        "reason",
+      ]);
+      const operation = uuid(body?.operation_id);
+      const due = body?.due_before;
+      const reason = body?.reason;
+      if (
+        !operation ||
+        !integer(due, MAX_PURCHASE_UNITS) ||
+        typeof reason !== "string"
+      )
+        return bad(c);
+      return send(
+        c,
+        await service.closeUnavailableBalance(person, site, id, line, {
+          operation,
+          due,
+          reason,
+        }),
+      );
+    });
+  }
+
+  function returnHeldUnits(allocatedLine: boolean) {
+    return handler(async (c, person, site) => {
+      const id = uuid(c.req.param(allocatedLine ? "requestId" : "orderId"));
+      const line = allocatedLine ? uuid(c.req.param("lineId")) : null;
+      const receipt = uuid(c.req.param("receiptId"));
+      if (!id || !receipt || (allocatedLine && !line))
+        return c.json({ error: "not_found" }, 404);
+      const body = fields(await c.req.json().catch(() => null), [
+        "operation_id",
+        "held_before",
+      ]);
+      const operation = uuid(body?.operation_id);
+      const units = body?.held_before;
+      if (
+        !operation ||
+        typeof units !== "number" ||
+        !Number.isSafeInteger(units) ||
+        units <= 0
+      )
+        return bad(c);
+      return send(
+        c,
+        await service.recordSupplierReturn(person, site, id, line, {
+          operation,
+          receipt,
+          units,
+        }),
+      );
+    });
+  }
+
+  function amendHeldUnits(allocatedLine: boolean) {
+    return handler(async (c, person, site) => {
+      const id = uuid(c.req.param(allocatedLine ? "requestId" : "orderId"));
+      const line = allocatedLine ? uuid(c.req.param("lineId")) : null;
+      const receipt = uuid(c.req.param("receiptId"));
+      if (!id || !receipt || (allocatedLine && !line))
+        return c.json({ error: "not_found" }, 404);
+      if (c.req.method === "GET")
+        return send(
+          c,
+          await service.heldAmendment(person, site, id, line, receipt, {
+            action: "preview",
+          }),
+        );
+      const body = fields(await c.req.json().catch(() => null), [
+        "action",
+        "operation_id",
+        "order_total_minor",
+        "request_total_minor",
+        "version",
+        "decision",
+        "reason",
+      ]);
+      if (!body) return bad(c);
+      const { action, version } = body;
+      const operation = uuid(body.operation_id);
+      const orderTotal = body.order_total_minor;
+      const requestTotal = body.request_total_minor;
+      if (
+        action === "propose" &&
+        operation &&
+        typeof orderTotal === "string" &&
+        typeof requestTotal === "string" &&
+        /^\d{1,24}$/.test(orderTotal) &&
+        /^\d{1,24}$/.test(requestTotal)
+      )
+        return send(
+          c,
+          await service.heldAmendment(person, site, id, line, receipt, {
+            action,
+            operation,
+            orderTotal,
+            requestTotal,
+          }),
+        );
+      if (!integer(version, 2_147_483_647)) return bad(c);
+      if (action === "accept" && operation)
+        return send(
+          c,
+          await service.heldAmendment(person, site, id, line, receipt, {
+            action,
+            version,
+            operation,
+          }),
+        );
+      const decision = action === "decide" ? readDecision(body) : null;
+      if (decision)
+        return send(
+          c,
+          await service.heldAmendment(person, site, id, line, receipt, {
+            action: "decide",
+            version,
+            decision,
+          }),
+        );
+      return bad(c);
+    });
+  }
+
   const allocated = "/api/sites/:siteId/purchase-allocated-orders";
+  app.on(
+    ["GET", "POST"],
+    "/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment",
+    amendHeldUnits(false),
+  );
+  app.on(
+    ["GET", "POST"],
+    // i18n-ignore: API route pattern
+    `${allocated}/:requestId/lines/:lineId/receipts/:receiptId/held-amendment`,
+    amendHeldUnits(true),
+  );
+  app.post(
+    "/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/supplier-return",
+    returnHeldUnits(false),
+  );
+  app.post(
+    // i18n-ignore: API route pattern
+    `${allocated}/:requestId/lines/:lineId/receipts/:receiptId/supplier-return`,
+    returnHeldUnits(true),
+  );
+  app.post(
+    "/api/sites/:siteId/purchase-orders/:orderId/balance-closure",
+    closeBalance(false),
+  );
+  app.post(
+    // i18n-ignore: API route pattern
+    `${allocated}/:requestId/lines/:lineId/balance-closure`,
+    closeBalance(true),
+  );
   app.post(
     "/api/sites/:siteId/purchase-orders/:orderId/receipts",
     recordReceipt(false),

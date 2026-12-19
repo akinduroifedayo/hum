@@ -4,6 +4,29 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.purchase-exceptions.close": "Close unavailable balance",
+  "session.purchase-exceptions.closeUnits": "Close {units} units",
+  "session.purchase-exceptions.reason": "Reason",
+  "session.purchase-exceptions.notify":
+    "Work that is still short stays short. Hum notifies the affected leads.",
+  "session.purchase-exceptions.workAndLead": "{code} · {title} · Notify {lead}",
+  "session.purchase-exceptions.workWithoutLead": "{code} · {title}",
+  "session.purchase-exceptions.acceptedBy":
+    "Accepted by {actor} · Amendment {reference}",
+  "session.purchase-exceptions.amendmentAlreadyOpen":
+    "Finish the open amendment for this order or request first.",
+  "session.purchase-exceptions.return": "Record supplier return",
+  "session.purchase-exceptions.reviewAmendment": "Review order amendment",
+  "session.purchase-exceptions.acceptHeld": "Accept held units",
+  "session.purchase-exceptions.before": "Current order total",
+  "session.purchase-exceptions.after": "Amended order total",
+  "session.purchase-exceptions.submit": "Send amendment for approval",
+  "session.purchase-exceptions.closed": "Closed {units} units. {reason}",
+  "session.purchase-exceptions.returned": "Returned {units} units to supplier",
+  "session.purchase-exceptions.pending": "Amendment awaiting approval",
+  "session.purchase-exceptions.approved": "Amendment approved",
+  "session.purchase-exceptions.rejected": "Amendment rejected",
+  "session.purchase-exceptions.accepted": "Held units accepted",
   "session.purchase-receiving.chooseOrder": "Choose an order",
   "session.purchase-receiving.searchOrder": "Search order ID or vendor",
   "session.purchase-receiving.noOrders": "No eligible orders found.",
@@ -1027,6 +1050,8 @@ export const session = {
     "Record a purchase order dispatch",
   "session.roles.permissions.recordPurchaseReceipt.specLabel":
     "Record a purchase order receipt",
+  "session.roles.permissions.resolvePurchaseDelivery.specLabel":
+    "Resolve purchase delivery exceptions",
   "session.roles.permissions.configurePurchaseAuthority.specLabel":
     "Set site purchasing limits and escalation",
   "session.roles.permissions.recordBinCount.specLabel": "Record bin counts",
