@@ -2,7 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   allocatedPurchaseRows,
   type PurchaseRequestRecord,
+  type parseReceivablePurchaseOrders,
   type ReplenishmentSuggestion,
+  receivingCopy,
   replenishmentRows,
   replenishmentWords,
   transferWords,
@@ -12,7 +14,7 @@ import {
   purchaseCopy as w,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AppState, Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -25,10 +27,16 @@ import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
 import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
+import { PhonePurchaseReceiving } from "./PhonePurchaseReceiving.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
-import { PurchaseChoice, PurchaseQuoteView } from "./PurchaseFixtureScreen.tsx";
+import {
+  PurchaseChoice,
+  PurchaseField,
+  PurchaseQuoteView,
+} from "./PurchaseFixtureScreen.tsx";
 import type {
   PhonePurchaseAction,
+  PhonePurchaseRecord,
   PhonePurchases,
 } from "./purchase-order-api.ts";
 import {
@@ -43,7 +51,7 @@ export type PurchaseTarget = {
 };
 type ViewData =
   | { kind: "list"; rows: PurchaseRequestRecord[]; next: string | null }
-  | { kind: "record"; record: PurchaseRequestRecord }
+  | { kind: "record"; record: PhonePurchaseRecord }
   | { kind: "unavailable" };
 
 export function PurchaseOrderNotice({
@@ -54,6 +62,8 @@ export function PurchaseOrderNotice({
   timeZone,
   prepare,
   jobs,
+  canReceive,
+  renderReceiptFab,
   online,
   onClose,
   onOpenJob,
@@ -65,12 +75,58 @@ export function PurchaseOrderNotice({
   timeZone: string;
   prepare: PartsApi | undefined;
   jobs: readonly Pick<WorkOrder, "id" | "code" | "title">[];
+  canReceive: boolean;
+  renderReceiptFab: (open: () => void, label: string) => ReactNode;
   online: boolean;
   onClose: () => void;
   onOpenJob?: (id: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const [selection, select] = useState(target);
+  const [receiving, setReceiving] = useState(false);
+  const [pickingReceipt, setPickingReceipt] = useState(false);
+  const [receiptSearch, setReceiptSearch] = useState("");
+  const [pickerRevision, refreshPicker] = useState(0);
+  const pickerKey = JSON.stringify([
+    siteId,
+    receiptSearch,
+    pickerRevision,
+    online,
+  ]);
+  const [eligible, setEligible] = useState<{
+    key: string;
+    rows: ReturnType<typeof parseReceivablePurchaseOrders> | null;
+  }>();
+  const pickerRows = eligible?.key === pickerKey ? eligible.rows : undefined;
+  useEffect(() => {
+    setEligible(undefined);
+    if (!pickingReceipt || selection || !canReceive || !online) return;
+    const controller = new AbortController();
+    const delay = setTimeout(() => {
+      void api
+        .receivable(siteId, receiptSearch, controller.signal)
+        .then((answer) => {
+          if (!controller.signal.aborted)
+            setEligible({
+              key: pickerKey,
+              rows: answer.kind === "ok" ? answer.value : null,
+            });
+        });
+    }, 250);
+    return () => {
+      clearTimeout(delay);
+      controller.abort();
+    };
+  }, [
+    api,
+    pickingReceipt,
+    pickerKey,
+    selection,
+    siteId,
+    receiptSearch,
+    online,
+    canReceive,
+  ]);
   const [suggestion, setSuggestion] =
     useState<ReplenishmentSuggestion | null>();
   const readAlert = prepare?.stockAlert;
@@ -125,12 +181,16 @@ export function PurchaseOrderNotice({
   const key = JSON.stringify([selection, before, revision, online]);
   useEffect(() => {
     const listener = AppState.addEventListener("change", (state) => {
-      if (state === "active") retry((n) => n + 1);
+      if (state === "active") {
+        retry((n) => n + 1);
+        refreshPicker((n) => n + 1);
+      }
     });
     return () => listener.remove();
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    if (pickingReceipt && !selection) return;
     if (!online) {
       setConfirmVersion(null);
       return;
@@ -162,7 +222,7 @@ export function PurchaseOrderNotice({
       if (!controller.signal.aborted) setResult({ key, data });
     });
     return () => controller.abort();
-  }, [api, before, key, online, selection, siteId]);
+  }, [api, before, key, online, pickingReceipt, selection, siteId]);
   useEffect(() => () => write.current?.abort(), []);
 
   const listedAllocations =
@@ -211,12 +271,24 @@ export function PurchaseOrderNotice({
     }
   }
 
+  const receiptShortcut =
+    orders && !pickingReceipt && !selection && canReceive && online;
+  function openReceiptPicker() {
+    setReceiptSearch("");
+    refreshPicker((n) => n + 1);
+    setPickingReceipt(true);
+  }
+
   function back() {
-    if (allocation) {
+    if (receiving) {
+      setReceiving(false);
+    } else if (allocation) {
       setAllocation(null);
       setSources([]);
     } else if (editor) {
       setEditor(null);
+    } else if (pickingReceipt && !selection) {
+      setPickingReceipt(false);
     } else if (!selection || target) {
       onClose();
     } else if (!busy) {
@@ -231,10 +303,18 @@ export function PurchaseOrderNotice({
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
         <ScrollView
           key={selection?.id ?? "queue"}
-          contentContainerStyle={{ padding: spacing.md, gap: spacing.md }}
+          contentContainerStyle={{
+            padding: spacing.md,
+            gap: spacing.md,
+            ...(receiptShortcut && platform === "android"
+              ? { paddingBottom: spacing.md + 72 }
+              : {}),
+          }}
         >
           <Button onPress={back}>
-            {selection && !target ? w.back : transferWords.cancel}
+            {(selection && !target) || pickingReceipt
+              ? w.back
+              : transferWords.cancel}
           </Button>
           <Note>{siteName}</Note>
           <HumText
@@ -242,12 +322,14 @@ export function PurchaseOrderNotice({
             type="title-section"
             color={colors.textPrimary}
           >
-            {selection?.kind === "stockAlert" || (editor === "new" && online)
-              ? w.newRequest
-              : editor && online
-                ? w.edit
-                : (record?.vendor_name ??
-                  (selection?.kind === "order" ? w.order : w.title))}
+            {pickingReceipt && !selection
+              ? receivingCopy.chooseOrder
+              : selection?.kind === "stockAlert" || (editor === "new" && online)
+                ? w.newRequest
+                : editor && online
+                  ? w.edit
+                  : (record?.vendor_name ??
+                    (selection?.kind === "order" ? w.order : w.title))}
           </HumText>
           {selection?.kind === "stockAlert" ? (
             suggestion && prepare ? (
@@ -278,11 +360,54 @@ export function PurchaseOrderNotice({
             ) : (
               <Note>{w.denied}</Note>
             )
+          ) : receiving && record?.receivingOrder ? (
+            <PhonePurchaseReceiving
+              api={api}
+              order={record.receivingOrder}
+              online={online}
+              onSaved={() => {
+                setReceiving(false);
+                retry((n) => n + 1);
+              }}
+            />
+          ) : pickingReceipt && !selection ? (
+            !canReceive ? (
+              <Note>{w.denied}</Note>
+            ) : !online ? (
+              <Note>{w.live}</Note>
+            ) : (
+              <>
+                <PurchaseField
+                  label={receivingCopy.searchOrder}
+                  value={receiptSearch}
+                  change={setReceiptSearch}
+                />
+                {pickerRows === null ? (
+                  <>
+                    <Note>{w.denied}</Note>
+                    <Button onPress={() => refreshPicker((n) => n + 1)}>
+                      {receivingCopy.refresh}
+                    </Button>
+                  </>
+                ) : pickerRows === undefined ? (
+                  <Note>{replenishmentWords.loading()}</Note>
+                ) : pickerRows.length === 0 ? (
+                  <Note>{receivingCopy.noOrders}</Note>
+                ) : (
+                  pickerRows.map(({ id, kind, vendor, due }) => (
+                    <Button key={id} onPress={() => select({ kind, id })}>
+                      {`${vendor} · ${id} · ${receivingCopy.due} ${due}`}
+                    </Button>
+                  ))
+                )}
+              </>
+            )
           ) : selection?.kind === "allocation" ? (
             <PhoneAllocatedOrder
               key={selection.id}
               api={api}
               site={siteId}
+              zone={timeZone}
               id={selection.id}
               online={online}
               revision={revision}
@@ -345,6 +470,11 @@ export function PurchaseOrderNotice({
                   choose={() => showOrders(true)}
                 />
               </View>
+              {receiptShortcut && platform === "ios" && (
+                <Button onPress={openReceiptPicker}>
+                  {receivingCopy.open}
+                </Button>
+              )}
               {!orders && prepare && online ? (
                 <Button onPress={() => setEditor("new")}>{w.newRequest}</Button>
               ) : null}
@@ -472,6 +602,24 @@ export function PurchaseOrderNotice({
                   lead_days: version.terms.lead_time_days,
                 }}
               />
+              {online && record.receivingOrder?.receiving?.enabled && (
+                <Button onPress={() => setReceiving(true)}>
+                  {receivingCopy.open}
+                </Button>
+              )}
+              {online &&
+                record.receivingOrder?.receiving?.history.map((receipt) => (
+                  <View key={receipt.id}>
+                    <Note>
+                      {new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone,
+                      }).format(new Date(receipt.received_at))}
+                    </Note>
+                    <Note>{`${receivingCopy.accepted} ${receipt.accepted} · ${receivingCopy.damaged} ${receipt.damaged} · ${receivingCopy.held} ${receipt.held} · ${receivingCopy.due} ${receipt.due}`}</Note>
+                  </View>
+                ))}
               {record.jobs.map((job) => (
                 <Note
                   key={job.work_order_id}
@@ -534,6 +682,9 @@ export function PurchaseOrderNotice({
           )}
           {message ? <Note>{message}</Note> : null}
         </ScrollView>
+        {receiptShortcut &&
+          platform === "android" &&
+          renderReceiptFab(openReceiptPicker, receivingCopy.open)}
       </SafeAreaView>
     </Modal>
   );

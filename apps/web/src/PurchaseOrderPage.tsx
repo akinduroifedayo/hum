@@ -15,6 +15,7 @@ import {
   useCommentControls,
   useCommentThread,
 } from "./comments/Thread.tsx";
+import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import { TryAgain } from "./shell/States.tsx";
 
@@ -41,6 +42,7 @@ export function PurchaseOrderPage({
     order: PurchaseOrderRecord | null;
   }>();
   const activity = useRef<HTMLElement>(null);
+  const [receiptRail, setReceiptRail] = useState<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const didLand = useRef(false);
   const [highlight, setHighlight] = useState(true);
@@ -142,16 +144,24 @@ export function PurchaseOrderPage({
           ) : (
             <p role="status">{t("web.purchases.loadingOrder")}</p>
           )}
+          <PurchaseReceiving
+            order={order}
+            rail={receiptRail}
+            zone={site.time_zone}
+            refresh={() => recheck((n) => n + 1)}
+          />
         </section>
-        {thread && (
+        {(thread || result?.order?.receiving) && (
           <aside
             ref={activity}
             className="purchase-activity"
             aria-label={w.activity}
           >
             <h2 className="hum-type-title-section">{w.activity}</h2>
-            <CommentThreadState thread={thread} />
-            {!thread.failed &&
+            <div className="purchase-stack" ref={setReceiptRail} />
+            {thread && <CommentThreadState thread={thread} />}
+            {thread &&
+              !thread.failed &&
               thread.comments.map((comment) => (
                 <CommentRow
                   key={comment.id}
@@ -168,7 +178,7 @@ export function PurchaseOrderPage({
                 {t("web.comments.writeFailed")}
               </p>
             ) : null}
-            {!thread.failed && (
+            {thread && !thread.failed && (
               <CommentComposer
                 key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
                 thread={thread}

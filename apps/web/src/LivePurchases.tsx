@@ -531,6 +531,7 @@ export function LivePurchases({
           <LiveAllocatedOrder
             key={allocated}
             site={site.id}
+            zone={site.time_zone}
             id={allocated}
             online={online}
             close={() => openAllocated(undefined)}

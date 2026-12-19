@@ -1,4 +1,8 @@
 import {
+  type PurchaseReceiving,
+  parsePurchaseReceiving,
+} from "./purchase-receiving.ts";
+import {
   computeUnitPrice,
   expectedArrivalDate,
   formatMinor,
@@ -39,6 +43,7 @@ export interface PurchaseOrderRecord {
   currency: string;
   lead_days: number | null;
   terms: PurchaseTerms;
+  receiving?: PurchaseReceiving;
 }
 
 export function purchaseOrderPath(siteId: string, orderId: string): string {
@@ -87,6 +92,9 @@ export function parsePurchaseOrder(
     currency: order.currency,
     lead_days: order.lead_days,
     terms: order.terms,
+    ...(order.receiving !== undefined
+      ? { receiving: parsePurchaseReceiving(order.receiving) }
+      : {}),
   };
 }
 

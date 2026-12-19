@@ -77,6 +77,7 @@ export * from "./pm-state-text.ts";
 export * from "./pms.ts";
 export * from "./purchase-approval-settings.ts";
 export * from "./purchase-client.ts";
+export * from "./purchase-receiving.ts";
 export * from "./purchase-requests.ts";
 export * from "./purchase-writes.ts";
 export * from "./purchasing.ts";

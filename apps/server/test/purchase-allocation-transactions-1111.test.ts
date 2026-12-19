@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import { allocatedPurchaseRows, parsePurchaseRequests } from "@hum/session";
+import {
+  allocatedPurchaseRows,
+  parseAllocatedOrder,
+  parsePurchaseRequests,
+  parseReceivablePurchaseOrders,
+} from "@hum/session";
 import { dispatchEvents } from "../src/notifications.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
@@ -404,6 +409,134 @@ test("split and combined orders keep request and job origins under the purchasin
       ).rows[0]?.on_order,
       "4.000",
     );
+
+    const toDispatch: { id: string; version: number }[] = [
+      replaced.order,
+      splitOrder,
+    ];
+    for (const allocated of toDispatch) {
+      const approved = await service.decideAllocatedOrder(
+        backup,
+        site.id,
+        allocated.id,
+        allocated.version,
+        approve,
+      );
+      assert.ok("order" in approved, JSON.stringify(approved));
+      const detail = await h.app.request(
+        `/api/sites/${site.id}/purchase-allocated-orders/${allocated.id}`,
+        { headers: h.bearer(token) },
+      );
+      assert.equal(detail.status, 200);
+      const live = parseAllocatedOrder(
+        await detail.json(),
+        site.id,
+        allocated.id,
+      );
+      const line = live.lines[0];
+      assert.ok(line);
+      const damaged: number = allocated.id === replaced.order.id ? 2 : 0;
+      const input: {
+        operation_id: string;
+        due_before: number;
+        packs: number;
+        loose_units: number;
+        damaged_units: number;
+      } = {
+        operation_id: randomUUID(),
+        due_before: 12,
+        packs: 1,
+        loose_units: 0,
+        damaged_units: damaged,
+      };
+      const root = `/api/sites/${site.id}/purchase-allocated-orders/${allocated.id}`;
+      const post = (path: string, body: object) =>
+        h.app.request(path, {
+          method: "POST",
+          headers: { ...h.bearer(token), "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const receiptPath = `${root}/lines/${line.id}/receipts`;
+      assert.equal((await post(receiptPath, input)).status, 409);
+      assert.equal(
+        (
+          await post(`${root}/dispatch-fixture`, {
+            version: live.order.version,
+            confirmed: true,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await post(`${root}/dispatch-fixture`, {
+            version: live.order.version,
+            confirmed: true,
+          })
+        ).status,
+        409,
+      );
+      const results = await Promise.all([
+        post(receiptPath, input),
+        post(receiptPath, input),
+      ]);
+      const saved = await Promise.all(
+        results.map(async (response) => {
+          assert.equal(response.status, 200);
+          return (await response.json()) as {
+            receipt: {
+              allocation_id: string;
+              request_id: string;
+              accepted_units: string;
+              remaining_units: string;
+            };
+          };
+        }),
+      );
+      assert.deepEqual(saved[0], saved[1]);
+      assert.equal(saved[0]?.receipt.allocation_id, line.id);
+      assert.equal(saved[0]?.receipt.request_id, line.request_id);
+      assert.equal(saved[0]?.receipt.accepted_units, String(12 - damaged));
+      assert.equal(saved[0]?.receipt.remaining_units, String(damaged));
+      const reopened = await h.app.request(root, { headers: h.bearer(token) });
+      assert.equal(reopened.status, 200);
+      const exact = parseAllocatedOrder(
+        await reopened.json(),
+        site.id,
+        allocated.id,
+      );
+      const receiving = exact.lines.find(({ id }) => id === line.id)?.receiving;
+      assert.equal(receiving?.due, damaged);
+      assert.deepEqual(receiving?.jobs, [fixture.job.id]);
+      assert.deepEqual(
+        receiving?.history.map((entry) => [
+          entry.operation_id,
+          entry.accepted,
+          entry.damaged,
+          entry.due,
+        ]),
+        [[input.operation_id, 12 - damaged, damaged, damaged]],
+      );
+      const picker = await h.app.request(
+        `/api/sites/${site.id}/purchase-orders/receivable?search=${allocated.id}`,
+        { headers: h.bearer(token) },
+      );
+      assert.equal(picker.status, 200);
+      const rows = parseReceivablePurchaseOrders(await picker.json());
+      assert.deepEqual(
+        rows.map(({ id, kind, due }) => [id, kind, due]),
+        allocated.id === replaced.order.id
+          ? [[allocated.id, "allocation", 14]]
+          : [],
+      );
+    }
+    const {
+      rows: [after],
+    } = await h.pool.query(
+      "SELECT on_hand, on_order FROM part_bin WHERE id = $1",
+      [fixture.placement.id],
+    );
+    assert.deepEqual(after, { on_hand: "32.000", on_order: "18.000" });
   } finally {
     await h.close();
   }

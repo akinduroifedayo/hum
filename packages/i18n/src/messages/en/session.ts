@@ -4,6 +4,29 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.purchase-receiving.chooseOrder": "Choose an order",
+  "session.purchase-receiving.searchOrder": "Search order ID or vendor",
+  "session.purchase-receiving.noOrders": "No eligible orders found.",
+  "session.purchase-receiving.open": "Receive delivery",
+  "session.purchase-receiving.packs": "Whole packs",
+  "session.purchase-receiving.loose": "Loose units",
+  "session.purchase-receiving.damaged": "Damaged units",
+  "session.purchase-receiving.accepted": "Accepted units",
+  "session.purchase-receiving.held": "Held outside stock",
+  "session.purchase-receiving.due": "Still due",
+  "session.purchase-receiving.packSize": "Units per pack",
+  "session.purchase-receiving.review": "Review delivery",
+  "session.purchase-receiving.record": "Record receipt",
+  "session.purchase-receiving.back": "Back to delivery",
+  "session.purchase-receiving.invalid":
+    "Enter whole quantities and check the damaged units.",
+  "session.purchase-receiving.changed":
+    "The balance changed. Review the new quantities before recording.",
+  "session.purchase-receiving.unconfirmed":
+    "Receipt unconfirmed. Refresh the order before retrying.",
+  "session.purchase-receiving.refresh": "Refresh order",
+  "session.purchase-receiving.history": "Recorded deliveries",
+  "session.purchase-receiving.source": "Request and job allocations",
   "session.purchases.postComment": "Post comment",
   "session.purchases.editComment": "Edit comment",
   "session.purchases.withdraw": "Withdraw",
@@ -992,6 +1015,8 @@ export const session = {
     "Approve or reject purchase requests and orders",
   "session.roles.permissions.recordPurchaseDispatch.specLabel":
     "Record a purchase order dispatch",
+  "session.roles.permissions.recordPurchaseReceipt.specLabel":
+    "Record a purchase order receipt",
   "session.roles.permissions.configurePurchaseAuthority.specLabel":
     "Set site purchasing limits and escalation",
   "session.roles.permissions.recordBinCount.specLabel": "Record bin counts",

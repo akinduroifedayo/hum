@@ -1,5 +1,9 @@
 import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
 import type { PurchaseAction } from "./purchase-client.ts";
+import {
+  type PurchaseReceiving,
+  parsePurchaseReceiving,
+} from "./purchase-receiving.ts";
 import type {
   PurchaseDecision,
   PurchaseJob,
@@ -32,7 +36,7 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   allocation_jobs?: PurchaseJob[];
   allocation_orders?: {
     id: string;
-    status: PurchaseRequestStatus;
+    status: PurchaseOrderStatus;
     vendor_name: string;
     total_cost: string;
     currency: string;
@@ -98,7 +102,7 @@ export function parsePurchaseRequest(
             typeof order.vendor_name !== "string" ||
             typeof order.total_cost !== "string" ||
             typeof order.currency !== "string" ||
-            !requestStates.includes(order.status),
+            !orderStates.includes(order.status),
         ))) ||
     (record.allocation_remaining !== undefined &&
       (!Number.isSafeInteger(record.allocation_remaining) ||
@@ -358,7 +362,7 @@ export type AllocatedOrderRecord = {
   order: {
     id: string;
     site_id: string;
-    status: "pending" | "approved" | "rejected";
+    status: PurchaseOrderStatus;
     version: number;
     decision_reason: string | null;
   };
@@ -372,6 +376,7 @@ export type AllocatedOrderRecord = {
     assigned_units: number;
     terms: Terms;
     jobs: PurchaseJob[];
+    receiving?: PurchaseReceiving;
   }[];
 };
 
@@ -384,7 +389,7 @@ export function parseAllocatedOrder(
   if (
     record?.order?.id !== id ||
     record.order.site_id !== site ||
-    !requestStates.includes(record.order.status) ||
+    !orderStates.includes(record.order.status) ||
     !Number.isSafeInteger(record.order.version) ||
     typeof record.vendor_name !== "string" ||
     typeof record.can_edit !== "boolean" ||
@@ -408,7 +413,14 @@ export function parseAllocatedOrder(
     )
   )
     throw new Error("invalid_allocated_order");
-  return record;
+  return {
+    ...record,
+    lines: record.lines.map((line) =>
+      line.receiving === undefined
+        ? line
+        : { ...line, receiving: parsePurchaseReceiving(line.receiving) },
+    ),
+  };
 }
 
 export type AllocatedOrderDraft = {
@@ -452,7 +464,7 @@ export function parseAllocatedRevision(value: unknown): AllocatedRevision {
   const revision = value as AllocatedRevision;
   if (
     typeof revision?.token !== "string" ||
-    !requestStates.includes(revision.preview?.status) ||
+    !orderStates.includes(revision.preview?.status) ||
     !Array.isArray(revision.preview.lines) ||
     !revision.preview.lines.length ||
     revision.preview.lines.some(

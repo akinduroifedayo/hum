@@ -12,6 +12,18 @@ import type { Pool, PoolClient } from "pg";
 
 export type PurchaseDb = Pool | PoolClient;
 
+export async function lockPurchasing(
+  tx: ActorTx,
+  site: string,
+  write: boolean,
+) {
+  await tx.client.query(
+    `SELECT ${write ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared"}(
+       hashtextextended('purchasing:' || $1::uuid::text, 0))`,
+    [site],
+  );
+}
+
 export interface RequestRow extends RecordFields {
   site_id: string;
   part_bin_id: string;
@@ -173,15 +185,32 @@ export async function stockPosition(db: PurchaseDb, site: string, bin: BinRow) {
     [site, bin.storeroom_id, bin.part_id],
   );
   const pipeline = await db.query<{ pending: string }>(
-    `SELECT coalesce(sum(t.stock_units), 0) AS pending
-       FROM purchase_request q
-       JOIN part_bin pb ON pb.id = q.part_bin_id
-       LEFT JOIN purchase_order o ON o.request_id = q.id
-       JOIN purchase_terms t ON t.id = coalesce(o.terms_id, q.terms_id)
-       WHERE q.site_id = $1 AND pb.storeroom_id = $2 AND q.part_id = $3
-         AND pb.deleted_at IS NULL
-         AND ((o.id IS NULL AND q.status IN ('pending', 'approved'))
-           OR o.status IN ('pending', 'approved'))`,
+    `WITH matching AS (
+         SELECT q.* FROM purchase_request q
+         JOIN part_bin pb ON pb.id = q.part_bin_id AND pb.site_id = q.site_id
+         WHERE q.site_id = $1 AND pb.storeroom_id = $2 AND q.part_id = $3
+           AND q.deleted_at IS NULL AND pb.deleted_at IS NULL
+       ), allocated AS (
+         SELECT a.request_id, sum(a.assigned_units) AS assigned,
+                coalesce(sum(t.stock_units) FILTER (WHERE o.status <> 'dispatched'), 0) AS supplied
+         FROM matching q
+         JOIN purchase_order_allocation a ON a.site_id = q.site_id AND a.request_id = q.id
+         JOIN purchase_allocated_order o ON o.site_id = a.site_id AND o.id = a.order_id
+         JOIN purchase_terms t ON t.site_id = a.site_id AND t.id = a.terms_id
+         WHERE o.status IN ('pending', 'approved', 'dispatched')
+           AND o.deleted_at IS NULL AND a.deleted_at IS NULL
+         GROUP BY a.request_id
+       )
+       SELECT coalesce(sum(CASE
+         WHEN o.status IN ('pending', 'approved') THEN t.stock_units
+         WHEN o.id IS NOT NULL OR q.status NOT IN ('pending', 'approved') THEN 0
+         WHEN a.request_id IS NOT NULL THEN a.supplied + greatest(0, q.requested_units - a.assigned)
+         ELSE t.stock_units
+       END), 0) AS pending
+       FROM matching q
+       LEFT JOIN purchase_order o ON o.site_id = q.site_id AND o.request_id = q.id
+       JOIN purchase_terms t ON t.site_id = q.site_id AND t.id = coalesce(o.terms_id, q.terms_id)
+       LEFT JOIN allocated a ON a.request_id = q.id`,
     [site, bin.storeroom_id, bin.part_id],
   );
   return {
