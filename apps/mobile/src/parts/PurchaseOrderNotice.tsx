@@ -4,6 +4,7 @@ import {
   directPurchaseCopy,
   type PurchaseRequestRecord,
   type parseReceivablePurchaseOrders,
+  purchaseDestinationLabel,
   purchaseExceptionCopy,
   purchaseServiceDatePath,
   type ReplenishmentSuggestion,
@@ -666,7 +667,7 @@ export function PurchaseOrderNotice({
                     onOpenJob?.(record.destination.work_order_id)
                   }
                 >
-                  {`${directPurchaseCopy.label(record.destination.line_kind)} · ${record.destination.work_order_id}`}
+                  {`${directPurchaseCopy.label(record.destination.line_kind)} · ${purchaseDestinationLabel(record.destination)}`}
                 </Button>
               )}
               {record.receivingOrder?.destination?.line_kind === "service" && (

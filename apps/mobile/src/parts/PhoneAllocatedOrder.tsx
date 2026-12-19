@@ -6,6 +6,7 @@ import {
   allocatedRevisionInput,
   directPurchaseCopy,
   type PurchaseDecision,
+  purchaseDestinationLabel,
   purchaseExceptionCopy,
   purchaseServiceDatePath,
   receivingCopy,
@@ -220,7 +221,7 @@ export function PhoneAllocatedOrder({
                       onOpenJob?.(line.destination.work_order_id)
                     }
                   >
-                    {line.destination.work_order_id}
+                    {purchaseDestinationLabel(line.destination)}
                   </Button>
                 )}
                 {line.destination?.line_kind === "service" && (

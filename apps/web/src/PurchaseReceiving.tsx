@@ -4,6 +4,7 @@ import {
   type PurchaseDelivery,
   type PurchaseOrderRecord,
   purchaseCopy,
+  purchaseDestinationLabel,
   purchaseExceptionCopy,
   purchaseReceiptInput,
   purchaseReceiptsPath,
@@ -144,7 +145,7 @@ export function PurchaseReceiving({
       {order.destination && (
         <p>
           {directPurchaseCopy.label(order.destination.line_kind)} ·{" "}
-          {order.destination.work_order_id}
+          {purchaseDestinationLabel(order.destination)}
         </p>
       )}
       {data.enabled && (!open || recorded) && (

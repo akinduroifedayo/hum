@@ -9,6 +9,7 @@ import {
   type PurchaseDecision,
   parseAllocatedOrder,
   parseAllocatedRevision,
+  purchaseDestinationLabel,
   purchaseServiceDatePath,
   purchaseCopy as w,
 } from "@hum/session";
@@ -218,7 +219,7 @@ export function LiveAllocatedOrder({
                   }
                 >
                   {directPurchaseCopy.workDestination} ·{" "}
-                  {line.destination.work_order_id}
+                  {purchaseDestinationLabel(line.destination)}
                 </button>
               )}
               {line.destination?.line_kind === "service" && (

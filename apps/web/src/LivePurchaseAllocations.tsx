@@ -10,6 +10,7 @@ import {
   type PurchaseRequestRecord,
   parseAllocationPreview,
   parseSavedAllocations,
+  purchaseDestinationLabel,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -229,7 +230,7 @@ export function LivePurchaseAllocations({
                     {destination && (
                       <p>
                         {directPurchaseCopy.label(destination.line_kind)} ·{" "}
-                        {destination.work_order_id}
+                        {purchaseDestinationLabel(destination)}
                       </p>
                     )}
                     <p>
@@ -254,7 +255,7 @@ export function LivePurchaseAllocations({
               {source.destination && (
                 <p>
                   {directPurchaseCopy.label(source.destination.line_kind)} ·{" "}
-                  {source.destination.work_order_id}
+                  {purchaseDestinationLabel(source.destination)}
                 </p>
               )}
               <p>

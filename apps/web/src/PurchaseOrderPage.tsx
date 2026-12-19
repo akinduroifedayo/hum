@@ -4,6 +4,7 @@ import {
   directPurchaseCopy,
   type PurchaseOrderRecord,
   parsePurchaseOrder,
+  purchaseDestinationLabel,
   purchaseOrderPath,
   purchaseServiceDatePath,
   purchaseCopy as w,
@@ -162,7 +163,7 @@ export function PurchaseOrderPage({
                 }
               >
                 {directPurchaseCopy.label(order.destination.line_kind)} ·{" "}
-                {order.destination.work_order_id}
+                {purchaseDestinationLabel(order.destination)}
               </button>
             )}
             <PurchaseRecordTerms quote={order} />

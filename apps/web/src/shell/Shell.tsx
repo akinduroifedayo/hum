@@ -387,15 +387,6 @@ export function Shell({
     stockAlert?: boolean;
     sourceRequest?: boolean;
   } | null>(null);
-  function openCostPurchaseOrder(id: string, allocated: boolean) {
-    if (!mayPurchase) return;
-    setPurchaseInitial({
-      siteId: site.id,
-      id,
-      ...(allocated && { allocatedId: id }),
-    });
-    setPage("purchases");
-  }
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -461,6 +452,20 @@ export function Shell({
     setPurchaseInitial(null);
     setPageState(next);
   }, []);
+  function openCostPurchaseOrder(id: string, allocated: boolean) {
+    if (!mayPurchase) return;
+    if (allocated) {
+      setPage("purchases");
+      setPurchaseInitial({ siteId: site.id, id, allocatedId: id });
+    } else {
+      setPurchaseOrder({
+        kind: "purchase_order",
+        id,
+        siteId: site.id,
+        commentId: null,
+      });
+    }
+  }
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 

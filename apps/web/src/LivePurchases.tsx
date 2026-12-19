@@ -9,6 +9,7 @@ import {
   parsePurchaseResponse,
   parseStockAlert,
   purchaseCommand,
+  purchaseDestinationLabel,
   purchaseRequestsPath,
   type ReplenishmentSuggestion,
   replenishmentRows,
@@ -716,7 +717,7 @@ export function LivePurchases({
                 <section className="purchase-section">
                   <p>
                     {row.destination
-                      ? `${directPurchaseCopy.label(row.destination.line_kind)} · ${row.destination.work_order_id}`
+                      ? `${directPurchaseCopy.label(row.destination.line_kind)} · ${purchaseDestinationLabel(row.destination)}`
                       : `${w.bin} · ${row.part_bin_id}`}
                   </p>
                   {row.jobs.map((job) => (

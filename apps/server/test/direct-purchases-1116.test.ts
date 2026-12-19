@@ -7,6 +7,7 @@ import {
   type PurchaseServiceDate,
   parseWorkOrderDetail,
   purchaseServiceDatePath,
+  workOrderOf,
 } from "@hum/session";
 import { createLabourService } from "../src/labour.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
@@ -147,6 +148,17 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
     (row) => row.destination?.line_kind === "service",
   );
   assert.ok(stockLine && itemLine && serviceLine);
+  const code = (
+    await h.pool.query<{ code: string }>(
+      "SELECT code FROM work_order WHERE id = $1",
+      [workOrder.id],
+    )
+  ).rows[0]?.code;
+  assert.match(code ?? "", /^WO-/);
+  for (const line of [itemLine, serviceLine]) {
+    assert.equal(line.destination?.work_order_code, code);
+    assert.equal(line.destination?.work_order_id, workOrder.id);
+  }
   assert.deepEqual(
     await purchasing.saveServiceDate(
       lead,
@@ -244,6 +256,21 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
   );
   assert.ok("order" in sent, JSON.stringify(sent));
   assert.equal((await readReady())?.purchase_services_booked, true);
+  const phone = await h.device(lead, "direct-purchases-lead");
+  const synced = async () => {
+    await phone.engine.pull();
+    const data = phone.store.record("work_order", workOrder.id);
+    const order = workOrderOf(data?.data);
+    assert.ok(order);
+    return order;
+  };
+  assert.equal(
+    (await synced()).readiness.find(
+      (row) => row.check === "tools_or_contractor_booked",
+    )?.met,
+    true,
+  );
+
   assert.equal(
     Number((await readStock())?.on_order) - Number(startStock.on_order),
     6,
@@ -271,6 +298,16 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
     },
   ]);
   assert.equal((await readReady())?.purchase_services_booked, false);
+  assert.equal(
+    (await synced()).readiness.find(
+      (row) => row.check === "tools_or_contractor_booked",
+    )?.met,
+    false,
+  );
+  assert.equal(
+    (await synced()).readiness.find((row) => row.check === "parts_kitted")?.met,
+    false,
+  );
   const get = () =>
     purchasing.allocatedOrderDetail(buyer, site.id, original.id);
   const delivery = (units: number) => ({
@@ -308,6 +345,11 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
   assert.deepEqual(replay, partial);
   const after = await get();
   assert.ok("lines" in after, JSON.stringify(after));
+  assert.equal(
+    after.lines.find((row) => row.id === itemLine.id)?.destination
+      ?.work_order_code,
+    code,
+  );
   assert.equal(
     after.lines.find((row) => row.id === itemLine.id)?.receiving?.due,
     1,

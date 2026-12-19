@@ -397,6 +397,27 @@ export async function approvalCeiling(
   };
 }
 
+export async function purchaseDestination(db: PurchaseDb, request: RequestRow) {
+  const {
+    line_kind,
+    part_id,
+    destination_work_order_id: work_order_id,
+  } = request;
+  if (line_kind === "stock" || !work_order_id) return undefined;
+  const {
+    rows: [work],
+  } = await db.query<{ code: string | null }>(
+    "SELECT code FROM work_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+    [work_order_id, request.site_id],
+  );
+  return {
+    line_kind,
+    part_id,
+    work_order_id,
+    ...(work?.code ? { work_order_code: work.code } : {}),
+  };
+}
+
 export async function purchaseView(
   db: PurchaseDb,
   request: RequestRow,
@@ -423,17 +444,12 @@ export async function purchaseView(
     )
   ).rows;
   const terms = new Map(quoteRows.map((row) => [row.id, toTerms(row)]));
+  const destination = await purchaseDestination(db, request);
   return {
     id: request.id,
     site_id: site,
     part_bin_id: request.part_bin_id,
-    ...(request.line_kind !== "stock" && {
-      destination: {
-        line_kind: request.line_kind,
-        part_id: request.part_id,
-        work_order_id: request.destination_work_order_id,
-      },
-    }),
+    ...(destination && { destination }),
     part_id: request.part_id,
     requester_id: request.created_by,
     requested_units: Number(request.requested_units),

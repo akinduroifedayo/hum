@@ -7,6 +7,7 @@ import {
   groupAllocationDraft,
   type PartVendorSummary,
   type PurchaseRequestRecord,
+  purchaseDestinationLabel,
   spokenText,
   purchaseCopy as w,
 } from "@hum/session";
@@ -238,7 +239,7 @@ export function PhonePurchaseAllocations({
                     {destination && (
                       <Note>
                         {directPurchaseCopy.label(destination.line_kind)} ·{" "}
-                        {destination.work_order_id}
+                        {purchaseDestinationLabel(destination)}
                       </Note>
                     )}
                     <Note>{`${line.request_id} · ${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>

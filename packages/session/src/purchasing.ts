@@ -281,7 +281,12 @@ export type DirectPurchaseDestination = {
   line_kind: "item" | "service";
   part_id: string;
   work_order_id: string;
+  work_order_code?: string;
 };
+
+export const purchaseDestinationLabel = (
+  destination: DirectPurchaseDestination,
+) => destination.work_order_code ?? destination.work_order_id;
 
 export type NewPurchaseRequest = {
   part_bin_id: string | null;

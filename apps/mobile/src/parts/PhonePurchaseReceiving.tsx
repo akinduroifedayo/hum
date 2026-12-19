@@ -3,6 +3,7 @@ import {
   directPurchaseCopy,
   type PurchaseOrderRecord,
   purchaseCopy,
+  purchaseDestinationLabel,
   receiptQuantities,
   receivingCopy as w,
 } from "@hum/session";
@@ -199,6 +200,12 @@ export function PhonePurchaseReceiving({
   return (
     <>
       <Note>{`${receivingTitle} · ${live.id} · ${live.vendor}`}</Note>
+      {live.destination && (
+        <Note>
+          {directPurchaseCopy.label(live.destination.line_kind)} ·{" "}
+          {purchaseDestinationLabel(live.destination)}
+        </Note>
+      )}
       <Note>{`${w.packSize} ${live.terms.pack_size} · ${w.due} ${data.due}`}</Note>
       {review === null ? (
         <>

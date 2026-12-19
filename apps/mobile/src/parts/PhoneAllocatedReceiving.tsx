@@ -2,6 +2,7 @@ import {
   type AllocatedOrderRecord,
   directPurchaseCopy,
   purchaseCopy,
+  purchaseDestinationLabel,
   purchaseReceiptInput,
   receiptQuantities,
   receivingCopy as w,
@@ -91,7 +92,7 @@ export function PhoneAllocatedReceiving({
     planned.some(({ blank }) => !blank);
   const name = (line: (typeof lines)[number]) =>
     line.destination
-      ? `${line.part_name ?? line.request_id} · ${directPurchaseCopy.label(line.destination.line_kind)} · ${line.destination.work_order_id}`
+      ? `${line.part_name ?? line.request_id} · ${directPurchaseCopy.label(line.destination.line_kind)} · ${purchaseDestinationLabel(line.destination)}`
       : (line.part_name ?? line.request_id);
 
   async function reconcile(

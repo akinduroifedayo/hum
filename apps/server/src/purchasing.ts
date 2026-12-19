@@ -65,6 +65,7 @@ import {
   type OrderRow,
   type PurchaseDb,
   pendingSince,
+  purchaseDestination,
   purchaseView,
   type RequestRow,
   recordPurchaseHistory,
@@ -2486,7 +2487,7 @@ export function createPurchasingService({
             currency: terms.currency,
             lead_days: terms.lead_time_days,
             terms,
-            ...(request.line_kind !== "stock" && {
+            ...(view.destination && {
               destination: view.destination,
             }),
             ...(request.line_kind === "service" && {
@@ -2865,6 +2866,7 @@ export function createPurchasingService({
             "not_found",
           );
           origins.push(request);
+          const destination = await purchaseDestination(client, request);
           const terms = await loadTerms(client, site, line.terms_id);
           const history =
             order.status === "dispatched"
@@ -2895,13 +2897,7 @@ export function createPurchasingService({
             jobs: line.jobs,
             assigned_units: line.assigned_units,
             terms,
-            ...(request.line_kind !== "stock" && {
-              destination: {
-                line_kind: request.line_kind,
-                part_id: request.part_id,
-                work_order_id: request.destination_work_order_id,
-              },
-            }),
+            ...(destination && { destination }),
             ...(request.line_kind === "service" && {
               service_date:
                 (await readServiceDate(client, site, id, line.id)) ?? null,
