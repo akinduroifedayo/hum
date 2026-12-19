@@ -105,6 +105,23 @@ export interface PurchaseClient {
 }
 
 export const purchaseCopy = {
+  decisionReason: t("session.purchases.decisionReason"),
+  combine: t("session.purchases.combine"),
+  split: t("session.purchases.split"),
+  addVendor: t("session.purchases.addVendor"),
+  reviewOrders: t("session.purchases.reviewOrders"),
+  saveOrders: t("session.purchases.saveOrders"),
+  requested: t("session.purchases.requested"),
+  assigned: t("session.purchases.assigned"),
+  packExcess: t("session.purchases.packExcess"),
+  noBalance: t("session.purchases.noBalance"),
+  allocationError: t("session.purchases.allocationError"),
+  allocationRefresh: t("session.purchases.allocationRefresh"),
+  refreshRequests: t("session.purchases.refreshRequests"),
+  loadingOffers: t("session.purchases.loadingOffers"),
+  allocationSaved: t("session.purchases.allocationSaved"),
+  noOffers: t("session.purchases.noOffers"),
+
   postComment: t("session.purchases.postComment"),
   editComment: t("session.purchases.editComment"),
   withdraw: t("session.purchases.withdraw"),

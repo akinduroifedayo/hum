@@ -19,6 +19,8 @@ import {
 } from "../comments/Thread.tsx";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
+import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
+import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
 import { PurchaseDraftScreen } from "./PurchaseDraftScreen.tsx";
 import { PurchaseChoice, PurchaseQuoteView } from "./PurchaseFixtureScreen.tsx";
 import type {
@@ -31,7 +33,7 @@ import {
 } from "./vendor-controls.tsx";
 
 export type PurchaseTarget = {
-  kind: "request" | "order";
+  kind: "request" | "order" | "allocation";
   id: string;
   commentId?: string;
 };
@@ -66,6 +68,32 @@ export function PurchaseOrderNotice({
   const [editor, setEditor] = useState<"new" | PurchaseRequestRecord | null>(
     null,
   );
+  const [picked, setPicked] = useState<string[]>([]);
+  const [allocation, setAllocation] = useState<string[] | null>(null);
+  const [sources, setSources] = useState<PurchaseRequestRecord[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [sourceRevision, refreshSources] = useState(0);
+  useEffect(() => {
+    if (!allocation || !online) return;
+    const controller = new AbortController();
+    setRefreshing(true);
+    void Promise.all(
+      allocation.map((id) =>
+        api.record(siteId, { id, kind: "request" }, controller.signal),
+      ),
+    ).then((answers) => {
+      if (controller.signal.aborted) return;
+      setSources(
+        answers.every((answer) => answer.kind === "ok")
+          ? answers.flatMap((answer) =>
+              answer.kind === "ok" ? [answer.value] : [],
+            )
+          : [],
+      );
+      setRefreshing(false);
+    });
+    return () => controller.abort();
+  }, [api, allocation, online, siteId, sourceRevision]);
   const [orders, showOrders] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
   const before = cursors.at(-1);
@@ -88,9 +116,14 @@ export function PurchaseOrderNotice({
       setConfirmVersion(null);
       return;
     }
+    if (selection?.kind === "allocation") return;
     const request = selection
       ? api
-          .record(siteId, selection, controller.signal)
+          .record(
+            siteId,
+            { id: selection.id, kind: selection.kind },
+            controller.signal,
+          )
           .then(
             (answer): ViewData =>
               answer.kind === "ok"
@@ -154,7 +187,10 @@ export function PurchaseOrderNotice({
   }
 
   function back() {
-    if (editor) {
+    if (allocation) {
+      setAllocation(null);
+      setSources([]);
+    } else if (editor) {
       setEditor(null);
     } else if (!selection || target) {
       onClose();
@@ -188,7 +224,35 @@ export function PurchaseOrderNotice({
                 : (record?.vendor_name ??
                   (selection?.kind === "order" ? w.order : w.title))}
           </HumText>
-          {editor && prepare && online ? (
+          {selection?.kind === "allocation" ? (
+            <PhoneAllocatedOrder
+              key={selection.id}
+              api={api}
+              site={siteId}
+              id={selection.id}
+              online={online}
+              revision={revision}
+            />
+          ) : allocation && prepare ? (
+            <PhonePurchaseAllocations
+              key={siteId}
+              api={api}
+              catalogue={prepare}
+              site={siteId}
+              sources={refreshing || !online ? [] : sources}
+              loading={refreshing}
+              online={online}
+              onBack={back}
+              onSaved={(id) => {
+                back();
+                select({ kind: "allocation", id });
+                setPicked([]);
+                setMessage(w.allocationSaved);
+                retry((n) => n + 1);
+              }}
+              refresh={() => refreshSources((n) => n + 1)}
+            />
+          ) : editor && prepare && online ? (
             <PurchaseDraftScreen
               api={api}
               parts={prepare}
@@ -233,29 +297,55 @@ export function PurchaseOrderNotice({
               {current.rows.every((row) => orders && row.order === null) ? (
                 <Note>{w.empty}</Note>
               ) : null}
+              {!orders && prepare && online && picked.length > 0 && (
+                <Button
+                  onPress={() => setAllocation(picked)}
+                >{`${w.combine} · ${picked.length} · ${current.rows.filter((row) => picked.includes(row.id)).reduce((sum, row) => sum + (row.allocation_remaining ?? 0), 0)} ${w.stockUnits}`}</Button>
+              )}
               {current.rows.map((row) => {
                 const shown = orders ? row.order : row;
                 return shown ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    key={shown.id}
-                    onPress={() =>
-                      select({
-                        kind: orders ? "order" : "request",
-                        id: shown.id,
-                      })
-                    }
-                    style={{
-                      paddingVertical: spacing.sm,
-                      borderTopWidth: 1,
-                      borderTopColor: colors.hairline,
-                    }}
-                  >
-                    <HumText type="row-title" color={colors.textPrimary}>
-                      {row.vendor_name}
-                    </HumText>
-                    <Note>{`${shown.id} · ${w[shown.status]} · ${vendorMoney(shown.terms.total_cost, shown.terms.currency)}`}</Note>
-                  </Pressable>
+                  <View key={shown.id}>
+                    {!orders &&
+                      prepare &&
+                      online &&
+                      (row.allocation_remaining ?? 0) > 0 && (
+                        <Pressable
+                          accessibilityRole="checkbox"
+                          accessibilityState={{
+                            checked: picked.includes(row.id),
+                          }}
+                          onPress={() =>
+                            setPicked((current) =>
+                              current.includes(row.id)
+                                ? current.filter((id) => id !== row.id)
+                                : [...current, row.id],
+                            )
+                          }
+                        >
+                          <Note>{`${picked.includes(row.id) ? "✓" : "○"} ${row.part_name}`}</Note>
+                        </Pressable>
+                      )}
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        select({
+                          kind: orders ? "order" : "request",
+                          id: shown.id,
+                        })
+                      }
+                      style={{
+                        paddingVertical: spacing.sm,
+                        borderTopWidth: 1,
+                        borderTopColor: colors.hairline,
+                      }}
+                    >
+                      <HumText type="row-title" color={colors.textPrimary}>
+                        {row.vendor_name}
+                      </HumText>
+                      <Note>{`${shown.id} · ${w[shown.status]} · ${vendorMoney(shown.terms.total_cost, shown.terms.currency)}`}</Note>
+                    </Pressable>
+                  </View>
                 ) : null;
               })}
               {before ? (
@@ -281,6 +371,26 @@ export function PurchaseOrderNotice({
               <HumText type="row-title" color={colors.textPrimary}>
                 {record.part_name}
               </HumText>
+              {prepare &&
+                online &&
+                !record.order &&
+                record.status === "approved" &&
+                ((record.allocation_remaining ?? 0) > 0 ? (
+                  <Button
+                    onPress={() => setAllocation([record.id])}
+                  >{`${w.split} · ${w.remaining} ${record.allocation_remaining}`}</Button>
+                ) : (
+                  <Note>{w.noBalance}</Note>
+                ))}
+              {online &&
+                record.allocation_orders?.map((order) => (
+                  <Button
+                    key={order.id}
+                    onPress={() => select({ kind: "allocation", id: order.id })}
+                  >
+                    {`${order.vendor_name} · ${w[order.status]}`}
+                  </Button>
+                ))}
               <PurchaseQuoteView
                 quote={{
                   terms: version.terms,

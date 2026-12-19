@@ -436,3 +436,36 @@
 .purchase-approval-settings form > button + button {
   margin-inline-start: var(--space-sm);
 }
+
+.purchase-allocation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.purchase .purchase-allocation fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin-block: var(--space-sm);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-control);
+}
+.purchase .purchase-allocation label {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.purchase-allocation input,
+.purchase-allocation select {
+  max-width: 100%;
+}
+.purchase-allocation-loading {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+.purchase-allocation-loading .hum-skeleton {
+  height: 2rem;
+  width: 100%;
+}

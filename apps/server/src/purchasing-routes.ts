@@ -59,6 +59,13 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
     links.length > 100
   )
     return null;
+  const jobs = readJobs(links);
+  return jobs
+    ? { part_bin_id: bin, part_vendor_id: offer, units: body.units, jobs }
+    : null;
+}
+
+function readJobs(links: readonly unknown[]) {
   const jobs: PurchaseJob[] = [];
   const seen = new Set<string>();
   for (const value of links) {
@@ -69,7 +76,80 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
     seen.add(id);
     jobs.push({ work_order_id: id, units: job.units });
   }
-  return { part_bin_id: bin, part_vendor_id: offer, units: body.units, jobs };
+  return jobs;
+}
+
+function readAllocatedOrders(value: unknown) {
+  const body = fields(value, ["batch_id", "orders", "review_token"]);
+  const batch = uuid(body?.batch_id);
+  if (
+    !batch ||
+    !Array.isArray(body?.orders) ||
+    body.orders.length === 0 ||
+    body.orders.length > 100
+  )
+    return null;
+  const orders = [];
+  let lineCount = 0;
+  for (const order of body.orders) {
+    if (!Array.isArray(order) || order.length === 0) return null;
+    lineCount += order.length;
+    if (lineCount > 100) return null;
+    const lines = [];
+    for (const value of order) {
+      const line = fields(value, [
+        "request_id",
+        "version",
+        "part_vendor_id",
+        "units",
+        "jobs",
+      ]);
+      const request = uuid(line?.request_id);
+      const offer = uuid(line?.part_vendor_id);
+      if (
+        !line ||
+        !request ||
+        !offer ||
+        !integer(line.version, 2_147_483_647) ||
+        !integer(line.units, MAX_PURCHASE_UNITS) ||
+        !Array.isArray(line.jobs) ||
+        line.jobs.length > 100
+      )
+        return null;
+      const jobs = readJobs(line.jobs);
+      if (!jobs) return null;
+      jobs.sort((a, b) => a.work_order_id.localeCompare(b.work_order_id));
+      lines.push({
+        request_id: request,
+        version: line.version,
+        part_vendor_id: offer,
+        units: line.units,
+        jobs,
+      });
+    }
+    orders.push(lines);
+  }
+  const token = body.review_token;
+  if (
+    token !== undefined &&
+    (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token))
+  )
+    return null;
+  return { batch, orders, token };
+}
+
+function readDecision(body: Record<string, unknown>) {
+  const { decision } = body;
+  if (decision !== "approve" && decision !== "reject") return null;
+  const supplied = body.reason;
+  const reason = typeof supplied === "string" ? supplied.trim() : null;
+  if (
+    (supplied != null && reason === null) ||
+    (reason !== null &&
+      (!reason || reason.includes("\0") || reason.length > 2000))
+  )
+    return null;
+  return { decision, reason } as const;
 }
 
 function readEdit(body: Record<string, unknown>): PurchaseOrderEdit | null {
@@ -104,6 +184,10 @@ type Result = Awaited<
     | PurchasingService["preview"]
     | PurchasingService["submit"]
     | PurchasingService["approvalSettings"]
+    | PurchasingService["allocatedOrderDetail"]
+    | PurchasingService["createAllocatedOrders"]
+    | PurchasingService["decideAllocatedOrder"]
+    | PurchasingService["reviseAllocatedLine"]
   >
 >;
 
@@ -281,6 +365,95 @@ export function mountPurchasingRoutes(
     }),
   );
 
+  const allocated = "/api/sites/:siteId/purchase-allocated-orders";
+  app.post(
+    allocated,
+    handler(async (c, person, site) => {
+      const input = readAllocatedOrders(await c.req.json().catch(() => null));
+      if (!input) return bad(c);
+      const result = await service.createAllocatedOrders(
+        person,
+        site,
+        input.orders,
+        input.batch,
+        input.token ? { token: input.token } : {},
+      );
+      if ("error" in result) return send(c, result);
+      return c.json(
+        {
+          orders: result.orders.map(({ id, status, version }) => ({
+            id,
+            status,
+            version,
+          })),
+        },
+        201,
+      );
+    }),
+  );
+  app.post(
+    // i18n-ignore: API route pattern
+    `${allocated}/preview`,
+    handler(async (c, person, site) => {
+      const input = readAllocatedOrders(await c.req.json().catch(() => null));
+      if (!input) return bad(c);
+      return send(
+        c,
+        await service.createAllocatedOrders(
+          person,
+          site,
+          input.orders,
+          input.batch,
+          { preview: true },
+        ),
+      );
+    }),
+  );
+  app.get(
+    `${allocated}/:requestId`,
+    handler(async (c, person, site, id) =>
+      id
+        ? send(c, await service.allocatedOrderDetail(person, site, id))
+        : bad(c),
+    ),
+  );
+  function allocationRevision(preview: boolean) {
+    return mutation(
+      ["units", "expected_date", "vendor_id", "review_token"],
+      async (c, body, person, site, id, version) => {
+        const line = uuid(c.req.param("lineId"));
+        const { version: _version, vendor_id, review_token, ...fields } = body;
+        const vendor = uuid(vendor_id);
+        const edit = readEdit(fields);
+        if (
+          !line ||
+          (!edit && !vendor) ||
+          (vendor_id !== undefined && !vendor) ||
+          (Object.keys(fields).length > 0 && !edit) ||
+          (review_token !== undefined &&
+            (typeof review_token !== "string" ||
+              !/^[0-9a-f]{64}$/.test(review_token)))
+        )
+          return bad(c);
+        return send(
+          c,
+          await service.reviseAllocatedLine(
+            person,
+            site,
+            id,
+            line,
+            version,
+            { ...edit, vendor_id: vendor ?? undefined },
+            { preview, token: review_token },
+          ),
+        );
+      },
+    );
+  }
+  // i18n-ignore: API route pattern
+  const allocationLine = `${allocated}/:requestId/lines/:lineId`;
+  app.post(`${allocationLine}/preview`, allocationRevision(true));
+  app.patch(allocationLine, allocationRevision(false));
   app.get(
     record,
     handler(async (c, person, site, id) =>
@@ -291,26 +464,18 @@ export function mountPurchasingRoutes(
   for (const [path, decide] of [
     [`${record}/decision`, service.decideRequest],
     [`${record}/order/decision`, service.decideOrder],
+    // i18n-ignore: API route pattern
+    [`${allocated}/:requestId/decision`, service.decideAllocatedOrder],
   ] as const) {
     app.post(
       path,
       mutation(
         ["decision", "reason"],
         async (c, body, person, site, id, version) => {
-          const { decision } = body;
-          if (decision !== "approve" && decision !== "reject") return bad(c);
-          const supplied = body.reason;
-          const reason = typeof supplied === "string" ? supplied.trim() : null;
-          if (
-            (supplied != null && reason === null) ||
-            (reason !== null &&
-              (!reason || reason.includes("\0") || reason.length > 2000))
-          )
-            return bad(c);
-          return send(
-            c,
-            await decide(person, site, id, version, { decision, reason }),
-          );
+          const decision = readDecision(body);
+          return decision
+            ? send(c, await decide(person, site, id, version, decision))
+            : bad(c);
         },
       ),
     );

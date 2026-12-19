@@ -1648,13 +1648,19 @@ function Frame({
   const openInboxRecord = (record: RecordRef) => {
     if (
       record.table === "purchase_order" ||
-      record.table === "purchase_request"
+      record.table === "purchase_request" ||
+      record.table === "purchase_allocated_order"
     ) {
       if (orderScope && purchaseOrder)
         setPurchaseNotice({
           target: {
             id: record.id,
-            kind: record.table === "purchase_order" ? "order" : "request",
+            kind:
+              record.table === "purchase_allocated_order"
+                ? "allocation"
+                : record.table === "purchase_order"
+                  ? "order"
+                  : "request",
             ...(record.commentId && { commentId: record.commentId }),
           },
           scope: orderScope,

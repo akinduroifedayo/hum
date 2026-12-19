@@ -381,6 +381,7 @@ export function Shell({
   const [purchaseInitial, setPurchaseInitial] = useState<{
     siteId: string;
     id: string;
+    allocatedId?: string;
   } | null>(null);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
@@ -1030,9 +1031,17 @@ export function Shell({
         setPurchaseOrder(target);
         return;
       case "purchase_request":
+        if (target.allocatedId && target.siteId !== site.id) {
+          showNotifications();
+          return;
+        }
         if (mayPurchase) {
           setPage("purchases");
-          setPurchaseInitial({ siteId: site.id, id: target.id });
+          setPurchaseInitial({
+            siteId: site.id,
+            id: target.id,
+            ...(target.allocatedId && { allocatedId: target.allocatedId }),
+          });
           return;
         }
         notifications.setFilter("all");
@@ -2224,6 +2233,7 @@ export function Shell({
                 assetTypes.identity.personId,
                 session.rolesAt[site.code],
                 purchaseInitial?.id,
+                purchaseInitial?.allocatedId,
               ])}
               site={site}
               prepare={(session.rolesAt[site.code] ?? []).some((role) =>
@@ -2232,7 +2242,13 @@ export function Shell({
               parts={partsApi}
               jobs={workOrders?.api}
               online={sites.online}
+              allocatedId={
+                purchaseInitial?.siteId === site.id
+                  ? purchaseInitial.allocatedId
+                  : undefined
+              }
               initialId={
+                !purchaseInitial?.allocatedId &&
                 purchaseInitial?.siteId === site.id
                   ? purchaseInitial.id
                   : undefined

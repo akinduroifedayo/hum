@@ -35,6 +35,7 @@ export interface NotificationView {
   kind: NotificationKind;
   record_table: string;
   record_id: string;
+  allocated_order_id?: string;
   comment_id?: string;
   /** The tag chip: a work order's code; null for records with none. */
   code: string | null;
@@ -120,6 +121,9 @@ export function parseNotification(value: unknown): NotificationView {
     kind: v.kind,
     record_table: text(v.record_table),
     record_id: text(v.record_id),
+    ...(typeof v.allocated_order_id === "string" && {
+      allocated_order_id: v.allocated_order_id,
+    }),
     ...(typeof v.comment_id === "string" && { comment_id: v.comment_id }),
     code: maybeText(v.code),
     title: maybeText(v.title),

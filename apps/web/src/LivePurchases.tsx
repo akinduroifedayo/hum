@@ -14,6 +14,8 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
+import { LiveAllocatedOrder } from "./LiveAllocatedOrder.tsx";
+import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import type { PartsApi } from "./parts-api.ts";
@@ -27,6 +29,7 @@ export function LivePurchases({
   online,
   onOpenOrder,
   initialId,
+  allocatedId,
   prepare,
   parts,
   jobs,
@@ -35,12 +38,19 @@ export function LivePurchases({
   online: boolean;
   onOpenOrder: (order: string) => void;
   initialId?: string | undefined;
+  allocatedId?: string | undefined;
   prepare: boolean;
   parts: PartsApi | undefined;
   jobs: WorkOrdersApi | undefined;
 }) {
   const [queue, setQueue] =
     useState<ReturnType<typeof parsePurchaseRequests>>();
+  const [allocated, openAllocated] = useState(allocatedId);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [allocation, setAllocation] = useState<string[] | null>(null);
+  const [allocationSources, setAllocationSources] =
+    useState<PurchaseRequestRecord[]>();
+  const [allocationAttempt, refreshAllocation] = useState(0);
   const [orders, setOrders] = useState(false);
   const [query, setQuery] = useState("");
   const [editor, edit] = useState<"new" | PurchaseRequestRecord | null>(null);
@@ -84,6 +94,31 @@ export function LivePurchases({
       : null;
   const available = row && (orders || !row.order) ? row.available_actions : [];
 
+  useEffect(() => {
+    if (!allocation || !online) {
+      setAllocationSources(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    setAllocationSources(undefined);
+    void Promise.all(
+      allocation.map((id) =>
+        call(
+          `${root}/${encodeURIComponent(id)}`,
+          { method: "GET", signal: controller.signal },
+          (body) => parsePurchaseResponse(body, site.id, id),
+        ),
+      ),
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      setAllocationSources(
+        results.every((item) => item.ok)
+          ? results.flatMap((item) => (item.ok ? [item.value] : []))
+          : [],
+      );
+    });
+    return () => controller.abort();
+  }, [allocation, allocationAttempt, online, root, site.id]);
   useEffect(() => () => write.current?.abort(), []);
   useEffect(() => {
     if (!online) {
@@ -219,7 +254,7 @@ export function LivePurchases({
   return (
     <main className="purchase purchase-live">
       <div
-        className={`purchase-body${(open && quote) || editor ? " open" : ""}`}
+        className={`purchase-body${(open && quote) || editor || allocation || allocated ? " open" : ""}`}
       >
         <section
           className="parts-list-pane purchase-queue"
@@ -247,6 +282,8 @@ export function LivePurchases({
               selectedKeys={[orders ? "orders" : "requests"]}
               onSelectionChange={(keys) => {
                 edit(null);
+                setAllocation(null);
+                openAllocated(undefined);
                 setOrders(keys.has("orders"));
                 setSelected(undefined);
                 setOpen(false);
@@ -272,6 +309,26 @@ export function LivePurchases({
               }}
             />
           </div>
+          {prepare && online && !orders && picked.length > 0 && (
+            <button
+              type="button"
+              className="hum-btn"
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                edit(null);
+                setAllocation(picked);
+              }}
+            >
+              {w.combine} · {picked.length} ·{" "}
+              {rows
+                .filter((item) => picked.includes(item.id))
+                .reduce(
+                  (sum, item) => sum + (item.allocation_remaining ?? 0),
+                  0,
+                )}{" "}
+              {w.stockUnits}
+            </button>
+          )}
           {!online ? (
             <p role="status">{w.live}</p>
           ) : failed ? (
@@ -310,12 +367,32 @@ export function LivePurchases({
                 if (!current) return null;
                 return (
                   <li key={item.id} className="parts-result-item">
+                    {!orders &&
+                      prepare &&
+                      (item.allocation_remaining ?? 0) > 0 && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={picked.includes(item.id)}
+                            onChange={(event) =>
+                              setPicked((current) =>
+                                event.target.checked
+                                  ? [...current, item.id]
+                                  : current.filter((id) => id !== item.id),
+                              )
+                            }
+                          />
+                          {item.part_name}
+                        </label>
+                      )}
                     <button
                       aria-current={item.id === row?.id ? "true" : undefined}
                       className="parts-result-btn purchase-row"
                       type="button"
                       onClick={(event) => {
                         edit(null);
+                        setAllocation(null);
+                        openAllocated(undefined);
                         opener.current = event.currentTarget;
                         setSelected(item.id);
                         setConfirmedVersion(undefined);
@@ -352,7 +429,39 @@ export function LivePurchases({
             </button>
           )}
         </section>
-        {online && prepare && parts && editor && (
+        {allocated && (
+          <LiveAllocatedOrder
+            key={allocated}
+            site={site.id}
+            id={allocated}
+            online={online}
+            close={() => openAllocated(undefined)}
+          />
+        )}
+        {!allocated && prepare && allocation && !failed && (
+          <LivePurchaseAllocations
+            key={site.id}
+            site={site.id}
+            online={online}
+            sources={allocationSources ?? []}
+            loading={online && allocationSources === undefined}
+            refresh={() => {
+              refreshAllocation((n) => n + 1);
+            }}
+            onBack={() => {
+              setAllocation(null);
+              requestAnimationFrame(() => opener.current?.focus());
+            }}
+            onSaved={(id) => {
+              openAllocated(id);
+              setAllocation(null);
+              setPicked([]);
+              setNotice(w.allocationSaved);
+              setReload((n) => n + 1);
+            }}
+          />
+        )}
+        {!allocated && !allocation && online && prepare && parts && editor && (
           <LivePurchaseDraft
             key={editor === "new" ? editor : editor.id}
             site={site}
@@ -380,7 +489,7 @@ export function LivePurchases({
             }}
           />
         )}
-        {!editor && online && row && quote && (
+        {!allocated && !allocation && !editor && online && row && quote && (
           <div className="purchase-record">
             <section className="parts-detail-pane purchase-detail purchase-stack">
               <button
@@ -427,6 +536,34 @@ export function LivePurchases({
                 )}
               </section>
               <PurchaseRecordTerms quote={quote} />
+              {row.allocation_orders?.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  className="purchase-link"
+                  onClick={() => openAllocated(order.id)}
+                >
+                  {order.vendor_name} · {w[order.status]}
+                </button>
+              ))}
+              {prepare &&
+                !orders &&
+                row.status === "approved" &&
+                !row.order &&
+                ((row.allocation_remaining ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className="hum-btn"
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setAllocation([row.id]);
+                    }}
+                  >
+                    {w.split} · {w.remaining} {row.allocation_remaining}
+                  </button>
+                ) : (
+                  <p>{w.noBalance}</p>
+                ))}
               {confirm && <p>{t("web.purchases.confirmExternalDispatch")}</p>}
               <footer className="purchase-actions purchase-line">
                 <strong>

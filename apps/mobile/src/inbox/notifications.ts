@@ -577,7 +577,12 @@ export const OPENS_BY_ID: readonly string[] = [
 export function rowTarget(
   row: Pick<
     NotificationView,
-    "record_table" | "record_id" | "code" | "title" | "comment_id"
+    | "record_table"
+    | "record_id"
+    | "code"
+    | "title"
+    | "comment_id"
+    | "allocated_order_id"
   >,
   onPhone: (table: string, id: string) => boolean,
 ): RowTarget {
@@ -588,8 +593,10 @@ export function rowTarget(
   )
     return {
       kind: "open",
-      table: row.record_table,
-      id: row.record_id,
+      table: row.allocated_order_id
+        ? "purchase_allocated_order"
+        : row.record_table,
+      id: row.allocated_order_id ?? row.record_id,
       code: row.code,
       name: row.title ?? "",
       ...(row.record_table === "purchase_order" &&
@@ -622,6 +629,9 @@ export function recordTarget(
       record_id: record.id,
       title: row?.title ?? null,
       ...(row?.comment_id && { comment_id: row.comment_id }),
+      ...(row?.allocated_order_id && {
+        allocated_order_id: row.allocated_order_id,
+      }),
       code: row?.code ?? record.code ?? null,
     },
     onPhone,

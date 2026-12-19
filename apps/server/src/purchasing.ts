@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import {
   type ActorTx,
   createRecord,
@@ -28,6 +29,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { emitEvent } from "./events.ts";
+import { checkPurchaseAllocations } from "./purchase-allocations.ts";
 import {
   alreadyNotified,
   approvalCeiling,
@@ -237,6 +239,7 @@ export type PurchasingNoticeAccess = (
   awaitingDecision: boolean,
   orderId?: string | null,
   orderVersion?: number | null,
+  allocatedOrderId?: string | null,
 ) => Promise<boolean>;
 
 interface DecisionInput {
@@ -265,6 +268,65 @@ async function siteAuthority(db: PurchaseDb, site: string) {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface AllocationInput {
+  request_id: string;
+  version: number;
+  part_vendor_id: string;
+  units: number;
+  jobs: readonly { work_order_id: string; units: number }[];
+}
+
+interface AllocatedOrderRow extends RecordFields {
+  site_id: string;
+  vendor_id: string;
+  status: "pending" | "approved" | "rejected";
+  decided_by: string | null;
+  decision_reason: string | null;
+}
+
+function allocatedOrderView(order: AllocatedOrderRow) {
+  return {
+    id: order.id,
+    site_id: order.site_id,
+    vendor_id: order.vendor_id,
+    status: order.status,
+    version: order.version,
+    decided_by: order.decided_by,
+    decision_reason: order.decision_reason,
+  };
+}
+
+async function retainedAllocations(
+  db: PurchaseDb,
+  site: string,
+  requests: readonly string[],
+) {
+  const { rows } = await db.query<{
+    request_id: string;
+    vendor_id: string;
+    assigned_units: number;
+    total_minor: string;
+    jobs: AllocationInput["jobs"];
+  }>(
+    `SELECT a.request_id, a.vendor_id, a.assigned_units, t.total_minor,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object(
+           'work_order_id', j.work_order_id, 'units', j.units))
+         FROM purchase_order_allocation_job j WHERE j.allocation_id = a.id), '[]') AS jobs
+     FROM purchase_order_allocation a
+     JOIN purchase_allocated_order o ON o.id = a.order_id AND o.status <> 'rejected'
+     JOIN purchase_terms t ON t.id = a.terms_id
+     WHERE a.site_id = $1 AND a.request_id = ANY($2::uuid[])`,
+    [site, requests],
+  );
+  return rows.map((row) => ({
+    requestId: row.request_id,
+    vendorId: row.vendor_id,
+    units: row.assigned_units,
+    totalMinor: BigInt(row.total_minor),
+    jobs: row.jobs,
+  }));
+}
 
 export function createPurchasingService({
   pool,
@@ -316,6 +378,74 @@ export function createPurchasingService({
       policy.authorize(actor, action, subject),
       "role_refused",
     );
+  }
+
+  async function allocationApproval(
+    db: PurchaseDb,
+    actor: LiveActor,
+    buyer: string,
+    origins: readonly RequestRow[],
+    totals: ReadonlyMap<string, bigint>,
+    orderCost: bigint,
+  ) {
+    if (!actor.held.site.includes("Manager") || actor.personId === buyer)
+      return null;
+    let ceilings: {
+      request: bigint | null;
+      order: bigint | null;
+      enabled: boolean;
+    } | null = null;
+    for (const request of origins) {
+      if (actor.personId === request.created_by) return null;
+      const subject = { ...subjectOf(request, null), buyerId: buyer };
+      if (!policy.authorize(actor, "read", subject)) return null;
+      const orderGrant = await decisionAuthority(
+        db,
+        actor,
+        "decide_order",
+        subject,
+      );
+      const requestGrant = await decisionAuthority(
+        db,
+        actor,
+        "decide_request",
+        subject,
+      );
+      const original = await loadTerms(db, request.site_id, request.terms_id);
+      const previous = await approvalCeiling(db, request, null);
+      const requestCost = totals.get(request.id);
+      if (
+        requestCost === undefined ||
+        !orderGrant.grant ||
+        !requestGrant.grant ||
+        !previous.approved ||
+        original.currency !== actor.currency ||
+        !purchaseLimitCovers(
+          requestGrant.enabled,
+          previous.ceiling,
+          original.total_minor,
+        ) ||
+        !purchaseLimitCovers(
+          requestGrant.enabled,
+          requestGrant.ceiling,
+          original.total_minor,
+          String(requestCost),
+        ) ||
+        !purchaseLimitCovers(
+          orderGrant.enabled,
+          orderGrant.ceiling,
+          String(orderCost),
+        )
+      )
+        return null;
+      ceilings = {
+        request: requestGrant.ceiling,
+        order: orderGrant.ceiling,
+        enabled: orderGrant.enabled,
+      };
+    }
+    // The persisted policy has one ceiling per person, site and decision.
+    return ceilings;
   }
 
   async function decisionRefusal(
@@ -371,19 +501,19 @@ export function createPurchasingService({
     return null;
   }
 
-  async function approvalNotice(
-    tx: ActorTx,
+  async function approvalRecipients(
+    db: PurchaseDb,
     request: RequestRow,
     order: OrderRow | null,
   ) {
     const site = request.site_id;
     const subject = subjectOf(request, order);
     const settings = policy.persistedAuthority
-      ? await siteAuthority(tx.client, site)
+      ? await siteAuthority(db, site)
       : undefined;
-    const people = policy.approvers
+    return policy.approvers
       ? [
-          ...(await policy.approvers(tx.client, site)).filter(
+          ...(await policy.approvers(db, site)).filter(
             (person) => person !== settings?.escalation_person_id,
           ),
           settings?.escalation_person_id,
@@ -392,6 +522,15 @@ export function createPurchasingService({
           policy.requestApprover?.(site, subject),
           policy.escalationApprover?.(site, subject),
         ];
+  }
+
+  async function approvalNotice(
+    tx: ActorTx,
+    request: RequestRow,
+    order: OrderRow | null,
+  ) {
+    const site = request.site_id;
+    const people = await approvalRecipients(tx.client, request, order);
     for (const selected of people) {
       const person = selected?.toLowerCase();
       if (!person || !uuid.test(person)) continue;
@@ -416,6 +555,109 @@ export function createPurchasingService({
     }
   }
 
+  async function allocatedReviewLines(
+    db: PurchaseDb,
+    order: AllocatedOrderRow,
+  ) {
+    return (
+      await db.query<{ request_id: string; total_minor: string }>(
+        `SELECT a.request_id, t.total_minor
+       FROM purchase_order_allocation a JOIN purchase_terms t ON t.id = a.terms_id
+       WHERE a.site_id = $1 AND a.order_id = $2 ORDER BY a.request_id`,
+        [order.site_id, order.id],
+      )
+    ).rows;
+  }
+
+  async function editedPendingAllocation(
+    db: PurchaseDb,
+    order: AllocatedOrderRow,
+    person: string,
+  ) {
+    const edits = await db.query(
+      `SELECT 1 FROM audit_entry a
+       WHERE a.site_id = $1 AND a.table_name = 'purchase_allocated_order' AND a.record_id = $2
+         AND a.created_by = $3 AND a.after_value->>'status' = 'pending'
+         AND a.sync_seq > COALESCE((
+           SELECT max(sync_seq) FROM audit_entry
+           WHERE site_id = $1 AND table_name = 'purchase_allocated_order' AND record_id = $2
+             AND after_value->>'status' = 'approved'
+         ), 0)
+       LIMIT 1`,
+      [order.site_id, order.id, person],
+    );
+    return edits.rows.length > 0;
+  }
+
+  async function reviewAllocation(
+    db: PurchaseDb,
+    order: AllocatedOrderRow,
+    actor: LiveActor,
+    origins: readonly RequestRow[],
+    lines: Awaited<ReturnType<typeof allocatedReviewLines>>,
+  ) {
+    if (
+      !origins.length ||
+      !actor.held.site.includes("Manager") ||
+      (await editedPendingAllocation(db, order, actor.personId))
+    )
+      return null;
+    const totals = new Map<string, bigint>();
+    for (const line of await retainedAllocations(
+      db,
+      order.site_id,
+      origins.map(({ id }) => id),
+    ))
+      totals.set(
+        line.requestId,
+        (totals.get(line.requestId) ?? 0n) + line.totalMinor,
+      );
+    return allocationApproval(
+      db,
+      actor,
+      order.created_by,
+      origins,
+      totals,
+      lines.reduce((sum, line) => sum + BigInt(line.total_minor), 0n),
+    );
+  }
+
+  async function allocationNotice(tx: ActorTx, order: AllocatedOrderRow) {
+    if (order.status !== "pending") return;
+    const lines = await allocatedReviewLines(tx.client, order);
+    const origins = [];
+    for (const line of lines)
+      origins.push(
+        requirePurchase(
+          await getRequest(tx.client, order.site_id, line.request_id),
+          "invalid_state",
+        ),
+      );
+    const anchor = requirePurchase(origins[0], "invalid_state");
+    for (const selected of await approvalRecipients(tx.client, anchor, null)) {
+      const person = selected?.toLowerCase();
+      if (!person || !uuid.test(person)) continue;
+      const actor = await liveActor(tx.client, person, order.site_id, true);
+      if (
+        !actor ||
+        !(await reviewAllocation(tx.client, order, actor, origins, lines))
+      )
+        continue;
+      await emitEvent(tx, {
+        kind: "purchase_request_needs_approval",
+        siteId: order.site_id,
+        recordId: anchor.id,
+        payload: {
+          person_id: person,
+          push: false,
+          allocated_order_id: order.id,
+          order_version: order.version,
+        },
+      });
+      return;
+    }
+  }
+
   const canReadNotice: PurchasingNoticeAccess = async (
     db,
     person,
@@ -423,7 +665,31 @@ export function createPurchasingService({
     awaitingDecision,
     orderId = null,
     orderVersion = null,
+    allocatedOrderId = null,
   ) => {
+    if (allocatedOrderId) {
+      const order = (
+        await db.query<AllocatedOrderRow>(
+          "SELECT * FROM purchase_allocated_order WHERE id = $1",
+          [allocatedOrderId],
+        )
+      ).rows[0];
+      if (order?.status !== "pending" || order.version !== orderVersion)
+        return false;
+      const actor = await liveActor(db, person, order.site_id);
+      if (!actor) return false;
+      const lines = await allocatedReviewLines(db, order);
+      if (lines[0]?.request_id !== id) return false;
+      const origins = [];
+      for (const line of lines) {
+        const origin = await getRequest(db, order.site_id, line.request_id);
+        if (!origin) return false;
+        origins.push(origin);
+      }
+      return (
+        (await reviewAllocation(db, order, actor, origins, lines)) !== null
+      );
+    }
     const row = (
       await db.query<{ site_id: string }>(
         "SELECT site_id FROM purchase_request WHERE id = $1",
@@ -478,12 +744,34 @@ export function createPurchasingService({
         if (!(await decisionRefusal(db, actor, request, order, decision)))
           actions.push(decision);
     }
+    let allocationRemaining = 0;
+    let allocationJobs: AllocationInput["jobs"] = [];
     if (
-      order === null &&
+      !order &&
       request.status === "approved" &&
       policy.authorize(actor, "create_order", subject)
-    )
-      actions.push("create");
+    ) {
+      const retained = await retainedAllocations(db, request.site_id, [
+        request.id,
+      ]);
+      allocationRemaining = Math.max(
+        0,
+        Number(request.requested_units) -
+          retained.reduce((units, line) => units + line.units, 0),
+      );
+      allocationJobs = view.jobs
+        .map((job) => ({
+          ...job,
+          units:
+            job.units -
+            retained
+              .flatMap((line) => line.jobs)
+              .filter((link) => link.work_order_id === job.work_order_id)
+              .reduce((units, link) => units + link.units, 0),
+        }))
+        .filter((job) => job.units > 0);
+      if (retained.length === 0) actions.push("create");
+    }
     if (
       order &&
       (order.status === "approved" || order.status === "pending") &&
@@ -496,11 +784,51 @@ export function createPurchasingService({
       policy.authorize(actor, "dispatch_fixture", subject)
     )
       actions.push("dispatch");
+    const linkedOrders = (
+      await db.query<{
+        id: string;
+        status: AllocatedOrderRow["status"];
+        vendor_name: string;
+        origins: string[];
+      }>(
+        `SELECT o.id, o.status, v.name AS vendor_name, ARRAY(
+        SELECT origin.request_id FROM purchase_order_allocation origin
+        WHERE origin.site_id = o.site_id AND origin.order_id = o.id
+      ) AS origins
+      FROM purchase_order_allocation a
+      JOIN purchase_allocated_order o ON o.id = a.order_id
+      JOIN vendor v ON v.id = o.vendor_id
+      WHERE a.site_id = $1 AND a.request_id = $2
+      ORDER BY o.created_at DESC, o.id`,
+        [request.site_id, request.id],
+      )
+    ).rows;
+    const allocationOrders = [];
+    for (const linked of linkedOrders) {
+      const origins = await Promise.all(
+        linked.origins.map((id) => getRequest(db, request.site_id, id)),
+      );
+      if (
+        origins.every(
+          (origin) =>
+            origin && policy.authorize(actor, "read", subjectOf(origin, null)),
+        )
+      ) {
+        allocationOrders.push({
+          id: linked.id,
+          status: linked.status,
+          vendor_name: linked.vendor_name,
+        });
+      }
+    }
     return {
       ...view,
       part_name: labels?.part ?? request.part_id,
       vendor_name: labels?.vendor ?? current.terms?.vendor_id ?? "",
       available_actions: actions,
+      allocation_remaining: allocationRemaining,
+      allocation_jobs: allocationJobs,
+      allocation_orders: allocationOrders,
     };
   }
 
@@ -976,6 +1304,762 @@ export function createPurchasingService({
       );
     },
 
+    allocatedOrderDetail(person: string, site: string, id: string) {
+      return transact(person, site, false, async ({ client }, actor) => {
+        const result = await client.query<AllocatedOrderRow>(
+          "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2",
+          [site, id],
+        );
+        const order = requirePurchase(result.rows[0], "not_found");
+        const { rows } = await client.query<{
+          id: string;
+          request_id: string;
+          terms_id: string;
+          assigned_units: number;
+          jobs: AllocationInput["jobs"];
+        }>(
+          `SELECT a.id, a.request_id, a.terms_id, a.assigned_units, COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('work_order_id', j.work_order_id, 'units', j.units)
+              ORDER BY j.work_order_id)
+            FROM purchase_order_allocation_job j WHERE j.allocation_id = a.id), '[]') AS jobs
+            FROM purchase_order_allocation a WHERE a.site_id = $1 AND a.order_id = $2 ORDER BY a.request_id`,
+          [site, id],
+        );
+        requirePurchase(rows.length > 0, "not_found");
+        const lines = [];
+        const origins = [];
+        for (const line of rows) {
+          const request = requirePurchase(
+            await getRequest(client, site, line.request_id),
+            "not_found",
+          );
+          requirePurchase(
+            policy.authorize(actor, "read", {
+              ...subjectOf(request, null),
+              buyerId: order.created_by,
+            }),
+            "not_found",
+          );
+          origins.push(request);
+          lines.push({
+            id: line.id,
+            request_id: line.request_id,
+            jobs: line.jobs,
+            assigned_units: line.assigned_units,
+            terms: await loadTerms(client, site, line.terms_id),
+          });
+        }
+        const actions: PurchaseDecision[] = [];
+        if (
+          order.status === "pending" &&
+          actor.held.site.includes("Manager") &&
+          actor.personId !== order.created_by &&
+          origins.every(
+            (origin) =>
+              actor.personId !== origin.created_by &&
+              policy.authorize(actor, "decide_order", {
+                ...subjectOf(origin, null),
+                buyerId: order.created_by,
+              }),
+          ) &&
+          !(await editedPendingAllocation(client, order, actor.personId))
+        ) {
+          if (
+            await reviewAllocation(
+              client,
+              order,
+              actor,
+              origins,
+              await allocatedReviewLines(client, order),
+            )
+          )
+            actions.push("approve");
+          actions.push("reject");
+        }
+        const vendor = (
+          await client.query<{ name: string }>(
+            "SELECT name FROM vendor WHERE id = $1",
+            [order.vendor_id],
+          )
+        ).rows[0];
+        const can_edit =
+          order.status !== "rejected" &&
+          actor.held.site.includes("Storekeeper") &&
+          origins.every((origin) =>
+            policy.authorize(actor, "edit_order", {
+              ...subjectOf(origin, null),
+              buyerId: order.created_by,
+            }),
+          );
+        const vendors = can_edit
+          ? (
+              await client.query<{ id: string; name: string }>(
+                `SELECT v.id, v.name FROM vendor v JOIN part_vendor pv ON pv.vendor_id = v.id
+           WHERE pv.site_id = $1 AND pv.part_id = ANY($2::uuid[]) AND v.id <> $3
+             AND pv.deleted_at IS NULL AND v.deleted_at IS NULL AND pv.last_price IS NOT NULL
+           GROUP BY v.id HAVING count(*) = $4 ORDER BY v.name, v.id`,
+                [
+                  site,
+                  origins.map(({ part_id }) => part_id),
+                  order.vendor_id,
+                  new Set(origins.map(({ part_id }) => part_id)).size,
+                ],
+              )
+            ).rows
+          : [];
+        return {
+          order: allocatedOrderView(order),
+          lines,
+          can_edit,
+          vendors,
+          available_actions: actions,
+          vendor_name: vendor?.name ?? order.vendor_id,
+        };
+      });
+    },
+
+    createAllocatedOrders(
+      person: string,
+      site: string,
+      orders: readonly (readonly AllocationInput[])[],
+      batchId: string = randomUUID(),
+      review: { preview?: boolean; token?: string } = {},
+    ) {
+      return transact(person, site, !review.preview, async (tx, actor) => {
+        requirePurchase(
+          actor.held.site.includes("Storekeeper"),
+          "role_refused",
+        );
+        requirePurchase(
+          orders.length > 0 && orders.every((order) => order.length > 0),
+          "bad_request",
+        );
+        const fingerprint = createHash("sha256")
+          .update(JSON.stringify(orders))
+          .digest("hex");
+        const stored = await tx.client.query<
+          AllocatedOrderRow & { batch_fingerprint: string }
+        >(
+          `SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND batch_id = $2
+           ORDER BY batch_position`,
+          [site, batchId],
+        );
+        if (stored.rows.length > 0) {
+          requirePurchase(
+            stored.rows.every((row) => row.created_by === actor.personId),
+            "not_found",
+          );
+          requirePurchase(
+            stored.rows.every((row) => row.batch_fingerprint === fingerprint),
+            "invalid_state",
+          );
+        }
+        const requests = new Map<string, RequestRow>();
+        const quotes = new Map<string, Awaited<ReturnType<typeof loadTerms>>>();
+        const prepared = [];
+        for (const order of orders) {
+          const lines = [];
+          const seen = new Set<string>();
+          for (const input of order) {
+            requirePurchase(!seen.has(input.request_id), "bad_request");
+            seen.add(input.request_id);
+            const request = requirePurchase(
+              requests.get(input.request_id) ??
+                (await getRequest(
+                  tx.client,
+                  site,
+                  input.request_id,
+                  !review.preview,
+                )),
+              "not_found",
+            );
+            const subject = subjectOf(request, null);
+            requirePurchase(
+              policy.authorize(actor, "read", subject),
+              "not_found",
+            );
+            authority(actor, "create_order", subject);
+            if (stored.rows.length > 0) continue;
+            requirePurchase(
+              request.version === input.version,
+              "version_changed",
+            );
+            requirePurchase(
+              request.status === "approved" &&
+                !(await getOrder(tx.client, site, request.id)),
+              "invalid_state",
+            );
+            const quote =
+              quotes.get(request.id) ??
+              (await loadTerms(tx.client, site, request.terms_id));
+            requirePurchase(
+              quote.currency === actor.currency,
+              "offer_unavailable",
+            );
+            requests.set(request.id, request);
+            quotes.set(request.id, quote);
+            const offer = requirePurchase(
+              await liveOffer(
+                tx.client,
+                site,
+                request.part_id,
+                input.part_vendor_id,
+                !review.preview,
+              ),
+              "offer_unavailable",
+            );
+            const terms = requirePurchase(
+              purchaseTerms(
+                offer,
+                input.units,
+                dayIn(actor.time_zone, now()),
+                true,
+              ),
+              "bad_request",
+            );
+            lines.push({
+              input,
+              request,
+              terms,
+              leadTime: offer.lead_time_days,
+              requestId: request.id,
+              vendorId: terms.vendor_id,
+              units: input.units,
+              totalMinor: BigInt(terms.total_minor),
+            });
+          }
+          if (stored.rows.length > 0) continue;
+          const vendor = lines[0]?.vendorId;
+          requirePurchase(
+            vendor && lines.every((line) => line.vendorId === vendor),
+            "bad_request",
+          );
+          prepared.push({ vendor, allocations: lines });
+        }
+
+        if (stored.rows.length > 0) return { orders: stored.rows };
+        const retained = await retainedAllocations(tx.client, site, [
+          ...requests.keys(),
+        ]);
+        const lines = prepared.flatMap((order) => order.allocations);
+        const check = requirePurchase(
+          checkPurchaseAllocations(
+            site,
+            [...requests.values()].map((request) => {
+              const quote = requirePurchase(
+                quotes.get(request.id),
+                "invalid_state",
+              );
+              return {
+                id: request.id,
+                siteId: site,
+                vendorId: quote.vendor_id,
+                units: Number(request.requested_units),
+                approvedUnits: quote.stock_units,
+                totalMinor: BigInt(quote.total_minor),
+              };
+            }),
+            retained,
+            prepared,
+            { enabled: false, request: null, order: null },
+          ),
+          "stock_capacity",
+        );
+
+        const totals = new Map<string, bigint>();
+        const allocatedUnits = new Map<string, number>();
+        const jobUsage = new Map<string, Map<string, number>>();
+        for (const line of [
+          ...retained,
+          ...lines.map((entry) => ({ ...entry, jobs: entry.input.jobs })),
+        ]) {
+          totals.set(
+            line.requestId,
+            (totals.get(line.requestId) ?? 0n) + line.totalMinor,
+          );
+          allocatedUnits.set(
+            line.requestId,
+            (allocatedUnits.get(line.requestId) ?? 0) + line.units,
+          );
+          const usage =
+            jobUsage.get(line.requestId) ?? new Map<string, number>();
+          const distinct = new Set(line.jobs.map((job) => job.work_order_id));
+          requirePurchase(
+            distinct.size === line.jobs.length &&
+              line.jobs.every(
+                (job) => Number.isSafeInteger(job.units) && job.units > 0,
+              ) &&
+              line.jobs.reduce((sum, job) => sum + job.units, 0) <= line.units,
+            "bad_request",
+          );
+          for (const job of line.jobs)
+            usage.set(
+              job.work_order_id,
+              (usage.get(job.work_order_id) ?? 0) + job.units,
+            );
+          jobUsage.set(line.requestId, usage);
+        }
+        for (const [id, usage] of jobUsage) {
+          const capacities = new Map(
+            (await jobsFor(tx.client, site, id)).map((job) => [
+              job.work_order_id,
+              job.units,
+            ]),
+          );
+          requirePurchase(
+            [...usage].every(
+              ([job, units]) => units <= (capacities.get(job) ?? 0),
+            ),
+            "stock_capacity",
+          );
+          const request = requirePurchase(requests.get(id), "invalid_state");
+          const remainingUnits =
+            Number(request.requested_units) - (allocatedUnits.get(id) ?? 0);
+          const outstandingJobs = [...capacities].reduce(
+            (sum, [job, units]) => sum + units - (usage.get(job) ?? 0),
+            0,
+          );
+          requirePurchase(outstandingJobs <= remainingUnits, "stock_capacity");
+        }
+
+        const reviewed = [];
+        for (const { vendor, allocations } of prepared) {
+          const origins = allocations.map((line) => line.request);
+          const orderCost = allocations.reduce(
+            (sum, line) => sum + line.totalMinor,
+            0n,
+          );
+          const decisions = await Promise.all(
+            origins.map((request) => approvalCeiling(tx.client, request, null)),
+          );
+          requirePurchase(
+            decisions.every((decision) => decision.approved),
+            "invalid_state",
+          );
+          const reviewer = decisions[0]?.actor;
+          const reusable =
+            reviewer &&
+            uuid.test(reviewer) &&
+            decisions.every((decision) => decision.actor === reviewer) &&
+            allocations.every(
+              (line) =>
+                !check.changedApproval.includes(line.requestId) &&
+                !purchaseIncrease(
+                  requirePurchase(quotes.get(line.requestId), "invalid_state"),
+                  line.terms,
+                ),
+            );
+          const approver = reusable
+            ? await liveActor(tx.client, reviewer, site, true)
+            : null;
+          const approval =
+            approver &&
+            (await allocationApproval(
+              tx.client,
+              approver,
+              actor.personId,
+              origins,
+              totals,
+              orderCost,
+            ));
+          reviewed.push({ vendor, allocations, approval, approver, orderCost });
+        }
+        const preview = reviewed.map(
+          ({ vendor, allocations, approval, orderCost }) => ({
+            vendor_id: vendor,
+            status: approval ? ("approved" as const) : ("pending" as const),
+            total_minor: orderCost.toString(),
+            currency: actor.currency,
+            lines: allocations.map(({ input, terms }) => ({ ...input, terms })),
+          }),
+        );
+        const token = createHash("sha256")
+          .update(JSON.stringify(preview))
+          .digest("hex");
+        if (review.preview) return { orders: [], preview, token };
+        requirePurchase(
+          !review.token || review.token === token,
+          "version_changed",
+        );
+        const saved = [];
+        for (const [
+          position,
+          { vendor, allocations, approval, approver },
+        ] of reviewed.entries()) {
+          const order = await createRecord<AllocatedOrderRow>(
+            tx,
+            "purchase_allocated_order",
+            {
+              site_id: site,
+              vendor_id: vendor,
+              batch_id: batchId,
+              batch_position: position,
+              batch_fingerprint: fingerprint,
+              ...(approval &&
+                approver && {
+                  status: "approved",
+                  decided_by: approver.personId,
+                  limits_enabled: approval.enabled,
+                  request_ceiling_minor: approval.request?.toString() ?? null,
+                  order_ceiling_minor: approval.order?.toString() ?? null,
+                }),
+            },
+          );
+          for (const line of allocations) {
+            const terms = await saveTerms(tx, {
+              site,
+              part: line.request.part_id,
+              offer: line.input.part_vendor_id,
+              currency: actor.currency,
+              leadTime: line.leadTime,
+              terms: line.terms,
+            });
+            const allocation = await createRecord(
+              tx,
+              "purchase_order_allocation",
+              {
+                site_id: site,
+                order_id: order.id,
+                request_id: line.requestId,
+                part_id: line.request.part_id,
+                vendor_id: vendor,
+                terms_id: terms.id,
+                assigned_units: line.input.units,
+              },
+            );
+            for (const job of line.input.jobs)
+              await createRecord(tx, "purchase_order_allocation_job", {
+                ...job,
+                site_id: site,
+                request_id: line.requestId,
+                allocation_id: allocation.id,
+              });
+          }
+          saved.push(order);
+        }
+        for (const order of saved) await allocationNotice(tx, order);
+        return { orders: saved };
+      });
+    },
+
+    reviseAllocatedLine(
+      person: string,
+      site: string,
+      id: string,
+      lineId: string,
+      version: number,
+      input: Pick<PurchaseOrderEdit, "units" | "expected_date"> & {
+        vendor_id?: string;
+      },
+      review: { preview?: boolean; token?: string } = {},
+    ) {
+      return transact(person, site, true, async (tx, actor) => {
+        const order = requirePurchase(
+          (
+            await tx.client.query<AllocatedOrderRow>(
+              "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2 FOR UPDATE",
+              [site, id],
+            )
+          ).rows[0],
+          "not_found",
+        );
+        requirePurchase(
+          actor.held.site.includes("Storekeeper"),
+          "role_refused",
+        );
+        const { rows } = await tx.client.query<{
+          id: string;
+          request_id: string;
+          terms_id: string;
+          assigned_units: number;
+        }>(
+          "SELECT id, request_id, terms_id, assigned_units FROM purchase_order_allocation WHERE site_id = $1 AND order_id = $2 ORDER BY id",
+          [site, id],
+        );
+        const origins = new Map<string, RequestRow>();
+        const line = requirePurchase(
+          rows.find((row) => row.id === lineId),
+          "not_found",
+        );
+        for (const row of rows) {
+          const origin = requirePurchase(
+            await getRequest(tx.client, site, row.request_id),
+            "not_found",
+          );
+          const subject = {
+            ...subjectOf(origin, null),
+            buyerId: order.created_by,
+          };
+          requirePurchase(
+            policy.authorize(actor, "read", subject),
+            "not_found",
+          );
+          authority(actor, "edit_order", subject);
+          origins.set(row.id, origin);
+        }
+        const origin = requirePurchase(origins.get(line.id), "not_found");
+        requirePurchase(order.version === version, "version_changed");
+        requirePurchase(order.status !== "rejected", "invalid_state");
+        const vendor = input.vendor_id ?? order.vendor_id;
+        const vendorChanged = vendor !== order.vendor_id;
+        const changes = [];
+        for (const row of rows) {
+          if (!vendorChanged && row.id !== line.id) continue;
+          const source = requirePurchase(origins.get(row.id), "not_found");
+          const before = await loadTerms(tx.client, site, row.terms_id);
+          requirePurchase(
+            before.currency === actor.currency,
+            "offer_unavailable",
+          );
+          const offerId = vendorChanged
+            ? requirePurchase(
+                (
+                  await tx.client.query<{ id: string }>(
+                    `SELECT id FROM part_vendor WHERE site_id = $1 AND part_id = $2
+                 AND vendor_id = $3 AND deleted_at IS NULL`,
+                    [site, source.part_id, vendor],
+                  )
+                ).rows[0],
+                "offer_unavailable",
+              ).id
+            : before.part_vendor_id;
+          const offer = vendorChanged
+            ? requirePurchase(
+                await liveOffer(tx.client, site, source.part_id, offerId, true),
+                "offer_unavailable",
+              )
+            : { ...before, last_price: before.pack_price };
+          const assignedUnits =
+            (row.id === line.id ? input.units : undefined) ??
+            row.assigned_units;
+          const terms = requirePurchase(
+            purchaseTerms(
+              offer,
+              assignedUnits,
+              dayIn(actor.time_zone, now()),
+              true,
+            ),
+            "bad_request",
+          );
+          if (!vendorChanged) terms.expected_date = before.expected_date;
+          if (row.id === line.id && input.expected_date !== undefined)
+            terms.expected_date = input.expected_date;
+          changes.push({
+            row,
+            source,
+            before,
+            terms,
+            offerId,
+            assignedUnits,
+            leadTime: offer.lead_time_days,
+          });
+        }
+        const selected = requirePurchase(
+          changes.find(({ row }) => row.id === line.id),
+          "not_found",
+        );
+        const { assignedUnits } = selected;
+        const status =
+          vendorChanged ||
+          assignedUnits > line.assigned_units ||
+          purchaseIncrease(selected.before, selected.terms)
+            ? "pending"
+            : order.status;
+        const preview = {
+          version,
+          status,
+          currency: actor.currency,
+          vendor_id: vendor,
+          lines: changes.map(
+            ({ row, terms, assignedUnits, offerId, leadTime }) => ({
+              id: row.id,
+              terms,
+              assigned_units: assignedUnits,
+              offer_id: offerId,
+              lead_time_days: leadTime,
+            }),
+          ),
+        };
+        const token = createHash("sha256")
+          .update(JSON.stringify(preview))
+          .digest("hex");
+        requirePurchase(
+          !review.token || review.token === token,
+          "version_changed",
+        );
+
+        const retained = await retainedAllocations(tx.client, site, [
+          origin.id,
+        ]);
+        const remaining =
+          Number(origin.requested_units) -
+          retained.reduce((sum, entry) => sum + entry.units, 0) +
+          line.assigned_units -
+          assignedUnits;
+        const { rows: linked } = await tx.client.query<{
+          work_order_id: string;
+          units: string;
+        }>(
+          "SELECT work_order_id, units FROM purchase_order_allocation_job WHERE allocation_id = $1",
+          [line.id],
+        );
+        const jobUnits = retained.reduce(
+          (sum, entry) =>
+            sum + entry.jobs.reduce((units, job) => units + job.units, 0),
+          0,
+        );
+        const outstandingJobs =
+          (await jobsFor(tx.client, site, origin.id)).reduce(
+            (sum, job) => sum + job.units,
+            0,
+          ) - jobUnits;
+        requirePurchase(
+          remaining >= outstandingJobs &&
+            linked.reduce((sum, job) => sum + Number(job.units), 0) <=
+              assignedUnits,
+          "stock_capacity",
+        );
+        if (review.preview) return { preview, token };
+        if (
+          !vendorChanged &&
+          assignedUnits === line.assigned_units &&
+          selected.terms.expected_date === selected.before.expected_date
+        )
+          return { order: allocatedOrderView(order) };
+        for (const change of changes) {
+          const saved = await saveTerms(tx, {
+            site,
+            part: change.source.part_id,
+            offer: change.offerId,
+            currency: actor.currency,
+            leadTime: change.leadTime,
+            terms: change.terms,
+          });
+          await updateRecord(tx, "purchase_order_allocation", change.row.id, {
+            vendor_id: vendor,
+            terms_id: saved.id,
+            assigned_units: change.assignedUnits,
+          });
+        }
+        const updated = await updateRecord<AllocatedOrderRow>(
+          tx,
+          "purchase_allocated_order",
+          id,
+          {
+            status,
+            vendor_id: vendor,
+            ...(status === "pending" && {
+              decided_by: null,
+              decision_reason: null,
+              limits_enabled: null,
+              request_ceiling_minor: null,
+              order_ceiling_minor: null,
+            }),
+          },
+        );
+        const affectedLines = changes.filter(
+          ({ row, terms, before, assignedUnits }) =>
+            terms.expected_date !== before.expected_date ||
+            assignedUnits < row.assigned_units,
+        );
+        if (affectedLines.length > 0) {
+          const { rows: affectedJobs } = await tx.client.query<{
+            work_order_id: string;
+          }>(
+            "SELECT DISTINCT work_order_id FROM purchase_order_allocation_job WHERE allocation_id = ANY($1::uuid[])",
+            [affectedLines.map(({ row }) => row.id)],
+          );
+          for (const job of await liveJobs(
+            tx.client,
+            site,
+            affectedJobs.map(({ work_order_id }) => work_order_id),
+            false,
+          )) {
+            if (job.lead_id)
+              await emitEvent(tx, {
+                kind: "purchase_plan_changed",
+                siteId: site,
+                recordId: job.id,
+                payload: { lead_id: job.lead_id, push: false },
+              });
+          }
+        }
+        await allocationNotice(tx, updated);
+        return { order: allocatedOrderView(updated) };
+      });
+    },
+
+    decideAllocatedOrder(
+      person: string,
+      site: string,
+      id: string,
+      version: number,
+      input: DecisionInput,
+    ) {
+      return transact(person, site, true, async (tx, actor) => {
+        const { rows } = await tx.client.query<AllocatedOrderRow>(
+          "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2 FOR UPDATE",
+          [site, id],
+        );
+        const order = requirePurchase(rows[0], "not_found");
+        requirePurchase(
+          actor.held.site.includes("Manager") &&
+            actor.personId !== order.created_by,
+          "role_refused",
+        );
+        const lines = await allocatedReviewLines(tx.client, order);
+        const origins = [];
+        for (const line of lines) {
+          const request = requirePurchase(
+            await getRequest(tx.client, site, line.request_id),
+            "invalid_state",
+          );
+          const subject = {
+            ...subjectOf(request, null),
+            buyerId: order.created_by,
+          };
+          requirePurchase(
+            policy.authorize(actor, "read", subject),
+            "not_found",
+          );
+          requirePurchase(
+            actor.personId !== request.created_by,
+            "role_refused",
+          );
+          authority(actor, "decide_order", subject);
+          origins.push(request);
+        }
+        requirePurchase(origins.length > 0, "invalid_state");
+        requirePurchase(order.version === version, "version_changed");
+        requirePurchase(order.status === "pending", "invalid_state");
+        requirePurchase(
+          !(await editedPendingAllocation(tx.client, order, actor.personId)),
+          "role_refused",
+        );
+        const approval =
+          input.decision === "approve"
+            ? requirePurchase(
+                await reviewAllocation(tx.client, order, actor, origins, lines),
+                "purchase_limit",
+              )
+            : null;
+        const decided = await updateRecord<AllocatedOrderRow>(
+          tx,
+          "purchase_allocated_order",
+          id,
+          {
+            status: input.decision === "approve" ? "approved" : "rejected",
+            decided_by: actor.personId,
+            decision_reason: input.reason,
+            limits_enabled: approval?.enabled ?? null,
+            request_ceiling_minor: approval?.request?.toString() ?? null,
+            order_ceiling_minor: approval?.order?.toString() ?? null,
+          },
+        );
+        return { order: allocatedOrderView(decided) };
+      });
+    },
+
     createOrder(person: string, site: string, id: string, version: number) {
       return change(
         person,
@@ -985,7 +2069,10 @@ export function createPurchasingService({
         async (tx, actor, request, order) => {
           requirePurchase(request.version === version, "version_changed");
           requirePurchase(
-            request.status === "approved" && order === null,
+            request.status === "approved" &&
+              order === null &&
+              (await retainedAllocations(tx.client, site, [request.id]))
+                .length === 0,
             "invalid_state",
           );
           const quote = await loadTerms(tx.client, site, request.terms_id);
