@@ -1,4 +1,8 @@
-import type { ReservationClient, ReservationSource } from "@hum/session";
+import type {
+  ReservationClient,
+  ReservationSource,
+  ShortagePurchase,
+} from "@hum/session";
 import {
   type Action,
   checkList,
@@ -97,6 +101,7 @@ import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { createGuestsApi } from "../guest-api.ts";
+import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { mediaCopy } from "../media-copy.ts";
@@ -108,6 +113,7 @@ import {
   type Viewer,
 } from "../media-model.ts";
 import { PartIssues } from "../parts/PartIssues.tsx";
+import type { PartsApi } from "../parts-api.ts";
 import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { provenancePoints } from "../pm-meter-copy.ts";
@@ -262,6 +268,8 @@ export interface WorkOrderChoices {
 
 export interface WorkOrdersPageProps {
   reservationClient?: ReservationClient;
+  purchaseParts?: PartsApi | undefined;
+  onOpenPurchaseRequest?: ((id: string) => void) | undefined;
   reservations?: ReservationSource;
   session: Session;
   personId: string;
@@ -314,6 +322,8 @@ export interface WorkOrdersPageProps {
 
 export function WorkOrdersPage({
   reservationClient,
+  purchaseParts,
+  onOpenPurchaseRequest,
   reservations,
   session,
   personId,
@@ -1793,6 +1803,23 @@ export function WorkOrdersPage({
             >
               {(cost) => (
                 <WorkOrderSheet
+                  renderPurchase={
+                    purchaseParts
+                      ? (shortage, close) => (
+                          <ShortagePurchaseDialog
+                            site={site}
+                            parts={purchaseParts}
+                            shortage={shortage}
+                            offline={!online}
+                            mayPlace={mayHere(session, "editParts")}
+                            onCancel={close}
+                            onSaved={(message) => notify(message, true)}
+                            onSignedOut={onRefused}
+                            onOpenRequest={onOpenPurchaseRequest}
+                          />
+                        )
+                      : undefined
+                  }
                   detail={detail}
                   layout={recordLayout}
                   lead={leadSlot}
@@ -2664,6 +2691,7 @@ function Queue({
 }
 
 function WorkOrderSheet({
+  renderPurchase,
   reservations,
   detail,
   layout,
@@ -2713,6 +2741,9 @@ function WorkOrderSheet({
   closing,
   closeOut,
 }: {
+  renderPurchase:
+    | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
+    | undefined;
   reservations?: ReservationSource;
   layout: RecordLayout;
   lead: ReactNode;
@@ -2894,6 +2925,7 @@ function WorkOrderSheet({
                     may("readSiteRecords"),
                   ].join("-")}
                   source={reservations}
+                  renderPurchase={renderPurchase}
                   order={order}
                   may={may}
                   online={online}

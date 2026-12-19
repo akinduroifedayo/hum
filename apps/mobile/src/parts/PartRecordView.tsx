@@ -64,6 +64,7 @@ export interface PartRecordViewProps {
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
   onOpenRepairOrder?: (id: string) => void;
   onSignedOut: () => void;
+  placementOnly?: boolean;
 }
 
 /**
@@ -87,6 +88,7 @@ export function PartRecordView({
   onPrintLabel,
   onOpenRepairOrder,
   onSignedOut,
+  placementOnly = false,
 }: PartRecordViewProps) {
   const { colors, scheme } = useShell();
   const bottomInset = useBottomInset();
@@ -94,7 +96,7 @@ export function PartRecordView({
   const perms = stockPermissions(session);
   const [tab, setTab] = useState<"details" | "activity">("details");
   const [storerooms, setStorerooms] = useState<readonly StoreroomSummary[]>([]);
-  const [addBinOpen, setAddBinOpen] = useState(false);
+  const [addBinOpen, setAddBinOpen] = useState(placementOnly);
   const [targetRoomId, setTargetRoomId] = useState<string>();
   const targetRoom = part.storerooms.find((room) => room.id === targetRoomId);
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
@@ -115,9 +117,14 @@ export function PartRecordView({
     setTab("details");
   }, [part.id, siteId]);
 
+  const closeAddBin = () => {
+    if (savingBin) return;
+    if (placementOnly) onBack();
+    else setAddBinOpen(false);
+  };
   useBack(() => {
     if (addBinOpen) {
-      setAddBinOpen(false);
+      closeAddBin();
       return true;
     }
     onBack();
@@ -168,7 +175,7 @@ export function PartRecordView({
   };
 
   const handleSaveBin = async () => {
-    if (!online) {
+    if (!online || !perms.mayAddBin) {
       setAddBinError(words.offlineSaveBlocked);
       return;
     }
@@ -237,8 +244,182 @@ export function PartRecordView({
     setAddBinError(null);
     setAddBinOpen(false);
     onPartUpdated?.(placed.value.part);
-    void loadStorerooms();
+    if (placementOnly) onBack();
+    else void loadStorerooms();
   };
+
+  const addBinDialog = (
+    <Modal
+      visible={addBinOpen && perms.mayAddBin}
+      transparent
+      animationType="slide"
+      onRequestClose={closeAddBin}
+    >
+      <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
+        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+          <HumText type="title-section" color={colors.textPrimary}>
+            {words.addBinTitle}
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {words.siteLabel}: {siteName}
+          </HumText>
+
+          {storerooms.length > 0 ? (
+            <View style={styles.chipRow}>
+              {storerooms.map((sr) => (
+                <Pressable
+                  key={sr.id}
+                  onPress={() => {
+                    setSelectedStoreroomId(sr.id);
+                    setSelectedBinId(sr.bins[0]?.id ?? "__new__");
+                  }}
+                  style={[
+                    styles.choiceChip,
+                    {
+                      borderColor:
+                        selectedStoreroomId === sr.id
+                          ? colors.brandViolet
+                          : colors.hairlineStrong,
+                    },
+                  ]}
+                >
+                  <HumText type="body" color={colors.textPrimary}>
+                    {sr.name}
+                  </HumText>
+                </Pressable>
+              ))}
+              <Pressable
+                onPress={() => {
+                  setSelectedStoreroomId("__new__");
+                  setSelectedBinId("__new__");
+                }}
+                style={[
+                  styles.choiceChip,
+                  {
+                    borderColor:
+                      selectedStoreroomId === "__new__"
+                        ? colors.brandViolet
+                        : colors.hairlineStrong,
+                  },
+                ]}
+              >
+                <HumText type="body" color={colors.textPrimary}>
+                  + {words.storeroomLabel}
+                </HumText>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {selectedStoreroomId === "__new__" ? (
+            <TextInput
+              ref={newStoreroomInputRef}
+              value={newStoreroomName}
+              onChangeText={setNewStoreroomName}
+              placeholder={words.newStoreroomLabel}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  color: colors.textPrimary,
+                  borderColor: colors.hairlineStrong,
+                },
+              ]}
+            />
+          ) : (
+            <View style={styles.chipRow}>
+              {(
+                storerooms.find((s) => s.id === selectedStoreroomId)?.bins ?? []
+              ).map((b) => (
+                <Pressable
+                  key={b.id}
+                  onPress={() => setSelectedBinId(b.id)}
+                  style={[
+                    styles.choiceChip,
+                    {
+                      borderColor:
+                        selectedBinId === b.id
+                          ? colors.brandViolet
+                          : colors.hairlineStrong,
+                    },
+                  ]}
+                >
+                  <HumText type="body" color={colors.textPrimary}>
+                    {b.name}
+                  </HumText>
+                </Pressable>
+              ))}
+              <Pressable
+                onPress={() => setSelectedBinId("__new__")}
+                style={[
+                  styles.choiceChip,
+                  {
+                    borderColor:
+                      selectedBinId === "__new__"
+                        ? colors.brandViolet
+                        : colors.hairlineStrong,
+                  },
+                ]}
+              >
+                <HumText type="body" color={colors.textPrimary}>
+                  + {words.binLabel}
+                </HumText>
+              </Pressable>
+            </View>
+          )}
+
+          {selectedStoreroomId === "__new__" || selectedBinId === "__new__" ? (
+            <TextInput
+              ref={newBinInputRef}
+              value={newBinName}
+              onChangeText={setNewBinName}
+              placeholder={words.newBinLabel}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.input,
+                {
+                  color: colors.textPrimary,
+                  borderColor: colors.hairlineStrong,
+                },
+              ]}
+            />
+          ) : null}
+
+          {addBinError ? (
+            <HumText type="meta" color={colors.redlineText}>
+              {addBinError}
+            </HumText>
+          ) : null}
+
+          <View style={styles.modalActions}>
+            <Pressable
+              onPress={closeAddBin}
+              style={[
+                styles.secondaryBtn,
+                { borderColor: colors.hairlineStrong },
+              ]}
+            >
+              <HumText type="row-title" color={colors.textPrimary}>
+                {words.cancel}
+              </HumText>
+            </Pressable>
+            <Pressable
+              disabled={savingBin}
+              onPress={() => void handleSaveBin()}
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: colors.ctaPrimaryBg },
+              ]}
+            >
+              <HumText type="row-title" color={colors.ctaPrimaryFg}>
+                {savingBin ? words.saving : words.save}
+              </HumText>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+  if (placementOnly) return addBinDialog;
 
   const partDocOwner = partDocumentOwner(part);
 
@@ -671,177 +852,7 @@ export function PartRecordView({
             }}
           />
         )}
-      <Modal
-        visible={addBinOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAddBinOpen(false)}
-      >
-        <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-            <HumText type="title-section" color={colors.textPrimary}>
-              {words.addBinTitle}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.siteLabel}: {siteName}
-            </HumText>
-
-            {storerooms.length > 0 ? (
-              <View style={styles.chipRow}>
-                {storerooms.map((sr) => (
-                  <Pressable
-                    key={sr.id}
-                    onPress={() => {
-                      setSelectedStoreroomId(sr.id);
-                      setSelectedBinId(sr.bins[0]?.id ?? "__new__");
-                    }}
-                    style={[
-                      styles.choiceChip,
-                      {
-                        borderColor:
-                          selectedStoreroomId === sr.id
-                            ? colors.brandViolet
-                            : colors.hairlineStrong,
-                      },
-                    ]}
-                  >
-                    <HumText type="body" color={colors.textPrimary}>
-                      {sr.name}
-                    </HumText>
-                  </Pressable>
-                ))}
-                <Pressable
-                  onPress={() => {
-                    setSelectedStoreroomId("__new__");
-                    setSelectedBinId("__new__");
-                  }}
-                  style={[
-                    styles.choiceChip,
-                    {
-                      borderColor:
-                        selectedStoreroomId === "__new__"
-                          ? colors.brandViolet
-                          : colors.hairlineStrong,
-                    },
-                  ]}
-                >
-                  <HumText type="body" color={colors.textPrimary}>
-                    + {words.storeroomLabel}
-                  </HumText>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {selectedStoreroomId === "__new__" ? (
-              <TextInput
-                ref={newStoreroomInputRef}
-                value={newStoreroomName}
-                onChangeText={setNewStoreroomName}
-                placeholder={words.newStoreroomLabel}
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
-              />
-            ) : (
-              <View style={styles.chipRow}>
-                {(
-                  storerooms.find((s) => s.id === selectedStoreroomId)?.bins ??
-                  []
-                ).map((b) => (
-                  <Pressable
-                    key={b.id}
-                    onPress={() => setSelectedBinId(b.id)}
-                    style={[
-                      styles.choiceChip,
-                      {
-                        borderColor:
-                          selectedBinId === b.id
-                            ? colors.brandViolet
-                            : colors.hairlineStrong,
-                      },
-                    ]}
-                  >
-                    <HumText type="body" color={colors.textPrimary}>
-                      {b.name}
-                    </HumText>
-                  </Pressable>
-                ))}
-                <Pressable
-                  onPress={() => setSelectedBinId("__new__")}
-                  style={[
-                    styles.choiceChip,
-                    {
-                      borderColor:
-                        selectedBinId === "__new__"
-                          ? colors.brandViolet
-                          : colors.hairlineStrong,
-                    },
-                  ]}
-                >
-                  <HumText type="body" color={colors.textPrimary}>
-                    + {words.binLabel}
-                  </HumText>
-                </Pressable>
-              </View>
-            )}
-
-            {selectedStoreroomId === "__new__" ||
-            selectedBinId === "__new__" ? (
-              <TextInput
-                ref={newBinInputRef}
-                value={newBinName}
-                onChangeText={setNewBinName}
-                placeholder={words.newBinLabel}
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
-              />
-            ) : null}
-
-            {addBinError ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {addBinError}
-              </HumText>
-            ) : null}
-
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setAddBinOpen(false)}
-                style={[
-                  styles.secondaryBtn,
-                  { borderColor: colors.hairlineStrong },
-                ]}
-              >
-                <HumText type="row-title" color={colors.textPrimary}>
-                  {words.cancel}
-                </HumText>
-              </Pressable>
-              <Pressable
-                disabled={savingBin}
-                onPress={() => void handleSaveBin()}
-                style={[
-                  styles.primaryBtn,
-                  { backgroundColor: colors.ctaPrimaryBg },
-                ]}
-              >
-                <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                  {savingBin ? words.saving : words.save}
-                </HumText>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {addBinDialog}
     </View>
   );
 }

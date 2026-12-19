@@ -32,6 +32,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { emitEvent } from "./events.ts";
+import { lockPartReservations } from "./part-reservation-store.ts";
 import { checkPurchaseAllocations } from "./purchase-allocations.ts";
 import { postPurchaseReceipt } from "./purchase-receipt-posting.ts";
 import {
@@ -928,7 +929,10 @@ export function createPurchasingService({
           await liveActor(tx.client, person, site, true),
           "not_found",
         );
-        if (write) await actAs(tx, actor.held, "readSiteRecords");
+        if (write) {
+          await lockPartReservations(tx, site);
+          await actAs(tx, actor.held, "readSiteRecords");
+        }
         return run(tx, actor);
       }),
     );
@@ -950,7 +954,7 @@ export function createPurchasingService({
     tx: ActorTx,
     actor: LiveActor,
     site: string,
-    alert: string,
+    source: { alert_id: string } | { pm_work_order_id: string },
     bin: string,
     offerId: string,
     offer: NonNullable<Awaited<ReturnType<typeof liveOffer>>>,
@@ -959,9 +963,11 @@ export function createPurchasingService({
       tx.client,
       actor,
       site,
-      alert,
+      source,
+      bin,
     );
     requirePurchase(suggestion.part_bin_id === bin, "not_found");
+    const maximum = suggestion.maximum ?? 0;
     const units = Math.ceil(suggestion.moreToRequest);
     requirePurchase(units <= MAX_PURCHASE_UNITS, "bad_request");
     const currency = actor.currency;
@@ -983,7 +989,7 @@ export function createPurchasingService({
         needed: Math.max(
           0,
           roundQty(
-            suggestion.maximum +
+            maximum +
               suggestion.jobShortages -
               suggestion.available -
               suggestion.onOrder,
@@ -996,10 +1002,7 @@ export function createPurchasingService({
       projection: terms
         ? {
             projected_available: projected,
-            excess_over_maximum: Math.max(
-              0,
-              roundQty(projected - suggestion.maximum),
-            ),
+            excess_over_maximum: Math.max(0, roundQty(projected - maximum)),
           }
         : null,
       replenishment: {
@@ -1011,7 +1014,7 @@ export function createPurchasingService({
                 JSON.stringify([
                   site,
                   actor.personId,
-                  alert,
+                  source,
                   offerId,
                   currency,
                   suggestion,
@@ -1028,11 +1031,20 @@ export function createPurchasingService({
     db: PurchaseDb,
     actor: LiveActor,
     site: string,
-    alert: string,
+    source: { alert_id: string } | { pm_work_order_id: string },
+    bin?: string,
   ) {
     authority(actor, "submit", null);
     const suggestion = requirePurchase(
-      await readStockAlert(db, site, alert, actor.personId),
+      "alert_id" in source
+        ? await readStockAlert(db, site, source.alert_id, actor.personId)
+        : await readStockAlert(
+            db,
+            site,
+            source.pm_work_order_id,
+            actor.personId,
+            bin,
+          ),
       "not_found",
     );
     if (suggestion.moreToRequest > 0) return suggestion;
@@ -1040,11 +1052,15 @@ export function createPurchasingService({
       `SELECT q.* FROM purchase_request q
        JOIN part_bin b ON b.id = q.part_bin_id AND b.site_id = q.site_id
        LEFT JOIN purchase_order o ON o.request_id = q.id AND o.site_id = q.site_id
-       WHERE q.site_id = $1 AND q.part_id = $2 AND b.storeroom_id = $3
+       WHERE q.site_id = $1 AND q.part_id = $2 AND ($3::uuid IS NULL OR b.storeroom_id = $3)
          AND b.deleted_at IS NULL AND q.deleted_at IS NULL
          AND q.status IN ('pending', 'approved') AND o.status IS DISTINCT FROM 'rejected'
        ORDER BY q.created_at DESC, q.id DESC`,
-      [site, suggestion.part_id, suggestion.storeroom_id],
+      [
+        site,
+        suggestion.part_id,
+        "alert_id" in source ? suggestion.storeroom_id : null,
+      ],
     );
     for (const request of matching.rows) {
       const order = (await getOrder(db, site, request.id)) ?? null;
@@ -1565,12 +1581,9 @@ export function createPurchasingService({
 
     replenishment(person: string, site: string, alert: string) {
       return transact(person, site, false, async (tx, actor) => ({
-        suggestion: await replenishmentSuggestion(
-          tx.client,
-          actor,
-          site,
-          alert,
-        ),
+        suggestion: await replenishmentSuggestion(tx.client, actor, site, {
+          alert_id: alert,
+        }),
       }));
     },
 
@@ -1580,7 +1593,7 @@ export function createPurchasingService({
       binId: string,
       offerId: string,
       units: number | null,
-      alert?: string,
+      source?: { alert_id: string } | { pm_work_order_id: string },
     ) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "read", null);
@@ -1592,12 +1605,12 @@ export function createPurchasingService({
           await liveOffer(tx.client, site, bin.part_id, offerId),
           "offer_unavailable",
         );
-        if (alert) {
+        if (source) {
           return replenishmentQuote(
             tx,
             actor,
             site,
-            alert,
+            source,
             binId,
             offerId,
             offer,
@@ -1669,7 +1682,9 @@ export function createPurchasingService({
             tx,
             actor,
             site,
-            input.replenishment.alert_id,
+            "alert_id" in input.replenishment
+              ? { alert_id: input.replenishment.alert_id }
+              : { pm_work_order_id: input.replenishment.pm_work_order_id },
             bin.id,
             input.part_vendor_id,
             offer,

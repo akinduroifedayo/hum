@@ -5,15 +5,18 @@ import {
   type PartVendorSummary,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
+  purchaseProjectionText,
   purchaseTerms,
   type ReplenishmentSuggestion,
   replenishmentRows,
   replenishmentWords,
+  type ShortagePurchase,
+  shortagePurchaseWords,
   stockTargetWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import type { PartsApi } from "./api.ts";
 import {
@@ -39,6 +42,8 @@ export function PurchaseDraftScreen({
   onCancel,
   suggestion,
   alertId,
+  shortage,
+  renderAddBin,
   offline = false,
   onOpenRequest,
   onOpenJob,
@@ -52,6 +57,8 @@ export function PurchaseDraftScreen({
   onCancel: () => void;
   suggestion?: ReplenishmentSuggestion | undefined;
   alertId?: string | undefined;
+  shortage?: ShortagePurchase;
+  renderAddBin?: (part: PartSummary, refresh: () => void) => ReactNode;
   offline?: boolean;
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
@@ -60,7 +67,7 @@ export function PurchaseDraftScreen({
   const before = record?.order;
   const [catalogue, setCatalogue] = useState<readonly PartSummary[]>([]);
   const [part, setPart] = useState(
-    record?.part_id ?? suggestion?.part_id ?? "",
+    record?.part_id ?? suggestion?.part_id ?? shortage?.partId ?? "",
   );
   const [bin, setBin] = useState(
     record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
@@ -77,6 +84,13 @@ export function PurchaseDraftScreen({
         ? String(Math.ceil(suggestion.moreToRequest))
         : "",
   );
+  const coverageSource = alertId
+    ? { alert_id: alertId }
+    : shortage
+      ? { pm_work_order_id: shortage.workOrderId }
+      : null;
+  const coveredDraft = coverageSource !== null;
+  const [catalogueReady, setCatalogueReady] = useState(false);
   const [date, setDate] = useState(before?.terms.expected_date ?? "");
   const [links, setLinks] = useState<Record<string, string>>({});
   const [showJobs, setShowJobs] = useState(false);
@@ -93,15 +107,26 @@ export function PurchaseDraftScreen({
   useEffect(() => {
     if (before) return;
     let current = true;
-    void parts.listParts(siteId).then((result) => {
+    const read = shortage
+      ? parts
+          .detail(siteId, shortage.partId)
+          .then((result) =>
+            result.kind === "ok"
+              ? { ...result, value: { parts: [result.value.part] } }
+              : result,
+          )
+      : parts.listParts(siteId);
+    void read.then((result) => {
       if (!current) return;
-      if (result.kind === "ok") setCatalogue(result.value.parts);
-      else setError(w.conflict);
+      if (result.kind === "ok") {
+        setCatalogue(result.value.parts);
+        setCatalogueReady(true);
+      } else setError(w.conflict);
     });
     return () => {
       current = false;
     };
-  }, [parts, siteId, before, attempt]);
+  }, [parts, siteId, before, shortage, attempt]);
   useEffect(() => {
     if (!part) return;
     const controller = new AbortController();
@@ -122,11 +147,12 @@ export function PurchaseDraftScreen({
     vendor,
     quantity,
     alertId,
+    shortage?.workOrderId,
     attempt,
     offline,
   ]);
   useEffect(() => {
-    if (before || offline || !bin || !vendor || (!alertId && !validUnits))
+    if (before || offline || !bin || !vendor || (!coveredDraft && !validUnits))
       return;
     const controller = new AbortController();
     void api
@@ -135,7 +161,7 @@ export function PurchaseDraftScreen({
         {
           part_bin_id: bin,
           part_vendor_id: vendor,
-          ...(alertId ? { alert_id: alertId } : { units: quantity }),
+          ...(coverageSource ?? { units: quantity }),
         },
         controller.signal,
       )
@@ -155,6 +181,8 @@ export function PurchaseDraftScreen({
     siteId,
     key,
     alertId,
+    shortage,
+    coveredDraft,
     offline,
   ]);
   const offerRows = offers?.part === part ? offers.rows : [];
@@ -186,6 +214,7 @@ export function PurchaseDraftScreen({
       }
     : verified?.terms;
   const partRow = catalogue.find((item) => item.id === part);
+  const placements = partRow?.storerooms.flatMap((room) => room.bins) ?? [];
   const jobUnits = Object.entries(links)
     .filter(([, value]) => value !== "")
     .map(([work_order_id, value]) => ({
@@ -203,7 +232,7 @@ export function PurchaseDraftScreen({
       !validJobs ||
       writing.current ||
       !bin ||
-      (alertId && !reviewed?.review_token)
+      (coveredDraft && !reviewed?.review_token)
     )
       return;
     const controller = new AbortController();
@@ -230,11 +259,11 @@ export function PurchaseDraftScreen({
               part_bin_id: bin,
               part_vendor_id: vendor,
               units: reviewed?.units ?? quantity,
-              jobs: alertId ? [] : jobUnits,
-              ...(alertId &&
+              jobs: coveredDraft ? [] : jobUnits,
+              ...(coverageSource &&
                 reviewed?.review_token && {
                   replenishment: {
-                    alert_id: alertId,
+                    ...coverageSource,
                     review_token: reviewed.review_token,
                   },
                 }),
@@ -245,7 +274,7 @@ export function PurchaseDraftScreen({
     writing.current = null;
     setBusy(false);
     if (response.kind === "ok") onSave(response.value);
-    else if (alertId) {
+    else if (coveredDraft) {
       setRefreshRequired(true);
       retry((current) => current + 1);
     } else setError(w.conflict);
@@ -254,6 +283,23 @@ export function PurchaseDraftScreen({
   return (
     <View style={ui.body}>
       {refreshRequired && <Note>{replenishmentWords.refresh()}</Note>}
+      {shortage && !currentSuggestion && <Note>{shortage.job}</Note>}
+      {shortage && catalogueReady && placements.length === 0 && (
+        <>
+          <Note>{shortagePurchaseWords.noBin()}</Note>
+          {partRow && renderAddBin ? (
+            renderAddBin(partRow, () => retry((n) => n + 1))
+          ) : (
+            <Note>{shortagePurchaseWords.askForBin()}</Note>
+          )}
+          <Button
+            disabled={offline || busy}
+            onPress={() => retry((n) => n + 1)}
+          >
+            {shortagePurchaseWords.refreshBins()}
+          </Button>
+        </>
+      )}
       {currentSuggestion &&
         replenishmentRows(currentSuggestion).map(([label, amount]) => (
           <Note key={label}>
@@ -289,7 +335,9 @@ export function PurchaseDraftScreen({
               key={item.id}
               label={item.name}
               selected={part === item.id}
-              disabled={busy || suggestion !== undefined}
+              disabled={
+                busy || suggestion !== undefined || shortage !== undefined
+              }
               choose={() => {
                 setPart(item.id);
                 setBin("");
@@ -298,17 +346,15 @@ export function PurchaseDraftScreen({
             />
           ))}
           <Note>{w.bin}</Note>
-          {partRow?.storerooms
-            .flatMap((room) => room.bins)
-            .map((item) => (
-              <PurchaseChoice
-                key={item.id}
-                label={`${item.storeroom_name} · ${item.bin_name}`}
-                selected={bin === item.id}
-                disabled={busy || suggestion !== undefined}
-                choose={() => setBin(item.id)}
-              />
-            ))}
+          {placements.map((item) => (
+            <PurchaseChoice
+              key={item.id}
+              label={`${item.storeroom_name} · ${item.bin_name}`}
+              selected={bin === item.id}
+              disabled={busy || suggestion !== undefined}
+              choose={() => setBin(item.id)}
+            />
+          ))}
         </>
       )}
       <Note>{w.vendor}</Note>
@@ -335,9 +381,15 @@ export function PurchaseDraftScreen({
       ))}
       <PurchaseField
         label={w.units}
-        value={reviewed ? String(reviewed.units) : units}
+        value={
+          reviewed
+            ? String(reviewed.units)
+            : shortage
+              ? String(shortage.units)
+              : units
+        }
         change={setUnits}
-        disabled={busy || alertId !== undefined}
+        disabled={busy || coveredDraft}
         numeric
       />
       {before ? (
@@ -348,7 +400,7 @@ export function PurchaseDraftScreen({
           timeZone={timeZone}
         />
       ) : (
-        !alertId &&
+        !coveredDraft &&
         jobs.length > 0 && (
           <>
             <Button onPress={() => setShowJobs(!showJobs)} disabled={busy}>
@@ -374,7 +426,12 @@ export function PurchaseDraftScreen({
         <Note>{`${w.need} · ${verified.demand.needed} / ${w.pending} · ${verified.demand.pending} / ${w.remaining} · ${verified.demand.remaining}`}</Note>
       )}
       {verified?.projection && (
-        <Note>{`${w.projected} · ${verified.projection.projected_available} / ${w.excess} · ${verified.projection.excess_over_maximum}`}</Note>
+        <Note>
+          {purchaseProjectionText(
+            verified.projection,
+            verified.replenishment?.suggestion.maximum,
+          )}
+        </Note>
       )}
       {terms && (
         <PurchaseQuoteView
@@ -419,10 +476,10 @@ export function PurchaseDraftScreen({
             !terms ||
             !validJobs ||
             busy ||
-            (alertId !== undefined && !reviewed?.review_token)
+            (coveredDraft && !reviewed?.review_token)
           }
         >
-          {alertId ? w.submit : w.save}
+          {coveredDraft ? w.submit : w.save}
         </Button>
       )}
       <Button onPress={onCancel} disabled={busy}>

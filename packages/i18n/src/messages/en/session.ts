@@ -320,6 +320,13 @@ export const session = {
   "session.part-kit.spotHelp": "Required. Enter up to 120 characters.",
   "session.part-kit.quantityHelp":
     "Use a positive quantity with up to three decimal places.",
+  "session.reservations.purchase": "Request purchase",
+  "session.reservations.purchase.noBin":
+    "This part has no eligible receiving bin at this site.",
+  "session.reservations.purchase.askForBin":
+    "Ask someone who can edit parts at this site to add a bin, then refresh the list.",
+  "session.reservations.purchase.addBin": "Add bin",
+  "session.reservations.purchase.refreshBins": "Refresh bins",
   "session.reservations.title": "Parts required",
   "session.reservations.empty": "No parts required",
   "session.reservations.loading": "Loading required parts…",

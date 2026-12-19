@@ -98,6 +98,7 @@ import {
   type PurchaseTarget,
 } from "../parts/PurchaseOrderNotice.tsx";
 import type { PhonePurchases } from "../parts/purchase-order-api.ts";
+import { ShortagePurchaseScreen } from "../parts/ShortagePurchaseScreen.tsx";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
@@ -2802,6 +2803,25 @@ function Frame({
           key={site.id}
           data={workData}
           open={workOrderOpen}
+          renderPurchase={
+            parts && purchaseOrder
+              ? (shortage, close) => (
+                  <ShortagePurchaseScreen
+                    session={session}
+                    siteId={site.id}
+                    siteName={site.name}
+                    timeZone={site.time_zone}
+                    parts={parts.api}
+                    api={purchaseOrder}
+                    shortage={shortage}
+                    online={status.connection === "online"}
+                    close={close}
+                    signedOut={onSignOut}
+                    saved={(message) => setLater({ text: message })}
+                  />
+                )
+              : undefined
+          }
           pmVersion={
             pms ? (version) => <VersionPage data={pms} {...version} /> : null
           }

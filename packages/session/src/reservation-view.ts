@@ -1,5 +1,10 @@
 import { parsePartReservationCommand } from "./part-reservation-command.ts";
 import type { PartBinView, PartSummary } from "./parts.ts";
+import {
+  isLinkedPlannedPart,
+  type LinkedPlannedPart,
+  type PlannedPart,
+} from "./pm-carries.ts";
 import { isReady, type Readiness } from "./work-order-readiness.ts";
 
 export interface ReservationLine {
@@ -42,9 +47,34 @@ export function reservationLocations(catalog: readonly CatalogPart[]) {
   );
 }
 
+/** Compare creation-time needs with any concrete reservations made since. */
+export function unplacedPmShortages(
+  parts: readonly PlannedPart[],
+  placed: readonly { part_id: string; requested: number }[],
+) {
+  const demand = new Map<string, { part: LinkedPlannedPart; millis: number }>();
+  for (const part of parts) {
+    if (!isLinkedPlannedPart(part)) continue;
+    demand.set(part.part_id, {
+      part,
+      millis:
+        (demand.get(part.part_id)?.millis ?? 0) +
+        Math.round(part.quantity * 1000),
+    });
+  }
+  for (const line of placed) {
+    const entry = demand.get(line.part_id);
+    if (entry) entry.millis -= Math.round(line.requested * 1000);
+  }
+  return [...demand.values()].flatMap(({ part, millis }) =>
+    millis > 0 ? [{ part, shortage: millis / 1000 }] : [],
+  );
+}
+
 export function partsRequired(
   lines: readonly ReservationLine[] | null,
   catalog: readonly CatalogPart[],
+  unplaced: readonly PlannedPart[] = [],
 ) {
   if (!lines) return null;
   const locations = reservationLocations(catalog);
@@ -80,7 +110,7 @@ export function partsRequired(
       picked: line.picked,
     });
   }
-  return Array.from(groups.values(), ({ part, lines, allocations }) => ({
+  const rows = Array.from(groups.values(), ({ part, lines, allocations }) => ({
     id: part.id,
     name: part.name,
     code: part.code,
@@ -88,6 +118,28 @@ export function partsRequired(
     ...cover(lines),
     allocations,
   }));
+  const placed = [...groups.values()].flatMap(({ part, lines }) =>
+    lines.map(({ requested }) => ({ part_id: part.id, requested })),
+  );
+  for (const { part, shortage } of unplacedPmShortages(unplaced, placed)) {
+    const row = rows.find(({ id }) => id === part.part_id);
+    if (row) {
+      row.required = Math.round((row.required + shortage) * 1000) / 1000;
+      row.shortage = Math.round((row.shortage + shortage) * 1000) / 1000;
+    } else {
+      rows.push({
+        id: part.part_id,
+        name: part.name,
+        code: part.part_code,
+        unit: part.stock_unit,
+        covered: 0,
+        required: shortage,
+        shortage,
+        allocations: [],
+      });
+    }
+  }
+  return rows;
 }
 
 export function reserveReview(

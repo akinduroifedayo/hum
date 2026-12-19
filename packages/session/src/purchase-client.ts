@@ -4,6 +4,7 @@ import {
   COMMENT_EDIT_MS,
   seesCommentHistory,
 } from "./comments.ts";
+import type { PurchaseRequestPreview } from "./purchase-requests.ts";
 import type {
   PurchaseJob,
   PurchaseOrderStatus,
@@ -256,6 +257,16 @@ const names = {
 export const purchaseRoles = Object.keys(names) as PurchaseRole[];
 const buyer = { role: "Storekeeper", name: names.Storekeeper } as const;
 const manager = { role: "Manager", name: names.Manager } as const;
+export function purchaseProjectionText(
+  projection: NonNullable<PurchaseRequestPreview["projection"]>,
+  maximum: number | null | undefined,
+): string {
+  const projected = `${purchaseCopy.projected} · ${projection.projected_available}`;
+  return maximum === null
+    ? projected
+    : `${projected} / ${purchaseCopy.excess} · ${projection.excess_over_maximum}`;
+}
+
 const c = purchaseCopy;
 const day = "2026-12-16";
 const maximum = 15;

@@ -8,18 +8,30 @@ import {
   type PurchaseRequestRecord,
   parsePurchasePreview,
   parsePurchaseResponse,
+  purchaseProjectionText,
   purchaseRequestsPath,
   purchaseTerms,
   type ReplenishmentSuggestion,
   replenishmentRows,
   replenishmentWords,
+  type ShortagePurchase,
+  type StoreroomSummary,
+  shortagePurchaseWords,
   stockTargetWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
-import { type FormEvent, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createCaller, humFetch } from "./api-call.ts";
+import { useModalDialog } from "./modal-dialog.ts";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
+import { AddBinDialog } from "./parts/PartDialogs.tsx";
 import { webPartVendorApi } from "./parts/vendor-api.ts";
 import type { PartsApi } from "./parts-api.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
@@ -36,6 +48,8 @@ export function LivePurchaseDraft({
   onCancel,
   suggestion,
   alertId,
+  shortage,
+  renderAddBin,
   offline = false,
   onOpenRequest,
   onOpenJob,
@@ -49,6 +63,8 @@ export function LivePurchaseDraft({
   onCancel: () => void;
   suggestion?: ReplenishmentSuggestion | undefined;
   alertId?: string | undefined;
+  shortage?: ShortagePurchase;
+  renderAddBin?: (part: PartSummary, refresh: () => void) => ReactNode;
   offline?: boolean;
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
@@ -59,7 +75,7 @@ export function LivePurchaseDraft({
   >([]);
   const [work, setWork] = useState<Record<string, string>>({});
   const [part, setPart] = useState(
-    record?.part_id ?? suggestion?.part_id ?? "",
+    record?.part_id ?? suggestion?.part_id ?? shortage?.partId ?? "",
   );
   const [bin, setBin] = useState(
     record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
@@ -73,6 +89,13 @@ export function LivePurchaseDraft({
         ? String(Math.ceil(suggestion.moreToRequest))
         : "",
   );
+  const coverageSource = alertId
+    ? { alert_id: alertId }
+    : shortage
+      ? { pm_work_order_id: shortage.workOrderId }
+      : null;
+  const coveredDraft = coverageSource !== null;
+  const [catalogueReady, setCatalogueReady] = useState(false);
   const [date, setDate] = useState(before?.terms.expected_date ?? "");
   const [failed, setFailed] = useState(false);
   const [refreshRequired, setRefreshRequired] = useState(false);
@@ -87,10 +110,21 @@ export function LivePurchaseDraft({
   useEffect(() => {
     if (before) return;
     let current = true;
-    void parts.listParts(site.id).then((answer) => {
+    const read = shortage
+      ? parts
+          .detail(site.id, shortage.partId)
+          .then((result) =>
+            result.ok
+              ? { ...result, value: { parts: [result.value.part] } }
+              : result,
+          )
+      : parts.listParts(site.id);
+    void read.then((answer) => {
       if (!current) return;
-      if (answer.ok) setCatalogue(answer.value.parts);
-      else setFailed(true);
+      if (answer.ok) {
+        setCatalogue(answer.value.parts);
+        setCatalogueReady(true);
+      } else setFailed(true);
     });
     void jobs?.list(site.id).then((answer) => {
       if (current && answer.ok) setAvailableJobs(answer.value.work_orders);
@@ -98,7 +132,7 @@ export function LivePurchaseDraft({
     return () => {
       current = false;
     };
-  }, [site.id, parts, jobs, before, attempt]);
+  }, [site.id, parts, jobs, before, shortage, attempt]);
   useEffect(() => {
     if (!part) return;
     const abort = new AbortController();
@@ -112,10 +146,8 @@ export function LivePurchaseDraft({
     return () => abort.abort();
   }, [site.id, part, attempt]);
 
-  const placements =
-    catalogue
-      .find((row) => row.id === part)
-      ?.storerooms.flatMap((row) => row.bins) ?? [];
+  const partRow = catalogue.find((row) => row.id === part);
+  const placements = partRow?.storerooms.flatMap((row) => row.bins) ?? [];
   const liveOffer = offers.find((offer) => offer.id === vendor);
   const offer =
     liveOffer && liveOffer.last_price !== null
@@ -145,6 +177,7 @@ export function LivePurchaseDraft({
     vendor,
     quantity,
     alertId,
+    shortage?.workOrderId,
     attempt,
     offline,
   ]);
@@ -154,7 +187,7 @@ export function LivePurchaseDraft({
       offline ||
       !bin ||
       !vendor ||
-      (!alertId &&
+      (!coveredDraft &&
         (!Number.isSafeInteger(quantity) ||
           quantity < 1 ||
           quantity > MAX_PURCHASE_UNITS))
@@ -168,7 +201,7 @@ export function LivePurchaseDraft({
         body: {
           part_bin_id: bin,
           part_vendor_id: vendor,
-          ...(alertId ? { alert_id: alertId } : { units: quantity }),
+          ...(coverageSource ?? { units: quantity }),
         },
         signal: abort.signal,
       },
@@ -179,7 +212,18 @@ export function LivePurchaseDraft({
       else setFailed(true);
     });
     return () => abort.abort();
-  }, [site.id, bin, vendor, quantity, previewKey, before, alertId, offline]);
+  }, [
+    site.id,
+    bin,
+    vendor,
+    quantity,
+    previewKey,
+    before,
+    alertId,
+    shortage,
+    coveredDraft,
+    offline,
+  ]);
   const verified = livePreview?.key === previewKey ? livePreview.value : null;
   const reviewed = verified?.replenishment;
   const currentSuggestion = reviewed?.suggestion ?? suggestion;
@@ -216,7 +260,7 @@ export function LivePurchaseDraft({
       !bin ||
       !validJobs ||
       busy ||
-      (alertId && !reviewed?.review_token)
+      (coveredDraft && !reviewed?.review_token)
     )
       return;
     const abort = new AbortController();
@@ -251,11 +295,11 @@ export function LivePurchaseDraft({
                 part_bin_id: bin,
                 part_vendor_id: vendor,
                 units: reviewed?.units ?? quantity,
-                jobs: alertId ? [] : links,
-                ...(alertId &&
+                jobs: coveredDraft ? [] : links,
+                ...(coverageSource &&
                   reviewed?.review_token && {
                     replenishment: {
-                      alert_id: alertId,
+                      ...coverageSource,
                       review_token: reviewed.review_token,
                     },
                   }),
@@ -267,7 +311,7 @@ export function LivePurchaseDraft({
     setWrite(null);
     setBusy(false);
     if (answer.ok) onSave(answer.value);
-    else if (alertId) {
+    else if (coveredDraft) {
       setRefreshRequired(true);
       retry((current) => current + 1);
     } else setFailed(true);
@@ -281,6 +325,25 @@ export function LivePurchaseDraft({
       <h2 className="hum-type-title-page">{before ? w.edit : w.newRequest}</h2>
       {offline && <p role="status">{replenishmentWords.offline()}</p>}
       {refreshRequired && <p role="status">{replenishmentWords.refresh()}</p>}
+      {shortage && !currentSuggestion && <p>{shortage.job}</p>}
+      {shortage && catalogueReady && placements.length === 0 && (
+        <div role="status">
+          <p>{shortagePurchaseWords.noBin()}</p>
+          {partRow && renderAddBin ? (
+            renderAddBin(partRow, () => retry((n) => n + 1))
+          ) : (
+            <p>{shortagePurchaseWords.askForBin()}</p>
+          )}
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={offline || busy}
+            onClick={() => retry((n) => n + 1)}
+          >
+            {shortagePurchaseWords.refreshBins()}
+          </button>
+        </div>
+      )}
       {currentSuggestion && (
         <dl>
           {replenishmentRows(currentSuggestion).map(([label, amount]) => (
@@ -326,7 +389,9 @@ export function LivePurchaseDraft({
             {w.part}
             <select
               value={part}
-              disabled={suggestion !== undefined}
+              disabled={
+                busy || suggestion !== undefined || shortage !== undefined
+              }
               required
               onChange={(event) => {
                 setPart(event.target.value);
@@ -347,7 +412,7 @@ export function LivePurchaseDraft({
             {w.bin}
             <select
               value={bin}
-              disabled={suggestion !== undefined}
+              disabled={busy || suggestion !== undefined}
               required
               onChange={(event) => setBin(event.target.value)}
             >
@@ -366,6 +431,7 @@ export function LivePurchaseDraft({
         <select
           value={vendor}
           required={!before}
+          disabled={busy}
           onChange={(event) => setVendor(event.target.value)}
         >
           <option value="">{before?.vendor ?? w.vendor}</option>
@@ -381,8 +447,14 @@ export function LivePurchaseDraft({
         {w.units}
         <input
           inputMode="numeric"
-          value={reviewed ? String(reviewed.units) : units}
-          readOnly={alertId !== undefined}
+          value={
+            reviewed
+              ? String(reviewed.units)
+              : shortage
+                ? String(shortage.units)
+                : units
+          }
+          readOnly={coveredDraft}
           onChange={(event) => setUnits(event.target.value)}
           required
         />
@@ -397,7 +469,7 @@ export function LivePurchaseDraft({
           />
         </label>
       )}
-      {!before && !alertId && availableJobs.length > 0 && (
+      {!before && !coveredDraft && availableJobs.length > 0 && (
         <details>
           <summary>{w.job}</summary>
           {availableJobs.map((job) => (
@@ -424,8 +496,10 @@ export function LivePurchaseDraft({
       )}
       {verified?.projection && (
         <p>
-          {w.projected} · {verified.projection.projected_available} / {w.excess}{" "}
-          · {verified.projection.excess_over_maximum}
+          {purchaseProjectionText(
+            verified.projection,
+            verified.replenishment?.suggestion.maximum,
+          )}
         </p>
       )}
       {preview && (
@@ -472,7 +546,7 @@ export function LivePurchaseDraft({
               !preview ||
               !bin ||
               !validJobs ||
-              (alertId !== undefined && !reviewed?.review_token)
+              (coveredDraft && !reviewed?.review_token)
             }
           >
             {before ? w.save : w.submit}
@@ -480,5 +554,109 @@ export function LivePurchaseDraft({
         )}
       </footer>
     </form>
+  );
+}
+
+export function ShortagePurchaseDialog({
+  site,
+  parts,
+  shortage,
+  offline,
+  mayPlace,
+  onCancel,
+  onSaved,
+  onSignedOut,
+  onOpenRequest,
+}: {
+  site: { id: string; name: string; currency: string; time_zone: string };
+  parts: PartsApi;
+  shortage: ShortagePurchase;
+  offline: boolean;
+  mayPlace: boolean;
+  onCancel: () => void;
+  onSaved: (message: string) => void;
+  onSignedOut: () => void;
+  onOpenRequest: ((id: string) => void) | undefined;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [placement, setPlacement] = useState<{
+    part: PartSummary;
+    refresh: () => void;
+    rooms: readonly StoreroomSummary[];
+  } | null>(null);
+  const [loadingBins, setLoadingBins] = useState(false);
+  const [binError, setBinError] = useState(false);
+  const read = useRef<AbortController | null>(null);
+  useEffect(() => () => read.current?.abort(), []);
+  useModalDialog(ref);
+  async function addBin(part: PartSummary, refresh: () => void) {
+    const pending = new AbortController();
+    read.current = pending;
+    setLoadingBins(true);
+    setBinError(false);
+    const result = await parts.listStorerooms(site.id);
+    if (pending.signal.aborted) return;
+    setLoadingBins(false);
+    if (result.ok)
+      setPlacement({ part, refresh, rooms: result.value.storerooms });
+    else if (
+      result.error.error === "signed_out" ||
+      result.error.error === "session_ended"
+    )
+      onSignedOut();
+    else setBinError(true);
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="parts-dialog purchase-shortage-dialog"
+      aria-label={w.newRequest}
+      onCancel={(event) => event.preventDefault()}
+    >
+      <LivePurchaseDraft
+        site={site}
+        parts={parts}
+        jobs={undefined}
+        record={undefined}
+        before={undefined}
+        shortage={shortage}
+        offline={offline}
+        onCancel={onCancel}
+        onSave={() => {
+          onSaved(w.saved);
+          onCancel();
+        }}
+        onOpenRequest={onOpenRequest}
+        {...(mayPlace && {
+          renderAddBin: (part: PartSummary, refresh: () => void) => (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={offline || loadingBins}
+              onClick={() => void addBin(part, refresh)}
+            >
+              {shortagePurchaseWords.addBin()}
+            </button>
+          ),
+        })}
+      />
+      {binError && <p role="alert">{w.conflict}</p>}
+      {placement && mayPlace && !offline && (
+        <AddBinDialog
+          siteId={site.id}
+          siteName={site.name}
+          part={placement.part}
+          storerooms={placement.rooms}
+          api={parts}
+          online={!offline}
+          onSignedOut={onSignedOut}
+          onClose={() => setPlacement(null)}
+          onSaved={() => {
+            placement.refresh();
+            setPlacement(null);
+          }}
+        />
+      )}
+    </dialog>
   );
 }

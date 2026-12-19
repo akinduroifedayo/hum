@@ -45,6 +45,28 @@ test("unknown differs from confirmed empty and zero cover", () => {
     3,
   );
 });
+test("shows zero cover for a confirmed unplaced PM need, with no invented allocation", () => {
+  const part = catalog[0];
+  assert.ok(part);
+  const planned = {
+    part_id: part.id,
+    part_code: part.code,
+    stock_unit: part.stock_unit,
+    name: part.name,
+    quantity: 4,
+  };
+  const row = partsRequired([], [], [planned])?.[0];
+  assert.equal(row?.required, 4);
+  assert.equal(row?.shortage, 4);
+  assert.equal(row?.covered, 0);
+  assert.deepEqual(row?.allocations, []);
+  const partlyPlaced = partsRequired([line], catalog, [planned])?.[0];
+  assert.equal(partlyPlaced?.required, 4);
+  assert.equal(partlyPlaced?.covered, 2);
+  assert.equal(partlyPlaced?.shortage, 2);
+  assert.equal(partlyPlaced?.allocations.length, 1);
+});
+
 test("groups bins by part and keeps picked cover separate from movable stock", () => {
   const row = partsRequired(
     [line, { ...line, id: id(6), part_bin_id: id(3) }],

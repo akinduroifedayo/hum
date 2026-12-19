@@ -210,7 +210,9 @@ export interface NewPurchaseRequest {
   part_vendor_id: string;
   units: number;
   jobs: readonly PurchaseJob[];
-  replenishment?: { alert_id: string; review_token: string };
+  replenishment?: ({ alert_id: string } | { pm_work_order_id: string }) & {
+    review_token: string;
+  };
 }
 
 export interface PurchaseOrderEdit {

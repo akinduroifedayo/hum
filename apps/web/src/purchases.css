@@ -482,3 +482,7 @@
   height: 2rem;
   width: 100%;
 }
+
+.purchase-shortage-dialog {
+  width: min(46rem, calc(100% - 2rem));
+}

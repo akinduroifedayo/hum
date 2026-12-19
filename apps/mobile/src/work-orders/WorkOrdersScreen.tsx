@@ -3,6 +3,7 @@ import type {
   PartKitCommand,
   ReservationClient,
   ReservationSource,
+  ShortagePurchase,
 } from "@hum/session";
 import {
   type Action,
@@ -751,6 +752,7 @@ export function WorkOrderScreens({
   data,
   open,
   pmVersion,
+  renderPurchase,
   onOpen,
   onClose,
   onMessage,
@@ -759,6 +761,9 @@ export function WorkOrderScreens({
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
   pmVersion: PmVersionPage | null;
+  renderPurchase?:
+    | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
+    | undefined;
   onOpen: (open: WorkOrderOpen | null) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -807,6 +812,7 @@ export function WorkOrderScreens({
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
       pmVersion={pmVersion}
+      renderPurchase={renderPurchase}
       openHold={open.action === "hold"}
       toProposals={open.toProposals === true}
       onOpen={onOpen}
@@ -869,6 +875,7 @@ function WorkOrderPage({
   fromInbox,
   fromPm,
   pmVersion,
+  renderPurchase,
   openHold,
   toProposals,
   onOpen,
@@ -882,6 +889,9 @@ function WorkOrderPage({
   fromInbox?: true;
   fromPm?: string;
   pmVersion: PmVersionPage | null;
+  renderPurchase?:
+    | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
+    | undefined;
   openHold: boolean;
   toProposals: boolean;
   onOpen: (open: WorkOrderOpen) => void;
@@ -2026,6 +2036,7 @@ function WorkOrderPage({
               data.may("readSiteRecords"),
             ].join("-")}
             source={reservations}
+            renderPurchase={renderPurchase}
             order={order}
             may={data.may}
             online={status.connection === "online"}

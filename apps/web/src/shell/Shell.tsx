@@ -2215,6 +2215,15 @@ export function Shell({
               personId={assetTypes.identity.personId}
               api={workOrders.api}
               reservationClient={partsApi?.reservations}
+              purchaseParts={partsApi}
+              onOpenPurchaseRequest={(id) => {
+                setPurchaseInitial({
+                  siteId: site.id,
+                  id,
+                  sourceRequest: true,
+                });
+                setPage("purchases");
+              }}
               triage={workOrders.triage}
               assets={assets.rows}
               assetTypes={assets.assetTypes}

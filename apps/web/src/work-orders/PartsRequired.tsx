@@ -8,8 +8,11 @@ import {
   reservationAccess,
   reservationResultLink,
   reservationRows,
+  type ShortagePurchase,
+  shortagePurchaseWords,
 } from "@hum/session";
 import {
+  type ReactNode,
   useEffect,
   useReducer,
   useRef,
@@ -22,12 +25,26 @@ import { Icon } from "../shell/Icon.tsx";
 
 import { PartKit } from "./PartKit.tsx";
 
-export function PartsRequired(host: ReservationHost) {
+export function PartsRequired(
+  host: ReservationHost & {
+    renderPurchase?:
+      | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
+      | undefined;
+  },
+) {
+  const [purchase, setPurchase] = useState<ShortagePurchase | null>(null);
+  const openPurchase = (part: { partId: string; units: number }) =>
+    setPurchase({
+      ...part,
+      workOrderId: host.order.id,
+      job: host.order.code ?? host.order.title,
+    });
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const access = reservationAccess(host);
   if (!access) return null;
+  if (purchase && !host.may("preparePurchases")) setPurchase(null);
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
@@ -95,6 +112,15 @@ export function PartsRequired(host: ReservationHost) {
                 )}{" "}
                 {row.cover}
               </p>
+              {row.purchase && host.renderPurchase && (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => row.purchase && openPurchase(row.purchase)}
+                >
+                  {shortagePurchaseWords.open()}
+                </button>
+              )}
               {row.allocations.map((a) => (
                 <div key={a.id}>{a.text}</div>
               ))}
@@ -150,6 +176,9 @@ export function PartsRequired(host: ReservationHost) {
             }}
           />
         )}
+      {purchase &&
+        host.may("preparePurchases") &&
+        host.renderPurchase?.(purchase, () => setPurchase(null))}
     </section>
   );
 }

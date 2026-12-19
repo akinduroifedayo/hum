@@ -174,6 +174,7 @@ export interface WorkOrder extends WorkOrderPlan {
   };
   pm_version_id?: string;
   planned_parts?: PlannedPart[];
+  pm_unplaced_parts?: PlannedPart[];
   follow_up_of?: string | null;
   /** The checklist step it was raised from, on the work order it follows up (#171). */
   follow_up_step_id?: string | null;
@@ -522,6 +523,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const pmCycle = made ? made.cycle_index : row.pm_cycle_index;
   const pmVersionId = id(row.pm_version_id);
   const plannedParts = readPlannedParts(row.planned_parts);
+  const unplaced = readPlannedParts(row.pm_unplaced_parts);
   const pmCode = text(made ? made.code : row.pm_code);
   const pmTitle = text(made ? made.title : row.pm_title);
   const pmUnit = text(nestedMeter ? nestedMeter.unit : row.pm_meter_unit);
@@ -610,6 +612,8 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     ...(pmVersionId && { pm_version_id: pmVersionId }),
     ...(pmVersionId &&
       Array.isArray(plannedParts) && { planned_parts: plannedParts }),
+    ...(Array.isArray(unplaced) &&
+      unplaced.length > 0 && { pm_unplaced_parts: unplaced }),
     location_id: location,
     title,
     work_type: row.work_type,
@@ -630,6 +634,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       : readinessWithPartsStock(
           readinessOf(row.readiness),
           row.parts_kitted_stock_met,
+          Boolean(pm),
         ),
     ...(partsKit && { parts_kit: partsKit }),
     unplanned: row.unplanned === true,

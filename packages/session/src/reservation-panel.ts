@@ -6,6 +6,7 @@ import {
   parsePartReservationCommand,
 } from "./part-reservation-command.ts";
 import type { PartSummary } from "./parts.ts";
+import type { PlannedPart } from "./pm-carries.ts";
 import {
   moveReview,
   partsRequired,
@@ -21,6 +22,8 @@ type Job = {
   status: WorkOrderStatus;
   title: string;
   code: string | null;
+  pm?: { id: string };
+  pm_unplaced_parts?: readonly PlannedPart[];
 };
 type Preview = NonNullable<Parameters<typeof moveReview>[0]> & {
   review_token?: string;
@@ -83,11 +86,13 @@ export function reservationAccess({
   const rows = partsRequired(
     source.lines?.filter((l) => l.work_order_id === order.id) ?? null,
     catalog,
+    order.pm_unplaced_parts,
   );
   const enabled = !!rows && online && !isLocked(order.status);
   return {
     rows,
     catalog,
+    purchase: enabled && Boolean(order.pm) && may("preparePurchases"),
     reserve: enabled && may("reserveParts"),
     move: enabled && may("movePartReservations"),
     destinations: source.accessibleOrders.filter(
@@ -364,6 +369,10 @@ export function reservationRows(
     name: [row.name, row.code, row.unit].join(" · "),
     cover: coverText(row),
     warning: row.shortage > 0,
+    purchase:
+      access.purchase && row.shortage > 0
+        ? { partId: row.id, units: row.shortage }
+        : null,
     allocations: row.allocations.map((a) => ({
       id: a.id,
       text: [
@@ -397,3 +406,18 @@ export function reservationResultLink(
   );
   return dest ? label(dest) : null;
 }
+
+export type ShortagePurchase = {
+  partId: string;
+  workOrderId: string;
+  job: string;
+  units: number;
+};
+
+export const shortagePurchaseWords = {
+  open: () => t("session.reservations.purchase"),
+  noBin: () => t("session.reservations.purchase.noBin"),
+  askForBin: () => t("session.reservations.purchase.askForBin"),
+  addBin: () => t("session.reservations.purchase.addBin"),
+  refreshBins: () => t("session.reservations.purchase.refreshBins"),
+};

@@ -4,7 +4,29 @@ import {
   purchaseCopy as copy,
   type PurchaseClient,
   purchaseFixture,
+  purchaseProjectionText,
 } from "../src/purchase-client.ts";
+
+test("purchase projection only omits excess when the quote has no maximum", () => {
+  const projection = { projected_available: 10, excess_over_maximum: 10 };
+  const projected = `${copy.projected} · 10`;
+  assert.equal(purchaseProjectionText(projection, null), projected);
+  assert.equal(
+    purchaseProjectionText({ ...projection, excess_over_maximum: 4 }, 6),
+    `${projected} / ${copy.excess} · 4`,
+  );
+  assert.equal(
+    purchaseProjectionText(projection, 0),
+    `${projected} / ${copy.excess} · 10`,
+  );
+  assert.equal(
+    purchaseProjectionText(
+      { ...projection, excess_over_maximum: 0 },
+      undefined,
+    ),
+    `${projected} / ${copy.excess} · 0`,
+  );
+});
 
 function current(f: PurchaseClient) {
   const row = f.rows[0];

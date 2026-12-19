@@ -117,8 +117,8 @@ export interface ReplenishmentSuggestion {
   part_id: string;
   storeroom_id: string;
   part_bin_id: string;
-  minimum: number;
-  maximum: number;
+  minimum: number | null;
+  maximum: number | null;
   available: number;
   onOrder: number;
   matchingPending: number;
@@ -142,8 +142,8 @@ export function parseStockAlert(body: unknown): ReplenishmentSuggestion {
     part_id: str(row.part_id, "suggestion.part_id"),
     storeroom_id: str(row.storeroom_id, "suggestion.storeroom_id"),
     part_bin_id: str(row.part_bin_id, "suggestion.part_bin_id"),
-    minimum: num(row.minimum, "suggestion.minimum"),
-    maximum: num(row.maximum, "suggestion.maximum"),
+    minimum: nullableNum(row.minimum, "suggestion.minimum"),
+    maximum: nullableNum(row.maximum, "suggestion.maximum"),
     available: num(row.available, "suggestion.available"),
     onOrder: num(row.onOrder, "suggestion.onOrder"),
     matchingPending: num(row.matchingPending, "suggestion.matchingPending"),

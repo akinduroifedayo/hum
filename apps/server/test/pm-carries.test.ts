@@ -422,6 +422,24 @@ it("links a catalogue part on a new PM version and carries it only to newly issu
     );
   const shared = await makePart(null);
   const foreign = await makePart(other);
+  const placement = await withActor(h.appPool, h.admin, async (tx) => {
+    const store = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: "Example PM Parts Store",
+    });
+    const bin = await createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id: store.id,
+      name: "PM-A01",
+    });
+    return createRecord(tx, "part_bin", {
+      site_id: site,
+      storeroom_id: store.id,
+      bin_id: bin.id,
+      part_id: shared.id,
+      on_hand: 0.25,
+    });
+  });
   const { pm } = await make("Legacy part", { parts });
   await sweep(6);
   const earlier = await openOrder(pm.id);
@@ -480,12 +498,123 @@ it("links a catalogue part on a new PM version and carries it only to newly issu
   await sweep(6);
   const issued = await openOrder(linked.pm.id);
   assert.deepEqual((await order(issued)).planned_parts, expected);
+  await sweep(6);
+  const reservations = await h.pool.query(
+    `SELECT work_order_id, part_bin_id, requested::float8, reserved::float8,
+            shortage::float8
+       FROM work_order_part_reservation
+      WHERE work_order_id IN ($1, $2) AND deleted_at IS NULL`,
+    [earlier, issued],
+  );
+  assert.deepEqual(reservations.rows, [
+    {
+      work_order_id: issued,
+      part_bin_id: placement.id,
+      requested: 0.5,
+      reserved: 0.25,
+      shortage: 0.25,
+    },
+  ]);
 
+  const stock = await h.pool.query(
+    "SELECT on_hand::float8, reserved::float8, on_order::float8 FROM part_bin WHERE id=$1",
+    [placement.id],
+  );
+  assert.deepEqual(stock.rows, [
+    { on_hand: 0.25, reserved: 0.25, on_order: 0 },
+  ]);
+  const reservation = await h.pool.query<{ id: string; created_by: string }>(
+    "SELECT id, created_by FROM work_order_part_reservation WHERE work_order_id=$1",
+    [issued],
+  );
+  assert.equal(reservation.rows[0]?.created_by, "system:pm");
+  const shortageEvents = await h.pool.query(
+    "SELECT kind FROM hum_event WHERE record_id=$1 AND kind IN ('work_parts_reserved', 'work_parts_short') ORDER BY id",
+    [issued],
+  );
+  assert.deepEqual(shortageEvents.rows.map(({ kind }) => kind).sort(), [
+    "work_parts_reserved",
+    "work_parts_short",
+  ]);
+  const purchase = await h.pool.query(
+    "SELECT id FROM purchase_request WHERE site_id=$1 AND part_id=$2",
+    [site, shared.id],
+  );
+  assert.deepEqual(purchase.rows, []);
   const phone = await h.device(people.get("Technician")?.id ?? "", "pm-parts");
   assert.equal(await phone.engine.pull(), true);
   assert.deepEqual(
     phone.store.record("work_order", issued)?.data.planned_parts,
     expected,
+  );
+  assert.equal(
+    phone.store.record("work_order", issued)?.data.parts_kitted_stock_met,
+    false,
+  );
+  const opened = await api("Technician", "GET", `/api/work-orders/${issued}`);
+  assert.equal(
+    opened.work_order.readiness.find(
+      (check: { check: string }) => check.check === "parts_kitted",
+    )?.met,
+    false,
+  );
+  const reservationId = reservation.rows[0]?.id;
+  assert.ok(reservationId);
+  assert.equal(
+    Number(
+      phone.store.record("work_order_part_reservation", reservationId)?.data
+        .shortage,
+    ),
+    0.25,
+  );
+});
+
+it("carries an unplaced catalogue need as zero cover without inventing a bin", async () => {
+  const {
+    rows: [scope],
+  } = await h.pool.query<{ organisation_id: string }>(
+    "SELECT organisation_id FROM site WHERE id=$1",
+    [site],
+  );
+  assert.ok(scope);
+  const part = await withActor(h.appPool, h.admin, (tx) =>
+    createRecord(tx, "part", {
+      site_id: site,
+      organisation_id: scope.organisation_id,
+      name: "Sample Unplaced Bearing",
+      stock_unit: "each",
+    }),
+  );
+  clock = date(5);
+  const { pm } = await make("Unplaced bearing", {
+    parts: [{ part_id: part.id, quantity: 1.5 }],
+  });
+  await sweep(6);
+  const issued = await openOrder(pm.id);
+  await sweep(6);
+  const stocked = await h.pool.query(
+    "SELECT part_bin_id FROM work_order_part_reservation WHERE work_order_id=$1",
+    [issued],
+  );
+  assert.deepEqual(stocked.rows, []);
+  const detail = await api("Technician", "GET", `/api/work-orders/${issued}`);
+  const { work_order: job } = detail;
+  assert.equal(job.pm_unplaced_parts[0]?.part_id, part.id);
+  assert.equal(job.pm_unplaced_parts[0]?.quantity, 1.5);
+  assert.equal(
+    job.readiness.find(
+      ({ check }: { check: string }) => check === "parts_kitted",
+    )?.met,
+    false,
+  );
+  const phone = await h.device(
+    people.get("Technician")?.id ?? "",
+    "pm-unplaced",
+  );
+  assert.equal(await phone.engine.pull(), true);
+  assert.deepEqual(
+    phone.store.record("work_order", issued)?.data.pm_unplaced_parts,
+    job.pm_unplaced_parts,
   );
 });
 
