@@ -10,6 +10,7 @@ import {
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -440,20 +441,18 @@ export function LivePurchases({
                     {!orders &&
                       prepare &&
                       (item.allocation_remaining ?? 0) > 0 && (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={picked.includes(item.id)}
-                            onChange={(event) =>
-                              setPicked((current) =>
-                                event.target.checked
-                                  ? [...current, item.id]
-                                  : current.filter((id) => id !== item.id),
-                              )
-                            }
-                          />
+                        <Checkbox
+                          isSelected={picked.includes(item.id)}
+                          onChange={(selected) =>
+                            setPicked((current) =>
+                              selected
+                                ? [...current, item.id]
+                                : current.filter((id) => id !== item.id),
+                            )
+                          }
+                        >
                           {item.part_name}
-                        </label>
+                        </Checkbox>
                       )}
                     <button
                       aria-current={item.id === row?.id ? "true" : undefined}

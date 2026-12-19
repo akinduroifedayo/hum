@@ -6,6 +6,7 @@ import {
   groupAllocationDraft,
   type PartVendorSummary,
   type PurchaseRequestRecord,
+  spokenText,
   purchaseCopy as w,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -284,7 +285,7 @@ export function PhonePurchaseAllocations({
                     <Note>{w.units}</Note>
                     <TextInput
                       keyboardType="number-pad"
-                      accessibilityLabel={w.units}
+                      accessibilityLabel={spokenText(w.units)}
                       editable={enabled}
                       style={inputStyle}
                       value={row.units}
@@ -295,7 +296,9 @@ export function PhonePurchaseAllocations({
                         <Note>{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
                         <TextInput
                           keyboardType="number-pad"
-                          accessibilityLabel={`${w.jobUnits} ${job.work_order_id}`}
+                          accessibilityLabel={spokenText(
+                            `${w.jobUnits} ${job.work_order_id}`,
+                          )}
                           editable={enabled}
                           style={inputStyle}
                           value={row.jobs[job.work_order_id] ?? ""}

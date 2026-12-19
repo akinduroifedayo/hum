@@ -167,6 +167,19 @@ const assetRecordPage = (name: string): Host =>
  * changed ground goes red).
  */
 const hosts: Record<string, Host[]> = {
+  "LivePurchaseAllocations.tsx": [
+    own(
+      "Purchase allocation loading rows",
+      [
+        [
+          "LivePurchaseAllocations.tsx",
+          /parts-detail-pane purchase-detail purchase-stack purchase-allocation/,
+        ],
+        cssPaint("parts-catalogue.css", ".parts-detail-pane", "bg-sheet"),
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "ai/AiAcceptance.tsx": [
     sheet("AI settings, a Manager's Features list", [
       "ai/AiSettingsPage.tsx",
