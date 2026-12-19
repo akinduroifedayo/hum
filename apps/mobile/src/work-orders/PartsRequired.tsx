@@ -8,10 +8,12 @@ import {
   reservationAccess,
   reservationResultLink,
   reservationRows,
+  type ShortagePurchase,
+  shortagePurchaseWords,
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useReducer, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useState } from "react";
 import { KeyboardAvoidingView, Modal, ScrollView, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
@@ -22,13 +24,27 @@ import { SheetHeader } from "../sites/ui";
 import { PartKit } from "./PartKit";
 import { Choice, Input } from "./WorkOrdersScreen";
 
-export function PartsRequired(host: ReservationHost) {
+export function PartsRequired(
+  host: ReservationHost & {
+    renderPurchase?:
+      | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
+      | undefined;
+  },
+) {
+  const [purchase, setPurchase] = useState<ShortagePurchase | null>(null);
+  const openPurchase = (part: { partId: string; units: number }) =>
+    setPurchase({
+      ...part,
+      workOrderId: host.order.id,
+      job: host.order.code ?? host.order.title,
+    });
   const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const access = reservationAccess(host);
   if (!access) return null;
+  if (purchase && !host.may("preparePurchases")) setPurchase(null);
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
@@ -99,6 +115,13 @@ export function PartsRequired(host: ReservationHost) {
                   </HumText>
                 </View>
               </View>
+              {row.purchase && host.renderPurchase && (
+                <TextButton
+                  align="start"
+                  label={shortagePurchaseWords.open()}
+                  onPress={() => row.purchase && openPurchase(row.purchase)}
+                />
+              )}
               {row.allocations.map((a) => (
                 <HumText type="body" key={a.id} color={colors.textSecondary}>
                   {a.text}
@@ -162,6 +185,9 @@ export function PartsRequired(host: ReservationHost) {
             }}
           />
         )}
+      {purchase &&
+        host.may("preparePurchases") &&
+        host.renderPurchase?.(purchase, () => setPurchase(null))}
     </View>
   );
 }

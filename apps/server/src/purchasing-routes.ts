@@ -72,17 +72,17 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
   const jobs = readJobs(links);
   const review = fields(body.replenishment, [
     "alert_id",
-    "reservation_id",
+    "pm_work_order_id",
     "review_token",
   ]);
-  const reservation = uuid(review?.reservation_id);
+  const pmWorkOrder = uuid(review?.pm_work_order_id);
   const alert = uuid(review?.alert_id);
   const token = review?.review_token;
   if (
     body.replenishment !== undefined &&
-    (Boolean(alert) === Boolean(reservation) ||
+    (Boolean(alert) === Boolean(pmWorkOrder) ||
       (review?.alert_id !== undefined && !alert) ||
-      (review?.reservation_id !== undefined && !reservation) ||
+      (review?.pm_work_order_id !== undefined && !pmWorkOrder) ||
       typeof token !== "string" ||
       !/^[a-f0-9]{64}$/.test(token) ||
       links.length)
@@ -99,8 +99,11 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
             replenishment: { alert_id: alert, review_token: token },
           }),
         ...(typeof token === "string" &&
-          reservation && {
-            replenishment: { reservation_id: reservation, review_token: token },
+          pmWorkOrder && {
+            replenishment: {
+              pm_work_order_id: pmWorkOrder,
+              review_token: token,
+            },
           }),
       }
     : null;
@@ -387,21 +390,21 @@ export function mountPurchasingRoutes(
         "part_vendor_id",
         "units",
         "alert_id",
-        "reservation_id",
+        "pm_work_order_id",
       ]);
       const bin = uuid(body?.part_bin_id);
       const offer = uuid(body?.part_vendor_id);
       const units = body?.units ?? null;
       const alert = uuid(body?.alert_id);
-      const reservation = uuid(body?.reservation_id);
+      const pmWorkOrder = uuid(body?.pm_work_order_id);
       if (
         !body ||
         !bin ||
         !offer ||
         (units !== null && !integer(units, MAX_PURCHASE_UNITS)) ||
         (body.alert_id !== undefined && !alert) ||
-        (body.reservation_id !== undefined && !reservation) ||
-        (alert && reservation)
+        (body.pm_work_order_id !== undefined && !pmWorkOrder) ||
+        (alert && pmWorkOrder)
       )
         return bad(c);
       return send(
@@ -414,8 +417,8 @@ export function mountPurchasingRoutes(
           units,
           alert
             ? { alert_id: alert }
-            : reservation
-              ? { reservation_id: reservation }
+            : pmWorkOrder
+              ? { pm_work_order_id: pmWorkOrder }
               : undefined,
         ),
       );

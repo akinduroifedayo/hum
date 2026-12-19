@@ -954,7 +954,7 @@ export function createPurchasingService({
     tx: ActorTx,
     actor: LiveActor,
     site: string,
-    source: { alert_id: string } | { reservation_id: string },
+    source: { alert_id: string } | { pm_work_order_id: string },
     bin: string,
     offerId: string,
     offer: NonNullable<Awaited<ReturnType<typeof liveOffer>>>,
@@ -964,6 +964,7 @@ export function createPurchasingService({
       actor,
       site,
       source,
+      bin,
     );
     requirePurchase(suggestion.part_bin_id === bin, "not_found");
     const maximum = suggestion.maximum ?? 0;
@@ -1030,7 +1031,8 @@ export function createPurchasingService({
     db: PurchaseDb,
     actor: LiveActor,
     site: string,
-    source: { alert_id: string } | { reservation_id: string },
+    source: { alert_id: string } | { pm_work_order_id: string },
+    bin?: string,
   ) {
     authority(actor, "submit", null);
     const suggestion = requirePurchase(
@@ -1039,9 +1041,9 @@ export function createPurchasingService({
         : await readStockAlert(
             db,
             site,
-            source.reservation_id,
+            source.pm_work_order_id,
             actor.personId,
-            true,
+            bin,
           ),
       "not_found",
     );
@@ -1050,11 +1052,15 @@ export function createPurchasingService({
       `SELECT q.* FROM purchase_request q
        JOIN part_bin b ON b.id = q.part_bin_id AND b.site_id = q.site_id
        LEFT JOIN purchase_order o ON o.request_id = q.id AND o.site_id = q.site_id
-       WHERE q.site_id = $1 AND q.part_id = $2 AND b.storeroom_id = $3
+       WHERE q.site_id = $1 AND q.part_id = $2 AND ($3::uuid IS NULL OR b.storeroom_id = $3)
          AND b.deleted_at IS NULL AND q.deleted_at IS NULL
          AND q.status IN ('pending', 'approved') AND o.status IS DISTINCT FROM 'rejected'
        ORDER BY q.created_at DESC, q.id DESC`,
-      [site, suggestion.part_id, suggestion.storeroom_id],
+      [
+        site,
+        suggestion.part_id,
+        "alert_id" in source ? suggestion.storeroom_id : null,
+      ],
     );
     for (const request of matching.rows) {
       const order = (await getOrder(db, site, request.id)) ?? null;
@@ -1587,7 +1593,7 @@ export function createPurchasingService({
       binId: string,
       offerId: string,
       units: number | null,
-      source?: { alert_id: string } | { reservation_id: string },
+      source?: { alert_id: string } | { pm_work_order_id: string },
     ) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "read", null);
@@ -1678,7 +1684,7 @@ export function createPurchasingService({
             site,
             "alert_id" in input.replenishment
               ? { alert_id: input.replenishment.alert_id }
-              : { reservation_id: input.replenishment.reservation_id },
+              : { pm_work_order_id: input.replenishment.pm_work_order_id },
             bin.id,
             input.part_vendor_id,
             offer,
