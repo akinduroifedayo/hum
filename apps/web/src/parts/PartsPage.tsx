@@ -5,6 +5,7 @@ import {
   type PartSummary,
   partLabelRecord,
   type Session,
+  stockTargetWords,
   transferWords,
 } from "@hum/session";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -24,7 +25,11 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { BinCountDialog } from "./BinCountDialog.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
-import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
+import {
+  AddBinDialog,
+  AddPartDialog,
+  StockTargetsDialog,
+} from "./PartDialogs.tsx";
 import { PartIssues } from "./PartIssues.tsx";
 import { SerialSparesSection } from "./SerialSpares.tsx";
 import { Transfers } from "./Transfers.tsx";
@@ -89,6 +94,11 @@ export function PartsPage({
   }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
   const [addBinOpen, setAddBinOpen] = useState(false);
+  const [targetEdit, setTargetEdit] = useState<{
+    site: string;
+    part: string;
+    room: string;
+  }>();
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
   const selectedRowRef = useRef<HTMLButtonElement | null>(null);
   const [openingShipment, setOpeningShipment] = useState<{
@@ -260,6 +270,10 @@ export function PartsPage({
   }, [state.selectedId]);
 
   const selected = state.detail;
+  const targetRoom =
+    targetEdit?.site === siteId && targetEdit.part === selected?.id
+      ? selected.storerooms.find((room) => room.id === targetEdit.room)
+      : undefined;
   const detailScope = useRef({
     siteId,
     id: selected?.id,
@@ -786,6 +800,41 @@ export function PartsPage({
                                 {storeroom.totals.on_order}
                               </td>
                             </tr>,
+                            storeroom.stock_targets && (
+                              <tr key={`targets-${storeroom.id}`}>
+                                <td colSpan={2}>{stockTargetWords.title()}</td>
+                                <td colSpan={4}>
+                                  {stockTargetWords.minimum()}{" "}
+                                  {stockTargetWords.value(
+                                    storeroom.stock_targets.minimum,
+                                    selected.stock_unit,
+                                  )}
+                                  {" · "}
+                                  {stockTargetWords.maximum()}{" "}
+                                  {stockTargetWords.value(
+                                    storeroom.stock_targets.maximum,
+                                    selected.stock_unit,
+                                  )}
+                                  {online &&
+                                    perms.mayEditLocal &&
+                                    api.updateStockTargets && (
+                                      <button
+                                        type="button"
+                                        className="hum-btn hum-btn--secondary"
+                                        onClick={() =>
+                                          setTargetEdit({
+                                            site: siteId,
+                                            part: selected.id,
+                                            room: storeroom.id,
+                                          })
+                                        }
+                                      >
+                                        {stockTargetWords.edit()}
+                                      </button>
+                                    )}
+                                </td>
+                              </tr>
+                            ),
                             ...storeroom.bins.map((bin) => (
                               <tr key={bin.id}>
                                 <td>{storeroom.name}</td>
@@ -915,6 +964,47 @@ export function PartsPage({
         />
       ) : null}
 
+      {targetRoom?.stock_targets &&
+        selected &&
+        perms.mayEditLocal &&
+        api.updateStockTargets && (
+          <StockTargetsDialog
+            key={`${siteId}/${selected.id}/${targetRoom.id}`}
+            room={targetRoom.name}
+            unit={selected.stock_unit}
+            targets={targetRoom.stock_targets}
+            online={online}
+            save={api.updateStockTargets.bind(
+              api,
+              siteId,
+              selected.id,
+              targetRoom.id,
+            )}
+            onSignedOut={onSignedOut}
+            onClose={() => setTargetEdit(undefined)}
+            onSaved={(targets) => {
+              if (
+                detailScope.current.siteId !== siteId ||
+                detailScope.current.id !== selected.id ||
+                !detailScope.current.allowed
+              )
+                return;
+              setTargetEdit(undefined);
+              dispatch({
+                type: "part_saved",
+                siteId,
+                part: {
+                  ...selected,
+                  storerooms: selected.storerooms.map((room) =>
+                    room.id === targetRoom.id
+                      ? { ...room, stock_targets: targets }
+                      : room,
+                  ),
+                },
+              });
+            }}
+          />
+        )}
       {addBinOpen && selected ? (
         <AddBinDialog
           siteId={siteId}

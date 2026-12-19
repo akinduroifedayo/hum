@@ -2349,6 +2349,22 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.storeroom_bin.name"),
         ),
       },
+      part_stock_target: {
+        ...RECORD,
+        site_id: "hidden",
+        part_id: "hidden",
+        storeroom_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_bin.storeroom_id"),
+        ),
+        minimum: {
+          name: t("server.audit.stockTargets.minimum"),
+          show: (v) => (typeof v === "number" ? String(v) : UNSHOWN),
+        },
+        maximum: {
+          name: t("server.audit.stockTargets.maximum"),
+          show: (v) => (typeof v === "number" ? String(v) : UNSHOWN),
+        },
+      },
       part_bin: {
         last_completed_count_at: "hidden",
         ...RECORD,

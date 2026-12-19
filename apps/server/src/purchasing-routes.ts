@@ -46,6 +46,7 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
     "part_vendor_id",
     "units",
     "jobs",
+    "replenishment",
   ]);
   if (!body) return null;
   const bin = uuid(body.part_bin_id);
@@ -60,8 +61,28 @@ function readRequest(value: unknown): NewPurchaseRequest | null {
   )
     return null;
   const jobs = readJobs(links);
+  const review = fields(body.replenishment, ["alert_id", "review_token"]);
+  const alert = uuid(review?.alert_id);
+  const token = review?.review_token;
+  if (
+    body.replenishment !== undefined &&
+    (!alert ||
+      typeof token !== "string" ||
+      !/^[a-f0-9]{64}$/.test(token) ||
+      links.length)
+  )
+    return null;
   return jobs
-    ? { part_bin_id: bin, part_vendor_id: offer, units: body.units, jobs }
+    ? {
+        part_bin_id: bin,
+        part_vendor_id: offer,
+        units: body.units,
+        jobs,
+        ...(alert &&
+          typeof token === "string" && {
+            replenishment: { alert_id: alert, review_token: token },
+          }),
+      }
     : null;
 }
 
@@ -340,18 +361,31 @@ export function mountPurchasingRoutes(
         "part_bin_id",
         "part_vendor_id",
         "units",
+        "alert_id",
       ]);
       const bin = uuid(body?.part_bin_id);
       const offer = uuid(body?.part_vendor_id);
       const units = body?.units ?? null;
+      const alert = uuid(body?.alert_id);
       if (
         !body ||
         !bin ||
         !offer ||
-        (units !== null && !integer(units, MAX_PURCHASE_UNITS))
+        (units !== null && !integer(units, MAX_PURCHASE_UNITS)) ||
+        (body.alert_id !== undefined && !alert)
       )
         return bad(c);
-      return send(c, await service.preview(person, site, bin, offer, units));
+      return send(
+        c,
+        await service.preview(
+          person,
+          site,
+          bin,
+          offer,
+          units,
+          alert ?? undefined,
+        ),
+      );
     }),
   );
 

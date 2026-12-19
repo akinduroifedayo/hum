@@ -1649,6 +1649,7 @@ function Frame({
     if (
       record.table === "purchase_order" ||
       record.table === "purchase_request" ||
+      record.table === "part_stock_alert" ||
       record.table === "purchase_allocated_order"
     ) {
       if (orderScope && purchaseOrder)
@@ -1656,11 +1657,13 @@ function Frame({
           target: {
             id: record.id,
             kind:
-              record.table === "purchase_allocated_order"
-                ? "allocation"
-                : record.table === "purchase_order"
-                  ? "order"
-                  : "request",
+              record.table === "part_stock_alert"
+                ? "stockAlert"
+                : record.table === "purchase_allocated_order"
+                  ? "allocation"
+                  : record.table === "purchase_order"
+                    ? "order"
+                    : "request",
             ...(record.commentId && { commentId: record.commentId }),
           },
           scope: orderScope,
@@ -2883,6 +2886,10 @@ function Frame({
           jobs={workOrders?.orders ?? []}
           online={status.connection === "online"}
           onClose={() => setPurchaseNotice(null)}
+          onOpenJob={(id) => {
+            setPurchaseNotice(null);
+            setWorkOrderOpen({ kind: "page", id });
+          }}
         />
       ) : null}
       <SiteSheet

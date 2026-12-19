@@ -267,7 +267,8 @@ async function load(
             (approval.payload->'order_version')::integer AS allocated_order_version,
             to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
             CASE n.record_table WHEN 'work_order' THEN w.code WHEN 'asset' THEN ast.code
-              WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code' END AS code,
+              WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code'
+              WHEN 'part_stock_alert' THEN stock_part.code END AS code,
             CASE n.record_table
               WHEN 'work_order' THEN w.title
               WHEN 'equipment_flag' THEN f.name
@@ -275,6 +276,7 @@ async function load(
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
+              WHEN 'part_stock_alert' THEN stock_part.name
             END AS title,
             d.title_message_key AS document_title_message_key
      FROM notification n
@@ -284,6 +286,9 @@ async function load(
        LIMIT 1
      ) approval ON n.kind = 'purchase_request_needs_approval'
      LEFT JOIN part_transfer_site transfer ON n.record_table = 'part_transfer_site' AND transfer.id = n.record_id
+     LEFT JOIN part_stock_alert stock_alert ON n.record_table = 'part_stock_alert' AND stock_alert.id = n.record_id
+     LEFT JOIN part_stock_target stock_target ON stock_target.id = stock_alert.target_id AND stock_target.site_id = n.site_id
+     LEFT JOIN part stock_part ON stock_part.id = stock_target.part_id
      LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
      LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
      LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id

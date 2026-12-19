@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { DocumentView, PhoneAvailability } from "./documents.ts";
 import type { CodeProblem, LabelRecord } from "./labels.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
@@ -62,11 +63,154 @@ export interface PartSiteValuation {
   has_cost_basis: boolean;
 }
 
+export interface StockTargets {
+  minimum: number | null;
+  maximum: number | null;
+  version: number;
+}
+
+export const stockTargetWords = {
+  title: () => t("session.parts.stockTargets.title"),
+  edit: () => t("session.parts.stockTargets.edit"),
+  minimum: () => t("session.parts.stockTargets.minimum"),
+  maximum: () => t("session.parts.stockTargets.maximum"),
+  invalid: () => t("session.parts.stockTargets.invalid"),
+  range: () => t("session.parts.stockTargets.range"),
+  stale: () => t("session.parts.stockTargets.stale"),
+  failed: () => t("session.parts.stockTargets.failed"),
+  save: () => t("session.parts.stockTargets.save"),
+  saving: () => t("session.parts.stockTargets.saving"),
+  value: (quantity: number | null, unit: string) =>
+    quantity === null
+      ? t("session.parts.stockTargets.unset")
+      : t("session.parts.stockTargets.quantity", { quantity, unit }),
+};
+
+export function stockTargetInput(
+  min: string,
+  max: string,
+  version: number,
+): { values: StockTargets } | { field: "minimum" | "maximum"; error: string } {
+  const parse = (text: string) => {
+    if (!text.trim()) return null;
+    const value = Number(text);
+    return /^\d+(?:\.\d{1,3})?$/.test(text.trim()) && value < 1e11
+      ? value
+      : undefined;
+  };
+  const minimum = parse(min);
+  const maximum = parse(max);
+  if (minimum === undefined)
+    return { field: "minimum", error: stockTargetWords.invalid() } as const;
+  if (maximum === undefined)
+    return { field: "maximum", error: stockTargetWords.invalid() } as const;
+  if (minimum !== null && maximum !== null && maximum < minimum)
+    return { field: "maximum", error: stockTargetWords.range() } as const;
+  return { values: { minimum, maximum, version } };
+}
+
+export function stockTargetsPath(site: string, part: string, room: string) {
+  return `/api/sites/${encodeURIComponent(site)}/parts/${encodeURIComponent(part)}/storerooms/${encodeURIComponent(room)}/stock-targets`;
+}
+
+export interface ReplenishmentSuggestion {
+  part_id: string;
+  storeroom_id: string;
+  part_bin_id: string;
+  minimum: number;
+  maximum: number;
+  available: number;
+  onOrder: number;
+  matchingPending: number;
+  jobShortages: number;
+  moreToRequest: number;
+  jobs: { work_order_id: string; units: number; label: string }[];
+  matching_request_id?: string;
+}
+
+export function stockAlertPath(site: string, alert: string) {
+  return `/api/sites/${encodeURIComponent(site)}/stock-alerts/${encodeURIComponent(alert)}`;
+}
+
+export function parseStockAlert(body: unknown): ReplenishmentSuggestion {
+  if (!isObject(body) || !isObject(body.suggestion))
+    throw new SessionViewError("answer has no replenishment suggestion");
+  const row = body.suggestion;
+  if (!Array.isArray(row.jobs))
+    throw new SessionViewError("suggestion.jobs is not a list");
+  return {
+    part_id: str(row.part_id, "suggestion.part_id"),
+    storeroom_id: str(row.storeroom_id, "suggestion.storeroom_id"),
+    part_bin_id: str(row.part_bin_id, "suggestion.part_bin_id"),
+    minimum: num(row.minimum, "suggestion.minimum"),
+    maximum: num(row.maximum, "suggestion.maximum"),
+    available: num(row.available, "suggestion.available"),
+    onOrder: num(row.onOrder, "suggestion.onOrder"),
+    matchingPending: num(row.matchingPending, "suggestion.matchingPending"),
+    jobShortages: num(row.jobShortages, "suggestion.jobShortages"),
+    moreToRequest: num(row.moreToRequest, "suggestion.moreToRequest"),
+    ...(row.matching_request_id !== undefined && {
+      matching_request_id: str(
+        row.matching_request_id,
+        "suggestion.matching_request_id",
+      ),
+    }),
+    jobs: row.jobs.map((job, i) => {
+      if (!isObject(job))
+        throw new SessionViewError(`suggestion.jobs[${i}] is not an object`);
+      return {
+        work_order_id: str(
+          job.work_order_id,
+          `suggestion.jobs[${i}].work_order_id`,
+        ),
+        units: num(job.units, `suggestion.jobs[${i}].units`),
+        label: str(job.label, `suggestion.jobs[${i}].label`),
+      };
+    }),
+  };
+}
+
+export const replenishmentWords = {
+  covered: () => t("session.parts.replenishment.covered"),
+  matchingRequest: () => t("session.parts.replenishment.matchingRequest"),
+  refresh: () => t("session.parts.replenishment.refresh"),
+  loading: () => t("session.parts.replenishment.loading"),
+  offline: () => t("session.parts.replenishment.offline"),
+};
+
+export function replenishmentRows(suggestion?: ReplenishmentSuggestion) {
+  return [
+    [t("session.parts.replenishment.available"), suggestion?.available],
+    [t("session.parts.replenishment.onOrder"), suggestion?.onOrder],
+    [t("session.parts.replenishment.shortages"), suggestion?.jobShortages],
+    [t("session.parts.replenishment.pending"), suggestion?.matchingPending],
+    [stockTargetWords.minimum(), suggestion?.minimum],
+    [stockTargetWords.maximum(), suggestion?.maximum],
+    [t("session.parts.replenishment.more"), suggestion?.moreToRequest],
+  ] as const;
+}
+
+function parseStockTargets(value: unknown, path: string): StockTargets {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  return {
+    minimum: nullableNum(value.minimum, `${path}.minimum`),
+    maximum: nullableNum(value.maximum, `${path}.maximum`),
+    version: num(value.version, `${path}.version`),
+  };
+}
+
+export function parseStockTargetAnswer(body: unknown): StockTargets {
+  if (!isObject(body))
+    throw new SessionViewError("answer has no stock targets");
+  return parseStockTargets(body.targets, "targets");
+}
+
 export interface PartStoreroomView {
   id: string;
   name: string;
   totals: StockCounts;
   bins: readonly PartBinView[];
+  stock_targets?: StockTargets;
 }
 
 export interface PartSummary {
@@ -201,6 +345,7 @@ export interface LinkPartInput {
 export type PartsError =
   | { error: "not_found" }
   | { error: "role_refused" }
+  | { error: "version_changed" }
   | { error: "bad_request"; field?: string; problem?: string }
   | { error: "code_invalid"; problem: CodeProblem }
   | { error: "code_taken" }
@@ -349,11 +494,17 @@ export function parsePartStoreroomView(
   if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
   if (!Array.isArray(value.bins))
     throw new SessionViewError(`${path}.bins is not a list`);
+  const targets = value.stock_targets;
   return {
     id: str(value.id, `${path}.id`),
     name: str(value.name, `${path}.name`),
     totals: parseStockCounts(value.totals, `${path}.totals`),
     bins: value.bins.map((b, i) => parsePartBinView(b, `${path}.bins[${i}]`)),
+    ...(targets === undefined
+      ? {}
+      : {
+          stock_targets: parseStockTargets(targets, `${path}.stock_targets`),
+        }),
   };
 }
 
@@ -664,6 +815,7 @@ export function parsePartsError(body: unknown): PartsError | null {
   switch (body.error) {
     case "not_found":
     case "role_refused":
+    case "version_changed":
     case "code_taken":
     case "duplicate_name":
     case "already_placed":

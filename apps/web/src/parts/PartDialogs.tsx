@@ -1,4 +1,11 @@
-import type { PartScope, PartSummary, StoreroomSummary } from "@hum/session";
+import {
+  type PartScope,
+  type PartSummary,
+  type StockTargets,
+  type StoreroomSummary,
+  stockTargetInput,
+  stockTargetWords,
+} from "@hum/session";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
@@ -254,6 +261,140 @@ export function AddPartDialog({
             disabled={saving || !online}
           >
             {saving ? words.addPartDialog.saving : words.addPartDialog.submit}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export function StockTargetsDialog({
+  room,
+  unit,
+  targets,
+  online,
+  save,
+  onSaved,
+  onSignedOut,
+  onClose,
+}: {
+  room: string;
+  unit: string;
+  targets: StockTargets;
+  online: boolean;
+  save: (
+    input: StockTargets,
+  ) => ReturnType<NonNullable<PartsApi["updateStockTargets"]>>;
+  onSaved: (targets: StockTargets) => void;
+  onSignedOut: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useModalDialog(ref);
+  const [minimum, setMinimum] = useState(String(targets.minimum ?? ""));
+  const [maximum, setMaximum] = useState(String(targets.maximum ?? ""));
+  const [version] = useState(targets.version);
+  const [error, setError] = useState<{
+    field?: "minimum" | "maximum";
+    text: string;
+  }>();
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!online || savingNow.current) return;
+    const input = stockTargetInput(minimum, maximum, version);
+    if ("error" in input) {
+      setError({ field: input.field, text: input.error });
+      return;
+    }
+    savingNow.current = true;
+    setSaving(true);
+    setError(undefined);
+    const result = await save(input.values);
+    savingNow.current = false;
+    setSaving(false);
+    if (result.ok) {
+      onSaved(result.value);
+      return;
+    }
+    if (
+      result.error.error === "session_ended" ||
+      result.error.error === "signed_out"
+    ) {
+      onSignedOut();
+      return;
+    }
+    setError({
+      text:
+        result.error.error === "version_changed"
+          ? stockTargetWords.stale()
+          : stockTargetWords.failed(),
+    });
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="parts-dialog"
+      aria-labelledby={id}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!saving) onClose();
+      }}
+    >
+      <h2 id={id} className="hum-type-title-section">
+        {stockTargetWords.edit()}
+      </h2>
+      <p>
+        {room} · {unit}
+      </p>
+      <form className="parts-form" onSubmit={submit}>
+        {(
+          [
+            ["minimum", stockTargetWords.minimum(), minimum, setMinimum],
+            ["maximum", stockTargetWords.maximum(), maximum, setMaximum],
+          ] as const
+        ).map(([key, label, value, set]) => (
+          <div className="parts-field" key={key}>
+            <label htmlFor={`${id}-${key}`}>{label}</label>
+            <input
+              id={`${id}-${key}`}
+              value={value}
+              inputMode="decimal"
+              aria-invalid={error?.field === key}
+              aria-describedby={
+                error?.field === key ? `${id}-error` : undefined
+              }
+              onChange={(event) => set(event.target.value)}
+            />
+            {error?.field === key && (
+              <p className="parts-field-error" id={`${id}-error`} role="alert">
+                {error.text}
+              </p>
+            )}
+          </div>
+        ))}
+        {error && !error.field && (
+          <p className="parts-field-error" role="alert">
+            {error.text}
+          </p>
+        )}
+        <div className="parts-dialog-actions">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={saving}
+            onClick={onClose}
+          >
+            {words.addPartDialog.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={saving || !online}
+          >
+            {saving ? stockTargetWords.saving() : stockTargetWords.save()}
           </button>
         </div>
       </form>

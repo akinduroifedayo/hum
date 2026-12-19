@@ -3,7 +3,10 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { PurchasingPolicy } from "../src/purchasing.ts";
 import { purchasingFixture } from "../src/purchasing-fixture.ts";
 import { startSyncHarness } from "./sync-harness.ts";
-export async function purchasePhoneData(now?: () => number) {
+export async function purchasePhoneData(
+  now?: () => number,
+  migrationDirectory?: string,
+) {
   const { configure, policy: sitePolicy } = purchasingFixture();
   const policy: PurchasingPolicy = {
     ...sitePolicy,
@@ -11,6 +14,7 @@ export async function purchasePhoneData(now?: () => number) {
   };
   const h = await startSyncHarness({
     now,
+    ...(migrationDirectory ? { migrationDirectory } : {}),
     purchasing: {
       policy,
       fixtureDispatch: true,
@@ -114,7 +118,7 @@ export async function purchasePhoneData(now?: () => number) {
         finish_by: "2028-03-06T12:00:00Z",
       });
       await updateRecord(tx, "work_order", job.id, { lead_id: lead });
-      return { member, placement, first, second, job };
+      return { member, part, room, placement, first, second, job };
     });
 
     const rules = { primary: reviewer, escalation: backup };

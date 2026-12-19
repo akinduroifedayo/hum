@@ -40,6 +40,7 @@ export type NotificationRecord =
 
 export type NotificationEventRecord =
   | NotificationRecord
+  | "part_stock_alert"
   | "part_transfer_site"
   | "purchase_request"
   | "purchase_order";
@@ -461,6 +462,13 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.partFitRemoved",
+  },
+  stock_below_minimum: {
+    record: "part_stock_alert",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "siteRoles", roles: ["Storekeeper"] },
+    what: "session.notifications.what.stockBelowMinimum",
   },
   purchase_request_needs_approval: {
     record: "purchase_request",

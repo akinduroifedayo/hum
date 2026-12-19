@@ -84,7 +84,7 @@ export const permissions = perLanguage(
         specRule: "Foundation rule 12",
       },
       editParts: {
-        specLabel: t("session.roles.permissions.editParts.specLabel"),
+        specLabel: t("session.roles.permissions.editParts.stockTargets"),
         allowed: masterData,
       },
       readPurchases: {

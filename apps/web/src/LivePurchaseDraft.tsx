@@ -10,6 +10,10 @@ import {
   parsePurchaseResponse,
   purchaseRequestsPath,
   purchaseTerms,
+  type ReplenishmentSuggestion,
+  replenishmentRows,
+  replenishmentWords,
+  stockTargetWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
@@ -30,6 +34,11 @@ export function LivePurchaseDraft({
   before,
   onSave,
   onCancel,
+  suggestion,
+  alertId,
+  offline = false,
+  onOpenRequest,
+  onOpenJob,
 }: {
   site: { id: string; currency: string; time_zone: string };
   parts: PartsApi;
@@ -38,21 +47,35 @@ export function LivePurchaseDraft({
   before: PurchaseOrderRecord | undefined;
   onSave: (record: PurchaseRequestRecord) => void;
   onCancel: () => void;
+  suggestion?: ReplenishmentSuggestion | undefined;
+  alertId?: string | undefined;
+  offline?: boolean;
+  onOpenRequest?: ((id: string) => void) | undefined;
+  onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [catalogue, setCatalogue] = useState<readonly PartSummary[]>([]);
   const [availableJobs, setAvailableJobs] = useState<
     Pick<WorkOrder, "id" | "code" | "title">[]
   >([]);
   const [work, setWork] = useState<Record<string, string>>({});
-  const [part, setPart] = useState(record?.part_id ?? "");
-  const [bin, setBin] = useState(record?.part_bin_id ?? "");
+  const [part, setPart] = useState(
+    record?.part_id ?? suggestion?.part_id ?? "",
+  );
+  const [bin, setBin] = useState(
+    record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
+  );
   const [vendor, setVendor] = useState("");
   const [offers, setOffers] = useState<readonly PartVendorSummary[]>([]);
   const [units, setUnits] = useState(
-    before ? String(before.terms.stock_units) : "",
+    before
+      ? String(before.terms.stock_units)
+      : suggestion?.moreToRequest
+        ? String(Math.ceil(suggestion.moreToRequest))
+        : "",
   );
   const [date, setDate] = useState(before?.terms.expected_date ?? "");
   const [failed, setFailed] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, retry] = useState(0);
   const [livePreview, setLivePreview] = useState<{
@@ -117,15 +140,24 @@ export function LivePurchaseDraft({
   const validJobs =
     links.every(({ units }) => units > 0 && units <= MAX_PURCHASE_UNITS) &&
     links.reduce((sum, job) => sum + job.units, 0) <= quantity;
-  const previewKey = JSON.stringify([bin, vendor, quantity]);
+  const previewKey = JSON.stringify([
+    bin,
+    vendor,
+    quantity,
+    alertId,
+    attempt,
+    offline,
+  ]);
   useEffect(() => {
     if (
       before ||
+      offline ||
       !bin ||
       !vendor ||
-      !Number.isSafeInteger(quantity) ||
-      quantity < 1 ||
-      quantity > MAX_PURCHASE_UNITS
+      (!alertId &&
+        (!Number.isSafeInteger(quantity) ||
+          quantity < 1 ||
+          quantity > MAX_PURCHASE_UNITS))
     )
       return;
     const abort = new AbortController();
@@ -133,7 +165,11 @@ export function LivePurchaseDraft({
       `${purchaseRequestsPath(site.id)}/preview`,
       {
         method: "POST",
-        body: { part_bin_id: bin, part_vendor_id: vendor, units: quantity },
+        body: {
+          part_bin_id: bin,
+          part_vendor_id: vendor,
+          ...(alertId ? { alert_id: alertId } : { units: quantity }),
+        },
         signal: abort.signal,
       },
       parsePurchasePreview,
@@ -143,8 +179,12 @@ export function LivePurchaseDraft({
       else setFailed(true);
     });
     return () => abort.abort();
-  }, [site.id, bin, vendor, quantity, previewKey, before, attempt]);
+  }, [site.id, bin, vendor, quantity, previewKey, before, alertId, offline]);
   const verified = livePreview?.key === previewKey ? livePreview.value : null;
+  const reviewed = verified?.replenishment;
+  const currentSuggestion = reviewed?.suggestion ?? suggestion;
+  const matchingRequest = currentSuggestion?.matching_request_id;
+  const stockUnit = catalogue.find((row) => row.id === part)?.stock_unit ?? "";
   const quoteTerms = before ? terms : verified?.terms;
   const preview =
     quoteTerms &&
@@ -170,7 +210,15 @@ export function LivePurchaseDraft({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!preview || !bin || !validJobs || busy) return;
+    if (
+      offline ||
+      !preview ||
+      !bin ||
+      !validJobs ||
+      busy ||
+      (alertId && !reviewed?.review_token)
+    )
+      return;
     const abort = new AbortController();
     setWrite(abort);
     setBusy(true);
@@ -202,8 +250,15 @@ export function LivePurchaseDraft({
               body: {
                 part_bin_id: bin,
                 part_vendor_id: vendor,
-                units: quantity,
-                jobs: links,
+                units: reviewed?.units ?? quantity,
+                jobs: alertId ? [] : links,
+                ...(alertId &&
+                  reviewed?.review_token && {
+                    replenishment: {
+                      alert_id: alertId,
+                      review_token: reviewed.review_token,
+                    },
+                  }),
               },
             },
             (value) => parsePurchaseResponse(value, site.id),
@@ -212,7 +267,10 @@ export function LivePurchaseDraft({
     setWrite(null);
     setBusy(false);
     if (answer.ok) onSave(answer.value);
-    else setFailed(true);
+    else if (alertId) {
+      setRefreshRequired(true);
+      retry((current) => current + 1);
+    } else setFailed(true);
   }
 
   return (
@@ -221,12 +279,54 @@ export function LivePurchaseDraft({
       onSubmit={save}
     >
       <h2 className="hum-type-title-page">{before ? w.edit : w.newRequest}</h2>
+      {offline && <p role="status">{replenishmentWords.offline()}</p>}
+      {refreshRequired && <p role="status">{replenishmentWords.refresh()}</p>}
+      {currentSuggestion && (
+        <dl>
+          {replenishmentRows(currentSuggestion).map(([label, amount]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                {stockTargetWords.value(
+                  amount ?? null,
+                  catalogue.find((row) => row.id === part)?.stock_unit ?? "",
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {currentSuggestion?.moreToRequest === 0 && (
+        <p>{replenishmentWords.covered()}</p>
+      )}
+      {matchingRequest && onOpenRequest && (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={offline}
+          onClick={() => onOpenRequest(matchingRequest)}
+        >
+          {replenishmentWords.matchingRequest()}
+        </button>
+      )}
+      {currentSuggestion?.jobs.map((job) => (
+        <button
+          key={job.work_order_id}
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={offline || !onOpenJob}
+          onClick={() => onOpenJob?.(job.work_order_id)}
+        >
+          {job.label} · {stockTargetWords.value(job.units, stockUnit)}
+        </button>
+      ))}
       {!before && (
         <>
           <label className="parts-field">
             {w.part}
             <select
               value={part}
+              disabled={suggestion !== undefined}
               required
               onChange={(event) => {
                 setPart(event.target.value);
@@ -247,6 +347,7 @@ export function LivePurchaseDraft({
             {w.bin}
             <select
               value={bin}
+              disabled={suggestion !== undefined}
               required
               onChange={(event) => setBin(event.target.value)}
             >
@@ -280,7 +381,8 @@ export function LivePurchaseDraft({
         {w.units}
         <input
           inputMode="numeric"
-          value={units}
+          value={reviewed ? String(reviewed.units) : units}
+          readOnly={alertId !== undefined}
           onChange={(event) => setUnits(event.target.value)}
           required
         />
@@ -295,7 +397,7 @@ export function LivePurchaseDraft({
           />
         </label>
       )}
-      {!before && availableJobs.length > 0 && (
+      {!before && !alertId && availableJobs.length > 0 && (
         <details>
           <summary>{w.job}</summary>
           {availableJobs.map((job) => (
@@ -360,13 +462,22 @@ export function LivePurchaseDraft({
         >
           {w.cancel}
         </button>
-        <button
-          type="submit"
-          className="hum-btn"
-          disabled={busy || !preview || !bin || !validJobs}
-        >
-          {before ? w.save : w.submit}
-        </button>
+        {currentSuggestion?.moreToRequest !== 0 && (
+          <button
+            type="submit"
+            className="hum-btn"
+            disabled={
+              offline ||
+              busy ||
+              !preview ||
+              !bin ||
+              !validJobs ||
+              (alertId !== undefined && !reviewed?.review_token)
+            }
+          >
+            {before ? w.save : w.submit}
+          </button>
+        )}
       </footer>
     </form>
   );

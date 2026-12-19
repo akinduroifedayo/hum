@@ -10,6 +10,7 @@ import {
   can,
   dayIn,
   formatMinor,
+  MAX_PURCHASE_UNITS,
   type NewPurchaseRequest,
   type PurchaseAction,
   type PurchaseDecision,
@@ -51,6 +52,8 @@ import {
   saveTerms,
   stockPosition,
 } from "./purchasing-data.ts";
+import { roundQty } from "./stock-quantity.ts";
+import { readStockAlert } from "./stock-replenishment.ts";
 
 export const PURCHASE_ACTIONS = {
   read: "readPurchases",
@@ -895,6 +898,114 @@ export function createPurchasingService({
     return { stock, thresholds };
   }
 
+  async function replenishmentQuote(
+    tx: ActorTx,
+    actor: LiveActor,
+    site: string,
+    alert: string,
+    bin: string,
+    offerId: string,
+    offer: NonNullable<Awaited<ReturnType<typeof liveOffer>>>,
+  ) {
+    const suggestion = await replenishmentSuggestion(
+      tx.client,
+      actor,
+      site,
+      alert,
+    );
+    requirePurchase(suggestion.part_bin_id === bin, "not_found");
+    const units = Math.ceil(suggestion.moreToRequest);
+    requirePurchase(units <= MAX_PURCHASE_UNITS, "bad_request");
+    const currency = actor.currency;
+    const terms = units
+      ? requirePurchase(
+          purchaseTerms(offer, units, dayIn(actor.time_zone, now()), true),
+          "bad_request",
+        )
+      : null;
+    const projected = roundQty(
+      suggestion.available +
+        suggestion.onOrder -
+        suggestion.jobShortages +
+        (terms?.stock_units ?? 0),
+    );
+    return {
+      currency,
+      demand: {
+        needed: Math.max(
+          0,
+          roundQty(
+            suggestion.maximum +
+              suggestion.jobShortages -
+              suggestion.available -
+              suggestion.onOrder,
+          ),
+        ),
+        pending: suggestion.matchingPending,
+        remaining: suggestion.moreToRequest,
+      },
+      terms,
+      projection: terms
+        ? {
+            projected_available: projected,
+            excess_over_maximum: Math.max(
+              0,
+              roundQty(projected - suggestion.maximum),
+            ),
+          }
+        : null,
+      replenishment: {
+        suggestion,
+        units,
+        review_token: terms
+          ? createHash("sha256")
+              .update(
+                JSON.stringify([
+                  site,
+                  actor.personId,
+                  alert,
+                  offerId,
+                  currency,
+                  suggestion,
+                  terms,
+                ]),
+              )
+              .digest("hex")
+          : null,
+      },
+    };
+  }
+
+  async function replenishmentSuggestion(
+    db: PurchaseDb,
+    actor: LiveActor,
+    site: string,
+    alert: string,
+  ) {
+    authority(actor, "submit", null);
+    const suggestion = requirePurchase(
+      await readStockAlert(db, site, alert, actor.personId),
+      "not_found",
+    );
+    if (suggestion.moreToRequest > 0) return suggestion;
+    const matching = await db.query<RequestRow>(
+      `SELECT q.* FROM purchase_request q
+       JOIN part_bin b ON b.id = q.part_bin_id AND b.site_id = q.site_id
+       LEFT JOIN purchase_order o ON o.request_id = q.id AND o.site_id = q.site_id
+       WHERE q.site_id = $1 AND q.part_id = $2 AND b.storeroom_id = $3
+         AND b.deleted_at IS NULL AND q.deleted_at IS NULL
+         AND q.status IN ('pending', 'approved') AND o.status IS DISTINCT FROM 'rejected'
+       ORDER BY q.created_at DESC, q.id DESC`,
+      [site, suggestion.part_id, suggestion.storeroom_id],
+    );
+    for (const request of matching.rows) {
+      const order = (await getOrder(db, site, request.id)) ?? null;
+      if (policy.authorize(actor, "read", subjectOf(request, order)))
+        return { ...suggestion, matching_request_id: request.id };
+    }
+    return suggestion;
+  }
+
   async function change<T>(
     person: string,
     site: string,
@@ -1154,12 +1265,24 @@ export function createPurchasingService({
       });
     },
 
+    replenishment(person: string, site: string, alert: string) {
+      return transact(person, site, false, async (tx, actor) => ({
+        suggestion: await replenishmentSuggestion(
+          tx.client,
+          actor,
+          site,
+          alert,
+        ),
+      }));
+    },
+
     preview(
       person: string,
       site: string,
       binId: string,
       offerId: string,
       units: number | null,
+      alert?: string,
     ) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "read", null);
@@ -1171,6 +1294,17 @@ export function createPurchasingService({
           await liveOffer(tx.client, site, bin.part_id, offerId),
           "offer_unavailable",
         );
+        if (alert) {
+          return replenishmentQuote(
+            tx,
+            actor,
+            site,
+            alert,
+            binId,
+            offerId,
+            offer,
+          );
+        }
         const { stock, thresholds } = requirePurchase(
           await plan(tx.client, site, bin),
           "not_found",
@@ -1228,25 +1362,57 @@ export function createPurchasingService({
           ),
           "offer_unavailable",
         );
+        let requestJobs = input.jobs;
+        let reviewedTerms: Awaited<
+          ReturnType<typeof replenishmentQuote>
+        >["terms"] = null;
+        if (input.replenishment) {
+          const quote = await replenishmentQuote(
+            tx,
+            actor,
+            site,
+            input.replenishment.alert_id,
+            bin.id,
+            input.part_vendor_id,
+            offer,
+          );
+          requirePurchase(
+            quote.replenishment.review_token !== null &&
+              quote.replenishment.review_token ===
+                input.replenishment.review_token &&
+              quote.replenishment.units === input.units,
+            "version_changed",
+          );
+          reviewedTerms = quote.terms;
+          let remaining = input.units;
+          requestJobs = quote.replenishment.suggestion.jobs.flatMap((job) => {
+            const units = Math.min(remaining, Math.ceil(job.units));
+            remaining -= units;
+            return units > 0
+              ? [{ work_order_id: job.work_order_id, units }]
+              : [];
+          });
+        }
         const jobs = await liveJobs(
           tx.client,
           site,
-          input.jobs.map((job) => job.work_order_id),
+          requestJobs.map((job) => job.work_order_id),
           true,
         );
-        requirePurchase(jobs.length === input.jobs.length, "not_found");
+        requirePurchase(jobs.length === requestJobs.length, "not_found");
         requirePurchase(
-          input.jobs.reduce((units, job) => units + job.units, 0) <=
+          requestJobs.reduce((units, job) => units + job.units, 0) <=
             input.units,
           "bad_request",
         );
         const terms = requirePurchase(
-          purchaseTerms(
-            offer,
-            input.units,
-            dayIn(actor.time_zone, now()),
-            true,
-          ),
+          reviewedTerms ??
+            purchaseTerms(
+              offer,
+              input.units,
+              dayIn(actor.time_zone, now()),
+              true,
+            ),
           "bad_request",
         );
         const saved = await saveTerms(tx, {
@@ -1266,7 +1432,7 @@ export function createPurchasingService({
         });
         const subject = subjectOf(row, null);
         authority(actor, "read", subject);
-        for (const job of input.jobs)
+        for (const job of requestJobs)
           await createRecord(tx, "purchase_request_job", {
             ...job,
             site_id: site,

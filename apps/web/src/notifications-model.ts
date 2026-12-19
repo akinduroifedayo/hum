@@ -289,6 +289,7 @@ export type RecordTarget =
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
   | { kind: "request"; id: string; commentId?: string }
   | { kind: "part_transfer_site"; id: string; siteId: string }
+  | { kind: "part_stock_alert"; id: string; siteId: string | null }
   | {
       kind: "purchase_request";
       id: string;
@@ -310,6 +311,11 @@ export type RecordTarget =
 const RECORD_TARGETS: {
   [Table in NotificationEventRecord]: (row: NotificationView) => RecordTarget;
 } = {
+  part_stock_alert: (row) => ({
+    kind: "part_stock_alert",
+    id: row.record_id,
+    siteId: row.site_id,
+  }),
   work_order: (row) => ({ kind: "work_order", id: row.record_id }),
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
