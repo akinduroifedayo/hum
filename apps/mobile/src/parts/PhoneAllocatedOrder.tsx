@@ -4,6 +4,7 @@ import {
   type AllocatedRevision,
   allocatedRevisionInput,
   type PurchaseDecision,
+  receivingCopy,
   spokenText,
   purchaseCopy as w,
 } from "@hum/session";
@@ -11,6 +12,8 @@ import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
+import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
+import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -20,18 +23,27 @@ import {
 export function PhoneAllocatedOrder({
   api,
   site,
+  zone,
   id,
   online,
   revision,
+  onOpenRequest,
+  onOpenJob,
+  onReceiptUnconfirmed,
 }: {
   api: PhonePurchases;
   site: string;
+  zone: string;
   id: string;
   online: boolean;
   revision: number;
+  onOpenRequest: (id: string) => void;
+  onOpenJob?: ((id: string) => void) | undefined;
+  onReceiptUnconfirmed: (unconfirmed: boolean) => void;
 }) {
   const { colors } = useShell();
   const [record, setRecord] = useState<AllocatedOrderRecord>();
+  const [receipt, setReceipt] = useState<AllocatedOrderRecord>();
   const [reason, setReason] = useState("");
   const [failed, setFailed] = useState(false);
   const [attempt, reload] = useState(0);
@@ -147,7 +159,22 @@ export function PhoneAllocatedOrder({
       {failed && online && (
         <Button onPress={() => reload((n) => n + 1)}>{w.retry}</Button>
       )}
-      {online && record && (
+      {receipt && (
+        <PhoneAllocatedReceiving
+          api={api}
+          order={receipt}
+          online={Boolean(online && record)}
+          onOpenRequest={onOpenRequest}
+          onOpenJob={onOpenJob}
+          onUnconfirmed={onReceiptUnconfirmed}
+          onBack={() => setReceipt(undefined)}
+          onSaved={() => {
+            setReceipt(undefined);
+            reload((n) => n + 1);
+          }}
+        />
+      )}
+      {!receipt && online && record && (
         <>
           <HumText
             type="title-section"
@@ -157,6 +184,11 @@ export function PhoneAllocatedOrder({
             {record.vendor_name}
           </HumText>
           <Note>{`${record.order.id} · ${w.version} ${record.order.version} · ${w[record.order.status]}`}</Note>
+          {record.lines.some(({ receiving }) => receiving?.enabled) && (
+            <Button onPress={() => setReceipt(record)}>
+              {receivingCopy.open}
+            </Button>
+          )}
           {record.lines.map((line) => (
             <View key={line.id}>
               <Note>{line.request_id}</Note>
@@ -166,6 +198,25 @@ export function PhoneAllocatedOrder({
                 <Note
                   key={job.work_order_id}
                 >{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
+              ))}
+              {line.receiving && line.receiving.history.length > 0 && (
+                <PhoneReceiptSources
+                  source={line.receiving}
+                  onOpenRequest={onOpenRequest}
+                  onOpenJob={onOpenJob}
+                />
+              )}
+              {line.receiving?.history.map((row) => (
+                <View key={row.id}>
+                  <Note>
+                    {new Intl.DateTimeFormat(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: zone,
+                    }).format(new Date(row.received_at))}
+                  </Note>
+                  <Note>{`${receivingCopy.accepted} ${row.accepted} · ${receivingCopy.damaged} ${row.damaged} · ${receivingCopy.held} ${row.held} · ${receivingCopy.due} ${row.due}`}</Note>
+                </View>
               ))}
               {record.can_edit && !draft && (
                 <Button

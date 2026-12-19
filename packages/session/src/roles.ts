@@ -109,6 +109,13 @@ export const permissions = perLanguage(
         allowed: ["Storekeeper"],
         specRule: "Parts rule 7",
       },
+      recordPurchaseReceipt: {
+        specLabel: t(
+          "session.roles.permissions.recordPurchaseReceipt.specLabel",
+        ),
+        allowed: ["Storekeeper"],
+        specRule: "Parts rule 7",
+      },
       configurePurchaseAuthority: {
         specLabel: t(
           "session.roles.permissions.configurePurchaseAuthority.specLabel",

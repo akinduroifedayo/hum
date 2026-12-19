@@ -28,6 +28,15 @@ function integer(value: unknown, max: number): value is number {
   );
 }
 
+function receiptQuantity(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= MAX_PURCHASE_UNITS
+  );
+}
+
 function fields(
   value: unknown,
   allowed: readonly string[],
@@ -201,6 +210,11 @@ type Result = Awaited<
   ReturnType<
     | PurchasingService["detail"]
     | PurchasingService["orderDetail"]
+    | PurchasingService["receivableOrders"]
+    | PurchasingService["dispatchAllocatedFixture"]
+    | PurchasingService["receiveOrder"]
+    | PurchasingService["receiveAllocatedLine"]
+    | PurchasingService["receiveAllocatedOrder"]
     | PurchasingService["list"]
     | PurchasingService["preview"]
     | PurchasingService["submit"]
@@ -390,6 +404,15 @@ export function mountPurchasingRoutes(
   );
 
   app.get(
+    "/api/sites/:siteId/purchase-orders/receivable",
+    handler(async (c, person, site) => {
+      const search = c.req.query("search")?.trim() ?? "";
+      if (search.length > 200) return bad(c);
+      return send(c, await service.receivableOrders(person, site, search));
+    }),
+  );
+
+  app.get(
     "/api/sites/:siteId/purchase-orders/:orderId",
     handler(async (c, person, site) => {
       const id = uuid(c.req.param("orderId"));
@@ -399,7 +422,106 @@ export function mountPurchasingRoutes(
     }),
   );
 
+  function readReceipt(value: unknown) {
+    const body = fields(value, [
+      "operation_id",
+      "due_before",
+      "packs",
+      "loose_units",
+      "damaged_units",
+    ]);
+    const operation = uuid(body?.operation_id);
+    if (!body || !operation) return null;
+    const {
+      due_before: due,
+      packs,
+      loose_units: loose,
+      damaged_units: damaged,
+    } = body;
+    if (
+      !receiptQuantity(due) ||
+      !receiptQuantity(packs) ||
+      !receiptQuantity(loose) ||
+      !receiptQuantity(damaged)
+    )
+      return null;
+    const delivery = { packs, looseUnits: loose, damagedUnits: damaged };
+    return { operation, due, delivery };
+  }
+
+  function recordReceipt(allocatedLine: boolean) {
+    return handler(async (c, person, site) => {
+      const id = uuid(c.req.param(allocatedLine ? "requestId" : "orderId"));
+      const line = allocatedLine ? uuid(c.req.param("lineId")) : null;
+      if (!id || (allocatedLine && !line))
+        return c.json({ error: "not_found" }, 404);
+      const input = readReceipt(await c.req.json().catch(() => null));
+      if (!input) return bad(c);
+      const { operation, due, delivery } = input;
+      return send(
+        c,
+        line
+          ? await service.receiveAllocatedLine(
+              person,
+              site,
+              id,
+              line,
+              operation,
+              delivery,
+              due,
+            )
+          : await service.receiveOrder(
+              person,
+              site,
+              id,
+              operation,
+              delivery,
+              due,
+            ),
+      );
+    });
+  }
+
   const allocated = "/api/sites/:siteId/purchase-allocated-orders";
+  app.post(
+    "/api/sites/:siteId/purchase-orders/:orderId/receipts",
+    recordReceipt(false),
+  );
+  app.post(
+    // i18n-ignore: API route pattern
+    `${allocated}/:requestId/lines/:lineId/receipts`,
+    recordReceipt(true),
+  );
+  app.post(
+    // i18n-ignore: API route pattern
+    `${allocated}/:requestId/receipts`,
+    handler(async (c, person, site) => {
+      const id = uuid(c.req.param("requestId"));
+      if (!id) return c.json({ error: "not_found" }, 404);
+      const body = fields(await c.req.json().catch(() => null), ["lines"]);
+      const values = body?.lines;
+      if (!Array.isArray(values) || !values.length || values.length > 100)
+        return bad(c);
+      const lines = values.map((value: unknown) => {
+        const line = fields(value, ["allocation_id", "receipt"]);
+        const allocation = uuid(line?.allocation_id);
+        const receipt = readReceipt(line?.receipt);
+        return allocation && receipt ? { allocation, ...receipt } : null;
+      });
+      if (lines.some((line) => !line)) return bad(c);
+      const valid = lines.filter((line) => line !== null);
+      if (
+        new Set(valid.map(({ allocation }) => allocation)).size !==
+          valid.length ||
+        new Set(valid.map(({ operation }) => operation)).size !== valid.length
+      )
+        return bad(c);
+      return send(
+        c,
+        await service.receiveAllocatedOrder(person, site, id, valid),
+      );
+    }),
+  );
   app.post(
     allocated,
     handler(async (c, person, site) => {
@@ -484,6 +606,18 @@ export function mountPurchasingRoutes(
       },
     );
   }
+  // i18n-ignore: API route pattern
+  app.post(
+    `${allocated}/:requestId/dispatch-fixture`,
+    mutation(["confirmed"], async (c, body, person, site, id, version) =>
+      body.confirmed === true
+        ? send(
+            c,
+            await service.dispatchAllocatedFixture(person, site, id, version),
+          )
+        : bad(c),
+    ),
+  );
   // i18n-ignore: API route pattern
   const allocationLine = `${allocated}/:requestId/lines/:lineId`;
   app.post(`${allocationLine}/preview`, allocationRevision(true));

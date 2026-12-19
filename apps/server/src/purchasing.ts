@@ -15,6 +15,7 @@ import {
   type PurchaseAction,
   type PurchaseDecision,
   type PurchaseOrderEdit,
+  type PurchaseReceiptEntry,
   purchaseDemand,
   purchaseIncrease,
   purchaseLimitCovers,
@@ -32,6 +33,7 @@ import {
 } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { checkPurchaseAllocations } from "./purchase-allocations.ts";
+import { postPurchaseReceipt } from "./purchase-receipt-posting.ts";
 import {
   alreadyNotified,
   approvalCeiling,
@@ -43,6 +45,7 @@ import {
   liveJobs,
   liveOffer,
   loadTerms,
+  lockPurchasing,
   type OrderRow,
   type PurchaseDb,
   pendingSince,
@@ -63,6 +66,7 @@ export const PURCHASE_ACTIONS = {
   edit_order: "preparePurchases",
   decide_order: "decidePurchases",
   dispatch_fixture: "recordPurchaseDispatch",
+  receive: "recordPurchaseReceipt",
   configure: "configurePurchaseAuthority",
 } as const satisfies Record<string, RoleAction>;
 
@@ -147,6 +151,9 @@ const errors = {
   purchase_limit: 403,
   offer_unavailable: 409,
   stock_capacity: 409,
+  invalid_receipt: 400,
+  receipt_conflict: 409,
+  serialized_stock: 409,
 } as const;
 
 export type PurchaseErrorCode = keyof typeof errors;
@@ -284,7 +291,9 @@ interface AllocationInput {
 interface AllocatedOrderRow extends RecordFields {
   site_id: string;
   vendor_id: string;
-  status: "pending" | "approved" | "rejected";
+  status: OrderRow["status"];
+  request_ceiling_minor: string | null;
+  order_ceiling_minor: string | null;
   decided_by: string | null;
   decision_reason: string | null;
 }
@@ -556,6 +565,49 @@ export function createPurchasingService({
         },
       });
       return;
+    }
+  }
+
+  async function receiptHistory(
+    db: PurchaseDb,
+    site: string,
+    id: string,
+    allocated = false,
+  ) {
+    const { rows } = await db.query<
+      Omit<PurchaseReceiptEntry, "received_at"> & { received_at: Date }
+    >(
+      `SELECT id, operation_id, created_at AS received_at,
+              accepted_units::float8 AS accepted, damaged_units::float8 AS damaged,
+              excess_units::float8 AS held, remaining_units::float8 AS due
+       FROM purchase_receipt WHERE site_id = $1 AND ${allocated ? "allocation_id" : "order_id"} = $2
+       ORDER BY created_at DESC, id DESC`,
+      [site, id],
+    );
+    return rows.map((row) => ({
+      ...row,
+      received_at: row.received_at.toISOString(),
+    }));
+  }
+
+  async function alertReceiptLeads(
+    tx: ActorTx,
+    site: string,
+    jobs: readonly { work_order_id: string }[],
+  ) {
+    for (const job of await liveJobs(
+      tx.client,
+      site,
+      jobs.map(({ work_order_id }) => work_order_id),
+      false,
+    )) {
+      if (job.lead_id)
+        await emitEvent(tx, {
+          kind: "purchase_plan_changed",
+          siteId: site,
+          recordId: job.id,
+          payload: { lead_id: job.lead_id, push: false },
+        });
     }
   }
 
@@ -871,11 +923,7 @@ export function createPurchasingService({
       withActor(pool, person, async (tx) => {
         // Readers see matching purchasing records and outstanding stock. Writers
         // serialize transitions, including the move from demand to outstanding stock.
-        await tx.client.query(
-          `SELECT ${write ? "pg_advisory_xact_lock" : "pg_advisory_xact_lock_shared"}(
-             hashtextextended('purchasing:' || $1::uuid::text, 0))`,
-          [site],
-        );
+        await lockPurchasing(tx, site, write);
         const actor = requirePurchase(
           await liveActor(tx.client, person, site, true),
           "not_found",
@@ -1081,6 +1129,83 @@ export function createPurchasingService({
     return ids;
   };
 
+  function receiveAllocatedOrder(
+    person: string,
+    site: string,
+    id: string,
+    lines: readonly {
+      allocation: string;
+      operation: string;
+      delivery: Parameters<typeof postPurchaseReceipt>[4];
+      due: number;
+    }[],
+  ) {
+    return transact(person, site, true, async (tx, actor) => {
+      requirePurchase(
+        actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
+        "role_refused",
+      );
+      const {
+        rows: [stored],
+      } = await tx.client.query<AllocatedOrderRow>(
+        "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL",
+        [site, id],
+      );
+      const order = requirePurchase(stored, "not_found");
+      const { rows } = await tx.client.query<{
+        id: string;
+        request_id: string;
+      }>(
+        "SELECT id, request_id FROM purchase_order_allocation WHERE site_id = $1 AND order_id = $2 AND deleted_at IS NULL",
+        [site, id],
+      );
+      requirePurchase(
+        lines.every(({ allocation }) =>
+          rows.some((row) => row.id === allocation),
+        ),
+        "not_found",
+      );
+      for (const row of rows) {
+        const request = requirePurchase(
+          await getRequest(tx.client, site, row.request_id),
+          "not_found",
+        );
+        const subject = {
+          ...subjectOf(request, null),
+          buyerId: order.created_by,
+        };
+        requirePurchase(policy.authorize(actor, "read", subject), "not_found");
+        authority(actor, "receive", subject);
+      }
+      requirePurchase(order.status === "dispatched", "invalid_state");
+      await actAs(tx, actor.held, PURCHASE_ACTIONS.receive);
+      const receipts = [];
+      const jobs: { work_order_id: string }[] = [];
+      for (const { allocation, operation, delivery, due } of lines) {
+        const result = await postPurchaseReceipt(
+          tx,
+          site,
+          id,
+          operation,
+          delivery,
+          due,
+          allocation,
+        );
+        if (result.error) throw new PurchaseRefusal(result.error);
+        if (result.posted && Number(result.receipt.accepted_units) > 0) {
+          const affected = await tx.client.query<{ work_order_id: string }>(
+            "SELECT work_order_id FROM purchase_order_allocation_job WHERE site_id = $1 AND allocation_id = $2 AND deleted_at IS NULL",
+            [site, allocation],
+          );
+          jobs.push(...affected.rows);
+        }
+        receipts.push(result.receipt);
+      }
+      await alertReceiptLeads(tx, site, jobs);
+      return { receipts };
+    });
+  }
+
   return {
     canReadNotice,
     canReadOrder,
@@ -1192,6 +1317,152 @@ export function createPurchasingService({
       });
     },
 
+    receiveOrder(
+      person: string,
+      site: string,
+      id: string,
+      operationId: string,
+      delivery: Parameters<typeof postPurchaseReceipt>[4],
+      dueBefore: number,
+    ) {
+      return transact(person, site, true, async (tx, actor) => {
+        requirePurchase(
+          actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
+          "role_refused",
+        );
+        const order = requirePurchase(
+          (
+            await tx.client.query<OrderRow>(
+              "SELECT * FROM purchase_order WHERE site_id = $1 AND id = $2",
+              [site, id],
+            )
+          ).rows[0],
+          "not_found",
+        );
+        const request = requirePurchase(
+          await getRequest(tx.client, site, order.request_id),
+          "not_found",
+        );
+        const subject = subjectOf(request, order);
+        requirePurchase(policy.authorize(actor, "read", subject), "not_found");
+        authority(actor, "receive", subject);
+        await actAs(tx, actor.held, PURCHASE_ACTIONS.receive);
+        const result = await postPurchaseReceipt(
+          tx,
+          site,
+          id,
+          operationId,
+          delivery,
+          dueBefore,
+        );
+        if (result.error) throw new PurchaseRefusal(result.error);
+        if (result.posted && Number(result.receipt.accepted_units) > 0) {
+          await alertReceiptLeads(
+            tx,
+            site,
+            await jobsFor(tx.client, site, request.id),
+          );
+        }
+        return { receipt: result.receipt };
+      });
+    },
+
+    receiveAllocatedOrder,
+    async receiveAllocatedLine(
+      person: string,
+      site: string,
+      id: string,
+      allocation: string,
+      operation: string,
+      delivery: Parameters<typeof postPurchaseReceipt>[4],
+      due: number,
+    ) {
+      const result = await receiveAllocatedOrder(person, site, id, [
+        { allocation, operation, delivery, due },
+      ]);
+      if ("error" in result) return result;
+      return { receipt: result.receipts[0] };
+    },
+
+    receivableOrders(person: string, site: string, search: string) {
+      return transact(person, site, false, async ({ client }, actor) => {
+        requirePurchase(
+          actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
+          "role_refused",
+        );
+        const { rows } = await client.query<{
+          id: string;
+          kind: "order" | "allocation";
+          buyer: string;
+          origins: string[];
+          vendor: string;
+          due: number;
+        }>(
+          `WITH candidates AS (
+             SELECT o.id, 'order' AS kind, o.created_by AS buyer,
+                    ARRAY[o.request_id] AS origins, v.name AS vendor, o.created_at,
+                    t.stock_units - COALESCE(r.accepted, 0) AS due
+             FROM purchase_order o
+             JOIN purchase_terms t ON t.site_id = o.site_id AND t.id = o.terms_id
+             JOIN vendor v ON v.id = t.vendor_id
+             LEFT JOIN LATERAL (
+               SELECT SUM(accepted_units) AS accepted FROM purchase_receipt
+               WHERE site_id = o.site_id AND order_id = o.id
+             ) r ON true
+             WHERE o.site_id = $1 AND o.status = 'dispatched' AND o.deleted_at IS NULL
+             UNION ALL
+             SELECT o.id, 'allocation', o.created_by,
+                    array_agg(a.request_id), v.name, o.created_at,
+                    SUM(t.stock_units - COALESCE(r.accepted, 0))
+             FROM purchase_allocated_order o
+             JOIN purchase_order_allocation a ON a.site_id = o.site_id AND a.order_id = o.id
+             JOIN purchase_terms t ON t.site_id = a.site_id AND t.id = a.terms_id
+             JOIN vendor v ON v.id = o.vendor_id
+             LEFT JOIN LATERAL (
+               SELECT SUM(accepted_units) AS accepted FROM purchase_receipt
+               WHERE site_id = a.site_id AND allocation_id = a.id
+             ) r ON true
+             WHERE o.site_id = $1 AND o.status = 'dispatched'
+               AND o.deleted_at IS NULL AND a.deleted_at IS NULL
+             GROUP BY o.id, v.name
+           )
+           SELECT id, kind, buyer, origins, vendor, due::float8 AS due FROM candidates
+           WHERE due > 0
+             AND ($2 = '' OR strpos(lower(vendor), lower($2)) > 0 OR strpos(id::text, lower($2)) > 0)
+           ORDER BY created_at DESC, id DESC`,
+          [site, search],
+        );
+        const orders = [];
+        for (const row of rows) {
+          const origins = await Promise.all(
+            row.origins.map((id) => getRequest(client, site, id)),
+          );
+          if (
+            !origins.every((request) => {
+              if (!request || request.deleted_at) return false;
+              const subject = {
+                ...subjectOf(request, null),
+                buyerId: row.buyer,
+              };
+              return (
+                policy.authorize(actor, "read", subject) &&
+                policy.authorize(actor, "receive", subject)
+              );
+            })
+          )
+            continue;
+          orders.push({
+            id: row.id,
+            kind: row.kind,
+            vendor: row.vendor,
+            due: row.due,
+          });
+          if (orders.length === 50) break;
+        }
+        return { orders };
+      });
+    },
+
     orderDetail(person: string, site: string, id: string) {
       return transact(person, site, false, async (tx, actor) => {
         const order = requirePurchase(
@@ -1215,6 +1486,32 @@ export function createPurchasingService({
         const terms =
           view.order?.terms ??
           (await loadTerms(tx.client, site, order.terms_id));
+        const history =
+          order.status === "dispatched"
+            ? await receiptHistory(tx.client, site, id)
+            : [];
+        const due =
+          terms.stock_units -
+          history.reduce((sum, row) => sum + row.accepted, 0);
+        const receiving =
+          order.status === "dispatched"
+            ? {
+                enabled:
+                  due > 0 &&
+                  actor.held.site.some((role) =>
+                    can(role, PURCHASE_ACTIONS.receive),
+                  ) &&
+                  !!policy.authorize(
+                    actor,
+                    "receive",
+                    subjectOf(request, order),
+                  ),
+                due,
+                request_id: request.id,
+                jobs: view.jobs.map((job) => job.work_order_id),
+                history,
+              }
+            : undefined;
         return {
           request: view,
           order: {
@@ -1227,6 +1524,7 @@ export function createPurchasingService({
             currency: terms.currency,
             lead_days: terms.lead_time_days,
             terms,
+            receiving,
           },
         };
       });
@@ -1533,13 +1831,52 @@ export function createPurchasingService({
             "not_found",
           );
           origins.push(request);
+          const terms = await loadTerms(client, site, line.terms_id);
+          const history =
+            order.status === "dispatched"
+              ? await receiptHistory(client, site, line.id, true)
+              : [];
+          const due =
+            terms.stock_units -
+            history.reduce((sum, receipt) => sum + receipt.accepted, 0);
           lines.push({
             id: line.id,
             request_id: line.request_id,
+            part_name:
+              (
+                await client.query<{ name: string }>(
+                  "SELECT name FROM part WHERE id = $1",
+                  [request.part_id],
+                )
+              ).rows[0]?.name ?? request.part_id,
             jobs: line.jobs,
             assigned_units: line.assigned_units,
-            terms: await loadTerms(client, site, line.terms_id),
+            terms,
+            ...(order.status === "dispatched" && {
+              receiving: {
+                enabled:
+                  due > 0 &&
+                  actor.held.site.some((role) =>
+                    can(role, PURCHASE_ACTIONS.receive),
+                  ),
+                request_id: request.id,
+                jobs: line.jobs.map(({ work_order_id }) => work_order_id),
+                due,
+                history,
+              },
+            }),
           });
+        }
+        if (
+          !origins.every((origin) =>
+            policy.authorize(actor, "receive", {
+              ...subjectOf(origin, null),
+              buyerId: order.created_by,
+            }),
+          )
+        ) {
+          for (const line of lines)
+            if (line.receiving) line.receiving.enabled = false;
         }
         const actions: PurchaseDecision[] = [];
         if (
@@ -1575,7 +1912,7 @@ export function createPurchasingService({
           )
         ).rows[0];
         const can_edit =
-          order.status !== "rejected" &&
+          (order.status === "pending" || order.status === "approved") &&
           actor.held.site.includes("Storekeeper") &&
           origins.every((origin) =>
             policy.authorize(actor, "edit_order", {
@@ -1991,7 +2328,10 @@ export function createPurchasingService({
         }
         const origin = requirePurchase(origins.get(line.id), "not_found");
         requirePurchase(order.version === version, "version_changed");
-        requirePurchase(order.status !== "rejected", "invalid_state");
+        requirePurchase(
+          order.status === "pending" || order.status === "approved",
+          "invalid_state",
+        );
         const vendor = input.vendor_id ?? order.vendor_id;
         const vendorChanged = vendor !== order.vendor_id;
         const changes = [];
@@ -2487,6 +2827,140 @@ export function createPurchasingService({
           return { request: await viewFor(tx.client, actor, request, row) };
         },
       );
+    },
+
+    dispatchAllocatedFixture(
+      person: string,
+      site: string,
+      id: string,
+      version: number,
+    ) {
+      return transact(person, site, true, async (tx, actor) => {
+        requirePurchase(fixtureDispatch, "role_refused");
+        const {
+          rows: [stored],
+        } = await tx.client.query<AllocatedOrderRow>(
+          "SELECT * FROM purchase_allocated_order WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
+          [site, id],
+        );
+        const order = requirePurchase(stored, "not_found");
+        requirePurchase(order.version === version, "version_changed");
+        requirePurchase(order.status === "approved", "invalid_state");
+        const { rows: allocations } = await tx.client.query<{
+          request_id: string;
+          terms_id: string;
+        }>(
+          `
+          SELECT request_id, terms_id FROM purchase_order_allocation
+          WHERE site_id = $1 AND order_id = $2 AND deleted_at IS NULL
+          ORDER BY request_id`,
+          [site, id],
+        );
+        requirePurchase(allocations.length > 0, "invalid_state");
+        const byBin = new Map<string, number>();
+        let orderCost = 0n;
+        for (const { request_id, terms_id } of allocations) {
+          const request = requirePurchase(
+            await getRequest(tx.client, site, request_id),
+            "not_found",
+          );
+          const subject = {
+            ...subjectOf(request, null),
+            buyerId: order.created_by,
+          };
+          requirePurchase(
+            policy.authorize(actor, "read", subject),
+            "not_found",
+          );
+          authority(actor, "dispatch_fixture", subject);
+          const terms = await loadTerms(tx.client, site, terms_id);
+          const original = await loadTerms(tx.client, site, request.terms_id);
+          requirePurchase(
+            terms.currency === actor.currency &&
+              original.currency === actor.currency,
+            "offer_unavailable",
+          );
+          requirePurchase(
+            await liveOffer(
+              tx.client,
+              site,
+              request.part_id,
+              terms.part_vendor_id,
+              true,
+            ),
+            "offer_unavailable",
+          );
+          const approval = await approvalCeiling(tx.client, request, null);
+          requirePurchase(approval.approved, "invalid_state");
+          const { enabled } = await decisionAuthority(
+            tx.client,
+            actor,
+            "decide_order",
+            subject,
+          );
+          const retainedCost = (
+            await retainedAllocations(tx.client, site, [request.id])
+          ).reduce((sum, line) => sum + line.totalMinor, 0n);
+          requirePurchase(
+            purchaseLimitCovers(
+              enabled,
+              approval.ceiling,
+              original.total_minor,
+            ) &&
+              purchaseLimitCovers(
+                enabled,
+                order.request_ceiling_minor === null
+                  ? null
+                  : BigInt(order.request_ceiling_minor),
+                original.total_minor,
+                String(retainedCost),
+              ),
+            "purchase_limit",
+          );
+          orderCost += BigInt(terms.total_minor);
+          requirePurchase(
+            purchaseLimitCovers(
+              enabled,
+              order.order_ceiling_minor === null
+                ? null
+                : BigInt(order.order_ceiling_minor),
+              String(orderCost),
+            ),
+            "purchase_limit",
+          );
+          byBin.set(
+            request.part_bin_id,
+            (byBin.get(request.part_bin_id) ?? 0) + terms.stock_units,
+          );
+        }
+
+        await actAs(tx, actor.held, PURCHASE_ACTIONS.dispatch_fixture);
+        for (const [id, units] of [...byBin].sort(([a], [b]) =>
+          a.localeCompare(b),
+        )) {
+          const bin = requirePurchase(
+            await liveBin(tx.client, site, id, true),
+            "not_found",
+          );
+          const {
+            rows: [stock],
+          } = await tx.client.query<{ next: string }>(
+            `SELECT ($1::numeric + $2::bigint)::text AS next
+             WHERE $1::numeric + $2::bigint <= 99999999999.999`,
+            [bin.on_order, units],
+          );
+          await updateRecord(tx, "part_bin", id, {
+            on_order: requirePurchase(stock, "stock_capacity").next,
+          });
+        }
+        const dispatched = await updateRecord<AllocatedOrderRow>(
+          tx,
+          "purchase_allocated_order",
+          id,
+          { status: "dispatched" },
+        );
+        return { order: allocatedOrderView(dispatched) };
+      });
     },
 
     dispatchFixture(

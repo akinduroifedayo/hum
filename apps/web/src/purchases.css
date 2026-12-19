@@ -269,6 +269,19 @@
   min-width: 0;
   gap: var(--space-md);
 }
+.purchase-receipt-quantities {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-unit) var(--space-md);
+}
+.purchase-receipt-quantities dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.purchase-activity :is(h3, summary, p) {
+  overflow-wrap: anywhere;
+}
 .purchase-activity-head {
   display: grid;
   gap: var(--space-sm);

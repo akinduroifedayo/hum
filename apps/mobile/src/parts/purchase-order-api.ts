@@ -1,8 +1,11 @@
 import {
   type AllocationBatch,
   allocatedOrdersPath,
+  allocatedReceiptPath,
   type NewPurchaseRequest,
   type PurchaseDecision,
+  type PurchaseDelivery,
+  type PurchaseOrderRecord,
   type PurchaseRequestRecord,
   parseAllocatedOrder,
   parseAllocatedRevision,
@@ -11,12 +14,20 @@ import {
   parsePurchasePreview,
   parsePurchaseRequests,
   parsePurchaseResponse,
+  parseReceivablePurchaseOrders,
   parseSavedAllocations,
   purchaseCommand,
   purchaseOrderPath,
+  purchaseReceiptInput,
+  purchaseReceiptsPath,
   purchaseRequestsPath,
+  receivablePurchaseOrdersPath,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
+
+export type PhonePurchaseRecord = PurchaseRequestRecord & {
+  receivingOrder?: PurchaseOrderRecord;
+};
 
 export type PhonePurchaseAction = Parameters<typeof purchaseCommand>[1];
 
@@ -26,6 +37,18 @@ export function phonePurchases(
   options?: ApiOptions,
 ) {
   const call = apiCaller(baseUrl, () => null, options);
+  const receiptCall = apiCaller(
+    baseUrl,
+    (body) =>
+      body &&
+      typeof body === "object" &&
+      "error" in body &&
+      body.error === "version_changed"
+        ? ("version_changed" as const)
+        : null,
+    options,
+  );
+
   const get = (signal: AbortSignal) => ({
     method: "GET" as const,
     secret: true,
@@ -155,6 +178,13 @@ export function phonePurchases(
         parsePurchaseRequests(body, site),
       );
     },
+    receivable(site: string, search: string, signal: AbortSignal) {
+      return call(
+        receivablePurchaseOrdersPath(site, search),
+        get(signal),
+        parseReceivablePurchaseOrders,
+      );
+    },
     record(
       site: string,
       target: { id: string; kind: "request" | "order" },
@@ -164,7 +194,7 @@ export function phonePurchases(
         target.kind === "order"
           ? purchaseOrderPath(site, target.id)
           : `${purchaseRequestsPath(site)}/${encodeURIComponent(target.id)}`;
-      return call(path, get(signal), (body) => {
+      return call(path, get(signal), (body): PhonePurchaseRecord => {
         if (target.kind === "order") {
           const order = parsePurchaseOrder(body, site, target.id);
           const request = parsePurchaseResponse(body, site);
@@ -173,10 +203,41 @@ export function phonePurchases(
             request.order.version !== order.version
           )
             throw new Error("invalid_purchase_order");
-          return request;
+          return { ...request, receivingOrder: order };
         }
         return parsePurchaseResponse(body, site, target.id);
       });
+    },
+    receiveAllocated(
+      site: string,
+      id: string,
+      lines: {
+        allocation_id: string;
+        receipt: ReturnType<typeof purchaseReceiptInput>;
+      }[],
+      signal: AbortSignal,
+    ) {
+      return receiptCall(
+        `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}/receipts`,
+        write(signal, "POST", { lines }),
+        () => null,
+      );
+    },
+    receive(
+      order: PurchaseOrderRecord,
+      operation: string,
+      due: number,
+      delivery: PurchaseDelivery,
+      signal: AbortSignal,
+      allocationLine?: string,
+    ) {
+      return receiptCall(
+        allocationLine
+          ? allocatedReceiptPath(order.site_id, order.id, allocationLine)
+          : purchaseReceiptsPath(order.site_id, order.id),
+        write(signal, "POST", purchaseReceiptInput(operation, due, delivery)),
+        () => null,
+      );
     },
     act(
       record: PurchaseRequestRecord,

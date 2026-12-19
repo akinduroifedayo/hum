@@ -197,12 +197,13 @@ export async function readReplenishmentInputs(
        WHERE q.site_id = $1 AND q.part_id = $2 AND q.deleted_at IS NULL
          AND q.status IN ('pending', 'approved')
      ), allocations AS (
-       SELECT a.request_id, sum(a.assigned_units) AS assigned, sum(t.stock_units) AS supplied
+       SELECT a.request_id, sum(a.assigned_units) AS assigned,
+              coalesce(sum(t.stock_units) FILTER (WHERE o.status IN ('pending', 'approved')), 0) AS supplied
        FROM matching q JOIN purchase_order_allocation a
          ON a.request_id = q.id AND a.site_id = q.site_id
        JOIN purchase_allocated_order o ON o.id = a.order_id AND o.site_id = a.site_id
        JOIN purchase_terms t ON t.id = a.terms_id AND t.site_id = a.site_id
-       WHERE o.status IN ('pending', 'approved')
+       WHERE o.status IN ('pending', 'approved', 'dispatched')
        GROUP BY a.request_id
      ), pipeline AS (
        SELECT CASE

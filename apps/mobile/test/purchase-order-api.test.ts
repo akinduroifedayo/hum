@@ -62,9 +62,52 @@ test("reads the authorized order and corresponding request in the signed-in site
     await api.record("site-a", { kind: "order", id: "order-a" }, signal),
     {
       kind: "ok",
-      value: request,
+      value: { ...request, receivingOrder: order },
     },
   );
+});
+
+test("confirms an allocated delivery with both lines and the reviewed balances", async () => {
+  const lines = [
+    {
+      allocation_id: "line-one",
+      receipt: {
+        operation_id: "one",
+        due_before: 12,
+        packs: 1,
+        loose_units: 0,
+        damaged_units: 2,
+      },
+    },
+    {
+      allocation_id: "line-two",
+      receipt: {
+        operation_id: "two",
+        due_before: 8,
+        packs: 0,
+        loose_units: 4,
+        damaged_units: 0,
+      },
+    },
+  ];
+  let writes = 0;
+  const api = phonePurchases("https://example.invalid", "invented-token", {
+    fetch: async (url, init) => {
+      writes += 1;
+      assert.equal(
+        new URL(url).pathname,
+        "/api/sites/site-a/purchase-allocated-orders/order-a/receipts",
+      );
+      assert.equal(init.method, "POST");
+      assert.deepEqual(JSON.parse(String(init.body)), { lines });
+      return Response.json({ receipts: [] });
+    },
+  });
+  assert.equal(
+    (await api.receiveAllocated("site-a", "order-a", lines, signal)).kind,
+    "ok",
+  );
+  assert.equal(writes, 1);
 });
 
 test("denial and a mismatched site or order never expose order terms", async () => {
