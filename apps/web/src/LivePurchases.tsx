@@ -65,6 +65,8 @@ export function LivePurchases({
   const opener = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const write = useRef<AbortController | null>(null);
+  const loadedPages = useRef(1);
+  const [allocatedRefresh, refreshAllocatedQueue] = useState(0);
   const root = purchaseRequestsPath(site.id);
   const rows = queue?.rows.filter((row) => !orders || row.order) ?? [];
   const matches = rows.filter((row) =>
@@ -131,6 +133,9 @@ export function LivePurchases({
   }, [allocation, allocationAttempt, online, root, site.id]);
   useEffect(() => () => write.current?.abort(), []);
   useEffect(() => {
+    loadedPages.current = 1;
+  }, [root, online, reload, initialId]);
+  useEffect(() => {
     if (!online) {
       setQueue(undefined);
       edit(null);
@@ -138,13 +143,41 @@ export function LivePurchases({
       return;
     }
     const abort = new AbortController();
+    const depth = loadedPages.current;
     async function load() {
-      const result = await call(
+      let result = await call(
         root,
         { method: "GET", signal: abort.signal },
         (body) => parsePurchaseRequests(body, site.id),
       );
+      let pages = 1;
+      while (
+        !abort.signal.aborted &&
+        result.ok &&
+        result.value.next &&
+        pages < depth
+      ) {
+        const current = result.value;
+        const cursor = current.next;
+        if (!cursor) break;
+        const next = await call(
+          `${root}?before=${encodeURIComponent(cursor)}`,
+          { method: "GET", signal: abort.signal },
+          (body) => parsePurchaseRequests(body, site.id),
+        );
+        result = next.ok
+          ? {
+              ...next,
+              value: {
+                rows: [...current.rows, ...next.value.rows],
+                next: next.value.next,
+              },
+            }
+          : next;
+        pages++;
+      }
       if (abort.signal.aborted) return;
+      loadedPages.current = result.ok ? pages : 1;
       if (!result.ok || !initialId) {
         setQueue(result.ok ? result.value : undefined);
         setFailed(!result.ok);
@@ -172,7 +205,7 @@ export function LivePurchases({
     }
     void load();
     return () => abort.abort();
-  }, [root, site.id, online, reload, initialId]);
+  }, [root, site.id, online, reload, initialId, allocatedRefresh]);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
@@ -205,6 +238,7 @@ export function LivePurchases({
       setFailed(true);
       return;
     }
+    loadedPages.current++;
     setQueue({
       rows: [
         ...queue.rows,
@@ -474,7 +508,7 @@ export function LivePurchases({
             close={() => openAllocated(undefined)}
             onSaved={() => {
               setQueue(undefined);
-              setReload((n) => n + 1);
+              refreshAllocatedQueue((n) => n + 1);
             }}
           />
         )}

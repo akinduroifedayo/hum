@@ -728,6 +728,7 @@ export function createPurchasingService({
     actor: LiveActor,
     request: RequestRow,
     order: OrderRow | null,
+    queue = false,
   ) {
     const view = await purchaseView(db, request, order);
     const current = view.order ?? view;
@@ -800,7 +801,9 @@ export function createPurchasingService({
         WHERE line.site_id = o.site_id AND line.order_id = o.id
       ) AS total_minor, ARRAY(
         SELECT origin.request_id FROM purchase_order_allocation origin
+        JOIN purchase_request source ON source.site_id = origin.site_id AND source.id = origin.request_id
         WHERE origin.site_id = o.site_id AND origin.order_id = o.id
+        ORDER BY source.created_at DESC, source.id DESC
       ) AS origins
       FROM purchase_order_allocation a
       JOIN purchase_allocated_order o ON o.id = a.order_id
@@ -825,6 +828,16 @@ export function createPurchasingService({
             }),
         )
       ) {
+        // List a combined order on its newest visible origin, using the queue sort.
+        if (
+          queue &&
+          origins.find(
+            (origin) =>
+              origin &&
+              policy.authorize(actor, "read", subjectOf(origin, null)),
+          )?.id !== request.id
+        )
+          continue;
         allocationOrders.push({
           id: linked.id,
           status: linked.status,
@@ -1056,7 +1069,7 @@ export function createPurchasingService({
               hasMore = true;
               break;
             }
-            requests.push(await viewFor(tx.client, actor, row, order));
+            requests.push(await viewFor(tx.client, actor, row, order, true));
           }
           if (hasMore || rows.length < 50) break;
           cursor = rows.at(-1)?.id ?? null;
