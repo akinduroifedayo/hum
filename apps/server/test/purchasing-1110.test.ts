@@ -205,6 +205,9 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     ).request.order;
     assert.ok(draft);
     assert.equal(draft.status, "approved");
+    await request(buyer, orderPath, 409, "POST", {
+      version: approved.version,
+    });
     const notices = async (person: string, id = submitted.id) =>
       (
         await request<NotificationPage>(person, "/notifications", 200)

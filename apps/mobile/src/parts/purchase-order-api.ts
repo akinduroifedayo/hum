@@ -1,10 +1,17 @@
 import {
+  type AllocationBatch,
+  allocatedOrdersPath,
+  type PurchaseDecision,
   type PurchaseJob,
   type PurchaseRequestRecord,
+  parseAllocatedOrder,
+  parseAllocatedRevision,
+  parseAllocationPreview,
   parsePurchaseOrder,
   parsePurchasePreview,
   parsePurchaseRequests,
   parsePurchaseResponse,
+  parseSavedAllocations,
   purchaseCommand,
   purchaseOrderPath,
   purchaseRequestsPath,
@@ -36,6 +43,73 @@ export function phonePurchases(
     body,
   });
   return {
+    allocatedOrder(site: string, id: string, signal: AbortSignal) {
+      return call(
+        `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}`,
+        get(signal),
+        (body) => parseAllocatedOrder(body, site, id),
+      );
+    },
+    previewAllocatedRevision(
+      site: string,
+      id: string,
+      line: string,
+      body: object,
+      signal: AbortSignal,
+    ) {
+      return call(
+        `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}/lines/${encodeURIComponent(line)}/preview`,
+        write(signal, "POST", body),
+        parseAllocatedRevision,
+      );
+    },
+    saveAllocatedRevision(
+      site: string,
+      id: string,
+      line: string,
+      body: object,
+      signal: AbortSignal,
+    ) {
+      return call(
+        `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}/lines/${encodeURIComponent(line)}`,
+        write(signal, "PATCH", body),
+        (value) => value,
+      );
+    },
+    decideAllocation(
+      site: string,
+      id: string,
+      body: {
+        version: number;
+        decision: PurchaseDecision;
+        reason: string | null;
+      },
+      signal: AbortSignal,
+    ) {
+      return call(
+        `${allocatedOrdersPath(site)}/${encodeURIComponent(id)}/decision`,
+        write(signal, "POST", body),
+        (value) => value,
+      );
+    },
+    previewAllocation(
+      site: string,
+      body: AllocationBatch,
+      signal: AbortSignal,
+    ) {
+      return call(
+        `${allocatedOrdersPath(site)}/preview`,
+        write(signal, "POST", body),
+        parseAllocationPreview,
+      );
+    },
+    saveAllocation(site: string, body: AllocationBatch, signal: AbortSignal) {
+      return call(
+        allocatedOrdersPath(site),
+        write(signal, "POST", body),
+        parseSavedAllocations,
+      );
+    },
     preview(
       site: string,
       input: { part_bin_id: string; part_vendor_id: string; units: number },

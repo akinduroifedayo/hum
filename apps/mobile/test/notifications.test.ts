@@ -436,6 +436,21 @@ describe("the feed", () => {
     );
   });
 
+  it("opens the allocated order rather than its purchase request anchor", () => {
+    const target = rowTarget(
+      row({
+        record_table: "purchase_request",
+        record_id: "request-1",
+        allocated_order_id: "order-2",
+      }),
+      () => false,
+    );
+    assert.equal(target.kind, "open");
+    assert.ok("id" in target);
+    assert.equal(target.id, "order-2");
+    assert.equal(target.table, "purchase_allocated_order");
+  });
+
   it("opens a record on the phone, and waits for one that isn't here yet", () => {
     assert.deepEqual(
       rowTarget(row(), () => true),

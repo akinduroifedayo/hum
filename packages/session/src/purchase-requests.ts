@@ -1,5 +1,6 @@
 import type { PurchaseAction } from "./purchase-client.ts";
 import type {
+  PurchaseDecision,
   PurchaseJob,
   PurchaseOrderStatus,
   PurchaseRequestStatus,
@@ -26,6 +27,15 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   jobs: PurchaseJob[];
   order: RequestVersion<PurchaseOrderStatus> | null;
   available_actions: PurchaseAction[];
+  allocation_remaining?: number;
+  allocation_jobs?: PurchaseJob[];
+  allocation_orders?: {
+    id: string;
+    status: PurchaseRequestStatus;
+    vendor_name: string;
+    total_cost: string;
+    currency: string;
+  }[];
 };
 
 const requestStates = ["pending", "approved", "rejected"] as const;
@@ -78,6 +88,20 @@ export function parsePurchaseRequest(
         typeof job.work_order_id !== "string" ||
         !Number.isSafeInteger(job.units),
     ) ||
+    (record.allocation_orders !== undefined &&
+      (!Array.isArray(record.allocation_orders) ||
+        record.allocation_orders.some(
+          (order) =>
+            !order ||
+            typeof order.id !== "string" ||
+            typeof order.vendor_name !== "string" ||
+            typeof order.total_cost !== "string" ||
+            typeof order.currency !== "string" ||
+            !requestStates.includes(order.status),
+        ))) ||
+    (record.allocation_remaining !== undefined &&
+      (!Number.isSafeInteger(record.allocation_remaining) ||
+        record.allocation_remaining < 0)) ||
     !Array.isArray(record.available_actions) ||
     record.available_actions.some((action) => !actions.includes(action)) ||
     (record.order !== null && !isVersion(record.order, orderStates))
@@ -103,6 +127,17 @@ export function parsePurchaseRequests(value: unknown, site: string) {
   if (!Array.isArray(requests) || (next !== null && typeof next !== "string"))
     throw new Error("invalid_purchase_requests");
   return { rows: requests.map((row) => parsePurchaseRequest(row, site)), next };
+}
+
+export function allocatedPurchaseRows(rows: readonly PurchaseRequestRecord[]) {
+  const orders = new Map<
+    string,
+    NonNullable<PurchaseRequestRecord["allocation_orders"]>[number]
+  >();
+  for (const row of rows)
+    for (const order of row.allocation_orders ?? [])
+      orders.set(order.id, order);
+  return [...orders.values()];
 }
 
 export function purchaseCommand(
@@ -160,4 +195,244 @@ export function parsePurchasePreview(value: unknown): PurchaseRequestPreview {
   )
     throw new Error("invalid_purchase_preview");
   return result;
+}
+
+export const allocatedOrdersPath = (site: string) =>
+  `/api/sites/${encodeURIComponent(site)}/purchase-allocated-orders`;
+
+export type AllocationLineDraft = {
+  offer: string;
+  units: string;
+  jobs: Record<string, string>;
+};
+
+export type AllocationInputLine = {
+  request_id: string;
+  version: number;
+  part_vendor_id: string;
+  units: number;
+  jobs: PurchaseJob[];
+};
+
+export function groupAllocationDraft(
+  sources: readonly PurchaseRequestRecord[],
+  draft: Record<string, AllocationLineDraft[]>,
+  vendorByOffer: ReadonlyMap<string, string>,
+) {
+  const orders = new Map<string, AllocationInputLine[]>();
+  for (const source of sources) {
+    const assigned = new Map<string, number>();
+    let total = 0;
+    for (const row of draft[source.id] ?? []) {
+      const units = /^\d+$/.test(row.units) ? Number(row.units) : 0;
+      const vendor = vendorByOffer.get(row.offer);
+      if (!vendor || !Number.isSafeInteger(units) || units <= 0)
+        return { invalid: source.id } as const;
+      total += units;
+      const jobs = Object.entries(row.jobs).flatMap(([work_order_id, input]) =>
+        input === "" || input === "0"
+          ? []
+          : [
+              {
+                work_order_id,
+                units: /^\d+$/.test(input) ? Number(input) : NaN,
+              },
+            ],
+      );
+      if (
+        jobs.some(
+          (job) => !Number.isSafeInteger(job.units) || job.units <= 0,
+        ) ||
+        jobs.reduce((sum, job) => sum + job.units, 0) > units
+      )
+        return { invalid: source.id } as const;
+      for (const job of jobs)
+        assigned.set(
+          job.work_order_id,
+          (assigned.get(job.work_order_id) ?? 0) + job.units,
+        );
+      const group = orders.get(vendor) ?? [];
+      if (group.some((line) => line.request_id === source.id))
+        return { invalid: source.id } as const;
+      group.push({
+        request_id: source.id,
+        version: source.version,
+        part_vendor_id: row.offer,
+        units,
+        jobs,
+      });
+      orders.set(vendor, group);
+    }
+    if (
+      total === 0 ||
+      total > (source.allocation_remaining ?? 0) ||
+      (source.allocation_jobs ?? []).some(
+        (job) => (assigned.get(job.work_order_id) ?? 0) > job.units,
+      )
+    )
+      return { invalid: source.id } as const;
+  }
+  return { orders: [...orders.values()] } as const;
+}
+
+export type AllocationBatch = {
+  batch_id: string;
+  orders: readonly AllocationInputLine[][];
+  review_token?: string;
+};
+export type AllocationPreview = {
+  token: string;
+  preview: {
+    vendor_id: string;
+    total_minor: string;
+    currency: string;
+    status: "pending" | "approved";
+    lines: (AllocationInputLine & { terms: PurchaseTerms })[];
+  }[];
+};
+
+export function parseAllocationPreview(value: unknown): AllocationPreview {
+  const result = value as AllocationPreview;
+  if (
+    !result ||
+    typeof result.token !== "string" ||
+    !Array.isArray(result.preview) ||
+    result.preview.some(
+      (order) =>
+        !order ||
+        typeof order.vendor_id !== "string" ||
+        typeof order.currency !== "string" ||
+        !/^\d+$/.test(order.total_minor) ||
+        !["pending", "approved"].includes(order.status) ||
+        !Array.isArray(order.lines) ||
+        order.lines.some(
+          (line: AllocationPreview["preview"][number]["lines"][number]) =>
+            !line?.terms ||
+            typeof line.request_id !== "string" ||
+            !Number.isSafeInteger(line.terms.stock_units),
+        ),
+    )
+  )
+    throw new Error("invalid_allocation_preview");
+  return result;
+}
+
+export function parseSavedAllocations(value: unknown) {
+  const result = value as { orders: { id: string }[] };
+  if (
+    !Array.isArray(result?.orders) ||
+    !result.orders.length ||
+    result.orders.some((order) => typeof order?.id !== "string")
+  )
+    throw new Error("invalid_allocation_orders");
+  return result;
+}
+
+export type AllocatedOrderRecord = {
+  order: {
+    id: string;
+    site_id: string;
+    status: "pending" | "approved" | "rejected";
+    version: number;
+    decision_reason: string | null;
+  };
+  vendor_name: string;
+  can_edit: boolean;
+  vendors: { id: string; name: string }[];
+  available_actions: PurchaseDecision[];
+  lines: {
+    id: string;
+    request_id: string;
+    assigned_units: number;
+    terms: Terms;
+    jobs: PurchaseJob[];
+  }[];
+};
+
+export function parseAllocatedOrder(
+  value: unknown,
+  site: string,
+  id: string,
+): AllocatedOrderRecord {
+  const record = value as AllocatedOrderRecord;
+  if (
+    record?.order?.id !== id ||
+    record.order.site_id !== site ||
+    !requestStates.includes(record.order.status) ||
+    !Number.isSafeInteger(record.order.version) ||
+    typeof record.vendor_name !== "string" ||
+    typeof record.can_edit !== "boolean" ||
+    !Array.isArray(record.vendors) ||
+    record.vendors.some(
+      (vendor) =>
+        typeof vendor?.id !== "string" || typeof vendor.name !== "string",
+    ) ||
+    !Array.isArray(record.available_actions) ||
+    record.available_actions.some(
+      (action) => action !== "approve" && action !== "reject",
+    ) ||
+    !Array.isArray(record.lines) ||
+    !record.lines.length ||
+    record.lines.some(
+      (line) =>
+        !line?.terms ||
+        typeof line.request_id !== "string" ||
+        !Number.isSafeInteger(line.assigned_units) ||
+        !Array.isArray(line.jobs),
+    )
+  )
+    throw new Error("invalid_allocated_order");
+  return record;
+}
+
+export type AllocatedOrderDraft = {
+  line: string;
+  units: string;
+  date: string;
+  vendor: string;
+};
+
+export function allocatedRevisionInput(
+  draft: AllocatedOrderDraft,
+  version: number,
+) {
+  const units = /^\d+$/.test(draft.units) ? Number(draft.units) : NaN;
+  if (
+    !Number.isSafeInteger(units) ||
+    units < 1 ||
+    (draft.date && !/^\d{4}-\d{2}-\d{2}$/.test(draft.date))
+  )
+    return null;
+  return draft.vendor
+    ? {
+        version,
+        units,
+        vendor_id: draft.vendor,
+        ...(draft.date && { expected_date: draft.date }),
+      }
+    : { version, units, expected_date: draft.date || null };
+}
+
+export type AllocatedRevision = {
+  token: string;
+  preview: {
+    status: AllocatedOrderRecord["order"]["status"];
+    currency: string;
+    lines: { id: string; assigned_units: number; terms: PurchaseTerms }[];
+  };
+};
+
+export function parseAllocatedRevision(value: unknown): AllocatedRevision {
+  const revision = value as AllocatedRevision;
+  if (
+    typeof revision?.token !== "string" ||
+    !requestStates.includes(revision.preview?.status) ||
+    !Array.isArray(revision.preview.lines) ||
+    !revision.preview.lines.length ||
+    revision.preview.lines.some(
+      (line) => !line?.terms || typeof line.id !== "string",
+    )
+  )
+    throw new Error("invalid_allocation_revision");
+  return revision;
 }

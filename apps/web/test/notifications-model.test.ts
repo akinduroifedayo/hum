@@ -461,6 +461,21 @@ describe("opening the record", () => {
     );
   });
 
+  it("preserves an allocated approval's exact order and site", () => {
+    const approval = row({
+      record_table: "purchase_request",
+      record_id: "request-1",
+      allocated_order_id: "order-2",
+    });
+    assert.deepEqual(recordTarget(approval), {
+      kind: "purchase_request",
+      id: "request-1",
+      notificationId: approval.id,
+      allocatedId: "order-2",
+      siteId: approval.site_id,
+    });
+  });
+
   it("routes dispatch and receipt to their site's transfer projection", () => {
     for (const [kind, siteId] of [
       ["part_transfer_dispatched", "destination-site"],

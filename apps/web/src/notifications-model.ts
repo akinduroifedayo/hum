@@ -289,7 +289,13 @@ export type RecordTarget =
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
   | { kind: "request"; id: string; commentId?: string }
   | { kind: "part_transfer_site"; id: string; siteId: string }
-  | { kind: "purchase_request"; id: string; notificationId: string }
+  | {
+      kind: "purchase_request";
+      id: string;
+      notificationId: string;
+      allocatedId?: string;
+      siteId?: string;
+    }
   | {
       kind: "purchase_order";
       id: string;
@@ -322,6 +328,11 @@ const RECORD_TARGETS: {
     kind: "purchase_request",
     id: row.record_id,
     notificationId: row.id,
+    ...(row.allocated_order_id &&
+      row.site_id && {
+        allocatedId: row.allocated_order_id,
+        siteId: row.site_id,
+      }),
   }),
   purchase_order: (row) => ({
     kind: "purchase_order",
