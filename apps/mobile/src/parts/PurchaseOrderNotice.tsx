@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  allocatedPurchaseRows,
   type PurchaseRequestRecord,
   transferWords,
   vendorCopy,
@@ -144,6 +145,11 @@ export function PurchaseOrderNotice({
     return () => controller.abort();
   }, [api, before, key, online, selection, siteId]);
   useEffect(() => () => write.current?.abort(), []);
+
+  const listedAllocations =
+    orders && result?.key === key && result.data.kind === "list"
+      ? allocatedPurchaseRows(result.data.rows)
+      : [];
 
   const cached = result?.data.kind === "record" ? result.data.record : null;
   const hasCachedSelection =
@@ -294,7 +300,9 @@ export function PurchaseOrderNotice({
               {!orders && prepare && online ? (
                 <Button onPress={() => setEditor("new")}>{w.newRequest}</Button>
               ) : null}
-              {current.rows.every((row) => orders && row.order === null) ? (
+              {orders &&
+              listedAllocations.length === 0 &&
+              current.rows.every((row) => row.order === null) ? (
                 <Note>{w.empty}</Note>
               ) : null}
               {!orders && prepare && online && picked.length > 0 && (
@@ -302,6 +310,23 @@ export function PurchaseOrderNotice({
                   onPress={() => setAllocation(picked)}
                 >{`${w.combine} · ${picked.length} · ${current.rows.filter((row) => picked.includes(row.id)).reduce((sum, row) => sum + (row.allocation_remaining ?? 0), 0)} ${w.stockUnits}`}</Button>
               )}
+              {listedAllocations.map((order) => (
+                <Pressable
+                  key={order.id}
+                  accessibilityRole="button"
+                  onPress={() => select({ kind: "allocation", id: order.id })}
+                  style={{
+                    paddingVertical: spacing.sm,
+                    borderTopWidth: 1,
+                    borderTopColor: colors.hairline,
+                  }}
+                >
+                  <HumText type="row-title" color={colors.textPrimary}>
+                    {order.vendor_name}
+                  </HumText>
+                  <Note>{`${order.id} · ${w[order.status]} · ${vendorMoney(order.total_cost, order.currency)}`}</Note>
+                </Pressable>
+              ))}
               {current.rows.map((row) => {
                 const shown = orders ? row.order : row;
                 return shown ? (

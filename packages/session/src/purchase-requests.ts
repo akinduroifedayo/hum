@@ -33,6 +33,8 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
     id: string;
     status: PurchaseRequestStatus;
     vendor_name: string;
+    total_cost: string;
+    currency: string;
   }[];
 };
 
@@ -93,6 +95,8 @@ export function parsePurchaseRequest(
             !order ||
             typeof order.id !== "string" ||
             typeof order.vendor_name !== "string" ||
+            typeof order.total_cost !== "string" ||
+            typeof order.currency !== "string" ||
             !requestStates.includes(order.status),
         ))) ||
     (record.allocation_remaining !== undefined &&
@@ -123,6 +127,17 @@ export function parsePurchaseRequests(value: unknown, site: string) {
   if (!Array.isArray(requests) || (next !== null && typeof next !== "string"))
     throw new Error("invalid_purchase_requests");
   return { rows: requests.map((row) => parsePurchaseRequest(row, site)), next };
+}
+
+export function allocatedPurchaseRows(rows: readonly PurchaseRequestRecord[]) {
+  const orders = new Map<
+    string,
+    NonNullable<PurchaseRequestRecord["allocation_orders"]>[number]
+  >();
+  for (const row of rows)
+    for (const order of row.allocation_orders ?? [])
+      orders.set(order.id, order);
+  return [...orders.values()];
 }
 
 export function purchaseCommand(

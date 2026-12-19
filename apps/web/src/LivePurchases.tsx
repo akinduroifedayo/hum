@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  allocatedPurchaseRows,
   type PurchaseOrderRecord,
   type PurchaseRequestRecord,
   parsePurchaseRequests,
@@ -68,6 +69,15 @@ export function LivePurchases({
   const rows = queue?.rows.filter((row) => !orders || row.order) ?? [];
   const matches = rows.filter((row) =>
     [row.id, row.order?.id, row.part_name, row.vendor_name]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const listedAllocations = orders
+    ? allocatedPurchaseRows(queue?.rows ?? [])
+    : [];
+  const matchingAllocations = listedAllocations.filter((order) =>
+    [order.id, order.vendor_name]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -347,9 +357,9 @@ export function LivePurchases({
             </div>
           ) : !queue ? (
             <p role="status">{t("web.purchases.loadingOrder")}</p>
-          ) : !matches.length ? (
+          ) : !matches.length && !matchingAllocations.length ? (
             <div className="parts-empty-state">
-              {rows.length ? w.noMatches : w.empty}
+              {rows.length || listedAllocations.length ? w.noMatches : w.empty}
               {query && (
                 <button
                   type="button"
@@ -362,6 +372,32 @@ export function LivePurchases({
             </div>
           ) : (
             <ul className="parts-results">
+              {matchingAllocations.map((order) => (
+                <li key={order.id} className="parts-result-item">
+                  <button
+                    aria-current={order.id === allocated ? "true" : undefined}
+                    className="parts-result-btn purchase-row"
+                    type="button"
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setOpen(false);
+                      openAllocated(order.id);
+                    }}
+                  >
+                    <span className="purchase-line">
+                      <span className="parts-result-name">
+                        {order.vendor_name}
+                      </span>
+                      <span className="parts-result-avail">
+                        {order.total_cost} {order.currency}
+                      </span>
+                    </span>
+                    <span className="parts-result-meta">
+                      <span>{order.id}</span> <span>{w[order.status]}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
               {matches.map((item) => {
                 const current = orders ? item.order : item;
                 if (!current) return null;
@@ -436,6 +472,10 @@ export function LivePurchases({
             id={allocated}
             online={online}
             close={() => openAllocated(undefined)}
+            onSaved={() => {
+              setQueue(undefined);
+              setReload((n) => n + 1);
+            }}
           />
         )}
         {!allocated && prepare && allocation && !failed && (

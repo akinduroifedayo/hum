@@ -19,11 +19,13 @@ export function LiveAllocatedOrder({
   id,
   online,
   close,
+  onSaved,
 }: {
   site: string;
   id: string;
   online: boolean;
   close: () => void;
+  onSaved: () => void;
 }) {
   const [record, setRecord] = useState<AllocatedOrderRecord>();
   const [failed, setFailed] = useState(false);
@@ -119,6 +121,7 @@ export function LiveAllocatedOrder({
       reload((n) => n + 1);
     } else if (save) {
       changeDraft(undefined);
+      onSaved();
       reload((n) => n + 1);
     }
   }
@@ -151,6 +154,7 @@ export function LiveAllocatedOrder({
     setBusy(false);
     setRecord(undefined);
     setFailed(!result.ok);
+    if (result.ok) onSaved();
     reload((n) => n + 1);
   }
   return (

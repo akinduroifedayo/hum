@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
+import { allocatedPurchaseRows, parsePurchaseRequests } from "@hum/session";
 import { dispatchEvents } from "../src/notifications.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
@@ -87,6 +88,28 @@ test("split and combined orders keep request and job origins under the purchasin
     const order = combined.orders[0];
     assert.ok(order);
     assert.equal(order.status, "pending");
+    const { token } = await h.signIn(buyer);
+    const queue = await h.app.request(
+      `http://hum.test/api/sites/${site.id}/purchase-requests`,
+      { headers: h.bearer(token) },
+    );
+    assert.equal(queue.status, 200);
+    const { rows } = parsePurchaseRequests(await queue.json(), site.id);
+    const queueOrigins = rows.filter((row) =>
+      [a.request_id, b.request_id].includes(row.id),
+    );
+    assert.equal(queueOrigins.length, 2);
+    assert.ok(queueOrigins.every((row) => row.order === null));
+    assert.deepEqual(allocatedPurchaseRows(queueOrigins), [
+      {
+        id: order.id,
+        status: "pending",
+        vendor_name: "Example Seal Trade",
+        total_cost: "600.00",
+        currency: "EUR",
+      },
+    ]);
+
     const noticeFilter = `kind = 'purchase_request_needs_approval'
       AND payload->>'allocated_order_id' = $1`;
     const { rows: notices } = await h.pool.query(

@@ -9,6 +9,7 @@ import {
 import {
   can,
   dayIn,
+  formatMinor,
   type NewPurchaseRequest,
   type PurchaseAction,
   type PurchaseDecision,
@@ -790,8 +791,14 @@ export function createPurchasingService({
         status: AllocatedOrderRow["status"];
         vendor_name: string;
         origins: string[];
+        created_by: string;
+        total_minor: string;
       }>(
-        `SELECT o.id, o.status, v.name AS vendor_name, ARRAY(
+        `SELECT o.id, o.status, o.created_by, v.name AS vendor_name, (
+        SELECT sum(t.total_minor) FROM purchase_order_allocation line
+        JOIN purchase_terms t ON t.site_id = line.site_id AND t.id = line.terms_id
+        WHERE line.site_id = o.site_id AND line.order_id = o.id
+      ) AS total_minor, ARRAY(
         SELECT origin.request_id FROM purchase_order_allocation origin
         WHERE origin.site_id = o.site_id AND origin.order_id = o.id
       ) AS origins
@@ -811,13 +818,19 @@ export function createPurchasingService({
       if (
         origins.every(
           (origin) =>
-            origin && policy.authorize(actor, "read", subjectOf(origin, null)),
+            origin &&
+            policy.authorize(actor, "read", {
+              ...subjectOf(origin, null),
+              buyerId: linked.created_by,
+            }),
         )
       ) {
         allocationOrders.push({
           id: linked.id,
           status: linked.status,
           vendor_name: linked.vendor_name,
+          total_cost: formatMinor(BigInt(linked.total_minor)),
+          currency: requirePurchase(view.terms, "not_found").currency,
         });
       }
     }
