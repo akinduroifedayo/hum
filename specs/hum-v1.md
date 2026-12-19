@@ -463,7 +463,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Retire an asset | no | no | no | no | no | no | no | yes | yes |
 | Score criticality | no | no | no | no | yes | no | yes | yes | yes |
 | Create and change asset types (company level only; Foundation rule 12) | no | no | no | no | no | no | no | yes | yes |
-| Add and edit parts, storerooms, bins and placements | no | no | no | no | yes | yes | yes | yes | yes |
+| Add and edit parts, storerooms, bins, placements and stock targets | no | no | no | no | yes | yes | yes | yes | yes |
 | View purchase requests and orders (Parts rule 7) | no | no | no | no | no | yes | no | yes | no |
 | Prepare and amend purchase requests and orders (Parts rule 7) | no | no | no | no | no | yes | no | no | no |
 | Approve or reject purchase requests and orders (Parts rule 7) | no | no | no | no | no | no | no | yes | no |

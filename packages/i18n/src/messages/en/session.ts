@@ -998,7 +998,7 @@ export const session = {
   "session.roles.permissions.assignGuestBinCount.specLabel":
     "Assign and revoke guest bin counts",
   "session.roles.permissions.editParts.stockTargets":
-    "Edit parts, storerooms, bins, placements and stock targets",
+    "Add and edit parts, storerooms, bins, placements and stock targets",
   "session.roles.permissions.editSharedParts.specLabel":
     "Add and edit shared catalogue parts",
   "session.roles.permissions.editSparePartsList.specLabel":
