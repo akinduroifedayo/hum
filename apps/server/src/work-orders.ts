@@ -131,6 +131,7 @@ import {
 import {
   applyPartKitCommand,
   applyPartReservationCommand,
+  lockPartReservations,
   readPartKit,
   readPartReservations,
   readSitePartKitting,
@@ -345,7 +346,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
   w.pm_id, w.pm_cycle_index, w.pm_due_on::text, w.pm_version, w.pm_tolerance_days,
   w.pm_due_reading, w.pm_tolerance_reading,
-  w.pm_version_id, w.planned_parts,
+  w.pm_version_id, w.planned_parts, w.pm_unplaced_parts,
   (SELECT x.code FROM pm x WHERE x.id = w.pm_id) AS pm_code,
   (SELECT x.title FROM pm x WHERE x.id = w.pm_id) AS pm_title,
   (SELECT m.unit FROM pm_version v JOIN meter m
@@ -707,6 +708,15 @@ export async function applyWorkOrderCommand(
   now: () => number = Date.now,
   drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  if (move.kind === "complete" || move.kind === "cancel") {
+    const { rows } = await tx.client.query<{ site_id: string }>(
+      `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+       WHERE w.id = $2::uuid AND w.pm_id IS NOT NULL AND ${workOrderVisibleTo("$1")}`,
+      [personId, id],
+    );
+    const pmSite = rows[0]?.site_id;
+    if (pmSite) await lockPartReservations(tx, pmSite);
+  }
   const found = await tx.client.query<{
     site_id: string;
     status: WorkOrder["status"];

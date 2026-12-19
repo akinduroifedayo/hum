@@ -2189,6 +2189,10 @@ export const AUDIT_COLUMNS = perLanguage(
           "pm_version_id",
         ),
         planned_parts: plannedParts,
+        pm_unplaced_parts: partsList(
+          t("server.audit.partReservation.unplacedPlannedParts"),
+          t("server.pm.no_parts"),
+        ),
         parts_kitted_stock_met: yesNo(
           t("server.audit.partReservation.stockReadiness"),
         ),

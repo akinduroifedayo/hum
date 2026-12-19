@@ -11,6 +11,7 @@ export const server = {
   "server.audit.partReservation.reserveOnly":
     "Reservations can meet Parts kitted",
   "server.audit.partReservation.kitReady": "Picked kit marked ready",
+  "server.audit.partReservation.unplacedPlannedParts": "Unplaced planned parts",
   "server.audit.partReservation.nonStockPending": "Non-stock parts outstanding",
   "server.audit.partReservation.bin": "Part placement",
   "server.audit.partReservation.movedFrom": "Source reservation",

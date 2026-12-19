@@ -192,7 +192,14 @@ export function readinessStored(
 export function readinessWithPartsStock(
   checks: Readiness,
   met: unknown,
+  appliesFromStock = false,
 ): ReadinessCheck[] {
+  if (
+    appliesFromStock &&
+    typeof met === "boolean" &&
+    !checks.some(({ check }) => check === "parts_kitted")
+  )
+    return [...readinessOf({ parts_kitted: { met } }), ...checks];
   return checks.map((check) =>
     check.check === "parts_kitted" && check.met !== (met === true)
       ? { ...check, met: met === true }

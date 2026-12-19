@@ -337,8 +337,9 @@ test("the stock target upgrade preserves purchases and each lifecycle stage cont
       updateRecord(tx, "part_vendor", second.id, { whole_pack_only: false }),
     );
     const six = await submit(6, second.id);
-    assert.deepEqual(await migrate(h.pool), [migration]);
-    assert.deepEqual(await migrate(h.pool), []);
+    await copyFile(join(migrationsDir, migration), join(previous, migration));
+    assert.deepEqual(await migrate(h.pool, previous), [migration]);
+    assert.deepEqual(await migrate(h.pool, previous), []);
     const existing = await purchasing.detail(buyer, site.id, six.id);
     assert.ok("request" in existing);
     assert.deepEqual(existing.request, six);

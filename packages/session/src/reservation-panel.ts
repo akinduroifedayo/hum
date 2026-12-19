@@ -6,6 +6,7 @@ import {
   parsePartReservationCommand,
 } from "./part-reservation-command.ts";
 import type { PartSummary } from "./parts.ts";
+import type { PlannedPart } from "./pm-carries.ts";
 import {
   moveReview,
   partsRequired,
@@ -21,6 +22,7 @@ type Job = {
   status: WorkOrderStatus;
   title: string;
   code: string | null;
+  pm_unplaced_parts?: readonly PlannedPart[];
 };
 type Preview = NonNullable<Parameters<typeof moveReview>[0]> & {
   review_token?: string;
@@ -83,6 +85,7 @@ export function reservationAccess({
   const rows = partsRequired(
     source.lines?.filter((l) => l.work_order_id === order.id) ?? null,
     catalog,
+    order.pm_unplaced_parts,
   );
   const enabled = !!rows && online && !isLocked(order.status);
   return {

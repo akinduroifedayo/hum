@@ -2422,7 +2422,10 @@ export function createSyncService({
       change.op !== "create" &&
       !(change.op === "command" && change.fields.kind === "restore")
     ) {
-      if (change.op === "command") await lockAssets(tx, change.site_id);
+      if (change.op === "command") {
+        await lockAssets(tx, change.site_id);
+        await lockPartReservations(tx, change.site_id);
+      }
       const asset = await tx.client.query<{ retired_at: Date | null }>(
         `SELECT CASE WHEN a.state = 'retired' THEN coalesce(
                   (SELECT max(e.created_at) FROM asset_event e
@@ -2435,6 +2438,7 @@ export function createSyncService({
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
     const pmCompletion = isCompletionCommand(entry.table, change);
+    if (pmCompletion) await lockPartReservations(tx, change.site_id);
     const orderId = pmCompletion
       ? change.record_id
       : await reviewOrderOf(tx, entry.table, change);
@@ -2813,7 +2817,9 @@ export function createSyncService({
     else if (
       entry.table === "work_order" &&
       sent.op === "command" &&
-      (parsePartReservationCommand(sent.fields) ||
+      (isCompletionCommand(entry.table, sent) ||
+        sent.fields.kind === "cancel" ||
+        parsePartReservationCommand(sent.fields) ||
         parsePartKitCommand(sent.fields))
     )
       await lockPartReservations(tx, conflict.site_id);
@@ -2833,8 +2839,11 @@ export function createSyncService({
         "SELECT 1 FROM sync_conflict WHERE id = $1 FOR UPDATE",
         [sent.record_id],
       );
-    else if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
-    else if (entry.table === "request" && sent.op === "command") {
+    else if (entry.table === "asset") {
+      await lockAssets(tx, conflict.site_id);
+      if (sent.op === "command")
+        await lockPartReservations(tx, conflict.site_id);
+    } else if (entry.table === "request" && sent.op === "command") {
       const decision = parseTriageDecision(sent.fields);
       if (decision?.kind === "merge" && decision.related_request_id)
         await tx.client.query(

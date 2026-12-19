@@ -245,15 +245,29 @@ export async function readStockAlert(
   site: string,
   alert: string,
   person: string,
+  fromShortage = false,
 ) {
   const { rows } = await db.query<{
     part_id: string;
     storeroom_id: string;
     part_bin_id: string;
-    minimum: string;
-    maximum: string;
+    minimum: string | null;
+    maximum: string | null;
+    work_order_id?: string;
   }>(
-    `SELECT t.part_id, t.storeroom_id, pb.id AS part_bin_id, t.minimum, t.maximum
+    fromShortage
+      ? `SELECT pb.part_id, pb.storeroom_id, pb.id AS part_bin_id,
+                t.minimum, t.maximum, w.id AS work_order_id
+         FROM work_order_part_reservation res
+         JOIN work_order w ON w.id = res.work_order_id AND w.site_id = res.site_id
+         JOIN site s ON s.id = w.site_id
+         JOIN part_bin pb ON pb.id = res.part_bin_id AND pb.site_id = res.site_id
+         LEFT JOIN part_stock_target t ON t.site_id = pb.site_id
+           AND t.part_id = pb.part_id AND t.storeroom_id = pb.storeroom_id
+         WHERE res.site_id = $1 AND res.id = $2 AND res.deleted_at IS NULL
+           AND res.shortage > 0 AND pb.deleted_at IS NULL AND w.pm_id IS NOT NULL
+           AND w.status NOT IN ('closed', 'cancelled') AND ${workOrderVisibleTo("$3")}`
+      : `SELECT t.part_id, t.storeroom_id, pb.id AS part_bin_id, t.minimum, t.maximum
      FROM part_stock_alert a
      JOIN part_stock_below_minimum low ON low.target_id = a.target_id
      JOIN part_stock_target t ON t.id = a.target_id AND t.site_id = a.site_id
@@ -262,19 +276,27 @@ export async function readStockAlert(
      JOIN storeroom_bin b ON b.id = pb.bin_id AND b.deleted_at IS NULL
      WHERE a.site_id = $1 AND a.id = $2 AND a.resolved_at IS NULL
      ORDER BY lower(b.name), pb.id LIMIT 1`,
-    [site, alert],
+    fromShortage ? [site, alert, person] : [site, alert],
   );
   const row = rows[0];
   if (!row) return null;
-  const minimum = Number(row.minimum);
-  const maximum = Number(row.maximum);
   const stock = await readReplenishmentInputs(
     db,
     site,
     row.part_id,
     row.storeroom_id,
   );
-  if (!stock || stock.available >= minimum) return null;
+  if (!stock) return null;
+  if (
+    row.work_order_id &&
+    !stock.jobs.some((job) => job.work_order_id === row.work_order_id)
+  )
+    return null;
+  const minimum = row.minimum === null ? null : Number(row.minimum);
+  const belowMinimum = minimum !== null && stock.available < minimum;
+  if (!fromShortage && !belowMinimum) return null;
+  const maximum =
+    belowMinimum && row.maximum !== null ? Number(row.maximum) : null;
   const visible = await db.query<{
     id: string;
     code: string | null;
@@ -288,6 +310,18 @@ export async function readStockAlert(
   const visibleJobs = new Map(
     visible.rows.map((work) => [work.id, work.code ?? work.title]),
   );
+  const jobs = stock.jobs.flatMap((job) => {
+    const label = visibleJobs.get(job.work_order_id);
+    return label ? [{ ...job, label }] : [];
+  });
+  if (row.work_order_id) {
+    const selected = jobs.findIndex(
+      (job) => job.work_order_id === row.work_order_id,
+    );
+    const job = selected < 0 ? undefined : jobs.splice(selected, 1)[0];
+    if (!job) return null;
+    jobs.unshift(job);
+  }
   return {
     part_id: row.part_id,
     storeroom_id: row.storeroom_id,
@@ -295,11 +329,11 @@ export async function readStockAlert(
     minimum,
     maximum,
     ...stock,
-    jobs: stock.jobs.flatMap((job) => {
-      const label = visibleJobs.get(job.work_order_id);
-      return label ? [{ ...job, label }] : [];
-    }),
-    moreToRequest: replenishmentQuantity({ ...stock, maximum, unitsPerPack: 1 })
-      .moreToRequest,
+    jobs,
+    moreToRequest: replenishmentQuantity({
+      ...stock,
+      maximum: maximum ?? 0,
+      unitsPerPack: 1,
+    }).moreToRequest,
   };
 }

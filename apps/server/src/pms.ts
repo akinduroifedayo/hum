@@ -74,6 +74,10 @@ import { nameTaken, templateRow } from "./checklists.ts";
 import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
+import {
+  lockPartReservations,
+  reserveNewPmParts,
+} from "./part-reservation-store.ts";
 import { aiMarksOf, linkedProcedures } from "./pm-ai-marks.ts";
 import { INTERVAL_APPROVAL_SQL } from "./pm-interval-proposal.ts";
 import {
@@ -1348,6 +1352,12 @@ async function persist(
           },
         );
         await copyCarried(system, pm.site_id, made.id, version);
+        await reserveNewPmParts(
+          system,
+          pm.site_id,
+          made.id,
+          version.snapshot.parts,
+        );
         if (pm.kind === "route")
           await createCheckpoints(system, pm.site_id, made.id, state, version);
         return made;
@@ -1443,10 +1453,12 @@ export async function checkPmCompletion(tx: ActorTx, assetId: string) {
  */
 async function lockOrdersThen<T>(
   tx: ActorTx,
+  site: string,
   where: string,
   values: unknown[],
   lock: () => Promise<T>,
 ): Promise<T> {
+  await lockPartReservations(tx, site);
   const open = `SELECT id FROM work_order WHERE ${where} AND ${OPEN_ORDER}`;
   for (;;) {
     const orders = await tx.client.query<{ id: string }>(
@@ -1477,6 +1489,7 @@ export async function lockPmOrdersOnMeter(
   site: string,
   meterId: string,
 ) {
+  await lockPartReservations(tx, site);
   await tx.client.query(
     `SELECT 1 FROM work_order WHERE ${ON_METER} AND ${OPEN_ORDER}
       ORDER BY id FOR NO KEY UPDATE`,
@@ -1491,7 +1504,7 @@ export function lockMeterForPms<T>(
   meterId: string,
   lock: () => Promise<T>,
 ) {
-  return lockOrdersThen(tx, ON_METER, [site, meterId], lock);
+  return lockOrdersThen(tx, site, ON_METER, [site, meterId], lock);
 }
 
 /** Share-locks the PM's meter, before the PM itself. */
@@ -1508,6 +1521,7 @@ async function lockMeterOfPm(tx: ActorTx, site: string, pmId: string) {
 async function lockOrderAndMeter(tx: ActorTx, site: string, pmId: string) {
   const meter = await lockOrdersThen(
     tx,
+    site,
     "site_id=$1 AND pm_id=$2",
     [site, pmId],
     () => lockMeterOfPm(tx, site, pmId),
@@ -1733,6 +1747,7 @@ export async function lockPmsBeforeAssets(
 ) {
   await lockOrdersThen(
     tx,
+    site,
     `site_id=$1 AND pm_id IS NOT NULL AND (asset_id = ANY($2::uuid[])
       OR EXISTS (SELECT 1 FROM pm p WHERE p.id = work_order.pm_id AND ${routeHolds("p", "$2")}))`,
     [site, assetIds],
@@ -2241,6 +2256,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if ("tolerance_share" in raw && !mayDo(held, "editSites"))
           return { error: "role_refused" };
 
+        await lockPartReservations(tx, site);
         // Meters before the PM, in id order, as a reading locks them.
         const saved = id
           ? await tx.client.query<{ meter_id: string | null }>(
