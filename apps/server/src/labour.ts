@@ -807,7 +807,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
           services: sumDirectPurchaseCosts(purchases, "services"),
           other: otherCostKind(other),
         }),
-        purchase_lines: purchases,
+        ...(purchases.length > 0 && { purchase_lines: purchases }),
       };
     },
 
