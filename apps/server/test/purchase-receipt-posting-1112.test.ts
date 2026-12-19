@@ -2,13 +2,101 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import { parsePurchaseOrder, purchaseOrderPath } from "@hum/session";
+import {
+  parsePartIssueList,
+  parsePurchaseOrder,
+  partIssuePath,
+  purchaseOrderPath,
+  showsPartIssueNoCost,
+} from "@hum/session";
 import { dispatchEvents } from "../src/notifications.ts";
 import {
   postPurchaseReceipt,
   postPurchaseReceiptStock,
 } from "../src/purchase-receipt-posting.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
+
+test("the first accepted receipt clears the live no-cost flag without repricing the issue or job", async (t) => {
+  const { h, buyer, lead, site, fixture } = await purchasePhoneData();
+  t.after(() => h.close());
+  const bin = await withActor(h.pool, h.admin, async (tx) => {
+    const part = await createRecord(tx, "part", {
+      site_id: site.id,
+      organisation_id: site.organisation_id,
+      name: "Unpriced receipt seal",
+      stock_unit: "each",
+    });
+    const location = await createRecord(tx, "storeroom_bin", {
+      site_id: site.id,
+      storeroom_id: fixture.room.id,
+      name: "First receipt bin",
+    });
+    return createRecord(tx, "part_bin", {
+      site_id: site.id,
+      storeroom_id: fixture.room.id,
+      bin_id: location.id,
+      part_id: part.id,
+      on_order: 2,
+    });
+  });
+  const { token } = await h.signIn(lead);
+  const headers = {
+    ...h.bearer(token),
+    "content-type": "application/json",
+    origin: "https://hum.example.test",
+  };
+  const scope = { work_order_id: fixture.job.id };
+  const path = partIssuePath(site.id);
+  const issueId = randomUUID();
+  const issued = await h.app.request(path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      id: issueId,
+      part_bin_id: bin.id,
+      quantity: 1,
+      ...scope,
+    }),
+  });
+  assert.equal(issued.status, 200, await issued.text());
+  const read = async () => {
+    const list = await h.app.request(partIssuePath(site.id, scope), {
+      headers,
+    });
+    assert.equal(list.status, 200);
+    const parsed = parsePartIssueList(await list.json(), site.id, scope);
+    const issue = parsed.issues.find(({ id }) => id === issueId);
+    assert.ok(issue);
+    const costs = await h.app.request(
+      `/api/sites/${site.id}/part-costs?work_order_id=${fixture.job.id}`,
+      { headers },
+    );
+    assert.equal(costs.status, 200);
+    return { issue, costs: await costs.json() };
+  };
+  const before = await read();
+  assert.equal(showsPartIssueNoCost(before.issue), true);
+  assert.equal(before.issue.no_cost, true);
+  assert.equal(before.issue.amount, "0.0000");
+  const receipt = (damagedUnits: number) =>
+    withActor(h.pool, buyer, (tx) =>
+      postPurchaseReceiptStock(tx, site.id, {
+        bin: bin.id,
+        currency: "EUR",
+        terms: { packSize: 1, packPrice: "7.00", outstanding: 2 },
+        delivery: { packs: 1, looseUnits: 0, damagedUnits },
+      }),
+    );
+  assert.equal((await receipt(1)).receipt?.accepted, 0);
+  assert.deepEqual(await read(), before);
+  assert.equal((await receipt(0)).receipt?.accepted, 1);
+  const after = await read();
+  assert.equal(showsPartIssueNoCost(after.issue), false);
+  assert.equal(after.issue.no_cost, before.issue.no_cost);
+  assert.equal(after.issue.unit_cost, before.issue.unit_cost);
+  assert.equal(after.issue.amount, before.issue.amount);
+  assert.deepEqual(after.costs, before.costs);
+});
 
 test("receiving transfers only accepted units to stock and rolls back with its parent transaction", async (t) => {
   const { h, buyer, site, fixture } = await purchasePhoneData();

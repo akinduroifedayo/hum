@@ -16,6 +16,7 @@ import {
   partReturnInput,
   partsCountForCloseOut,
   readScannedLabel,
+  showsPartIssueNoCost,
   stepStockQuantity,
   stockDifference,
   stockQuantity,
@@ -264,7 +265,7 @@ export function PartIssues({
                   {issue.pending && (
                     <span> · {t("session.part-issue.pending")}</span>
                   )}
-                  {issue.no_cost && (
+                  {showsPartIssueNoCost(issue) && (
                     <span> · {t("session.part-issue.noCost")}</span>
                   )}
                 </div>
