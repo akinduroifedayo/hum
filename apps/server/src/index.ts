@@ -69,6 +69,7 @@ import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
+import { sweepStockAlerts } from "./stock-replenishment.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createVendorsService } from "./vendors.ts";
@@ -469,6 +470,23 @@ const dueWorkSweep = services
   : undefined;
 void sweepDue();
 
+let sweepingStock = false;
+const sweepReplenishment = async () => {
+  if (!services || sweepingStock) return;
+  sweepingStock = true;
+  try {
+    await sweepStockAlerts(pool);
+  } catch (err) {
+    console.error("could not find stock below minimum:", err);
+  } finally {
+    sweepingStock = false;
+  }
+};
+const replenishmentSweep = services
+  ? setInterval(sweepReplenishment, 60 * 1000).unref()
+  : undefined;
+void sweepReplenishment();
+
 // #524: at 06:00 site time, a site's Planners get one summary of the PM
 // work orders Hum created since the last one.
 let sweepingPmSummaries = false;
@@ -625,6 +643,7 @@ function shutdown() {
   clearInterval(guestSweep);
   clearInterval(pmSweep);
   clearInterval(dueWorkSweep);
+  clearInterval(replenishmentSweep);
   clearInterval(pmSummarySweep);
   clearInterval(intervalProposalSweep);
   clearInterval(notificationDispatch);

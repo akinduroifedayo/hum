@@ -50,10 +50,13 @@ import {
   parseSerialSpareReceipt,
   parseSerialSpares,
   parseShipment,
+  parseStockAlert,
+  parseStockTargetAnswer,
   parseStoreroomAnswer,
   parseStoreroomsList,
   parseWorkOrderDetail,
   partKitClient,
+  type ReplenishmentSuggestion,
   type ReservationClient,
   reservationClient,
   type SerialRepairCommand,
@@ -61,12 +64,15 @@ import {
   type SerialSpareCommand,
   type SerialSpares,
   type Shipment,
+  type StockTargets,
   type StoreroomBinSummary,
   type StoreroomSummary,
   serialRepairCommandPath,
   serialRepairOrderPath,
   serialSpareActionPath,
   serialSparesPath,
+  stockAlertPath,
+  stockTargetsPath,
   type TransferApi,
   transferClient,
   transferFailure,
@@ -173,6 +179,17 @@ export interface PartsApi {
     partId: string,
     input: UpdatePartInput,
   ): Promise<PartsAnswer<{ part: PartSummary }>>;
+  updateStockTargets?(
+    site: string,
+    part: string,
+    room: string,
+    input: StockTargets,
+  ): Promise<PartsAnswer<StockTargets>>;
+  stockAlert?(
+    site: string,
+    alert: string,
+    signal: AbortSignal,
+  ): Promise<PartsAnswer<ReplenishmentSuggestion>>;
   placePartInBin(
     siteId: string,
     partId: string,
@@ -595,6 +612,18 @@ export function partsApi(
         `${siteBase(siteId)}/parts/${encodeURIComponent(partId)}`,
         { method: "PATCH", secret: true, token, body },
         parsePartDetail,
+      ),
+    updateStockTargets: (site, part, room, body) =>
+      call(
+        stockTargetsPath(site, part, room),
+        { method: "PUT", secret: true, token, body },
+        parseStockTargetAnswer,
+      ),
+    stockAlert: (site, alert, signal) =>
+      call(
+        stockAlertPath(site, alert),
+        { method: "GET", secret: true, token, signal },
+        parseStockAlert,
       ),
     placePartInBin: (siteId, partId, binId) =>
       call(

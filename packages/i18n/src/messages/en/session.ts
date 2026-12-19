@@ -997,8 +997,8 @@ export const session = {
   "session.roles.permissions.recordBinCount.specLabel": "Record bin counts",
   "session.roles.permissions.assignGuestBinCount.specLabel":
     "Assign and revoke guest bin counts",
-  "session.roles.permissions.editParts.specLabel":
-    "Add and edit parts, storerooms, bins and placements",
+  "session.roles.permissions.editParts.stockTargets":
+    "Edit parts, storerooms, bins, placements and stock targets",
   "session.roles.permissions.editSharedParts.specLabel":
     "Add and edit shared catalogue parts",
   "session.roles.permissions.editSparePartsList.specLabel":
@@ -1561,6 +1561,35 @@ export const session = {
   "session.notifications.what.partFitLinked": "Spare part linked",
   "session.notifications.what.partFitRemoved": "Spare part unlinked",
   "session.notifications.what.vendorCreated": "Vendor added",
+  "session.notifications.what.stockBelowMinimum": "Stock below minimum",
+  "session.parts.stockTargets.title": "Stock targets",
+  "session.parts.stockTargets.edit": "Edit stock targets",
+  "session.parts.stockTargets.minimum": "Minimum",
+  "session.parts.stockTargets.maximum": "Maximum",
+  "session.parts.stockTargets.unset": "Unset",
+  "session.parts.stockTargets.quantity": "{quantity} {unit}",
+  "session.parts.stockTargets.invalid":
+    "Enter a quantity of zero or more with up to three decimal places.",
+  "session.parts.stockTargets.range": "Maximum must be at least the minimum.",
+  "session.parts.stockTargets.stale":
+    "Stock targets changed. Reopen the part to review the current targets.",
+  "session.parts.stockTargets.failed": "Stock targets could not be saved.",
+  "session.parts.stockTargets.save": "Save stock targets",
+  "session.parts.stockTargets.saving": "Saving…",
+  "session.parts.replenishment.available": "Available",
+  "session.parts.replenishment.onOrder": "On order",
+  "session.parts.replenishment.shortages": "Job shortages",
+  "session.parts.replenishment.pending": "Matching pending",
+  "session.parts.replenishment.more": "More to request",
+  "session.parts.replenishment.covered":
+    "Existing supply covers this suggestion.",
+  "session.parts.replenishment.matchingRequest":
+    "Open matching purchase request",
+  "session.parts.replenishment.refresh":
+    "The calculation changed. Review the refreshed quantities before submitting.",
+  "session.parts.replenishment.loading": "Checking stock and open purchases…",
+  "session.parts.replenishment.offline":
+    "Last checked quantities. Reconnect to refresh.",
   "session.notifications.what.purchaseRequestNeedsApproval":
     "Purchase request needs approval",
   "session.notifications.what.purchaseRequestDecided":

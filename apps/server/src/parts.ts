@@ -15,6 +15,7 @@ import {
   normaliseCode,
   type PhoneAvailability,
   phoneAvailabilityOf,
+  type StockTargets,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -30,6 +31,11 @@ import { postLiveBinCount } from "./part-count-posting.ts";
 import { nextBinCountAt } from "./part-count-reconciliation.ts";
 import { countsFrom, type StockCounts } from "./stock-counts.ts";
 import { roundQty } from "./stock-quantity.ts";
+import {
+  readStockAlert,
+  saveStockTargets,
+  stockTargetsOf,
+} from "./stock-replenishment.ts";
 
 export type { StockCounts } from "./stock-counts.ts";
 
@@ -70,6 +76,7 @@ export interface PartStoreroomView {
   id: string;
   name: string;
   totals: StockCounts;
+  stock_targets: StockTargets;
   bins: readonly PartBinView[];
 }
 
@@ -195,6 +202,7 @@ export interface LinkPartInput {
 export type PartsError =
   | { error: "not_found" }
   | { error: "role_refused" }
+  | { error: "version_changed" }
   | { error: "bad_request"; field?: string; problem?: string }
   | { error: "code_invalid"; problem: CodeProblem }
   | { error: "code_taken" }
@@ -258,6 +266,21 @@ export interface PartsService {
     partId: string,
     input: UpdatePartInput,
   ): Promise<{ part: PartSummary } | PartsError>;
+  updateStockTargets(
+    personId: string,
+    siteId: string,
+    partId: string,
+    storeroomId: string,
+    input: StockTargets,
+  ): Promise<{ targets: StockTargets } | PartsError>;
+  replenishment(
+    personId: string,
+    siteId: string,
+    alertId: string,
+  ): Promise<
+    | { suggestion: NonNullable<Awaited<ReturnType<typeof readStockAlert>>> }
+    | PartsError
+  >;
   placePartInBin(
     personId: string,
     siteId: string,
@@ -347,6 +370,9 @@ interface PlacementRow {
   on_order: string;
   opening_quantity: string;
   opening_value: string;
+  target_minimum: string | null;
+  target_maximum: string | null;
+  target_version: number;
 }
 
 interface SiteCostRow {
@@ -388,7 +414,12 @@ function buildPartSummaries(
     const rows = byPart.get(p.id) ?? [];
     const storeroomMap = new Map<
       string,
-      { id: string; name: string; bins: PartBinView[] }
+      {
+        id: string;
+        name: string;
+        bins: PartBinView[];
+        stock_targets: StockTargets;
+      }
     >();
     const seenBins = new Set<string>();
     let total = zeroCounts();
@@ -425,7 +456,16 @@ function buildPartSummaries(
 
       let sr = storeroomMap.get(r.storeroom_id);
       if (!sr) {
-        sr = { id: r.storeroom_id, name: r.storeroom_name, bins: [] };
+        sr = {
+          id: r.storeroom_id,
+          name: r.storeroom_name,
+          bins: [],
+          stock_targets: stockTargetsOf(
+            r.target_minimum,
+            r.target_maximum,
+            r.target_version,
+          ),
+        };
         storeroomMap.set(r.storeroom_id, sr);
       }
       sr.bins.push(binView);
@@ -440,6 +480,7 @@ function buildPartSummaries(
           name: sr.name,
           totals: srTotals,
           bins: sr.bins,
+          stock_targets: sr.stock_targets,
         };
       },
     );
@@ -545,10 +586,14 @@ async function loadPartsForSite(
             coalesce((pb.field_versions ->> 'on_hand')::int, 0) AS balance_version,
             sb.count_priority, pb.last_completed_count_at,
             coalesce(ob.opening_quantity, 0)::text AS opening_quantity,
-            coalesce(ob.opening_value, 0)::text AS opening_value
+            coalesce(ob.opening_value, 0)::text AS opening_value,
+            st.minimum AS target_minimum, st.maximum AS target_maximum,
+            coalesce(st.version, 0) AS target_version
      FROM part_bin pb
      JOIN storeroom sr ON sr.id = pb.storeroom_id AND sr.deleted_at IS NULL
      JOIN storeroom_bin sb ON sb.id = pb.bin_id AND sb.deleted_at IS NULL
+     LEFT JOIN part_stock_target st ON st.site_id = pb.site_id
+       AND st.part_id = pb.part_id AND st.storeroom_id = pb.storeroom_id
      LEFT JOIN LATERAL (
        SELECT sum(o.quantity) AS opening_quantity, sum(o.total_value) AS opening_value
        FROM part_opening_balance o
@@ -1020,6 +1065,30 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           partId,
         });
         return { part: parts[0] as PartSummary };
+      });
+    },
+
+    async replenishment(personId, siteId, alertId) {
+      if (!(await visibleSiteOrg(pool, personId, siteId)))
+        return { error: "not_found" };
+      const held = await rolesAt(pool, personId, siteId);
+      if (!mayDo(held, "readSiteRecords") || !mayDo(held, "preparePurchases"))
+        return { error: "not_found" };
+      const suggestion = await readStockAlert(pool, siteId, alertId, personId);
+      return suggestion ? { suggestion } : { error: "not_found" };
+    },
+
+    async updateStockTargets(personId, siteId, partId, storeroomId, input) {
+      return withActor(pool, personId, async (tx) => {
+        if (!(await visibleSiteOrg(tx.client, personId, siteId)))
+          return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "readSiteRecords"))
+          return { error: "not_found" } as const;
+        if (!mayDo(held, "editParts"))
+          return { error: "role_refused" } as const;
+        await actAs(tx, held, "editParts");
+        return saveStockTargets(tx, siteId, partId, storeroomId, input);
       });
     },
 

@@ -1,3 +1,4 @@
+import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
 import type { PurchaseAction } from "./purchase-client.ts";
 import type {
   PurchaseDecision,
@@ -170,16 +171,23 @@ export interface PurchaseRequestPreview {
     projected_available: number;
     excess_over_maximum: number;
   } | null;
-  terms: PurchaseTerms & { lead_time_days?: number };
+  terms: (PurchaseTerms & { lead_time_days?: number }) | null;
   currency: string;
+  replenishment?: {
+    suggestion: ReplenishmentSuggestion;
+    units: number;
+    review_token: string | null;
+  };
 }
 
 export function parsePurchasePreview(value: unknown): PurchaseRequestPreview {
   const result = value as PurchaseRequestPreview;
   if (
-    !result?.terms ||
-    typeof result.terms.total_cost !== "string" ||
-    typeof result.terms.stock_units !== "number" ||
+    !result ||
+    (result.terms === null
+      ? !result.replenishment || result.replenishment.review_token !== null
+      : typeof result.terms?.total_cost !== "string" ||
+        typeof result.terms.stock_units !== "number") ||
     typeof result.currency !== "string" ||
     (result.demand !== null &&
       ![
@@ -194,7 +202,25 @@ export function parsePurchasePreview(value: unknown): PurchaseRequestPreview {
       ].every(Number.isFinite))
   )
     throw new Error("invalid_purchase_preview");
-  return result;
+  if (!result.replenishment) return result;
+  const { units, review_token } = result.replenishment;
+  if (
+    !Number.isSafeInteger(units) ||
+    units < 0 ||
+    (units === 0
+      ? review_token !== null
+      : typeof review_token !== "string" ||
+        !/^[a-f0-9]{64}$/.test(review_token))
+  )
+    throw new Error("invalid_replenishment_review");
+  return {
+    ...result,
+    replenishment: {
+      units,
+      review_token,
+      suggestion: parseStockAlert(result.replenishment),
+    },
+  };
 }
 
 export const allocatedOrdersPath = (site: string) =>

@@ -5,8 +5,11 @@ import {
   type PartSummary,
   partLabelRecord,
   type Session,
+  type StockTargets,
   type StoreroomSummary,
   spokenText,
+  stockTargetInput,
+  stockTargetWords,
 } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -92,6 +95,8 @@ export function PartRecordView({
   const [tab, setTab] = useState<"details" | "activity">("details");
   const [storerooms, setStorerooms] = useState<readonly StoreroomSummary[]>([]);
   const [addBinOpen, setAddBinOpen] = useState(false);
+  const [targetRoomId, setTargetRoomId] = useState<string>();
+  const targetRoom = part.storerooms.find((room) => room.id === targetRoomId);
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
 
   const [selectedStoreroomId, setSelectedStoreroomId] =
@@ -318,49 +323,89 @@ export function PartRecordView({
             </View>
           ) : (
             <View style={[styles.binGroup, { borderColor: colors.hairline }]}>
-              {bins.map((bin, idx) => (
-                <View
-                  key={bin.id}
-                  style={[
-                    styles.binCard,
-                    idx > 0 && {
-                      borderTopWidth: 1,
-                      borderTopColor: colors.hairline,
-                    },
-                  ]}
-                >
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {bin.bin_name} · {bin.storeroom_name}
-                  </HumText>
-                  <View style={styles.metricsWrapPlain}>
-                    {(
-                      [
-                        [words.onHand, bin.on_hand],
-                        [words.reserved, bin.reserved],
-                        [words.available, bin.available],
-                        [words.onOrder, bin.on_order],
-                      ] as const
-                    ).map(([label, value]) => (
-                      <View
-                        key={label}
-                        style={[styles.metricCell, { flexBasis: metricBasis }]}
+              {part.storerooms.flatMap((room) => [
+                room.stock_targets && (
+                  <View key={`targets-${room.id}`} style={styles.binCard}>
+                    <HumText type="row-title" color={colors.textPrimary}>
+                      {room.name} · {stockTargetWords.title()}
+                    </HumText>
+                    <HumText type="body" color={colors.textSecondary}>
+                      {stockTargetWords.minimum()}{" "}
+                      {stockTargetWords.value(
+                        room.stock_targets.minimum,
+                        part.stock_unit,
+                      )}
+                    </HumText>
+                    <HumText type="body" color={colors.textSecondary}>
+                      {stockTargetWords.maximum()}{" "}
+                      {stockTargetWords.value(
+                        room.stock_targets.maximum,
+                        part.stock_unit,
+                      )}
+                    </HumText>
+                    {online && perms.mayEditLocal && api.updateStockTargets && (
+                      <Pressable
+                        accessibilityRole="button"
+                        style={[
+                          styles.secondaryBtn,
+                          { borderColor: colors.hairlineStrong },
+                        ]}
+                        onPress={() => setTargetRoomId(room.id)}
                       >
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {label}
+                        <HumText type="row-title" color={colors.textPrimary}>
+                          {stockTargetWords.edit()}
                         </HumText>
-                        <HumText
-                          type="row-title"
-                          color={colors.textPrimary}
-                          mono
-                          style={styles.metricValueSmall}
-                        >
-                          {value}
-                        </HumText>
-                      </View>
-                    ))}
+                      </Pressable>
+                    )}
                   </View>
-                </View>
-              ))}
+                ),
+                ...room.bins.map((bin, idx) => (
+                  <View
+                    key={bin.id}
+                    style={[
+                      styles.binCard,
+                      idx > 0 && {
+                        borderTopWidth: 1,
+                        borderTopColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    <HumText type="row-title" color={colors.textPrimary}>
+                      {bin.bin_name} · {bin.storeroom_name}
+                    </HumText>
+                    <View style={styles.metricsWrapPlain}>
+                      {(
+                        [
+                          [words.onHand, bin.on_hand],
+                          [words.reserved, bin.reserved],
+                          [words.available, bin.available],
+                          [words.onOrder, bin.on_order],
+                        ] as const
+                      ).map(([label, value]) => (
+                        <View
+                          key={label}
+                          style={[
+                            styles.metricCell,
+                            { flexBasis: metricBasis },
+                          ]}
+                        >
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {label}
+                          </HumText>
+                          <HumText
+                            type="row-title"
+                            color={colors.textPrimary}
+                            mono
+                            style={styles.metricValueSmall}
+                          >
+                            {value}
+                          </HumText>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )),
+              ])}
             </View>
           )}
           {perms.mayRead && (
@@ -596,6 +641,36 @@ export function PartRecordView({
         )}
       </ScrollView>
 
+      {targetRoom?.stock_targets &&
+        perms.mayEditLocal &&
+        api.updateStockTargets && (
+          <StockTargetsModal
+            key={`${siteId}/${part.id}/${targetRoom.id}`}
+            room={targetRoom.name}
+            unit={part.stock_unit}
+            targets={targetRoom.stock_targets}
+            online={online}
+            save={api.updateStockTargets.bind(
+              api,
+              siteId,
+              part.id,
+              targetRoom.id,
+            )}
+            onSignedOut={onSignedOut}
+            onClose={() => setTargetRoomId(undefined)}
+            onSaved={(targets) => {
+              setTargetRoomId(undefined);
+              onPartUpdated?.({
+                ...part,
+                storerooms: part.storerooms.map((room) =>
+                  room.id === targetRoom.id
+                    ? { ...room, stock_targets: targets }
+                    : room,
+                ),
+              });
+            }}
+          />
+        )}
       <Modal
         visible={addBinOpen}
         transparent
@@ -768,6 +843,165 @@ export function PartRecordView({
         </View>
       </Modal>
     </View>
+  );
+}
+
+function StockTargetsModal({
+  room,
+  unit,
+  targets,
+  online,
+  save,
+  onSaved,
+  onSignedOut,
+  onClose,
+}: {
+  room: string;
+  unit: string;
+  targets: StockTargets;
+  online: boolean;
+  save: (
+    input: StockTargets,
+  ) => ReturnType<NonNullable<PartsApi["updateStockTargets"]>>;
+  onSaved: (targets: StockTargets) => void;
+  onSignedOut: () => void;
+  onClose: () => void;
+}) {
+  const { colors, scheme } = useShell();
+  const scrim = scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
+  const [minimum, setMinimum] = useState(String(targets.minimum ?? ""));
+  const [maximum, setMaximum] = useState(String(targets.maximum ?? ""));
+  const [version] = useState(targets.version);
+  const [error, setError] = useState<{
+    field?: "minimum" | "maximum";
+    text: string;
+  }>();
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const submit = async () => {
+    if (!online || savingNow.current) return;
+    const input = stockTargetInput(minimum, maximum, version);
+    if ("error" in input) {
+      setError({ field: input.field, text: input.error });
+      return;
+    }
+    savingNow.current = true;
+    setSaving(true);
+    setError(undefined);
+    const result = await save(input.values);
+    if (!active.current) return;
+    savingNow.current = false;
+    setSaving(false);
+    if (result.kind === "ok") {
+      onSaved(result.value);
+      return;
+    }
+    if (
+      result.kind === "refused" &&
+      (result.error.error === "session_ended" ||
+        result.error.error === "signed_out")
+    ) {
+      onSignedOut();
+      return;
+    }
+    setError({
+      text:
+        result.kind === "refused" && result.error.error === "version_changed"
+          ? stockTargetWords.stale()
+          : stockTargetWords.failed(),
+    });
+  };
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="slide"
+      onRequestClose={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <View style={[styles.modalBackdrop, { backgroundColor: scrim }]}>
+        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+          <HumText type="title-section" color={colors.textPrimary}>
+            {stockTargetWords.edit()}
+          </HumText>
+          <HumText type="meta" color={colors.textSecondary}>
+            {room} · {unit}
+          </HumText>
+          {(
+            [
+              ["minimum", stockTargetWords.minimum(), minimum, setMinimum],
+              ["maximum", stockTargetWords.maximum(), maximum, setMaximum],
+            ] as const
+          ).map(([key, label, value, set]) => (
+            <View key={key}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {label}
+              </HumText>
+              <TextInput
+                accessibilityLabel={spokenText(label)}
+                keyboardType="decimal-pad"
+                editable={!saving}
+                value={value}
+                onChangeText={set}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    borderColor: colors.hairlineStrong,
+                  },
+                ]}
+              />
+              {error?.field === key && (
+                <HumText type="meta" color={colors.redlineText}>
+                  {error.text}
+                </HumText>
+              )}
+            </View>
+          ))}
+          {error && !error.field && (
+            <HumText type="meta" color={colors.redlineText}>
+              {error.text}
+            </HumText>
+          )}
+          <View style={styles.modalActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={onClose}
+              style={[
+                styles.secondaryBtn,
+                { borderColor: colors.hairlineStrong },
+              ]}
+            >
+              <HumText type="row-title" color={colors.textPrimary}>
+                {words.cancel}
+              </HumText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving || !online}
+              onPress={() => void submit()}
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: colors.ctaPrimaryBg },
+              ]}
+            >
+              <HumText type="row-title" color={colors.ctaPrimaryFg}>
+                {saving ? stockTargetWords.saving() : stockTargetWords.save()}
+              </HumText>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 

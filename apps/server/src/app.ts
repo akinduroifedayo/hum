@@ -4978,6 +4978,7 @@ export function createApp({
       already_placed: 409,
       already_linked: 409,
       asset_retired: 409,
+      version_changed: 409,
     };
     const partsError = (c: Context, error: PartsError) =>
       c.json(error, PARTS_STATUS[error.error]);
@@ -5219,6 +5220,22 @@ export function createApp({
       return "error" in res ? partsError(c, res) : c.json(res);
     });
 
+    app.get("/api/sites/:siteId/stock-alerts/:alertId", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const { siteId, alertId } = c.req.param();
+      if (!UUID.test(siteId) || !UUID.test(alertId))
+        return partsError(c, { error: "not_found" });
+      const result = await (purchasing ?? parts).replenishment(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        alertId.toLowerCase(),
+      );
+      return "error" in result
+        ? partsError(c, { error: "not_found" })
+        : c.json(result);
+    });
+
     app.patch("/api/sites/:siteId/parts/:id", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
@@ -5254,6 +5271,50 @@ export function createApp({
       );
       return "error" in res ? partsError(c, res) : c.json(res);
     });
+
+    app.put(
+      "/api/sites/:siteId/parts/:id/storerooms/:storeroomId/stock-targets",
+      async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const { siteId, id, storeroomId } = c.req.param();
+        if (!UUID.test(siteId) || !UUID.test(id) || !UUID.test(storeroomId))
+          return partsError(c, { error: "not_found" });
+        const body = (await readBody(c)) as Record<string, unknown> | null;
+        if (!body) return partsError(c, { error: "bad_request" });
+        const { minimum, maximum, version } = body;
+        if (minimum !== null && typeof minimum !== "number")
+          return partsError(c, {
+            error: "bad_request",
+            field: "minimum",
+            problem: "invalid",
+          });
+        if (maximum !== null && typeof maximum !== "number")
+          return partsError(c, {
+            error: "bad_request",
+            field: "maximum",
+            problem: "invalid",
+          });
+        if (
+          typeof version !== "number" ||
+          !Number.isSafeInteger(version) ||
+          version < 0
+        )
+          return partsError(c, {
+            error: "bad_request",
+            field: "version",
+            problem: "invalid",
+          });
+        const result = await parts.updateStockTargets(
+          who.identity.person_id,
+          siteId.toLowerCase(),
+          id.toLowerCase(),
+          storeroomId.toLowerCase(),
+          { minimum, maximum, version },
+        );
+        return "error" in result ? partsError(c, result) : c.json(result);
+      },
+    );
 
     app.post("/api/sites/:siteId/parts/:id/bins", async (c) => {
       const who = await identify(c);

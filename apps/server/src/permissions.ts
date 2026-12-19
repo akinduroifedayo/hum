@@ -805,6 +805,14 @@ export const ROUTE_RULES = {
     action: "returnParts",
   },
   "GET /api/sites/:siteId/parts/:id": read,
+  "GET /api/sites/:siteId/stock-alerts/:alertId": {
+    kind: "action",
+    action: "preparePurchases",
+  },
+  "PUT /api/sites/:siteId/parts/:id/storerooms/:storeroomId/stock-targets": {
+    kind: "action",
+    action: "editParts",
+  },
   "PATCH /api/sites/:siteId/parts/:id": {
     kind: "anyOf",
     actions: ["editParts", "editSharedParts"],

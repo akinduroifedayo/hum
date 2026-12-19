@@ -382,6 +382,7 @@ export function Shell({
     siteId: string;
     id: string;
     allocatedId?: string;
+    stockAlert?: boolean;
   } | null>(null);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
@@ -957,6 +958,23 @@ export function Shell({
     siteId: string;
     notificationId: string;
   } | null>(null);
+  const stockAlertOrigin = useRef<{
+    page: ShellPage;
+    siteId: string;
+    notificationId: string;
+    panel: boolean;
+  } | null>(null);
+  const returnToStockAlertInbox = () => {
+    const origin = stockAlertOrigin.current;
+    stockAlertOrigin.current = null;
+    if (origin?.siteId === site.id && origin.panel && nav === "sidebar") {
+      setPage(origin.page);
+      setPanelOpen(true);
+      return;
+    }
+    if (origin?.siteId === site.id) setPurchaseNotice(origin);
+    showNotifications();
+  };
   useEffect(() => {
     if (!purchaseNotice) return;
     const { feed } = notifications;
@@ -1020,6 +1038,21 @@ export function Shell({
         setOpenPartId(null);
         setPage("parts");
         setTransferOpening({ siteId: target.siteId, id: target.id });
+        return;
+      case "part_stock_alert":
+        if (
+          target.siteId !== site.id ||
+          !mayHere(session, "preparePurchases")
+        ) {
+          showNotifications();
+          return;
+        }
+        setPage("purchases");
+        setPurchaseInitial({
+          siteId: site.id,
+          id: target.id,
+          stockAlert: true,
+        });
         return;
       case "purchase_order":
         if (target.siteId !== site.id) {
@@ -1193,9 +1226,16 @@ export function Shell({
     from?: ShellPage | "email",
   ) => {
     if (from) requestFromRef.current = from;
+    const target = recordTarget(row);
+    if (target.kind === "part_stock_alert" && target.siteId)
+      stockAlertOrigin.current = {
+        page,
+        siteId: target.siteId,
+        notificationId: row.id,
+        panel: panelOpen,
+      };
     notifications.markRead(row);
     setPanelOpen(false);
-    const target = recordTarget(row);
     const elsewhere =
       row.site_id !== null &&
       row.site_id !== site.id &&
@@ -2249,10 +2289,22 @@ export function Shell({
               }
               initialId={
                 !purchaseInitial?.allocatedId &&
+                !purchaseInitial?.stockAlert &&
                 purchaseInitial?.siteId === site.id
                   ? purchaseInitial.id
                   : undefined
               }
+              stockAlert={
+                purchaseInitial?.stockAlert &&
+                purchaseInitial.siteId === site.id
+                  ? purchaseInitial.id
+                  : undefined
+              }
+              onReturnToInbox={returnToStockAlertInbox}
+              onOpenRequest={(id) =>
+                setPurchaseInitial({ siteId: site.id, id })
+              }
+              onOpenJob={openWorkOrder}
               onOpenOrder={(id) =>
                 setPurchaseOrder({
                   kind: "purchase_order",

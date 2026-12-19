@@ -1,0 +1,305 @@
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import type { StockTargets } from "@hum/session";
+import type { Pool } from "pg";
+import { workOrderVisibleTo } from "./access.ts";
+import { emitEvent } from "./events.ts";
+import type { PurchaseDb } from "./purchasing-data.ts";
+import { roundQty } from "./stock-quantity.ts";
+
+interface TargetRow extends RecordFields {
+  minimum: string | null;
+  maximum: string | null;
+}
+
+export function stockTargetsOf(
+  minimum: string | null,
+  maximum: string | null,
+  version: number,
+): StockTargets {
+  return {
+    minimum: minimum === null ? null : Number(minimum),
+    maximum: maximum === null ? null : Number(maximum),
+    version,
+  };
+}
+
+export async function sweepStockAlerts(pool: Pool) {
+  await withActor(pool, "system:stock-replenishment", async (tx) => {
+    await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
+    const lock = await tx.client.query<{ taken: boolean }>(
+      "SELECT pg_try_advisory_xact_lock(hashtext('hum:stock-replenishment')) AS taken",
+    );
+    if (!lock.rows[0]?.taken) return;
+    await tx.client.query(
+      `UPDATE part_stock_alert a SET resolved_at = now()
+       WHERE a.resolved_at IS NULL AND NOT EXISTS (
+         SELECT 1 FROM part_stock_below_minimum low WHERE low.target_id = a.target_id
+       )`,
+    );
+    const { rows } = await tx.client.query<{ id: string; site_id: string }>(
+      `INSERT INTO part_stock_alert (site_id, target_id)
+       SELECT site_id, target_id FROM part_stock_below_minimum
+       ON CONFLICT (target_id) WHERE resolved_at IS NULL DO NOTHING
+       RETURNING id, site_id`,
+    );
+    for (const row of rows)
+      await emitEvent(tx, {
+        kind: "stock_below_minimum",
+        siteId: row.site_id,
+        recordId: row.id,
+      });
+  });
+}
+
+function validTarget(value: number | null) {
+  return (
+    value === null ||
+    (value >= 0 && value < 100_000_000_000 && roundQty(value) === value)
+  );
+}
+
+export async function saveStockTargets(
+  tx: ActorTx,
+  site: string,
+  part: string,
+  storeroom: string,
+  input: StockTargets,
+) {
+  const { minimum, maximum, version } = input;
+  if (!validTarget(minimum))
+    return {
+      error: "bad_request",
+      field: "minimum",
+      problem: "invalid",
+    } as const;
+  if (
+    !validTarget(maximum) ||
+    (minimum !== null && maximum !== null && minimum > maximum)
+  )
+    return {
+      error: "bad_request",
+      field: "maximum",
+      problem: "invalid",
+    } as const;
+  const scope = [site, part, storeroom];
+  const room = await tx.client.query(
+    `SELECT r.id
+     FROM storeroom r
+     WHERE r.site_id = $1 AND r.id = $3 AND r.deleted_at IS NULL
+       AND EXISTS (
+         SELECT 1 FROM part_bin pb
+         JOIN part p ON p.id = pb.part_id AND p.deleted_at IS NULL
+         JOIN storeroom_bin b ON b.id = pb.bin_id AND b.deleted_at IS NULL
+         WHERE pb.site_id = r.site_id AND pb.storeroom_id = r.id
+           AND pb.part_id = $2 AND pb.deleted_at IS NULL
+       )
+     FOR UPDATE OF r`,
+    scope,
+  );
+  if (!room.rows.length) return { error: "not_found" } as const;
+  const { rows } = await tx.client.query<TargetRow>(
+    `SELECT * FROM part_stock_target
+     WHERE site_id = $1 AND part_id = $2 AND storeroom_id = $3 FOR UPDATE`,
+    scope,
+  );
+  const current = rows[0];
+  const saved = stockTargetsOf(
+    current?.minimum ?? null,
+    current?.maximum ?? null,
+    current?.version ?? 0,
+  );
+  if (version !== saved.version) return { error: "version_changed" } as const;
+  if (minimum === saved.minimum && maximum === saved.maximum)
+    return { targets: saved };
+  const updated = current
+    ? await updateRecord<TargetRow>(tx, "part_stock_target", current.id, {
+        minimum,
+        maximum,
+      })
+    : await createRecord<TargetRow>(tx, "part_stock_target", {
+        site_id: site,
+        part_id: part,
+        storeroom_id: storeroom,
+        minimum,
+        maximum,
+      });
+  if (!updated) return { error: "not_found" } as const;
+  return {
+    targets: stockTargetsOf(updated.minimum, updated.maximum, updated.version),
+  };
+}
+
+type ReplenishmentStock = {
+  maximum: number;
+  available: number;
+  onOrder: number;
+  jobShortages: number;
+  matchingPending: number;
+  unitsPerPack: number;
+};
+
+export function replenishmentQuantity(stock: ReplenishmentStock) {
+  const expectedAvailable = roundQty(
+    stock.available + stock.onOrder - stock.jobShortages,
+  );
+  const needed = Math.max(0, roundQty(stock.maximum - expectedAvailable));
+  const moreToRequest = Math.max(0, roundQty(needed - stock.matchingPending));
+  const packs = Math.ceil(moreToRequest / stock.unitsPerPack);
+  const proposedUnits = packs * stock.unitsPerPack;
+  const projectedAvailable = roundQty(expectedAvailable + proposedUnits);
+
+  return {
+    needed,
+    moreToRequest,
+    packs,
+    proposedUnits,
+    projectedAvailable,
+    excess: Math.max(0, roundQty(projectedAvailable - stock.maximum)),
+  };
+}
+export async function readReplenishmentInputs(
+  db: PurchaseDb,
+  site: string,
+  part: string,
+  storeroom: string,
+) {
+  const { rows } = await db.query<{
+    available: string;
+    on_order: string;
+    matching_pending: string;
+    shortages: { work_order_id: string; units: number }[];
+  }>(
+    `WITH bins AS (
+       SELECT pb.id, pb.on_hand, pb.reserved, pb.on_order
+       FROM part_bin pb
+       JOIN storeroom_bin b ON b.id = pb.bin_id AND b.deleted_at IS NULL
+       JOIN storeroom r ON r.id = pb.storeroom_id AND r.deleted_at IS NULL
+       JOIN part p ON p.id = pb.part_id AND p.deleted_at IS NULL
+       WHERE pb.site_id = $1 AND pb.part_id = $2 AND pb.storeroom_id = $3
+         AND pb.deleted_at IS NULL
+     ), shortages AS (
+       SELECT w.id AS work_order_id, sum(res.shortage) AS units
+       FROM work_order_part_reservation res
+       JOIN bins ON bins.id = res.part_bin_id
+       JOIN work_order w ON w.id = res.work_order_id AND w.site_id = res.site_id
+       WHERE res.site_id = $1 AND res.deleted_at IS NULL AND res.shortage > 0
+         AND w.deleted_at IS NULL AND w.status NOT IN ('closed', 'cancelled')
+       GROUP BY w.id
+     ), matching AS (
+       SELECT q.id, q.site_id, q.requested_units, q.terms_id
+       FROM purchase_request q JOIN bins ON bins.id = q.part_bin_id
+       WHERE q.site_id = $1 AND q.part_id = $2 AND q.deleted_at IS NULL
+         AND q.status IN ('pending', 'approved')
+     ), allocations AS (
+       SELECT a.request_id, sum(a.assigned_units) AS assigned, sum(t.stock_units) AS supplied
+       FROM matching q JOIN purchase_order_allocation a
+         ON a.request_id = q.id AND a.site_id = q.site_id
+       JOIN purchase_allocated_order o ON o.id = a.order_id AND o.site_id = a.site_id
+       JOIN purchase_terms t ON t.id = a.terms_id AND t.site_id = a.site_id
+       WHERE o.status IN ('pending', 'approved')
+       GROUP BY a.request_id
+     ), pipeline AS (
+       SELECT CASE
+         WHEN o.status IN ('pending', 'approved') THEN order_terms.stock_units
+         WHEN o.id IS NOT NULL THEN 0
+         WHEN a.request_id IS NOT NULL
+           THEN a.supplied + greatest(0, q.requested_units - a.assigned)
+         ELSE request_terms.stock_units
+       END AS units
+       FROM matching q
+       JOIN purchase_terms request_terms
+         ON request_terms.id = q.terms_id AND request_terms.site_id = q.site_id
+       LEFT JOIN purchase_order o ON o.request_id = q.id AND o.site_id = q.site_id
+       LEFT JOIN purchase_terms order_terms
+         ON order_terms.id = o.terms_id AND order_terms.site_id = o.site_id
+       LEFT JOIN allocations a ON a.request_id = q.id
+     )
+     SELECT sum(on_hand - reserved) AS available, sum(on_order) AS on_order,
+       (SELECT coalesce(sum(units), 0) FROM pipeline) AS matching_pending,
+       (SELECT coalesce(jsonb_agg(shortages ORDER BY work_order_id), '[]'::jsonb)
+        FROM shortages) AS shortages
+     FROM bins HAVING count(*) > 0`,
+    [site, part, storeroom],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    available: Number(row.available),
+    onOrder: Number(row.on_order),
+    matchingPending: Number(row.matching_pending),
+    jobShortages: roundQty(
+      row.shortages.reduce((total, job) => total + job.units, 0),
+    ),
+    jobs: row.shortages,
+  };
+}
+
+export async function readStockAlert(
+  db: PurchaseDb,
+  site: string,
+  alert: string,
+  person: string,
+) {
+  const { rows } = await db.query<{
+    part_id: string;
+    storeroom_id: string;
+    part_bin_id: string;
+    minimum: string;
+    maximum: string;
+  }>(
+    `SELECT t.part_id, t.storeroom_id, pb.id AS part_bin_id, t.minimum, t.maximum
+     FROM part_stock_alert a
+     JOIN part_stock_below_minimum low ON low.target_id = a.target_id
+     JOIN part_stock_target t ON t.id = a.target_id AND t.site_id = a.site_id
+     JOIN part_bin pb ON pb.site_id = a.site_id AND pb.part_id = t.part_id
+       AND pb.storeroom_id = t.storeroom_id AND pb.deleted_at IS NULL
+     JOIN storeroom_bin b ON b.id = pb.bin_id AND b.deleted_at IS NULL
+     WHERE a.site_id = $1 AND a.id = $2 AND a.resolved_at IS NULL
+     ORDER BY lower(b.name), pb.id LIMIT 1`,
+    [site, alert],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const minimum = Number(row.minimum);
+  const maximum = Number(row.maximum);
+  const stock = await readReplenishmentInputs(
+    db,
+    site,
+    row.part_id,
+    row.storeroom_id,
+  );
+  if (!stock || stock.available >= minimum) return null;
+  const visible = await db.query<{
+    id: string;
+    code: string | null;
+    title: string;
+  }>(
+    `SELECT w.id, w.code, w.title FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.site_id = $2 AND w.id = ANY($3::uuid[]) AND w.deleted_at IS NULL
+       AND ${workOrderVisibleTo("$1")}`,
+    [person, site, stock.jobs.map((job) => job.work_order_id)],
+  );
+  const visibleJobs = new Map(
+    visible.rows.map((work) => [work.id, work.code ?? work.title]),
+  );
+  return {
+    part_id: row.part_id,
+    storeroom_id: row.storeroom_id,
+    part_bin_id: row.part_bin_id,
+    minimum,
+    maximum,
+    ...stock,
+    jobs: stock.jobs.flatMap((job) => {
+      const label = visibleJobs.get(job.work_order_id);
+      return label ? [{ ...job, label }] : [];
+    }),
+    moreToRequest: replenishmentQuantity({ ...stock, maximum, unitsPerPack: 1 })
+      .moreToRequest,
+  };
+}

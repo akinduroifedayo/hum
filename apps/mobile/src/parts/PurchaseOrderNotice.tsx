@@ -2,6 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   allocatedPurchaseRows,
   type PurchaseRequestRecord,
+  type ReplenishmentSuggestion,
+  replenishmentRows,
+  replenishmentWords,
   transferWords,
   vendorCopy,
   vendorMoney,
@@ -34,7 +37,7 @@ import {
 } from "./vendor-controls.tsx";
 
 export type PurchaseTarget = {
-  kind: "request" | "order" | "allocation";
+  kind: "request" | "order" | "allocation" | "stockAlert";
   id: string;
   commentId?: string;
 };
@@ -53,6 +56,7 @@ export function PurchaseOrderNotice({
   jobs,
   online,
   onClose,
+  onOpenJob,
 }: {
   api: PhonePurchases;
   target: PurchaseTarget | null;
@@ -63,9 +67,23 @@ export function PurchaseOrderNotice({
   jobs: readonly Pick<WorkOrder, "id" | "code" | "title">[];
   online: boolean;
   onClose: () => void;
+  onOpenJob?: (id: string) => void;
 }) {
   const { colors } = useShell();
   const [selection, select] = useState(target);
+  const [suggestion, setSuggestion] =
+    useState<ReplenishmentSuggestion | null>();
+  const readAlert = prepare?.stockAlert;
+  const alertId = selection?.kind === "stockAlert" ? selection.id : null;
+  useEffect(() => {
+    if (!alertId || !online || !readAlert) return;
+    const controller = new AbortController();
+    void readAlert(siteId, alertId, controller.signal).then((answer) => {
+      if (!controller.signal.aborted)
+        setSuggestion(answer.kind === "ok" ? answer.value : null);
+    });
+    return () => controller.abort();
+  }, [alertId, online, readAlert, siteId]);
   const [editor, setEditor] = useState<"new" | PurchaseRequestRecord | null>(
     null,
   );
@@ -117,7 +135,8 @@ export function PurchaseOrderNotice({
       setConfirmVersion(null);
       return;
     }
-    if (selection?.kind === "allocation") return;
+    if (selection?.kind === "allocation" || selection?.kind === "stockAlert")
+      return;
     const request = selection
       ? api
           .record(
@@ -223,14 +242,43 @@ export function PurchaseOrderNotice({
             type="title-section"
             color={colors.textPrimary}
           >
-            {editor === "new" && online
+            {selection?.kind === "stockAlert" || (editor === "new" && online)
               ? w.newRequest
               : editor && online
                 ? w.edit
                 : (record?.vendor_name ??
                   (selection?.kind === "order" ? w.order : w.title))}
           </HumText>
-          {selection?.kind === "allocation" ? (
+          {selection?.kind === "stockAlert" ? (
+            suggestion && prepare ? (
+              <>
+                {!online && <Note>{replenishmentWords.offline()}</Note>}
+                <PurchaseDraftScreen
+                  api={api}
+                  parts={prepare}
+                  jobs={jobs}
+                  site={{ id: siteId, timeZone }}
+                  record={null}
+                  suggestion={suggestion}
+                  alertId={selection.id}
+                  offline={!online}
+                  onOpenRequest={(id) => select({ id, kind: "request" })}
+                  onOpenJob={onOpenJob}
+                  onCancel={onClose}
+                  onSave={onClose}
+                />
+              </>
+            ) : online && readAlert && suggestion === undefined ? (
+              <View>
+                <Note>{replenishmentWords.loading()}</Note>
+                {replenishmentRows().map(([label]) => (
+                  <Note key={label}>{label} …</Note>
+                ))}
+              </View>
+            ) : (
+              <Note>{w.denied}</Note>
+            )
+          ) : selection?.kind === "allocation" ? (
             <PhoneAllocatedOrder
               key={selection.id}
               api={api}

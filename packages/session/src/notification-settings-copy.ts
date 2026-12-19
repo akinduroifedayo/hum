@@ -94,6 +94,7 @@ const eventLabels: Record<NotificationKind, string> = {
   pm_part_linked: t("session.notifications.what.pmPartLinked"),
   part_fit_linked: t("session.notifications.what.partFitLinked"),
   part_fit_removed: t("session.notifications.what.partFitRemoved"),
+  stock_below_minimum: t("session.notifications.what.stockBelowMinimum"),
   purchase_request_needs_approval: t(
     "session.notifications.what.purchaseRequestNeedsApproval",
   ),

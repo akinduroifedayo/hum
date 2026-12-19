@@ -588,6 +588,7 @@ export function rowTarget(
 ): RowTarget {
   if (
     row.record_table === "part_transfer_site" ||
+    row.record_table === "part_stock_alert" ||
     row.record_table === "purchase_order" ||
     row.record_table === "purchase_request"
   )

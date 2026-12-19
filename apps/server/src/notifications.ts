@@ -261,6 +261,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   agent_grant: "agent_grant",
   part: "part",
   part_transfer_site: "part_transfer_site",
+  part_stock_alert: "part_stock_alert",
   vendor: "vendor",
   purchase_request: "purchase_request",
   purchase_order: "purchase_order",
@@ -353,6 +354,18 @@ export async function canRead(
     }
     case "part_transfer_site":
       return canReadTransferSnapshot(db, personId, recordId);
+    case "part_stock_alert": {
+      const result = await db.query<{ site_id: string }>(
+        `SELECT a.site_id FROM part_stock_alert a
+         JOIN part_stock_below_minimum low ON low.target_id = a.target_id
+         WHERE a.id = $1 AND a.resolved_at IS NULL`,
+        [recordId],
+      );
+      const site = result.rows[0]?.site_id;
+      if (!site) return false;
+      const held = heldAt(person, site);
+      return mayDo(held, "readSiteRecords") && mayDo(held, "preparePurchases");
+    }
     case "part": {
       const res = await db.query<{
         organisation_id: string;

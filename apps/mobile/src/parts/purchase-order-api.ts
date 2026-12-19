@@ -1,8 +1,8 @@
 import {
   type AllocationBatch,
   allocatedOrdersPath,
+  type NewPurchaseRequest,
   type PurchaseDecision,
-  type PurchaseJob,
   type PurchaseRequestRecord,
   parseAllocatedOrder,
   parseAllocatedRevision,
@@ -112,7 +112,12 @@ export function phonePurchases(
     },
     preview(
       site: string,
-      input: { part_bin_id: string; part_vendor_id: string; units: number },
+      input: {
+        part_bin_id: string;
+        part_vendor_id: string;
+        units?: number;
+        alert_id?: string;
+      },
       signal: AbortSignal,
     ) {
       return call(
@@ -121,16 +126,7 @@ export function phonePurchases(
         parsePurchasePreview,
       );
     },
-    submit(
-      site: string,
-      body: {
-        part_bin_id: string;
-        part_vendor_id: string;
-        units: number;
-        jobs: PurchaseJob[];
-      },
-      signal: AbortSignal,
-    ) {
+    submit(site: string, body: NewPurchaseRequest, signal: AbortSignal) {
       return call(
         purchaseRequestsPath(site),
         write(signal, "POST", body),
