@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
+import { parsePartUsage, partUsagePath } from "@hum/session";
 import { postLiveBinCount } from "../src/part-count-posting.ts";
 import { applyPartMovement } from "../src/part-movements.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
@@ -50,7 +51,7 @@ test("a live count posts once to the bin and cost book and holds stale or large 
       average_cost: 4,
       has_cost_basis: true,
     });
-    return { stock, ledger, part };
+    return { stock, ledger, part, room };
   });
   const read = async () =>
     (
@@ -420,6 +421,35 @@ test("a live count posts once to the bin and cost book and holds stale or large 
   assert.equal(
     returnedBefore.movement.counted_in_id,
     absorbed.movement.counted_in_id,
+  );
+  assert.deepEqual(await read(), confirmed);
+
+  const historyResponse = await h.app.request(
+    partUsagePath(site.id, f.part.id, {
+      storeroom: f.room.id,
+      from: new Date(lastCountAt - 6 * 60_000).toISOString(),
+      until: new Date(lastCountAt - 5 * 60_000).toISOString(),
+      mode: "usage",
+    }),
+    { headers: h.bearer(counterSession.token) },
+  );
+  assert.equal(historyResponse.status, 200);
+  const history = parsePartUsage(await historyResponse.json());
+  assert.deepEqual(history.usage, {
+    issued: "1.000",
+    returned: "1.000",
+    netUsed: "0.000",
+  });
+  assert.deepEqual(
+    history.movements.map((entry) => [
+      entry.kind,
+      entry.countedInId,
+      entry.amount,
+    ]),
+    [
+      ["return", absorbed.movement.counted_in_id, "4.0000"],
+      ["issue", absorbed.movement.counted_in_id, "4.0000"],
+    ],
   );
   assert.deepEqual(await read(), confirmed);
 

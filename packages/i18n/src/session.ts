@@ -1,7 +1,8 @@
 import { createTranslator } from "./index.ts";
+import { partUsage } from "./messages/en/part-usage.ts";
 import { session } from "./messages/en/session.ts";
 
-export const t = createTranslator(session);
+export const t = createTranslator({ ...session, ...partUsage });
 
 // These plain catalog messages can be attached to records. Unknown keys from
 // a newer server keep their saved wording on an older phone.

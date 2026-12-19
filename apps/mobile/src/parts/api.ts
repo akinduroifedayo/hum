@@ -30,6 +30,8 @@ import {
   type PartBinView,
   type PartSummary,
   type PartsError,
+  type PartUsagePage,
+  type PartUsageQuery,
   type PartVendorApi,
   parseAddAssetPartAnswer,
   parseAddAssetTypePartAnswer,
@@ -43,6 +45,7 @@ import {
   parsePartKitError,
   parsePartsError,
   parsePartsList,
+  parsePartUsage,
   parsePlacePartAnswer,
   parseReservationError,
   parseSerialRepairOrder,
@@ -52,10 +55,12 @@ import {
   parseShipment,
   parseStockAlert,
   parseStockTargetAnswer,
+  parseStockTargetSuggestion,
   parseStoreroomAnswer,
   parseStoreroomsList,
   parseWorkOrderDetail,
   partKitClient,
+  partUsagePath,
   type ReplenishmentSuggestion,
   type ReservationClient,
   reservationClient,
@@ -64,6 +69,7 @@ import {
   type SerialSpareCommand,
   type SerialSpares,
   type Shipment,
+  type StockTargetSuggestion,
   type StockTargets,
   type StoreroomBinSummary,
   type StoreroomSummary,
@@ -72,6 +78,7 @@ import {
   serialSpareActionPath,
   serialSparesPath,
   stockAlertPath,
+  stockTargetSuggestionPath,
   stockTargetsPath,
   type TransferApi,
   transferClient,
@@ -170,6 +177,19 @@ export interface PartsApi {
     partId: string,
     signal: AbortSignal,
   ): Promise<PartsAnswer<readonly OpeningBalanceBatch[]>>;
+  partUsage?(
+    site: string,
+    part: string,
+    scope: PartUsageQuery,
+    cursor: string | undefined,
+    signal: AbortSignal,
+  ): Promise<PartsAnswer<PartUsagePage>>;
+  stockTargetSuggestion?(
+    site: string,
+    part: string,
+    room: string,
+    signal: AbortSignal,
+  ): Promise<PartsAnswer<StockTargetSuggestion>>;
   createPart(
     siteId: string,
     input: NewPartInput,
@@ -600,6 +620,18 @@ export function partsApi(
         openingBalanceActivityPath(siteId, partId),
         { method: "GET", secret: true, token, signal },
         (body) => parseOpeningBalanceActivity(body, siteId, partId),
+      ),
+    partUsage: (site, part, scope, cursor, signal) =>
+      call(
+        partUsagePath(site, part, scope, cursor),
+        { method: "GET", secret: true, token, signal },
+        parsePartUsage,
+      ),
+    stockTargetSuggestion: (site, part, room, signal) =>
+      call(
+        stockTargetSuggestionPath(site, part, room),
+        { method: "GET", secret: true, token, signal },
+        parseStockTargetSuggestion,
       ),
     createPart: (siteId, body) =>
       call(

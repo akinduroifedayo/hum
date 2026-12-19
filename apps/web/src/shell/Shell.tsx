@@ -1,4 +1,6 @@
+import { t as sessionText } from "@hum/i18n/session";
 import { t } from "@hum/i18n/web";
+import { scrollParent } from "../activity-return-dom.ts";
 import { LivePurchases } from "../LivePurchases.tsx";
 import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.tsx";
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
@@ -427,7 +429,18 @@ export function Shell({
   const [openPerson, setOpenPerson] = useState<string | null>(null);
   // Manage › Agents opens People with `Kind` set to `Agents` (#552).
   const [peopleKind, setPeopleKind] = useState<PeopleKind>("people");
+  const [partActivitySource, setPartActivitySource] = useState<{
+    siteId: string;
+    orderId: string;
+    link: HTMLButtonElement;
+    area: Element;
+    scrollTop: number;
+    stamped: boolean;
+  } | null>(null);
+  const activePartActivitySource =
+    partActivitySource?.siteId === site.id ? partActivitySource : null;
   const setPage = useCallback((next: ShellPage) => {
+    setPartActivitySource(null);
     setTrayOpen(false);
     setOpenType(null);
     setOpenDefaults(false);
@@ -709,6 +722,17 @@ export function Shell({
     mailSiteWas.current = site.id;
   }, [lostMail, notify, session, site.id, site.name, setPage]);
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
+  const partActivityReturn = () => {
+    if (!activePartActivitySource) return;
+    const { link, area, scrollTop } = activePartActivitySource;
+    setPage("parts");
+    setPartActivitySource(activePartActivitySource);
+    requestAnimationFrame(() => {
+      if (!link.isConnected) return;
+      area.scrollTop = scrollTop;
+      link.focus({ preventScroll: true });
+    });
+  };
   const openWorkOrder = useCallback(
     (id: string) => {
       setWorkOrderOpening(id);
@@ -1129,8 +1153,14 @@ export function Shell({
     },
     showScreen: (shows) => {
       const screen = screenOf(shows);
-      if (screen?.kind === "work_order") replayWorkOrder(screen.id);
-      else if (screen?.kind === "asset") reopenAsset(screen.id);
+      if (shows === "part-activity") {
+        if (activePartActivitySource) partActivityReturn();
+        else setPage("parts");
+      } else if (screen?.kind === "work_order") {
+        replayWorkOrder(screen.id);
+        if (activePartActivitySource?.orderId === screen.id)
+          setPartActivitySource(activePartActivitySource);
+      } else if (screen?.kind === "asset") reopenAsset(screen.id);
       else if (screen?.kind === "location") {
         setPage("assets");
         assets.recheckPlace(screen.id || null);
@@ -1162,7 +1192,9 @@ export function Shell({
           ? assets.activeAsset
             ? `asset:${assets.activeAsset.id}`
             : `location:${locations.state.selected ?? ""}`
-          : page,
+          : page === "parts" && activePartActivitySource
+            ? "part-activity"
+            : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
   });
@@ -2106,6 +2138,60 @@ export function Shell({
             }
             narrowStatus={nav === "bar" ? statusBar : undefined}
           />
+          {partsApi &&
+          purchaseOrder?.siteId !== site.id &&
+          (settings === "parts" ||
+            (settings === "work-orders" && activePartActivitySource)) ? (
+            <PartsPage
+              covered={settings !== "parts"}
+              onOpenRepairOrder={openWorkOrder}
+              onOpenActivityOrder={
+                workOrders
+                  ? (orderId, link) => {
+                      const area = scrollParent(link);
+                      const stamped = activityHistory.openedScreens(
+                        "part-activity",
+                        `work_order:${orderId}`,
+                      );
+                      openWorkOrder(orderId);
+                      setPartActivitySource({
+                        siteId: site.id,
+                        orderId,
+                        link,
+                        area,
+                        scrollTop: area.scrollTop,
+                        stamped,
+                      });
+                    }
+                  : undefined
+              }
+              siteId={site.id}
+              siteName={site.name}
+              session={session}
+              api={partsApi}
+              documentsApi={documents?.api}
+              online={sites.online}
+              initialPartId={openPartId}
+              transferOpening={transferOpening}
+              onClearTransferOpening={clearTransferOpening}
+              onClearInitialPart={() => setOpenPartId(null)}
+              originReturn={
+                activePartOrigin
+                  ? {
+                      label: partsCopy.fit.backToOrigin(
+                        activePartOrigin.kind === "asset"
+                          ? activePartOrigin.assetName
+                          : activePartOrigin.assetTypeName,
+                      ),
+                      onBack: returnFromPart,
+                    }
+                  : null
+              }
+              onPrintLabel={labelActions.print}
+              notify={notify}
+              onSignedOut={sites.onSitesChanged}
+            />
+          ) : null}
           {purchaseOrder?.siteId === site.id ? (
             <PurchaseOrderPage
               key={`${site.id}:${purchaseOrder.id}:${purchaseOrder.commentId}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`}
@@ -2241,15 +2327,25 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
-              pmEvidenceBack={
-                pms.may.read && pms.intervalEvidenceReturn?.siteId === site.id
+              sourceBack={
+                activePartActivitySource
                   ? {
-                      orderId: pms.intervalEvidenceReturn.orderId,
-                      label: t("web.pms.backToProposal"),
-                      onBack: () =>
-                        guard(() => leavePage(() => setPage("pms"))),
+                      orderId: activePartActivitySource.orderId,
+                      label: sessionText("session.partUsage.backToPart"),
+                      onBack: () => {
+                        if (activePartActivitySource.stamped) history.back();
+                        else guard(() => leavePage(partActivityReturn));
+                      },
                     }
-                  : undefined
+                  : pms.may.read &&
+                      pms.intervalEvidenceReturn?.siteId === site.id
+                    ? {
+                        orderId: pms.intervalEvidenceReturn.orderId,
+                        label: t("web.pms.backToProposal"),
+                        onBack: () =>
+                          guard(() => leavePage(() => setPage("pms"))),
+                      }
+                    : undefined
               }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
@@ -2338,36 +2434,8 @@ export function Shell({
                 ],
               }}
             />
-          ) : settings === "parts" && partsApi ? (
-            <PartsPage
-              onOpenRepairOrder={openWorkOrder}
-              siteId={site.id}
-              siteName={site.name}
-              session={session}
-              api={partsApi}
-              documentsApi={documents?.api}
-              online={sites.online}
-              initialPartId={openPartId}
-              transferOpening={transferOpening}
-              onClearTransferOpening={clearTransferOpening}
-              onClearInitialPart={() => setOpenPartId(null)}
-              originReturn={
-                activePartOrigin
-                  ? {
-                      label: partsCopy.fit.backToOrigin(
-                        activePartOrigin.kind === "asset"
-                          ? activePartOrigin.assetName
-                          : activePartOrigin.assetTypeName,
-                      ),
-                      onBack: returnFromPart,
-                    }
-                  : null
-              }
-              onPrintLabel={labelActions.print}
-              notify={notify}
-              onSignedOut={sites.onSitesChanged}
-            />
-          ) : settings === "reports" ? (
+          ) : settings === "parts" && partsApi ? null : settings ===
+            "reports" ? (
             <PmComplianceReport
               pmc={pmCompliance}
               siteName={site.name}

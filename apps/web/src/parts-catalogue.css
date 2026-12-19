@@ -14,6 +14,10 @@
   color: var(--text-primary);
 }
 
+.parts-page[hidden] {
+  display: none;
+}
+
 .parts-list-pane {
   display: flex;
   flex-direction: column;

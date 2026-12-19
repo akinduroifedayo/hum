@@ -411,11 +411,13 @@ export function PurchaseDateField({
   change,
   disabled,
   timeZone,
+  label = w.date,
 }: {
   value: string;
   change: (date: string) => void;
   disabled: boolean;
   timeZone: string;
+  label?: string;
 }) {
   const { platform } = useShell();
   const [picking, setPicking] = useState(false);
@@ -432,7 +434,7 @@ export function PurchaseDateField({
   };
   return (
     <View style={ui.body}>
-      <Note>{w.date}</Note>
+      <Note>{label}</Note>
       <View style={ui.actions}>
         <Button
           disabled={disabled}

@@ -59,7 +59,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
       code: "SEAL-1108",
       stock_unit: "each",
     });
-    return { bin, part, location };
+    return { room, bin, part, location };
   });
 
   const tokens = new Map<string, string>();
@@ -234,6 +234,52 @@ test("stock movements apply once, settle late charges and keep site and cost his
       `${sitePath}/part-costs?work_order_id=${order.id}`,
     ),
     { currency: "EUR", parts_cost: "16.0000", pending_parts_cost: "0.0000" },
+  );
+  const usageQuery = new URLSearchParams({
+    storeroom_id: fixture.room.id,
+    from: new Date(clock - 86_400_000).toISOString(),
+    until: new Date(clock + 86_400_000).toISOString(),
+    mode: "all",
+  });
+  const activity = await api<{
+    usage: { issued: string; returned: string; net_used: string };
+    movements: {
+      kind: string;
+      quantity: string;
+      amount: string;
+      currency: string;
+      original_issue: { id: string } | null;
+      work_order_id: string | null;
+    }[];
+  }>(viewer, "GET", `${sitePath}/parts/${fixture.part.id}/usage?${usageQuery}`);
+  assert.deepEqual(activity.usage, {
+    issued: "6.000",
+    returned: "2.000",
+    net_used: "4.000",
+  });
+  const opening = activity.movements.filter((m) => m.kind === "opening");
+  assert.equal(opening.length, 2);
+  const issued = activity.movements.find((m) => m.kind === "issue");
+  const returned = activity.movements.find((m) => m.kind === "return");
+  assert.deepEqual(
+    [
+      issued?.amount,
+      returned?.amount,
+      returned?.currency,
+      returned?.original_issue?.id,
+    ],
+    ["24.0000", "8.0000", "EUR", issueId],
+  );
+  assert.equal(returned?.work_order_id, order.id);
+  const onHand = await h.pool.query(
+    "SELECT on_hand::text FROM part_bin WHERE id = $1",
+    [binId],
+  );
+  assert.equal(onHand.rows[0]?.on_hand, "3.000");
+  assert.equal(
+    opening.reduce((total, entry) => total + Number(entry.quantity), 0) -
+      Number(activity.usage.net_used),
+    Number(onHand.rows[0]?.on_hand),
   );
   const pull = await api<PullResponse>(tech, "POST", "/api/sync/pull", {
     cursors: {},

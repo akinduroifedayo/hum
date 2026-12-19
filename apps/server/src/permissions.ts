@@ -809,6 +809,12 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "preparePurchases",
   },
+  "GET /api/sites/:siteId/parts/:partId/usage": read,
+  "GET /api/sites/:siteId/parts/:partId/stock-target-suggestion": {
+    kind: "roles",
+    roles: ["Manager"],
+    why: "Managers review the part usage evidence for proposed levels (Parts rule 6)",
+  },
   "PUT /api/sites/:siteId/parts/:id/storerooms/:storeroomId/stock-targets": {
     kind: "action",
     action: "editParts",

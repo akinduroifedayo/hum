@@ -1226,7 +1226,7 @@ describe("Forward after the reader moves on", () => {
     const named = shell.slice(shell.indexOf("    shows: requestView"));
     assert.match(
       named.slice(0, named.indexOf("  });")),
-      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
+      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page === "parts" && activePartActivitySource\s+\? "part-activity"\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
     );
     assert.match(shell, /onSelected=\{setOrderShown\}/);
     assert.match(
@@ -1261,11 +1261,11 @@ describe("Forward after the reader moves on", () => {
   });
 
   it("only a record or page the reader opens writes history: filters and scroll never do", () => {
-    // Every history write in Going back: the open's two, and the one for a
+    // Every history write in Going back: the two open paths, and the one for a
     // new navigation after Back, reached only through `movedOn`'s `left`,
     // which a change of filter or scroll never gives (Shell's `shows`).
-    assert.equal(history.match(/history\.pushState\(/g)?.length, 2);
-    assert.equal(history.match(/history\.replaceState\(/g)?.length, 2);
+    assert.equal(history.match(/history\.pushState\(/g)?.length, 3);
+    assert.equal(history.match(/history\.replaceState\(/g)?.length, 3);
     const effect = history.slice(
       history.indexOf("const next = movedOn("),
       history.indexOf("}, [nav, shows, settling]);"),
@@ -1302,7 +1302,7 @@ describe("Forward after the reader moves on", () => {
     // A work order, or the list with none, mounts the page afresh.
     assert.match(
       replay,
-      /screen\?\.kind === "work_order"\) replayWorkOrder\(screen\.id\);/,
+      /screen\?\.kind === "work_order"\) \{\s+replayWorkOrder\(screen\.id\);/,
     );
     // An asset is read again, access first, as a return to one is.
     assert.match(
