@@ -24,7 +24,7 @@ import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 import { PartKit } from "./PartKit.tsx";
-import { rereadBehind, savingSignal } from "./saving-signal.ts";
+import { liveSource, savingSignal } from "./saving-signal.ts";
 
 export function PartsRequired(
   host: ReservationHost & {
@@ -362,17 +362,7 @@ export function useLiveReservations(
       setLoaded({
         client,
         personId,
-        source: {
-          ...source,
-          commit: (command, token) =>
-            signal.save(
-              () => source.commit(command, token),
-              () => void rereadBehind(source, read, put),
-            ),
-          async refreshReview() {
-            put(await read());
-          },
-        },
+        source: liveSource(source, { signal, read, put, reload }),
       });
     };
     setLoaded((previous) =>
