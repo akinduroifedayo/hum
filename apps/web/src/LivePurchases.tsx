@@ -53,6 +53,7 @@ export function LivePurchases({
   parts,
   jobs,
   stockAlert,
+  onLeaveStockAlert,
   onReturnToInbox,
   onOpenRequest,
   onOpenJob,
@@ -67,6 +68,7 @@ export function LivePurchases({
   parts: PartsApi | undefined;
   jobs: WorkOrdersApi | undefined;
   stockAlert?: string | undefined;
+  onLeaveStockAlert?: () => void;
   onReturnToInbox?: () => void;
   onOpenRequest?: (id: string) => void;
   onOpenJob?: (id: string) => void;
@@ -93,6 +95,7 @@ export function LivePurchases({
     stockAlertAbort.current?.abort();
     stockAlertAbort.current = null;
     setStockAlertState(leaveStockAlert());
+    onLeaveStockAlert?.();
   }
   useEffect(() => {
     if (!activeAlert || !online || !prepare) return;

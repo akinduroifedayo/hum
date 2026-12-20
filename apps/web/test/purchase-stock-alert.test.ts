@@ -219,13 +219,20 @@ describe("stock alert wiring (#1121)", () => {
     assert.match(clear, /stockAlertAbort\.current\?\.abort\(\)/);
   });
 
-  it("Purchases in the navigation resets Purchases through the leave guard", () => {
+  it("Purchases in the navigation resets Purchases through the leave guard only while the alert is still active", () => {
     const goTo = between(shell, "const goTo = ", "\n  };");
     assert.match(
       goTo,
-      /shouldResetPurchasesOnNav\(\s*page,\s*next,\s*Boolean\(purchaseInitial\?\.stockAlert\),?\s*\)/,
+      /shouldResetPurchasesOnNav\(\s*page,\s*next,\s*stockAlertActive\.current && purchaseInitial\?\.siteId === site\.id,?\s*\)/,
     );
     assert.match(goTo, /guard\(\(\) => leavePage\(\(\) => setPage\(next\)\)\)/);
+    const clear = between(live, "function clearStockAlert", "}");
+    assert.match(clear, /onLeaveStockAlert\?\.\(\)/);
+    const purchases = between(shell, "<LivePurchases", "viewer={{");
+    assert.match(
+      purchases,
+      /onLeaveStockAlert=\{\(\) => \{\s*stockAlertActive\.current = false;\s*\}\}/,
+    );
   });
 
   it("opening the same alert again remounts Purchases", () => {

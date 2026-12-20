@@ -391,6 +391,7 @@ export function Shell({
   } | null>(null);
   // Each opening of a stock alert remounts Purchases, the same alert too.
   const stockAlertOpens = useRef(0);
+  const stockAlertActive = useRef(false);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -453,6 +454,7 @@ export function Shell({
     setRequestView(null);
     setPurchaseOrder(null);
     setTransferOpening(null);
+    stockAlertActive.current = false;
     setPurchaseInitial(null);
     setPageState(next);
   }, []);
@@ -1091,6 +1093,7 @@ export function Shell({
           return;
         }
         setPage("purchases");
+        stockAlertActive.current = true;
         setPurchaseInitial({
           siteId: site.id,
           id: target.id,
@@ -1350,7 +1353,7 @@ export function Shell({
       shouldResetPurchasesOnNav(
         page,
         next,
-        Boolean(purchaseInitial?.stockAlert),
+        stockAlertActive.current && purchaseInitial?.siteId === site.id,
       )
     )
       guard(() => leavePage(() => setPage(next)));
@@ -2452,10 +2455,18 @@ export function Shell({
                   ? purchaseInitial.id
                   : undefined
               }
+              onLeaveStockAlert={() => {
+                stockAlertActive.current = false;
+              }}
               onReturnToInbox={returnToStockAlertInbox}
-              onOpenRequest={(id) =>
-                setPurchaseInitial({ siteId: site.id, id, sourceRequest: true })
-              }
+              onOpenRequest={(id) => {
+                stockAlertActive.current = false;
+                setPurchaseInitial({
+                  siteId: site.id,
+                  id,
+                  sourceRequest: true,
+                });
+              }}
               onOpenJob={openWorkOrder}
               viewer={{
                 id: assetTypes.identity.personId,
