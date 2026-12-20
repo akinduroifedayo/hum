@@ -167,11 +167,12 @@ export const conflictsCopy = {
   approvalNeededExplained: t(
     "web.conflicts-copy.conflictsCopy.approvalNeededExplained",
   ),
+  guestAccessEnded: t("web.meters.held"),
   whyLate: t("web.conflicts-copy.conflictsCopy.whyLate"),
   record: t("web.conflicts-copy.conflictsCopy.record"),
   filterChip: (chip: string, picked: string | null) =>
     `${chip}: ${picked ?? t("web.conflicts-copy.conflictsCopy.filterChip")}`,
-  reviewFilters: t("web.conflicts-copy.conflictsCopy.reviewFilters"),
+  reviewFilters: t("web.conflicts-copy.conflictsCopy.reviewQueueFilters"),
   anyReason: t("web.conflicts-copy.conflictsCopy.anyReason"),
   anyRecord: t("web.conflicts-copy.conflictsCopy.anyRecord"),
   assets: t("web.conflicts-copy.conflictsCopy.assets"),
@@ -242,7 +243,7 @@ export const conflictsCopy = {
   accept: t("web.conflicts-copy.conflictsCopy.accept"),
   reject: t("web.conflicts-copy.conflictsCopy.reject"),
   rejectWithReason: t("web.conflicts-copy.conflictsCopy.rejectWithReason"),
-  reviewIntro: t("web.conflicts-copy.conflictsCopy.reviewIntro"),
+  reviewIntro: t("web.conflicts-copy.conflictsCopy.reviewQueueIntro"),
   lateEntriesExplained: t(
     "web.conflicts-copy.conflictsCopy.lateEntriesExplained",
   ),

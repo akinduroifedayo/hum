@@ -787,7 +787,7 @@ export function ConflictInboxPage({
       <aside
         className="shell-rail inbox-rail"
         aria-label={
-          isApprovalHold(reviewItem.entry.late_reason)
+          isApprovalHold(reviewItem.entry)
             ? copy.whyApprovalIsNeeded
             : copy.whyItsLate
         }

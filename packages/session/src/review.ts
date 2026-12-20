@@ -52,9 +52,21 @@ export function isLateReason(value: unknown): value is LateReason {
   return LATE_REASONS.includes(value as LateReason);
 }
 
-/** A count held because its value met the site's approval limit: not late. */
-export function isApprovalHold(reason: LateReason): boolean {
-  return reason === "count_discrepancy";
+/**
+ * A count that waits for approval, so it is not late: its value met the
+ * site's approval limit, or its guest's access had ended (Parts rule 10).
+ */
+export function isApprovalHold({
+  table_name,
+  late_reason,
+}: {
+  table_name: string;
+  late_reason: LateReason;
+}): boolean {
+  return (
+    late_reason === "count_discrepancy" ||
+    (table_name === "part_bin_count" && late_reason === "access_ended")
+  );
 }
 
 export type ReviewResolution = "accepted" | "noted" | "rejected";
