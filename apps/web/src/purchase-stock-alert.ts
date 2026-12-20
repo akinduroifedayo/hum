@@ -69,6 +69,26 @@ export function resolvePurchasesPane(input: {
   return input.record ? "record" : "none";
 }
 
+// Below the two-column width Purchases shows the list unless this is true. A
+// record shows only once the reader opens it; an alert from Inbox at once.
+export function purchaseBodyOpen(input: {
+  pane: PurchasesPane;
+  openedRecord: boolean;
+  legacyOrder: boolean;
+  editor: boolean;
+  allocation: boolean;
+  allocated: boolean;
+}): boolean {
+  return (
+    input.pane === "stock-alert" ||
+    input.openedRecord ||
+    input.legacyOrder ||
+    input.editor ||
+    input.allocation ||
+    input.allocated
+  );
+}
+
 export function showsUnavailableAlert(
   pane: PurchasesPane,
   alert: StockAlertState,

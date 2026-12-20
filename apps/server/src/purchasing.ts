@@ -52,11 +52,14 @@ import {
 } from "./purchase-receipt-posting.ts";
 import {
   alreadyNotified,
+  amendedTerms,
+  amendedUnitsSql,
   approvalCeiling,
   editedSinceApproval,
   getOrder,
   getRequest,
   jobsFor,
+  lineTotalSql,
   liveBin,
   liveJobs,
   liveOffer,
@@ -1036,7 +1039,7 @@ export function createPurchasingService({
         total_minor: string;
       }>(
         `SELECT o.id, o.status, o.created_by, v.name AS vendor_name, (
-        SELECT sum(t.total_minor) FROM purchase_order_allocation line
+        SELECT sum(${lineTotalSql("t", amendedUnitsSql("t", "line.id", "true"))}) FROM purchase_order_allocation line
         JOIN purchase_terms t ON t.site_id = line.site_id AND t.id = line.terms_id
         WHERE line.site_id = o.site_id AND line.order_id = o.id
       ) AS total_minor, ARRAY(
@@ -1398,22 +1401,18 @@ export function createPurchasingService({
            AND o.status <> 'rejected'
        ), priced AS (
          SELECT l.request_id, l.order_id, l.allocated, l.id,
-                t.pack_price, t.pack_size,
-                t.stock_units + COALESCE((
-                  SELECT sum(r.accepted_units) FROM purchase_receipt r
-                  WHERE r.site_id = $1 AND r.held_source_receipt_id IS NOT NULL
-                    AND (CASE WHEN l.allocated THEN r.allocation_id ELSE r.order_id END) = l.id
-                ), 0) AS units
+                t.pack_price, t.pack_size, ${amendedUnitsSql("t", "l.id", "l.allocated")} AS units
          FROM lines l JOIN purchase_terms t ON t.site_id = $1 AND t.id = l.terms_id
          WHERE l.request_id = $2 OR l.request_id IN (
            SELECT request_id FROM lines WHERE order_id = $3 AND allocated = $4
          )
        )
        SELECT request_id, order_id = $3 AND allocated = $4 AS same_order,
-              div(2 * pack_price * 100 * units + pack_size, 2::bigint * pack_size) AS current_total,
-              div(2 * pack_price * 100 *
-                (units + CASE WHEN order_id = $3 AND allocated = $4 AND id = $5 THEN $6::bigint ELSE 0 END)
-                + pack_size, 2::bigint * pack_size) AS amendment_total
+              ${lineTotalSql("priced", "units")} AS current_total,
+              ${lineTotalSql(
+                "priced",
+                "units + CASE WHEN order_id = $3 AND allocated = $4 AND id = $5 THEN $6::bigint ELSE 0 END",
+              )} AS amendment_total
        FROM priced`,
       [site, request, order, allocation !== null, allocation ?? order, units],
     );
@@ -2391,9 +2390,7 @@ export function createPurchasingService({
           "not_found",
         );
         const view = await viewFor(tx.client, actor, request, order);
-        const terms =
-          view.order?.terms ??
-          (await loadTerms(tx.client, site, order.terms_id));
+        const terms = await loadTerms(tx.client, site, order.terms_id);
         const history =
           order.status === "dispatched"
             ? await receiptHistory(tx.client, site, id)
@@ -2486,7 +2483,7 @@ export function createPurchasingService({
             vendor: view.vendor_name,
             currency: terms.currency,
             lead_days: terms.lead_time_days,
-            terms,
+            terms: view.order?.terms ?? terms,
             ...(view.destination && {
               destination: view.destination,
             }),
@@ -2896,7 +2893,7 @@ export function createPurchasingService({
               ).rows[0]?.name ?? request.part_id,
             jobs: line.jobs,
             assigned_units: line.assigned_units,
-            terms,
+            terms: await amendedTerms(client, site, terms, line.id, true),
             ...(destination && { destination }),
             ...(request.line_kind === "service" && {
               service_date:

@@ -35,6 +35,7 @@ import {
   initStockAlert,
   leaveStockAlert,
   openPurchaseRow,
+  purchaseBodyOpen,
   resolvePurchasesPane,
   resolveStockAlert,
   showsUnavailableAlert,
@@ -399,7 +400,18 @@ export function LivePurchases({
   return (
     <main className="purchase purchase-live">
       <div
-        className={`purchase-body${(open && quote) || legacyId || editor || allocation || allocated ? " open" : ""}`}
+        className={`purchase-body${
+          purchaseBodyOpen({
+            pane,
+            openedRecord: open && quote !== null,
+            legacyOrder: legacyId !== undefined,
+            editor: editor !== null,
+            allocation: allocation !== null,
+            allocated: allocated !== undefined,
+          })
+            ? " open"
+            : ""
+        }`}
       >
         <section
           className="parts-list-pane purchase-queue"

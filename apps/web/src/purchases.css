@@ -70,6 +70,7 @@
   grid-template-columns: clamp(270px, 24vw, 340px) minmax(0, 1fr);
 }
 .purchase-queue {
+  position: relative;
   background: var(--wash-page), var(--bg-ground);
   overflow: auto;
   min-height: 0;
