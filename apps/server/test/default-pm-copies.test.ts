@@ -10,6 +10,8 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 type Answer = Record<string, any>;
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
+// A copy's filler start date is the real today, so a chosen one is far from it.
+const CHOSEN_START = "2099-12-20";
 const PUMP_REASON = "Copied from Pump defaults · not switched on yet";
 
 describe("copies of an asset type's default PMs on a new asset (#527)", () => {
@@ -278,7 +280,7 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
     const read = await api(planner.token, "GET", pmPath(yearly.id));
     const edited = await api(planner.token, "PATCH", pmPath(yearly.id), {
       version: read.pm.version,
-      start_on: "2026-12-20",
+      start_on: CHOSEN_START,
     });
     assert.equal(edited.pm.start_on_chosen, true);
     assert.equal(edited.pm.switched_off, true);
@@ -298,11 +300,11 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
         title: "Plain yearly service",
         interval_days: 365,
         lead_days: 7,
-        start_on: "2026-12-20",
+        start_on: CHOSEN_START,
       },
       201,
     );
-    assert.equal(chosen.pm.start_on, "2026-12-20");
+    assert.equal(chosen.pm.start_on, CHOSEN_START);
     assert.equal(chosen.pm.next_due_on, plain.pm.next_due_on);
     assert.deepEqual(chosen.outcomes, []);
 
@@ -504,7 +506,7 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
     const read = await api(planner.token, "GET", pmPath(copy.id));
     await api(planner.token, "PATCH", pmPath(copy.id), {
       version: read.pm.version,
-      start_on: "2026-12-20",
+      start_on: CHOSEN_START,
     });
     const [chosen] = await activity({ table: "pm", record: copy.id });
     assert.deepEqual(
