@@ -4,6 +4,7 @@ import { parseDowntimeCommand } from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
+import { pendingStockReview } from "./part-issue.ts";
 import { isRequestState } from "./requests.ts";
 import { parseTriageDecision } from "./triage.ts";
 import {
@@ -452,6 +453,15 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       now,
       was: field === "counted_quantity" ? was?.expected_quantity : undefined,
     }));
+  }
+  if (entry.table_name === "part_movement") {
+    const stock = pendingStockReview({
+      ...entry.fields,
+      issue_id: entry.fields.issue_id ?? null,
+    });
+    return stock
+      ? [{ field: stock.movement, was: null, now: stock.quantity }]
+      : [];
   }
   if (entry.table_name === "document_note")
     return [

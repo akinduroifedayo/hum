@@ -263,7 +263,7 @@ export function PhoneAllocatedOrder({
                       ))}
                   </>
                 )}
-                <Note>{`${line.destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs} · ${line.terms.total_cost} ${line.terms.currency}`}</Note>
+                <Note>{`${line.destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${line.terms.total_cost} ${line.terms.currency}`}</Note>
                 <Note>{`${w.expected} ${line.terms.expected_date ?? "–"}`}</Note>
                 {line.jobs.map((job) => (
                   <Note
@@ -371,7 +371,7 @@ export function PhoneAllocatedOrder({
                   {review.preview.lines.map((line) => (
                     <Note
                       key={line.id}
-                    >{`${lineName(line.id)} · ${w.units} ${line.assigned_units} · ${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs} · ${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${review.preview.currency}`}</Note>
+                    >{`${lineName(line.id)} · ${w.units} ${line.assigned_units} · ${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${review.preview.currency}`}</Note>
                   ))}
                 </>
               )}

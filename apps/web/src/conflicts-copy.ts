@@ -250,6 +250,9 @@ export const conflictsCopy = {
     t("web.conflicts-copy.conflictsCopy.stateRemains", { record }),
   fieldRemains: (field: string, value: string) =>
     t("web.conflicts-copy.conflictsCopy.fieldRemains", { field, value }),
+  authorThen: (name: string, role: string) =>
+    t("web.conflicts-copy.conflictsCopy.authorThen", { name, role }),
+  contractorGuest: t("web.conflicts-copy.conflictsCopy.contractorGuest"),
   authorNote: (name: string) =>
     t("web.conflicts-copy.conflictsCopy.authorNote", { name }),
   editedOnPhone: (name: string) =>

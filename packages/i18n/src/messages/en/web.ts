@@ -2155,6 +2155,8 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.stateRemains": "{record} stays Retired.",
   "web.conflicts-copy.conflictsCopy.fieldRemains": "{field} stays {value}.",
   "web.conflicts-copy.conflictsCopy.authorNote": "{name}’s note",
+  "web.conflicts-copy.conflictsCopy.authorThen": "Recorded by {name} · {role}",
+  "web.conflicts-copy.conflictsCopy.contractorGuest": "Contractor guest",
   "web.conflicts-copy.conflictsCopy.editedOnPhone": "{name} edits on a phone",
   "web.conflicts-copy.conflictsCopy.editedOnWeb": "{name} edits on the web",
   "web.conflicts-copy.conflictsCopy.editedOnDevice": "{name} edits on a device",

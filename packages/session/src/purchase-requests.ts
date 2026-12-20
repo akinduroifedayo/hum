@@ -1,5 +1,5 @@
 import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
-import type { PurchaseAction } from "./purchase-client.ts";
+import { type PurchaseAction, purchaseCopy } from "./purchase-client.ts";
 import {
   type PurchaseReceiving,
   parsePurchaseReceiving,
@@ -263,12 +263,27 @@ export function allocatedLineName(
   return [line?.part_name, line?.request_id].filter(Boolean).join(" · ");
 }
 
-/** The request, vendor row and field (or work order id) to correct. */
+/**
+ * The request, vendor row and field (or work order id) to correct: reading the
+ * form in order, the first value that no later value can make right.
+ */
 export type AllocationFault = {
   invalid: string;
   row: number;
   field: "offer" | "units" | (string & {});
 };
+
+const wholeUnits = (input: string) => (/^\d+$/.test(input) ? Number(input) : 0);
+
+/** What the draft assigns, and what it leaves of the request's saved balance. */
+export function allocationBalanceText(
+  source: Pick<PurchaseRequestRecord, "allocation_remaining">,
+  rows: readonly AllocationLineDraft[],
+) {
+  const assigned = rows.reduce((sum, row) => sum + wholeUnits(row.units), 0);
+  const left = Math.max(0, (source.allocation_remaining ?? 0) - assigned);
+  return `${purchaseCopy.assigned} ${assigned} · ${purchaseCopy.remaining} ${left}`;
+}
 
 export function groupAllocationDraft(
   sources: readonly PurchaseRequestRecord[],
@@ -280,6 +295,10 @@ export function groupAllocationDraft(
     const assigned = new Map<string, number>();
     let total = 0;
     const rows = draft[source.id] ?? [];
+    const limits = new Map(
+      source.allocation_jobs?.map((job) => [job.work_order_id, job.units]),
+    );
+    const shown = [...limits.keys()];
     const fault = (row: number, field: AllocationFault["field"]) => ({
       invalid: source.id,
       row,
@@ -287,35 +306,50 @@ export function groupAllocationDraft(
     });
     if (!rows.length) return fault(0, "offer");
     for (const [index, row] of rows.entries()) {
-      const units = /^\d+$/.test(row.units) ? Number(row.units) : 0;
+      const units = wholeUnits(row.units);
       const vendor = vendorByOffer.get(row.offer);
-      if (!vendor) return fault(index, "offer");
-      if (!Number.isSafeInteger(units) || units <= 0)
-        return fault(index, "units");
+      const group = (vendor && orders.get(vendor)) || [];
+      if (!vendor || group.some((line) => line.request_id === source.id))
+        return fault(index, "offer");
       total += units;
-      const jobs = Object.entries(row.jobs).flatMap(([work_order_id, input]) =>
-        input === "" || input === "0"
-          ? []
-          : [
-              {
-                work_order_id,
-                units: /^\d+$/.test(input) ? Number(input) : NaN,
-              },
-            ],
-      );
+      if (
+        !Number.isSafeInteger(units) ||
+        units <= 0 ||
+        total > (source.allocation_remaining ?? 0)
+      )
+        return fault(index, "units");
+      const jobs = Object.entries(row.jobs)
+        .flatMap(([work_order_id, input]) =>
+          input === "" || input === "0"
+            ? []
+            : [
+                {
+                  work_order_id,
+                  units: /^\d+$/.test(input) ? Number(input) : NaN,
+                },
+              ],
+        )
+        .sort(
+          (a, b) =>
+            shown.indexOf(a.work_order_id) - shown.indexOf(b.work_order_id),
+        );
       let left = units;
       for (const job of jobs) {
         left -= job.units;
-        if (!Number.isSafeInteger(job.units) || job.units <= 0 || left < 0)
-          return fault(index, job.work_order_id);
-        assigned.set(
-          job.work_order_id,
-          (assigned.get(job.work_order_id) ?? 0) + job.units,
-        );
+        const limit = limits.get(job.work_order_id);
+        const given = (assigned.get(job.work_order_id) ?? 0) + job.units;
+        if (
+          !Number.isSafeInteger(job.units) ||
+          job.units <= 0 ||
+          left < 0 ||
+          given > (limit ?? given)
+        )
+          return fault(
+            index,
+            limit === undefined ? "units" : job.work_order_id,
+          );
+        assigned.set(job.work_order_id, given);
       }
-      const group = orders.get(vendor) ?? [];
-      if (group.some((line) => line.request_id === source.id))
-        return fault(index, "offer");
       group.push({
         request_id: source.id,
         version: source.version,
@@ -325,16 +359,6 @@ export function groupAllocationDraft(
       });
       orders.set(vendor, group);
     }
-    if (total > (source.allocation_remaining ?? 0))
-      return fault(rows.length - 1, "units");
-    const job = (source.allocation_jobs ?? []).find(
-      (job) => (assigned.get(job.work_order_id) ?? 0) > job.units,
-    );
-    if (job)
-      return fault(
-        rows.findLastIndex((row) => Number(row.jobs[job.work_order_id]) > 0),
-        job.work_order_id,
-      );
   }
   return { orders: [...orders.values()] };
 }
