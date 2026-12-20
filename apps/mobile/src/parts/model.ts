@@ -25,6 +25,7 @@ export interface StockState {
   siteId: string;
   query: string;
   scrollY: number;
+  returnY: number;
   load: StockLoad;
   openPartId: string | null;
   openPart: PartSummary | null;
@@ -36,6 +37,7 @@ export function initialStockState(siteId: string): StockState {
     siteId,
     query: "",
     scrollY: 0,
+    returnY: 0,
     load: { kind: "loading" },
     openPartId: null,
     openPart: null,
@@ -77,11 +79,14 @@ export function stockReducer(
         load: { kind: "loaded", parts: [], offline: false },
       };
     case "query_changed":
-      return { ...state, query: action.query };
+      if (action.query === state.query) return state;
+      return { ...state, query: action.query, load: { kind: "loading" } };
     case "scroll_saved":
       return { ...state, scrollY: action.scrollY };
     case "loading":
-      return { ...state, load: { kind: "loading" } };
+      return state.load.kind === "loaded"
+        ? state
+        : { ...state, load: { kind: "loading" } };
     case "loaded":
       if (action.siteId !== state.siteId) return state;
       return {
@@ -117,9 +122,9 @@ export function stockReducer(
       };
     }
     case "close":
-      // Preserve query and scrollY when returning from full record.
       return {
         ...state,
+        returnY: state.scrollY,
         openPartId: null,
         openPart: null,
         tab: "details",

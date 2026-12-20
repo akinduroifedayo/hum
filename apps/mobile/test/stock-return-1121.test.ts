@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { dueCountBins, mayHere, sampleSession } from "@hum/session";
+import { stockCopy } from "../src/parts/copy.ts";
+import * as model from "../src/parts/model.ts";
+import { h, mount, standInHooks } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
+
+const statusBar = 52;
+const part = {
+  id: "p1",
+  name: "Dry Running Seal",
+  code: "PRT-0001",
+  scope: "local",
+  stock_unit: "each",
+  totals: { on_hand: 5, reserved: 0, available: 5, on_order: 0 },
+  storerooms: [
+    {
+      bins: [
+        {
+          id: "b1",
+          bin_name: "A1",
+          storeroom_name: "Main",
+          balance_version: 1,
+          needs_count: true,
+        },
+      ],
+    },
+  ],
+};
+const nothing = () => {};
+const styleOf = (props: object): Record<string, unknown> =>
+  Object.assign({}, ...[(props as { style?: object }).style].flat(9));
+
+function stock() {
+  const asked: string[] = [];
+  const api = {
+    listParts: async (_site: string, query: string) => {
+      asked.push(query);
+      return { kind: "ok", value: { parts: [part] } };
+    },
+    submitBinCount: nothing,
+    detail: async () => ({ kind: "ok", value: { part } }),
+  };
+  const tree = mount(
+    {
+      platform: "android",
+      fontScale: 2,
+      width: 411,
+      sync: { kind: "synced", ago: "just-now" },
+    },
+    "parts/StockScreen.tsx",
+    "StockScreen",
+    {
+      ...model,
+      words: stockCopy,
+      siteSnapshots: new Map(),
+      mayHere,
+      dueCountBins,
+      useBack: nothing,
+      useBottomInset: () => 0,
+      useSafeAreaInsets: () => ({ top: statusBar, bottom: 0 }),
+      SafeAreaInsetsContext: { Provider: "Inert" },
+      useReducer: <S, A>(
+        reduce: (state: S, action: A) => S,
+        from: string,
+        init: (from: string) => S,
+      ) => {
+        const [state, set] = standInHooks.useState(() => init(from)) as [
+          S,
+          (next: (old: S) => S) => void,
+        ];
+        return [state, (action: A) => set((old) => reduce(old, action))];
+      },
+      ScrollView: "View",
+      Modal: () => h("View"),
+      TextInput: () => h("View"),
+      BinCountSheet: () => h("View", { accessibilityLabel: "Bin count sheet" }),
+      VendorButton: (props: Record<string, unknown>) => h("Pressable", props),
+      PartRecordView: ({ onBack }: { onBack: () => void }) =>
+        h("Pressable", { accessibilityLabel: "Back", onPress: onBack }),
+    },
+    ["shell/frame.tsx"],
+  );
+  const show = (onSignedOut: () => void = nothing) => {
+    const last = tree
+      .show(() => ({
+        siteId: "site-a",
+        siteName: "Dallas Plant 02",
+        session: sampleSession,
+        api,
+        online: true,
+        auditAccess: null,
+        onSignedOut,
+      }))
+      .at(-1);
+    assert.ok(last);
+    return last.parts;
+  };
+  type Parts = ReturnType<typeof show>;
+  const find = (parts: Parts, prop: string, value?: string) => {
+    const found = parts.find(({ props }) =>
+      value === undefined ? prop in props : props[prop] === value,
+    );
+    assert.ok(found, `nothing has ${prop} ${value ?? ""}`);
+    return found;
+  };
+  const press = (target: Parts[number]) =>
+    (target.props.onPress as () => void)();
+  return {
+    asked,
+    show,
+    back: (parts: Parts) => find(parts, "accessibilityLabel", "Back"),
+    list: (parts: Parts) => find(parts, "onScroll"),
+    press,
+    async loaded() {
+      show();
+      await new Promise(setImmediate);
+      return show();
+    },
+    row: (parts: Parts) =>
+      parts.find(
+        ({ path, type }) =>
+          type === "Pressable" && path.includes(`key=${part.id}`),
+      ),
+    scroll: (parts: Parts, y: number) =>
+      (find(parts, "onScroll").props.onScroll as (e: object) => void)({
+        nativeEvent: { contentOffset: { x: 0, y } },
+      }),
+    search: (parts: Parts, query: string) =>
+      (find(parts, "onChangeText").props.onChangeText as (q: string) => void)(
+        query,
+      ),
+  };
+}
+
+describe("Stock's pushed record and the way back (#1121)", () => {
+  it("draws Back below the status bar, even one grown by 200% text", async () => {
+    const at = stock();
+    const list = await at.loaded();
+    const row = at.row(list);
+    assert.ok(row, "the part is in the list");
+    at.press(row);
+    const back = at.back(at.show());
+    assert.ok(
+      frame(back.node).y >= statusBar,
+      `Back starts at ${frame(back.node).y}, under a ${statusBar} status bar`,
+    );
+  });
+
+  it("keeps the list below the status bar, padded once, on the shell's wash", async () => {
+    const at = stock();
+    const parts = await at.loaded();
+    const list = at.list(parts);
+    assert.equal(frame(list.node).y, statusBar);
+    const frames = parts.filter(
+      ({ props }) => styleOf(props).paddingTop === statusBar,
+    );
+    assert.equal(frames.length, 1);
+    assert.equal(
+      styleOf(frames[0]?.props ?? {}).backgroundColor,
+      undefined,
+      "the shell's wash shows behind the status bar",
+    );
+  });
+
+  it("opens a bin count outside the list's frame, so the sheet keeps its top inset", async () => {
+    const at = stock();
+    await at.loaded();
+    const press = (words: string) => {
+      const parts = at.show();
+      const said = parts.find(({ props }) => props.children === words);
+      const button = parts.find(
+        ({ type, path }) => type === "Pressable" && said?.path.startsWith(path),
+      );
+      assert.ok(button, `no button reads ${words}`);
+      at.press(button);
+    };
+    press(stockCopy.counts);
+    press(stockCopy.binCount.action);
+    const parts = at.show();
+    const sheet = parts.find(
+      ({ props }) => props.accessibilityLabel === "Bin count sheet",
+    );
+    assert.ok(sheet, "the sheet opens");
+    const padded = parts.find(
+      ({ props }) => styleOf(props).paddingTop === statusBar,
+    );
+    assert.ok(padded);
+    assert.ok(!sheet.path.startsWith(`${padded.path}/`), sheet.path);
+  });
+
+  it("returns to the same query at the same scroll position", async () => {
+    const at = stock();
+    at.search(await at.loaded(), "Seal");
+    const list = await at.loaded();
+    at.scroll(list, 240);
+    const row = at.row(list);
+    assert.ok(row);
+    at.press(row);
+    const record = at.show();
+    at.press(at.back(record));
+    const again = at.show();
+    assert.deepEqual(at.list(again).props.contentOffset, { x: 0, y: 240 });
+    assert.equal(at.asked.at(-1), "Seal");
+    at.scroll(again, 300);
+    assert.deepEqual(
+      at.list(at.show()).props.contentOffset,
+      { x: 0, y: 240 },
+      "scrolling on never asks the list to move",
+    );
+  });
+
+  it("keeps the rows drawn while the same search refreshes", async () => {
+    const at = stock();
+    await at.loaded();
+    const refreshing = at.show(() => {});
+    assert.equal(at.asked.length, 2, "a new sign-out handler asks again");
+    assert.ok(
+      at.row(refreshing),
+      "the rows stay, so the list keeps its scroll position",
+    );
+  });
+
+  it("shows the loading rows for a new search", async () => {
+    const at = stock();
+    at.search(await at.loaded(), "Bearing");
+    assert.equal(at.row(at.show()), undefined);
+  });
+});

@@ -13,7 +13,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   type TextInputInstance,
@@ -21,7 +20,7 @@ import {
 } from "react-native";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset } from "../shell/frame";
+import { Screen, useBottomInset } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { BinCountSheet } from "./BinCountSheet";
@@ -99,7 +98,6 @@ export function StockScreen({
     }
   }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
-  const listScrollRef = useRef<ScrollViewInstance>(null);
 
   // Add part modal form state
   const [newName, setNewName] = useState("");
@@ -144,15 +142,6 @@ export function StockScreen({
     }
     return false;
   });
-
-  // Restore scroll position when returning to list.
-  useEffect(() => {
-    if (state.openPartId === null && state.scrollY > 0) {
-      requestAnimationFrame(() => {
-        listScrollRef.current?.scrollTo({ y: state.scrollY, animated: false });
-      });
-    }
-  }, [state.openPartId, state.scrollY]);
 
   // Reset on site switch or lost membership.
   useEffect(() => {
@@ -341,21 +330,23 @@ export function StockScreen({
   // Pushed full record screen (plain ground, no top-level wash).
   if (state.siteId === siteId && state.openPartId !== null && state.openPart) {
     return (
-      <PartRecordView
-        siteId={siteId}
-        siteName={siteName}
-        session={session}
-        api={api}
-        online={online}
-        part={state.openPart}
-        auditAccess={auditAccess}
-        backLabel={words.back}
-        onBack={() => dispatch({ type: "close" })}
-        onPartUpdated={onPartUpdated}
-        onPrintLabel={onPrintLabel}
-        onOpenRepairOrder={onOpenRepairOrder}
-        onSignedOut={onSignedOut}
-      />
+      <Screen style={[styles.fill, { backgroundColor: colors.surface }]}>
+        <PartRecordView
+          siteId={siteId}
+          siteName={siteName}
+          session={session}
+          api={api}
+          online={online}
+          part={state.openPart}
+          auditAccess={auditAccess}
+          backLabel={words.back}
+          onBack={() => dispatch({ type: "close" })}
+          onPartUpdated={onPartUpdated}
+          onPrintLabel={onPrintLabel}
+          onOpenRepairOrder={onOpenRepairOrder}
+          onSignedOut={onSignedOut}
+        />
+      </Screen>
     );
   }
 
@@ -368,7 +359,8 @@ export function StockScreen({
       ? dueCountBins(state.load.parts)
       : [];
   return (
-    <View style={styles.fill}>
+    <>
+      {/* A sheet has its own window: inside Screen its top inset would be 0. */}
       {countTarget?.siteId === siteId && mayCount && api.submitBinCount && (
         <BinCountSheet
           siteId={siteId}
@@ -396,228 +388,59 @@ export function StockScreen({
           }}
         />
       )}
-      <ScrollView
-        ref={listScrollRef}
-        onScroll={(e) =>
-          dispatch({
-            type: "scroll_saved",
-            scrollY: e.nativeEvent.contentOffset.y,
-          })
-        }
-        scrollEventThrottle={64}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: bottomInset + 84 },
-        ]}
-      >
-        <HumText type="large-title" color={colors.textPrimary}>
-          {words.title}
-        </HumText>
+      <Screen style={styles.fill}>
+        <ScrollView
+          contentOffset={{ x: 0, y: state.returnY }}
+          onScroll={(e) =>
+            dispatch({
+              type: "scroll_saved",
+              scrollY: e.nativeEvent.contentOffset.y,
+            })
+          }
+          scrollEventThrottle={64}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: bottomInset + 84 },
+          ]}
+        >
+          <HumText type="large-title" color={colors.textPrimary}>
+            {words.title}
+          </HumText>
 
-        {perms.mayRead ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setCountsSite(showCounts ? null : siteId)}
-            style={[
-              styles.secondaryBtn,
-              { borderColor: colors.hairlineStrong },
-            ]}
-          >
-            <HumText type="row-title" color={colors.textPrimary}>
-              {showCounts ? words.backFromCounts : words.counts}
-            </HumText>
-          </Pressable>
-        ) : null}
-
-        <View style={styles.searchRow}>
-          <TextInput
-            value={state.query}
-            onChangeText={(text) =>
-              dispatch({ type: "query_changed", query: text })
-            }
-            placeholder={words.searchPlaceholder}
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel={spokenText(words.searchPlaceholder)}
-            style={[
-              styles.input,
-              styles.searchInput,
-              {
-                color: colors.textPrimary,
-                backgroundColor: colors.surface,
-                borderColor: colors.hairlineStrong,
-              },
-            ]}
-          />
-          {hasQuery ? (
+          {perms.mayRead ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => dispatch({ type: "query_changed", query: "" })}
+              onPress={() => setCountsSite(showCounts ? null : siteId)}
               style={[
                 styles.secondaryBtn,
                 { borderColor: colors.hairlineStrong },
               ]}
             >
               <HumText type="row-title" color={colors.textPrimary}>
-                {words.clear}
+                {showCounts ? words.backFromCounts : words.counts}
               </HumText>
             </Pressable>
           ) : null}
-        </View>
 
-        {state.load.kind === "loaded" && state.load.offline ? (
-          <View
-            style={[
-              styles.banner,
-              {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.hairline,
-              },
-            ]}
-          >
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.offlineCached}
-            </HumText>
-          </View>
-        ) : null}
-
-        {state.load.kind === "loading" ? (
-          <View style={styles.skeletonGroup}>
-            {[0, 1, 2, 3].map((i) => (
-              <View
-                key={i}
-                style={[
-                  styles.skeletonRow,
-                  { borderBottomColor: colors.hairline },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.skeletonBar,
-                    { backgroundColor: colors.skeleton, width: "65%" },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.skeletonBar,
-                    { backgroundColor: colors.skeleton, width: "35%" },
-                  ]}
-                />
-              </View>
-            ))}
-          </View>
-        ) : state.load.kind === "offline_unavailable" ? (
-          <View style={styles.emptyCard}>
-            <HumText type="row-title" color={colors.textPrimary}>
-              {words.offlineUnavailableTitle}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.offlineUnavailableBody}
-            </HumText>
-          </View>
-        ) : state.load.kind === "failed" ? (
-          <View style={styles.emptyCard}>
-            <HumText type="row-title" color={colors.textPrimary}>
-              {words.loadFailedTitle}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.loadFailedBody}
-            </HumText>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void loadList(siteId, state.query)}
+          <View style={styles.searchRow}>
+            <TextInput
+              value={state.query}
+              onChangeText={(text) =>
+                dispatch({ type: "query_changed", query: text })
+              }
+              placeholder={words.searchPlaceholder}
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel={spokenText(words.searchPlaceholder)}
               style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
+                styles.input,
+                styles.searchInput,
+                {
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairlineStrong,
+                },
               ]}
-            >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.tryAgain}
-              </HumText>
-            </Pressable>
-          </View>
-        ) : showCounts ? (
-          state.siteId === siteId && (
-            <View style={styles.emptyCard}>
-              <HumText type="title-section" color={colors.textPrimary}>
-                {words.dueBins}
-              </HumText>
-              {countNotice?.site === siteId && (
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  accessibilityLiveRegion="polite"
-                >
-                  {countNotice.words}
-                </HumText>
-              )}
-              {dueBins.length === 0 ? (
-                <HumText type="meta" color={colors.textSecondary}>
-                  {words.noDueBins}
-                </HumText>
-              ) : (
-                <View style={styles.listGroup}>
-                  {dueBins.map(({ part, bin }) => (
-                    <View key={bin.id}>
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() =>
-                          dispatch({ type: "open", partId: part.id, part })
-                        }
-                        style={[
-                          styles.listRow,
-                          {
-                            borderTopWidth: 1,
-                            borderTopColor: colors.hairline,
-                          },
-                        ]}
-                      >
-                        <View style={styles.listRowMain}>
-                          <HumText type="row-title" color={colors.textPrimary}>
-                            {part.name}
-                          </HumText>
-                          <HumText type="meta" color={colors.textSecondary}>
-                            {bin.storeroom_name} · {bin.bin_name}
-                          </HumText>
-                        </View>
-                      </Pressable>
-                      {pendingCounts?.has(bin.id) ? (
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {words.binCount.pending}
-                        </HumText>
-                      ) : mayCount &&
-                        api.submitBinCount &&
-                        typeof bin.balance_version === "number" ? (
-                        <VendorButton
-                          disabled={!online && !api.queueBinCount}
-                          onPress={() => {
-                            if (typeof bin.balance_version === "number") {
-                              setCountNotice(undefined);
-                              setCountTarget({
-                                siteId,
-                                bin,
-                                part: part.name,
-                                version: bin.balance_version,
-                              });
-                            }
-                          }}
-                        >
-                          {words.binCount.action}
-                        </VendorButton>
-                      ) : null}
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-          )
-        ) : state.load.parts.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <HumText type="row-title" color={colors.textPrimary}>
-              {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
-            </HumText>
-            <HumText type="meta" color={colors.textSecondary}>
-              {hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}
-            </HumText>
+            />
             {hasQuery ? (
               <Pressable
                 accessibilityRole="button"
@@ -631,200 +454,379 @@ export function StockScreen({
                   {words.clear}
                 </HumText>
               </Pressable>
-            ) : perms.mayAddPart ? (
+            ) : null}
+          </View>
+
+          {state.load.kind === "loaded" && state.load.offline ? (
+            <View
+              style={[
+                styles.banner,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.hairline,
+                },
+              ]}
+            >
+              <HumText type="meta" color={colors.textSecondary}>
+                {words.offlineCached}
+              </HumText>
+            </View>
+          ) : null}
+
+          {state.load.kind === "loading" ? (
+            <View style={styles.skeletonGroup}>
+              {[0, 1, 2, 3].map((i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.skeletonRow,
+                    { borderBottomColor: colors.hairline },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.skeletonBar,
+                      { backgroundColor: colors.skeleton, width: "65%" },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.skeletonBar,
+                      { backgroundColor: colors.skeleton, width: "35%" },
+                    ]}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : state.load.kind === "offline_unavailable" ? (
+            <View style={styles.emptyCard}>
+              <HumText type="row-title" color={colors.textPrimary}>
+                {words.offlineUnavailableTitle}
+              </HumText>
+              <HumText type="meta" color={colors.textSecondary}>
+                {words.offlineUnavailableBody}
+              </HumText>
+            </View>
+          ) : state.load.kind === "failed" ? (
+            <View style={styles.emptyCard}>
+              <HumText type="row-title" color={colors.textPrimary}>
+                {words.loadFailedTitle}
+              </HumText>
+              <HumText type="meta" color={colors.textSecondary}>
+                {words.loadFailedBody}
+              </HumText>
               <Pressable
                 accessibilityRole="button"
-                disabled={!online}
-                onPress={() => setAddPartOpen(true)}
-                style={[
-                  styles.primaryBtn,
-                  { backgroundColor: colors.ctaPrimaryBg },
-                ]}
-              >
-                <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                  {words.addPart}
-                </HumText>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.listGroup,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.hairline,
-              },
-            ]}
-          >
-            {state.load.parts.map((part, idx) => {
-              const partTotals = verifiedStockTotals(part);
-              return (
-                <Pressable
-                  key={part.id}
-                  accessibilityRole="button"
-                  onPress={() =>
-                    dispatch({ type: "open", partId: part.id, part })
-                  }
-                  style={[
-                    styles.listRow,
-                    idx > 0 && {
-                      borderTopWidth: 1,
-                      borderTopColor: colors.hairline,
-                    },
-                  ]}
-                >
-                  <View style={styles.listRowMain}>
-                    <HumText type="row-title" color={colors.textPrimary}>
-                      {part.name}
-                    </HumText>
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {part.scope === "shared"
-                        ? words.scopeShared
-                        : words.scopeLocal}{" "}
-                      · {part.stock_unit}
-                    </HumText>
-                  </View>
-                  <HumText type="meta" color={colors.textPrimary} mono>
-                    {words.availableLine(partTotals.available, part.stock_unit)}
-                  </HumText>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
-
-      <Modal
-        visible={addPartOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAddPartOpen(false)}
-      >
-        <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-            <HumText type="title-section" color={colors.textPrimary}>
-              {words.addPartTitle}
-            </HumText>
-
-            <TextInput
-              ref={nameInputRef}
-              value={newName}
-              onChangeText={setNewName}
-              placeholder={words.nameLabel}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            />
-            {addPartErrors.name ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {addPartErrors.name}
-              </HumText>
-            ) : null}
-
-            <TextInput
-              ref={unitInputRef}
-              value={newUnit}
-              onChangeText={setNewUnit}
-              placeholder={words.stockUnitLabel}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            />
-            {addPartErrors.stock_unit ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {addPartErrors.stock_unit}
-              </HumText>
-            ) : null}
-
-            <View style={styles.chipRow}>
-              {perms.mayEditLocal ? (
-                <Pressable
-                  onPress={() => setNewScope("local")}
-                  style={[
-                    styles.choiceChip,
-                    {
-                      borderColor:
-                        newScope === "local"
-                          ? colors.brandViolet
-                          : colors.hairlineStrong,
-                    },
-                  ]}
-                >
-                  <HumText type="body" color={colors.textPrimary}>
-                    {words.scopeLocal}
-                  </HumText>
-                </Pressable>
-              ) : null}
-              {perms.mayEditShared ? (
-                <Pressable
-                  onPress={() => setNewScope("shared")}
-                  style={[
-                    styles.choiceChip,
-                    {
-                      borderColor:
-                        newScope === "shared"
-                          ? colors.brandViolet
-                          : colors.hairlineStrong,
-                    },
-                  ]}
-                >
-                  <HumText type="body" color={colors.textPrimary}>
-                    {words.scopeShared}
-                  </HumText>
-                </Pressable>
-              ) : null}
-            </View>
-            {addPartErrors.scope ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {addPartErrors.scope}
-              </HumText>
-            ) : null}
-            {addPartFormError ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {addPartFormError}
-              </HumText>
-            ) : null}
-
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setAddPartOpen(false)}
+                onPress={() => void loadList(siteId, state.query)}
                 style={[
                   styles.secondaryBtn,
                   { borderColor: colors.hairlineStrong },
                 ]}
               >
                 <HumText type="row-title" color={colors.textPrimary}>
-                  {words.cancel}
-                </HumText>
-              </Pressable>
-              <Pressable
-                disabled={savingPart}
-                onPress={() => void handleSavePart()}
-                style={[
-                  styles.primaryBtn,
-                  { backgroundColor: colors.ctaPrimaryBg },
-                ]}
-              >
-                <HumText type="row-title" color={colors.ctaPrimaryFg}>
-                  {savingPart ? words.saving : words.save}
+                  {words.tryAgain}
                 </HumText>
               </Pressable>
             </View>
+          ) : showCounts ? (
+            state.siteId === siteId && (
+              <View style={styles.emptyCard}>
+                <HumText type="title-section" color={colors.textPrimary}>
+                  {words.dueBins}
+                </HumText>
+                {countNotice?.site === siteId && (
+                  <HumText
+                    type="body"
+                    color={colors.textPrimary}
+                    accessibilityLiveRegion="polite"
+                  >
+                    {countNotice.words}
+                  </HumText>
+                )}
+                {dueBins.length === 0 ? (
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {words.noDueBins}
+                  </HumText>
+                ) : (
+                  <View style={styles.listGroup}>
+                    {dueBins.map(({ part, bin }) => (
+                      <View key={bin.id}>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() =>
+                            dispatch({ type: "open", partId: part.id, part })
+                          }
+                          style={[
+                            styles.listRow,
+                            {
+                              borderTopWidth: 1,
+                              borderTopColor: colors.hairline,
+                            },
+                          ]}
+                        >
+                          <View style={styles.listRowMain}>
+                            <HumText
+                              type="row-title"
+                              color={colors.textPrimary}
+                            >
+                              {part.name}
+                            </HumText>
+                            <HumText type="meta" color={colors.textSecondary}>
+                              {bin.storeroom_name} · {bin.bin_name}
+                            </HumText>
+                          </View>
+                        </Pressable>
+                        {pendingCounts?.has(bin.id) ? (
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {words.binCount.pending}
+                          </HumText>
+                        ) : mayCount &&
+                          api.submitBinCount &&
+                          typeof bin.balance_version === "number" ? (
+                          <VendorButton
+                            disabled={!online && !api.queueBinCount}
+                            onPress={() => {
+                              if (typeof bin.balance_version === "number") {
+                                setCountNotice(undefined);
+                                setCountTarget({
+                                  siteId,
+                                  bin,
+                                  part: part.name,
+                                  version: bin.balance_version,
+                                });
+                              }
+                            }}
+                          >
+                            {words.binCount.action}
+                          </VendorButton>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )
+          ) : state.load.parts.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <HumText type="row-title" color={colors.textPrimary}>
+                {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
+              </HumText>
+              <HumText type="meta" color={colors.textSecondary}>
+                {hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}
+              </HumText>
+              {hasQuery ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => dispatch({ type: "query_changed", query: "" })}
+                  style={[
+                    styles.secondaryBtn,
+                    { borderColor: colors.hairlineStrong },
+                  ]}
+                >
+                  <HumText type="row-title" color={colors.textPrimary}>
+                    {words.clear}
+                  </HumText>
+                </Pressable>
+              ) : perms.mayAddPart ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!online}
+                  onPress={() => setAddPartOpen(true)}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: colors.ctaPrimaryBg },
+                  ]}
+                >
+                  <HumText type="row-title" color={colors.ctaPrimaryFg}>
+                    {words.addPart}
+                  </HumText>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.listGroup,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                },
+              ]}
+            >
+              {state.load.parts.map((part, idx) => {
+                const partTotals = verifiedStockTotals(part);
+                return (
+                  <Pressable
+                    key={part.id}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      dispatch({ type: "open", partId: part.id, part })
+                    }
+                    style={[
+                      styles.listRow,
+                      idx > 0 && {
+                        borderTopWidth: 1,
+                        borderTopColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    <View style={styles.listRowMain}>
+                      <HumText type="row-title" color={colors.textPrimary}>
+                        {part.name}
+                      </HumText>
+                      <HumText type="meta" color={colors.textSecondary}>
+                        {part.scope === "shared"
+                          ? words.scopeShared
+                          : words.scopeLocal}{" "}
+                        · {part.stock_unit}
+                      </HumText>
+                    </View>
+                    <HumText type="meta" color={colors.textPrimary} mono>
+                      {words.availableLine(
+                        partTotals.available,
+                        part.stock_unit,
+                      )}
+                    </HumText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </ScrollView>
+
+        <Modal
+          visible={addPartOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setAddPartOpen(false)}
+        >
+          <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
+            <View
+              style={[styles.modalCard, { backgroundColor: colors.surface }]}
+            >
+              <HumText type="title-section" color={colors.textPrimary}>
+                {words.addPartTitle}
+              </HumText>
+
+              <TextInput
+                ref={nameInputRef}
+                value={newName}
+                onChangeText={setNewName}
+                placeholder={words.nameLabel}
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    borderColor: colors.hairlineStrong,
+                  },
+                ]}
+              />
+              {addPartErrors.name ? (
+                <HumText type="meta" color={colors.redlineText}>
+                  {addPartErrors.name}
+                </HumText>
+              ) : null}
+
+              <TextInput
+                ref={unitInputRef}
+                value={newUnit}
+                onChangeText={setNewUnit}
+                placeholder={words.stockUnitLabel}
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.textPrimary,
+                    borderColor: colors.hairlineStrong,
+                  },
+                ]}
+              />
+              {addPartErrors.stock_unit ? (
+                <HumText type="meta" color={colors.redlineText}>
+                  {addPartErrors.stock_unit}
+                </HumText>
+              ) : null}
+
+              <View style={styles.chipRow}>
+                {perms.mayEditLocal ? (
+                  <Pressable
+                    onPress={() => setNewScope("local")}
+                    style={[
+                      styles.choiceChip,
+                      {
+                        borderColor:
+                          newScope === "local"
+                            ? colors.brandViolet
+                            : colors.hairlineStrong,
+                      },
+                    ]}
+                  >
+                    <HumText type="body" color={colors.textPrimary}>
+                      {words.scopeLocal}
+                    </HumText>
+                  </Pressable>
+                ) : null}
+                {perms.mayEditShared ? (
+                  <Pressable
+                    onPress={() => setNewScope("shared")}
+                    style={[
+                      styles.choiceChip,
+                      {
+                        borderColor:
+                          newScope === "shared"
+                            ? colors.brandViolet
+                            : colors.hairlineStrong,
+                      },
+                    ]}
+                  >
+                    <HumText type="body" color={colors.textPrimary}>
+                      {words.scopeShared}
+                    </HumText>
+                  </Pressable>
+                ) : null}
+              </View>
+              {addPartErrors.scope ? (
+                <HumText type="meta" color={colors.redlineText}>
+                  {addPartErrors.scope}
+                </HumText>
+              ) : null}
+              {addPartFormError ? (
+                <HumText type="meta" color={colors.redlineText}>
+                  {addPartFormError}
+                </HumText>
+              ) : null}
+
+              <View style={styles.modalActions}>
+                <Pressable
+                  onPress={() => setAddPartOpen(false)}
+                  style={[
+                    styles.secondaryBtn,
+                    { borderColor: colors.hairlineStrong },
+                  ]}
+                >
+                  <HumText type="row-title" color={colors.textPrimary}>
+                    {words.cancel}
+                  </HumText>
+                </Pressable>
+                <Pressable
+                  disabled={savingPart}
+                  onPress={() => void handleSavePart()}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: colors.ctaPrimaryBg },
+                  ]}
+                >
+                  <HumText type="row-title" color={colors.ctaPrimaryFg}>
+                    {savingPart ? words.saving : words.save}
+                  </HumText>
+                </Pressable>
+              </View>
+            </View>
           </View>
-        </View>
-      </Modal>
-    </View>
+        </Modal>
+      </Screen>
+    </>
   );
 }
 
