@@ -5,6 +5,7 @@ import {
   type AcceptEffect,
   acceptEffect,
   intervalDay,
+  isApprovalHold,
   isNoteEffect,
   isWorkOrderStatus,
   type LateReason,
@@ -50,8 +51,13 @@ export function reviewQueueOf(
         ? [{ entry, record, retirement, author }]
         : [],
   );
+  // Late entries come first, then counts awaiting approval, as the list groups them.
+  const ordered = [
+    ...open.filter(({ entry }) => !isApprovalHold(entry.late_reason)),
+    ...open.filter(({ entry }) => isApprovalHold(entry.late_reason)),
+  ];
   return {
-    items: open.filter(
+    items: ordered.filter(
       ({ entry, record: target }) =>
         (why === "any" || entry.late_reason === why) &&
         (record === "any" ||
@@ -219,6 +225,8 @@ export interface LateCard {
   received: string;
   madeAhead: boolean;
   rows: WasNow[];
+  /** A count held because its value met the approval limit: not late. */
+  approvalHold: boolean;
 }
 
 export interface LateOnRecord {
@@ -227,6 +235,8 @@ export interface LateOnRecord {
   rejected: { by: string; reason: string } | null;
   /** The open entries this person may read: their own, or every one for a reviewer. */
   cards: LateCard[];
+  /** How many of the open entries are counts awaiting approval, so not late. */
+  held: number;
 }
 
 /** Whether a late entry shows on this record: its own, or for a work order its time, close-out and files (#177). */
@@ -252,6 +262,7 @@ function lateCard(entry: ReviewDetail): LateCard {
     received: entry.client_received_at,
     madeAhead,
     rows: wasNowOf(entry),
+    approvalHold: isApprovalHold(entry.late_reason),
   };
 }
 
@@ -299,5 +310,8 @@ export function lateOf(
         ? [lateCard(entry)]
         : [],
     ),
+    held: open.filter(
+      ({ entry }) => entry.detail && isApprovalHold(entry.late_reason),
+    ).length,
   };
 }

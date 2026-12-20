@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/session";
+import { roleName } from "./code-words.ts";
 import {
   type PurchaseReceiving,
   parsePurchaseReceiving,
 } from "./purchase-receiving.ts";
+import { isRole } from "./roles.ts";
 import {
   computeUnitPrice,
   expectedArrivalDate,
@@ -110,6 +112,42 @@ export interface PurchaseOrderRecord {
   destination?: DirectPurchaseDestination;
   service_date?: PurchaseServiceDate | null;
   can_record_service_date?: boolean;
+  dispatch?: PurchaseOrderDispatch;
+}
+
+/** Who dispatched an order and when, from its audit trail. */
+export type PurchaseOrderDispatch = {
+  at: string;
+  actor_name: string | null;
+  actor_role: string | null;
+};
+
+export function parsePurchaseOrderDispatch(
+  value: unknown,
+): PurchaseOrderDispatch | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { at, actor_name, actor_role } = value as Record<string, unknown>;
+  if (
+    typeof at !== "string" ||
+    Number.isNaN(Date.parse(at)) ||
+    (actor_name !== null && typeof actor_name !== "string") ||
+    (actor_role !== null && typeof actor_role !== "string")
+  )
+    return undefined;
+  return { at, actor_name, actor_role };
+}
+
+/** `<Name>, <Role>`, or whichever of the two the trail recorded. */
+export function purchaseDispatchActor(
+  dispatch: PurchaseOrderDispatch,
+): string | null {
+  const name = dispatch.actor_name || null;
+  const role =
+    dispatch.actor_role && isRole(dispatch.actor_role)
+      ? roleName(dispatch.actor_role)
+      : null;
+  if (name && role) return t("session.purchases.dispatchActor", { name, role });
+  return name ?? role;
 }
 
 export function purchaseOrderPath(siteId: string, orderId: string): string {
@@ -169,8 +207,14 @@ export function parsePurchaseOrder(
     ...(order.receiving !== undefined
       ? { receiving: parsePurchaseReceiving(order.receiving) }
       : {}),
+    ...withDispatch(order.dispatch),
   };
 }
+
+const withDispatch = (value: unknown) => {
+  const dispatch = parsePurchaseOrderDispatch(value);
+  return dispatch ? { dispatch } : {};
+};
 
 export function purchaseTerms(
   offer: PurchaseOffer,

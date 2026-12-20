@@ -18,6 +18,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
+import { PurchaseDispatchEntry } from "./PurchaseDispatchEntry.tsx";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
 
@@ -442,16 +443,20 @@ export function LiveAllocatedOrder({
       })}
     </section>
   );
+  const dispatch = online ? record?.dispatch : undefined;
   return (
     <div className="purchase-record">
       {detail}
-      {receivingLines.length > 0 && (
+      {(receivingLines.length > 0 || Boolean(dispatch)) && (
         <aside
           className="purchase-activity"
           aria-label={w.activity}
           ref={setReceiptRail}
         >
           <h2 className="hum-type-title-section">{w.activity}</h2>
+          {dispatch && (
+            <PurchaseDispatchEntry dispatch={dispatch} zone={zone} />
+          )}
         </aside>
       )}
     </div>

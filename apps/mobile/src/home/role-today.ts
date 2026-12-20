@@ -227,7 +227,7 @@ export interface RoleTodayInput {
      */
     crewTime: ((nowIso: string) => CrewTime) | null;
     /** Whether a work order carries a review marker or a late entry. */
-    flagged: (workOrderId: string) => "review" | "late" | null;
+    flagged: (workOrderId: string) => "review" | "late" | "approval" | null;
   } | null;
   requests: {
     list: readonly SiteRequest[];
@@ -278,6 +278,7 @@ const words = {
   noReview: t("mobile.home.roleToday.noReview"),
   needsReview: t("mobile.inbox.copy.inboxCopy.needsReview"),
   lateEntry: t("mobile.inbox.copy.inboxCopy.lateEntry"),
+  awaitingApproval: t("mobile.inbox.copy.inboxCopy.awaitingApproval"),
 };
 
 /** Work not yet started, where readiness and lateness still matter. */
@@ -785,9 +786,11 @@ function reviewOf(
           ? words.needsReview
           : flag === "late"
             ? words.lateEntry
-            : closes && order.status === "complete"
-              ? workOrderStatusLabels.complete
-              : null;
+            : flag === "approval"
+              ? words.awaitingApproval
+              : closes && order.status === "complete"
+                ? workOrderStatusLabels.complete
+                : null;
       if (!reason) return [];
       const code = codeOf(order);
       return [

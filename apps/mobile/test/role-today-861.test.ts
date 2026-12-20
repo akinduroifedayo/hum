@@ -545,6 +545,27 @@ describe("Supervisor: crew and review", () => {
     assert.equal(clear.state, "quiet");
     assert.equal(clear.quiet, "No work orders to review");
   });
+
+  it("names work held only for a count's approval Awaiting approval, not Late entry (#1121)", () => {
+    const today = roleTodayOf(
+      input(["Supervisor"], {
+        workOrders: {
+          ...work(),
+          orders: [order("1"), order("2")],
+          flagged: (id) => (id === "1" ? "approval" : "late"),
+        },
+      }),
+    );
+    assert.deepEqual(
+      section(today.sections, "review")
+        .rows.map((r) => [r.code, r.reason])
+        .sort(),
+      [
+        ["WO-1", "Awaiting approval"],
+        ["WO-2", "Late entry"],
+      ],
+    );
+  });
 });
 
 describe("Planner: the week", () => {

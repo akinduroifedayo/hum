@@ -653,6 +653,7 @@ describe("late entries on the phone (#77)", () => {
           rows: [{ field: "Make", was: null, now: "Pia make" }],
         },
       ],
+      held: 0,
     });
     store.command(
       "sync_conflict",
@@ -721,6 +722,7 @@ describe("late entries on the phone (#77)", () => {
       itemId: null,
       rejected: "That pump was scrapped",
       cards: [],
+      held: 0,
     });
     assert.equal(
       inboxOf(rejected, SITE, ["Planner"], new Map(), ME, now + 8 * 864e5).sent
