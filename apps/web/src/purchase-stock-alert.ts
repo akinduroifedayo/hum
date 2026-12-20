@@ -108,6 +108,32 @@ export function openPurchaseRow(input: {
   return input.pane === "draft" ? input.editing : undefined;
 }
 
+type QueueRow = {
+  id: string;
+  order: { id: string } | null;
+  allocation_orders?: readonly { id: string }[] | undefined;
+};
+
+export function purchaseRowsOf(
+  rows: readonly QueueRow[],
+  orderId: string,
+): string[] {
+  return rows
+    .filter(
+      (row) =>
+        row.order?.id === orderId ||
+        row.allocation_orders?.some((order) => order.id === orderId),
+    )
+    .map((row) => row.id);
+}
+
+export function withFreshRows<T extends { id: string }>(
+  rows: readonly T[],
+  fresh: readonly T[],
+): T[] {
+  return rows.map((row) => fresh.find((next) => next.id === row.id) ?? row);
+}
+
 export function shouldResetPurchasesOnNav(
   page: string,
   next: string,

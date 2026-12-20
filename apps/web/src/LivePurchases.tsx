@@ -36,9 +36,11 @@ import {
   leaveStockAlert,
   openPurchaseRow,
   purchaseBodyOpen,
+  purchaseRowsOf,
   resolvePurchasesPane,
   resolveStockAlert,
   showsUnavailableAlert,
+  withFreshRows,
 } from "./purchase-stock-alert.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
 
@@ -321,6 +323,22 @@ export function LivePurchases({
   useEffect(() => {
     if (open) heading.current?.focus();
   }, [open]);
+
+  // Clearing the queue here would close the order page that reports the change.
+  async function refreshRows(orderId: string) {
+    const answers = await Promise.all(
+      purchaseRowsOf(queue?.rows ?? [], orderId).map((id) =>
+        call(`${root}/${encodeURIComponent(id)}`, { method: "GET" }, (body) =>
+          parsePurchaseResponse(body, site.id, id),
+        ),
+      ),
+    );
+    const fresh = answers.flatMap((item) => (item.ok ? [item.value] : []));
+    setQueue(
+      (current) =>
+        current && { ...current, rows: withFreshRows(current.rows, fresh) },
+    );
+  }
 
   async function more() {
     if (!queue?.next || !online || write.current) return;
@@ -628,6 +646,7 @@ export function LivePurchases({
             id={allocated}
             online={online}
             close={() => openAllocated(undefined)}
+            onReceiving={() => void refreshRows(allocated)}
             onOpenRequest={onOpenRequest}
             onOpenJob={onOpenJob}
             onSaved={() => {
@@ -733,6 +752,7 @@ export function LivePurchases({
             viewer={viewer}
             online={online}
             embedded
+            onReceiving={() => void refreshRows(legacyId)}
             onOpenRequest={onOpenRequest}
             onOpenJob={onOpenJob}
             onBack={() => {
