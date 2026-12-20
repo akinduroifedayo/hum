@@ -102,7 +102,7 @@ test("groups each work order's lines by kind, newest group first", () => {
     ["other:o3", "other:o2"],
   );
   assert.equal(groups[2]?.ms, 7_200_000);
-  assert.equal(groups[0]?.workOrder.code, null);
+  assert.equal(groups[0]?.workOrder?.code, null);
 });
 
 test("labour lines never show while the asset read hides labour (rule 7)", () => {
@@ -260,4 +260,53 @@ test("rollupGroups includes stock part lines and rounds once on the sum", () => 
   assert.equal(groups[0]?.kind, "parts");
   assert.equal(groups[0]?.amount, "16.01");
   assert.equal(groups[0]?.lines.length, 2);
+
+  // Two $0.0049 issues on separate orders in the same scope round once on the scope total.
+  const splitOrders: RollupOrder[] = [
+    {
+      order: { id: "wo-a", code: "WO-A", asset_id: "pump" },
+      labour: { excludes_labour: false, lines: [] },
+      other: [],
+      stockParts: [
+        {
+          id: "st-a",
+          kind: "parts",
+          returned: false,
+          name: "Washer",
+          quantity: 1,
+          unit: "each",
+          issuer: "Dana Reyes",
+          amount: "0.0049",
+          recorded_at: "2026-12-07T14:00:00.000Z",
+        },
+      ],
+    },
+    {
+      order: { id: "wo-b", code: "WO-B", asset_id: "pump" },
+      labour: { excludes_labour: false, lines: [] },
+      other: [],
+      stockParts: [
+        {
+          id: "st-b",
+          kind: "parts",
+          returned: false,
+          name: "Washer",
+          quantity: 1,
+          unit: "each",
+          issuer: "Dana Reyes",
+          amount: "0.0049",
+          recorded_at: "2026-12-07T15:00:00.000Z",
+        },
+      ],
+    },
+  ];
+  const splitGroups = rollupGroups({
+    orders: splitOrders,
+    period,
+    timeZone: TZ,
+    labourShown: true,
+    selfId: "pump",
+    scopeOf: () => "pump",
+  });
+  assert.equal(scopeTotals(splitGroups, ["pump"]).get("pump"), "0.01");
 });

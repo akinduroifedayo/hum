@@ -6,6 +6,7 @@ import {
   costLines,
   costReadout,
   labourHidesMoney,
+  parseAssetCostLinesPage,
   parseLabourLines,
   parseOtherCostLines,
   parseOtherCosts,
@@ -449,4 +450,40 @@ test("stock part cost lines parse, format issuer metadata, keep negative credits
   assert.equal(lines[1]?.category, "Returned · 0.5 each · Dana Reyes");
   assert.equal(lines[1]?.amount, "-4.00");
   assert.ok(!("purchase" in (lines[1] ?? {})));
+
+  const page = parseAssetCostLinesPage({
+    scopes: [{ asset_id: "asset-b", total: "24.00" }],
+    groups: [
+      {
+        key: "direct:asset-b:parts",
+        kind: "parts",
+        at: returned.recorded_at,
+        scope: "asset-b",
+        asset_id: "asset-b",
+        work_order: null,
+        amount: "12.00",
+        hours_ms: null,
+        lines: [returned],
+      },
+      {
+        key: "checkpoint:wo-route:asset-b:parts",
+        kind: "parts",
+        at: issued.recorded_at,
+        scope: "asset-b",
+        asset_id: "asset-b",
+        work_order: { id: "wo-route", code: "WO-ROUTE" },
+        amount: "12.00",
+        hours_ms: null,
+        lines: [issued],
+      },
+    ],
+    next_cursor: null,
+  });
+  assert.ok(page);
+  assert.equal(page.groups.length, 2);
+  assert.equal(page.groups[0]?.workOrder, null);
+  assert.deepEqual(page.groups[1]?.workOrder, {
+    id: "wo-route",
+    code: "WO-ROUTE",
+  });
 });

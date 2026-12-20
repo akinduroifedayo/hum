@@ -98,7 +98,8 @@ export interface RollupGroup {
   scope: string;
   /** The work order's own asset, which may sit deeper than `scope`. */
   assetId: string;
-  workOrder: { id: string; code: string | null };
+  /** Null for charges booked directly or re-charged to the asset. */
+  workOrder: { id: string; code: string | null } | null;
   amount: string;
   /** Total labour ms; null for other cost. */
   ms: number | null;
@@ -191,12 +192,36 @@ export function scopeTotals(
   scopes: readonly string[],
 ): Map<string, string> {
   const cents = new Map(scopes.map((id) => [id, 0n]));
-  for (const group of groups)
-    cents.set(
-      group.scope,
-      (cents.get(group.scope) ?? 0n) + hundredths(group.amount),
-    );
-  return new Map(scopes.map((id) => [id, money(cents.get(id) ?? 0n)]));
+  const partsUnits = new Map(scopes.map((id) => [id, 0n]));
+  for (const group of groups) {
+    if (group.kind === "parts") {
+      const units = group.lines.reduce(
+        (sum, line) =>
+          sum +
+          ("stock" in line
+            ? tenThousandths(line.stock.amount)
+            : line.amount
+              ? tenThousandths(line.amount)
+              : 0n),
+        0n,
+      );
+      partsUnits.set(group.scope, (partsUnits.get(group.scope) ?? 0n) + units);
+    } else {
+      cents.set(
+        group.scope,
+        (cents.get(group.scope) ?? 0n) + hundredths(group.amount),
+      );
+    }
+  }
+  return new Map(
+    scopes.map((id) => [
+      id,
+      money(
+        (cents.get(id) ?? 0n) +
+          roundTenThousandthsToCents(partsUnits.get(id) ?? 0n),
+      ),
+    ]),
+  );
 }
 
 export interface RollupFilter {

@@ -422,4 +422,51 @@ describe("asset cost lines query", () => {
       ],
     );
   });
+
+  it("rounds parts once before adding other kinds so half-cent returns match costInPeriod", () => {
+    const result = assetCostLines({
+      timeZone: ZONE,
+      ...PERIOD,
+      access: { cost: true },
+      scopes: [PRESS],
+      workOrders: [
+        {
+          id: W1,
+          code: "WO-1",
+          asset_id: PRESS,
+          scope: PRESS,
+          labour: {
+            currency: "USD",
+            lines: [],
+            total_ms: 0,
+            total_cost: "0.00",
+            excludes_labour: false,
+          },
+          other: [
+            otherLine({
+              id: "o-half",
+              work_order_id: W1,
+              amount: "0.01",
+              recorded_at: "2026-12-07T14:00:00.000Z",
+            }),
+          ],
+          stockParts: [
+            {
+              id: "st-half",
+              kind: "parts",
+              returned: true,
+              name: "Washer",
+              quantity: 1,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "-0.0050",
+              recorded_at: "2026-12-07T15:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      query: ALL,
+    });
+    assert.deepEqual(result.scopes, [{ asset_id: PRESS, total: "0.00" }]);
+  });
 });

@@ -1,4 +1,3 @@
-import { parseAssetWorkView } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
   type CostReadoutModel,
@@ -8,13 +7,14 @@ import {
   costLines,
   costReadout,
   type OtherFix,
+  parseAssetCostLinesPage,
   parseLabourLines,
   parseOtherCosts,
   parsePeriodCost,
   parseWorkOrderCost,
   scopeKey,
 } from "./model.ts";
-import type { RollupOrder } from "./rollup.ts";
+import type { RollupGroup, RollupOrder } from "./rollup.ts";
 
 // Cost reads for one record, through the signed-in session's token. Nothing
 // is stored: each answer becomes a state for exactly the scope it was asked
@@ -137,85 +137,56 @@ export function costApi(
     },
 
     /**
-     * The asset roll-up (rule 6): the period readout, then each work order
-     * on the asset's tree, through the same labour and other-cost reads (and
-     * their permission filters) as the work order panel. Hum has no asset
-     * ledger read. Any failed read fails the whole view, so no partial money
-     * shows.
+     * The asset roll-up (rule 6): the period readout and the server-grouped
+     * ledger (including work orders, checkpoint parts, and direct/re-charged
+     * stock parts), drained across pages so filters and totals match the
+     * server. Any failed read fails the whole view, so no partial money shows.
      */
     async readRollup(
       scope: Extract<CostScope, { record: "asset" }>,
       key: string,
     ): Promise<RollupState> {
       const id = encodeURIComponent(scope.id);
-      const [cost, list] = await Promise.all([
-        get(
-          `/api/assets/${id}/cost?from=${scope.from}&to=${scope.to}`,
-          parsePeriodCost,
-        ),
-        get(`/api/assets/${id}/work-orders`, parseAssetWorkView),
+      const query = `from=${scope.from}&to=${scope.to}`;
+      const [cost, first] = await Promise.all([
+        get(`/api/assets/${id}/cost?${query}`, parsePeriodCost),
+        get(`/api/assets/${id}/cost/lines?${query}`, parseAssetCostLinesPage),
       ]);
-      const failed = failure(key, cost) ?? failure(key, list);
+      const failed = failure(key, cost) ?? failure(key, first);
       if (
         failed ||
         cost.kind !== "ok" ||
         !cost.value ||
-        list.kind !== "ok" ||
-        !list.value
+        first.kind !== "ok" ||
+        !first.value
       )
         return failed ?? { status: "failed", key, problem: "invalid" };
       const period = cost.value;
-      const base = {
-        status: "ready" as const,
+      const groups: RollupGroup[] = [...first.value.groups];
+      let cursor = first.value.next_cursor;
+      while (cursor !== null) {
+        const next = await get(
+          `/api/assets/${id}/cost/lines?${query}&cursor=${encodeURIComponent(cursor)}`,
+          parseAssetCostLinesPage,
+        );
+        const bad = failure(key, next);
+        if (bad || next.kind !== "ok" || !next.value)
+          return bad ?? { status: "failed", key, problem: "invalid" };
+        groups.push(...next.value.groups);
+        cursor = next.value.next_cursor;
+      }
+      // Rule 7: never show labour groups if the period readout excluded labour.
+      const visibleGroups = period.excludes_labour
+        ? groups.filter((g) => g.kind !== "labour")
+        : groups;
+      return {
+        status: "ready",
         key,
         readout: costReadout(period),
         direct: period.direct,
-      };
-      if (period.work_orders === 0) return { ...base, orders: [] };
-      const orders: RollupOrder[] = [];
-      for (const answers of await Promise.all(
-        list.value.work_orders.map((order) => {
-          const wo = encodeURIComponent(order.id);
-          return Promise.all([
-            get(`/api/work-orders/${wo}/labour`, parseLabourLines),
-            get(`/api/work-orders/${wo}/other-costs`, parseOtherCosts),
-            get(`/api/work-orders/${wo}/cost`, parseWorkOrderCost),
-          ]).then(([labour, other, summary]) => ({
-            order,
-            labour,
-            other,
-            summary,
-          }));
-        }),
-      )) {
-        const { order, labour, other, summary } = answers;
-        const bad =
-          failure(key, labour) ?? failure(key, other) ?? failure(key, summary);
-        if (
-          bad ||
-          labour.kind !== "ok" ||
-          !labour.value ||
-          other.kind !== "ok" ||
-          !other.value ||
-          summary.kind !== "ok" ||
-          !summary.value
-        )
-          return bad ?? { status: "failed", key, problem: "invalid" };
-        orders.push({
-          order: { id: order.id, code: order.code, asset_id: order.asset_id },
-          labour: labour.value,
-          other: other.value.lines,
-          purchases: summary.value.purchase_lines,
-          stockParts: summary.value.part_lines,
-        });
-      }
-      return {
-        ...base,
-        readout: costReadout(
-          period,
-          orders.every(({ labour }) => !labour.excludes_labour),
-        ),
-        orders,
+        orders: [],
+        groups: visibleGroups,
+        scopes: first.value.scopes,
       };
     },
 
@@ -259,5 +230,8 @@ export type RollupState =
       /** `direct` from the period read: charged to the asset, not a WO. */
       direct: { amount: string; lines: number };
       orders: RollupOrder[];
+      /** Server-grouped ledger when read from `/api/assets/:id/cost/lines`. */
+      groups?: RollupGroup[];
+      scopes?: readonly { asset_id: string; total: string }[];
     }
   | Extract<CostState, { status: "failed" }>;

@@ -161,9 +161,13 @@ export function assetCostLines(input: {
     return day >= from && day <= to;
   };
   const groups: AssetCostGroup[] = [];
-  const scopeUnits = new Map(input.scopes.map((id) => [id, 0n]));
-  const addScopeUnits = (scope: string, units: bigint) => {
-    scopeUnits.set(scope, (scopeUnits.get(scope) ?? 0n) + units);
+  const scopeCents = new Map(input.scopes.map((id) => [id, 0n]));
+  const scopePartsUnits = new Map(input.scopes.map((id) => [id, 0n]));
+  const addScopeCents = (scope: string, cents: bigint) => {
+    scopeCents.set(scope, (scopeCents.get(scope) ?? 0n) + cents);
+  };
+  const addScopeParts = (scope: string, units: bigint) => {
+    scopePartsUnits.set(scope, (scopePartsUnits.get(scope) ?? 0n) + units);
   };
   for (const wo of input.workOrders) {
     const base = {
@@ -183,7 +187,7 @@ export function assetCostLines(input: {
         (sum, l) => sum + (l.cost ? hundredths(l.cost) : 0n),
         0n,
       );
-      addScopeUnits(wo.scope, cents * 100n);
+      addScopeCents(wo.scope, cents);
       groups.push({
         ...base,
         key: `${wo.id}:labour`,
@@ -200,7 +204,7 @@ export function assetCostLines(input: {
     const [newestSpent] = spent;
     if (newestSpent) {
       const cents = spent.reduce((sum, l) => sum + hundredths(l.amount), 0n);
-      addScopeUnits(wo.scope, cents * 100n);
+      addScopeCents(wo.scope, cents);
       groups.push({
         ...base,
         key: `${wo.id}:other`,
@@ -223,7 +227,7 @@ export function assetCostLines(input: {
         (sum, line) => sum + tenThousandths(line.amount),
         0n,
       );
-      addScopeUnits(wo.scope, units);
+      addScopeParts(wo.scope, units);
       groups.push({
         ...base,
         kind: "parts",
@@ -245,7 +249,7 @@ export function assetCostLines(input: {
         (sum, line) => sum + hundredths(line.amount),
         0n,
       );
-      addScopeUnits(wo.scope, cents * 100n);
+      addScopeCents(wo.scope, cents);
       groups.push({
         ...base,
         kind: "services",
@@ -267,7 +271,7 @@ export function assetCostLines(input: {
       (sum, line) => sum + tenThousandths(line.amount),
       0n,
     );
-    addScopeUnits(entry.scope, units);
+    addScopeParts(entry.scope, units);
     groups.push({
       key: `direct:${entry.asset_id}:parts`,
       kind: "parts",
@@ -297,7 +301,10 @@ export function assetCostLines(input: {
   return {
     scopes: input.scopes.map((id) => ({
       asset_id: id,
-      total: money(roundTenThousandthsToCents(scopeUnits.get(id) ?? 0n)),
+      total: money(
+        (scopeCents.get(id) ?? 0n) +
+          roundTenThousandthsToCents(scopePartsUnits.get(id) ?? 0n),
+      ),
     })),
     groups: page,
     lines: matching.reduce((sum, g) => sum + g.lines.length, 0),
