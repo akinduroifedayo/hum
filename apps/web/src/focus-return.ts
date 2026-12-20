@@ -23,7 +23,7 @@ export function restoreFocus(
   return true;
 }
 
-type Returnable = Focusable & {
+export type Returnable = Focusable & {
   disabled?: boolean;
   getClientRects?: () => { length: number };
 };
