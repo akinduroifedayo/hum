@@ -222,6 +222,51 @@ describe("the highlighted Purchases row (#1121)", () => {
   });
 });
 
+describe("the Purchases detail at narrow widths (#1121)", () => {
+  const closed = {
+    pane: "none",
+    openedRecord: false,
+    legacyOrder: false,
+    editor: false,
+    allocation: false,
+    allocated: false,
+  } as const;
+
+  it("an alert from Inbox shows in place of the list, with its Back", () => {
+    const { purchaseBodyOpen } = rules();
+    assert.equal(purchaseBodyOpen({ ...closed, pane: "stock-alert" }), true);
+  });
+
+  it("a record shows only once the reader opens it", () => {
+    const { purchaseBodyOpen } = rules();
+    assert.equal(purchaseBodyOpen({ ...closed, pane: "record" }), false);
+    assert.equal(
+      purchaseBodyOpen({ ...closed, pane: "record", openedRecord: true }),
+      true,
+    );
+  });
+
+  it("an order page, form or combined order shows as before", () => {
+    const { purchaseBodyOpen } = rules();
+    assert.equal(purchaseBodyOpen(closed), false);
+    for (const open of [
+      "openedRecord",
+      "legacyOrder",
+      "editor",
+      "allocation",
+      "allocated",
+    ] as const)
+      assert.equal(purchaseBodyOpen({ ...closed, [open]: true }), true, open);
+  });
+
+  it("LivePurchases opens the detail through the rule", () => {
+    assert.match(
+      between(live, "purchase-body", "<section"),
+      /purchaseBodyOpen\(\{/,
+    );
+  });
+});
+
 describe("stock alert wiring (#1121)", () => {
   it("the stock alert prop only seeds the alert state", () => {
     assert.match(live, /initStockAlert\(stockAlert\)/);
