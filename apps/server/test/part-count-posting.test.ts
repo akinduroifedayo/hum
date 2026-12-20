@@ -829,6 +829,38 @@ test("a held discrepancy shows the cost variance it was judged on, and only to p
       [variance],
     );
   }
+  // The amount keeps the currency of the cost book it was judged on.
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site", site.id, {
+      currency: site.currency === "EUR" ? "USD" : "EUR",
+    }),
+  );
+  for (const read of [onWeb, onPhone]) {
+    const rows = await read(supervisor);
+    assert.ok(Array.isArray(rows));
+    assert.deepEqual(
+      rows.map((row) => row.cost_variance),
+      [variance],
+    );
+  }
+  // A company role in another organisation never reads this site's entries.
+  const outsider = await withActor(h.pool, h.admin, async (tx) => {
+    const other = await createRecord(tx, "organisation", {
+      name: "Example other organisation",
+    });
+    return createRecord(tx, "person", {
+      organisation_id: other.id,
+      name: "Example outside admin",
+      company_role: "Admin",
+    });
+  });
+  assert.deepEqual(
+    await conflicts.list(
+      { ...(await session(supervisor)), person_id: outsider.id },
+      site.id,
+    ),
+    { error: "not_found" },
+  );
   // No cost access: a requester reads no site record, and a marker names no entry.
   assert.deepEqual(await onWeb(requester), { error: "not_found" });
   assert.doesNotMatch(

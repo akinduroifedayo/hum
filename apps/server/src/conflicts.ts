@@ -17,6 +17,7 @@ import {
   mayDo,
   rolesAt,
   rolesWhenMade,
+  siteVisibleTo,
 } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
@@ -118,10 +119,10 @@ export function conflictVisibility(
 
 /** Late entries store their submitted fields in the receipt. Expose the
  * note as a field to authorized readers using the database view's visibility.
- * A held count also carries its cost variance at the average it was judged on
- * (DESIGN.md, Discrepancy approval). Only for people who read the site, who
- * may see part costs (Labour and other cost rule 7): a guest's pull uses
- * `hum_conflict_view` itself, which has no amount. */
+ * A held count also carries its cost variance at the average it was judged on,
+ * in that cost book's own currency (DESIGN.md, Discrepancy approval). Only for
+ * people who read the site, who may see part costs (Labour and other cost rule
+ * 7): a guest's pull uses `hum_conflict_view` itself, which has no amount. */
 export function conflictViewSql(
   row: string,
   viewer: string,
@@ -140,8 +141,11 @@ export function conflictViewSql(
                      SELECT jsonb_build_object('cost_variance', jsonb_build_object(
                        'amount', round(-(judged.payload -> 'fields' ->> 'proposed_adjustment')::numeric
                                        * (judged.response ->> 'average')::numeric, 4)::text,
-                       'currency', place.currency))
-                     FROM sync_change judged JOIN site place ON place.id = judged.site_id
+                       'currency', book.currency))
+                     FROM sync_change judged
+                     JOIN part_bin bin ON bin.id = (judged.payload -> 'fields' ->> 'bin')::uuid
+                     JOIN part_site_cost book ON book.site_id = judged.site_id
+                       AND book.part_id = bin.part_id AND book.deleted_at IS NULL
                      WHERE judged.change_id = ${row}.change_id
                        AND judged.response ->> 'average' IS NOT NULL), '{}'::jsonb)
                    ELSE visible.item END
@@ -455,6 +459,11 @@ export function createConflictsService({
       }),
 
     async list(who, siteId) {
+      const site = await pool.query(
+        `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+        [who.person_id, siteId],
+      );
+      if (!site.rowCount) return { error: "not_found" };
       const held = await rolesAt(pool, who.person_id, siteId);
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
       const visibility = conflictVisibility(held);
