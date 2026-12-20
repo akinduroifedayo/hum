@@ -105,6 +105,19 @@ const held: ReviewItem = {
   },
   record: null,
 };
+// An expired guest's count waits for approval too, but for its own reason
+// (DESIGN.md, Discrepancy approval), whatever its value.
+const guestHeld: ReviewItem = {
+  ...held,
+  entry: {
+    ...held.entry,
+    id: "88888888-8888-4888-8888-888888888888",
+    late_reason: "access_ended",
+    late_was: null,
+    fields: { quantity: "8.000", reason: "Two seals missing" },
+  },
+  author: { roles: [], guest: true },
+};
 
 const zone = "America/Chicago";
 // The visible words: Hum's JSX runtime adds a screen-reader copy of `·` lines.
@@ -148,6 +161,7 @@ const awaiting = "Awaiting approval";
 const needed = "Why approval is needed";
 const explained =
   "The value of this adjustment meets or exceeds the site’s approval limit.";
+const guestReason = "Waiting for a Supervisor · guest access ended";
 const lateWords = /Late entr|Why it’s late|An entry is late/;
 
 it("the review list badges a held count Awaiting approval, never Late entry", () => {
@@ -179,6 +193,36 @@ it("the timeline says why approval is needed for a held count, and why it's late
   assert.match(genuine, /Why it’s late/);
   assert.match(genuine, /Late entries/);
   assert.doesNotMatch(genuine, new RegExp(`${needed}|${awaiting}`));
+});
+
+it("an expired guest's count awaits approval for its own reason, never the value limit or Late entry", () => {
+  const list = text(rows([guestHeld]));
+  assert.match(list, /Awaiting approval 1 /);
+  assert.match(list, /After access ended/);
+  const opened = text(sheet(guestHeld));
+  assert.match(opened, new RegExp(awaiting));
+  assert.match(opened, /Arrived after Dana Example’s access ended/);
+  const why = text(timeline(guestHeld));
+  assert.match(why, new RegExp(needed));
+  assert.match(why, /Dana Example’s access ended/);
+  assert.ok(why.includes(guestReason), why);
+  for (const shown of [list, opened, why]) {
+    assert.doesNotMatch(shown, lateWords);
+    assert.ok(!shown.includes(explained));
+  }
+  assert.ok(!text(timeline(held)).includes(guestReason));
+});
+
+it("another entry sent after access ended is still a late entry", () => {
+  const reading: ReviewItem = {
+    ...late,
+    entry: { ...late.entry, late_reason: "access_ended" },
+  };
+  assert.match(text(rows([reading])), /Late entries 1 .*Late entry/);
+  assert.match(text(sheet(reading)), /Late entry/);
+  const why = text(timeline(reading));
+  assert.match(why, /Why it’s late/);
+  assert.doesNotMatch(why, new RegExp(`${needed}|${awaiting}`));
 });
 
 it("a held count's cost variance still shows only to someone allowed to see cost", () => {
@@ -261,7 +305,7 @@ it("a record's badge and banner count a held count as Awaiting approval, never a
 
 it("the review queue lists late entries first, then held counts, so its order matches the headings", () => {
   const view = {
-    review: [held, late].map(({ entry, record }) => ({
+    review: [held, guestHeld, late].map(({ entry, record }) => ({
       entry: { ...entry, detail: true },
       record,
     })),
@@ -269,6 +313,6 @@ it("the review queue lists late entries first, then held counts, so its order ma
   } as unknown as ConflictsView;
   assert.deepEqual(
     reviewQueueOf(view).items.map(({ entry }) => entry.id),
-    [late.entry.id, held.entry.id],
+    [late.entry.id, held.entry.id, guestHeld.entry.id],
   );
 });

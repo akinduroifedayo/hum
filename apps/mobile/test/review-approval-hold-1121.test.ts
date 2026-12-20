@@ -54,11 +54,12 @@ const entry = {
   reject_reason: null,
   pending: false,
 } as const;
-const item = (late_reason: string) => ({
+const item = (late_reason: string, table_name: string = entry.table_name) => ({
   id: entry.id,
   entry: {
     ...entry,
     late_reason,
+    table_name,
     ...(late_reason === "count_discrepancy" && {
       table_name: "part_bin_count",
       late_was: { expected_quantity: "10.000" },
@@ -96,18 +97,18 @@ const stands = {
   DocumentField: "View",
 };
 
-function row(reason: string) {
+function row(reason: string, table?: string) {
   return mount(world, "inbox/InboxTab.tsx", "LateRow", stands).show(() => ({
-    item: item(reason),
+    item: item(reason, table),
     reviewer: true,
     timeZone: "America/Chicago",
     onOpen: () => {},
   }));
 }
 
-function sheet(reason: string) {
+function sheet(reason: string, table?: string) {
   return mount(world, "inbox/InboxTab.tsx", "LateSheet", stands).show(() => ({
-    item: item(reason),
+    item: item(reason, table),
     now: Date.parse("2026-12-20T08:00:00.000Z"),
     reviewer: true,
     timeZone: "America/Chicago",
@@ -151,6 +152,31 @@ test("a held count's sheet on the phone says why approval is needed", () => {
   const late = sheet("closed");
   assert.deepEqual(pills(late), ["Late entry"]);
   assert.deepEqual(sections(late), [
+    { title: "Why it’s late", foot: undefined },
+  ]);
+});
+
+test("an expired guest's count on the phone awaits approval for its own reason", () => {
+  const listed = row("access_ended", "part_bin_count");
+  assert.deepEqual(pills(listed), ["Awaiting approval"]);
+  const [label] = props(listed, "label") as string[];
+  assert.match(label ?? "", /After access ended.*, Awaiting approval$/);
+
+  const opened = sheet("access_ended", "part_bin_count");
+  assert.deepEqual(pills(opened), ["Awaiting approval"]);
+  assert.deepEqual(sections(opened), [
+    {
+      title: "Why approval is needed",
+      foot: "Waiting for a Supervisor · guest access ended",
+    },
+  ]);
+  const words = said(opened).join("\n");
+  assert.match(words, /Arrived after Dana Example’s access ended/);
+  assert.doesNotMatch(words, /Late entr|Why it’s late|approval limit/);
+
+  // Anything else sent after access ended is still late.
+  assert.deepEqual(pills(row("access_ended")), ["Late entry"]);
+  assert.deepEqual(sections(sheet("access_ended")), [
     { title: "Why it’s late", foot: undefined },
   ]);
 });

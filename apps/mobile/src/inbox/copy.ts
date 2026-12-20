@@ -76,6 +76,7 @@ export const inboxCopy = {
   approvalNeededExplained: t(
     "mobile.inbox.copy.inboxCopy.approvalNeededExplained",
   ),
+  guestAccessEnded: t("mobile.meters.held"),
   afterRetired: t("mobile.inbox.copy.inboxCopy.afterRetired"),
   afterAccessEnded: t("mobile.inbox.copy.inboxCopy.afterAccessEnded"),
   afterClosed: t("mobile.inbox.copy.inboxCopy.afterClosed"),

@@ -550,9 +550,7 @@ export function lateOf(
           ]
         : [],
     ),
-    held: open.filter(
-      (entry) => entry.detail && isApprovalHold(entry.late_reason),
-    ).length,
+    held: open.filter((entry) => entry.detail && isApprovalHold(entry)).length,
   };
 }
 

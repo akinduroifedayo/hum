@@ -167,6 +167,7 @@ export const conflictsCopy = {
   approvalNeededExplained: t(
     "web.conflicts-copy.conflictsCopy.approvalNeededExplained",
   ),
+  guestAccessEnded: t("web.meters.held"),
   whyLate: t("web.conflicts-copy.conflictsCopy.whyLate"),
   record: t("web.conflicts-copy.conflictsCopy.record"),
   filterChip: (chip: string, picked: string | null) =>

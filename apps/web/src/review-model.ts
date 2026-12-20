@@ -53,8 +53,8 @@ export function reviewQueueOf(
   );
   // Late entries come first, then counts awaiting approval, as the list groups them.
   const ordered = [
-    ...open.filter(({ entry }) => !isApprovalHold(entry.late_reason)),
-    ...open.filter(({ entry }) => isApprovalHold(entry.late_reason)),
+    ...open.filter(({ entry }) => !isApprovalHold(entry)),
+    ...open.filter(({ entry }) => isApprovalHold(entry)),
   ];
   return {
     items: ordered.filter(
@@ -225,7 +225,7 @@ export interface LateCard {
   received: string;
   madeAhead: boolean;
   rows: WasNow[];
-  /** A count held because its value met the approval limit: not late. */
+  /** A count awaiting approval, so not late. */
   approvalHold: boolean;
 }
 
@@ -262,7 +262,7 @@ function lateCard(entry: ReviewDetail): LateCard {
     received: entry.client_received_at,
     madeAhead,
     rows: wasNowOf(entry),
-    approvalHold: isApprovalHold(entry.late_reason),
+    approvalHold: isApprovalHold(entry),
   };
 }
 
@@ -310,8 +310,7 @@ export function lateOf(
         ? [lateCard(entry)]
         : [],
     ),
-    held: open.filter(
-      ({ entry }) => entry.detail && isApprovalHold(entry.late_reason),
-    ).length,
+    held: open.filter(({ entry }) => entry.detail && isApprovalHold(entry))
+      .length,
   };
 }

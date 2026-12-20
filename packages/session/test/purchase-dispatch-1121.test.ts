@@ -169,10 +169,9 @@ test("the dispatcher reads as name and role, or whichever the trail kept", () =>
   );
 });
 
-test("only a count held for its value awaits approval; every other reason is late", () => {
+test("a count held for its value or an expired guest's count awaits approval; every other entry is late", () => {
   const late: LateReason[] = [
     "retired",
-    "access_ended",
     "closed",
     "cancelled",
     "completed",
@@ -180,6 +179,12 @@ test("only a count held for its value awaits approval; every other reason is lat
     "count_timing",
     "count_replayed",
   ];
-  assert.equal(isApprovalHold("count_discrepancy"), true);
-  for (const reason of late) assert.equal(isApprovalHold(reason), false);
+  const holds = (table_name: string, late_reason: LateReason) =>
+    isApprovalHold({ table_name, late_reason });
+  assert.equal(holds("part_bin_count", "count_discrepancy"), true);
+  assert.equal(holds("part_bin_count", "access_ended"), true);
+  for (const table of ["part_movement", "meter_reading", "time_entry"])
+    assert.equal(holds(table, "access_ended"), false);
+  for (const reason of late)
+    assert.equal(holds("part_bin_count", reason), false);
 });

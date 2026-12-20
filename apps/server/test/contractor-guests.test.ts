@@ -692,11 +692,39 @@ describe("a guest's work on assigned work orders (#176)", () => {
       },
     );
     assert.notEqual(alreadyPosted.body.receipts?.[0]?.outcome, "late");
+    // The count's value is over the site's limit, yet what holds it is the
+    // guest's ended access.
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "site", site.id, {
+        count_approval_threshold: "4",
+      });
+      const part = await tx.client.query<{ part_id: string; currency: string }>(
+        `SELECT b.part_id, s.currency FROM part_bin b JOIN site s ON s.id = b.site_id
+         WHERE b.id = $1`,
+        [stock.id],
+      );
+      await createRecord(tx, "part_site_cost", {
+        site_id: site.id,
+        ...part.rows[0],
+        on_hand: "10",
+        stock_value: "40",
+        average_cost: "4",
+        has_cost_basis: true,
+      });
+    });
+    const reasonOf = async (review: string) =>
+      (
+        await h.pool.query<{ late_reason: string }>(
+          "SELECT late_reason FROM sync_conflict WHERE id = $1",
+          [review],
+        )
+      ).rows[0]?.late_reason;
     const held = await call(kai.token, "POST", "/api/sync/ended-guest", {
       changes: [count],
     });
     const receipt = held.body.receipts?.[0];
     assert.equal(receipt?.outcome, "late", JSON.stringify(held.body));
+    assert.equal(await reasonOf(receipt.review_id), "access_ended");
     const duplicate = await call(kai.token, "POST", "/api/sync/ended-guest", {
       changes: [count],
     });
@@ -738,23 +766,6 @@ describe("a guest's work on assigned work orders (#176)", () => {
     const jo = await guest(site, "Jo Discrepancy");
     assert.equal((await assign(theirs, [jo.id])).status, 200);
     const discrepancy = await assignCount(theirs, stock.id, jo.id);
-    await withActor(h.pool, h.admin, async (tx) => {
-      await updateRecord(tx, "site", site.id, {
-        count_approval_threshold: "4",
-      });
-      const ledger = await tx.client.query<{ id: string }>(
-        `SELECT c.id FROM part_site_cost c JOIN part_bin b
-           ON b.site_id = c.site_id AND b.part_id = c.part_id
-         WHERE b.id = $1 AND c.deleted_at IS NULL`,
-        [stock.id],
-      );
-      assert.ok(ledger.rows[0]);
-      await updateRecord(tx, "part_site_cost", ledger.rows[0].id, {
-        stock_value: "32",
-        average_cost: "4",
-        has_cost_basis: true,
-      });
-    });
     const threshold = await call(jo.token, "POST", "/api/sync/push", {
       changes: [
         {
@@ -778,6 +789,7 @@ describe("a guest's work on assigned work orders (#176)", () => {
     });
     const pending = threshold.body.receipts?.[0];
     assert.equal(pending?.outcome, "late", JSON.stringify(threshold.body));
+    assert.equal(await reasonOf(pending.review_id), "count_discrepancy");
     assert.equal(await readStock(), "8.000");
     // Hum never sends a guest the held count's cost (#1121).
     const pulled = await call(jo.token, "POST", "/api/sync/pull", {

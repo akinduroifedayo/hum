@@ -12,7 +12,6 @@ import {
   isDay,
   isWorkOrderStatus,
   type Keep,
-  type LateReason,
   MAX_DOCUMENT_NOTE,
   MAX_REJECT_REASON_LENGTH,
   type MovementReviewDecision,
@@ -547,9 +546,9 @@ function LateSection({
   );
 }
 
-/** `Late entry`, or `Awaiting approval` for a count held for its value. */
-function lateLabel({ late_reason }: { late_reason: LateReason }) {
-  return isApprovalHold(late_reason) ? copy.awaitingApproval : copy.lateEntry;
+/** `Late entry`, or `Awaiting approval` for a held count. */
+function lateLabel(entry: LateItem["entry"]) {
+  return isApprovalHold(entry) ? copy.awaitingApproval : copy.lateEntry;
 }
 
 function lateName(item: LateItem): string {
@@ -965,14 +964,14 @@ function LateSheet({
       </View>
       <Section
         title={
-          isApprovalHold(entry.late_reason)
-            ? copy.whyApprovalIsNeeded
-            : copy.whyItsLate
+          isApprovalHold(entry) ? copy.whyApprovalIsNeeded : copy.whyItsLate
         }
         foot={
-          isApprovalHold(entry.late_reason)
-            ? copy.approvalNeededExplained
-            : undefined
+          !isApprovalHold(entry)
+            ? undefined
+            : entry.late_reason === "access_ended"
+              ? copy.guestAccessEnded
+              : copy.approvalNeededExplained
         }
       >
         <InfoRow
