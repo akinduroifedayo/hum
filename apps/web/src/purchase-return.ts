@@ -1,9 +1,10 @@
 import { type Returnable, returnTarget } from "./focus-return.ts";
 
 /**
- * Where focus goes when Back leaves a Purchases detail pane (#1121): the
- * button that opened it, else the same row in the list (the list may have
- * loaded again), else the record Back returned to, else the page heading.
+ * Where focus goes when Back leaves a Purchases detail pane (#1121). Back to
+ * a record stays in that record. Back to the list goes to the button that
+ * opened the pane, else the same row (the list may have loaded again). When
+ * neither is shown, focus goes to the record, else the page heading.
  */
 export function purchaseReturnTarget<T extends Returnable>(input: {
   toRecord: boolean;
@@ -12,9 +13,10 @@ export function purchaseReturnTarget<T extends Returnable>(input: {
   record: T | null;
   pageHeading: () => T | null;
 }): T | null {
-  return returnTarget(input.opener, () =>
-    returnTarget(input.row, () =>
-      returnTarget(input.record, input.pageHeading),
-    ),
-  );
+  const { toRecord, opener, row, record } = input;
+  const order = toRecord ? [record, opener, row] : [opener, row, record];
+  return order.reduceRight<() => T | null>(
+    (next, element) => () => returnTarget(element, next),
+    input.pageHeading,
+  )();
 }

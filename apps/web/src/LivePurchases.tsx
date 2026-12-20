@@ -342,10 +342,11 @@ export function LivePurchases({
     )
       return;
     const from = origin.current;
-    if (from && list.current && !opener.current?.isConnected)
+    const toRecord = open && from !== null;
+    if (from && !toRecord && list.current && !opener.current?.isConnected)
       list.current.scrollTop = from.scroll;
     purchaseReturnTarget<HTMLElement>({
-      toRecord: open && from !== null,
+      toRecord,
       opener: opener.current,
       row: from
         ? (list.current?.querySelector<HTMLElement>(
@@ -355,7 +356,7 @@ export function LivePurchases({
       record: heading.current,
       pageHeading,
     })?.focus();
-  }, [returning, online, queue, failed]);
+  }, [returning, online, queue, failed, open]);
 
   function openedFrom(button: HTMLButtonElement, row?: string) {
     opener.current = button;
@@ -907,7 +908,10 @@ export function LivePurchases({
                     <button
                       type="button"
                       className="hum-btn"
-                      onClick={() => edit(row)}
+                      onClick={(event) => {
+                        opener.current = event.currentTarget;
+                        edit(row);
+                      }}
                     >
                       {w.edit}
                     </button>
