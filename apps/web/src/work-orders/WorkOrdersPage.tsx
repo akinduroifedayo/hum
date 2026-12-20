@@ -3493,7 +3493,15 @@ function Readiness({
                             )
                           }
                         >
-                          {purchaseCopy.orders} · {booking.order_id}
+                          {purchaseCopy.orders}
+                          {booking.order_code ? (
+                            <>
+                              {" · "}
+                              <span className="wo-code">
+                                {booking.order_code}
+                              </span>
+                            </>
+                          ) : null}
                         </button>
                       )}
                     </span>

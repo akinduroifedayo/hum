@@ -239,6 +239,7 @@ function LineRow({
         <View style={{ paddingLeft: spacing.lg + 24 }}>
           <PurchaseOrderLink
             id={line.purchase.order_id}
+            code={line.purchase.order_code}
             allocated={line.purchase.allocated}
           />
         </View>

@@ -221,7 +221,11 @@ export function PhoneDeliveryResolution({
               </Note>
             )}
             {row.amendment && (
-              <Note>{words.amendmentStatus(row.amendment.status)}</Note>
+              <Note>
+                {(data.order_code ?? order.code)
+                  ? `${words.amendmentTo(data.order_code ?? order.code ?? "")} · ${words.amendmentStatus(row.amendment.status)}`
+                  : words.amendmentStatus(row.amendment.status)}
+              </Note>
             )}
             {online &&
               data.can_resolve &&

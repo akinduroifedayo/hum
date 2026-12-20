@@ -25,7 +25,10 @@ export function PhoneReceiptSources({
   onOpenJob,
   disabled = false,
 }: {
-  source: Pick<PurchaseReceiving, "request_id" | "jobs" | "job_names">;
+  source: Pick<
+    PurchaseReceiving,
+    "request_id" | "request_code" | "jobs" | "job_names"
+  >;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
   disabled?: boolean;
@@ -40,7 +43,7 @@ export function PhoneReceiptSources({
             disabled={disabled}
             onPress={() => onOpenRequest(source.request_id)}
           >
-            {source.request_id}
+            {source.request_code ?? purchaseCopy.request}
           </Button>
           {receivingJobs(source).map(({ id, label }) =>
             onOpenJob ? (
@@ -201,7 +204,7 @@ export function PhonePurchaseReceiving({
   }
   return (
     <>
-      <Note>{`${receivingTitle} · ${live.id} · ${live.vendor}`}</Note>
+      <Note>{`${receivingTitle} · ${live.code ? `${live.code} · ` : ""}${live.vendor}`}</Note>
       {live.destination && (
         <Note>
           {directPurchaseCopy.label(live.destination.line_kind)} ·{" "}

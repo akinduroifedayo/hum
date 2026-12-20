@@ -97,6 +97,7 @@ export function purchaseServiceDatePath(
 
 export interface PurchaseOrderRecord {
   id: string;
+  code?: string;
   site_id: string;
   version: number;
   status: PurchaseOrderStatus;
@@ -149,6 +150,7 @@ export function parsePurchaseOrder(
     throw new Error("invalid_purchase_order");
   return {
     id: order.id,
+    ...(typeof order.code === "string" && { code: order.code }),
     site_id: order.site_id,
     version: order.version,
     status: order.status,

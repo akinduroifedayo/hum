@@ -238,14 +238,18 @@ export function PhonePurchaseAllocations({
                 const destination = source?.destination;
                 return (
                   <View key={line.request_id}>
-                    <Note>{source?.part_name ?? line.request_id}</Note>
+                    <Note>
+                      {[source?.code, source?.part_name]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Note>
                     {destination && (
                       <Note>
                         {directPurchaseCopy.label(destination.line_kind)} ·{" "}
                         {purchaseDestinationLabel(destination)}
                       </Note>
                     )}
-                    <Note>{`${line.request_id} · ${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
+                    <Note>{`${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
                     <Note>{`${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${order.currency}`}</Note>
                   </View>
                 );
@@ -262,9 +266,9 @@ export function PhonePurchaseAllocations({
               }}
             >
               <HumText type="row-title" color={colors.textPrimary}>
-                {source.part_name}
+                {[source.code, source.part_name].filter(Boolean).join(" · ")}
               </HumText>
-              <Note>{`${source.id} · ${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}</Note>
+              <Note>{`${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}</Note>
               {!source.allocation_remaining && <Note>{w.noBalance}</Note>}
               {fields(source.id).map((row, index, all) => {
                 const enabled =

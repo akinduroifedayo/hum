@@ -20,6 +20,7 @@ type Terms = PurchaseTerms & {
 };
 type RequestVersion<Status> = {
   id: string;
+  code?: string;
   version: number;
   status: Status;
   terms: Terms;
@@ -41,6 +42,7 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   allocation_jobs?: PurchaseJob[];
   allocation_orders?: {
     id: string;
+    code?: string;
     status: PurchaseOrderStatus;
     vendor_name: string;
     total_cost: string;
@@ -254,13 +256,22 @@ export type AllocationInputLine = {
   jobs: PurchaseJob[];
 };
 
-/** A line by its part and its request, as one part can have several requests. */
+/** A line by its request code and part, as one part can have several requests. */
 export function allocatedLineName(
-  lines: readonly { id: string; part_name?: string; request_id: string }[],
+  lines: readonly {
+    id: string;
+    part_name?: string;
+    request_id: string;
+    request_code?: string;
+  }[],
   id: string,
 ) {
   const line = lines.find((line) => line.id === id);
-  return [line?.part_name, line?.request_id].filter(Boolean).join(" · ");
+  return (
+    [line?.request_code, line?.part_name].filter(Boolean).join(" · ") ||
+    line?.request_id ||
+    ""
+  );
 }
 
 /**
@@ -423,6 +434,7 @@ export function parseSavedAllocations(value: unknown) {
 export type AllocatedOrderRecord = {
   order: {
     id: string;
+    code?: string;
     site_id: string;
     status: PurchaseOrderStatus;
     version: number;
@@ -435,6 +447,7 @@ export type AllocatedOrderRecord = {
   lines: {
     id: string;
     request_id: string;
+    request_code?: string;
     part_name?: string;
     destination?: DirectPurchaseDestination;
     service_date?: PurchaseServiceDate | null;

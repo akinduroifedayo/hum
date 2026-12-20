@@ -234,6 +234,7 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
     {
       key: 0,
       order_id: original.id,
+      order_code: original.code,
       allocated: true,
       dispatched: false,
       dated: true,
@@ -307,6 +308,7 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
     {
       key: 0,
       order_id: original.id,
+      order_code: original.code,
       allocated: true,
       dispatched: true,
       dated: false,

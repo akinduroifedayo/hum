@@ -412,9 +412,9 @@ export function PurchaseOrderNotice({
                 ) : pickerRows.length === 0 ? (
                   <Note>{receivingCopy.noOrders}</Note>
                 ) : (
-                  pickerRows.map(({ id, kind, vendor, due }) => (
+                  pickerRows.map(({ id, code, kind, vendor, due }) => (
                     <Button key={id} onPress={() => select({ kind, id })}>
-                      {`${vendor} · ${id} · ${receivingCopy.due} ${due}`}
+                      {`${code ? `${code} · ` : ""}${vendor} · ${receivingCopy.due} ${due}`}
                     </Button>
                   ))
                 )}
@@ -521,9 +521,11 @@ export function PurchaseOrderNotice({
                   }}
                 >
                   <HumText type="row-title" color={colors.textPrimary}>
-                    {order.vendor_name}
+                    {order.code
+                      ? `${order.code} · ${order.vendor_name}`
+                      : order.vendor_name}
                   </HumText>
-                  <Note>{`${order.id} · ${w[order.status]} · ${vendorMoney(order.total_cost, order.currency)}`}</Note>
+                  <Note>{`${w[order.status]} · ${vendorMoney(order.total_cost, order.currency)}`}</Note>
                 </Pressable>
               ))}
               {current.rows.map((row) => {
@@ -565,9 +567,12 @@ export function PurchaseOrderNotice({
                       }}
                     >
                       <HumText type="row-title" color={colors.textPrimary}>
-                        {row.vendor_name}
+                        {shown.code
+                          ? `${shown.code} · ${row.vendor_name}`
+                          : row.vendor_name}
                       </HumText>
-                      <Note>{`${shown.id} · ${w[shown.status]} · ${vendorMoney(shown.terms.total_cost, shown.terms.currency)}`}</Note>
+                      <Note>{`${w[shown.status]} · ${vendorMoney(shown.terms.total_cost, shown.terms.currency)}`}</Note>
+                      <Note>{`${row.part_name} · ${shown.terms.stock_units}`}</Note>
                     </Pressable>
                   </View>
                 ) : null;
@@ -591,9 +596,13 @@ export function PurchaseOrderNotice({
             </>
           ) : record && version ? (
             <>
-              <Note>{`${record.order ? w.order : w.request} ${version.id} · ${w.version} ${version.version} · ${w[version.status]}`}</Note>
+              <Note>{`${w.version} ${version.version} · ${w[version.status]}`}</Note>
               <HumText type="row-title" color={colors.textPrimary}>
-                {record.part_name}
+                {version.code
+                  ? `${version.code} · ${record.order ? record.vendor_name : record.part_name}`
+                  : record.order
+                    ? record.vendor_name
+                    : record.part_name}
               </HumText>
               {prepare &&
                 online &&
@@ -612,7 +621,7 @@ export function PurchaseOrderNotice({
                     key={order.id}
                     onPress={() => select({ kind: "allocation", id: order.id })}
                   >
-                    {`${order.vendor_name} · ${w[order.status]}`}
+                    {`${order.code ? `${order.code} · ` : ""}${order.vendor_name} · ${w[order.status]}`}
                   </Button>
                 ))}
               <PurchaseQuoteView
@@ -652,10 +661,17 @@ export function PurchaseOrderNotice({
                     <Note>{`${receivingCopy.accepted} ${receipt.accepted} · ${receivingCopy.damaged} ${receipt.damaged} · ${receivingCopy.held} ${receipt.supplier_return || receipt.amendment?.status === "accepted" ? 0 : receipt.held} · ${receivingCopy.due} ${receipt.due}`}</Note>
                     {receipt.held_acceptance?.actor && (
                       <Note>
-                        {purchaseExceptionCopy.acceptedBy(
-                          receipt.held_acceptance.actor,
-                          receipt.held_acceptance.amendment_id,
-                        )}
+                        {record.receivingOrder?.code || record.order?.code
+                          ? purchaseExceptionCopy.acceptedByAmendmentTo(
+                              receipt.held_acceptance.actor,
+                              record.receivingOrder?.code ??
+                                record.order?.code ??
+                                "",
+                            )
+                          : purchaseExceptionCopy.acceptedBy(
+                              receipt.held_acceptance.actor,
+                              receipt.held_acceptance.amendment_id,
+                            )}
                       </Note>
                     )}
                   </View>

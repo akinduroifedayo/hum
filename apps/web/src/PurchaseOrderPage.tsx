@@ -136,11 +136,21 @@ export function PurchaseOrderPage({
           <div className="parts-detail-title-group">
             <small>{site.name}</small>
             <small>
-              {w.order} / {id}
+              {order?.code ? (
+                <span className="wo-code">{order.code}</span>
+              ) : (
+                w.order
+              )}
               {order && ` · ${w.version} ${order.version}`}
             </small>
             <h1 ref={heading} tabIndex={-1} className="hum-type-title-page">
-              {order?.vendor ?? w.order}
+              {order?.code ? (
+                <>
+                  <span className="wo-code">{order.code}</span> · {order.vendor}
+                </>
+              ) : (
+                (order?.vendor ?? w.order)
+              )}
             </h1>
           </div>
           {order && (

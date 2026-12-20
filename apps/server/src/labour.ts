@@ -617,7 +617,13 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     const holds = byOrder(await holdsOf(pool, workOrderIds));
     const costs = byOrder(await costRows(pool, workOrderIds));
     const other = byOrder(await otherCostRows(pool, workOrderIds));
-    const purchases = byOrder(await directPurchaseCostRows(pool, workOrderIds));
+    const purchases = byOrder(
+      await directPurchaseCostRows(
+        pool,
+        workOrderIds,
+        mayDo(found.held, "readPurchases"),
+      ),
+    );
     const now = new Date().toISOString();
     const names = new Map<string, string>();
     const workOrders = workOrderIds.map((id) => ({
@@ -800,7 +806,23 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       const labour = await labourOf(pool, personId, workOrderId);
       if (!labour) return { error: "not_found" };
       const other = otherCostLines(await otherCostRows(pool, [workOrderId]));
-      const purchases = await directPurchaseCostRows(pool, [workOrderId]);
+      const orderSite = (
+        await pool.query<{ site_id: string }>(
+          "SELECT site_id FROM work_order WHERE id = $1",
+          [workOrderId],
+        )
+      ).rows[0]?.site_id;
+      const held = orderSite
+        ? await rolesOnWorkOrder(pool, personId, {
+            id: workOrderId,
+            site_id: orderSite,
+          })
+        : null;
+      const purchases = await directPurchaseCostRows(
+        pool,
+        [workOrderId],
+        !!held && mayDo(held, "readPurchases"),
+      );
       return {
         ...workOrderCost(labour, {
           parts: sumDirectPurchaseCosts(purchases, "parts"),
@@ -990,7 +1012,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
           access.cost ? holdsOf(pool, ids) : [],
           access.cost ? costRows(pool, ids) : [],
           otherCostRows(pool, ids),
-          directPurchaseCostRows(pool, ids),
+          directPurchaseCostRows(pool, ids, mayDo(found.held, "readPurchases")),
         ]);
       const people = await pool.query<{ id: string; name: string }>(
         "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",

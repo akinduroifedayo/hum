@@ -114,6 +114,7 @@ export async function readServiceDate(
 export async function directPurchaseCostRows(
   db: PurchaseDb,
   workOrders: readonly string[],
+  mayLink = false,
 ) {
   if (workOrders.length === 0) return [];
   const { rows } = await db.query<{
@@ -121,6 +122,7 @@ export async function directPurchaseCostRows(
     work_order_id: string;
     kind: "parts" | "services";
     order_id: string;
+    order_code: string | null;
     allocated: boolean;
     name: string;
     amount: string;
@@ -131,6 +133,7 @@ export async function directPurchaseCostRows(
        SELECT r.id, q.destination_work_order_id AS work_order_id,
               CASE q.line_kind WHEN 'service' THEN 'services' ELSE 'parts' END AS kind,
               COALESCE(r.order_id, a.order_id) AS order_id,
+              COALESCE(o.code, ao.code) AS order_code,
               r.allocation_id IS NOT NULL AS allocated, p.name,
               r.accepted_units::bigint AS units, r.created_at AS recorded_at, r.receipt_value,
               sum(r.receipt_value) OVER (
@@ -140,17 +143,20 @@ export async function directPurchaseCostRows(
        FROM purchase_receipt r
        JOIN purchase_request q ON q.site_id = r.site_id AND q.id = r.request_id
        JOIN part p ON p.id = q.part_id
+       LEFT JOIN purchase_order o ON o.site_id = r.site_id AND o.id = r.order_id
        LEFT JOIN purchase_order_allocation a ON a.site_id = r.site_id AND a.id = r.allocation_id
+       LEFT JOIN purchase_allocated_order ao ON ao.site_id = a.site_id AND ao.id = a.order_id
        WHERE q.destination_work_order_id = ANY($1::uuid[]) AND q.line_kind IN ('item', 'service')
          AND r.accepted_units > 0
      )
-     SELECT id, work_order_id, kind, order_id, allocated, name, units::float8 AS units,
+     SELECT id, work_order_id, kind, order_id, order_code, allocated, name, units::float8 AS units,
             (round(running, 2) - round(running - receipt_value, 2))::text AS amount, recorded_at
      FROM received ORDER BY recorded_at DESC, id DESC`,
     [workOrders],
   );
-  return rows.map(({ recorded_at, ...row }) => ({
+  return rows.map(({ recorded_at, order_code, ...row }) => ({
     ...row,
+    ...(mayLink && order_code ? { order_code } : {}),
     recorded_at: recorded_at.toISOString(),
   }));
 }
@@ -164,6 +170,7 @@ export async function serviceBookingsOf(
   const { rows } = await db.query<{
     key: string;
     order_id: string | null;
+    order_code: string | null;
     allocated: boolean;
     dispatched: boolean;
     dated: boolean;
@@ -173,7 +180,7 @@ export async function serviceBookingsOf(
          AND destination_work_order_id = $2 AND line_kind = 'service'
          AND status IN ('pending', 'approved') AND deleted_at IS NULL
      ), orders AS (
-       SELECT q.id AS request_id, o.id AS key, o.id AS order_id, false AS allocated,
+       SELECT q.id AS request_id, o.id AS key, o.id AS order_id, o.code AS order_code, false AS allocated,
               o.status = 'dispatched' AS dispatched, d.vendor_date IS NOT NULL AS dated,
               t.stock_units AS units
        FROM services q JOIN purchase_order o ON o.request_id = q.id AND o.site_id = $1
@@ -181,26 +188,29 @@ export async function serviceBookingsOf(
        LEFT JOIN purchase_service_date d ON d.site_id = $1 AND d.order_id = o.id
        WHERE o.deleted_at IS NULL AND o.status <> 'rejected'
        UNION ALL
-       SELECT q.id, a.id, o.id, true, o.status = 'dispatched', d.vendor_date IS NOT NULL,
+       SELECT q.id, a.id, o.id, o.code, true, o.status = 'dispatched', d.vendor_date IS NOT NULL,
               a.assigned_units
        FROM services q JOIN purchase_order_allocation a ON a.request_id = q.id AND a.site_id = $1
        JOIN purchase_allocated_order o ON o.site_id = $1 AND o.id = a.order_id
        LEFT JOIN purchase_service_date d ON d.site_id = $1 AND d.allocation_id = a.id
        WHERE a.deleted_at IS NULL AND o.deleted_at IS NULL AND o.status <> 'rejected'
      )
-     SELECT key::text, order_id, allocated, dispatched, dated FROM orders
+     SELECT key::text, order_id, order_code, allocated, dispatched, dated FROM orders
      UNION ALL
-     SELECT q.id::text, NULL, false, false, false FROM services q
+     SELECT q.id::text, NULL, NULL, false, false, false FROM services q
        JOIN purchase_request r ON r.id = q.id
        WHERE r.requested_units > COALESCE((SELECT sum(o.units) FROM orders o WHERE o.request_id = q.id), 0)
      ORDER BY key`,
     [site, workOrder],
   );
-  return rows.map(({ order_id, allocated, dispatched, dated }, index) => ({
-    key: index,
-    order_id: mayLink ? order_id : null,
-    allocated: mayLink && allocated,
-    dispatched,
-    dated,
-  }));
+  return rows.map(
+    ({ order_id, order_code, allocated, dispatched, dated }, index) => ({
+      key: index,
+      order_id: mayLink ? order_id : null,
+      ...(mayLink && order_code ? { order_code } : {}),
+      allocated: mayLink && allocated,
+      dispatched,
+      dated,
+    }),
+  );
 }

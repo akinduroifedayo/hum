@@ -101,11 +101,21 @@ test("a direct purchase names its work order by code and title", () => {
 
 test("two requests for one part stay apart in the order editor", () => {
   const lines = [
-    { id: "a", part_name: "V-Belt", request_id: "request-1" },
-    { id: "b", part_name: "V-Belt", request_id: "request-2" },
+    {
+      id: "a",
+      part_name: "V-Belt",
+      request_id: "request-1",
+      request_code: "PR-0001",
+    },
+    {
+      id: "b",
+      part_name: "V-Belt",
+      request_id: "request-2",
+      request_code: "PR-0002",
+    },
   ];
-  assert.equal(allocatedLineName(lines, "a"), "V-Belt · request-1");
-  assert.equal(allocatedLineName(lines, "b"), "V-Belt · request-2");
+  assert.equal(allocatedLineName(lines, "a"), "PR-0001 · V-Belt");
+  assert.equal(allocatedLineName(lines, "b"), "PR-0002 · V-Belt");
 });
 
 test("a wrong quantity points at the field to correct", () => {

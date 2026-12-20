@@ -94,7 +94,7 @@ export function allocatedReceiptOrder(
   if (!line.receiving) return undefined;
   return {
     ...record.order,
-    part: line.part_name ?? line.request_id,
+    part: line.part_name ?? line.request_code ?? "",
     vendor: record.vendor_name,
     currency: line.terms.currency,
     lead_days: line.terms.lead_time_days,
@@ -114,6 +114,7 @@ export function receivablePurchaseOrdersPath(site: string, search: string) {
 
 export function parseReceivablePurchaseOrders(value: unknown): {
   id: string;
+  code?: string;
   kind: "order" | "allocation";
   vendor: string;
   due: number;
@@ -141,7 +142,13 @@ export function parseReceivablePurchaseOrders(value: unknown): {
       row.due <= 0
     )
       throw new Error("invalid_receivable_order");
-    return { id: row.id, kind: row.kind, vendor: row.vendor, due: row.due };
+    return {
+      id: row.id,
+      ...("code" in row && typeof row.code === "string" && { code: row.code }),
+      kind: row.kind,
+      vendor: row.vendor,
+      due: row.due,
+    };
   });
 }
 
@@ -209,6 +216,8 @@ export interface PurchaseReceiving {
   enabled: boolean;
   due: number;
   request_id: string;
+  request_code?: string;
+  order_code?: string;
   jobs: string[];
   /** The same jobs with their codes and titles. */
   job_names?: PurchaseJob[];
@@ -284,6 +293,12 @@ export function parsePurchaseReceiving(value: unknown): PurchaseReceiving {
   return {
     enabled: data.enabled,
     request_id: data.request_id,
+    ...(typeof data.request_code === "string" && {
+      request_code: data.request_code,
+    }),
+    ...(typeof data.order_code === "string" && {
+      order_code: data.order_code,
+    }),
     due: data.due,
     jobs: data.jobs,
     history: data.history,
@@ -322,7 +337,7 @@ export const receivingCopy = {
     return t("session.purchase-receiving.chooseOrder");
   },
   get searchOrder() {
-    return t("session.purchase-receiving.searchOrder");
+    return t("session.purchase-receiving.searchOrderCode");
   },
   get noOrders() {
     return t("session.purchase-receiving.noOrders");
@@ -448,6 +463,30 @@ export const purchaseExceptionCopy = {
   },
   acceptedBy(actor: string, reference: string) {
     return t("session.purchase-exceptions.acceptedBy", { actor, reference });
+  },
+  amendmentTo(code: string) {
+    return t("session.purchase-exceptions.amendmentTo", { code });
+  },
+  acceptedByAmendmentTo(actor: string, code: string) {
+    return t("session.purchase-exceptions.acceptedByAmendmentTo", {
+      actor,
+      code,
+    });
+  },
+  amendmentQuantityChange(
+    before: number,
+    after: number,
+    unit: string,
+    status: string,
+    date: string,
+  ) {
+    return t("session.purchase-exceptions.amendmentQuantityChange", {
+      before,
+      after,
+      unit,
+      status,
+      date,
+    });
   },
   get amendmentAlreadyOpen() {
     return t("session.purchase-exceptions.amendmentAlreadyOpen");
