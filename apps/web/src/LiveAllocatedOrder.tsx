@@ -237,8 +237,9 @@ export function LiveAllocatedOrder({
               )}
               <p>
                 {line.destination ? w.units : w.stockUnits}{" "}
-                {line.terms.stock_units} · {w.packs} {line.terms.packs} ·{" "}
-                {line.terms.total_cost} {line.terms.currency}
+                {line.terms.stock_units} · {w.packs}{" "}
+                {line.terms.packs ?? w.unknown} · {line.terms.total_cost}{" "}
+                {line.terms.currency}
               </p>
               <p>
                 {w.expected} {line.terms.expected_date ?? "–"}
@@ -333,8 +334,9 @@ export function LiveAllocatedOrder({
                           ?.request_id
                       }{" "}
                       · {w.units} {line.assigned_units} · {w.stockUnits}{" "}
-                      {line.terms.stock_units} · {w.packs} {line.terms.packs} ·{" "}
-                      {w.expected} {line.terms.expected_date ?? "–"} ·{" "}
+                      {line.terms.stock_units} · {w.packs}{" "}
+                      {line.terms.packs ?? w.unknown} · {w.expected}{" "}
+                      {line.terms.expected_date ?? "–"} ·{" "}
                       {line.terms.total_cost} {review.preview.currency}
                     </p>
                   ))}

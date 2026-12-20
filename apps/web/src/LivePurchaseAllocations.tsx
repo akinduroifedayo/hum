@@ -3,6 +3,7 @@ import {
   type AllocationLineDraft,
   type AllocationPreview,
   allocatedOrdersPath,
+  allocationBalanceText,
   directPurchaseCopy,
   formatMinor,
   groupAllocationDraft,
@@ -235,7 +236,7 @@ export function LivePurchaseAllocations({
                     )}
                     <p>
                       {line.request_id} · {w.assigned} {line.units} · {w.packs}{" "}
-                      {line.terms.packs} ·{" "}
+                      {line.terms.packs ?? w.unknown} ·{" "}
                       {destination ? w.units : w.stockUnits}{" "}
                       {line.terms.stock_units} · {w.packExcess}{" "}
                       {line.terms.stock_units - line.units}
@@ -260,12 +261,7 @@ export function LivePurchaseAllocations({
               )}
               <p>
                 {source.id} · {w.requested} {source.terms.stock_units} ·{" "}
-                {w.assigned}{" "}
-                {fields(source.id).reduce(
-                  (n, row) => n + (Number(row.units) || 0),
-                  0,
-                )}{" "}
-                · {w.remaining} {source.allocation_remaining ?? 0}
+                {allocationBalanceText(source, fields(source.id))}
               </p>
               {invalid === source.id && <p role="alert">{w.allocationError}</p>}
               {!source.allocation_remaining && <p>{w.noBalance}</p>}
