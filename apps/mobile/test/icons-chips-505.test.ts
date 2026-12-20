@@ -76,7 +76,12 @@ describe("planner overload uses the warning icon (#646)", () => {
 describe("work order IDs use RecordTag (#647)", () => {
   it("chips the work order code in the asset cost rollup", () => {
     const row = fn(read("../src/cost/AssetCostRollup.tsx"), "GroupRow");
-    assert.match(row, /<RecordTag code=\{group\.workOrder\.code\} \/>/);
+    // A direct charge has no work order (#1121), so the row reads it once.
+    assert.match(row, /const workOrder = group\.workOrder;/);
+    assert.match(
+      row,
+      /\{workOrder\?\.code \? \(\s*<RecordTag code=\{workOrder\.code\} \/>/,
+    );
   });
 
   it("chips the code in the Inbox's decided row and row code", () => {
