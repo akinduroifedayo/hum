@@ -300,6 +300,7 @@ export function PhonePurchaseAllocations({
                           key={offer.id}
                           label={offer.vendor_name}
                           selected={offer.id === row.offer}
+                          hint={error("offer")}
                           choose={() => {
                             if (enabled) update({ ...row, offer: offer.id });
                           }}

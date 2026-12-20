@@ -42,8 +42,11 @@ function split(source: Record<string, unknown>, vendors: unknown[] = []) {
     {
       ...stands,
       empty: () => ({ offer: "", units: "", jobs: {} }),
-      PurchaseChoice: "View",
+      Pressable: "View",
+      Icon: "View",
+      ui: {},
     },
+    ["parts/PurchaseFixtureScreen.tsx"],
   );
   const show = () =>
     screen.show(() => ({
@@ -115,12 +118,13 @@ test("a wrong quantity on the phone is named under the field to correct", async 
   const parts = () => form.show().at(-1)?.parts ?? [];
   const inputs = () =>
     parts().filter((part) => part.props.keyboardType === "number-pad");
+  const choices = () =>
+    parts().filter((part) => part.props.accessibilityRole === "button");
   const call = (handler: unknown, ...args: unknown[]) => {
     assert.ok(typeof handler === "function", "nothing to press or type in");
     handler(...args);
   };
-  const choose = (at: number) =>
-    call(parts().filter((part) => part.props.choose)[at]?.props.choose);
+  const choose = (at: number) => call(choices()[at]?.props.onPress);
   const type = (at: number, value: string) =>
     call(inputs()[at]?.props.onChangeText, value);
   const press = (label: string) =>
@@ -137,6 +141,7 @@ test("a wrong quantity on the phone is named under the field to correct", async 
     );
     return {
       lines,
+      choices: choices().map((part) => part.props.accessibilityHint),
       hinted: inputs().map((part) => part.props.accessibilityHint),
     };
   };
@@ -144,6 +149,7 @@ test("a wrong quantity on the phone is named under the field to correct", async 
 
   assert.deepEqual(review(), {
     lines: [vendor, allocationError, units],
+    choices: [allocationError, allocationError],
     hinted: [none, none],
   });
   choose(0);
@@ -153,6 +159,7 @@ test("a wrong quantity on the phone is named under the field to correct", async 
   type(2, "1");
   assert.deepEqual(review(), {
     lines: [vendor, units, allocationError, vendor, units],
+    choices: [none, none, none, none],
     hinted: [allocationError, none, none, none],
   });
   type(0, "7");

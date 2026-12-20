@@ -87,17 +87,20 @@ export function PurchaseChoice({
   selected,
   choose,
   disabled = false,
+  hint,
 }: {
   label: string;
   selected: boolean;
   choose: () => void;
   disabled?: boolean;
+  hint?: string;
 }) {
   const { colors } = useShell();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
+      accessibilityHint={hint}
       disabled={disabled}
       onPress={choose}
       style={[

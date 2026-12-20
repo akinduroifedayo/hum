@@ -320,11 +320,7 @@ export function groupAllocationDraft(
         return fault(index, "offer");
       total += units;
       const rowsToFill = Math.min(rows.length, remaining) - index - 1;
-      if (
-        !Number.isSafeInteger(units) ||
-        units <= 0 ||
-        total + rowsToFill > remaining
-      )
+      if (units <= 0 || total + rowsToFill > remaining)
         return fault(index, "units");
       const jobs = Object.entries(row.jobs)
         .flatMap(([work_order_id, input]) =>
