@@ -8,16 +8,18 @@ export const PurchaseOrderLinkContext = createContext<
 
 export function PurchaseOrderLink({
   id,
+  code,
   allocated,
 }: {
   id: string;
+  code?: string | undefined;
   allocated: boolean;
 }) {
   const open = useContext(PurchaseOrderLinkContext);
-  return open ? (
+  return open && code ? (
     <TextButton
       align="start"
-      label={`${purchaseCopy.orders} · ${id}`}
+      label={`${purchaseCopy.orders} · ${code}`}
       onPress={() => open(id, allocated)}
     />
   ) : null;

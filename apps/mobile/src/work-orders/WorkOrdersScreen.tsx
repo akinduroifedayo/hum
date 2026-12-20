@@ -3077,6 +3077,7 @@ function ReadinessGroup({
                   {booking.order_id && (
                     <PurchaseOrderLink
                       id={booking.order_id}
+                      code={booking.order_code}
                       allocated={booking.allocated}
                     />
                   )}

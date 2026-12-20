@@ -144,7 +144,14 @@ export function LivePurchases({
   const root = purchaseRequestsPath(site.id);
   const rows = queue?.rows.filter((row) => !orders || row.order) ?? [];
   const matches = rows.filter((row) =>
-    [row.id, row.order?.id, row.part_name, row.vendor_name]
+    [
+      row.code,
+      row.order?.code,
+      row.id,
+      row.order?.id,
+      row.part_name,
+      row.vendor_name,
+    ]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -153,7 +160,7 @@ export function LivePurchases({
     ? allocatedPurchaseRows(queue?.rows ?? [])
     : [];
   const matchingAllocations = listedAllocations.filter((order) =>
-    [order.id, order.vendor_name]
+    [order.code, order.id, order.vendor_name]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
@@ -173,6 +180,7 @@ export function LivePurchases({
     row && version
       ? {
           id: version.id,
+          ...(version.code && { code: version.code }),
           site_id: site.id,
           version: version.version,
           status: version.status,
@@ -603,6 +611,11 @@ export function LivePurchases({
                   >
                     <span className="purchase-line">
                       <span className="parts-result-name">
+                        {order.code && (
+                          <>
+                            <span className="wo-code">{order.code}</span> ·{" "}
+                          </>
+                        )}
                         {order.vendor_name}
                       </span>
                       <span className="parts-result-avail">
@@ -610,7 +623,7 @@ export function LivePurchases({
                       </span>
                     </span>
                     <span className="parts-result-meta">
-                      <span>{order.id}</span> <span>{w[order.status]}</span>
+                      <span>{site.name}</span> · <span>{w[order.status]}</span>
                     </span>
                   </button>
                 </li>
@@ -656,6 +669,11 @@ export function LivePurchases({
                     >
                       <span className="purchase-line">
                         <span className="parts-result-name">
+                          {current.code && (
+                            <>
+                              <span className="wo-code">{current.code}</span> ·{" "}
+                            </>
+                          )}
                           {item.vendor_name}
                         </span>
                         <span className="parts-result-avail">
@@ -663,8 +681,11 @@ export function LivePurchases({
                         </span>
                       </span>
                       <span className="parts-result-meta">
-                        <span>{current.id}</span>{" "}
+                        <span>{site.name}</span> ·{" "}
                         <span>{w[current.status]}</span>
+                      </span>
+                      <span className="parts-result-meta">
+                        {item.part_name} · {current.terms.stock_units}
                       </span>
                     </button>
                   </li>
@@ -829,11 +850,17 @@ export function LivePurchases({
               </button>
               <header className="purchase-section">
                 <small>
-                  {site.name} · {quote.id} · {w.version} {quote.version}
+                  {site.name} · {w.version} {quote.version}
                 </small>
                 <h2 className="hum-type-title-page" ref={heading} tabIndex={-1}>
-                  {row.part_name}
+                  {quote.code && (
+                    <>
+                      <span className="wo-code">{quote.code}</span> ·{" "}
+                    </>
+                  )}
+                  {orders ? row.vendor_name : row.part_name}
                 </h2>
+                {orders && <p>{row.part_name}</p>}
                 <span className="purchase-badge" data-state={quote.status}>
                   {w[quote.status]}
                 </span>
@@ -857,7 +884,16 @@ export function LivePurchases({
                       setLegacyOrder(row.order?.id);
                     }}
                   >
-                    {orders ? w.activity : w.order}
+                    {orders ? (
+                      w.activity
+                    ) : row.order.code ? (
+                      <>
+                        <span className="wo-code">{row.order.code}</span> ·{" "}
+                        {row.vendor_name}
+                      </>
+                    ) : (
+                      w.order
+                    )}
                   </button>
                 )}
               </section>
@@ -869,6 +905,11 @@ export function LivePurchases({
                   className="purchase-link"
                   onClick={() => openAllocated(order.id)}
                 >
+                  {order.code && (
+                    <>
+                      <span className="wo-code">{order.code}</span> ·{" "}
+                    </>
+                  )}
                   {order.vendor_name} · {w[order.status]}
                 </button>
               ))}

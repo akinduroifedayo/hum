@@ -108,6 +108,7 @@ test("split and combined orders keep request and job origins under the purchasin
     assert.deepEqual(allocatedPurchaseRows(queueOrigins), [
       {
         id: order.id,
+        code: order.code,
         status: "pending",
         vendor_name: "Example Seal Trade",
         total_cost: "600.00",

@@ -145,10 +145,15 @@ export function PurchaseReceiving({
     ) : (
       label
     );
+  const requestLabel =
+    [data.request_code, order.part].filter(Boolean).join(" · ") ||
+    data.request_code ||
+    order.part;
+  const orderCode = data.order_code ?? order.code ?? "";
   const sources = (
     <details>
       <summary>{w.source}</summary>
-      <p>{sourceLink(data.request_id, data.request_id, onOpenRequest)}</p>
+      <p>{sourceLink(data.request_id, requestLabel, onOpenRequest)}</p>
       {receivingJobs(data).map(({ id, label }) => (
         <p key={id}>{sourceLink(id, label, onOpenJob)}</p>
       ))}
@@ -157,7 +162,7 @@ export function PurchaseReceiving({
   return (
     <section className="purchase-section purchase-stack">
       {allocationLine && (
-        <h3>{purchaseReceivingHeading(order, data.request_id)}</h3>
+        <h3>{purchaseReceivingHeading(order, data.request_code ?? "")}</h3>
       )}
       {order.destination && (
         <p>
@@ -229,7 +234,7 @@ export function PurchaseReceiving({
                   {purchaseReceivingPanelLabel(
                     w.review,
                     order,
-                    data.request_id,
+                    data.request_code ?? "",
                     allocationLine,
                   )}
                 </h3>
@@ -298,7 +303,7 @@ export function PurchaseReceiving({
               {purchaseReceivingPanelLabel(
                 w.history,
                 order,
-                data.request_id,
+                data.request_code ?? "",
                 allocationLine,
               )}
             </h2>
@@ -322,10 +327,15 @@ export function PurchaseReceiving({
                 </p>
                 {row.held_acceptance?.actor && (
                   <p>
-                    {purchaseExceptionCopy.acceptedBy(
-                      row.held_acceptance.actor,
-                      row.held_acceptance.amendment_id,
-                    )}
+                    {orderCode
+                      ? purchaseExceptionCopy.acceptedByAmendmentTo(
+                          row.held_acceptance.actor,
+                          orderCode,
+                        )
+                      : purchaseExceptionCopy.acceptedBy(
+                          row.held_acceptance.actor,
+                          row.held_acceptance.amendment_id,
+                        )}
                   </p>
                 )}
               </article>

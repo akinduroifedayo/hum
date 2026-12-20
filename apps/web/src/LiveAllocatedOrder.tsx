@@ -189,7 +189,16 @@ export function LiveAllocatedOrder({
       <button className="purchase-link" type="button" onClick={close}>
         {w.back}
       </button>
-      <h2 className="hum-type-title-page">{record?.vendor_name ?? w.order}</h2>
+      <h2 className="hum-type-title-page">
+        {record?.order.code ? (
+          <>
+            <span className="wo-code">{record.order.code}</span> ·{" "}
+            {record.vendor_name}
+          </>
+        ) : (
+          (record?.vendor_name ?? w.order)
+        )}
+      </h2>
       {!online && <p role="status">{w.live}</p>}
       {failed && <p role="alert">{w.conflict}</p>}
       {failed && online && (
@@ -204,12 +213,20 @@ export function LiveAllocatedOrder({
       {record && online && (
         <>
           <p>
-            {record.order.id} · {w.version} {record.order.version} ·{" "}
-            {w[record.order.status]}
+            {w.version} {record.order.version} · {w[record.order.status]}
           </p>
           {record.lines.map((line) => (
             <section className="purchase-section" key={line.id}>
-              <h3>{line.part_name ?? line.request_id}</h3>
+              <h3>
+                {line.request_code ? (
+                  <>
+                    <span className="wo-code">{line.request_code}</span> ·{" "}
+                    {line.part_name}
+                  </>
+                ) : (
+                  line.part_name
+                )}
+              </h3>
               <p>
                 {directPurchaseCopy.label(
                   line.destination?.line_kind ?? "stock",
