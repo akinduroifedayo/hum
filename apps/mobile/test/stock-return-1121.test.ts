@@ -14,9 +14,23 @@ const part = {
   scope: "local",
   stock_unit: "each",
   totals: { on_hand: 5, reserved: 0, available: 5, on_order: 0 },
-  storerooms: [],
+  storerooms: [
+    {
+      bins: [
+        {
+          id: "b1",
+          bin_name: "A1",
+          storeroom_name: "Main",
+          balance_version: 1,
+          needs_count: true,
+        },
+      ],
+    },
+  ],
 };
 const nothing = () => {};
+const styleOf = (props: object): Record<string, unknown> =>
+  Object.assign({}, ...[(props as { style?: object }).style].flat(9));
 
 function stock() {
   const asked: string[] = [];
@@ -25,6 +39,7 @@ function stock() {
       asked.push(query);
       return { kind: "ok", value: { parts: [part] } };
     },
+    submitBinCount: nothing,
     detail: async () => ({ kind: "ok", value: { part } }),
   };
   const tree = mount(
@@ -60,6 +75,8 @@ function stock() {
       ScrollView: "View",
       Modal: () => h("View"),
       TextInput: () => h("View"),
+      BinCountSheet: () => h("View", { accessibilityLabel: "Bin count sheet" }),
+      VendorButton: (props: Record<string, unknown>) => h("Pressable", props),
       PartRecordView: ({ onBack }: { onBack: () => void }) =>
         h("Pressable", { accessibilityLabel: "Back", onPress: onBack }),
     },
@@ -129,6 +146,48 @@ describe("Stock's pushed record and the way back (#1121)", () => {
       frame(back.node).y >= statusBar,
       `Back starts at ${frame(back.node).y}, under a ${statusBar} status bar`,
     );
+  });
+
+  it("keeps the list below the status bar, padded once, on the shell's wash", async () => {
+    const at = stock();
+    const parts = await at.loaded();
+    const list = at.list(parts);
+    assert.equal(frame(list.node).y, statusBar);
+    const frames = parts.filter(
+      ({ props }) => styleOf(props).paddingTop === statusBar,
+    );
+    assert.equal(frames.length, 1);
+    assert.equal(
+      styleOf(frames[0]?.props ?? {}).backgroundColor,
+      undefined,
+      "the shell's wash shows behind the status bar",
+    );
+  });
+
+  it("opens a bin count outside the list's frame, so the sheet keeps its top inset", async () => {
+    const at = stock();
+    await at.loaded();
+    const press = (words: string) => {
+      const parts = at.show();
+      const said = parts.find(({ props }) => props.children === words);
+      const button = parts.find(
+        ({ type, path }) => type === "Pressable" && said?.path.startsWith(path),
+      );
+      assert.ok(button, `no button reads ${words}`);
+      at.press(button);
+    };
+    press(stockCopy.counts);
+    press(stockCopy.binCount.action);
+    const parts = at.show();
+    const sheet = parts.find(
+      ({ props }) => props.accessibilityLabel === "Bin count sheet",
+    );
+    assert.ok(sheet, "the sheet opens");
+    const padded = parts.find(
+      ({ props }) => styleOf(props).paddingTop === statusBar,
+    );
+    assert.ok(padded);
+    assert.ok(!sheet.path.startsWith(`${padded.path}/`), sheet.path);
   });
 
   it("returns to the same query at the same scroll position", async () => {
