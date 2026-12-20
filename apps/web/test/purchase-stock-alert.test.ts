@@ -222,6 +222,51 @@ describe("the highlighted Purchases row (#1121)", () => {
   });
 });
 
+describe("the Purchases detail at narrow widths (#1121)", () => {
+  const closed = {
+    pane: "none",
+    openedRecord: false,
+    legacyOrder: false,
+    editor: false,
+    allocation: false,
+    allocated: false,
+  } as const;
+
+  it("an alert from Inbox shows in place of the list, with its Back", () => {
+    const { purchaseBodyOpen } = rules();
+    assert.equal(purchaseBodyOpen({ ...closed, pane: "stock-alert" }), true);
+  });
+
+  it("a record shows only once the reader opens it", () => {
+    const { purchaseBodyOpen } = rules();
+    assert.equal(purchaseBodyOpen({ ...closed, pane: "record" }), false);
+    assert.equal(
+      purchaseBodyOpen({ ...closed, pane: "record", openedRecord: true }),
+      true,
+    );
+  });
+
+  it("an order page, form or combined order shows as before", () => {
+    const { purchaseBodyOpen } = rules();
+    assert.equal(purchaseBodyOpen(closed), false);
+    for (const open of [
+      "openedRecord",
+      "legacyOrder",
+      "editor",
+      "allocation",
+      "allocated",
+    ] as const)
+      assert.equal(purchaseBodyOpen({ ...closed, [open]: true }), true, open);
+  });
+
+  it("LivePurchases opens the detail through the rule", () => {
+    assert.match(
+      between(live, "purchase-body", "<section"),
+      /purchaseBodyOpen\(\{/,
+    );
+  });
+});
+
 describe("stock alert wiring (#1121)", () => {
   it("the stock alert prop only seeds the alert state", () => {
     assert.match(live, /initStockAlert\(stockAlert\)/);
@@ -298,5 +343,45 @@ describe("stock alert wiring (#1121)", () => {
     assert.match(opens, /openKey:/);
     const key = between(shell, "<LivePurchases", "site={site}");
     assert.match(key, /purchaseInitial\?\.openKey/);
+  });
+});
+
+describe("queue totals after a delivery (#1113)", () => {
+  const rows = [
+    { id: "r1", order: { id: "o1" }, total: "120.00" },
+    { id: "r2", order: null, allocation_orders: [{ id: "a1" }], total: "5.00" },
+    { id: "r3", order: null, total: "9.00" },
+  ];
+
+  it("finds the rows that list an order, single or combined", () => {
+    assert.deepEqual(rules().purchaseRowsOf(rows, "o1"), ["r1"]);
+    assert.deepEqual(rules().purchaseRowsOf(rows, "a1"), ["r2"]);
+    assert.deepEqual(rules().purchaseRowsOf(rows, "none"), []);
+  });
+
+  it("puts fresh rows in place and keeps the order and the rest", () => {
+    const fresh = { id: "r1", order: { id: "o1" }, total: "140.00" };
+    assert.deepEqual(rules().withFreshRows(rows, [fresh]), [
+      fresh,
+      rows[1],
+      rows[2],
+    ]);
+  });
+
+  it("both order pages report a delivery change to the queue", () => {
+    for (const [page, end] of [
+      ["<LiveAllocatedOrder", "onOpenRequest"],
+      ["<PurchaseOrderPage", "onOpenRequest"],
+    ] as const)
+      assert.match(
+        between(live, page, end),
+        /onReceiving=\{\(\) => void refreshRows\(/,
+      );
+    for (const file of ["LiveAllocatedOrder.tsx", "PurchaseOrderPage.tsx"])
+      assert.match(
+        between(read(file), "<PurchaseReceiving", "/>"),
+        /onReceiving\?\.\(\)/,
+        file,
+      );
   });
 });

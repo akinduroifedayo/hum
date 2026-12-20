@@ -33,6 +33,7 @@ export function PurchaseOrderPage({
   online,
   onBack,
   embedded = false,
+  onReceiving,
   onOpenRequest,
   onOpenJob,
 }: {
@@ -43,6 +44,7 @@ export function PurchaseOrderPage({
   online: boolean;
   onBack: () => void;
   embedded?: boolean;
+  onReceiving?: (() => void) | undefined;
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
@@ -193,7 +195,10 @@ export function PurchaseOrderPage({
           onOpenRequest={onOpenRequest}
           onOpenJob={onOpenJob}
           zone={site.time_zone}
-          refresh={() => recheck((n) => n + 1)}
+          refresh={() => {
+            recheck((n) => n + 1);
+            onReceiving?.();
+          }}
         />
       </section>
       {(thread || result?.order?.receiving) && (

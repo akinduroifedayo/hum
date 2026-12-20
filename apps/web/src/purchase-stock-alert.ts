@@ -69,6 +69,26 @@ export function resolvePurchasesPane(input: {
   return input.record ? "record" : "none";
 }
 
+// Below the two-column width Purchases shows the list unless this is true. A
+// record shows only once the reader opens it; an alert from Inbox at once.
+export function purchaseBodyOpen(input: {
+  pane: PurchasesPane;
+  openedRecord: boolean;
+  legacyOrder: boolean;
+  editor: boolean;
+  allocation: boolean;
+  allocated: boolean;
+}): boolean {
+  return (
+    input.pane === "stock-alert" ||
+    input.openedRecord ||
+    input.legacyOrder ||
+    input.editor ||
+    input.allocation ||
+    input.allocated
+  );
+}
+
 export function showsUnavailableAlert(
   pane: PurchasesPane,
   alert: StockAlertState,
@@ -86,6 +106,32 @@ export function openPurchaseRow(input: {
   if (input.pane === "record") return input.shown;
   if (input.pane === "legacy-order") return input.legacy;
   return input.pane === "draft" ? input.editing : undefined;
+}
+
+type QueueRow = {
+  id: string;
+  order: { id: string } | null;
+  allocation_orders?: readonly { id: string }[] | undefined;
+};
+
+export function purchaseRowsOf(
+  rows: readonly QueueRow[],
+  orderId: string,
+): string[] {
+  return rows
+    .filter(
+      (row) =>
+        row.order?.id === orderId ||
+        row.allocation_orders?.some((order) => order.id === orderId),
+    )
+    .map((row) => row.id);
+}
+
+export function withFreshRows<T extends { id: string }>(
+  rows: readonly T[],
+  fresh: readonly T[],
+): T[] {
+  return rows.map((row) => fresh.find((next) => next.id === row.id) ?? row);
 }
 
 export function shouldResetPurchasesOnNav(

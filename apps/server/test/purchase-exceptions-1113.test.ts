@@ -6,6 +6,23 @@ import { parsePurchaseOrder, purchaseOrderPath } from "@hum/session";
 import { dispatchEvents } from "../src/notifications.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
+const termsTotal = (
+  terms:
+    | {
+        stock_units: number;
+        packs: number | null;
+        total_minor: string;
+        total_cost: string;
+      }
+    | undefined,
+) =>
+  terms && {
+    units: terms.stock_units,
+    packs: terms.packs,
+    minor: terms.total_minor,
+    cost: terms.total_cost,
+  };
+
 test("closing a damaged balance preserves the remaining shortage, cost and sibling incoming stock", async (t) => {
   const { h, buyer, reviewer, site, other, lead, fixture } =
     await purchasePhoneData();
@@ -419,6 +436,32 @@ test("approved held units post once and keep the original physical delivery coun
     "amendment" in approved && approved.amendment,
     JSON.stringify(approved),
   );
+  const readOrder = async () => {
+    const detail = await purchasing.orderDetail(buyer, site.id, order.id);
+    assert.ok("order" in detail, JSON.stringify(detail));
+    const queue = await purchasing.list(buyer, site.id, null);
+    assert.ok("requests" in queue, JSON.stringify(queue));
+    return {
+      order: termsTotal(detail.order.terms),
+      view: termsTotal(detail.request.order?.terms),
+      queue: termsTotal(
+        queue.requests.find(({ id }) => id === request.id)?.order?.terms,
+      ),
+      due: detail.order.receiving?.due,
+      request: detail.request.terms?.stock_units,
+      history: detail.request.history.map((entry) => entry.terms?.stock_units),
+    };
+  };
+  const approvedOnly = await readOrder();
+  const ordered12 = { units: 12, packs: null, minor: "6000", cost: "60.00" };
+  assert.deepEqual(approvedOnly, {
+    order: ordered12,
+    view: ordered12,
+    queue: ordered12,
+    due: 0,
+    request: 12,
+    history: approvedOnly.history.map(() => 12),
+  });
   const operation = randomUUID();
   for (const accepted of await Promise.all([
     attempt(approved.amendment.version, operation),
@@ -441,6 +484,13 @@ test("approved held units post once and keep the original physical delivery coun
   ]);
   assert.deepEqual(await purchasing.receivableOrders(buyer, site.id, ""), {
     orders: [],
+  });
+  const amended = { units: 14, packs: null, minor: "7000", cost: "70.00" };
+  assert.deepEqual(await readOrder(), {
+    ...approvedOnly,
+    order: amended,
+    view: amended,
+    queue: amended,
   });
 });
 
@@ -585,6 +635,40 @@ test("combined held amendments queue independently and notify the current approv
   assert.deepEqual(await run(second, { action: "preview" }), {
     error: "amendment_pending",
   });
+  const readOrder = async () => {
+    const detail = await service.allocatedOrderDetail(buyer, site.id, order.id);
+    assert.ok("lines" in detail, JSON.stringify(detail));
+    const queue = await service.list(buyer, site.id, null);
+    assert.ok("requests" in queue, JSON.stringify(queue));
+    const totals = [];
+    for (const { request_id } of detail.lines) {
+      const view = await service.detail(buyer, site.id, request_id);
+      assert.ok("request" in view, JSON.stringify(view));
+      totals.push(view.request.allocation_orders[0]?.total_cost);
+    }
+    return {
+      lines: [first, second].map((target) => {
+        const line = detail.lines.find(({ id }) => id === target.line);
+        return { ...termsTotal(line?.terms), due: line?.receiving?.due };
+      }),
+      totals,
+      queue: queue.requests.flatMap((row) =>
+        row.allocation_orders.map(({ total_cost }) => total_cost),
+      ),
+    };
+  };
+  const ordered12 = {
+    units: 12,
+    packs: null,
+    minor: "6000",
+    cost: "60.00",
+    due: 0,
+  };
+  assert.deepEqual(await readOrder(), {
+    lines: [ordered12, ordered12],
+    totals: ["120.00", "120.00"],
+    queue: ["120.00"],
+  });
   const settled = await run(first, {
     action: "accept",
     operation: randomUUID(),
@@ -594,6 +678,14 @@ test("combined held amendments queue independently and notify the current approv
     "amendment" in settled && settled.amendment,
     JSON.stringify(settled),
   );
+  assert.deepEqual(await readOrder(), {
+    lines: [
+      { units: 14, packs: null, minor: "7000", cost: "70.00", due: 0 },
+      ordered12,
+    ],
+    totals: ["130.00", "130.00"],
+    queue: ["130.00"],
+  });
 
   const current = await run(second, { action: "preview" });
   assert.ok("preview" in current && current.preview);

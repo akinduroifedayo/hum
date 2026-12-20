@@ -27,6 +27,7 @@ export function LiveAllocatedOrder({
   online,
   close,
   onSaved,
+  onReceiving,
   onOpenRequest,
   onOpenJob,
 }: {
@@ -36,6 +37,7 @@ export function LiveAllocatedOrder({
   online: boolean;
   close: () => void;
   onSaved: () => void;
+  onReceiving?: (() => void) | undefined;
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
@@ -402,6 +404,7 @@ export function LiveAllocatedOrder({
             refresh={() => {
               setRecord(undefined);
               reload((n) => n + 1);
+              onReceiving?.();
             }}
           />
         );

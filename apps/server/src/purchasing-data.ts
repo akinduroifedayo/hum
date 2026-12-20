@@ -106,6 +106,54 @@ function toTerms(row: TermsRow): SavedTerms {
   };
 }
 
+/** Site is `$1`. Accepted held units post in their own receipts (#1113). */
+export function amendedUnitsSql(
+  terms: string,
+  line: string,
+  allocated: string,
+) {
+  return `${terms}.stock_units + COALESCE((
+    SELECT sum(r.accepted_units) FROM purchase_receipt r
+    WHERE r.site_id = $1 AND r.held_source_receipt_id IS NOT NULL
+      AND (CASE WHEN ${allocated} THEN r.allocation_id ELSE r.order_id END) = ${line}
+  ), 0)`;
+}
+
+/** The purchase_terms total_minor check, for any number of units. */
+export function lineTotalSql(terms: string, units: string) {
+  return `div(2 * ${terms}.pack_price * 100 * (${units}) + ${terms}.pack_size, 2::bigint * ${terms}.pack_size)`;
+}
+
+export async function amendedTerms(
+  db: PurchaseDb,
+  site: string,
+  terms: SavedTerms,
+  line: string,
+  allocated: boolean,
+): Promise<SavedTerms> {
+  const row = (
+    await db.query<{ units: string; total_minor: string }>(
+      `SELECT units, ${lineTotalSql("priced", "units")} AS total_minor FROM (
+         SELECT t.pack_price, t.pack_size, ${amendedUnitsSql("t", "$3::uuid", "$4::boolean")} AS units
+         FROM purchase_terms t WHERE t.site_id = $1 AND t.id = $2
+       ) priced`,
+      [site, terms.id, line, allocated],
+    )
+  ).rows[0];
+  const units = Number(row?.units);
+  if (!row || units === terms.stock_units) return terms;
+  return {
+    ...terms,
+    stock_units: units,
+    packs:
+      terms.whole_pack_only && units % terms.pack_size === 0
+        ? units / terms.pack_size
+        : null,
+    total_minor: row.total_minor,
+    total_cost: formatMinor(BigInt(row.total_minor)),
+  };
+}
+
 export async function liveBin(
   db: PurchaseDb,
   site: string,
@@ -444,6 +492,7 @@ export async function purchaseView(
     )
   ).rows;
   const terms = new Map(quoteRows.map((row) => [row.id, toTerms(row)]));
+  const orderTerms = order ? terms.get(order.terms_id) : undefined;
   const destination = await purchaseDestination(db, request);
   return {
     id: request.id,
@@ -462,7 +511,9 @@ export async function purchaseView(
       version: order.version,
       status: order.status,
       buyer_id: order.created_by,
-      terms: terms.get(order.terms_id),
+      terms:
+        orderTerms &&
+        (await amendedTerms(db, site, orderTerms, order.id, false)),
     },
     history: historyRows.map((row) => ({
       order_id: row.order_id,
