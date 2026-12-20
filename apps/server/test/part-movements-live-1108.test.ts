@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { Change, PullResponse, PushResponse } from "@hum/sync";
 import { dispatchEvents } from "../src/notifications.ts";
 import {
@@ -608,6 +608,19 @@ test("stock movements apply once, settle late charges and keep site and cost his
   await t.test(
     "#1109 late stale return posts once and requires a destination to reject",
     async () => {
+      const holdRoles = (company: string | null, atSite: string[]) =>
+        withActor(h.pool, h.admin, async (tx) => {
+          const member = (
+            await tx.client.query<{ id: string }>(
+              "SELECT id FROM site_member WHERE person_id = $1 AND site_id = $2",
+              [tech, site.id],
+            )
+          ).rows[0];
+          assert.ok(member);
+          await updateRecord(tx, "person", tech, { company_role: company });
+          await updateRecord(tx, "site_member", member.id, { roles: atSite });
+        });
+      await holdRoles("Technician", ["Viewer"]);
       const returning = {
         ...change,
         record_id: randomUUID(),
@@ -615,6 +628,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
         made_at: new Date().toISOString(),
       };
       const lateReturn = (await push(tech, [returning])).receipts[0];
+      await holdRoles(null, ["Technician"]);
       assert.equal(lateReturn?.outcome, "late");
       if (lateReturn?.outcome !== "late") throw Error("Missing late return");
       assert.deepEqual(lateReturn.conflicts, []);
@@ -690,10 +704,12 @@ test("stock movements apply once, settle late charges and keep site and cost his
       assert.equal(stockFields?.pending, true);
       assert.match(String(stockFields?.work_order_code ?? ""), /^WO/);
       assert.deepEqual((await reviewFor(h.admin))?.author, {
-        roles: ["Technician"],
+        roles: ["Viewer", "Technician"],
         guest: false,
       });
-      assert.equal((await reviewFor(viewer))?.author ?? null, null);
+      const hidden = await reviewFor(viewer);
+      assert.ok(hidden);
+      assert.equal(hidden.author, null);
       assert.equal(
         (await reviewFor(viewer))?.record?.current_fields.amount,
         undefined,

@@ -11,7 +11,13 @@ import {
   WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import type { Pool } from "pg";
-import { type HeldRoles, mayDo, rolesAt, rolesWhenMade } from "./access.ts";
+import {
+  type HeldRoles,
+  heldList,
+  mayDo,
+  rolesAt,
+  rolesWhenMade,
+} from "./access.ts";
 import type { Identity } from "./auth.ts";
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
 
@@ -82,11 +88,8 @@ async function authorsWhenMade(
   asked.forEach(({ index }, at) => {
     const then = held[at];
     if (!then) return;
-    const roles = then.site.length
-      ? [...then.site]
-      : then.company
-        ? [then.company]
-        : [];
+    // Either scope may have allowed the entry, so name every role they held.
+    const roles = heldList(then);
     if (roles.length || then.guest)
       authors[index] = {
         roles: inRoleOrder(roles),
