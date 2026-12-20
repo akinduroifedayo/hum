@@ -8,16 +8,15 @@ import {
   resolvedColors,
 } from "@hum/tokens";
 
-// The selected Part row is a violet fill (#1121): every word on it has to be
-// readable there, in both themes.
-
 const css = readFileSync(
   new URL("../src/parts-catalogue.css", import.meta.url),
   "utf8",
 ).replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** The last `property` token set by a rule that lists `selector`. */
-function token(selector: string, property: string): ColorTokenName | undefined {
+function lastToken(
+  selector: string,
+  property: string,
+): ColorTokenName | undefined {
   let found: string | undefined;
   for (const [, selectors = "", body = ""] of css.matchAll(
     /([^{}]+)\{([^{}]*)\}/g,
@@ -32,7 +31,7 @@ function token(selector: string, property: string): ColorTokenName | undefined {
 }
 
 const selected = '.parts-result-btn[aria-current="true"]';
-const fill = token(selected, "background");
+const fill = lastToken(selected, "background");
 
 for (const scheme of ["light", "dark"] as const)
   for (const [what, part] of [
@@ -44,8 +43,10 @@ for (const scheme of ["light", "dark"] as const)
     test(`${scheme}: the selected Part row's ${what} is readable`, () => {
       assert.ok(fill, "the selected row has a fill");
       const ink = part
-        ? (token(`${selected} ${part}`, "color") ?? token(part, "color"))
-        : (token(selected, "color") ?? token(".parts-result-btn", "color"));
+        ? (lastToken(`${selected} ${part}`, "color") ??
+          lastToken(part, "color"))
+        : (lastToken(selected, "color") ??
+          lastToken(".parts-result-btn", "color"));
       assert.ok(ink, `the ${what} has a colour`);
       const ratio = contrastRatio(
         resolvedColors(scheme)[ink],

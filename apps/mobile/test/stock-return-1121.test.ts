@@ -6,9 +6,6 @@ import * as model from "../src/parts/model.ts";
 import { h, mount, standInHooks } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
-// Stock's list and the record it pushes, drawn as shipped (#1121). ScrollView
-// is a plain box here, so a test reads the offset the list asks for.
-
 const statusBar = 52;
 const part = {
   id: "p1",

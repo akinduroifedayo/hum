@@ -25,7 +25,6 @@ export interface StockState {
   siteId: string;
   query: string;
   scrollY: number;
-  /** Where the list starts when it next mounts; only `close` moves it. */
   returnY: number;
   load: StockLoad;
   openPartId: string | null;
@@ -85,7 +84,6 @@ export function stockReducer(
     case "scroll_saved":
       return { ...state, scrollY: action.scrollY };
     case "loading":
-      // A refresh keeps its rows: a shorter list would lose the scroll position.
       return state.load.kind === "loaded"
         ? state
         : { ...state, load: { kind: "loading" } };
