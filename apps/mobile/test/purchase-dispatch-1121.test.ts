@@ -6,9 +6,11 @@ import { type Drawn, mount } from "./render-bar.ts";
 // The phone's order screens, rendered as shipped (#1121 slot 22): a recorded
 // dispatch shows in order Activity with its result, who sent it and when.
 
-const ready = (value: unknown) => ({
+const ready = (
+  value: unknown,
+): { then: (done: (v: unknown) => unknown) => unknown } => ({
   // biome-ignore lint/suspicious/noThenProperty: answers at once, so a frame settles.
-  then: (done: (value: unknown) => void) => void done(value),
+  then: (done: (value: unknown) => unknown) => ready(done(value)),
 });
 const said = (frames: Drawn[]) =>
   (frames.at(-1)?.parts ?? [])
@@ -58,8 +60,17 @@ function combined(extra: object) {
       world,
       "parts/PhoneAllocatedOrder.tsx",
       "PhoneAllocatedOrder",
-      { ...stands, AbortController },
-      ["parts/PhoneDispatchEntry.tsx"],
+      {
+        ...stands,
+        AbortController,
+        usePhoneComments: () => null,
+        usePhoneCommentControls: () => ({}),
+        PurchaseChoice: "View",
+        PurchaseQuoteView: "View",
+        PhoneCommentRow: "View",
+        PhoneCommentComposer: "View",
+      },
+      ["parts/PhoneOrderActivity.tsx", "parts/PhoneDispatchEntry.tsx"],
     ).show(() => ({
       api: { allocatedOrder: () => ready(answer) },
       site: "site-1",
@@ -77,28 +88,27 @@ function single(props: object, thread: unknown = null) {
   return said(
     mount(
       world,
-      "parts/PurchaseOrderNotice.tsx",
-      "PurchaseOrderActivity",
+      "parts/PhoneOrderActivity.tsx",
+      "PhoneOrderActivity",
       {
         ...stands,
         usePhoneComments: () => thread,
         usePhoneCommentControls: () => ({}),
         PurchaseChoice: "View",
+        PurchaseQuoteView: "View",
         PhoneCommentRow: "View",
         PhoneCommentComposer: "View",
       },
       ["parts/PhoneDispatchEntry.tsx"],
     ).show(() => ({
-      id: "order-1",
-      siteId: "site-1",
-      label: "Seal",
       timeZone: zone,
+      comments: { id: "order-1", siteId: "site-1", label: "Seal" },
       ...props,
     })),
   );
 }
 
-test("a dispatched combined order shows who sent it and when under Activity", () => {
+test("a dispatched combined order shows who sent it and when under the shared Activity section", () => {
   const lines = combined({ dispatch });
   const activity = lines.indexOf(session.purchaseCopy.activity);
   assert.ok(activity >= 0, JSON.stringify(lines));
@@ -119,6 +129,99 @@ test("a dispatched order shows its dispatch in Activity even with no comment thr
   // With comments, the dispatch sits right under the heading, before them.
   const withThread = single({ dispatch }, { views: [] });
   assert.deepEqual(withThread.slice(0, 3), [
+    "Activity",
+    "Dispatched",
+    `Example Purchasing Buyer, Storekeeper · ${when}`,
+  ]);
+});
+
+test("opening a dispatched order from Requests shows dispatch in Activity without receivingOrder", () => {
+  const record = {
+    id: "req-1",
+    site_id: "site-1",
+    version: 2,
+    status: "approved",
+    terms: {
+      vendor_id: "v-1",
+      pack_size: 1,
+      whole_pack_only: false,
+      pack_price: "5.00",
+      unit_price: "5.00",
+      unit_price_exact: true,
+      packs: null,
+      stock_units: 2,
+      total_minor: "1000",
+      total_cost: "10.00",
+      expected_date: null,
+      currency: "USD",
+      lead_time_days: null,
+    },
+    part_bin_id: "bin-1",
+    part_name: "Seal",
+    vendor_name: "Example Seal Supply",
+    jobs: [],
+    available_actions: [],
+    order: {
+      id: "order-1",
+      version: 2,
+      status: "dispatched",
+      terms: {
+        vendor_id: "v-1",
+        pack_size: 1,
+        whole_pack_only: false,
+        pack_price: "5.00",
+        unit_price: "5.00",
+        unit_price_exact: true,
+        packs: null,
+        stock_units: 2,
+        total_minor: "1000",
+        total_cost: "10.00",
+        expected_date: null,
+        currency: "USD",
+        lead_time_days: null,
+      },
+      dispatch,
+    },
+  };
+  const lines = said(
+    mount(
+      world,
+      "parts/PurchaseOrderNotice.tsx",
+      "PurchaseOrderNotice",
+      {
+        ...stands,
+        t: () => "",
+        AbortController,
+        AppState: { addEventListener: () => ({ remove: () => {} }) },
+        Modal: "View",
+        SafeAreaView: "View",
+        ScrollView: "View",
+        Pressable: "View",
+        usePhoneComments: () => null,
+        usePhoneCommentControls: () => ({}),
+        PurchaseChoice: "View",
+        PurchaseQuoteView: "View",
+        PhoneCommentRow: "View",
+        PhoneCommentComposer: "View",
+      },
+      ["parts/PhoneOrderActivity.tsx", "parts/PhoneDispatchEntry.tsx"],
+    ).show(() => ({
+      api: { record: () => ready({ kind: "ok", value: record }) },
+      target: { id: "req-1", kind: "request" },
+      siteId: "site-1",
+      siteName: "Main Plant",
+      timeZone: zone,
+      prepare: undefined,
+      jobs: [],
+      canReceive: false,
+      renderReceiptFab: () => null,
+      online: true,
+      onClose: () => {},
+    })),
+  );
+  const activity = lines.indexOf(session.purchaseCopy.activity);
+  assert.ok(activity >= 0, JSON.stringify(lines));
+  assert.deepEqual(lines.slice(activity, activity + 3), [
     "Activity",
     "Dispatched",
     `Example Purchasing Buyer, Storekeeper · ${when}`,

@@ -346,6 +346,28 @@ function allocatedOrderView(order: AllocatedOrderRow) {
   };
 }
 
+type OrderDispatch = {
+  at: string;
+  actor_name: string | null;
+  actor_role: string | null;
+};
+
+function attachOrderDispatch<
+  T extends { order: Record<string, unknown> | null },
+>(
+  view: T,
+  dispatch: OrderDispatch | undefined,
+): Omit<T, "order"> & {
+  order: (NonNullable<T["order"]> & { dispatch?: OrderDispatch }) | null;
+} {
+  return {
+    ...view,
+    order: view.order
+      ? { ...view.order, ...(dispatch ? { dispatch } : {}) }
+      : null,
+  };
+}
+
 // Who dispatched an order and when, from its audit trail: the name it
 // recorded at the time, else the person's current one.
 async function readOrderDispatch(
@@ -2520,7 +2542,7 @@ export function createPurchasingService({
             ? await readOrderDispatch(tx.client, site, "purchase_order", id)
             : undefined;
         return {
-          request: view,
+          request: attachOrderDispatch(view, dispatch),
           order: {
             id: order.id,
             site_id: site,
@@ -2563,7 +2585,17 @@ export function createPurchasingService({
           policy.authorize(actor, "read", subjectOf(row, order)),
           "not_found",
         );
-        const request = await viewFor(tx.client, actor, row, order);
+        const view = await viewFor(tx.client, actor, row, order);
+        const dispatch =
+          order?.status === "dispatched"
+            ? await readOrderDispatch(
+                tx.client,
+                site,
+                "purchase_order",
+                order.id,
+              )
+            : undefined;
+        const request = attachOrderDispatch(view, dispatch);
         const position =
           row.part_bin_id && policy.authorize(actor, "read", null)
             ? await plan(
@@ -4228,7 +4260,16 @@ export function createPurchasingService({
             recordId: row.id,
             payload: { action: "dispatched" },
           });
-          return { request: await viewFor(tx.client, actor, request, row) };
+          const view = await viewFor(tx.client, actor, request, row);
+          const dispatch = await readOrderDispatch(
+            tx.client,
+            site,
+            "purchase_order",
+            row.id,
+          );
+          return {
+            request: attachOrderDispatch(view, dispatch),
+          };
         },
       );
     },

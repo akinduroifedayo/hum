@@ -5,6 +5,7 @@ import {
   type LateReason,
   parseAllocatedOrder,
   parsePurchaseOrder,
+  parsePurchaseRequest,
   purchaseDispatchActor,
 } from "../src/index.ts";
 
@@ -105,6 +106,43 @@ test("a combined order keeps a recorded dispatch and drops a malformed one", () 
         "order",
       ),
     false,
+  );
+});
+
+test("a request keeps its dispatched order's dispatch and drops a malformed one", () => {
+  const base = {
+    id: "req",
+    site_id: "site",
+    version: 2,
+    status: "approved",
+    terms: { ...terms, currency: "USD", lead_time_days: null },
+    part_bin_id: "bin",
+    part_name: "Seal",
+    vendor_name: "Example Seals",
+    jobs: [],
+    available_actions: [],
+    order: {
+      id: "order",
+      version: 3,
+      status: "dispatched",
+      terms: { ...terms, currency: "USD", lead_time_days: null },
+    },
+  };
+  assert.deepEqual(
+    parsePurchaseRequest(
+      { ...base, order: { ...base.order, dispatch } },
+      "site",
+      "req",
+    ).order?.dispatch,
+    dispatch,
+  );
+  assert.equal(
+    parsePurchaseRequest(
+      { ...base, order: { ...base.order, dispatch: { at: "nope" } } },
+      "site",
+      "req",
+    ).order?.dispatch,
+    undefined,
   );
 });
 

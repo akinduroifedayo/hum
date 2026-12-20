@@ -37,7 +37,11 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   destination?: DirectPurchaseDestination;
   part_id?: string;
   jobs: PurchaseJob[];
-  order: RequestVersion<PurchaseOrderStatus> | null;
+  order:
+    | (RequestVersion<PurchaseOrderStatus> & {
+        dispatch?: PurchaseOrderDispatch;
+      })
+    | null;
   available_actions: PurchaseAction[];
   allocation_remaining?: number;
   allocation_jobs?: PurchaseJob[];
@@ -124,7 +128,13 @@ export function parsePurchaseRequest(
     (record.order !== null && !isVersion(record.order, orderStates))
   )
     throw new Error("invalid_purchase_request");
-  return record;
+  if (!record.order) return record;
+  const { dispatch: sent, ...orderRest } = record.order;
+  const dispatch = parsePurchaseOrderDispatch(sent);
+  return {
+    ...record,
+    order: { ...orderRest, ...(dispatch && { dispatch }) },
+  };
 }
 
 export function parsePurchaseResponse(

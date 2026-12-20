@@ -58,11 +58,21 @@ test("an order's detail carries who dispatched it and when, only once dispatched
     )
   ).rows;
   assert.equal(audit.length, 1);
-  assert.deepEqual(after.order.dispatch, {
+  const expected = {
     at: audit[0]?.created_at.toISOString(),
     actor_name: buyerName,
     actor_role: audit[0]?.actor_role ?? null,
-  });
+  };
+  assert.deepEqual(after.order.dispatch, expected);
+  assert.deepEqual(after.request.order?.dispatch, expected);
+  assert.deepEqual(dispatched.request.order?.dispatch, expected);
+  const byRequest = await purchasing.detail(
+    buyer,
+    site.id,
+    submitted.request.id,
+  );
+  assert.ok("request" in byRequest, JSON.stringify(byRequest));
+  assert.deepEqual(byRequest.request.order?.dispatch, expected);
   assert.ok(after.order.dispatch?.actor_role);
 });
 

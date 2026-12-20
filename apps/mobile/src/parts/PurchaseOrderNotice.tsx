@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/mobile";
 import {
   allocatedPurchaseRows,
   directPurchaseCopy,
-  type PurchaseOrderDispatch,
   type PurchaseRequestRecord,
   type parseReceivablePurchaseOrders,
   purchaseDestinationLabel,
@@ -23,17 +22,11 @@ import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AppState, Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  PhoneCommentComposer,
-  PhoneCommentRow,
-  usePhoneCommentControls,
-  usePhoneComments,
-} from "../comments/Thread.tsx";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
 import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
-import { PhoneDispatchEntry } from "./PhoneDispatchEntry.tsx";
+import { PhoneOrderActivity } from "./PhoneOrderActivity.tsx";
 import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
 import {
   PhonePurchaseReceiving,
@@ -277,6 +270,7 @@ export function PurchaseOrderNotice({
     if (answer.kind === "ok") {
       setResult({ key, data: { kind: "record", record: answer.value } });
       setMessage(action === "dispatch" ? w.recorded : w.saved);
+      if (action === "dispatch") retry((n) => n + 1);
     } else {
       setMessage(action === "dispatch" ? w.sendAgain : w.conflict);
       retry((n) => n + 1);
@@ -704,16 +698,21 @@ export function PurchaseOrderNotice({
                 >{`${purchaseJobLabel(job)} · ${job.units} ${w.units}`}</Note>
               ))}
               {record.order && (
-                <PurchaseOrderActivity
+                <PhoneOrderActivity
                   key={record.order.id}
-                  id={record.order.id}
-                  siteId={siteId}
-                  label={record.part_name}
-                  commentId={selection?.commentId}
                   dispatch={
-                    online ? record.receivingOrder?.dispatch : undefined
+                    online
+                      ? (record.receivingOrder?.dispatch ??
+                        record.order.dispatch)
+                      : undefined
                   }
                   timeZone={timeZone}
+                  comments={{
+                    id: record.order.id,
+                    siteId,
+                    label: record.part_name,
+                    commentId: selection?.commentId,
+                  }}
                 />
               )}
               {record.order &&
@@ -769,68 +768,5 @@ export function PurchaseOrderNotice({
           renderReceiptFab(openReceiptPicker, receivingCopy.open)}
       </SafeAreaView>
     </Modal>
-  );
-}
-
-function PurchaseOrderActivity({
-  id,
-  siteId,
-  label,
-  commentId,
-  dispatch,
-  timeZone,
-}: {
-  id: string;
-  siteId: string;
-  label: string;
-  commentId?: string | undefined;
-  dispatch?: PurchaseOrderDispatch | undefined;
-  timeZone: string;
-}) {
-  const { colors } = useShell();
-  const [show, setShow] = useState(commentId !== undefined);
-  const thread = usePhoneComments(
-    { table: "purchase_order", id },
-    { siteId, id },
-  );
-  const controls = usePhoneCommentControls(id);
-  if (!thread && !dispatch) return null;
-  return (
-    <View style={{ gap: spacing.sm }}>
-      <HumText
-        accessibilityRole="header"
-        type="title-section"
-        color={colors.textPrimary}
-      >
-        {w.activity}
-      </HumText>
-      {dispatch && <PhoneDispatchEntry dispatch={dispatch} zone={timeZone} />}
-      {thread && (
-        <PurchaseChoice
-          label={w.comments}
-          selected={show}
-          choose={() => setShow(!show)}
-        />
-      )}
-      {thread && show && (
-        <>
-          {thread.views.map((comment) => (
-            <PhoneCommentRow
-              key={comment.id}
-              thread={thread}
-              comment={comment}
-              controls={controls}
-              focused={comment.id === commentId}
-            />
-          ))}
-          {thread.views.length === 0 && <Note>{w.empty}</Note>}
-          <PhoneCommentComposer
-            label={label}
-            thread={thread}
-            controls={controls}
-          />
-        </>
-      )}
-    </View>
   );
 }
