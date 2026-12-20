@@ -363,6 +363,7 @@ export async function postLiveBinCount(
         JSON.stringify({
           stockVersion: stock.balance_version,
           average: average === null ? null : moneyText(average),
+          currency: average === null ? null : ledger?.currency,
         }),
         JSON.stringify({
           change_id: changeId,

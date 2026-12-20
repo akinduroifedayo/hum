@@ -318,13 +318,14 @@ export async function readCostBook(tx: ActorTx, site: string, part: string) {
     await tx.client.query<{
       id: string;
       version: number;
+      currency: string;
       on_hand: string;
       stock_value: string;
       average_cost: string;
       variance: string;
       has_cost_basis: boolean;
     }>(
-      `SELECT id, version, on_hand, stock_value, average_cost, variance, has_cost_basis
+      `SELECT id, version, currency, on_hand, stock_value, average_cost, variance, has_cost_basis
      FROM part_site_cost WHERE site_id = $1 AND part_id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE`,
       [site, part],
     )

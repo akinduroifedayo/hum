@@ -829,12 +829,12 @@ test("a held discrepancy shows the cost variance it was judged on, and only to p
       [variance],
     );
   }
-  // The amount keeps the currency of the cost book it was judged on.
-  await withActor(h.pool, h.admin, (tx) =>
-    updateRecord(tx, "site", site.id, {
-      currency: site.currency === "EUR" ? "USD" : "EUR",
-    }),
-  );
+  // Nor does a later currency, on the site or on its cost book.
+  await withActor(h.pool, h.admin, async (tx) => {
+    const currency = site.currency === "EUR" ? "USD" : "EUR";
+    await updateRecord(tx, "site", site.id, { currency });
+    await updateRecord(tx, "part_site_cost", ledger.id, { currency });
+  });
   for (const read of [onWeb, onPhone]) {
     const rows = await read(supervisor);
     assert.ok(Array.isArray(rows));

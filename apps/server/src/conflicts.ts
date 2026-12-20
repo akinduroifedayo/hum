@@ -120,7 +120,7 @@ export function conflictVisibility(
 /** Late entries store their submitted fields in the receipt. Expose the
  * note as a field to authorized readers using the database view's visibility.
  * A held count also carries its cost variance at the average it was judged on,
- * in that cost book's own currency (DESIGN.md, Discrepancy approval). Only for
+ * in the currency saved with it (DESIGN.md, Discrepancy approval). Only for
  * people who read the site, who may see part costs (Labour and other cost rule
  * 7): a guest's pull uses `hum_conflict_view` itself, which has no amount. */
 export function conflictViewSql(
@@ -141,13 +141,11 @@ export function conflictViewSql(
                      SELECT jsonb_build_object('cost_variance', jsonb_build_object(
                        'amount', round(-(judged.payload -> 'fields' ->> 'proposed_adjustment')::numeric
                                        * (judged.response ->> 'average')::numeric, 4)::text,
-                       'currency', book.currency))
+                       'currency', judged.response ->> 'currency'))
                      FROM sync_change judged
-                     JOIN part_bin bin ON bin.id = (judged.payload -> 'fields' ->> 'bin')::uuid
-                     JOIN part_site_cost book ON book.site_id = judged.site_id
-                       AND book.part_id = bin.part_id AND book.deleted_at IS NULL
                      WHERE judged.change_id = ${row}.change_id
-                       AND judged.response ->> 'average' IS NOT NULL), '{}'::jsonb)
+                       AND judged.response ->> 'average' IS NOT NULL
+                       AND judged.response ->> 'currency' IS NOT NULL), '{}'::jsonb)
                    ELSE visible.item END
            FROM hum_conflict_view(${row}, ${viewer}, ${seesAll}) AS visible(item))`;
 }
