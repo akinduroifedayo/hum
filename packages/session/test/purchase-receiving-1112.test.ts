@@ -129,7 +129,7 @@ test("a wrong quantity points at the field to correct", () => {
     version: 1,
     allocation_remaining: 8,
     allocation_jobs: [{ work_order_id: "job", units: 8 }],
-  } as unknown as PurchaseRequestRecord;
+  } as unknown as PurchaseRequestRecord & { allocation_remaining: number };
   const vendors = new Map([
     ["one", "vendor-1"],
     ["two", "vendor-2"],
@@ -159,77 +159,83 @@ test("a wrong quantity points at the field to correct", () => {
   assert.deepEqual(check(["one", "4"], ["two", "5"]), at(1, "units"));
   assert.deepEqual(check(), at(0, "offer"));
   assert.deepEqual(check(["one", "9"], ["two", "1"]), at(0, "units"));
+  assert.deepEqual(check(["one", "8"], ["two", "1"]), at(0, "units"));
   assert.ok("orders" in check(["one", "4", "4"], ["two", "4", "4"]));
+  source.allocation_remaining = 1;
+  assert.deepEqual(check(["one", "1"], ["two", "1"]), at(1, "offer"));
 });
 
 test("the flagged field is the first one no later entry can make right", () => {
+  const remaining = 3;
+  const limits = [2, 1];
   const source = {
     id: "request",
     version: 1,
-    allocation_remaining: 3,
-    allocation_jobs: [
-      { work_order_id: "first", units: 2 },
-      { work_order_id: "second", units: 1 },
-    ],
+    allocation_remaining: remaining,
+    allocation_jobs: limits.map((units, job) => ({
+      work_order_id: `job-${job}`,
+      units,
+    })),
   } as unknown as PurchaseRequestRecord;
-  const vendors = new Map([
-    ["one", "vendor-1"],
-    ["two", "vendor-2"],
-  ]);
-  const fields = ["offer", "units", "first", "second"];
-  const amounts = ["", "1", "2", "3", "4"];
-  const rows = ["", "one", "two"].flatMap((offer) =>
+  const offers = ["one", "two"];
+  const vendors = new Map(offers.map((offer) => [offer, `vendor-${offer}`]));
+  const fields = ["offer", "units", "job-0", "job-1"];
+  const amounts = ["", "1", "2", "3"];
+  const rows = ["", ...offers].flatMap((offer) =>
     amounts.flatMap((units) =>
       amounts.flatMap((first) =>
-        amounts.map((second) => [offer, units, first, second] as const),
+        amounts.map((second) => [offer, units, first, second]),
       ),
     ),
   );
-  const review = (drafts: (typeof rows)[number][]) =>
-    groupAllocationDraft(
+  const drafts = [
+    ...rows.map((row) => [row]),
+    ...rows.flatMap((one) => rows.map((two) => [one, two])),
+  ];
+  // The rules, stated apart from the code under test.
+  const sum = (amounts: (string | undefined)[]) =>
+    amounts.reduce((total, amount) => total + Number(amount), 0);
+  const allowed = (draft: string[][]) =>
+    draft.every(
+      ([offer, units, ...jobs]) =>
+        offer && Number(units) > 0 && sum(jobs) <= Number(units),
+    ) &&
+    new Set(draft.map(([offer]) => offer)).size === draft.length &&
+    sum(draft.map(([, units]) => units)) <= remaining &&
+    limits.every(
+      (limit, job) => sum(draft.map((row) => row[2 + job])) <= limit,
+    );
+  const start = (draft: string[][], end: number) =>
+    JSON.stringify([draft.length, draft.flat().slice(0, end)]);
+  const starts = new Set(
+    drafts
+      .filter(allowed)
+      .flatMap((draft) =>
+        [...draft.flat(), ""].map((_, end) => start(draft, end)),
+      ),
+  );
+  const wrong = drafts.filter((draft) => {
+    const result = groupAllocationDraft(
       [source],
       {
-        // Typed last field first: the form order decides, not the typing order.
-        request: drafts.map(([offer, units, first, second]) => ({
-          offer,
-          units,
-          jobs: { second, first },
-        })),
+        // Typed last job first: the form order decides, not the typing order.
+        request: draft.map(
+          ([offer = "", units = "", first = "", second = ""]) => ({
+            offer,
+            units,
+            jobs: { "job-1": second, "job-0": first },
+          }),
+        ),
       },
       vendors,
     );
-  const drafts = [
-    ...rows.map((row) => [row]),
-    ...rows
-      .filter(
-        (row) => "orders" in review([row]) || row[1] === "4" || row[2] === "3",
-      )
-      .flatMap((one) => rows.map((two) => [one, two])),
-  ];
-  const start = (entered: string[], end: number) =>
-    JSON.stringify(entered.slice(0, end));
-  const starts = new Set<string>();
-  const refused: [string[], number][] = [];
-  for (const draft of drafts) {
-    const entered = draft.flat();
-    const result = review(draft);
-    if ("orders" in result) {
-      for (let end = 0; end <= entered.length; end++)
-        starts.add(start(entered, end));
-      // A second vendor may be chosen before its units prove too many.
-      for (const offer of vendors.keys())
-        if (draft.length === 1 && offer !== entered[0])
-          starts.add(start([...entered, offer], entered.length + 1));
-    } else
-      refused.push([
-        entered,
-        result.row * fields.length + fields.indexOf(result.field),
-      ]);
-  }
-  assert.ok(starts.size > 100 && refused.length > 1000);
-  const wrong = refused.filter(
-    ([entered, at]) =>
-      !starts.has(start(entered, at)) || starts.has(start(entered, at + 1)),
-  );
+    if ("orders" in result) return !allowed(draft);
+    const at = result.row * fields.length + fields.indexOf(result.field);
+    return (
+      allowed(draft) ||
+      !starts.has(start(draft, at)) ||
+      starts.has(start(draft, at + 1))
+    );
+  });
   assert.deepEqual(wrong.slice(0, 5), []);
 });

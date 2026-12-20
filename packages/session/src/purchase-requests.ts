@@ -265,7 +265,9 @@ export function allocatedLineName(
 
 /**
  * The request, vendor row and field (or work order id) to correct: reading the
- * form in order, the first value that no later value can make right.
+ * form in order, the first value that no later value can make right. Every later
+ * vendor row needs a unit. A row beyond the last unit has only its vendor
+ * flagged, beside Discard.
  */
 export type AllocationFault = {
   invalid: string;
@@ -295,6 +297,7 @@ export function groupAllocationDraft(
     const assigned = new Map<string, number>();
     let total = 0;
     const rows = draft[source.id] ?? [];
+    const remaining = source.allocation_remaining ?? 0;
     const limits = new Map(
       source.allocation_jobs?.map((job) => [job.work_order_id, job.units]),
     );
@@ -309,13 +312,18 @@ export function groupAllocationDraft(
       const units = wholeUnits(row.units);
       const vendor = vendorByOffer.get(row.offer);
       const group = (vendor && orders.get(vendor)) || [];
-      if (!vendor || group.some((line) => line.request_id === source.id))
+      if (
+        !vendor ||
+        index >= remaining ||
+        group.some((line) => line.request_id === source.id)
+      )
         return fault(index, "offer");
       total += units;
+      const rowsToFill = Math.min(rows.length, remaining) - index - 1;
       if (
         !Number.isSafeInteger(units) ||
         units <= 0 ||
-        total > (source.allocation_remaining ?? 0)
+        total + rowsToFill > remaining
       )
         return fault(index, "units");
       const jobs = Object.entries(row.jobs)

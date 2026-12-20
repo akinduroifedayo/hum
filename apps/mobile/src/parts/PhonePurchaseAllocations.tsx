@@ -1,5 +1,6 @@
 import {
   type AllocationBatch,
+  type AllocationFault,
   type AllocationLineDraft,
   type AllocationPreview,
   allocationBalanceText,
@@ -54,7 +55,7 @@ export function PhonePurchaseAllocations({
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Record<string, AllocationLineDraft[]>>({});
-  const [invalid, setInvalid] = useState<string>();
+  const [invalid, setInvalid] = useState<AllocationFault>();
   const [review, setReview] = useState<{
     body: AllocationBatch;
     value: AllocationPreview;
@@ -137,7 +138,7 @@ export function PhonePurchaseAllocations({
         new Map(offers.map((offer) => [offer.id, offer.vendor_id])),
       );
       if ("invalid" in grouped) {
-        setInvalid(grouped.invalid);
+        setInvalid(grouped);
         return;
       }
       const key = JSON.stringify(grouped.orders);
@@ -264,7 +265,6 @@ export function PhonePurchaseAllocations({
                 {source.part_name}
               </HumText>
               <Note>{`${source.id} · ${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}</Note>
-              {invalid === source.id && <Note>{w.allocationError}</Note>}
               {!source.allocation_remaining && <Note>{w.noBalance}</Note>}
               {fields(source.id).map((row, index, all) => {
                 const enabled =
@@ -273,6 +273,18 @@ export function PhonePurchaseAllocations({
                   setFields(
                     source.id,
                     all.map((field, i) => (index === i ? value : field)),
+                  );
+                const error = (field: string) =>
+                  invalid?.invalid === source.id &&
+                  invalid.row === index &&
+                  invalid.field === field
+                    ? w.allocationError
+                    : undefined;
+                const message = (field: string) =>
+                  error(field) && (
+                    <View accessibilityLiveRegion="polite">
+                      <Note>{error(field)}</Note>
+                    </View>
                   );
                 return (
                   <View key={index} style={{ gap: spacing.sm }}>
@@ -293,15 +305,18 @@ export function PhonePurchaseAllocations({
                           }}
                         />
                       ))}
+                    {message("offer")}
                     <Note>{w.units}</Note>
                     <TextInput
                       keyboardType="number-pad"
                       accessibilityLabel={spokenText(w.units)}
+                      accessibilityHint={error("units")}
                       editable={enabled}
                       style={inputStyle}
                       value={row.units}
                       onChangeText={(units) => update({ ...row, units })}
                     />
+                    {message("units")}
                     {source.allocation_jobs?.map((job) => (
                       <View key={job.work_order_id}>
                         <Note>{`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}</Note>
@@ -310,6 +325,7 @@ export function PhonePurchaseAllocations({
                           accessibilityLabel={spokenText(
                             `${w.jobUnits} ${purchaseJobLabel(job)}`,
                           )}
+                          accessibilityHint={error(job.work_order_id)}
                           editable={enabled}
                           style={inputStyle}
                           value={row.jobs[job.work_order_id] ?? ""}
@@ -320,6 +336,7 @@ export function PhonePurchaseAllocations({
                             })
                           }
                         />
+                        {message(job.work_order_id)}
                       </View>
                     ))}
                     {all.length > 1 && (

@@ -32,7 +32,9 @@ const stands = {
   Note: "View",
 };
 
-function split(source: Record<string, unknown>) {
+function split(source: Record<string, unknown>, vendors: unknown[] = []) {
+  const offers = () => ready({ ok: true, value: { vendors } });
+  const catalogue = { partVendors: () => ({ offers }) };
   const screen = mount(
     world,
     "parts/PhonePurchaseAllocations.tsx",
@@ -40,14 +42,13 @@ function split(source: Record<string, unknown>) {
     {
       ...stands,
       empty: () => ({ offer: "", units: "", jobs: {} }),
-      Promise: { all: () => ready([]) },
       PurchaseChoice: "View",
     },
   );
   const show = () =>
     screen.show(() => ({
       api: {},
-      catalogue: { partVendors: () => ({ offers: () => ready({}) }) },
+      catalogue,
       site: "site-1",
       sources: [
         {
@@ -90,6 +91,73 @@ test("Remaining on the phone follows the units typed and never goes below zero",
   // All 8 assigned is a complete draft, not a request with no balance left.
   form.type("8");
   assert.ok(!said(form.show()).includes(session.purchaseCopy.noBalance));
+});
+
+test("a wrong quantity on the phone is named under the field to correct", async () => {
+  const form = split(
+    {
+      allocation_remaining: 8,
+      allocation_jobs: [{ work_order_id: "job-1", code: "WO-1", units: 8 }],
+    },
+    ["one", "two"].map((id) => ({
+      id,
+      vendor_id: id,
+      vendor_name: id,
+      part_id: "part-1",
+      last_price: "1.00",
+    })),
+  );
+  form.show();
+  // The vendor offers arrive a moment after the first frame.
+  await new Promise(setImmediate);
+  const { allocationError, units, vendor, addVendor, reviewOrders } =
+    session.purchaseCopy;
+  const parts = () => form.show().at(-1)?.parts ?? [];
+  const inputs = () =>
+    parts().filter((part) => part.props.keyboardType === "number-pad");
+  const call = (handler: unknown, ...args: unknown[]) => {
+    assert.ok(typeof handler === "function", "nothing to press or type in");
+    handler(...args);
+  };
+  const choose = (at: number) =>
+    call(parts().filter((part) => part.props.choose)[at]?.props.choose);
+  const type = (at: number, value: string) =>
+    call(inputs()[at]?.props.onChangeText, value);
+  const press = (label: string) =>
+    call(
+      parts().find(
+        (part) => part.props.onPress && part.props.children === label,
+      )?.props.onPress,
+    );
+  /** The labels and the message on screen, in reading order. */
+  const review = () => {
+    press(reviewOrders);
+    const lines = said(form.show()).filter((line) =>
+      [allocationError, units, vendor].includes(line),
+    );
+    return {
+      lines,
+      hinted: inputs().map((part) => part.props.accessibilityHint),
+    };
+  };
+  const none = undefined;
+
+  assert.deepEqual(review(), {
+    lines: [vendor, allocationError, units],
+    hinted: [none, none],
+  });
+  choose(0);
+  type(0, "8");
+  press(addVendor);
+  choose(3);
+  type(2, "1");
+  assert.deepEqual(review(), {
+    lines: [vendor, units, allocationError, vendor, units],
+    hinted: [allocationError, none, none, none],
+  });
+  type(0, "7");
+  type(1, "8");
+  assert.deepEqual(review().hinted, [none, allocationError, none, none]);
 });
 
 test("a line with no recorded pack count says Packs Unavailable on the phone", () => {
