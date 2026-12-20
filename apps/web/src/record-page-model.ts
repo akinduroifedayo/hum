@@ -350,6 +350,17 @@ export function crumbOf({
   };
 }
 
+/**
+ * Whether Hum settled a late entry on the open work order since the last look.
+ * An accept can reopen it after its page was read, so the page reads it again.
+ */
+export function lateSettled(
+  was: { id: string; open: number } | null,
+  now: { id: string; open: number },
+): boolean {
+  return was?.id === now.id && now.open < was.open;
+}
+
 export function pagerOf(
   rows: readonly { id: string }[],
   id: string,

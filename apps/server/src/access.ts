@@ -278,34 +278,50 @@ export function actingRole(
   return null;
 }
 
-async function heldWhenMade(
-  tx: ActorTx,
+/** The roles each person held at a site at a moment, from the audit trail. Null when Hum holds no history for then. */
+export async function rolesWhenMade(
+  db: Pick<PoolClient, "query">,
   siteId: string,
-  madeAt: Date,
-): Promise<HeldRoles | null> {
-  const result = await tx.client.query<{
+  made: readonly { personId: string; at: Date }[],
+): Promise<(HeldRoles | null)[]> {
+  if (made.length === 0) return [];
+  const result = await db.query<{
+    known: boolean;
     company: string | null;
     site: string[] | null;
+    guest: boolean;
   }>(
-    `SELECT p.after_value ->> 'company_role' AS company,
+    `SELECT p.after_value IS NOT NULL AS known, p.after_value ->> 'company_role' AS company,
        (SELECT CASE WHEN e.after_value ->> 'deleted_at' IS NULL
                     THEN ARRAY(SELECT jsonb_array_elements_text(e.after_value -> 'roles'))
                     ELSE ARRAY[]::text[] END
         FROM site_member m JOIN audit_entry e
           ON e.table_name = 'site_member' AND e.record_id = m.id
-        WHERE m.site_id = $2 AND m.person_id = $1 AND e.created_at <= $3
-        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS site
-     FROM audit_entry p
-     WHERE p.table_name = 'person' AND p.record_id = $1::uuid AND p.created_at <= $3
-     ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
-    [tx.actor, siteId, madeAt],
+        WHERE m.site_id = $1 AND m.person_id = who.id::text AND e.created_at <= who.at
+        ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS site,
+       EXISTS (SELECT 1 FROM site_guest g
+        WHERE g.site_id = $1 AND g.person_id = who.id AND g.created_at <= who.at) AS guest
+     FROM unnest($2::uuid[], $3::timestamptz[]) WITH ORDINALITY AS who(id, at, n)
+     LEFT JOIN LATERAL (
+       SELECT after_value FROM audit_entry
+       WHERE table_name = 'person' AND record_id = who.id AND created_at <= who.at
+       ORDER BY created_at DESC, id DESC LIMIT 1) p ON true
+     ORDER BY who.n`,
+    [siteId, made.map((m) => m.personId), made.map((m) => m.at)],
   );
-  const row = result.rows[0];
-  if (!row) return null;
-  return {
-    company: row.company !== null && isRole(row.company) ? row.company : null,
-    site: row.site?.filter(isRole) ?? [],
-  };
+  return result.rows.map((row) => {
+    if (!row.known) return null;
+    const company =
+      row.company !== null && isRole(row.company) ? row.company : null;
+    const site = row.site?.filter(isRole) ?? [];
+    return {
+      company,
+      site,
+      ...(row.guest && !company && site.length === 0
+        ? { guest: true as const }
+        : {}),
+    };
+  });
 }
 
 /**
@@ -320,7 +336,11 @@ export async function actAs(
 ): Promise<void> {
   const earlier =
     device?.madeAt && device.madeAt.getTime() <= Date.now()
-      ? await heldWhenMade(tx, device.siteId, device.madeAt)
+      ? (
+          await rolesWhenMade(tx.client, device.siteId, [
+            { personId: tx.actor, at: device.madeAt },
+          ])
+        )[0]
       : null;
   const acting = (roles: HeldRoles) => {
     for (const a of typeof action === "string" ? [action] : action) {

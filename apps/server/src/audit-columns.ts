@@ -2619,7 +2619,7 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_id"),
         ),
         part_bin_id: reference(t("server.audit.partReservation.bin")),
-        issue_id: literal(sessionText("session.part-issue.issued")),
+        issue_id: "hidden",
         serial_number: literal(
           t("server.audit-columns.AUDIT_COLUMNS.asset.serial_number"),
         ),
