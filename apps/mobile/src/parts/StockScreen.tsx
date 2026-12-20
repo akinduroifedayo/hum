@@ -548,7 +548,7 @@ export function StockScreen({
                     {words.noDueBins}
                   </HumText>
                 ) : (
-                  <View style={styles.listGroup}>
+                  <View style={[styles.listGroup, styles.dueGroup]}>
                     {dueBins.map(({ part, bin }) => (
                       <View key={bin.id}>
                         <Pressable
@@ -858,6 +858,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     overflow: "hidden",
   },
+  dueGroup: { alignSelf: "stretch" },
   listRow: {
     minHeight: 60,
     padding: spacing.md,
