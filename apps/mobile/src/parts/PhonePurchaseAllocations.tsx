@@ -8,6 +8,7 @@ import {
   type PartVendorSummary,
   type PurchaseRequestRecord,
   purchaseDestinationLabel,
+  purchaseJobLabel,
   spokenText,
   purchaseCopy as w,
 } from "@hum/session";
@@ -302,11 +303,11 @@ export function PhonePurchaseAllocations({
                     />
                     {source.allocation_jobs?.map((job) => (
                       <View key={job.work_order_id}>
-                        <Note>{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
+                        <Note>{`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}</Note>
                         <TextInput
                           keyboardType="number-pad"
                           accessibilityLabel={spokenText(
-                            `${w.jobUnits} ${job.work_order_id}`,
+                            `${w.jobUnits} ${purchaseJobLabel(job)}`,
                           )}
                           editable={enabled}
                           style={inputStyle}

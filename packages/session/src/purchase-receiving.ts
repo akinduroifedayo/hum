@@ -5,7 +5,9 @@ import {
 } from "./purchase-requests.ts";
 import {
   MAX_PURCHASE_UNITS,
+  type PurchaseJob,
   type PurchaseOrderRecord,
+  purchaseJobLabel,
   purchaseOrderPath,
 } from "./purchasing.ts";
 
@@ -189,6 +191,8 @@ export interface PurchaseReceiving {
   due: number;
   request_id: string;
   jobs: string[];
+  /** The same jobs with their codes and titles. */
+  job_names?: PurchaseJob[];
   history: PurchaseReceiptEntry[];
   can_close?: boolean;
   receiving_bin?: string;
@@ -202,6 +206,18 @@ export interface PurchaseReceiving {
   can_decide_amendment?: boolean;
   can_return?: boolean;
   closure?: PurchaseBalanceClosure;
+}
+
+/** Each linked work order's id, to open it, and the words that name it. */
+export function receivingJobs({
+  jobs,
+  job_names = [],
+}: Pick<PurchaseReceiving, "jobs" | "job_names">) {
+  const names = new Map(job_names.map((job) => [job.work_order_id, job]));
+  return jobs.map((id) => ({
+    id,
+    label: purchaseJobLabel(names.get(id) ?? {}),
+  }));
 }
 
 export function parsePurchaseReceiving(value: unknown): PurchaseReceiving {
@@ -252,6 +268,10 @@ export function parsePurchaseReceiving(value: unknown): PurchaseReceiving {
     due: data.due,
     jobs: data.jobs,
     history: data.history,
+    ...(Array.isArray(data.job_names) &&
+      data.job_names.every(
+        (job) => job && typeof job.work_order_id === "string",
+      ) && { job_names: data.job_names }),
     ...(data.can_return !== undefined && { can_return: data.can_return }),
     ...(typeof data.receiving_bin === "string" && {
       receiving_bin: data.receiving_bin,

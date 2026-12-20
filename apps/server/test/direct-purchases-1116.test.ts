@@ -33,7 +33,11 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
       location_id: work.rows[0]?.location_id,
       name: "Sample direct-purchase asset",
     });
-    const workOrder = await createRecord(tx, "work_order", {
+    const workOrder = await createRecord<{
+      id: string;
+      code: string;
+      title: string;
+    }>(tx, "work_order", {
       site_id: site.id,
       asset_id: made.id,
       location_id: work.rows[0]?.location_id,
@@ -98,7 +102,14 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
   for (const input of [stock, direct("item", 2), direct("service", 1)]) {
     const sent = await purchasing.submit(buyer, site.id, input);
     assert.ok("request" in sent, JSON.stringify(sent));
-    assert.deepEqual(sent.request.jobs, [{ ...job, units: input.units }]);
+    assert.deepEqual(sent.request.jobs, [
+      {
+        ...job,
+        units: input.units,
+        code: workOrder.code,
+        title: workOrder.title,
+      },
+    ]);
     const reviewed = await purchasing.decideRequest(
       reviewer,
       site.id,

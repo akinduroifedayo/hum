@@ -400,6 +400,13 @@ test("a dispatched order posts a concurrent receipt once and retains its request
   assert.equal(landed.receiving?.due, 8);
   assert.equal(landed.receiving?.request_id, request.id);
   assert.deepEqual(landed.receiving?.jobs, [fixture.job.id]);
+  assert.deepEqual(
+    landed.receiving?.job_names?.map(({ work_order_id, title }) => [
+      work_order_id,
+      title,
+    ]),
+    [[fixture.job.id, "Check the return seal"]],
+  );
   assert.equal(landed.receiving?.history.length, 1);
   const [entry] = landed.receiving?.history ?? [];
   assert.ok(entry);

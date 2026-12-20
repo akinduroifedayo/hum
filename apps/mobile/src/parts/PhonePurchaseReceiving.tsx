@@ -2,9 +2,11 @@ import {
   allocatedReceiptOrder,
   directPurchaseCopy,
   type PurchaseOrderRecord,
+  type PurchaseReceiving,
   purchaseCopy,
   purchaseDestinationLabel,
   receiptQuantities,
+  receivingJobs,
   receivingCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +25,7 @@ export function PhoneReceiptSources({
   onOpenJob,
   disabled = false,
 }: {
-  source: { request_id: string; jobs: string[] };
+  source: Pick<PurchaseReceiving, "request_id" | "jobs" | "job_names">;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
   disabled?: boolean;
@@ -40,17 +42,17 @@ export function PhoneReceiptSources({
           >
             {source.request_id}
           </Button>
-          {source.jobs.map((job) =>
+          {receivingJobs(source).map(({ id, label }) =>
             onOpenJob ? (
               <Button
-                key={job}
+                key={id}
                 disabled={disabled}
-                onPress={() => onOpenJob(job)}
+                onPress={() => onOpenJob(id)}
               >
-                {job}
+                {label}
               </Button>
             ) : (
-              <Note key={job}>{job}</Note>
+              <Note key={id}>{label}</Note>
             ),
           )}
         </>

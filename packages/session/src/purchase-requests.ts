@@ -30,6 +30,8 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   part_name: string;
   vendor_name: string;
   part_bin_id: string | null;
+  /** The storeroom and bin a stock request goes to. */
+  bin_name?: string;
   destination?: DirectPurchaseDestination;
   part_id?: string;
   jobs: PurchaseJob[];

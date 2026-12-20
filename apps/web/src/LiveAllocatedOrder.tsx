@@ -10,11 +10,13 @@ import {
   parseAllocatedOrder,
   parseAllocatedRevision,
   purchaseDestinationLabel,
+  purchaseJobLabel,
   purchaseServiceDatePath,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
+import { Row } from "./asset-types/TypeDialogs.tsx";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
 
@@ -179,6 +181,10 @@ export function LiveAllocatedOrder({
     if (result.ok) onSaved();
     reload((n) => n + 1);
   }
+  const lineName = (id: string) => {
+    const line = record?.lines.find((line) => line.id === id);
+    return line?.part_name ?? line?.request_id;
+  };
   const detail = (
     <section className="parts-detail-pane purchase-detail purchase-stack">
       <button className="purchase-link" type="button" onClick={close}>
@@ -245,7 +251,7 @@ export function LiveAllocatedOrder({
               </p>
               {line.jobs.map((job) => (
                 <p key={job.work_order_id}>
-                  {job.work_order_id} · {w.jobUnits} {job.units}
+                  {purchaseJobLabel(job)} · {w.jobUnits} {job.units}
                 </p>
               ))}
               {record.can_edit && !draft && (
@@ -268,73 +274,79 @@ export function LiveAllocatedOrder({
           ))}
           {record.can_edit && draft && (
             <section className="purchase-section purchase-stack">
-              <h3>
-                {
-                  record.lines.find((line) => line.id === draft.line)
-                    ?.request_id
-                }
-              </h3>
-              <label>
-                {w.units}
-                <input
-                  inputMode="numeric"
-                  disabled={busy}
-                  value={draft.units}
-                  onChange={(event) =>
-                    changeDraft({
-                      ...draft,
-                      units: event.currentTarget.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                {w.expected}
-                <input
-                  type="date"
-                  disabled={busy}
-                  value={draft.date}
-                  onChange={(event) =>
-                    changeDraft({ ...draft, date: event.currentTarget.value })
-                  }
-                />
-              </label>
-              {record.vendors.length > 0 && (
-                <label>
-                  {w.vendor}
-                  <select
-                    disabled={busy}
-                    value={draft.vendor}
-                    onChange={(event) =>
-                      changeDraft({
-                        ...draft,
-                        vendor: event.currentTarget.value,
-                        date: "",
-                      })
-                    }
-                  >
-                    <option value="">{record.vendor_name}</option>
-                    {record.vendors.map((vendor) => (
-                      <option key={vendor.id} value={vendor.id}>
-                        {vendor.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <h3>{lineName(draft.line)}</h3>
+              <div className="purchase-entry-row">
+                <Row label={w.units}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      className="hum-input at-input"
+                      inputMode="numeric"
+                      disabled={busy}
+                      value={draft.units}
+                      onChange={(event) =>
+                        changeDraft({
+                          ...draft,
+                          units: event.currentTarget.value,
+                        })
+                      }
+                    />
+                  )}
+                </Row>
+                <Row label={w.expected}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      className="hum-input at-input"
+                      type="date"
+                      disabled={busy}
+                      value={draft.date}
+                      onChange={(event) =>
+                        changeDraft({
+                          ...draft,
+                          date: event.currentTarget.value,
+                        })
+                      }
+                    />
+                  )}
+                </Row>
+                {record.vendors.length > 0 && (
+                  <Row label={w.vendor}>
+                    {(control) => (
+                      <select
+                        {...control}
+                        className="hum-input at-input"
+                        disabled={busy}
+                        value={draft.vendor}
+                        onChange={(event) =>
+                          changeDraft({
+                            ...draft,
+                            vendor: event.currentTarget.value,
+                            date: "",
+                          })
+                        }
+                      >
+                        <option value="">{record.vendor_name}</option>
+                        {record.vendors.map((vendor) => (
+                          <option key={vendor.id} value={vendor.id}>
+                            {vendor.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Row>
+                )}
+              </div>
               {editFailed && <p role="alert">{w.conflict}</p>}
               {review && (
                 <>
                   <p>{w[review.preview.status]}</p>
                   {review.preview.lines.map((line) => (
                     <p key={line.id}>
-                      {
-                        record.lines.find((current) => current.id === line.id)
-                          ?.request_id
-                      }{" "}
-                      · {w.units} {line.assigned_units} · {w.stockUnits}{" "}
-                      {line.terms.stock_units} · {w.packs} {line.terms.packs} ·{" "}
-                      {w.expected} {line.terms.expected_date ?? "–"} ·{" "}
+                      {lineName(line.id)} · {w.units} {line.assigned_units} ·{" "}
+                      {w.stockUnits} {line.terms.stock_units} · {w.packs}{" "}
+                      {line.terms.packs} · {w.expected}{" "}
+                      {line.terms.expected_date ?? "–"} ·{" "}
                       {line.terms.total_cost} {review.preview.currency}
                     </p>
                   ))}
@@ -365,14 +377,17 @@ export function LiveAllocatedOrder({
           )}
           {record.available_actions.length > 0 && (
             <>
-              <label>
-                {w.decisionReason}
-                <textarea
-                  value={reason}
-                  maxLength={2000}
-                  onChange={(event) => setReason(event.currentTarget.value)}
-                />
-              </label>
+              <Row label={w.decisionReason}>
+                {(control) => (
+                  <textarea
+                    {...control}
+                    className="hum-input at-input at-textarea"
+                    value={reason}
+                    maxLength={2000}
+                    onChange={(event) => setReason(event.currentTarget.value)}
+                  />
+                )}
+              </Row>
               {record.available_actions.map((action) => (
                 <button
                   key={action}

@@ -6,6 +6,7 @@ import {
   type parseReceivablePurchaseOrders,
   purchaseDestinationLabel,
   purchaseExceptionCopy,
+  purchaseJobLabel,
   purchaseServiceDatePath,
   type ReplenishmentSuggestion,
   receivingCopy,
@@ -698,7 +699,7 @@ export function PurchaseOrderNotice({
               {record.jobs.map((job) => (
                 <Note
                   key={job.work_order_id}
-                >{`${w.job} ${job.work_order_id} · ${job.units} ${w.units}`}</Note>
+                >{`${purchaseJobLabel(job)} · ${job.units} ${w.units}`}</Note>
               ))}
               {record.order && (
                 <PurchaseOrderActivity

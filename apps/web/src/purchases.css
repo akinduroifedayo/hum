@@ -455,24 +455,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.purchase .purchase-allocation fieldset {
-  display: flex;
-  flex-wrap: wrap;
+/* Entry fields share columns and one baseline, however long a label runs. */
+.purchase-entry-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: end;
   gap: var(--space-sm);
+}
+.purchase .purchase-allocation fieldset {
   min-width: 0;
   margin-block: var(--space-sm);
   padding: var(--space-sm);
   border: 1px solid var(--border-control);
-}
-.purchase .purchase-allocation label {
-  display: grid;
-  gap: var(--space-sm);
-  min-width: 0;
-}
-.purchase-allocation input,
-.purchase-allocation select {
-  max-width: 100%;
 }
 .purchase-allocation-loading {
   display: grid;

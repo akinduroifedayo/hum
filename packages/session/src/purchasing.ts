@@ -275,7 +275,19 @@ export type PurchaseDecision = "approve" | "reject";
 export interface PurchaseJob {
   work_order_id: string;
   units: number;
+  /** Set on jobs the server sends to be read. Writes leave both out. */
+  code?: string;
+  title?: string;
 }
+
+/** The work order's code and title. Never its id, which names nothing. */
+export const purchaseJobLabel = ({
+  code,
+  title,
+}: Pick<PurchaseJob, "code" | "title">) =>
+  code && title
+    ? t("session.purchase-exceptions.workWithoutLead", { code, title })
+    : t("session.purchases.job");
 
 export type DirectPurchaseDestination = {
   line_kind: "item" | "service";

@@ -11,10 +11,12 @@ import {
   parseAllocationPreview,
   parseSavedAllocations,
   purchaseDestinationLabel,
+  purchaseJobLabel,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
+import { Row } from "./asset-types/TypeDialogs.tsx";
 import { webPartVendorApi } from "./parts/vendor-api.ts";
 
 const call = createCaller(humFetch, () => null);
@@ -279,57 +281,70 @@ export function LivePurchaseAllocations({
                 return (
                   <fieldset
                     key={index}
+                    className="purchase-entry-row"
                     disabled={busy || !online || !source.allocation_remaining}
                   >
-                    <label>
-                      {w.vendor}
-                      <select
-                        value={row.offer}
-                        onChange={(e) =>
-                          update({ ...row, offer: e.currentTarget.value })
-                        }
-                      >
-                        <option value="">{w.vendor}</option>
-                        {offers
-                          ?.filter(
-                            (offer) =>
-                              offer.part_id === source.part_id &&
-                              offer.last_price !== null,
-                          )
-                          .map((offer) => (
-                            <option key={offer.id} value={offer.id}>
-                              {offer.vendor_name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label>
-                      {w.units}
-                      <input
-                        inputMode="numeric"
-                        value={row.units}
-                        onChange={(e) =>
-                          update({ ...row, units: e.currentTarget.value })
-                        }
-                      />
-                    </label>
-                    {source.allocation_jobs?.map((job) => (
-                      <label key={job.work_order_id}>
-                        {job.work_order_id} · {w.jobUnits} {job.units}
-                        <input
-                          inputMode="numeric"
-                          value={row.jobs[job.work_order_id] ?? ""}
+                    <Row label={w.vendor}>
+                      {(control) => (
+                        <select
+                          {...control}
+                          className="hum-input at-input"
+                          value={row.offer}
                           onChange={(e) =>
-                            update({
-                              ...row,
-                              jobs: {
-                                ...row.jobs,
-                                [job.work_order_id]: e.currentTarget.value,
-                              },
-                            })
+                            update({ ...row, offer: e.currentTarget.value })
+                          }
+                        >
+                          <option value="">{w.vendor}</option>
+                          {offers
+                            ?.filter(
+                              (offer) =>
+                                offer.part_id === source.part_id &&
+                                offer.last_price !== null,
+                            )
+                            .map((offer) => (
+                              <option key={offer.id} value={offer.id}>
+                                {offer.vendor_name}
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                    </Row>
+                    <Row label={w.units}>
+                      {(control) => (
+                        <input
+                          {...control}
+                          className="hum-input at-input"
+                          inputMode="numeric"
+                          value={row.units}
+                          onChange={(e) =>
+                            update({ ...row, units: e.currentTarget.value })
                           }
                         />
-                      </label>
+                      )}
+                    </Row>
+                    {source.allocation_jobs?.map((job) => (
+                      <Row
+                        key={job.work_order_id}
+                        label={`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}
+                      >
+                        {(control) => (
+                          <input
+                            {...control}
+                            className="hum-input at-input"
+                            inputMode="numeric"
+                            value={row.jobs[job.work_order_id] ?? ""}
+                            onChange={(e) =>
+                              update({
+                                ...row,
+                                jobs: {
+                                  ...row.jobs,
+                                  [job.work_order_id]: e.currentTarget.value,
+                                },
+                              })
+                            }
+                          />
+                        )}
+                      </Row>
                     ))}
                     {all.length > 1 && (
                       <button

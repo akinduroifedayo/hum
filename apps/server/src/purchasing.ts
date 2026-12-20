@@ -65,6 +65,7 @@ import {
   liveOffer,
   loadTerms,
   lockPurchasing,
+  namedJobs,
   type OrderRow,
   type PurchaseDb,
   pendingSince,
@@ -74,6 +75,7 @@ import {
   recordPurchaseHistory,
   saveTerms,
   stockPosition,
+  workNames,
 } from "./purchasing-data.ts";
 import { roundQty } from "./stock-quantity.ts";
 import { readStockAlert } from "./stock-replenishment.ts";
@@ -700,23 +702,13 @@ export function createPurchasingService({
     jobs: readonly PurchaseJob[],
     accepted: number,
   ) {
-    const ids = unfilledDeliveryJobs(jobs, accepted).map(
-      ({ work_order_id }) => work_order_id,
+    return workNames(
+      db,
+      site,
+      unfilledDeliveryJobs(jobs, accepted).map(
+        ({ work_order_id }) => work_order_id,
+      ),
     );
-    if (ids.length === 0) return [];
-    const { rows } = await db.query<{
-      id: string;
-      code: string;
-      title: string;
-      lead: string | null;
-    }>(
-      `SELECT w.id, w.code, w.title, p.name AS lead FROM work_order w
-       LEFT JOIN person p ON p.id = w.lead_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-       WHERE w.site_id = $1 AND w.id = ANY($2::uuid[]) AND w.deleted_at IS NULL
-       ORDER BY w.code, w.id`,
-      [site, ids],
-    );
-    return rows;
   }
 
   async function alertReceiptLeads(
@@ -973,13 +965,30 @@ export function createPurchasingService({
     order: OrderRow | null,
     queue = false,
   ) {
-    const view = await purchaseView(db, request, order);
+    const plain = await purchaseView(db, request, order);
+    const view = {
+      ...plain,
+      jobs: await namedJobs(db, request.site_id, plain.jobs),
+    };
     const current = view.order ?? view;
     const labels = (
-      await db.query<{ part: string | null; vendor: string | null }>(
+      await db.query<{
+        part: string | null;
+        vendor: string | null;
+        bin: string | null;
+      }>(
         `SELECT (SELECT name FROM part WHERE id = $1) AS part,
-                (SELECT name FROM vendor WHERE id = $2) AS vendor`,
-        [request.part_id, current.terms?.vendor_id ?? null],
+                (SELECT name FROM vendor WHERE id = $2) AS vendor,
+                (SELECT r.name || ' · ' || b.name FROM part_bin pb
+                 JOIN storeroom_bin b ON b.id = pb.bin_id
+                 JOIN storeroom r ON r.id = pb.storeroom_id
+                 WHERE pb.id = $3 AND pb.site_id = $4) AS bin`,
+        [
+          request.part_id,
+          current.terms?.vendor_id ?? null,
+          request.part_bin_id,
+          request.site_id,
+        ],
       )
     ).rows[0];
     const subject = subjectOf(request, order);
@@ -1094,6 +1103,7 @@ export function createPurchasingService({
       ...view,
       part_name: labels?.part ?? request.part_id,
       vendor_name: labels?.vendor ?? current.terms?.vendor_id ?? "",
+      ...(labels?.bin && { bin_name: labels.bin }),
       available_actions: actions,
       allocation_remaining: allocationRemaining,
       allocation_jobs: allocationJobs,
@@ -2469,6 +2479,7 @@ export function createPurchasingService({
                   ),
                 request_id: request.id,
                 jobs: view.jobs.map((job) => job.work_order_id),
+                job_names: view.jobs,
                 history,
               }
             : undefined;
@@ -2864,6 +2875,7 @@ export function createPurchasingService({
           );
           origins.push(request);
           const destination = await purchaseDestination(client, request);
+          const jobs = await namedJobs(client, site, line.jobs);
           const terms = await loadTerms(client, site, line.terms_id);
           const history =
             order.status === "dispatched"
@@ -2891,7 +2903,7 @@ export function createPurchasingService({
                   [request.part_id],
                 )
               ).rows[0]?.name ?? request.part_id,
-            jobs: line.jobs,
+            jobs,
             assigned_units: line.assigned_units,
             terms: await amendedTerms(client, site, terms, line.id, true),
             ...(destination && { destination }),
@@ -2957,6 +2969,7 @@ export function createPurchasingService({
                     buyerId: order.created_by,
                   }),
                 jobs: line.jobs.map(({ work_order_id }) => work_order_id),
+                job_names: jobs,
                 due,
                 history,
               },
