@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import type { ReservationClient } from "../src/reservation-client.ts";
-import { ReservationEditor } from "../src/reservation-panel.ts";
+import {
+  ReservationEditor,
+  type ReservationHost,
+} from "../src/reservation-panel.ts";
 import { id, reservationFixture } from "./reservation-fixture.ts";
+
+export const partsBody = (host: ReservationHost) => ({
+  parts: host.source.catalog.map((p) => ({
+    ...p,
+    scope: "local",
+    description: null,
+    manufacturer: null,
+    manufacturer_part_number: null,
+    qr_token: "sample",
+    totals: p.storerooms[0]?.totals,
+  })),
+});
 
 export async function checkReviewedMove(
   factory: (fetchImpl: typeof fetch) => ReservationClient | undefined,
@@ -13,18 +28,7 @@ export async function checkReviewedMove(
   let target: unknown;
   const load = factory(async (url, init) => {
     const endpoint = new URL(String(url), "https://example.invalid").pathname;
-    if (endpoint.endsWith("/parts"))
-      return Response.json({
-        parts: host.source.catalog.map((p) => ({
-          ...p,
-          scope: "local",
-          description: null,
-          manufacturer: null,
-          manufacturer_part_number: null,
-          qr_token: "sample",
-          totals: p.storerooms[0]?.totals,
-        })),
-      });
+    if (endpoint.endsWith("/parts")) return Response.json(partsBody(host));
     if (!init?.body)
       return Response.json(
         endpoint === path(3) ? target : { reservations: host.source.lines },
