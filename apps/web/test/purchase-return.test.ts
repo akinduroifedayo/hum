@@ -68,6 +68,7 @@ describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () 
     ["a combined order", "<LiveAllocatedOrder", "close={"],
     ["an allocation", "<LivePurchaseAllocations", "onBack={"],
     ["a purchase order", "<PurchaseOrderPage", "onBack={"],
+    ["a request form", "<LivePurchaseDraft", "onCancel={"],
     ["a request", 'className="purchase-link purchase-back"', "onClick={"],
   ] as const) {
     it(`Back from ${name} asks for focus`, () => {

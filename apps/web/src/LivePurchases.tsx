@@ -23,12 +23,14 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { createCaller, humFetch } from "./api-call.ts";
+import { pageHeading } from "./focus-return.ts";
 import { LiveAllocatedOrder } from "./LiveAllocatedOrder.tsx";
 import { LivePurchaseAllocations } from "./LivePurchaseAllocations.tsx";
 import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
 import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import type { PartsApi } from "./parts-api.ts";
+import { purchaseReturnTarget } from "./purchase-return.ts";
 import {
   activeStockAlertId,
   activeStockAlertSuggestion,
@@ -130,6 +132,10 @@ export function LivePurchases({
   const [confirmedVersion, setConfirmedVersion] = useState<string>();
   const [notice, setNotice] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
+  const list = useRef<HTMLElement>(null);
+  // The row a pane was opened from, by record, as a reload replaces its button.
+  const origin = useRef<{ row: string; scroll: number } | null>(null);
+  const [returning, returnTo] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const write = useRef<AbortController | null>(null);
   const loadedPages = useRef(1);
@@ -324,6 +330,38 @@ export function LivePurchases({
     if (open) heading.current?.focus();
   }, [open]);
 
+  // After Back, once the list is there: see purchaseReturnTarget.
+  useEffect(() => {
+    if (!returning || (online && !queue && !failed)) return;
+    returnTo(false);
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      active.getClientRects().length > 0
+    )
+      return;
+    const from = origin.current;
+    if (from && list.current && !opener.current?.isConnected)
+      list.current.scrollTop = from.scroll;
+    purchaseReturnTarget<HTMLElement>({
+      opener: opener.current,
+      row: from
+        ? (list.current?.querySelector<HTMLElement>(
+            `[data-purchase-row="${CSS.escape(from.row)}"]`,
+          ) ?? null)
+        : null,
+      record: heading.current,
+      pageHeading,
+    })?.focus();
+  }, [returning, online, queue, failed]);
+
+  function openedFrom(button: HTMLButtonElement, row?: string) {
+    opener.current = button;
+    origin.current = row ? { row, scroll: list.current?.scrollTop ?? 0 } : null;
+  }
+  const returnFocus = () => returnTo(true);
+
   // Clearing the queue here would close the order page that reports the change.
   async function refreshRows(orderId: string) {
     const answers = await Promise.all(
@@ -432,6 +470,7 @@ export function LivePurchases({
         }`}
       >
         <section
+          ref={list}
           className="parts-list-pane purchase-queue"
           aria-label={w.title}
         >
@@ -441,7 +480,8 @@ export function LivePurchases({
               <button
                 type="button"
                 className="hum-btn"
-                onClick={() => {
+                onClick={(event) => {
+                  openedFrom(event.currentTarget);
                   clearStockAlert();
                   edit("new");
                   setConfirmedVersion(undefined);
@@ -492,7 +532,7 @@ export function LivePurchases({
               type="button"
               className="hum-btn"
               onClick={(event) => {
-                opener.current = event.currentTarget;
+                openedFrom(event.currentTarget);
                 clearStockAlert();
                 edit(null);
                 setAllocation(picked);
@@ -545,6 +585,7 @@ export function LivePurchases({
                 <li key={order.id} className="parts-result-item">
                   <button
                     aria-current={order.id === allocated ? "true" : undefined}
+                    data-purchase-row={order.id}
                     className="parts-result-btn purchase-row"
                     type="button"
                     onClick={(event) => {
@@ -552,7 +593,7 @@ export function LivePurchases({
                       edit(null);
                       setAllocation(null);
                       setLegacyOrder(undefined);
-                      opener.current = event.currentTarget;
+                      openedFrom(event.currentTarget, order.id);
                       setOpen(false);
                       openAllocated(order.id);
                     }}
@@ -594,6 +635,7 @@ export function LivePurchases({
                       )}
                     <button
                       aria-current={item.id === openRow ? "true" : undefined}
+                      data-purchase-row={item.id}
                       className="parts-result-btn purchase-row"
                       type="button"
                       onClick={(event) => {
@@ -602,7 +644,7 @@ export function LivePurchases({
                         setAllocation(null);
                         openAllocated(undefined);
                         setLegacyOrder(undefined);
-                        opener.current = event.currentTarget;
+                        openedFrom(event.currentTarget, item.id);
                         setSelected(item.id);
                         setConfirmedVersion(undefined);
                         setOpen(true);
@@ -645,7 +687,10 @@ export function LivePurchases({
             zone={site.time_zone}
             id={allocated}
             online={online}
-            close={() => openAllocated(undefined)}
+            close={() => {
+              openAllocated(undefined);
+              returnFocus();
+            }}
             onReceiving={() => void refreshRows(allocated)}
             onOpenRequest={onOpenRequest}
             onOpenJob={onOpenJob}
@@ -667,7 +712,7 @@ export function LivePurchases({
             }}
             onBack={() => {
               setAllocation(null);
-              requestAnimationFrame(() => opener.current?.focus());
+              returnFocus();
             }}
             onSaved={(id) => {
               openAllocated(id);
@@ -718,7 +763,10 @@ export function LivePurchases({
             onCancel={
               activeAlert && onReturnToInbox
                 ? onReturnToInbox
-                : () => edit(null)
+                : () => {
+                    edit(null);
+                    returnFocus();
+                  }
             }
             onSave={(saved) => {
               if (activeAlert && onReturnToInbox) {
@@ -758,7 +806,7 @@ export function LivePurchases({
             onBack={() => {
               setLegacyOrder(undefined);
               if (orders) setOpen(false);
-              requestAnimationFrame(() => opener.current?.focus());
+              returnFocus();
             }}
           />
         )}
@@ -771,7 +819,7 @@ export function LivePurchases({
                 onClick={() => {
                   setOpen(false);
                   setConfirmedVersion(undefined);
-                  requestAnimationFrame(() => opener.current?.focus());
+                  returnFocus();
                 }}
               >
                 {t("web.purchases.backToPurchases")}
