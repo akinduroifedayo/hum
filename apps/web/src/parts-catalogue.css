@@ -113,6 +113,7 @@
 
 .parts-result-btn[aria-current="true"] {
   background: var(--nav-current-bg);
+  color: var(--nav-current-fg);
   box-shadow: inset 3px 0 0 var(--brand-violet);
 }
 
@@ -161,6 +162,13 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.parts-result-btn[aria-current="true"] .parts-result-meta,
+.parts-result-btn[aria-current="true"] .parts-scope-badge,
+.parts-result-btn[aria-current="true"] .parts-result-avail {
+  border-color: currentColor;
+  color: var(--nav-current-fg);
 }
 
 .parts-skeleton-row {

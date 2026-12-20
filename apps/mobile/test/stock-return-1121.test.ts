@@ -49,7 +49,6 @@ function stock() {
       useBottomInset: () => 0,
       useSafeAreaInsets: () => ({ top: statusBar, bottom: 0 }),
       SafeAreaInsetsContext: { Provider: "Inert" },
-      requestAnimationFrame: nothing,
       useReducer: <S, A>(
         reduce: (state: S, action: A) => S,
         from: string,

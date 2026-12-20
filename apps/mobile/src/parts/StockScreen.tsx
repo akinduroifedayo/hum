@@ -13,7 +13,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   type TextInputInstance,
@@ -21,7 +20,7 @@ import {
 } from "react-native";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset } from "../shell/frame";
+import { Screen, useBottomInset } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { BinCountSheet } from "./BinCountSheet";
@@ -99,7 +98,6 @@ export function StockScreen({
     }
   }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
-  const listScrollRef = useRef<ScrollViewInstance>(null);
 
   // Add part modal form state
   const [newName, setNewName] = useState("");
@@ -144,15 +142,6 @@ export function StockScreen({
     }
     return false;
   });
-
-  // Restore scroll position when returning to list.
-  useEffect(() => {
-    if (state.openPartId === null && state.scrollY > 0) {
-      requestAnimationFrame(() => {
-        listScrollRef.current?.scrollTo({ y: state.scrollY, animated: false });
-      });
-    }
-  }, [state.openPartId, state.scrollY]);
 
   // Reset on site switch or lost membership.
   useEffect(() => {
@@ -341,21 +330,23 @@ export function StockScreen({
   // Pushed full record screen (plain ground, no top-level wash).
   if (state.siteId === siteId && state.openPartId !== null && state.openPart) {
     return (
-      <PartRecordView
-        siteId={siteId}
-        siteName={siteName}
-        session={session}
-        api={api}
-        online={online}
-        part={state.openPart}
-        auditAccess={auditAccess}
-        backLabel={words.back}
-        onBack={() => dispatch({ type: "close" })}
-        onPartUpdated={onPartUpdated}
-        onPrintLabel={onPrintLabel}
-        onOpenRepairOrder={onOpenRepairOrder}
-        onSignedOut={onSignedOut}
-      />
+      <Screen style={[styles.fill, { backgroundColor: colors.surface }]}>
+        <PartRecordView
+          siteId={siteId}
+          siteName={siteName}
+          session={session}
+          api={api}
+          online={online}
+          part={state.openPart}
+          auditAccess={auditAccess}
+          backLabel={words.back}
+          onBack={() => dispatch({ type: "close" })}
+          onPartUpdated={onPartUpdated}
+          onPrintLabel={onPrintLabel}
+          onOpenRepairOrder={onOpenRepairOrder}
+          onSignedOut={onSignedOut}
+        />
+      </Screen>
     );
   }
 
@@ -397,7 +388,7 @@ export function StockScreen({
         />
       )}
       <ScrollView
-        ref={listScrollRef}
+        contentOffset={{ x: 0, y: state.returnY }}
         onScroll={(e) =>
           dispatch({
             type: "scroll_saved",
