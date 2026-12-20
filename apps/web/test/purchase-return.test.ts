@@ -19,6 +19,7 @@ const pageHeading = () => element("page heading", "shown");
 describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () => {
   it("returns to the button that opened the pane while it is shown", () => {
     const target = purchaseReturnTarget({
+      toRecord: false,
       opener: element("opener", "shown"),
       row: element("row", "shown"),
       record: element("record", "shown"),
@@ -29,6 +30,7 @@ describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () 
 
   it("finds the row again when the list loaded while the record was open", () => {
     const target = purchaseReturnTarget({
+      toRecord: false,
       opener: element("old row", "gone"),
       row: element("row", "shown"),
       record: element("record", "hidden"),
@@ -37,8 +39,20 @@ describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () 
     assert.equal(target?.name, "row");
   });
 
-  it("uses the record when Back returns to it and the list is hidden", () => {
+  it("stays in the record when Back returns to it beside the list", () => {
     const target = purchaseReturnTarget({
+      toRecord: true,
+      opener: element("row", "shown"),
+      row: element("row", "shown"),
+      record: element("record", "shown"),
+      pageHeading,
+    });
+    assert.equal(target?.name, "record");
+  });
+
+  it("uses the record when the list is hidden", () => {
+    const target = purchaseReturnTarget({
+      toRecord: false,
       opener: element("old split button", "gone"),
       row: element("row", "hidden"),
       record: element("record", "shown"),
@@ -49,6 +63,7 @@ describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () 
 
   it("uses the page heading when the row has left the list", () => {
     const target = purchaseReturnTarget({
+      toRecord: false,
       opener: element("old row", "gone"),
       row: null,
       record: element("record", "hidden"),

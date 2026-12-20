@@ -345,6 +345,7 @@ export function LivePurchases({
     if (from && list.current && !opener.current?.isConnected)
       list.current.scrollTop = from.scroll;
     purchaseReturnTarget<HTMLElement>({
+      toRecord: open && from !== null,
       opener: opener.current,
       row: from
         ? (list.current?.querySelector<HTMLElement>(

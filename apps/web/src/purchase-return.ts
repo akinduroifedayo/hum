@@ -6,6 +6,7 @@ import { type Returnable, returnTarget } from "./focus-return.ts";
  * loaded again), else the record Back returned to, else the page heading.
  */
 export function purchaseReturnTarget<T extends Returnable>(input: {
+  toRecord: boolean;
   opener: T | null;
   row: T | null;
   record: T | null;
