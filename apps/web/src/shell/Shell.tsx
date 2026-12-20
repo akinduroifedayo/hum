@@ -4,6 +4,7 @@ import { scrollParent } from "../activity-return-dom.ts";
 import { LivePurchases } from "../LivePurchases.tsx";
 import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.tsx";
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
+import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
 import "../request-view.css";
 import {
@@ -386,7 +387,11 @@ export function Shell({
     allocatedId?: string;
     stockAlert?: boolean;
     sourceRequest?: boolean;
+    openKey?: number;
   } | null>(null);
+  // Each opening of a stock alert remounts Purchases, the same alert too.
+  const stockAlertOpens = useRef(0);
+  const stockAlertActive = useRef(false);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -449,6 +454,7 @@ export function Shell({
     setRequestView(null);
     setPurchaseOrder(null);
     setTransferOpening(null);
+    stockAlertActive.current = false;
     setPurchaseInitial(null);
     setPageState(next);
   }, []);
@@ -1087,10 +1093,12 @@ export function Shell({
           return;
         }
         setPage("purchases");
+        stockAlertActive.current = true;
         setPurchaseInitial({
           siteId: site.id,
           id: target.id,
           stockAlert: true,
+          openKey: ++stockAlertOpens.current,
         });
         return;
       case "purchase_order":
@@ -1338,7 +1346,16 @@ export function Shell({
     // PMs again from PMs goes back to the list, as the crumb does.
     if (next === "pms" && page === "pms" && !requestView)
       guard(() => pms.openList());
-    else if (next !== page || requestView || purchaseOrder)
+    else if (
+      next !== page ||
+      requestView ||
+      purchaseOrder ||
+      shouldResetPurchasesOnNav(
+        page,
+        next,
+        stockAlertActive.current && purchaseInitial?.siteId === site.id,
+      )
+    )
       guard(() => leavePage(() => setPage(next)));
   };
   const [workOrdersOpening, setWorkOrdersOpening] = useState(false);
@@ -2410,6 +2427,7 @@ export function Shell({
                 purchaseInitial?.id,
                 purchaseInitial?.allocatedId,
                 purchaseInitial?.sourceRequest,
+                purchaseInitial?.openKey,
               ])}
               site={site}
               prepare={(session.rolesAt[site.code] ?? []).some((role) =>
@@ -2437,10 +2455,18 @@ export function Shell({
                   ? purchaseInitial.id
                   : undefined
               }
+              onLeaveStockAlert={() => {
+                stockAlertActive.current = false;
+              }}
               onReturnToInbox={returnToStockAlertInbox}
-              onOpenRequest={(id) =>
-                setPurchaseInitial({ siteId: site.id, id, sourceRequest: true })
-              }
+              onOpenRequest={(id) => {
+                stockAlertActive.current = false;
+                setPurchaseInitial({
+                  siteId: site.id,
+                  id,
+                  sourceRequest: true,
+                });
+              }}
               onOpenJob={openWorkOrder}
               viewer={{
                 id: assetTypes.identity.personId,

@@ -11,7 +11,6 @@ import {
   purchaseCommand,
   purchaseDestinationLabel,
   purchaseRequestsPath,
-  type ReplenishmentSuggestion,
   replenishmentRows,
   replenishmentWords,
   stockAlertPath,
@@ -30,6 +29,14 @@ import { LivePurchaseDraft } from "./LivePurchaseDraft.tsx";
 import { PurchaseOrderPage } from "./PurchaseOrderPage.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import type { PartsApi } from "./parts-api.ts";
+import {
+  activeStockAlertId,
+  activeStockAlertSuggestion,
+  initStockAlert,
+  leaveStockAlert,
+  resolvePurchasesPane,
+  resolveStockAlert,
+} from "./purchase-stock-alert.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
 
 const call = createCaller(humFetch, () => null);
@@ -46,6 +53,7 @@ export function LivePurchases({
   parts,
   jobs,
   stockAlert,
+  onLeaveStockAlert,
   onReturnToInbox,
   onOpenRequest,
   onOpenJob,
@@ -60,6 +68,7 @@ export function LivePurchases({
   parts: PartsApi | undefined;
   jobs: WorkOrdersApi | undefined;
   stockAlert?: string | undefined;
+  onLeaveStockAlert?: () => void;
   onReturnToInbox?: () => void;
   onOpenRequest?: (id: string) => void;
   onOpenJob?: (id: string) => void;
@@ -76,22 +85,39 @@ export function LivePurchases({
   const [orders, setOrders] = useState(false);
   const [query, setQuery] = useState("");
   const [editor, edit] = useState<"new" | PurchaseRequestRecord | null>(null);
-  const [suggestion, setSuggestion] =
-    useState<ReplenishmentSuggestion | null>();
+  const [stockAlertState, setStockAlertState] = useState(() =>
+    initStockAlert(stockAlert),
+  );
+  const stockAlertAbort = useRef<AbortController | null>(null);
+  const activeAlert = activeStockAlertId(stockAlertState);
+  const suggestion = activeStockAlertSuggestion(stockAlertState);
+  function clearStockAlert() {
+    stockAlertAbort.current?.abort();
+    stockAlertAbort.current = null;
+    setStockAlertState(leaveStockAlert());
+    onLeaveStockAlert?.();
+  }
   useEffect(() => {
-    if (!stockAlert || !online || !prepare) return;
+    if (!activeAlert || !online || !prepare) return;
     const controller = new AbortController();
+    stockAlertAbort.current = controller;
     void call(
-      stockAlertPath(site.id, stockAlert),
+      stockAlertPath(site.id, activeAlert),
       { method: "GET", signal: controller.signal },
       parseStockAlert,
     ).then((result) => {
       if (controller.signal.aborted) return;
-      setSuggestion(result.ok ? result.value : null);
+      setStockAlertState((current) =>
+        resolveStockAlert(
+          current,
+          activeAlert,
+          result.ok ? result.value : null,
+        ),
+      );
       edit(result.ok ? "new" : null);
     });
     return () => controller.abort();
-  }, [stockAlert, online, prepare, site.id]);
+  }, [activeAlert, online, prepare, site.id]);
   const [selected, setSelected] = useState(initialId);
   const [open, setOpen] = useState(initialId !== undefined);
   const [reload, setReload] = useState(0);
@@ -147,6 +173,15 @@ export function LivePurchases({
         }
       : null;
   const available = row && (orders || !row.order) ? row.available_actions : [];
+  const pane = resolvePurchasesPane({
+    alert: stockAlertState,
+    allocated: allocated !== undefined,
+    allocation: allocation !== null,
+    editor: editor !== null,
+    draft: Boolean((online || suggestion) && prepare && parts),
+    legacyOrder: legacyId !== undefined,
+    record: Boolean(online && row && quote),
+  });
 
   useEffect(() => {
     if (!allocation || !online) {
@@ -361,6 +396,7 @@ export function LivePurchases({
                 type="button"
                 className="hum-btn"
                 onClick={() => {
+                  clearStockAlert();
                   edit("new");
                   setConfirmedVersion(undefined);
                 }}
@@ -375,6 +411,7 @@ export function LivePurchases({
               aria-label={w.title}
               selectedKeys={[orders ? "orders" : "requests"]}
               onSelectionChange={(keys) => {
+                clearStockAlert();
                 edit(null);
                 setAllocation(null);
                 openAllocated(undefined);
@@ -410,6 +447,7 @@ export function LivePurchases({
               className="hum-btn"
               onClick={(event) => {
                 opener.current = event.currentTarget;
+                clearStockAlert();
                 edit(null);
                 setAllocation(picked);
               }}
@@ -464,6 +502,10 @@ export function LivePurchases({
                     className="parts-result-btn purchase-row"
                     type="button"
                     onClick={(event) => {
+                      clearStockAlert();
+                      edit(null);
+                      setAllocation(null);
+                      setLegacyOrder(undefined);
                       opener.current = event.currentTarget;
                       setOpen(false);
                       openAllocated(order.id);
@@ -509,6 +551,7 @@ export function LivePurchases({
                       className="parts-result-btn purchase-row"
                       type="button"
                       onClick={(event) => {
+                        clearStockAlert();
                         edit(null);
                         setAllocation(null);
                         openAllocated(undefined);
@@ -549,7 +592,7 @@ export function LivePurchases({
             </button>
           )}
         </section>
-        {allocated && (
+        {pane === "allocated" && allocated && (
           <LiveAllocatedOrder
             key={allocated}
             site={site.id}
@@ -565,7 +608,7 @@ export function LivePurchases({
             }}
           />
         )}
-        {!allocated && prepare && allocation && !failed && (
+        {pane === "allocation" && prepare && !failed && (
           <LivePurchaseAllocations
             key={site.id}
             site={site.id}
@@ -588,7 +631,7 @@ export function LivePurchases({
             }}
           />
         )}
-        {stockAlert && !editor && (
+        {pane === "stock-alert" && (
           <section className="purchase-record purchase-detail purchase-stack">
             <p role="status">
               {online && prepare && suggestion === undefined
@@ -614,53 +657,48 @@ export function LivePurchases({
             </button>
           </section>
         )}
-        {!allocated &&
-          !allocation &&
-          (online || suggestion) &&
-          prepare &&
-          parts &&
-          editor && (
-            <LivePurchaseDraft
-              key={editor === "new" ? editor : editor.id}
-              site={site}
-              parts={parts}
-              jobs={jobs}
-              record={editor === "new" ? undefined : editor}
-              before={editor === "new" ? undefined : (quote ?? undefined)}
-              suggestion={stockAlert ? (suggestion ?? undefined) : undefined}
-              alertId={stockAlert}
-              offline={!online}
-              onOpenRequest={onOpenRequest}
-              onOpenJob={onOpenJob}
-              onCancel={
-                stockAlert && onReturnToInbox
-                  ? onReturnToInbox
-                  : () => edit(null)
+        {pane === "draft" && parts && editor && (
+          <LivePurchaseDraft
+            key={editor === "new" ? `new:${activeAlert ?? ""}` : editor.id}
+            site={site}
+            parts={parts}
+            jobs={jobs}
+            record={editor === "new" ? undefined : editor}
+            before={editor === "new" ? undefined : (quote ?? undefined)}
+            suggestion={suggestion ?? undefined}
+            alertId={activeAlert}
+            offline={!online}
+            onOpenRequest={onOpenRequest}
+            onOpenJob={onOpenJob}
+            onCancel={
+              activeAlert && onReturnToInbox
+                ? onReturnToInbox
+                : () => edit(null)
+            }
+            onSave={(saved) => {
+              if (activeAlert && onReturnToInbox) {
+                onReturnToInbox();
+                return;
               }
-              onSave={(saved) => {
-                if (stockAlert && onReturnToInbox) {
-                  onReturnToInbox();
-                  return;
-                }
-                edit(null);
-                setSelected(saved.id);
-                setQuery("");
-                setOpen(true);
-                setQueue(
-                  (current) =>
-                    current && {
-                      ...current,
-                      rows: [
-                        saved,
-                        ...current.rows.filter((item) => item.id !== saved.id),
-                      ],
-                    },
-                );
-                setNotice(w.saved);
-              }}
-            />
-          )}
-        {!stockAlert && !allocated && !allocation && !editor && legacyId && (
+              edit(null);
+              setSelected(saved.id);
+              setQuery("");
+              setOpen(true);
+              setQueue(
+                (current) =>
+                  current && {
+                    ...current,
+                    rows: [
+                      saved,
+                      ...current.rows.filter((item) => item.id !== saved.id),
+                    ],
+                  },
+              );
+              setNotice(w.saved);
+            }}
+          />
+        )}
+        {pane === "legacy-order" && legacyId && (
           <PurchaseOrderPage
             key={legacyId}
             id={legacyId}
@@ -678,145 +716,131 @@ export function LivePurchases({
             }}
           />
         )}
-        {!stockAlert &&
-          !allocated &&
-          !allocation &&
-          !editor &&
-          !legacyId &&
-          online &&
-          row &&
-          quote && (
-            <div className="purchase-record">
-              <section className="parts-detail-pane purchase-detail purchase-stack">
-                <button
-                  className="purchase-link purchase-back"
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    setConfirmedVersion(undefined);
-                    requestAnimationFrame(() => opener.current?.focus());
-                  }}
-                >
-                  {t("web.purchases.backToPurchases")}
-                </button>
-                <header className="purchase-section">
-                  <small>
-                    {site.name} · {quote.id} · {w.version} {quote.version}
-                  </small>
-                  <h2
-                    className="hum-type-title-page"
-                    ref={heading}
-                    tabIndex={-1}
-                  >
-                    {row.part_name}
-                  </h2>
-                  <span className="purchase-badge" data-state={quote.status}>
-                    {w[quote.status]}
-                  </span>
-                </header>
-                <section className="purchase-section">
-                  <p>
-                    {row.destination
-                      ? `${directPurchaseCopy.label(row.destination.line_kind)} · ${purchaseDestinationLabel(row.destination)}`
-                      : `${w.bin} · ${row.part_bin_id}`}
+        {pane === "record" && row && quote && (
+          <div className="purchase-record">
+            <section className="parts-detail-pane purchase-detail purchase-stack">
+              <button
+                className="purchase-link purchase-back"
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setConfirmedVersion(undefined);
+                  requestAnimationFrame(() => opener.current?.focus());
+                }}
+              >
+                {t("web.purchases.backToPurchases")}
+              </button>
+              <header className="purchase-section">
+                <small>
+                  {site.name} · {quote.id} · {w.version} {quote.version}
+                </small>
+                <h2 className="hum-type-title-page" ref={heading} tabIndex={-1}>
+                  {row.part_name}
+                </h2>
+                <span className="purchase-badge" data-state={quote.status}>
+                  {w[quote.status]}
+                </span>
+              </header>
+              <section className="purchase-section">
+                <p>
+                  {row.destination
+                    ? `${directPurchaseCopy.label(row.destination.line_kind)} · ${purchaseDestinationLabel(row.destination)}`
+                    : `${w.bin} · ${row.part_bin_id}`}
+                </p>
+                {row.jobs.map((job) => (
+                  <p key={job.work_order_id}>
+                    {job.work_order_id} · {w.jobUnits} {job.units}
                   </p>
-                  {row.jobs.map((job) => (
-                    <p key={job.work_order_id}>
-                      {job.work_order_id} · {w.jobUnits} {job.units}
-                    </p>
-                  ))}
-                  {row.order && (
-                    <button
-                      type="button"
-                      className="purchase-link"
-                      onClick={() => {
-                        setLegacyOrder(row.order?.id);
-                      }}
-                    >
-                      {orders ? w.activity : w.order}
-                    </button>
-                  )}
-                </section>
-                <PurchaseRecordTerms quote={quote} />
-                {row.allocation_orders?.map((order) => (
+                ))}
+                {row.order && (
                   <button
-                    key={order.id}
                     type="button"
                     className="purchase-link"
-                    onClick={() => openAllocated(order.id)}
+                    onClick={() => {
+                      setLegacyOrder(row.order?.id);
+                    }}
                   >
-                    {order.vendor_name} · {w[order.status]}
+                    {orders ? w.activity : w.order}
                   </button>
+                )}
+              </section>
+              <PurchaseRecordTerms quote={quote} />
+              {row.allocation_orders?.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  className="purchase-link"
+                  onClick={() => openAllocated(order.id)}
+                >
+                  {order.vendor_name} · {w[order.status]}
+                </button>
+              ))}
+              {prepare &&
+                !orders &&
+                row.status === "approved" &&
+                !row.order &&
+                ((row.allocation_remaining ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className="hum-btn"
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                      setAllocation([row.id]);
+                    }}
+                  >
+                    {w.split} · {w.remaining} {row.allocation_remaining}
+                  </button>
+                ) : (
+                  <p>{w.noBalance}</p>
                 ))}
-                {prepare &&
-                  !orders &&
-                  row.status === "approved" &&
-                  !row.order &&
-                  ((row.allocation_remaining ?? 0) > 0 ? (
+              {confirm && <p>{t("web.purchases.confirmExternalDispatch")}</p>}
+              <footer className="purchase-actions purchase-line">
+                <strong>
+                  {w.total} · {quote.terms.total_cost} {quote.currency}
+                </strong>
+                <div className="purchase-line">
+                  {confirm && (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => setConfirmedVersion(undefined)}
+                    >
+                      {w.cancel}
+                    </button>
+                  )}
+                  {prepare && parts && orders && available.includes("edit") && (
                     <button
                       type="button"
                       className="hum-btn"
-                      onClick={(event) => {
-                        opener.current = event.currentTarget;
-                        setAllocation([row.id]);
-                      }}
+                      onClick={() => edit(row)}
                     >
-                      {w.split} · {w.remaining} {row.allocation_remaining}
+                      {w.edit}
                     </button>
-                  ) : (
-                    <p>{w.noBalance}</p>
-                  ))}
-                {confirm && <p>{t("web.purchases.confirmExternalDispatch")}</p>}
-                <footer className="purchase-actions purchase-line">
-                  <strong>
-                    {w.total} · {quote.terms.total_cost} {quote.currency}
-                  </strong>
-                  <div className="purchase-line">
-                    {confirm && (
+                  )}
+                  {commands
+                    .filter((action) => available.includes(action))
+                    .map((action) => (
                       <button
+                        className="hum-btn"
+                        disabled={busy}
+                        key={action}
                         type="button"
-                        className="hum-btn hum-btn--secondary"
-                        onClick={() => setConfirmedVersion(undefined)}
+                        onClick={() => {
+                          if (action === "dispatch" && !confirm)
+                            setConfirmedVersion(versionKey);
+                          else void act(row, action);
+                        }}
                       >
-                        {w.cancel}
+                        {action === "dispatch" && confirm
+                          ? w.confirm
+                          : w[action]}
                       </button>
-                    )}
-                    {prepare &&
-                      parts &&
-                      orders &&
-                      available.includes("edit") && (
-                        <button
-                          type="button"
-                          className="hum-btn"
-                          onClick={() => edit(row)}
-                        >
-                          {w.edit}
-                        </button>
-                      )}
-                    {commands
-                      .filter((action) => available.includes(action))
-                      .map((action) => (
-                        <button
-                          className="hum-btn"
-                          disabled={busy}
-                          key={action}
-                          type="button"
-                          onClick={() => {
-                            if (action === "dispatch" && !confirm)
-                              setConfirmedVersion(versionKey);
-                            else void act(row, action);
-                          }}
-                        >
-                          {action === "dispatch" && confirm
-                            ? w.confirm
-                            : w[action]}
-                        </button>
-                      ))}
-                  </div>
-                </footer>
-              </section>
-            </div>
-          )}
+                    ))}
+                </div>
+              </footer>
+            </section>
+          </div>
+        )}
       </div>
       <div role="status" className="purchase-notice">
         {notice}

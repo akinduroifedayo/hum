@@ -1,0 +1,79 @@
+import type { ReplenishmentSuggestion } from "@hum/session";
+
+// A stock alert opened from Inbox (#1121). Purchases leaves it as soon as the
+// reader opens anything else, and an answer for an alert it left is dropped.
+export type StockAlertState =
+  | { kind: "none" }
+  | { kind: "loading"; alertId: string }
+  | { kind: "ready"; alertId: string; suggestion: ReplenishmentSuggestion }
+  | { kind: "unavailable"; alertId: string };
+
+export function initStockAlert(stockAlert?: string): StockAlertState {
+  return stockAlert
+    ? { kind: "loading", alertId: stockAlert }
+    : leaveStockAlert();
+}
+
+export function leaveStockAlert(): StockAlertState {
+  return { kind: "none" };
+}
+
+export function resolveStockAlert(
+  state: StockAlertState,
+  alertId: string,
+  suggestion: ReplenishmentSuggestion | null,
+): StockAlertState {
+  if (state.kind === "none" || state.alertId !== alertId) return state;
+  return suggestion
+    ? { kind: "ready", alertId, suggestion }
+    : { kind: "unavailable", alertId };
+}
+
+export function activeStockAlertId(state: StockAlertState): string | undefined {
+  return state.kind === "none" ? undefined : state.alertId;
+}
+
+// undefined while loading or with no alert; null once the alert is unavailable.
+export function activeStockAlertSuggestion(
+  state: StockAlertState,
+): ReplenishmentSuggestion | null | undefined {
+  if (state.kind === "ready") return state.suggestion;
+  return state.kind === "unavailable" ? null : undefined;
+}
+
+export type PurchasesPane =
+  | "allocated"
+  | "allocation"
+  | "stock-alert"
+  | "draft"
+  | "legacy-order"
+  | "record"
+  | "none";
+
+// The one detail pane Purchases shows. `draft` and `record` say the form or
+// the record has what it needs to show once it is the open pane.
+export function resolvePurchasesPane(input: {
+  alert: StockAlertState;
+  allocated: boolean;
+  allocation: boolean;
+  editor: boolean;
+  draft: boolean;
+  legacyOrder: boolean;
+  record: boolean;
+}): PurchasesPane {
+  if (input.allocated) return "allocated";
+  if (input.allocation) return "allocation";
+  if (input.editor) return input.draft ? "draft" : "none";
+  if (input.alert.kind !== "none") return "stock-alert";
+  if (input.legacyOrder) return "legacy-order";
+  return input.record ? "record" : "none";
+}
+
+// Purchases from Purchases with an alert open starts Purchases over.
+export function shouldResetPurchasesOnNav(
+  page: string,
+  next: string,
+  hasStockAlert: boolean,
+): boolean {
+  return page === "purchases" && next === "purchases" && hasStockAlert;
+}
