@@ -14,10 +14,17 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useReducer, useState } from "react";
-import { KeyboardAvoidingView, Modal, ScrollView, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
@@ -246,6 +253,7 @@ function ReservationSheet({
           cancel={t("session.reservations.cancel")}
           close={t("session.reservations.cancel")}
           fullScreen
+          style={styles.sheetHead}
           onClose={cancel}
         />
         <PinnedBarScope
@@ -472,3 +480,7 @@ export function useLiveReservations(
     },
   };
 }
+
+const styles = StyleSheet.create({
+  sheetHead: { paddingHorizontal: screenMargin },
+});

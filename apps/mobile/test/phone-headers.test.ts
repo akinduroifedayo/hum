@@ -392,6 +392,23 @@ describe("one phone sheet header (#655)", () => {
       assert.match(source(file), /<SheetHeader\b/, file);
   });
 
+  it("keeps every SheetHeader off the sheet's rounded corners", () => {
+    // SheetHeader has no side padding of its own: the caller's style or the
+    // padded card around it insets the title and Cancel (#1121).
+    const padded = new Set([
+      "work-orders/HoldSection.tsx",
+      "cost/TimeEntries.tsx",
+    ]);
+    const problems: string[] = [];
+    for (const file of screens().filter((f) => !padded.has(f))) {
+      const tree = parse(file);
+      for (const el of jsxIn(tree))
+        if (tag(el) === "SheetHeader" && attr(el, "style") === undefined)
+          problems.push(`${line(file, tree, el)} touches the sheet's edges`);
+    }
+    assert.deepEqual(problems, [], "pass SheetHeader a style with the margin");
+  });
+
   it("gives a full-screen sheet Cancel on iOS and × on Android through one dismiss", () => {
     // Sheets whose leading is something else, and what it is.
     const own = new Set([

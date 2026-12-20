@@ -21,12 +21,14 @@ import {
   KeyboardAvoidingView,
   Modal,
   ScrollView,
+  StyleSheet,
   type TextInputInstance,
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
@@ -329,6 +331,7 @@ function KitSheet({
           titleRef={title}
           cancel={kitWords.cancel}
           fullScreen
+          style={styles.sheetHead}
           onClose={cancel}
         />
         <PinnedBarScope
@@ -405,3 +408,7 @@ function KitSheet({
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  sheetHead: { paddingHorizontal: screenMargin },
+});
