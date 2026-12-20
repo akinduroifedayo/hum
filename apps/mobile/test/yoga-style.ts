@@ -216,6 +216,8 @@ function apply(node: Node, style: Style) {
 /** Layout rounds to a 3× screen's pixels, as on a current iPhone or Pixel. */
 const config = Yoga.Config.create();
 config.setPointScaleFactor(3);
+// React Native lays out with every erratum on (YogaLayoutableShadowNode.cpp).
+config.setErrata(Yoga.ERRATA_ALL);
 
 export function box(style: Style = {}, children: Node[] = []): Node {
   const node = Yoga.Node.create(config);
