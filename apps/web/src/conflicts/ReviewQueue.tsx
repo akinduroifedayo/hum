@@ -1,6 +1,8 @@
 import { t } from "@hum/i18n/session";
 import {
+  isApprovalHold,
   isWorkOrderStatus,
+  type LateReason,
   MAX_REJECT_REASON_LENGTH,
   type PartRecharge,
   partRecharge,
@@ -174,7 +176,9 @@ export function ReviewRows({
       {items.length > 0 ? (
         <>
           <p className="inbox-group">
-            {copy.lateEntries}{" "}
+            {items.every(({ entry }) => isApprovalHold(entry.late_reason))
+              ? copy.awaitingApproval
+              : copy.lateEntries}{" "}
             <span className="inbox-count">
               {items.length.toLocaleString("en-GB")}
             </span>
@@ -206,7 +210,7 @@ export function ReviewRows({
                         ? lockedName(item)
                         : edited(item)}
                     </span>
-                    <LateChip />
+                    <LateChip label={lateLabel(item.entry.late_reason)} />
                     <span className="inbox-who">
                       {copy.rowWhy(
                         whyLate(item.entry.late_reason),
@@ -223,6 +227,9 @@ export function ReviewRows({
     </div>
   );
 }
+
+const lateLabel = (reason: LateReason) =>
+  isApprovalHold(reason) ? copy.awaitingApproval : copy.lateEntry;
 
 function edited(item: ReviewItem): string {
   const rows = wasNowOf(item.entry);
@@ -304,9 +311,12 @@ export function ReviewTimeline({
           : copy.editHeld,
     },
   ];
+  const hold = isApprovalHold(entry.late_reason);
   return (
     <div className="inbox-rail-body review-rail-body">
-      <h3 className="inbox-rail-title">{copy.whyItsLate}</h3>
+      <h3 className="inbox-rail-title">
+        {hold ? copy.whyApprovalIsNeeded : copy.whyItsLate}
+      </h3>
       <ol className="review-timeline">
         {timeline.map(({ at, title, detail }) => (
           <li key={title}>
@@ -319,8 +329,10 @@ export function ReviewTimeline({
         ))}
       </ol>
       <section className="review-timeline-help">
-        <h3 className="inbox-rail-title">{copy.lateEntries}</h3>
-        <p>{copy.lateEntriesExplained}</p>
+        <h3 className="inbox-rail-title">
+          {hold ? copy.awaitingApproval : copy.lateEntries}
+        </h3>
+        <p>{hold ? copy.approvalNeededExplained : copy.lateEntriesExplained}</p>
       </section>
     </div>
   );
@@ -492,7 +504,7 @@ export function ReviewSheet({
         </span>
       </div>
       {stockSummary ? <p className="inbox-meta">{stockSummary}</p> : null}
-      <LateChip />
+      <LateChip label={lateLabel(entry.late_reason)} />
       <SheetTitle id={`late-${entry.id}`} pushed={headless}>
         {entry.late_reason === "retired"
           ? entry.table_name === "part_movement" ||

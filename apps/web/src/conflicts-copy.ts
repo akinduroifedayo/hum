@@ -160,6 +160,13 @@ export const conflictsCopy = {
   reviewQueue: t("web.conflicts-copy.conflictsCopy.reviewQueue"),
   lateEntry: t("web.conflicts-copy.conflictsCopy.lateEntry"),
   lateEntries: t("web.conflicts-copy.conflictsCopy.lateEntries"),
+  awaitingApproval: t("web.conflicts-copy.conflictsCopy.awaitingApproval"),
+  whyApprovalIsNeeded: t(
+    "web.conflicts-copy.conflictsCopy.whyApprovalIsNeeded",
+  ),
+  approvalNeededExplained: t(
+    "web.conflicts-copy.conflictsCopy.approvalNeededExplained",
+  ),
   whyLate: t("web.conflicts-copy.conflictsCopy.whyLate"),
   record: t("web.conflicts-copy.conflictsCopy.record"),
   filterChip: (chip: string, picked: string | null) =>

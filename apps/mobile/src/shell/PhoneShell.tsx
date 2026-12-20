@@ -1975,12 +1975,15 @@ function Frame({
                 orders: workOrders.orders,
                 schedule: workOrders.schedule,
                 crewTime: workOrders.crewTime ?? null,
-                flagged: (id) =>
-                  workOrders.review("work_order", id)
-                    ? "review"
-                    : workOrders.late("work_order", id)
+                flagged: (id) => {
+                  if (workOrders.review("work_order", id)) return "review";
+                  const late = workOrders.late("work_order", id);
+                  return late?.approvalHolds
+                    ? "approval"
+                    : late
                       ? "late"
-                      : null,
+                      : null;
+                },
               }
             : null,
           requests:

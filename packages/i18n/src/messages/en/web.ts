@@ -2083,6 +2083,11 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.reviewQueue": "Review queue",
   "web.conflicts-copy.conflictsCopy.lateEntry": "Late entry",
   "web.conflicts-copy.conflictsCopy.lateEntries": "Late entries",
+  "web.conflicts-copy.conflictsCopy.awaitingApproval": "Awaiting approval",
+  "web.conflicts-copy.conflictsCopy.whyApprovalIsNeeded":
+    "Why approval is needed",
+  "web.conflicts-copy.conflictsCopy.approvalNeededExplained":
+    "The value of this adjustment meets or exceeds the site’s approval limit.",
   "web.conflicts-copy.conflictsCopy.whyLate": "Why late",
   "web.conflicts-copy.conflictsCopy.record": "Record",
   "web.conflicts-copy.conflictsCopy.filterChip": "All",

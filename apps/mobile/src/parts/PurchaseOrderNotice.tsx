@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   allocatedPurchaseRows,
   directPurchaseCopy,
+  type PurchaseOrderDispatch,
   type PurchaseRequestRecord,
   type parseReceivablePurchaseOrders,
   purchaseDestinationLabel,
@@ -32,6 +33,7 @@ import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { PhoneAllocatedOrder } from "./PhoneAllocatedOrder.tsx";
 import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
+import { PhoneDispatchEntry } from "./PhoneDispatchEntry.tsx";
 import { PhonePurchaseAllocations } from "./PhonePurchaseAllocations.tsx";
 import {
   PhonePurchaseReceiving,
@@ -708,6 +710,10 @@ export function PurchaseOrderNotice({
                   siteId={siteId}
                   label={record.part_name}
                   commentId={selection?.commentId}
+                  dispatch={
+                    online ? record.receivingOrder?.dispatch : undefined
+                  }
+                  timeZone={timeZone}
                 />
               )}
               {record.order &&
@@ -771,11 +777,15 @@ function PurchaseOrderActivity({
   siteId,
   label,
   commentId,
+  dispatch,
+  timeZone,
 }: {
   id: string;
   siteId: string;
   label: string;
   commentId?: string | undefined;
+  dispatch?: PurchaseOrderDispatch | undefined;
+  timeZone: string;
 }) {
   const { colors } = useShell();
   const [show, setShow] = useState(commentId !== undefined);
@@ -784,7 +794,7 @@ function PurchaseOrderActivity({
     { siteId, id },
   );
   const controls = usePhoneCommentControls(id);
-  if (!thread) return null;
+  if (!thread && !dispatch) return null;
   return (
     <View style={{ gap: spacing.sm }}>
       <HumText
@@ -794,12 +804,15 @@ function PurchaseOrderActivity({
       >
         {w.activity}
       </HumText>
-      <PurchaseChoice
-        label={w.comments}
-        selected={show}
-        choose={() => setShow(!show)}
-      />
-      {show && (
+      {dispatch && <PhoneDispatchEntry dispatch={dispatch} zone={timeZone} />}
+      {thread && (
+        <PurchaseChoice
+          label={w.comments}
+          selected={show}
+          choose={() => setShow(!show)}
+        />
+      )}
+      {thread && show && (
         <>
           {thread.views.map((comment) => (
             <PhoneCommentRow

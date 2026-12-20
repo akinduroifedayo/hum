@@ -21,6 +21,7 @@ import { TextInput, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
 import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
 import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
+import { PhoneDispatchEntry } from "./PhoneDispatchEntry.tsx";
 import {
   PhonePurchaseReceiving,
   PhoneReceiptSources,
@@ -415,6 +416,18 @@ export function PhoneAllocatedOrder({
                 </Button>
               ))}
             </>
+          )}
+          {record.dispatch && (
+            <View style={{ gap: spacing.sm }}>
+              <HumText
+                type="title-section"
+                accessibilityRole="header"
+                color={colors.textPrimary}
+              >
+                {w.activity}
+              </HumText>
+              <PhoneDispatchEntry dispatch={record.dispatch} zone={zone} />
+            </View>
           )}
         </>
       )}

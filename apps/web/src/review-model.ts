@@ -5,6 +5,7 @@ import {
   type AcceptEffect,
   acceptEffect,
   intervalDay,
+  isApprovalHold,
   isNoteEffect,
   isWorkOrderStatus,
   type LateReason,
@@ -219,6 +220,8 @@ export interface LateCard {
   received: string;
   madeAhead: boolean;
   rows: WasNow[];
+  /** A count held because its value met the approval limit: not late. */
+  approvalHold: boolean;
 }
 
 export interface LateOnRecord {
@@ -227,6 +230,8 @@ export interface LateOnRecord {
   rejected: { by: string; reason: string } | null;
   /** The open entries this person may read: their own, or every one for a reviewer. */
   cards: LateCard[];
+  /** Every open entry is a count awaiting approval, so none reads as late. */
+  approvalHolds: boolean;
 }
 
 /** Whether a late entry shows on this record: its own, or for a work order its time, close-out and files (#177). */
@@ -252,6 +257,7 @@ function lateCard(entry: ReviewDetail): LateCard {
     received: entry.client_received_at,
     madeAhead,
     rows: wasNowOf(entry),
+    approvalHold: isApprovalHold(entry.late_reason),
   };
 }
 
@@ -299,5 +305,10 @@ export function lateOf(
         ? [lateCard(entry)]
         : [],
     ),
+    approvalHolds:
+      open.length > 0 &&
+      open.every(
+        ({ entry }) => entry.detail && isApprovalHold(entry.late_reason),
+      ),
   };
 }

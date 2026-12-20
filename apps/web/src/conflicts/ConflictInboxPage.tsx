@@ -7,6 +7,7 @@ import {
   correctedValue,
   correctionFor,
   dayWithYear,
+  isApprovalHold,
   isDay,
   type Keep,
   type LocationTree,
@@ -783,7 +784,14 @@ export function ConflictInboxPage({
 
   const rail =
     reviewing && reviewItem ? (
-      <aside className="shell-rail inbox-rail" aria-label={copy.whyItsLate}>
+      <aside
+        className="shell-rail inbox-rail"
+        aria-label={
+          isApprovalHold(reviewItem.entry.late_reason)
+            ? copy.whyApprovalIsNeeded
+            : copy.whyItsLate
+        }
+      >
         <ReviewTimeline
           item={reviewItem}
           timeZone={timeZone}

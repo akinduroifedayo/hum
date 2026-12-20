@@ -32,7 +32,12 @@ export function ReviewBadge({ table, id }: { table: string; id: string }) {
       {context?.review(table, id) ? (
         <NeedsReviewPill className="review-chip" />
       ) : null}
-      {late && late.open > 0 ? <LateChip className="review-chip" /> : null}
+      {late && late.open > 0 ? (
+        <LateChip
+          className="review-chip"
+          label={late.approvalHolds ? copy.awaitingApproval : copy.lateEntry}
+        />
+      ) : null}
     </>
   );
 }
@@ -92,7 +97,9 @@ function LateEntryCard({
   return (
     <li className="late-card">
       <div className="late-card-head">
-        <LateChip />
+        <LateChip
+          label={card.approvalHold ? copy.awaitingApproval : copy.lateEntry}
+        />
         <span className="late-card-why">{card.why}</span>
       </div>
       <dl className="late-card-rows">
@@ -127,13 +134,20 @@ function LateBanner({
   return (
     <>
       {late.open > 0 ? (
-        <section className="late-entries" aria-label={copy.lateEntry}>
+        <section
+          className="late-entries"
+          aria-label={
+            late.approvalHolds ? copy.awaitingApproval : copy.lateEntry
+          }
+        >
           <div className="late-banner" role="status">
             <Icon id="warning" size={16} />
             <span className="late-banner-title">
-              {late.open === 1
-                ? copy.lateWaiting
-                : copy.lateWaitingMany(late.open)}
+              {late.approvalHolds
+                ? copy.awaitingApproval
+                : late.open === 1
+                  ? copy.lateWaiting
+                  : copy.lateWaitingMany(late.open)}
             </span>
             {itemId !== null ? (
               <button
