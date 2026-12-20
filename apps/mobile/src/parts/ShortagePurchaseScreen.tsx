@@ -65,7 +65,10 @@ export function ShortagePurchaseScreen({
           fullScreen
           style={styles.sheetHead}
         />
-        <ScrollView keyboardShouldPersistTaps="handled">
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.body}
+        >
           <PurchaseDraftScreen
             api={api}
             parts={parts}
@@ -129,4 +132,5 @@ export function ShortagePurchaseScreen({
 
 const styles = StyleSheet.create({
   sheetHead: { paddingHorizontal: screenMargin },
+  body: { paddingHorizontal: screenMargin },
 });
