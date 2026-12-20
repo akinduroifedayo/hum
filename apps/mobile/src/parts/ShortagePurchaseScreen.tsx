@@ -7,8 +7,9 @@ import {
   purchaseCopy as w,
 } from "@hum/session";
 import { useState } from "react";
-import { Modal, ScrollView } from "react-native";
+import { Modal, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { screenMargin } from "../shell/layout.ts";
 import { useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
 import type { PartsApi } from "./api.ts";
@@ -62,6 +63,7 @@ export function ShortagePurchaseScreen({
           cancel={w.cancel}
           onClose={close}
           fullScreen
+          style={styles.sheetHead}
         />
         <ScrollView keyboardShouldPersistTaps="handled">
           <PurchaseDraftScreen
@@ -124,3 +126,7 @@ export function ShortagePurchaseScreen({
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  sheetHead: { paddingHorizontal: screenMargin },
+});

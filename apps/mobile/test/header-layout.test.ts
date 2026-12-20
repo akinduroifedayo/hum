@@ -393,6 +393,9 @@ const callers = [
   ["work-orders/WorkOrdersScreen.tsx", "sheetHead", true], // reason sheets
   ["work-orders/AddOtherCostSheet.tsx", "header", true],
   ["cost/CorrectOtherCostSheet.tsx", "header", true],
+  ["work-orders/PartsRequired.tsx", "sheetHead", true], // reserve and move
+  ["work-orders/PartKit.tsx", "sheetHead", true],
+  ["parts/ShortagePurchaseScreen.tsx", "sheetHead", true],
   ["asset-types/NewTypeSheet.tsx", "bar", true], // the drawing picker
   ["locations/MovePicker.tsx", "sheetHead", false],
   ["people/AddPersonSheet.tsx", "sheetHead", false],
@@ -425,6 +428,28 @@ const centre = (f: Frame) => f.y + f.height / 2;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
 
 describe("shared phone headers, laid out by Yoga (#672 #673 #655)", () => {
+  it("keeps an iPhone sheet's title and Cancel a margin off its sides (#1121)", () => {
+    const off: string[] = [];
+    for (const fs of SCALES)
+      for (const words of Object.values(WORDS))
+        for (const [file, name, fullScreen] of callers) {
+          const caller = style(stylesOf(file), name);
+          const h = sheetHeader("ios", fs, fullScreen, caller, words);
+          const title = frame(h.title?.node ?? h.root);
+          const cancel = frame(h.controls[0]?.node ?? h.root);
+          // At large text Cancel's words sit on the margin and only its touch
+          // padding reaches past it.
+          const reach = fs >= largeTextScale ? spacing.sm : 0;
+          if (
+            title.x < spacing.lg - 0.5 ||
+            title.x + title.width > WIDTH.ios - spacing.lg + 0.5 ||
+            cancel.x + cancel.width > WIDTH.ios - spacing.lg + reach + 0.5
+          )
+            off.push(`${file} ${fs}×`);
+        }
+    assert.deepEqual(off, []);
+  });
+
   it("centres a one-row title's glyphs on the controls beside it", () => {
     const off: string[] = [];
     for (const v of variants) {
