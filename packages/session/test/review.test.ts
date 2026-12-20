@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   acceptEffect,
+  movementMoney,
   parseConflictCommand,
   parseConflictRow,
   parseLateChoice,
@@ -40,6 +41,42 @@ describe("late entries (#77)", () => {
     assert.deepEqual(wasNowOf(row), [
       { field: "Needs update", was: null, now: "Check bore" },
     ]);
+  });
+
+  it("shows a held count's cost variance only when Hum sent it (#1121)", () => {
+    const held = {
+      ...base,
+      table_name: "part_bin_count",
+      detail: true,
+      late_reason: "count_discrepancy",
+      late_was: { expected_quantity: "10.000" },
+      entry_op: "create",
+      entry_fields: {
+        quantity: "8.000",
+        proposed_adjustment: "-2.000",
+        reason: "Two seals missing",
+      },
+    };
+    const rows = (row: Record<string, unknown>) => {
+      const entry = parseReviewRow(row);
+      assert.ok(entry?.detail);
+      return wasNowOf(entry);
+    };
+    const without = rows(held);
+    assert.ok(!without.some(({ field }) => field === "Cost variance"));
+    assert.deepEqual(
+      rows({ ...held, cost_variance: { amount: "16.0000", currency: "USD" } }),
+      [
+        ...without.slice(0, 2),
+        { field: "Cost variance", was: null, now: movementMoney("USD", 16) },
+        ...without.slice(2),
+      ],
+    );
+    assert.deepEqual(
+      rows({ ...held, cost_variance: { amount: "", currency: "USD" } }),
+      without,
+      "a malformed amount never draws a row",
+    );
   });
 
   it("reads a late entry whole for its author and reviewers, and only its marker for others", () => {

@@ -17,6 +17,7 @@ import {
   mayDo,
   rolesAt,
   rolesWhenMade,
+  siteVisibleTo,
 } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
@@ -117,7 +118,11 @@ export function conflictVisibility(
 }
 
 /** Late entries store their submitted fields in the receipt. Expose the
- * note as a field to authorized readers using the database view's visibility. */
+ * note as a field to authorized readers using the database view's visibility.
+ * A held count also carries its cost variance at the average it was judged on,
+ * in the currency saved with it (DESIGN.md, Discrepancy approval). Only for
+ * people who read the site, who may see part costs (Labour and other cost rule
+ * 7): a guest's pull uses `hum_conflict_view` itself, which has no amount. */
 export function conflictViewSql(
   row: string,
   viewer: string,
@@ -129,6 +134,18 @@ export function conflictViewSql(
                    THEN visible.item || jsonb_build_object(
                      'field', 'note', 'client_value', visible.item -> 'entry_fields',
                      'client_made_at', nullif(visible.item ->> 'client_made_at', ''))
+                   WHEN ${row}.table_name = 'part_bin_count'
+                       AND ${row}.late_reason = 'count_discrepancy'
+                       AND (visible.item ->> 'detail')::boolean
+                   THEN visible.item || coalesce((
+                     SELECT jsonb_build_object('cost_variance', jsonb_build_object(
+                       'amount', round(-(judged.payload -> 'fields' ->> 'proposed_adjustment')::numeric
+                                       * (judged.response ->> 'average')::numeric, 4)::text,
+                       'currency', judged.response ->> 'currency'))
+                     FROM sync_change judged
+                     WHERE judged.change_id = ${row}.change_id
+                       AND judged.response ->> 'average' IS NOT NULL
+                       AND judged.response ->> 'currency' IS NOT NULL), '{}'::jsonb)
                    ELSE visible.item END
            FROM hum_conflict_view(${row}, ${viewer}, ${seesAll}) AS visible(item))`;
 }
@@ -440,6 +457,11 @@ export function createConflictsService({
       }),
 
     async list(who, siteId) {
+      const site = await pool.query(
+        `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+        [who.person_id, siteId],
+      );
+      if (!site.rowCount) return { error: "not_found" };
       const held = await rolesAt(pool, who.person_id, siteId);
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
       const visibility = conflictVisibility(held);

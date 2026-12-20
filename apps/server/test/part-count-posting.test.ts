@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { parsePartUsage, partUsagePath } from "@hum/session";
+import { createConflictsService } from "../src/conflicts.ts";
 import { postLiveBinCount } from "../src/part-count-posting.ts";
 import { applyPartMovement } from "../src/part-movements.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
@@ -720,5 +721,150 @@ test("a live count posts once to the bin and cost book and holds stale or large 
       ])
     ).rowCount,
     1,
+  );
+});
+
+test("a held discrepancy shows the cost variance it was judged on, and only to people who may see part costs", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const counter = await h.person("Example counter");
+  const supervisor = await h.person("Example supervisor");
+  const requester = await h.person("Example requester");
+  const site = await h.createSite(
+    "Example variance site",
+    [supervisor],
+    ["Supervisor"],
+  );
+  const { stock, ledger } = await withActor(h.pool, h.admin, async (tx) => {
+    for (const [person, role] of [
+      [counter, "Storekeeper"],
+      [requester, "Requester"],
+    ] as const)
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: person,
+        roles: [role],
+      });
+    const room = await createRecord(tx, "storeroom", {
+      site_id: site.id,
+      name: "Store",
+    });
+    const bin = await createRecord(tx, "storeroom_bin", {
+      site_id: site.id,
+      storeroom_id: room.id,
+      name: "Shelf",
+    });
+    const part = await createRecord(tx, "part", {
+      organisation_id: site.organisation_id,
+      site_id: site.id,
+      name: "Seal",
+      stock_unit: "each",
+    });
+    const stock = await createRecord(tx, "part_bin", {
+      site_id: site.id,
+      storeroom_id: room.id,
+      bin_id: bin.id,
+      part_id: part.id,
+      on_hand: 10,
+    });
+    const ledger = await createRecord(tx, "part_site_cost", {
+      site_id: site.id,
+      part_id: part.id,
+      currency: site.currency,
+      on_hand: 10,
+      stock_value: 80,
+      average_cost: 8,
+      has_cost_basis: true,
+    });
+    await updateRecord(tx, "site", site.id, {
+      count_approval_threshold: "10.0000",
+    });
+    return { stock, ledger };
+  });
+  const held = await withActor(h.appPool, counter, (tx) =>
+    postLiveBinCount(
+      tx,
+      site.id,
+      {
+        id: randomUUID(),
+        bin: stock.id,
+        countedAt: new Date(),
+        balanceVersion: 0,
+        quantity: 8_000n,
+        reason: "Two seals missing",
+      },
+      { deviceId: randomUUID() },
+    ),
+  );
+  assert.equal("outcome" in held && held.outcome, "awaiting_approval");
+  // A later price never restates what the count was judged on.
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "part_site_cost", ledger.id, {
+      stock_value: 90,
+      average_cost: 9,
+    }),
+  );
+  const conflicts = createConflictsService({ pool: h.appPool });
+  const session = async (person: string) => ({
+    ...(await h.signIn(person)),
+    client: "phone" as const,
+  });
+  const onWeb = async (person: string) => {
+    const view = await conflicts.list(await session(person), site.id);
+    return "error" in view ? view : view.review.map(({ row }) => row);
+  };
+  const onPhone = async (person: string) => {
+    const pull = await h.sync.pull(await session(person), { cursors: {} });
+    return pull.pages
+      .flatMap((page) => page.rows)
+      .filter(({ table }) => table === "sync_conflict")
+      .map(({ row }) => row);
+  };
+  const variance = { amount: "16.0000", currency: site.currency };
+  for (const read of [onWeb, onPhone]) {
+    const rows = await read(supervisor);
+    assert.ok(Array.isArray(rows));
+    assert.deepEqual(
+      rows.map((row) => row.cost_variance),
+      [variance],
+    );
+  }
+  // Nor does a later currency, on the site or on its cost book.
+  await withActor(h.pool, h.admin, async (tx) => {
+    const currency = site.currency === "EUR" ? "USD" : "EUR";
+    await updateRecord(tx, "site", site.id, { currency });
+    await updateRecord(tx, "part_site_cost", ledger.id, { currency });
+  });
+  for (const read of [onWeb, onPhone]) {
+    const rows = await read(supervisor);
+    assert.ok(Array.isArray(rows));
+    assert.deepEqual(
+      rows.map((row) => row.cost_variance),
+      [variance],
+    );
+  }
+  // A company role in another organisation never reads this site's entries.
+  const outsider = await withActor(h.pool, h.admin, async (tx) => {
+    const other = await createRecord(tx, "organisation", {
+      name: "Example other organisation",
+    });
+    return createRecord(tx, "person", {
+      organisation_id: other.id,
+      name: "Example outside admin",
+      company_role: "Admin",
+    });
+  });
+  assert.deepEqual(
+    await conflicts.list(
+      { ...(await session(supervisor)), person_id: outsider.id },
+      site.id,
+    ),
+    { error: "not_found" },
+  );
+  // No cost access: a requester reads no site record, and a marker names no entry.
+  assert.deepEqual(await onWeb(requester), { error: "not_found" });
+  assert.doesNotMatch(
+    JSON.stringify(await onPhone(requester)),
+    /cost_variance|16\.0000|8\.0000/,
   );
 });

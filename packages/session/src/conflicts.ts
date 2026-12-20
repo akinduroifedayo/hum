@@ -286,6 +286,7 @@ const FIELD_LABELS: Record<string, Record<string, string>> = perLanguage(
       proposed_adjustment: t(
         "session.conflicts.FIELD_LABELS.part_bin_count.proposed_adjustment",
       ),
+      cost_variance: t("session.partUsage.costVariance"),
       reason: t("session.conflicts.FIELD_LABELS.part_bin_count.reason"),
       counted_quantity: t(
         "session.conflicts.FIELD_LABELS.part_bin_count.counted_quantity",

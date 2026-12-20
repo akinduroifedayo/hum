@@ -4,7 +4,7 @@ import { parseDowntimeCommand } from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
-import { pendingStockReview } from "./part-issue.ts";
+import { movementMoney, pendingStockReview } from "./part-issue.ts";
 import { isRequestState } from "./requests.ts";
 import { parseTriageDecision } from "./triage.ts";
 import {
@@ -86,6 +86,8 @@ export interface ReviewDetail extends ReviewMarker {
    */
   op: "create" | "update" | "command" | "choice";
   fields: Record<string, unknown>;
+  /** A held count's variance at the average it was judged on; left out without cost access. */
+  cost_variance?: { amount: string; currency: string };
   /** For a choice: the clashed field and which side its author kept. */
   choice?: LateChoice | null;
   change_id: string;
@@ -177,9 +179,13 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
     !LATE_REASONS.includes(reason as LateReason)
   )
     return null;
+  const variance = isObject(row.cost_variance) ? row.cost_variance : null;
+  const amount = text(variance?.amount);
+  const currency = text(variance?.currency);
   return {
     detail: true,
     ...marker,
+    ...(amount && currency && { cost_variance: { amount, currency } }),
     late_reason: reason as LateReason,
     late_at: text(row.late_at) ?? "",
     late_was: isObject(row.late_was) ? row.late_was : null,
@@ -446,12 +452,23 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
             ...(entry.late_reason === "access_ended"
               ? { counted_at: entry.client_made_at }
               : { proposed_adjustment: entry.fields.proposed_adjustment }),
+            ...(entry.cost_variance && {
+              cost_variance: movementMoney(
+                entry.cost_variance.currency,
+                entry.cost_variance.amount,
+              ),
+            }),
             reason: entry.fields.reason,
           };
     return Object.entries(details).map(([field, now]) => ({
       field: conflictFieldLabel(entry.table_name, field),
       now,
-      was: field === "counted_quantity" ? was?.expected_quantity : undefined,
+      was:
+        field === "counted_quantity"
+          ? was?.expected_quantity
+          : field === "cost_variance"
+            ? null
+            : undefined,
     }));
   }
   if (entry.table_name === "part_movement") {
