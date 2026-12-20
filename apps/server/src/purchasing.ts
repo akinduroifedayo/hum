@@ -1073,7 +1073,7 @@ export function createPurchasingService({
       JOIN vendor v ON v.id = o.vendor_id
       LEFT JOIN LATERAL (
         SELECT p.name AS part_name, p.stock_unit AS part_unit,
-               (${amendedUnitsSql("t", "line.id", "true")})::int AS stock_units
+               (${amendedUnitsSql("t", "line.id", "true")})::float8 AS stock_units
         FROM purchase_order_allocation line
         JOIN purchase_request source ON source.site_id = line.site_id AND source.id = line.request_id
         JOIN part p ON p.id = source.part_id

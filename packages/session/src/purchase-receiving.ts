@@ -495,7 +495,7 @@ export const purchaseExceptionCopy = {
             since !== null && Date.parse(row.received_at) >= Date.parse(since),
         )
         .reduce((sum, row) => sum + row.accepted, 0);
-    return t("session.purchase-exceptions.amendmentQuantityChange", {
+    return t("session.purchase-exceptions.amendmentQuantityWithUnit", {
       before,
       after: [before + amendment.units, order.part_unit]
         .filter(Boolean)

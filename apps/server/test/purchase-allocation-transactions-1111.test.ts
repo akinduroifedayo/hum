@@ -949,3 +949,62 @@ test("allocation HTTP retries, dated revisions and lead delivery keep the same o
     await h.close();
   }
 });
+
+test("an order above the 32-bit integer range keeps its quantity in the queue", async () => {
+  const { h, configure, rules, buyer, reviewer, admin, site, fixture } =
+    await purchasePhoneData();
+  try {
+    const service = h.purchasing;
+    assert.ok(service);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "part_vendor", fixture.first.id, {
+        last_price: "300.00",
+        pack_size: 2_000_000_000,
+      }),
+    );
+    assert.equal(
+      await configure(h.pool, admin, site.id, {
+        ...rules,
+        limits: new Map([[reviewer, { request: 100_000n, order: 100_000n }]]),
+      }),
+      true,
+    );
+    const units = 2_100_000_000;
+    const jobs = [{ work_order_id: fixture.job.id, units }];
+    const created = await service.submit(buyer, site.id, {
+      part_bin_id: fixture.placement.id,
+      part_vendor_id: fixture.first.id,
+      units,
+      jobs,
+    });
+    assert.ok("request" in created, JSON.stringify(created));
+    const decision = await service.decideRequest(
+      reviewer,
+      site.id,
+      created.request.id,
+      created.request.version,
+      { decision: "approve", reason: null },
+    );
+    assert.ok("request" in decision, JSON.stringify(decision));
+    const placed = await service.createAllocatedOrders(buyer, site.id, [
+      [
+        {
+          request_id: decision.request.id,
+          version: decision.request.version,
+          part_vendor_id: fixture.first.id,
+          units,
+          jobs,
+        },
+      ],
+    ]);
+    assert.ok("orders" in placed, JSON.stringify(placed));
+    const source = await service.detail(buyer, site.id, decision.request.id);
+    assert.ok("request" in source);
+    assert.equal(
+      source.request.allocation_orders[0]?.first_quantity,
+      4_000_000_000,
+    );
+  } finally {
+    await h.close();
+  }
+});
