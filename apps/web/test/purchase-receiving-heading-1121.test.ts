@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type AllocatedOrderRecord, allocatedReceiptOrder } from "@hum/session";
-import { purchaseReceivingHeading } from "../src/purchase-receiving-heading.ts";
+import {
+  type AllocatedOrderRecord,
+  allocatedReceiptOrder,
+  purchaseExceptionCopy,
+  receivingCopy,
+} from "@hum/session";
+import {
+  purchaseReceivingHeading,
+  purchaseReceivingPanelLabel,
+} from "../src/purchase-receiving-heading.ts";
 
 const baseRecord: AllocatedOrderRecord = {
   order: {
@@ -97,5 +105,144 @@ test("purchaseReceivingHeading uses the line part name and falls back to the req
   assert.equal(
     purchaseReceivingHeading({ part: "   " }, "req-fallback"),
     "req-fallback",
+  );
+});
+
+test("purchaseReceivingPanelLabel names each allocated line, falls back to request ID, and leaves single-line orders unchanged", () => {
+  const [firstLine, unnamedLine] = baseRecord.lines;
+  assert.ok(firstLine);
+  assert.ok(unnamedLine);
+
+  const secondLine: AllocatedOrderRecord["lines"][number] = {
+    ...firstLine,
+    id: "line-3",
+    request_id: "9c8d2031-1b2e-4f13-9d0f-6b1234567890",
+    part_name: "Drive V-Belt",
+    receiving: {
+      enabled: true,
+      due: 2,
+      request_id: "9c8d2031-1b2e-4f13-9d0f-6b1234567890",
+      jobs: [],
+      history: [],
+    },
+  };
+
+  const firstOrder = allocatedReceiptOrder(baseRecord, firstLine);
+  const secondOrder = allocatedReceiptOrder(baseRecord, secondLine);
+  const unnamedOrder = allocatedReceiptOrder(baseRecord, unnamedLine);
+  assert.ok(firstOrder);
+  assert.ok(secondOrder);
+  assert.ok(unnamedOrder);
+
+  // Two lines with different parts
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.review,
+      firstOrder,
+      firstLine.request_id,
+      firstLine.id,
+    ),
+    "Review delivery · Flange Gasket",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.history,
+      firstOrder,
+      firstLine.request_id,
+      firstLine.id,
+    ),
+    "Recorded deliveries · Flange Gasket",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      purchaseExceptionCopy.close,
+      firstOrder,
+      firstLine.request_id,
+      firstLine.id,
+    ),
+    "Close unavailable balance · Flange Gasket",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.review,
+      secondOrder,
+      secondLine.request_id,
+      secondLine.id,
+    ),
+    "Review delivery · Drive V-Belt",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.history,
+      secondOrder,
+      secondLine.request_id,
+      secondLine.id,
+    ),
+    "Recorded deliveries · Drive V-Belt",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      purchaseExceptionCopy.close,
+      secondOrder,
+      secondLine.request_id,
+      secondLine.id,
+    ),
+    "Close unavailable balance · Drive V-Belt",
+  );
+
+  // Missing-name fallback (missing part_name and whitespace-only part)
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.review,
+      unnamedOrder,
+      unnamedLine.request_id,
+      unnamedLine.id,
+    ),
+    "Review delivery · 7af5db57-fbe6-479c-a71a-47e4a8ac88d7",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.history,
+      unnamedOrder,
+      unnamedLine.request_id,
+      unnamedLine.id,
+    ),
+    "Recorded deliveries · 7af5db57-fbe6-479c-a71a-47e4a8ac88d7",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      purchaseExceptionCopy.close,
+      { part: "   " },
+      "req-fallback",
+      "line-blank",
+    ),
+    "Close unavailable balance · req-fallback",
+  );
+
+  // Single-line order (no allocationLine) stays unchanged
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.review,
+      firstOrder,
+      firstLine.request_id,
+    ),
+    "Review delivery",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      receivingCopy.history,
+      firstOrder,
+      firstLine.request_id,
+    ),
+    "Recorded deliveries",
+  );
+  assert.equal(
+    purchaseReceivingPanelLabel(
+      purchaseExceptionCopy.close,
+      firstOrder,
+      firstLine.request_id,
+      undefined,
+    ),
+    "Close unavailable balance",
   );
 });

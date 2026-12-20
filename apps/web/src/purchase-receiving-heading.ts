@@ -6,3 +6,14 @@ export function purchaseReceivingHeading(
 ) {
   return order.part.trim() || requestId;
 }
+
+export function purchaseReceivingPanelLabel(
+  label: string,
+  order: Pick<PurchaseOrderRecord, "part">,
+  requestId: string,
+  allocationLine?: string,
+) {
+  return allocationLine
+    ? `${label} · ${purchaseReceivingHeading(order, requestId)}`
+    : label;
+}
