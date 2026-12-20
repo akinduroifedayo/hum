@@ -10,8 +10,8 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 type Answer = Record<string, any>;
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
-// A copy's filler start date is the real today, so a chosen one must be past.
-const CHOSEN_START = "2026-12-14";
+// A copy's filler start date is the real today, so a chosen one is far from it.
+const CHOSEN_START = "2099-12-20";
 const PUMP_REASON = "Copied from Pump defaults · not switched on yet";
 
 describe("copies of an asset type's default PMs on a new asset (#527)", () => {
