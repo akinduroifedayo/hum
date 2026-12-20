@@ -14,7 +14,7 @@ import {
   parseWorkOrderCost,
   scopeKey,
 } from "./model.ts";
-import type { RollupGroup, RollupOrder } from "./rollup.ts";
+import { type RollupGroup, type RollupOrder, scopeTotals } from "./rollup.ts";
 
 // Cost reads for one record, through the signed-in session's token. Nothing
 // is stored: each answer becomes a state for exactly the scope it was asked
@@ -175,10 +175,22 @@ export function costApi(
         groups.push(...next.value.groups);
         cursor = next.value.next_cursor;
       }
-      // Rule 7: never show labour groups if the period readout excluded labour.
+      // Rule 7: never show labour groups or labour-bearing scope totals when
+      // the period readout excludes labour (even if the two reads raced across
+      // a site labour-visibility change).
       const visibleGroups = period.excludes_labour
         ? groups.filter((g) => g.kind !== "labour")
         : groups;
+      const scopes = period.excludes_labour
+        ? (() => {
+            const ids = first.value.scopes.map((s) => s.asset_id);
+            const computed = scopeTotals(visibleGroups, ids);
+            return ids.map((asset_id) => ({
+              asset_id,
+              total: computed.get(asset_id) ?? "0.00",
+            }));
+          })()
+        : first.value.scopes;
       return {
         status: "ready",
         key,
@@ -186,7 +198,7 @@ export function costApi(
         direct: period.direct,
         orders: [],
         groups: visibleGroups,
-        scopes: first.value.scopes,
+        scopes,
       };
     },
 

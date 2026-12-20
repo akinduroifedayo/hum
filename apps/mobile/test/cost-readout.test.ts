@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { costApi } from "../src/cost/api.ts";
 import {
   correctionBody,
   costLines,
@@ -486,4 +487,76 @@ test("stock part cost lines parse, format issuer metadata, keep negative credits
     id: "wo-route",
     code: "WO-ROUTE",
   });
+});
+
+test("readRollup recomputes scope totals without labour when period excludes labour (rule 7)", async () => {
+  const api = costApi("https://hum.example.test", "tok", {
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.includes("/cost/lines")) {
+        return new Response(
+          JSON.stringify({
+            scopes: [{ asset_id: "asset-a", total: "10.00" }],
+            groups: [
+              {
+                key: "wo-1:labour",
+                kind: "labour",
+                at: "2026-12-07T14:00:00.000Z",
+                scope: "asset-a",
+                asset_id: "asset-a",
+                work_order: { id: "wo-1", code: "WO-1" },
+                amount: "10.00",
+                hours_ms: 3_600_000,
+                lines: [
+                  {
+                    person_name: "Dana Reyes",
+                    started_at: "2026-12-07T14:00:00.000Z",
+                    ended_at: "2026-12-07T15:00:00.000Z",
+                    category: { name: "Normal" },
+                    ms: 3_600_000,
+                    cost: "10.00",
+                    no_rate: false,
+                  },
+                ],
+              },
+            ],
+            next_cursor: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          currency: "USD",
+          from: "2026-12-01",
+          to: "2026-12-31",
+          labour: { ms: 3_600_000, lines: 1 },
+          parts: { amount: "0.00", lines: 0 },
+          services: { amount: "0.00", lines: 0 },
+          other: { amount: "0.00", lines: 0 },
+          direct: { amount: "0.00", lines: 0 },
+          total: "0.00",
+          excludes_labour: true,
+          work_orders: 1,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    },
+  });
+  const result = await api.readRollup(
+    {
+      record: "asset",
+      id: "asset-a",
+      siteId: "s1",
+      personId: "p1",
+      from: "2026-12-01",
+      to: "2026-12-31",
+    },
+    "k1",
+  );
+  assert.equal(result.status, "ready");
+  assert.equal(result.readout.total, "0.00");
+  assert.equal(result.readout.excludes_labour, true);
+  assert.deepEqual(result.groups, []);
+  assert.deepEqual(result.scopes, [{ asset_id: "asset-a", total: "0.00" }]);
 });
