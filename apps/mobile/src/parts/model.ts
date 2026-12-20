@@ -54,11 +54,12 @@ export type StockAction =
   | {
       type: "loaded";
       siteId: string;
+      query: string;
       parts: readonly PartSummary[];
       offline: boolean;
     }
-  | { type: "offline_unavailable"; siteId: string }
-  | { type: "failed"; siteId: string }
+  | { type: "offline_unavailable"; siteId: string; query: string }
+  | { type: "failed"; siteId: string; query: string }
   | { type: "open"; partId: string; part?: PartSummary }
   | { type: "close" }
   | { type: "detail_loaded"; siteId: string; part: PartSummary }
@@ -88,7 +89,8 @@ export function stockReducer(
         ? state
         : { ...state, load: { kind: "loading" } };
     case "loaded":
-      if (action.siteId !== state.siteId) return state;
+      if (action.siteId !== state.siteId || action.query !== state.query)
+        return state;
       return {
         ...state,
         load: {
@@ -103,10 +105,12 @@ export function stockReducer(
             : null,
       };
     case "offline_unavailable":
-      if (action.siteId !== state.siteId) return state;
+      if (action.siteId !== state.siteId || action.query !== state.query)
+        return state;
       return { ...state, load: { kind: "offline_unavailable" } };
     case "failed":
-      if (action.siteId !== state.siteId) return state;
+      if (action.siteId !== state.siteId || action.query !== state.query)
+        return state;
       return { ...state, load: { kind: "failed" } };
     case "open": {
       const fromList =

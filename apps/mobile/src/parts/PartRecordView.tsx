@@ -717,7 +717,7 @@ export function PartRecordView({
           onPress={onBack}
           style={styles.backBtn}
         >
-          <HumText type="row-title" color={colors.brandViolet}>
+          <HumText type="row-title" color={colors.tabCurrentFg}>
             ‹ {backText}
           </HumText>
         </Pressable>

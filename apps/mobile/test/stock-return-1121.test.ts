@@ -32,20 +32,24 @@ const nothing = () => {};
 const styleOf = (props: object): Record<string, unknown> =>
   Object.assign({}, ...[(props as { style?: object }).style].flat(9));
 
+type Found = { kind: "ok"; value: { parts: object[] } };
+
 function stock({
   parts: stocked = [part],
   pending = new Set<string>(),
   fontScale = 2,
+  answer = () => ({ kind: "ok", value: { parts: stocked } }),
 }: {
   parts?: object[];
   pending?: ReadonlySet<string>;
   fontScale?: number;
+  answer?: (query: string) => Found | Promise<Found>;
 } = {}) {
   const asked: string[] = [];
   const api = {
     listParts: async (_site: string, query: string) => {
       asked.push(query);
-      return { kind: "ok", value: { parts: stocked } };
+      return answer(query);
     },
     submitBinCount: nothing,
     pendingBinCounts: () => pending,
@@ -236,6 +240,32 @@ describe("Stock's pushed record and the way back (#1121)", () => {
     const at = stock();
     at.search(await at.loaded(), "Bearing");
     assert.equal(at.row(at.show()), undefined);
+  });
+
+  it("keeps the newer search's rows when an older search answers last", async () => {
+    const waiting = new Map<string, (found: Found) => void>();
+    const at = stock({
+      answer: (query) =>
+        new Promise<Found>((answer) => waiting.set(query, answer)),
+    });
+    const answer = async (query: string, name: string) => {
+      const reply = waiting.get(query);
+      assert.ok(reply, `nothing asked for ${query}`);
+      reply({ kind: "ok", value: { parts: [{ ...part, id: name, name }] } });
+      await new Promise(setImmediate);
+    };
+    const names = () =>
+      at
+        .show()
+        .map(({ props }) => props.children)
+        .filter((words) => words === "Seal" || words === "Bearing");
+    at.search(at.show(), "Bear");
+    at.search(at.show(), "Seal");
+    at.show();
+    await answer("Seal", "Seal");
+    assert.deepEqual(names(), ["Seal"]);
+    await answer("Bear", "Bearing");
+    assert.deepEqual(names(), ["Seal"]);
   });
 });
 

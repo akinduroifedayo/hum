@@ -158,12 +158,18 @@ export function PartsPage({
           dispatch({ type: "access_lost", siteId: activeSiteId });
           return;
         }
-        dispatch({ type: "failed", siteId: activeSiteId, error: res.error });
+        dispatch({
+          type: "failed",
+          siteId: activeSiteId,
+          query,
+          error: res.error,
+        });
         return;
       }
       dispatch({
         type: "loaded",
         siteId: activeSiteId,
+        query,
         parts: res.value.parts,
       });
     },

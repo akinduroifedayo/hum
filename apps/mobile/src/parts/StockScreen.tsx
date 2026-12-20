@@ -168,11 +168,16 @@ export function StockScreen({
           dispatch({
             type: "loaded",
             siteId: activeSiteId,
+            query,
             parts: filterOfflineParts(parts, query),
             offline: true,
           });
         } else {
-          dispatch({ type: "offline_unavailable", siteId: activeSiteId });
+          dispatch({
+            type: "offline_unavailable",
+            siteId: activeSiteId,
+            query,
+          });
         }
         return;
       }
@@ -204,12 +209,13 @@ export function StockScreen({
           dispatch({
             type: "loaded",
             siteId: activeSiteId,
+            query,
             parts: filterOfflineParts(parts, query),
             offline: true,
           });
           return;
         }
-        dispatch({ type: "failed", siteId: activeSiteId });
+        dispatch({ type: "failed", siteId: activeSiteId, query });
         return;
       }
       if (!query.trim()) {
@@ -223,6 +229,7 @@ export function StockScreen({
       dispatch({
         type: "loaded",
         siteId: activeSiteId,
+        query,
         parts: res.value.parts,
         offline: false,
       });

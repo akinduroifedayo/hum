@@ -23,37 +23,69 @@ function lastToken(
   )) {
     if (!selectors.split(",").some((s) => s.trim() === selector)) continue;
     found =
-      new RegExp(`(?:^|;)\\s*${property}:\\s*var\\(--([\\w-]+)\\)`).exec(
+      new RegExp(`(?:^|;)\\s*${property}:[^;]*?var\\(--([\\w-]+)\\)`).exec(
         body,
       )?.[1] ?? found;
   }
   return found as ColorTokenName | undefined;
 }
 
-const selected = '.parts-result-btn[aria-current="true"]';
-const fill = lastToken(selected, "background");
+const rows = [
+  {
+    row: "Part",
+    base: ".parts-result-btn",
+    selected: '.parts-result-btn[aria-current="true"]',
+    parts: [
+      ["name", undefined],
+      ["unit", ".parts-result-meta"],
+      ["scope", ".parts-scope-badge"],
+      ["quantity", ".parts-result-avail"],
+    ],
+  },
+  {
+    row: "picker",
+    base: ".parts-fit-picker-btn",
+    selected: ".parts-fit-picker-btn.is-selected",
+    parts: [
+      ["name", ".parts-fit-picker-name"],
+      ["code", ".parts-fit-code"],
+      ["scope", ".parts-scope-badge"],
+      ["linked tag", ".parts-fit-linked-tag"],
+      ["availability", ".parts-fit-picker-avail"],
+    ],
+  },
+] as const;
 
-for (const scheme of ["light", "dark"] as const)
-  for (const [what, part] of [
-    ["name", undefined],
-    ["unit", ".parts-result-meta"],
-    ["scope", ".parts-scope-badge"],
-    ["quantity", ".parts-result-avail"],
-  ] as const)
-    test(`${scheme}: the selected Part row's ${what} is readable`, () => {
-      assert.ok(fill, "the selected row has a fill");
-      const ink = part
-        ? (lastToken(`${selected} ${part}`, "color") ??
-          lastToken(part, "color"))
-        : (lastToken(selected, "color") ??
-          lastToken(".parts-result-btn", "color"));
-      assert.ok(ink, `the ${what} has a colour`);
-      const ratio = contrastRatio(
-        resolvedColors(scheme)[ink],
-        resolvedColors(scheme)[fill],
-      );
+for (const scheme of ["light", "dark"] as const) {
+  const colors = resolvedColors(scheme);
+  for (const { row, base, selected, parts } of rows) {
+    const fill = lastToken(selected, "background");
+    for (const [what, part] of parts)
+      test(`${scheme}: the selected ${row} row's ${what} is readable`, () => {
+        assert.ok(fill, "the selected row has a fill");
+        const ink =
+          (part &&
+            (lastToken(`${selected} ${part}`, "color") ??
+              lastToken(part, "color"))) ??
+          lastToken(selected, "color") ??
+          lastToken(base, "color");
+        assert.ok(ink, `the ${what} has a colour`);
+        const ratio = contrastRatio(colors[ink], colors[fill]);
+        assert.ok(
+          ratio >= contrastThreshold.AA,
+          `--${ink} on --${fill} is ${ratio.toFixed(2)}:1`,
+        );
+      });
+
+    test(`${scheme}: the focused selected ${row} row's ring stands off its gap`, () => {
+      const ring = lastToken(`${base}:focus-visible`, "outline");
+      const gap = lastToken(`${selected}:focus-visible`, "box-shadow");
+      assert.ok(ring && gap, "the focused selected row has a ring and a gap");
+      const ratio = contrastRatio(colors[ring], colors[gap]);
       assert.ok(
-        ratio >= contrastThreshold.AA,
-        `--${ink} on --${fill} is ${ratio.toFixed(2)}:1`,
+        ratio >= contrastThreshold["AA-UI"],
+        `--${ring} on --${gap} is ${ratio.toFixed(2)}:1`,
       );
     });
+  }
+}

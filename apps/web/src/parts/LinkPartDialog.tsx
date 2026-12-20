@@ -1,12 +1,5 @@
 import type { PartSummary } from "@hum/session";
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useModalDialog } from "../modal-dialog.ts";
 import type { PartsApi, PartsResult } from "../parts-api.ts";
 import { partsCopy as words } from "../parts-copy.ts";
@@ -58,24 +51,7 @@ export function LinkPartDialog({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const runSearch = useCallback(
-    async (q: string) => {
-      setSearchState("loading");
-      const res = await api.listParts(siteId, q);
-      if (!res.ok) {
-        if (isSessionEndedError(res.error)) {
-          onSignedOut();
-          return;
-        }
-        setSearchState("failed");
-        return;
-      }
-      setResults(res.value.parts);
-      setSearchState("ready");
-    },
-    [api, siteId, onSignedOut],
-  );
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -96,7 +72,7 @@ export function LinkPartDialog({
     return () => {
       active = false;
     };
-  }, [api, siteId, query, onSignedOut]);
+  }, [api, siteId, query, onSignedOut, attempt]);
 
   const handleChoose = (part: PartSummary) => {
     setSelected(part);
@@ -208,7 +184,7 @@ export function LinkPartDialog({
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() => void runSearch(query)}
+                onClick={() => setAttempt((n) => n + 1)}
               >
                 {words.tryAgain}
               </button>

@@ -48,8 +48,13 @@ export type PartsAction =
   | { type: "access_lost"; siteId: string }
   | { type: "query_changed"; query: string }
   | { type: "loading" }
-  | { type: "loaded"; siteId: string; parts: readonly PartSummary[] }
-  | { type: "failed"; siteId: string; error: PartsFailure }
+  | {
+      type: "loaded";
+      siteId: string;
+      query: string;
+      parts: readonly PartSummary[];
+    }
+  | { type: "failed"; siteId: string; query: string; error: PartsFailure }
   | { type: "select"; partId: string | null }
   | { type: "detail_loaded"; siteId: string; part: PartSummary }
   | { type: "detail_failed"; siteId: string; error: PartsFailure }
@@ -81,7 +86,8 @@ export function partsReducer(
     case "loading":
       return { ...state, load: { kind: "loading" } };
     case "loaded": {
-      if (action.siteId !== state.siteId) return state;
+      if (action.siteId !== state.siteId || action.query !== state.query)
+        return state;
       const selectedStillVisible =
         state.selectedId !== null &&
         action.parts.some((p) => p.id === state.selectedId);
@@ -101,7 +107,8 @@ export function partsReducer(
       };
     }
     case "failed":
-      if (action.siteId !== state.siteId) return state;
+      if (action.siteId !== state.siteId || action.query !== state.query)
+        return state;
       // Failed read keeps the query intact and offers Try again.
       return {
         ...state,
