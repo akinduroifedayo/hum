@@ -2,6 +2,7 @@ import {
   type AllocationBatch,
   type AllocationLineDraft,
   type AllocationPreview,
+  allocationBalanceText,
   directPurchaseCopy,
   formatMinor,
   groupAllocationDraft,
@@ -242,7 +243,7 @@ export function PhonePurchaseAllocations({
                         {purchaseDestinationLabel(destination)}
                       </Note>
                     )}
-                    <Note>{`${line.request_id} · ${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
+                    <Note>{`${line.request_id} · ${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
                     <Note>{`${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${order.currency}`}</Note>
                   </View>
                 );
@@ -261,7 +262,7 @@ export function PhonePurchaseAllocations({
               <HumText type="row-title" color={colors.textPrimary}>
                 {source.part_name}
               </HumText>
-              <Note>{`${source.id} · ${w.requested} ${source.terms.stock_units} · ${w.assigned} ${fields(source.id).reduce((n, row) => n + (Number(row.units) || 0), 0)} · ${w.remaining} ${source.allocation_remaining ?? 0}`}</Note>
+              <Note>{`${source.id} · ${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}</Note>
               {invalid === source.id && <Note>{w.allocationError}</Note>}
               {!source.allocation_remaining && <Note>{w.noBalance}</Note>}
               {fields(source.id).map((row, index, all) => {
