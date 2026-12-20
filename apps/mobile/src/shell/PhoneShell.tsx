@@ -1978,7 +1978,7 @@ function Frame({
                 flagged: (id) => {
                   if (workOrders.review("work_order", id)) return "review";
                   const late = workOrders.late("work_order", id);
-                  return late?.approvalHolds
+                  return late && late.open > 0 && late.held === late.open
                     ? "approval"
                     : late
                       ? "late"

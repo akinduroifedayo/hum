@@ -35,7 +35,9 @@ export function ReviewBadge({ table, id }: { table: string; id: string }) {
       {late && late.open > 0 ? (
         <LateChip
           className="review-chip"
-          label={late.approvalHolds ? copy.awaitingApproval : copy.lateEntry}
+          label={
+            late.held === late.open ? copy.awaitingApproval : copy.lateEntry
+          }
         />
       ) : null}
     </>
@@ -131,23 +133,27 @@ function LateBanner({
 }) {
   if (!late) return null;
   const { itemId, rejected } = late;
+  const lateOpen = late.open - late.held;
   return (
     <>
       {late.open > 0 ? (
         <section
           className="late-entries"
-          aria-label={
-            late.approvalHolds ? copy.awaitingApproval : copy.lateEntry
-          }
+          aria-label={lateOpen === 0 ? copy.awaitingApproval : copy.lateEntry}
         >
           <div className="late-banner" role="status">
             <Icon id="warning" size={16} />
             <span className="late-banner-title">
-              {late.approvalHolds
-                ? copy.awaitingApproval
-                : late.open === 1
-                  ? copy.lateWaiting
-                  : copy.lateWaitingMany(late.open)}
+              {[
+                lateOpen === 0
+                  ? null
+                  : lateOpen === 1
+                    ? copy.lateWaiting
+                    : copy.lateWaitingMany(lateOpen),
+                late.held > 0 ? copy.awaitingApproval : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
             {itemId !== null ? (
               <button

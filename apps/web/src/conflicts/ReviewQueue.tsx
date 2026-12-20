@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import {
   type FormEvent,
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -173,57 +174,70 @@ export function ReviewRows({
           onPick={onRecord}
         />
       </fieldset>
-      {items.length > 0 ? (
-        <>
-          <p className="inbox-group">
-            {items.every(({ entry }) => isApprovalHold(entry.late_reason))
-              ? copy.awaitingApproval
-              : copy.lateEntries}{" "}
-            <span className="inbox-count">
-              {items.length.toLocaleString("en-GB")}
-            </span>
-          </p>
-          <ul className="inbox-rows">
-            {items.map((item) => (
-              <li key={item.entry.id}>
-                <button
-                  type="button"
-                  className={`inbox-row${item.entry.id === selected ? " is-selected" : ""}`}
-                  aria-current={item.entry.id === selected ? "true" : undefined}
-                  data-row-id={item.entry.id}
-                  onClick={() => onSelect(item.entry.id)}
-                >
-                  <span className="inbox-row-line">
-                    <Icon id={recordIcon(item.entry.table_name)} size={16} />
-                    {item.record?.code ? (
-                      <span className="hum-tag-id is-tray">
-                        {item.record.code}
-                      </span>
-                    ) : (
-                      <NoCode table={item.entry.table_name} />
-                    )}
-                  </span>
-                  <span className="inbox-row-text">
-                    <span className="inbox-name">{recordName(item)}</span>
-                    <span className="inbox-meta">
-                      {item.entry.table_name === "part_movement"
-                        ? lockedName(item)
-                        : edited(item)}
-                    </span>
-                    <LateChip label={lateLabel(item.entry.late_reason)} />
-                    <span className="inbox-who">
-                      {copy.rowWhy(
-                        whyLate(item.entry.late_reason),
-                        item.entry.client_name ?? copy.someone,
+      {[
+        {
+          title: copy.lateEntries,
+          group: items.filter(
+            ({ entry }) => !isApprovalHold(entry.late_reason),
+          ),
+        },
+        {
+          title: copy.awaitingApproval,
+          group: items.filter(({ entry }) => isApprovalHold(entry.late_reason)),
+        },
+      ].map(({ title, group }) =>
+        group.length > 0 ? (
+          <Fragment key={title}>
+            <p className="inbox-group">
+              {title}{" "}
+              <span className="inbox-count">
+                {group.length.toLocaleString("en-GB")}
+              </span>
+            </p>
+            <ul className="inbox-rows">
+              {group.map((item) => (
+                <li key={item.entry.id}>
+                  <button
+                    type="button"
+                    className={`inbox-row${item.entry.id === selected ? " is-selected" : ""}`}
+                    aria-current={
+                      item.entry.id === selected ? "true" : undefined
+                    }
+                    data-row-id={item.entry.id}
+                    onClick={() => onSelect(item.entry.id)}
+                  >
+                    <span className="inbox-row-line">
+                      <Icon id={recordIcon(item.entry.table_name)} size={16} />
+                      {item.record?.code ? (
+                        <span className="hum-tag-id is-tray">
+                          {item.record.code}
+                        </span>
+                      ) : (
+                        <NoCode table={item.entry.table_name} />
                       )}
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+                    <span className="inbox-row-text">
+                      <span className="inbox-name">{recordName(item)}</span>
+                      <span className="inbox-meta">
+                        {item.entry.table_name === "part_movement"
+                          ? lockedName(item)
+                          : edited(item)}
+                      </span>
+                      <LateChip label={lateLabel(item.entry.late_reason)} />
+                      <span className="inbox-who">
+                        {copy.rowWhy(
+                          whyLate(item.entry.late_reason),
+                          item.entry.client_name ?? copy.someone,
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Fragment>
+        ) : null,
+      )}
     </div>
   );
 }

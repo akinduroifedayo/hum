@@ -511,7 +511,7 @@ export function lateOf(
   itemId: string | null;
   rejected: string | null;
   cards: LateCard[];
-  approvalHolds: boolean;
+  held: number;
 } | null {
   const open = store
     .records("sync_conflict")
@@ -550,9 +550,9 @@ export function lateOf(
           ]
         : [],
     ),
-    approvalHolds:
-      open.length > 0 &&
-      open.every((entry) => entry.detail && isApprovalHold(entry.late_reason)),
+    held: open.filter(
+      (entry) => entry.detail && isApprovalHold(entry.late_reason),
+    ).length,
   };
 }
 

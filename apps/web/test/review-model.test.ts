@@ -264,7 +264,7 @@ describe("the web review queue (#77)", () => {
         itemId: null,
         rejected: null,
         cards: [],
-        approvalHolds: false,
+        held: 0,
       },
     );
     assert.deepEqual(lateOf(queue, "x", "asset", PUMP), {
@@ -283,7 +283,7 @@ describe("the web review queue (#77)", () => {
           approvalHold: false,
         },
       ],
-      approvalHolds: false,
+      held: 0,
     });
     const rejected = view(
       [
@@ -305,7 +305,7 @@ describe("the web review queue (#77)", () => {
       itemId: null,
       rejected: { by: "Sam Supervisor", reason: "Scrapped" },
       cards: [],
-      approvalHolds: false,
+      held: 0,
     });
     const pending = view(
       [
@@ -326,7 +326,7 @@ describe("the web review queue (#77)", () => {
       itemId: null,
       rejected: null,
       cards: [],
-      approvalHolds: false,
+      held: 0,
     });
     assert.equal(lateOf(rejected, "someone-else", "asset", PUMP), null);
   });

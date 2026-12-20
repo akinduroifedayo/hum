@@ -155,7 +155,7 @@ test("a held count's sheet on the phone says why approval is needed", () => {
   ]);
 });
 
-test("only an open count held for its value turns a record's banner to Awaiting approval", () => {
+test("a record's banner counts late entries and held counts apart", () => {
   const records = new Map<string, { data: unknown }[]>();
   const store = {
     record: () => undefined,
@@ -175,15 +175,28 @@ test("only an open count held for its value turns a record's banner to Awaiting 
   const empty = { review: [], sent: [] } as unknown as inboxModel.Inbox;
   records.set("sync_conflict", [open("count_discrepancy", "a")]);
   assert.equal(
-    inboxModel.lateOf(store as never, empty, "work_order", "wo")?.approvalHolds,
-    true,
+    inboxModel.lateOf(store as never, empty, "work_order", "wo")?.held,
+    1,
   );
   records.set("sync_conflict", [
     open("count_discrepancy", "a"),
     open("closed", "b"),
   ]);
-  assert.equal(
-    inboxModel.lateOf(store as never, empty, "work_order", "wo")?.approvalHolds,
-    false,
-  );
+  const mixed = inboxModel.lateOf(store as never, empty, "work_order", "wo");
+  assert.equal(mixed?.open, 2);
+  assert.equal(mixed?.held, 1);
+  const banner = (late: unknown) =>
+    said(
+      mount(world, "inbox/ReviewBanner.tsx", "LateBanner", stands).show(() => ({
+        late,
+      })),
+    );
+  assert.deepEqual(banner(mixed), [
+    "A late entry is waiting in the review queue",
+    "Awaiting approval",
+  ]);
+  assert.deepEqual(banner({ ...mixed, open: 1 }), ["Awaiting approval"]);
+  assert.deepEqual(banner({ ...mixed, open: 2, held: 0 }), [
+    "2 late entries are waiting in the review queue",
+  ]);
 });

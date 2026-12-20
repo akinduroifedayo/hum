@@ -49,7 +49,7 @@ const { ReviewRows, ReviewSheet, ReviewTimeline } = await import(
 const { ReviewBadge, ReviewBanner, ReviewContext } = await import(
   "../src/conflicts/ReviewBanner.tsx"
 );
-const { lateOf } = await import("../src/review-model.ts");
+const { lateOf, reviewQueueOf } = await import("../src/review-model.ts");
 
 // A count held because its value met the site's approval limit is not late
 // (#1121 slot 46): every surface says Awaiting approval, and a genuine late
@@ -155,8 +155,10 @@ it("the review list badges a held count Awaiting approval, never Late entry", ()
   assert.match(shown, new RegExp(awaiting));
   assert.doesNotMatch(shown, lateWords);
   const mixed = text(rows([late, held]));
-  assert.equal(mixed.split(awaiting).length - 1, 1);
-  assert.match(mixed, /Late entries 2/);
+  // Its heading and its own badge.
+  assert.equal(mixed.split(awaiting).length - 1, 2);
+  // Each heading counts only its own kind, in the order the rows show.
+  assert.match(mixed, /Late entries 1 .*Awaiting approval 1 /);
   assert.match(mixed, /Late entry/);
 });
 
@@ -194,7 +196,7 @@ it("a held count's cost variance still shows only to someone allowed to see cost
   assert.doesNotMatch(text(sheet(held)), /Cost variance/);
 });
 
-it("a record's badge and banner say Awaiting approval only when every open entry is a held count", () => {
+it("a record's badge and banner count a held count as Awaiting approval, never as late", () => {
   const view = (items: ReviewItem[]): ConflictsView =>
     ({
       conflicts: [],
@@ -237,7 +239,7 @@ it("a record's badge and banner say Awaiting approval only when every open entry
     return { record, badge: draw(ReviewBadge), banner: draw(ReviewBanner) };
   };
   const holds = onRecord([held]);
-  assert.equal(holds.record?.approvalHolds, true);
+  assert.equal(holds.record?.held, 1);
   assert.deepEqual(
     holds.record?.cards.map((card) => card.approvalHold),
     [true],
@@ -246,9 +248,27 @@ it("a record's badge and banner say Awaiting approval only when every open entry
   assert.match(holds.banner, new RegExp(awaiting));
   assert.doesNotMatch(`${holds.badge}${holds.banner}`, /Late entr|late entr/);
   const mixed = onRecord([held, late]);
-  assert.equal(mixed.record?.approvalHolds, false);
+  assert.equal(mixed.record?.held, 1);
   assert.match(mixed.badge, /Late entry/);
-  assert.match(mixed.banner, /2 late entries/);
-  // Each card still names its own kind.
-  assert.equal(mixed.banner.split(awaiting).length - 1, 1);
+  assert.match(
+    mixed.banner,
+    /A late entry is waiting in the review queue · Awaiting approval/,
+  );
+  assert.doesNotMatch(mixed.banner, /2 late entries/);
+  // The title and the held count's own card.
+  assert.equal(mixed.banner.split(awaiting).length - 1, 2);
+});
+
+it("the review queue lists late entries first, then held counts, so its order matches the headings", () => {
+  const view = {
+    review: [held, late].map(({ entry, record }) => ({
+      entry: { ...entry, detail: true },
+      record,
+    })),
+    sees_all: true,
+  } as unknown as ConflictsView;
+  assert.deepEqual(
+    reviewQueueOf(view).items.map(({ entry }) => entry.id),
+    [late.entry.id, held.entry.id],
+  );
 });
