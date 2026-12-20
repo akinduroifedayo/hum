@@ -1,5 +1,5 @@
 import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
-import type { PurchaseAction } from "./purchase-client.ts";
+import { type PurchaseAction, purchaseCopy } from "./purchase-client.ts";
 import {
   type PurchaseReceiving,
   parsePurchaseReceiving,
@@ -252,6 +252,18 @@ export type AllocationInputLine = {
   jobs: PurchaseJob[];
 };
 
+const wholeUnits = (input: string) => (/^\d+$/.test(input) ? Number(input) : 0);
+
+/** What the draft assigns, and what it leaves of the request's saved balance. */
+export function allocationBalanceText(
+  source: Pick<PurchaseRequestRecord, "allocation_remaining">,
+  rows: readonly AllocationLineDraft[],
+) {
+  const assigned = rows.reduce((sum, row) => sum + wholeUnits(row.units), 0);
+  const left = Math.max(0, (source.allocation_remaining ?? 0) - assigned);
+  return `${purchaseCopy.assigned} ${assigned} · ${purchaseCopy.remaining} ${left}`;
+}
+
 export function groupAllocationDraft(
   sources: readonly PurchaseRequestRecord[],
   draft: Record<string, AllocationLineDraft[]>,
@@ -262,7 +274,7 @@ export function groupAllocationDraft(
     const assigned = new Map<string, number>();
     let total = 0;
     for (const row of draft[source.id] ?? []) {
-      const units = /^\d+$/.test(row.units) ? Number(row.units) : 0;
+      const units = wholeUnits(row.units);
       const vendor = vendorByOffer.get(row.offer);
       if (!vendor || !Number.isSafeInteger(units) || units <= 0)
         return { invalid: source.id } as const;
