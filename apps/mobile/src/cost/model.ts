@@ -7,6 +7,11 @@ import {
   hundredths,
   money,
   type PeriodCost,
+  roundTenThousandthsToCents,
+  type StockPartCostLine,
+  stockPartCostLineOf,
+  stockPartCostMeta,
+  tenThousandths,
   type WorkOrderCost,
 } from "@hum/session";
 
@@ -94,6 +99,15 @@ export type CostLine =
       category: string;
       amount: string;
       purchase: DirectPurchaseCostLine;
+    }
+  | {
+      kind: "parts";
+      key: string;
+      at: string;
+      title: string;
+      category: string;
+      amount: string;
+      stock: StockPartCostLine;
     };
 
 /** A line's current row, as `POST /api/other-costs/:id/correct` replaces it. */
@@ -167,6 +181,16 @@ export function parseWorkOrderCost(value: unknown): WorkOrderCost | null {
     (!purchases || purchaseLines?.length !== purchases.length)
   )
     return null;
+  const rawParts = value.part_lines;
+  const stockParts = Array.isArray(rawParts)
+    ? rawParts.map(stockPartCostLineOf)
+    : undefined;
+  const partLines = stockParts?.filter((line) => line !== null);
+  if (
+    rawParts !== undefined &&
+    (!stockParts || partLines?.length !== stockParts.length)
+  )
+    return null;
   if (
     !labour ||
     !parts ||
@@ -181,6 +205,7 @@ export function parseWorkOrderCost(value: unknown): WorkOrderCost | null {
   return {
     currency,
     ...(purchaseLines && { purchase_lines: purchaseLines }),
+    ...(partLines && { part_lines: partLines }),
     labour,
     parts,
     services,
@@ -280,6 +305,145 @@ export function parseLabourLines(
   if (excludes === null || !isObject(value)) return null;
   const lines = listOf(value.lines, labourLineOf);
   return lines ? { excludes_labour: excludes, lines } : null;
+}
+
+export interface AssetCostLinesWireGroup {
+  key: string;
+  kind: CostKindName;
+  at: string;
+  scope: string;
+  assetId: string;
+  workOrder: { id: string; code: string } | null;
+  amount: string;
+  ms: number | null;
+  lines: CostLine[];
+}
+
+export interface AssetCostLinesPage {
+  scopes: { asset_id: string; total: string }[];
+  groups: AssetCostLinesWireGroup[];
+  next_cursor: string | null;
+}
+
+function assetCostScopeOf(
+  value: unknown,
+): { asset_id: string; total: string } | null {
+  if (
+    !isObject(value) ||
+    !isText(value.asset_id) ||
+    !isText(value.total) ||
+    !AMOUNT.test(value.total)
+  )
+    return null;
+  return { asset_id: value.asset_id, total: value.total };
+}
+
+function assetCostGroupOf(value: unknown): AssetCostLinesWireGroup | null {
+  if (
+    !isObject(value) ||
+    !isText(value.key) ||
+    !isInstant(value.at) ||
+    !isText(value.scope) ||
+    !isText(value.asset_id) ||
+    !isText(value.amount) ||
+    !AMOUNT.test(value.amount)
+  )
+    return null;
+  const order = value.work_order;
+  const workOrder =
+    order === null
+      ? null
+      : isObject(order) && isText(order.id) && isText(order.code)
+        ? { id: order.id, code: order.code }
+        : undefined;
+  if (workOrder === undefined) return null;
+  const base = {
+    key: value.key,
+    at: value.at,
+    scope: value.scope,
+    assetId: value.asset_id,
+    workOrder,
+    amount: value.amount,
+  };
+  if (value.kind === "labour" && isCount(value.hours_ms)) {
+    const raw = listOf(value.lines, labourLineOf);
+    if (!raw) return null;
+    return {
+      ...base,
+      kind: "labour",
+      ms: value.hours_ms,
+      lines: costLines({
+        labour: raw,
+        other: [],
+        labourAllowed: true,
+      }).reverse(),
+    };
+  }
+  if (value.kind === "other" && value.hours_ms === null) {
+    const raw = listOf(value.lines, otherLineOf);
+    if (!raw) return null;
+    return {
+      ...base,
+      kind: "other",
+      ms: null,
+      lines: costLines({
+        labour: [],
+        other: raw,
+        labourAllowed: false,
+      }).reverse(),
+    };
+  }
+  if (value.kind === "parts" && value.hours_ms === null) {
+    const raw = listOf(
+      value.lines,
+      (item) => directPurchaseCostLineOf(item) ?? stockPartCostLineOf(item),
+    );
+    if (!raw) return null;
+    return {
+      ...base,
+      kind: "parts",
+      ms: null,
+      lines: costLines({
+        labour: [],
+        other: [],
+        labourAllowed: false,
+        purchases: raw.filter(
+          (line): line is DirectPurchaseCostLine => "order_id" in line,
+        ),
+        stockParts: raw.filter(
+          (line): line is StockPartCostLine => "returned" in line,
+        ),
+      }).reverse(),
+    };
+  }
+  if (value.kind === "services" && value.hours_ms === null) {
+    const raw = listOf(value.lines, directPurchaseCostLineOf);
+    if (!raw) return null;
+    return {
+      ...base,
+      kind: "services",
+      ms: null,
+      lines: costLines({
+        labour: [],
+        other: [],
+        labourAllowed: false,
+        purchases: raw,
+      }).reverse(),
+    };
+  }
+  return null;
+}
+
+/** `/api/assets/:id/cost/lines`: server-grouped asset ledger page. */
+export function parseAssetCostLinesPage(
+  value: unknown,
+): AssetCostLinesPage | null {
+  if (!isObject(value)) return null;
+  const scopes = listOf(value.scopes, assetCostScopeOf);
+  const groups = listOf(value.groups, assetCostGroupOf);
+  const next = value.next_cursor;
+  if (!scopes || !groups || (next !== null && !isText(next))) return null;
+  return { scopes, groups, next_cursor: next };
 }
 
 export interface OtherWireChange {
@@ -480,6 +644,7 @@ export function costLines(input: {
   other: readonly OtherWireLine[];
   labourAllowed: boolean;
   purchases?: readonly DirectPurchaseCostLine[] | undefined;
+  stockParts?: readonly StockPartCostLine[] | undefined;
 }): CostLine[] {
   const labour = input.labourAllowed
     ? input.labour.map(
@@ -528,7 +693,18 @@ export function costLines(input: {
       purchase: line,
     }),
   );
-  return [...labour, ...other, ...purchases].sort(
+  const stock = (input.stockParts ?? []).map(
+    (line): CostLine => ({
+      kind: "parts",
+      key: line.id,
+      at: line.recorded_at,
+      title: line.name,
+      category: stockPartCostMeta(line),
+      amount: money(roundTenThousandthsToCents(tenThousandths(line.amount))),
+      stock: line,
+    }),
+  );
+  return [...labour, ...other, ...purchases, ...stock].sort(
     (a, b) =>
       Date.parse(a.at) - Date.parse(b.at) ||
       COST_KINDS.indexOf(a.kind) - COST_KINDS.indexOf(b.kind) ||

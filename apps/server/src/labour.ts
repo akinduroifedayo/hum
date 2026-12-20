@@ -33,9 +33,11 @@ import {
   parseLabourSetting,
   type RateSource,
   type Role,
+  type StockPartCostLine,
   savedOtherCostCategories,
   savedTimeCategories,
   sumDirectPurchaseCosts,
+  sumPartsCost,
   type TimeCostRow,
   timeSheet,
   type WorkOrderCost,
@@ -68,6 +70,13 @@ import {
   otherCostRows,
   readOtherCostCategories,
 } from "./other-cost.ts";
+import {
+  assetTreeCheckpointStockPartRows,
+  assetTreeDirectStockPartRows,
+  locationTreeCheckpointStockPartRows,
+  locationTreeDirectStockPartRows,
+  workOrderStockPartRows,
+} from "./part-cost.ts";
 import { crewsOf } from "./schedule.ts";
 import {
   holdsOf,
@@ -478,7 +487,15 @@ async function periodWorkOrders(
               JOIN purchase_receipt r ON r.site_id = q.site_id AND r.request_id = q.id
               WHERE q.site_id = w.site_id AND q.destination_work_order_id = w.id
                 AND q.line_kind IN ('item', 'service') AND r.accepted_units > 0
-                AND r.created_at >= bounds.lo AND r.created_at < bounds.hi))
+                AND r.created_at >= bounds.lo AND r.created_at < bounds.hi)
+         OR EXISTS (
+              SELECT 1 FROM part_movement m
+              LEFT JOIN part_movement i ON i.id = m.issue_id
+              WHERE m.work_order_id = w.id
+                AND coalesce(m.recharged_asset_id, i.recharged_asset_id) IS NULL
+                AND (CASE WHEN m.recharged_asset_id IS NOT NULL THEN NULL
+                          ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) END) IS NULL
+                AND m.made_at >= bounds.lo AND m.made_at < bounds.hi))
      ORDER BY w.id`,
     [assetId, period.from, period.to, timeZone, labour],
   );
@@ -605,6 +622,14 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     siteId: string,
     workOrderIds: readonly string[],
     period: CostPeriod,
+    extra: {
+      excludeCheckpoints?: boolean;
+      checkpointParts?: readonly {
+        work_order_id: string;
+        line: StockPartCostLine;
+      }[];
+      directParts?: readonly StockPartCostLine[];
+    } = {},
   ): Promise<PeriodCost | LabourError> {
     const found = await at(personId, siteId);
     if (!found) return { error: "not_found" };
@@ -624,26 +649,68 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         mayDo(found.held, "readPurchases"),
       ),
     );
+    const stock = byOrder(
+      await workOrderStockPartRows(
+        pool,
+        workOrderIds,
+        extra.excludeCheckpoints ? { excludeCheckpoints: true } : {},
+      ),
+    );
+    const knownOrders = new Set(workOrderIds);
+    const extraCheckpoints = new Map<string, StockPartCostLine[]>();
+    for (const row of extra.checkpointParts ?? []) {
+      if (knownOrders.has(row.work_order_id)) {
+        const list = stock.get(row.work_order_id);
+        if (list) list.push({ work_order_id: row.work_order_id, ...row.line });
+        else
+          stock.set(row.work_order_id, [
+            { work_order_id: row.work_order_id, ...row.line },
+          ]);
+      } else {
+        const list = extraCheckpoints.get(row.work_order_id);
+        if (list) list.push(row.line);
+        else extraCheckpoints.set(row.work_order_id, [row.line]);
+      }
+    }
     const now = new Date().toISOString();
     const names = new Map<string, string>();
-    const workOrders = workOrderIds.map((id) => ({
-      labour: workOrderLabour({
-        sheet: timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now),
-        costs: costs.get(id) ?? [],
-        categories: setting.categories,
-        names,
-        currency: found.site.currency,
-        access,
-      }),
-      other: otherCostLines(other.get(id) ?? []),
-      purchases: purchases.get(id) ?? [],
-    }));
+    const emptyLabour: WorkOrderLabour = {
+      currency: found.site.currency,
+      lines: [],
+      total_ms: 0,
+      ...(access.cost ? { total_cost: "0.00" } : {}),
+      excludes_labour: !access.cost,
+    };
+    const workOrders = [
+      ...workOrderIds.map((id) => ({
+        labour: workOrderLabour({
+          sheet: timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now),
+          costs: costs.get(id) ?? [],
+          categories: setting.categories,
+          names,
+          currency: found.site.currency,
+          access,
+        }),
+        other: otherCostLines(other.get(id) ?? []),
+        purchases: purchases.get(id) ?? [],
+        stockParts: (stock.get(id) ?? []).map(
+          ({ work_order_id: _, ...line }) => line,
+        ),
+      })),
+      ...[...extraCheckpoints.values()].map((stockParts) => ({
+        labour: emptyLabour,
+        other: [] as OtherCostLine[],
+        purchases: [],
+        stockParts,
+      })),
+    ];
     return costInPeriod({
       currency: found.site.currency,
       timeZone: found.site.time_zone,
       ...period,
       access,
       workOrders,
+      ...(extra.directParts ? { directParts: extra.directParts } : {}),
     });
   }
 
@@ -805,7 +872,12 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     async cost(personId, workOrderId) {
       const labour = await labourOf(pool, personId, workOrderId);
       if (!labour) return { error: "not_found" };
-      const other = otherCostLines(await otherCostRows(pool, [workOrderId]));
+      const [otherRaw, stockRaw] = await Promise.all([
+        otherCostRows(pool, [workOrderId]),
+        workOrderStockPartRows(pool, [workOrderId]),
+      ]);
+      const other = otherCostLines(otherRaw);
+      const partLines = stockRaw.map(({ work_order_id: _, ...line }) => line);
       const orderSite = (
         await pool.query<{ site_id: string }>(
           "SELECT site_id FROM work_order WHERE id = $1",
@@ -825,11 +897,12 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       );
       return {
         ...workOrderCost(labour, {
-          parts: sumDirectPurchaseCosts(purchases, "parts"),
+          parts: sumPartsCost(purchases, partLines),
           services: sumDirectPurchaseCosts(purchases, "services"),
           other: otherCostKind(other),
         }),
         ...(purchases.length > 0 && { purchase_lines: purchases }),
+        ...(partLines.length > 0 && { part_lines: partLines }),
       };
     },
 
@@ -976,12 +1049,15 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     async assetCost(personId, assetId, period) {
       const siteId = await assetSite(personId, assetId);
       if (!siteId) return { error: "not_found" };
-      return periodCost(
-        personId,
-        siteId,
-        await assetTreeWorkOrders(pool, assetId),
-        period,
-      );
+      const [workOrderIds, checkpointParts, directRows] = await Promise.all([
+        assetTreeWorkOrders(pool, assetId),
+        assetTreeCheckpointStockPartRows(pool, assetId),
+        assetTreeDirectStockPartRows(pool, assetId),
+      ]);
+      return periodCost(personId, siteId, workOrderIds, period, {
+        checkpointParts,
+        directParts: directRows.map((row) => row.line),
+      });
     },
 
     async assetCostLines(personId, assetId, period, query) {
@@ -1006,14 +1082,25 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         access.cost,
       );
       const ids = orders.map((o) => o.id);
-      const [timeRows, holdRows, costRowsRead, otherRows, purchaseRows] =
-        await Promise.all([
-          access.cost ? timeOf(pool, ids) : [],
-          access.cost ? holdsOf(pool, ids) : [],
-          access.cost ? costRows(pool, ids) : [],
-          otherCostRows(pool, ids),
-          directPurchaseCostRows(pool, ids, mayDo(found.held, "readPurchases")),
-        ]);
+      const [
+        timeRows,
+        holdRows,
+        costRowsRead,
+        otherRows,
+        purchaseRows,
+        stockRows,
+        checkpointRows,
+        directRows,
+      ] = await Promise.all([
+        access.cost ? timeOf(pool, ids) : [],
+        access.cost ? holdsOf(pool, ids) : [],
+        access.cost ? costRows(pool, ids) : [],
+        otherCostRows(pool, ids),
+        directPurchaseCostRows(pool, ids, mayDo(found.held, "readPurchases")),
+        workOrderStockPartRows(pool, ids),
+        assetTreeCheckpointStockPartRows(pool, assetId),
+        assetTreeDirectStockPartRows(pool, assetId),
+      ]);
       const people = await pool.query<{ id: string; name: string }>(
         "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
         [[...new Set(timeRows.map((t) => t.person_id))]],
@@ -1024,25 +1111,91 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       const costs = byOrder(costRowsRead);
       const other = byOrder(otherRows);
       const purchases = byOrder(purchaseRows);
+      const stock = byOrder(stockRows);
       const now = new Date().toISOString();
+      const emptyLabour: WorkOrderLabour = {
+        currency: found.site.currency,
+        lines: [],
+        total_ms: 0,
+        ...(access.cost ? { total_cost: "0.00" } : {}),
+        excludes_labour: !access.cost,
+      };
+      const checkpointGroups = new Map<
+        string,
+        {
+          id: string;
+          code: string;
+          asset_id: string;
+          scope: string;
+          lines: StockPartCostLine[];
+        }
+      >();
+      for (const row of checkpointRows) {
+        const key = `${row.work_order_id}:${row.scope}`;
+        const existing = checkpointGroups.get(key);
+        if (existing) existing.lines.push(row.line);
+        else
+          checkpointGroups.set(key, {
+            id: row.work_order_id,
+            code: row.code,
+            asset_id: row.asset_id,
+            scope: row.scope,
+            lines: [row.line],
+          });
+      }
+      const directByAsset = new Map<
+        string,
+        { asset_id: string; scope: string; lines: StockPartCostLine[] }
+      >();
+      for (const row of directRows) {
+        const existing = directByAsset.get(row.asset_id);
+        if (existing) existing.lines.push(row.line);
+        else
+          directByAsset.set(row.asset_id, {
+            asset_id: row.asset_id,
+            scope: row.scope,
+            lines: [row.line],
+          });
+      }
       return assetCostLines({
         timeZone: found.site.time_zone,
         ...period,
         access,
         scopes: [assetId, ...children.rows.map((c) => c.id)],
-        workOrders: orders.map((o) => ({
-          ...o,
-          labour: workOrderLabour({
-            sheet: timeSheet(times.get(o.id) ?? [], holds.get(o.id) ?? [], now),
-            costs: costs.get(o.id) ?? [],
-            categories: setting.categories,
-            names,
-            currency: found.site.currency,
-            access,
-          }),
-          other: otherCostLines(other.get(o.id) ?? []),
-          purchases: purchases.get(o.id) ?? [],
-        })),
+        workOrders: [
+          ...orders.map((o) => ({
+            ...o,
+            labour: workOrderLabour({
+              sheet: timeSheet(
+                times.get(o.id) ?? [],
+                holds.get(o.id) ?? [],
+                now,
+              ),
+              costs: costs.get(o.id) ?? [],
+              categories: setting.categories,
+              names,
+              currency: found.site.currency,
+              access,
+            }),
+            other: otherCostLines(other.get(o.id) ?? []),
+            purchases: purchases.get(o.id) ?? [],
+            stockParts: (stock.get(o.id) ?? []).map(
+              ({ work_order_id: _, ...line }) => line,
+            ),
+          })),
+          ...[...checkpointGroups.values()].map((cp) => ({
+            id: cp.id,
+            code: cp.code,
+            asset_id: cp.asset_id,
+            scope: cp.scope,
+            checkpoint: true,
+            labour: emptyLabour,
+            other: [] as OtherCostLine[],
+            purchases: [],
+            stockParts: cp.lines,
+          })),
+        ],
+        directParts: [...directByAsset.values()],
         query,
       });
     },
@@ -1055,12 +1208,16 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       );
       const place = found.rows[0];
       if (!place) return { error: "not_found" };
-      return periodCost(
-        personId,
-        place.site_id,
-        await locationTreeWorkOrders(pool, locationId),
-        period,
-      );
+      const [workOrderIds, checkpointParts, directParts] = await Promise.all([
+        locationTreeWorkOrders(pool, locationId),
+        locationTreeCheckpointStockPartRows(pool, locationId),
+        locationTreeDirectStockPartRows(pool, locationId),
+      ]);
+      return periodCost(personId, place.site_id, workOrderIds, period, {
+        excludeCheckpoints: true,
+        checkpointParts,
+        directParts,
+      });
     },
 
     async timeSheetCsv(personId, siteId, query) {

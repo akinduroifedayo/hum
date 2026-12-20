@@ -3,6 +3,7 @@ import {
   type AssetCostLines,
   type AssetCostLinesQuery,
   type AssetCostScope,
+  type AssetPartsCostLine,
   type CategoryChange,
   type CategoryCorrection,
   type CostKind,
@@ -17,6 +18,7 @@ import {
   type PeriodCost,
   parseOtherCostCategories,
   SessionViewError,
+  stockPartCostLineOf,
   type WorkOrderCost,
   type WorkOrderLabour,
 } from "@hum/session";
@@ -180,6 +182,11 @@ export function parseWorkOrderCost(body: unknown): WorkOrderCost | null {
       ? undefined
       : listOf(body.purchase_lines, directPurchaseCostLineOf);
   if (purchases === null) return null;
+  const stockParts =
+    body.part_lines === undefined
+      ? undefined
+      : listOf(body.part_lines, stockPartCostLineOf);
+  if (stockParts === null) return null;
   const parts = costKindOf(body.parts);
   const services = costKindOf(body.services);
   const other = costKindOf(body.other);
@@ -198,6 +205,7 @@ export function parseWorkOrderCost(body: unknown): WorkOrderCost | null {
   return {
     currency: body.currency,
     ...(purchases && { purchase_lines: purchases }),
+    ...(stockParts && { part_lines: stockParts }),
     labour: {
       ms: labour.ms,
       lines: labour.lines,
@@ -438,13 +446,19 @@ function costGroupOf(value: unknown): AssetCostGroup | null {
   )
     return null;
   const order = value.work_order;
-  if (!isObject(order) || !isText(order.id) || !isText(order.code)) return null;
+  const workOrder =
+    order === null
+      ? null
+      : isObject(order) && isText(order.id) && isText(order.code)
+        ? { id: order.id, code: order.code }
+        : undefined;
+  if (workOrder === undefined) return null;
   const base = {
     key: value.key,
     at: value.at,
     scope: value.scope,
     asset_id: value.asset_id,
-    work_order: { id: order.id, code: order.code },
+    work_order: workOrder,
     amount: value.amount,
   };
   // Hum sends labour lines only to readers who may see their money (rule 7).
@@ -458,12 +472,16 @@ function costGroupOf(value: unknown): AssetCostGroup | null {
     const lines = listOf(value.lines, otherCostLineOf);
     return lines && { ...base, kind: "other", hours_ms: null, lines };
   }
-  if (
-    (value.kind === "parts" || value.kind === "services") &&
-    value.hours_ms === null
-  ) {
+  if (value.kind === "parts" && value.hours_ms === null) {
+    const lines = listOf<AssetPartsCostLine>(
+      value.lines,
+      (item) => directPurchaseCostLineOf(item) ?? stockPartCostLineOf(item),
+    );
+    return lines && { ...base, kind: "parts", hours_ms: null, lines };
+  }
+  if (value.kind === "services" && value.hours_ms === null) {
     const lines = listOf(value.lines, directPurchaseCostLineOf);
-    return lines && { ...base, kind: value.kind, hours_ms: null, lines };
+    return lines && { ...base, kind: "services", hours_ms: null, lines };
   }
   return null;
 }

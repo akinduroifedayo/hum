@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { costApi } from "../src/cost/api.ts";
 import {
   correctionBody,
   costLines,
   costReadout,
   labourHidesMoney,
+  parseAssetCostLinesPage,
   parseLabourLines,
   parseOtherCostLines,
   parseOtherCosts,
@@ -402,4 +404,159 @@ test("the asset roll-up ledger is one shared section, not a card in a card (#649
   // Rows take the section inset; child lines sit under the title text.
   assert.match(rollup, /<View style=\{\{ paddingHorizontal: spacing\.lg \}\}>/);
   assert.match(rollup, /paddingLeft: 24,\s*paddingBottom: spacing\.sm,/);
+});
+
+test("stock part cost lines parse, format issuer metadata, keep negative credits and omit purchase links", () => {
+  const issued = {
+    id: "st-1",
+    kind: "parts" as const,
+    returned: false,
+    name: "Late Seal Kit",
+    quantity: 1.5,
+    unit: "each",
+    issuer: "Dana Reyes",
+    amount: "12.0000",
+    recorded_at: "2026-12-07T14:00:00.000Z",
+  };
+  const returned = {
+    id: "st-2",
+    kind: "parts" as const,
+    returned: true,
+    name: "Late Seal Kit",
+    quantity: 0.5,
+    unit: "each",
+    issuer: "Dana Reyes",
+    amount: "-4.0000",
+    recorded_at: "2026-12-07T15:00:00.000Z",
+  };
+  const parsed = parseWorkOrderCost({
+    ...open,
+    parts: kind("8.00", 2),
+    total: "108.00",
+    part_lines: [issued, returned],
+  });
+  assert.ok(parsed);
+  assert.deepEqual(parsed.part_lines, [issued, returned]);
+  const lines = costLines({
+    labour: [],
+    other: [],
+    labourAllowed: true,
+    stockParts: parsed.part_lines,
+  });
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0]?.title, "Late Seal Kit");
+  assert.equal(lines[0]?.category, "Issued · 1.5 each · Dana Reyes");
+  assert.equal(lines[0]?.amount, "12.00");
+  assert.ok(!("purchase" in (lines[0] ?? {})));
+  assert.equal(lines[1]?.category, "Returned · 0.5 each · Dana Reyes");
+  assert.equal(lines[1]?.amount, "-4.00");
+  assert.ok(!("purchase" in (lines[1] ?? {})));
+
+  const page = parseAssetCostLinesPage({
+    scopes: [{ asset_id: "asset-b", total: "24.00" }],
+    groups: [
+      {
+        key: "direct:asset-b:parts",
+        kind: "parts",
+        at: returned.recorded_at,
+        scope: "asset-b",
+        asset_id: "asset-b",
+        work_order: null,
+        amount: "12.00",
+        hours_ms: null,
+        lines: [returned],
+      },
+      {
+        key: "checkpoint:wo-route:asset-b:parts",
+        kind: "parts",
+        at: issued.recorded_at,
+        scope: "asset-b",
+        asset_id: "asset-b",
+        work_order: { id: "wo-route", code: "WO-ROUTE" },
+        amount: "12.00",
+        hours_ms: null,
+        lines: [issued],
+      },
+    ],
+    next_cursor: null,
+  });
+  assert.ok(page);
+  assert.equal(page.groups.length, 2);
+  assert.equal(page.groups[0]?.workOrder, null);
+  assert.deepEqual(page.groups[1]?.workOrder, {
+    id: "wo-route",
+    code: "WO-ROUTE",
+  });
+});
+
+test("readRollup recomputes scope totals without labour when period excludes labour (rule 7)", async () => {
+  const api = costApi("https://hum.example.test", "tok", {
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.includes("/cost/lines")) {
+        return new Response(
+          JSON.stringify({
+            scopes: [{ asset_id: "asset-a", total: "10.00" }],
+            groups: [
+              {
+                key: "wo-1:labour",
+                kind: "labour",
+                at: "2026-12-07T14:00:00.000Z",
+                scope: "asset-a",
+                asset_id: "asset-a",
+                work_order: { id: "wo-1", code: "WO-1" },
+                amount: "10.00",
+                hours_ms: 3_600_000,
+                lines: [
+                  {
+                    person_name: "Dana Reyes",
+                    started_at: "2026-12-07T14:00:00.000Z",
+                    ended_at: "2026-12-07T15:00:00.000Z",
+                    category: { name: "Normal" },
+                    ms: 3_600_000,
+                    cost: "10.00",
+                    no_rate: false,
+                  },
+                ],
+              },
+            ],
+            next_cursor: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          currency: "USD",
+          from: "2026-12-01",
+          to: "2026-12-31",
+          labour: { ms: 3_600_000, lines: 1 },
+          parts: { amount: "0.00", lines: 0 },
+          services: { amount: "0.00", lines: 0 },
+          other: { amount: "0.00", lines: 0 },
+          direct: { amount: "0.00", lines: 0 },
+          total: "0.00",
+          excludes_labour: true,
+          work_orders: 1,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    },
+  });
+  const result = await api.readRollup(
+    {
+      record: "asset",
+      id: "asset-a",
+      siteId: "s1",
+      personId: "p1",
+      from: "2026-12-01",
+      to: "2026-12-31",
+    },
+    "k1",
+  );
+  assert.equal(result.status, "ready");
+  assert.equal(result.readout.total, "0.00");
+  assert.equal(result.readout.excludes_labour, true);
+  assert.deepEqual(result.groups, []);
+  assert.deepEqual(result.scopes, [{ asset_id: "asset-a", total: "0.00" }]);
 });

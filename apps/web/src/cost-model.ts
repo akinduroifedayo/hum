@@ -7,6 +7,8 @@ import {
   dayIn,
   hundredths,
   type OtherCostLine,
+  type StockPartCostLine,
+  stockPartCostMeta,
   type WorkOrderLabour,
 } from "@hum/session";
 import { costCopy as words } from "./cost-copy.ts";
@@ -165,6 +167,15 @@ export type LedgerLine =
       description: string;
       purchase: DirectPurchaseCostLine;
       amount: string;
+    }
+  | {
+      kind: "parts";
+      key: string;
+      at: string;
+      description: string;
+      meta: string;
+      stock: StockPartCostLine;
+      amount: string;
     };
 
 export interface LedgerDay {
@@ -218,6 +229,7 @@ export function ledgerLines(input: {
   labour: WorkOrderLabour | null;
   other: readonly OtherCostLine[];
   purchases?: readonly DirectPurchaseCostLine[] | undefined;
+  stockParts?: readonly StockPartCostLine[] | undefined;
 }): LedgerLine[] {
   const labour =
     input.labour && !input.labour.excludes_labour
@@ -262,7 +274,18 @@ export function ledgerLines(input: {
       amount: formatMoney(line.amount),
     }),
   );
-  return [...labour, ...other, ...purchases].sort(
+  const stock = (input.stockParts ?? []).map(
+    (line): LedgerLine => ({
+      kind: "parts",
+      key: line.id,
+      at: line.recorded_at,
+      description: line.name,
+      meta: stockPartCostMeta(line),
+      stock: line,
+      amount: formatMoney(line.amount),
+    }),
+  );
+  return [...labour, ...other, ...purchases, ...stock].sort(
     (a, b) =>
       Date.parse(a.at) - Date.parse(b.at) ||
       COST_KINDS.indexOf(a.kind) - COST_KINDS.indexOf(b.kind) ||

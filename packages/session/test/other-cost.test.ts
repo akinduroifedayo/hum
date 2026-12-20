@@ -326,4 +326,120 @@ describe("cost over a period (rule 6)", () => {
     assert.equal(cost.total, "0.00");
     assert.equal(cost.work_orders, 0);
   });
+
+  it("includes stock parts, returns, direct charges and rounds once on the sum", () => {
+    const [firstOrder] = orders;
+    assert.ok(firstOrder);
+    const cost = costInPeriod({
+      currency: "USD",
+      timeZone: "America/New_York",
+      from: "2026-12-07",
+      to: "2026-12-07",
+      access: { cost: true },
+      workOrders: [
+        {
+          labour: firstOrder.labour,
+          other: [],
+          purchases: [
+            {
+              id: "dp-1",
+              kind: "parts",
+              order_id: "po-1",
+              allocated: false,
+              name: "Valve",
+              amount: "60.00",
+              units: 1,
+              recorded_at: "2026-12-07T14:00:00.000Z",
+            },
+          ],
+          stockParts: [
+            {
+              id: "st-1",
+              kind: "parts",
+              returned: false,
+              name: "Belt",
+              quantity: 1.5,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "36.2540",
+              recorded_at: "2026-12-07T15:00:00.000Z",
+            },
+            {
+              id: "st-2",
+              kind: "parts",
+              returned: false,
+              name: "Washer",
+              quantity: 0.25,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "0.0040",
+              recorded_at: "2026-12-07T16:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      directParts: [
+        {
+          id: "dir-1",
+          kind: "parts",
+          returned: true,
+          name: "Seal Kit",
+          quantity: 1,
+          unit: "each",
+          issuer: "Dana Reyes",
+          amount: "-8.0000",
+          recorded_at: "2026-12-07T17:00:00.000Z",
+        },
+      ],
+    });
+    // 60.0000 + 36.2540 + 0.0040 - 8.0000 = 88.2580 -> rounds ONCE to 88.26
+    assert.deepEqual(cost.parts, { amount: "88.26", lines: 4 });
+    assert.deepEqual(cost.direct, { amount: "-8.00", lines: 1 });
+    assert.equal(cost.total, "223.26");
+    assert.equal(cost.work_orders, 1);
+
+    const noLabour = costInPeriod({
+      currency: "USD",
+      timeZone: "America/New_York",
+      from: "2026-12-07",
+      to: "2026-12-07",
+      access: { cost: false },
+      workOrders: [
+        {
+          labour: firstOrder.labour,
+          other: [],
+          stockParts: [
+            {
+              id: "st-1",
+              kind: "parts",
+              returned: false,
+              name: "Seal Kit",
+              quantity: 3,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "24.0000",
+              recorded_at: "2026-12-07T15:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      directParts: [
+        {
+          id: "dir-1",
+          kind: "parts",
+          returned: true,
+          name: "Seal Kit",
+          quantity: 1,
+          unit: "each",
+          issuer: "Dana Reyes",
+          amount: "-8.0000",
+          recorded_at: "2026-12-07T17:00:00.000Z",
+        },
+      ],
+    });
+    assert.equal(noLabour.excludes_labour, true);
+    assert.deepEqual(noLabour.parts, { amount: "16.00", lines: 2 });
+    assert.deepEqual(noLabour.direct, { amount: "-8.00", lines: 1 });
+    assert.equal(noLabour.total, "16.00");
+  });
 });

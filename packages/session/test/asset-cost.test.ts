@@ -290,5 +290,183 @@ describe("asset cost lines query", () => {
     assert.equal(parseCostLinesQuery({ kind: "fuel" }), null);
     assert.equal(parseCostLinesQuery({ cursor: "10" }), null);
     assert.equal(parseCostLinesQuery({ cursor: `x~${W1}:parts` }), null);
+    assert.deepEqual(
+      parseCostLinesQuery({ cursor: `1780326000000~direct:${PRESS}:parts` }),
+      {
+        scope: null,
+        kind: null,
+        cursor: `1780326000000~direct:${PRESS}:parts`,
+      },
+    );
+    assert.deepEqual(
+      parseCostLinesQuery({
+        cursor: `1780326000000~checkpoint:${W1}:${ROLLER}:parts`,
+      }),
+      {
+        scope: null,
+        kind: null,
+        cursor: `1780326000000~checkpoint:${W1}:${ROLLER}:parts`,
+      },
+    );
+  });
+
+  it("includes stock parts, checkpoint parts and direct charges in scope totals", () => {
+    const result = assetCostLines({
+      timeZone: ZONE,
+      ...PERIOD,
+      access: { cost: true },
+      scopes: [PRESS, ROLLER],
+      workOrders: [
+        {
+          id: W1,
+          code: "WO-1",
+          asset_id: PRESS,
+          scope: PRESS,
+          labour: {
+            currency: "USD",
+            lines: [],
+            total_ms: 0,
+            total_cost: "0.00",
+            excludes_labour: false,
+          },
+          other: [],
+          stockParts: [
+            {
+              id: "st-1",
+              kind: "parts",
+              returned: false,
+              name: "Seal Kit",
+              quantity: 2,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "16.0040",
+              recorded_at: "2026-12-07T14:00:00.000Z",
+            },
+            {
+              id: "st-2",
+              kind: "parts",
+              returned: false,
+              name: "Washer",
+              quantity: 0.5,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "0.0040",
+              recorded_at: "2026-12-07T15:00:00.000Z",
+            },
+          ],
+        },
+        {
+          id: W2,
+          code: "WO-ROUTE",
+          asset_id: BEARING,
+          scope: ROLLER,
+          checkpoint: true,
+          labour: {
+            currency: "USD",
+            lines: [],
+            total_ms: 0,
+            total_cost: "0.00",
+            excludes_labour: false,
+          },
+          other: [],
+          stockParts: [
+            {
+              id: "cp-1",
+              kind: "parts",
+              returned: false,
+              name: "Grease",
+              quantity: 1.5,
+              unit: "kg",
+              issuer: "Dana Reyes",
+              amount: "12.0000",
+              recorded_at: "2026-12-07T16:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      directParts: [
+        {
+          asset_id: PRESS,
+          scope: PRESS,
+          lines: [
+            {
+              id: "dir-1",
+              kind: "parts",
+              returned: true,
+              name: "Seal Kit",
+              quantity: 1,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "-8.0000",
+              recorded_at: "2026-12-07T17:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      query: ALL,
+    });
+    assert.deepEqual(result.scopes, [
+      { asset_id: PRESS, total: "8.01" },
+      { asset_id: ROLLER, total: "12.00" },
+    ]);
+    assert.deepEqual(
+      result.groups.map((g) => [g.key, g.work_order, g.amount]),
+      [
+        [`direct:${PRESS}:parts`, null, "-8.00"],
+        [
+          `checkpoint:${W2}:${ROLLER}:parts`,
+          { id: W2, code: "WO-ROUTE" },
+          "12.00",
+        ],
+        [`${W1}:parts`, { id: W1, code: "WO-1" }, "16.01"],
+      ],
+    );
+  });
+
+  it("rounds parts once before adding other kinds so half-cent returns match costInPeriod", () => {
+    const result = assetCostLines({
+      timeZone: ZONE,
+      ...PERIOD,
+      access: { cost: true },
+      scopes: [PRESS],
+      workOrders: [
+        {
+          id: W1,
+          code: "WO-1",
+          asset_id: PRESS,
+          scope: PRESS,
+          labour: {
+            currency: "USD",
+            lines: [],
+            total_ms: 0,
+            total_cost: "0.00",
+            excludes_labour: false,
+          },
+          other: [
+            otherLine({
+              id: "o-half",
+              work_order_id: W1,
+              amount: "0.01",
+              recorded_at: "2026-12-07T14:00:00.000Z",
+            }),
+          ],
+          stockParts: [
+            {
+              id: "st-half",
+              kind: "parts",
+              returned: true,
+              name: "Washer",
+              quantity: 1,
+              unit: "each",
+              issuer: "Dana Reyes",
+              amount: "-0.0050",
+              recorded_at: "2026-12-07T15:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      query: ALL,
+    });
+    assert.deepEqual(result.scopes, [{ asset_id: PRESS, total: "0.00" }]);
   });
 });

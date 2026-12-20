@@ -7,7 +7,10 @@ import {
   hundredths,
   type LabourAccess,
   money,
+  type StockPartCostLine,
   sumDirectPurchaseCosts,
+  sumPartsCost,
+  sumStockPartCosts,
   type WorkOrderLabour,
 } from "./labour-cost.ts";
 import { isObject } from "./parse.ts";
@@ -440,7 +443,9 @@ export function costInPeriod(input: {
     labour: WorkOrderLabour;
     other: readonly OtherCostLine[];
     purchases?: readonly DirectPurchaseCostLine[];
+    stockParts?: readonly StockPartCostLine[];
   }[];
+  directParts?: readonly StockPartCostLine[];
 }): PeriodCost {
   const { timeZone, from, to, access } = input;
   const within = (at: string) => {
@@ -452,6 +457,7 @@ export function costInPeriod(input: {
   let labourCents = 0n;
   const other: OtherCostLine[] = [];
   const purchases: DirectPurchaseCostLine[] = [];
+  const stock: StockPartCostLine[] = [];
   let counted = 0;
   for (const order of input.workOrders) {
     let touched = false;
@@ -472,12 +478,20 @@ export function costInPeriod(input: {
       touched = true;
       purchases.push(line);
     }
+    for (const line of order.stockParts ?? []) {
+      if (!within(line.recorded_at)) continue;
+      touched = true;
+      stock.push(line);
+    }
     if (touched) counted += 1;
   }
-  const none: CostKind = { amount: money(0n), lines: 0 };
+  const directStock = (input.directParts ?? []).filter((line) =>
+    within(line.recorded_at),
+  );
   const otherKind = otherCostKind(other);
-  const parts = sumDirectPurchaseCosts(purchases, "parts");
+  const parts = sumPartsCost(purchases, [...stock, ...directStock]);
   const services = sumDirectPurchaseCosts(purchases, "services");
+  const direct = sumStockPartCosts(directStock);
   const total =
     hundredths(parts.amount) +
     hundredths(services.amount) +
@@ -495,7 +509,7 @@ export function costInPeriod(input: {
     parts,
     services,
     other: otherKind,
-    direct: none,
+    direct,
     total: money(total),
     excludes_labour: !access.cost,
     work_orders: counted,
