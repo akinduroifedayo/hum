@@ -2,14 +2,22 @@ import { updateRecord, withActor } from "@hum/db";
 import { recordText } from "@hum/i18n/session";
 import {
   checkpointReviewName,
+  inRoleOrder,
   parseReviewRow,
+  type Role,
   UNDO_GRACE_MS,
   UNDO_HOLD_MS,
   UNDO_MS,
   WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import type { Pool } from "pg";
-import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
+import {
+  type HeldRoles,
+  heldList,
+  mayDo,
+  rolesAt,
+  rolesWhenMade,
+} from "./access.ts";
 import type { Identity } from "./auth.ts";
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
 
@@ -54,6 +62,41 @@ export function holdUndo(
   const from = Math.max(now, w.heldUntil ?? now);
   const end = now + UNDO_HOLD_MS;
   return end > from ? { until: w.until + end - from, heldUntil: end } : w;
+}
+
+/** Each late entry's author as they were then (DESIGN.md, Late entries). */
+async function authorsWhenMade(
+  pool: Pool,
+  siteId: string,
+  rows: readonly Record<string, unknown>[],
+): Promise<ReviewEntry["author"][]> {
+  const asked = rows.flatMap((row, index) => {
+    const entry = row.detail === true ? parseReviewRow(row) : null;
+    if (!entry?.detail || !entry.client_person_id) return [];
+    // A fast device clock never moves an entry past Hum's receipt.
+    const at = Math.min(
+      ...[entry.client_made_at, entry.client_received_at]
+        .map((time) => Date.parse(time ?? ""))
+        .filter(Number.isFinite),
+    );
+    return Number.isFinite(at)
+      ? [{ index, personId: entry.client_person_id, at: new Date(at) }]
+      : [];
+  });
+  const held = await rolesWhenMade(pool, siteId, asked);
+  const authors: ReviewEntry["author"][] = rows.map(() => null);
+  asked.forEach(({ index }, at) => {
+    const then = held[at];
+    if (!then) return;
+    // Either scope may have allowed the entry, so name every role they held.
+    const roles = heldList(then);
+    if (roles.length || then.guest)
+      authors[index] = {
+        roles: inRoleOrder(roles),
+        guest: then.guest === true,
+      };
+  });
+  return authors;
 }
 
 /** Releases: the unused rest of the hold counts again. */
@@ -138,6 +181,8 @@ interface InboxRefusal {
 export interface ReviewEntry {
   row: Record<string, unknown>;
   retirement: { actor: string; reason: string | null } | null;
+  /** The author's roles at the site when they made the entry, or their guest login. Null when Hum doesn't know or the viewer may not see details. */
+  author: { roles: Role[]; guest: boolean } | null;
   record: {
     code: string | null;
     name: string | null;
@@ -435,6 +480,11 @@ export function createConflictsService({
          ORDER BY c.created_at, c.id`,
         [siteId, who.person_id, seesAll, orderIds],
       );
+      const authors = await authorsWhenMade(
+        pool,
+        siteId,
+        review.rows.map(({ row }) => row),
+      );
       const late = await pool.query<{
         row: Record<string, unknown>;
         record: Record<string, unknown> | null;
@@ -499,9 +549,10 @@ export function createConflictsService({
             ),
           },
         })),
-        review: review.rows.map(({ row, record, retirement }) => ({
+        review: review.rows.map(({ row, record, retirement }, at) => ({
           row,
           retirement,
+          author: authors[at] ?? null,
           record:
             record &&
             (row.detail === true ||

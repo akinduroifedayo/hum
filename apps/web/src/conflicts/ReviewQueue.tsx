@@ -29,6 +29,7 @@ import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import {
   acceptLabel,
   acceptsAsNote,
+  authorLine,
   isLateCheckpoint,
   lateCheckpointLine,
   lateCheckpointNote,
@@ -382,7 +383,8 @@ export function ReviewSheet({
         .filter(Boolean)
         .join(" · ")
     : null;
-  const rows = stock ? [] : wasNowOf(entry);
+  const rows = wasNowOf(entry);
+  const author = authorLine(item);
   const isChoice = entry.op === "choice";
   const picked = isChoice ? rows[0] : undefined;
   const comparison = useRef<HTMLDivElement>(null);
@@ -430,6 +432,7 @@ export function ReviewSheet({
     !!current &&
     Object.hasOwn(current, field);
   const unchanged =
+    !stock &&
     rows.length === 1 &&
     rows[0] &&
     field &&
@@ -528,52 +531,57 @@ export function ReviewSheet({
             : (lateCheckpointLine(item, timeZone) ??
               copy.lateBody(name, at(madeLater), at(entry.client_received_at)))}
       </p>
-      <section
-        className="review-wasnow"
-        data-choice={isChoice ? "" : undefined}
-        aria-label={copy.sent}
-      >
-        {rows.map((row) => {
-          const was =
-            showCurrent && field && current ? current[field] : row.was;
-          const mono =
-            /serial|code/i.test(row.field) ||
-            typeof was === "number" ||
-            typeof row.now === "number";
-          return (
-            <div
-              key={row.field}
-              ref={isChoice ? comparison : undefined}
-              className="review-wasnow-field"
-            >
-              <strong>{row.field}</strong>
-              {!showCurrent && (was === null || was === "") ? null : (
+      {rows.length > 0 || author || authorNote ? (
+        <section
+          className="review-wasnow"
+          data-choice={isChoice ? "" : undefined}
+          aria-label={copy.sent}
+        >
+          {rows.map((row) => {
+            const was =
+              showCurrent && field && current ? current[field] : row.was;
+            const mono =
+              /serial|code/i.test(row.field) ||
+              typeof was === "number" ||
+              typeof row.now === "number";
+            return (
+              <div
+                key={row.field}
+                ref={isChoice ? comparison : undefined}
+                className="review-wasnow-field"
+              >
+                <strong>{row.field}</strong>
+                {!showCurrent && (was === null || was === "") ? null : (
+                  <div className="review-wasnow-row">
+                    <span>
+                      {showCurrent ? copy.currentLabel : copy.wasLabel}
+                    </span>
+                    <span className={mono ? "review-value-mono" : undefined}>
+                      {was === undefined ? copy.newRecord : show(was)}
+                    </span>
+                  </div>
+                )}
                 <div className="review-wasnow-row">
-                  <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
-                  <span className={mono ? "review-value-mono" : undefined}>
-                    {was === undefined ? copy.newRecord : show(was)}
+                  <span>
+                    {entry.op === "choice"
+                      ? copy.pickedLabel(name)
+                      : copy.nowLabel}
                   </span>
+                  <strong className={mono ? "review-value-mono" : undefined}>
+                    {show(row.now)}
+                  </strong>
                 </div>
-              )}
-              <div className="review-wasnow-row">
-                <span>
-                  {entry.op === "choice"
-                    ? copy.pickedLabel(name)
-                    : copy.nowLabel}
-                </span>
-                <strong className={mono ? "review-value-mono" : undefined}>
-                  {show(row.now)}
-                </strong>
               </div>
-            </div>
-          );
-        })}
-        {authorNote ? (
-          <p className="inbox-meta">
-            {copy.authorNote(name)} · “{authorNote}”
-          </p>
-        ) : null}
-      </section>
+            );
+          })}
+          {author ? <p className="inbox-meta">{author}</p> : null}
+          {authorNote ? (
+            <p className="inbox-meta">
+              {copy.authorNote(name)} · “{authorNote}”
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       {online ? (
         <div className="review-decisions">
           <section className="inbox-card review-decision">
@@ -743,59 +751,71 @@ function RejectDialog({
           </Row>
           {movementSite && (
             <>
-              <label>
-                {stockTargetLabel ?? t("session.part-issue.rechargeTarget")}
-                <select
-                  className="hum-input"
-                  value={target}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setTarget(
-                      event.target.value === "asset" ||
-                        event.target.value === "centre"
-                        ? event.target.value
-                        : "",
-                    );
-                    setTargetName("");
-                  }}
-                >
-                  <option value="">{t("session.part-issue.choose")}</option>
-                  <option value="asset">{t("session.part-issue.asset")}</option>
-                  <option value="centre">
-                    {t("session.part-issue.centre")}
-                  </option>
-                </select>
-              </label>
-              {target === "asset" ? (
-                <label>
-                  {t("session.part-issue.asset")}
+              <Row
+                label={
+                  stockTargetLabel ?? t("session.part-issue.rechargeTarget")
+                }
+                error={target ? null : chargeError}
+              >
+                {(control) => (
                   <select
-                    className="hum-input"
-                    value={targetName}
+                    {...control}
+                    className="hum-input at-input"
+                    value={target}
                     disabled={busy}
-                    onChange={(event) => setTargetName(event.target.value)}
+                    onChange={(event) => {
+                      setTarget(
+                        event.target.value === "asset" ||
+                          event.target.value === "centre"
+                          ? event.target.value
+                          : "",
+                      );
+                      setTargetName("");
+                    }}
                   >
                     <option value="">{t("session.part-issue.choose")}</option>
-                    {assets.map(({ id, name }) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
+                    <option value="asset">
+                      {t("session.part-issue.asset")}
+                    </option>
+                    <option value="centre">
+                      {t("session.part-issue.centre")}
+                    </option>
                   </select>
-                </label>
+                )}
+              </Row>
+              {target === "asset" ? (
+                <Row label={t("session.part-issue.asset")} error={chargeError}>
+                  {(control) => (
+                    <select
+                      {...control}
+                      className="hum-input at-input"
+                      value={targetName}
+                      disabled={busy}
+                      onChange={(event) => setTargetName(event.target.value)}
+                    >
+                      <option value="">{t("session.part-issue.choose")}</option>
+                      {assets.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Row>
               ) : target === "centre" ? (
-                <label>
-                  {t("session.part-issue.centre")}
-                  <input
-                    className="hum-input"
-                    maxLength={120}
-                    value={targetName}
-                    disabled={busy}
-                    onChange={(event) => setTargetName(event.target.value)}
-                  />
-                </label>
+                <Row label={t("session.part-issue.centre")} error={chargeError}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      className="hum-input at-input"
+                      maxLength={120}
+                      value={targetName}
+                      disabled={busy}
+                      onChange={(event) => setTargetName(event.target.value)}
+                    />
+                  )}
+                </Row>
               ) : null}
-              {chargeError && <p role="alert">{chargeError}</p>}
             </>
           )}
         </>

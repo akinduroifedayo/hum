@@ -9,6 +9,7 @@ import {
   isWorkOrderStatus,
   type LateReason,
   type ReviewDetail,
+  roleName,
   siteClock,
   type WasNow,
   WORK_ORDER_ENTRY_TABLES,
@@ -26,6 +27,7 @@ export interface ReviewItem {
   entry: ReviewDetail;
   record: ReviewEntry["record"];
   retirement?: ReviewEntry["retirement"];
+  author?: ReviewEntry["author"];
 }
 
 export type WhyLateFilter = "any" | LateReason;
@@ -42,10 +44,11 @@ export function reviewQueueOf(
   record: RecordFilter = "any",
 ): ReviewQueue {
   if (!view?.sees_all) return { items: [], total: 0 };
-  const open = (view.review ?? []).flatMap(({ entry, record, retirement }) =>
-    entry.detail && entry.status === "open"
-      ? [{ entry, record, retirement }]
-      : [],
+  const open = (view.review ?? []).flatMap(
+    ({ entry, record, retirement, author }) =>
+      entry.detail && entry.status === "open"
+        ? [{ entry, record, retirement, author }]
+        : [],
   );
   return {
     items: open.filter(
@@ -100,6 +103,14 @@ export function acceptLabel(item: ReviewItem): string {
 
 export function acceptsAsNote(item: ReviewItem): boolean {
   return isNoteEffect(effectOf(item));
+}
+
+/** Who made the entry and their role then, or their guest login; null when Hum doesn't know it. */
+export function authorLine({ entry, author }: ReviewItem): string | null {
+  const role = author?.guest
+    ? copy.contractorGuest
+    : author?.roles.map(roleName).join(", ");
+  return role ? copy.authorThen(entry.client_name ?? copy.someone, role) : null;
 }
 
 /** A route's late checkpoint (#522): named by the checkpoint, judged by its work order. */
