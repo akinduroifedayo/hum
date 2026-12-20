@@ -12,7 +12,9 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
+import { useShell } from "../shell/ui";
 import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
+import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -21,6 +23,7 @@ import {
 
 export function PhoneReceiptSources({
   source,
+  part,
   onOpenRequest,
   onOpenJob,
   disabled = false,
@@ -29,10 +32,12 @@ export function PhoneReceiptSources({
     PurchaseReceiving,
     "request_id" | "request_code" | "jobs" | "job_names"
   >;
+  part: string | undefined;
   onOpenRequest: (id: string) => void;
   onOpenJob?: ((id: string) => void) | undefined;
   disabled?: boolean;
 }) {
+  const { colors } = useShell();
   const [open, setOpen] = useState(false);
   return (
     <View>
@@ -43,7 +48,13 @@ export function PhoneReceiptSources({
             disabled={disabled}
             onPress={() => onOpenRequest(source.request_id)}
           >
-            {source.request_code ?? purchaseCopy.request}
+            {source.request_code || part
+              ? withCode(
+                  [source.request_code, part].filter(Boolean).join(" · "),
+                  source.request_code,
+                  { type: "row-title", color: colors.textPrimary },
+                )
+              : purchaseCopy.request}
           </Button>
           {receivingJobs(source).map(({ id, label }) =>
             onOpenJob ? (
@@ -82,6 +93,7 @@ export function PhonePurchaseReceiving({
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
   const [live, setLive] = useState<PurchaseOrderRecord | null>(order);
+  const { colors } = useShell();
   const [draft, setDraft] = useState({
     packs: "",
     looseUnits: "",
@@ -204,7 +216,13 @@ export function PhonePurchaseReceiving({
   }
   return (
     <>
-      <Note>{`${receivingTitle} · ${live.code ? `${live.code} · ` : ""}${live.vendor}`}</Note>
+      <Note>
+        {withCode(
+          [receivingTitle, live.code, live.vendor].filter(Boolean).join(" · "),
+          live.code,
+          { type: "meta", color: colors.textSecondary },
+        )}
+      </Note>
       {live.destination && (
         <Note>
           {directPurchaseCopy.label(live.destination.line_kind)} ·{" "}
@@ -242,6 +260,7 @@ export function PhonePurchaseReceiving({
             <Note>{`${w.due} ${quantities.due}`}</Note>
             <PhoneReceiptSources
               source={data}
+              part={live.part}
               onOpenRequest={onOpenRequest}
               onOpenJob={onOpenJob}
               disabled={busy || failure}

@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
 import { PurchaseDeliveryResolution } from "./PurchaseDeliveryResolution.tsx";
+import { withCode } from "./purchase-code.tsx";
 import {
   purchaseReceivingHeading,
   purchaseReceivingPanelLabel,
@@ -131,7 +132,7 @@ export function PurchaseReceiving({
 
   const sourceLink = (
     id: string,
-    label: string,
+    label: ReactNode,
     openSource?: (id: string) => void,
   ) =>
     openSource ? (
@@ -153,7 +154,13 @@ export function PurchaseReceiving({
   const sources = (
     <details>
       <summary>{w.source}</summary>
-      <p>{sourceLink(data.request_id, requestLabel, onOpenRequest)}</p>
+      <p>
+        {sourceLink(
+          data.request_id,
+          withCode(requestLabel, data.request_code),
+          onOpenRequest,
+        )}
+      </p>
       {receivingJobs(data).map(({ id, label }) => (
         <p key={id}>{sourceLink(id, label, onOpenJob)}</p>
       ))}
@@ -328,8 +335,11 @@ export function PurchaseReceiving({
                 {row.held_acceptance?.actor && (
                   <p>
                     {orderCode
-                      ? purchaseExceptionCopy.acceptedByAmendmentTo(
-                          row.held_acceptance.actor,
+                      ? withCode(
+                          purchaseExceptionCopy.acceptedByAmendmentTo(
+                            row.held_acceptance.actor,
+                            orderCode,
+                          ),
                           orderCode,
                         )
                       : purchaseExceptionCopy.acceptedBy(

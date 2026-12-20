@@ -7,6 +7,7 @@ import {
   purchaseDestinationLabel,
   purchaseExceptionCopy,
   purchaseJobLabel,
+  purchaseQueueDetail,
   purchaseServiceDatePath,
   type ReplenishmentSuggestion,
   receivingCopy,
@@ -44,6 +45,7 @@ import {
   PurchaseField,
   PurchaseQuoteView,
 } from "./PurchaseFixtureScreen.tsx";
+import { withCode } from "./purchase-code.tsx";
 import type {
   PhonePurchaseAction,
   PhonePurchaseRecord,
@@ -518,14 +520,46 @@ export function PurchaseOrderNotice({
                     paddingVertical: spacing.sm,
                     borderTopWidth: 1,
                     borderTopColor: colors.hairline,
+                    gap: 2,
                   }}
                 >
-                  <HumText type="row-title" color={colors.textPrimary}>
-                    {order.code
-                      ? `${order.code} · ${order.vendor_name}`
-                      : order.vendor_name}
-                  </HumText>
-                  <Note>{`${w[order.status]} · ${vendorMoney(order.total_cost, order.currency)}`}</Note>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      alignItems: "baseline",
+                      gap: spacing.unit,
+                    }}
+                  >
+                    <HumText type="row-title" color={colors.textPrimary}>
+                      {withCode(
+                        [order.code, order.vendor_name]
+                          .filter(Boolean)
+                          .join(" · "),
+                        order.code,
+                        { type: "row-title", color: colors.textPrimary },
+                      )}
+                    </HumText>
+                    <HumText
+                      type="meta"
+                      color={colors.textSecondary}
+                      style={{ fontVariant: ["tabular-nums"] }}
+                    >
+                      {vendorMoney(order.total_cost, order.currency)}
+                    </HumText>
+                  </View>
+                  <Note>{`${siteName} · ${w[order.status]}`}</Note>
+                  {order.first_part_name ? (
+                    <Note>
+                      {purchaseQueueDetail({
+                        partName: order.first_part_name,
+                        quantity: order.first_quantity,
+                        unit: order.first_part_unit,
+                        lineCount: order.line_count,
+                      })}
+                    </Note>
+                  ) : null}
                 </Pressable>
               ))}
               {current.rows.map((row) => {
@@ -564,15 +598,46 @@ export function PurchaseOrderNotice({
                         paddingVertical: spacing.sm,
                         borderTopWidth: 1,
                         borderTopColor: colors.hairline,
+                        gap: 2,
                       }}
                     >
-                      <HumText type="row-title" color={colors.textPrimary}>
-                        {shown.code
-                          ? `${shown.code} · ${row.vendor_name}`
-                          : row.vendor_name}
-                      </HumText>
-                      <Note>{`${w[shown.status]} · ${vendorMoney(shown.terms.total_cost, shown.terms.currency)}`}</Note>
-                      <Note>{`${row.part_name} · ${shown.terms.stock_units}`}</Note>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          justifyContent: "space-between",
+                          alignItems: "baseline",
+                          gap: spacing.unit,
+                        }}
+                      >
+                        <HumText type="row-title" color={colors.textPrimary}>
+                          {withCode(
+                            [shown.code, row.vendor_name]
+                              .filter(Boolean)
+                              .join(" · "),
+                            shown.code,
+                            { type: "row-title", color: colors.textPrimary },
+                          )}
+                        </HumText>
+                        <HumText
+                          type="meta"
+                          color={colors.textSecondary}
+                          style={{ fontVariant: ["tabular-nums"] }}
+                        >
+                          {vendorMoney(
+                            shown.terms.total_cost,
+                            shown.terms.currency,
+                          )}
+                        </HumText>
+                      </View>
+                      <Note>{`${siteName} · ${w[shown.status]}`}</Note>
+                      <Note>
+                        {purchaseQueueDetail({
+                          partName: row.part_name,
+                          quantity: shown.terms.stock_units,
+                          unit: row.part_unit,
+                        })}
+                      </Note>
                     </Pressable>
                   </View>
                 ) : null;
@@ -598,11 +663,16 @@ export function PurchaseOrderNotice({
             <>
               <Note>{`${w.version} ${version.version} · ${w[version.status]}`}</Note>
               <HumText type="row-title" color={colors.textPrimary}>
-                {version.code
-                  ? `${version.code} · ${record.order ? record.vendor_name : record.part_name}`
-                  : record.order
-                    ? record.vendor_name
-                    : record.part_name}
+                {withCode(
+                  [
+                    version.code,
+                    record.order ? record.vendor_name : record.part_name,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                  version.code,
+                  { type: "row-title", color: colors.textPrimary },
+                )}
               </HumText>
               {record.order && <Note>{record.part_name}</Note>}
               {prepare &&
@@ -622,7 +692,13 @@ export function PurchaseOrderNotice({
                     key={order.id}
                     onPress={() => select({ kind: "allocation", id: order.id })}
                   >
-                    {`${order.code ? `${order.code} · ` : ""}${order.vendor_name} · ${w[order.status]}`}
+                    {withCode(
+                      [order.code, order.vendor_name, w[order.status]]
+                        .filter(Boolean)
+                        .join(" · "),
+                      order.code,
+                      { type: "row-title", color: colors.textPrimary },
+                    )}
                   </Button>
                 ))}
               <PurchaseQuoteView
@@ -638,6 +714,7 @@ export function PurchaseOrderNotice({
                 record.receivingOrder.receiving.history.length > 0 && (
                   <PhoneReceiptSources
                     source={record.receivingOrder.receiving}
+                    part={record.part_name}
                     onOpenRequest={(id) => select({ kind: "request", id })}
                     onOpenJob={onOpenJob}
                   />

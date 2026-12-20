@@ -11,6 +11,7 @@ import {
   purchaseCommand,
   purchaseDestinationLabel,
   purchaseJobLabel,
+  purchaseQueueDetail,
   purchaseRequestsPath,
   replenishmentRows,
   replenishmentWords,
@@ -185,6 +186,7 @@ export function LivePurchases({
           version: version.version,
           status: version.status,
           part: row.part_name,
+          ...(row.part_unit && { part_unit: row.part_unit }),
           vendor: row.vendor_name,
           currency: version.terms.currency,
           lead_days: version.terms.lead_time_days,
@@ -625,6 +627,16 @@ export function LivePurchases({
                     <span className="parts-result-meta">
                       <span>{site.name}</span> · <span>{w[order.status]}</span>
                     </span>
+                    {order.first_part_name && (
+                      <span className="parts-result-meta">
+                        {purchaseQueueDetail({
+                          partName: order.first_part_name,
+                          quantity: order.first_quantity,
+                          unit: order.first_part_unit,
+                          lineCount: order.line_count,
+                        })}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -685,7 +697,11 @@ export function LivePurchases({
                         <span>{w[current.status]}</span>
                       </span>
                       <span className="parts-result-meta">
-                        {item.part_name} · {current.terms.stock_units}
+                        {purchaseQueueDetail({
+                          partName: item.part_name,
+                          quantity: current.terms.stock_units,
+                          unit: item.part_unit,
+                        })}
                       </span>
                     </button>
                   </li>

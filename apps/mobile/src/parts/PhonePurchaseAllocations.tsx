@@ -21,6 +21,7 @@ import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { PurchaseChoice } from "./PurchaseFixtureScreen.tsx";
+import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -238,11 +239,15 @@ export function PhonePurchaseAllocations({
                 const destination = source?.destination;
                 return (
                   <View key={line.request_id}>
-                    <Note>
-                      {[source?.code, source?.part_name]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Note>
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {withCode(
+                        [source?.code, source?.part_name]
+                          .filter(Boolean)
+                          .join(" · "),
+                        source?.code,
+                        { type: "meta", color: colors.textSecondary },
+                      )}
+                    </HumText>
                     {destination && (
                       <Note>
                         {directPurchaseCopy.label(destination.line_kind)} ·{" "}
@@ -266,7 +271,11 @@ export function PhonePurchaseAllocations({
               }}
             >
               <HumText type="row-title" color={colors.textPrimary}>
-                {[source.code, source.part_name].filter(Boolean).join(" · ")}
+                {withCode(
+                  [source.code, source.part_name].filter(Boolean).join(" · "),
+                  source.code,
+                  { type: "row-title", color: colors.textPrimary },
+                )}
               </HumText>
               <Note>{`${w.requested} ${source.terms.stock_units} · ${allocationBalanceText(source, fields(source.id))}`}</Note>
               {!source.allocation_remaining && <Note>{w.noBalance}</Note>}

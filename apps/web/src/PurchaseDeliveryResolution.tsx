@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 import { Row } from "./asset-types/TypeDialogs.tsx";
+import { withCode } from "./purchase-code.tsx";
 import { purchaseReceivingPanelLabel } from "./purchase-receiving-heading.ts";
 
 const call = createCaller(humFetch, (body) =>
@@ -58,6 +59,7 @@ export function PurchaseDeliveryResolution({
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
   if (!data) return null;
   const closingJobs = data.close_jobs ?? [];
+  const orderCode = data.order_code ?? order.code;
 
   function path(row?: PurchaseReceiptEntry, amendment = false) {
     return purchaseExceptionPath(
@@ -250,11 +252,18 @@ export function PurchaseDeliveryResolution({
               </p>
             )}
             {row.amendment && (
-              <p>
-                {(data.order_code ?? order.code)
-                  ? `${words.amendmentTo(data.order_code ?? order.code ?? "")} · ${words.amendmentStatus(row.amendment.status)}`
-                  : words.amendmentStatus(row.amendment.status)}
-              </p>
+              <div className="purchase-stack">
+                {orderCode && (
+                  <p>{withCode(words.amendmentTo(orderCode), orderCode)}</p>
+                )}
+                <p>
+                  {words.amendmentSummary(
+                    fresh ?? order,
+                    row.amendment,
+                    data.history,
+                  )}
+                </p>
+              </div>
             )}
             {!review &&
               data.can_resolve &&

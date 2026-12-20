@@ -95,6 +95,7 @@ export function allocatedReceiptOrder(
   return {
     ...record.order,
     part: line.part_name ?? line.request_code ?? "",
+    ...(line.part_unit && { part_unit: line.part_unit }),
     vendor: record.vendor_name,
     currency: line.terms.currency,
     lead_days: line.terms.lead_time_days,
@@ -473,19 +474,36 @@ export const purchaseExceptionCopy = {
       code,
     });
   },
-  amendmentQuantityChange(
-    before: number,
-    after: number,
-    unit: string,
-    status: string,
-    date: string,
+  /** The order's units before and after one amendment, whatever later ones did. */
+  amendmentSummary(
+    order: { part_unit?: string; terms: { stock_units: number } },
+    amendment: PurchaseHeldAmendment,
+    history: readonly PurchaseReceiptEntry[],
   ) {
+    const acceptances = history.filter((row) => row.held_acceptance);
+    const accepted = acceptances.find(
+      (row) => row.held_acceptance?.amendment_id === amendment.id,
+    );
+    const rejectedAt =
+      amendment.status === "rejected" ? amendment.decided_at : null;
+    const since = accepted?.received_at ?? rejectedAt;
+    const before =
+      order.terms.stock_units -
+      acceptances
+        .filter(
+          (row) =>
+            since !== null && Date.parse(row.received_at) >= Date.parse(since),
+        )
+        .reduce((sum, row) => sum + row.accepted, 0);
     return t("session.purchase-exceptions.amendmentQuantityChange", {
       before,
-      after,
-      unit,
-      status,
-      date,
+      after: [before + amendment.units, order.part_unit]
+        .filter(Boolean)
+        .join(" "),
+      status: this.amendmentStatus(amendment.status),
+      date: new Date(
+        accepted?.received_at ?? amendment.decided_at ?? amendment.created_at,
+      ).toLocaleDateString(),
     });
   },
   get amendmentAlreadyOpen() {

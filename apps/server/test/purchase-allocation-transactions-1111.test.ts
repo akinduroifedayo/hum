@@ -113,6 +113,10 @@ test("split and combined orders keep request and job origins under the purchasin
         vendor_name: "Example Seal Trade",
         total_cost: "600.00",
         currency: "EUR",
+        line_count: 2,
+        first_part_name: "Return Seal",
+        first_part_unit: "each",
+        first_quantity: 12,
       },
     ]);
 
@@ -269,6 +273,27 @@ test("split and combined orders keep request and job origins under the purchasin
     assert.ok("request" in packedSource);
     assert.equal(packedSource.request.allocation_remaining, 0);
     assert.equal(packedSource.request.allocation_orders.length, 2);
+    const queueFacts = (view: typeof packedSource.request) =>
+      view.allocation_orders.map((row) => ({
+        lines: row.line_count,
+        part: row.first_part_name,
+        unit: row.first_part_unit,
+        quantity: row.first_quantity,
+      }));
+    const onePack = {
+      lines: 1,
+      part: "Return Seal",
+      unit: "each",
+      quantity: 12,
+    };
+    assert.deepEqual(queueFacts(packedSource.request), [onePack, onePack]);
+    const combinedSource = await service.detail(buyer, site.id, a.request_id);
+    assert.ok("request" in combinedSource);
+    assert.equal(
+      combinedSource.request.allocation_orders.find(({ id }) => id === order.id)
+        ?.line_count,
+      2,
+    );
     const packLines = await h.pool.query(
       `SELECT a.assigned_units, t.stock_units FROM purchase_order_allocation a
        JOIN purchase_terms t ON t.id = a.terms_id WHERE a.request_id = $1 ORDER BY a.assigned_units`,

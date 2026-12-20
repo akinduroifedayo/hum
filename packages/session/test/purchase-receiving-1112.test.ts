@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  type PurchaseHeldAmendment,
+  type PurchaseReceiptEntry,
   parsePurchaseReceiving,
+  purchaseExceptionCopy,
   purchaseReceiptInput,
   purchaseReceiptsPath,
   receiptFault,
@@ -12,6 +15,7 @@ import {
   allocatedLineName,
   groupAllocationDraft,
   type PurchaseRequestRecord,
+  purchaseQueueDetail,
 } from "../src/purchase-requests.ts";
 import {
   purchaseDestinationLabel,
@@ -297,4 +301,109 @@ test("the flagged field is the first one no later entry can make right", () => {
     );
   });
   assert.deepEqual(wrong.slice(0, 5), []);
+});
+
+test("purchase queue detail formats single-line units and multi-line summaries", () => {
+  assert.equal(
+    purchaseQueueDetail({ partName: "6205 Bearing", quantity: 10, unit: "ea" }),
+    "6205 Bearing · 10 ea",
+  );
+  assert.equal(
+    purchaseQueueDetail({
+      partName: "6205 Bearing",
+      quantity: 10,
+      unit: "ea",
+      lineCount: 3,
+    }),
+    "6205 Bearing + 2 more",
+  );
+  assert.equal(
+    purchaseQueueDetail({ partName: "6205 Bearing", quantity: 10 }),
+    "6205 Bearing · 10",
+  );
+});
+
+test("an amendment names the units it changed, not what later ones did", () => {
+  const amendment = (
+    id: string,
+    units: number,
+    status: PurchaseHeldAmendment["status"],
+    decided_at: string | null,
+  ): PurchaseHeldAmendment => ({
+    id,
+    operation_id: `propose-${id}`,
+    acceptance_operation_id: null,
+    version: 1,
+    status,
+    units,
+    created_at: "2026-12-10T12:00:00.000Z",
+    created_by: "person-1",
+    decided_at,
+    decided_by: null,
+    accepted_by: null,
+    order_total_minor: "12000",
+    request_total_minor: "12000",
+  });
+  const accepted = (
+    amendment_id: string,
+    units: number,
+    received_at: string,
+  ) => ({
+    id: `receipt-${amendment_id}`,
+    operation_id: `accept-${amendment_id}`,
+    received_at,
+    accepted: units,
+    damaged: 0,
+    held: 0,
+    due: 0,
+    held_acceptance: { amendment_id, actor: "Sam" },
+  });
+  const summary = (
+    units: number,
+    row: PurchaseHeldAmendment,
+    history: PurchaseReceiptEntry[],
+  ) =>
+    purchaseExceptionCopy.amendmentSummary(
+      { part_unit: "ea", terms: { stock_units: units } },
+      row,
+      history,
+    );
+  const day = (at: string) => new Date(at).toLocaleDateString();
+
+  const pending = amendment("am-0", 2, "pending", null);
+  assert.equal(
+    summary(10, pending, []),
+    `10 → 12 ea · ${purchaseExceptionCopy.amendmentStatus("pending")} · ${day(pending.created_at)}`,
+  );
+
+  // 10 ordered; 2 more accepted, then 4 refused, then 3 more accepted.
+  const history = [
+    accepted("am-3", 3, "2026-12-18T12:00:00.000Z"),
+    accepted("am-1", 2, "2026-12-12T12:00:00.000Z"),
+  ];
+  const status = purchaseExceptionCopy.amendmentStatus;
+  assert.equal(
+    summary(
+      15,
+      amendment("am-1", 2, "accepted", "2026-12-11T12:00:00.000Z"),
+      history,
+    ),
+    `10 → 12 ea · ${status("accepted")} · ${day("2026-12-12T12:00:00.000Z")}`,
+  );
+  assert.equal(
+    summary(
+      15,
+      amendment("am-2", 4, "rejected", "2026-12-14T12:00:00.000Z"),
+      history,
+    ),
+    `12 → 16 ea · ${status("rejected")} · ${day("2026-12-14T12:00:00.000Z")}`,
+  );
+  assert.equal(
+    summary(
+      15,
+      amendment("am-3", 3, "accepted", "2026-12-17T12:00:00.000Z"),
+      history,
+    ),
+    `12 → 15 ea · ${status("accepted")} · ${day("2026-12-18T12:00:00.000Z")}`,
+  );
 });

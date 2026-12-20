@@ -46,7 +46,7 @@ function split(source: Record<string, unknown>, vendors: unknown[] = []) {
       Icon: "View",
       ui: {},
     },
-    ["parts/PurchaseFixtureScreen.tsx"],
+    ["parts/PurchaseFixtureScreen.tsx", "parts/purchase-code.tsx"],
   );
   const show = () =>
     screen.show(() => ({
@@ -194,6 +194,7 @@ test("a line with no recorded pack count says Packs Unavailable on the phone", (
     "parts/PhoneAllocatedOrder.tsx",
     "PhoneAllocatedOrder",
     { ...stands, AbortController },
+    ["parts/purchase-code.tsx"],
   );
   const lines = said(
     screen.show(() => ({
