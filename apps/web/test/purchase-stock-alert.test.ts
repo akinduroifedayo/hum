@@ -345,3 +345,43 @@ describe("stock alert wiring (#1121)", () => {
     assert.match(key, /purchaseInitial\?\.openKey/);
   });
 });
+
+describe("queue totals after a delivery (#1113)", () => {
+  const rows = [
+    { id: "r1", order: { id: "o1" }, total: "120.00" },
+    { id: "r2", order: null, allocation_orders: [{ id: "a1" }], total: "5.00" },
+    { id: "r3", order: null, total: "9.00" },
+  ];
+
+  it("finds the rows that list an order, single or combined", () => {
+    assert.deepEqual(rules().purchaseRowsOf(rows, "o1"), ["r1"]);
+    assert.deepEqual(rules().purchaseRowsOf(rows, "a1"), ["r2"]);
+    assert.deepEqual(rules().purchaseRowsOf(rows, "none"), []);
+  });
+
+  it("puts fresh rows in place and keeps the order and the rest", () => {
+    const fresh = { id: "r1", order: { id: "o1" }, total: "140.00" };
+    assert.deepEqual(rules().withFreshRows(rows, [fresh]), [
+      fresh,
+      rows[1],
+      rows[2],
+    ]);
+  });
+
+  it("both order pages report a delivery change to the queue", () => {
+    for (const [page, end] of [
+      ["<LiveAllocatedOrder", "onOpenRequest"],
+      ["<PurchaseOrderPage", "onOpenRequest"],
+    ] as const)
+      assert.match(
+        between(live, page, end),
+        /onReceiving=\{\(\) => void refreshRows\(/,
+      );
+    for (const file of ["LiveAllocatedOrder.tsx", "PurchaseOrderPage.tsx"])
+      assert.match(
+        between(read(file), "<PurchaseReceiving", "/>"),
+        /onReceiving\?\.\(\)/,
+        file,
+      );
+  });
+});
