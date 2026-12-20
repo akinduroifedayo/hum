@@ -87,6 +87,13 @@ it("#1109 links a late return to its work order and sends its credit destination
   const stock = view([item], true);
   assert.equal(reviewQueueOf(stock, "any", "work_order").items.length, 1);
   assert.equal(lateOf(stock, PIA, "work_order", PUMP)?.open, 1);
+  assert.deepEqual(wasNowOf(item.entry), [
+    { field: "Returned", was: null, now: 1 },
+  ]);
+  assert.deepEqual(
+    wasNowOf({ ...item.entry, fields: { part_bin_id: BAY, quantity: 2 } }),
+    [{ field: "Issued", was: null, now: 2 }],
+  );
   assert.equal(acceptLabel({ ...item, entry: item.entry }), "Accept & reopen");
   assert.equal(
     acceptLabel({

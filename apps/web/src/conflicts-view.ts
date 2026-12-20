@@ -1,9 +1,11 @@
 import {
   type ConflictDetail,
   type ConflictMarker,
+  isRole,
   parseConflictRow,
   parseReviewRow,
   type ReviewRow,
+  type Role,
   SessionViewError,
 } from "@hum/session";
 
@@ -52,6 +54,8 @@ export interface SettledFirst {
 export interface ReviewEntry {
   entry: ReviewRow;
   retirement?: { actor: string; reason: string | null } | null;
+  /** The author's roles when they made the entry, or their guest login. */
+  author?: { roles: Role[]; guest: boolean } | null;
   record: {
     code: string | null;
     name: string | null;
@@ -141,8 +145,17 @@ function parseReview(value: unknown): ReviewEntry | null {
   if (!entry) return null;
   const record = isObject(value.record) ? value.record : null;
   const retirement = isObject(value.retirement) ? value.retirement : null;
+  const author = isObject(value.author) ? value.author : null;
   return {
     entry,
+    author: author && {
+      roles: Array.isArray(author.roles)
+        ? author.roles.filter(
+            (role): role is Role => typeof role === "string" && isRole(role),
+          )
+        : [],
+      guest: author.guest === true,
+    },
     retirement:
       retirement && typeof retirement.actor === "string"
         ? {

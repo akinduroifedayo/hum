@@ -612,6 +612,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
         ...change,
         record_id: randomUUID(),
         change_id: randomUUID(),
+        made_at: new Date().toISOString(),
       };
       const lateReturn = (await push(tech, [returning])).receipts[0];
       assert.equal(lateReturn?.outcome, "late");
@@ -674,6 +675,7 @@ test("stock movements apply once, settle late charges and keep site and cost his
       type StockReview = {
         review: {
           row: { id: string };
+          author?: { roles: string[]; guest: boolean } | null;
           record: { current_fields: Record<string, unknown> } | null;
         }[];
       };
@@ -687,6 +689,11 @@ test("stock movements apply once, settle late charges and keep site and cost his
       assert.equal(stockFields?.currency, "EUR");
       assert.equal(stockFields?.pending, true);
       assert.match(String(stockFields?.work_order_code ?? ""), /^WO/);
+      assert.deepEqual((await reviewFor(h.admin))?.author, {
+        roles: ["Technician"],
+        guest: false,
+      });
+      assert.equal((await reviewFor(viewer))?.author ?? null, null);
       assert.equal(
         (await reviewFor(viewer))?.record?.current_fields.amount,
         undefined,
@@ -753,6 +760,10 @@ test("stock movements apply once, settle late charges and keep site and cost his
       assert.equal(await hasRejection(tech), true);
       assert.equal(await hasRejection(h.admin), true);
       assert.equal(await hasRejection(viewer), false);
+      const activity = JSON.stringify(await api(viewer, "GET", auditPath));
+      assert.match(activity, /PRT-0001 Example Seal/);
+      assert.match(activity, /Example Store · Example Bin/);
+      assert.doesNotMatch(activity, /Not available/);
       const posted = await h.pool.query(
         `SELECT m.pending, m.recharged_asset_id, w.status,
         (SELECT sum(quantity)::text FROM part_movement WHERE issue_id = $2) AS returned

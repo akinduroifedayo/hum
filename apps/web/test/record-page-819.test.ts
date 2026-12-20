@@ -15,6 +15,7 @@ import {
   headerOf,
   type LeadInput,
   type LeadState,
+  lateSettled,
   leadBlockOf,
   leadStateOf,
   nextStepSentence,
@@ -514,6 +515,15 @@ describe("breadcrumb and pager (#819)", () => {
         .label,
       "Closed and cancelled · 112",
     );
+  });
+
+  it("reads the work order again once Hum settles a late entry on it (#1121)", () => {
+    const two = { id: "wo-1109", open: 2 };
+    assert.equal(lateSettled(two, { id: "wo-1109", open: 1 }), true);
+    assert.equal(lateSettled(two, two), false);
+    assert.equal(lateSettled(two, { id: "wo-1109", open: 3 }), false);
+    assert.equal(lateSettled(two, { id: "wo-0041", open: 0 }), false);
+    assert.equal(lateSettled(null, two), false);
   });
 
   const rows = [{ id: "wo-0041" }, { id: "wo-0042" }, { id: "wo-0043" }];

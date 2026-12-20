@@ -62,7 +62,9 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -97,7 +99,11 @@ import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { RecordProposals } from "../conflicts/RecordProposals.tsx";
-import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import {
+  ReviewBadge,
+  ReviewBanner,
+  ReviewContext,
+} from "../conflicts/ReviewBanner.tsx";
 import { CostSection, CostStrip } from "../cost/CostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
@@ -132,6 +138,7 @@ import {
   focusAfterResume,
   headerOf,
   type LeadButton,
+  lateSettled,
   leadBlockOf,
   leadStateOf,
   type OpenedFrom,
@@ -623,6 +630,22 @@ export function WorkOrdersPage({
       if (order) loadDetail(order.id);
     },
   );
+
+  const orderId = order?.id ?? null;
+  const lateEntries = useContext(ReviewContext);
+  const lateOpen =
+    (orderId && lateEntries?.late("work_order", orderId)?.open) || 0;
+  const lateSeen = useRef<{ id: string; open: number } | null>(null);
+  const readAgain = useEffectEvent((id: string) => {
+    reload();
+    record?.retry();
+    loadDetail(id);
+  });
+  useEffect(() => {
+    const now = orderId === null ? null : { id: orderId, open: lateOpen };
+    if (now && lateSettled(lateSeen.current, now)) readAgain(now.id);
+    lateSeen.current = now;
+  }, [orderId, lateOpen]);
 
   // Where the list and the queue are scrolled (#768), followed as it changes.
   const scrolled = useRef({
