@@ -604,6 +604,7 @@ export function PurchaseOrderNotice({
                     ? record.vendor_name
                     : record.part_name}
               </HumText>
+              {record.order && <Note>{record.part_name}</Note>}
               {prepare &&
                 online &&
                 !record.order &&

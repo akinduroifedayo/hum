@@ -860,6 +860,7 @@ export function LivePurchases({
                   )}
                   {orders ? row.vendor_name : row.part_name}
                 </h2>
+                {orders && <p>{row.part_name}</p>}
                 <span className="purchase-badge" data-state={quote.status}>
                   {w[quote.status]}
                 </span>
