@@ -270,7 +270,6 @@ export function PurchaseOrderNotice({
     if (answer.kind === "ok") {
       setResult({ key, data: { kind: "record", record: answer.value } });
       setMessage(action === "dispatch" ? w.recorded : w.saved);
-      if (action === "dispatch") retry((n) => n + 1);
     } else {
       setMessage(action === "dispatch" ? w.sendAgain : w.conflict);
       retry((n) => n + 1);

@@ -135,12 +135,35 @@ test("a dispatched order shows its dispatch in Activity even with no comment thr
   ]);
 });
 
-test("opening a dispatched order from Requests shows dispatch in Activity without receivingOrder", () => {
-  const record = {
-    id: "req-1",
-    site_id: "site-1",
+const dispatched = {
+  id: "req-1",
+  site_id: "site-1",
+  version: 2,
+  status: "approved",
+  terms: {
+    vendor_id: "v-1",
+    pack_size: 1,
+    whole_pack_only: false,
+    pack_price: "5.00",
+    unit_price: "5.00",
+    unit_price_exact: true,
+    packs: null,
+    stock_units: 2,
+    total_minor: "1000",
+    total_cost: "10.00",
+    expected_date: null,
+    currency: "USD",
+    lead_time_days: null,
+  },
+  part_bin_id: "bin-1",
+  part_name: "Seal",
+  vendor_name: "Example Seal Supply",
+  jobs: [],
+  available_actions: [],
+  order: {
+    id: "order-1",
     version: 2,
-    status: "approved",
+    status: "dispatched",
     terms: {
       vendor_id: "v-1",
       pack_size: 1,
@@ -156,58 +179,38 @@ test("opening a dispatched order from Requests shows dispatch in Activity withou
       currency: "USD",
       lead_time_days: null,
     },
-    part_bin_id: "bin-1",
-    part_name: "Seal",
-    vendor_name: "Example Seal Supply",
-    jobs: [],
-    available_actions: [],
-    order: {
-      id: "order-1",
-      version: 2,
-      status: "dispatched",
-      terms: {
-        vendor_id: "v-1",
-        pack_size: 1,
-        whole_pack_only: false,
-        pack_price: "5.00",
-        unit_price: "5.00",
-        unit_price_exact: true,
-        packs: null,
-        stock_units: 2,
-        total_minor: "1000",
-        total_cost: "10.00",
-        expected_date: null,
-        currency: "USD",
-        lead_time_days: null,
-      },
-      dispatch,
+    dispatch,
+  },
+};
+
+/** The order screen over `api`, kept mounted so a press can be followed. */
+function notice(api: object, target: object, thread: unknown = null) {
+  const screen = mount(
+    world,
+    "parts/PurchaseOrderNotice.tsx",
+    "PurchaseOrderNotice",
+    {
+      ...stands,
+      t: () => "",
+      AbortController,
+      AppState: { addEventListener: () => ({ remove: () => {} }) },
+      Modal: "View",
+      SafeAreaView: "View",
+      ScrollView: "View",
+      Pressable: "View",
+      usePhoneComments: () => thread,
+      usePhoneCommentControls: () => ({}),
+      PurchaseChoice: "View",
+      PurchaseQuoteView: "View",
+      PhoneCommentRow: "View",
+      PhoneCommentComposer: "View",
     },
-  };
-  const lines = said(
-    mount(
-      world,
-      "parts/PurchaseOrderNotice.tsx",
-      "PurchaseOrderNotice",
-      {
-        ...stands,
-        t: () => "",
-        AbortController,
-        AppState: { addEventListener: () => ({ remove: () => {} }) },
-        Modal: "View",
-        SafeAreaView: "View",
-        ScrollView: "View",
-        Pressable: "View",
-        usePhoneComments: () => null,
-        usePhoneCommentControls: () => ({}),
-        PurchaseChoice: "View",
-        PurchaseQuoteView: "View",
-        PhoneCommentRow: "View",
-        PhoneCommentComposer: "View",
-      },
-      ["parts/PhoneOrderActivity.tsx", "parts/PhoneDispatchEntry.tsx"],
-    ).show(() => ({
-      api: { record: () => ready({ kind: "ok", value: record }) },
-      target: { id: "req-1", kind: "request" },
+    ["parts/PhoneOrderActivity.tsx", "parts/PhoneDispatchEntry.tsx"],
+  );
+  return () =>
+    screen.show(() => ({
+      api,
+      target,
       siteId: "site-1",
       siteName: "Main Plant",
       timeZone: zone,
@@ -217,8 +220,10 @@ test("opening a dispatched order from Requests shows dispatch in Activity withou
       renderReceiptFab: () => null,
       online: true,
       onClose: () => {},
-    })),
-  );
+    }));
+}
+
+function assertDispatchInActivity(lines: string[]) {
   const activity = lines.indexOf(session.purchaseCopy.activity);
   assert.ok(activity >= 0, JSON.stringify(lines));
   assert.deepEqual(lines.slice(activity, activity + 3), [
@@ -226,4 +231,51 @@ test("opening a dispatched order from Requests shows dispatch in Activity withou
     "Dispatched",
     `Example Purchasing Buyer, Storekeeper · ${when}`,
   ]);
+}
+
+test("opening a dispatched order from Requests shows dispatch in Activity without receivingOrder", () => {
+  const show = notice(
+    { record: () => ready({ kind: "ok", value: dispatched }) },
+    { id: "req-1", kind: "request" },
+  );
+  assertDispatchInActivity(said(show()));
 });
+
+for (const kind of ["order", "request"] as const)
+  test(`recording a dispatch on an open ${kind} keeps it on screen with the dispatch in Activity`, async () => {
+    const { dispatch: _, ...order } = dispatched.order;
+    const draft = {
+      ...dispatched,
+      available_actions: ["dispatch"],
+      order: { ...order, version: 1, status: "draft" },
+    };
+    let reads = 0;
+    const show = notice(
+      {
+        // Only the opening read answers: the result can't wait for another.
+        record: () =>
+          reads++ === 0
+            ? ready({ kind: "ok", value: draft })
+            : new Promise(() => {}),
+        act: async () => ({ kind: "ok", value: dispatched }),
+      },
+      { id: kind === "order" ? "order-1" : "req-1", kind },
+      { views: [] },
+    );
+    const press = (label: string) => {
+      const button = show()
+        .at(-1)
+        ?.parts.find(
+          ({ props }) =>
+            props.onPress && [props.children].flat(9).join("") === label,
+        );
+      assert.ok(button, `no ${label} button`);
+      (button.props.onPress as () => void)();
+    };
+    press(session.purchaseCopy.dispatch);
+    press(session.purchaseCopy.confirm);
+    await new Promise((done) => setImmediate(done));
+    const lines = said(show());
+    assert.ok(lines.includes(session.purchaseCopy.recorded));
+    assertDispatchInActivity(lines);
+  });
