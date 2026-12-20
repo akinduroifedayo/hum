@@ -30,8 +30,9 @@ export const session = {
   "session.purchase-exceptions.amendmentTo": "Amendment to {code}",
   "session.purchase-exceptions.acceptedByAmendmentTo":
     "Accepted by {actor} · Amendment to {code}",
-  "session.purchase-exceptions.amendmentQuantityChange":
-    "{before} → {after} {unit} · {status} · {date}",
+  "session.purchase-exceptions.amendmentQuantityWithUnit":
+    "{before} → {after} · {status} · {date}",
+  "session.purchases.moreLines": "{part} + {more} more",
   "session.purchase-exceptions.amendmentAlreadyOpen":
     "Finish the open amendment for this order or request first.",
   "session.purchase-exceptions.return": "Record supplier return",

@@ -113,6 +113,10 @@ test("split and combined orders keep request and job origins under the purchasin
         vendor_name: "Example Seal Trade",
         total_cost: "600.00",
         currency: "EUR",
+        line_count: 2,
+        first_part_name: "Return Seal",
+        first_part_unit: "each",
+        first_quantity: 12,
       },
     ]);
 
@@ -269,6 +273,27 @@ test("split and combined orders keep request and job origins under the purchasin
     assert.ok("request" in packedSource);
     assert.equal(packedSource.request.allocation_remaining, 0);
     assert.equal(packedSource.request.allocation_orders.length, 2);
+    const queueFacts = (view: typeof packedSource.request) =>
+      view.allocation_orders.map((row) => ({
+        lines: row.line_count,
+        part: row.first_part_name,
+        unit: row.first_part_unit,
+        quantity: row.first_quantity,
+      }));
+    const onePack = {
+      lines: 1,
+      part: "Return Seal",
+      unit: "each",
+      quantity: 12,
+    };
+    assert.deepEqual(queueFacts(packedSource.request), [onePack, onePack]);
+    const combinedSource = await service.detail(buyer, site.id, a.request_id);
+    assert.ok("request" in combinedSource);
+    assert.equal(
+      combinedSource.request.allocation_orders.find(({ id }) => id === order.id)
+        ?.line_count,
+      2,
+    );
     const packLines = await h.pool.query(
       `SELECT a.assigned_units, t.stock_units FROM purchase_order_allocation a
        JOIN purchase_terms t ON t.id = a.terms_id WHERE a.request_id = $1 ORDER BY a.assigned_units`,
@@ -920,6 +945,65 @@ test("allocation HTTP retries, dated revisions and lead delivery keep the same o
     assert.deepEqual(await allocationAlerts(reviewer), []);
     assert.deepEqual(await allocationAlerts(backup), []);
     await http(reviewer, `${path}/${order.id}`, 404);
+  } finally {
+    await h.close();
+  }
+});
+
+test("an order above the 32-bit integer range keeps its quantity in the queue", async () => {
+  const { h, configure, rules, buyer, reviewer, admin, site, fixture } =
+    await purchasePhoneData();
+  try {
+    const service = h.purchasing;
+    assert.ok(service);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "part_vendor", fixture.first.id, {
+        last_price: "300.00",
+        pack_size: 2_000_000_000,
+      }),
+    );
+    assert.equal(
+      await configure(h.pool, admin, site.id, {
+        ...rules,
+        limits: new Map([[reviewer, { request: 100_000n, order: 100_000n }]]),
+      }),
+      true,
+    );
+    const units = 2_100_000_000;
+    const jobs = [{ work_order_id: fixture.job.id, units }];
+    const created = await service.submit(buyer, site.id, {
+      part_bin_id: fixture.placement.id,
+      part_vendor_id: fixture.first.id,
+      units,
+      jobs,
+    });
+    assert.ok("request" in created, JSON.stringify(created));
+    const decision = await service.decideRequest(
+      reviewer,
+      site.id,
+      created.request.id,
+      created.request.version,
+      { decision: "approve", reason: null },
+    );
+    assert.ok("request" in decision, JSON.stringify(decision));
+    const placed = await service.createAllocatedOrders(buyer, site.id, [
+      [
+        {
+          request_id: decision.request.id,
+          version: decision.request.version,
+          part_vendor_id: fixture.first.id,
+          units,
+          jobs,
+        },
+      ],
+    ]);
+    assert.ok("orders" in placed, JSON.stringify(placed));
+    const source = await service.detail(buyer, site.id, decision.request.id);
+    assert.ok("request" in source);
+    assert.equal(
+      source.request.allocation_orders[0]?.first_quantity,
+      4_000_000_000,
+    );
   } finally {
     await h.close();
   }

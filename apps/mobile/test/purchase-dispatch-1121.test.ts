@@ -70,7 +70,11 @@ function combined(extra: object) {
         PhoneCommentRow: "View",
         PhoneCommentComposer: "View",
       },
-      ["parts/PhoneOrderActivity.tsx", "parts/PhoneDispatchEntry.tsx"],
+      [
+        "parts/PhoneOrderActivity.tsx",
+        "parts/PhoneDispatchEntry.tsx",
+        "parts/purchase-code.tsx",
+      ],
     ).show(() => ({
       api: { allocatedOrder: () => ready(answer) },
       site: "site-1",
@@ -205,7 +209,11 @@ function notice(api: object, target: object, thread: unknown = null) {
       PhoneCommentRow: "View",
       PhoneCommentComposer: "View",
     },
-    ["parts/PhoneOrderActivity.tsx", "parts/PhoneDispatchEntry.tsx"],
+    [
+      "parts/PhoneOrderActivity.tsx",
+      "parts/PhoneDispatchEntry.tsx",
+      "parts/purchase-code.tsx",
+    ],
   );
   return () =>
     screen.show(() => ({

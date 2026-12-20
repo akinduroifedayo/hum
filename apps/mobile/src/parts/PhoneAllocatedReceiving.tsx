@@ -10,8 +10,10 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
+import { useShell } from "../shell/ui";
 import { PhoneReceiptSources } from "./PhonePurchaseReceiving.tsx";
 import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
+import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -40,6 +42,7 @@ export function PhoneAllocatedReceiving({
   onUnconfirmed: (unconfirmed: boolean) => void;
 }) {
   const [live, setLive] = useState<AllocatedOrderRecord | null>(order);
+  const { colors } = useShell();
   const [entry, setEntry] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, typeof empty>>({});
   const [review, setReview] = useState<Record<string, number>>();
@@ -213,7 +216,15 @@ export function PhoneAllocatedReceiving({
 
   return (
     <>
-      <Note>{`${w.open} · ${order.order.code ? `${order.order.code} · ` : ""}${order.vendor_name}`}</Note>
+      <Note>
+        {withCode(
+          [w.open, order.order.code, order.vendor_name]
+            .filter(Boolean)
+            .join(" · "),
+          order.order.code,
+          { type: "meta", color: colors.textSecondary },
+        )}
+      </Note>
       {review ? (
         <>
           <Note>{w.review}</Note>
@@ -227,6 +238,7 @@ export function PhoneAllocatedReceiving({
                   {line.receiving && (
                     <PhoneReceiptSources
                       source={line.receiving}
+                      part={line.part_name}
                       onOpenRequest={onOpenRequest}
                       onOpenJob={onOpenJob}
                       disabled={Boolean(submitted)}

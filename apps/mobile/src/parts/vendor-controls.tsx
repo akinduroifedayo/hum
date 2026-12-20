@@ -28,7 +28,7 @@ export function VendorButton({
   onPress,
   disabled = false,
 }: {
-  children: string;
+  children: ReactNode;
   onPress: () => void;
   disabled?: boolean;
 }) {

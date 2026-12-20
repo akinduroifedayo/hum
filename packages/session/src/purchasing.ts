@@ -104,6 +104,7 @@ export interface PurchaseOrderRecord {
   version: number;
   status: PurchaseOrderStatus;
   part: string;
+  part_unit?: string;
   vendor: string;
   currency: string;
   lead_days: number | null;
@@ -193,6 +194,7 @@ export function parsePurchaseOrder(
     version: order.version,
     status: order.status,
     part: order.part,
+    ...(typeof order.part_unit === "string" && { part_unit: order.part_unit }),
     vendor: order.vendor,
     currency: order.currency,
     lead_days: order.lead_days,

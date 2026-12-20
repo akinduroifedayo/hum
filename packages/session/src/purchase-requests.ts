@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
 import { type PurchaseAction, purchaseCopy } from "./purchase-client.ts";
 import {
@@ -31,6 +32,7 @@ type RequestVersion<Status> = {
 export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   site_id: string;
   part_name: string;
+  part_unit?: string;
   vendor_name: string;
   part_bin_id: string | null;
   /** The storeroom and bin a stock request goes to. */
@@ -53,6 +55,10 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
     vendor_name: string;
     total_cost: string;
     currency: string;
+    line_count?: number;
+    first_part_name?: string;
+    first_part_unit?: string;
+    first_quantity?: number;
   }[];
 };
 
@@ -167,6 +173,29 @@ export function allocatedPurchaseRows(rows: readonly PurchaseRequestRecord[]) {
     for (const order of row.allocation_orders ?? [])
       orders.set(order.id, order);
   return [...orders.values()];
+}
+
+export function purchaseQueueDetail({
+  partName,
+  quantity,
+  unit,
+  lineCount = 1,
+}: {
+  partName?: string;
+  quantity?: number;
+  unit?: string;
+  lineCount?: number;
+}): string {
+  if (!partName) return "";
+  if (lineCount > 1)
+    return t("session.purchases.moreLines", {
+      part: partName,
+      more: lineCount - 1,
+    });
+  if (quantity === undefined) return partName;
+  return unit
+    ? `${partName} · ${quantity} ${unit}`
+    : `${partName} · ${quantity}`;
 }
 
 export function purchaseCommand(
@@ -461,6 +490,7 @@ export type AllocatedOrderRecord = {
     request_id: string;
     request_code?: string;
     part_name?: string;
+    part_unit?: string;
     destination?: DirectPurchaseDestination;
     service_date?: PurchaseServiceDate | null;
     can_record_service_date?: boolean;

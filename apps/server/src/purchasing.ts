@@ -1030,10 +1030,12 @@ export function createPurchasingService({
     const labels = (
       await db.query<{
         part: string | null;
+        part_unit: string | null;
         vendor: string | null;
         bin: string | null;
       }>(
         `SELECT (SELECT name FROM part WHERE id = $1) AS part,
+                (SELECT stock_unit FROM part WHERE id = $1) AS part_unit,
                 (SELECT name FROM vendor WHERE id = $2) AS vendor,
                 (SELECT r.name || ' · ' || b.name FROM part_bin pb
                  JOIN storeroom_bin b ON b.id = pb.bin_id
@@ -1103,6 +1105,9 @@ export function createPurchasingService({
         origins: string[];
         created_by: string;
         total_minor: string;
+        first_part_name: string | null;
+        first_part_unit: string | null;
+        first_quantity: number | null;
       }>(
         `SELECT o.id, o.code, o.status, o.created_by, v.name AS vendor_name, (
         SELECT sum(${lineTotalSql("t", amendedUnitsSql("t", "line.id", "true"))}) FROM purchase_order_allocation line
@@ -1113,10 +1118,24 @@ export function createPurchasingService({
         JOIN purchase_request source ON source.site_id = origin.site_id AND source.id = origin.request_id
         WHERE origin.site_id = o.site_id AND origin.order_id = o.id
         ORDER BY source.created_at DESC, source.id DESC
-      ) AS origins
+      ) AS origins,
+      first_line.part_name AS first_part_name,
+      first_line.part_unit AS first_part_unit,
+      first_line.stock_units AS first_quantity
       FROM purchase_order_allocation a
       JOIN purchase_allocated_order o ON o.id = a.order_id
       JOIN vendor v ON v.id = o.vendor_id
+      LEFT JOIN LATERAL (
+        SELECT p.name AS part_name, p.stock_unit AS part_unit,
+               (${amendedUnitsSql("t", "line.id", "true")})::float8 AS stock_units
+        FROM purchase_order_allocation line
+        JOIN purchase_request source ON source.site_id = line.site_id AND source.id = line.request_id
+        JOIN part p ON p.id = source.part_id
+        JOIN purchase_terms t ON t.site_id = line.site_id AND t.id = line.terms_id
+        WHERE line.site_id = o.site_id AND line.order_id = o.id
+        ORDER BY line.request_id, line.id
+        LIMIT 1
+      ) first_line ON true
       WHERE a.site_id = $1 AND a.request_id = $2
       ORDER BY o.created_at DESC, o.id`,
         [request.site_id, request.id],
@@ -1154,12 +1173,23 @@ export function createPurchasingService({
           vendor_name: linked.vendor_name,
           total_cost: formatMinor(BigInt(linked.total_minor)),
           currency: requirePurchase(view.terms, "not_found").currency,
+          line_count: linked.origins.length,
+          ...(linked.first_part_name && {
+            first_part_name: linked.first_part_name,
+          }),
+          ...(linked.first_part_unit && {
+            first_part_unit: linked.first_part_unit,
+          }),
+          ...(linked.first_quantity !== null && {
+            first_quantity: linked.first_quantity,
+          }),
         });
       }
     }
     return {
       ...view,
       part_name: labels?.part ?? request.part_id,
+      ...(labels?.part_unit && { part_unit: labels.part_unit }),
       vendor_name: labels?.vendor ?? current.terms?.vendor_id ?? "",
       ...(labels?.bin && { bin_name: labels.bin }),
       available_actions: actions,
@@ -2562,6 +2592,7 @@ export function createPurchasingService({
             version: order.version,
             status: order.status,
             part: view.part_name,
+            ...(view.part_unit && { part_unit: view.part_unit }),
             vendor: view.vendor_name,
             currency: terms.currency,
             lead_days: terms.lead_time_days,
@@ -2975,17 +3006,18 @@ export function createPurchasingService({
                 sum + (receipt.held_source_receipt_id ? 0 : receipt.accepted),
               0,
             );
+          const partRow = (
+            await client.query<{ name: string; stock_unit: string | null }>(
+              "SELECT name, stock_unit FROM part WHERE id = $1",
+              [request.part_id],
+            )
+          ).rows[0];
           lines.push({
             id: line.id,
             request_id: line.request_id,
             request_code: request.code,
-            part_name:
-              (
-                await client.query<{ name: string }>(
-                  "SELECT name FROM part WHERE id = $1",
-                  [request.part_id],
-                )
-              ).rows[0]?.name ?? request.part_id,
+            part_name: partRow?.name ?? request.part_id,
+            ...(partRow?.stock_unit && { part_unit: partRow.stock_unit }),
             jobs,
             assigned_units: line.assigned_units,
             terms: await amendedTerms(client, site, terms, line.id, true),

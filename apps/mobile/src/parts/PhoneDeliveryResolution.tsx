@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { newDeviceId } from "../auth/device-id.ts";
 import { useShell } from "../shell/ui";
 import { PurchaseField } from "./PurchaseFixtureScreen.tsx";
+import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -58,6 +59,7 @@ export function PhoneDeliveryResolution({
   const data = fresh === undefined ? order.receiving : fresh?.receiving;
   if (!data) return null;
   const closingJobs = data.close_jobs ?? [];
+  const orderCode = data.order_code ?? order.code;
 
   function path(row?: PurchaseReceiptEntry, amendment = false) {
     return purchaseExceptionPath(
@@ -221,11 +223,23 @@ export function PhoneDeliveryResolution({
               </Note>
             )}
             {row.amendment && (
-              <Note>
-                {(data.order_code ?? order.code)
-                  ? `${words.amendmentTo(data.order_code ?? order.code ?? "")} · ${words.amendmentStatus(row.amendment.status)}`
-                  : words.amendmentStatus(row.amendment.status)}
-              </Note>
+              <View style={{ gap: 2 }}>
+                {orderCode && (
+                  <Note>
+                    {withCode(words.amendmentTo(orderCode), orderCode, {
+                      type: "meta",
+                      color: colors.textSecondary,
+                    })}
+                  </Note>
+                )}
+                <Note>
+                  {words.amendmentSummary(
+                    fresh ?? order,
+                    row.amendment,
+                    data.history,
+                  )}
+                </Note>
+              </View>
             )}
             {online &&
               data.can_resolve &&

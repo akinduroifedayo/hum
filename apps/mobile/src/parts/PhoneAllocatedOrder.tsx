@@ -27,6 +27,7 @@ import {
   PhoneReceiptSources,
 } from "./PhonePurchaseReceiving.tsx";
 import { PhoneServiceVendorDate } from "./PhoneServiceVendorDate.tsx";
+import { withCode } from "./purchase-code.tsx";
 import type { PhonePurchases } from "./purchase-order-api.ts";
 import {
   VendorButton as Button,
@@ -196,9 +197,13 @@ export function PhoneAllocatedOrder({
             accessibilityRole="header"
             color={colors.textPrimary}
           >
-            {record.order.code
-              ? `${record.order.code} · ${record.vendor_name}`
-              : record.vendor_name}
+            {withCode(
+              [record.order.code, record.vendor_name]
+                .filter(Boolean)
+                .join(" · "),
+              record.order.code,
+              { type: "title-section", color: colors.textPrimary },
+            )}
           </HumText>
           <Note>{`${w.version} ${record.order.version} · ${w[record.order.status]}`}</Note>
           {record.lines.some(
@@ -213,15 +218,19 @@ export function PhoneAllocatedOrder({
             const receivingOrder = allocatedReceiptOrder(record, line);
             return (
               <View key={line.id}>
-                <Note>
-                  {[line.request_code, line.part_name]
-                    .filter(Boolean)
-                    .join(" · ")}{" "}
+                <HumText type="meta" color={colors.textSecondary}>
+                  {withCode(
+                    [line.request_code, line.part_name]
+                      .filter(Boolean)
+                      .join(" · "),
+                    line.request_code,
+                    { type: "meta", color: colors.textSecondary },
+                  )}{" "}
                   ·{" "}
                   {directPurchaseCopy.label(
                     line.destination?.line_kind ?? "stock",
                   )}
-                </Note>
+                </HumText>
                 {line.destination && (
                   <Button
                     disabled={!onOpenJob}
@@ -279,6 +288,7 @@ export function PhoneAllocatedOrder({
                 {line.receiving && line.receiving.history.length > 0 && (
                   <PhoneReceiptSources
                     source={line.receiving}
+                    part={line.part_name}
                     onOpenRequest={onOpenRequest}
                     onOpenJob={onOpenJob}
                   />
@@ -296,9 +306,13 @@ export function PhoneAllocatedOrder({
                     {row.held_acceptance?.actor && (
                       <Note>
                         {record.order.code
-                          ? purchaseExceptionCopy.acceptedByAmendmentTo(
-                              row.held_acceptance.actor,
+                          ? withCode(
+                              purchaseExceptionCopy.acceptedByAmendmentTo(
+                                row.held_acceptance.actor,
+                                record.order.code,
+                              ),
                               record.order.code,
+                              { type: "meta", color: colors.textSecondary },
                             )
                           : purchaseExceptionCopy.acceptedBy(
                               row.held_acceptance.actor,

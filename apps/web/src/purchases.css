@@ -99,10 +99,17 @@
 }
 .purchase-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 .purchase-row .parts-result-avail {
+  font-family: var(--font-sans);
   flex-shrink: 1;
+}
+.purchase-row .parts-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
 }
 .purchase-row[aria-current="true"],
 .purchase-row[aria-current="true"] .parts-result-avail,
