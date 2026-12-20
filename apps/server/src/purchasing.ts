@@ -18,8 +18,10 @@ import {
   type PurchaseJob,
   type PurchaseOrderEdit,
   type PurchaseReceiptEntry,
+  purchaseApprovalReasons,
   purchaseDemand,
   purchaseIncrease,
+  purchaseIncreases,
   purchaseLimitCovers,
   purchaseProjection,
   purchaseTerms,
@@ -485,7 +487,7 @@ export function createPurchasingService({
     );
   }
 
-  async function allocationApproval(
+  async function allocationAuthority(
     db: PurchaseDb,
     actor: LiveActor,
     buyer: string,
@@ -493,17 +495,18 @@ export function createPurchasingService({
     totals: ReadonlyMap<string, bigint>,
     orderCost: bigint,
   ) {
+    const refused = { approval: null, reason: "approver" as const };
     if (!actor.held.site.includes("Manager") || actor.personId === buyer)
-      return null;
+      return refused;
     let ceilings: {
       request: bigint | null;
       order: bigint | null;
       enabled: boolean;
     } | null = null;
     for (const request of origins) {
-      if (actor.personId === request.created_by) return null;
+      if (actor.personId === request.created_by) return refused;
       const subject = { ...subjectOf(request, null), buyerId: buyer };
-      if (!policy.authorize(actor, "read", subject)) return null;
+      if (!policy.authorize(actor, "read", subject)) return refused;
       const orderGrant = await decisionAuthority(
         db,
         actor,
@@ -529,7 +532,10 @@ export function createPurchasingService({
           requestGrant.enabled,
           previous.ceiling,
           original.total_minor,
-        ) ||
+        )
+      )
+        return refused;
+      if (
         !purchaseLimitCovers(
           requestGrant.enabled,
           requestGrant.ceiling,
@@ -542,7 +548,7 @@ export function createPurchasingService({
           String(orderCost),
         )
       )
-        return null;
+        return { approval: null, reason: "limit" as const };
       ceilings = {
         request: requestGrant.ceiling,
         order: orderGrant.ceiling,
@@ -550,7 +556,13 @@ export function createPurchasingService({
       };
     }
     // The persisted policy has one ceiling per person, site and decision.
-    return ceilings;
+    return ceilings ? { approval: ceilings, reason: null } : refused;
+  }
+
+  async function allocationApproval(
+    ...input: Parameters<typeof allocationAuthority>
+  ) {
+    return (await allocationAuthority(...input)).approval;
   }
 
   async function decisionRefusal(
@@ -3401,25 +3413,25 @@ export function createPurchasingService({
             decisions.every((decision) => decision.approved),
             "invalid_state",
           );
+          const reasons = new Set(
+            allocations.flatMap((line) => [
+              ...(check.changedApproval.get(line.requestId) ?? []),
+              ...purchaseIncreases(
+                requirePurchase(quotes.get(line.requestId), "invalid_state"),
+                line.terms,
+              ),
+            ]),
+          );
           const reviewer = decisions[0]?.actor;
-          const reusable =
-            reviewer &&
-            uuid.test(reviewer) &&
-            decisions.every((decision) => decision.actor === reviewer) &&
-            allocations.every(
-              (line) =>
-                !check.changedApproval.includes(line.requestId) &&
-                !purchaseIncrease(
-                  requirePurchase(quotes.get(line.requestId), "invalid_state"),
-                  line.terms,
-                ),
-            );
-          const approver = reusable
-            ? await liveActor(tx.client, reviewer, site, true)
-            : null;
-          const approval =
+          if (decisions.some((decision) => decision.actor !== reviewer))
+            reasons.add("approvers");
+          const approver =
+            !reasons.size && reviewer && uuid.test(reviewer)
+              ? await liveActor(tx.client, reviewer, site, true)
+              : null;
+          const authority =
             approver &&
-            (await allocationApproval(
+            (await allocationAuthority(
               tx.client,
               approver,
               actor.personId,
@@ -3427,12 +3439,25 @@ export function createPurchasingService({
               totals,
               orderCost,
             ));
-          reviewed.push({ vendor, allocations, approval, approver, orderCost });
+          const approval = authority?.approval ?? null;
+          if (!approval && !reasons.size)
+            reasons.add(authority?.reason ?? "approver");
+          reviewed.push({
+            vendor,
+            allocations,
+            approval,
+            approver,
+            orderCost,
+            reasons: purchaseApprovalReasons.filter((reason) =>
+              reasons.has(reason),
+            ),
+          });
         }
         const preview = reviewed.map(
-          ({ vendor, allocations, approval, orderCost }) => ({
+          ({ vendor, allocations, approval, orderCost, reasons }) => ({
             vendor_id: vendor,
             status: approval ? ("approved" as const) : ("pending" as const),
+            approval_reasons: reasons,
             total_minor: orderCost.toString(),
             currency: actor.currency,
             lines: allocations.map(({ input, terms }) => ({ ...input, terms })),

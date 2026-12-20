@@ -10,6 +10,7 @@ import {
   purchaseReceiptsPath,
   receiptFault,
   receiptQuantities,
+  receivedTotalText,
   receivingJobs,
   receivingCopy as w,
 } from "@hum/session";
@@ -229,6 +230,11 @@ export function PurchaseReceiving({
                   </Row>
                 ))}
               </div>
+              {quantities && !service && (
+                <p>
+                  {receivedTotalText(quantities, Boolean(order.destination))}
+                </p>
+              )}
               <button type="submit" className="hum-btn" disabled={!quantities}>
                 {w.review}
               </button>

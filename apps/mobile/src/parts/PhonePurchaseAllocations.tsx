@@ -3,7 +3,9 @@ import {
   type AllocationFault,
   type AllocationLineDraft,
   type AllocationPreview,
+  allocationApprovalText,
   allocationBalanceText,
+  allocationRowText,
   directPurchaseCopy,
   formatMinor,
   groupAllocationDraft,
@@ -233,7 +235,7 @@ export function PhonePurchaseAllocations({
                     ?.vendor_name
                 }
               </HumText>
-              <Note>{`${formatMinor(BigInt(order.total_minor))} ${order.currency} · ${w[order.status]}`}</Note>
+              <Note>{`${formatMinor(BigInt(order.total_minor))} ${order.currency} · ${allocationApprovalText(order)}`}</Note>
               {order.lines.map((line) => {
                 const source = sources.find(({ id }) => id === line.request_id);
                 const destination = source?.destination;
@@ -352,6 +354,14 @@ export function PhonePurchaseAllocations({
                         />
                         {message(job.work_order_id)}
                       </View>
+                    ))}
+                    {allocationRowText(
+                      row,
+                      sources.flatMap(({ id }) => fields(id)),
+                      offers ?? [],
+                      Boolean(source.destination),
+                    ).map((text) => (
+                      <Note key={text}>{text}</Note>
                     ))}
                     {all.length > 1 && (
                       <Button

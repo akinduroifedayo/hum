@@ -46,6 +46,7 @@ const { LivePurchaseAllocations } = await import(
   "../src/LivePurchaseAllocations.tsx"
 );
 const { PurchaseReceiving } = await import("../src/PurchaseReceiving.tsx");
+const { CommentThreadState } = await import("../src/comments/Thread.tsx");
 
 const work = "263d96ee-0c5d-4a53-9c57-5d1a5a1f0c11";
 const named = {
@@ -123,5 +124,26 @@ test("received work is named, and the link still opens the exact work order", ()
   assert.match(
     html,
     /<button[^>]*purchase-link[^>]*><span[^>]*>WO-0001 · Replace bearing on M-304</,
+  );
+});
+
+test("an empty thread names who can read its own record", () => {
+  const state = (table: string) =>
+    renderToStaticMarkup(
+      createElement(CommentThreadState, {
+        thread: {
+          ref: { table },
+          rows: { viewer: { may_comment: true } },
+          comments: [],
+          online: true,
+        } as unknown as Parameters<typeof CommentThreadState>[0]["thread"],
+      }),
+    );
+  const order = state("purchase_order");
+  assert.match(order, /Everyone who can read this purchase order sees it\./);
+  assert.doesNotMatch(order, /work order/);
+  assert.match(
+    state("work_order"),
+    /Everyone who can read this work order sees it\./,
   );
 });

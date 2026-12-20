@@ -254,17 +254,39 @@ export function purchaseTerms(
   };
 }
 
+export const purchaseApprovalReasons = [
+  "vendor",
+  "cost",
+  "units",
+  "price",
+  "limit",
+  "approvers",
+  "approver",
+] as const;
+export type PurchaseApprovalReason = (typeof purchaseApprovalReasons)[number];
+
+export function purchaseIncreases(
+  before: PurchaseTerms,
+  after: PurchaseTerms,
+): PurchaseApprovalReason[] {
+  const increases: PurchaseApprovalReason[] = [];
+  if (before.vendor_id !== after.vendor_id) increases.push("vendor");
+  if (BigInt(after.total_minor) > BigInt(before.total_minor))
+    increases.push("cost");
+  if (after.stock_units > before.stock_units) increases.push("units");
+  if (
+    BigInt(after.pack_price.replace(".", "")) * BigInt(before.pack_size) >
+    BigInt(before.pack_price.replace(".", "")) * BigInt(after.pack_size)
+  )
+    increases.push("price");
+  return increases;
+}
+
 export function purchaseIncrease(
   before: PurchaseTerms,
   after: PurchaseTerms,
 ): boolean {
-  return (
-    before.vendor_id !== after.vendor_id ||
-    after.stock_units > before.stock_units ||
-    BigInt(after.total_minor) > BigInt(before.total_minor) ||
-    BigInt(after.pack_price.replace(".", "")) * BigInt(before.pack_size) >
-      BigInt(before.pack_price.replace(".", "")) * BigInt(after.pack_size)
-  );
+  return purchaseIncreases(before, after).length > 0;
 }
 
 /** An absent ceiling covers no amount when limits are on. */

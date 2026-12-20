@@ -7,6 +7,7 @@ import {
 } from "./purchase-receiving.ts";
 import {
   type DirectPurchaseDestination,
+  type PurchaseApprovalReason,
   type PurchaseDecision,
   type PurchaseJob,
   type PurchaseOrderDispatch,
@@ -15,7 +16,10 @@ import {
   type PurchaseServiceDate,
   type PurchaseTerms,
   parsePurchaseOrderDispatch,
+  purchaseApprovalReasons,
+  purchaseTerms,
 } from "./purchasing.ts";
+import { formatMinor, type PartVendorSummary } from "./vendors.ts";
 
 type Terms = PurchaseTerms & {
   currency: string;
@@ -339,6 +343,50 @@ export function allocationBalanceText(
   return `${purchaseCopy.assigned} ${assigned} · ${purchaseCopy.remaining} ${left}`;
 }
 
+export function allocationRowText(
+  row: AllocationLineDraft,
+  allRows: readonly AllocationLineDraft[],
+  offers: readonly PartVendorSummary[],
+  direct: boolean,
+): string[] {
+  const priced = ({ offer: id, units }: AllocationLineDraft) => {
+    const offer = offers.find((offer) => offer.id === id);
+    const { last_price } = offer ?? {};
+    const terms =
+      offer && last_price
+        ? purchaseTerms(
+            { ...offer, last_price, lead_time_days: null },
+            wholeUnits(units),
+            "",
+            true,
+          )
+        : null;
+    return { offer, terms };
+  };
+  const { offer, terms } = priced(row);
+  if (!offer) return [];
+  const expected = `${purchaseCopy.expected} ${offer.expected_arrival_date ?? "–"}`;
+  if (!terms) return [expected];
+  const order = allRows.flatMap((other) => {
+    const { offer: shared, terms } = priced(other);
+    return terms && shared?.vendor_id === offer.vendor_id
+      ? [BigInt(terms.total_minor)]
+      : [];
+  });
+  const cost = [
+    expected,
+    `${purchaseCopy.total} ${terms.total_cost} ${offer.currency}`,
+  ];
+  if (order.length > 1)
+    cost.push(
+      `${purchaseCopy.orderTotal} ${formatMinor(order.reduce((sum, total) => sum + total, 0n))} ${offer.currency}`,
+    );
+  return [
+    `${purchaseCopy.packs} ${terms.packs ?? purchaseCopy.unknown} · ${direct ? purchaseCopy.units : purchaseCopy.stockUnits} ${terms.stock_units}`,
+    cost.join(" · "),
+  ];
+}
+
 export function groupAllocationDraft(
   sources: readonly PurchaseRequestRecord[],
   draft: Record<string, AllocationLineDraft[]>,
@@ -431,6 +479,7 @@ export type AllocationPreview = {
     total_minor: string;
     currency: string;
     status: "pending" | "approved";
+    approval_reasons?: PurchaseApprovalReason[];
     lines: (AllocationInputLine & { terms: PurchaseTerms })[];
   }[];
 };
@@ -448,6 +497,8 @@ export function parseAllocationPreview(value: unknown): AllocationPreview {
         typeof order.currency !== "string" ||
         !/^\d+$/.test(order.total_minor) ||
         !["pending", "approved"].includes(order.status) ||
+        (order.approval_reasons !== undefined &&
+          !Array.isArray(order.approval_reasons)) ||
         !Array.isArray(order.lines) ||
         order.lines.some(
           (line: AllocationPreview["preview"][number]["lines"][number]) =>
@@ -459,6 +510,22 @@ export function parseAllocationPreview(value: unknown): AllocationPreview {
   )
     throw new Error("invalid_allocation_preview");
   return result;
+}
+
+export function allocationApprovalText(
+  order: Pick<
+    AllocationPreview["preview"][number],
+    "status" | "approval_reasons"
+  >,
+) {
+  const reasons = purchaseApprovalReasons.filter((reason) =>
+    order.approval_reasons?.includes(reason),
+  );
+  return [
+    purchaseCopy[order.status],
+    ...(reasons.length ? [purchaseCopy.reapproval] : []),
+    ...reasons.map((reason) => purchaseCopy.approvalReason(reason)),
+  ].join(" · ");
 }
 
 export function parseSavedAllocations(value: unknown) {

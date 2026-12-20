@@ -472,6 +472,10 @@
 .purchase-entry-row > * {
   grid-row: span 2;
 }
+.purchase-entry-row > p {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
 .purchase-entry-row > .at-row-field {
   grid-template-rows: subgrid;
   align-items: end;
