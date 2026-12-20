@@ -15,7 +15,10 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createCaller, humFetch } from "./api-call.ts";
 import { PurchaseDeliveryResolution } from "./PurchaseDeliveryResolution.tsx";
-import { purchaseReceivingHeading } from "./purchase-receiving-heading.ts";
+import {
+  purchaseReceivingHeading,
+  purchaseReceivingPanelLabel,
+} from "./purchase-receiving-heading.ts";
 import { recoverPurchaseReceipt } from "./purchase-receiving-recovery.ts";
 
 const call = createCaller(humFetch, (body) =>
@@ -205,7 +208,14 @@ export function PurchaseReceiving({
             quantities &&
             inRail(
               <section className="purchase-section purchase-stack">
-                <h3 className="hum-type-title-section">{w.review}</h3>
+                <h3 className="hum-type-title-section">
+                  {purchaseReceivingPanelLabel(
+                    w.review,
+                    order,
+                    data.request_id,
+                    allocationLine,
+                  )}
+                </h3>
                 {sources}
                 <dl className="purchase-receipt-quantities">
                   <dt>{w.accepted}</dt>
@@ -267,7 +277,14 @@ export function PurchaseReceiving({
       {data.history.length > 0 &&
         inRail(
           <section className="purchase-section purchase-stack">
-            <h2 className="hum-type-title-section">{w.history}</h2>
+            <h2 className="hum-type-title-section">
+              {purchaseReceivingPanelLabel(
+                w.history,
+                order,
+                data.request_id,
+                allocationLine,
+              )}
+            </h2>
             {sources}
             {data.history.map((row) => (
               <article key={row.id}>

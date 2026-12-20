@@ -15,6 +15,7 @@ import {
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
+import { purchaseReceivingPanelLabel } from "./purchase-receiving-heading.ts";
 
 const call = createCaller(humFetch, (body) =>
   body &&
@@ -325,7 +326,12 @@ export function PurchaseDeliveryResolution({
           disabled={busy}
           onClick={() => reset({ kind: "close", due: data.due })}
         >
-          {words.close}
+          {purchaseReceivingPanelLabel(
+            words.close,
+            fresh ?? order,
+            data.request_id,
+            line,
+          )}
         </button>
       )}
       {error && operation.current && !checked && (
