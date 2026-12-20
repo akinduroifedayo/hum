@@ -454,6 +454,7 @@ function GroupRow({
       {single && "purchase" in single && (
         <PurchaseOrderLink
           id={single.purchase.order_id}
+          code={single.purchase.order_code}
           allocated={single.purchase.allocated}
         />
       )}
@@ -492,6 +493,7 @@ function GroupRow({
               {"purchase" in line && (
                 <PurchaseOrderLink
                   id={line.purchase.order_id}
+                  code={line.purchase.order_code}
                   allocated={line.purchase.allocated}
                 />
               )}

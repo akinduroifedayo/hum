@@ -642,7 +642,13 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     const holds = byOrder(await holdsOf(pool, workOrderIds));
     const costs = byOrder(await costRows(pool, workOrderIds));
     const other = byOrder(await otherCostRows(pool, workOrderIds));
-    const purchases = byOrder(await directPurchaseCostRows(pool, workOrderIds));
+    const purchases = byOrder(
+      await directPurchaseCostRows(
+        pool,
+        workOrderIds,
+        mayDo(found.held, "readPurchases"),
+      ),
+    );
     const stock = byOrder(
       await workOrderStockPartRows(
         pool,
@@ -866,13 +872,29 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     async cost(personId, workOrderId) {
       const labour = await labourOf(pool, personId, workOrderId);
       if (!labour) return { error: "not_found" };
-      const [otherRaw, purchases, stockRaw] = await Promise.all([
+      const [otherRaw, stockRaw] = await Promise.all([
         otherCostRows(pool, [workOrderId]),
-        directPurchaseCostRows(pool, [workOrderId]),
         workOrderStockPartRows(pool, [workOrderId]),
       ]);
       const other = otherCostLines(otherRaw);
       const partLines = stockRaw.map(({ work_order_id: _, ...line }) => line);
+      const orderSite = (
+        await pool.query<{ site_id: string }>(
+          "SELECT site_id FROM work_order WHERE id = $1",
+          [workOrderId],
+        )
+      ).rows[0]?.site_id;
+      const held = orderSite
+        ? await rolesOnWorkOrder(pool, personId, {
+            id: workOrderId,
+            site_id: orderSite,
+          })
+        : null;
+      const purchases = await directPurchaseCostRows(
+        pool,
+        [workOrderId],
+        !!held && mayDo(held, "readPurchases"),
+      );
       return {
         ...workOrderCost(labour, {
           parts: sumPartsCost(purchases, partLines),
@@ -1074,7 +1096,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         access.cost ? holdsOf(pool, ids) : [],
         access.cost ? costRows(pool, ids) : [],
         otherCostRows(pool, ids),
-        directPurchaseCostRows(pool, ids),
+        directPurchaseCostRows(pool, ids, mayDo(found.held, "readPurchases")),
         workOrderStockPartRows(pool, ids),
         assetTreeCheckpointStockPartRows(pool, assetId),
         assetTreeDirectStockPartRows(pool, assetId),

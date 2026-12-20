@@ -26,6 +26,7 @@ export async function lockPurchasing(
 
 export interface RequestRow extends RecordFields {
   site_id: string;
+  code: string;
   part_bin_id: string | null;
   line_kind: "stock" | "item" | "service";
   destination_work_order_id: string | null;
@@ -37,6 +38,7 @@ export interface RequestRow extends RecordFields {
 
 export interface OrderRow extends RecordFields {
   site_id: string;
+  code: string;
   request_id: string;
   part_id: string;
   terms_id: string;
@@ -543,6 +545,7 @@ export async function purchaseView(
   const destination = await purchaseDestination(db, request);
   return {
     id: request.id,
+    code: request.code,
     site_id: site,
     part_bin_id: request.part_bin_id,
     ...(destination && { destination }),
@@ -555,6 +558,7 @@ export async function purchaseView(
     jobs: await jobsFor(db, site, request.id),
     order: order && {
       id: order.id,
+      code: order.code,
       version: order.version,
       status: order.status,
       buyer_id: order.created_by,

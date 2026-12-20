@@ -326,6 +326,7 @@ interface AllocationInput {
 
 interface AllocatedOrderRow extends RecordFields {
   site_id: string;
+  code: string;
   vendor_id: string;
   status: OrderRow["status"];
   request_ceiling_minor: string | null;
@@ -337,6 +338,7 @@ interface AllocatedOrderRow extends RecordFields {
 function allocatedOrderView(order: AllocatedOrderRow) {
   return {
     id: order.id,
+    code: order.code,
     site_id: order.site_id,
     vendor_id: order.vendor_id,
     status: order.status,
@@ -1041,13 +1043,14 @@ export function createPurchasingService({
     const linkedOrders = (
       await db.query<{
         id: string;
+        code: string;
         status: AllocatedOrderRow["status"];
         vendor_name: string;
         origins: string[];
         created_by: string;
         total_minor: string;
       }>(
-        `SELECT o.id, o.status, o.created_by, v.name AS vendor_name, (
+        `SELECT o.id, o.code, o.status, o.created_by, v.name AS vendor_name, (
         SELECT sum(${lineTotalSql("t", amendedUnitsSql("t", "line.id", "true"))}) FROM purchase_order_allocation line
         JOIN purchase_terms t ON t.site_id = line.site_id AND t.id = line.terms_id
         WHERE line.site_id = o.site_id AND line.order_id = o.id
@@ -1092,6 +1095,7 @@ export function createPurchasingService({
           continue;
         allocationOrders.push({
           id: linked.id,
+          code: linked.code,
           status: linked.status,
           vendor_name: linked.vendor_name,
           total_cost: formatMinor(BigInt(linked.total_minor)),
@@ -1262,7 +1266,11 @@ export function createPurchasingService({
     for (const request of matching.rows) {
       const order = (await getOrder(db, site, request.id)) ?? null;
       if (policy.authorize(actor, "read", subjectOf(request, order)))
-        return { ...suggestion, matching_request_id: request.id };
+        return {
+          ...suggestion,
+          matching_request_id: request.id,
+          matching_request_code: request.code,
+        };
     }
     return suggestion;
   }
@@ -2307,6 +2315,7 @@ export function createPurchasingService({
         );
         const { rows } = await client.query<{
           id: string;
+          code: string;
           kind: "order" | "allocation";
           buyer: string;
           origins: string[];
@@ -2314,7 +2323,7 @@ export function createPurchasingService({
           due: number;
         }>(
           `WITH candidates AS (
-             SELECT o.id, 'order' AS kind, o.created_by AS buyer,
+             SELECT o.id, o.code, 'order' AS kind, o.created_by AS buyer,
                     ARRAY[o.request_id] AS origins, v.name AS vendor, o.created_at,
                     t.stock_units - COALESCE(r.accepted, 0) - COALESCE(c.units, 0) AS due
              FROM purchase_order o
@@ -2327,7 +2336,7 @@ export function createPurchasingService({
              LEFT JOIN purchase_balance_closure c ON c.site_id = o.site_id AND c.order_id = o.id
              WHERE o.site_id = $1 AND o.status = 'dispatched' AND o.deleted_at IS NULL
              UNION ALL
-             SELECT o.id, 'allocation', o.created_by,
+             SELECT o.id, o.code, 'allocation', o.created_by,
                     array_agg(a.request_id), v.name, o.created_at,
                     SUM(t.stock_units - COALESCE(r.accepted, 0) - COALESCE(c.units, 0))
              FROM purchase_allocated_order o
@@ -2343,9 +2352,9 @@ export function createPurchasingService({
                AND o.deleted_at IS NULL AND a.deleted_at IS NULL
              GROUP BY o.id, v.name
            )
-           SELECT id, kind, buyer, origins, vendor, due::float8 AS due FROM candidates
+           SELECT id, code, kind, buyer, origins, vendor, due::float8 AS due FROM candidates
            WHERE due > 0
-             AND ($2 = '' OR strpos(lower(vendor), lower($2)) > 0 OR strpos(id::text, lower($2)) > 0)
+             AND ($2 = '' OR strpos(lower(vendor), lower($2)) > 0 OR strpos(lower(code), lower($2)) > 0 OR strpos(id::text, lower($2)) > 0)
            ORDER BY created_at DESC, id DESC`,
           [site, search],
         );
@@ -2370,6 +2379,7 @@ export function createPurchasingService({
             continue;
           orders.push({
             id: row.id,
+            code: row.code,
             kind: row.kind,
             vendor: row.vendor,
             due: row.due,
@@ -2478,6 +2488,8 @@ export function createPurchasingService({
                     subjectOf(request, order),
                   ),
                 request_id: request.id,
+                request_code: request.code,
+                order_code: order.code,
                 jobs: view.jobs.map((job) => job.work_order_id),
                 job_names: view.jobs,
                 history,
@@ -2487,6 +2499,7 @@ export function createPurchasingService({
           request: view,
           order: {
             id: order.id,
+            code: order.code,
             site_id: site,
             version: order.version,
             status: order.status,
@@ -2896,6 +2909,7 @@ export function createPurchasingService({
           lines.push({
             id: line.id,
             request_id: line.request_id,
+            request_code: request.code,
             part_name:
               (
                 await client.query<{ name: string }>(
@@ -2925,6 +2939,8 @@ export function createPurchasingService({
                     can(role, PURCHASE_ACTIONS.receive),
                   ),
                 request_id: request.id,
+                request_code: request.code,
+                order_code: order.code,
                 closure,
                 receiving_bin: (request.part_bin_id
                   ? await liveBin(client, site, request.part_bin_id)

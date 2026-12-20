@@ -625,6 +625,7 @@ export type DirectPurchaseCostLine = {
   id: string;
   kind: "parts" | "services";
   order_id: string;
+  order_code?: string;
   allocated: boolean;
   name: string;
   amount: string;
@@ -636,8 +637,17 @@ export function directPurchaseCostLineOf(
   value: unknown,
 ): DirectPurchaseCostLine | null {
   if (typeof value !== "object" || value === null) return null;
-  const { id, kind, order_id, allocated, name, amount, units, recorded_at } =
-    value as Record<string, unknown>;
+  const {
+    id,
+    kind,
+    order_id,
+    order_code,
+    allocated,
+    name,
+    amount,
+    units,
+    recorded_at,
+  } = value as Record<string, unknown>;
   if (
     typeof id !== "string" ||
     (kind !== "parts" && kind !== "services") ||
@@ -653,7 +663,17 @@ export function directPurchaseCostLineOf(
     !Number.isFinite(Date.parse(recorded_at))
   )
     return null;
-  return { id, kind, order_id, allocated, name, amount, units, recorded_at };
+  return {
+    id,
+    kind,
+    order_id,
+    ...(typeof order_code === "string" && { order_code }),
+    allocated,
+    name,
+    amount,
+    units,
+    recorded_at,
+  };
 }
 
 export type StockPartCostLine = {

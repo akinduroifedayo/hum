@@ -213,7 +213,7 @@ export function PhoneAllocatedReceiving({
 
   return (
     <>
-      <Note>{`${w.open} · ${order.order.id} · ${order.vendor_name}`}</Note>
+      <Note>{`${w.open} · ${order.order.code ? `${order.order.code} · ` : ""}${order.vendor_name}`}</Note>
       {review ? (
         <>
           <Note>{w.review}</Note>

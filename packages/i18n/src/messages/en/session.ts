@@ -27,6 +27,11 @@ export const session = {
   "session.purchase-exceptions.workWithoutLead": "{code} · {title}",
   "session.purchase-exceptions.acceptedBy":
     "Accepted by {actor} · Amendment {reference}",
+  "session.purchase-exceptions.amendmentTo": "Amendment to {code}",
+  "session.purchase-exceptions.acceptedByAmendmentTo":
+    "Accepted by {actor} · Amendment to {code}",
+  "session.purchase-exceptions.amendmentQuantityChange":
+    "{before} → {after} {unit} · {status} · {date}",
   "session.purchase-exceptions.amendmentAlreadyOpen":
     "Finish the open amendment for this order or request first.",
   "session.purchase-exceptions.return": "Record supplier return",
@@ -43,6 +48,7 @@ export const session = {
   "session.purchase-exceptions.accepted": "Held units accepted",
   "session.purchase-receiving.chooseOrder": "Choose an order",
   "session.purchase-receiving.searchOrder": "Search order ID or vendor",
+  "session.purchase-receiving.searchOrderCode": "Search order number or vendor",
   "session.purchase-receiving.noOrders": "No eligible orders found.",
   "session.purchase-receiving.open": "Receive delivery",
   "session.purchase-receiving.packs": "Whole packs",

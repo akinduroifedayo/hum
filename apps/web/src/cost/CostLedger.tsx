@@ -191,7 +191,7 @@ export function CostRow({
             </>
           ) : "stock" in line ? (
             <span>{line.meta}</span>
-          ) : onOpenOrder ? (
+          ) : onOpenOrder && line.purchase.order_code ? (
             <button
               type="button"
               className="hum-tag-id"
@@ -199,7 +199,8 @@ export function CostRow({
                 onOpenOrder(line.purchase.order_id, line.purchase.allocated)
               }
             >
-              {purchaseCopy.orders} · {line.purchase.order_id}
+              {purchaseCopy.orders} ·{" "}
+              <span className="wo-code">{line.purchase.order_code}</span>
             </button>
           ) : null}
         </span>

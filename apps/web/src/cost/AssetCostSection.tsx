@@ -527,20 +527,24 @@ function GroupRow({
               <span>{t("session.part-issue.directCharge")}</span>
             )}
             <span className="asset-cost-asset">{assetName}</span>
-            {single && "purchase" in single && onOpenOrder && (
-              <button
-                type="button"
-                className="hum-tag-id"
-                onClick={() =>
-                  onOpenOrder(
-                    single.purchase.order_id,
-                    single.purchase.allocated,
-                  )
-                }
-              >
-                {purchaseCopy.orders} · {single.purchase.order_id}
-              </button>
-            )}
+            {single &&
+              "purchase" in single &&
+              onOpenOrder &&
+              single.purchase.order_code && (
+                <button
+                  type="button"
+                  className="hum-tag-id"
+                  onClick={() =>
+                    onOpenOrder(
+                      single.purchase.order_id,
+                      single.purchase.allocated,
+                    )
+                  }
+                >
+                  {purchaseCopy.orders} ·{" "}
+                  <span className="wo-code">{single.purchase.order_code}</span>
+                </button>
+              )}
           </span>
         </span>
         <span className="cost-row-amount">
