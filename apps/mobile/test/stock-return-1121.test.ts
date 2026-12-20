@@ -32,20 +32,29 @@ const nothing = () => {};
 const styleOf = (props: object): Record<string, unknown> =>
   Object.assign({}, ...[(props as { style?: object }).style].flat(9));
 
-function stock() {
+function stock({
+  parts: stocked = [part],
+  pending = new Set<string>(),
+  fontScale = 2,
+}: {
+  parts?: object[];
+  pending?: ReadonlySet<string>;
+  fontScale?: number;
+} = {}) {
   const asked: string[] = [];
   const api = {
     listParts: async (_site: string, query: string) => {
       asked.push(query);
-      return { kind: "ok", value: { parts: [part] } };
+      return { kind: "ok", value: { parts: stocked } };
     },
     submitBinCount: nothing,
+    pendingBinCounts: () => pending,
     detail: async () => ({ kind: "ok", value: { part } }),
   };
   const tree = mount(
     {
       platform: "android",
-      fontScale: 2,
+      fontScale,
       width: 411,
       sync: { kind: "synced", ago: "just-now" },
     },
@@ -75,7 +84,8 @@ function stock() {
       ScrollView: "View",
       Modal: () => h("View"),
       TextInput: () => h("View"),
-      BinCountSheet: () => h("View", { accessibilityLabel: "Bin count sheet" }),
+      BinCountSheet: ({ bin }: { bin: { id: string } }) =>
+        h("View", { accessibilityLabel: "Bin count sheet", counts: bin.id }),
       VendorButton: (props: Record<string, unknown>) => h("Pressable", props),
       PartRecordView: ({ onBack }: { onBack: () => void }) =>
         h("Pressable", { accessibilityLabel: "Back", onPress: onBack }),
@@ -226,5 +236,92 @@ describe("Stock's pushed record and the way back (#1121)", () => {
     const at = stock();
     at.search(await at.loaded(), "Bearing");
     assert.equal(at.row(at.show()), undefined);
+  });
+});
+
+describe("Bins due for counting (#1121)", () => {
+  const bins = ["b1", "b2", "b3"].map((id, i) => ({
+    id,
+    bin_name: `A${i + 1}`,
+    storeroom_name: "Main Stores",
+    balance_version: 1,
+    needs_count: true,
+  }));
+  const due = async (fontScale: number) => {
+    const at = stock({
+      parts: [{ ...part, storerooms: [{ bins }] }],
+      pending: new Set(["b3"]),
+      fontScale,
+    });
+    const top = await at.loaded();
+    const said = top.find(({ props }) => props.children === stockCopy.counts);
+    const open = top.find(
+      ({ type, path }) => type === "Pressable" && said?.path.startsWith(path),
+    );
+    assert.ok(open);
+    at.press(open);
+    const parts = at.show();
+    const inRow = (id: string) =>
+      parts.filter(({ path }) => path.includes(`key=${id}]/View`));
+    return { at, parts, inRow };
+  };
+
+  for (const fontScale of [1, 2]) {
+    it(`grows each row around its own text and action at ${fontScale * 100}% text`, async () => {
+      const { inRow } = await due(fontScale);
+      let end = 0;
+      for (const { id } of bins) {
+        const drawn = inRow(id).map(({ type, node, props }) => ({
+          what: `${id} ${props.children instanceof Object ? type : props.children}`,
+          top: frame(node).y,
+          bottom: frame(node).y + frame(node).height,
+        }));
+        const row = drawn.at(-1);
+        assert.ok(row);
+        assert.ok(
+          row.top >= end - 0.5,
+          `${id} starts at ${row.top}, above ${end}`,
+        );
+        for (const { what, bottom } of drawn)
+          assert.ok(
+            bottom <= row.bottom + 0.5,
+            `${what} ends at ${bottom}, past its row's ${row.bottom}`,
+          );
+        end = row.bottom;
+      }
+    });
+
+    it(`gives the rows the width inside the margins at ${fontScale * 100}% text`, async () => {
+      const { parts, inRow } = await due(fontScale);
+      const heading = parts.find(
+        ({ props }) => props.children === stockCopy.dueBins,
+      );
+      const row = inRow("b1").at(-1);
+      assert.ok(heading && row);
+      const margin = frame(heading.node).x;
+      const { x, width } = frame(row.node);
+      assert.ok(x - margin <= 1, `the row starts at ${x}, not ${margin}`);
+      assert.ok(
+        411 - margin - (x + width) <= 1,
+        `the row ends at ${x + width} of ${411 - margin}`,
+      );
+    });
+  }
+
+  it("opens the sheet for the bin whose Count bin is pressed, and none while pending", async () => {
+    for (const id of ["b1", "b2"]) {
+      const { at, inRow } = await due(2);
+      const button = inRow(id).findLast(({ type }) => type === "Pressable");
+      assert.ok(button);
+      at.press(button);
+      const sheet = at
+        .show()
+        .find(({ props }) => props.accessibilityLabel === "Bin count sheet");
+      assert.equal(sheet?.props.counts, id);
+    }
+    const { inRow } = await due(2);
+    const words = inRow("b3").map(({ props }) => props.children);
+    assert.ok(words.includes(stockCopy.binCount.pending));
+    assert.ok(!words.includes(stockCopy.binCount.action));
   });
 });
