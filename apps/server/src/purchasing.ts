@@ -348,6 +348,60 @@ function allocatedOrderView(order: AllocatedOrderRow) {
   };
 }
 
+type OrderDispatch = {
+  at: string;
+  actor_name: string | null;
+  actor_role: string | null;
+};
+
+function attachOrderDispatch<
+  T extends { order: Record<string, unknown> | null },
+>(
+  view: T,
+  dispatch: OrderDispatch | undefined,
+): Omit<T, "order"> & {
+  order: (NonNullable<T["order"]> & { dispatch?: OrderDispatch }) | null;
+} {
+  return {
+    ...view,
+    order: view.order
+      ? { ...view.order, ...(dispatch ? { dispatch } : {}) }
+      : null,
+  };
+}
+
+// Who dispatched an order and when, from its audit trail: the name it
+// recorded at the time, else the person's current one.
+async function readOrderDispatch(
+  db: PurchaseDb,
+  site: string,
+  tableName: "purchase_order" | "purchase_allocated_order",
+  orderId: string,
+) {
+  const { rows } = await db.query<{
+    created_at: Date;
+    actor_name: string | null;
+    actor_role: string | null;
+  }>(
+    `SELECT a.created_at, COALESCE(a.actor_name, p.name) AS actor_name, a.actor_role
+     FROM audit_entry a
+     LEFT JOIN person p ON p.id::text = a.created_by
+     WHERE a.site_id = $1 AND a.table_name = $2 AND a.record_id = $3
+       AND a.after_value->>'status' = 'dispatched'
+       AND a.before_value->>'status' IS DISTINCT FROM 'dispatched'
+     ORDER BY a.sync_seq DESC LIMIT 1`,
+    [site, tableName, orderId],
+  );
+  const row = rows[0];
+  return row
+    ? {
+        at: row.created_at.toISOString(),
+        actor_name: row.actor_name ?? null,
+        actor_role: row.actor_role ?? null,
+      }
+    : undefined;
+}
+
 async function retainedAllocations(
   db: PurchaseDb,
   site: string,
@@ -2525,8 +2579,12 @@ export function createPurchasingService({
                 history,
               }
             : undefined;
+        const dispatch =
+          order.status === "dispatched"
+            ? await readOrderDispatch(tx.client, site, "purchase_order", id)
+            : undefined;
         return {
-          request: view,
+          request: attachOrderDispatch(view, dispatch),
           order: {
             id: order.id,
             code: order.code,
@@ -2554,6 +2612,7 @@ export function createPurchasingService({
                 ),
             }),
             receiving,
+            ...(dispatch && { dispatch }),
           },
         };
       });
@@ -2570,7 +2629,17 @@ export function createPurchasingService({
           policy.authorize(actor, "read", subjectOf(row, order)),
           "not_found",
         );
-        const request = await viewFor(tx.client, actor, row, order);
+        const view = await viewFor(tx.client, actor, row, order);
+        const dispatch =
+          order?.status === "dispatched"
+            ? await readOrderDispatch(
+                tx.client,
+                site,
+                "purchase_order",
+                order.id,
+              )
+            : undefined;
+        const request = attachOrderDispatch(view, dispatch);
         const position =
           row.part_bin_id && policy.authorize(actor, "read", null)
             ? await plan(
@@ -3093,9 +3162,19 @@ export function createPurchasingService({
               )
             ).rows
           : [];
+        const dispatch =
+          order.status === "dispatched"
+            ? await readOrderDispatch(
+                client,
+                site,
+                "purchase_allocated_order",
+                id,
+              )
+            : undefined;
         return {
           order: allocatedOrderView(order),
           lines,
+          ...(dispatch && { dispatch }),
           can_edit,
           vendors,
           available_actions: actions,
@@ -4229,7 +4308,16 @@ export function createPurchasingService({
             recordId: row.id,
             payload: { action: "dispatched" },
           });
-          return { request: await viewFor(tx.client, actor, request, row) };
+          const view = await viewFor(tx.client, actor, request, row);
+          const dispatch = await readOrderDispatch(
+            tx.client,
+            site,
+            "purchase_order",
+            row.id,
+          );
+          return {
+            request: attachOrderDispatch(view, dispatch),
+          };
         },
       );
     },

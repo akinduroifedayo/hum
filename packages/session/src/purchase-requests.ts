@@ -5,14 +5,16 @@ import {
   type PurchaseReceiving,
   parsePurchaseReceiving,
 } from "./purchase-receiving.ts";
-import type {
-  DirectPurchaseDestination,
-  PurchaseDecision,
-  PurchaseJob,
-  PurchaseOrderStatus,
-  PurchaseRequestStatus,
-  PurchaseServiceDate,
-  PurchaseTerms,
+import {
+  type DirectPurchaseDestination,
+  type PurchaseDecision,
+  type PurchaseJob,
+  type PurchaseOrderDispatch,
+  type PurchaseOrderStatus,
+  type PurchaseRequestStatus,
+  type PurchaseServiceDate,
+  type PurchaseTerms,
+  parsePurchaseOrderDispatch,
 } from "./purchasing.ts";
 
 type Terms = PurchaseTerms & {
@@ -38,7 +40,11 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   destination?: DirectPurchaseDestination;
   part_id?: string;
   jobs: PurchaseJob[];
-  order: RequestVersion<PurchaseOrderStatus> | null;
+  order:
+    | (RequestVersion<PurchaseOrderStatus> & {
+        dispatch?: PurchaseOrderDispatch;
+      })
+    | null;
   available_actions: PurchaseAction[];
   allocation_remaining?: number;
   allocation_jobs?: PurchaseJob[];
@@ -130,7 +136,13 @@ export function parsePurchaseRequest(
     (record.order !== null && !isVersion(record.order, orderStates))
   )
     throw new Error("invalid_purchase_request");
-  return record;
+  if (!record.order) return record;
+  const { dispatch: sent, ...orderRest } = record.order;
+  const dispatch = parsePurchaseOrderDispatch(sent);
+  return {
+    ...record,
+    order: { ...orderRest, ...(dispatch && { dispatch }) },
+  };
 }
 
 export function parsePurchaseResponse(
@@ -487,6 +499,7 @@ export type AllocatedOrderRecord = {
     jobs: PurchaseJob[];
     receiving?: PurchaseReceiving;
   }[];
+  dispatch?: PurchaseOrderDispatch;
 };
 
 export function parseAllocatedOrder(
@@ -522,8 +535,11 @@ export function parseAllocatedOrder(
     )
   )
     throw new Error("invalid_allocated_order");
+  const { dispatch: sent, ...rest } = record;
+  const dispatch = parsePurchaseOrderDispatch(sent);
   return {
-    ...record,
+    ...rest,
+    ...(dispatch && { dispatch }),
     lines: record.lines.map((line) =>
       line.receiving === undefined
         ? line

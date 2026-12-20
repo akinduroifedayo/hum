@@ -18,6 +18,7 @@ import {
   useCommentControls,
   useCommentThread,
 } from "./comments/Thread.tsx";
+import { PurchaseDispatchEntry } from "./PurchaseDispatchEntry.tsx";
 import { PurchaseReceiving } from "./PurchaseReceiving.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
 import { ServiceVendorDate } from "./ServiceVendorDate.tsx";
@@ -211,13 +212,19 @@ export function PurchaseOrderPage({
           }}
         />
       </section>
-      {(thread || result?.order?.receiving) && (
+      {(thread || result?.order?.receiving || result?.order?.dispatch) && (
         <aside
           ref={activity}
           className="purchase-activity"
           aria-label={w.activity}
         >
           <h2 className="hum-type-title-section">{w.activity}</h2>
+          {order?.dispatch && (
+            <PurchaseDispatchEntry
+              dispatch={order.dispatch}
+              zone={site.time_zone}
+            />
+          )}
           <div className="purchase-stack" ref={setReceiptRail} />
           {thread && <CommentThreadState thread={thread} />}
           {thread &&

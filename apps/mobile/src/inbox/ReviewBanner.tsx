@@ -18,6 +18,8 @@ export interface LateOnRecord {
   rejected: string | null;
   /** The open entries this person may read (#153); absent on records that list none. */
   cards?: LateCard[];
+  /** How many of the open entries are counts awaiting approval, so not late. */
+  held?: number;
 }
 
 /**
@@ -81,13 +83,15 @@ function LateBanner({
   timeZone?: string;
 }) {
   const { colors } = useShell();
-  const { itemId } = late;
+  const { itemId, held = 0 } = late;
+  const lateOpen = late.open - held;
   const lines = [
-    late.open === 0
+    lateOpen === 0
       ? null
-      : late.open === 1
+      : lateOpen === 1
         ? inboxCopy.lateWaiting
-        : inboxCopy.lateWaitingMany(late.open),
+        : inboxCopy.lateWaitingMany(lateOpen),
+    held > 0 ? inboxCopy.awaitingApproval : null,
   ].filter((line): line is string => line !== null);
   return (
     <View

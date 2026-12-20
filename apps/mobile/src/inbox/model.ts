@@ -8,6 +8,7 @@ import {
   correctionFor,
   type FieldReview,
   fieldReviewsOf,
+  isApprovalHold,
   isNoteEffect,
   type Keep,
   type LateReason,
@@ -510,6 +511,7 @@ export function lateOf(
   itemId: string | null;
   rejected: string | null;
   cards: LateCard[];
+  held: number;
 } | null {
   const open = store
     .records("sync_conflict")
@@ -548,6 +550,9 @@ export function lateOf(
           ]
         : [],
     ),
+    held: open.filter(
+      (entry) => entry.detail && isApprovalHold(entry.late_reason),
+    ).length,
   };
 }
 

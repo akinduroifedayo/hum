@@ -52,6 +52,11 @@ export function isLateReason(value: unknown): value is LateReason {
   return LATE_REASONS.includes(value as LateReason);
 }
 
+/** A count held because its value met the site's approval limit: not late. */
+export function isApprovalHold(reason: LateReason): boolean {
+  return reason === "count_discrepancy";
+}
+
 export type ReviewResolution = "accepted" | "noted" | "rejected";
 
 /** A rejection's reason, which the author sees: 1 to 500 characters. */

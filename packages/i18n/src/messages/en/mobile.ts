@@ -1711,6 +1711,10 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.reviewQueue": "Review queue",
   "mobile.inbox.copy.inboxCopy.sentForReview": "Sent for review",
   "mobile.inbox.copy.inboxCopy.lateEntry": "Late entry",
+  "mobile.inbox.copy.inboxCopy.awaitingApproval": "Awaiting approval",
+  "mobile.inbox.copy.inboxCopy.whyApprovalIsNeeded": "Why approval is needed",
+  "mobile.inbox.copy.inboxCopy.approvalNeededExplained":
+    "The value of this adjustment meets or exceeds the site’s approval limit.",
   "mobile.inbox.copy.inboxCopy.afterRetired": "After it was Retired",
   "mobile.inbox.copy.inboxCopy.afterAccessEnded": "After access ended",
   "mobile.inbox.copy.inboxCopy.afterClosed": "After it was Closed",

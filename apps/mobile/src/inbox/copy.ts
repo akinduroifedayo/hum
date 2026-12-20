@@ -71,6 +71,11 @@ export const inboxCopy = {
   reviewQueue: t("mobile.inbox.copy.inboxCopy.reviewQueue"),
   sentForReview: t("mobile.inbox.copy.inboxCopy.sentForReview"),
   lateEntry: t("mobile.inbox.copy.inboxCopy.lateEntry"),
+  awaitingApproval: t("mobile.inbox.copy.inboxCopy.awaitingApproval"),
+  whyApprovalIsNeeded: t("mobile.inbox.copy.inboxCopy.whyApprovalIsNeeded"),
+  approvalNeededExplained: t(
+    "mobile.inbox.copy.inboxCopy.approvalNeededExplained",
+  ),
   afterRetired: t("mobile.inbox.copy.inboxCopy.afterRetired"),
   afterAccessEnded: t("mobile.inbox.copy.inboxCopy.afterAccessEnded"),
   afterClosed: t("mobile.inbox.copy.inboxCopy.afterClosed"),

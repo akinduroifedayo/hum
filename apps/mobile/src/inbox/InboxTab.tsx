@@ -8,9 +8,11 @@ import {
   correctionFor,
   dayWithYear,
   documentTextProblem,
+  isApprovalHold,
   isDay,
   isWorkOrderStatus,
   type Keep,
+  type LateReason,
   MAX_DOCUMENT_NOTE,
   MAX_REJECT_REASON_LENGTH,
   type MovementReviewDecision,
@@ -545,6 +547,11 @@ function LateSection({
   );
 }
 
+/** `Late entry`, or `Awaiting approval` for a count held for its value. */
+function lateLabel({ late_reason }: { late_reason: LateReason }) {
+  return isApprovalHold(late_reason) ? copy.awaitingApproval : copy.lateEntry;
+}
+
 function lateName(item: LateItem): string {
   const sent =
     item.entry.table_name === "document_note"
@@ -602,7 +609,7 @@ function LateRow({
     .join(" · ");
   return (
     <Press
-      label={[item.record?.code, lateName(item), line, meta, copy.lateEntry]
+      label={[item.record?.code, lateName(item), line, meta, lateLabel(entry)]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
@@ -625,7 +632,7 @@ function LateRow({
         </HumText>
         <RowPill
           icon="warning"
-          pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          pill={{ label: lateLabel(entry), tone: "amber", reason: null }}
           style={styles.latePill}
         />
       </View>
@@ -844,7 +851,7 @@ function LateSheet({
       <View style={styles.heading}>
         <RowPill
           icon="warning"
-          pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          pill={{ label: lateLabel(entry), tone: "amber", reason: null }}
           style={styles.latePill}
         />
         <HumText
@@ -956,7 +963,18 @@ function LateSheet({
           );
         })}
       </View>
-      <Section title={copy.whyItsLate}>
+      <Section
+        title={
+          isApprovalHold(entry.late_reason)
+            ? copy.whyApprovalIsNeeded
+            : copy.whyItsLate
+        }
+        foot={
+          isApprovalHold(entry.late_reason)
+            ? copy.approvalNeededExplained
+            : undefined
+        }
+      >
         <InfoRow
           label={
             picked

@@ -202,6 +202,7 @@ export const session = {
     "Check the recorded status before trying again.",
   "session.purchases.reapproval": "Fresh approval required",
   "session.purchases.retained": "Approval retained",
+  "session.purchases.dispatchActor": "{name}, {role}",
   "session.serialSpare.audit.removed": "Recorded removal of a serialised spare",
   "session.serialSpare.audit.costLinked":
     "Linked repair expense to a serialised spare",

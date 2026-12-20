@@ -21,6 +21,7 @@ import { TextInput, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
 import { PhoneAllocatedReceiving } from "./PhoneAllocatedReceiving.tsx";
 import { PhoneDeliveryResolution } from "./PhoneDeliveryResolution.tsx";
+import { PhoneOrderActivity } from "./PhoneOrderActivity.tsx";
 import {
   PhonePurchaseReceiving,
   PhoneReceiptSources,
@@ -439,6 +440,9 @@ export function PhoneAllocatedOrder({
                 </Button>
               ))}
             </>
+          )}
+          {record.dispatch && (
+            <PhoneOrderActivity dispatch={record.dispatch} timeZone={zone} />
           )}
         </>
       )}

@@ -99,10 +99,17 @@ export function NeedsReviewPill({ className = "" }: { className?: string }) {
   );
 }
 
-export function LateChip({ className = "" }: { className?: string }) {
+/** `Late entry`, or `Awaiting approval` for a count held for its value. */
+export function LateChip({
+  className = "",
+  label = copy.lateEntry,
+}: {
+  className?: string;
+  label?: string;
+}) {
   return (
     <Badge color="amber" className={`pill-start ${className}`.trim()}>
-      {copy.lateEntry}
+      {label}
     </Badge>
   );
 }
