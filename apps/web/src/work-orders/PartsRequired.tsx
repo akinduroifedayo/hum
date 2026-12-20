@@ -355,6 +355,7 @@ export function useLiveReservations(
       previous.source.siteId === siteId &&
       previous.source.orderId === orderId;
     const refresh = () => reload();
+    const read = () => client(siteId, orderId, abort.signal, refresh, personId);
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
       // Refresh only the reservation data. A page reload would close the sheet.
@@ -364,16 +365,17 @@ export function useLiveReservations(
         source: {
           ...source,
           commit: (command, token) =>
-            signal.save(() => source.commit(command, token)),
+            signal.save(
+              () => source.commit(command, token),
+              // The same revision keeps the dialog open to check the outcome.
+              () =>
+                void read().then(
+                  (next) => put({ ...next, revision: source.revision }),
+                  () => {},
+                ),
+            ),
           async refreshReview() {
-            const next = await client(
-              siteId,
-              orderId,
-              abort.signal,
-              refresh,
-              personId,
-            );
-            put(next);
+            put(await read());
           },
         },
       });
@@ -383,26 +385,23 @@ export function useLiveReservations(
         ? { ...previous, source: { ...previous.source, refreshing: true } }
         : previous,
     );
-    void client(siteId, orderId, abort.signal, refresh, personId).then(
-      put,
-      () => {
-        if (abort.signal.aborted) return;
-        setLoaded((previous) => {
-          const priorKit = matches(previous) ? previous?.source.kit : undefined;
-          return {
-            client,
-            personId,
-            source: {
-              ...pendingReservations(siteId, orderId, refresh),
-              ...(priorKit && {
-                kit: { api: priorKit.api, result: { error: "failed" } },
-              }),
-              failed: true,
-            },
-          };
-        });
-      },
-    );
+    void read().then(put, () => {
+      if (abort.signal.aborted) return;
+      setLoaded((previous) => {
+        const priorKit = matches(previous) ? previous?.source.kit : undefined;
+        return {
+          client,
+          personId,
+          source: {
+            ...pendingReservations(siteId, orderId, refresh),
+            ...(priorKit && {
+              kit: { api: priorKit.api, result: { error: "failed" } },
+            }),
+            failed: true,
+          },
+        };
+      });
+    });
     return () => abort.abort();
   }, [client, orderId, siteId, personId, online, epoch, syncRevision, signal]);
   if (!client || !orderId) return undefined;

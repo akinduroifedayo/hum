@@ -32,7 +32,12 @@ async function liveMove(commits: number[]) {
       });
     }
     posts.push(`commit ${body.review_token[0]}`);
-    if (commits.shift() === 409)
+    const answer = commits.shift();
+    if (answer === 0) {
+      await anotherWrite(); // Someone's write lands while the answer is lost.
+      return new Response("{");
+    }
+    if (answer === 409)
       return Response.json(
         { error: "part_reservation_review_required" },
         { status: 409 },
@@ -48,6 +53,7 @@ async function liveMove(commits: number[]) {
   assert.ok(load);
   let abort = new AbortController();
   let loads = 0;
+  let rereads = 0;
   let source: ReservationSource | undefined;
   const put = async () => {
     loads++;
@@ -56,7 +62,13 @@ async function liveMove(commits: number[]) {
       ...next,
       newId: () => id(7),
       accessibleOrders: host.source.accessibleOrders,
-      commit: (command, token) => live.save(() => next.commit(command, token)),
+      commit: (command, token) =>
+        live.save(
+          () => next.commit(command, token),
+          () => {
+            rereads++;
+          },
+        ),
       refreshReview: put,
     };
   };
@@ -78,6 +90,7 @@ async function liveMove(commits: number[]) {
       await new Promise((settle) => setImmediate(settle));
       return loads;
     },
+    rereads: () => rereads,
     leave,
   };
 }
@@ -99,6 +112,7 @@ it("a reviewed move opens, saves, and later writes still reload (#1121)", async 
   assert.equal((await editor.submit())?.reservation_id, id(7));
   assert.equal(writeSignal.current() - before, 1);
   assert.equal(await move.loads(), 1);
+  assert.equal(move.rereads(), 0);
   await anotherWrite();
   assert.equal(await move.loads(), 2);
   move.leave();
@@ -125,5 +139,19 @@ it("a stock change on commit needs a fresh review before a new commit (#1121)", 
   assert.ok(fresh.review);
   assert.equal((await fresh.submit())?.reservation_id, id(7));
   assert.deepEqual(move.posts, ["preview", "commit a", "preview", "commit b"]);
+  move.leave();
+});
+
+it("a save with an unreadable answer reads the rows again and can still be checked (#1121)", async () => {
+  const move = await liveMove([0]);
+  const editor = new ReservationEditor(move.host(), id(4));
+  editor.select(id(3));
+  await editor.submit();
+  await editor.submit();
+  assert.equal(editor.uncertain, true);
+  assert.equal(move.rereads(), 1);
+  assert.equal(editor.host.source.current(), true);
+  await anotherWrite();
+  assert.equal(await move.loads(), 2);
   move.leave();
 });

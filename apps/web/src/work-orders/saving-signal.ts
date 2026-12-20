@@ -1,9 +1,13 @@
+import type { ReservationSource } from "@hum/session";
 import type { writeSignal } from "../api-call.ts";
+
+type Answer = Awaited<ReturnType<ReservationSource["commit"]>>;
 
 /**
  * The write signal as one screen sees it: the screen's own saves leave it
  * alone, so a reload cannot abort the save before its answer is read (#1121).
- * Each answer already refreshes the screen; other screens still see the write.
+ * A saved or stale answer already refreshes the screen. Any other answer calls
+ * `reread`, so the writes it missed still show. Other screens see every write.
  */
 export function savingSignal(signal: typeof writeSignal) {
   let skipped = 0;
@@ -13,13 +17,19 @@ export function savingSignal(signal: typeof writeSignal) {
   return {
     subscribe: signal.subscribe,
     current,
-    async save<T>(run: () => Promise<T>): Promise<T> {
+    async save(
+      run: () => Promise<Answer>,
+      reread: () => void,
+    ): Promise<Answer> {
       held = current();
       saving++;
+      let answer: Answer = "unknown";
       try {
-        return await run();
+        answer = await run();
+        return answer;
       } finally {
         if (--saving === 0) skipped = signal.current() - held;
+        if (answer === "unknown") reread();
       }
     },
   };
