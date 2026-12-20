@@ -41,11 +41,13 @@ import {
   GRANT_ACTIONS,
   type HoldReason,
   isAgentListAction,
+  isApprovalHold,
   isCreateProposal,
   isProposalFieldOf,
   isRole,
   type LabourAccess,
   type LabourSetting,
+  type LateReason,
   labourAccess,
   type NameplateLedgerField,
   nameplateAiLine,
@@ -1470,6 +1472,14 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
   ];
 }
 
+/** Whether a review queue entry is a count waiting for approval, not a late entry. */
+function heldForApproval(entry: Record<string, unknown>): boolean {
+  return isApprovalHold({
+    table_name: String(entry.table_name),
+    late_reason: entry.late_reason as LateReason,
+  });
+}
+
 function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   if (
     row.table_name === "part_bin_count" ||
@@ -1707,7 +1717,9 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
       row.action === "create" &&
       key === "priority"
         ? auditDisplayWords.priorityGiven
-        : column.name;
+        : late && key === "late_reason" && heldForApproval(row.after_value)
+          ? t("server.audit.fieldsOf.why_held")
+          : column.name;
     fields.push({ name, before, after, ...auditFieldFormat(key) });
   }
   const ledger = nameplateOf(row);
@@ -2893,7 +2905,15 @@ function actionOf(row: Row, viewer: Viewer): string {
     }
     case "sync_conflict":
       if (after.route === "review_queue") {
-        if (row.action === "create") return t("server.audit.actionOf.87");
+        const held = heldForApproval(after);
+        if (row.action === "create")
+          return held
+            ? t("server.audit.actionOf.held")
+            : t("server.audit.actionOf.87");
+        if (held && after.status === "resolved" && before.status !== "resolved")
+          return after.resolution === "rejected"
+            ? t("server.audit.actionOf.held.rejected")
+            : t("server.audit.actionOf.held.accepted");
         if (after.status === "resolved" && before.status !== "resolved")
           return after.resolution === "rejected"
             ? t("server.audit.actionOf.88")
@@ -2902,7 +2922,9 @@ function actionOf(row: Row, viewer: Viewer): string {
               : t("server.audit.actionOf.90");
         if (after.status === "open" && before.status === "resolved")
           return row.created_by.startsWith("system:")
-            ? t("server.audit.actionOf.91")
+            ? held
+              ? t("server.audit.actionOf.held.reopened")
+              : t("server.audit.actionOf.91")
             : t("server.audit.actionOf.92");
         break;
       }

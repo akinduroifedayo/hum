@@ -428,6 +428,11 @@ export const server = {
   "server.audit.actionOf.90": "Late entry accepted",
   "server.audit.actionOf.91": "Late entry opened again",
   "server.audit.actionOf.92": "Decision undone",
+  "server.audit.actionOf.held": "Count adjustment awaiting approval",
+  "server.audit.actionOf.held.rejected": "Count adjustment rejected",
+  "server.audit.actionOf.held.accepted": "Count adjustment accepted",
+  "server.audit.actionOf.held.reopened": "Count adjustment opened again",
+  "server.audit.fieldsOf.why_held": "Why approval is needed",
   "server.audit.actionOf.93": "Conflict opened",
   "server.audit.actionOf.94": "Conflict settled",
   "server.audit.actionOf.95": "Choice undone",
@@ -711,7 +716,7 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_timing":
     "Count and movement timing unclear",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_discrepancy":
-    "Count adjustment awaiting approval",
+    "The value of this adjustment meets or exceeds the site’s approval limit.",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off":
     "After the checklist was signed off",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.reject_reason": "Reason",

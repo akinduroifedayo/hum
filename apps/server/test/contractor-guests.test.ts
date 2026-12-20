@@ -822,6 +822,44 @@ describe("a guest's work on assigned work orders (#176)", () => {
     );
     assert.equal(await h.sync.finalizeDue(), 1);
     assert.equal(await readStock(), "7.000");
+    // Activity names each held count for what it is, never as late (#1121).
+    const trail = await call(as("Admin"), "GET", `/api/sites/${site.id}/audit`);
+    assert.equal(trail.status, 200);
+    const entryIds = async (review: string) =>
+      (
+        await h.pool.query<{ id: string }>(
+          "SELECT id::text FROM audit_entry WHERE table_name = 'sync_conflict' AND record_id = $1",
+          [review],
+        )
+      ).rows.map(({ id }) => id);
+    const activityOf = (ids: string[]) =>
+      (
+        trail.body.entries as {
+          id: string;
+          action: string;
+          fields: { name: string; after: string | null }[];
+        }[]
+      )
+        .filter((entry) => ids.includes(entry.id))
+        .map(({ action, fields }) => [
+          action,
+          ...fields.map(({ name, after }) => `${name}: ${after}`),
+        ])
+        .reverse();
+    assert.deepEqual(activityOf(await entryIds(receipt.review_id)), [
+      [
+        "Count adjustment awaiting approval",
+        "Why approval is needed: After access ended",
+      ],
+      ["Count adjustment accepted"],
+    ]);
+    assert.deepEqual(activityOf(await entryIds(pending.review_id)), [
+      [
+        "Count adjustment awaiting approval",
+        "Why approval is needed: The value of this adjustment meets or exceeds the site’s approval limit.",
+      ],
+      ["Count adjustment accepted"],
+    ]);
     const nextOrder = await workOrder(site);
     await assign(nextOrder, [jo.id]);
     const nextPath = `/api/work-orders/${nextOrder}`;

@@ -621,6 +621,35 @@ test("a live count posts once to the bin and cost book and holds stale or large 
       `Activity includes ${action} with its saved reason`,
     );
   }
+  const trail = await h.app.request(
+    `http://hum.test/api/sites/${site.id}/audit`,
+    { headers: h.bearer((await h.signIn(h.admin)).token) },
+  );
+  assert.equal(trail.status, 200);
+  const all = (await trail.json()) as {
+    entries: { id: string; action: string }[];
+  };
+  const actionsOn = async (review: string) => {
+    const ids = (
+      await h.pool.query<{ id: string }>(
+        "SELECT id::text FROM audit_entry WHERE table_name = 'sync_conflict' AND record_id = $1",
+        [review],
+      )
+    ).rows.map(({ id }) => id);
+    return all.entries
+      .filter((entry) => ids.includes(entry.id))
+      .map((entry) => entry.action)
+      .reverse();
+  };
+  assert.deepEqual(await actionsOn(rejectedReview.review_id), [
+    "Count adjustment awaiting approval",
+    "Count adjustment rejected",
+  ]);
+  // A count that really arrived late still says so.
+  assert.deepEqual(await actionsOn(replayReview), [
+    "Late entry received",
+    "Late entry rejected",
+  ]);
   const refusedReplay = await queue(replayedBody);
   assert.equal(refusedReplay.status, 409);
   assert.deepEqual(await refusedReplay.json(), { outcome: "rejected" });

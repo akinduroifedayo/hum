@@ -2716,6 +2716,41 @@ export const AUDIT_COLUMNS = perLanguage(
     }) satisfies Record<string, Record<string, AuditColumn>>,
 );
 
+/** What a count sends or holds for review: not the columns it's stored in. */
+const SENT_COUNT = perLanguage((): Record<string, AuditColumn> => {
+  const amount = (name: string): Shown => ({
+    name,
+    show: (v) =>
+      typeof v === "number" || typeof v === "string" ? String(v) : UNSHOWN,
+  });
+  const counted = amount(
+    sessionText(
+      "session.conflicts.FIELD_LABELS.part_bin_count.counted_quantity",
+    ),
+  );
+  return {
+    ...hidden("bin", "part_bin_id", "balance_version", "expected_quantity"),
+    quantity: counted,
+    counted_quantity: counted,
+    counted_at: siteTime(
+      sessionText("session.conflicts.FIELD_LABELS.part_bin_count.counted_at"),
+    ),
+    movement_quantity: amount(
+      sessionText(
+        "session.conflicts.FIELD_LABELS.part_bin_count.movement_quantity",
+      ),
+    ),
+    proposed_adjustment: amount(
+      sessionText(
+        "session.conflicts.FIELD_LABELS.part_bin_count.proposed_adjustment",
+      ),
+    ),
+    reason: literal(
+      sessionText("session.conflicts.FIELD_LABELS.part_bin_count.reason"),
+    ),
+  };
+});
+
 export type AuditColumnTable = keyof typeof AUDIT_COLUMNS;
 
 const COLUMNS: Readonly<
@@ -2728,7 +2763,12 @@ const ADD_ONE =
 
 /** How the trail shows `table.column`; null (or a throw under test) when it has no entry. */
 export function auditColumn(table: string, column: string): AuditColumn | null {
-  const columns = Object.hasOwn(COLUMNS, table) ? COLUMNS[table] : undefined;
+  const columns =
+    table === "part_bin_count"
+      ? SENT_COUNT
+      : Object.hasOwn(COLUMNS, table)
+        ? COLUMNS[table]
+        : undefined;
   if (columns && Object.hasOwn(columns, column))
     return columns[column] as AuditColumn;
   // i18n-ignore: a developer diagnostic, thrown under node --test; never shown
