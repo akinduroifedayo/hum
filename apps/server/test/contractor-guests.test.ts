@@ -779,6 +779,15 @@ describe("a guest's work on assigned work orders (#176)", () => {
     const pending = threshold.body.receipts?.[0];
     assert.equal(pending?.outcome, "late", JSON.stringify(threshold.body));
     assert.equal(await readStock(), "8.000");
+    // Hum never sends a guest the held count's cost (#1121).
+    const pulled = await call(jo.token, "POST", "/api/sync/pull", {
+      cursors: {},
+    });
+    assert.equal(pulled.status, 200);
+    assert.doesNotMatch(
+      JSON.stringify([threshold.body, pulled.body]),
+      /cost_variance|"average"/,
+    );
     const accepted = await push(as("Supervisor"), {
       table: "sync_conflict",
       op: "command",

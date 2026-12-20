@@ -131,3 +131,34 @@ it("draws no box when an entry has nothing to compare", () => {
   });
   assert.equal(card(html), undefined);
 });
+
+const count: ReviewItem = {
+  entry: {
+    ...item.entry,
+    table_name: "part_bin_count",
+    late_reason: "count_discrepancy",
+    late_was: { expected_quantity: "10.000" },
+    fields: {
+      quantity: "8.000",
+      proposed_adjustment: "-2.000",
+      reason: "Two seals missing",
+    },
+  },
+  record: null,
+};
+
+it("shows a held count's cost variance, and no empty row without cost access", () => {
+  const permitted = card(
+    sheet({
+      ...count,
+      entry: {
+        ...count.entry,
+        cost_variance: { amount: "16.0000", currency: "USD" },
+      },
+    }),
+  );
+  assert.match(permitted ?? "", /Cost variance.*16\.00/s);
+  const withheld = card(sheet(count)) ?? "";
+  assert.match(withheld, /Two seals missing/);
+  assert.doesNotMatch(withheld, /Cost variance|\$/);
+});

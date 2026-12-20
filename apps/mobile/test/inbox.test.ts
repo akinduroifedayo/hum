@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { UNDO_MS } from "@hum/session";
+import { movementMoney, UNDO_MS, wasNowOf } from "@hum/session";
 import type { Receipt, RefusalReason, ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -663,6 +663,39 @@ describe("late entries on the phone (#77)", () => {
     assert.equal(decided.review[0]?.decision?.kind, "reject");
     assert.equal(decided.needsReview, 0);
     assert.equal(lateOf(store, decided, "asset", PUMP)?.itemId, null);
+  });
+
+  it("shows a held count's cost variance only when Hum sent it (#1121)", () => {
+    const rowsOf = (over: Record<string, unknown>) => {
+      const store = storeWith([
+        [
+          "sync_conflict",
+          entry(true, {
+            table_name: "part_bin_count",
+            late_reason: "count_discrepancy",
+            late_was: { expected_quantity: "10.000" },
+            entry_op: "create",
+            entry_fields: {
+              quantity: "8.000",
+              proposed_adjustment: "-2.000",
+              reason: "Two seals missing",
+            },
+            ...over,
+          }),
+        ],
+      ]);
+      const item = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone")
+        .review[0];
+      assert.ok(item);
+      return wasNowOf(item.entry).filter(
+        ({ field }) => field === "Cost variance",
+      );
+    };
+    assert.deepEqual(
+      rowsOf({ cost_variance: { amount: "16.0000", currency: "USD" } }),
+      [{ field: "Cost variance", was: null, now: movementMoney("USD", 16) }],
+    );
+    assert.deepEqual(rowsOf({}), []);
   });
 
   it("shows its author the entry in Sent for review with the rejection's reason, and others only the record's marker", () => {
