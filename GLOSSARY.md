@@ -107,7 +107,7 @@ A named working period on a day. Work orders are scheduled to a day and shift, n
 The hours a crew or shift has available, shown against the hours planned into it.
 
 **Backlog**:
-Approved work orders not yet scheduled.
+Count Approved and Planned work orders and Scheduled orders missing a day or shift. Exclude all other statuses. Count each order once.
 
 **Unlocked week**:
 A week whose schedule has not been locked. Break-in work and schedule compliance are not counted.
@@ -199,11 +199,11 @@ The state of a number that has a target and meets it. A number that has a target
 The state of a whole-site number that could take a target when no Admin has set one. Hum never marks such a number good or bad.
 
 **Time to repair**:
-The name on screen for mean time to repair (MTTR): the average time an asset stays stopped, from its downtime records. The exact calculation is settled with Reports in milestone 5.
+The name on screen for mean time to repair (MTTR): the average time an asset stays stopped, from its downtime records. Average full stop durations for restarts in the period, merging overlaps per asset.
 _Avoid_: MTTR in user-facing text, except inside the number's on-screen definition
 
 **Time between stops**:
-The name on screen for mean time between failures (MTBF): the average time an asset runs between one stop and the next, from its downtime records. The exact calculation is settled with Reports in milestone 5.
+The name on screen for mean time between failures (MTBF): the average time an asset runs between one stop and the next, from its downtime records. Use complete restart-to-next-stop gaps per asset ending in the period. This measures recorded gaps, not verified runtime.
 _Avoid_: MTBF in user-facing text, except inside the number's on-screen definition; uptime
 
 ### Sync
