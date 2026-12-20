@@ -4,6 +4,7 @@ import { scrollParent } from "../activity-return-dom.ts";
 import { LivePurchases } from "../LivePurchases.tsx";
 import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.tsx";
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
+import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
 import "../request-view.css";
 import {
@@ -386,7 +387,10 @@ export function Shell({
     allocatedId?: string;
     stockAlert?: boolean;
     sourceRequest?: boolean;
+    openKey?: number;
   } | null>(null);
+  // Each opening of a stock alert remounts Purchases, the same alert too.
+  const stockAlertOpens = useRef(0);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -1091,6 +1095,7 @@ export function Shell({
           siteId: site.id,
           id: target.id,
           stockAlert: true,
+          openKey: ++stockAlertOpens.current,
         });
         return;
       case "purchase_order":
@@ -1338,7 +1343,16 @@ export function Shell({
     // PMs again from PMs goes back to the list, as the crumb does.
     if (next === "pms" && page === "pms" && !requestView)
       guard(() => pms.openList());
-    else if (next !== page || requestView || purchaseOrder)
+    else if (
+      next !== page ||
+      requestView ||
+      purchaseOrder ||
+      shouldResetPurchasesOnNav(
+        page,
+        next,
+        Boolean(purchaseInitial?.stockAlert),
+      )
+    )
       guard(() => leavePage(() => setPage(next)));
   };
   const [workOrdersOpening, setWorkOrdersOpening] = useState(false);
@@ -2410,6 +2424,7 @@ export function Shell({
                 purchaseInitial?.id,
                 purchaseInitial?.allocatedId,
                 purchaseInitial?.sourceRequest,
+                purchaseInitial?.openKey,
               ])}
               site={site}
               prepare={(session.rolesAt[site.code] ?? []).some((role) =>

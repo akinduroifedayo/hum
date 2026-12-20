@@ -231,7 +231,7 @@ describe("shell wiring", () => {
     assert.match(shell, /settings = requestView\s*\? \("request" as const\)/);
     assert.match(
       shell,
-      /if \(next !== page \|\| requestView \|\| purchaseOrder\)/,
+      /if \(\s*next !== page \|\|\s*requestView \|\|\s*purchaseOrder\b/,
     );
   });
 

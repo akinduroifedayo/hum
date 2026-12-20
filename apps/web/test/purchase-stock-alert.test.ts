@@ -85,7 +85,12 @@ describe("stock alert in Purchases (#1121)", () => {
     );
     assert.equal(activeStockAlertSuggestion(alert), SUGGESTION);
     assert.equal(
-      resolvePurchasesPane({ ...NOTHING_OPEN, alert, editor: true, draft: true }),
+      resolvePurchasesPane({
+        ...NOTHING_OPEN,
+        alert,
+        editor: true,
+        draft: true,
+      }),
       "draft",
     );
   });
@@ -155,7 +160,10 @@ describe("stock alert in Purchases (#1121)", () => {
 
   it("Purchases in the navigation leaves an alert open on Purchases", () => {
     const { shouldResetPurchasesOnNav } = rules();
-    assert.equal(shouldResetPurchasesOnNav("purchases", "purchases", true), true);
+    assert.equal(
+      shouldResetPurchasesOnNav("purchases", "purchases", true),
+      true,
+    );
     assert.equal(
       shouldResetPurchasesOnNav("purchases", "purchases", false),
       false,
@@ -172,7 +180,11 @@ describe("stock alert wiring (#1121)", () => {
 
   it("opening a record, a new request or the other list leaves the alert", () => {
     const handlers = {
-      "multi-part order": between(live, "matchingAllocations.map", "matches.map"),
+      "multi-part order": between(
+        live,
+        "matchingAllocations.map",
+        "matches.map",
+      ),
       "single order or request": between(live, "matches.map", "</ul>"),
       "New request": between(live, "queue && !orders", "{w.newRequest}"),
       Combine: between(live, "picked.length > 0", "{w.combine}"),
@@ -198,7 +210,10 @@ describe("stock alert wiring (#1121)", () => {
 
   it("a late alert answer is dropped once the alert is left", () => {
     const fetch = between(live, "stockAlertPath(", "return () =>");
-    assert.match(fetch, /stockAlertAbort\.current = controller|controller\.signal\.aborted/);
+    assert.match(
+      fetch,
+      /stockAlertAbort\.current = controller|controller\.signal\.aborted/,
+    );
     assert.match(fetch, /resolveStockAlert\(/);
     const clear = between(live, "function clearStockAlert", "}");
     assert.match(clear, /stockAlertAbort\.current\?\.abort\(\)/);
@@ -214,7 +229,11 @@ describe("stock alert wiring (#1121)", () => {
   });
 
   it("opening the same alert again remounts Purchases", () => {
-    const opens = between(shell, 'case "part_stock_alert":', "return;\n      case");
+    const opens = between(
+      shell,
+      'case "part_stock_alert":',
+      "return;\n      case",
+    );
     assert.match(opens, /openKey:/);
     const key = between(shell, "<LivePurchases", "site={site}");
     assert.match(key, /purchaseInitial\?\.openKey/);
