@@ -6,6 +6,7 @@ import {
 } from "./comments.ts";
 import type { PurchaseRequestPreview } from "./purchase-requests.ts";
 import type {
+  PurchaseApprovalReason,
   PurchaseJob,
   PurchaseOrderStatus,
   PurchaseRequestStatus,
@@ -166,6 +167,7 @@ export const purchaseCopy = {
   packPrice: t("session.purchases.packPrice"),
   unitPrice: t("session.purchases.unitPrice"),
   total: t("session.purchases.total"),
+  orderTotal: t("session.purchases.orderTotal"),
   expected: t("session.purchases.expected"),
   projected: t("session.purchases.projected"),
   projectionBreakdown: (expected: number, proposed: number) =>
@@ -215,6 +217,8 @@ export const purchaseCopy = {
   invalidLimit: t("session.purchases.invalidLimit"),
   sendAgain: t("session.purchases.sendAgain"),
   reapproval: t("session.purchases.reapproval"),
+  approvalReason: (reason: PurchaseApprovalReason) =>
+    t(`session.purchases.approvalReason.${reason}`),
   retained: t("session.purchases.retained"),
 };
 

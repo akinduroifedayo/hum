@@ -31,7 +31,11 @@ test("combining two covered requests still checks the complete order", () => {
       ],
       limits,
     ),
-    { requestLimitExceeded: [], orderLimitExceeded: [0], changedApproval: [] },
+    {
+      requestLimitExceeded: [],
+      orderLimitExceeded: [0],
+      changedApproval: new Map(),
+    },
   );
 });
 
@@ -49,7 +53,7 @@ test("splitting an order checks the original request against the request limit",
     {
       requestLimitExceeded: [request.id],
       orderLimitExceeded: [],
-      changedApproval: [],
+      changedApproval: new Map(),
     },
   );
 });
@@ -73,12 +77,12 @@ test("same-cost vendor changes and aggregate cost increases require reapproval",
     {
       requestLimitExceeded: [],
       orderLimitExceeded: [],
-      changedApproval: [request.id],
+      changedApproval: new Map([[request.id, ["vendor", "cost"]]]),
     },
   );
-  for (const changed of [
-    { ...newVendor, vendorId: request.vendorId },
-    { ...newVendor, totalMinor: 18000n },
+  for (const { reasons, ...changed } of [
+    { ...newVendor, vendorId: request.vendorId, reasons: ["cost"] },
+    { ...newVendor, totalMinor: 18000n, reasons: ["vendor"] },
   ]) {
     assert.deepEqual(
       checkPurchaseAllocations(
@@ -91,7 +95,7 @@ test("same-cost vendor changes and aggregate cost increases require reapproval",
       {
         requestLimitExceeded: [],
         orderLimitExceeded: [],
-        changedApproval: [request.id],
+        changedApproval: new Map([[request.id, reasons]]),
       },
     );
   }
@@ -130,7 +134,11 @@ test("an unchanged split and a reduction can reuse approval", () => {
       [{ allocations: [{ ...half, units: 2, totalMinor: 10000n }] }],
       limits,
     ),
-    { requestLimitExceeded: [], orderLimitExceeded: [], changedApproval: [] },
+    {
+      requestLimitExceeded: [],
+      orderLimitExceeded: [],
+      changedApproval: new Map(),
+    },
   );
 });
 
@@ -146,7 +154,7 @@ test("units above the approved quote require fresh approval within demand capaci
     {
       requestLimitExceeded: [],
       orderLimitExceeded: [],
-      changedApproval: [request.id],
+      changedApproval: new Map([[request.id, ["units"]]]),
     },
   );
 });
@@ -163,7 +171,7 @@ test("a missing ceiling cannot authorize an order when limits are enabled", () =
     {
       requestLimitExceeded: [request.id],
       orderLimitExceeded: [0],
-      changedApproval: [],
+      changedApproval: new Map(),
     },
   );
 });

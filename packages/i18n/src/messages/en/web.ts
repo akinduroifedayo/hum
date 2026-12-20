@@ -84,6 +84,8 @@ export const web = {
     "Ask a question or tell the next shift what you found.",
   "web.comments.emptyWorkOrder":
     "Everyone who can read this work order sees it.",
+  "web.comments.emptyPurchaseOrder":
+    "Everyone who can read this purchase order sees it.",
   "web.comments.emptyAsset": "Everyone who can read this asset sees it.",
   "web.comments.emptyRequest":
     "Everyone who can read this request sees it. The requester sees only messages marked To requester.",

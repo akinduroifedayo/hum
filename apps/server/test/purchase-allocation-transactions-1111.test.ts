@@ -78,6 +78,22 @@ test("split and combined orders keep request and job origins under the purchasin
     const a = await request(12, reviewer);
     const b = await request(12, reviewer);
     const combine = [[line(a), line(b)]];
+    async function reasons(orders: ReturnType<typeof line>[][]) {
+      const result = await service?.createAllocatedOrders(
+        buyer,
+        site.id,
+        orders,
+        randomUUID(),
+        { preview: true },
+      );
+      assert.ok(result && "preview" in result && result.preview);
+      return result.preview.map((order) => [
+        order.status,
+        order.approval_reasons,
+      ]);
+    }
+    assert.deepEqual(await reasons([[line(a)]]), [["approved", []]]);
+    assert.deepEqual(await reasons(combine), [["pending", ["limit"]]]);
     const batchId = randomUUID();
     const combined = await service.createAllocatedOrders(
       buyer,
@@ -201,6 +217,14 @@ test("split and combined orders keep request and job origins under the purchasin
     );
 
     const c = await request(24, backup);
+    assert.deepEqual(await reasons([[line(c)], [line(c, fixture.second.id)]]), [
+      ["pending", ["vendor"]],
+      ["pending", ["vendor"]],
+    ]);
+    const e = await request(12, reviewer);
+    assert.deepEqual(await reasons([[line(c), line(e)]]), [
+      ["pending", ["approvers"]],
+    ]);
     const split = await service.createAllocatedOrders(buyer, site.id, [
       [line(c)],
       [line(c, fixture.second.id)],

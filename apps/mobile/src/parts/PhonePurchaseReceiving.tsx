@@ -6,6 +6,7 @@ import {
   purchaseCopy,
   purchaseDestinationLabel,
   receiptQuantities,
+  receivedTotalText,
   receivingJobs,
   receivingCopy as w,
 } from "@hum/session";
@@ -244,6 +245,11 @@ export function PhonePurchaseReceiving({
               }}
             />
           ))}
+          {quantities && !service && (
+            <Note>
+              {receivedTotalText(quantities, Boolean(live.destination))}
+            </Note>
+          )}
           {!quantities && Object.values(draft).some(Boolean) && (
             <Note error>{w.invalid}</Note>
           )}

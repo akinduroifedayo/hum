@@ -55,6 +55,22 @@ export const session = {
   "session.purchase-receiving.packs": "Whole packs",
   "session.purchase-receiving.loose": "Loose units",
   "session.purchase-receiving.damaged": "Damaged units",
+  "session.purchase-receiving.receivedStock": {
+    one: "Total received · {count} stock unit",
+    other: "Total received · {count} stock units",
+  },
+  "session.purchase-receiving.receivedStockDamaged": {
+    one: "Total received · {count} stock unit (includes {damaged} damaged)",
+    other: "Total received · {count} stock units (includes {damaged} damaged)",
+  },
+  "session.purchase-receiving.receivedUnits": {
+    one: "Total received · {count} unit",
+    other: "Total received · {count} units",
+  },
+  "session.purchase-receiving.receivedUnitsDamaged": {
+    one: "Total received · {count} unit (includes {damaged} damaged)",
+    other: "Total received · {count} units (includes {damaged} damaged)",
+  },
   "session.purchase-receiving.accepted": "Accepted units",
   "session.purchase-receiving.held": "Held outside stock",
   "session.purchase-receiving.due": "Still due",
@@ -144,6 +160,7 @@ export const session = {
   "session.purchases.packPrice": "Pack price",
   "session.purchases.unitPrice": "Unit price",
   "session.purchases.total": "Total",
+  "session.purchases.orderTotal": "Order total",
   "session.purchases.expected": "Expected arrival",
   "session.purchases.projected": "Projected availability",
   "session.purchases.projectionBreakdown":
@@ -201,6 +218,16 @@ export const session = {
   "session.purchases.sendAgain":
     "Check the recorded status before trying again.",
   "session.purchases.reapproval": "Fresh approval required",
+  "session.purchases.approvalReason.vendor": "Vendor added or changed",
+  "session.purchases.approvalReason.cost": "Higher cost",
+  "session.purchases.approvalReason.units": "More units",
+  "session.purchases.approvalReason.price": "Higher unit price",
+  "session.purchases.approvalReason.limit":
+    "Above the earlier approver’s limit",
+  "session.purchases.approvalReason.approvers":
+    "Requests have different approvers",
+  "session.purchases.approvalReason.approver":
+    "The earlier approver can’t approve this order",
   "session.purchases.retained": "Approval retained",
   "session.purchases.dispatchActor": "{name}, {role}",
   "session.serialSpare.audit.removed": "Recorded removal of a serialised spare",

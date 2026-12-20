@@ -720,7 +720,9 @@ export function CommentThreadState({ thread }: { thread: WebThread }) {
               ? "web.comments.emptyRequest"
               : thread.ref.table === "asset"
                 ? "web.comments.emptyAsset"
-                : "web.comments.emptyWorkOrder",
+                : thread.ref.table === "purchase_order"
+                  ? "web.comments.emptyPurchaseOrder"
+                  : "web.comments.emptyWorkOrder",
           )}
         </p>
       </div>

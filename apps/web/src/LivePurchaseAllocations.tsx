@@ -4,7 +4,9 @@ import {
   type AllocationLineDraft,
   type AllocationPreview,
   allocatedOrdersPath,
+  allocationApprovalText,
   allocationBalanceText,
+  allocationRowText,
   directPurchaseCopy,
   formatMinor,
   groupAllocationDraft,
@@ -233,7 +235,7 @@ export function LivePurchaseAllocations({
               </h3>
               <p>
                 {formatMinor(BigInt(order.total_minor))} {order.currency} ·{" "}
-                {w[order.status]}
+                {allocationApprovalText(order)}
               </p>
               {order.lines.map((line) => {
                 const source = sources.find(({ id }) => id === line.request_id);
@@ -376,6 +378,14 @@ export function LivePurchaseAllocations({
                           />
                         )}
                       </Row>
+                    ))}
+                    {allocationRowText(
+                      row,
+                      sources.flatMap(({ id }) => fields(id)),
+                      offers ?? [],
+                      Boolean(source.destination),
+                    ).map((text) => (
+                      <p key={text}>{text}</p>
                     ))}
                     {all.length > 1 && (
                       <button

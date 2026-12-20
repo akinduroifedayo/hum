@@ -5,6 +5,7 @@ import {
   purchaseDestinationLabel,
   purchaseReceiptInput,
   receiptQuantities,
+  receivedTotalText,
   receivingCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -77,7 +78,7 @@ export function PhoneAllocatedReceiving({
     };
     const blank = Object.values(delivery).every((value) => value === 0);
     const quantities = blank
-      ? { accepted: 0, damaged: 0, held: 0, due }
+      ? { delivered: 0, accepted: 0, damaged: 0, held: 0, due }
       : receiving?.enabled
         ? receiptQuantities(delivery, {
             packSize: terms.pack_size,
@@ -294,6 +295,11 @@ export function PhoneAllocatedReceiving({
               }
             />
           ))}
+          {plan.quantities && !plan.blank && (
+            <Note>
+              {receivedTotalText(plan.quantities, Boolean(current.destination))}
+            </Note>
+          )}
           {!plan.quantities && <Note error>{w.invalid}</Note>}
           {status === "changed" && <Note error>{w.changed}</Note>}
           <Button onPress={() => (entry ? setEntry(entry - 1) : onBack())}>

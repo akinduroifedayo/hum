@@ -1,4 +1,4 @@
-import { purchaseLimitCovers } from "@hum/session";
+import { type PurchaseApprovalReason, purchaseLimitCovers } from "@hum/session";
 
 interface ApprovedRequest {
   id: string;
@@ -68,7 +68,7 @@ export function checkPurchaseAllocations(
   }
 
   const requestLimitExceeded: string[] = [];
-  const changedApproval: string[] = [];
+  const changedApproval = new Map<string, PurchaseApprovalReason[]>();
   for (const request of requests) {
     const total = totals.get(request.id);
     if (!total || !affected.has(request.id)) continue;
@@ -82,13 +82,12 @@ export function checkPurchaseAllocations(
     ) {
       requestLimitExceeded.push(request.id);
     }
-    if (
-      total.vendorChanged ||
-      total.cost > request.totalMinor ||
-      total.units > (request.approvedUnits ?? request.units)
-    ) {
-      changedApproval.push(request.id);
-    }
+    const reasons: PurchaseApprovalReason[] = [];
+    if (total.vendorChanged) reasons.push("vendor");
+    if (total.cost > request.totalMinor) reasons.push("cost");
+    if (total.units > (request.approvedUnits ?? request.units))
+      reasons.push("units");
+    if (reasons.length) changedApproval.set(request.id, reasons);
   }
 
   const orderLimitExceeded = orders.flatMap(({ allocations }, index) => {

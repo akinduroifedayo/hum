@@ -9,6 +9,7 @@ import {
   purchaseReceiptsPath,
   receiptFault,
   receiptQuantities,
+  receivedTotalText,
   receivingJobs,
 } from "../src/purchase-receiving.ts";
 import {
@@ -55,6 +56,38 @@ test("purchase receiving review keeps damage, held and due separate", () => {
     loose_units: 2,
     damaged_units: 0,
   });
+});
+
+test("whole packs and loose units read as one total that includes damage", () => {
+  const total = (
+    packs: number,
+    looseUnits: number,
+    damagedUnits: number,
+    direct = false,
+  ) => {
+    const quantities = receiptQuantities(
+      { packs, looseUnits, damagedUnits },
+      { packSize: 5, outstanding: 12 },
+    );
+    assert.ok(quantities);
+    return receivedTotalText(quantities, direct);
+  };
+  assert.equal(
+    total(2, 2, 2),
+    "Total received · 12 stock units (includes 2 damaged)",
+  );
+  assert.equal(total(2, 0, 0), "Total received · 10 stock units");
+  assert.equal(total(0, 1, 0), "Total received · 1 stock unit");
+  assert.equal(
+    total(0, 1, 1),
+    "Total received · 1 stock unit (includes 1 damaged)",
+  );
+  assert.equal(total(0, 1, 0, true), "Total received · 1 unit");
+  assert.equal(
+    total(1, 0, 1, true),
+    "Total received · 5 units (includes 1 damaged)",
+  );
+  assert.equal(total(3, 0, 0), "Total received · 15 stock units");
 });
 
 test("linked work orders read as code and title, never as a raw id", () => {

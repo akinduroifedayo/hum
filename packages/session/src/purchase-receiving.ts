@@ -60,6 +60,26 @@ export function receiptQuantities(
   };
 }
 
+export function receivedTotalText(
+  {
+    delivered,
+    damaged,
+  }: Pick<
+    NonNullable<ReturnType<typeof receiptQuantities>>,
+    "delivered" | "damaged"
+  >,
+  direct: boolean,
+) {
+  const params = { count: delivered, damaged };
+  if (direct)
+    return damaged
+      ? t("session.purchase-receiving.receivedUnitsDamaged", params)
+      : t("session.purchase-receiving.receivedUnits", params);
+  return damaged
+    ? t("session.purchase-receiving.receivedStockDamaged", params)
+    : t("session.purchase-receiving.receivedStock", params);
+}
+
 /** The delivery field to correct when `receiptQuantities` finds no answer. */
 export function receiptFault(
   delivery: PurchaseDelivery,
