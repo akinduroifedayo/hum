@@ -1,4 +1,10 @@
-import { type AssetCostGroup, type CostKindId, dayIn } from "@hum/session";
+import {
+  type AssetCostGroup,
+  type CostKindId,
+  type DirectPurchaseCostLine,
+  dayIn,
+  type StockPartCostLine,
+} from "@hum/session";
 import type { CostPeriod } from "./cost-api.ts";
 import { costCopy as words } from "./cost-copy.ts";
 import {
@@ -44,7 +50,7 @@ export interface RollupGroup {
   at: string;
   /** The work order's own asset, which may sit deeper than its selector. */
   assetId: string;
-  workOrder: { id: string; code: string };
+  workOrder: { id: string; code: string } | null;
   /** Formatted. */
   amount: string;
   /** The source lines, newest first. */
@@ -68,7 +74,18 @@ export function rollupGroupOf(group: AssetCostGroup): RollupGroup {
         }
       : group.kind === "other"
         ? { labour: null, other: group.lines }
-        : { labour: null, other: [], purchases: group.lines },
+        : group.kind === "parts"
+          ? {
+              labour: null,
+              other: [],
+              purchases: group.lines.filter(
+                (line): line is DirectPurchaseCostLine => "order_id" in line,
+              ),
+              stockParts: group.lines.filter(
+                (line): line is StockPartCostLine => "returned" in line,
+              ),
+            }
+          : { labour: null, other: [], purchases: group.lines },
   ).reverse();
   return {
     key: group.key,

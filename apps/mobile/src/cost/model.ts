@@ -7,6 +7,11 @@ import {
   hundredths,
   money,
   type PeriodCost,
+  roundTenThousandthsToCents,
+  type StockPartCostLine,
+  stockPartCostLineOf,
+  stockPartCostMeta,
+  tenThousandths,
   type WorkOrderCost,
 } from "@hum/session";
 
@@ -94,6 +99,15 @@ export type CostLine =
       category: string;
       amount: string;
       purchase: DirectPurchaseCostLine;
+    }
+  | {
+      kind: "parts";
+      key: string;
+      at: string;
+      title: string;
+      category: string;
+      amount: string;
+      stock: StockPartCostLine;
     };
 
 /** A line's current row, as `POST /api/other-costs/:id/correct` replaces it. */
@@ -167,6 +181,16 @@ export function parseWorkOrderCost(value: unknown): WorkOrderCost | null {
     (!purchases || purchaseLines?.length !== purchases.length)
   )
     return null;
+  const rawParts = value.part_lines;
+  const stockParts = Array.isArray(rawParts)
+    ? rawParts.map(stockPartCostLineOf)
+    : undefined;
+  const partLines = stockParts?.filter((line) => line !== null);
+  if (
+    rawParts !== undefined &&
+    (!stockParts || partLines?.length !== stockParts.length)
+  )
+    return null;
   if (
     !labour ||
     !parts ||
@@ -181,6 +205,7 @@ export function parseWorkOrderCost(value: unknown): WorkOrderCost | null {
   return {
     currency,
     ...(purchaseLines && { purchase_lines: purchaseLines }),
+    ...(partLines && { part_lines: partLines }),
     labour,
     parts,
     services,
@@ -480,6 +505,7 @@ export function costLines(input: {
   other: readonly OtherWireLine[];
   labourAllowed: boolean;
   purchases?: readonly DirectPurchaseCostLine[] | undefined;
+  stockParts?: readonly StockPartCostLine[] | undefined;
 }): CostLine[] {
   const labour = input.labourAllowed
     ? input.labour.map(
@@ -528,7 +554,18 @@ export function costLines(input: {
       purchase: line,
     }),
   );
-  return [...labour, ...other, ...purchases].sort(
+  const stock = (input.stockParts ?? []).map(
+    (line): CostLine => ({
+      kind: "parts",
+      key: line.id,
+      at: line.recorded_at,
+      title: line.name,
+      category: stockPartCostMeta(line),
+      amount: money(roundTenThousandthsToCents(tenThousandths(line.amount))),
+      stock: line,
+    }),
+  );
+  return [...labour, ...other, ...purchases, ...stock].sort(
     (a, b) =>
       Date.parse(a.at) - Date.parse(b.at) ||
       COST_KINDS.indexOf(a.kind) - COST_KINDS.indexOf(b.kind) ||

@@ -67,10 +67,12 @@ export function PartCost({
   site,
   scope,
   online,
+  refresh = 0,
 }: {
   site: string;
   scope: PartCostScope;
   online: boolean;
+  refresh?: number;
 }) {
   const key =
     "asset_id" in scope
@@ -79,11 +81,24 @@ export function PartCost({
         ? scope.work_order_id
         : scope.location_id;
   return online ? (
-    <PartCostRead key={`${site}/${key}`} site={site} scope={scope} />
+    <PartCostRead
+      key={`${site}/${key}`}
+      site={site}
+      scope={scope}
+      refresh={refresh}
+    />
   ) : null;
 }
 
-function PartCostRead({ site, scope }: { site: string; scope: PartCostScope }) {
+function PartCostRead({
+  site,
+  scope,
+  refresh,
+}: {
+  site: string;
+  scope: PartCostScope;
+  refresh: number;
+}) {
   const [cost, setCost] = useState("");
   const revision = useSyncExternalStore(
     writeSignal.subscribe,
@@ -113,10 +128,11 @@ function PartCostRead({ site, scope }: { site: string; scope: PartCostScope }) {
           );
       });
     return () => request.abort();
-  }, [site, work, asset, location, revision]);
+  }, [site, work, asset, location, revision, refresh]);
   return cost ? (
     <p>
-      {t("session.part-issue.cost")} <strong>{cost}</strong>
+      {t(work ? "session.part-issue.workOrderCost" : "session.part-issue.cost")}{" "}
+      <strong>{cost}</strong>
     </p>
   ) : null;
 }
@@ -130,6 +146,7 @@ export function PartIssues({
   job,
   part,
   api = catalogue,
+  refresh = 0,
   onChanged,
   onSignedOut,
   onCataloguePresence,
@@ -142,6 +159,7 @@ export function PartIssues({
   job?: Job;
   part?: PartSummary;
   api?: PartsApi;
+  refresh?: number;
   onChanged?: () => void;
   onSignedOut?: () => void;
   onCataloguePresence?: (orderId: string, hasParts: boolean) => void;
@@ -194,7 +212,17 @@ export function PartIssues({
         }
       });
     return () => read.abort();
-  }, [site, orderId, partId, online, revision, attempt, api, onSignedOut]);
+  }, [
+    site,
+    orderId,
+    partId,
+    online,
+    revision,
+    refresh,
+    attempt,
+    api,
+    onSignedOut,
+  ]);
 
   const hasParts = issues?.some(partsCountForCloseOut) ?? false;
   useEffect(() => {
@@ -214,6 +242,7 @@ export function PartIssues({
           site={site}
           scope={{ work_order_id: job.id }}
           online={online}
+          refresh={refresh}
         />
       )}
       {mayIssue && (

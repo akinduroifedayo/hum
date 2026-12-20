@@ -5,6 +5,9 @@ import {
   type LabourAccess,
   type LabourLine,
   money,
+  roundTenThousandthsToCents,
+  type StockPartCostLine,
+  tenThousandths,
   type WorkOrderLabour,
 } from "./labour-cost.ts";
 import type { OtherCostLine } from "./other-cost.ts";
@@ -26,7 +29,7 @@ export interface AssetCostScope {
 }
 
 interface GroupBase {
-  /** `<work order id>:<kind>`. */
+  /** `<work order id>:<kind>`, `checkpoint:<wo>:<scope>:parts`, or `direct:<asset>:parts`. */
   key: string;
   /** The newest line's instant. */
   at: string;
@@ -34,19 +37,19 @@ interface GroupBase {
   scope: string;
   /** The work order's own asset, which may sit deeper than `scope`. */
   asset_id: string;
-  work_order: { id: string; code: string };
+  /** Null for charges booked directly or re-charged to the asset. */
+  work_order: { id: string; code: string } | null;
   amount: string;
 }
+
+export type AssetPartsCostLine = DirectPurchaseCostLine | StockPartCostLine;
 
 export type AssetCostGroup = GroupBase &
   (
     | { kind: "labour"; hours_ms: number; lines: LabourLine[] }
     | { kind: "other"; hours_ms: null; lines: OtherCostLine[] }
-    | {
-        kind: "parts" | "services";
-        hours_ms: null;
-        lines: DirectPurchaseCostLine[];
-      }
+    | { kind: "parts"; hours_ms: null; lines: AssetPartsCostLine[] }
+    | { kind: "services"; hours_ms: null; lines: DirectPurchaseCostLine[] }
   );
 
 /** `GET /api/assets/:id/cost/lines`. */
@@ -69,7 +72,8 @@ export interface AssetCostLinesQuery {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CURSOR = /^(\d{1,15})~([0-9a-f-]{36}:(?:labour|parts|services|other))$/;
+const CURSOR =
+  /^(\d{1,15})~((?:direct:|checkpoint:)?[0-9a-f-]{36}(?::[0-9a-f-]{36})?:(?:labour|parts|services|other))$/;
 
 interface Place {
   ms: number;
@@ -138,9 +142,16 @@ export function assetCostLines(input: {
     code: string;
     asset_id: string;
     scope: string;
+    checkpoint?: boolean;
     labour: WorkOrderLabour;
     other: readonly OtherCostLine[];
     purchases?: readonly DirectPurchaseCostLine[];
+    stockParts?: readonly StockPartCostLine[];
+  }[];
+  directParts?: readonly {
+    asset_id: string;
+    scope: string;
+    lines: readonly StockPartCostLine[];
   }[];
   query: AssetCostLinesQuery;
 }): AssetCostLines {
@@ -150,6 +161,10 @@ export function assetCostLines(input: {
     return day >= from && day <= to;
   };
   const groups: AssetCostGroup[] = [];
+  const scopeUnits = new Map(input.scopes.map((id) => [id, 0n]));
+  const addScopeUnits = (scope: string, units: bigint) => {
+    scopeUnits.set(scope, (scopeUnits.get(scope) ?? 0n) + units);
+  };
   for (const wo of input.workOrders) {
     const base = {
       scope: wo.scope,
@@ -163,61 +178,109 @@ export function assetCostLines(input: {
             .sort((a, b) => newestFirst(a.started_at, b.started_at))
         : [];
     const [newestTimed] = timed;
-    if (newestTimed)
+    if (newestTimed) {
+      const cents = timed.reduce(
+        (sum, l) => sum + (l.cost ? hundredths(l.cost) : 0n),
+        0n,
+      );
+      addScopeUnits(wo.scope, cents * 100n);
       groups.push({
         ...base,
         key: `${wo.id}:labour`,
         kind: "labour",
         at: newestTimed.started_at,
-        amount: money(
-          timed.reduce(
-            (sum, l) => sum + (l.cost ? hundredths(l.cost) : 0n),
-            0n,
-          ),
-        ),
+        amount: money(cents),
         hours_ms: timed.reduce((sum, l) => sum + l.ms, 0),
         lines: timed,
       });
+    }
     const spent = wo.other
       .filter((l) => within(l.recorded_at))
       .sort((a, b) => newestFirst(a.recorded_at, b.recorded_at));
     const [newestSpent] = spent;
-    if (newestSpent)
+    if (newestSpent) {
+      const cents = spent.reduce((sum, l) => sum + hundredths(l.amount), 0n);
+      addScopeUnits(wo.scope, cents * 100n);
       groups.push({
         ...base,
         key: `${wo.id}:other`,
         kind: "other",
         at: newestSpent.recorded_at,
-        amount: money(spent.reduce((sum, l) => sum + hundredths(l.amount), 0n)),
+        amount: money(cents),
         hours_ms: null,
         lines: spent,
       });
-    for (const kind of ["parts", "services"] as const) {
-      const bought = (wo.purchases ?? [])
-        .filter((line) => line.kind === kind && within(line.recorded_at))
-        .sort((a, b) => newestFirst(a.recorded_at, b.recorded_at));
-      const newest = bought[0];
-      if (newest)
-        groups.push({
-          ...base,
-          kind,
-          key: `${wo.id}:${kind}`,
-          at: newest.recorded_at,
-          amount: money(
-            bought.reduce((sum, line) => sum + hundredths(line.amount), 0n),
-          ),
-          hours_ms: null,
-          lines: bought,
-        });
+    }
+    const partLines: AssetPartsCostLine[] = [
+      ...(wo.purchases ?? []).filter(
+        (line) => line.kind === "parts" && within(line.recorded_at),
+      ),
+      ...(wo.stockParts ?? []).filter((line) => within(line.recorded_at)),
+    ].sort((a, b) => newestFirst(a.recorded_at, b.recorded_at));
+    const [newestPart] = partLines;
+    if (newestPart) {
+      const units = partLines.reduce(
+        (sum, line) => sum + tenThousandths(line.amount),
+        0n,
+      );
+      addScopeUnits(wo.scope, units);
+      groups.push({
+        ...base,
+        kind: "parts",
+        key: wo.checkpoint
+          ? `checkpoint:${wo.id}:${wo.scope}:parts`
+          : `${wo.id}:parts`,
+        at: newestPart.recorded_at,
+        amount: money(roundTenThousandthsToCents(units)),
+        hours_ms: null,
+        lines: partLines,
+      });
+    }
+    const services = (wo.purchases ?? [])
+      .filter((line) => line.kind === "services" && within(line.recorded_at))
+      .sort((a, b) => newestFirst(a.recorded_at, b.recorded_at));
+    const [newestService] = services;
+    if (newestService) {
+      const cents = services.reduce(
+        (sum, line) => sum + hundredths(line.amount),
+        0n,
+      );
+      addScopeUnits(wo.scope, cents * 100n);
+      groups.push({
+        ...base,
+        kind: "services",
+        key: `${wo.id}:services`,
+        at: newestService.recorded_at,
+        amount: money(cents),
+        hours_ms: null,
+        lines: services,
+      });
     }
   }
-  groups.sort((a, b) => order(placeOf(a), placeOf(b)));
-  const totals = new Map(input.scopes.map((id) => [id, 0n]));
-  for (const group of groups)
-    totals.set(
-      group.scope,
-      (totals.get(group.scope) ?? 0n) + hundredths(group.amount),
+  for (const entry of input.directParts ?? []) {
+    const lines = entry.lines
+      .filter((line) => within(line.recorded_at))
+      .sort((a, b) => newestFirst(a.recorded_at, b.recorded_at));
+    const [newest] = lines;
+    if (!newest) continue;
+    const units = lines.reduce(
+      (sum, line) => sum + tenThousandths(line.amount),
+      0n,
     );
+    addScopeUnits(entry.scope, units);
+    groups.push({
+      key: `direct:${entry.asset_id}:parts`,
+      kind: "parts",
+      at: newest.recorded_at,
+      scope: entry.scope,
+      asset_id: entry.asset_id,
+      work_order: null,
+      amount: money(roundTenThousandthsToCents(units)),
+      hours_ms: null,
+      lines,
+    });
+  }
+  groups.sort((a, b) => order(placeOf(a), placeOf(b)));
   const matching = groups.filter(
     (g) =>
       (query.scope === null || g.scope === query.scope) &&
@@ -234,7 +297,7 @@ export function assetCostLines(input: {
   return {
     scopes: input.scopes.map((id) => ({
       asset_id: id,
-      total: money(totals.get(id) ?? 0n),
+      total: money(roundTenThousandthsToCents(scopeUnits.get(id) ?? 0n)),
     })),
     groups: page,
     lines: matching.reduce((sum, g) => sum + g.lines.length, 0),

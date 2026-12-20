@@ -215,3 +215,49 @@ test("defaults to the last 30 site days, keyed by asset, site, person, period", 
     }),
   );
 });
+
+test("rollupGroups includes stock part lines and rounds once on the sum", () => {
+  const withStock: RollupOrder[] = [
+    {
+      order: { id: "wo-stock", code: "WO-1109", asset_id: "pump" },
+      labour: { excludes_labour: false, lines: [] },
+      other: [],
+      stockParts: [
+        {
+          id: "st-1",
+          kind: "parts",
+          returned: false,
+          name: "Seal Kit",
+          quantity: 1.5,
+          unit: "each",
+          issuer: "Dana Reyes",
+          amount: "16.0040",
+          recorded_at: "2026-12-07T14:00:00.000Z",
+        },
+        {
+          id: "st-2",
+          kind: "parts",
+          returned: false,
+          name: "Washer",
+          quantity: 0.5,
+          unit: "each",
+          issuer: "Dana Reyes",
+          amount: "0.0040",
+          recorded_at: "2026-12-07T15:00:00.000Z",
+        },
+      ],
+    },
+  ];
+  const groups = rollupGroups({
+    orders: withStock,
+    period,
+    timeZone: TZ,
+    labourShown: true,
+    selfId: "pump",
+    scopeOf: () => "pump",
+  });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0]?.kind, "parts");
+  assert.equal(groups[0]?.amount, "16.01");
+  assert.equal(groups[0]?.lines.length, 2);
+});

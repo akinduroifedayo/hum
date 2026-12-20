@@ -488,4 +488,53 @@ describe("asset cost lines", () => {
     ])
       assert.equal(parseAssetCostLines(broken), null, JSON.stringify(broken));
   });
+
+  it("reads stock part lines and direct-charge groups with null work_order", () => {
+    const stockLine = {
+      id: "st-1",
+      kind: "parts" as const,
+      returned: true,
+      name: "Seal Kit",
+      quantity: 1.5,
+      unit: "each",
+      issuer: "Dana Reyes",
+      amount: "-12.0000",
+      recorded_at: "2026-12-07T15:00:00.000Z",
+    };
+    const directPage = {
+      scopes: [
+        { asset_id: ASSET, total: "-12.00" },
+        { asset_id: CHILD, total: "0.00" },
+      ],
+      groups: [
+        {
+          key: `direct:${ASSET}:parts`,
+          kind: "parts" as const,
+          at: stockLine.recorded_at,
+          scope: ASSET,
+          asset_id: ASSET,
+          work_order: null,
+          amount: "-12.00",
+          hours_ms: null,
+          lines: [stockLine],
+        },
+      ],
+      lines: 1,
+      more: 0,
+      next_cursor: null,
+    };
+    assert.deepEqual(parseAssetCostLines(directPage), directPage);
+    const woCost = parseWorkOrderCost({
+      currency: "USD",
+      labour: { ms: 0, lines: 0, amount: "0.00" },
+      parts: { amount: "-12.00", lines: 1 },
+      services: { amount: "0.00", lines: 0 },
+      other: { amount: "0.00", lines: 0 },
+      total: "-12.00",
+      excludes_labour: false,
+      part_lines: [stockLine],
+    });
+    assert.ok(woCost);
+    assert.deepEqual(woCost.part_lines, [stockLine]);
+  });
 });

@@ -403,3 +403,50 @@ test("the asset roll-up ledger is one shared section, not a card in a card (#649
   assert.match(rollup, /<View style=\{\{ paddingHorizontal: spacing\.lg \}\}>/);
   assert.match(rollup, /paddingLeft: 24,\s*paddingBottom: spacing\.sm,/);
 });
+
+test("stock part cost lines parse, format issuer metadata, keep negative credits and omit purchase links", () => {
+  const issued = {
+    id: "st-1",
+    kind: "parts" as const,
+    returned: false,
+    name: "Late Seal Kit",
+    quantity: 1.5,
+    unit: "each",
+    issuer: "Dana Reyes",
+    amount: "12.0000",
+    recorded_at: "2026-12-07T14:00:00.000Z",
+  };
+  const returned = {
+    id: "st-2",
+    kind: "parts" as const,
+    returned: true,
+    name: "Late Seal Kit",
+    quantity: 0.5,
+    unit: "each",
+    issuer: "Dana Reyes",
+    amount: "-4.0000",
+    recorded_at: "2026-12-07T15:00:00.000Z",
+  };
+  const parsed = parseWorkOrderCost({
+    ...open,
+    parts: kind("8.00", 2),
+    total: "108.00",
+    part_lines: [issued, returned],
+  });
+  assert.ok(parsed);
+  assert.deepEqual(parsed.part_lines, [issued, returned]);
+  const lines = costLines({
+    labour: [],
+    other: [],
+    labourAllowed: true,
+    stockParts: parsed.part_lines,
+  });
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0]?.title, "Late Seal Kit");
+  assert.equal(lines[0]?.category, "Issued · 1.5 each · Dana Reyes");
+  assert.equal(lines[0]?.amount, "12.00");
+  assert.ok(!("purchase" in (lines[0] ?? {})));
+  assert.equal(lines[1]?.category, "Returned · 0.5 each · Dana Reyes");
+  assert.equal(lines[1]?.amount, "-4.00");
+  assert.ok(!("purchase" in (lines[1] ?? {})));
+});

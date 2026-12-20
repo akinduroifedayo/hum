@@ -203,6 +203,7 @@ export function CostSection({
         labour: readout.excludesLabour ? null : view.labour,
         other: view.other.lines,
         purchases: view.cost.purchase_lines,
+        stockParts: view.cost.part_lines,
       }),
     [view, readout],
   );

@@ -129,6 +129,7 @@ export function costApi(
           labour: labour.value.lines,
           other: other.value.lines,
           purchases: cost.value.purchase_lines,
+          stockParts: cost.value.part_lines,
           labourAllowed: !readout.excludes_labour,
         }),
         correct: other.value.correct,
@@ -205,6 +206,7 @@ export function costApi(
           labour: labour.value,
           other: other.value.lines,
           purchases: summary.value.purchase_lines,
+          stockParts: summary.value.part_lines,
         });
       }
       return {

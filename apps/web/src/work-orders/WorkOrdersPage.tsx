@@ -631,6 +631,7 @@ export function WorkOrdersPage({
     },
   );
 
+  const [partsRefresh, setPartsRefresh] = useState(0);
   const orderId = order?.id ?? null;
   const lateEntries = useContext(ReviewContext);
   const lateOpen =
@@ -640,6 +641,7 @@ export function WorkOrdersPage({
     reload();
     record?.retry();
     loadDetail(id);
+    setPartsRefresh((n) => n + 1);
   });
   useEffect(() => {
     const now = orderId === null ? null : { id: orderId, open: lateOpen };
@@ -1399,9 +1401,11 @@ export function WorkOrdersPage({
                   }))
               : [],
         }}
+        refresh={partsRefresh}
         onCataloguePresence={onCataloguePresence}
         onChanged={() => {
           loadDetail(order.id);
+          setPartsRefresh((n) => n + 1);
           (reservations ?? liveReservations)?.refresh();
         }}
       />
@@ -1809,7 +1813,10 @@ export function WorkOrdersPage({
               api={costApi}
               workOrderId={order.id}
               timeZone={site.time_zone}
-              refreshKey={withFixes(costRefreshKey(state), categoryFixes)}
+              refreshKey={withFixes(
+                costRefreshKey(state),
+                categoryFixes + partsRefresh,
+              )}
               locked={isLocked(order.status)}
               online={online}
               media={detail.media}

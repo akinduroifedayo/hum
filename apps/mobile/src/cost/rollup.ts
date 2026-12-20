@@ -6,6 +6,9 @@ import {
   dayLabel,
   hundredths,
   money,
+  roundTenThousandthsToCents,
+  type StockPartCostLine,
+  tenThousandths,
   type WorkOrder,
 } from "@hum/session";
 import {
@@ -80,6 +83,7 @@ export interface RollupOrder {
   labour: { excludes_labour: boolean; lines: readonly LabourWireLine[] };
   other: readonly OtherWireLine[];
   purchases?: readonly DirectPurchaseCostLine[] | undefined;
+  stockParts?: readonly StockPartCostLine[] | undefined;
 }
 
 export type RollupKind = (typeof COST_KINDS)[number];
@@ -123,7 +127,7 @@ export function rollupGroups(input: {
     return day >= period.from && day <= period.to;
   };
   const groups: RollupGroup[] = [];
-  for (const { order, labour, other, purchases } of input.orders) {
+  for (const { order, labour, other, purchases, stockParts } of input.orders) {
     const assetId = order.asset_id ?? input.selfId;
     const shown = input.labourShown && !labour.excludes_labour;
     // A running timer (ended_at null, or no cost yet) isn't counted.
@@ -140,14 +144,21 @@ export function rollupGroups(input: {
       labour: timed,
       other: spent,
       purchases: purchases?.filter((line) => within(line.recorded_at)),
+      stockParts: stockParts?.filter((line) => within(line.recorded_at)),
       labourAllowed: shown,
     }).reverse();
     for (const kind of COST_KINDS) {
       const mine = lines.filter((l) => l.kind === kind);
       const newest = mine[0];
       if (!newest) continue;
-      const cents = mine.reduce(
-        (sum, l) => sum + (l.amount ? hundredths(l.amount) : 0n),
+      const units = mine.reduce(
+        (sum, l) =>
+          sum +
+          ("stock" in l
+            ? tenThousandths(l.stock.amount)
+            : l.amount
+              ? tenThousandths(l.amount)
+              : 0n),
         0n,
       );
       groups.push({
@@ -157,7 +168,7 @@ export function rollupGroups(input: {
         scope: input.scopeOf(assetId),
         assetId,
         workOrder: { id: order.id, code: order.code },
-        amount: money(cents),
+        amount: money(roundTenThousandthsToCents(units)),
         ms:
           kind === "labour"
             ? mine.reduce((sum, l) => sum + (l.kind === "labour" ? l.ms : 0), 0)
