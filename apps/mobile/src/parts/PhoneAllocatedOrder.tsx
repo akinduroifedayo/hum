@@ -195,9 +195,11 @@ export function PhoneAllocatedOrder({
             accessibilityRole="header"
             color={colors.textPrimary}
           >
-            {record.vendor_name}
+            {record.order.code
+              ? `${record.order.code} · ${record.vendor_name}`
+              : record.vendor_name}
           </HumText>
-          <Note>{`${record.order.id} · ${w.version} ${record.order.version} · ${w[record.order.status]}`}</Note>
+          <Note>{`${w.version} ${record.order.version} · ${w[record.order.status]}`}</Note>
           {record.lines.some(
             ({ destination, receiving }) =>
               receiving?.enabled && destination?.line_kind !== "service",
@@ -211,7 +213,10 @@ export function PhoneAllocatedOrder({
             return (
               <View key={line.id}>
                 <Note>
-                  {line.part_name ?? line.request_id} ·{" "}
+                  {[line.request_code, line.part_name]
+                    .filter(Boolean)
+                    .join(" · ")}{" "}
+                  ·{" "}
                   {directPurchaseCopy.label(
                     line.destination?.line_kind ?? "stock",
                   )}
@@ -289,10 +294,15 @@ export function PhoneAllocatedOrder({
                     <Note>{`${receivingCopy.accepted} ${row.accepted} · ${receivingCopy.damaged} ${row.damaged} · ${receivingCopy.held} ${row.supplier_return || row.amendment?.status === "accepted" ? 0 : row.held} · ${receivingCopy.due} ${row.due}`}</Note>
                     {row.held_acceptance?.actor && (
                       <Note>
-                        {purchaseExceptionCopy.acceptedBy(
-                          row.held_acceptance.actor,
-                          row.held_acceptance.amendment_id,
-                        )}
+                        {record.order.code
+                          ? purchaseExceptionCopy.acceptedByAmendmentTo(
+                              row.held_acceptance.actor,
+                              record.order.code,
+                            )
+                          : purchaseExceptionCopy.acceptedBy(
+                              row.held_acceptance.actor,
+                              row.held_acceptance.amendment_id,
+                            )}
                       </Note>
                     )}
                   </View>

@@ -250,7 +250,11 @@ export function PurchaseDeliveryResolution({
               </p>
             )}
             {row.amendment && (
-              <p>{words.amendmentStatus(row.amendment.status)}</p>
+              <p>
+                {(data.order_code ?? order.code)
+                  ? `${words.amendmentTo(data.order_code ?? order.code ?? "")} · ${words.amendmentStatus(row.amendment.status)}`
+                  : words.amendmentStatus(row.amendment.status)}
+              </p>
             )}
             {!review &&
               data.can_resolve &&
@@ -330,7 +334,7 @@ export function PurchaseDeliveryResolution({
           {purchaseReceivingPanelLabel(
             words.close,
             fresh ?? order,
-            data.request_id,
+            data.request_code ?? "",
             line,
           )}
         </button>

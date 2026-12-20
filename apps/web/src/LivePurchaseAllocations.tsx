@@ -240,7 +240,16 @@ export function LivePurchaseAllocations({
                 const destination = source?.destination;
                 return (
                   <div key={line.request_id}>
-                    <strong>{source?.part_name ?? line.request_id}</strong>
+                    <strong>
+                      {source?.code ? (
+                        <>
+                          <span className="wo-code">{source.code}</span> ·{" "}
+                          {source.part_name}
+                        </>
+                      ) : (
+                        source?.part_name
+                      )}
+                    </strong>
                     {destination && (
                       <p>
                         {directPurchaseCopy.label(destination.line_kind)} ·{" "}
@@ -248,7 +257,7 @@ export function LivePurchaseAllocations({
                       </p>
                     )}
                     <p>
-                      {line.request_id} · {w.assigned} {line.units} · {w.packs}{" "}
+                      {w.assigned} {line.units} · {w.packs}{" "}
                       {line.terms.packs ?? w.unknown} ·{" "}
                       {destination ? w.units : w.stockUnits}{" "}
                       {line.terms.stock_units} · {w.packExcess}{" "}
@@ -265,7 +274,16 @@ export function LivePurchaseAllocations({
           ))
         : sources.map((source) => (
             <section key={source.id} className="purchase-section">
-              <h3>{source.part_name}</h3>
+              <h3>
+                {source.code ? (
+                  <>
+                    <span className="wo-code">{source.code}</span> ·{" "}
+                    {source.part_name}
+                  </>
+                ) : (
+                  source.part_name
+                )}
+              </h3>
               {source.destination && (
                 <p>
                   {directPurchaseCopy.label(source.destination.line_kind)} ·{" "}
@@ -273,7 +291,7 @@ export function LivePurchaseAllocations({
                 </p>
               )}
               <p>
-                {source.id} · {w.requested} {source.terms.stock_units} ·{" "}
+                {w.requested} {source.terms.stock_units} ·{" "}
                 {allocationBalanceText(source, fields(source.id))}
               </p>
               {!source.allocation_remaining && <p>{w.noBalance}</p>}

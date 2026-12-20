@@ -874,6 +874,7 @@ export function assignedBinCountOf(value: unknown): AssignedBinCount | null {
 export interface WorkOrderServiceBooking {
   key: number;
   order_id: string | null;
+  order_code?: string;
   allocated: boolean;
   dispatched: boolean;
   dated: boolean;
@@ -881,13 +882,20 @@ export interface WorkOrderServiceBooking {
 
 function serviceBookingOf(value: unknown): WorkOrderServiceBooking | null {
   if (!isObject(value)) return null;
-  const { key, order_id, allocated, dispatched, dated } = value;
+  const { key, order_id, order_code, allocated, dispatched, dated } = value;
   return typeof key === "number" &&
     (typeof order_id === "string" || order_id === null) &&
     typeof allocated === "boolean" &&
     typeof dispatched === "boolean" &&
     typeof dated === "boolean"
-    ? { key, order_id, allocated, dispatched, dated }
+    ? {
+        key,
+        order_id,
+        ...(typeof order_code === "string" && { order_code }),
+        allocated,
+        dispatched,
+        dated,
+      }
     : null;
 }
 

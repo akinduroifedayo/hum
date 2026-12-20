@@ -268,9 +268,17 @@ async function load(
             approval.payload->>'held_amendment_id' AS held_amendment_id,
             (approval.payload->'order_version')::integer AS allocated_order_version,
             to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
-            CASE n.record_table WHEN 'work_order' THEN w.code WHEN 'asset' THEN ast.code
+            CASE n.record_table
+              WHEN 'work_order' THEN w.code
+              WHEN 'asset' THEN ast.code
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code'
-              WHEN 'part_stock_alert' THEN stock_part.code END AS code,
+              WHEN 'part_stock_alert' THEN stock_part.code
+              WHEN 'purchase_order' THEN po.code
+              WHEN 'purchase_request' THEN CASE
+                WHEN approval.payload ? 'held_amendment_id' THEN NULL
+                ELSE coalesce(pao.code, po.code, pr.code)
+              END
+            END AS code,
             CASE n.record_table
               WHEN 'work_order' THEN w.title
               WHEN 'equipment_flag' THEN f.name
@@ -279,14 +287,36 @@ async function load(
               WHEN 'asset' THEN ast.name
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
               WHEN 'part_stock_alert' THEN stock_part.name
+              WHEN 'purchase_order' THEN po_vendor.name
+              WHEN 'purchase_request' THEN CASE
+                WHEN approval.payload ? 'held_amendment_id' THEN coalesce(pha_po.code, pha_pao.code)
+                ELSE coalesce(pao_vendor.name, po_vendor.name, pr_part.name)
+              END
             END AS title,
             d.title_message_key AS document_title_message_key
      FROM notification n
      LEFT JOIN LATERAL (
        SELECT e.payload FROM notification_item i JOIN hum_event e ON e.id = i.event_id
-       WHERE i.notification_id = n.id AND (e.payload ? 'allocated_order_id' OR e.payload ? 'held_amendment_id')
+       WHERE i.notification_id = n.id
+         AND (e.payload ? 'allocated_order_id' OR e.payload ? 'held_amendment_id' OR e.payload ? 'order_id')
+       ORDER BY e.created_at DESC, e.id DESC
        LIMIT 1
      ) approval ON n.kind = 'purchase_request_needs_approval'
+     LEFT JOIN purchase_request pr ON n.record_table = 'purchase_request' AND pr.id = n.record_id
+     LEFT JOIN part pr_part ON pr_part.id = pr.part_id
+     LEFT JOIN purchase_order po ON (n.record_table = 'purchase_order' AND po.id = n.record_id)
+       OR (n.record_table = 'purchase_request' AND po.id = (approval.payload->>'order_id')::uuid)
+     LEFT JOIN purchase_terms po_terms ON po_terms.id = po.terms_id
+     LEFT JOIN vendor po_vendor ON po_vendor.id = po_terms.vendor_id
+     LEFT JOIN purchase_allocated_order pao ON n.record_table = 'purchase_request'
+       AND pao.id = (approval.payload->>'allocated_order_id')::uuid
+     LEFT JOIN vendor pao_vendor ON pao_vendor.id = pao.vendor_id
+     LEFT JOIN purchase_held_amendment pha ON n.record_table = 'purchase_request'
+       AND pha.id = (approval.payload->>'held_amendment_id')::uuid
+     LEFT JOIN purchase_receipt pha_r ON pha_r.id = pha.receipt_id
+     LEFT JOIN purchase_order pha_po ON pha_po.id = pha_r.order_id
+     LEFT JOIN purchase_order_allocation pha_a ON pha_a.id = pha_r.allocation_id
+     LEFT JOIN purchase_allocated_order pha_pao ON pha_pao.id = pha_a.order_id
      LEFT JOIN part_transfer_site transfer ON n.record_table = 'part_transfer_site' AND transfer.id = n.record_id
      LEFT JOIN part_stock_alert stock_alert ON n.record_table = 'part_stock_alert' AND stock_alert.id = n.record_id
      LEFT JOIN part_stock_target stock_target ON stock_target.id = stock_alert.target_id AND stock_target.site_id = n.site_id
@@ -459,7 +489,9 @@ async function load(
       title:
         count !== undefined
           ? t("session.notifications.title.pmWorkOrders")
-          : recordText(row.document_title_message_key, row.title),
+          : row.held_amendment_id && row.title
+            ? t("session.purchase-exceptions.amendmentTo", { code: row.title })
+            : recordText(row.document_title_message_key, row.title),
       what: latest?.what ?? {
         kind,
         key: NOTIFICATION_EVENTS[kind].what,
