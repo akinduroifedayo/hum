@@ -100,6 +100,32 @@ describe("the write signal (api-call.ts)", () => {
     );
   });
 
+  it("stays put for a move preview, and moves for the move itself (#1121)", async () => {
+    const post = (
+      path: string,
+      status = 200,
+      method: "POST" | "PATCH" = "POST",
+    ) =>
+      moved(() =>
+        createCaller(observeWrites(answering(status)), () => null)(
+          path,
+          { method },
+          () => null,
+        ),
+      );
+    const move = `/api/work-orders/${ORDER}/part-reservations`;
+    assert.equal(await post(`${move}/preview`), 0);
+    assert.equal(await post(move), 1);
+    assert.equal(await post(move, 409), 1);
+    assert.equal(await post(`${move}/preview`, 200, "PATCH"), 1);
+    for (const near of [
+      `${move}/preview/x`,
+      `/api/work-orders/a/b/part-reservations/preview`,
+      `/api/sites/${SITE}/part-reservations/preview`,
+    ])
+      assert.equal(await post(near), 1, near);
+  });
+
   it("is what every API reaches Hum with when none is given", async () => {
     globalThis.fetch = answering(409, { error: "roles_changed" });
     assert.equal(

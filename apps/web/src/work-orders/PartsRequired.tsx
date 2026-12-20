@@ -24,6 +24,7 @@ import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 import { PartKit } from "./PartKit.tsx";
+import { liveSource, savingSignal } from "./saving-signal.ts";
 
 export function PartsRequired(
   host: ReservationHost & {
@@ -334,10 +335,8 @@ export function useLiveReservations(
   changed?: () => void,
 ): ReservationSource | undefined {
   const [epoch, reload] = useReducer((n) => n + 1, 0);
-  const syncRevision = useSyncExternalStore(
-    writeSignal.subscribe,
-    writeSignal.current,
-  );
+  const [signal] = useState(() => savingSignal(writeSignal));
+  const syncRevision = useSyncExternalStore(signal.subscribe, signal.current);
   const [loaded, setLoaded] = useState<{
     client: ReservationClient;
     personId: string;
@@ -356,25 +355,14 @@ export function useLiveReservations(
       previous.source.siteId === siteId &&
       previous.source.orderId === orderId;
     const refresh = () => reload();
+    const read = () => client(siteId, orderId, abort.signal, refresh, personId);
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
       // Refresh only the reservation data. A page reload would close the sheet.
       setLoaded({
         client,
         personId,
-        source: {
-          ...source,
-          async refreshReview() {
-            const next = await client(
-              siteId,
-              orderId,
-              abort.signal,
-              refresh,
-              personId,
-            );
-            put(next);
-          },
-        },
+        source: liveSource(source, { signal, read, put, reload }),
       });
     };
     setLoaded((previous) =>
@@ -382,28 +370,25 @@ export function useLiveReservations(
         ? { ...previous, source: { ...previous.source, refreshing: true } }
         : previous,
     );
-    void client(siteId, orderId, abort.signal, refresh, personId).then(
-      put,
-      () => {
-        if (abort.signal.aborted) return;
-        setLoaded((previous) => {
-          const priorKit = matches(previous) ? previous?.source.kit : undefined;
-          return {
-            client,
-            personId,
-            source: {
-              ...pendingReservations(siteId, orderId, refresh),
-              ...(priorKit && {
-                kit: { api: priorKit.api, result: { error: "failed" } },
-              }),
-              failed: true,
-            },
-          };
-        });
-      },
-    );
+    void read().then(put, () => {
+      if (abort.signal.aborted) return;
+      setLoaded((previous) => {
+        const priorKit = matches(previous) ? previous?.source.kit : undefined;
+        return {
+          client,
+          personId,
+          source: {
+            ...pendingReservations(siteId, orderId, refresh),
+            ...(priorKit && {
+              kit: { api: priorKit.api, result: { error: "failed" } },
+            }),
+            failed: true,
+          },
+        };
+      });
+    });
     return () => abort.abort();
-  }, [client, orderId, siteId, personId, online, epoch, syncRevision]);
+  }, [client, orderId, siteId, personId, online, epoch, syncRevision, signal]);
   if (!client || !orderId) return undefined;
   const active =
     loaded?.client === client &&
