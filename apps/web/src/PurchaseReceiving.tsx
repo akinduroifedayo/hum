@@ -15,6 +15,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createCaller, humFetch } from "./api-call.ts";
 import { PurchaseDeliveryResolution } from "./PurchaseDeliveryResolution.tsx";
+import { purchaseReceivingHeading } from "./purchase-receiving-heading.ts";
 import { recoverPurchaseReceipt } from "./purchase-receiving-recovery.ts";
 
 const call = createCaller(humFetch, (body) =>
@@ -141,7 +142,9 @@ export function PurchaseReceiving({
   );
   return (
     <section className="purchase-section purchase-stack">
-      {allocationLine && <h3>{data.request_id}</h3>}
+      {allocationLine && (
+        <h3>{purchaseReceivingHeading(order, data.request_id)}</h3>
+      )}
       {order.destination && (
         <p>
           {directPurchaseCopy.label(order.destination.line_kind)} ·{" "}
