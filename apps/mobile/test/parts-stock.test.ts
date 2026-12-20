@@ -81,6 +81,7 @@ describe("mobile stock model (#1102)", () => {
     state = stockReducer(state, {
       type: "loaded",
       siteId: "site-a",
+      query: "bearing",
       parts: [samplePart],
       offline: false,
     });
@@ -98,6 +99,7 @@ describe("mobile stock model (#1102)", () => {
     state = stockReducer(state, {
       type: "loaded",
       siteId: "site-a",
+      query: "",
       parts: [samplePart],
       offline: false,
     });
