@@ -57,6 +57,13 @@ export const partIssue = {
   "session.part-issue.saved": "Movement recorded",
   "session.part-issue.used": "Catalogue parts used",
   "session.part-issue.cost": "Parts cost, including children",
+  "session.part-issue.workOrderCost":
+    "Catalogue parts cost, including follow-ups",
+  "session.part-issue.costIssued": "Issued · {quantity} {unit} · {issuer}",
+  "session.part-issue.costReturned": "Returned · {quantity} {unit} · {issuer}",
+  "session.part-issue.costIssuedNoIssuer": "Issued · {quantity} {unit}",
+  "session.part-issue.costReturnedNoIssuer": "Returned · {quantity} {unit}",
+  "session.part-issue.directCharge": "Direct charge",
   "session.part-issue.returnHistory": "Return history",
   "session.part-issue.credit": "Credit",
   "session.part-issue.variance": "Variance",

@@ -403,8 +403,31 @@ export interface TimeCostRow {
 
 /** A decimal money text in whole cents. */
 export function hundredths(value: string): bigint {
-  const [whole = "0", part = ""] = value.split(".");
-  return BigInt(whole) * 100n + BigInt(part.padEnd(2, "0").slice(0, 2));
+  const negative = value.startsWith("-");
+  const [whole = "0", part = ""] = (negative ? value.slice(1) : value).split(
+    ".",
+  );
+  const abs =
+    BigInt(whole || "0") * 100n + BigInt(part.padEnd(2, "0").slice(0, 2));
+  return negative ? -abs : abs;
+}
+
+/** Decimal text to ten-thousandths (four places), preserving sign. */
+export function tenThousandths(value: string): bigint {
+  const negative = value.startsWith("-");
+  const [whole = "0", part = ""] = (negative ? value.slice(1) : value).split(
+    ".",
+  );
+  const abs =
+    BigInt(whole || "0") * 10_000n + BigInt(part.padEnd(4, "0").slice(0, 4));
+  return negative ? -abs : abs;
+}
+
+/** Round ten-thousandths half up (away from zero) to whole cents, once. */
+export function roundTenThousandthsToCents(units: bigint): bigint {
+  const sign = units < 0n ? -1n : 1n;
+  const abs = units < 0n ? -units : units;
+  return sign * ((abs + 50n) / 100n);
 }
 
 /** Whole cents as a decimal money text with two places. */
@@ -653,6 +676,80 @@ export function directPurchaseCostLineOf(
   };
 }
 
+export type StockPartCostLine = {
+  id: string;
+  kind: "parts";
+  returned: boolean;
+  name: string;
+  quantity: number;
+  unit: string;
+  issuer: string;
+  /** Signed decimal text, up to four decimal places (negative for returns). */
+  amount: string;
+  recorded_at: string;
+};
+
+export function stockPartCostLineOf(value: unknown): StockPartCostLine | null {
+  if (typeof value !== "object" || value === null) return null;
+  const {
+    id,
+    kind,
+    returned,
+    name,
+    quantity,
+    unit,
+    issuer,
+    amount,
+    recorded_at,
+  } = value as Record<string, unknown>;
+  if (
+    typeof id !== "string" ||
+    kind !== "parts" ||
+    typeof returned !== "boolean" ||
+    typeof name !== "string" ||
+    typeof quantity !== "number" ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0 ||
+    typeof unit !== "string" ||
+    typeof issuer !== "string" ||
+    typeof amount !== "string" ||
+    !/^-?\d+\.\d{2,4}$/.test(amount) ||
+    typeof recorded_at !== "string" ||
+    !Number.isFinite(Date.parse(recorded_at))
+  )
+    return null;
+  return {
+    id,
+    kind,
+    returned,
+    name,
+    quantity,
+    unit,
+    issuer,
+    amount,
+    recorded_at,
+  };
+}
+
+export function stockPartCostMeta(
+  line: Pick<StockPartCostLine, "returned" | "quantity" | "unit" | "issuer">,
+): string {
+  const quantity = String(line.quantity);
+  if (line.issuer)
+    return t(
+      line.returned
+        ? "session.part-issue.costReturned"
+        : "session.part-issue.costIssued",
+      { quantity, unit: line.unit, issuer: line.issuer },
+    );
+  return t(
+    line.returned
+      ? "session.part-issue.costReturnedNoIssuer"
+      : "session.part-issue.costIssuedNoIssuer",
+    { quantity, unit: line.unit },
+  );
+}
+
 export function sumDirectPurchaseCosts(
   lines: readonly DirectPurchaseCostLine[],
   kind: DirectPurchaseCostLine["kind"],
@@ -666,8 +763,36 @@ export function sumDirectPurchaseCosts(
   };
 }
 
+export function sumPartsCost(
+  purchases: readonly DirectPurchaseCostLine[],
+  stock: readonly StockPartCostLine[],
+): CostKind {
+  const bought = purchases.filter((line) => line.kind === "parts");
+  const totalUnits =
+    bought.reduce((sum, line) => sum + tenThousandths(line.amount), 0n) +
+    stock.reduce((sum, line) => sum + tenThousandths(line.amount), 0n);
+  return {
+    amount: money(roundTenThousandthsToCents(totalUnits)),
+    lines: bought.length + stock.length,
+  };
+}
+
+export function sumStockPartCosts(
+  stock: readonly StockPartCostLine[],
+): CostKind {
+  const totalUnits = stock.reduce(
+    (sum, line) => sum + tenThousandths(line.amount),
+    0n,
+  );
+  return {
+    amount: money(roundTenThousandthsToCents(totalUnits)),
+    lines: stock.length,
+  };
+}
+
 export interface WorkOrderCost {
   purchase_lines?: DirectPurchaseCostLine[];
+  part_lines?: StockPartCostLine[];
   currency: string;
   /** Hours for every reader; the amount only with labour access (rule 7). */
   labour: { ms: number; lines: number; amount?: string };

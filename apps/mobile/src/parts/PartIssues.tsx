@@ -126,7 +126,8 @@ export function PhonePartCost({
   ]);
   return online && key === loaded && cost !== null ? (
     <HumText type="body" color={colors.textSecondary}>
-      {t("session.part-issue.cost")} · {cost}
+      {t(work ? "session.part-issue.workOrderCost" : "session.part-issue.cost")}{" "}
+      · {cost}
     </HumText>
   ) : null;
 }

@@ -189,6 +189,8 @@ export function CostRow({
                 />
               ) : null}
             </>
+          ) : "stock" in line ? (
+            <span>{line.meta}</span>
           ) : onOpenOrder && line.purchase.order_code ? (
             <button
               type="button"

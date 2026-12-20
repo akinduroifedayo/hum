@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { t as sessionText } from "@hum/i18n/session";
 import { spokenParts } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
@@ -135,7 +136,8 @@ export function AssetCostRollup({
   const groups = useMemo(
     () =>
       ready
-        ? rollupGroups({
+        ? (ready.groups ??
+          rollupGroups({
             orders: ready.orders,
             period,
             timeZone,
@@ -147,7 +149,7 @@ export function AssetCostRollup({
                 id,
                 tree.parents(id).map((p) => p.id),
               ),
-          })
+          }))
         : null,
     [ready, period, timeZone, asset.id, tree],
   );
@@ -156,7 +158,11 @@ export function AssetCostRollup({
   const view = groups
     ? rollupView(groups, { scope: f.scope, kind }, f.shown)
     : null;
-  const totals = groups ? scopeTotals(groups, scopes) : null;
+  const totals = ready?.scopes
+    ? new Map(ready.scopes.map((s) => [s.asset_id, s.total]))
+    : groups
+      ? scopeTotals(groups, scopes)
+      : null;
   const set = (next: Partial<typeof f>) => setFilter({ ...f, ...next });
   const currency = ready?.readout.currency ?? "";
 
@@ -308,8 +314,11 @@ export function AssetCostRollup({
                       assetName={tree.name(group.assetId)}
                       open={f.open.has(group.key)}
                       onOpenWorkOrder={
-                        hasWorkOrder(group.workOrder.id)
-                          ? () => onOpenWorkOrder(group.workOrder.id)
+                        group.workOrder && hasWorkOrder(group.workOrder.id)
+                          ? () => {
+                              if (group.workOrder)
+                                onOpenWorkOrder(group.workOrder.id);
+                            }
                           : undefined
                       }
                       onToggle={() => {
@@ -357,7 +366,10 @@ function GroupRow({
   onOpenWorkOrder?: (() => void) | undefined;
 }) {
   const { colors } = useShell();
-  const code = group.workOrder.code ?? t("mobile.cost.rollup.codeOnUpload");
+  const workOrder = group.workOrder;
+  const code = workOrder
+    ? (workOrder.code ?? t("mobile.cost.rollup.codeOnUpload"))
+    : sessionText("session.part-issue.directCharge");
   const single = group.lines.length === 1 ? group.lines[0] : undefined;
   const title = single
     ? lineTitle(single)
@@ -402,8 +414,8 @@ function GroupRow({
               {detail}
             </HumText>
           ) : null}
-          {group.workOrder.code ? (
-            <RecordTag code={group.workOrder.code} />
+          {workOrder?.code ? (
+            <RecordTag code={workOrder.code} />
           ) : (
             <HumText type="meta" color={colors.textSecondary}>
               {code}

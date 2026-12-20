@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type {
   AssetCostLines,
   AssetRow,
@@ -466,7 +467,8 @@ function GroupRow({
   onOpenOrder?: ((id: string, allocated: boolean) => void) | undefined;
   onOpenWorkOrder: (id: string) => void;
 }) {
-  const { code } = group.workOrder;
+  const workOrder = group.workOrder;
+  const code = workOrder?.code ?? t("session.part-issue.directCharge");
   const [only] = group.lines;
   const single = group.lines.length === 1 ? only : undefined;
   const linesId = useId();
@@ -503,6 +505,8 @@ function GroupRow({
             ) : null}
             {single?.kind === "other" ? (
               <span>{single.category}</span>
+            ) : single && "stock" in single ? (
+              <span>{single.meta}</span>
             ) : (
               <span
                 className={group.hours === null ? undefined : "wo-mono-reading"}
@@ -510,14 +514,18 @@ function GroupRow({
                 {groupDetail(group)}
               </span>
             )}
-            <button
-              type="button"
-              className="hum-tag-id"
-              aria-label={words.openWorkOrder(code)}
-              onClick={() => onOpenWorkOrder(group.workOrder.id)}
-            >
-              {code}
-            </button>
+            {workOrder ? (
+              <button
+                type="button"
+                className="hum-tag-id"
+                aria-label={words.openWorkOrder(workOrder.code)}
+                onClick={() => onOpenWorkOrder(workOrder.id)}
+              >
+                {workOrder.code}
+              </button>
+            ) : (
+              <span>{t("session.part-issue.directCharge")}</span>
+            )}
             <span className="asset-cost-asset">{assetName}</span>
             {single &&
               "purchase" in single &&
