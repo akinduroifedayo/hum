@@ -236,7 +236,7 @@ export function LivePurchases({
   useEffect(() => () => write.current?.abort(), []);
   useEffect(() => {
     loadedPages.current = 1;
-  }, [root, online, reload, initialId]);
+  }, [root, online, initialId]);
   useEffect(() => {
     if (!online) {
       setQueue(undefined);
