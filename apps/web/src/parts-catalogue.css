@@ -781,6 +781,7 @@
 
 .parts-fit-picker-btn.is-selected {
   background: var(--nav-current-bg);
+  color: var(--nav-current-fg);
   box-shadow: inset 3px 0 0 var(--brand-violet);
 }
 
@@ -818,6 +819,19 @@
   font-size: var(--type-meta-size);
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.parts-fit-picker-btn.is-selected .parts-fit-code,
+.parts-fit-picker-btn.is-selected .parts-scope-badge,
+.parts-fit-picker-btn.is-selected .parts-fit-linked-tag,
+.parts-fit-picker-btn.is-selected .parts-fit-picker-avail {
+  border-color: currentColor;
+  color: var(--nav-current-fg);
+}
+
+.parts-result-btn[aria-current="true"]:focus-visible,
+.parts-fit-picker-btn.is-selected:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--focus-ring-gap);
 }
 
 .parts-dialog-foot {
