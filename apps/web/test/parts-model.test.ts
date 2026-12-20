@@ -78,6 +78,7 @@ describe("web parts model (#1102)", () => {
     state = partsReducer(state, {
       type: "loaded",
       siteId: "site-a",
+      query: "",
       parts: [samplePart],
     });
     assert.equal(state.selectedId, samplePart.id);
@@ -105,6 +106,7 @@ describe("web parts model (#1102)", () => {
     const ignored = partsReducer(switched, {
       type: "loaded",
       siteId: "site-a",
+      query: "",
       parts: [samplePart],
     });
     assert.equal(ignored.load.kind, "loading");
@@ -126,10 +128,39 @@ describe("web parts model (#1102)", () => {
     state = partsReducer(state, {
       type: "failed",
       siteId: "site-a",
+      query: "bearing",
       error: { error: "no_connection" },
     });
     assert.equal(state.query, "bearing");
     assert.equal(state.load.kind, "failed");
+  });
+
+  it("keeps the newer search when an older search answers last", () => {
+    let state = initialPartsState("site-a");
+    state = partsReducer(state, { type: "query_changed", query: "bear" });
+    state = partsReducer(state, { type: "query_changed", query: "seal" });
+    const seal = { ...samplePart, id: "seal", name: "Seal" };
+    state = partsReducer(state, {
+      type: "loaded",
+      siteId: "site-a",
+      query: "seal",
+      parts: [seal],
+    });
+    const older = partsReducer(state, {
+      type: "loaded",
+      siteId: "site-a",
+      query: "bear",
+      parts: [samplePart],
+    });
+    assert.deepEqual(older.load, { kind: "loaded", parts: [seal] });
+    assert.equal(older.selectedId, "seal");
+    const olderFailed = partsReducer(state, {
+      type: "failed",
+      siteId: "site-a",
+      query: "bear",
+      error: { error: "no_connection" },
+    });
+    assert.deepEqual(olderFailed.load, { kind: "loaded", parts: [seal] });
   });
 
   it("computes site totals A1 + A2 + B4 without double counting", () => {
