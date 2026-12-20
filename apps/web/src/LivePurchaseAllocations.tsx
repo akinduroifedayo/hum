@@ -1,5 +1,6 @@
 import {
   type AllocationBatch,
+  type AllocationFault,
   type AllocationLineDraft,
   type AllocationPreview,
   allocatedOrdersPath,
@@ -43,7 +44,7 @@ export function LivePurchaseAllocations({
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Record<string, AllocationLineDraft[]>>({});
-  const [invalid, setInvalid] = useState<string>();
+  const [invalid, setInvalid] = useState<AllocationFault>();
   const [review, setReview] = useState<{
     body: AllocationBatch;
     value: AllocationPreview;
@@ -89,6 +90,13 @@ export function LivePurchaseAllocations({
       setBusy(false);
     };
   }, [versions, online]);
+  const pane = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (invalid)
+      pane.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [invalid]);
   const fields = (id: string) => draft[id] ?? [empty()];
   function setFields(id: string, rows: AllocationLineDraft[]) {
     setDraft((current) => ({ ...current, [id]: rows }));
@@ -130,7 +138,7 @@ export function LivePurchaseAllocations({
         new Map(offers.map((offer) => [offer.id, offer.vendor_id])),
       );
       if ("invalid" in grouped) {
-        setInvalid(grouped.invalid);
+        setInvalid(grouped);
         return;
       }
       const key = JSON.stringify(grouped.orders);
@@ -153,7 +161,10 @@ export function LivePurchaseAllocations({
     }
   }
   return (
-    <section className="parts-detail-pane purchase-detail purchase-stack purchase-allocation">
+    <section
+      ref={pane}
+      className="parts-detail-pane purchase-detail purchase-stack purchase-allocation"
+    >
       <button
         type="button"
         className="purchase-link"
@@ -269,7 +280,6 @@ export function LivePurchaseAllocations({
                 )}{" "}
                 · {w.remaining} {source.allocation_remaining ?? 0}
               </p>
-              {invalid === source.id && <p role="alert">{w.allocationError}</p>}
               {!source.allocation_remaining && <p>{w.noBalance}</p>}
               {fields(source.id).map((row, index, all) => {
                 function update(next: AllocationLineDraft) {
@@ -278,13 +288,19 @@ export function LivePurchaseAllocations({
                     all.map((field, i) => (i === index ? next : field)),
                   );
                 }
+                const error = (field: string) =>
+                  invalid?.invalid === source.id &&
+                  invalid.row === index &&
+                  invalid.field === field
+                    ? w.allocationError
+                    : null;
                 return (
                   <fieldset
                     key={index}
                     className="purchase-entry-row"
                     disabled={busy || !online || !source.allocation_remaining}
                   >
-                    <Row label={w.vendor}>
+                    <Row label={w.vendor} error={error("offer")}>
                       {(control) => (
                         <select
                           {...control}
@@ -309,7 +325,7 @@ export function LivePurchaseAllocations({
                         </select>
                       )}
                     </Row>
-                    <Row label={w.units}>
+                    <Row label={w.units} error={error("units")}>
                       {(control) => (
                         <input
                           {...control}
@@ -326,6 +342,7 @@ export function LivePurchaseAllocations({
                       <Row
                         key={job.work_order_id}
                         label={`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}
+                        error={error(job.work_order_id)}
                       >
                         {(control) => (
                           <input

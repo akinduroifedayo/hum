@@ -4,10 +4,19 @@ import {
   parsePurchaseReceiving,
   purchaseReceiptInput,
   purchaseReceiptsPath,
+  receiptFault,
   receiptQuantities,
   receivingJobs,
 } from "../src/purchase-receiving.ts";
-import { purchaseJobLabel } from "../src/purchasing.ts";
+import {
+  allocatedLineName,
+  groupAllocationDraft,
+  type PurchaseRequestRecord,
+} from "../src/purchase-requests.ts";
+import {
+  purchaseDestinationLabel,
+  purchaseJobLabel,
+} from "../src/purchasing.ts";
 
 test("purchase receiving review keeps damage, held and due separate", () => {
   const terms = { packSize: 12, outstanding: 12 };
@@ -67,4 +76,87 @@ test("linked work orders read as code and title, never as a raw id", () => {
       ["Work order", "Work order"],
     );
   assert.equal(purchaseJobLabel({ code: "WO-0001" }), "Work order");
+});
+
+test("a direct purchase names its work order by code and title", () => {
+  const to = {
+    line_kind: "item" as const,
+    part_id: "part",
+    work_order_id: "263d96ee-0c5d-4a53-9c57-5d1a5a1f0c11",
+  };
+  assert.equal(
+    purchaseDestinationLabel({
+      ...to,
+      work_order_code: "WO-0001",
+      work_order_title: "Seal",
+    }),
+    "WO-0001 · Seal",
+  );
+  assert.equal(
+    purchaseDestinationLabel({ ...to, work_order_code: "WO-0001" }),
+    "WO-0001",
+  );
+  assert.equal(purchaseDestinationLabel(to), "Work order");
+});
+
+test("two requests for one part stay apart in the order editor", () => {
+  const lines = [
+    { id: "a", part_name: "V-Belt", request_id: "request-1" },
+    { id: "b", part_name: "V-Belt", request_id: "request-2" },
+  ];
+  assert.equal(allocatedLineName(lines, "a"), "V-Belt · request-1");
+  assert.equal(allocatedLineName(lines, "b"), "V-Belt · request-2");
+});
+
+test("a wrong quantity points at the field to correct", () => {
+  const terms = { packSize: 12 };
+  const none = { packs: 0, looseUnits: 0, damagedUnits: 0 };
+  assert.equal(
+    receiptFault({ ...none, packs: 1, damagedUnits: 13 }, terms),
+    "damagedUnits",
+  );
+  assert.equal(
+    receiptFault({ ...none, packs: 1, looseUnits: 1.5 }, terms),
+    "looseUnits",
+  );
+  assert.equal(
+    receiptFault({ ...none, packs: -1, looseUnits: 1 }, terms),
+    "packs",
+  );
+
+  const source = {
+    id: "request",
+    version: 1,
+    allocation_remaining: 8,
+    allocation_jobs: [{ work_order_id: "job", units: 8 }],
+  } as unknown as PurchaseRequestRecord;
+  const vendors = new Map([
+    ["one", "vendor-1"],
+    ["two", "vendor-2"],
+  ]);
+  const check = (...rows: [offer: string, units: string, job?: string][]) =>
+    groupAllocationDraft(
+      [source],
+      {
+        request: rows.map(([offer, units, job]) => ({
+          offer,
+          units,
+          jobs: (job === undefined ? {} : { job }) as Record<string, string>,
+        })),
+      },
+      vendors,
+    );
+  const at = (row: number, field: string) => ({
+    invalid: "request",
+    row,
+    field,
+  });
+  assert.deepEqual(check(["", "8"]), at(0, "offer"));
+  assert.deepEqual(check(["one", "x"]), at(0, "units"));
+  assert.deepEqual(check(["one", "7", "8"]), at(0, "job"));
+  assert.deepEqual(check(["one", "7", "x"]), at(0, "job"));
+  assert.deepEqual(check(["one", "4"], ["one", "4"]), at(1, "offer"));
+  assert.deepEqual(check(["one", "4"], ["two", "5"]), at(1, "units"));
+  assert.deepEqual(check(), at(0, "units"));
+  assert.ok("orders" in check(["one", "4", "4"], ["two", "4", "4"]));
 });

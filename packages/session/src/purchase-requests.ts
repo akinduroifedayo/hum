@@ -254,20 +254,43 @@ export type AllocationInputLine = {
   jobs: PurchaseJob[];
 };
 
+/** A line by its part and its request, as one part can have several requests. */
+export function allocatedLineName(
+  lines: readonly { id: string; part_name?: string; request_id: string }[],
+  id: string,
+) {
+  const line = lines.find((line) => line.id === id);
+  return [line?.part_name, line?.request_id].filter(Boolean).join(" · ");
+}
+
+/** The request, vendor row and field (or work order id) to correct. */
+export type AllocationFault = {
+  invalid: string;
+  row: number;
+  field: "offer" | "units" | (string & {});
+};
+
 export function groupAllocationDraft(
   sources: readonly PurchaseRequestRecord[],
   draft: Record<string, AllocationLineDraft[]>,
   vendorByOffer: ReadonlyMap<string, string>,
-) {
+): AllocationFault | { orders: AllocationInputLine[][] } {
   const orders = new Map<string, AllocationInputLine[]>();
   for (const source of sources) {
     const assigned = new Map<string, number>();
     let total = 0;
-    for (const row of draft[source.id] ?? []) {
+    const rows = draft[source.id] ?? [];
+    const fault = (row: number, field: AllocationFault["field"]) => ({
+      invalid: source.id,
+      row: Math.max(row, 0),
+      field,
+    });
+    for (const [index, row] of rows.entries()) {
       const units = /^\d+$/.test(row.units) ? Number(row.units) : 0;
       const vendor = vendorByOffer.get(row.offer);
-      if (!vendor || !Number.isSafeInteger(units) || units <= 0)
-        return { invalid: source.id } as const;
+      if (!vendor) return fault(index, "offer");
+      if (!Number.isSafeInteger(units) || units <= 0)
+        return fault(index, "units");
       total += units;
       const jobs = Object.entries(row.jobs).flatMap(([work_order_id, input]) =>
         input === "" || input === "0"
@@ -279,21 +302,19 @@ export function groupAllocationDraft(
               },
             ],
       );
-      if (
-        jobs.some(
-          (job) => !Number.isSafeInteger(job.units) || job.units <= 0,
-        ) ||
-        jobs.reduce((sum, job) => sum + job.units, 0) > units
-      )
-        return { invalid: source.id } as const;
-      for (const job of jobs)
+      let left = units;
+      for (const job of jobs) {
+        left -= job.units;
+        if (!Number.isSafeInteger(job.units) || job.units <= 0 || left < 0)
+          return fault(index, job.work_order_id);
         assigned.set(
           job.work_order_id,
           (assigned.get(job.work_order_id) ?? 0) + job.units,
         );
+      }
       const group = orders.get(vendor) ?? [];
       if (group.some((line) => line.request_id === source.id))
-        return { invalid: source.id } as const;
+        return fault(index, "offer");
       group.push({
         request_id: source.id,
         version: source.version,
@@ -303,16 +324,18 @@ export function groupAllocationDraft(
       });
       orders.set(vendor, group);
     }
-    if (
-      total === 0 ||
-      total > (source.allocation_remaining ?? 0) ||
-      (source.allocation_jobs ?? []).some(
-        (job) => (assigned.get(job.work_order_id) ?? 0) > job.units,
-      )
-    )
-      return { invalid: source.id } as const;
+    if (total === 0 || total > (source.allocation_remaining ?? 0))
+      return fault(rows.length - 1, "units");
+    const job = (source.allocation_jobs ?? []).find(
+      (job) => (assigned.get(job.work_order_id) ?? 0) > job.units,
+    );
+    if (job)
+      return fault(
+        rows.findLastIndex((row) => Number(row.jobs[job.work_order_id]) > 0),
+        job.work_order_id,
+      );
   }
-  return { orders: [...orders.values()] } as const;
+  return { orders: [...orders.values()] };
 }
 
 export type AllocationBatch = {

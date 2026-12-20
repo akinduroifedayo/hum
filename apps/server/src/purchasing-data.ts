@@ -499,15 +499,17 @@ export async function purchaseDestination(db: PurchaseDb, request: RequestRow) {
   if (line_kind === "stock" || !work_order_id) return undefined;
   const {
     rows: [work],
-  } = await db.query<{ code: string | null }>(
-    "SELECT code FROM work_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+  } = await db.query<{ code: string | null; title: string }>(
+    "SELECT code, title FROM work_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
     [work_order_id, request.site_id],
   );
   return {
     line_kind,
     part_id,
     work_order_id,
-    ...(work?.code ? { work_order_code: work.code } : {}),
+    ...(work?.code
+      ? { work_order_code: work.code, work_order_title: work.title }
+      : {}),
   };
 }
 

@@ -171,6 +171,7 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
   assert.match(code ?? "", /^WO-/);
   for (const line of [itemLine, serviceLine]) {
     assert.equal(line.destination?.work_order_code, code);
+    assert.equal(line.destination?.work_order_title, workOrder.title);
     assert.equal(line.destination?.work_order_id, workOrder.id);
   }
   assert.deepEqual(

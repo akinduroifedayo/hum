@@ -284,7 +284,10 @@ export interface PurchaseJob {
 export const purchaseJobLabel = ({
   code,
   title,
-}: Pick<PurchaseJob, "code" | "title">) =>
+}: {
+  code?: string | undefined;
+  title?: string | undefined;
+}) =>
   code && title
     ? t("session.purchase-exceptions.workWithoutLead", { code, title })
     : t("session.purchases.job");
@@ -294,11 +297,18 @@ export type DirectPurchaseDestination = {
   part_id: string;
   work_order_id: string;
   work_order_code?: string;
+  work_order_title?: string;
 };
 
 export const purchaseDestinationLabel = (
   destination: DirectPurchaseDestination,
-) => destination.work_order_code ?? destination.work_order_id;
+) =>
+  destination.work_order_title
+    ? purchaseJobLabel({
+        code: destination.work_order_code,
+        title: destination.work_order_title,
+      })
+    : (destination.work_order_code ?? t("session.purchases.job"));
 
 export type NewPurchaseRequest = {
   part_bin_id: string | null;

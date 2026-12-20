@@ -8,6 +8,7 @@ import {
   purchaseExceptionCopy,
   purchaseReceiptInput,
   purchaseReceiptsPath,
+  receiptFault,
   receiptQuantities,
   receivingJobs,
   receivingCopy as w,
@@ -70,6 +71,10 @@ export function PurchaseReceiving({
     outstanding: submitted?.due_before ?? data.due,
     wholePackOnly: order.terms.whole_pack_only,
   });
+  const fault =
+    !quantities && Object.values(draft).some(Boolean)
+      ? receiptFault(draft, { packSize: order.terms.pack_size })
+      : null;
   const changed = review !== null && review !== data.due;
   const service = order.destination?.line_kind === "service";
   const receivingTitle = service ? directPurchaseCopy.completeService : w.open;
@@ -188,7 +193,11 @@ export function PurchaseReceiving({
             >
               <div className="purchase-entry-row">
                 {fields.map(({ key, label }) => (
-                  <Row key={key} label={label}>
+                  <Row
+                    key={key}
+                    label={label}
+                    error={fault === key ? w.invalid : null}
+                  >
                     {(control) => (
                       <input
                         {...control}
@@ -208,9 +217,6 @@ export function PurchaseReceiving({
                   </Row>
                 ))}
               </div>
-              {!quantities && Object.values(draft).some(Boolean) && (
-                <p role="alert">{w.invalid}</p>
-              )}
               <button type="submit" className="hum-btn" disabled={!quantities}>
                 {w.review}
               </button>

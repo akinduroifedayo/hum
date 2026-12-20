@@ -2,6 +2,7 @@ import {
   type AllocatedOrderDraft,
   type AllocatedOrderRecord,
   type AllocatedRevision,
+  allocatedLineName,
   allocatedOrdersPath,
   allocatedReceiptOrder,
   allocatedRevisionInput,
@@ -181,10 +182,7 @@ export function LiveAllocatedOrder({
     if (result.ok) onSaved();
     reload((n) => n + 1);
   }
-  const lineName = (id: string) => {
-    const line = record?.lines.find((line) => line.id === id);
-    return line?.part_name ?? line?.request_id;
-  };
+  const lineName = (id: string) => allocatedLineName(record?.lines ?? [], id);
   const detail = (
     <section className="parts-detail-pane purchase-detail purchase-stack">
       <button className="purchase-link" type="button" onClick={close}>

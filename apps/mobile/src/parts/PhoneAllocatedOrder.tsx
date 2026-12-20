@@ -2,6 +2,7 @@ import {
   type AllocatedOrderDraft,
   type AllocatedOrderRecord,
   type AllocatedRevision,
+  allocatedLineName,
   allocatedReceiptOrder,
   allocatedRevisionInput,
   directPurchaseCopy,
@@ -164,10 +165,7 @@ export function PhoneAllocatedOrder({
     setFailed(answer.kind !== "ok");
     reload((n) => n + 1);
   }
-  const lineName = (id: string) => {
-    const line = record?.lines.find((line) => line.id === id);
-    return line?.part_name ?? line?.request_id;
-  };
+  const lineName = (id: string) => allocatedLineName(record?.lines ?? [], id);
   return (
     <View style={{ gap: spacing.md }}>
       {!online && <Note>{w.live}</Note>}

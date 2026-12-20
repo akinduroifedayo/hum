@@ -60,6 +60,25 @@ export function receiptQuantities(
   };
 }
 
+/** The delivery field to correct when `receiptQuantities` finds no answer. */
+export function receiptFault(
+  delivery: PurchaseDelivery,
+  terms: { packSize: number },
+): keyof PurchaseDelivery {
+  const fields = ["packs", "looseUnits", "damagedUnits"] as const;
+  const wrong = fields.find(
+    (key) =>
+      !Number.isSafeInteger(delivery[key]) ||
+      delivery[key] < 0 ||
+      delivery[key] > MAX_PURCHASE_UNITS,
+  );
+  if (wrong) return wrong;
+  return delivery.damagedUnits >
+    delivery.packs * terms.packSize + delivery.looseUnits
+    ? "damagedUnits"
+    : "packs";
+}
+
 export function allocatedReceiptPath(
   site: string,
   order: string,
