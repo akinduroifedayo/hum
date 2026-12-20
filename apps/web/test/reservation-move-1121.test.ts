@@ -8,14 +8,12 @@ import {
 import { partsBody } from "../../../packages/session/test/reservation-http.ts";
 import { createCaller, observeWrites, writeSignal } from "../src/api-call.ts";
 import { createPartsApi } from "../src/parts-api.ts";
+import { savingSignal } from "../src/work-orders/saving-signal.ts";
 
 // useLiveReservations reloads on the write signal and aborts the source it
 // replaces. Its own move must still open a review and read its answer (#1121).
 async function liveMove(commits: number[]) {
-  const live = await import("../src/work-orders/saving-signal.ts").then(
-    (m) => m.savingSignal(writeSignal),
-    () => ({ ...writeSignal, save: <T>(run: () => Promise<T>) => run() }),
-  );
+  const live = savingSignal(writeSignal);
   const host = reservationFixture();
   const posts: string[] = [];
   const fetchImpl = observeWrites(async (url, init) => {

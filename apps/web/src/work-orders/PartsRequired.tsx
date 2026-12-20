@@ -24,6 +24,7 @@ import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 import { PartKit } from "./PartKit.tsx";
+import { savingSignal } from "./saving-signal.ts";
 
 export function PartsRequired(
   host: ReservationHost & {
@@ -334,10 +335,8 @@ export function useLiveReservations(
   changed?: () => void,
 ): ReservationSource | undefined {
   const [epoch, reload] = useReducer((n) => n + 1, 0);
-  const syncRevision = useSyncExternalStore(
-    writeSignal.subscribe,
-    writeSignal.current,
-  );
+  const [signal] = useState(() => savingSignal(writeSignal));
+  const syncRevision = useSyncExternalStore(signal.subscribe, signal.current);
   const [loaded, setLoaded] = useState<{
     client: ReservationClient;
     personId: string;
@@ -364,6 +363,8 @@ export function useLiveReservations(
         personId,
         source: {
           ...source,
+          commit: (command, token) =>
+            signal.save(() => source.commit(command, token)),
           async refreshReview() {
             const next = await client(
               siteId,
@@ -403,7 +404,7 @@ export function useLiveReservations(
       },
     );
     return () => abort.abort();
-  }, [client, orderId, siteId, personId, online, epoch, syncRevision]);
+  }, [client, orderId, siteId, personId, online, epoch, syncRevision, signal]);
   if (!client || !orderId) return undefined;
   const active =
     loaded?.client === client &&
