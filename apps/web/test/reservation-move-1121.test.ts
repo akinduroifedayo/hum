@@ -8,7 +8,10 @@ import {
 import { partsBody } from "../../../packages/session/test/reservation-http.ts";
 import { createCaller, observeWrites, writeSignal } from "../src/api-call.ts";
 import { createPartsApi } from "../src/parts-api.ts";
-import { savingSignal } from "../src/work-orders/saving-signal.ts";
+import {
+  rereadBehind,
+  savingSignal,
+} from "../src/work-orders/saving-signal.ts";
 
 // useLiveReservations reloads on the write signal and aborts the source it
 // replaces. Its own move must still open a review and read its answer (#1121).
@@ -154,4 +157,20 @@ it("a save with an unreadable answer reads the rows again and can still be check
   await anotherWrite();
   assert.equal(await move.loads(), 2);
   move.leave();
+});
+
+it("a reread keeps the open dialog, and a failed one never keeps old rows as current (#1121)", async () => {
+  const { source } = reservationFixture();
+  const shown: ReservationSource[] = [];
+  const put = (next: ReservationSource) => void shown.push(next);
+  const fresh = { ...source, revision: "fresh", lines: [] };
+  await rereadBehind(source, async () => fresh, put);
+  await rereadBehind(source, () => Promise.reject(Error("offline")), put);
+  assert.deepEqual(
+    shown.map((s) => [s.revision, s.failed ?? false, s.lines?.length]),
+    [
+      [source.revision, false, 0],
+      [source.revision, true, source.lines?.length],
+    ],
+  );
 });

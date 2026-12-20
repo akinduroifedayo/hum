@@ -24,7 +24,7 @@ import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 import { PartKit } from "./PartKit.tsx";
-import { savingSignal } from "./saving-signal.ts";
+import { rereadBehind, savingSignal } from "./saving-signal.ts";
 
 export function PartsRequired(
   host: ReservationHost & {
@@ -367,12 +367,7 @@ export function useLiveReservations(
           commit: (command, token) =>
             signal.save(
               () => source.commit(command, token),
-              // The same revision keeps the dialog open to check the outcome.
-              () =>
-                void read().then(
-                  (next) => put({ ...next, revision: source.revision }),
-                  () => {},
-                ),
+              () => void rereadBehind(source, read, put),
             ),
           async refreshReview() {
             put(await read());

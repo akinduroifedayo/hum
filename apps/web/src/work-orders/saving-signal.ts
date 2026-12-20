@@ -34,3 +34,25 @@ export function savingSignal(signal: typeof writeSignal) {
     },
   };
 }
+
+/**
+ * Reads the rows again behind an open dialog. Keeping the revision keeps the
+ * dialog, so its outcome can still be checked. A failed read shows as failed
+ * instead of leaving old rows on screen.
+ */
+export async function rereadBehind(
+  source: ReservationSource,
+  read: () => Promise<ReservationSource>,
+  put: (source: ReservationSource) => void,
+) {
+  const next = await read().catch(
+    (): ReservationSource => ({
+      ...source,
+      failed: true,
+      ...(source.kit && {
+        kit: { api: source.kit.api, result: { error: "failed" } },
+      }),
+    }),
+  );
+  put({ ...next, revision: source.revision });
+}
