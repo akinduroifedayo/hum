@@ -13,6 +13,7 @@ import { savingSignal } from "../src/work-orders/saving-signal.ts";
 // useLiveReservations reloads on the write signal and aborts the source it
 // replaces. Its own move must still open a review and read its answer (#1121).
 async function liveMove(commits: number[]) {
+  await anotherWrite(); // A signed-in session has already written something.
   const live = savingSignal(writeSignal);
   const host = reservationFixture();
   const posts: string[] = [];
@@ -88,8 +89,8 @@ const anotherWrite = () =>
   )("/api/x", { method: "POST" }, () => null);
 
 it("a reviewed move opens, saves, and later writes still reload (#1121)", async () => {
-  const before = writeSignal.current();
   const move = await liveMove([200]);
+  const before = writeSignal.current();
   const editor = new ReservationEditor(move.host(), id(4));
   editor.select(id(3));
   await editor.submit();
@@ -104,8 +105,8 @@ it("a reviewed move opens, saves, and later writes still reload (#1121)", async 
 });
 
 it("a stock change on commit needs a fresh review before a new commit (#1121)", async () => {
-  const before = writeSignal.current();
   const move = await liveMove([409, 200]);
+  const before = writeSignal.current();
   const first = new ReservationEditor(move.host(), id(4));
   first.select(id(3));
   await first.submit();

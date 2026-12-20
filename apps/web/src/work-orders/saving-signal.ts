@@ -14,7 +14,8 @@ export function savingSignal(signal: typeof writeSignal) {
     subscribe: signal.subscribe,
     current,
     async save<T>(run: () => Promise<T>): Promise<T> {
-      if (saving++ === 0) held = current();
+      held = current();
+      saving++;
       try {
         return await run();
       } finally {
