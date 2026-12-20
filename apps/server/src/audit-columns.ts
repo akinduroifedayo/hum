@@ -1177,7 +1177,7 @@ export const AUDIT_COLUMNS = perLanguage(
               "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_timing",
             ),
             count_discrepancy: t(
-              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_discrepancy",
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.over_approval_limit",
             ),
           },
         ),

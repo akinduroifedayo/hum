@@ -715,7 +715,7 @@ export const server = {
     "Late count applied with later movements replayed",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_timing":
     "Count and movement timing unclear",
-  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.count_discrepancy":
+  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.over_approval_limit":
     "The value of this adjustment meets or exceeds the site’s approval limit.",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off":
     "After the checklist was signed off",

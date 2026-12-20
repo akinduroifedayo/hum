@@ -2091,7 +2091,8 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.whyLate": "Why late",
   "web.conflicts-copy.conflictsCopy.record": "Record",
   "web.conflicts-copy.conflictsCopy.filterChip": "All",
-  "web.conflicts-copy.conflictsCopy.reviewFilters": "Filter the review queue",
+  "web.conflicts-copy.conflictsCopy.reviewQueueFilters":
+    "Filter the review queue",
   "web.conflicts-copy.conflictsCopy.anyReason": "Any reason",
   "web.conflicts-copy.conflictsCopy.anyRecord": "Any record",
   "web.conflicts-copy.conflictsCopy.assets": "Assets",
@@ -2148,7 +2149,7 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.accept": "Accept",
   "web.conflicts-copy.conflictsCopy.reject": "Reject",
   "web.conflicts-copy.conflictsCopy.rejectWithReason": "Reject with reason",
-  "web.conflicts-copy.conflictsCopy.reviewIntro":
+  "web.conflicts-copy.conflictsCopy.reviewQueueIntro":
     "Late entries and counts awaiting approval wait here for a Supervisor, Manager or Admin to review.",
   "web.conflicts-copy.conflictsCopy.lateEntriesExplained":
     "An entry is late when it reaches Hum after its asset was Retired or after its author’s access ended.",

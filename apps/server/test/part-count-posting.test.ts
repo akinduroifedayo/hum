@@ -621,26 +621,28 @@ test("a live count posts once to the bin and cost book and holds stale or large 
       `Activity includes ${action} with its saved reason`,
     );
   }
-  const trail = await h.app.request(
-    `http://hum.test/api/sites/${site.id}/audit`,
-    { headers: h.bearer((await h.signIn(h.admin)).token) },
-  );
-  assert.equal(trail.status, 200);
-  const all = (await trail.json()) as {
-    entries: { id: string; action: string }[];
-  };
-  const actionsOn = async (review: string) => {
-    const ids = (
+  const admin = h.bearer((await h.signIn(h.admin)).token);
+  const trail = new Map<string, string>();
+  for (let cursor: string | null = ""; cursor !== null; ) {
+    const page = await h.app.request(
+      `http://hum.test/api/sites/${site.id}/audit?cursor=${encodeURIComponent(cursor)}`,
+      { headers: admin },
+    );
+    assert.equal(page.status, 200);
+    const body = (await page.json()) as {
+      entries: { id: string; action: string }[];
+      nextCursor: string | null;
+    };
+    for (const entry of body.entries) trail.set(entry.id, entry.action);
+    cursor = body.nextCursor;
+  }
+  const actionsOn = async (review: string) =>
+    (
       await h.pool.query<{ id: string }>(
-        "SELECT id::text FROM audit_entry WHERE table_name = 'sync_conflict' AND record_id = $1",
+        "SELECT id::text FROM audit_entry WHERE table_name = 'sync_conflict' AND record_id = $1 ORDER BY audit_entry.id",
         [review],
       )
-    ).rows.map(({ id }) => id);
-    return all.entries
-      .filter((entry) => ids.includes(entry.id))
-      .map((entry) => entry.action)
-      .reverse();
-  };
+    ).rows.flatMap(({ id }) => trail.get(id) ?? []);
   assert.deepEqual(await actionsOn(rejectedReview.review_id), [
     "Count adjustment awaiting approval",
     "Count adjustment rejected",
