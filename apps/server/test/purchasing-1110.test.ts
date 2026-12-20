@@ -13,7 +13,9 @@ import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
-type PurchaseResponse = { request: Awaited<ReturnType<typeof purchaseView>> };
+type PurchaseResponse = {
+  request: Awaited<ReturnType<typeof purchaseView>> & { bin_name?: string };
+};
 
 test("purchase approvals, history, live access and fixture dispatch follow the site", async () => {
   let skew = 0;
@@ -96,7 +98,23 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     assert.equal(submitted.status, "pending");
     assert.equal(submitted.terms?.expected_date, "2028-03-01");
     assert.equal(submitted.terms?.total_cost, "60.00");
-    assert.deepEqual(submitted.jobs, input.jobs);
+    const names = (
+      await h.pool.query<{ code: string; title: string; bin: string }>(
+        `SELECT w.code, w.title, r.name || ' · ' || b.name AS bin
+         FROM work_order w, part_bin pb
+         JOIN storeroom_bin b ON b.id = pb.bin_id
+         JOIN storeroom r ON r.id = pb.storeroom_id
+         WHERE w.id = $1 AND pb.id = $2`,
+        [fixture.job.id, fixture.placement.id],
+      )
+    ).rows[0];
+    assert.ok(names);
+    const { bin, ...jobName } = names;
+    assert.deepEqual(
+      submitted.jobs,
+      input.jobs.map((job) => ({ ...job, ...jobName })),
+    );
+    assert.equal(submitted.bin_name, bin);
     assert.deepEqual(await stock(), {
       on_hand: "10.000",
       reserved: "7.000",

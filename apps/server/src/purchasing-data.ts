@@ -208,6 +208,51 @@ export async function jobsFor(
   return res.rows.map((row) => ({ ...row, units: Number(row.units) }));
 }
 
+interface WorkName {
+  id: string;
+  code: string;
+  title: string;
+  lead: string | null;
+}
+
+/** The readable names of work orders at this site, in code order. */
+export async function workNames(
+  db: PurchaseDb,
+  site: string,
+  ids: readonly string[],
+): Promise<WorkName[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await db.query<WorkName>(
+    `SELECT w.id, w.code, w.title, p.name AS lead FROM work_order w
+     LEFT JOIN person p ON p.id = w.lead_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+     WHERE w.site_id = $1 AND w.id = ANY($2::uuid[]) AND w.deleted_at IS NULL
+     ORDER BY w.code, w.id`,
+    [site, ids],
+  );
+  return rows;
+}
+
+/** Adds the code and title to jobs a person reads. Writes keep the plain jobs. */
+export async function namedJobs(
+  db: PurchaseDb,
+  site: string,
+  jobs: readonly PurchaseJob[],
+): Promise<PurchaseJob[]> {
+  const names = new Map(
+    (
+      await workNames(
+        db,
+        site,
+        jobs.map(({ work_order_id }) => work_order_id),
+      )
+    ).map((work) => [work.id, work]),
+  );
+  return jobs.map((job) => {
+    const work = names.get(job.work_order_id);
+    return work ? { ...job, code: work.code, title: work.title } : job;
+  });
+}
+
 export async function liveJobs(
   db: PurchaseDb,
   site: string,
@@ -454,15 +499,17 @@ export async function purchaseDestination(db: PurchaseDb, request: RequestRow) {
   if (line_kind === "stock" || !work_order_id) return undefined;
   const {
     rows: [work],
-  } = await db.query<{ code: string | null }>(
-    "SELECT code FROM work_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+  } = await db.query<{ code: string | null; title: string }>(
+    "SELECT code, title FROM work_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
     [work_order_id, request.site_id],
   );
   return {
     line_kind,
     part_id,
     work_order_id,
-    ...(work?.code ? { work_order_code: work.code } : {}),
+    ...(work?.code
+      ? { work_order_code: work.code, work_order_title: work.title }
+      : {}),
   };
 }
 

@@ -2,12 +2,14 @@ import {
   type AllocatedOrderDraft,
   type AllocatedOrderRecord,
   type AllocatedRevision,
+  allocatedLineName,
   allocatedReceiptOrder,
   allocatedRevisionInput,
   directPurchaseCopy,
   type PurchaseDecision,
   purchaseDestinationLabel,
   purchaseExceptionCopy,
+  purchaseJobLabel,
   purchaseServiceDatePath,
   receivingCopy,
   spokenText,
@@ -163,6 +165,7 @@ export function PhoneAllocatedOrder({
     setFailed(answer.kind !== "ok");
     reload((n) => n + 1);
   }
+  const lineName = (id: string) => allocatedLineName(record?.lines ?? [], id);
   return (
     <View style={{ gap: spacing.md }}>
       {!online && <Note>{w.live}</Note>}
@@ -265,7 +268,7 @@ export function PhoneAllocatedOrder({
                 {line.jobs.map((job) => (
                   <Note
                     key={job.work_order_id}
-                  >{`${job.work_order_id} · ${w.jobUnits} ${job.units}`}</Note>
+                  >{`${purchaseJobLabel(job)} · ${w.jobUnits} ${job.units}`}</Note>
                 ))}
                 {line.receiving && line.receiving.history.length > 0 && (
                   <PhoneReceiptSources
@@ -322,12 +325,7 @@ export function PhoneAllocatedOrder({
           })}
           {record.can_edit && draft && (
             <View style={{ gap: spacing.sm }}>
-              <Note>
-                {
-                  record.lines.find((line) => line.id === draft.line)
-                    ?.request_id
-                }
-              </Note>
+              <Note>{lineName(draft.line)}</Note>
               <Note>{w.units}</Note>
               <TextInput
                 accessibilityLabel={spokenText(w.units)}
@@ -373,7 +371,7 @@ export function PhoneAllocatedOrder({
                   {review.preview.lines.map((line) => (
                     <Note
                       key={line.id}
-                    >{`${record.lines.find((current) => current.id === line.id)?.request_id} · ${w.units} ${line.assigned_units} · ${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${review.preview.currency}`}</Note>
+                    >{`${lineName(line.id)} · ${w.units} ${line.assigned_units} · ${w.stockUnits} ${line.terms.stock_units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${review.preview.currency}`}</Note>
                   ))}
                 </>
               )}

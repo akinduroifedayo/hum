@@ -10,6 +10,7 @@ import {
   parseStockAlert,
   purchaseCommand,
   purchaseDestinationLabel,
+  purchaseJobLabel,
   purchaseRequestsPath,
   replenishmentRows,
   replenishmentWords,
@@ -791,11 +792,11 @@ export function LivePurchases({
                 <p>
                   {row.destination
                     ? `${directPurchaseCopy.label(row.destination.line_kind)} · ${purchaseDestinationLabel(row.destination)}`
-                    : `${w.bin} · ${row.part_bin_id}`}
+                    : `${w.bin} · ${row.bin_name ?? w.unknown}`}
                 </p>
                 {row.jobs.map((job) => (
                   <p key={job.work_order_id}>
-                    {job.work_order_id} · {w.jobUnits} {job.units}
+                    {purchaseJobLabel(job)} · {w.jobUnits} {job.units}
                   </p>
                 ))}
                 {row.order && (

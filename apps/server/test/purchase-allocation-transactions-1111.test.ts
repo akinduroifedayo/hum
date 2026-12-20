@@ -435,6 +435,13 @@ test("split and combined orders keep request and job origins under the purchasin
       );
       const line = live.lines[0];
       assert.ok(line);
+      const jobName = (
+        await h.pool.query<{ code: string }>(
+          "SELECT code FROM work_order WHERE id = $1",
+          [fixture.job.id],
+        )
+      ).rows[0];
+      assert.ok(jobName?.code);
       const damaged: number = allocated.id === replaced.order.id ? 2 : 0;
       const input: {
         operation_id: string;
@@ -508,6 +515,10 @@ test("split and combined orders keep request and job origins under the purchasin
       const receiving = exact.lines.find(({ id }) => id === line.id)?.receiving;
       assert.equal(receiving?.due, damaged);
       assert.deepEqual(receiving?.jobs, [fixture.job.id]);
+      assert.deepEqual(
+        receiving?.job_names?.map(({ code, title }) => [code, title]),
+        [[jobName?.code, "Check the return seal"]],
+      );
       assert.deepEqual(
         receiving?.history.map((entry) => [
           entry.operation_id,
@@ -757,7 +768,17 @@ test("allocation HTTP retries, dated revisions and lead delivery keep the same o
     const savedLine = saved.lines[0];
     assert.ok(savedLine);
     assert.equal(savedLine.request_id, input.request.id);
-    assert.deepEqual(savedLine.jobs, line.jobs);
+    const jobName = (
+      await h.pool.query<{ code: string; title: string }>(
+        "SELECT code, title FROM work_order WHERE id = $1",
+        [fixture.job.id],
+      )
+    ).rows[0];
+    assert.ok(jobName);
+    assert.deepEqual(
+      savedLine.jobs,
+      line.jobs.map((job) => ({ ...job, ...jobName })),
+    );
     const editPath = `${path}/${order.id}/lines/${savedLine.id}`;
     const amendment = { version: order.version, expected_date: "2028-03-04" };
     const modified = await http<{ order: Order }>(

@@ -275,18 +275,40 @@ export type PurchaseDecision = "approve" | "reject";
 export interface PurchaseJob {
   work_order_id: string;
   units: number;
+  /** Set on jobs the server sends to be read. Writes leave both out. */
+  code?: string;
+  title?: string;
 }
+
+/** The work order's code and title. Never its id, which names nothing. */
+export const purchaseJobLabel = ({
+  code,
+  title,
+}: {
+  code?: string | undefined;
+  title?: string | undefined;
+}) =>
+  code && title
+    ? t("session.purchase-exceptions.workWithoutLead", { code, title })
+    : t("session.purchases.job");
 
 export type DirectPurchaseDestination = {
   line_kind: "item" | "service";
   part_id: string;
   work_order_id: string;
   work_order_code?: string;
+  work_order_title?: string;
 };
 
 export const purchaseDestinationLabel = (
   destination: DirectPurchaseDestination,
-) => destination.work_order_code ?? destination.work_order_id;
+) =>
+  destination.work_order_title
+    ? purchaseJobLabel({
+        code: destination.work_order_code,
+        title: destination.work_order_title,
+      })
+    : (destination.work_order_code ?? t("session.purchases.job"));
 
 export type NewPurchaseRequest = {
   part_bin_id: string | null;

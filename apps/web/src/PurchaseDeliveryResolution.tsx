@@ -15,6 +15,7 @@ import {
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
+import { Row } from "./asset-types/TypeDialogs.tsx";
 import { purchaseReceivingPanelLabel } from "./purchase-receiving-heading.ts";
 
 const call = createCaller(humFetch, (body) =>
@@ -380,19 +381,22 @@ export function PurchaseDeliveryResolution({
                   {words.workAndLead(job.code, job.title, job.lead)}
                 </p>
               ))}
-              <label>
-                {words.reason}
-                <textarea
-                  required
-                  maxLength={1000}
-                  value={reason}
-                  disabled={busy}
-                  onChange={(event) => {
-                    operation.current = null;
-                    setReason(event.currentTarget.value);
-                  }}
-                />
-              </label>
+              <Row label={words.reason}>
+                {(control) => (
+                  <textarea
+                    {...control}
+                    className="hum-input at-input at-textarea"
+                    required
+                    maxLength={1000}
+                    value={reason}
+                    disabled={busy}
+                    onChange={(event) => {
+                      operation.current = null;
+                      setReason(event.currentTarget.value);
+                    }}
+                  />
+                )}
+              </Row>
             </>
           )}
           {review.kind === "amend" && (

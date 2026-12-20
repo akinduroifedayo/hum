@@ -8,12 +8,15 @@ import {
   purchaseExceptionCopy,
   purchaseReceiptInput,
   purchaseReceiptsPath,
+  receiptFault,
   receiptQuantities,
+  receivingJobs,
   receivingCopy as w,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createCaller, humFetch } from "./api-call.ts";
+import { Row } from "./asset-types/TypeDialogs.tsx";
 import { PurchaseDeliveryResolution } from "./PurchaseDeliveryResolution.tsx";
 import {
   purchaseReceivingHeading,
@@ -68,6 +71,10 @@ export function PurchaseReceiving({
     outstanding: submitted?.due_before ?? data.due,
     wholePackOnly: order.terms.whole_pack_only,
   });
+  const fault =
+    !quantities && Object.values(draft).some(Boolean)
+      ? receiptFault(draft, { packSize: order.terms.pack_size })
+      : null;
   const changed = review !== null && review !== data.due;
   const service = order.destination?.line_kind === "service";
   const receivingTitle = service ? directPurchaseCopy.completeService : w.open;
@@ -122,24 +129,28 @@ export function PurchaseReceiving({
     return rail ? createPortal(content, rail) : content;
   }
 
-  const sourceLink = (id: string, openSource?: (id: string) => void) =>
+  const sourceLink = (
+    id: string,
+    label: string,
+    openSource?: (id: string) => void,
+  ) =>
     openSource ? (
       <button
         type="button"
         className="purchase-link"
         onClick={() => openSource(id)}
       >
-        {id}
+        {label}
       </button>
     ) : (
-      id
+      label
     );
   const sources = (
     <details>
       <summary>{w.source}</summary>
-      <p>{sourceLink(data.request_id, onOpenRequest)}</p>
-      {data.jobs.map((job) => (
-        <p key={job}>{sourceLink(job, onOpenJob)}</p>
+      <p>{sourceLink(data.request_id, data.request_id, onOpenRequest)}</p>
+      {receivingJobs(data).map(({ id, label }) => (
+        <p key={id}>{sourceLink(id, label, onOpenJob)}</p>
       ))}
     </details>
   );
@@ -180,26 +191,32 @@ export function PurchaseReceiving({
                 if (quantities) setReview(data.due);
               }}
             >
-              {fields.map(({ key, label }) => (
-                <label key={key}>
-                  {label}
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={Number.isNaN(draft[key]) ? "" : draft[key]}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        [key]: event.currentTarget.valueAsNumber,
-                      })
-                    }
-                  />
-                </label>
-              ))}
-              {!quantities && Object.values(draft).some(Boolean) && (
-                <p role="alert">{w.invalid}</p>
-              )}
+              <div className="purchase-entry-row">
+                {fields.map(({ key, label }) => (
+                  <Row
+                    key={key}
+                    label={label}
+                    error={fault === key ? w.invalid : null}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        className="hum-input at-input"
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={Number.isNaN(draft[key]) ? "" : draft[key]}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            [key]: event.currentTarget.valueAsNumber,
+                          })
+                        }
+                      />
+                    )}
+                  </Row>
+                ))}
+              </div>
               <button type="submit" className="hum-btn" disabled={!quantities}>
                 {w.review}
               </button>

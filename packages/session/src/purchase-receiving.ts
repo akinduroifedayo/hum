@@ -5,7 +5,9 @@ import {
 } from "./purchase-requests.ts";
 import {
   MAX_PURCHASE_UNITS,
+  type PurchaseJob,
   type PurchaseOrderRecord,
+  purchaseJobLabel,
   purchaseOrderPath,
 } from "./purchasing.ts";
 
@@ -56,6 +58,25 @@ export function receiptQuantities(
     held: usable - accepted,
     due: outstanding - accepted,
   };
+}
+
+/** The delivery field to correct when `receiptQuantities` finds no answer. */
+export function receiptFault(
+  delivery: PurchaseDelivery,
+  terms: { packSize: number },
+): keyof PurchaseDelivery {
+  const fields = ["packs", "looseUnits", "damagedUnits"] as const;
+  const wrong = fields.find(
+    (key) =>
+      !Number.isSafeInteger(delivery[key]) ||
+      delivery[key] < 0 ||
+      delivery[key] > MAX_PURCHASE_UNITS,
+  );
+  if (wrong) return wrong;
+  return delivery.damagedUnits >
+    delivery.packs * terms.packSize + delivery.looseUnits
+    ? "damagedUnits"
+    : "packs";
 }
 
 export function allocatedReceiptPath(
@@ -189,6 +210,8 @@ export interface PurchaseReceiving {
   due: number;
   request_id: string;
   jobs: string[];
+  /** The same jobs with their codes and titles. */
+  job_names?: PurchaseJob[];
   history: PurchaseReceiptEntry[];
   can_close?: boolean;
   receiving_bin?: string;
@@ -202,6 +225,18 @@ export interface PurchaseReceiving {
   can_decide_amendment?: boolean;
   can_return?: boolean;
   closure?: PurchaseBalanceClosure;
+}
+
+/** Each linked work order's id, to open it, and the words that name it. */
+export function receivingJobs({
+  jobs,
+  job_names = [],
+}: Pick<PurchaseReceiving, "jobs" | "job_names">) {
+  const names = new Map(job_names.map((job) => [job.work_order_id, job]));
+  return jobs.map((id) => ({
+    id,
+    label: purchaseJobLabel(names.get(id) ?? {}),
+  }));
 }
 
 export function parsePurchaseReceiving(value: unknown): PurchaseReceiving {
@@ -252,6 +287,10 @@ export function parsePurchaseReceiving(value: unknown): PurchaseReceiving {
     due: data.due,
     jobs: data.jobs,
     history: data.history,
+    ...(Array.isArray(data.job_names) &&
+      data.job_names.every(
+        (job) => job && typeof job.work_order_id === "string",
+      ) && { job_names: data.job_names }),
     ...(data.can_return !== undefined && { can_return: data.can_return }),
     ...(typeof data.receiving_bin === "string" && {
       receiving_bin: data.receiving_bin,
