@@ -69,11 +69,29 @@ export function resolvePurchasesPane(input: {
   return input.record ? "record" : "none";
 }
 
-// Purchases from Purchases with an alert open starts Purchases over.
+export function showsUnavailableAlert(
+  pane: PurchasesPane,
+  alert: StockAlertState,
+  canLoad: boolean,
+): boolean {
+  return pane === "stock-alert" && !(canLoad && alert.kind === "loading");
+}
+
+export function openPurchaseRow(input: {
+  pane: PurchasesPane;
+  shown: string | undefined;
+  legacy: string | undefined;
+  editing: string | undefined;
+}): string | undefined {
+  if (input.pane === "record") return input.shown;
+  if (input.pane === "legacy-order") return input.legacy;
+  return input.pane === "draft" ? input.editing : undefined;
+}
+
 export function shouldResetPurchasesOnNav(
   page: string,
   next: string,
-  hasStockAlert: boolean,
+  alertUnavailable: boolean,
 ): boolean {
-  return page === "purchases" && next === "purchases" && hasStockAlert;
+  return page === "purchases" && next === "purchases" && alertUnavailable;
 }

@@ -158,16 +158,67 @@ describe("stock alert in Purchases (#1121)", () => {
     }
   });
 
-  it("Purchases in the navigation leaves an alert open on Purchases", () => {
-    const { shouldResetPurchasesOnNav } = rules();
+  it("Purchases in the navigation starts over only when the page says the alert is unavailable", () => {
+    const {
+      initStockAlert,
+      leaveStockAlert,
+      resolvePurchasesPane,
+      resolveStockAlert,
+      shouldResetPurchasesOnNav,
+      showsUnavailableAlert,
+    } = rules();
+    const loading = initStockAlert("alert-1");
+    const ready = resolveStockAlert(loading, "alert-1", SUGGESTION);
+    const form = { editor: true, draft: true };
+    const cases = [
+      ["unavailable", unavailable(), {}, true, true],
+      ["loading", loading, {}, true, false],
+      ["valid, its form open", ready, form, true, false],
+      ["left for New request", leaveStockAlert(), form, true, false],
+      ["offline, so it cannot load", loading, {}, false, true],
+    ] as const;
+    for (const [name, alert, open, canLoad, resets] of cases) {
+      const pane = resolvePurchasesPane({ ...NOTHING_OPEN, ...open, alert });
+      const shown = showsUnavailableAlert(pane, alert, canLoad);
+      assert.equal(
+        shouldResetPurchasesOnNav("purchases", "purchases", shown),
+        resets,
+        name,
+      );
+    }
+  });
+});
+
+describe("the highlighted Purchases row (#1121)", () => {
+  const closed = {
+    pane: "none",
+    shown: "request-1",
+    legacy: undefined,
+    editing: undefined,
+  } as const;
+
+  it("a multi-part order leaves no other row highlighted", () => {
+    const { openPurchaseRow } = rules();
+    assert.equal(openPurchaseRow({ ...closed, pane: "allocated" }), undefined);
+  });
+
+  it("the open request or order is highlighted", () => {
+    const { openPurchaseRow } = rules();
+    assert.equal(openPurchaseRow({ ...closed, pane: "record" }), "request-1");
     assert.equal(
-      shouldResetPurchasesOnNav("purchases", "purchases", true),
-      true,
+      openPurchaseRow({ ...closed, pane: "legacy-order", legacy: "request-2" }),
+      "request-2",
     );
     assert.equal(
-      shouldResetPurchasesOnNav("purchases", "purchases", false),
-      false,
+      openPurchaseRow({ ...closed, pane: "draft", editing: "request-2" }),
+      "request-2",
     );
+  });
+
+  it("no row is highlighted behind a new request, an alert or a combined order", () => {
+    const { openPurchaseRow } = rules();
+    for (const pane of ["draft", "stock-alert", "allocation", "none"] as const)
+      assert.equal(openPurchaseRow({ ...closed, pane }), undefined, pane);
   });
 });
 
@@ -219,20 +270,23 @@ describe("stock alert wiring (#1121)", () => {
     assert.match(clear, /stockAlertAbort\.current\?\.abort\(\)/);
   });
 
-  it("Purchases in the navigation resets Purchases through the leave guard only while the alert is still active", () => {
+  it("Shell starts Purchases over through the leave guard, on what the page reports", () => {
     const goTo = between(shell, "const goTo = ", "\n  };");
     assert.match(
       goTo,
-      /shouldResetPurchasesOnNav\(\s*page,\s*next,\s*stockAlertActive\.current && purchaseInitial\?\.siteId === site\.id,?\s*\)/,
+      /shouldResetPurchasesOnNav\(page, next, stockAlertUnavailable\)/,
     );
     assert.match(goTo, /guard\(\(\) => leavePage\(\(\) => setPage\(next\)\)\)/);
-    const clear = between(live, "function clearStockAlert", "}");
-    assert.match(clear, /onLeaveStockAlert\?\.\(\)/);
-    const purchases = between(shell, "<LivePurchases", "viewer={{");
     assert.match(
-      purchases,
-      /onLeaveStockAlert=\{\(\) => \{\s*stockAlertActive\.current = false;\s*\}\}/,
+      between(shell, "<LivePurchases", "viewer={{"),
+      /onStockAlertUnavailable=\{setStockAlertUnavailable\}/,
     );
+    assert.match(live, /onStockAlertUnavailable\?\.\(alertUnavailable\)/);
+  });
+
+  it("each list highlights only its open order", () => {
+    assert.match(live, /aria-current=\{order\.id === allocated \?/);
+    assert.match(live, /aria-current=\{item\.id === openRow \?/);
   });
 
   it("opening the same alert again remounts Purchases", () => {

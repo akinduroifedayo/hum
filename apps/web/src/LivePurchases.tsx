@@ -34,8 +34,10 @@ import {
   activeStockAlertSuggestion,
   initStockAlert,
   leaveStockAlert,
+  openPurchaseRow,
   resolvePurchasesPane,
   resolveStockAlert,
+  showsUnavailableAlert,
 } from "./purchase-stock-alert.ts";
 import type { WorkOrdersApi } from "./work-orders-api.ts";
 
@@ -53,7 +55,7 @@ export function LivePurchases({
   parts,
   jobs,
   stockAlert,
-  onLeaveStockAlert,
+  onStockAlertUnavailable,
   onReturnToInbox,
   onOpenRequest,
   onOpenJob,
@@ -68,7 +70,7 @@ export function LivePurchases({
   parts: PartsApi | undefined;
   jobs: WorkOrdersApi | undefined;
   stockAlert?: string | undefined;
-  onLeaveStockAlert?: () => void;
+  onStockAlertUnavailable?: (unavailable: boolean) => void;
   onReturnToInbox?: () => void;
   onOpenRequest?: (id: string) => void;
   onOpenJob?: (id: string) => void;
@@ -95,7 +97,6 @@ export function LivePurchases({
     stockAlertAbort.current?.abort();
     stockAlertAbort.current = null;
     setStockAlertState(leaveStockAlert());
-    onLeaveStockAlert?.();
   }
   useEffect(() => {
     if (!activeAlert || !online || !prepare) return;
@@ -182,6 +183,21 @@ export function LivePurchases({
     legacyOrder: legacyId !== undefined,
     record: Boolean(online && row && quote),
   });
+  const openRow = openPurchaseRow({
+    pane,
+    shown: row?.id,
+    legacy: rows.find((item) => item.order?.id === legacyId)?.id,
+    editing: editor && editor !== "new" ? editor.id : undefined,
+  });
+  const alertUnavailable = showsUnavailableAlert(
+    pane,
+    stockAlertState,
+    online && prepare,
+  );
+  useEffect(() => {
+    onStockAlertUnavailable?.(alertUnavailable);
+    return () => onStockAlertUnavailable?.(false);
+  }, [alertUnavailable, onStockAlertUnavailable]);
 
   useEffect(() => {
     if (!allocation || !online) {
@@ -547,7 +563,7 @@ export function LivePurchases({
                         </Checkbox>
                       )}
                     <button
-                      aria-current={item.id === row?.id ? "true" : undefined}
+                      aria-current={item.id === openRow ? "true" : undefined}
                       className="parts-result-btn purchase-row"
                       type="button"
                       onClick={(event) => {
@@ -634,11 +650,9 @@ export function LivePurchases({
         {pane === "stock-alert" && (
           <section className="purchase-record purchase-detail purchase-stack">
             <p role="status">
-              {online && prepare && suggestion === undefined
-                ? replenishmentWords.loading()
-                : w.denied}
+              {alertUnavailable ? w.denied : replenishmentWords.loading()}
             </p>
-            {online && prepare && suggestion === undefined && (
+            {!alertUnavailable && (
               <dl>
                 {replenishmentRows().map(([label]) => (
                   <div key={label}>

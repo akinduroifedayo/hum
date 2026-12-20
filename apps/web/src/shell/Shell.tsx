@@ -391,7 +391,7 @@ export function Shell({
   } | null>(null);
   // Each opening of a stock alert remounts Purchases, the same alert too.
   const stockAlertOpens = useRef(0);
-  const stockAlertActive = useRef(false);
+  const [stockAlertUnavailable, setStockAlertUnavailable] = useState(false);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -454,7 +454,6 @@ export function Shell({
     setRequestView(null);
     setPurchaseOrder(null);
     setTransferOpening(null);
-    stockAlertActive.current = false;
     setPurchaseInitial(null);
     setPageState(next);
   }, []);
@@ -1093,7 +1092,6 @@ export function Shell({
           return;
         }
         setPage("purchases");
-        stockAlertActive.current = true;
         setPurchaseInitial({
           siteId: site.id,
           id: target.id,
@@ -1350,11 +1348,7 @@ export function Shell({
       next !== page ||
       requestView ||
       purchaseOrder ||
-      shouldResetPurchasesOnNav(
-        page,
-        next,
-        stockAlertActive.current && purchaseInitial?.siteId === site.id,
-      )
+      shouldResetPurchasesOnNav(page, next, stockAlertUnavailable)
     )
       guard(() => leavePage(() => setPage(next)));
   };
@@ -2455,12 +2449,9 @@ export function Shell({
                   ? purchaseInitial.id
                   : undefined
               }
-              onLeaveStockAlert={() => {
-                stockAlertActive.current = false;
-              }}
+              onStockAlertUnavailable={setStockAlertUnavailable}
               onReturnToInbox={returnToStockAlertInbox}
               onOpenRequest={(id) => {
-                stockAlertActive.current = false;
                 setPurchaseInitial({
                   siteId: site.id,
                   id,
