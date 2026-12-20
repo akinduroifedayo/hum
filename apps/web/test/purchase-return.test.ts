@@ -91,11 +91,11 @@ describe("focus after Back in Purchases (#1121, DESIGN.md Purchases #1110)", () 
     });
   }
 
-  it("a reload keeps the pages the reader had opened", () => {
+  it("a reload or a lost connection keeps the pages the reader had opened", () => {
     const reset = live.match(
       /loadedPages\.current = 1;\s*\}, \[([^\]]*)\]/,
     )?.[1];
     assert.ok(reset, "the page count starts again for a new list");
-    assert.doesNotMatch(reset, /\breload\b/);
+    assert.doesNotMatch(reset, /\b(reload|online)\b/);
   });
 });
