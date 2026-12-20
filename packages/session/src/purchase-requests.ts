@@ -282,9 +282,10 @@ export function groupAllocationDraft(
     const rows = draft[source.id] ?? [];
     const fault = (row: number, field: AllocationFault["field"]) => ({
       invalid: source.id,
-      row: Math.max(row, 0),
+      row,
       field,
     });
+    if (!rows.length) return fault(0, "offer");
     for (const [index, row] of rows.entries()) {
       const units = /^\d+$/.test(row.units) ? Number(row.units) : 0;
       const vendor = vendorByOffer.get(row.offer);
@@ -324,7 +325,7 @@ export function groupAllocationDraft(
       });
       orders.set(vendor, group);
     }
-    if (total === 0 || total > (source.allocation_remaining ?? 0))
+    if (total > (source.allocation_remaining ?? 0))
       return fault(rows.length - 1, "units");
     const job = (source.allocation_jobs ?? []).find(
       (job) => (assigned.get(job.work_order_id) ?? 0) > job.units,

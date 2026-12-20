@@ -157,6 +157,6 @@ test("a wrong quantity points at the field to correct", () => {
   assert.deepEqual(check(["one", "7", "x"]), at(0, "job"));
   assert.deepEqual(check(["one", "4"], ["one", "4"]), at(1, "offer"));
   assert.deepEqual(check(["one", "4"], ["two", "5"]), at(1, "units"));
-  assert.deepEqual(check(), at(0, "units"));
+  assert.deepEqual(check(), at(0, "offer"));
   assert.ok("orders" in check(["one", "4", "4"], ["two", "4", "4"]));
 });
