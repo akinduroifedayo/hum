@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   type AllocationInputLine,
   type PurchaseServiceDate,
@@ -33,11 +38,9 @@ test("one mixed order keeps direct purchases out of stock and derives readiness 
       location_id: work.rows[0]?.location_id,
       name: "Sample direct-purchase asset",
     });
-    const workOrder = await createRecord<{
-      id: string;
-      code: string;
-      title: string;
-    }>(tx, "work_order", {
+    const workOrder = await createRecord<
+      RecordFields & { code: string; title: string }
+    >(tx, "work_order", {
       site_id: site.id,
       asset_id: made.id,
       location_id: work.rows[0]?.location_id,

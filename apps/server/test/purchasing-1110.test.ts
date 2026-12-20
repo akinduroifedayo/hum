@@ -13,7 +13,9 @@ import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
-type PurchaseResponse = { request: Awaited<ReturnType<typeof purchaseView>> };
+type PurchaseResponse = {
+  request: Awaited<ReturnType<typeof purchaseView>> & { bin_name?: string };
+};
 
 test("purchase approvals, history, live access and fixture dispatch follow the site", async () => {
   let skew = 0;
