@@ -152,7 +152,6 @@ test("a wrong quantity points at the field to correct", () => {
     field,
   });
   assert.deepEqual(check(["", "8"]), at(0, "offer"));
-  assert.deepEqual(check(["one", "x"]), at(0, "units"));
   assert.deepEqual(check(["one", "7", "8"]), at(0, "job"));
   // Typed text, the units it orders and the units it gives the job. Null: refused.
   const typed: [string, number | null, number | null][] = [
@@ -166,6 +165,7 @@ test("a wrong quantity points at the field to correct", () => {
     ["+1", null, null],
     ["-1", null, null],
     [" 1", null, null],
+    ["1 ", null, null],
     ["x", null, null],
     ["99999999999999999999", null, null],
   ];
@@ -194,15 +194,16 @@ test("a wrong quantity points at the field to correct", () => {
       `Units for job "${text}"`,
     );
   }
-  // A job the refreshed request no longer lists has no field to point at.
-  assert.deepEqual(
+  // A job the refreshed request no longer lists: the server decides on it, and
+  // a quantity above the row's has no job field to point at.
+  const gone = (units: string) =>
     groupAllocationDraft(
       [source],
-      { request: [{ offer: "one", units: "1", jobs: { gone: "2" } }] },
+      { request: [{ offer: "one", units: "1", jobs: { gone: units } }] },
       vendors,
-    ),
-    at(0, "units"),
-  );
+    );
+  assert.ok("orders" in gone("1"));
+  assert.deepEqual(gone("2"), at(0, "units"));
   assert.deepEqual(check(["one", "4"], ["one", "4"]), at(1, "offer"));
   assert.deepEqual(check(["one", "4"], ["two", "5"]), at(1, "units"));
   assert.deepEqual(check(), at(0, "offer"));
