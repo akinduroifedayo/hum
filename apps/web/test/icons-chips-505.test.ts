@@ -88,7 +88,9 @@ describe("planner overload and not-ready marks use the warning icon (#646)", () 
 describe("work order IDs use the Asset-tag ID chip (#647)", () => {
   it("draws the asset cost work order link as hum-tag-id", () => {
     const cost = read("cost/AssetCostSection.tsx");
-    const button = buttonAround(cost, "words.openWorkOrder(code)");
+    // A direct charge has no work order (#1121), so the row reads it once.
+    assert.match(cost, /const workOrder = group\.workOrder;/);
+    const button = buttonAround(cost, "words.openWorkOrder(workOrder.code)");
     assert.match(button, /className="hum-tag-id"/);
     assert.equal(cost.includes("asset-cost-wo"), false);
   });
