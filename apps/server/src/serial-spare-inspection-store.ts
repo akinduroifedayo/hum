@@ -12,7 +12,6 @@ import { lockOrder } from "./checklists.ts";
 import { emitEvent } from "./events.ts";
 import { otherCostRows } from "./other-cost.ts";
 import { partMovementId } from "./part-movement-input.ts";
-import { postSerialSpareRelease } from "./part-movements.ts";
 import {
   lockPartReservations,
   readSitePartKitting,
@@ -24,6 +23,7 @@ import {
   type SerialInspectionAction,
   type SerialInspectionState,
 } from "./serial-spare-inspection.ts";
+import { stockLedger } from "./stock-ledger.ts";
 
 type Cycle = {
   id: string;
@@ -607,13 +607,11 @@ export async function writeSerialInspection(
 
   if (decision.state.kind === "failed") await reconcileFailure(tx, cycle);
   if (command.kind === "release") {
-    const result = await postSerialSpareRelease(
-      tx,
-      siteId,
-      command.id,
-      cycle.original_issue_id,
-    );
-    if (result.error) throw new StockReleaseRejected(result.error);
+    const result = await stockLedger(tx).releaseSerialSpare(siteId, {
+      id: command.id,
+      issue: cycle.original_issue_id,
+    });
+    if ("error" in result) throw new StockReleaseRejected(result.error);
   }
   return decision;
 }

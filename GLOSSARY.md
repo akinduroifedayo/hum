@@ -322,6 +322,10 @@ The initial quantity of a part and its value when a site starts keeping stock re
 **Non-stock item**:
 Something bought straight to a work order that never enters a storeroom. Until received, it keeps the parts kitted check unmet.
 
+**Stock ledger**:
+The one place Hum changes a part's on hand and its value at a site. Issues, returns, receipts, transfers, counts, opening stock and released spares all post through it, so every change is costed and checked the same way.
+_Avoid_: Inventory engine, stock service
+
 **Cost variance**:
 The cost difference recorded on a part when units issued below zero are later received at another price, or when a cycle count finds more or fewer than the books show.
 

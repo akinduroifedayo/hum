@@ -1,101 +1,22 @@
-import {
-  type ActorTx,
-  createRecord,
-  type RecordFields,
-  updateRecord,
-} from "@hum/db";
+import { type ActorTx, createRecord, type RecordFields } from "@hum/db";
 import { receiptQuantities } from "@hum/session";
-import { decimalText, decimalUnits } from "./part-movement-ledger.ts";
-import {
-  readCostBook,
-  readHoleLayers,
-  saveFilledHoles,
-} from "./part-movements.ts";
-import {
-  lockPartReservations,
-  reconcilePartBinReservations,
-} from "./part-reservation-store.ts";
-import { sourceStock } from "./part-transfer-stock.ts";
-import { planPurchaseReceipt } from "./purchase-receipt-stock.ts";
 import { lockPurchasing, type PurchaseDb } from "./purchasing-data.ts";
+import {
+  decimalText,
+  decimalUnits,
+  type PurchaseReceiptInput,
+  stockLedger,
+} from "./stock-ledger.ts";
 
 /** Call inside the purchasing transaction after validating the dispatched line
  * and reserving the receipt identity. Only accepted units change stock.
  */
-export async function postPurchaseReceiptStock(
+export function postPurchaseReceiptStock(
   tx: ActorTx,
   site: string,
-  input: {
-    bin: string;
-    currency: string;
-    terms: Parameters<typeof planPurchaseReceipt>[1];
-    delivery: Parameters<typeof planPurchaseReceipt>[0];
-    fromHeld?: boolean;
-  },
+  input: PurchaseReceiptInput,
 ) {
-  await lockPartReservations(tx, site);
-  const bin = await sourceStock(tx, site, input.bin);
-  if (!bin) return { error: "not_found" } as const;
-  if (bin.tracks_serial_spares) return { error: "serialized_stock" } as const;
-
-  const previous = await readCostBook(tx, site, bin.part_id);
-  const book = {
-    onHand: decimalUnits(previous?.on_hand ?? "0", 3),
-    value: decimalUnits(previous?.stock_value ?? "0", 4),
-    average: previous?.has_cost_basis
-      ? decimalUnits(previous.average_cost, 4)
-      : null,
-  };
-  const holes = await readHoleLayers(tx, site, bin.part_id);
-  const receipt = planPurchaseReceipt(input.delivery, input.terms, book, holes);
-  if (!receipt) return { error: "invalid_receipt" } as const;
-  if (!receipt.posting) return { receipt };
-
-  const accepted = BigInt(receipt.accepted) * 1000n;
-  const onHand = decimalUnits(bin.on_hand, 3) + accepted;
-  const onOrder =
-    decimalUnits(bin.on_order, 3) - (input.fromHeld ? 0n : accepted);
-  const posting = receipt.posting;
-  const variance =
-    decimalUnits(previous?.variance ?? "0", 4) +
-    decimalUnits(posting.variance, 4);
-  const fits = (value: bigint, limit: bigint) =>
-    value > -limit && value < limit;
-  if (
-    onOrder < 0n ||
-    !fits(onHand, 10n ** 14n) ||
-    !fits(decimalUnits(posting.onHand, 3), 10n ** 14n) ||
-    !fits(decimalUnits(posting.average, 4), 10n ** 14n) ||
-    ![
-      decimalUnits(posting.value, 4),
-      decimalUnits(posting.receiptValue, 4),
-      variance,
-    ].every((amount) => fits(amount, 10n ** 16n))
-  )
-    return { error: "stock_capacity" } as const;
-
-  const fields = {
-    on_hand: posting.onHand,
-    stock_value: posting.value,
-    average_cost: posting.average,
-    variance: decimalText(variance, 4),
-    has_cost_basis: true,
-  };
-  if (previous) await updateRecord(tx, "part_site_cost", previous.id, fields);
-  else
-    await createRecord(tx, "part_site_cost", {
-      site_id: site,
-      part_id: bin.part_id,
-      currency: input.currency,
-      ...fields,
-    });
-  await saveFilledHoles(tx, posting.filled);
-  await updateRecord(tx, "part_bin", input.bin, {
-    on_hand: decimalText(onHand, 3),
-    on_order: decimalText(onOrder, 3),
-  });
-  await reconcilePartBinReservations(tx, site, input.bin);
-  return { receipt };
+  return stockLedger(tx).receive(site, input);
 }
 
 export async function postPurchaseReceiptDelivery(
@@ -146,7 +67,7 @@ export async function postPurchaseReceipt(
   site: string,
   orderId: string,
   operationId: string,
-  delivery: Parameters<typeof planPurchaseReceipt>[0],
+  delivery: PurchaseReceiptInput["delivery"],
   dueBefore?: number,
   allocationId: string | null = null,
 ) {
