@@ -3,22 +3,17 @@ import {
   createRecord,
   type RecordFields,
   setAuditContext,
-  updateRecord,
   withActor,
 } from "@hum/db";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import {
-  costPartReceipt,
   decimalText,
-  decimalUnits,
-} from "./part-movement-ledger.ts";
-import { readHoleLayers, saveFilledHoles } from "./part-movements.ts";
-import {
-  lockPartReservations,
-  reconcilePartBinReservations,
-} from "./part-reservation-store.ts";
+  moneyMicros,
+  qtyMillis,
+  stockLedger,
+} from "./stock-ledger.ts";
 import { roundQty } from "./stock-quantity.ts";
 
 export { roundQty } from "./stock-quantity.ts";
@@ -271,12 +266,8 @@ export function createOpeningBalancesService({
           await setAuditContext(tx, { source: "import" });
         }
 
-        // Serialize opening batches and reservation changes before locking bins.
-        await lockPartReservations(tx, siteId);
-
         const batchId = randomUUID();
         const outcomes: OpeningBalanceRowOutcome[] = [];
-        const changedBins = new Set<string>();
         let postedCount = 0;
         let skippedCount = 0;
         let withheldCount = 0;
@@ -286,351 +277,263 @@ export function createOpeningBalancesService({
         let skippedValue = 0;
         let withheldQty = 0;
 
-        for (let i = 0; i < input.rows.length; i++) {
-          const raw = input.rows[i] as OpeningBalanceRowInput | undefined;
-          const rawSourceRef =
-            typeof raw?.source_ref === "string"
-              ? raw.source_ref.trim() || null
-              : null;
-          const rawPartId =
-            typeof raw?.part_id === "string" ? raw.part_id.trim() : null;
-          const rawBinId =
-            typeof raw?.bin_id === "string" ? raw.bin_id.trim() : null;
-          const parsedQty = parseOpeningQuantity(raw?.quantity);
-          const parsedCost = parseOpeningUnitCost(raw?.unit_cost);
-          const rawNote =
-            raw?.note === undefined || raw?.note === null
-              ? null
-              : typeof raw.note === "string"
-                ? raw.note.trim() || null
-                : null;
+        // The ledger serializes opening batches with reservation changes and
+        // reconciles each changed bin once, after the whole batch.
+        await stockLedger(tx).postOpeningStock(
+          siteId,
+          site.currency,
+          async (post) => {
+            for (let i = 0; i < input.rows.length; i++) {
+              const raw = input.rows[i] as OpeningBalanceRowInput | undefined;
+              const rawSourceRef =
+                typeof raw?.source_ref === "string"
+                  ? raw.source_ref.trim() || null
+                  : null;
+              const rawPartId =
+                typeof raw?.part_id === "string" ? raw.part_id.trim() : null;
+              const rawBinId =
+                typeof raw?.bin_id === "string" ? raw.bin_id.trim() : null;
+              const parsedQty = parseOpeningQuantity(raw?.quantity);
+              const parsedCost = parseOpeningUnitCost(raw?.unit_cost);
+              const rawNote =
+                raw?.note === undefined || raw?.note === null
+                  ? null
+                  : typeof raw.note === "string"
+                    ? raw.note.trim() || null
+                    : null;
 
-          const withhold = (
-            reason: OpeningBalanceWithholdReason,
-          ): OpeningBalanceRowOutcome => {
-            withheldCount += 1;
-            if (parsedQty.ok)
-              withheldQty = roundQty(withheldQty + parsedQty.value);
-            return {
-              row_index: i,
-              source_ref: rawSourceRef,
-              part_id: rawPartId,
-              bin_id: rawBinId,
-              status: "withheld",
-              reason,
-              entry_id: null,
-              quantity: parsedQty.ok ? parsedQty.value : null,
-              unit_cost: parsedCost.ok ? parsedCost.value : null,
-              total_value: null,
-              currency: site.currency,
-            };
-          };
+              const withhold = (
+                reason: OpeningBalanceWithholdReason,
+              ): OpeningBalanceRowOutcome => {
+                withheldCount += 1;
+                if (parsedQty.ok)
+                  withheldQty = roundQty(withheldQty + parsedQty.value);
+                return {
+                  row_index: i,
+                  source_ref: rawSourceRef,
+                  part_id: rawPartId,
+                  bin_id: rawBinId,
+                  status: "withheld",
+                  reason,
+                  entry_id: null,
+                  quantity: parsedQty.ok ? parsedQty.value : null,
+                  unit_cost: parsedCost.ok ? parsedCost.value : null,
+                  total_value: null,
+                  currency: site.currency,
+                };
+              };
 
-          if (
-            (rawSourceRef === null &&
-              (source === "import" || raw?.source_ref != null)) ||
-            (rawSourceRef !== null && rawSourceRef.length > 200)
-          ) {
-            outcomes.push(withhold("invalid_source_ref"));
-            continue;
-          }
-          if (rawNote !== null && rawNote.length > 500) {
-            outcomes.push(withhold("note_too_long"));
-            continue;
-          }
+              if (
+                (rawSourceRef === null &&
+                  (source === "import" || raw?.source_ref != null)) ||
+                (rawSourceRef !== null && rawSourceRef.length > 200)
+              ) {
+                outcomes.push(withhold("invalid_source_ref"));
+                continue;
+              }
+              if (rawNote !== null && rawNote.length > 500) {
+                outcomes.push(withhold("note_too_long"));
+                continue;
+              }
 
-          // Idempotency check (Import rule 3): skip already-posted source_ref without updating or duplicating.
-          if (rawSourceRef !== null) {
-            const existingRef = await tx.client.query<{
-              id: string;
-              part_id: string;
-              bin_id: string;
-              quantity: string;
-              unit_cost: string;
-              total_value: string;
-              currency: string;
-            }>(
-              `SELECT id::text, part_id::text, bin_id::text,
+              // Idempotency check (Import rule 3): skip already-posted source_ref without updating or duplicating.
+              if (rawSourceRef !== null) {
+                const existingRef = await tx.client.query<{
+                  id: string;
+                  part_id: string;
+                  bin_id: string;
+                  quantity: string;
+                  unit_cost: string;
+                  total_value: string;
+                  currency: string;
+                }>(
+                  `SELECT id::text, part_id::text, bin_id::text,
                       quantity::text, unit_cost::text, total_value::text, currency
                FROM part_opening_balance
                WHERE site_id = $1::uuid AND source_ref = $2 AND deleted_at IS NULL`,
-              [siteId, rawSourceRef],
-            );
-            const dup = existingRef.rows[0];
-            if (dup) {
-              const dupQty = roundQty(Number(dup.quantity));
-              const dupCost = roundMoney(Number(dup.unit_cost));
-              const dupVal = roundMoney(Number(dup.total_value));
-              skippedCount += 1;
-              skippedQty = roundQty(skippedQty + dupQty);
-              skippedValue = roundMoney(skippedValue + dupVal);
-              outcomes.push({
-                row_index: i,
-                source_ref: rawSourceRef,
-                part_id: dup.part_id,
-                bin_id: dup.bin_id,
-                status: "skipped",
-                reason: "already_posted",
-                entry_id: dup.id,
-                quantity: dupQty,
-                unit_cost: dupCost,
-                total_value: dupVal,
-                currency: dup.currency,
-              });
-              continue;
-            }
-          }
+                  [siteId, rawSourceRef],
+                );
+                const dup = existingRef.rows[0];
+                if (dup) {
+                  const dupQty = roundQty(Number(dup.quantity));
+                  const dupCost = roundMoney(Number(dup.unit_cost));
+                  const dupVal = roundMoney(Number(dup.total_value));
+                  skippedCount += 1;
+                  skippedQty = roundQty(skippedQty + dupQty);
+                  skippedValue = roundMoney(skippedValue + dupVal);
+                  outcomes.push({
+                    row_index: i,
+                    source_ref: rawSourceRef,
+                    part_id: dup.part_id,
+                    bin_id: dup.bin_id,
+                    status: "skipped",
+                    reason: "already_posted",
+                    entry_id: dup.id,
+                    quantity: dupQty,
+                    unit_cost: dupCost,
+                    total_value: dupVal,
+                    currency: dup.currency,
+                  });
+                  continue;
+                }
+              }
 
-          // Validate quantity and cost (Import rule 7: hold missing cost, accept explicit 0).
-          if (!parsedQty.ok) {
-            outcomes.push(withhold(parsedQty.reason));
-            continue;
-          }
-          if (!parsedCost.ok) {
-            outcomes.push(withhold(parsedCost.reason));
-            continue;
-          }
-          if (!rawPartId || !UUID.test(rawPartId)) {
-            outcomes.push(withhold("part_not_found"));
-            continue;
-          }
-          if (!rawBinId || !UUID.test(rawBinId)) {
-            outcomes.push(withhold("bin_not_found"));
-            continue;
-          }
+              // Validate quantity and cost (Import rule 7: hold missing cost, accept explicit 0).
+              if (!parsedQty.ok) {
+                outcomes.push(withhold(parsedQty.reason));
+                continue;
+              }
+              if (!parsedCost.ok) {
+                outcomes.push(withhold(parsedCost.reason));
+                continue;
+              }
+              if (!rawPartId || !UUID.test(rawPartId)) {
+                outcomes.push(withhold("part_not_found"));
+                continue;
+              }
+              if (!rawBinId || !UUID.test(rawBinId)) {
+                outcomes.push(withhold("bin_not_found"));
+                continue;
+              }
 
-          const partRes = await tx.client.query<{
-            id: string;
-            code: string;
-            tracks_serial_spares: boolean;
-          }>(
-            `SELECT id::text, code, tracks_serial_spares
+              const partRes = await tx.client.query<{
+                id: string;
+                code: string;
+                tracks_serial_spares: boolean;
+              }>(
+                `SELECT id::text, code, tracks_serial_spares
              FROM part
              WHERE id = $1::uuid AND organisation_id = $2::uuid
                AND (site_id IS NULL OR site_id = $3::uuid)
                AND deleted_at IS NULL`,
-            [rawPartId.toLowerCase(), site.organisation_id, siteId],
-          );
-          const partRow = partRes.rows[0];
-          if (!partRow) {
-            outcomes.push(withhold("part_not_found"));
-            continue;
-          }
+                [rawPartId.toLowerCase(), site.organisation_id, siteId],
+              );
+              const partRow = partRes.rows[0];
+              if (!partRow) {
+                outcomes.push(withhold("part_not_found"));
+                continue;
+              }
 
-          const binRes = await tx.client.query<{
-            id: string;
-            storeroom_id: string;
-          }>(
-            `SELECT sb.id::text, sb.storeroom_id::text
+              const binRes = await tx.client.query<{
+                id: string;
+                storeroom_id: string;
+              }>(
+                `SELECT sb.id::text, sb.storeroom_id::text
              FROM storeroom_bin sb
              JOIN storeroom sr ON sr.id = sb.storeroom_id AND sr.deleted_at IS NULL
              WHERE sb.id = $1::uuid AND sb.site_id = $2::uuid AND sb.deleted_at IS NULL`,
-            [rawBinId.toLowerCase(), siteId],
-          );
-          const binRow = binRes.rows[0];
-          if (!binRow) {
-            outcomes.push(withhold("bin_not_found"));
-            continue;
-          }
+                [rawBinId.toLowerCase(), siteId],
+              );
+              const binRow = binRes.rows[0];
+              if (!binRow) {
+                outcomes.push(withhold("bin_not_found"));
+                continue;
+              }
 
-          const serial =
-            typeof raw?.serial_number === "string"
-              ? raw.serial_number.trim()
-              : "";
-          if (
-            raw?.serial_number !== undefined ||
-            partRow.tracks_serial_spares
-          ) {
-            if (
-              !partRow.tracks_serial_spares ||
-              !serial ||
-              serial.length > 120 ||
-              parsedQty.value !== 1
-            ) {
-              outcomes.push(withhold("invalid_serial_number"));
-              continue;
-            }
-            await tx.client.query(
-              "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-              [`serial-spare:${partRow.id}:${serial}`],
-            );
-            const duplicate = await tx.client.query(
-              `SELECT 1 FROM part_opening_balance WHERE part_id = $1 AND serial_number = $2
+              const serial =
+                typeof raw?.serial_number === "string"
+                  ? raw.serial_number.trim()
+                  : "";
+              if (
+                raw?.serial_number !== undefined ||
+                partRow.tracks_serial_spares
+              ) {
+                if (
+                  !partRow.tracks_serial_spares ||
+                  !serial ||
+                  serial.length > 120 ||
+                  parsedQty.value !== 1
+                ) {
+                  outcomes.push(withhold("invalid_serial_number"));
+                  continue;
+                }
+                await tx.client.query(
+                  "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                  [`serial-spare:${partRow.id}:${serial}`],
+                );
+                const duplicate = await tx.client.query(
+                  `SELECT 1 FROM part_opening_balance WHERE part_id = $1 AND serial_number = $2
                UNION ALL SELECT 1 FROM part_movement WHERE part_id = $1 AND serial_number = $2 LIMIT 1`,
-              [partRow.id, serial],
-            );
-            if (duplicate.rowCount) {
-              outcomes.push(withhold("invalid_serial_number"));
-              continue;
-            }
-          }
+                  [partRow.id, serial],
+                );
+                if (duplicate.rowCount) {
+                  outcomes.push(withhold("invalid_serial_number"));
+                  continue;
+                }
+              }
 
-          const qty = parsedQty.value;
-          const unitCost = parsedCost.value;
+              const qty = parsedQty.value;
+              const unitCost = parsedCost.value;
 
-          // Upsert part_bin so stock quantities are immediately visible in part/bin queries.
-          const existingBin = await tx.client.query<{
-            id: string;
-            on_hand: string;
-          }>(
-            `SELECT id::text, on_hand::text
-             FROM part_bin
-             WHERE part_id = $1::uuid AND bin_id = $2::uuid AND deleted_at IS NULL
-             FOR UPDATE`,
-            [partRow.id, binRow.id],
-          );
-          // Upsert site-level moving-average cost book (part_site_cost).
-          const existingCost = await tx.client.query<{
-            id: string;
-            on_hand: string;
-            stock_value: string;
-            opening_value: string;
-            variance: string;
-          }>(
-            `SELECT id::text, on_hand::text, stock_value::text, opening_value::text, variance::text
-             FROM part_site_cost
-             WHERE site_id = $1::uuid AND part_id = $2::uuid AND deleted_at IS NULL
-             FOR UPDATE`,
-            [siteId, partRow.id],
-          );
+              const posted = await post({
+                part: partRow.id,
+                bin: binRow.id,
+                storeroom: binRow.storeroom_id,
+                quantity: qtyMillis(qty.toFixed(3)),
+                unitCost: moneyMicros(unitCost.toFixed(4)),
+              });
+              if ("error" in posted) {
+                outcomes.push(withhold(posted.error));
+                continue;
+              }
+              const rowMoney = decimalText(posted.value, 4);
+              const rowValue = Number(rowMoney);
 
-          const previous = existingCost.rows[0];
-          const units = decimalUnits(qty.toFixed(3), 3);
-          const price = decimalUnits(unitCost.toFixed(4), 4);
-          const receiptValue = (units * price + 500n) / 1000n;
-          const binOnHand =
-            decimalUnits(existingBin.rows[0]?.on_hand ?? "0", 3) + units;
-          const priorValue = decimalUnits(previous?.stock_value ?? "0", 4);
-          const next = costPartReceipt(
-            {
-              onHand: decimalUnits(previous?.on_hand ?? "0", 3),
-              value: priorValue,
-              average: null,
-            },
-            units,
-            { receiptUnitCost: price, receiptValue },
-            await readHoleLayers(tx, siteId, partRow.id),
-          );
-          const openingValue =
-            decimalUnits(previous?.opening_value ?? "0", 4) + receiptValue;
-          const variance =
-            decimalUnits(previous?.variance ?? "0", 4) +
-            receiptValue +
-            priorValue -
-            next.value;
-          const within = (value: bigint, limit: bigint) =>
-            value > -limit && value < limit;
-          if (
-            !within(binOnHand, 10n ** 14n) ||
-            !within(next.onHand, 10n ** 14n) ||
-            !within(next.average, 10n ** 14n) ||
-            ![next.value, openingValue, variance].every((amount) =>
-              within(amount, 10n ** 16n),
-            )
-          ) {
-            outcomes.push(withhold("balance_out_of_range"));
-            continue;
-          }
-          const rowMoney = decimalText(receiptValue, 4);
-          const rowValue = Number(rowMoney);
-          const costFields = {
-            on_hand: decimalText(next.onHand, 3),
-            stock_value: decimalText(next.value, 4),
-            average_cost: decimalText(next.average, 4),
-            opening_value: decimalText(openingValue, 4),
-            variance: decimalText(variance, 4),
-            has_cost_basis: true,
-          };
-          await saveFilledHoles(tx, next.filled);
+              const entry = await createRecord<RecordFields>(
+                tx,
+                "part_opening_balance",
+                {
+                  site_id: siteId,
+                  storeroom_id: binRow.storeroom_id,
+                  bin_id: binRow.id,
+                  part_id: partRow.id,
+                  part_bin_id: posted.partBin,
+                  batch_id: batchId,
+                  source_ref: rawSourceRef,
+                  quantity: qty,
+                  unit_cost: unitCost,
+                  total_value: rowMoney,
+                  currency: site.currency,
+                  note: rawNote,
+                  ...(serial && { serial_number: serial }),
+                },
+              );
 
-          let partBinId: string;
-          if (existingBin.rows[0]) {
-            partBinId = existingBin.rows[0].id;
-            await updateRecord(tx, "part_bin", partBinId, {
-              on_hand: decimalText(binOnHand, 3),
-            });
-          } else {
-            const createdBin = await createRecord<RecordFields>(
-              tx,
-              "part_bin",
-              {
-                site_id: siteId,
-                storeroom_id: binRow.storeroom_id,
-                bin_id: binRow.id,
+              // Notifications rule 12: emitEvent is a no-op when hum.source = 'import'.
+              // Even for direct 'person' posts, part_opening_balance_posted tells nobody
+              // and carries no cost figures (Notifications rule 8).
+              await emitEvent(tx, {
+                kind: "part_opening_balance_posted",
+                recordId: partRow.id,
+                siteId,
+                payload: {
+                  code: partRow.code,
+                  storeroom_id: binRow.storeroom_id,
+                  bin_id: binRow.id,
+                  batch_id: batchId,
+                },
+              });
+
+              postedCount += 1;
+              postedQty = roundQty(postedQty + qty);
+              postedValue = roundMoney(postedValue + rowValue);
+              outcomes.push({
+                row_index: i,
+                source_ref: rawSourceRef,
                 part_id: partRow.id,
-                on_hand: qty,
-              },
-            );
-            partBinId = createdBin.id;
-          }
-          changedBins.add(partBinId);
+                bin_id: binRow.id,
+                status: "posted",
+                reason: null,
+                entry_id: entry.id,
+                quantity: qty,
+                unit_cost: unitCost,
+                total_value: rowValue,
+                currency: site.currency,
+              });
+            }
+          },
+        );
 
-          if (previous) {
-            await updateRecord(tx, "part_site_cost", previous.id, costFields);
-          } else {
-            await createRecord<RecordFields>(tx, "part_site_cost", {
-              site_id: siteId,
-              part_id: partRow.id,
-              currency: site.currency,
-              ...costFields,
-            });
-          }
-
-          const entry = await createRecord<RecordFields>(
-            tx,
-            "part_opening_balance",
-            {
-              site_id: siteId,
-              storeroom_id: binRow.storeroom_id,
-              bin_id: binRow.id,
-              part_id: partRow.id,
-              part_bin_id: partBinId,
-              batch_id: batchId,
-              source_ref: rawSourceRef,
-              quantity: qty,
-              unit_cost: unitCost,
-              total_value: rowMoney,
-              currency: site.currency,
-              note: rawNote,
-              ...(serial && { serial_number: serial }),
-            },
-          );
-
-          // Notifications rule 12: emitEvent is a no-op when hum.source = 'import'.
-          // Even for direct 'person' posts, part_opening_balance_posted tells nobody
-          // and carries no cost figures (Notifications rule 8).
-          await emitEvent(tx, {
-            kind: "part_opening_balance_posted",
-            recordId: partRow.id,
-            siteId,
-            payload: {
-              code: partRow.code,
-              storeroom_id: binRow.storeroom_id,
-              bin_id: binRow.id,
-              batch_id: batchId,
-            },
-          });
-
-          postedCount += 1;
-          postedQty = roundQty(postedQty + qty);
-          postedValue = roundMoney(postedValue + rowValue);
-          outcomes.push({
-            row_index: i,
-            source_ref: rawSourceRef,
-            part_id: partRow.id,
-            bin_id: binRow.id,
-            status: "posted",
-            reason: null,
-            entry_id: entry.id,
-            quantity: qty,
-            unit_cost: unitCost,
-            total_value: rowValue,
-            currency: site.currency,
-          });
-        }
-
-        for (const id of changedBins)
-          await reconcilePartBinReservations(tx, siteId, id);
         const sourceRows = input.rows.length;
         return {
           batch_id: batchId,

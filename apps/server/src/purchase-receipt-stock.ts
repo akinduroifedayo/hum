@@ -30,17 +30,6 @@ export function planPurchaseReceipt(
   const divisor = BigInt(packSize);
   const receiptUnitCost = (packValue + divisor / 2n) / divisor;
   const receiptValue = (packValue * BigInt(accepted) + divisor / 2n) / divisor;
-  const fixedValue = holes.reduce((sum, hole) => {
-    const value = (hole.remaining * hole.unitCost + 500n) / 1000n;
-    return sum + value;
-  }, 0n);
-  const holeUnits = holes.reduce((sum, hole) => sum + hole.remaining, 0n);
-  if (
-    holeUnits !== (book.onHand < 0n ? -book.onHand : 0n) ||
-    (book.onHand < 0n && fixedValue !== -book.value)
-  )
-    return null;
-
   const next = costPartReceipt(
     book,
     quantity,

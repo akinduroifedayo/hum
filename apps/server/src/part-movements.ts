@@ -1,6 +1,5 @@
 import {
   type ActorTx,
-  createRecord,
   type RecordFields,
   updateRecord,
   withActor,
@@ -12,33 +11,19 @@ import { readPartCloseOut } from "./part-close-out.ts";
 import { reconcileWithPostedCount } from "./part-count-reconciliation.ts";
 import { queueCountTimingReview } from "./part-count-timing-review.ts";
 import type { PartMovementInput } from "./part-movement-input.ts";
-import {
-  costPartIssue,
-  costPartReturn,
-  decimalText,
-  decimalUnits,
-  type PartHole,
-} from "./part-movement-ledger.ts";
-import {
-  consumePartReservations,
-  lockPartReservations,
-  reconcilePartBinReservations,
-} from "./part-reservation-store.ts";
 import { type PartUsageScope, readPartUsage } from "./part-usage.ts";
+import {
+  decimalUnits,
+  type MovementTarget,
+  moneyMicros,
+  qtyMillis,
+  stockLedger,
+} from "./stock-ledger.ts";
 import { readStockTargetSuggestion } from "./stock-target-suggestion.ts";
 
 type Db = Pool | PoolClient;
 
-interface Target {
-  work_order_id: string | null;
-  checkpoint_id: string | null;
-  asset_id: string | null;
-  location_id: string | null;
-  cost_centre: string | null;
-  reason: string | null;
-}
-
-interface Movement extends RecordFields, Target {
+interface Movement extends RecordFields, MovementTarget {
   site_id: string;
   part_id: string;
   part_bin_id: string;
@@ -92,9 +77,6 @@ interface Options {
 }
 
 const qty = (value: string) => decimalUnits(value, 3);
-const money = (value: string) => decimalUnits(value, 4);
-const quantityText = (value: bigint) => decimalText(value, 3);
-const moneyText = (value: bigint) => decimalText(value, 4);
 const movementView = (row: Movement) => ({
   id: row.id,
   site_id: row.site_id,
@@ -158,7 +140,7 @@ async function access(db: Db, person: string, site: string) {
   return mayDo(roles, "readSiteRecords") ? { ...siteRow, roles } : null;
 }
 
-function targetOf(row: Target): Target {
+function targetOf(row: MovementTarget): MovementTarget {
   const {
     work_order_id,
     checkpoint_id,
@@ -183,7 +165,9 @@ async function resolveTarget(
   input: PartMovementInput,
   issue: Issue | undefined,
   options: Options,
-): Promise<{ target: Target; late: LateMovement | null } | MovementError> {
+): Promise<
+  { target: MovementTarget; late: LateMovement | null } | MovementError
+> {
   let target = issue ? targetOf(issue) : null;
   const orderId =
     target?.work_order_id ?? (input.kind === "issue" ? input.order : null);
@@ -313,47 +297,6 @@ async function movementResult(db: Db, row: Movement) {
   };
 }
 
-export async function readCostBook(tx: ActorTx, site: string, part: string) {
-  return (
-    await tx.client.query<{
-      id: string;
-      version: number;
-      currency: string;
-      on_hand: string;
-      stock_value: string;
-      average_cost: string;
-      variance: string;
-      has_cost_basis: boolean;
-    }>(
-      `SELECT id, version, currency, on_hand, stock_value, average_cost, variance, has_cost_basis
-     FROM part_site_cost WHERE site_id = $1 AND part_id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE`,
-      [site, part],
-    )
-  ).rows[0];
-}
-
-export async function readHoleLayers(
-  tx: ActorTx,
-  site: string,
-  part: string,
-): Promise<PartHole[]> {
-  const { rows } = await tx.client.query<{
-    issue_id: string;
-    remaining: string;
-    unit_cost: string;
-  }>(
-    `SELECT h.id AS issue_id, h.remaining, i.unit_cost FROM part_issue_hole h
-     JOIN part_movement i ON i.id = h.id
-     WHERE h.site_id = $1 AND h.part_id = $2 AND h.remaining > 0 ORDER BY h.position`,
-    [site, part],
-  );
-  return rows.map((row) => ({
-    issue: row.issue_id,
-    remaining: qty(row.remaining),
-    unitCost: money(row.unit_cost),
-  }));
-}
-
 export async function applyPartMovement(
   tx: ActorTx,
   site: string,
@@ -363,52 +306,32 @@ export async function applyPartMovement(
   return postPartMovement(tx, site, input, options);
 }
 
-export async function postSerialSpareRelease(
-  tx: ActorTx,
-  site: string,
-  releaseId: string,
-  issueId: string,
-) {
-  return postPartMovement(
-    tx,
-    site,
-    { kind: "return", id: releaseId, issue: issueId, quantity: 1000, seen: 0 },
-    {},
-    true,
-  );
-}
-
 async function postPartMovement(
   tx: ActorTx,
   site: string,
   input: PartMovementInput,
   options: Options,
-  serialRelease = false,
 ) {
   const allowed = await access(tx.client, tx.actor, site);
   if (!allowed) return { error: "not_found" } as const;
   const action = input.kind === "return" ? "returnParts" : "issueParts";
-  if (!serialRelease && !mayDo(allowed.roles, action))
-    return { error: "role_refused" } as const;
-  await lockPartReservations(tx, site);
+  if (!mayDo(allowed.roles, action)) return { error: "role_refused" } as const;
+  const ledger = stockLedger(tx);
+  await ledger.lockSites([site]);
   await tx.client.query(
     "SELECT pg_advisory_xact_lock(hashtextextended('part-movement:' || $1::uuid::text, 0))",
     [input.id],
   );
+  // A spare that went out for repair comes back only through its release.
   const repairCycle =
-    input.kind === "return"
-      ? (
-          await tx.client.query<{ release_id: string | null }>(
-            `SELECT a.id AS release_id FROM serial_spare_repair_cycle c
-             LEFT JOIN serial_spare_action a ON a.cycle_id = c.id AND a.kind = 'release'
-               AND a.id = $3 AND a.created_by = $4 AND c.superseded_at IS NULL
-             WHERE c.site_id = $1 AND c.original_issue_id = $2`,
-            [site, input.issue, input.id, tx.actor],
-          )
-        ).rows[0]
-      : undefined;
-  if (serialRelease ? !repairCycle?.release_id : repairCycle)
-    return { error: "serial_spare_requires_release" } as const;
+    input.kind === "return" &&
+    (
+      await tx.client.query(
+        "SELECT 1 FROM serial_spare_repair_cycle WHERE site_id = $1 AND original_issue_id = $2",
+        [site, input.issue],
+      )
+    ).rowCount;
+  if (repairCycle) return { error: "serial_spare_requires_release" } as const;
   const kept = (
     await tx.client.query<Movement>(
       "SELECT * FROM part_movement WHERE id = $1",
@@ -417,7 +340,6 @@ async function postPartMovement(
   ).rows[0];
   if (kept) {
     if (
-      serialRelease ||
       kept.site_id !== site ||
       kept.created_by !== tx.actor ||
       !sameIntent(kept, input)
@@ -434,43 +356,22 @@ async function postPartMovement(
       ? await readIssue(tx.client, site, input.issue)
       : undefined;
   if (input.kind === "return" && !issue) return { error: "not_found" } as const;
-  if (!serialRelease && issue?.serial_number)
+  if (issue?.serial_number)
     return { error: "serial_spare_requires_release" } as const;
-  if (serialRelease && issue?.no_cost)
-    return { error: "serial_spare_issue_cost_missing" } as const;
-  const resolved =
-    serialRelease && issue
-      ? { target: targetOf(issue), late: null }
-      : await resolveTarget(tx, site, input, issue, options);
+  const resolved = await resolveTarget(tx, site, input, issue, options);
   if ("error" in resolved) return resolved;
 
-  const bin = (
-    await tx.client.query<{
-      id: string;
-      part_id: string;
-      on_hand: string;
-      tracks_serial_spares: boolean;
-      balance_version: number;
-    }>(
-      `SELECT b.id, b.part_id, b.on_hand, p.tracks_serial_spares,
-              coalesce((b.field_versions ->> 'on_hand')::int, 0) AS balance_version
-       FROM part_bin b JOIN part p ON p.id = b.part_id
-     JOIN storeroom_bin sb ON sb.id = b.bin_id JOIN storeroom sr ON sr.id = b.storeroom_id
-     WHERE b.site_id = $1 AND b.id = $2 AND b.deleted_at IS NULL AND p.deleted_at IS NULL
-       AND sb.deleted_at IS NULL AND sr.deleted_at IS NULL FOR NO KEY UPDATE OF b`,
-      [site, issue?.part_bin_id ?? (input.kind === "issue" ? input.bin : null)],
-    )
-  ).rows[0];
+  const binId = issue?.part_bin_id ?? (input.kind === "issue" && input.bin);
+  const bin = binId ? await ledger.lockBin(site, binId) : undefined;
   if (!bin) return { error: "not_found" } as const;
-  const serialNumber =
-    input.kind === "issue" ? input.serialNumber : issue?.serial_number;
-  if (input.kind === "issue" && (bin.tracks_serial_spares || serialNumber)) {
+  const serialNumber = input.kind === "issue" ? input.serialNumber : null;
+  if (input.kind === "issue" && (bin.tracksSerialSpares || serialNumber)) {
     if (
-      !bin.tracks_serial_spares ||
+      !bin.tracksSerialSpares ||
       !serialNumber ||
       input.quantity !== 1000 ||
       !resolved.target.asset_id ||
-      qty(bin.on_hand) < 1000n
+      bin.onHand < 1000n
     )
       return { error: "bad_request" } as const;
     const available = await tx.client.query(
@@ -480,16 +381,14 @@ async function postPartMovement(
     );
     if (!available.rowCount) return { error: "part_balance_changed" } as const;
   }
-  const quantity = BigInt(input.quantity);
-  const returned = issue ? qty(issue.returned) : 0n;
+  const quantity = qtyMillis(BigInt(input.quantity));
+  const returned = qtyMillis(issue ? qty(issue.returned) : 0n);
   if (
     input.seen !== null &&
     (!options.offline || (issue && !resolved.late)) &&
-    BigInt(input.seen) !== (issue ? returned : qty(bin.on_hand))
+    BigInt(input.seen) !== (issue ? returned : bin.onHand)
   )
     return { error: "part_balance_changed" } as const;
-  if (issue && quantity > qty(issue.quantity) - returned)
-    return { error: "return_quantity" } as const;
 
   const counted =
     options.offline && options.madeAt
@@ -520,154 +419,37 @@ async function postPartMovement(
       : undefined;
   const countedIn = timing?.outcome === "offset" ? counted?.id : undefined;
 
-  const previous = await readCostBook(tx, site, bin.part_id);
-  const book = {
-    onHand: qty(previous?.on_hand ?? "0"),
-    value: money(previous?.stock_value ?? "0"),
-    average: previous?.has_cost_basis ? money(previous.average_cost) : null,
-  };
-  const preferred =
-    !issue && book.average === null
-      ? (
-          await tx.client.query<{ price: string | null }>(
-            `SELECT round(pv.last_price / pv.pack_size, 4)::text AS price
-     FROM part_vendor pv JOIN vendor v ON v.id = pv.vendor_id
-     WHERE pv.site_id = $1 AND pv.part_id = $2 AND pv.is_preferred
-       AND pv.deleted_at IS NULL AND v.deleted_at IS NULL`,
-            [site, bin.part_id],
-          )
-        ).rows[0]?.price
-      : null;
-  const posted = issue
-    ? costPartReturn(
-        book,
-        {
-          unitCost: money(issue.unit_cost),
-          noCost: issue.no_cost,
-          issuedMillis: qty(issue.quantity),
-          returnedMillis: returned,
-        },
-        quantity,
-        await readHoleLayers(tx, site, bin.part_id),
-      )
-    : costPartIssue(
-        book,
-        quantity,
-        preferred == null ? null : money(preferred),
-      );
-  // The count already moved physical stock and its value. Keep the issue
-  // charge or return credit, and balance it against variance exactly once.
-  const movementVariance = countedIn
-    ? issue
-      ? posted.amount
-      : -posted.amount
-    : posted.variance;
-  const variance = money(previous?.variance ?? "0") + movementVariance;
-  const bookOnHand = countedIn ? book.onHand : posted.onHand;
-  const bookValue = countedIn ? book.value : posted.value;
-  const unitCost =
-    "unitCost" in posted ? posted.unitCost : money(issue?.unit_cost ?? "0");
-  const noCost = "noCost" in posted ? posted.noCost : issue?.no_cost === true;
-  // The database stores bounded numeric values. Validate before writing allocations.
-  const fits = (value: bigint, limit: bigint) =>
-    value > -limit && value < limit;
-  if (
-    !fits(bookOnHand, 10n ** 14n) ||
-    (!countedIn &&
-      !fits(qty(bin.on_hand) + (issue ? quantity : -quantity), 10n ** 14n)) ||
-    ![bookValue, posted.amount, movementVariance, variance].every((value) =>
-      fits(value, 10n ** 16n),
-    )
-  )
-    return { error: "bad_request" } as const;
-
-  if (!serialRelease)
-    await actAs(tx, allowed.roles, action, {
-      siteId: site,
-      madeAt: options.madeAt ?? null,
-    });
-  const staged =
-    !issue && resolved.target.work_order_id
-      ? await consumePartReservations(
-          tx,
-          resolved.target.work_order_id,
-          bin.id,
-          input.quantity,
-        )
-      : 0;
-  const onHand =
-    qty(bin.on_hand) +
-    (countedIn ? 0n : issue ? quantity : BigInt(staged) - quantity);
-  const row = await createRecord<Movement>(tx, "part_movement", {
-    ...resolved.target,
-    id: input.id,
-    site_id: site,
-    part_id: bin.part_id,
-    part_bin_id: bin.id,
-    issue_id: issue?.id ?? null,
-    ...(serialNumber && { serial_number: serialNumber }),
-    quantity: quantityText(quantity),
-    unit_cost: moneyText(unitCost),
-    amount: moneyText(posted.amount),
-    variance: moneyText(movementVariance),
-    counted_in_id: countedIn ?? null,
-    receipt_unit_cost:
-      "receiptUnitCost" in posted ? moneyText(posted.receiptUnitCost) : null,
-    currency: allowed.currency,
-    no_cost: noCost,
-    pending: resolved.late !== null,
-    made_at: options.madeAt ?? new Date(),
-    recharged_asset_id: issue?.recharged_asset_id ?? null,
-    recharged_location_id: issue?.recharged_location_id ?? null,
-    recharged_cost_centre: issue?.recharged_cost_centre ?? null,
+  await actAs(tx, allowed.roles, action, {
+    siteId: site,
+    madeAt: options.madeAt ?? null,
   });
-  if (!countedIn && "hole" in posted && posted.hole > 0n)
-    await tx.client.query(
-      "INSERT INTO part_issue_hole (id, site_id, part_id, remaining) VALUES ($1, $2, $3, $4)",
-      [row.id, site, bin.part_id, quantityText(posted.hole)],
-    );
-  if (!countedIn && "filled" in posted)
-    await saveFilledHoles(tx, posted.filled);
-
-  const costFields = {
-    on_hand: quantityText(bookOnHand),
-    stock_value: moneyText(bookValue),
-    variance: moneyText(variance),
-    average_cost: moneyText(
-      !countedIn && "average" in posted ? posted.average : (book.average ?? 0n),
-    ),
-    has_cost_basis:
-      countedIn || !("average" in posted)
-        ? (previous?.has_cost_basis ?? false)
-        : !noCost || book.average !== null,
+  const posting = {
+    id: input.id,
+    currency: allowed.currency,
+    quantity,
+    target: resolved.target,
+    serialNumber,
+    pending: resolved.late !== null,
+    madeAt: options.madeAt ?? new Date(),
+    countedIn: countedIn ?? null,
   };
-  if (previous)
-    await updateRecord(tx, "part_site_cost", previous.id, costFields);
-  else
-    await createRecord(tx, "part_site_cost", {
-      ...costFields,
-      site_id: site,
-      part_id: bin.part_id,
-      currency: allowed.currency,
-    });
-  if (onHand !== qty(bin.on_hand)) {
-    const updated = await updateRecord(tx, "part_bin", bin.id, {
-      on_hand: quantityText(onHand),
-    });
-    await tx.client.query(
-      `INSERT INTO part_bin_count_movement
-       (movement_id, site_id, part_bin_id, previous_version, balance_version, delta)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [
-        row.id,
-        site,
-        bin.id,
-        bin.balance_version,
-        updated.field_versions.on_hand,
-        quantityText(onHand - qty(bin.on_hand)),
-      ],
-    );
-  }
+  const posted = issue
+    ? await ledger.returnStock<Movement>(bin, {
+        ...posting,
+        issue: {
+          id: issue.id,
+          quantity: qtyMillis(issue.quantity),
+          returned,
+          unitCost: moneyMicros(issue.unit_cost),
+          noCost: issue.no_cost,
+          recharged_asset_id: issue.recharged_asset_id,
+          recharged_location_id: issue.recharged_location_id,
+          recharged_cost_centre: issue.recharged_cost_centre,
+        },
+      })
+    : await ledger.issue<Movement>(bin, posting);
+  if ("error" in posted) return posted;
+  const row = posted.movement;
   if (timing?.outcome === "recount" && counted) {
     await updateRecord(tx, "part_bin", bin.id, { needs_count: true });
     if (options.deviceId)
@@ -684,15 +466,14 @@ async function postPartMovement(
         { id: row.id, quantity: row.quantity, madeAt: row.made_at },
       );
   }
-  await reconcilePartBinReservations(tx, site, bin.id);
-  if (!serialRelease && row.work_order_id)
+  if (row.work_order_id)
     await emitEvent(tx, {
       kind: issue ? "work_parts_returned" : "work_parts_issued",
       siteId: site,
       recordId: row.work_order_id,
       payload: { movement_id: row.id },
     });
-  else if (!serialRelease)
+  else
     await emitEvent(tx, {
       kind: issue ? "part_returned" : "part_issued",
       siteId: site,
@@ -854,7 +635,7 @@ export async function pendingPartMovement(
   site: string,
   id: string,
 ) {
-  await lockPartReservations(tx, site);
+  await stockLedger(tx).lockSites([site]);
   return (
     await tx.client.query<Movement>(
       "SELECT * FROM part_movement WHERE id = $1 AND site_id = $2 AND pending FOR NO KEY UPDATE",
@@ -882,15 +663,4 @@ export async function partRechargeTarget(
     recharged_location_id: asset?.location_id ?? null,
     recharged_cost_centre: target.centre,
   };
-}
-
-export async function saveFilledHoles(
-  tx: ActorTx,
-  filled: readonly { issue: string; remaining: bigint }[],
-) {
-  for (const fill of filled)
-    await tx.client.query(
-      "UPDATE part_issue_hole SET remaining = $2 WHERE id = $1",
-      [fill.issue, quantityText(fill.remaining)],
-    );
 }

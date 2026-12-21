@@ -10,10 +10,6 @@ import type { Pool } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import {
-  lockPartReservations,
-  reconcilePartBinReservations,
-} from "./part-reservation-store.ts";
-import {
   lockTransferIdentity,
   publishTransfer,
   readTransfers,
@@ -28,18 +24,14 @@ import {
   type TransferCommand,
   transferActions,
 } from "./part-transfer-input.ts";
-import {
-  destinationStock,
-  dispatchAmounts,
-  moveBinStock,
-  receiptAmounts,
-  scaled,
-  siteBook,
-  sourceStock,
-  unscale,
-  writeSiteBook,
-} from "./part-transfer-stock.ts";
 import { shipmentValue } from "./part-transfer-value.ts";
+import {
+  decimalText,
+  decimalUnits,
+  moneyMicros,
+  qtyMillis,
+  stockLedger,
+} from "./stock-ledger.ts";
 
 export const transferErrorStatus = {
   bad_request: 400,
@@ -109,43 +101,44 @@ async function dispatch(
       ? applied(tx, id, site)
       : { error: "transfer_identity_conflict" };
   }
-  for (const end of [...new Set([site, command.destination])].sort())
-    await lockPartReservations(tx, end);
-  const bin = await sourceStock(tx, site, command.source);
+  const ledger = stockLedger(tx);
+  await ledger.lockSites([site, command.destination]);
+  const bin = await ledger.lockBin(site, command.source);
   if (!bin) return { error: "not_found" };
-  const receivingBin = await destinationStock(
-    tx,
+  const receivingBin = await ledger.lockPlacement(
     command.destination,
     command.bin,
-    bin.part_id,
+    bin.part,
   );
   if (!receivingBin) return { error: "not_found" };
-  if (bin.bin_id === command.bin) return { error: "bad_request" };
-  if (Number(bin.on_hand) !== command.expected)
+  if (bin.bin === command.bin) return { error: "bad_request" };
+  if (Number(bin.onHand) / 1000 !== command.expected)
     return { error: "transfer_review_required" };
-  const quantity = command.units.toFixed(3);
-  if (scaled(bin.on_hand, 3) - scaled(bin.picked, 3) < scaled(quantity, 3))
+  const quantity = qtyMillis(command.units.toFixed(3));
+  if (bin.onHand - bin.picked < quantity)
     return { error: "insufficient_stock" };
 
-  if (bin.tracks_serial_spares !== Boolean(command.serials))
+  if (bin.tracksSerialSpares !== Boolean(command.serials))
     return { error: "bad_request" };
   if (command.serials) {
     const available = await tx.client.query(
       `SELECT 1 FROM available_part_serial
        WHERE site_id = $1 AND part_bin_id = $2 AND part_id = $3
          AND serial_number = ANY($4::text[])`,
-      [site, command.source, bin.part_id, command.serials],
+      [site, command.source, bin.part, command.serials],
     );
     if (available.rowCount !== command.serials.length)
       return { error: "transfer_serials_changed" };
   }
 
-  const book = await siteBook(tx, site, bin.part_id);
-  if (book && Number(book.on_hand) < command.units)
-    return { error: "balance_out_of_range" };
-  const amounts = await dispatchAmounts(tx, book, quantity);
-  if (!amounts || Number(amounts.value) < 0 || Number(amounts.value) >= 1e12)
-    return { error: "balance_out_of_range" };
+  const dispatched = await ledger.dispatchTransfer(bin, {
+    quantity,
+    destination: {
+      site: command.destination,
+      partBin: receivingBin.partBin,
+    },
+  });
+  if ("error" in dispatched) return dispatched;
   const dispatchedAt = physicalTime(madeAt, now);
   const day = await tx.client.query<{ day: string }>(
     "SELECT to_char($1::timestamptz AT TIME ZONE $2, 'YYYY-MM-DD') AS day",
@@ -160,7 +153,7 @@ async function dispatch(
         shipmentDate,
         originalCurrency: source.currency,
         receivingCurrency: destination.currency,
-        originalValue: scaled(amounts.value, 4),
+        originalValue: dispatched.value,
       }).convertedValue
     : null;
 
@@ -168,39 +161,21 @@ async function dispatch(
     id,
     site_id: site,
     destination_site_id: command.destination,
-    part_id: bin.part_id,
+    part_id: bin.part,
     source_part_bin_id: command.source,
     destination_bin_id: command.bin,
-    quantity,
-    source_on_hand: bin.on_hand,
+    quantity: decimalText(quantity, 3),
+    source_on_hand: decimalText(bin.onHand, 3),
     ...(command.serials && { serial_numbers: command.serials }),
     dispatch_key: key,
     dispatched_at: dispatchedAt,
     shipment_date: shipmentDate,
     original_currency: source.currency,
     receiving_currency: destination.currency,
-    original_value: amounts.value,
-    has_cost_basis: book?.has_cost_basis ?? false,
-    converted_value: converted === null ? null : unscale(converted, 4),
+    original_value: decimalText(dispatched.value, 4),
+    has_cost_basis: dispatched.hasCostBasis,
+    converted_value: converted === null ? null : decimalText(converted, 4),
   });
-  await moveBinStock(
-    tx,
-    { id: command.source, site, part: bin.part_id },
-    `-${quantity}`,
-  );
-  if (book)
-    await writeSiteBook(tx, site, bin.part_id, source.currency, book, {
-      on_hand: amounts.units_left,
-      stock_value: amounts.value_left,
-      average_cost: book.average_cost,
-      has_cost_basis: book.has_cost_basis,
-    });
-  if (receivingBin.part_bin_id)
-    await reconcilePartBinReservations(
-      tx,
-      command.destination,
-      receivingBin.part_bin_id,
-    );
   const projections = await publishTransfer(tx, id);
   const receiving = projections.get(command.destination);
   if (!receiving) throw new Error("receiving projection missing");
@@ -240,68 +215,32 @@ async function receive(
     [changeId],
   );
   if (used.rows.length) return { error: "transfer_identity_conflict" };
-  for (const end of [...new Set([site, transfer.site_id])].sort())
-    await lockPartReservations(tx, end);
-  const bin = await destinationStock(
-    tx,
+  const ledger = stockLedger(tx);
+  await ledger.lockSites([site, transfer.site_id]);
+  const bin = await ledger.lockPlacement(
     site,
     transfer.destination_bin_id,
     transfer.part_id,
   );
   if (!bin) return { error: "not_found" };
-  if (Number(bin.on_hand) !== command.expected)
+  if (Number(bin.onHand) / 1000 !== command.expected)
     return { error: "transfer_review_required" };
-  if (
-    scaled(bin.on_hand, 3) + scaled(transfer.quantity, 3) >=
-    100_000_000_000_000n
-  )
-    return { error: "balance_out_of_range" };
 
-  const book = await siteBook(tx, site, transfer.part_id);
-  const amounts = await receiptAmounts(
-    tx,
-    site,
-    transfer.part_id,
-    book,
-    transfer.quantity,
-    transfer.converted_value,
-  );
-  if (!amounts) return { error: "balance_out_of_range" };
-  await writeSiteBook(
-    tx,
-    site,
-    transfer.part_id,
-    transfer.receiving_currency,
-    book,
-    {
-      ...amounts,
-      has_cost_basis:
-        transfer.has_cost_basis || (book?.has_cost_basis ?? false),
-    },
-  );
-  const partBin = await moveBinStock(
-    tx,
-    {
-      id: bin.part_bin_id,
-      site,
-      part: transfer.part_id,
-      bin: transfer.destination_bin_id,
-      storeroom: bin.storeroom_id,
-    },
-    transfer.quantity,
-  );
-  await reconcilePartBinReservations(
-    tx,
-    transfer.site_id,
-    transfer.source_part_bin_id,
-  );
+  const received = await ledger.receiveTransfer(bin, {
+    quantity: qtyMillis(transfer.quantity),
+    value: moneyMicros(transfer.converted_value),
+    hasCostBasis: transfer.has_cost_basis,
+    currency: transfer.receiving_currency,
+    source: { site: transfer.site_id, partBin: transfer.source_part_bin_id },
+  });
+  if ("error" in received) return received;
   await updateRecord(tx, TRANSFER, id, {
     received_at: receivedAt,
     received_by: tx.actor,
     receipt_change_id: changeId,
     receipt_key: key,
-    destination_on_hand: bin.on_hand,
-    destination_part_bin_id: partBin,
+    destination_on_hand: decimalText(bin.onHand, 3),
+    destination_part_bin_id: received.partBin,
   });
   const projections = await publishTransfer(tx, id);
   const source = projections.get(transfer.site_id);
@@ -391,7 +330,7 @@ async function recordRate(
   const transfer = await transferRecord(tx.client, id);
   if (!transfer || transfer.destination_site_id !== site)
     return { error: "not_found" } as const;
-  if (transfer.rate && scaled(transfer.rate, 8) === numerator)
+  if (transfer.rate && decimalUnits(transfer.rate, 8) === numerator)
     return applied(tx, id, site);
   if (transfer.converted_value !== null)
     return { error: "shipment_rate_fixed" } as const;
@@ -403,7 +342,7 @@ async function recordRate(
       shipmentDate,
       originalCurrency: transfer.original_currency,
       receivingCurrency: transfer.receiving_currency,
-      originalValue: scaled(transfer.original_value, 4),
+      originalValue: decimalUnits(transfer.original_value, 4),
     },
     {
       siteId: site,
@@ -417,8 +356,8 @@ async function recordRate(
     return { error: "balance_out_of_range" } as const;
   await actAs(tx, scope.roles, "recordPartTransferRate");
   await updateRecord(tx, TRANSFER, id, {
-    rate: unscale(numerator, 8),
-    converted_value: unscale(convertedValue, 4),
+    rate: decimalText(numerator, 8),
+    converted_value: decimalText(convertedValue, 4),
     rate_recorded_at: new Date(now),
     rate_recorded_by: tx.actor,
   });

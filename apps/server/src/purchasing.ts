@@ -40,12 +40,10 @@ import {
   refreshDirectPurchaseReadiness,
 } from "./direct-purchases.ts";
 import { emitEvent } from "./events.ts";
-import { decimalText, decimalUnits } from "./part-movement-ledger.ts";
 import {
   lockPartReservations,
   reconcilePartBinReservations,
 } from "./part-reservation-store.ts";
-import { sourceStock } from "./part-transfer-stock.ts";
 import { checkPurchaseAllocations } from "./purchase-allocations.ts";
 import {
   dispatchedReceiptLine,
@@ -79,6 +77,7 @@ import {
   stockPosition,
   workNames,
 } from "./purchasing-data.ts";
+import { decimalText, stockLedger } from "./stock-ledger.ts";
 import { roundQty } from "./stock-quantity.ts";
 import { readStockAlert } from "./stock-replenishment.ts";
 
@@ -2020,10 +2019,10 @@ export function createPurchasingService({
         requirePurchase(Number(line.outstanding) === due, "version_changed");
         if (line.part_bin_id) {
           const bin = requirePurchase(
-            await sourceStock(tx, site, line.part_bin_id),
+            await stockLedger(tx).lockBin(site, line.part_bin_id),
             "not_found",
           );
-          const onOrder = decimalUnits(bin.on_order, 3) - BigInt(due) * 1000n;
+          const onOrder = bin.onOrder - BigInt(due) * 1000n;
           requirePurchase(onOrder >= 0n, "stock_capacity");
           await updateRecord(tx, "part_bin", line.part_bin_id, {
             on_order: decimalText(onOrder, 3),
