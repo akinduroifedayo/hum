@@ -873,6 +873,7 @@ export function createNotificationInbox(options: {
     siteTurn += 1;
     feedTurn += 1;
     listGen += 1;
+    allMarking = null;
   };
 
   return {
@@ -967,10 +968,12 @@ export function createNotificationInbox(options: {
           }
         })();
         const prevAll = allMarking;
-        const chained = prevAll ? prevAll.then(() => runAll) : runAll;
-        allMarking = chained.finally(() => {
-          if (allMarking === chained) allMarking = null;
-        });
+        const nextAll = (prevAll ? prevAll.then(() => runAll) : runAll).finally(
+          () => {
+            if (allMarking === nextAll) allMarking = null;
+          },
+        );
+        allMarking = nextAll;
         await runAll;
       }
       // Hum's count settles what this guessed.
