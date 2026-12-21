@@ -22,35 +22,64 @@ const margin = 16;
 const TZ = "America/Chicago";
 const period = { from: "2026-11-13", to: "2026-12-12" };
 
-const order = {
-  order: { id: "wo-a", code: "WO-1", asset_id: "pump" },
-  labour: { excludes_labour: false, lines: [] },
-  other: [
-    {
-      id: "o1",
-      description: "Grease",
-      amount: "12.50",
-      recorded_at: "2026-12-04T15:00:00Z",
-      category: "Consumables",
-      corrections: [],
-    },
-  ],
-};
 const none = { amount: "0.00", lines: 0 };
+const cost = {
+  currency: "USD",
+  ...period,
+  total: "12.50",
+  excludes_labour: false,
+  labour: { ms: 0, ...none },
+  parts: none,
+  services: none,
+  other: { amount: "12.50", lines: 1 },
+  direct: none,
+  work_orders: 1,
+};
 const ready = (key: string) => ({
   status: "ready",
   key,
-  readout: model.costReadout({
-    currency: "USD",
-    total: "12.50",
-    excludes_labour: false,
-    labour: { ms: 0, ...none },
-    parts: none,
-    services: none,
-    other: { amount: "12.50", lines: 1 },
-  }),
+  readout: model.costReadout(cost),
   direct: none,
-  orders: [order],
+  snap: {
+    assetId: "pump",
+    period,
+    cost,
+    lines: {
+      scopes: [{ asset_id: "pump", total: "12.50" }],
+      groups: [
+        {
+          key: "wo-a:other",
+          kind: "other",
+          at: "2026-12-04T15:00:00Z",
+          scope: "pump",
+          asset_id: "pump",
+          work_order: { id: "wo-a", code: "WO-1" },
+          amount: "12.50",
+          hours_ms: null,
+          lines: [
+            {
+              id: "o1",
+              cost_id: "o1",
+              work_order_id: "wo-a",
+              description: "Grease",
+              amount: "12.50",
+              category: { key: "consumables", name: "Consumables" },
+              receipt_media_id: null,
+              recorded_at: "2026-12-04T15:00:00Z",
+              made_offline: false,
+              added_by: "p2",
+              added_by_name: "Sam Kim",
+              corrections: [],
+            },
+          ],
+        },
+      ],
+      lines: 1,
+      more: 0,
+      next_cursor: null,
+    },
+    complete: true,
+  },
 });
 
 const textOf = (c: unknown): string =>
@@ -79,7 +108,7 @@ async function draw(
       model.COST_KINDS.map((kind) => [kind, () => kind]),
     ),
     HOUR_MS: 3_600_000,
-    rollupPeriod: () => period,
+    resolveCostPeriod: () => period,
     Children: { toArray: (c: unknown) => [c].flat(9).filter(Boolean) },
     isValidElement: (e: unknown) => typeof e === "object",
     useSegmentStack: () => ({

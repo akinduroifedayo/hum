@@ -17,6 +17,7 @@ export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
 export * from "./checklist.ts";
+export * from "./client-cost.ts";
 export * from "./close-out.ts";
 export * from "./close-out-draft.ts";
 export * from "./code-words.ts";

@@ -1,6 +1,12 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
-import { spokenParts } from "@hum/session";
+import {
+  COST_PERIODS,
+  type CostPeriodId,
+  DEFAULT_COST_PERIOD,
+  resolveCostPeriod,
+  spokenParts,
+} from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -15,19 +21,12 @@ import type { CostApi, RollupState } from "./api.ts";
 import { CostReadout } from "./CostReadout";
 import { type CostLine, scopeKey } from "./model.ts";
 import {
-  branchOf,
-  DEFAULT_ROLLUP_PERIOD,
   ROLLUP_PAGE,
-  ROLLUP_PERIODS,
   type RollupGroup,
   type RollupKind,
-  type RollupPeriodId,
-  rollupGroups,
   rollupKindFilters,
-  rollupPeriod,
   rollupScopeLine,
   rollupView,
-  scopeTotals,
 } from "./rollup.ts";
 
 // The asset roll-up (#416 rule 6) under the asset's details: the shared Cost
@@ -57,21 +56,18 @@ export function AssetCostRollup({
   online: boolean;
   onOpenWorkOrder: (id: string) => void;
   hasWorkOrder: (id: string) => boolean;
-  /** The site's asset tree as synced: direct children and each id's parents. */
+  /** The site's asset tree as synced: each id's direct children. */
   tree: {
     children: (id: string) => readonly { id: string; name: string }[];
-    parents: (id: string) => readonly { id: string }[];
     name: (id: string) => string;
     /** The asset type's drawing, for the scope chip's icon. */
     drawing: (id: string) => string | null;
   };
 }) {
   const { colors, platform } = useShell();
-  const [periodId, setPeriodId] = useState<RollupPeriodId>(
-    DEFAULT_ROLLUP_PERIOD,
-  );
+  const [periodId, setPeriodId] = useState<CostPeriodId>(DEFAULT_COST_PERIOD);
   const period = useMemo(
-    () => rollupPeriod(periodId, timeZone),
+    () => resolveCostPeriod(periodId, timeZone),
     [periodId, timeZone],
   );
   const scope = {
@@ -133,36 +129,16 @@ export function AssetCostRollup({
   const children = tree.children(asset.id);
   const scopes = [asset.id, ...children.map((c) => c.id)];
   const ready = state?.status === "ready" ? state : null;
-  const groups = useMemo(
-    () =>
-      ready
-        ? (ready.groups ??
-          rollupGroups({
-            orders: ready.orders,
-            period,
-            timeZone,
-            labourShown: !ready.readout.excludes_labour,
-            selfId: asset.id,
-            scopeOf: (id) =>
-              branchOf(
-                asset.id,
-                id,
-                tree.parents(id).map((p) => p.id),
-              ),
-          }))
-        : null,
-    [ready, period, timeZone, asset.id, tree],
-  );
   const kind =
     ready && f.kind && rollupKindFilters(ready.readout, f.kind) ? f.kind : null;
-  const view = groups
-    ? rollupView(groups, { scope: f.scope, kind }, f.shown)
-    : null;
-  const totals = ready?.scopes
-    ? new Map(ready.scopes.map((s) => [s.asset_id, s.total]))
-    : groups
-      ? scopeTotals(groups, scopes)
-      : null;
+  const view = useMemo(
+    () =>
+      ready
+        ? rollupView(ready.snap, { scope: f.scope, kind }, f.shown, timeZone)
+        : null,
+    [ready, f.scope, kind, f.shown, timeZone],
+  );
+  const totals = view?.totals ?? null;
   const set = (next: Partial<typeof f>) => setFilter({ ...f, ...next });
   const currency = ready?.readout.currency ?? "";
 
@@ -188,7 +164,7 @@ export function AssetCostRollup({
   return (
     <View style={{ gap: 8, paddingHorizontal: screenMargin }}>
       <Tabs
-        tabs={ROLLUP_PERIODS.map((id) => ({
+        tabs={COST_PERIODS.map((id) => ({
           value: id,
           label: t(`mobile.cost.rollup.period.${id}`),
         }))}
@@ -244,7 +220,7 @@ export function AssetCostRollup({
                       scope: f.scope === id ? null : id,
                       shown: ROLLUP_PAGE,
                     }),
-                  totals?.get(id),
+                  totals?.get(id) ?? undefined,
                   tree.drawing(id),
                 ),
               )}

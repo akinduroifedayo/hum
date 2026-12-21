@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenParts, spokenText } from "@hum/session";
+import { settleByScope, spokenParts, spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -23,13 +23,12 @@ import type { CostApi } from "./api.ts";
 import {
   type CostKindName,
   type CostLine,
-  type CostScope,
   type CostState,
   type CostTile,
   costDays,
   scopeKey,
-  settle,
   toggleKind,
+  type WorkOrderCostScope,
 } from "./model.ts";
 import {
   STRIP_CELL_PADDING,
@@ -51,7 +50,7 @@ import {
  */
 export function useCostReadout(
   api: CostApi | null,
-  scope: CostScope | null,
+  scope: WorkOrderCostScope | null,
   online: boolean,
   refreshKey: string,
 ) {
@@ -74,7 +73,7 @@ export function useCostReadout(
     const loading: CostState = { status: "loading", key };
     void api.read(scope).then((answer) => {
       if (!live) return;
-      const next = settle(loading, answer);
+      const next = settleByScope(loading, answer);
       setSnapshot({ api, attempt, answer: next });
       if (next.status === "ready") setKept({ api, answer: next });
     });
@@ -177,7 +176,7 @@ function LineRow({
       ? t("mobile.cost.CostReadout.corrected", {
           was: [
             line.corrected.was.description,
-            line.corrected.was.category,
+            line.corrected.was.category_name,
             line.corrected.was.amount,
           ].join(" · "),
           reason: line.corrected.reason,

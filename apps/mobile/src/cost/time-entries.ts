@@ -1,10 +1,11 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type CategoryChange,
   type CategoryCorrection,
-  isMultiplier,
   liveTimeCategories,
   parseCategoryCorrection,
   type TimeCategory,
+  type WorkOrderLabour,
 } from "@hum/session";
 
 // Time worked on phone: each stopped entry's person, duration and category,
@@ -42,81 +43,46 @@ export interface TimeEntry {
   corrections: TimeChange[];
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
-const isCount = (v: unknown): v is number =>
-  typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-const isMoney = (v: unknown): v is string =>
-  typeof v === "string" && /^-?[0-9]{1,12}\.[0-9]{2}$/.test(v);
-const textOrNull = (v: unknown): string | null | undefined =>
-  v === null ? null : isText(v) ? v : undefined;
-
-function changeOf(value: unknown): TimeChange | null {
-  if (
-    !isObject(value) ||
-    !isText(value.id) ||
-    !isText(value.reason) ||
-    !isText(value.by_name) ||
-    !isText(value.at)
-  )
-    return null;
-  const from = textOrNull(value.from_category);
-  const to = textOrNull(value.to_category);
-  if (from === undefined || to === undefined) return null;
-  const { from_multiplier, from_cost } = value;
+function changeOf(change: CategoryChange): TimeChange {
   return {
-    id: value.id,
-    from,
-    ...(isMultiplier(from_multiplier) &&
-    (isMoney(from_cost) || from_cost === null)
-      ? { fromMultiplier: from_multiplier, fromCost: from_cost }
-      : {}),
-    to,
-    reason: value.reason,
-    byName: value.by_name,
-    at: value.at,
+    id: change.id,
+    from: change.from_category,
+    ...(change.from_multiplier === undefined
+      ? {}
+      : {
+          fromMultiplier: change.from_multiplier,
+          fromCost: change.from_cost ?? null,
+        }),
+    to: change.to_category,
+    reason: change.reason,
+    byName: change.by_name,
+    at: change.at,
   };
 }
 
 /**
- * `GET /api/work-orders/:id/labour` projected for Time: stopped entries with
- * a category, field by field, so money can't ride along. A running timer or
+ * The work order's labour projected for Time: stopped entries with a
+ * category, field by field, so money can't ride along. A running timer or
  * an entry from before categories has nothing to correct and is left out.
- * Anything malformed fails the read rather than guessing.
  */
-export function timeEntries(body: unknown): TimeEntry[] | null {
-  if (!isObject(body) || !Array.isArray(body.lines)) return null;
-  const out: TimeEntry[] = [];
-  for (const line of body.lines) {
-    if (!isObject(line) || !isText(line.person_name) || !isCount(line.ms))
-      return null;
-    if (!Array.isArray(line.corrections)) return null;
-    const corrections = line.corrections.map(changeOf);
-    if (corrections.some((c) => c === null)) return null;
-    const { category } = line;
-    if (
-      !isText(line.time_id) ||
-      !isText(line.cost_id) ||
-      !isText(line.ended_at) ||
-      !isObject(category) ||
-      !isText(category.key) ||
-      !isText(category.name) ||
-      !isText(category.multiplier)
-    )
-      continue;
-    out.push({
-      timeId: line.time_id,
-      costId: line.cost_id,
-      personName: line.person_name,
-      ms: line.ms,
-      categoryKey: category.key,
-      categoryName: category.name,
-      multiplier: category.multiplier,
-      corrections: corrections as TimeChange[],
-    });
-  }
-  return out;
+export function timeEntries(labour: WorkOrderLabour): TimeEntry[] {
+  return labour.lines.flatMap((line) => {
+    const { time_id, cost_id, ended_at, category } = line;
+    return time_id && cost_id && ended_at !== null && category
+      ? [
+          {
+            timeId: time_id,
+            costId: cost_id,
+            personName: line.person_name,
+            ms: line.ms,
+            categoryKey: category.key,
+            categoryName: category.name,
+            multiplier: category.multiplier,
+            corrections: line.corrections.map(changeOf),
+          },
+        ]
+      : [];
+  });
 }
 
 /** A category's words, with its multiplier unless it is ×1. */

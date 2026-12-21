@@ -1,58 +1,33 @@
-import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
+  type AssetRollupSnapshot,
+  type CostFailure,
+  type CostTransport,
+  createCostClient,
+  type OtherCostRefusal,
+  projectCostReadout,
+  projectWorkOrderCost,
+} from "@hum/session";
+import { type ApiOptions, apiCaller } from "../auth/api.ts";
+import {
+  type CostProblem,
   type CostReadoutModel,
   type CostScope,
   type CostState,
   correctionBody,
-  costLines,
-  costReadout,
+  costLine,
   type OtherFix,
-  parseAssetCostLinesPage,
-  parseLabourLines,
-  parseOtherCosts,
-  parsePeriodCost,
-  parseWorkOrderCost,
+  otherCorrection,
+  readoutModel,
   scopeKey,
+  type WorkOrderCostScope,
 } from "./model.ts";
-import { type RollupGroup, type RollupOrder, scopeTotals } from "./rollup.ts";
 
-// Cost reads for one record, through the signed-in session's token. Nothing
-// is stored: each answer becomes a state for exactly the scope it was asked
-// for, and anything unexpected fails closed.
+// Cost reads for one record, through the signed-in session's token and
+// `@hum/session`'s cost client. Nothing is stored: each answer becomes a
+// state for exactly the scope it was asked for, and anything unexpected
+// fails closed.
 
-export type CostRefusal =
-  | "signed_out"
-  | "session_ended"
-  | "not_found"
-  | "role_refused"
-  // A Supervisor's correction (rule 5): the server's own refusals.
-  | "invalid"
-  | "work_order_locked"
-  | "other_cost_changed"
-  | "other_cost_unchanged"
-  | "other_cost_invalid"
-  | "other_cost_category_invalid"
-  | "other_cost_receipt_invalid";
-
-const REFUSALS: readonly CostRefusal[] = [
-  "signed_out",
-  "session_ended",
-  "not_found",
-  "role_refused",
-  "invalid",
-  "work_order_locked",
-  "other_cost_changed",
-  "other_cost_unchanged",
-  "other_cost_invalid",
-  "other_cost_category_invalid",
-  "other_cost_receipt_invalid",
-];
-
-const refusalOf = (body: unknown): CostRefusal | null => {
-  if (typeof body !== "object" || body === null || !("error" in body))
-    return null;
-  return REFUSALS.find((r) => r === body.error) ?? null;
-};
+export type CostRefusal = OtherCostRefusal;
 
 /** How a correction ended; a refusal keeps the draft for another go. */
 export type CorrectionResult =
@@ -60,17 +35,44 @@ export type CorrectionResult =
   | { kind: "offline" }
   | { kind: "refused"; problem: CostRefusal };
 
-function failure<T>(
-  key: string,
-  answer: Answer<T | null, CostRefusal>,
-): Extract<CostState, { status: "failed" }> | null {
-  if (answer.kind === "unreachable")
-    return { status: "failed", key, problem: "offline" };
-  if (answer.kind === "refused")
-    return { status: "failed", key, problem: "denied" };
-  return answer.value === null
-    ? { status: "failed", key, problem: "invalid" }
-    : null;
+/**
+ * Hum's answers as the cost client reads them. The phone's caller hands
+ * over a refusal's body but not its status; a server failure is unreachable.
+ */
+export function costTransport(
+  server: string,
+  token: string,
+  options: ApiOptions = {},
+): CostTransport {
+  const call = apiCaller(server, (body) => ({ body }), options);
+  return {
+    async request({ method, path, body, signal }) {
+      const answer = await call(
+        path,
+        {
+          method,
+          secret: true,
+          token,
+          ...(body === undefined ? {} : { body }),
+          ...(signal ? { signal } : {}),
+        },
+        (value) => value,
+      );
+      if (answer.kind === "ok") return { kind: "ok", body: answer.value };
+      if (answer.kind === "refused")
+        return { kind: "refused", body: answer.error.body };
+      return { kind: "unreachable" };
+    },
+  };
+}
+
+/** A read's failure as the phone says it. */
+export function costProblem(failure: CostFailure<string>): CostProblem {
+  return failure.error === "no_connection"
+    ? "offline"
+    : failure.error === "server_error"
+      ? "invalid"
+      : "denied";
 }
 
 export function costApi(
@@ -78,161 +80,76 @@ export function costApi(
   token: string,
   options: ApiOptions = {},
 ) {
-  const call = apiCaller(server, refusalOf, options);
-  const get = <T>(path: string, parse: (body: unknown) => T | null) =>
-    call(path, { method: "GET", secret: true, token }, parse);
+  const client = createCostClient(costTransport(server, token, options));
 
   return {
-    async read(scope: CostScope): Promise<CostState> {
+    async read(scope: WorkOrderCostScope): Promise<CostState> {
       const key = scopeKey(scope);
-      const id = encodeURIComponent(scope.id);
-      if (scope.record === "asset") {
-        const query = `from=${scope.from}&to=${scope.to}`;
-        const cost = await get(
-          `/api/assets/${id}/cost?${query}`,
-          parsePeriodCost,
-        );
-        const failed = failure(key, cost);
-        if (failed || cost.kind !== "ok" || !cost.value)
-          return failed ?? { status: "failed", key, problem: "invalid" };
-        return {
-          status: "ready",
-          key,
-          readout: costReadout(cost.value),
-          lines: null,
-        };
-      }
-      // Two labour sources: either one hiding money hides it (rule 7).
-      const [cost, labour, other] = await Promise.all([
-        get(`/api/work-orders/${id}/cost`, parseWorkOrderCost),
-        get(`/api/work-orders/${id}/labour`, parseLabourLines),
-        get(`/api/work-orders/${id}/other-costs`, parseOtherCosts),
-      ]);
-      const failed =
-        failure(key, cost) ?? failure(key, labour) ?? failure(key, other);
-      if (
-        failed ||
-        cost.kind !== "ok" ||
-        !cost.value ||
-        labour.kind !== "ok" ||
-        !labour.value ||
-        other.kind !== "ok" ||
-        !other.value
-      )
-        return failed ?? { status: "failed", key, problem: "invalid" };
-      const readout = costReadout(cost.value, !labour.value.excludes_labour);
+      const read = await client.loadWorkOrder(scope.id);
+      if (!read.ok)
+        return { status: "failed", key, problem: costProblem(read.error) };
+      // Either the cost or the labour read hiding money hides it (rule 7).
+      // The screen groups the lines by site day itself.
+      const view = projectWorkOrderCost(read.value, { kind: null }, "UTC");
       return {
         status: "ready",
         key,
-        readout,
-        lines: costLines({
-          labour: labour.value.lines,
-          other: other.value.lines,
-          purchases: cost.value.purchase_lines,
-          stockParts: cost.value.part_lines,
-          labourAllowed: !readout.excludes_labour,
-        }),
-        correct: other.value.correct,
+        readout: readoutModel(view.readout),
+        lines: view.ledger.map(costLine),
+        correct: otherCorrection(read.value.other),
       };
     },
 
     /**
-     * The asset roll-up (rule 6): the period readout and the server-grouped
-     * ledger (including work orders, checkpoint parts, and direct/re-charged
-     * stock parts), drained across pages so filters and totals match the
-     * server. Any failed read fails the whole view, so no partial money shows.
+     * The asset roll-up (rule 6): the period readout and every page of the
+     * server-grouped ledger, so filters and totals match the server. Any
+     * failed read fails the whole view, so no partial money shows.
      */
     async readRollup(
       scope: Extract<CostScope, { record: "asset" }>,
       key: string,
     ): Promise<RollupState> {
-      const id = encodeURIComponent(scope.id);
-      const query = `from=${scope.from}&to=${scope.to}`;
-      const [cost, first] = await Promise.all([
-        get(`/api/assets/${id}/cost?${query}`, parsePeriodCost),
-        get(`/api/assets/${id}/cost/lines?${query}`, parseAssetCostLinesPage),
-      ]);
-      const failed = failure(key, cost) ?? failure(key, first);
-      if (
-        failed ||
-        cost.kind !== "ok" ||
-        !cost.value ||
-        first.kind !== "ok" ||
-        !first.value
-      )
-        return failed ?? { status: "failed", key, problem: "invalid" };
-      const period = cost.value;
-      const groups: RollupGroup[] = [...first.value.groups];
-      let cursor = first.value.next_cursor;
-      while (cursor !== null) {
-        const next = await get(
-          `/api/assets/${id}/cost/lines?${query}&cursor=${encodeURIComponent(cursor)}`,
-          parseAssetCostLinesPage,
-        );
-        const bad = failure(key, next);
-        if (bad || next.kind !== "ok" || !next.value)
-          return bad ?? { status: "failed", key, problem: "invalid" };
-        groups.push(...next.value.groups);
-        cursor = next.value.next_cursor;
-      }
-      // Rule 7: never show labour groups or labour-bearing scope totals when
-      // the period readout excludes labour (even if the two reads raced across
-      // a site labour-visibility change).
-      const visibleGroups = period.excludes_labour
-        ? groups.filter((g) => g.kind !== "labour")
-        : groups;
-      const scopes = period.excludes_labour
-        ? (() => {
-            const ids = first.value.scopes.map((s) => s.asset_id);
-            const computed = scopeTotals(visibleGroups, ids);
-            return ids.map((asset_id) => ({
-              asset_id,
-              total: computed.get(asset_id) ?? "0.00",
-            }));
-          })()
-        : first.value.scopes;
+      const read = await client.loadAssetRollup(
+        scope.id,
+        { from: scope.from, to: scope.to },
+        { drain: true },
+      );
+      if (!read.ok)
+        return { status: "failed", key, problem: costProblem(read.error) };
       return {
         status: "ready",
         key,
-        readout: costReadout(period),
-        direct: period.direct,
-        orders: [],
-        groups: visibleGroups,
-        scopes,
+        readout: readoutModel(projectCostReadout(read.value.cost)),
+        direct: read.value.cost.direct,
+        snap: read.value,
       };
     },
 
     /**
      * Online only, never queued: the server re-checks role, order status and
-     * that `fix.costId` is still the line's newest row. The answer is only
-     * read for success; the ledger is re-read after, so no money comes back
-     * through this path (rule 7).
+     * that `fix.costId` is still the line's newest row. Only success is
+     * read: the ledger is re-read after.
      */
     async correctOther(
       fix: OtherFix,
       draft: Parameters<typeof correctionBody>[1],
     ): Promise<CorrectionResult> {
-      const answer = await call(
-        `/api/other-costs/${encodeURIComponent(fix.id)}/correct`,
-        {
-          method: "POST",
-          secret: true,
-          token,
-          body: correctionBody(fix, draft),
-        },
-        () => true,
+      const answer = await client.correctOtherCost(
+        fix.id,
+        correctionBody(fix, draft),
       );
-      if (answer.kind === "unreachable") return { kind: "offline" };
-      if (answer.kind === "refused")
-        return { kind: "refused", problem: answer.error };
-      return { kind: "saved" };
+      if (answer.ok) return { kind: "saved" };
+      const { error } = answer.error;
+      return error === "no_connection" || error === "server_error"
+        ? { kind: "offline" }
+        : { kind: "refused", problem: error };
     },
   };
 }
 
 export type CostApi = ReturnType<typeof costApi>;
 
-/** An asset's roll-up as read: the period readout and its orders' lines. */
+/** An asset's roll-up as read: the period readout and every ledger group. */
 export type RollupState =
   | { status: "loading"; key: string }
   | {
@@ -241,9 +158,7 @@ export type RollupState =
       readout: CostReadoutModel;
       /** `direct` from the period read: charged to the asset, not a WO. */
       direct: { amount: string; lines: number };
-      orders: RollupOrder[];
-      /** Server-grouped ledger when read from `/api/assets/:id/cost/lines`. */
-      groups?: RollupGroup[];
-      scopes?: readonly { asset_id: string; total: string }[];
+      /** Filtered, paged and redacted through `rollupView`. */
+      snap: AssetRollupSnapshot;
     }
   | Extract<CostState, { status: "failed" }>;

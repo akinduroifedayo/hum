@@ -1,17 +1,30 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { TimeCategory } from "@hum/session";
+import { parseWorkOrderLabour, type TimeCategory } from "@hum/session";
 import {
   choicesFor,
   correctedFrom,
   currentEntry,
   durationParts,
+  timeEntries as entriesOf,
   mayCorrectTime,
   type TimeEntry,
   timeCorrectionBody,
-  timeEntries,
 } from "../src/cost/time-entries.ts";
+
+/** The labour read as the cost client parses it, then projected for Time. */
+const timeEntries = (body: Record<string, unknown> | null) => {
+  const labour =
+    body &&
+    parseWorkOrderLabour({
+      currency: "GBP",
+      total_ms: 0,
+      excludes_labour: true,
+      ...body,
+    });
+  return labour ? entriesOf(labour) : null;
+};
 
 const COST = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
 const NEWER = "7a2d3b9f-4c5e-4f60-9bac-1d2e3f4a5b6c";

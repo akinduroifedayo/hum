@@ -5,11 +5,11 @@ import { CostReadout, useCostReadout } from "./CostReadout";
 import {
   type Correction,
   type CostLine,
-  type CostScope,
   correctionKey,
   correctionOf,
   type OtherCategory,
   scopeKey,
+  type WorkOrderCostScope,
 } from "./model.ts";
 
 /** One record's Cost readout, read live for the active person and site. */
@@ -21,7 +21,7 @@ export function CostPanel({
   refreshKey,
 }: {
   api: CostApi | null;
-  scope: CostScope | null;
+  scope: WorkOrderCostScope | null;
   online: boolean;
   refreshKey: string;
   /** The site's time zone, for the ledger's day headers. */
