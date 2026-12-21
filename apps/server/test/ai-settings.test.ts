@@ -703,7 +703,8 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
   });
 
   it("keeps AI settings off every phone: not a synced table", () => {
-    assert.ok(!SYNC_REGISTRY.some((t) => t.table === "site_ai_setting"));
+    const synced: readonly string[] = SYNC_REGISTRY.map((t) => t.table);
+    assert.ok(!synced.includes("site_ai_setting"));
   });
 });
 

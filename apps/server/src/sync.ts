@@ -22,30 +22,21 @@ import {
   LATE_ENTRY_REOPEN_REASON,
   type LateReason,
   newAssetDowntimeOf,
-  parseAssetCommand,
   parseChecklistResultInput,
   parseChecklistSignoffInput,
   parseCheckpointResultInput,
   parseCloseOutChanges,
-  parseCloseOutCommand,
   parseConflictCommand,
-  parseDowntimeCommand,
   parseFlagCommand,
-  parseHoldCommand,
   parseLateChoice,
   parseOtherCostInput,
   parsePartKitCommand,
   parsePartReservationCommand,
-  parsePriorityChange,
-  parseReadinessCommand,
   parseTimeEntryInput,
-  parseTriageDecision,
-  parseWorkOrderMove,
   planFields,
   requestDescriptionProblem,
   seesCommentHistory,
   titleProblem,
-  WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import {
   type Change,
@@ -78,14 +69,9 @@ import {
   rolesOnWorkOrder,
   siteVisibleTo,
 } from "./access.ts";
-import {
-  applyDowntimeCommand,
-  type DowntimeError,
-  insertAssetDowntime,
-} from "./asset-downtime.ts";
+import { type DowntimeError, insertAssetDowntime } from "./asset-downtime.ts";
 import {
   type AssetCommandError,
-  applyAssetCommand,
   assetCreateValues,
   insertAsset,
   readNewAsset,
@@ -97,7 +83,6 @@ import {
   workOrderCreateAction,
 } from "./checklists.ts";
 import {
-  applyCloseOutCommand,
   type CloseOutDrafting,
   checkCloseOutEdit,
   NO_DRAFTING,
@@ -108,7 +93,6 @@ import {
   commentId,
   commentOwner,
   commentPhotos,
-  latestCommentVersion,
 } from "./comments.ts";
 import {
   conflictViewSql,
@@ -152,19 +136,8 @@ import {
   pendingPartMovement,
 } from "./part-movements.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
-import { TRANSFER_SITE } from "./part-transfer-data.ts";
-import { parseTransferCommand } from "./part-transfer-input.ts";
-import {
-  applyTransferCommand,
-  lockTransferCommand,
-  type TransferError,
-} from "./part-transfers.ts";
-import {
-  applyPmSkip,
-  lockPmOrdersOnMeter,
-  type PmError,
-  parsePmSkip,
-} from "./pms.ts";
+import type { TransferError } from "./part-transfers.ts";
+import { lockPmOrdersOnMeter, type PmError } from "./pms.ts";
 import type {
   PurchaseOrderRead,
   ReadablePurchaseCommentOrders,
@@ -175,15 +148,22 @@ import {
   parseSyncedSerialInspection,
   parseSyncedSerialRemoval,
   recordSerialRemoval,
-  repairOrderForInspection,
   writeSerialInspection,
 } from "./serial-spare-inspection-store.ts";
-import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
+import {
+  adapterFor,
+  lockAssets,
+  type PullRules,
+  type PullSql,
+  type RestrictedPull,
+  serialInspectionOrder,
+  UUID_TEXT,
+} from "./sync/index.ts";
+import type { TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
 import {
   applyWorkOrderCommand,
-  applyWorkOrderOrPriority,
   givenPriority,
   type WorkOrderCommandError,
   refusal as workOrderRefusal,
@@ -540,242 +520,6 @@ function pendingDecision(c: ConflictRecord): boolean {
   );
 }
 
-/** Tables whose changes can arrive late (#77). A label print is a physical fact: it applies on arrival (WO rule 18). */
-const LATE_TABLES: ReadonlySet<string> = new Set([
-  "asset",
-  "asset_downtime",
-  "location",
-  "request",
-  "work_order",
-  "pm",
-  // Time is never refused for arriving late: it waits in review (#158).
-  "work_order_time",
-  // A close-out typed after Close or Cancel waits in review too (#162).
-  "work_order_closeout",
-  // A checklist result after the sign-off, Close or Cancel, and a sign-off
-  // after Close or Cancel (#171).
-  ...CHECKLIST_TABLES,
-  "comment",
-  "comment_version",
-  "work_order_other_cost",
-  "serial_spare_action",
-  "serial_spare_repair_cycle",
-  "meter_reading",
-  TRANSFER_SITE,
-  // A new file for a Closed or Cancelled work order, one on a Retired asset,
-  // or one queued before its author's access ended (#177, WO rule 18). The
-  // bytes of a file already attached and marked Missing are not an entry:
-  // they attach over the parts route (WO rule 20).
-  "media",
-]);
-
-/**
- * The work order an entry belongs to (#177), or null: a work order's own
- * field edits, its close-out, time, checklist entries, files and other costs. Its commands are judged by their authority, and a stale or
- * locked one is refused (WO rule 21).
- */
-function isCompletionCommand(table: string, change: Change) {
-  return (
-    table === "work_order" &&
-    change.op === "command" &&
-    change.fields.kind === "complete"
-  );
-}
-
-function entryWorkOrderOf(table: string, change: Change): string | null {
-  if (table === "work_order")
-    return change.op === "update" ? change.record_id : null;
-  // A close-out's edits and its confirms alike (#162).
-  if (table === "work_order_closeout") return change.record_id;
-  if (table === "media" && change.fields.comment_id != null) return null;
-  if (table === "serial_spare_repair_cycle" && change.op === "create")
-    return parseSyncedSerialRemoval(change.fields)?.orderId ?? null;
-  const order = change.fields.work_order_id;
-  return WORK_ORDER_ENTRY_TABLES.includes(table) &&
-    change.op === "create" &&
-    typeof order === "string" &&
-    UUID_TEXT.test(order)
-    ? order
-    : null;
-}
-
-async function serialInspectionOrder(tx: ActorTx, change: Change) {
-  const inspection = parseSyncedSerialInspection(
-    change.record_id,
-    change.fields,
-  );
-  return inspection
-    ? repairOrderForInspection(tx, change.site_id, inspection.cycleId)
-    : null;
-}
-
-async function reviewOrderOf(tx: ActorTx, table: string, change: Change) {
-  return table === "serial_spare_action"
-    ? serialInspectionOrder(tx, change)
-    : entryWorkOrderOf(table, change);
-}
-
-interface RecordCommand {
-  kind: string;
-  apply(
-    tx: ActorTx,
-    personId: string,
-    recordId: string,
-    siteId: string,
-    madeAt: Date | null,
-    now: () => number,
-  ): Promise<
-    | {
-        row: Pick<RecordFields, "version" | "field_versions"> & { id?: string };
-      }
-    | AssetCommandError
-    | DowntimeError
-    | WorkOrderCommandError
-    | PmError
-    | TriageCommandError
-    | TransferError
-  >;
-}
-
-function recordCommand(
-  table: string,
-  fields: Record<string, Json>,
-  drafting: CloseOutDrafting,
-  changeId: string,
-): RecordCommand | null {
-  if (table === TRANSFER_SITE) {
-    const command = parseTransferCommand(fields);
-    return (
-      command && {
-        kind: command.kind,
-        apply: (tx, _person, id, site, at, now) =>
-          applyTransferCommand(
-            tx,
-            site,
-            id,
-            changeId,
-            command,
-            at,
-            now(),
-            true,
-          ),
-      }
-    );
-  }
-  if (table === "pm") {
-    const command = parsePmSkip(fields);
-    return (
-      command && {
-        kind: command.kind,
-        apply: (tx, person, id, site, at, now) =>
-          applyPmSkip(tx, person, id, site, command, at, now),
-      }
-    );
-  }
-  if (table === "asset_downtime") {
-    const command = parseDowntimeCommand(fields);
-    return (
-      command && {
-        kind: command.kind,
-        apply: (tx, person, id, site, at) =>
-          applyDowntimeCommand(tx, person, id, command, site, at),
-      }
-    );
-  }
-  if (table === "asset") {
-    const command = parseAssetCommand(fields);
-    return (
-      command && {
-        kind: command.kind,
-        apply: (tx, person, id, site, at, now) =>
-          applyAssetCommand(tx, person, id, command, site, at, new Date(now())),
-      }
-    );
-  }
-  if (table === "request") {
-    // Triage (#168): the request's row lock lets the first decision stand.
-    const decision = parseTriageDecision(fields);
-    return (
-      decision && {
-        kind: decision.kind,
-        apply: (tx, person, id, site, at) =>
-          applyTriageDecision(tx, person, id, decision, site, at),
-      }
-    );
-  }
-  if (table === "work_order_closeout") {
-    const command = parseCloseOutCommand(fields);
-    return (
-      command && {
-        kind: command.kind,
-        apply: async (tx, person, id, site, at) => {
-          const done = await applyCloseOutCommand(
-            tx,
-            person,
-            id,
-            command,
-            site,
-            at,
-          );
-          if ("error" in done) return done;
-          const row = await tx.client.query<
-            Pick<RecordFields, "version" | "field_versions">
-          >(
-            "SELECT version, field_versions FROM work_order_closeout WHERE id = $1",
-            [id],
-          );
-          // Dismissing a draft (#165) writes no close-out: none may exist.
-          return { row: row.rows[0] ?? { version: 0, field_versions: {} } };
-        },
-      }
-    );
-  }
-  if (table === "work_order") {
-    const command =
-      parseWorkOrderMove(fields) ??
-      parsePriorityChange(fields) ??
-      parseReadinessCommand(fields) ??
-      parsePartReservationCommand(fields) ??
-      parsePartKitCommand(fields) ??
-      parseHoldCommand(fields);
-    return (
-      command && {
-        kind: command.kind,
-        apply: (tx, person, id, site, at, now) =>
-          applyWorkOrderOrPriority(
-            tx,
-            person,
-            id,
-            command,
-            site,
-            at,
-            now,
-            drafting,
-          ),
-      }
-    );
-  }
-  return null;
-}
-
-const COMMAND_SHOWS: Record<string, readonly string[]> = {
-  [TRANSFER_SITE]: ["snapshot"],
-  asset: ["state", "location_id", "parent_id", "criticality"],
-  asset_downtime: ["stopped_at", "restarted_at"],
-  request: ["state"],
-  work_order: ["status", "priority", "readiness"],
-  pm: ["cycle_index", "next_due_on", "next_due_reading"],
-  work_order_closeout: [
-    "confirmed_at",
-    "confirmed_for",
-    "confirm_reason",
-    "confirm_note",
-  ],
-};
-
-const UUID_TEXT =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Why a change is late, and since when by Hum's clock; null when it isn't. */
 type Lateness = { reason: LateReason; at: Date } | null;
 
@@ -790,57 +534,24 @@ interface Author {
  * or recording. Null for every other change, so a guest's grant never
  * reaches it.
  */
-function isCommentPhoto(change: Change): boolean {
-  return (
-    change.table === "media" &&
-    change.op === "create" &&
-    change.fields.comment_id != null
-  );
-}
-
 async function guestWorkOrderOf(
   tx: ActorTx,
   change: Change,
   person = tx.actor,
 ): Promise<string | null> {
-  const field = (name: string) => {
-    const value = change.fields[name];
-    return typeof value === "string" && UUID_TEXT.test(value) ? value : null;
-  };
-  switch (change.table) {
-    case "meter_reading": {
-      const meter = field("meter_id"),
-        order = field("work_order_id");
-      if (change.op !== "create" || !meter || !order) return null;
-      const found = await tx.client.query(
-        `SELECT 1 FROM work_order w JOIN meter m ON m.site_id=w.site_id AND (m.asset_id=w.asset_id
-           OR m.asset_id IN (SELECT c.asset_id FROM work_order_checkpoint c
-             WHERE c.work_order_id=w.id AND c.deleted_at IS NULL))
-         WHERE w.id=$1 AND w.site_id=$2 AND m.id=$3 AND w.work_type='preventive' AND w.deleted_at IS NULL AND m.deleted_at IS NULL`,
-        [order, change.site_id, meter],
-      );
-      return found.rowCount ? order : null;
-    }
-    case "work_order":
-      return change.op === "command" ? change.record_id : null;
-    case "work_order_closeout":
-      return change.op === "discard" ? null : change.record_id;
-    case "comment_version": {
-      const id = field("comment_id");
-      if (change.op !== "create" || !id) return null;
-      const parent = await commentOwner(tx.client, id);
-      return parent?.created_by === person && parent.site_id === change.site_id
-        ? parent.work_order_id
-        : null;
-    }
-    case "comment":
-    case "work_order_time":
-    case "media":
-    case "checkpoint_result":
-      return change.op === "create" ? field("work_order_id") : null;
-    default:
-      return null;
-  }
+  return adapterFor(change.table).access.guestWorkOrder(tx, change, person);
+}
+
+/** What a change needs: its registry row, or what its table names instead. */
+function needsOf(entry: WritableTable, change: Change) {
+  return (
+    adapterFor(change.table).push.needs(change) ?? needsFor(entry, change.op)
+  );
+}
+
+/** Whether a replay must be the very change Hum stored. */
+function exactReplay(change: Change): boolean {
+  return adapterFor(change.table).push.exactReplay(change);
 }
 
 /**
@@ -866,102 +577,6 @@ async function rolesForChange(
   }
   return rolesAt(tx.client, who.person_id, change.site_id);
 }
-
-/**
- * What a guest's phone pulls (#176), table by table: their site and their
- * own guest row, the site's close-out lists, and the work orders assigned to
- * them with what the guest path shows of each. Every other table, and every
- * other row, stays on the server. `$1` is the site and `$5` the guest.
- */
-/** A member's or guest's name to show, and whether their access stands; never an email. */
-const PERSON_NAME = `(SELECT jsonb_build_object('person_name', p.name,
-    'active', p.access_ended_at IS NULL AND p.deleted_at IS NULL)
-  FROM person p WHERE p.id::text = x.person_id::text)`;
-const GUEST_ASSIGNED = `(SELECT w.id FROM work_order w
-  WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`;
-/** The stops' assets on the route work orders assigned to the guest (#522). */
-const GUEST_STOP_ASSETS = `(SELECT c.asset_id FROM work_order_checkpoint c
-  WHERE c.site_id = $1 AND c.deleted_at IS NULL AND c.work_order_id IN ${GUEST_ASSIGNED})`;
-const GUEST_PULL: Readonly<
-  Record<string, { where: string; row?: string; base?: string }>
-> = {
-  site: { where: "x.id = $1" },
-  meter: {
-    where: `x.site_id=$1 AND (EXISTS (SELECT 1 FROM work_order w WHERE w.site_id=$1 AND w.asset_id=x.asset_id AND w.work_type='preventive' AND w.assignee_ids ? $5::text)
-      OR x.asset_id IN ${GUEST_STOP_ASSETS})`,
-  },
-  meter_decision: {
-    where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM meter_reading r WHERE r.site_id=x.site_id AND r.id=x.reading_id AND r.created_by=$5::text AND r.work_order_id IN ${GUEST_ASSIGNED})`,
-  },
-  meter_reading: {
-    where: `x.site_id=$1 AND x.created_by=$5::text AND x.work_order_id IN ${GUEST_ASSIGNED}`,
-  },
-  site_guest: {
-    where: "x.site_id = $1 AND x.person_id::text = $5",
-    row: PERSON_NAME,
-  },
-  site_closeout_setting: { where: "x.site_id = $1" },
-  work_order: {
-    where: "x.site_id = $1 AND x.assignee_ids ? $5::text",
-    // No other person on it (guestView in @hum/session).
-    row: `jsonb_build_object('lead_id', NULL, 'crew_id', NULL,
-            'assignee_ids', jsonb_build_array($5::text))`,
-  },
-  asset: {
-    where: `x.site_id = $1 AND (x.id IN (SELECT w.asset_id FROM work_order w
-      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text) OR x.id IN ${GUEST_STOP_ASSETS})`,
-    row: "jsonb_build_object('criticality_by', '{}'::jsonb)",
-  },
-  location: {
-    where: `x.site_id = $1 AND (x.id IN (SELECT w.location_id FROM work_order w
-      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)
-      OR x.id IN (SELECT a.location_id FROM asset a WHERE a.site_id = $1
-        AND a.id IN ${GUEST_STOP_ASSETS}))`,
-  },
-  work_order_checkpoint: {
-    where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
-  },
-  checkpoint_result: {
-    where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
-    // Which stops are done shows; who did them, only for the guest's own.
-    row: `CASE WHEN x.created_by = $5::text THEN '{}'::jsonb
-      ELSE jsonb_build_object('created_by', '', 'recorded_by_name', '') END`,
-  },
-  media: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
-  comment: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
-  comment_version: {
-    where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
-    WHERE c.id = x.comment_id AND c.work_order_id IN ${GUEST_ASSIGNED})
-    AND ${latestCommentVersion("x")}`,
-    row: "jsonb_build_object('comment_current', true)",
-  },
-  work_order_time: {
-    where: `x.site_id = $1 AND x.person_id::text = $5
-      AND x.work_order_id IN ${GUEST_ASSIGNED}`,
-  },
-  work_order_closeout: {
-    where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}`,
-  },
-  closeout_draft: { where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}` },
-  closeout_ai_field: {
-    where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
-  },
-  sync_conflict: {
-    where: `x.site_id = $1 AND x.client_person_id::text = $5::text
-      AND x.route = 'review_queue' AND EXISTS (
-        SELECT 1 FROM sync_change ch
-        WHERE ch.change_id = x.change_id
-          AND (CASE WHEN x.table_name IN ('work_order', 'work_order_closeout')
-            THEN x.record_id::text
-            WHEN x.table_name = 'comment_version' THEN
-              (SELECT c.work_order_id::text FROM comment c
-               WHERE c.id::text = ch.payload -> 'fields' ->> 'comment_id')
-            ELSE ch.payload -> 'fields' ->> 'work_order_id' END)
-             IN (SELECT w.id::text FROM work_order w
-                 WHERE w.site_id = $1 AND w.assignee_ids ? $5::text))`,
-    base: "hum_conflict_view(x, $5::text, false)",
-  },
-};
 
 /** A read-only projection in a restricted pull, kept on the phone as `name`. */
 interface RestrictedView {
@@ -1016,14 +631,6 @@ const REQUESTER_VIEWS: readonly RestrictedView[] = [
 
 async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
-}
-
-/** The site's asset lock, which every asset command and create takes before any row lock. */
-async function lockAssets(tx: ActorTx, siteId: string): Promise<void> {
-  await tx.client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('asset:' || $1::text, 0))",
-    [siteId],
-  );
 }
 
 async function lockChange(tx: ActorTx, changeId: string): Promise<void> {
@@ -1792,12 +1399,10 @@ export function createSyncService({
     author: Author,
   ): Promise<Receipt> {
     if (entry.table === "equipment_flag") return flagCommand(tx, who, change);
-    const parsed = recordCommand(
-      entry.table,
-      change.fields,
+    const parsed = adapterFor(entry.table).push.command(change.fields, {
       drafting,
-      change.change_id,
-    );
+      changeId: change.change_id,
+    });
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
@@ -2007,11 +1612,7 @@ export function createSyncService({
     person: string,
     conflict: ConflictRecord,
   ) {
-    if (
-      conflict.table_name !== "comment" &&
-      conflict.table_name !== "comment_version"
-    )
-      return true;
+    if (!adapterFor(conflict.table_name).inbox.purchaseOrderSql) return true;
     const { rows } = await tx.client.query<{ order_id: string | null }>(
       `SELECT ${reviewPurchaseOrderSql("c")} AS order_id
        FROM sync_conflict c WHERE c.id = $1`,
@@ -2383,7 +1984,8 @@ export function createSyncService({
     change: Change,
     author: Author,
   ): Promise<Lateness> {
-    if (!LATE_TABLES.has(entry.table)) return null;
+    const adapter = adapterFor(entry.table);
+    if (!adapter.review.late) return null;
     if (entry.table === "meter_reading") {
       // A counted reading can move a PM work order: those orders before any other lock.
       const reading = change.fields.meter_id;
@@ -2402,7 +2004,7 @@ export function createSyncService({
           reason: "access_ended",
           at: await accessEndedAt(tx, who, now),
         };
-      if (!entryWorkOrderOf(entry.table, change)) {
+      if (!adapter.review.entryWorkOrder(change)) {
         const meter = change.fields.meter_id;
         if (typeof meter === "string" && UUID_TEXT.test(meter)) {
           const asset = await tx.client.query<{ retired_at: Date | null }>(
@@ -2437,11 +2039,11 @@ export function createSyncService({
       const retiredAt = asset.rows[0]?.retired_at;
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
-    const pmCompletion = isCompletionCommand(entry.table, change);
+    const pmCompletion = adapter.review.completion(change);
     if (pmCompletion) await lockPartReservations(tx, change.site_id);
     const orderId = pmCompletion
       ? change.record_id
-      : await reviewOrderOf(tx, entry.table, change);
+      : await adapter.review.reviewOrder(tx, change);
     if (orderId !== null) {
       const order = await tx.client.query<{
         status: string;
@@ -2539,19 +2141,12 @@ export function createSyncService({
     const record = found.rows[0];
     if (record && record.scope !== change.site_id)
       return refuse(change, "wrong_site");
-    if (
-      record &&
-      change.op === "create" &&
-      entry.table !== "meter_reading" &&
-      entry.table !== "part_movement" &&
-      entry.table !== "work_order_closeout"
-    )
+    const rules = adapterFor(entry.table).review;
+    if (record && change.op === "create" && !rules.createMayExist)
       return refuse(change, "invalid", "record_already_exists");
     const current = record?.row;
     const shown =
-      change.op === "command"
-        ? (COMMAND_SHOWS[entry.table] ?? [])
-        : Object.keys(change.fields);
+      change.op === "command" ? rules.commandShows : Object.keys(change.fields);
     const was =
       current && Object.fromEntries(shown.map((f) => [f, current[f] ?? null]));
     const review = await createRecord<RecordFields>(tx, "sync_conflict", {
@@ -2676,7 +2271,7 @@ export function createSyncService({
       // releases or voids its physical fact, after the normal Undo period.
       resolution = command.kind === "accept" ? "accepted" : "rejected";
     } else if (command.kind === "accept") {
-      await lockBeforeReviewRecord(tx, entry, conflict, sent);
+      await adapterFor(entry.table).review.lockBeforeAccept(tx, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
          WHERE t.id = $1 AND t.${scopeColumn(entry)} = $2 FOR NO KEY UPDATE`,
@@ -2769,10 +2364,11 @@ export function createSyncService({
     sent: Change,
     record: JsonRow | undefined,
   ): Promise<{ state: string | null; assetRetired: boolean }> {
+    const rules = adapterFor(entry.table).review;
     const orderId =
-      isCompletionCommand(entry.table, sent) && record?.pm_id
+      rules.completion(sent) && record?.pm_id
         ? sent.record_id
-        : await reviewOrderOf(tx, entry.table, sent);
+        : await rules.reviewOrder(tx, sent);
     if (!orderId) return { state: lifecycleOf(record), assetRetired: false };
     const order = await tx.client.query<{
       status: string;
@@ -2801,57 +2397,6 @@ export function createSyncService({
       state: current?.status ?? null,
       assetRetired: asset?.rows[0]?.state === "retired",
     };
-  }
-
-  async function lockBeforeReviewRecord(
-    tx: ActorTx,
-    entry: WritableTable,
-    conflict: ConflictRecord,
-    sent: Change,
-  ): Promise<void> {
-    if (
-      entry.table === "serial_spare_action" ||
-      entry.table === "serial_spare_repair_cycle"
-    )
-      await lockPartReservations(tx, conflict.site_id);
-    else if (
-      entry.table === "work_order" &&
-      sent.op === "command" &&
-      (isCompletionCommand(entry.table, sent) ||
-        sent.fields.kind === "cancel" ||
-        parsePartReservationCommand(sent.fields) ||
-        parsePartKitCommand(sent.fields))
-    )
-      await lockPartReservations(tx, conflict.site_id);
-    else if (entry.table === TRANSFER_SITE) {
-      const transfer = parseTransferCommand(sent.fields);
-      if (transfer)
-        await lockTransferCommand(
-          tx,
-          sent.site_id,
-          sent.record_id,
-          sent.change_id,
-          transfer,
-          true,
-        );
-    } else if (parseLateChoice(conflict.late_choice))
-      await tx.client.query(
-        "SELECT 1 FROM sync_conflict WHERE id = $1 FOR UPDATE",
-        [sent.record_id],
-      );
-    else if (entry.table === "asset") {
-      await lockAssets(tx, conflict.site_id);
-      if (sent.op === "command")
-        await lockPartReservations(tx, conflict.site_id);
-    } else if (entry.table === "request" && sent.op === "command") {
-      const decision = parseTriageDecision(sent.fields);
-      if (decision?.kind === "merge" && decision.related_request_id)
-        await tx.client.query(
-          `SELECT id FROM request WHERE site_id = $1 AND id = ANY($2::uuid[])
-           ORDER BY id FOR NO KEY UPDATE`,
-          [conflict.site_id, [sent.record_id, decision.related_request_id]],
-        );
-    }
   }
 
   async function reopen(tx: ActorTx, id: string): Promise<void> {
@@ -3001,7 +2546,7 @@ export function createSyncService({
         await tx.client.query("RELEASE SAVEPOINT apply_decision");
         return applied;
       }
-      await lockBeforeReviewRecord(tx, entry, conflict, sent);
+      await adapterFor(entry.table).review.lockBeforeAccept(tx, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
          WHERE t.id = $1 AND t.${scopeColumn(entry)} = $2 FOR NO KEY UPDATE`,
@@ -3318,20 +2863,22 @@ export function createSyncService({
       });
     const parsed =
       sent.op === "command"
-        ? recordCommand(entry.table, sent.fields, drafting, sent.change_id)
+        ? adapterFor(entry.table).push.command(sent.fields, {
+            drafting,
+            changeId: sent.change_id,
+          })
         : null;
     const needs =
       sent.op === "command"
         ? parsed && entry.commands?.[parsed.kind]
-        : isCommentPhoto(sent)
-          ? "commentOnRecords"
-          : needsFor(entry, sent.op);
+        : needsOf(entry, sent);
     if (!needs) return refuse(decision, "invalid", "bad_request");
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
     if (effect === "reopen_then_apply") {
       const orderId =
-        (await reviewOrderOf(tx, entry.table, sent)) ?? conflict.record_id;
+        (await adapterFor(entry.table).review.reviewOrder(tx, sent)) ??
+        conflict.record_id;
       const reopened = await reopenForLateEntry(
         tx,
         who,
@@ -3576,9 +3123,7 @@ export function createSyncService({
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
     const requestCreate = isRequestCreate(change);
-    const needs = isCommentPhoto(change)
-      ? "commentOnRecords"
-      : needsFor(entry, change.op);
+    const needs = needsOf(entry, change);
     const requestPhoto =
       entry.table === "media" &&
       change.op === "create" &&
@@ -3966,30 +3511,7 @@ export function createSyncService({
       if (stored)
         return stored.person_id === who.person_id &&
           stored.device_id === who.device_id &&
-          (!(
-            isRequestCreate(change) ||
-            isRequestCreate(stored.payload) ||
-            change.table === "serial_spare_action" ||
-            stored.payload.table === "serial_spare_action" ||
-            change.table === "serial_spare_repair_cycle" ||
-            stored.payload.table === "serial_spare_repair_cycle" ||
-            change.table === "part_bin_count" ||
-            stored.payload.table === "part_bin_count" ||
-            change.table === "part_movement" ||
-            stored.payload.table === "part_movement" ||
-            (change.table === "comment" &&
-              change.fields.photos !== undefined) ||
-            (stored.payload.table === "comment" &&
-              stored.payload.fields.photos !== undefined) ||
-            change.table === TRANSFER_SITE ||
-            stored.payload.table === TRANSFER_SITE ||
-            (change.table === "work_order" &&
-              (parsePartReservationCommand(change.fields) ||
-                parsePartKitCommand(change.fields))) ||
-            (stored.payload.table === "work_order" &&
-              (parsePartReservationCommand(stored.payload.fields) ||
-                parsePartKitCommand(stored.payload.fields)))
-          ) ||
+          (!(exactReplay(change) || exactReplay(stored.payload)) ||
             isDeepStrictEqual(change, stored.payload))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
@@ -4051,22 +3573,13 @@ export function createSyncService({
     who: EndedGuest,
     change: Change,
   ): Promise<SyncedTable | null> {
-    let order = await guestWorkOrderOf(tx, change);
-    if (!order && change.table === "comment_version") {
-      const id = commentId(change.fields.comment_id);
-      const prior =
-        id &&
-        (
-          await tx.client.query<{ work_order_id: string }>(
-            `SELECT payload -> 'fields' ->> 'work_order_id' AS work_order_id
-         FROM sync_change WHERE table_name = 'comment' AND record_id = $1
-           AND site_id = $2 AND person_id = $3 AND outcome = 'late'
-         ORDER BY sync_seq DESC LIMIT 1`,
-            [id, who.site_id, who.person_id],
-          )
-        ).rows[0]?.work_order_id;
-      order = commentId(prior);
-    }
+    const order =
+      (await guestWorkOrderOf(tx, change)) ||
+      (await adapterFor(change.table).access.endedGuestWorkOrder(
+        tx,
+        change,
+        who,
+      ));
     const entry = tables.get(change.table);
     if (
       !order ||
@@ -4080,18 +3593,14 @@ export function createSyncService({
       return null;
     const guest: HeldRoles = { company: null, site: [], guest: true };
     if (change.op === "command") {
-      const parsed = recordCommand(
-        entry.table,
-        change.fields,
+      const parsed = adapterFor(entry.table).push.command(change.fields, {
         drafting,
-        change.change_id,
-      );
+        changeId: change.change_id,
+      });
       const needs = parsed && entry.commands?.[parsed.kind];
       if (!needs || !mayDo(guest, needs)) return null;
     } else {
-      const needs = isCommentPhoto(change)
-        ? "commentOnRecords"
-        : needsFor(entry, change.op);
+      const needs = needsOf(entry, change);
       if (
         needs === "membership" ||
         (entry.table !== "meter_reading" && !mayDo(guest, needs))
@@ -4331,9 +3840,7 @@ export function createSyncService({
   }
 
   const projectsConflicts = tables.has("sync_conflict");
-  // Flags and their photos show to their raiser and to handlers (#98).
-  const FLAG_TABLES = new Set(["equipment_flag", "equipment_flag_photo"]);
-  const projectsFlags = registry.some((t) => FLAG_TABLES.has(t.table));
+  const projectsFlags = registry.some((t) => adapterFor(t.table).pull.raisedBy);
   const projectsPhotos = tables.has(PHOTO_TABLE);
   const projectsComments = tables.has("comment_version");
   const params = (() => {
@@ -4361,78 +3868,49 @@ export function createSyncService({
       purchaseOrders,
     };
   })();
+  const pullSql: PullSql = {
+    ...params,
+    conflictView: (viewer) => conflictViewSql("x", viewer, params.seesAll),
+    reviewPurchaseVisible: reviewPurchaseVisibleSql("x", params.purchaseOrders),
+  };
+  /** A table's row as stored, less the columns pull never sends. */
+  const stored = (t: SyncedTable) =>
+    `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`;
+  /** An add-only row has no version columns: pull gives each version 1 (#171). */
+  const addOnlyVersion = (t: SyncedTable) =>
+    "addOnly" in t && t.addOnly
+      ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || `
+      : "";
   const pageSql = (() => {
-    const where = (t: SyncedTable) =>
-      `WHERE ${inSite(t, "$1")} AND x.sync_txid >= $2::xid8
+    const where = (t: SyncedTable) => {
+      const { pull } = adapterFor(t.table);
+      return `WHERE ${inSite(t, "$1")} AND x.sync_txid >= $2::xid8
            AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
-             FLAG_TABLES.has(t.table)
+             pull.raisedBy
                ? `\n           AND (${params.handles}::boolean OR x.created_by = ${params.person}::text)`
                : ""
-           }${
-             t.table === "comment_version"
-               ? ` AND (${params.commentHistory}::boolean OR ${latestCommentVersion("x")})`
-               : ""
-           }${
-             t.table === "comment"
-               ? ` AND (x.purchase_order_id IS NULL OR x.purchase_order_id = ANY(${params.purchaseOrders}::uuid[]))`
-               : t.table === "comment_version"
-                 ? ` AND EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
-                       AND (c.purchase_order_id IS NULL OR c.purchase_order_id = ANY(${params.purchaseOrders}::uuid[])))`
-                 : t.table === "media"
-                   ? ` AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
-                         AND c.purchase_order_id IS NOT NULL
-                         AND NOT (c.purchase_order_id = ANY(${params.purchaseOrders}::uuid[])))`
-                   : t.table === "sync_conflict"
-                     ? // i18n-ignore: SQL conjunction in the pull filter.
-                       ` AND ${reviewPurchaseVisibleSql("x", params.purchaseOrders)}`
-                     : ""
-           }${
-             // A phone's people to pick and tell: never an outside agent (#571).
-             t.table === "site_member"
-               ? " AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = x.person_id)"
-               : ""
-           }`;
-    const parts = registry.map((t) =>
-      t.table === PHOTO_TABLE
-        ? // Photos are large: only the pull's photo allowance, plus one more
-          // with no bytes as the sentinel that ends the page before it.
-          `(SELECT '${t.table}' AS table_name, p.sync_seq,
+           }${pull.where?.(pullSql) ?? ""}`;
+    };
+    const parts = registry.map((t) => {
+      if (t.table === PHOTO_TABLE)
+        // Photos are large: only the pull's photo allowance, plus one more
+        // with no bytes as the sentinel that ends the page before it.
+        return `(SELECT '${t.table}' AS table_name, p.sync_seq,
                 CASE WHEN p.n <= ${params.photos}::int
                      THEN to_jsonb(p.x) - 'sync_txid' END AS row
          FROM (SELECT x, x.sync_seq, row_number() OVER (ORDER BY x.sync_seq) AS n
                FROM ${ident(t.table)} x
                ${where(t)}
-               ORDER BY x.sync_seq LIMIT ${params.photos}::int + 1) p)`
-        : `SELECT '${t.table}' AS table_name, x.sync_seq,
+               ORDER BY x.sync_seq LIMIT ${params.photos}::int + 1) p)`;
+      const { pull } = adapterFor(t.table);
+      return `SELECT '${t.table}' AS table_name, x.sync_seq,
                 ${
-                  t.table === "sync_conflict"
-                    ? conflictViewSql(
-                        "x",
-                        `CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END`,
-                        params.seesAll,
-                      )
-                    : t.table === "site_member" || t.table === "site_guest"
-                      ? // A name to pick and show, never an email (#157, #176).
-                        `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || ${PERSON_NAME}`
-                      : t.table === "site_labour_setting"
-                        ? `jsonb_build_object('id', x.id, 'site_id', x.site_id,
-                            'version', x.version, 'field_versions', x.field_versions,
-                            'deleted_at', x.deleted_at, 'sync_seq', x.sync_seq,
-                            'categories', x.categories, 'name_keys', x.name_keys,
-                            'labour_cost_open', x.labour_cost_open)`
-                        : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
-                }${
-                  t.table === "comment_version"
-                    ? ` || jsonb_build_object('comment_current', NOT ${params.commentHistory}::boolean)`
-                    : t.table === "work_order_other_cost"
-                      ? " || jsonb_build_object('amount', x.amount::text)"
-                      : t.table === "part_movement"
-                        ? " || jsonb_build_object('amount', x.amount::text, 'unit_cost', x.unit_cost::text, 'variance', x.variance::text, 'receipt_unit_cost', x.receipt_unit_cost::text)"
-                        : ""
-                } AS row
+                  pull.row?.(pullSql, stored(t)) ??
+                  `${addOnlyVersion(t)}${stored(t)}`
+                }${pull.more?.(pullSql) ?? ""} AS row
          FROM ${ident(t.table)} x
-         ${where(t)}`,
-    );
+         ${where(t)}`;
+    });
     if (projectsConflicts)
       parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
         jsonb_build_object('id', hum_refusal_target(ch), 'version', 1, 'field_versions', '{}'::jsonb) AS row
@@ -4445,26 +3923,21 @@ export function createSyncService({
   })();
 
   const restrictedPageSql = (
-    scope: Readonly<
-      Record<string, { where: string; row?: string; base?: string }>
-    >,
+    pick: (pull: PullRules) => RestrictedPull | undefined,
     /** Read-only projections a phone keeps under their own table names. */
     views: readonly RestrictedView[] = [],
   ) => {
-    const parts = registry
-      .filter((t) => t.table in scope)
-      .map((t) => {
-        const pick = scope[t.table];
-        if (!pick) throw new Error("restricted pull table missing");
-        const base =
-          pick.base ??
-          `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`;
-        const row = `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}${base}${pick.row ? ` || ${pick.row}` : ""}`;
-        return `SELECT '${t.table}' AS table_name, x.sync_seq, ${row} AS row
+    const parts = registry.flatMap((t) => {
+      const picked = pick(adapterFor(t.table).pull);
+      if (!picked) return [];
+      const row = `${addOnlyVersion(t)}${picked.base ?? stored(t)}${picked.row ? ` || ${picked.row}` : ""}`;
+      return [
+        `SELECT '${t.table}' AS table_name, x.sync_seq, ${row} AS row
          FROM ${ident(t.table)} x
-         WHERE ${pick.where} AND x.sync_txid >= $2::xid8
-           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`;
-      });
+         WHERE ${picked.where} AND x.sync_txid >= $2::xid8
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`,
+      ];
+    });
     for (const view of views)
       parts.push(`SELECT '${view.name}' AS table_name, x.sync_seq, ${view.row} AS row
          FROM ${ident(view.from)} x
@@ -4481,48 +3954,16 @@ export function createSyncService({
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   };
 
-  const guestPageSql = restrictedPageSql(GUEST_PULL);
+  /**
+   * What a guest's phone pulls (#176), table by table: their site and their
+   * own guest row, the site's close-out lists, and the work orders assigned
+   * to them with what the guest path shows of each. Every other table, and
+   * every other row, stays on the server.
+   */
+  const guestPageSql = restrictedPageSql((pull) => pull.guest);
   // A Requester keeps their own requests and attachment metadata on their phone.
-  const requesterComments = (
-    alias: string,
-  ) => `${alias}.to_requester AND EXISTS (SELECT 1 FROM request r
-    WHERE r.id = ${alias}.request_id AND r.deleted_at IS NULL AND r.created_by = $5::text)`;
   const requesterPageSql = restrictedPageSql(
-    {
-      comment: {
-        where: `x.site_id = $1 AND ${requesterComments("x")}`,
-      },
-      // Send the body-free latest withdrawal too, to clear a previously cached message.
-      comment_version: {
-        where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
-      WHERE c.id = x.comment_id AND ${requesterComments("c")})
-      AND ${latestCommentVersion("x")}`,
-        row: `jsonb_build_object('comment_current', true, 'requester_update_id', (
-          SELECT e.id FROM hum_event e JOIN comment c ON c.id = x.comment_id
-          WHERE e.site_id = x.site_id AND e.record_id = c.request_id
-            AND e.kind = 'requester_message' AND e.payload->>'version_id' = x.id::text
-          ORDER BY e.created_at DESC, e.id DESC LIMIT 1))`,
-      },
-      site: {
-        where: "x.id = $1",
-        base: `jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name,
-        'time_zone', x.time_zone, 'currency', x.currency, 'version', x.version,
-        'field_versions', '{}'::jsonb, 'max_file_bytes', x.max_file_bytes,
-        'request_sign_in_required', x.request_sign_in_required,
-        'request_photo_limit', x.request_photo_limit, 'deleted_at', x.deleted_at)`,
-      },
-      request: {
-        where: "x.site_id = $1 AND x.created_by = $5::text",
-        row: `jsonb_build_object('requester_update_id', (
-          SELECT e.id FROM hum_event e
-          WHERE e.site_id = x.site_id AND e.record_id = x.id AND e.kind = 'request_decided'
-          ORDER BY e.created_at DESC, e.id DESC LIMIT 1))`,
-      },
-      media: {
-        where:
-          "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",
-      },
-    },
+    (pull) => pull.requester,
     REQUESTER_VIEWS,
   );
 

@@ -1,0 +1,286 @@
+import type { RecordFields } from "@hum/db";
+import {
+  parseCloseOutCommand,
+  parseHoldCommand,
+  parsePartKitCommand,
+  parsePartReservationCommand,
+  parsePriorityChange,
+  parseReadinessCommand,
+  parseWorkOrderMove,
+} from "@hum/session";
+import type { Change } from "@hum/sync";
+import { applyCloseOutCommand } from "../close-out.ts";
+import { lockPartReservations } from "../part-reservation-store.ts";
+import { applyWorkOrderOrPriority } from "../work-orders.ts";
+import {
+  createdForWorkOrder,
+  entryWorkOrderSql,
+  GUEST_ASSIGNED,
+  guestCreatesOn,
+  lockLateChoice,
+  recordWorkOrder,
+} from "./shared.ts";
+import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
+
+const ENTRY_WORK_ORDER_SQL = entryWorkOrderSql("work_order_id");
+
+/**
+ * A route's checkpoint result or step (#522): its work order, named by the
+ * checkpoint, with the checkpoint's asset's Retired.
+ */
+const CHECKPOINT_ENTRY_SQL = `(
+    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status,
+                              'asset_retired', a.state = 'retired', 'version', 0,
+                              'field_versions', '{}'::jsonb,
+                              'checkpoint', CASE WHEN k.id IS NOT NULL THEN
+                                jsonb_build_object('position', k.position, 'name', a.name, 'code', a.code) END)
+    FROM sync_change ch
+    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
+    LEFT JOIN checklist_step s ON s.work_order_id = w.id
+      AND s.id::text = ch.payload -> 'fields' ->> 'step_id'
+    LEFT JOIN work_order_checkpoint k ON k.work_order_id = w.id
+      AND (k.id::text = ch.payload -> 'fields' ->> 'checkpoint_id' OR k.id = s.checkpoint_id)
+    LEFT JOIN asset a ON a.id = coalesce(k.asset_id, w.asset_id) AND a.site_id = w.site_id
+    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+
+function isCompletion(change: Change) {
+  return change.op === "command" && change.fields.kind === "complete";
+}
+
+/** A reservation or kit command, which takes the site's reservation lock. */
+function reservesParts(change: Change) {
+  return Boolean(
+    parsePartReservationCommand(change.fields) ||
+      parsePartKitCommand(change.fields),
+  );
+}
+
+/** An entry made for a work order (#177): it may arrive late, and is judged by that work order. */
+const entry = {
+  late: true,
+  entryWorkOrder: createdForWorkOrder,
+} as const;
+
+export const WORK_ORDER_ADAPTERS = {
+  work_order: defineTableAdapter("work_order", {
+    pull: {
+      guest: {
+        where: "x.site_id = $1 AND x.assignee_ids ? $5::text",
+        // No other person on it (guestView in @hum/session).
+        row: `jsonb_build_object('lead_id', NULL, 'crew_id', NULL,
+            'assignee_ids', jsonb_build_array($5::text))`,
+      },
+    },
+    access: {
+      guestWorkOrder: (_tx, change) =>
+        change.op === "command" ? change.record_id : null,
+    },
+    push: {
+      command: (fields, { drafting }) => {
+        const command =
+          parseWorkOrderMove(fields) ??
+          parsePriorityChange(fields) ??
+          parseReadinessCommand(fields) ??
+          parsePartReservationCommand(fields) ??
+          parsePartKitCommand(fields) ??
+          parseHoldCommand(fields);
+        return (
+          command && {
+            kind: command.kind,
+            apply: (tx, person, id, site, at, now) =>
+              applyWorkOrderOrPriority(
+                tx,
+                person,
+                id,
+                command,
+                site,
+                at,
+                now,
+                drafting,
+              ),
+          }
+        );
+      },
+      exactReplay: reservesParts,
+    },
+    review: {
+      late: true,
+      // Its own field edits. Its commands are judged by their authority, and
+      // a stale or locked one is refused (WO rule 21).
+      entryWorkOrder: (change) =>
+        change.op === "update" ? change.record_id : null,
+      completion: isCompletion,
+      commandShows: ["status", "priority", "readiness"],
+      lockBeforeAccept: async (tx, conflict, sent) => {
+        if (
+          sent.op === "command" &&
+          (isCompletion(sent) ||
+            sent.fields.kind === "cancel" ||
+            reservesParts(sent))
+        )
+          await lockPartReservations(tx, conflict.site_id);
+        else await lockLateChoice(tx, conflict, sent);
+      },
+    },
+    inbox: {
+      recordSql: `(
+    SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status, 'asset_retired', a.state = 'retired')
+    FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id WHERE w.id = c.record_id AND w.site_id = c.site_id)`,
+      workOrderOf: recordWorkOrder,
+    },
+  }),
+  work_order_hold: defineTableAdapter("work_order_hold"),
+  work_order_time: defineTableAdapter("work_order_time", {
+    pull: {
+      guest: {
+        where: `x.site_id = $1 AND x.person_id::text = $5
+      AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+      },
+    },
+    access: { guestWorkOrder: guestCreatesOn },
+    // Time is never refused for arriving late: it waits in review (#158).
+    review: entry,
+    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+  }),
+  // A close-out has its work order's id (#162): its edits and its confirms alike.
+  work_order_closeout: defineTableAdapter("work_order_closeout", {
+    pull: { guest: { where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}` } },
+    access: {
+      guestWorkOrder: (_tx, change) =>
+        change.op === "discard" ? null : change.record_id,
+    },
+    push: {
+      command: (fields) => {
+        const command = parseCloseOutCommand(fields);
+        return (
+          command && {
+            kind: command.kind,
+            apply: async (tx, person, id, site, at) => {
+              const done = await applyCloseOutCommand(
+                tx,
+                person,
+                id,
+                command,
+                site,
+                at,
+              );
+              if ("error" in done) return done;
+              const row = await tx.client.query<
+                Pick<RecordFields, "version" | "field_versions">
+              >(
+                "SELECT version, field_versions FROM work_order_closeout WHERE id = $1",
+                [id],
+              );
+              // Dismissing a draft (#165) writes no close-out: none may exist.
+              return { row: row.rows[0] ?? { version: 0, field_versions: {} } };
+            },
+          }
+        );
+      },
+    },
+    // A close-out typed after Close or Cancel waits in review too (#162).
+    review: {
+      late: true,
+      entryWorkOrder: (change) => change.record_id,
+      commandShows: [
+        "confirmed_at",
+        "confirmed_for",
+        "confirm_reason",
+        "confirm_note",
+      ],
+      createMayExist: true,
+    },
+    inbox: {
+      recordSql: `(
+    SELECT coalesce(to_jsonb(co), jsonb_build_object('version', 0, 'field_versions', '{}'::jsonb))
+      || jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status, 'asset_retired', a.state = 'retired')
+    FROM work_order w
+    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
+    LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
+    WHERE w.id = c.record_id AND w.site_id = c.site_id)`,
+      workOrderOf: recordWorkOrder,
+    },
+  }),
+  closeout_draft: defineTableAdapter("closeout_draft", {
+    pull: { guest: { where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}` } },
+  }),
+  closeout_ai_field: defineTableAdapter("closeout_ai_field", {
+    pull: {
+      guest: {
+        where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+      },
+    },
+  }),
+  work_order_checkpoint: defineTableAdapter("work_order_checkpoint", {
+    pull: {
+      guest: {
+        where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+      },
+    },
+  }),
+  checklist_step: defineTableAdapter("checklist_step"),
+  // A checklist result after the sign-off, Close or Cancel, and a sign-off
+  // after Close or Cancel (#171).
+  checklist_result: defineTableAdapter("checklist_result", {
+    review: entry,
+    inbox: { recordSql: CHECKPOINT_ENTRY_SQL, workOrderOf: recordWorkOrder },
+  }),
+  checkpoint_result: defineTableAdapter("checkpoint_result", {
+    pull: {
+      guest: {
+        where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+        // Which stops are done shows; who did them, only for the guest's own.
+        row: `CASE WHEN x.created_by = $5::text THEN '{}'::jsonb
+      ELSE jsonb_build_object('created_by', '', 'recorded_by_name', '') END`,
+      },
+    },
+    access: { guestWorkOrder: guestCreatesOn },
+    review: entry,
+    inbox: { recordSql: CHECKPOINT_ENTRY_SQL, workOrderOf: recordWorkOrder },
+  }),
+  checklist_signoff: defineTableAdapter("checklist_signoff", {
+    review: entry,
+    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+  }),
+  work_order_other_cost: defineTableAdapter("work_order_other_cost", {
+    pull: { more: () => " || jsonb_build_object('amount', x.amount::text)" },
+    review: entry,
+    inbox: { workOrderOf: recordWorkOrder },
+  }),
+  work_order_event: defineTableAdapter("work_order_event"),
+  // A new file for a Closed or Cancelled work order, one on a Retired asset,
+  // or one queued before its author's access ended (#177, WO rule 18). The
+  // bytes of a file already attached and marked Missing are not an entry:
+  // they attach over the parts route (WO rule 20).
+  media: defineTableAdapter("media", {
+    pull: {
+      where: (
+        sql,
+      ) => ` AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.id = x.comment_id
+                         AND c.purchase_order_id IS NOT NULL
+                         AND NOT (c.purchase_order_id = ANY(${sql.purchaseOrders}::uuid[])))`,
+      guest: {
+        where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+      },
+      requester: {
+        where:
+          "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",
+      },
+    },
+    access: { guestWorkOrder: guestCreatesOn },
+    push: {
+      // A comment's photo (#415, Comments rule 4).
+      needs: (change) =>
+        change.op === "create" && change.fields.comment_id != null
+          ? "commentOnRecords"
+          : undefined,
+    },
+    review: {
+      late: true,
+      // A comment's photo belongs to its comment, not to a work order.
+      entryWorkOrder: (change) =>
+        change.fields.comment_id != null ? null : createdForWorkOrder(change),
+    },
+    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+  }),
+} satisfies Partial<TableAdapterMap>;
