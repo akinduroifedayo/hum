@@ -59,7 +59,7 @@ export type Needs = Action | readonly [Action, ...Action[]] | "membership";
 
 export type SyncedTable = ReadOnlyTable | WritableTable;
 
-export const SYNC_REGISTRY: readonly SyncedTable[] = [
+const REGISTRY = [
   // Sites change online only, through the sites API (Foundation rule 6).
   { table: "site", scope: "self", ops: [], writable: [] },
   // A choice on a conflict comes only as a whole command (#76). Pull shows
@@ -611,7 +611,14 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
-];
+] as const satisfies readonly SyncedTable[];
+
+/** Every table Hum syncs. */
+export type SyncedTableName = (typeof REGISTRY)[number]["table"];
+
+export const SYNC_REGISTRY: readonly (SyncedTable & {
+  table: SyncedTableName;
+})[] = REGISTRY;
 
 export function needsFor(
   entry: Extract<SyncedTable, { needs: unknown }>,

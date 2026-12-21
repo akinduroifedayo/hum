@@ -8,7 +8,6 @@ import {
   UNDO_GRACE_MS,
   UNDO_HOLD_MS,
   UNDO_MS,
-  WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import type { Pool } from "pg";
 import {
@@ -21,6 +20,7 @@ import {
 } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
+import { INBOX_ADAPTERS, type InboxRules } from "./sync/index.ts";
 
 /**
  * Hum's Undo time for one choice, in milliseconds since the epoch on the
@@ -122,31 +122,25 @@ export function conflictVisibility(
  * A held count also carries its cost variance at the average it was judged on,
  * in the currency saved with it (DESIGN.md, Discrepancy approval). Only for
  * people who read the site, who may see part costs (Labour and other cost rule
- * 7): a guest's pull uses `hum_conflict_view` itself, which has no amount. */
+ * 7): a guest's pull uses `hum_conflict_view` itself, which has no amount.
+ * Each addition is its table's `inbox.view`. */
 export function conflictViewSql(
   row: string,
   viewer: string,
   seesAll: string,
 ): string {
-  return `(SELECT CASE WHEN ${row}.table_name = 'document_note'
-                       AND ${row}.route = 'review_queue'
-                       AND (visible.item ->> 'detail')::boolean
-                   THEN visible.item || jsonb_build_object(
-                     'field', 'note', 'client_value', visible.item -> 'entry_fields',
-                     'client_made_at', nullif(visible.item ->> 'client_made_at', ''))
-                   WHEN ${row}.table_name = 'part_bin_count'
-                       AND ${row}.late_reason = 'count_discrepancy'
-                       AND (visible.item ->> 'detail')::boolean
-                   THEN visible.item || coalesce((
-                     SELECT jsonb_build_object('cost_variance', jsonb_build_object(
-                       'amount', round(-(judged.payload -> 'fields' ->> 'proposed_adjustment')::numeric
-                                       * (judged.response ->> 'average')::numeric, 4)::text,
-                       'currency', judged.response ->> 'currency'))
-                     FROM sync_change judged
-                     WHERE judged.change_id = ${row}.change_id
-                       AND judged.response ->> 'average' IS NOT NULL
-                       AND judged.response ->> 'currency' IS NOT NULL), '{}'::jsonb)
-                   ELSE visible.item END
+  const views = INBOX_ADAPTERS.flatMap(({ table, inbox }) => {
+    const view = inbox.view?.(row);
+    return view
+      ? [
+          `WHEN ${row}.table_name = '${table}'
+                       AND ${view.when}
+                   THEN ${view.shows}
+                   `,
+        ]
+      : [];
+  });
+  return `(SELECT CASE ${views.join("")}ELSE visible.item END
            FROM hum_conflict_view(${row}, ${viewer}, ${seesAll}) AS visible(item))`;
 }
 
@@ -245,143 +239,54 @@ export interface ConflictsService {
   ): Promise<{ left_ms: number; held: boolean } | UndoHoldError>;
 }
 
+const PURCHASE_ORDERS = INBOX_ADAPTERS.flatMap(({ table, inbox }) =>
+  inbox.purchaseOrderSql ? [{ table, sql: inbox.purchaseOrderSql }] : [],
+);
+
 /** The purchase order a late comment or version belongs to, including a post still in review. */
 export function reviewPurchaseOrderSql(row: string) {
   return `(SELECT CASE sent.table_name
-    WHEN 'comment' THEN lower(sent.payload -> 'fields' ->> 'purchase_order_id')
-    WHEN 'comment_version' THEN coalesce(
-      (SELECT c.purchase_order_id::text FROM comment c
-       WHERE c.id::text = lower(sent.payload -> 'fields' ->> 'comment_id')
-         AND c.site_id = sent.site_id),
-      (SELECT lower(post.payload -> 'fields' ->> 'purchase_order_id')
-       FROM sync_change post
-       WHERE post.table_name = 'comment' AND post.outcome = 'late'
-         AND post.record_id::text = lower(sent.payload -> 'fields' ->> 'comment_id')
-         AND post.site_id = sent.site_id AND post.person_id = sent.person_id
-       ORDER BY post.sync_seq DESC LIMIT 1))
-    END FROM sync_change sent WHERE sent.change_id = ${row}.change_id)`;
+${PURCHASE_ORDERS.map(({ table, sql }) => `    WHEN '${table}' THEN ${sql}\n`).join("")}    END FROM sync_change sent WHERE sent.change_id = ${row}.change_id)`;
 }
 
 export function reviewPurchaseVisibleSql(row: string, allowed: string) {
-  return `(${row}.table_name NOT IN ('comment', 'comment_version') OR NOT EXISTS (
+  return `(${row}.table_name NOT IN (${quoted(PURCHASE_ORDERS.map(({ table }) => table))}) OR NOT EXISTS (
     SELECT 1 FROM (SELECT ${reviewPurchaseOrderSql(row)} AS id) purchase
     WHERE purchase.id IS NOT NULL AND purchase.id <> ALL(${allowed}::text[])
   ))`;
 }
 
-/** The work order a time entry or file was made for, by its sent change (#158, #177). */
-const entryWorkOrderSql = (
-  field: "work_order_id" | "repair_work_order_id",
-) => `(
-    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
-                              'state', CASE WHEN ch.payload -> 'fields' ->> 'comment_id' IS NULL THEN w.status END,
-                              'asset_retired', ch.payload -> 'fields' ->> 'comment_id' IS NULL AND a.state = 'retired', 'version', 0,
-                              'field_versions', '{}'::jsonb)
-    FROM sync_change ch
-    JOIN work_order w ON w.id::text = lower(ch.payload -> 'fields' ->> '${field}')
-    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
-    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+function quoted(tables: readonly string[]): string {
+  return tables.map((table) => `'${table}'`).join(", ");
+}
 
-const ENTRY_WORK_ORDER_SQL = entryWorkOrderSql("work_order_id");
+/** `CASE` on `column`: each table's record SQL, or NULL. */
+function recordCase(
+  column: string,
+  sqlOf: (adapter: (typeof INBOX_ADAPTERS)[number]) => string | undefined,
+): string {
+  const cases = INBOX_ADAPTERS.flatMap((adapter) => {
+    const sql = sqlOf(adapter);
+    return sql ? [`  WHEN '${adapter.table}' THEN ${sql}\n`] : [];
+  });
+  // i18n-ignore: SQL keywords
+  return `CASE ${column}\n${cases.join("")}END`;
+}
 
-/**
- * A route's checkpoint result or step (#522): its work order, named by the
- * checkpoint, with the checkpoint's asset's Retired.
- */
-const CHECKPOINT_ENTRY_SQL = `(
-    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status,
-                              'asset_retired', a.state = 'retired', 'version', 0,
-                              'field_versions', '{}'::jsonb,
-                              'checkpoint', CASE WHEN k.id IS NOT NULL THEN
-                                jsonb_build_object('position', k.position, 'name', a.name, 'code', a.code) END)
-    FROM sync_change ch
-    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
-    LEFT JOIN checklist_step s ON s.work_order_id = w.id
-      AND s.id::text = ch.payload -> 'fields' ->> 'step_id'
-    LEFT JOIN work_order_checkpoint k ON k.work_order_id = w.id
-      AND (k.id::text = ch.payload -> 'fields' ->> 'checkpoint_id' OR k.id = s.checkpoint_id)
-    LEFT JOIN asset a ON a.id = coalesce(k.asset_id, w.asset_id) AND a.site_id = w.site_id
-    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+const RECORD_SQL = recordCase("c.table_name", ({ inbox }) => inbox.recordSql);
 
-const RECORD_SQL = `CASE c.table_name
-  WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
-  WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)
-  WHEN 'work_order' THEN (
-    SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status, 'asset_retired', a.state = 'retired')
-    FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id WHERE w.id = c.record_id AND w.site_id = c.site_id)
-  WHEN 'work_order_closeout' THEN (
-    SELECT coalesce(to_jsonb(co), jsonb_build_object('version', 0, 'field_versions', '{}'::jsonb))
-      || jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status, 'asset_retired', a.state = 'retired')
-    FROM work_order w
-    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
-    LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
-    WHERE w.id = c.record_id AND w.site_id = c.site_id)
-  WHEN 'serial_spare_action' THEN (
-    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
-      'state', w.status, 'asset_retired', a.state = 'retired',
-      'version', coalesce(ins.version, 0), 'field_versions', coalesce(ins.field_versions, '{}'::jsonb),
-      'outcome', ins.outcome)
-    FROM sync_change ch
-    JOIN serial_spare_repair_cycle rc ON rc.site_id = c.site_id
-      AND rc.id::text = lower(ch.payload -> 'fields' ->> 'cycle_id')
-    JOIN work_order w ON w.id = rc.repair_work_order_id AND w.site_id = rc.site_id
-    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
-    LEFT JOIN serial_spare_action ins ON ins.id = c.record_id AND ins.site_id = c.site_id
-    WHERE ch.change_id = c.change_id AND ch.site_id = c.site_id)
-  WHEN 'serial_spare_repair_cycle' THEN ${entryWorkOrderSql("repair_work_order_id")}
-  WHEN 'part_bin_count' THEN (
-    SELECT jsonb_build_object('id', b.id, 'code', p.code, 'name', p.name || ' · ' || sb.name,
-      'version', 0, 'field_versions', '{}'::jsonb)
-    FROM sync_change ch
-    JOIN part_bin b ON b.id::text = coalesce(
-      ch.payload -> 'fields' ->> 'bin', ch.payload -> 'fields' ->> 'part_bin_id'
-    ) AND b.site_id = c.site_id
-    JOIN part p ON p.id = b.part_id
-    JOIN storeroom_bin sb ON sb.id = b.bin_id
-    WHERE ch.change_id = c.change_id AND b.deleted_at IS NULL
-  )
-  WHEN 'part_movement' THEN (
-    SELECT to_jsonb(m) || jsonb_build_object('code', p.code, 'name', p.name,
-      'state', w.status, 'asset_retired', a.state = 'retired', 'work_order_code', w.code,
-      'amount', m.amount::text)
-    FROM part_movement m JOIN part p ON p.id = m.part_id
-    LEFT JOIN work_order w ON w.id = m.work_order_id
-    LEFT JOIN asset a ON a.id = m.asset_id
-    WHERE m.id = c.record_id AND m.site_id = c.site_id)
-  WHEN 'work_order_time' THEN ${ENTRY_WORK_ORDER_SQL}
-  WHEN 'media' THEN ${ENTRY_WORK_ORDER_SQL}
-  WHEN 'meter_reading' THEN (SELECT jsonb_build_object('name', m.name, 'version',0,'field_versions','{}'::jsonb,'id',r.work_order_id,
-      'checkpoint', CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('position', k.position, 'name', a.name, 'code', a.code) END)
-    FROM meter_reading r JOIN meter m ON m.id=r.meter_id AND m.site_id=r.site_id
-    LEFT JOIN work_order_checkpoint k ON k.work_order_id=r.work_order_id AND k.asset_id=m.asset_id AND k.deleted_at IS NULL
-    LEFT JOIN asset a ON a.id=k.asset_id
-    WHERE r.id=c.record_id AND r.site_id=c.site_id)
-  WHEN 'checklist_result' THEN ${CHECKPOINT_ENTRY_SQL}
-  WHEN 'checkpoint_result' THEN ${CHECKPOINT_ENTRY_SQL}
-  WHEN 'checklist_signoff' THEN ${ENTRY_WORK_ORDER_SQL}
-  WHEN 'document_note' THEN (
-    SELECT jsonb_build_object('name', ch.payload -> 'fields' ->> 'title', 'version', 0)
-    FROM sync_change ch WHERE ch.change_id = c.change_id)
-  WHEN 'request' THEN (
-    SELECT jsonb_build_object('name', r.description, 'state', r.state,
-                              'location_id', r.location_id, 'version', r.version)
-    FROM request r WHERE r.id = c.record_id AND r.site_id = c.site_id)
-END`;
+/** The tables whose refused changes the author sees (WO rule 21). */
+const REFUSAL_TABLES = INBOX_ADAPTERS.flatMap(({ table, inbox }) =>
+  inbox.refusalSql ? [table] : [],
+);
+const REFUSAL_RECORD_SQL = recordCase(
+  "ch.table_name",
+  ({ inbox }) => inbox.refusalSql,
+);
 
-const REFUSAL_RECORD_SQL = `CASE ch.table_name
-  WHEN 'asset' THEN (
-    SELECT jsonb_build_object('code', a.code, 'name', a.name, 'field_versions', a.field_versions)
-    FROM asset a WHERE a.id = ch.record_id AND a.site_id = ch.site_id)
-  WHEN 'location' THEN (
-    SELECT jsonb_build_object('code', l.code, 'name', l.name, 'name_message_key', l.name_message_key, 'field_versions', l.field_versions)
-    FROM location l WHERE l.id = ch.record_id AND l.site_id = ch.site_id)
-  WHEN 'work_order_closeout' THEN (
-    SELECT jsonb_build_object('code', w.code, 'name', w.title,
-                              'field_versions', coalesce(co.field_versions, '{}'::jsonb))
-    FROM work_order w
-    LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
-    WHERE w.id = ch.record_id AND w.site_id = ch.site_id)
-END`;
+const INBOX = new Map(
+  INBOX_ADAPTERS.map((adapter) => [adapter.table, adapter]),
+);
 
 /** A review entry's record name: a route's checkpoint by its number and asset (#522). */
 function reviewName(record: Record<string, unknown>): string | null {
@@ -541,7 +446,7 @@ export function createConflictsService({
                 ch.created_at AS received_at, ${REFUSAL_RECORD_SQL} AS record
          FROM sync_change ch
          WHERE ch.site_id = $1 AND ch.person_id = $2 AND ch.outcome = 'refused'
-           AND ch.table_name IN ('asset', 'location')
+           AND ch.table_name IN (${quoted(REFUSAL_TABLES)})
            AND ch.payload ->> 'op' IN ('create', 'update', 'command')
            AND ch.response ->> 'reason' <> 'not_a_member'
            AND ch.response ->> 'detail' IS DISTINCT FROM 'not_resendable'
@@ -571,55 +476,41 @@ export function createConflictsService({
             ),
           },
         })),
-        review: review.rows.map(({ row, record, retirement }, at) => ({
-          row,
-          retirement,
-          author: authors[at] ?? null,
-          record:
-            record &&
-            (row.detail === true ||
-              (row.table_name !== "request" &&
-                row.table_name !== "document_note"))
-              ? {
-                  code: typeof record.code === "string" ? record.code : null,
-                  name: reviewName(record),
-                  state: typeof record.state === "string" ? record.state : null,
-                  location_id:
-                    typeof record.location_id === "string"
-                      ? record.location_id
-                      : null,
-                  current_fields: Object.fromEntries(
-                    [
-                      ...entryFields(row),
-                      ...(row.table_name === "part_movement" &&
-                      row.detail === true
-                        ? [
-                            "amount",
-                            "currency",
-                            "issue_id",
-                            "pending",
-                            "quantity",
-                            "work_order_code",
-                          ]
-                        : []),
-                    ]
-                      .filter((field) => Object.hasOwn(record, field))
-                      .map((field) => [field, record[field]]),
-                  ),
-                  version: Number(record.version ?? 0),
-                  asset_retired: record.asset_retired === true,
-                  work_order_id:
-                    row.table_name === "part_movement" &&
-                    typeof record.work_order_id === "string"
-                      ? record.work_order_id
-                      : WORK_ORDER_ENTRY_TABLES.includes(
-                            String(row.table_name),
-                          ) && typeof record.id === "string"
-                        ? record.id
+        review: review.rows.map(({ row, record, retirement }, at) => {
+          const inbox: InboxRules =
+            INBOX.get(String(row.table_name))?.inbox ?? {};
+          return {
+            row,
+            retirement,
+            author: authors[at] ?? null,
+            record:
+              record && (row.detail === true || !inbox.recordWithDetailOnly)
+                ? {
+                    code: typeof record.code === "string" ? record.code : null,
+                    name: reviewName(record),
+                    state:
+                      typeof record.state === "string" ? record.state : null,
+                    location_id:
+                      typeof record.location_id === "string"
+                        ? record.location_id
                         : null,
-                }
-              : null,
-        })),
+                    current_fields: Object.fromEntries(
+                      [
+                        ...entryFields(row),
+                        ...(row.detail === true
+                          ? (inbox.detailFields ?? [])
+                          : []),
+                      ]
+                        .filter((field) => Object.hasOwn(record, field))
+                        .map((field) => [field, record[field]]),
+                    ),
+                    version: Number(record.version ?? 0),
+                    asset_retired: record.asset_retired === true,
+                    work_order_id: inbox.workOrderOf?.(record) ?? null,
+                  }
+                : null,
+          };
+        }),
         refused: refused.rows.map((row) => ({
           ...row,
           received_at: row.received_at.toISOString(),
