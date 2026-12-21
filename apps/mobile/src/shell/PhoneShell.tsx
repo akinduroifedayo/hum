@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type AppRequestSender,
   can,
+  countUnread,
   currentSite,
   flagsScope,
   humMarkTiles,
@@ -11,6 +12,7 @@ import {
   type Session,
   siteToday,
   UNDO_MS,
+  withNotificationsRead,
 } from "@hum/session";
 import {
   humTheme,
@@ -78,12 +80,7 @@ import {
   type InboxList,
   type PhoneNotifications,
 } from "../inbox/NotificationFeed";
-import {
-  inboxBadge,
-  type RowTarget,
-  unreadCount,
-  withRead,
-} from "../inbox/notifications.ts";
+import { inboxBadge, type RowTarget } from "../inbox/notifications.ts";
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
@@ -1838,8 +1835,8 @@ function Frame({
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
     // The feed is the open site's (and rows with no site), as Hum sent it.
-    unread: unreadCount(
-      withRead(feed?.state.saved?.rows ?? [], swipeRead.held),
+    unread: countUnread(
+      withNotificationsRead(feed?.state.saved?.rows ?? [], swipeRead.held),
     ),
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
     agentProposals: proposals

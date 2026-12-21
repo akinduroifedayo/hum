@@ -1,28 +1,28 @@
-import type { NotificationFilter } from "@hum/session";
+import {
+  createNotificationInbox,
+  type InboxSnapshot,
+  type NotificationFilter,
+  type NotificationInbox,
+  type NotificationView,
+  type WaitingCounts,
+} from "@hum/session";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useReducer,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
-import type {
-  NotificationsApi,
-  NotificationView,
-  WaitingCounts,
-} from "../notifications-api.ts";
-import {
-  type FeedState,
-  failureOutcome,
-  feedReducer,
-  initialFeed,
-  POLL_MS,
-  SKELETON_DELAY_MS,
-  unreadAfterRead,
-  unreadCount,
-  withReadMarks,
-} from "../notifications-model.ts";
+import type { NotificationsApi } from "../notifications-api.ts";
+import { POLL_MS, SKELETON_DELAY_MS } from "../notifications-model.ts";
+
+/** The feed for one filter: its rows, Hum's cursor, and how the latest ask went. */
+export type FeedState = Pick<
+  InboxSnapshot,
+  "filter" | "load" | "next" | "more"
+> & { rows: readonly NotificationView[] };
 
 export interface Notifications {
   /** False for a Requester: Hum answered `no_inbox`, or this browser knows they have none. */
@@ -42,6 +42,10 @@ export interface Notifications {
   /** Asks for the badge and Waiting for you counts again now. */
   reloadCounts: () => void;
 }
+
+const noUnread = { count: 0, more: false };
+const noSubscribe = () => () => {};
+const noSnapshot = () => null;
 
 /**
  * The person's inbox for the shell: the sidebar badge and Waiting for you
@@ -67,98 +71,77 @@ export function useNotifications({
   online: boolean;
   onSignedOut: () => void;
 }): Notifications {
-  const [refused, setRefused] = useState(false);
-  const live = api !== undefined && enabled && !refused;
-  const [unread, setUnread] = useState({ count: 0, more: false });
-  const [waiting, setWaiting] = useState<WaitingCounts | null>(null);
-  const [feed, dispatch] = useReducer(feedReducer, undefined, () =>
-    initialFeed(),
-  );
-  const feedRef = useRef(feed);
-  feedRef.current = feed;
-  const siteRef = useRef({ id: siteId });
+  const siteRef = useRef(siteId);
+  siteRef.current = siteId;
+  const [inbox, setInbox] = useState<NotificationInbox | null>(null);
+  useLayoutEffect(() => {
+    if (!api || !enabled) {
+      setInbox(null);
+      return;
+    }
+    const made = createNotificationInbox({
+      siteId: siteRef.current,
+      transport: api.transport,
+    });
+    setInbox(made);
+    return () => made.dispose();
+  }, [api, enabled]);
 
   // Another site's rows and counts never show here: clear them on a switch,
   // before the asks below go out for the new site.
   useLayoutEffect(() => {
-    if (siteRef.current.id === siteId) return;
-    siteRef.current = { id: siteId };
-    setUnread({ count: 0, more: false });
-    setWaiting(null);
-    dispatch({ type: "site" });
-  }, [siteId]);
+    inbox?.setSite(siteId);
+  }, [inbox, siteId]);
 
-  const handle = useCallback(
-    (error: Parameters<typeof failureOutcome>[0]) => {
-      const outcome = failureOutcome(error);
-      if (outcome === "signed_out") onSignedOut();
-      else if (outcome === "no_inbox") setRefused(true);
-      return outcome;
-    },
-    [onSignedOut],
+  const view = useSyncExternalStore(
+    inbox?.subscribe ?? noSubscribe,
+    inbox?.snapshot ?? noSnapshot,
   );
+  const access = view?.access ?? "open";
+  const live = inbox !== null && access === "open";
 
-  const countsAsked = useRef(0);
-  const reloadCounts = useCallback(() => {
-    const site = siteRef.current;
-    if (!api || !live || site.id !== siteId) return;
-    const ask = ++countsAsked.current;
-    void api.list(siteId, "unread", null).then((result) => {
-      if (ask !== countsAsked.current || siteRef.current !== site) return;
-      if (result.ok) setUnread(unreadCount(result.value));
-      else handle(result.error);
-    });
-    void api.waiting(siteId).then((result) => {
-      if (ask !== countsAsked.current || siteRef.current !== site) return;
-      if (result.ok) setWaiting(result.value);
-      else handle(result.error);
-    });
-  }, [api, live, handle, siteId]);
-
-  const feedAsked = useRef(0);
-  const reloadFeed = useCallback(() => {
-    const site = siteRef.current;
-    if (!api || !live || site.id !== siteId) return;
-    const ask = ++feedAsked.current;
-    const { filter } = feedRef.current;
-    void api.list(siteId, filter, null).then((result) => {
-      if (
-        ask !== feedAsked.current ||
-        feedRef.current.filter !== filter ||
-        siteRef.current !== site
-      )
-        return;
-      if (result.ok)
-        dispatch({
-          type: "loaded",
-          page: withReadMarks(result.value, feedRef.current.rows),
-        });
-      else if (handle(result.error) === "failed") dispatch({ type: "failed" });
-    });
-  }, [api, live, handle, siteId]);
-
+  const signedOut = useRef(onSignedOut);
+  signedOut.current = onSignedOut;
   useEffect(() => {
-    reloadCounts();
-  }, [reloadCounts]);
+    if (access === "signed_out") signedOut.current();
+  }, [access]);
 
-  // A new filter asks again.
+  // A site switch asks again.
   useEffect(() => {
-    if (open) reloadFeed();
-  }, [open, reloadFeed, feed.filter]);
+    if (live) void inbox.refresh("counts");
+  }, [inbox, live, siteId]);
+
+  const filter = view?.filter ?? "all";
+  // A new filter or site asks again.
+  useEffect(() => {
+    if (open && live) void inbox.refresh("feed");
+  }, [inbox, live, open, filter, siteId]);
 
   useEffect(() => {
     if (!live || !online) return;
     const timer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      reloadCounts();
-      if (open) reloadFeed();
+      void inbox.refresh(open ? undefined : "counts");
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [live, online, open, reloadCounts, reloadFeed]);
+  }, [inbox, live, online, open]);
+
+  // Try again shows the list loading until its answer lands.
+  const [retrying, setRetrying] = useState(false);
+  const asking = view?.loading ?? false;
+  useEffect(() => {
+    if (!asking) setRetrying(false);
+  }, [asking]);
+  const load =
+    view === null
+      ? "loading"
+      : view.load === "failed" && retrying
+        ? "loading"
+        : view.load;
 
   // Static skeleton rows only after 300ms, and only online (DESIGN.md › States).
   const [skeleton, setSkeleton] = useState(false);
-  const waitingForFirst = open && feed.load === "loading";
+  const waitingForFirst = open && load === "loading";
   useEffect(() => {
     setSkeleton(false);
     if (!waitingForFirst || !online) return;
@@ -166,61 +149,43 @@ export function useNotifications({
     return () => clearTimeout(timer);
   }, [waitingForFirst, online]);
 
+  const rows = view?.shown;
+  const next = view?.next ?? null;
+  const more = view?.more ?? "idle";
+  const feed = useMemo<FeedState>(
+    () => ({ filter, load, rows: rows ?? [], next, more }),
+    [filter, load, rows, next, more],
+  );
+
   const setFilter = useCallback(
-    (filter: NotificationFilter) => dispatch({ type: "filter", filter }),
-    [],
+    (filter: NotificationFilter) => inbox?.setFilter(filter),
+    [inbox],
   );
   const retry = useCallback(() => {
-    dispatch({ type: "retry" });
-    reloadFeed();
-    reloadCounts();
-  }, [reloadFeed, reloadCounts]);
-
+    if (!inbox || !live) return;
+    setRetrying(true);
+    void inbox.refresh();
+  }, [inbox, live]);
   const loadMore = useCallback(() => {
-    const { next, filter, more } = feedRef.current;
-    if (!api || next === null || more === "loading") return;
-    const site = siteRef.current;
-    dispatch({ type: "more" });
-    void api.list(site.id, filter, next).then((result) => {
-      if (feedRef.current.filter !== filter || siteRef.current !== site) return;
-      if (result.ok) dispatch({ type: "moreLoaded", page: result.value });
-      else if (handle(result.error) === "failed")
-        dispatch({ type: "moreFailed" });
-    });
-  }, [api, handle]);
-
+    void inbox?.loadMore();
+  }, [inbox]);
   const markRead = useCallback(
     (row: NotificationView) => {
-      if (!api || !row.unread) return;
-      const site = siteRef.current;
-      setUnread((was) => unreadAfterRead(was, [row], [row.id]));
-      dispatch({ type: "read", ids: [row.id] });
-      void api.markRead(site.id, [row.id]).then((result) => {
-        if (siteRef.current !== site) return;
-        if (!result.ok) handle(result.error);
-        reloadCounts();
-      });
+      if (row.unread) void inbox?.markRead([row.id]);
     },
-    [api, handle, reloadCounts],
+    [inbox],
   );
-
   const markAllRead = useCallback(() => {
-    if (!api) return;
-    const site = siteRef.current;
-    setUnread({ count: 0, more: false });
-    dispatch({ type: "readAll" });
-    void api.markRead(site.id, "all").then((result) => {
-      if (siteRef.current !== site) return;
-      if (!result.ok) handle(result.error);
-      reloadCounts();
-      if (!result.ok) reloadFeed();
-    });
-  }, [api, handle, reloadCounts, reloadFeed]);
+    void inbox?.markRead("all");
+  }, [inbox]);
+  const reloadCounts = useCallback(() => {
+    if (live) void inbox.refresh("counts");
+  }, [inbox, live]);
 
   return {
-    inbox: api !== undefined && enabled && !refused,
-    unread,
-    waiting,
+    inbox: api !== undefined && enabled && access !== "no_inbox",
+    unread: view?.unread ?? noUnread,
+    waiting: view?.waiting ?? null,
     feed,
     skeleton,
     online,

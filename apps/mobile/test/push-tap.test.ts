@@ -48,6 +48,7 @@ function row(over: Partial<NotificationView> = {}): NotificationView {
     unread: true,
     update_count: 1,
     items: [],
+    comment_id: null,
     ...over,
   };
 }

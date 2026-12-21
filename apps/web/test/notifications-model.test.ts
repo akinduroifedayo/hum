@@ -5,34 +5,25 @@ import {
   NOTIFICATION_EVENTS,
   type NotificationEvent,
   type NotificationKind,
+  type NotificationView,
   notificationWhat,
   sampleSession,
+  type WaitingCounts,
   withRole,
 } from "@hum/session";
-import type {
-  NotificationPage,
-  NotificationView,
-  WaitingCounts,
-} from "../src/notifications-api.ts";
 import {
   badgeText,
-  failureOutcome,
-  feedReducer,
   groupByDay,
   hasInbox,
-  initialFeed,
   itemOpen,
   kindIcon,
   pendingAssetStep,
   recordTarget,
   rowText,
-  unreadAfterRead,
-  unreadCount,
   waitingRows,
   whatText,
   whenText,
   whoText,
-  withReadMarks,
 } from "../src/notifications-model.ts";
 
 const TZ = "America/Chicago";
@@ -55,15 +46,9 @@ function row(over: Partial<NotificationView> = {}): NotificationView {
     unread: true,
     update_count: 1,
     items: [],
+    comment_id: null,
     ...over,
   };
-}
-
-function page(
-  rows: NotificationView[],
-  next: string | null = null,
-): NotificationPage {
-  return { notifications: rows, next };
 }
 
 describe("who has an inbox (Notifications rule 1)", () => {
@@ -82,41 +67,13 @@ describe("who has an inbox (Notifications rule 1)", () => {
     // A Requester here and a Technician elsewhere still has an inbox.
     assert.equal(hasInbox(withRole(sampleSession, "Requester")), true);
   });
-
-  it("a Requester answered 403 no_inbox loses the item", () => {
-    assert.equal(failureOutcome({ error: "no_inbox" }), "no_inbox");
-  });
 });
 
 describe("the sidebar badge", () => {
-  it("counts unread rows on the first Unread page", () => {
-    const unread = unreadCount(
-      page([row(), row({ id: "n2" }), row({ id: "n3", unread: false })]),
-    );
-    assert.deepEqual(unread, { count: 2, more: false });
-    assert.equal(badgeText(unread), "2");
-  });
-
-  it("shows nothing at 0", () => {
-    assert.equal(badgeText(unreadCount(page([]))), null);
-    assert.equal(badgeText(unreadCount(null)), null);
-  });
-
-  it("says there are more than one page holds", () => {
-    const rows = Array.from({ length: 50 }, (_, i) => row({ id: `n${i}` }));
-    assert.equal(badgeText(unreadCount(page(rows, "cursor"))), "50+");
-  });
-
-  it("drops by what was marked read here, never below 0", () => {
-    const rows = [row(), row({ id: "n2", unread: false })];
-    assert.deepEqual(
-      unreadAfterRead({ count: 3, more: false }, rows, ["n1", "n2"]),
-      { count: 2, more: false },
-    );
-    assert.deepEqual(unreadAfterRead({ count: 0, more: false }, rows, ["n1"]), {
-      count: 0,
-      more: false,
-    });
+  it("shows the count, nothing at 0, and + when Hum has more than one page", () => {
+    assert.equal(badgeText({ count: 2, more: false }), "2");
+    assert.equal(badgeText({ count: 0, more: false }), null);
+    assert.equal(badgeText({ count: 50, more: true }), "50+");
   });
 });
 
@@ -513,190 +470,6 @@ describe("opening the record", () => {
         assert.notEqual(target.kind, "notifications", `${kind} on ${table}`);
       }
     }
-  });
-});
-
-describe("the feed", () => {
-  it("loads, then pages with Hum's cursor", () => {
-    let feed = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row({ id: "a" }), row({ id: "b" })], "cursor-1"),
-    });
-    assert.equal(feed.load, "loaded");
-    assert.equal(feed.next, "cursor-1");
-    feed = feedReducer(feed, { type: "more" });
-    assert.equal(feed.more, "loading");
-    // A second ask while one is out does nothing.
-    assert.equal(feedReducer(feed, { type: "more" }), feed);
-    feed = feedReducer(feed, {
-      type: "moreLoaded",
-      page: page([row({ id: "b" }), row({ id: "c" })], null),
-    });
-    assert.deepEqual(
-      feed.rows.map((r) => r.id),
-      ["a", "b", "c"],
-    );
-    assert.equal(feed.next, null);
-    assert.equal(feed.more, "idle");
-    assert.equal(feedReducer(feed, { type: "more" }), feed);
-  });
-
-  it("keeps older pages when a refresh lands", () => {
-    let feed = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row({ id: "a", at: "2026-12-08T15:00:00Z" })], "c1"),
-    });
-    feed = feedReducer(feed, {
-      type: "moreLoaded",
-      page: page([row({ id: "old", at: "2026-12-01T15:00:00Z" })], "c2"),
-    });
-    feed = feedReducer(feed, {
-      type: "loaded",
-      page: page(
-        [
-          row({ id: "new", at: "2026-12-08T16:00:00Z" }),
-          row({ id: "a", at: "2026-12-08T15:00:00Z" }),
-        ],
-        "c1b",
-      ),
-    });
-    assert.deepEqual(
-      feed.rows.map((r) => r.id),
-      ["new", "a", "old"],
-    );
-    assert.equal(feed.next, "c2");
-  });
-
-  it("a refresh drops an order's older due row once a newer one for it comes in (#748)", () => {
-    const due = (id: string, record: string, at: string) =>
-      row({
-        id,
-        kind: "work_due",
-        record_id: record,
-        at,
-        actor: null,
-        what: { kind: "work_due", key: "dueToday", params: { due: "today" } },
-      });
-    let feed = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row({ id: "a", at: "2026-12-08T15:00:00Z" })], "c1"),
-    });
-    feed = feedReducer(feed, {
-      type: "moreLoaded",
-      page: page(
-        [
-          due("mon-1", "wo-1", "2026-12-07T05:00:00Z"),
-          due("mon-2", "wo-2", "2026-12-07T05:00:00Z"),
-        ],
-        "c2",
-      ),
-    });
-    feed = feedReducer(feed, {
-      type: "loaded",
-      page: page(
-        [
-          due("tue-1", "wo-1", "2026-12-08T16:00:00Z"),
-          row({ id: "a", at: "2026-12-08T15:00:00Z" }),
-        ],
-        "c1b",
-      ),
-    });
-    assert.deepEqual(
-      feed.rows.map((r) => r.id),
-      ["tue-1", "a", "mon-2"],
-    );
-  });
-
-  it("a site switch drops the other site's rows and keeps the filter", () => {
-    let feed = feedReducer(initialFeed("unread"), {
-      type: "loaded",
-      page: page([row({ id: "a" })], "c1"),
-    });
-    feed = feedReducer(feed, { type: "site" });
-    assert.deepEqual(feed, initialFeed("unread"));
-  });
-
-  it("fails only the first load, and Try again asks again", () => {
-    const failed = feedReducer(initialFeed(), { type: "failed" });
-    assert.equal(failed.load, "failed");
-    assert.equal(feedReducer(failed, { type: "retry" }).load, "loading");
-    const loaded = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row()]),
-    });
-    assert.equal(feedReducer(loaded, { type: "failed" }), loaded);
-  });
-
-  it("an older page that fails offers Try again and keeps the rows", () => {
-    let feed = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row()], "c"),
-    });
-    feed = feedReducer(feedReducer(feed, { type: "more" }), {
-      type: "moreFailed",
-    });
-    assert.equal(feed.more, "failed");
-    assert.equal(feed.rows.length, 1);
-    assert.equal(feedReducer(feed, { type: "more" }).more, "loading");
-  });
-
-  it("a new filter starts over", () => {
-    const loaded = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row()]),
-    });
-    const mentions = feedReducer(loaded, {
-      type: "filter",
-      filter: "mentions",
-    });
-    assert.deepEqual(mentions, initialFeed("mentions"));
-    assert.equal(
-      feedReducer(mentions, { type: "filter", filter: "mentions" }),
-      mentions,
-    );
-  });
-
-  it("marks one row read, or all of them", () => {
-    const loaded = feedReducer(initialFeed(), {
-      type: "loaded",
-      page: page([row({ id: "a" }), row({ id: "b" })]),
-    });
-    const one = feedReducer(loaded, { type: "read", ids: ["a"] });
-    assert.deepEqual(
-      one.rows.map((r) => r.unread),
-      [false, true],
-    );
-    const all = feedReducer(one, { type: "readAll" });
-    assert.deepEqual(
-      all.rows.map((r) => r.unread),
-      [false, false],
-    );
-  });
-
-  it("keeps read marks made here while an older answer lands", () => {
-    const shown = [row({ id: "a", unread: false })];
-    const answered = withReadMarks(
-      page([row({ id: "a" }), row({ id: "b" })]),
-      shown,
-    );
-    assert.deepEqual(
-      answered.notifications.map((r) => r.unread),
-      [false, true],
-    );
-  });
-});
-
-describe("answers that aren't a page", () => {
-  it("signs out, hides the inbox, or shows the load error", () => {
-    assert.equal(failureOutcome({ error: "signed_out" }), "signed_out");
-    assert.equal(failureOutcome({ error: "session_ended" }), "signed_out");
-    assert.equal(failureOutcome({ error: "no_inbox" }), "no_inbox");
-    assert.equal(failureOutcome({ error: "no_connection" }), "failed");
-    assert.equal(
-      failureOutcome({ error: "server_error", status: 500 }),
-      "failed",
-    );
-    assert.equal(failureOutcome({ error: "bad_request" }), "failed");
   });
 });
 
