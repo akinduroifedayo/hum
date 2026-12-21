@@ -807,7 +807,8 @@ async function receivePurchase(
   if (!receipt) return { error: "invalid_receipt" } as const;
   const { posting } = receipt;
   if (!posting) return { receipt };
-  if (!holesMatchBook(book, holes)) return { error: "invalid_receipt" } as const;
+  if (!holesMatchBook(book, holes))
+    return { error: "invalid_receipt" } as const;
 
   const accepted = BigInt(receipt.accepted) * 1000n;
   const onHand = bin.onHand + accepted;
