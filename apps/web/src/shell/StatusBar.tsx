@@ -1,15 +1,16 @@
-import type { ScheduleSetup } from "@hum/session";
+import { localClock, type ScheduleSetup } from "@hum/session";
 import { type RefObject, useEffect, useState } from "react";
 import { commandKeycap } from "../command-menu-model.ts";
 import type { ScheduleApi } from "../schedule-api.ts";
 import {
   copy,
   type Layout,
-  peopleOnShift,
   type SyncState,
+  shiftRoster,
   syncStatusView,
 } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
+import { QuickView } from "./QuickView.tsx";
 
 export function StatusBar({
   sync,
@@ -54,6 +55,7 @@ export function StatusBar({
       <span className="status-pill-text">{view.text}</span>
       {narrow && view.review !== null ? (
         <span className="status-pill-count" aria-hidden="true">
+          <Icon id="inbox" size={16} />
           {view.review}
         </span>
       ) : null}
@@ -71,6 +73,7 @@ export function StatusBar({
               type="button"
               className={pillClass}
               aria-label={view.text}
+              title={view.text}
               onClick={onReview}
             >
               {statusText}
@@ -104,24 +107,36 @@ export function StatusBar({
     );
   }
 
-  // One link only, the review pill; the rest is read-only (DESIGN.md "Pass 2
-  // look › Web rail and footer"). The key hint is a hint, not a control:
-  // ⌘K or Ctrl+K opens the command menu from the shell.
   return (
-    <footer className="shell-status">
-      {status}
+    <div
+      className="shell-status"
+      data-workspace={onCommand ? "true" : undefined}
+    >
       {layout === "wide" ? (
-        <span className="status-site">{siteName}</span>
-      ) : null}
-      {schedule ? <OnShift api={schedule} siteId={siteId} /> : null}
-      <span className="status-person">{copy.signedInAs(personName)}</span>
-      {onCommand ? (
-        <span className="status-hint">
-          <kbd className="status-key">{commandKeycap(navigator.platform)}</kbd>
-          {copy.commandMenu}
+        <span className="status-site">
+          <Icon id="pin" size={16} />
+          {siteName}
         </span>
       ) : null}
-    </footer>
+      {schedule ? (
+        <OnShift key={siteId} api={schedule} siteId={siteId} />
+      ) : null}
+      {status}
+      <span className="status-person">{copy.signedInAs(personName)}</span>
+      {onCommand ? (
+        <button
+          type="button"
+          ref={commandRef}
+          aria-haspopup="dialog"
+          onClick={onCommand}
+          className="status-hint"
+        >
+          <Icon id="search" size={16} />
+          {copy.commandMenu}
+          <kbd className="status-key">{commandKeycap(navigator.platform)}</kbd>
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -146,9 +161,40 @@ function OnShift({ api, siteId }: { api: ScheduleApi; siteId: string }) {
     return () => clearInterval(tick);
   }, []);
   if (!setup) return null;
+  const roster = shiftRoster(setup, now);
+  const label = copy.onShift(roster.length);
+  const clock = localClock(now, setup.time_zone).clock;
   return (
-    <span className="status-shift">
-      {copy.onShift(peopleOnShift(setup, now))}
-    </span>
+    <div className="status-shift">
+      <span className="site-clock" title={setup.time_zone}>
+        <Icon id="clock" size={14} />
+        {clock}
+      </span>
+      {roster.length === 0 ? (
+        <span>{label}</span>
+      ) : (
+        <QuickView
+          label={label}
+          trigger={
+            <>
+              <Icon id="person" size={15} />
+              {label}
+              <Icon id="chevron-down" size={14} />
+            </>
+          }
+        >
+          {() => (
+            <ul className="shift-roster">
+              {roster.map((p) => (
+                <li key={p.id}>
+                  <Icon id="person" size={16} />
+                  {p.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </QuickView>
+      )}
+    </div>
   );
 }

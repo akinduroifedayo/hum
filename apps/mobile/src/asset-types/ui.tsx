@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import type { CriticalityLevel } from "@hum/session";
 import { spokenText } from "@hum/session";
 import {
@@ -17,11 +18,14 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -29,6 +33,7 @@ import { TypeIconSvg } from "../assets/picture";
 import { Note } from "../auth/ui";
 import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
+import { filterOptions } from "../shell/filter-options.ts";
 import {
   AndroidModalFrame,
   Screen,
@@ -38,6 +43,7 @@ import {
 import { Icon, type IconName } from "../shell/icons";
 import { type Lines, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
+import { useDisclosure } from "../shell/useDisclosure";
 import { BackControl, SheetDismiss } from "../sites/ui";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
@@ -145,7 +151,63 @@ export function Tag({ label }: { label: string }) {
  * split by inset hairlines, then a footnote. Android: a flat section with a
  * sentence-case title, an optional text action and full-width hairlines.
  */
+function ReferenceGroup({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count?: number;
+  children: ReactNode;
+}) {
+  const { colors, platform } = useShell();
+  const [expanded, setExpanded] = useState(true);
+  const opacity = useDisclosure(expanded);
+  return (
+    <View>
+      <Press
+        label={count === undefined ? title : `${title}, ${count}`}
+        state={{ expanded }}
+        onPress={() => setExpanded((v) => !v)}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          minHeight: touchTarget[platform].size,
+          gap: spacing.sm,
+          paddingHorizontal: platform === "ios" ? spacing.unit : spacing.lg,
+        }}
+      >
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={{ flex: 1 }}
+        >
+          {title}
+        </HumText>
+        {count !== undefined ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {count.toLocaleString("en-US")}
+          </HumText>
+        ) : null}
+        <Icon
+          name={expanded ? "chevron-down" : "chevron-right"}
+          size={16}
+          color={colors.textSecondary}
+        />
+      </Press>
+      <Animated.View style={{ opacity, display: expanded ? "flex" : "none" }}>
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
 export function Section({
+  foldable = false,
   title,
   count,
   note,
@@ -155,6 +217,7 @@ export function Section({
   inset = false,
   children,
 }: {
+  foldable?: boolean;
   title?: string;
   count?: number;
   /** A few words at the head's end: `Also on 2 routes`. */
@@ -166,8 +229,22 @@ export function Section({
   inset?: boolean;
   children?: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, fontScale } = useShell();
   const rows = Children.toArray(children).filter(isValidElement);
+  if (foldable && title && !action && !note && rows.length > 0) {
+    return (
+      <ReferenceGroup key={title} title={title} count={count}>
+        <Section inset={inset} bare foot={foot}>
+          {children}
+        </Section>
+      </ReferenceGroup>
+    );
+  }
+  const stackAction = action && fontScale >= largeTextScale;
+  const counted =
+    count === undefined || !title
+      ? title
+      : `${title} · ${count.toLocaleString("en-US")}`;
   if (platform === "android" && !inset)
     return (
       <View
@@ -180,17 +257,25 @@ export function Section({
         ]}
       >
         {title || action ? (
-          <View style={styles.flatHead}>
+          <View style={[styles.flatHead, stackAction && styles.stackAction]}>
             {title ? (
               <HumText
                 type="body-large"
                 color={colors.textPrimary}
                 accessibilityRole="header"
-                style={[styles.fill, styles.strong]}
+                style={[!stackAction && styles.fill, styles.strong]}
               >
-                {count === undefined
-                  ? title
-                  : `${title} · ${count.toLocaleString("en-US")}`}
+                {count === undefined ? (
+                  counted
+                ) : (
+                  <>
+                    {title}{" "}
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {" "}
+                      {count.toLocaleString("en-US")}
+                    </HumText>
+                  </>
+                )}
               </HumText>
             ) : (
               <View style={styles.fill} />
@@ -243,17 +328,23 @@ export function Section({
             : `${title} · ${count.toLocaleString("en-US")}`}
         </HumText>
       ) : title ? (
-        <View style={styles.iosHead}>
+        <View
+          style={[
+            styles.iosHead,
+            action && styles.actionHead,
+            stackAction && styles.stackAction,
+          ]}
+        >
           <HumText
             type="meta"
             color={colors.textMuted}
             accessibilityRole="header"
-            accessibilityLabel={spokenText(title)}
-            style={styles.fill}
+            accessibilityLabel={spokenText((action && counted) || title)}
+            style={!stackAction && styles.fill}
           >
-            {title.toUpperCase()}
+            {((action && counted) || title).toUpperCase()}
           </HumText>
-          {count === undefined ? null : (
+          {action || count === undefined ? null : (
             <HumText type="meta" color={colors.textMuted}>
               {count.toLocaleString("en-US")}
             </HumText>
@@ -263,6 +354,7 @@ export function Section({
               {note}
             </HumText>
           ) : null}
+          {action ? <TextAction {...action} /> : null}
         </View>
       ) : null}
       {rows.length > 0 ? (
@@ -321,7 +413,11 @@ export function TextAction({
       style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
     >
       {icon ? <Icon name={icon} size={18} color={colors.textPrimary} /> : null}
-      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        style={[styles.strong, { flexShrink: 1 }]}
+      >
         {label}
       </HumText>
     </Press>
@@ -829,8 +925,8 @@ export interface SheetOption {
 }
 
 /**
- * A list to pick one option or action from. iOS: a page sheet with a check on
- * the chosen row. Android: a modal bottom sheet.
+ * Short lists sit at thumb height. Longer lists keep the native page sheet
+ * on iOS and the scrollable bottom sheet on Android.
  */
 export function OptionSheet({
   title,
@@ -845,60 +941,203 @@ export function OptionSheet({
   onPick: (id: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+  const { height } = useWindowDimensions();
+  const searchable = options.length > 7;
+  const searchLabel = t("mobile.option.search", { title });
+  const visible = filterOptions(options, searchable ? query : "", (o) =>
+    [o.label, o.detail].join(" "),
+  );
   const list = (
-    <ScrollView
-      contentContainerStyle={
-        ios ? undefined : { paddingBottom: bottomInset + spacing.lg }
-      }
-    >
-      {options.map((option, i) => (
-        <Press
-          key={option.id}
-          label={
-            option.detail ? `${option.label}, ${option.detail}` : option.label
-          }
-          role={selected === undefined ? "menuitem" : "radio"}
-          state={
-            selected === undefined
-              ? undefined
-              : { checked: option.id === selected }
-          }
-          onPress={() => onPick(option.id)}
+    <View style={{ flexShrink: 1 }}>
+      {searchable ? (
+        <View
           style={[
-            styles.row,
+            styles.optionSearch,
             {
-              minHeight: ios ? 52 : 56,
-              borderTopWidth: i > 0 && ios ? StyleSheet.hairlineWidth : 0,
-              borderTopColor: colors.hairline,
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: focused ? colors.focus : colors.hairline,
             },
           ]}
         >
-          {option.leading}
-          <View style={styles.fill}>
-            <HumText type="body-large" color={colors.textPrimary}>
-              {option.label}
+          <Icon name="search" size={18} color={colors.textSecondary} />
+          <TextInput
+            accessibilityLabel={spokenText(searchLabel)}
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t("mobile.option.find")}
+            selectionColor={colors.focus}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            returnKeyType="search"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={[styles.optionInput, { color: colors.textPrimary }]}
+          />
+          {query && visible.length > 0 ? (
+            <HumText
+              type="meta"
+              color={colors.textSecondary}
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
+              {visible.length} / {options.length}
             </HumText>
-            {option.detail ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {option.detail}
-              </HumText>
-            ) : null}
-          </View>
-          {option.id === selected ? (
-            <Icon name="check" size={20} color={colors.textPrimary} />
           ) : null}
-        </Press>
-      ))}
-    </ScrollView>
+          {query ? (
+            <Press
+              label={t("mobile.option.clear")}
+              onPress={() => setQuery("")}
+              style={styles.clearOption}
+            >
+              <HumText type="meta" color={colors.focus}>
+                {t("mobile.option.clear")}
+              </HumText>
+            </Press>
+          ) : null}
+        </View>
+      ) : null}
+      <ScrollView
+        key={searchable ? query : undefined}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={ios}
+        contentContainerStyle={
+          ios ? undefined : { paddingBottom: bottomInset + spacing.lg }
+        }
+      >
+        {visible.length === 0 ? (
+          <HumText
+            accessibilityLiveRegion="polite"
+            type="body"
+            color={colors.textSecondary}
+            style={styles.bottomTitle}
+          >
+            {t("mobile.option.empty")}
+          </HumText>
+        ) : null}
+        {visible.map((option, i) => (
+          <Press
+            key={option.id}
+            label={
+              option.detail ? `${option.label}, ${option.detail}` : option.label
+            }
+            role={
+              ios ? "button" : selected === undefined ? "menuitem" : "radio"
+            }
+            state={
+              selected === undefined
+                ? undefined
+                : ios
+                  ? { selected: option.id === selected }
+                  : { checked: option.id === selected }
+            }
+            onPress={() => onPick(option.id)}
+            pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+            style={[
+              styles.row,
+              {
+                minHeight: ios ? 52 : 56,
+                backgroundColor:
+                  option.id === selected ? colors.focusBg : undefined,
+                borderTopWidth: i > 0 && ios ? StyleSheet.hairlineWidth : 0,
+                borderTopColor: colors.hairline,
+              },
+            ]}
+          >
+            {option.leading}
+            <View style={styles.fill}>
+              <HumText
+                type="body-large"
+                color={
+                  option.id === selected ? colors.focus : colors.textPrimary
+                }
+                style={option.id === selected ? styles.strong : undefined}
+              >
+                {option.label}
+              </HumText>
+              {option.detail ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {option.detail}
+                </HumText>
+              ) : null}
+            </View>
+            {option.id === selected ? (
+              <Icon name="check" size={20} color={colors.focus} />
+            ) : selected === undefined && option.leading ? (
+              <Icon name="chevron-right" size={16} color={colors.textMuted} />
+            ) : null}
+          </Press>
+        ))}
+      </ScrollView>
+    </View>
   );
+  if (ios && options.length <= 5)
+    return (
+      <Modal
+        visible
+        transparent
+        animationType={reduceMotion ? "none" : "fade"}
+        onRequestClose={onClose}
+      >
+        <View style={styles.shortSheet}>
+          <Pressable
+            accessible={false}
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: shadows.scrim },
+            ]}
+            onPress={onClose}
+          />
+          <View
+            accessibilityViewIsModal
+            onAccessibilityEscape={onClose}
+            style={[
+              styles.shortOptions,
+              {
+                maxHeight: height * 0.85,
+                marginBottom: bottomInset + spacing.sm,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.shortList,
+                { backgroundColor: colors.surfaceElevated },
+              ]}
+            >
+              <HumText
+                type="row-title"
+                color={colors.textSecondary}
+                accessibilityRole="header"
+                style={styles.bottomTitle}
+              >
+                {title}
+              </HumText>
+              {list}
+            </View>
+            <Press
+              label={typePage.cancel}
+              onPress={onClose}
+              style={[styles.cancelOption, { backgroundColor: colors.surface }]}
+            >
+              <HumText type="row-title" color={colors.textPrimary}>
+                {typePage.cancel}
+              </HumText>
+            </Press>
+          </View>
+        </View>
+      </Modal>
+    );
   if (ios)
     return (
       <Modal
         visible
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={onClose}
       >
@@ -933,12 +1172,16 @@ export function OptionSheet({
     <Modal
       visible
       transparent
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.fill}>
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior="height"
+        enabled={searchable}
+      >
         <Pressable
           accessible={false}
           style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
@@ -968,7 +1211,7 @@ export function OptionSheet({
           </HumText>
           {list}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -1098,7 +1341,7 @@ export function FormSheet({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
@@ -1161,7 +1404,7 @@ export function FormSheet({
     return (
       <Modal
         visible
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle={fullScreenOnIOS ? "fullScreen" : "formSheet"}
         onRequestClose={onClose}
       >
@@ -1191,7 +1434,7 @@ export function FormSheet({
       <Modal
         visible
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? "none" : "fade"}
         statusBarTranslucent
         navigationBarTranslucent
         onRequestClose={onClose}
@@ -1299,7 +1542,7 @@ export function FormSheet({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       statusBarTranslucent={androidSystemInsets || !scrollBody}
       navigationBarTranslucent={androidSystemInsets}
       onRequestClose={onClose}
@@ -1341,6 +1584,12 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     paddingHorizontal: spacing.lg,
     gap: spacing.sm,
+  },
+  actionHead: { alignItems: "center", paddingRight: spacing.sm },
+  stackAction: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: spacing.unit,
   },
   headNote: { paddingRight: spacing.sm },
   iosFoot: { paddingHorizontal: spacing.lg },
@@ -1456,6 +1705,37 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   barSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
+  optionSearch: {
+    margin: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingLeft: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  optionInput: { flex: 1, minHeight: 48, fontSize: 16 },
+  clearOption: {
+    minWidth: 48,
+    maxWidth: 112,
+    paddingHorizontal: spacing.sm,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shortSheet: {
+    flex: 1,
+    justifyContent: "flex-end",
+    paddingHorizontal: spacing.md,
+  },
+  shortOptions: { gap: spacing.sm },
+  shortList: { flexShrink: 1, borderRadius: radius.sheet, overflow: "hidden" },
+  cancelOption: {
+    minHeight: 54,
+    borderRadius: radius.sheet,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sheetList: {
     flexShrink: 1,
     margin: spacing.lg,

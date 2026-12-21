@@ -212,6 +212,84 @@ p.route-none {
 .route-picks > li + li {
   border-top: 1px solid var(--border-hairline);
 }
+.route-progress {
+  width: 100%;
+  max-width: 300px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--border-hairline);
+}
+.route-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--signal-clear-text);
+}
+.route-instructions summary,
+.route-stop-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-sm);
+}
+.route-stop .route-left-out {
+  margin-inline-start: auto;
+}
+.route-instructions summary {
+  cursor: pointer;
+  min-height: 30px;
+  gap: var(--space-unit);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+.route-instructions summary::-webkit-details-marker {
+  display: none;
+}
+.route-instructions summary svg {
+  flex: none;
+  transition: transform 150ms var(--ease-out);
+}
+.route-instructions[open] summary svg {
+  transform: rotate(180deg);
+}
+.route-instructions summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .route-instructions summary:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-instructions summary svg {
+    transition: none;
+  }
+}
+.route-instructions ol {
+  margin: var(--space-unit) 0;
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-2xl);
+  background: var(--bg-ground);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.route-instructions li + li {
+  margin-top: var(--space-md);
+}
+.route-instructions li::marker {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+.route-stop:has(.route-instructions[open]) {
+  align-items: flex-start;
+}
+@media (pointer: coarse) {
+  .route-instructions summary {
+    min-height: 44px;
+  }
+}
 .route-stop-number {
   flex-shrink: 0;
   width: 20px;
@@ -666,8 +744,7 @@ p.route-none {
     gap: var(--space-unit) var(--space-md);
   }
   .route-stop .route-left-out {
-    width: 100%;
-    padding-left: calc(20px + var(--space-md));
+    margin-inline-start: 0;
   }
   .route-cycle {
     grid-template-columns: minmax(0, 1fr) auto;

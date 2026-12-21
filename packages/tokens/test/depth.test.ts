@@ -104,8 +104,8 @@ describe("lift", () => {
     const [ring, ...shadow] = (css.light.get("--lift-shadow") ?? "").split(
       /,\s*(?![^(]*\))/,
     );
-    assert.equal(ring, "0 0 0 1px rgba(61, 37, 148, 0.08)");
-    assert.ok(shadow.some((s) => s.includes("rgba(61, 37, 148,")));
+    assert.equal(ring, "0 0 0 1px rgba(48, 79, 211, 0.08)");
+    assert.ok(shadow.some((s) => s.includes("rgba(48, 79, 211,")));
     assert.equal(css.light.get("--lift-bg"), "var(--bg-sheet)");
   });
 
@@ -127,7 +127,7 @@ describe("lift", () => {
     const android = nativeLift("android", "light");
     assert.equal(android.borderRadius, liftAndroidRadius);
     assert.ok(
-      android.boxShadow.startsWith("0 0 0 1px rgba(61, 37, 148, 0.08)"),
+      android.boxShadow.startsWith("0 0 0 1px rgba(48, 79, 211, 0.08)"),
     );
     assert.equal(
       nativeLift("android", "dark").boxShadow,
@@ -159,8 +159,8 @@ describe("web rail and footer", () => {
 
   it("light rail is DESIGN.md's ground, fills and secondary label", () => {
     const light = resolvedColors("light");
-    assert.match(rail, /\*\*Rail:\*\* `#F6F5FB`/);
-    assert.equal(light["bg-dock"], "#F6F5FB");
+    assert.match(rail, /\*\*Rail:\*\* `#F4F6FA`/);
+    assert.equal(light["bg-dock"], "#F4F6FA");
     assert.equal(light["nav-fg"], light["text-secondary"]);
     assert.equal(light["focus-ring-on-dock"], light["focus-ring"]);
     assert.ok(fills);
@@ -178,7 +178,7 @@ describe("web rail and footer", () => {
     const dark = resolvedColors("dark");
     assert.equal(dark["bg-dock"], primitives["graphite-925"]);
     assert.equal(dark["focus-ring-on-dock"], "#60A5FA");
-    assert.equal(dark["nav-current-bg"], "#4A30AE");
+    assert.equal(dark["nav-current-bg"], "#3658D6");
     const { rgb, alpha } = parseColor(dark["nav-hairline"]);
     assert.equal(hex(rgb), primitives["violet-300"]);
     assert.equal(alpha, 0.1);

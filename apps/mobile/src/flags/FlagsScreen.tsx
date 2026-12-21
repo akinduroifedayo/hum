@@ -57,6 +57,7 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
 import { ScanScreen } from "../labels/ScanScreen";
 import { locations as locationWords } from "../locations/copy.ts";
+import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import {
   FullScreenTask,
@@ -214,7 +215,7 @@ export function FlagsScreen({
   onOpenAsset: (id: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const [history, setHistory] = useState<Step[]>(() => initial(open));
@@ -336,7 +337,7 @@ export function FlagsScreen({
   if (!page) return formSheet;
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={back}
     >
@@ -465,7 +466,12 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <View style={styles.group}>
       {title === undefined ? null : (
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText
+          accessibilityRole="header"
+          type="row-title"
+          color={colors.textPrimary}
+          style={{ letterSpacing: -0.2 }}
+        >
           {title}
         </HumText>
       )}
@@ -1132,7 +1138,7 @@ function FlagForm({
   onCancel: () => void;
   onDone: (saved: FlagSaved) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const ios = platform === "ios";
   const ground = ios && scheme === "dark" ? colors.surface : colors.canvas;
   const [name, setName] = useState(editing?.name ?? start.name);
@@ -1387,7 +1393,7 @@ function FlagForm({
   );
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={onCancel}
     >
@@ -1478,14 +1484,14 @@ function FlagLocationPicker({
   onCancel: () => void;
   onChoose: (id: string) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const ios = platform === "ios";
   const ground = ios && scheme === "dark" ? colors.surface : colors.canvas;
   const [selected, setSelected] = useState(location);
   const picked = places.find((place) => place.id === selected);
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={onCancel}
     >
@@ -1932,12 +1938,7 @@ function AddForm({
             value={keepPhoto}
             onValueChange={setKeepPhoto}
             accessibilityLabel={spokenText(words.keepPhoto)}
-            trackColor={{
-              true: colors.textPrimary,
-              false: colors.hairlineStrong,
-            }}
-            thumbColor={colors.surface}
-            ios_backgroundColor={colors.hairlineStrong}
+            {...switchLook(colors)}
           />
         </View>
       ) : null}

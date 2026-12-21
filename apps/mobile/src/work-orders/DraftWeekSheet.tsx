@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  draftImpact,
   isClock,
   liveShifts,
   type SiteCrew,
@@ -16,6 +17,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -69,14 +71,20 @@ export function DraftWeekSheet({
     { shifts: ctx.shifts, crews: ctx.crews, people },
     draftPms,
   );
+  const impact = draftImpact(state.proposal, ctx, state.flags);
   const flaggedRef = useRef<ViewInstance>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const reviewed = useRef(state.proposal);
 
   // Focus moves to the summary line when a confirm flags rows.
   useEffect(() => {
-    if (!view.flagged) return;
+    const unchanged = reviewed.current === state.proposal;
+    reviewed.current = state.proposal;
+    if (!unchanged || !view.flagged) return;
+    scroller.current?.scrollTo({ y: 0, animated: false });
     const target = flaggedRef.current;
     if (target) AccessibilityInfo.sendAccessibilityEvent(target, "focus");
-  }, [view.flagged]);
+  }, [view.flagged, state.flags, state.proposal]);
 
   useEffect(() => {
     if (!state.askDiscard) return;
@@ -104,9 +112,11 @@ export function DraftWeekSheet({
       animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={() =>
-        editing
-          ? dispatch({ type: "edit", id: null })
-          : dispatch({ type: "cancel" })
+        state.confirming
+          ? undefined
+          : editing
+            ? dispatch({ type: "edit", id: null })
+            : dispatch({ type: "cancel" })
       }
     >
       <KeyboardAvoidingView
@@ -166,7 +176,7 @@ export function DraftWeekSheet({
                 >
                   <PrimaryButton
                     tone="secondary"
-                    label={draftCopy.confirm}
+                    label={impact.review ?? draftCopy.confirm}
                     leading={<ProposalMarker />}
                     loadingLabel={draftCopy.confirming}
                     loading={state.confirming}
@@ -174,6 +184,7 @@ export function DraftWeekSheet({
                   />
                   <TextButton
                     label={draftCopy.cancel}
+                    disabled={state.confirming}
                     onPress={() => dispatch({ type: "cancel" })}
                   />
                 </PinnedActionBar>
@@ -181,6 +192,7 @@ export function DraftWeekSheet({
             >
               {(clearance) => (
                 <ScrollView
+                  ref={scroller}
                   style={styles.fill}
                   contentContainerStyle={[
                     styles.body,
@@ -207,12 +219,54 @@ export function DraftWeekSheet({
                       </HumText>
                     </View>
                   ) : null}
-                  <HumText type="body" color={colors.textSecondary}>
-                    {draftCopy.intro}
-                  </HumText>
-                  <HumText type="body" mono color={colors.textPrimary}>
-                    {view.summary}
-                  </HumText>
+                  <View style={styles.cardText}>
+                    <HumText type="body" mono color={colors.textPrimary}>
+                      {view.summary}
+                    </HumText>
+                    {impact.review ? null : (
+                      <HumText type="meta" color={colors.textSecondary}>
+                        {draftCopy.intro}
+                      </HumText>
+                    )}
+                    {impact.blocked && !view.flagged ? (
+                      <View style={styles.problem}>
+                        <Icon
+                          name="alert"
+                          size={16}
+                          color={colors.redlineText}
+                        />
+                        <HumText
+                          type="meta"
+                          style={styles.fill}
+                          color={colors.redlineText}
+                        >
+                          {impact.blocked}
+                        </HumText>
+                      </View>
+                    ) : null}
+                    {impact.unestimated ? (
+                      <HumText type="meta" color={colors.textSecondary}>
+                        {impact.unestimated}
+                      </HumText>
+                    ) : null}
+                  </View>
+                  {impact.overloads.map((cell) => (
+                    <View style={styles.problem} key={cell.key}>
+                      <Icon name="warning" size={16} color={colors.amberText} />
+                      <View style={styles.fill}>
+                        <HumText type="body" color={colors.textPrimary}>
+                          {[
+                            days.find((d) => d.day === cell.day)?.short ??
+                              cell.day,
+                            cell.name,
+                          ].join(" · ")}
+                        </HumText>
+                        <HumText type="meta" color={colors.amberText}>
+                          {cell.load} · {cell.excess}
+                        </HumText>
+                      </View>
+                    </View>
+                  ))}
 
                   <HumText
                     type="title-section"
@@ -335,6 +389,16 @@ export function DraftWeekSheet({
                         <View style={styles.rowActions}>
                           <TextButton
                             label={draftCopy.editPlacement}
+                            accessibilityLabel={spokenText(
+                              [
+                                draftCopy.editPlacement,
+                                r.row.order.code,
+                                r.row.order.title,
+                              ]
+                                .filter(Boolean)
+                                .join(" · "),
+                            )}
+                            disabled={state.confirming}
                             align="start"
                             onPress={() =>
                               dispatch({ type: "edit", id: r.row.order.id })
@@ -343,6 +407,16 @@ export function DraftWeekSheet({
                           {r.problem ? (
                             <TextButton
                               label={draftCopy.leave}
+                              accessibilityLabel={spokenText(
+                                [
+                                  draftCopy.leave,
+                                  r.row.order.code,
+                                  r.row.order.title,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · "),
+                              )}
+                              disabled={state.confirming}
                               align="start"
                               onPress={() =>
                                 dispatch({

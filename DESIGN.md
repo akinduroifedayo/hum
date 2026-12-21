@@ -1,42 +1,42 @@
 ---
-name: Hum Signature System v4 (Quiet Flow + Hum accents)
-description: Hardware-grade precision workbench for industrial CMMS work across web, iOS and Android. Obsidian chrome, Alabaster trays and white Ceramic sheets with hairline rows; status in its own colours; Hum only in the tag chip, Barlow page titles, equipment icons, one Marigold or Porcelain action and violet on the mark and selected nav.
+name: Hum Blue
+description: Maintenance records, planning and field work across web, iOS and Android. Geist typography, machine tags, cobalt actions and neutral work surfaces.
 colors:
-  rail-chrome: "#F6F5FB"
-  alabaster-tray: "#ECEEF2"
+  rail-chrome: "#F4F6FA"
+  alabaster-tray: "#F4F6FA"
   ceramic-sheet: "#FFFFFF"
   elevated: "#F9FAFC"
-  ios-ground: "#F3F4F8"
-  porcelain-hold: "#F4F2ED"
-  ink-primary: "#14161C"
-  ink-secondary: "#4C5059"
-  ink-muted: "#656972"
-  ink-focus: "#17161B"
+  ios-ground: "#F4F6FA"
+  porcelain-hold: "#F4F6FA"
+  ink-primary: "#192239"
+  ink-secondary: "#606D83"
+  ink-muted: "#606D83"
+  ink-focus: "#304FD3"
   control-line: "#7C8089"
-  hairline-light: "rgba(20, 22, 28, 0.08)"
+  hairline-light: "#E3E7ED"
   strong-line-light: "rgba(20, 22, 28, 0.16)"
-  sidebar-label: "#4C5059"
-  dark-ground: "#090B0F"
-  dark-sheet: "#14161C"
+  sidebar-label: "#606D83"
+  dark-ground: "#10151F"
+  dark-sheet: "#161D2A"
   dark-elevated: "#1B1E24"
-  ink-dark-primary: "#F3F4F8"
-  ink-dark-secondary: "#D2D4DA"
-  ink-dark-muted: "#B4B7BF"
+  ink-dark-primary: "#EFF4FF"
+  ink-dark-secondary: "#ADBBD2"
+  ink-dark-muted: "#ADBBD2"
   control-line-dark: "#7C8089"
-  hairline-dark: "rgba(255, 255, 255, 0.08)"
+  hairline-dark: "#2D3749"
   strong-line-dark: "rgba(255, 255, 255, 0.16)"
-  violet-night: "#1A1033"
-  marigold-action: "#F5BD54"
-  porcelain-action: "#F7F3EC"
-  hum-violet: "#3D2594"
-  hum-violet-dark: "#4A30AE"
-  hum-violet-dark-label: "#C9B8FF"
+  action-label: "#FFFFFF"
+  blue-action: "#304FD3"
+  blue-action-dark: "#304FD3"
+  hum-blue: "#304FD3"
+  hum-blue-dark: "#3658D6"
+  hum-blue-dark-label: "#9CB6FF"
   white: "#FFFFFF"
-  cobalt-signal: "#1F4FCC"
+  cobalt-signal: "#304FD3"
   cobalt-dark: "#2563EB"
-  cobalt-dark-ink: "#A2C1FE"
-  cobalt-tint: "#EEF4FF"
-  cobalt-dark-tint: "#152341"
+  cobalt-dark-ink: "#9CB6FF"
+  cobalt-tint: "#E9EEFF"
+  cobalt-dark-tint: "#24365F"
   interlock-clear: "#067D51"
   interlock-clear-ink: "#03734A"
   interlock-clear-dark-ink: "#5ED99E"
@@ -54,7 +54,7 @@ colors:
   thermal-redline-dark-tint: "#391A17"
 typography:
   title-page:
-    fontFamily: "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
     fontSize: "26px"
     fontWeight: 700
     lineHeight: 1.15
@@ -117,22 +117,22 @@ spacing:
   3xl: "32px"
 components:
   button-primary:
-    backgroundColor: "{colors.marigold-action}"
-    textColor: "{colors.violet-night}"
+    backgroundColor: "{colors.blue-action}"
+    textColor: "{colors.action-label}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
     padding: "0 12px"
     height: "34px"
   button-primary-dark:
-    backgroundColor: "{colors.porcelain-action}"
-    textColor: "{colors.violet-night}"
+    backgroundColor: "{colors.blue-action-dark}"
+    textColor: "{colors.action-label}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
     padding: "0 12px"
     height: "34px"
   button-primary-phone:
-    backgroundColor: "{colors.marigold-action}"
-    textColor: "{colors.violet-night}"
+    backgroundColor: "{colors.blue-action}"
+    textColor: "{colors.action-label}"
     rounded: "{rounded.action}"
     padding: "0 18px"
     height: "56px"
@@ -180,11 +180,11 @@ components:
     textColor: "{colors.sidebar-label}"
     width: "76px"
   sidebar-item-selected:
-    backgroundColor: "{colors.hum-violet}"
+    backgroundColor: "{colors.hum-blue}"
     textColor: "{colors.white}"
     rounded: "{rounded.lg}"
   phone-tab-selected:
-    textColor: "{colors.hum-violet}"
+    textColor: "{colors.hum-blue}"
     typography: "{typography.meta}"
     rounded: "{rounded.pill}"
   slide-to-complete:
@@ -194,7 +194,13 @@ components:
     height: "56px"
 ---
 
-# Design System: Hum Signature System v4 (`Quiet Flow + Hum accents`)
+# Hum Blue
+
+Direction A extends across the product. Use BRAND.md for the new tag, lockup and colours. The generated token blocks, contrast matrix and installed components take precedence over historical design notes below. Earlier references to violet, marigold actions, Barlow titles and page washes record the previous release.
+
+The web sidebar expands from 1240 × 660 and can collapse for wider registers. The Work Orders path and site name are scoped separately from equipment breadcrumbs. Use blue on a soft ground for selected navigation, with white on solid blue for the primary action. Mobile keeps familiar tab placement, 34 pt iOS and 26 sp Android root headings at standard scaling, and larger accessible title layouts.
+
+## Earlier decisions and interaction specifications
 
 **Decision record.** On 2026-12-06 Ife chose, as relayed by the product lead: **visual direction "Quiet Flow + Hum accents"** (the far-right column of the redraw comparison, with the design lead's dark-theme Porcelain correction) and **web navigation "Quiet Flow's left sidebar"**, not the #303 floating top bar. The product lead added one guard the same day: *Marigold only ever fills a button with an ink label, and never appears next to a status pill as fill. Dark uses Porcelain.*
 
@@ -208,7 +214,7 @@ Evidence: the comparison packet `Shared/Hum/design/app-cleanup/redraw/REVIEW.md`
 
 Quiet Flow pairs anodized test-instrument precision with native mobile ergonomics for industrial maintenance teams. Decorative chrome, stacked borders and competing focal points are stripped so technicians, planners and storekeepers read operational truth (readiness, thermal limits, shift capacity, sync state) at a glance under plant glare or in dim rooms. Hum lives in a few exact places instead of in colour blocks: the Asset-tag ID chip, Barlow page titles, equipment icons, one Marigold (light) or Porcelain (dark) action per view, and violet only on the Hum mark and the selected nav item. Structure makes the calm, not the absence of colour.
 
-- **Web shell:** a labelled `76px` left rail + Cool Alabaster Queue Tray (`#ECEEF2`) + Ceramic Work Sheet (`#FFFFFF`) + `30px` footer. No top bar, no floating nav plate. Pass 2 makes the rail and footer light (`#F6F5FB`, violet `10%` hairline) in place of Anodized Obsidian (`#14161C`); see *Pass 2 look › Web rail and footer*.
+- **Web shell:** a labelled `76px` left rail + Cool Alabaster Queue Tray (`#ECEEF2`) + Ceramic Work Sheet (`#FFFFFF`) + `30px` footer. No top bar, no floating nav plate. Pass 2 makes the rail and footer light (`#F4F6FA`, violet `10%` hairline) in place of Anodized Obsidian (`#14161C`); see *Pass 2 look › Web rail and footer*.
 - **Native mobile:** `#F3F4F8` grouped daylight canvas + calibrated `#090B0F` / `#14161C` OLED dark, a job-first `Today` in priority order (`In progress` → `Next` → `On hold` → `Up next · by priority` → `Done`), floating pill tab bar with icons and labels + detached circular violet `+` on iOS, a full-width bottom nav + violet FAB on Android, tabs by permission, `Home` first and `More` last (*Pass 2 look › Phone tabs by permission*). The job-first list is the technician's `Home` (it was `Today`).
 - **Sources of truth:**
   - Approved finish: [WO-1039 phone and web standards](https://app.paper.design/file/01M96HMK7CMY7FN7RSHDDE2KW5/p-1-0), artboards `PHONE STANDARD · WO-1039` and `WEB REFINEMENT · WO-1039`. See [Approved work order reference screens](#approved-work-order-reference-screens-wo-1039) for the scope and evidence.
@@ -232,7 +238,7 @@ Quiet Flow pairs anodized test-instrument precision with native mobile ergonomic
 | **Barlow page titles** | Barlow Semi Condensed `700` on page and record titles only: web `26px / 1.15`, phone record `28pt / 1.12`, phone root large title (`Today`, `Assets`) `38pt / 1.1`; web planner title `24px` | One per view | Section titles, rows, buttons, sheets, pills (those are Geist / system sans) |
 | **Equipment icons** | The #298 asset-type icon in a `--bg-elevated` tile with a `1px` hairline (`32–36px` rows and record headers, `44–48px` asset page header), icon `62%` of the tile, `--text-secondary` | Today rows, record headers, child-asset rows, asset rows | Brand illustrations or sample photos as an asset's picture |
 | **One primary action** | `--btn-primary-bg` Marigold `#F5BD54` (light) or Porcelain `#F7F3EC` (dark) with a `#1A1033` ink label and icon (`10.5:1` / `16.3:1`). One per view | `Start work`, `Resume work`, `Start timer`, `Save plan`, `Add person`… | Marigold as text, icon, outline, status fill or decoration; Marigold or Porcelain on any pill; two primaries in one view |
-| **Violet** | `#3D2594` light, `#4A30AE` dark | The Hum mark tile; the selected sidebar item; the selected phone tab (tint `12%` + `#3D2594` label, dark label `#C9B8FF`); and the named Pass 2 exceptions: the page wash, the `+` and FAB, breadcrumb and back links, the tab underline, the selected table row, the lift ring and edge, the rail and bottom-nav hairlines, the rail hover and press fills (*Pass 2 look › Named exceptions to the Violet budget*) | Anywhere else: no violet plates, headers, IDs, lanes, chips, other links or illustrations in the app UI |
+| **Violet** | `#304FD3` light, `#3658D6` dark | The Hum mark tile; the selected sidebar item; the selected phone tab (tint `12%` + `#304FD3` label, dark label `#9CB6FF`); and the named Pass 2 exceptions: the page wash, the `+` and FAB, breadcrumb and back links, the tab underline, the selected table row, the lift ring and edge, the rail and bottom-nav hairlines, the rail hover and press fills (*Pass 2 look › Named exceptions to the Violet budget*) | Anywhere else: no violet plates, headers, IDs, lanes, chips, other links or illustrations in the app UI |
 | **Voice** | Short verbs and plain time: `Resume work`, `Later today`, `Next · 14:00` | Labels and section headers | Internal codes in product copy |
 
 **The Marigold guard (product lead, 2026-12-06).** Marigold only ever fills a button with an ink label. It never sits next to a status pill as a fill, and it is never text, an icon or a status. Amber status always carries its icon and its word. When a view's primary would land directly beside an amber pill (the work order on hold), the primary moves to the pinned action bar (phone) or the sheet's action row (web), never inside the hold panel. Dark uses Porcelain for the same button.
@@ -256,8 +262,8 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 ### Wash (page background on main tabs)
 
 - **Where:** main tabs and top-level pages only: phone `Home`, `Work`, `Stock`, `Requests`, `Purchases`, `Reports`, `Inbox`, `Assets` and the `More` root; web `Work orders`, `Reports` and other lists or dashboards. Records you open (a work order, an asset, a part, a request) use the plain ground. A location level you drill into under `Assets` (*Location & Asset Trees › Phones*) is a pushed record too: plain ground and the `28pt` iOS / `26sp` Android title; only the `Assets` root keeps the wash and the large title (#821). The `Scan` tab is the camera and gets no wash. The wash says "you are at the top"; its absence says "you are inside one thing".
-- **Light:** `--brand-violet` (`#3D2594`) at `9%` at the very top, `5.4%` at `150px`, gone by `320px`. Never stronger than `9%`.
-- **Dark:** `#4A30AE` at `22%` at the top, about `12%` at `150px`, gone by `340px`. Same placement as light.
+- **Light:** `--brand-violet` (`#304FD3`) at `9%` at the very top, `5.4%` at `150px`, gone by `320px`. Never stronger than `9%`.
+- **Dark:** `#3658D6` at `22%` at the top, about `12%` at `150px`, gone by `340px`. Same placement as light.
 - **Text on the wash:** no `--text-muted` (`#656972`) and no amber status text (`#985704`) in the top `150px`. On `--bg-ground` (`#F3F4F8`) at the `9%` peak (`tests/wash.json`): primary `14.02`, secondary `6.26`, green `4.58`, amber `4.40` (fails), muted `4.27:1` (fails). At `150px` (`5.4%`) amber reads `4.71` and muted `4.56`, so both pass below that line. Muted grey and amber are fine in the top `150px` as dots, icons or decoration, and anywhere inside cards; an amber status there sits inside its pill or card, never as bare text on the wash.
 - **Page background only, on `--bg-ground` only.** It never fills a card, a row, a panel, a sheet or a dialog, and never sits on a tray-coloured ground (`--bg-tray` `#ECEEF2`: the web queue tray, chips, segmented tracks). There the same `9%` peak gives green `4.35` and amber `4.18`, and amber stays under AA down to about `4.7%`, past the `150px` line. Tray grounds stay plain.
 
@@ -305,7 +311,7 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 - **Amber, red and green** = status only: status words, their icons and reading bars. Never buttons, never backgrounds. `In progress`, `Open` and `Scheduled` stay neutral.
 - **Android work order fix:** the shipped Android work order shows two Marigold buttons (`Start timer` and `Change status`). Only one stays: `Change status` becomes the standard secondary (outlined, `48dp`), `Start timer` keeps Marigold. No slider is added to the record: `Complete` stays in `Change status` and opens the Close-out sheet, whose pinned bar holds the slide-to-complete thumb (#824 G3).
 
-**Named exceptions to the Violet budget.** The `0.1%` budget (*Hum accents*) was measured on the v4 captures. Under this look violet also covers, by name and nowhere else: (1) the page wash, (2) the `+` and the FAB, (3) breadcrumb links and the `‹ Back` link, (4) the tab underline, (5) the selected table row, (6) the lift: its `1px` violet `8%` ring and violet-tinted shadow (light), its `1px` violet-300 top edge (dark), (7) the `1px` violet `10%` hairlines on the web rail, the web footer and the Android bottom nav (dark: violet-300 `10%`), (8) the web rail's hover `rgba(61,37,148,0.06)` and press `rgba(61,37,148,0.10)` fills. The selected phone tab and nav item are already listed in *Hum accents*. Each is wayfinding or brand. A new violet use needs a design-lead entry here first.
+**Named exceptions to the Violet budget.** The `0.1%` budget (*Hum accents*) was measured on the v4 captures. Under this look violet also covers, by name and nowhere else: (1) the page wash, (2) the `+` and the FAB, (3) breadcrumb links and the `‹ Back` link, (4) the tab underline, (5) the selected table row, (6) the lift: its `1px` violet `8%` ring and violet-tinted shadow (light), its `1px` violet-300 top edge (dark), (7) the `1px` violet `10%` hairlines on the web rail, the web footer and the Android bottom nav (dark: violet-300 `10%`), (8) the web rail's hover `rgba(48,79,211,0.06)` and press `rgba(48,79,211,0.10)` fills. The selected phone tab and nav item are already listed in *Hum accents*. Each is wayfinding or brand. A new violet use needs a design-lead entry here first.
 
 **Named exception to "no tinted panels or washes".** The page wash above, and only it: main tabs only, `9%` at most, page background on `--bg-ground` only (never a tray), no muted grey or amber status text in its top `150px`. Tinted panels behind groups stay removed (*What this supersedes from #299*).
 
@@ -329,21 +335,21 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 
 ### Web rail and footer (replaces the Obsidian sidebar and status bar)
 
-- **Rail:** `#F6F5FB` with a `1px` violet `10%` hairline on its inner edge; same `76px` width, items, order, labels, sizes and keyboard rules as *Layout › Left sidebar*. Unselected icon and label `--text-secondary` (`#4C5059`); selected item a solid `--brand-violet` tile with a white icon and label (`11.11:1`), `600`, `aria-current="page"`. Hover `rgba(61,37,148,0.06)`, press `rgba(61,37,148,0.10)`. Focus uses the light work-surface ring (ink `#17161B` with the Porcelain gap), not `#60A5FA`.
-- **Footer** (the `30px` status bar's place and job): `#F6F5FB` with the same hairline on top. It carries sync when it needs attention (*Sync status placement*), site, people on shift and who is signed in. One link only: the crimson `N need review` pill, kept from the status bar, which opens Conflict Inbox (*Conflict Inbox (#57)*). No other actions in the footer; `⌘K Command menu` stays as a keycap hint.
-- **Dark:** rail and footer graphite-925 with a violet-300 `10%` hairline; the selected item `#4A30AE`; focus `#60A5FA`.
+- **Rail:** `#F4F6FA` with a `1px` violet `10%` hairline on its inner edge; same `76px` width, items, order, labels, sizes and keyboard rules as *Layout › Left sidebar*. Unselected icon and label `--text-secondary` (`#4C5059`); selected item a solid `--brand-violet` tile with a white icon and label (`11.11:1`), `600`, `aria-current="page"`. Hover `rgba(48,79,211,0.06)`, press `rgba(48,79,211,0.10)`. Focus uses the light work-surface ring (ink `#17161B` with the Porcelain gap), not `#60A5FA`.
+- **Footer** (the `30px` status bar's place and job): `#F4F6FA` with the same hairline on top. It carries sync when it needs attention (*Sync status placement*), site, people on shift and who is signed in. One link only: the crimson `N need review` pill, kept from the status bar, which opens Conflict Inbox (*Conflict Inbox (#57)*). No other actions in the footer; `⌘K Command menu` stays as a keycap hint.
+- **Dark:** rail and footer graphite-925 with a violet-300 `10%` hairline; the selected item `#3658D6`; focus `#60A5FA`.
 - **Table pages:** table left, lifted preview panel right. The preview holds the page's one Marigold only when the selected record has a real next step; a `Closed` or `Cancelled` record (or one the person can't act on) shows no Marigold.
-- **Tokens (#858):** `--bg-dock` (`#F6F5FB`, dark graphite-925), `--nav-fg` (`--text-secondary`) and `--focus-ring-on-dock` (`--focus-ring`: ink in light, `#60A5FA` in dark) changed value. `--nav-hairline`, `--nav-hover-bg` and `--nav-press-bg` hold the rail's hairline and fills (dark hover and press keep white `8%` and `12%`). The wash is `--wash-page` and the lift is `--lift-bg` plus `--lift-shadow`; phones read the same values through `nativeWash` and `nativeLift` in `packages/tokens/src/theme.ts`.
+- **Tokens (#858):** `--bg-dock` (`#F4F6FA`, dark graphite-925), `--nav-fg` (`--text-secondary`) and `--focus-ring-on-dock` (`--focus-ring`: ink in light, `#60A5FA` in dark) changed value. `--nav-hairline`, `--nav-hover-bg` and `--nav-press-bg` hold the rail's hairline and fills (dark hover and press keep white `8%` and `12%`). The wash is `--wash-page` and the lift is `--lift-bg` plus `--lift-shadow`; phones read the same values through `nativeWash` and `nativeLift` in `packages/tokens/src/theme.ts`.
 
 ### iOS
 
-- **Main tabs:** large Barlow title (`38pt`) over the wash, the floating pill tab bar (selected tab violet per *Hum accents*), and a detached `56×56pt` circular `+` filled `--brand-violet` with a white plus (light `#3D2594`, dark `#4A30AE`; white on them `11.11:1` and `9.03:1`). It never competes with the one Marigold, because it is violet, round and outside the content.
+- **Main tabs:** large Barlow title (`38pt`) over the wash, the floating pill tab bar (selected tab violet per *Hum accents*), and a detached `56×56pt` circular `+` filled `--brand-violet` with a white plus (light `#304FD3`, dark `#3658D6`; white on them `11.11:1` and `9.03:1`). It never competes with the one Marigold, because it is violet, round and outside the content.
 - **Pushed records:** nav bar with a violet `‹ <Parent>` back link, `28pt` record title, no wash, the pinned bottom bar (*Phone pinned action bar*).
 
 ### Android
 
 - **Pushed records:** `64dp` top app bar: back arrow, sync pill (only when sync needs attention; *Sync status placement*), overflow `⋮`. System back and predictive back return to the list. No iOS-style back word.
-- **Bottom nav:** full width, `#F6F5FB` (dark `#14161C`), `1px` violet `10%` top hairline, `80dp` tall plus the gesture inset; a `64×32dp` violet `12%` pill behind the current item's icon (dark: lilac `12%`), labels always shown (`12sp`, `600` on the current item), `48dp` minimum targets. 3 to 5 items by permission (*Phone tabs by permission*); no bottom nav when only `Home` and `More` are permitted. Navigation Rail at `≥600dp` with the same items.
+- **Bottom nav:** full width, `#F4F6FA` (dark `#14161C`), `1px` violet `10%` top hairline, `80dp` tall plus the gesture inset; a `64×32dp` violet `12%` pill behind the current item's icon (dark: lilac `12%`), labels always shown (`12sp`, `600` on the current item), `48dp` minimum targets. 3 to 5 items by permission (*Phone tabs by permission*); no bottom nav when only `Home` and `More` are permitted. Navigation Rail at `≥600dp` with the same items.
 - **FAB:** `56dp`, radius `16dp`, `--brand-violet` with a white icon, bottom right, `16dp` above the bottom nav. It is the add action, never the Marigold. When `Request` is the person's only add action, it is the extended FAB `Request` (icon + label, collapses to icon on scroll). No add action, no FAB (*Phone tabs by permission › Add*). The asset-screen `Flag equipment` FAB (#97) takes the same violet fill.
 - **Elevation is static.** In dark it is tonal (lighter surface + hairline), not shadow.
 
@@ -616,7 +622,7 @@ Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`,
 
 ### Approved work-order reference colours
 
-On light web work surfaces, use a `2px` ink `#17161B` focus ring (`--focus-ring`) with a `2px` Porcelain `#F4F2ED` gap (`--focus-ring-gap`). Use a `2px` `#60A5FA` ring on dark surfaces (`--focus-ring` in dark). The web rail and footer take the same ring as the work surface (`--focus-ring-on-dock`, Pass 2). The hold panel (`--hold-panel-bg`) uses `#F4F2ED` Porcelain on the white light canvas and `#1B1E24` graphite on the dark work-order canvas.
+On light web work surfaces, use a `2px` blue `#304FD3` focus ring (`--focus-ring`) with a `2px` Porcelain `#F4F2ED` gap (`--focus-ring-gap`). Use a `2px` `#60A5FA` ring on dark surfaces (`--focus-ring` in dark). The web rail and footer take the same ring as the work surface (`--focus-ring-on-dock`, Pass 2). The hold panel (`--hold-panel-bg`) uses `#F4F2ED` Porcelain on the white light canvas and `#1B1E24` graphite on the dark work-order canvas.
 
 The YAML front matter, the verified contrast matrix and the CSS and Expo definitions below are the generated tokens in `packages/tokens` (token phase of [#296](https://github.com/akinduroifedayo/hum/issues/296)); `packages/tokens/test` fails on any drift.
 
@@ -624,50 +630,96 @@ The YAML front matter, the verified contrast matrix and the CSS and Expo definit
 
 Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test/contrast.test.ts` checks every one. Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
 
-Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negative means light text on a dark ground). WCAG AA stays the accessibility bar. Lc is the readability bar added by Pass 2 (#816): body ink ≥ 90, secondary text ≥ 75, muted text, nav labels and signal text ≥ 60, lines, rings and status graphics ≥ 30, skeletons none. Every pair meets both floors in both themes. The *Pass 2 token set* below keeps the values these replaced.
-
-| Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
+| Pair | Theme | Ink | Surface | WCAG |
 |---|---|---|---|---|
-| `--bg-ground` | `canvas` | `#F3F4F8` (`16.45:1` · Lc +98.3 w/ ink) | `#090B0F` (`17.92:1` · Lc −100.5 w/ ink) | Phone grouped canvas and the web page behind the shell |
-| `--bg-dock` | `dock` | `#F6F5FB` (`16.68:1` · Lc +99.2 w/ ink) | `#0F1117` (`17.17:1` · Lc −100.2 w/ ink) | The web rail and footer (*Pass 2 look › Web rail and footer*); dark-scoped toasts and tooltips paint its dark value |
-| `--bg-inverse` | `inverseBg` | `#14161C` (`18.08:1` · Lc −107.0 w/ white) | `#090B0F` (`19.69:1` · Lc −107.7 w/ white) | The obsidian fill the dock held before Pass 2, off the rail: the current site's code tile, the label selection bar, the nameplate reading scrim, phone inverse fills (#858) |
-| `--bg-tray` | `surfaceSubtle` | `#ECEEF2` (`15.57:1` · Lc +94.6 w/ ink) | `#0F1117` (`17.17:1` · Lc −100.2 w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
-| `--bg-sheet` | `surface` | `#FFFFFF` (`18.08:1` · Lc +104.8 w/ ink) | `#14161C` (`16.45:1` · Lc −99.8 w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
-| `--bg-skeleton` | `skeleton` | `#DDDFE5` (`1.21:1` · Lc +9.9 on ground; `1.33:1` · Lc +16.4 on sheet; `1.28:1` · Lc +13.4 on elevated) | `#2B2E35` (`1.45:1` · Lc 0 on ground; `1.33:1` · Lc 0 on sheet; `1.23:1` · Lc 0 on elevated) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. Every host ground must pass ≥ 1.10:1 in both themes. |
-| `--bg-elevated` | `surfaceElevated` | `#F9FAFC` (`17.32:1` · Lc +101.8 w/ ink) | `#1B1E24` (`15.19:1` · Lc −98.9 w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
-| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.16:1` · Lc +97.1 w/ ink) | `#1B1E24` (`15.19:1` · Lc −98.9 w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
-| `--text-primary` | `textPrimary` | `#14161C` | `#F3F4F8` | Titles, body, telemetry, the tag chip |
-| `--text-secondary` | `textSecondary` | `#4C5059` (`8.08:1` · Lc +88.0 on sheet; `6.96:1` · Lc +77.8 on tray) | `#D2D4DA` (`12.20:1` · Lc −79.6 on sheet; `12.73:1` · Lc −80.0 on tray) | Phone meta and second lines, sub-lines, equipment icons |
-| `--text-muted` | `textMuted` | `#656972` (`5.50:1` · Lc +77.5 on sheet; `4.74:1` · Lc +67.3 on tray; `5.27:1` · Lc +74.5 on elevated) | `#B4B7BF` (`9.01:1` · Lc −62.5 on sheet; `9.40:1` · Lc −62.9 on tray; `8.32:1` · Lc −61.6 on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
-| `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges |
-| `--border-hairline` | `hairline` | `rgba(20,22,28,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
-| `--border-strong` | `hairlineStrong` | `rgba(20,22,28,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
-| `--border-control` | `controlLine` | `#7C8089` (`3.96:1` · Lc +67.0 on sheet; `3.41:1` · Lc +56.8 on tray; `3.79:1` · Lc +63.9 on elevated) | `#7C8089` (`4.57:1` · Lc −33.8 on sheet; `4.77:1` · Lc −34.2 on tray; `4.22:1` · Lc −32.9 on elevated) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
-| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` · Lc +104.7 on sheet; `16.08:1` · Lc +97.0 on its Porcelain gap) | `#60A5FA` (`7.11:1` · Lc −51.4 on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
-| `--focus-ring-on-dock` | — | `var(--focus-ring)`: ink `#17161B` (`16.60:1` · Lc +99.2 on dock) | `#60A5FA` (`7.42:1` · Lc −51.9 on dock) | Focus on the rail and footer: the light work-surface ring, `#60A5FA` in dark |
-| `--brand-violet` | `brandViolet` | `#3D2594` | `#4A30AE` | The Hum mark tile and the selected sidebar item; with Pass 2, also the named exceptions in *Pass 2 look* (wash, `+` / FAB, breadcrumb and back links, tab underline, selected row, lift ring and edge, rail and bottom-nav hairlines, rail hover and press). Nothing else |
-| `--nav-fg` | — | `var(--text-secondary)` `#4C5059` (`7.45:1` · Lc +82.4 on dock) | `#D2D4DA` (`12.73:1` · Lc −80.0 on dock) | Unselected rail icon and label |
-| `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1` · Lc −98.8) | `var(--brand-violet)` / white (`9.03:1` · Lc −94.5) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
-| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.17:1` · Lc +74.8 over the canvas) | Lilac `12%` / `#C9B8FF` (`9.05:1` · Lc −67.5 over the canvas) | Selected phone tab |
-| `--signal-focus` | `focus` / `focusBg` | `#1F4FCC` (`6.89:1` · Lc +83.0 on sheet; `6.24:1` · Lc +76.2 on `#EEF4FF`) | `#A2C1FE` (`9.99:1` · Lc −68.0 on sheet; `8.60:1` · Lc −66.1 on `#152341`) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
-| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1` · Lc +71.9) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1` · Lc +97.7) | The one primary action per view |
-| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#067D51` UI (`5.17:1` · Lc +75.1 on sheet) / `#03734A` text (`5.91:1` · Lc +79.0 on sheet; `5.39:1` · Lc +72.6 on `#E6F9EE`) | `#5ED99E` (`10.24:1` · Lc −69.7 on sheet; `8.62:1` · Lc −67.5 on `#0D2B1C`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
-| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#985704` UI (`5.68:1` · Lc +78.0 on sheet; `5.07:1` · Lc +70.3 on hold panel) and text (`5.68:1` · Lc +78.0 on sheet; `5.19:1` · Lc +71.8 on `#FEF3E9`) | `#FEB674` (`9.67:1` · Lc −69.8 on hold panel; `10.47:1` · Lc −70.7 on sheet; `8.81:1` · Lc −68.6 on `#36210D`) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
-| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D73431` UI (`4.75:1` · Lc +71.4 on sheet) / `#B32322` text (`6.60:1` · Lc +81.0 on sheet; `5.84:1` · Lc +72.6 on `#FFEDEB`) | `#FEA69C` (`9.60:1` · Lc −66.0 on sheet; `8.36:1` · Lc −64.2 on `#391A17`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
-| `--hum-redline-fill` | — | `#D73431` / white (`4.75:1` · Lc −76.9) | `#D73431` / white (`4.75:1` · Lc −76.9) | *Destructive* buttons, both themes. The fill is 3.81 on the dark sheet, so the white label carries it |
-
-Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a pill reads the same on the sheet, on the elevated status block and on a raised menu.
+| --bg-ground w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
+| --bg-ground w/ ink | dark | #EFF4FF | #10151F | `16.58:1` |
+| --bg-dock w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
+| --bg-dock w/ ink | dark | #EFF4FF | #0F1117 | `17.12:1` |
+| --bg-inverse w/ white | light | #FFFFFF | #14161C | `18.08:1` |
+| --bg-inverse w/ white | dark | #FFFFFF | #090B0F | `19.69:1` |
+| --bg-tray w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
+| --bg-tray w/ ink | dark | #EFF4FF | #10151F | `16.58:1` |
+| --bg-sheet w/ ink | light | #192239 | #FFFFFF | `15.80:1` |
+| --bg-sheet w/ ink | dark | #EFF4FF | #161D2A | `15.33:1` |
+| --bg-skeleton on ground | light | #DDDFE5 | #F4F6FA | `1.23:1` |
+| --bg-skeleton on ground | dark | #2B2E35 | #10151F | `1.34:1` |
+| --bg-skeleton on sheet | light | #DDDFE5 | #FFFFFF | `1.33:1` |
+| --bg-skeleton on sheet | dark | #2B2E35 | #161D2A | `1.24:1` |
+| --bg-skeleton on elevated | light | #DDDFE5 | #F9FAFC | `1.28:1` |
+| --bg-skeleton on elevated | dark | #2B2E35 | #1B1E24 | `1.23:1` |
+| --bg-elevated w/ ink | light | #192239 | #F9FAFC | `15.13:1` |
+| --bg-elevated w/ ink | dark | #EFF4FF | #1B1E24 | `15.15:1` |
+| --hold-panel-bg w/ ink | light | #192239 | #F4F6FA | `14.60:1` |
+| --hold-panel-bg w/ ink | dark | #EFF4FF | #161D2A | `15.33:1` |
+| --text-secondary on sheet | light | #606D83 | #FFFFFF | `5.23:1` |
+| --text-secondary on sheet | dark | #ADBBD2 | #161D2A | `8.70:1` |
+| --text-secondary on tray | light | #606D83 | #F4F6FA | `4.84:1` |
+| --text-secondary on tray | dark | #ADBBD2 | #10151F | `9.41:1` |
+| --text-muted on sheet | light | #606D83 | #FFFFFF | `5.23:1` |
+| --text-muted on sheet | dark | #ADBBD2 | #161D2A | `8.70:1` |
+| --text-muted on tray | light | #606D83 | #F4F6FA | `4.84:1` |
+| --text-muted on tray | dark | #ADBBD2 | #10151F | `9.41:1` |
+| --text-muted on elevated | light | #606D83 | #F9FAFC | `5.01:1` |
+| --text-muted on elevated | dark | #ADBBD2 | #1B1E24 | `8.60:1` |
+| --border-control on sheet | light | #7C8089 | #FFFFFF | `3.96:1` |
+| --border-control on sheet | dark | #7C8089 | #161D2A | `4.27:1` |
+| --border-control on tray | light | #7C8089 | #F4F6FA | `3.66:1` |
+| --border-control on tray | dark | #7C8089 | #10151F | `4.62:1` |
+| --border-control on elevated | light | #7C8089 | #F9FAFC | `3.79:1` |
+| --border-control on elevated | dark | #7C8089 | #1B1E24 | `4.22:1` |
+| --focus-ring on sheet | light | #304FD3 | #FFFFFF | `6.59:1` |
+| --focus-ring on sheet | dark | #60A5FA | #161D2A | `6.64:1` |
+| --focus-ring on its gap | light | #304FD3 | #F4F2ED | `5.89:1` |
+| --focus-ring-on-dock | light | #304FD3 | #F4F6FA | `6.09:1` |
+| --focus-ring-on-dock | dark | #60A5FA | #0F1117 | `7.42:1` |
+| --nav-fg on dock | light | #606D83 | #F4F6FA | `4.84:1` |
+| --nav-fg on dock | dark | #ADBBD2 | #0F1117 | `9.72:1` |
+| --nav-current fg on bg | light | #FFFFFF | #304FD3 | `6.59:1` |
+| --nav-current fg on bg | dark | #FFFFFF | #3658D6 | `5.96:1` |
+| --tab-current fg on bg | light | #304FD3 | #E9EEFF | `5.70:1` |
+| --tab-current fg on bg | dark | #9CB6FF | #24365F | `5.97:1` |
+| --signal-focus on sheet | light | #304FD3 | #FFFFFF | `6.59:1` |
+| --signal-focus on sheet | dark | #9CB6FF | #161D2A | `8.48:1` |
+| --signal-focus on focus tint | light | #304FD3 | #E9EEFF | `5.70:1` |
+| --signal-focus on focus tint | dark | #9CB6FF | #24365F | `5.97:1` |
+| --btn-primary fg on bg | light | #FFFFFF | #304FD3 | `6.59:1` |
+| --btn-primary fg on bg | dark | #FFFFFF | #304FD3 | `6.59:1` |
+| --signal-clear UI on sheet | light | #067D51 | #FFFFFF | `5.17:1` |
+| --signal-clear-text on sheet | light | #03734A | #FFFFFF | `5.91:1` |
+| --signal-clear-text on sheet | dark | #5ED99E | #161D2A | `9.57:1` |
+| --signal-clear-text on tint | light | #03734A | #E6F9EE | `5.39:1` |
+| --signal-clear-text on tint | dark | #5ED99E | #0D2B1C | `8.62:1` |
+| --signal-amber UI on sheet | light | #985704 | #FFFFFF | `5.68:1` |
+| --signal-amber UI on hold panel | light | #985704 | #F4F6FA | `5.25:1` |
+| --signal-amber UI on hold panel | dark | #FEB674 | #161D2A | `9.78:1` |
+| --signal-amber-text on sheet | light | #985704 | #FFFFFF | `5.68:1` |
+| --signal-amber-text on sheet | dark | #FEB674 | #161D2A | `9.78:1` |
+| --signal-amber-text on tint | light | #985704 | #FEF3E9 | `5.19:1` |
+| --signal-amber-text on tint | dark | #FEB674 | #36210D | `8.81:1` |
+| --signal-redline UI on sheet | light | #D73431 | #FFFFFF | `4.75:1` |
+| --signal-redline-text on sheet | light | #B32322 | #FFFFFF | `6.60:1` |
+| --signal-redline-text on sheet | dark | #FEA69C | #161D2A | `8.97:1` |
+| --signal-redline-text on tint | light | #B32322 | #FFEDEB | `5.84:1` |
+| --signal-redline-text on tint | dark | #FEA69C | #391A17 | `8.36:1` |
+| Destructive label | light | #FFFFFF | #D73431 | `4.75:1` |
+| Destructive label | dark | #FFFFFF | #D73431 | `4.75:1` |
 
 ### Three-Layer Token Implementation (Web CSS + Expo React Native)
 
 ```css
 /* tokens.css — Layer 1 (Primitives) -> Layer 2 (Semantic) -> Layer 3 (Component) */
 :root {
-  /* Brand (BRAND.md, locked): the one primary action and its ink label */
+  /* Legacy colour references for printed material */
   --hum-violet-950: #1A1033; --hum-marigold-300: #F5BD54; --hum-porcelain-50: #F7F3EC;
-  /* Hum violet: the mark tile, selected navigation and the web rail */
-  --hum-violet-700: #3D2594; --hum-violet-600: #4A30AE; --hum-violet-300: #C9B8FF; --hum-violet-25: #F6F5FB;
+  /* Blue navigation colours under legacy names */
+  --hum-violet-700: #304FD3; --hum-violet-600: #3658D6; --hum-violet-300: #9CB6FF; --hum-violet-25: #F4F6FA;
   --hum-white: #FFFFFF;
+  /* Hum Blue surfaces, actions and labels */
+  --hum-register-ink: #192239; --hum-register-slate: #606D83; --hum-register-paper: #F4F6FA;
+  --hum-register-line: #E3E7ED; --hum-register-blue: #304FD3; --hum-register-sky: #E9EEFF;
+  --hum-register-night: #10151F; --hum-register-panel: #161D2A; --hum-register-steel: #2D3749;
+  --hum-register-mist: #ADBBD2; --hum-register-ice: #EFF4FF; --hum-register-glow: #9CB6FF; --hum-register-deep: #24365F;
   /* Graphite neutrals (OKLCH hue 268) */
   --hum-graphite-0: #FFFFFF; --hum-graphite-25: #F9FAFC; --hum-graphite-50: #F3F4F8; --hum-graphite-100: #ECEEF2;
   --hum-graphite-200: #DDDFE5; --hum-graphite-250: #D2D4DA; --hum-graphite-300: #C1C4CB; --hum-graphite-350: #B4B7BF;
@@ -689,16 +741,17 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
   --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA;
 
   /* Semantic (Light Daylight) */
-  --bg-ground: var(--hum-graphite-50); --bg-dock: var(--hum-violet-25); --bg-tray: var(--hum-graphite-100);
+  --bg-ground: var(--hum-register-paper); --bg-dock: var(--hum-violet-25); --bg-tray: var(--hum-register-paper);
   --bg-sheet: var(--hum-graphite-0); --bg-elevated: var(--hum-graphite-25); --bg-skeleton: var(--hum-graphite-200);
   --bg-inverse: var(--hum-graphite-900);
-  --text-primary: var(--hum-graphite-900); --text-secondary: var(--hum-graphite-700);
-  --text-muted: var(--hum-graphite-600); --text-on-fill: var(--hum-white);
-  --border-hairline: rgba(20, 22, 28, 0.08); --border-strong: rgba(20, 22, 28, 0.16);
+  --text-primary: var(--hum-register-ink); --text-secondary: var(--hum-register-slate);
+  --text-muted: var(--hum-register-slate); --text-on-fill: var(--hum-white);
+  --border-hairline: var(--hum-register-line); --border-strong: rgba(20, 22, 28, 0.16);
   --border-control: var(--hum-graphite-500);
-  --focus-ring: var(--hum-ink-900); --focus-ring-gap: var(--hum-porcelain-100); --focus-ring-on-dock: var(--focus-ring);
+  --focus-ring: var(--hum-register-blue); --focus-ring-gap: var(--hum-porcelain-100);
+  --focus-ring-on-dock: var(--focus-ring);
   --brand-violet: var(--hum-violet-700);
-  --signal-focus: var(--hum-focus-text); --signal-focus-bg: var(--hum-focus-tint);
+  --signal-focus: var(--hum-register-blue); --signal-focus-bg: var(--hum-register-sky);
   --signal-clear: var(--hum-clear-fill); --signal-clear-text: var(--hum-clear-text);
   --signal-clear-bg: var(--hum-clear-tint);
   --signal-amber: var(--hum-amber-text); --signal-amber-text: var(--hum-amber-text);
@@ -707,48 +760,48 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
   --signal-redline-bg: var(--hum-redline-tint);
 
   /* Component */
-  --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
-  --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
+  --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
+  --btn-primary-hover-overlay: rgba(16, 21, 31, 0.06);
   --nav-fg: var(--text-secondary); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
-  --nav-hairline: rgba(61, 37, 148, 0.1); --nav-hover-bg: rgba(61, 37, 148, 0.06);
-  --nav-press-bg: rgba(61, 37, 148, 0.1);
-  --tab-current-bg: rgba(61, 37, 148, 0.12); --tab-current-fg: var(--hum-violet-700);
-  --hold-panel-bg: var(--hum-porcelain-100);
+  --nav-hairline: rgba(48, 79, 211, 0.1); --nav-hover-bg: rgba(48, 79, 211, 0.06);
+  --nav-press-bg: rgba(48, 79, 211, 0.1);
+  --tab-current-bg: var(--hum-register-sky); --tab-current-fg: var(--hum-violet-700);
+  --hold-panel-bg: var(--hum-register-paper);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(152, 87, 4, 0.35);
   --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
 
   /* Wash and lift (Pass 2 look) */
-  --wash-page: linear-gradient(180deg, rgba(61, 37, 148, 0.09) 0px, rgba(61, 37, 148, 0.054) 150px, rgba(61, 37, 148, 0) 320px);
+  --wash-page: linear-gradient(180deg, rgba(48, 79, 211, 0.09) 0px, rgba(48, 79, 211, 0.054) 150px, rgba(48, 79, 211, 0) 320px);
   --lift-bg: var(--bg-sheet);
-  --lift-shadow: 0 0 0 1px rgba(61, 37, 148, 0.08), 0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(61, 37, 148, 0.08);
+  --lift-shadow: 0 0 0 1px rgba(48, 79, 211, 0.08), 0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(48, 79, 211, 0.08);
 }
 
 [data-theme="dark"] {
-  --bg-ground: var(--hum-graphite-950); --bg-dock: var(--hum-graphite-925); --bg-tray: var(--hum-graphite-925);
-  --bg-sheet: var(--hum-graphite-900); --bg-elevated: var(--hum-graphite-850); --bg-skeleton: var(--hum-graphite-800);
+  --bg-ground: var(--hum-register-night); --bg-dock: var(--hum-graphite-925); --bg-tray: var(--hum-register-night);
+  --bg-sheet: var(--hum-register-panel); --bg-elevated: var(--hum-graphite-850); --bg-skeleton: var(--hum-graphite-800);
   --bg-inverse: var(--hum-graphite-950);
-  --text-primary: var(--hum-graphite-50); --text-secondary: var(--hum-graphite-250);
-  --text-muted: var(--hum-graphite-350);
-  --border-hairline: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: var(--hum-register-ice); --text-secondary: var(--hum-register-mist);
+  --text-muted: var(--hum-register-mist);
+  --border-hairline: var(--hum-register-steel); --border-strong: rgba(255, 255, 255, 0.16);
   --focus-ring: var(--hum-cobalt-400); --focus-ring-gap: var(--bg-sheet);
   --brand-violet: var(--hum-violet-600);
-  --signal-focus: var(--hum-focus-text-dark); --signal-focus-bg: var(--hum-focus-tint-dark);
+  --signal-focus: var(--hum-register-glow); --signal-focus-bg: var(--hum-register-deep);
   --signal-clear: var(--hum-clear-text-dark); --signal-clear-text: var(--hum-clear-text-dark);
   --signal-clear-bg: var(--hum-clear-tint-dark);
   --signal-amber: var(--hum-amber-text-dark); --signal-amber-text: var(--hum-amber-text-dark);
   --signal-amber-bg: var(--hum-amber-tint-dark);
   --signal-redline: var(--hum-redline-text-dark); --signal-redline-text: var(--hum-redline-text-dark);
   --signal-redline-bg: var(--hum-redline-tint-dark);
-  --btn-primary-bg: var(--hum-porcelain-50); --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
-  --nav-hairline: rgba(201, 184, 255, 0.1); --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --btn-primary-bg: var(--hum-register-blue); --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --nav-hairline: rgba(156, 182, 255, 0.1); --nav-hover-bg: rgba(255, 255, 255, 0.08);
   --nav-press-bg: rgba(255, 255, 255, 0.12);
-  --tab-current-bg: rgba(201, 184, 255, 0.12); --tab-current-fg: var(--hum-violet-300);
-  --hold-panel-bg: var(--hum-graphite-850);
+  --tab-current-bg: var(--hum-register-deep); --tab-current-fg: var(--hum-violet-300);
+  --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
-  --wash-page: linear-gradient(180deg, rgba(74, 48, 174, 0.22) 0px, rgba(74, 48, 174, 0.12) 150px, rgba(74, 48, 174, 0) 340px);
+  --wash-page: linear-gradient(180deg, rgba(54, 88, 214, 0.22) 0px, rgba(54, 88, 214, 0.12) 150px, rgba(54, 88, 214, 0) 340px);
   --lift-bg: var(--bg-elevated);
-  --lift-shadow: inset 0 1px 0 #C9B8FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --lift-shadow: inset 0 1px 0 #9CB6FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 ```
 
@@ -756,17 +809,17 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
 // theme.ts — Expo / React Native 1:1 token map
 export const humTheme = {
   light: {
-    canvas: '#F3F4F8', surface: '#FFFFFF', surfaceSubtle: '#ECEEF2', surfaceElevated: '#F9FAFC', dock: '#F6F5FB',
-    textPrimary: '#14161C', textSecondary: '#4C5059', textMuted: '#656972', hairline: 'rgba(20, 22, 28, 0.08)',
-    ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', focus: '#1F4FCC', focusBg: '#EEF4FF',
+    canvas: '#F4F6FA', surface: '#FFFFFF', surfaceSubtle: '#F4F6FA', surfaceElevated: '#F9FAFC', dock: '#F4F6FA',
+    textPrimary: '#192239', textSecondary: '#606D83', textMuted: '#606D83', hairline: '#E3E7ED',
+    ctaPrimaryBg: '#304FD3', ctaPrimaryFg: '#FFFFFF', focus: '#304FD3', focusBg: '#E9EEFF',
     clear: '#067D51', clearText: '#03734A', clearBg: '#E6F9EE',
     amber: '#985704', amberText: '#985704', amberBg: '#FEF3E9',
     redline: '#D73431', redlineText: '#B32322', redlineBg: '#FFEDEB',
   },
   dark: {
-    canvas: '#090B0F', surface: '#14161C', surfaceSubtle: '#0F1117', surfaceElevated: '#1B1E24', dock: '#0F1117',
-    textPrimary: '#F3F4F8', textSecondary: '#D2D4DA', textMuted: '#B4B7BF', hairline: 'rgba(255, 255, 255, 0.08)',
-    ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', focus: '#A2C1FE', focusBg: '#152341',
+    canvas: '#10151F', surface: '#161D2A', surfaceSubtle: '#10151F', surfaceElevated: '#1B1E24', dock: '#0F1117',
+    textPrimary: '#EFF4FF', textSecondary: '#ADBBD2', textMuted: '#ADBBD2', hairline: '#2D3749',
+    ctaPrimaryBg: '#304FD3', ctaPrimaryFg: '#FFFFFF', focus: '#9CB6FF', focusBg: '#24365F',
     clear: '#5ED99E', clearText: '#5ED99E', clearBg: '#0D2B1C',
     amber: '#FEB674', amberText: '#FEB674', amberBg: '#36210D',
     redline: '#FEA69C', redlineText: '#FEA69C', redlineBg: '#391A17',
@@ -853,8 +906,8 @@ Dark layers now step up `#090B0F` → `#14161C` → `#1B1E24`, and the dark tray
 | `--focus-ring` on its gap | `#17161B` on `#F4F2ED` · 16.08 · +97.0 | — | 3 · 30 |
 | `--focus-ring-on-dock` | `#60A5FA` on `#14161C` · 7.11 · −51.4 | `#60A5FA` on `#090B0F` · 7.75 · −52.2 | 3 · 30 |
 | `--nav-fg` on dock | `#C1C4CB` on `#14161C` · 10.36 · −70.0 | `#C1C4CB` on `#090B0F` · 11.28 · −70.7 | 4.5 · 60 |
-| `--nav-current` fg on bg | `#FFFFFF` on `#3D2594` · 11.11 · −98.8 | `#FFFFFF` on `#4A30AE` · 9.03 · −94.5 | 4.5 · 60 |
-| `--tab-current` fg on bg | `#3D2594` on `#DDDBEC` · 8.15 · +74.8 | `#C9B8FF` on `#20202C` · 9.03 · −67.5 | 4.5 · 60 |
+| `--nav-current` fg on bg | `#FFFFFF` on `#304FD3` · 11.11 · −98.8 | `#FFFFFF` on `#3658D6` · 9.03 · −94.5 | 4.5 · 60 |
+| `--tab-current` fg on bg | `#304FD3` on `#DDDBEC` · 8.15 · +74.8 | `#9CB6FF` on `#20202C` · 9.03 · −67.5 | 4.5 · 60 |
 | `--signal-focus` on sheet | `#1F4FCC` on `#FFFFFF` · 6.89 · +83.0 | `#A2C1FE` on `#14161C` · 9.99 · −68.0 | 4.5 · 60 |
 | `--signal-focus` on focus tint | `#1F4FCC` on `#EEF4FF` · 6.24 · +76.2 | `#A2C1FE` on `#152341` · 8.60 · −66.1 | 4.5 · 60 |
 | `--btn-primary` fg on bg | `#1A1033` on `#F5BD54` · 10.54 · +71.9 | `#1A1033` on `#F7F3EC` · 16.29 · +97.7 | 4.5 · 60 |
@@ -1694,7 +1747,7 @@ While the keyboard is open, the dock takes up layout space below the scrolling c
 
 Values in *Hum accents*. The tag chip replaces every bare mono ID on rows, trays, planner tiles and record meta lines; the full secondary code (`AST-0187`) stays bare mono in meta. The equipment tile sits leading in rows and beside the asset name in record headers (never beside a work order title). The Hum mark is always the real mark in white on the violet tile (sidebar, phone nav bar on root screens), never a letter tile.
 
-**Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-violet` (`#3D2594` light, `#4A30AE` dark) and the mark is white in both themes. Use the pixel-snapped `hum-mark-16-*` file only when the mark is exactly `16px`; at every other size (including the `18pt/dp` root nav bar mark) use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
+**Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-violet` (`#304FD3` light, `#3658D6` dark) and the mark is white in both themes. Use the pixel-snapped `hum-mark-16-*` file only when the mark is exactly `16px`; at every other size (including the `18pt/dp` root nav bar mark) use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
 
 | Where | Tile | Mark | File |
 | --- | --- | --- | --- |
@@ -3742,6 +3795,12 @@ Review source: [Paper · M2 #149 Documents & Work Instructions](https://app.pape
   - **Saving to the phone.** While a copy downloads, the availability slot reads mono `Saving · 40%` (no spinner; static under Reduce Motion) and becomes `On this phone` only when the exact version is saved. Failure keeps the row and source visible: `Couldn't save to this phone. Try again.`; when the device is full: `Not enough space on this phone to keep this file.` Online, the row still opens from the server.
 - **Review evidence.** Paper shows dense work order lists, PDF/image/download treatment, first load and refresh error, long filenames, large text, role-hidden actions, version selection and historical archive access, safety approval, file-size and upload errors, QR access, and offline/sync behavior. References compare real screens: [MaintainX procedure in work](https://help.getmaintainx.com/add-a-procedure) and [Limble instructions](https://apps.apple.com/us/app/limble-cmms/id1131608216) for nearby work steps, [Jobber iOS](https://mobbin.com/screens/9b0b8867-bb54-490a-a96c-bbaa1bbdb70a) for a visible instructions entry, [Google Drive iOS](https://mobbin.com/screens/167d6331-1f51-4d6e-88f7-737f33b343c0) for explicit local availability, and [Notion web](https://mobbin.com/screens/3647446f-f959-4e58-baba-ef7e4f9ab6b0) for reviewing a historical version with content in context. Work instruction placement in PMs and part documents follow their own milestones.
 
+### Hum Blue · Shift inspection and field navigation
+
+The fitted week is a seven-day index. Read crew load, the first job, total jobs and exceptions together. Select a shift for the full list and its existing job actions in an anchored, non-modal popover. Its day action focuses that crew in the expanded day. Wide columns keep direct tile dragging. The week range opens a jump control using site dates. Escape and light dismissal close a popover. The phone keeps the day agenda, touch-sized date strip and the pinned backlog. Moving to a date never moves work.
+
+Use the popover token for anchored reveals and the morph token for local disclosures. No travel on reduced motion or keyboard traversal. Photographs take precedence over equipment symbols. Line drawings represent equipment families only, never condition. Keep record identity separate from operational, readiness and sync signals.
+
 ### Planner’s Week, Crews & Shifts (#150)
 
 Round 1 review source. Made in Paper with the Design System and Mobbin Best Practices and Search skills. [Paper · M2 #150 Planner’s Week, Crews & Shifts](https://app.paper.design/file/01M8YCV2701YR9Y7ZPFX6JSF1G/p-1-0). Uses the existing Quiet Flow tokens, SIG-01 Readiness, SIG-03 Proposal, SIG-04 Crew Capacity and SIG-05 Sync. Fixtures are invented. Sources: [#150](https://github.com/akinduroifedayo/hum/issues/150), [Work order rules 2, 7–8, 14, 16–17 and 24](specs/hum-v1.md#work-order-rules), PM rule 6, Sites rule 10, stories 9, 43 and 44, [Q8](https://github.com/akinduroifedayo/hum/pull/203) and [status moves](https://github.com/akinduroifedayo/hum/pull/206).
@@ -4852,3 +4911,47 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 - **Don't** show a status, hold reason or other category as text alone, use an emoji or text glyph as its icon, write the number a screen is about into a sentence (make it a readout), or show On hold in a different form on any surface.
 - **Don't** fill a button with cobalt (AI actions included: standard secondary + the AI marker), show a default `Scheduled` pill or a met-readiness strip, grey out a readiness control a role may not use (hide it), or let readiness block any move other than starting with an unmet Permit or lockout.
 - **Don't** port iOS chrome onto Android or hide a sync state that needs attention (*Sync status placement*), offline queue counts, sync conflicts, meter jump warnings, or `-1` zero-stock flags.
+
+## Field review in the isolated design worktree
+
+This review follows real maintenance work across the existing screens. It records design options for evaluation. The deployed design and approval history above remain in force.
+
+- **Navigation and registers.** Keep the labelled rail and its keyboard order. Hover intent opens contextual destinations. Keyboard users can enter with the arrow key toward the page. The command menu includes the same permitted modules. Keep site context and active filters visible. Offer a compact desktop queue next to the work order, with the single record view still available.
+- **Work order.** Give the report, equipment and next action the first reading position. A request photo stays on its originating request. Expose verified photo references to site readers through the work order. Keep the existing permission check for file contents. Label its source, preserve the frame and use a text-only layout when unavailable. Keep guest and requester boundaries. Keep status and readiness distinct. Explain the permit gate before start. Keep the people and time behind each decision available. Give execution steps precedence over cost on open work.
+- **Routes.** The ordered checkpoints and step links on a work order come from its issued copy. Show the location and progress, identify the equipment on each linked step and let the planner jump to that step. A route definition can change after issue. Show its current instructions separately from the open order's recorded progress.
+- **Site and inventory.** Carry the equipment register up the location tree, scoped to the selected branch. Group the asset’s maintenance, meters, parts, documents and costs. Put available quantities and bin locations before the usage history. Keep requested, approved, ordered and usable stock distinct.
+- **Purchasing.** Distinguish unit buying from an unknown pack count. Keep the agreed quantity, full pack price, equivalent unit price, destination and promised date together. In a terms comparison mark each visible change while retaining both versions and the reviewed total.
+- **Planning.** Compare demand with the actual shift capacity. Keep Full week as the default. Capacity shows the same working shifts, job counts, missing estimates and readiness without expanding every job. Opening a cell focuses that shift in Day. Off-shift blocks remain hatched. A bar shows known estimates only. Show the start gate first on narrow tiles. Keep week bands together when sorting PMs by due point. Use the same counts for the chart, legend and drill-down. A generated proposal always needs human review.
+- **Phone.** Keep the permission-based tab set, large titles and platform-specific controls. On long equipment records, a contents control beside Back and More jumps to the sections currently on the page. Size the document reader to the page and available display. Use a searchable sheet for long lists. A touch target carries a full spoken name even when its visible name is compact. Return focus after dismissal. Respect reduced motion and never animate repetitive row navigation.
+- **Sync and handoff.** Account for each item in Waiting for you. Show an author’s pending changes in Sent on web with the same record and timeline as Review queue, without decision controls. Keep the role that decides separate from the author. Use vertical queue choices with icons and counts in the tray. Value choices carry equal weight and align on their shared baseline. Emphasize the differing characters in a printed code on both sides. Include a date for earlier site days.
+- **Notifications.** Keep the panel close to the open record. In the wide full list, separate the unfiltered queues from feed filters. Arrow keys, Home and End move between rows. Selecting a row still requires activation. Filtered empty states offer a way to see everything.
+- **Administration.** Search the permissions the product already computes. Keep per-person grants and the reference role matrix separate. Preserve own-record and company-level qualifications.
+
+### Field review · operational layouts
+
+These choices belong to the isolated redesign. They are open for comparison against the original revision.
+
+- Use the sheet as the work surface. Group related actions by task, align them to the data they operate on and keep the current scope visible. Use color for meaning, with indigo for identity and focus and yellow for the principal action. Keep the narrow, labelled rail. Dense rows, supplementary panels and desktop hover controls give way to direct actions and native sheets on a phone.
+- A selected record uses the whole surface, a change in emphasis and a non-color cue where needed. Keep an independent keyboard outline and actual selected or current semantics. A one-sided stripe never identifies selection. Separate read state, schedule status, safety, missing information and review.
+- Keep IDs readable without an outline around every code. Distinguish a lifecycle step from an action. Use aligned tabular numerals for comparisons, Geist for controls and Barlow Semi Condensed for the primary record title. Use the existing Hum equipment symbols and a common Lucide set for actions. Use icon-only controls with names and a way to discover the action.
+- Keep shadcn adaptations at the existing web UI boundary. The table presents the same model as the compact list and inspector. TanStack Table 8 owns presentation where the table needs it. Use Recharts 3 in reports with the underlying values and actions available without a pointer. Keep React Aria and UI SDK controls for behaviors already established in the application.
+- Focus remains at the initiating control or follows the opened record. Scope and selection change immediately. Tie transitions to their origin, respect reduced motion and keep actions interruptible. Keep touch targets, accessibility labels, offline queues and role checks in force on every layout.
+
+### Field review · PM compliance history
+
+Show the denominator, target state and missing cycles beside a breakdown of the same due work by date. Count by the existing report day for each cycle or route checkpoint. A blank day has no cycle due. Never draw it as zero percent. Keep the original outcome breakdown, exact definition, exclusion reasons and drill paths. Sparse periods can use dated rows instead of a chart.
+
+Selecting an interval opens only its due cycles. The parent range, filters and current position survive the visit. Give a keyboard or screen reader the same counts and actions, and offer adjacent periods on phones without requiring a precise tap on a bar. Keep the report usable from the existing offline cache, including records saved before the optional period totals arrived.
+
+### Field review · equipment
+
+Use one count per job in the site register, attached to its own asset. A closed or cancelled order belongs in history. Keep filter results independent of the equipment’s service state. The asset maintenance page includes the child assembly until the user asks to see the direct jobs. Returning from the register restores the filter, sort and row. Keep the site’s location list available for place edits and label printing.
+
+A phone’s scan action sits beside equipment search. Keep flags, labels, search and location browsing distinct. Collapse the long flag button on an equipment record so the work beneath stays legible. In the checklist, retain the work order number after the identity line scrolls away.
+
+### Field review · secondary workflows
+
+- Use the existing blue operational theme and type scale. Group queue entries by task, give quantities, money and dates a stable alignment, and keep the primary action next to the record or form it affects. A preview never approves or commits a change.
+- A reference section with several rows can fold from its heading. Start open, show the count where known, retain the contents and leave editing controls, required steps, warnings and recovery actions visible. Keep separate controls for actions that change data.
+- Use local search for long sets already in memory. Preserve the original grouping, scope, selection and order. Clearing a search restores the original list. Never filter a safety acknowledgement or imply a local result covers other pages.
+- On phones the sheet follows native safe areas. Give a field the full row for a query, stack values at large text sizes and keep account, identity, asset and site context close to actions. Use one restrained transition at the control that changed. Honour reduced motion and the existing back, focus and dismissal contracts.

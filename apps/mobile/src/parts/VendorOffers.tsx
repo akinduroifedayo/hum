@@ -114,7 +114,7 @@ export function VendorOffers({
             key={offer.id}
             style={[
               vendorStyles.card,
-              { borderColor: inspected ? colors.brandViolet : colors.hairline },
+              { borderColor: inspected ? colors.focus : colors.hairline },
             ]}
           >
             <Pressable

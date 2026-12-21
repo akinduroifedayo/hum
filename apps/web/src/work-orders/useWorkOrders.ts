@@ -188,12 +188,17 @@ export function useWorkOrders({
   }, [active, online, watchQueue, loadList, siteId]);
 
   const settle = useCallback(
-    (id: string, result: WorkOrdersResult<WorkOrderDetail>, asked: string) => {
+    (
+      id: string,
+      result: WorkOrdersResult<WorkOrderDetail>,
+      asked: string,
+      fromWrite = false,
+    ) => {
       if (site.current !== asked) return;
       const now = new Date().toISOString();
       setDetails((was) => ({
         ...was,
-        [id]: detailAfter(was[id], result, now),
+        [id]: detailAfter(was[id], result, now, fromWrite),
       }));
       if (result.ok)
         setList((was) =>
@@ -234,7 +239,7 @@ export function useWorkOrders({
         else pendingWrites.current.delete(asked);
       });
       if (result.ok) {
-        settle(result.value.work_order.id, result, asked);
+        settle(result.value.work_order.id, result, asked, true);
         if (changesBreakIn && refreshProjection && site.current === asked)
           reload();
       } else if (id && result.error.error === "not_found") {

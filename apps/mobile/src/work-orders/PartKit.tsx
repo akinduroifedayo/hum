@@ -37,6 +37,7 @@ import { Input } from "./WorkOrdersScreen";
 export function PartKit({ host }: { host: ReservationHost }) {
   const [editor, setEditor] = useState<PartKitEditor | null>(null);
   const [message, setMessage] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [writeBlocked, setWriteBlocked] = useState(false);
   const heading = useRef<HostInstance>(null);
   const opener = useRef<HostInstance | null>(null);
@@ -72,6 +73,17 @@ export function PartKit({ host }: { host: ReservationHost }) {
     !pending &&
     !host.kitQueued;
   const verified = kitVerifier(kit, host);
+  const compact =
+    !!verified &&
+    !view.split &&
+    !view.blockers.length &&
+    view.placements.length > 0 &&
+    view.placements.every((p) =>
+      p.rows.every((row) => row.held === 0 && row.shortage === 0),
+    );
+  const toggle = expanded
+    ? t("session.part-kit.hideBins")
+    : t("session.part-kit.showBins");
   const show = (next: PartKitEditor | null) => {
     setMessage("");
     setEditor(next);
@@ -96,53 +108,76 @@ export function PartKit({ host }: { host: ReservationHost }) {
       >
         {kitWords.title}
       </HumText>
-      <Line>
-        {host.order.code ?? host.order.id} · {host.order.title}
-      </Line>
-      {view.placements.map((placement) => (
-        <View key={placement.id} style={{ gap: spacing.unit }}>
-          <HumText
-            type="body"
-            accessibilityRole="header"
-            color={colors.textSecondary}
-          >
-            {placement.name}
+      {kit.staging_spot && (
+        <View style={{ gap: spacing.unit }}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {kitWords.spot}
           </HumText>
-          {placement.rows.map((row) => (
-            <View key={row.id} style={{ gap: spacing.unit }}>
-              <Line>{row.name}</Line>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "flex-start",
-                  gap: spacing.unit,
-                }}
-              >
-                {row.shortage > 0 && (
-                  <Icon name="warning" size={16} color={colors.amberText} />
-                )}
-                <View style={{ flex: 1 }}>
-                  <Line live>
-                    {kitWords.progress(row.held, row.picked, row.shortage)}
-                  </Line>
-                </View>
-              </View>
-              {canWrite && row.held > 0 ? (
-                <KitButton
-                  label={kitWords.pick}
-                  spokenName={kitWords.openPick(row.name, row.bin)}
-                  open={(target) => {
-                    opener.current = target;
-                    show(new PartKitEditor(pickDraft(kit, row.id)));
-                  }}
-                />
-              ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
-                <Line>{kitWords.picked}</Line>
-              ) : null}
-            </View>
-          ))}
+          <HumText type="row-title" color={colors.textPrimary}>
+            {kit.staging_spot}
+          </HumText>
         </View>
-      ))}
+      )}
+      {verified && (
+        <View style={styles.confirmed}>
+          <Icon name="check" size={17} color={colors.clearText} />
+          <HumText type="meta" color={colors.clearText} style={{ flex: 1 }}>
+            {verified}
+          </HumText>
+        </View>
+      )}
+      {compact && (
+        <TextButton
+          align="start"
+          label={toggle}
+          onPress={() => setExpanded(!expanded)}
+        />
+      )}
+      {(!compact || expanded) &&
+        view.placements.map((placement) => (
+          <View key={placement.id} style={{ gap: spacing.unit }}>
+            <HumText
+              type="body"
+              accessibilityRole="header"
+              color={colors.textSecondary}
+            >
+              {placement.name}
+            </HumText>
+            {placement.rows.map((row) => (
+              <View key={row.id} style={{ gap: spacing.unit }}>
+                <Line>{row.name}</Line>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "flex-start",
+                    gap: spacing.unit,
+                  }}
+                >
+                  {row.shortage > 0 && (
+                    <Icon name="warning" size={16} color={colors.amberText} />
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Line live>
+                      {kitWords.progress(row.held, row.picked, row.shortage)}
+                    </Line>
+                  </View>
+                </View>
+                {canWrite && row.held > 0 ? (
+                  <KitButton
+                    label={kitWords.pick}
+                    spokenName={kitWords.openPick(row.name, row.bin)}
+                    open={(target) => {
+                      opener.current = target;
+                      show(new PartKitEditor(pickDraft(kit, row.id)));
+                    }}
+                  />
+                ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
+                  <Line>{kitWords.picked}</Line>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ))}
       {view.split && (
         <View>
           <Line>{kitWords.split}</Line>
@@ -151,12 +186,7 @@ export function PartKit({ host }: { host: ReservationHost }) {
           ))}
         </View>
       )}
-      {kit.staging_spot && (
-        <Line>
-          {kitWords.spot} · {kit.staging_spot}
-        </Line>
-      )}
-      {verified && <Line>{verified}</Line>}
+
       {view.nothingHeld && (
         <Line warning>{t("session.part-kit.nothingHeld")}</Line>
       )}
@@ -410,5 +440,6 @@ function KitSheet({
 }
 
 const styles = StyleSheet.create({
+  confirmed: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   sheetHead: { paddingHorizontal: screenMargin },
 });

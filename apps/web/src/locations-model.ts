@@ -1,5 +1,6 @@
 import {
   buildTree,
+  containsRecordText,
   type LocationChanges,
   type LocationNameProblem,
   type LocationRow,
@@ -141,10 +142,9 @@ export function matches(
   row: { name: string; code: string | null },
   query: string,
 ): boolean {
-  const q = query.trim().toLowerCase();
   return (
-    row.name.toLowerCase().includes(q) ||
-    (row.code ?? "").toLowerCase().includes(q)
+    containsRecordText(row.name, query) ||
+    containsRecordText(row.code ?? "", query)
   );
 }
 

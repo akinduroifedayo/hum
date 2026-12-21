@@ -229,14 +229,13 @@ describe("hold and manual time inputs (#648)", () => {
     assert.match(hold, /import \{ Input \} from "\.\/WorkOrdersScreen";/);
     assert.doesNotMatch(hold, /<TextInput\b/);
     assert.doesNotMatch(hold, /noteInput|numInput/);
-    // The shared field: hairline, 8px radius, 44pt, body label, red on error.
     assert.match(
       screen,
-      /input: \{\s*minHeight: 44,[^}]*borderWidth: StyleSheet\.hairlineWidth,\s*borderRadius: radius\.md,/,
+      /input: \{\s*minHeight: 48,[^}]*borderWidth: StyleSheet\.hairlineWidth,\s*borderRadius: radius\.md,/,
     );
     assert.match(
       screen,
-      /borderColor: error \|\| invalid \? colors\.redline : colors\.hairline/,
+      /borderColor:\s*error \|\| invalid\s*\? colors\.redline\s*:\s*focused\s*\? colors\.focus\s*:\s*colors\.hairline/,
     );
   });
 

@@ -403,6 +403,7 @@ export function AuditTrailScreen({
       <FlatList
         data={rows}
         keyExtractor={(row) => row.key}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         onScroll={pages.onScroll}
         scrollEventThrottle={100}
@@ -662,7 +663,12 @@ function SearchField({
         <Press
           label={words.clearSearch}
           onPress={() => onChange("")}
-          hitSlop={spacing.sm}
+          style={{
+            minWidth: 40,
+            minHeight: 44,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <Icon name="close" size={18} color={colors.textSecondary} />
         </Press>

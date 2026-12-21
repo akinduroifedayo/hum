@@ -42,6 +42,8 @@ export type IconId =
   | "building"
   | "pencil"
   | "person"
+  | "expand"
+  | "shrink"
   | "sidebar"
   | "plus"
   | "copy"
@@ -317,19 +319,27 @@ export function navFor(width: number): ShellNav {
  * shift is on at `now`, by the site's clock. Someone in two crews counts once.
  */
 export function peopleOnShift(setup: ScheduleSetup, now: Date): number {
+  return shiftRoster(setup, now).length;
+}
+
+export function shiftRoster(setup: ScheduleSetup, now: Date) {
   const { day, clock } = localClock(now, setup.time_zone);
   const on = new Set(
     liveShifts(setup.shifts)
       .filter((s) => shiftOnAt(s, day, clock))
       .map((s) => s.id),
   );
-  const active = new Set(setup.people.filter((p) => p.active).map((p) => p.id));
-  return new Set(
+  const assigned = new Set(
     liveCrews(setup.crews)
       .filter((c) => c.shift_id !== null && on.has(c.shift_id))
-      .flatMap((c) => c.member_ids)
-      .filter((id) => active.has(id)),
-  ).size;
+      .flatMap((c) => c.member_ids),
+  );
+  const roster = new Map(
+    setup.people
+      .filter((person) => person.active && assigned.has(person.id))
+      .map((person) => [person.id, person]),
+  );
+  return [...roster.values()];
 }
 
 /** The browser's default text size; 200% text doubles it. */

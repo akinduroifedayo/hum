@@ -80,12 +80,16 @@ import {
   type InboxList,
   type PhoneNotifications,
 } from "../inbox/NotificationFeed";
-import { inboxBadge, type RowTarget } from "../inbox/notifications.ts";
+import {
+  inboxBadge,
+  type RowTarget,
+  waitingRows,
+} from "../inbox/notifications.ts";
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
+import { AssetSection } from "../locations/AssetSections";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import type { PartsApi } from "../parts/api.ts";
-import { stockCopy } from "../parts/copy.ts";
 import {
   PurchaseFixtureScreen,
   PurchaseHarness,
@@ -166,17 +170,10 @@ import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
 import { useKeyboardShown } from "./pinned-bar";
 import { closePmAt, openPmFrom, type PmsOpen } from "./pm-trail.ts";
-import {
-  IconTile,
-  SheetButton,
-  SheetRows,
-  SheetSection,
-  SiteSheet,
-} from "./SiteSheet";
+import { IconTile, SheetRows, SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay, ScreenId } from "./sheet.ts";
 import { type SyncPill, shellSyncPill, shownSyncError } from "./sync.ts";
-import { TabWash } from "./TabWash";
 import {
   type AddAction,
   addActions,
@@ -201,7 +198,50 @@ import {
   useShell,
   useShellStatus,
 } from "./ui";
-import { tabRootWashed } from "./wash.ts";
+
+function ModuleButton({
+  label,
+  spokenLabel,
+  icon,
+  trailing,
+  onPress,
+}: {
+  label: string;
+  spokenLabel?: string;
+  icon: IconName;
+  trailing?: React.ReactNode;
+  onPress: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  return (
+    <Press
+      label={spokenLabel ?? label}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        width: "100%",
+        minHeight: platform === "ios" ? 54 : 58,
+        paddingVertical: spacing.sm,
+        paddingHorizontal: spacing.lg,
+        gap: spacing.md,
+      }}
+    >
+      <Icon name={icon} size={21} color={colors.focus} />
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        style={{ fontWeight: "600", flex: 1 }}
+      >
+        {label}
+      </HumText>
+      {trailing}
+      {fontScale <= 1.3 ? (
+        <Icon name="chevron-right" size={16} color={colors.textSecondary} />
+      ) : null}
+    </Press>
+  );
+}
 
 const tabIcons: Record<TabId, IconName> = {
   home: "today",
@@ -314,8 +354,10 @@ function InboxBar({
 
 interface HeaderProps {
   session: Session;
+  registerAdd?: { label: string; onPress: () => void; icon: IconName } | null;
   title: string;
   onOpenSheet: () => void;
+  onReview?: () => void;
   onScan: (() => void) | undefined;
 }
 
@@ -331,7 +373,9 @@ function Header(props: HeaderProps) {
 /** The Hum mark, the site chip, the sync pill when it has one and Scan: the row that stays pinned. */
 function HeaderBar({
   session,
+  registerAdd,
   onOpenSheet,
+  onReview,
   onScan,
 }: Omit<HeaderProps, "title">) {
   const { colors, scheme, platform, fontScale } = useShell();
@@ -391,7 +435,9 @@ function HeaderBar({
         />
       </Press>
       <View style={styles.topRowEnd}>
-        {sync ? <BarPill fit={layout.pill} pill={sync} /> : null}
+        {sync ? (
+          <BarPill fit={layout.pill} pill={sync} onReview={onReview} />
+        ) : null}
         {onScan ? (
           <Press
             label={header.scan}
@@ -410,6 +456,35 @@ function HeaderBar({
             <Icon name="scan" color={colors.textPrimary} />
           </Press>
         ) : null}
+        {registerAdd && (
+          <Press
+            label={registerAdd.label}
+            onPress={registerAdd.onPress}
+            style={{
+              width: target.size,
+              height: target.size,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <View
+              style={{
+                width: platform === "ios" ? 30 : 38,
+                height: platform === "ios" ? 30 : 38,
+                backgroundColor: colors.ctaPrimaryBg,
+                borderRadius: platform === "ios" ? 15 : 12,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon
+                name={registerAdd.icon}
+                color={colors.ctaPrimaryFg}
+                size={21}
+              />
+            </View>
+          </Press>
+        )}
       </View>
     </View>
   );
@@ -872,7 +947,7 @@ function FlagTip({
   );
 }
 
-/** Your flags and Flags to handle with its waiting count, under the Assets header. */
+/** Site flag lists. Only reviewers see the pending count. */
 function FlagEntries({
   flags,
   onOpen,
@@ -880,7 +955,7 @@ function FlagEntries({
   flags: PhoneFlags;
   onOpen: (open: FlagsOpen) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const waiting = flags.flags.filter((f) => f.status === "waiting").length;
   const entry = (label: string, list: "handle" | "yours", count?: number) => (
     <Press
@@ -890,18 +965,21 @@ function FlagEntries({
           : `${label}, ${count.toLocaleString("en-US")}`
       }
       onPress={() => onOpen({ kind: "list", list })}
-      style={[styles.flagEntry, { borderColor: colors.hairline }]}
+      style={[styles.flagEntry, { minHeight: touchTarget[platform].size }]}
     >
-      <Icon name="flag" size={18} color={colors.textPrimary} />
-      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
+      <Icon name="flag" size={18} color={colors.textSecondary} />
+      <HumText type="body" color={colors.textPrimary} style={styles.flagLabel}>
         {label}
       </HumText>
       {count === undefined ? null : (
-        <HumText type="body" mono color={colors.textSecondary}>
+        <HumText
+          type="body"
+          mono
+          color={count > 0 ? colors.textPrimary : colors.textSecondary}
+        >
           {count.toLocaleString("en-US")}
         </HumText>
       )}
-      <Icon name="chevron-right" size={16} color={colors.textMuted} />
     </Press>
   );
   return (
@@ -1150,7 +1228,8 @@ function Frame({
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
-  const { colors, scheme, platform, fontScale } = useShell();
+  const baseShell = useShell();
+  const { scheme, platform, fontScale } = baseShell;
   const status = useShellStatus();
   const topInset = useTopInset();
   const safeBottom = useBottomInset();
@@ -1169,7 +1248,6 @@ function Frame({
     api: PhonePurchases;
   } | null>(null);
   const [scannedStockActive, setScannedStockActive] = useState(false);
-  const [stockAddToken, setStockAddToken] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [todayRefreshCount, setTodayRefreshCount] = useState(0);
   const [refreshingSince, setRefreshingSince] = useState<number | null>(null);
@@ -1244,6 +1322,8 @@ function Frame({
   const layout = tabLayout(who);
   // A site switch or role change that drops the open tab goes Home.
   const tab = tabAfterChange(chosen, layout);
+  const register = tab === "work" && !!workOrders;
+  const { colors } = baseShell;
   useEffect(() => {
     if (tab !== chosen) setTab(tab);
   }, [tab, chosen]);
@@ -1327,6 +1407,14 @@ function Frame({
   }, [site.id]);
   const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
   const complianceOpen = compliance !== null && complianceSite === site.id;
+  const orders = workOrders?.orders;
+  const reportOrders = useMemo(
+    () =>
+      complianceOpen && orders
+        ? new Set(orders.map((order) => order.id))
+        : null,
+    [complianceOpen, orders],
+  );
   const pmList = pms?.facts.nodes;
   const workData = useMemo(
     () =>
@@ -1420,67 +1508,63 @@ function Frame({
     }
   }, [pendingPartId, layout]);
 
-  const add =
-    tab === "stock" && !stockRecordOpen && mayAdd("stock", held)
+  const stockRoot = tab === "stock" && !stockRecordOpen && !!parts;
+  const showAddPart = stockRoot && mayAdd("stock", held);
+  const add = showAddPart
+    ? null
+    : tab === "assets" &&
+        mayEdit &&
+        assets.query === null &&
+        assets.asset?.state !== "retired" &&
+        (!assets.asset || assets.level !== null)
       ? {
-          label: stockCopy.addPart,
-          onPress: () => setStockAddToken((n) => n + 1),
+          label: assets.addLabel,
+          onPress: assets.add,
           icon: "plus" as const,
           request: false,
         }
       : tab === "assets" &&
-          mayEdit &&
-          assets.query === null &&
-          assets.asset?.state !== "retired" &&
-          (!assets.asset || assets.level !== null)
+          flags?.mayFlag &&
+          primaryAction("assets", held) === "flag" &&
+          assets.query === null
         ? {
-            label: assets.addLabel,
-            onPress: assets.add,
-            icon: "plus" as const,
+            label: assets.asset
+              ? flagCopy.flagNotInHum
+              : flagCopy.flagEquipment,
+            onPress: () =>
+              setFlagsOpen({
+                kind: "raise",
+                start: {
+                  location_id: assets.asset?.location_id ?? assets.level,
+                  near_asset_id: assets.asset?.id ?? null,
+                  name: "",
+                },
+              }),
+            icon: "flag" as const,
             request: false,
           }
-        : tab === "assets" &&
-            flags?.mayFlag &&
-            primaryAction("assets", held) === "flag" &&
-            assets.query === null
-          ? {
-              label: assets.asset
-                ? flagCopy.flagNotInHum
-                : flagCopy.flagEquipment,
-              onPress: () =>
-                setFlagsOpen({
-                  kind: "raise",
-                  start: {
-                    location_id: assets.asset?.location_id ?? assets.level,
-                    near_asset_id: assets.asset?.id ?? null,
-                    name: "",
-                  },
-                }),
-              icon: "flag" as const,
-              request: false,
-            }
-          : !rootAdd || adding.kind === "none"
-            ? null
-            : adding.kind === "sheet"
+        : !rootAdd || adding.kind === "none"
+          ? null
+          : adding.kind === "sheet"
+            ? {
+                label: addSheet.title,
+                onPress: () => setAddOpen(true),
+                icon: "plus" as const,
+                request: false,
+              }
+            : adding.kind === "request"
               ? {
-                  label: addSheet.title,
-                  onPress: () => setAddOpen(true),
+                  label: addSheet.request,
+                  onPress: () => runAdd("request"),
+                  icon: "plus" as const,
+                  request: true,
+                }
+              : {
+                  label: addSheet[adding.action],
+                  onPress: () => runAdd(adding.action),
                   icon: "plus" as const,
                   request: false,
-                }
-              : adding.kind === "request"
-                ? {
-                    label: addSheet.request,
-                    onPress: () => runAdd("request"),
-                    icon: "plus" as const,
-                    request: true,
-                  }
-                : {
-                    label: addSheet[adding.action],
-                    onPress: () => runAdd(adding.action),
-                    icon: "plus" as const,
-                    request: false,
-                  };
+                };
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const { width } = useWindowDimensions();
@@ -1597,6 +1681,7 @@ function Frame({
     setPurchaseOpen(null);
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
+    if (id === tab) setScrollTopAsked((n) => n + 1);
     if (id !== "inbox" || tab === "inbox") setInboxNav(null);
     if (id !== "requests" || tab === "requests") setRequestOpen(null);
     setTab(id);
@@ -1919,7 +2004,23 @@ function Frame({
       ? barHeight + fabClearance
       : messagesBottom + spacing["3xl"]);
   const noRead = noWorkOrdersOf(session);
+  const canOpenReview =
+    inboxShown &&
+    status.sync.kind === "needs-review" &&
+    waitingRows({
+      held,
+      inbox: inbox.data,
+      requests: undefined,
+      now: Date.now(),
+    }).some((row) => row.id === "conflicts" && row.count > 0);
   const headerProps: HeaderProps = {
+    registerAdd: register ? add : null,
+    onReview: canOpenReview
+      ? () => {
+          selectTab("inbox");
+          setInboxNav({ siteId: site.id, list: "conflicts" });
+        }
+      : undefined,
     session,
     title:
       tab === "work"
@@ -1944,6 +2045,12 @@ function Frame({
       }}
     />
   ) : null;
+  const openAssetOrder = (id: string) =>
+    setWorkOrderOpen({
+      kind: "page",
+      id,
+      returnLabel: assets.asset?.code ?? tabLabels.assets,
+    });
   const workList = workOrders ? (
     <WorkOrdersList
       data={workOrders}
@@ -2003,6 +2110,7 @@ function Frame({
   const roleToday = roleInput ? roleTodayOf(roleInput) : null;
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
   const roleActions = {
+    onOpenWeek: () => setWorkOrderOpen({ kind: "week", fromToday: true }),
     onOpenWorkOrder: (id: string) =>
       setWorkOrderOpen({ kind: "page", id, fromToday: true }),
     onOpenRequest: (id: string) => {
@@ -2065,11 +2173,21 @@ function Frame({
   const purchaseTyping = purchaseVisible && keyboardShown;
   const moreRows =
     layout.more.length > 0 || pms || purchaseScope || orderScope ? (
-      <SheetSection title={null} first>
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+          overflow: "hidden",
+          borderRadius: platform === "ios" ? radius.lg : radius.md,
+          marginBottom: 12,
+          marginHorizontal: platform === "android" ? 16 : 0,
+        }}
+      >
         {layout.more.map((id) => {
           const badge = id === "inbox" && tabBadge ? tabBadge : null;
           return (
-            <SheetButton
+            <ModuleButton
               key={id}
               label={tabLabels[id]}
               spokenLabel={
@@ -2077,7 +2195,7 @@ function Frame({
                   ? `${tabLabels[id]}, ${badge.count.toLocaleString("en-US")}`
                   : tabLabels[id]
               }
-              icon={<IconTile name={tabIcons[id]} />}
+              icon={tabIcons[id]}
               trailing={
                 badge ? (
                   <TabBadgeView
@@ -2092,9 +2210,9 @@ function Frame({
           );
         })}
         {purchaseScope || orderScope ? (
-          <SheetButton
+          <ModuleButton
             label={purchaseCopy.title}
-            icon={<IconTile name="part" />}
+            icon="receipt"
             onPress={() => {
               if (purchaseScope && harness) setPurchaseOpen(purchaseScope);
               else if (purchaseOrder && orderScope)
@@ -2108,9 +2226,9 @@ function Frame({
           />
         ) : null}
         {pms ? (
-          <SheetButton
+          <ModuleButton
             label={pmCopy.title}
-            icon={<IconTile name="clock" />}
+            icon="calendar"
             onPress={() =>
               setPmTrailIn({
                 siteId: site.id,
@@ -2119,9 +2237,28 @@ function Frame({
             }
           />
         ) : null}
-      </SheetSection>
+      </View>
     ) : null;
   const rootHidden = weekOpen || visibleMyRequests !== null;
+  // Preserve the tab's scroll position under a pushed report or PM page.
+  const showingSheet = sheetOpen && !screen;
+  const choosingAction = addOpen && adding.kind === "sheet";
+  const showingPurchase =
+    purchaseNotice !== null &&
+    purchaseNotice.api === purchaseOrder &&
+    purchaseNotice.scope === orderScope;
+  const transferApi = parts?.api.transferNotice;
+  const showingTransfer = !!transferApi && transferNotice?.siteId === site.id;
+  const rootCovered =
+    rootHidden ||
+    complianceOpen ||
+    pmTrail.length > 0 ||
+    showingSheet ||
+    choosingAction ||
+    (!!workData && workOrderOpen !== null) ||
+    (!!flags && flagsOpen !== null) ||
+    showingPurchase ||
+    showingTransfer;
   const scanFromRequests =
     !ios &&
     visibleMyRequests &&
@@ -2133,15 +2270,6 @@ function Frame({
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
     ) : null;
-  const rootHeader = flagEntries ? (
-    <>
-      {header}
-      {flagEntries}
-    </>
-  ) : (
-    header
-  );
-
   const body = (
     <View
       accessibilityElementsHidden={accessibilityHidden}
@@ -2161,18 +2289,10 @@ function Frame({
           rail && { marginLeft: railWidth },
           rootHidden && styles.hidden,
         ]}
-        accessibilityElementsHidden={rootHidden}
-        importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
+        pointerEvents={rootCovered ? "none" : "auto"}
+        accessibilityElementsHidden={rootCovered}
+        importantForAccessibility={rootCovered ? "no-hide-descendants" : "auto"}
       >
-        {tabRootWashed({
-          tab,
-          assetDetailOpen: onAssetPage || assets.level !== null,
-          stockDetailOpen: stockRecordOpen,
-          inboxPushed,
-          requestPushed: requestOpen !== null,
-        }) ? (
-          <TabWash />
-        ) : null}
         {purchaseScope ? (
           <PurchaseFixtureScreen
             key={purchaseScope}
@@ -2211,7 +2331,13 @@ function Frame({
             Boolean(parts?.openPartId)) &&
           parts ? (
           <StockScreen
-            onOpenRepairOrder={(id) => setWorkOrderOpen({ kind: "page", id })}
+            onOpenRepairOrder={(id) =>
+              setWorkOrderOpen({
+                kind: "page",
+                id,
+                returnLabel: tabLabels.stock,
+              })
+            }
             siteId={site.id}
             siteName={site.name}
             session={session}
@@ -2227,19 +2353,16 @@ function Frame({
               setStockRecordOpen(open);
               if (!open) setScannedStockActive(false);
             }}
-            openAddPartToken={stockAddToken}
+            showAddPart={showAddPart}
+            quickAdd={stockRoot ? add : null}
           />
         ) : tab === "assets" ? (
           <AssetsTab
             assets={assets}
+            orders={workOrders?.orders}
             data={locations}
             assetCost={
-              assetCost
-                ? (id) =>
-                    assetCost(id, (id) =>
-                      setWorkOrderOpen({ kind: "page", id }),
-                    )
-                : undefined
+              assetCost ? (id) => assetCost(id, openAssetOrder) : undefined
             }
             assetMeters={
               assetMeters
@@ -2285,7 +2408,25 @@ function Frame({
             onLeadFrame={setLeadReport}
             proposals={inboxProposals}
             mayEdit={mayEdit}
-            rootHeader={rootHeader}
+            rootHeader={
+              <View style={styles.header}>
+                <HeaderBar {...headerProps} />
+              </View>
+            }
+            rootTitle={
+              <View style={styles.equipmentTitle}>
+                <View
+                  style={[
+                    styles.equipmentName,
+                    ((flags?.mayHandle && flags.mayFlag) || fontScale > 1.15) &&
+                      styles.fullEquipmentName,
+                  ]}
+                >
+                  <HeaderTitle {...headerProps} />
+                </View>
+                {flagEntries}
+              </View>
+            }
             top={topInset + spacing.sm}
             bottom={assetsBottom - scrollEndInset}
             scrollEndInset={scrollEndInset}
@@ -2306,9 +2447,7 @@ function Frame({
                         setPmTrailIn({ siteId: site.id, pms: [open] })
                       }
                       onViewDefaults={onViewTypeDefaults}
-                      onOpenWorkOrder={(id) =>
-                        setWorkOrderOpen({ kind: "page", id })
-                      }
+                      onOpenWorkOrder={openAssetOrder}
                       onMessage={showMessage}
                     />
                   )
@@ -2318,13 +2457,16 @@ function Frame({
               workOrders
                 ? (assetId) => (
                     <AssetWorkSection
+                      key={assetId}
+                      data={workOrders}
+                      assetId={assetId}
                       {...assetWorkOf(
                         workOrders.orders,
                         assetId,
                         workOrders.assets,
                       )}
                       reasonOf={(id) => cancelReasonOf(workOrders.eventsOf(id))}
-                      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                      onOpen={openAssetOrder}
                     />
                   )
                 : undefined
@@ -2334,30 +2476,32 @@ function Frame({
                 ? (assetId) => (
                     <>
                       {workOrders ? (
-                        <PhoneAssetDowntime
-                          data={workOrders}
-                          assetId={assetId}
-                          onOpenOrder={(id) =>
-                            setWorkOrderOpen({ kind: "page", id })
-                          }
-                        />
+                        <AssetSection part="downtime">
+                          <PhoneAssetDowntime
+                            data={workOrders}
+                            assetId={assetId}
+                            onOpenOrder={openAssetOrder}
+                          />
+                        </AssetSection>
                       ) : null}
-                      <AssetFlags
-                        assetId={assetId}
-                        source={{
-                          flags: flags?.flags ?? [],
-                          photoOf:
-                            keptPhotos?.photoOf ??
-                            flags?.photoOf ??
-                            (() => null),
-                          keptOf: keptPhotos?.keptOf,
-                          remotePhoto: keptPhotos?.remotePhoto,
-                          timeZone: site.time_zone,
-                          onOpenFlag: flags
-                            ? (id) => setFlagsOpen({ kind: "detail", id })
-                            : undefined,
-                        }}
-                      />
+                      <AssetSection part="flags">
+                        <AssetFlags
+                          assetId={assetId}
+                          source={{
+                            flags: flags?.flags ?? [],
+                            photoOf:
+                              keptPhotos?.photoOf ??
+                              flags?.photoOf ??
+                              (() => null),
+                            keptOf: keptPhotos?.keptOf,
+                            remotePhoto: keptPhotos?.remotePhoto,
+                            timeZone: site.time_zone,
+                            onOpenFlag: flags
+                              ? (id) => setFlagsOpen({ kind: "detail", id })
+                              : undefined,
+                          }}
+                        />
+                      </AssetSection>
                     </>
                   )
                 : undefined
@@ -2436,7 +2580,7 @@ function Frame({
                     ? `fetching-${fetching?.id}`
                     : tab === "inbox" && inboxList
                       ? `${site.id}-${inboxList}`
-                      : site.id
+                      : `${site.id}-${tab}`
               }
               refreshControl={
                 todaySource ? (
@@ -2467,7 +2611,23 @@ function Frame({
             >
               {inboxPushed || todaySource || roleFrame ? null : (
                 <View style={styles.scrolledTitle}>
-                  <HeaderTitle {...headerProps} />
+                  {register ? (
+                    <HumText
+                      accessibilityRole="header"
+                      type="body-large"
+                      color={colors.textPrimary}
+                      style={{
+                        fontSize: ios ? 34 : 26,
+                        lineHeight: ios ? 42 : 34,
+                        letterSpacing: ios ? -1.1 : -0.55,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {workOrderCopy.workOrders}
+                    </HumText>
+                  ) : (
+                    <HeaderTitle {...headerProps} />
+                  )}
                 </View>
               )}
               {/* Home draws its own title, and this under it (#821). */}
@@ -2644,13 +2804,13 @@ function Frame({
             active={barSelection(tab, layout)}
             badges={badges}
             onSelect={selectTab}
-            add={purchaseVisible ? null : add}
+            add={purchaseVisible || register || stockRoot ? null : add}
             bottom={bottomInset}
             onHeight={setBarHeight}
           />
         ) : (
           <>
-            {add && !purchaseVisible ? (
+            {add && !register && !stockRoot && !purchaseVisible ? (
               <View style={[styles.androidFab, { bottom: fabBottom }]}>
                 {add.icon === "flag" || add.request ? (
                   <ExtendedFab
@@ -2659,7 +2819,7 @@ function Frame({
                       add.request ? addSheet.request : flagCopy.flagEquipment
                     }
                     icon={add.icon}
-                    extended={!listScrolled}
+                    extended={!listScrolled && !onAssetPage}
                     onPress={add.onPress}
                   />
                 ) : (
@@ -2697,6 +2857,11 @@ function Frame({
       </View>
       {rail && !rootHidden ? (
         <View
+          pointerEvents={rootCovered ? "none" : "auto"}
+          accessibilityElementsHidden={rootCovered}
+          importantForAccessibility={
+            rootCovered ? "no-hide-descendants" : "auto"
+          }
           style={[
             styles.rail,
             {
@@ -2715,12 +2880,17 @@ function Frame({
           />
         </View>
       ) : null}
-      {addOpen && adding.kind === "sheet" ? (
+      {choosingAction ? (
         <OptionSheet
           title={addSheet.title}
           options={adding.actions.map((action) => ({
             id: action,
             label: addSheet[action],
+            detail:
+              action === "asset" && assets.level === null && !assets.asset
+                ? t("mobile.add.locationFirst")
+                : undefined,
+            leading: <IconTile name={action} />,
           }))}
           onPick={(id) => runAdd(id as AddAction)}
           onClose={() => setAddOpen(false)}
@@ -2728,7 +2898,7 @@ function Frame({
       ) : null}
       {visibleMyRequests ? (
         <MyRequests
-          key={site.id}
+          key={`requests:${site.id}`}
           data={visibleMyRequests}
           initial={myRequestFrom ?? undefined}
           onClose={() => setMyRequestsSite(null)}
@@ -2751,7 +2921,16 @@ function Frame({
       ) : null}
       {compliance && complianceOpen ? (
         <PmComplianceReport
-          key={site.id}
+          key={`compliance:${site.id}`}
+          orderLinks={
+            reportOrders
+              ? {
+                  visible: reportOrders,
+                  open: (id, source) =>
+                    setWorkOrderOpen({ kind: "page", id, returnLabel: source }),
+                }
+              : null
+          }
           store={compliance}
           siteName={site.name}
           timeZone={site.time_zone}
@@ -2801,7 +2980,7 @@ function Frame({
         : null}
       {workData && workOrderOpen ? (
         <WorkOrderScreens
-          key={site.id}
+          key={`work:${site.id}`}
           data={workData}
           open={workOrderOpen}
           renderPurchase={
@@ -2872,7 +3051,7 @@ function Frame({
           onClose={() => setFlagsOpen(null)}
         />
       ) : null}
-      {parts?.api.transferNotice && transferNotice?.siteId === site.id ? (
+      {showingTransfer ? (
         <TransferNotice
           key={JSON.stringify([
             site.id,
@@ -2880,7 +3059,7 @@ function Frame({
             session.rolesAt,
             session.sites,
           ])}
-          api={parts.api.transferNotice}
+          api={transferApi}
           projectionId={transferNotice.id}
           site={site.id}
           session={session}
@@ -2889,9 +3068,7 @@ function Frame({
           onClose={() => setTransferNotice(null)}
         />
       ) : null}
-      {purchaseNotice &&
-      purchaseNotice.api === purchaseOrder &&
-      purchaseNotice.scope === orderScope ? (
+      {showingPurchase ? (
         <PurchaseOrderNotice
           key={JSON.stringify([orderScope, purchaseNotice.target])}
           api={purchaseNotice.api}
@@ -2917,12 +3094,12 @@ function Frame({
           onClose={() => setPurchaseNotice(null)}
           onOpenJob={(id) => {
             setPurchaseNotice(null);
-            setWorkOrderOpen({ kind: "page", id });
+            setWorkOrderOpen({ kind: "page", id, returnLabel: tabLabels[tab] });
           }}
         />
       ) : null}
       <SiteSheet
-        visible={sheetOpen && !screen}
+        visible={showingSheet}
         session={session}
         onClose={() => setSheetOpen(false)}
         onSelectSite={(code) => {
@@ -3062,14 +3239,28 @@ const styles = StyleSheet.create({
   },
   iosBarCentred: { marginHorizontal: (fabSize + spacing.md) / 2 },
   fabSlot: { width: fabSize, height: fabSize },
-  flagEntries: { paddingHorizontal: screenMargin, paddingTop: spacing.sm },
+  equipmentTitle: {
+    paddingHorizontal: screenMargin,
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: spacing.lg,
+  },
+  equipmentName: { flexGrow: 1, flexBasis: 170, flexShrink: 1 },
+  fullEquipmentName: { flexBasis: "100%", flexShrink: 0 },
+  flagEntries: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.lg,
+    maxWidth: "100%",
+  },
   flagEntry: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
-    minHeight: 44,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: spacing.sm,
+    maxWidth: "100%",
   },
+  flagLabel: { flexShrink: 1, fontWeight: "600" },
   fab: {
     width: fabSize,
     height: fabSize,

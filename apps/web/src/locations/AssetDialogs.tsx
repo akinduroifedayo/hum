@@ -333,7 +333,9 @@ function MoveAssetDialog(props: DialogProps) {
                   <RadioChoice
                     key={target.id}
                     className={`asset-move-row${choice?.id === target.id ? " is-chosen" : ""}`}
-                    style={{ paddingInlineStart: 8 + target.depth * 16 }}
+                    style={{
+                      paddingInlineStart: `min(${8 + target.depth * 16}px, 24%)`,
+                    }}
                     value={target.id}
                     isDisabled={target.here}
                   >

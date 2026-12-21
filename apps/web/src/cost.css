@@ -116,8 +116,12 @@
 }
 button.cost-tile {
   cursor: pointer;
+  transition: background-color var(--duration-fade) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
+  button.cost-tile:hover {
+    background: var(--bg-elevated);
+  }
   button.cost-tile:hover .cost-tile-name {
     color: var(--text-primary);
   }
@@ -126,8 +130,28 @@ button.cost-tile:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+.cost-tile[aria-pressed="true"],
+button.cost-tile:active {
+  background: var(--tree-selected-bg);
+}
 .cost-tile[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--text-primary);
+  box-shadow: inset 0 0 0 2px var(--tab-current-fg);
+}
+.cost-bar-segment.is-selected {
+  background: var(--tab-current-fg);
+}
+.cost-detail-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-unit);
+  justify-content: space-between;
+  width: 100%;
+}
+.cost-tile-share {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .cost-tile-name {
   display: flex;

@@ -13,6 +13,15 @@ import {
 } from "@hum/tokens";
 import { touchTarget } from "./shell/layout.ts";
 
+/** Keep the thumb visible against both native tracks in each theme. */
+export function switchLook(colors: HumColors) {
+  return {
+    trackColor: { true: colors.focus, false: colors.textMuted },
+    thumbColor: colors.surface,
+    ios_backgroundColor: colors.textMuted,
+  };
+}
+
 /** Button states shown on the phone. Hover is fine-pointer only, so phones skip it. */
 export const phoneButtonStates = controlStates.button.filter(
   (s) => s !== "hover",

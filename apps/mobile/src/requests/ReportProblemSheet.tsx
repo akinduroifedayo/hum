@@ -22,7 +22,7 @@ import { SheetInsets } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { workOrderCopy } from "../work-orders/copy.ts";
@@ -43,7 +43,7 @@ export function ReportProblemSheet({
   onClose,
   onSend,
 }: {
-  origin: "qr" | "asset";
+  origin: "qr" | "asset" | "request";
   siteName: string | null;
   place: RequestForm["place"] | null;
   photoLimit: number;
@@ -64,6 +64,7 @@ export function ReportProblemSheet({
   const [kept] = useState(() => description !== "");
   const [bar, setBar] = useState<number | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [focused, setFocused] = useState(false);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ReportNotice | null>(null);
@@ -72,7 +73,7 @@ export function ReportProblemSheet({
   const hasRoom = photos.length < photoLimit;
   const title = t("mobile.requests.report.title");
   const source =
-    origin === "asset"
+    origin !== "qr"
       ? siteName
       : siteName
         ? t("mobile.requests.report.openedAt", { site: siteName })
@@ -118,6 +119,34 @@ export function ReportProblemSheet({
     }
   };
 
+  const stacked = fontScale >= largeTextScale;
+  const addPhoto =
+    !paused && hasRoom ? (
+      <Press
+        style={[
+          styles.capture,
+          sending ? { opacity: 0.5 } : null,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.hairlineStrong,
+          },
+        ]}
+        label={t("mobile.requests.report.addPhoto")}
+        hint={t("mobile.requests.mine.photoLimit", {
+          count: photos.length,
+          limit: photoLimit,
+        })}
+        state={{ disabled: sending }}
+        onPress={sending ? undefined : () => setCamera(true)}
+      >
+        <Icon name="camera" size={19} color={colors.textSecondary} />
+        {stacked ? (
+          <HumText type="body" color={colors.textPrimary}>
+            {t("mobile.requests.report.addPhoto")}
+          </HumText>
+        ) : null}
+      </Press>
+    ) : null;
   const contents = (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
@@ -135,18 +164,23 @@ export function ReportProblemSheet({
         onBarHeight={setBar}
         bar={
           paused ? null : (
-            <PinnedActionBar>
-              <PrimaryButton
-                label={
-                  limit
-                    ? t("mobile.requests.report.sendFrom", { time: limit.time })
-                    : title
-                }
-                loadingLabel={t("mobile.requests.report.sending")}
-                loading={sending}
-                disabled={!valid || limit !== null}
-                onPress={() => void submit()}
-              />
+            <PinnedActionBar style={stacked ? undefined : styles.actionRow}>
+              {!stacked ? addPhoto : null}
+              <View style={stacked ? undefined : styles.send}>
+                <PrimaryButton
+                  label={
+                    limit
+                      ? t("mobile.requests.report.sendFrom", {
+                          time: limit.time,
+                        })
+                      : title
+                  }
+                  loadingLabel={t("mobile.requests.report.sending")}
+                  loading={sending}
+                  disabled={!valid || limit !== null}
+                  onPress={() => void submit()}
+                />
+              </View>
             </PinnedActionBar>
           )
         }
@@ -183,7 +217,11 @@ export function ReportProblemSheet({
                 },
               ]}
             >
-              <Icon name="scan" color={colors.textMuted} size={28} />
+              <Icon
+                name={origin === "qr" ? "scan" : "assets"}
+                color={colors.textSecondary}
+                size={26}
+              />
               <View style={styles.placeWords}>
                 <HumText type="body-large" color={colors.textPrimary}>
                   {place?.name ?? t("mobile.requests.mine.thisLabel")}
@@ -224,7 +262,7 @@ export function ReportProblemSheet({
             ) : (
               <>
                 <HumText type="meta" color={colors.textSecondary}>
-                  {t("mobile.requests.report.savedFirst")}
+                  {t("mobile.requests.report.localDelivery")}
                 </HumText>
                 {/* What's wrong? and its label: the first field, kept whole
                     together above the keyboard's bar (#824 G1). */}
@@ -238,12 +276,20 @@ export function ReportProblemSheet({
                       editable={!sending}
                       maxLength={MAX_REQUEST_TEXT}
                       multiline
+                      placeholder={t("mobile.requests.report.placeholder")}
+                      placeholderTextColor={colors.textMuted}
+                      selectionColor={colors.focus}
+                      onFocus={() => setFocused(true)}
+                      onBlur={() => setFocused(false)}
                       onChangeText={setDescription}
                       style={[
                         styles.input,
                         {
                           color: colors.textPrimary,
-                          borderColor: colors.hairline,
+                          backgroundColor: colors.surface,
+                          borderColor: focused
+                            ? colors.focus
+                            : colors.hairlineStrong,
                         },
                       ]}
                       value={description}
@@ -255,43 +301,39 @@ export function ReportProblemSheet({
                     <Note tone={error.tone} body={error.body} />
                   </View>
                 ) : null}
-                <View style={styles.photos}>
-                  {photos.map((uri) => (
-                    <View key={uri}>
-                      <Image
-                        accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
-                        source={{ uri }}
-                        style={styles.photo}
-                      />
-                      {!sending ? (
-                        <TextButton
-                          label={flagCopy.removePhoto}
-                          onPress={() =>
-                            setPhotos((previous) =>
-                              previous.filter((photo) => photo !== uri),
-                            )
-                          }
+                {photos.length > 0 && (
+                  <View style={styles.photos}>
+                    {photos.map((uri) => (
+                      <View key={uri}>
+                        <Image
+                          accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
+                          source={{ uri }}
+                          style={styles.photo}
                         />
-                      ) : null}
-                    </View>
-                  ))}
-                </View>
+                        {!sending ? (
+                          <TextButton
+                            label={flagCopy.removePhoto}
+                            onPress={() =>
+                              setPhotos((previous) =>
+                                previous.filter((photo) => photo !== uri),
+                              )
+                            }
+                          />
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                )}
                 {photoLimit > 0 ? (
-                  <>
+                  <View style={styles.tools}>
                     <HumText type="meta" mono color={colors.textSecondary}>
                       {t("mobile.requests.mine.photoLimit", {
                         count: photos.length,
                         limit: photoLimit,
                       })}
                     </HumText>
-                    {hasRoom && !sending ? (
-                      <TextButton
-                        align="start"
-                        label={t("mobile.requests.report.addPhoto")}
-                        onPress={() => setCamera(true)}
-                      />
-                    ) : null}
-                  </>
+                    {stacked ? addPhoto : null}
+                  </View>
                 ) : null}
               </>
             )}
@@ -346,6 +388,27 @@ const styles = StyleSheet.create({
   },
   placeWords: { flexShrink: 1, gap: spacing.unit },
   stacked: { alignItems: "flex-start", flexDirection: "column" },
+  actionRow: { flexDirection: "row", alignItems: "center" },
+  send: { flex: 1 },
+  tools: {
+    minHeight: 48,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  capture: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 48,
+    minHeight: 48,
+    gap: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
   input: {
     minHeight: 112,
     borderWidth: StyleSheet.hairlineWidth,

@@ -20,7 +20,6 @@ export const sitesCopy = {
   settingsNav: t("web.sites-copy.sitesCopy.settingsNav"),
   you: t("web.sites-copy.sitesCopy.you"),
   yourProfile: t("web.sites-copy.sitesCopy.yourProfile"),
-  profileLater: t("web.sites-copy.sitesCopy.profileLater"),
   sites: t("web.sites-copy.sitesCopy.sites"),
   siteCount: sites,
   sitesIntro: t("web.sites-copy.sitesCopy.sitesIntro"),

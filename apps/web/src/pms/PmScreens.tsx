@@ -41,6 +41,7 @@ import {
   urgencies,
   urgencyLabels,
 } from "@hum/session";
+import { Toggle } from "@ui-sdk/react/toggle";
 import {
   type FormEvent,
   type ReactNode,
@@ -111,6 +112,8 @@ import {
 } from "../pms-model.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { QuickView } from "../shell/QuickView.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import {
   EmptyView,
   LoadFailed,
@@ -118,6 +121,7 @@ import {
   SkeletonLines,
   TryAgain,
 } from "../shell/States.tsx";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { PmAfterSave } from "./PmAfterSave.tsx";
 import { PmContents } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
@@ -257,6 +261,28 @@ export function StateBadge({ view }: { view: PmView<PmScheduleRow> }) {
   );
 }
 
+export function PmOrderLine({
+  open,
+  onOpen,
+}: {
+  open: NonNullable<PmDetail["open"]>;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <p className="pm-open-line">
+      <button
+        type="button"
+        className="hum-tag-id pm-order-action"
+        onClick={() => onOpen(open.id)}
+      >
+        {open.code ?? t("web.pms.openOrder")}
+        <Icon id="chevron-right" size={14} />
+      </button>
+      {open.status ? <StatusPill status={open.status} /> : null}
+    </p>
+  );
+}
+
 export function WithOrderLink({
   text,
   code,
@@ -281,7 +307,7 @@ export function WithOrderLink({
   );
 }
 
-function PmRegister({ pms, siteName, timeZone }: PageProps) {
+function PmRegister({ pms, siteName, timeZone, onOpenWorkOrder }: PageProps) {
   const heading = useHeading<HTMLHeadingElement>();
   const sheet = useRef<HTMLElement>(null);
   const today = siteToday(new Date(), timeZone);
@@ -302,6 +328,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
       ? pmList(views, (pm) => pmListAsset(pm), {
           query: pms.query,
           state: pms.filter,
+          dueFirst: pms.dueFirst,
         })
       : null;
   const mayCreate = pms.may.build && pms.online;
@@ -320,6 +347,9 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
     pms.setFilter("all");
   };
   // A list that didn't load is not an empty one.
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  const groups = showsAssets ? (list?.groups ?? []) : [];
+  const collapsed = groups.every((group) => folded.has(group.asset.id));
   const routesKnown = pms.routes.saved !== undefined;
   const empty =
     list !== null &&
@@ -386,7 +416,10 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
               className="hum-input"
               placeholder={t("web.routes.search")}
               value={pms.query}
-              onChange={(e) => pms.setQuery(e.target.value)}
+              onChange={(e) => {
+                setFolded(new Set());
+                pms.setQuery(e.target.value);
+              }}
             />
           </label>
           <SegmentedControl
@@ -430,6 +463,32 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
               ))}
             </select>
           </label>
+          {showsAssets && (
+            <Toggle
+              className="wo-toggle"
+              aria-description={t("web.pms.dueFirstLabel")}
+              pressed={pms.dueFirst}
+              onPressedChange={pms.setDueFirst}
+            >
+              <Icon id="arrow-down" size={14} />
+              {t("web.pms.dueFirst")}
+            </Toggle>
+          )}
+          {groups.length > 1 && (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary pm-fold"
+              onClick={() =>
+                setFolded(
+                  collapsed
+                    ? new Set()
+                    : new Set(groups.map((group) => group.asset.id)),
+                )
+              }
+            >
+              {collapsed ? t("web.pms.unfold") : t("web.pms.fold")}
+            </button>
+          )}
           {list ? <p className="pm-list-count">{countText(shown)}</p> : null}
           <button
             type="button"
@@ -526,57 +585,129 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
                 {...(empty && { onNew: mayCreate ? pms.openNewRoute : null })}
               />
             ) : null}
-            {(showsAssets ? list.groups : []).map((group) => (
+            {groups.map((group) => (
               <tbody key={group.asset.id}>
                 <tr className="pm-asset-row">
                   <th scope="colgroup" colSpan={6}>
-                    <span className="pm-asset-head">
-                      <span className="pm-asset-icon" aria-hidden="true">
-                        <Icon id="cube" size={16} />
-                      </span>
-                      {group.asset.code ? (
-                        <span className="hum-tag-id">{group.asset.code}</span>
-                      ) : null}
-                      <span className="pm-asset-name">{group.asset.name}</span>
-                      {group.asset.location ? (
-                        <span className="pm-muted">{group.asset.location}</span>
-                      ) : null}
-                      <AlsoOnRoutes count={onRoutes.get(group.asset.id) ?? 0} />
-                    </span>
+                    <div className="pm-asset-tools">
+                      <button
+                        type="button"
+                        className="pm-asset-head"
+                        aria-expanded={!folded.has(group.asset.id)}
+                        onClick={() =>
+                          setFolded((previous) => {
+                            const next = new Set(previous);
+                            if (!next.delete(group.asset.id))
+                              next.add(group.asset.id);
+                            return next;
+                          })
+                        }
+                      >
+                        <Icon id="chevron-right" size={15} />
+                        <span className="pm-asset-icon" aria-hidden="true">
+                          <Icon id="cube" size={16} />
+                        </span>
+                        {group.asset.code ? (
+                          <span className="hum-tag-id">{group.asset.code}</span>
+                        ) : null}
+                        <span className="pm-asset-name">
+                          {group.asset.name}
+                        </span>
+                        {group.asset.location ? (
+                          <span className="pm-muted">
+                            {group.asset.location}
+                          </span>
+                        ) : null}
+                        <AlsoOnRoutes
+                          count={onRoutes.get(group.asset.id) ?? 0}
+                        />
+                      </button>
+                      <QuickView
+                        label={group.asset.name}
+                        trigger={
+                          <>
+                            <Icon id="calendar" size={15} />{" "}
+                            <span className="pm-group-count">
+                              {group.items.reduce(
+                                (count, item) =>
+                                  count +
+                                  (item.kind === "row" ? 1 : item.rows.length),
+                                0,
+                              )}
+                            </span>
+                            <Icon id="chevron-down" size={14} />
+                          </>
+                        }
+                      >
+                        {(close) => (
+                          <div className="quick-list">
+                            {group.items
+                              .flatMap((item) =>
+                                item.kind === "row"
+                                  ? [item.row]
+                                  : [...item.rows],
+                              )
+                              .map((view) => (
+                                <button
+                                  className="quick-line"
+                                  type="button"
+                                  key={view.pm.id}
+                                  onClick={() => {
+                                    close();
+                                    pms.openPm(view.pm.id);
+                                  }}
+                                >
+                                  <span>
+                                    {view.pm.title}
+                                    <small>
+                                      {nextText(view.next, today)} ·{" "}
+                                      {pmIntervalText(view.pm)}
+                                    </small>
+                                  </span>
+                                  <Icon id="chevron-right" size={14} />
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </QuickView>
+                    </div>
                   </th>
                 </tr>
-                {group.items.flatMap((item) =>
-                  item.kind === "row"
-                    ? [
-                        <PmRow
-                          key={item.row.pm.id}
-                          view={item.row}
-                          today={today}
-                          onOpen={pms.openPm}
-                        />,
-                      ]
-                    : [
-                        <tr
-                          key={`week:${item.week_start}`}
-                          className="pm-week-row"
-                        >
-                          <td colSpan={6}>
-                            <Icon id="calendar" size={14} />
-                            {t("web.pms.weekBand", {
-                              range: pmWeekRange(item.week_start),
-                            })}
-                          </td>
-                        </tr>,
-                        ...item.rows.map((view) => (
+                {!folded.has(group.asset.id) &&
+                  group.items.flatMap((item) =>
+                    item.kind === "row"
+                      ? [
                           <PmRow
-                            key={view.pm.id}
-                            view={view}
+                            key={item.row.pm.id}
+                            view={item.row}
                             today={today}
                             onOpen={pms.openPm}
-                          />
-                        )),
-                      ],
-                )}
+                            onOpenWorkOrder={onOpenWorkOrder}
+                          />,
+                        ]
+                      : [
+                          <tr
+                            key={`week:${item.week_start}`}
+                            className="pm-week-row"
+                          >
+                            <td colSpan={6}>
+                              <Icon id="calendar" size={14} />
+                              {t("web.pms.weekBand", {
+                                range: pmWeekRange(item.week_start),
+                              })}
+                            </td>
+                          </tr>,
+                          ...item.rows.map((view) => (
+                            <PmRow
+                              key={view.pm.id}
+                              view={view}
+                              today={today}
+                              onOpen={pms.openPm}
+                              onOpenWorkOrder={onOpenWorkOrder}
+                            />
+                          )),
+                        ],
+                  )}
               </tbody>
             ))}
           </table>
@@ -596,7 +727,9 @@ function PmRow({
   view,
   today,
   onOpen,
+  onOpenWorkOrder,
 }: {
+  onOpenWorkOrder: (id: string) => void;
   view: PmView<PmRowData>;
   today: string;
   onOpen: (id: string) => void;
@@ -608,6 +741,7 @@ function PmRow({
       <PmDueCell view={due} today={today} />
     ) : null;
   const notes = pmRowNotes(view);
+  const open = view.open;
   return (
     <tr className="pm-row">
       <td className="pm-row-main">
@@ -638,10 +772,29 @@ function PmRow({
         </td>
       )}
       <td className="pm-row-state">
-        <StateBadge view={view} />
+        <div className="pm-row-schedule">
+          <StateBadge view={view} />
+          {open?.code && (
+            <button
+              type="button"
+              className="audit-link pm-order"
+              aria-label={`${t("web.pms.openOrder")} ${open.code}`}
+              onClick={() => onOpenWorkOrder(open.id)}
+            >
+              {open.code} <Icon id="chevron-right" size={14} />
+            </button>
+          )}
+        </div>
       </td>
       <td className="pm-row-last">
-        <OutcomeBadge outcome={view.last} />
+        {view.last ? (
+          <OutcomeBadge outcome={view.last} />
+        ) : (
+          <span className="pm-muted" title={t("web.pms.noOutcome")}>
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">{t("web.pms.noOutcome")}</span>
+          </span>
+        )}
       </td>
       <td className="pm-chevron-col" aria-hidden="true">
         <Icon id="chevron-right" size={16} />
@@ -844,40 +997,40 @@ function PmRecord({
               ) : null}
             </p>
           </div>
-          {mayEdit || maySkip || offer ? (
-            <div className="pm-actions">
-              {mayEdit ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => pms.openSetup(pm.id)}
-                >
-                  <Icon id="gear" size={14} />
-                  {t("web.pms.editPm")}
-                </button>
-              ) : null}
-              {offer ? (
-                <button
-                  ref={switchButton}
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => setSwitching(offer)}
-                >
-                  {pmSwitchLabel(offer)}
-                </button>
-              ) : null}
-              {maySkip ? (
-                <button
-                  ref={skipButton}
-                  type="button"
-                  className="hum-btn pm-ghost"
-                  onClick={() => pms.setSkipping(true)}
-                >
-                  {t("web.pms.skipCycle")}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+          <div className="pm-actions">
+            <SectionMenu scope=".pm-sheet" headings=".pm-body h2" />
+
+            {mayEdit ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => pms.openSetup(pm.id)}
+              >
+                <Icon id="gear" size={14} />
+                {t("web.pms.editPm")}
+              </button>
+            ) : null}
+            {offer ? (
+              <button
+                ref={switchButton}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => setSwitching(offer)}
+              >
+                {pmSwitchLabel(offer)}
+              </button>
+            ) : null}
+            {maySkip ? (
+              <button
+                ref={skipButton}
+                type="button"
+                className="hum-btn pm-ghost"
+                onClick={() => pms.setSkipping(true)}
+              >
+                {t("web.pms.skipCycle")}
+              </button>
+            ) : null}
+          </div>
         </div>
         <DetailNotes pms={pms} timeZone={timeZone} />
         <PmStateNotes
@@ -929,20 +1082,7 @@ function PmRecord({
             <p className="pm-eyebrow">{t("web.pms.cardOpen")}</p>
             {detail.open ? (
               <>
-                <p className="pm-open-line">
-                  {detail.open.code ? (
-                    <span className="hum-tag-id">{detail.open.code}</span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="audit-link"
-                    onClick={() =>
-                      detail.open && onOpenWorkOrder(detail.open.id)
-                    }
-                  >
-                    {t("web.pms.openOrder")}
-                  </button>
-                </p>
+                <PmOrderLine open={detail.open} onOpen={onOpenWorkOrder} />
                 {openText ? (
                   <p className="pm-meta">
                     {openText.window
@@ -1015,6 +1155,11 @@ function PmRecord({
                 {t("web.pm-contents.contents")}
               </h2>
               <PmCarries
+                onEdit={
+                  mayEdit
+                    ? (row) => pms.openSetup(pm.id, undefined, row)
+                    : undefined
+                }
                 checklist={pm.checklist ?? []}
                 instructions={detail.instructions}
                 parts={pm.parts ?? []}
@@ -1315,6 +1460,13 @@ function PmSetupForm({
   entry?: PmSetupEntry;
 }) {
   const heading = useHeading<HTMLHeadingElement>();
+  const section = pms.screen.kind === "setup" ? pms.screen.section : undefined;
+  useEffect(() => {
+    if (!section) return;
+    const target = document.getElementById(`pm-edit-${section}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }, [section]);
   const today = siteToday(new Date(), timeZone);
   /** The PM the draft is saved over: the one opened, or the current one after a refused save. */
   const [base, setBase] = useState(opened);

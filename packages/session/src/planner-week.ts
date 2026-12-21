@@ -1,5 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
+import { containsRecordText } from "./labels.ts";
 import {
   addDays,
   dayLabel,
@@ -289,6 +290,15 @@ export function formatHours(hours: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
+/** An order with no estimate contributes zero to load, but has no duration to display. */
+export function estimateText(hours: number, spoken = false): string {
+  if (hours <= 0) return t("session.planner-week.noEstimate");
+  const count = hours < 0.1 ? hours : Number(formatHours(hours));
+  return spoken
+    ? t("session.planner-week.spokenEstimate", { count })
+    : t("session.planner-week.estimate", { count });
+}
+
 /** `14 / 12 h` */
 export function capacityRatioText(planned: number, available: number): string {
   return `${formatHours(planned)} / ${formatHours(available)} h`;
@@ -327,6 +337,34 @@ function orderHours(order: Pick<WorkOrder, "estimated_hours">): number {
     order.estimated_hours > 0
     ? order.estimated_hours
     : 0;
+}
+
+/** Count individual orders even when the board combines several PMs in one tile. */
+export function cellWorkload(cell: Pick<WeekCell, "orders">) {
+  let notReady = 0;
+  let unestimated = 0;
+  for (const order of cell.orders) {
+    if (unmetChecks(order.readiness).length) notReady++;
+    if (!orderHours(order)) unestimated++;
+  }
+  return { notReady, unestimated };
+}
+
+/** Only the orders behind the displayed load, including each member of a PM group. */
+export function unestimatedWork(
+  week: Pick<PlannerWeekModel, "rows">,
+  day?: string,
+): string | null {
+  let count = 0;
+  for (const row of week.rows) {
+    for (const cell of row.cells) {
+      if (day && day !== cell.day) continue;
+      for (const order of cell.orders) {
+        if (!orderHours(order)) count++;
+      }
+    }
+  }
+  return count ? t("session.planner-week.unestimatedWork", { count }) : null;
 }
 
 function placeLabelFor(
@@ -714,10 +752,8 @@ export function buildPlannerWeek({
         card.order.title,
         card.placeLabel,
         ...card.unmetLabels,
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(needle)) return false;
+      ].join(" ");
+      if (!containsRecordText(haystack, needle)) return false;
     }
     return true;
   });

@@ -12,6 +12,7 @@ import {
   type StartReadiness,
   type StatusEntry,
   type StopReason,
+  siteClock,
   siteToday,
   startReadiness,
   type TodaySection,
@@ -118,7 +119,12 @@ export interface TodayInput {
 export interface TodayList {
   /** The site's calendar day the list is for. */
   today: string;
-  shift: { day: string; shift: SiteShift; crew: SiteCrew } | null;
+  shift: {
+    day: string;
+    shift: SiteShift;
+    crew: SiteCrew;
+    active: boolean;
+  } | null;
   sections: Record<TodaySection, TodayRow[]>;
 }
 
@@ -288,7 +294,15 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
   return {
     today: g.today,
     shift:
-      shift && crew ? { day: window.start.slice(0, 10), shift, crew } : null,
+      shift && crew
+        ? {
+            day: window.start.slice(0, 10),
+            shift,
+            crew,
+            active:
+              `${g.today} ${siteClock(input.now, input.timeZone)}` < window.end,
+          }
+        : null,
     sections: {
       active: lists.active.map(row("active")),
       up_next: lists.up_next.map(row("up_next")),

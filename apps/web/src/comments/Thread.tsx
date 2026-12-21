@@ -709,7 +709,7 @@ export function CommentThreadState({ thread }: { thread: WebThread }) {
   if (!thread.rows) return <CommentSkeleton key={thread.key} />;
   if (!thread.comments.length)
     return (
-      <div className="comment-state">
+      <div className="comment-state comment-empty">
         <p>{t("web.comments.empty")}</p>
         {thread.rows.viewer.may_comment ? (
           <p className="comment-meta">{t("web.comments.emptyPrompt")}</p>

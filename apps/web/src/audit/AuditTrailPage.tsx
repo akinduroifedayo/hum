@@ -8,6 +8,7 @@ import {
 import { iconSize } from "@hum/tokens";
 import {
   createContext,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -20,7 +21,6 @@ import {
 } from "react";
 import { MenuItem, MenuList, MenuSection, MenuSeparator } from "@/menu.tsx";
 import { Popover, PopoverTrigger } from "@/popover.tsx";
-import { assetTypesCopy } from "../asset-types-copy.ts";
 import {
   type AuditApi,
   type AuditEntryView,
@@ -53,12 +53,10 @@ import {
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
-import { AgentsTrayRow } from "../people/AgentsTray.tsx";
-import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
-import type { IconId, Layout } from "../shell-model.ts";
-import { sitesCopy } from "../sites-copy.ts";
+import type { Layout } from "../shell-model.ts";
+import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import {
   InlineChange,
   Marks,
@@ -107,58 +105,6 @@ function useDelayed(on: boolean, ms: number): boolean {
     return () => clearTimeout(timer);
   }, [on, ms]);
   return shown;
-}
-
-export interface ManageNav {
-  onSites?: () => void;
-  onPeople?: () => void;
-  onAssetTypes?: () => void;
-}
-
-function ManageTray({
-  nav,
-  organisation,
-  onClose,
-}: {
-  nav: ManageNav;
-  organisation: string;
-  onClose?: () => void;
-}) {
-  const item = (label: string, icon: IconId, run?: () => void) =>
-    run ? (
-      <button type="button" className="settings-item" onClick={run}>
-        <Icon id={icon} size={iconSize.small} />
-        {label}
-      </button>
-    ) : null;
-  return (
-    <>
-      <div className="settings-head">
-        <h2 className="hum-type-title-section">{words.manage}</h2>
-        {onClose ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary tray-close"
-            aria-label={words.closeManageTray}
-            onClick={onClose}
-          >
-            <Icon id="close" size={iconSize.small} />
-          </button>
-        ) : null}
-      </div>
-      <nav className="settings-nav" aria-label={words.manageNav}>
-        <p className="settings-group">{organisation}</p>
-        {item(sitesCopy.sites, "building", nav.onSites)}
-        {item(peopleCopy.peopleAndRoles, "person", nav.onPeople)}
-        {nav.onPeople ? <AgentsTrayRow /> : null}
-        {item(assetTypesCopy.assetTypes, "cube", nav.onAssetTypes)}
-        <span className="settings-item is-current" aria-current="page">
-          <Icon id="history" size={iconSize.small} />
-          {words.auditTrail}
-        </span>
-      </nav>
-    </>
-  );
 }
 
 interface ChipMenuState {
@@ -416,7 +362,7 @@ export interface AuditTrailPageProps {
   online: boolean;
   layout: Layout;
   filterRef: RefObject<HTMLInputElement | null>;
-  nav: ManageNav;
+  nav: SettingsLinks;
   /** Set when a record's `Open in audit trail` opened the page. */
   initialRecord?: RecordRef | null;
   /** Set when an agent's `Open in audit trail` opened the page (#573). */
@@ -474,6 +420,7 @@ export function AuditTrailPage({
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
   const phoneBodyRef = useRef<HTMLOListElement | null>(null);
   const focusFrom = useRef<number | null>(null);
+  const ledger = useRef<HTMLDivElement | null>(null);
   const phone = usePhoneList();
   const now = new Date();
 
@@ -504,6 +451,32 @@ export function AuditTrailPage({
 
   const toggle = (id: string) =>
     setSelectedId((was) => (was === id ? null : id));
+  const moveEntry = (event: KeyboardEvent<HTMLButtonElement>, at: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    if (event.key === "Escape" && selectedId) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSelectedId(null);
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const next = at + (event.key === "ArrowDown" ? 1 : -1);
+    event.preventDefault();
+    if (next < 0) {
+      filterRef.current?.focus();
+      return;
+    }
+    const entry = state.entries[next];
+    if (!entry) return;
+    ledger.current
+      ?.querySelector<HTMLButtonElement>(
+        `[data-index="${next}"] .audit-row-select`,
+      )
+      ?.focus();
+    if (selectedId && !compact) setSelectedId(entry.id);
+  };
+
   // The one primary: Export CSV, unless the export strip's own button is.
   const stripPrimary =
     strip.kind === "ready" || (strip.kind === "failed" && online);
@@ -514,8 +487,11 @@ export function AuditTrailPage({
   };
 
   const tray = (
-    <ManageTray
-      nav={nav}
+    <SettingsTray
+      {...nav}
+      current="audit"
+      count={null}
+      siteName={site.name}
       organisation={organisation}
       onClose={
         compact
@@ -599,7 +575,7 @@ export function AuditTrailPage({
             </button>
           ) : null}
         </header>
-        <div className="audit-body">
+        <div className="audit-body" ref={ledger}>
           <h1 className="hum-type-title-page">{words.auditTrail}</h1>
           <p className="hum-type-meta audit-subtitle">
             <span>{words.subtitle(site.name)}</span>
@@ -678,6 +654,23 @@ export function AuditTrailPage({
                 value={filters.query}
                 onChange={(e) => set({ query: e.target.value })}
                 onKeyDown={(e) => {
+                  if (
+                    e.key === "ArrowDown" &&
+                    !e.nativeEvent.isComposing &&
+                    !e.ctrlKey &&
+                    !e.altKey &&
+                    !e.metaKey &&
+                    !e.shiftKey
+                  ) {
+                    const first =
+                      ledger.current?.querySelector<HTMLButtonElement>(
+                        ".audit-row-select",
+                      );
+                    if (first) {
+                      e.preventDefault();
+                      first.focus();
+                    }
+                  }
                   if (e.key === "Escape" && filters.query !== "") {
                     e.preventDefault();
                     set({ query: "" });
@@ -942,6 +935,15 @@ export function AuditTrailPage({
                                   type="button"
                                   className="audit-row-select audit-phone-title"
                                   aria-pressed={isSelected}
+                                  aria-label={[
+                                    auditEntryTitle(entry, true),
+                                    entry.code,
+                                    entry.name,
+                                    clockText(shownTime(entry), timeZone),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(", ")}
+                                  onKeyDown={(e) => moveEntry(e, offset + i)}
                                   onClick={() => toggle(entry.id)}
                                 >
                                   {auditEntryTitle(entry, true)}
@@ -1069,6 +1071,15 @@ export function AuditTrailPage({
                                   type="button"
                                   className="audit-row-select"
                                   aria-pressed={isSelected}
+                                  aria-label={[
+                                    auditEntryTitle(entry, true),
+                                    entry.code,
+                                    entry.name,
+                                    clockText(shownTime(entry), timeZone),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(", ")}
+                                  onKeyDown={(e) => moveEntry(e, offset + i)}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setSelectedId(isSelected ? null : entry.id);

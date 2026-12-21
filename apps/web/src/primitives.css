@@ -1,3 +1,5 @@
+@import "@ui-sdk/core/layer.css";
+
 /* Core primitives on @hum/tokens (DESIGN.md "Components: Core Primitives"). */
 
 body {
@@ -9,6 +11,19 @@ body {
   font-weight: var(--type-body-weight);
   line-height: var(--type-body-line-height);
   letter-spacing: var(--type-body-tracking);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  caret-color: var(--tab-current-fg);
+}
+::selection {
+  background: color-mix(in srgb, var(--tab-current-fg) 19%, var(--bg-sheet));
+  color: var(--text-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-color: color-mix(in srgb, var(--text-secondary) 50%, transparent)
+      transparent;
+  }
 }
 
 .hum-type-title-page,
@@ -74,33 +89,70 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.hum-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.2rem;
+  min-height: 1.2rem;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  font: 500 11px / 1 var(--font-mono);
+  pointer-events: none;
+}
+.hum-button-group {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.hum-button-group.is-joined {
+  gap: 0;
+}
+.hum-button-group.is-joined > :not(:first-child) {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.hum-button-group.is-joined > :not(:last-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.hum-button-group > :is(:focus-visible, [data-pressed], [aria-pressed="true"]) {
+  position: relative;
+  z-index: 1;
+}
+.hum-button-group.is-separate {
+  gap: var(--space-sm);
+}
+.hum-data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+.hum-data-table :is(th, td) {
+  font-variant-numeric: tabular-nums;
+}
 .hum-tag-id {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-unit);
   min-height: 22px;
-  box-sizing: border-box;
-  padding-inline: 6px;
-  border-radius: var(--radius-tag);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--text-secondary);
+  font: 500 var(--type-meta-size) / 1.35 var(--font-mono);
   font-feature-settings: var(--type-telemetry-features);
   white-space: nowrap;
 }
-.hum-tag-id::before {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--text-muted);
-}
-/* A tag chip that opens its record: the same chip, with a button reset. */
 button.hum-tag-id {
-  padding-block: 0;
+  padding: 0;
+  color: var(--tab-current-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
   margin: 0;
   border: 0;
   background: none;
@@ -116,7 +168,7 @@ button.hum-tag-id:focus-visible {
 .hum-btn {
   --btn-bg: var(--btn-primary-bg);
   --btn-fg: var(--btn-primary-fg);
-  --btn-border: transparent;
+  --btn-border: color-mix(in srgb, var(--btn-fg) 14%, transparent);
   --btn-hover-overlay: var(--btn-primary-hover-overlay);
   display: inline-flex;
   align-items: center;
@@ -133,11 +185,12 @@ button.hum-tag-id:focus-visible {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transform: scale(1);
+  letter-spacing: -0.01em;
+  box-shadow: 0 1px 2px var(--border-hairline);
   transition:
     transform var(--duration-press) var(--ease-out),
-    box-shadow var(--duration-fade) linear,
-    opacity var(--duration-fade) linear;
+    box-shadow var(--duration-press) var(--ease-out),
+    background-color var(--duration-press) var(--ease-out);
 }
 .hum-btn--secondary {
   --btn-bg: var(--bg-sheet);
@@ -155,8 +208,13 @@ button.hum-tag-id:focus-visible {
   }
 }
 .hum-btn:disabled {
-  opacity: var(--opacity-disabled);
   cursor: not-allowed;
+}
+.hum-btn:disabled:not([aria-busy="true"]) {
+  background-color: var(--bg-tray);
+  border-color: var(--border-hairline);
+  color: var(--text-secondary);
+  box-shadow: none;
 }
 .hum-btn[aria-busy="true"] {
   cursor: progress;
@@ -178,6 +236,8 @@ button.hum-tag-id:focus-visible {
 .hum-btn:active:not(:disabled, [aria-busy="true"]),
 .hum-btn.is-active {
   transform: scale(var(--press-scale));
+  box-shadow: none;
+  transition-duration: 60ms;
 }
 
 /* Destructive fill: #D73431 with a white label in light and dark; hover
@@ -221,6 +281,97 @@ button.hum-tag-id:focus-visible {
   }
 }
 
+.hum-input-group {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  padding-inline: var(--space-md) var(--space-unit);
+  gap: var(--space-sm);
+}
+.hum-input-group > [data-slot="input-group-addon"] {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.hum-input-group > [data-align="inline-end"] {
+  margin-inline-end: var(--space-sm);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-input-group:has(input:hover:not(:disabled, [readonly])) {
+    border-color: var(--text-secondary);
+  }
+}
+.hum-input-group > input.hum-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--height-input) - 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.hum-input-group:has(input:focus) {
+  border-color: var(--text-primary);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+.hum-input-group > input.hum-input:focus-visible,
+.shell .hum-input-group > input.hum-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.hum-input-group:has(input[aria-invalid="true"]) {
+  border-color: var(--signal-redline);
+}
+.record-search {
+  width: min(100%, 15rem);
+}
+.record-search > .hum-input::-webkit-search-cancel-button {
+  appearance: none;
+}
+@media (pointer: coarse) {
+  .record-search {
+    min-height: 44px;
+  }
+  .record-search > [data-align="inline-end"] {
+    display: none;
+  }
+}
+.at-dialog .record-picker input:focus-visible,
+.shell .record-picker input:focus-visible {
+  outline: none;
+}
+.record-option-code {
+  font: var(--type-meta-size) var(--font-mono);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  max-width: 32%;
+  overflow-wrap: anywhere;
+}
+.record-option-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 2px;
+  font-weight: 500;
+}
+.record-option-name small {
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+@media (pointer: coarse) {
+  .record-options [role="option"] {
+    min-height: 44px;
+  }
+}
 /* Label, control, error, help: a 6px stack (DESIGN.md › Field labels (web)). */
 .hum-field {
   display: grid;
@@ -296,4 +447,115 @@ button.hum-tag-id:focus-visible {
 }
 .pill-end {
   justify-self: end;
+}
+
+.hum-item-group {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.hum-item + .hum-item {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.hum-item,
+.hum-item > button,
+.hum-item-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.hum-item > button {
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-sm);
+  text-align: start;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hum-item.is-compact > button {
+  min-height: 44px;
+}
+.hum-item-content {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-unit);
+  overflow-wrap: anywhere;
+}
+.hum-item-title {
+  font-weight: 600;
+}
+.hum-item-description,
+.hum-item-actions {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.hum-item-actions {
+  gap: var(--space-unit);
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-item > button:hover {
+    background: var(--bg-elevated);
+  }
+}
+.hum-item > button:active {
+  background: var(--bg-tray);
+}
+.hum-chart {
+  width: 100%;
+  min-width: 0;
+}
+.hum-chart-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.hum-chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hum-chart-legend li span {
+  height: 9px;
+  width: 9px;
+  border-radius: 2px;
+}
+
+.hum-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: clamp(24px, 6%, 72px) var(--space-lg);
+  text-align: center;
+  text-wrap: balance;
+  color: var(--text-primary);
+}
+.hum-empty [data-slot="empty-title"],
+.hum-empty [data-slot="empty-description"] {
+  margin: 0;
+}
+.hum-empty [data-slot="empty-description"] {
+  max-width: 42ch;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+.hum-empty [data-slot="empty-content"] {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-block-start: var(--space-sm);
 }

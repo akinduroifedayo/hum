@@ -212,11 +212,12 @@ import {
   type PhoneMyRequests,
 } from "./requests/MyRequests";
 import {
+  reportPhotoIds,
   requestsOf,
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
 import { queuedRequests, resumeRequestSends } from "./requests/offline.ts";
-import { placeOf, requestLabels } from "./requests/place.ts";
+import { savedReportPlace } from "./requests/place.ts";
 import {
   type ReportNotice,
   ReportProblemSheet,
@@ -884,6 +885,13 @@ export function SignedIn({
       ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
       : { orders: [], pending: [], setting: defaultPrioritySetting, holds: [] };
   }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
+  const reportPhotos = useMemo(() => {
+    void revision;
+    const device = store.current;
+    return ready && !guest && mayReadRecords && siteId && device
+      ? (id: string) => reportPhotoIds(device, siteId, id)
+      : undefined;
+  }, [ready, guest, mayReadRecords, siteId, revision]);
   const pmRecords = useMemo(() => {
     void revision;
     return ready && mayReadRecords && siteId && store.current
@@ -1459,17 +1467,15 @@ export function SignedIn({
       (site) => senderAt(session, site) === "requester",
     );
     for (const site of sites) {
-      const labels = requestLabels(opened, site.id);
-      const label = labels.get(ref.id);
-      if (!label || label.kind !== ref.kind || label.deleted) continue;
+      const cached = savedReportPlace(opened, site.id, ref);
+      if (!cached) continue;
       return {
         origin: "qr",
         ref,
         siteId: site.id,
         siteName: site.name,
-        place: placeOf(labels, ref.id),
         photoLimit: requestPhotoLimit(site.id),
-        paused: label.paused,
+        ...cached,
       };
     }
     if (!sites.some((site) => site.id === myRequestSite.id)) return null;
@@ -1961,6 +1967,14 @@ export function SignedIn({
     sync: onLocalWrite,
   };
   const proposalsShown = !guest && hasInbox(held);
+  const mediaSource = (id: string) =>
+    mayCarryCredentials(server, devBuild)
+      ? {
+          uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
+          // i18n-ignore: HTTP authorization scheme
+          headers: { authorization: `Bearer ${token}` },
+        }
+      : null;
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
@@ -2167,16 +2181,8 @@ export function SignedIn({
               }
               return written(result);
             },
-            content: (id) =>
-              mayCarryCredentials(server, devBuild)
-                ? {
-                    uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
-                    headers: {
-                      // i18n-ignore: HTTP authorization scheme
-                      authorization: `Bearer ${token}`,
-                    },
-                  }
-                : null,
+            content: mediaSource,
+            reportPhotos,
             peaks: (id) =>
               mayCarryCredentials(server, devBuild)
                 ? peaksApi(server, token)(id)
@@ -2396,6 +2402,8 @@ export function SignedIn({
     opened && requestsData
       ? {
           data: requestsData,
+          content: mediaSource,
+          online: connection === "online" && !networkDown,
           audit: recordAudit,
           suggestions: requestSuggestions,
           orders: workOrderData.orders,
@@ -2522,14 +2530,7 @@ export function SignedIn({
           if (result.ok) onLocalWrite();
           return result;
         },
-        content: (id) =>
-          mayCarryCredentials(server, devBuild)
-            ? {
-                uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
-                // i18n-ignore: HTTP authorization scheme
-                headers: { authorization: `Bearer ${token}` },
-              }
-            : null,
+        content: mediaSource,
       }
     : null;
 
@@ -2672,7 +2673,33 @@ export function SignedIn({
                       requestRead.markRead(id, myRequestUpdates?.get(id) ?? []);
                       setRevision((value) => value + 1);
                     },
-                    server,
+                    onRequest: (ref) => {
+                      const site = currentSite(session);
+                      const cached =
+                        !session.guest &&
+                        site.id === myRequestSite.id &&
+                        senderAt(session, site) === "requester"
+                          ? savedReportPlace(opened, site.id, ref)
+                          : null;
+                      if (!cached) {
+                        void Linking.openURL(labelLink(server, ref)).catch(() =>
+                          Alert.alert(t("mobile.requests.report.linkFailed")),
+                        );
+                        return;
+                      }
+                      setLabelScreen({
+                        kind: "report",
+                        id: newDeviceId(),
+                        report: {
+                          origin: "request",
+                          ref,
+                          siteId: site.id,
+                          siteName: site.name,
+                          photoLimit: requestPhotoLimit(site.id),
+                          ...cached,
+                        },
+                      });
+                    },
                     canEdit: requester,
                     readsSite: mayHere(shown, "readSiteRecords"),
                     photoLimit:
@@ -2873,6 +2900,7 @@ export function SignedIn({
           ) : null}
           {visibleManageScreen === "sites" ? (
             <SitesScreen
+              audit={recordAudit}
               view={profile.view}
               initialSiteId={
                 auditRecord?.table === "site" ? auditRecord.id : undefined

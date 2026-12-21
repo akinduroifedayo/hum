@@ -8,14 +8,11 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import { CheckboxGlyph } from "@/checkbox-glyph.tsx";
 import { ContextMenuTrigger, type MenuPoint } from "@/context-menu.tsx";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import type { AssetTreeRow } from "../assets-model.ts";
-import {
-  isChoiceClick,
-  LabelChoice,
-  type LabelSelection,
-} from "../labels/LabelChoice.tsx";
+import { isChoiceClick, type LabelSelection } from "../labels/LabelChoice.tsx";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -236,12 +233,20 @@ export function LocationTree({
               role={list ? "option" : "treeitem"}
               aria-label={[
                 row.name,
-                row.code,
-                row.count === undefined ? null : assetWords.count(row.count),
-                readingWarning,
+                list ? row.code : null,
+                row.count === undefined ? null : words.number(row.count),
               ]
                 .filter(Boolean)
-                .join(", ")}
+                .join(" ")}
+              aria-description={
+                [
+                  !list ? row.code : null,
+                  row.count === undefined ? null : assetWords.count(row.count),
+                  readingWarning,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || undefined
+              }
               aria-level={list ? undefined : row.depth + 1}
               aria-posinset={list ? i + 1 : undefined}
               aria-setsize={list ? rows.length : undefined}
@@ -257,7 +262,10 @@ export function LocationTree({
               }
               title={row.code ? `${row.code} · ${row.name}` : row.name}
               onClick={(event) => {
-                if (isChoiceClick(event)) return;
+                if (label && labelSelection && isChoiceClick(event)) {
+                  labelSelection.toggle(label);
+                  return;
+                }
                 choose(row);
                 onOpened?.();
               }}
@@ -284,20 +292,30 @@ export function LocationTree({
                 <span className="loc-chevron" aria-hidden="true" />
               )}
               {label && labelSelection ? (
-                <LabelChoice record={label} selection={labelSelection} inTree />
+                <CheckboxGlyph
+                  className={
+                    labelSelection.active
+                      ? "lbl-choice is-visible"
+                      : "lbl-choice"
+                  }
+                  state={{
+                    isSelected: labelSelection.has(label),
+                    isIndeterminate: false,
+                  }}
+                />
               ) : null}
               <Icon
                 id={row.asset ? "cube" : row.id === null ? "building" : "pin"}
                 size={14}
               />
-              <span className="loc-row-name">{row.name}</span>
+              <span className="loc-row-name">{row.name} </span>
               {readingWarning ? (
                 <span className="loc-reading-warning" title={readingWarning}>
                   <Icon id="warning" size={13} />
                 </span>
               ) : null}
               {list && row.code ? (
-                <span className="loc-count">{row.code}</span>
+                <span className="loc-count">{row.code} </span>
               ) : null}
               {row.count !== undefined ? (
                 <span className="loc-count" aria-hidden="true">

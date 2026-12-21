@@ -1,11 +1,17 @@
 import {
+  type CountFilter,
+  countRegister,
   dueCountBins,
   type LabelRecord,
   mayHere,
   type PartScope,
   type PartSummary,
   type Session,
+  type StockView,
+  countRegisterWords as shelf,
   spokenText,
+  stockList,
+  stockViewWords,
 } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -18,10 +24,13 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
+import { Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset } from "../shell/frame";
-import { HumText, useShell } from "../shell/ui";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
+import { BackControl } from "../sites/ui";
 import type { PartsApi } from "./api.ts";
 import { BinCountSheet } from "./BinCountSheet";
 import { stockCopy as words } from "./copy.ts";
@@ -32,10 +41,8 @@ import {
   stockPermissions,
   stockReducer,
   validateMobileAddPart,
-  verifiedStockTotals,
 } from "./model.ts";
 import { PartRecordView } from "./PartRecordView";
-import { VendorButton } from "./vendor-controls";
 
 /** In-memory per-site last synced snapshot so offline Stock shows cached data. */
 const siteSnapshots = new Map<string, StockSnapshot>();
@@ -54,7 +61,8 @@ export function StockScreen({
   onOpenRepairOrder,
   onSignedOut,
   onRecordOpenChange,
-  openAddPartToken,
+  showAddPart,
+  quickAdd,
 }: {
   siteId: string;
   siteName: string;
@@ -69,18 +77,28 @@ export function StockScreen({
   onOpenRepairOrder?: (id: string) => void;
   onSignedOut: () => void;
   onRecordOpenChange?: (open: boolean) => void;
-  openAddPartToken?: number;
+  showAddPart?: boolean;
+  quickAdd?: { label: string; onPress: () => void } | null;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, reduceMotion, platform } = useShell();
+  const [searchFocused, setSearchFocused] = useState(false);
   const bottomInset = useBottomInset();
   const perms = stockPermissions(session);
   const mayCount = mayHere(session, "recordBinCount");
   const [state, dispatch] = useReducer(stockReducer, siteId, initialStockState);
-  const [countsSite, setCountsSite] = useState<string | null>(null);
+  const [view, setView] = useState<StockView>("all");
+  useEffect(() => {
+    setView("all");
+  }, [siteId, perms.mayRead]);
+  const [counts, setCounts] = useState<
+    (CountFilter & { site: string; previous: string }) | null
+  >(null);
+  const countsSite = counts?.site ?? null;
   const [countTarget, setCountTarget] = useState<{
     siteId: string;
     bin: ReturnType<typeof dueCountBins>[number]["bin"];
     part: string;
+    unit: string;
     version: number;
   } | null>(null);
   const [countNotice, setCountNotice] = useState<{
@@ -92,9 +110,28 @@ export function StockScreen({
       setCountTarget(null);
   }, [countTarget, mayCount, siteId]);
   const showCounts = countsSite === siteId && perms.mayRead;
+  const openCounts = () => {
+    setCounts({
+      site: siteId,
+      query: state.query,
+      previous: state.query,
+      room: null,
+    });
+    if (state.query) dispatch({ type: "query_changed", query: "" });
+  };
+  const closeCounts = () => {
+    if (counts?.previous)
+      dispatch({ type: "query_changed", query: counts.previous });
+    setCounts(null);
+  };
+  const searchText = showCounts && counts ? counts.query : state.query;
+  const find = (query: string) => {
+    if (showCounts && counts) setCounts({ ...counts, query });
+    else dispatch({ type: "query_changed", query });
+  };
   useEffect(() => {
     if (countsSite !== null && (!perms.mayRead || countsSite !== siteId)) {
-      setCountsSite(null);
+      setCounts(null);
     }
   }, [countsSite, perms.mayRead, siteId]);
   const [addPartOpen, setAddPartOpen] = useState(false);
@@ -123,13 +160,6 @@ export function StockScreen({
     onRecordOpenChange?.(state.openPartId !== null);
   }, [state.openPartId, onRecordOpenChange]);
 
-  // Trigger Add part from floating + button.
-  useEffect(() => {
-    if (openAddPartToken && perms.mayAddPart) {
-      setAddPartOpen(true);
-    }
-  }, [openAddPartToken, perms.mayAddPart]);
-
   // Hardware/back gesture returns from Add part modal.
   useBack(() => {
     if (addPartOpen) {
@@ -137,7 +167,7 @@ export function StockScreen({
       return true;
     }
     if (showCounts && state.openPartId === null) {
-      setCountsSite(null);
+      closeCounts();
       return true;
     }
     return false;
@@ -357,14 +387,29 @@ export function StockScreen({
     );
   }
 
+  const addAction =
+    showAddPart && perms.mayAddPart
+      ? { label: words.addPart, onPress: () => setAddPartOpen(true) }
+      : quickAdd;
   // Top-level Stock search screen.
-  const hasQuery = state.query.trim().length > 0;
+  const stock = stockList(
+    state.load.kind === "loaded" && state.siteId === siteId && perms.mayRead
+      ? state.load.parts
+      : [],
+    view,
+  );
+  const hasQuery = searchText.trim().length > 0;
   const pendingCounts =
     showCounts && mayCount ? api.pendingBinCounts?.(siteId) : undefined;
-  const dueBins =
+  const due =
     showCounts && state.siteId === siteId && state.load.kind === "loaded"
       ? dueCountBins(state.load.parts)
       : [];
+  const {
+    rows: dueBins,
+    rooms,
+    total,
+  } = countRegister(due, counts ?? { room: null, query: "" });
   return (
     <>
       {/* A sheet has its own window: inside Screen its top inset would be 0. */}
@@ -373,6 +418,7 @@ export function StockScreen({
           siteId={siteId}
           siteName={siteName}
           part={countTarget.part}
+          unit={countTarget.unit}
           bin={countTarget.bin}
           version={countTarget.version}
           send={api.submitBinCount}
@@ -397,6 +443,11 @@ export function StockScreen({
       )}
       <Screen style={styles.fill}>
         <ScrollView
+          keyboardShouldPersistTaps="handled"
+          accessibilityElementsHidden={!!countTarget}
+          importantForAccessibility={
+            countTarget ? "no-hide-descendants" : "auto"
+          }
           contentOffset={{ x: 0, y: state.returnY }}
           onScroll={(e) =>
             dispatch({
@@ -410,48 +461,104 @@ export function StockScreen({
             { paddingBottom: bottomInset + 84 },
           ]}
         >
-          <HumText type="large-title" color={colors.textPrimary}>
-            {words.title}
-          </HumText>
-
-          {perms.mayRead ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setCountsSite(showCounts ? null : siteId)}
-              style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
-              ]}
+          <View style={[styles.listHeader, showCounts && styles.countHeader]}>
+            {showCounts ? (
+              <BackControl label={words.title} onPress={closeCounts} />
+            ) : null}
+            <HumText
+              type="large-title"
+              style={{
+                fontSize: platform === "ios" ? 34 : 26,
+                letterSpacing: -0.8,
+                flexGrow: 1,
+              }}
+              accessibilityRole="header"
+              color={colors.textPrimary}
             >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {showCounts ? words.backFromCounts : words.counts}
-              </HumText>
-            </Pressable>
-          ) : null}
+              {showCounts ? words.counts : words.title}
+            </HumText>
+
+            {perms.mayRead && !showCounts ? (
+              <Press
+                label={words.counts}
+                onPress={openCounts}
+                style={[
+                  styles.countsControl,
+                  {
+                    borderColor: colors.hairline,
+                    backgroundColor: colors.surface,
+                  },
+                ]}
+              >
+                <Icon name="checklist" size={18} color={colors.textSecondary} />
+                <HumText type="row-title" color={colors.textPrimary}>
+                  {words.counts}
+                </HumText>
+              </Press>
+            ) : null}
+            {addAction && !showCounts ? (
+              <Press
+                label={addAction.label}
+                onPress={addAction.onPress}
+                style={{
+                  width: 48,
+                  height: 48,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: platform === "ios" ? 17 : 10,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: colors.ctaPrimaryBg,
+                  }}
+                >
+                  <Icon name="plus" size={20} color={colors.ctaPrimaryFg} />
+                </View>
+              </Press>
+            ) : null}
+          </View>
 
           <View style={styles.searchRow}>
-            <TextInput
-              value={state.query}
-              onChangeText={(text) =>
-                dispatch({ type: "query_changed", query: text })
-              }
-              placeholder={words.searchPlaceholder}
-              placeholderTextColor={colors.textMuted}
-              accessibilityLabel={spokenText(words.searchPlaceholder)}
+            <View
               style={[
-                styles.input,
-                styles.searchInput,
+                styles.find,
                 {
-                  color: colors.textPrimary,
                   backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
+                  borderColor: searchFocused
+                    ? colors.focus
+                    : colors.hairlineStrong,
                 },
               ]}
-            />
+            >
+              <Icon name="search" size={18} color={colors.textSecondary} />
+              <TextInput
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                autoCorrect={false}
+                spellCheck={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+                value={searchText}
+                onChangeText={find}
+                placeholder={
+                  showCounts ? shelf.search : words.searchPlaceholder
+                }
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel={spokenText(
+                  showCounts ? shelf.search : words.searchPlaceholder,
+                )}
+                style={[styles.searchInput, { color: colors.textPrimary }]}
+              />
+            </View>
             {hasQuery ? (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => dispatch({ type: "query_changed", query: "" })}
+                onPress={() => find("")}
                 style={[
                   styles.secondaryBtn,
                   { borderColor: colors.hairlineStrong },
@@ -464,6 +571,17 @@ export function StockScreen({
             ) : null}
           </View>
 
+          {!showCounts &&
+          state.load.kind === "loaded" &&
+          state.load.parts.length > 0 ? (
+            <Segments
+              stackLarge
+              choices={stock.choices}
+              label={stockViewWords.label}
+              value={view}
+              onChange={setView}
+            />
+          ) : null}
           {state.load.kind === "loaded" && state.load.offline ? (
             <View
               style={[
@@ -537,10 +655,59 @@ export function StockScreen({
             </View>
           ) : showCounts ? (
             state.siteId === siteId && (
-              <View style={styles.emptyCard}>
-                <HumText type="title-section" color={colors.textPrimary}>
-                  {words.dueBins}
-                </HumText>
+              <View style={{ gap: spacing.sm }}>
+                <View style={styles.listHeader}>
+                  <HumText
+                    type="title-section"
+                    accessibilityRole="header"
+                    color={colors.textPrimary}
+                  >
+                    {words.dueBins}
+                  </HumText>
+                  <HumText type="telemetry" mono color={colors.textSecondary}>
+                    {dueBins.length}
+                  </HumText>
+                </View>
+                {counts && (rooms.length > 1 || counts.room !== null) ? (
+                  <ScrollView
+                    horizontal
+                    keyboardShouldPersistTaps="handled"
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.roomList}
+                  >
+                    {[
+                      { id: null, name: shelf.all, count: total },
+                      ...rooms,
+                    ].map((room) => (
+                      <Press
+                        key={room.id ?? "all"}
+                        label={`${room.name}, ${room.count}`}
+                        state={{ selected: room.id === counts.room }}
+                        onPress={() => setCounts({ ...counts, room: room.id })}
+                        style={[
+                          styles.room,
+                          {
+                            borderColor:
+                              room.id === counts.room
+                                ? colors.textPrimary
+                                : colors.hairlineStrong,
+                            backgroundColor:
+                              room.id === counts.room
+                                ? colors.surface
+                                : undefined,
+                          },
+                        ]}
+                      >
+                        <HumText type="body" color={colors.textPrimary}>
+                          {room.name}
+                        </HumText>
+                        <HumText type="meta" mono color={colors.textSecondary}>
+                          {room.count}
+                        </HumText>
+                      </Press>
+                    ))}
+                  </ScrollView>
+                ) : null}
                 {countNotice?.site === siteId && (
                   <HumText
                     type="body"
@@ -552,37 +719,57 @@ export function StockScreen({
                 )}
                 {dueBins.length === 0 ? (
                   <HumText type="meta" color={colors.textSecondary}>
-                    {words.noDueBins}
+                    {counts?.room || hasQuery ? shelf.empty : words.noDueBins}
                   </HumText>
                 ) : (
-                  <View style={[styles.listGroup, styles.dueGroup]}>
-                    {dueBins.map(({ part, bin }) => (
-                      <View key={bin.id}>
-                        <Pressable
-                          accessibilityRole="button"
+                  <View
+                    style={[
+                      styles.listGroup,
+                      styles.dueGroup,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    {dueBins.map(({ part, bin }, index) => (
+                      <View
+                        key={bin.id}
+                        style={[
+                          styles.countRow,
+                          index > 0 && {
+                            borderTopWidth: StyleSheet.hairlineWidth,
+                            borderTopColor: colors.hairline,
+                          },
+                        ]}
+                      >
+                        <Press
+                          label={`${part.name}, ${bin.storeroom_name}, ${bin.bin_name}`}
                           onPress={() =>
                             dispatch({ type: "open", partId: part.id, part })
                           }
-                          style={[
-                            styles.listRow,
-                            {
-                              borderTopWidth: 1,
-                              borderTopColor: colors.hairline,
-                            },
-                          ]}
+                          pressedStyle={{
+                            backgroundColor: colors.surfaceSubtle,
+                          }}
+                          style={[styles.listRowMain, styles.countPart]}
                         >
-                          <View style={styles.listRowMain}>
-                            <HumText
-                              type="row-title"
-                              color={colors.textPrimary}
-                            >
-                              {part.name}
-                            </HumText>
-                            <HumText type="meta" color={colors.textSecondary}>
-                              {bin.storeroom_name} · {bin.bin_name}
-                            </HumText>
-                          </View>
-                        </Pressable>
+                          <HumText
+                            type="meta"
+                            mono
+                            color={colors.textSecondary}
+                          >
+                            {bin.bin_name}
+                            {bin.count_schedule?.priority
+                              ? ` · ${shelf.priority}`
+                              : ""}
+                          </HumText>
+                          <HumText type="row-title" color={colors.textPrimary}>
+                            {part.name}
+                          </HumText>
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {bin.storeroom_name} · {part.code}
+                          </HumText>
+                        </Press>
                         {pendingCounts?.has(bin.id) ? (
                           <HumText type="meta" color={colors.textSecondary}>
                             {words.binCount.pending}
@@ -590,22 +777,43 @@ export function StockScreen({
                         ) : mayCount &&
                           api.submitBinCount &&
                           typeof bin.balance_version === "number" ? (
-                          <VendorButton
-                            disabled={!online && !api.queueBinCount}
-                            onPress={() => {
-                              if (typeof bin.balance_version === "number") {
-                                setCountNotice(undefined);
-                                setCountTarget({
-                                  siteId,
-                                  bin,
-                                  part: part.name,
-                                  version: bin.balance_version,
-                                });
-                              }
-                            }}
+                          <Press
+                            label={`${words.binCount.action}, ${part.name}, ${bin.storeroom_name}, ${bin.bin_name}`}
+                            state={{ disabled: !online && !api.queueBinCount }}
+                            style={[
+                              styles.countAction,
+                              {
+                                borderColor: colors.hairlineStrong,
+                                opacity:
+                                  !online && !api.queueBinCount ? 0.5 : 1,
+                              },
+                            ]}
+                            onPress={
+                              !online && !api.queueBinCount
+                                ? undefined
+                                : () => {
+                                    if (
+                                      typeof bin.balance_version === "number"
+                                    ) {
+                                      setCountNotice(undefined);
+                                      setCountTarget({
+                                        siteId,
+                                        bin,
+                                        part: part.name,
+                                        unit: part.stock_unit,
+                                        version: bin.balance_version,
+                                      });
+                                    }
+                                  }
+                            }
                           >
-                            {words.binCount.action}
-                          </VendorButton>
+                            <HumText
+                              type="row-title"
+                              color={colors.textPrimary}
+                            >
+                              {words.binCount.action}
+                            </HumText>
+                          </Press>
                         ) : null}
                       </View>
                     ))}
@@ -650,6 +858,24 @@ export function StockScreen({
                 </Pressable>
               ) : null}
             </View>
+          ) : stock.rows.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <HumText type="row-title" color={colors.textPrimary}>
+                {stockViewWords.empty}
+              </HumText>
+              <Press
+                label={stockViewWords.clear}
+                onPress={() => setView("all")}
+                style={[
+                  styles.secondaryBtn,
+                  { borderColor: colors.hairlineStrong },
+                ]}
+              >
+                <HumText type="row-title" color={colors.textPrimary}>
+                  {stockViewWords.clear}
+                </HumText>
+              </Press>
+            </View>
           ) : (
             <View
               style={[
@@ -660,43 +886,148 @@ export function StockScreen({
                 },
               ]}
             >
-              {state.load.parts.map((part, idx) => {
-                const partTotals = verifiedStockTotals(part);
-                return (
-                  <Pressable
-                    key={part.id}
-                    accessibilityRole="button"
-                    onPress={() =>
-                      dispatch({ type: "open", partId: part.id, part })
-                    }
-                    style={[
-                      styles.listRow,
-                      idx > 0 && {
-                        borderTopWidth: 1,
-                        borderTopColor: colors.hairline,
-                      },
-                    ]}
-                  >
-                    <View style={styles.listRowMain}>
-                      <HumText type="row-title" color={colors.textPrimary}>
-                        {part.name}
-                      </HumText>
-                      <HumText type="meta" color={colors.textSecondary}>
-                        {part.scope === "shared"
-                          ? words.scopeShared
-                          : words.scopeLocal}{" "}
-                        · {part.stock_unit}
-                      </HumText>
-                    </View>
-                    <HumText type="meta" color={colors.textPrimary} mono>
-                      {words.availableLine(
-                        partTotals.available,
-                        part.stock_unit,
-                      )}
-                    </HumText>
-                  </Pressable>
-                );
-              })}
+              {stock.rows.map(
+                (
+                  { part, totals: { available, on_hand, reserved }, bin },
+                  idx,
+                ) => {
+                  const scope =
+                    part.scope === "shared"
+                      ? words.scopeShared
+                      : words.scopeLocal;
+                  return (
+                    <Press
+                      key={part.id}
+                      label={[
+                        part.name,
+                        part.code,
+                        scope,
+                        ...(bin ? [bin] : []),
+                        words.availableLine(available, part.stock_unit),
+                        ...(reserved > 0
+                          ? [`${words.reserved} ${reserved}`]
+                          : []),
+                      ].join(", ")}
+                      onPress={() =>
+                        dispatch({ type: "open", partId: part.id, part })
+                      }
+                      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+                      style={[
+                        styles.listRow,
+                        idx > 0 && {
+                          borderTopWidth: StyleSheet.hairlineWidth,
+                          borderTopColor: colors.hairline,
+                        },
+                      ]}
+                    >
+                      <View style={styles.listRowMain}>
+                        <View style={styles.partMeta}>
+                          <HumText
+                            type="meta"
+                            mono
+                            color={colors.textSecondary}
+                          >
+                            {part.code}
+                          </HumText>
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {scope}
+                          </HumText>
+                        </View>
+                        <HumText
+                          type="row-title"
+                          style={{ fontWeight: "600" }}
+                          color={colors.textPrimary}
+                        >
+                          {part.name}
+                        </HumText>
+                        <View
+                          style={[
+                            styles.partMeta,
+                            { alignItems: "center", rowGap: 4 },
+                          ]}
+                        >
+                          {bin ? (
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                                flexShrink: 1,
+                              }}
+                            >
+                              <Icon
+                                name="pin"
+                                size={14}
+                                color={colors.textSecondary}
+                              />
+                              <HumText
+                                type="meta"
+                                color={colors.textSecondary}
+                                style={{ flexShrink: 1 }}
+                              >
+                                {bin}
+                              </HumText>
+                            </View>
+                          ) : null}
+                          {reserved > 0 ? (
+                            <HumText type="meta" color={colors.amberText}>
+                              {words.reserved} {reserved}
+                            </HumText>
+                          ) : null}
+                        </View>
+                      </View>
+                      <View style={styles.quantity}>
+                        {reserved > 0 &&
+                        on_hand > 0 &&
+                        available >= 0 &&
+                        available + reserved === on_hand ? (
+                          <View
+                            accessible={false}
+                            style={{
+                              height: 4,
+                              width: 48,
+                              backgroundColor: colors.amberText,
+                              borderRadius: 3,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <View
+                              style={{
+                                height: 4,
+                                width: `${(100 * available) / on_hand}%`,
+                                backgroundColor: colors.focus,
+                              }}
+                            />
+                          </View>
+                        ) : null}
+                        <HumText
+                          type="telemetry"
+                          style={{
+                            fontVariant: ["tabular-nums"],
+                            fontWeight: "600",
+                            fontSize: 17,
+                            lineHeight: 23,
+                          }}
+                          color={
+                            available <= 0
+                              ? colors.amberText
+                              : colors.textPrimary
+                          }
+                          mono
+                        >
+                          {available}{" "}
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {part.stock_unit}
+                          </HumText>
+                        </HumText>
+                        <HumText type="meta" color={colors.textSecondary}>
+                          {words.available}
+                        </HumText>
+                      </View>
+                    </Press>
+                  );
+                },
+              )}
             </View>
           )}
         </ScrollView>
@@ -704,7 +1035,7 @@ export function StockScreen({
         <Modal
           visible={addPartOpen}
           transparent
-          animationType="slide"
+          animationType={reduceMotion ? "none" : "slide"}
           onRequestClose={() => setAddPartOpen(false)}
         >
           <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
@@ -764,7 +1095,7 @@ export function StockScreen({
                       {
                         borderColor:
                           newScope === "local"
-                            ? colors.brandViolet
+                            ? colors.focus
                             : colors.hairlineStrong,
                       },
                     ]}
@@ -782,7 +1113,7 @@ export function StockScreen({
                       {
                         borderColor:
                           newScope === "shared"
-                            ? colors.brandViolet
+                            ? colors.focus
                             : colors.hairlineStrong,
                       },
                     ]}
@@ -845,7 +1176,35 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  searchInput: { flex: 1 },
+  listHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  countHeader: { justifyContent: "flex-start" },
+  countsControl: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  find: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.md,
+  },
+  searchInput: { flex: 1, minHeight: 48, fontSize: 16 },
+  quantity: { maxWidth: "46%", alignItems: "flex-end", gap: spacing.unit },
+  partMeta: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.sm },
   input: {
     minHeight: 44,
     paddingHorizontal: spacing.md,
@@ -861,11 +1220,42 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   listGroup: {
-    borderWidth: 1,
-    borderRadius: radius.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
     overflow: "hidden",
   },
+  roomList: { gap: spacing.sm },
+  room: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
   dueGroup: { alignSelf: "stretch" },
+  countRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  countPart: {
+    minHeight: 48,
+    justifyContent: "center",
+    gap: spacing.unit,
+  },
+  countAction: {
+    minHeight: 48,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+  },
   listRow: {
     minHeight: 60,
     padding: spacing.md,

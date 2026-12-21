@@ -1,7 +1,93 @@
+import {
+  Archive,
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Copy,
+  Download,
+  Ellipsis,
+  Eye,
+  EyeOff,
+  FileText,
+  Flag,
+  History,
+  ImageOff,
+  Info,
+  KeyRound,
+  ListFilter,
+  LockKeyhole,
+  LogOut,
+  Mail,
+  MapPin,
+  Maximize2,
+  Menu,
+  MicOff,
+  Minimize2,
+  PanelLeft,
+  Paperclip,
+  Pencil,
+  Phone,
+  Plus,
+  Printer,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  SendHorizontal,
+  Settings,
+  Table2,
+  Unlink,
+  UserRound,
+  UserRoundPlus,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import type { IconId } from "../shell-model.ts";
 
-const paths: Record<IconId, ReactNode> = {
+const actions = {
+  search: Search,
+  pencil: Pencil,
+  pin: MapPin,
+  close: X,
+  plus: Plus,
+  "eye-off": EyeOff,
+  eye: Eye,
+  "chevron-down": ChevronDown,
+  "chevron-right": ChevronRight,
+  archive: Archive,
+  history: History,
+  "image-off": ImageOff,
+  "mic-off": MicOff,
+  info: Info,
+  clock: Clock,
+  phone: Phone,
+  lock: LockKeyhole,
+  mail: Mail,
+  flag: Flag,
+  calendar: CalendarDays,
+  paperclip: Paperclip,
+  gear: Settings,
+  doc: FileText,
+  receipt: ReceiptText,
+  menu: Menu,
+  key: KeyRound,
+  sidebar: PanelLeft,
+  expand: Maximize2,
+  shrink: Minimize2,
+  more: Ellipsis,
+  copy: Copy,
+  refresh: RefreshCw,
+  download: Download,
+  printer: Printer,
+  "sign-out": LogOut,
+  "person-plus": UserRoundPlus,
+  "link-off": Unlink,
+  table: Table2,
+  filter: ListFilter,
+  send: SendHorizontal,
+  person: UserRound,
+};
+const paths: Record<Exclude<IconId, keyof typeof actions>, ReactNode> = {
   "status-requested": (
     <>
       <path d="M5.5 21V3.5" />
@@ -43,21 +129,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" />
     </>
   ),
-  paperclip: (
-    <path d="M8 13.5 15 6.5a3 3 0 0 1 4.2 4.2l-9.5 9.5a4.5 4.5 0 0 1-6.4-6.4l9-9M6 16l8-8" />
-  ),
-  doc: (
-    <>
-      <rect x="5" y="3" width="14" height="18" rx="2" />
-      <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
-    </>
-  ),
-  calendar: (
-    <>
-      <rect x="4" y="5" width="16" height="15" rx="2" />
-      <path d="M4 10h16M8.5 3v4M15.5 3v4" />
-    </>
-  ),
   motor: (
     <>
       <rect x="4" y="7.5" width="12" height="9" rx="2.5" />
@@ -83,36 +154,6 @@ const paths: Record<IconId, ReactNode> = {
     </>
   ),
   bars: <path d="M5 20v-6M9.67 20V9M14.33 20v-5M19 20V7" />,
-  gear: (
-    <>
-      <path d="M10.34 5.20 L10.66 3.10 L13.34 3.10 L13.66 5.20 L15.63 6.02 L17.34 4.76 L19.24 6.66 L17.98 8.37 L18.80 10.34 L20.90 10.66 L20.90 13.34 L18.80 13.66 L17.98 15.63 L19.24 17.34 L17.34 19.24 L15.63 17.98 L13.66 18.80 L13.34 20.90 L10.66 20.90 L10.34 18.80 L8.37 17.98 L6.66 19.24 L4.76 17.34 L6.02 15.63 L5.20 13.66 L3.10 13.34 L3.10 10.66 L5.20 10.34 L6.02 8.37 L4.76 6.66 L6.66 4.76 L8.37 6.02 Z" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="11" cy="11" r="6" />
-      <path d="M15.5 15.5L20 20" />
-    </>
-  ),
-  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
-  close: <path d="M6 6l12 12M18 6L6 18" />,
-  "eye-off": (
-    <path d="M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-2.6 3.3M6.6 7.6C4 9.3 2.5 12 2.5 12s3.5 6 9.5 6a9 9 0 0 0 4.3-1.1M9.9 10a3 3 0 0 0 4.1 4.1" />
-  ),
-  receipt: (
-    <>
-      <path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4Z" />
-      <path d="M9 8h6M9 11.5h6M9 15h3.5" />
-    </>
-  ),
-  eye: (
-    <>
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
-  "chevron-down": <path d="M7 10l5 5 5-5" />,
   alert: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -131,12 +172,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01" />
     </>
   ),
-  lock: (
-    <>
-      <rect x="5" y="10.5" width="14" height="10" rx="2" />
-      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" />
-    </>
-  ),
   "wifi-off": (
     <>
       <path d="M3 3l18 18" />
@@ -150,13 +185,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M8 12.5l2.8 2.8L16.5 9.5" />
     </>
   ),
-  key: (
-    <>
-      <circle cx="8" cy="16" r="4" />
-      <path d="M11 13l9-9M16.5 7.5l2.5 2.5M14.5 9.5l2 2" />
-    </>
-  ),
-  "chevron-right": <path d="M10 7l5 5-5 5" />,
   check: <path d="M5.5 12.5l4 4 9-9" />,
   building: (
     <>
@@ -164,41 +192,10 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M13 13.5h1.5M13 16.5h1.5M6.5 11h1M6.5 14h1" />
     </>
   ),
-  pencil: (
-    <>
-      <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z" />
-      <path d="M13.5 7l3 3" />
-    </>
-  ),
-  person: (
-    <>
-      <circle cx="12" cy="8.5" r="3.5" />
-      <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
-    </>
-  ),
-  sidebar: (
-    <>
-      <rect x="4" y="5" width="16" height="14" rx="2" />
-      <path d="M9.5 5v14" />
-    </>
-  ),
-  pin: (
-    <>
-      <path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z" />
-      <circle cx="12" cy="10" r="2.25" />
-    </>
-  ),
   move: (
     <>
       <path d="M4 5v6a3 3 0 0 0 3 3h12" />
       <path d="M15 10l4 4-4 4" />
-    </>
-  ),
-  more: (
-    <>
-      <circle cx="6" cy="12" r="0.75" />
-      <circle cx="12" cy="12" r="0.75" />
-      <circle cx="18" cy="12" r="0.75" />
     </>
   ),
   tree: (
@@ -216,30 +213,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M9.5 9v6M14.5 9v6" />
     </>
   ),
-  archive: (
-    <>
-      <rect x="3.5" y="4.5" width="17" height="4" rx="1" />
-      <path d="M5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4" />
-    </>
-  ),
-  history: (
-    <>
-      <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4.5v4h4" />
-      <path d="M12 8v4.5l3 1.8" />
-    </>
-  ),
-  refresh: (
-    <>
-      <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
-      <path d="M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" />
-    </>
-  ),
-  info: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5.5M12 7.5v.01" />
-    </>
-  ),
   "kind-text": <path d="M5 6h14M12 6v13M9.5 19h5" />,
   "kind-number": <path d="M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16" />,
   "kind-choice": (
@@ -251,39 +224,6 @@ const paths: Record<IconId, ReactNode> = {
       <circle cx="16" cy="12" r="2.5" />
     </>
   ),
-  "sign-out": (
-    <>
-      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
-      <path d="M14 8l4 4-4 4M18 12H9" />
-    </>
-  ),
-  plus: <path d="M12 5v14M5 12h14" />,
-  copy: (
-    <>
-      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
-      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
-    </>
-  ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M12 7.5V12l3 2" />
-    </>
-  ),
-  "image-off": (
-    <>
-      <path d="M4 4l16 16" />
-      <path d="M8.5 5H18a1 1 0 0 1 1 1v9.5M19 19H6a1 1 0 0 1-1-1V5.5" />
-      <path d="M5 16l4-4 4 4" />
-    </>
-  ),
-  "mic-off": (
-    <>
-      <path d="M4 4l16 16" />
-      <path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10.5V6a3 3 0 0 0-5.7-1.3" />
-      <path d="M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.5 6.5 0 0 1-.6 2.7M12 17.5V21" />
-    </>
-  ),
   play: <path d="M8 5.5v13l10.5-6.5z" />,
   "pause-bars": <path d="M9 5.5v13M15 5.5v13" />,
   ban: (
@@ -292,44 +232,11 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M6.5 6.5l11 11" />
     </>
   ),
-  "person-plus": (
-    <>
-      <circle cx="10" cy="8.5" r="3.5" />
-      <path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M18 8v6M15 11h6" />
-    </>
-  ),
-  "link-off": (
-    <>
-      <path d="M10 14.5l-1.8 1.8a3 3 0 0 1-4.2-4.2L6 10M14 9.5l1.8-1.8a3 3 0 0 1 4.2 4.2L18 14" />
-      <path d="M9.5 12h1M13.5 12h1M4 4l16 16" />
-    </>
-  ),
-  table: (
-    <>
-      <rect x="4" y="5" width="16" height="14" rx="2" />
-      <path d="M4 10h16M4 14.5h16M10 10v9" />
-    </>
-  ),
-  flag: <path d="M6 21V4M6 4h11l-2 4 2 4H6" />,
-  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
-  phone: (
-    <>
-      <rect x="7" y="3" width="10" height="18" rx="2" />
-      <path d="M11 17.5h2" />
-    </>
-  ),
-  printer: (
-    <>
-      <path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-4a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v4a2 2 0 0 1-2 2h-2" />
-      <path d="M7 14h10v6H7zM17.5 11h.1" />
-    </>
-  ),
   link: (
     <>
       <path d="M10 13.9l4-4M6.2 12.3l-2.3 2.3a3.9 3.9 0 0 0 5.5 5.5l4-4M17.8 11.7l2.3-2.3a3.9 3.9 0 0 0-5.5-5.5l-4 4" />
     </>
   ),
-  download: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
   "source-import": (
     <>
       <path d="M4 13v4.5A1.5 1.5 0 0 0 5.5 19h13a1.5 1.5 0 0 0 1.5-1.5V13" />
@@ -485,13 +392,6 @@ const paths: Record<IconId, ReactNode> = {
     </>
   ),
   comment: <path d="M5 5h14v11H9l-4 3zM8 9h8M8 12h6" />,
-  mail: (
-    <>
-      <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" />
-      <path d="m4 7 8 6 8-6" />
-    </>
-  ),
-  send: <path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z" />,
 
   // Navigation icons, copied from their brand/icons files (#678).
   "pm-schedule": (
@@ -577,6 +477,10 @@ const heavy = new Set<IconId>([
 /** Every navigation icon, on the dock and the phone tab bar, draws at 1.75 (#678). */
 export const NAV_STROKE = 1.75;
 
+function isAction(id: IconId): id is keyof typeof actions {
+  return Object.hasOwn(actions, id);
+}
+
 export function Icon({
   id,
   size = 18,
@@ -587,6 +491,18 @@ export function Icon({
   /** Overrides the icon's own stroke; navigation passes NAV_STROKE. */
   stroke?: number;
 }) {
+  if (isAction(id)) {
+    const Action = actions[id];
+    return (
+      <Action
+        className="shell-icon"
+        size={size}
+        strokeWidth={stroke ?? 1.8}
+        aria-hidden="true"
+        focusable="false"
+      />
+    );
+  }
   return (
     <svg
       className="shell-icon"

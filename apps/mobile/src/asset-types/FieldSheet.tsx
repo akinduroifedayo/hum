@@ -11,6 +11,7 @@ import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Switch, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
+import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
 import { fieldForm, saveError } from "./copy.ts";
 import {
@@ -293,12 +294,7 @@ export function FieldSheet({
           accessibilityLabel={spokenText(fieldForm.required)}
           value={draft.required}
           onValueChange={(required) => set({ required })}
-          trackColor={{
-            true: colors.textPrimary,
-            false: colors.hairlineStrong,
-          }}
-          thumbColor={colors.surface}
-          ios_backgroundColor={colors.hairlineStrong}
+          {...switchLook(colors)}
         />
       </View>
       <Note

@@ -2,7 +2,8 @@ import { t } from "@hum/i18n/web";
 import {
   type BacklogCard,
   type BacklogPmGroup,
-  formatHours,
+  estimateText,
+  readinessCheckLabels,
   type WeekGroupedPmTile,
   type WeekPmReading,
   type WeekSingleTile,
@@ -43,10 +44,7 @@ export const READING_ICON: Record<WeekPmReading, IconId> = {
   late: "late",
 };
 
-export const hoursText = (hours: number) =>
-  t("web.planner.PlannerWeekPage.PlannerWeekPage.2", {
-    formatHours: formatHours(hours),
-  });
+export const hoursText = estimateText;
 
 /** The two reading lines: the status in its colour, then the reason muted. */
 export function PmReading({
@@ -91,12 +89,23 @@ function NoForecastOr({
   );
 }
 
+function readinessText(labels: readonly string[]) {
+  return labels.length ? `${words.notReady} · ${labels.join(", ")}` : undefined;
+}
+
 function NotReady({ labels }: { labels: readonly string[] }) {
+  const permit = readinessCheckLabels.permit_or_lockout;
+  const first = labels.includes(permit) ? permit : labels[0];
   return (
     <div className="pw-not-ready">
       <Icon id="warning" size={iconSize.compact} />
-      <span>
-        {words.notReady} · {labels.join(", ")}
+      <span className="pw-checks-full">{readinessText(labels)}</span>
+      <span className="pw-checks-short">
+        {words.notReady}
+        <span>
+          {first}
+          {labels.length > 1 && ` +${labels.length - 1}`}
+        </span>
       </span>
     </div>
   );
@@ -166,7 +175,10 @@ export function WeekTile({
           ? `${code} · ${tile.order.title}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
           : undefined
       }
-      aria-label={name}
+      aria-description={
+        [name, readinessText(tile.unmetLabels)].filter(Boolean).join(", ") ||
+        undefined
+      }
       {...(drag ?? {})}
       onClick={onOpen}
     >
@@ -259,6 +271,8 @@ export function WeekGroupTile({
       type="button"
       className="pw-tile is-pm-group"
       aria-haspopup="dialog"
+      aria-description={readinessText(tile.unmetLabels)}
+      title={readinessText(tile.unmetLabels)}
       aria-label={groupTileName({
         kind: weekPmKindText("group", count, true),
         asset: tile.assetName,
@@ -314,11 +328,7 @@ export function BacklogCardView({
             <WorkKind type={card.order.work_type} />
           )}
         </span>
-        <span className="pw-hours">
-          {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.3", {
-            formatHours: formatHours(card.hours),
-          })}
-        </span>
+        <span className="pw-hours">{hoursText(card.hours)}</span>
       </div>
       <button
         type="button"

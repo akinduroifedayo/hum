@@ -37,7 +37,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
-import { SettingsTray } from "../sites/SitesPage.tsx";
+import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -70,18 +70,7 @@ export interface RequestLinksPageProps {
   leaveGuard: RefObject<
     ((leave: () => void, stay?: () => void) => () => void) | null
   >;
-  nav: {
-    onPurchasing?: () => void;
-    onSites?: () => void;
-    onPeople?: () => void;
-    onAssetTypes: () => void;
-    onAudit?: () => void;
-    onAi?: () => void;
-    onPriority?: () => void;
-    onHoldReasons?: () => void;
-    onCloseOut?: () => void;
-    onCrews?: () => void;
-  };
+  nav: SettingsLinks;
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
   onRefused: () => void;
@@ -297,6 +286,8 @@ export function RequestLinksPage({
       onHoldReasons={guarded(nav.onHoldReasons)}
       onCloseOut={guarded(nav.onCloseOut)}
       onCrews={guarded(nav.onCrews)}
+      onLabour={guarded(nav.onLabour)}
+      onNotificationDefaults={guarded(nav.onNotificationDefaults)}
       onClose={compact ? closeDrawer : undefined}
     />
   );
@@ -463,7 +454,11 @@ export function RequestLinksPage({
                     <div key={field} className="req-limit">
                       <Field
                         label={LIMIT_LABEL[field]}
-                        help={words.range(min, max)}
+                        help={
+                          errors[field] && errors[field] !== words.whole
+                            ? ""
+                            : words.range(min, max)
+                        }
                         error={errors[field] ?? null}
                       >
                         {(control) =>

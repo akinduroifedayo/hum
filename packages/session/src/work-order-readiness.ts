@@ -440,6 +440,19 @@ export function readinessLine(readiness: Readiness): string {
       });
 }
 
+/** Change status must explain the same start decision as the work order. */
+export function startMoveNotice(readiness: Readiness) {
+  const start = startReadiness(readiness);
+  if (start.kind === "ready") return null;
+  return {
+    kind: start.kind,
+    text:
+      start.kind === "blocked"
+        ? t("session.work-order-readiness.startPermit")
+        : readinessLine(readiness),
+  };
+}
+
 /** The count beside the Readiness pill, with no count when nothing applies. */
 export function readinessCount(unmet: number, total: number): string | null {
   if (total === 0) return null;

@@ -299,6 +299,7 @@ describe("an asset's PMs", () => {
     assert.equal(view.on, 2);
     assert.equal(view.off, 1);
     assert.deepEqual(view.copiedFrom, { id: TYPE, name: "Conveyor" });
+    assert.equal(view.sharedSource, null);
   });
 
   it("drops the copied-from type once every copy was switched on", () => {
@@ -329,6 +330,37 @@ describe("an asset's PMs", () => {
       start_reading: 0,
     });
     assert.equal(assetPms([meter], ASSET, types).rows.length, 1);
+  });
+
+  it("groups new copies only while they all share an origin and switch state", () => {
+    const fresh = [copy(1, 1), copy(2, 2)];
+    const { sharedSource } = assetPms(fresh, ASSET, types);
+    assert.equal(
+      sharedSource,
+      "Copied from Conveyor defaults · not switched on yet",
+    );
+    const format = { today: "2026-12-14", reading: String, sharedSource };
+    assert.equal(
+      assetPmDetail(copy(1, 1), null, format),
+      "Every 30 days · No steps",
+    );
+    assert.equal(assetPms([...fresh, pm(3)], ASSET, types).sharedSource, null);
+    assert.equal(
+      assetPms(
+        [...fresh, copy(3, 3, { copied_from_type_id: uuid(998) })],
+        ASSET,
+        types,
+      ).sharedSource,
+      null,
+    );
+    assert.equal(
+      assetPms(
+        [...fresh, copy(3, 3, { not_switched_on_yet: false })],
+        ASSET,
+        types,
+      ).sharedSource,
+      null,
+    );
   });
 
   it("says each row's line", () => {

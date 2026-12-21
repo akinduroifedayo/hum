@@ -176,15 +176,14 @@
   width: 75%;
 }
 .comment-kind-chips {
+  display: flex;
   padding: 0;
   margin: 0;
   border: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-unit);
+  gap: 2px;
 }
-.comment-kind-chips button[aria-pressed="true"] {
-  border-color: var(--text-primary);
+.comment-empty:has(~ .activity-group) {
+  display: none;
 }
 @media (min-width: 1280px) {
   .rail-body .comment-compose {
@@ -210,17 +209,6 @@
   }
 }
 
-.comment-kind-menu {
-  display: none;
-}
-@media (max-width: 767px) {
-  .comment-kind-menu {
-    display: inline-flex;
-  }
-  .comment-kind-chips {
-    display: none;
-  }
-}
 @media (min-width: 1280px) {
   .shell:has(.wo-rail) {
     --rail-width: 340px;

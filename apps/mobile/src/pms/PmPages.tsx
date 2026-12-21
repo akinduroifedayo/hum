@@ -579,6 +579,7 @@ export function VersionHistoryPage({
         />
       ) : versions ? (
         <Section
+          foldable
           title={pmCopy.versionHistory}
           count={versions.length}
           foot={`${pmCopy.historyAsideTitle}. ${pmCopy.historyAsideBody}`}

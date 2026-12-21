@@ -221,7 +221,7 @@ function DrawingPicker({
   onPick: (id: string | null) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, scheme, fontScale, reduceMotion } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
@@ -236,7 +236,7 @@ function DrawingPicker({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       onRequestClose={onClose}
     >
@@ -280,10 +280,11 @@ function DrawingPicker({
                   styles.cell,
                   {
                     width: `${100 / columns - 3}%`,
-                    borderColor: chosen ? colors.textPrimary : colors.hairline,
+                    borderColor: chosen ? colors.focus : colors.hairline,
                     borderWidth: chosen ? 2 : StyleSheet.hairlineWidth,
-                    backgroundColor:
-                      scheme === "dark"
+                    backgroundColor: chosen
+                      ? colors.focusBg
+                      : scheme === "dark"
                         ? colors.surfaceElevated
                         : colors.surface,
                   },

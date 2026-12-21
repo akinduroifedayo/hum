@@ -7,6 +7,7 @@ import {
   linkedStatus,
   requestLabels,
   requestPlace,
+  savedReportPlace,
 } from "../src/requests/place.ts";
 
 // Where Rosa Diaz's requests point, from what her phone pulled (#287).
@@ -85,6 +86,27 @@ const store = storeOf([
 
 describe("a request's place on a Requester's phone (#287)", () => {
   const labels = requestLabels(store, SITE);
+  it("starts a new report at the same place without copying the old fault", () => {
+    const ref = { kind: "asset", id: CONVEYOR } as const;
+    const repeat = savedReportPlace(store, SITE, ref);
+    assert.deepEqual(repeat?.place.path, ["Building A", "Line 3"]);
+    assert.equal(repeat?.paused, false);
+    assert.equal(savedReportPlace(store, OTHER, ref), null);
+    assert.equal(
+      savedReportPlace(store, SITE, { ...ref, kind: "location" }),
+      null,
+    );
+    const old = (over: Record<string, Json>) =>
+      storeOf([label(CONVEYOR, "asset", "Conveyor", over)]);
+    assert.equal(
+      savedReportPlace(old({ deleted_at: "2026-01-05" }), SITE, ref),
+      null,
+    );
+    assert.equal(
+      savedReportPlace(old({ requests_paused: true }), SITE, ref)?.paused,
+      true,
+    );
+  });
 
   it("names an asset with its places, then the assets it sits in, outermost first", () => {
     assert.deepEqual(

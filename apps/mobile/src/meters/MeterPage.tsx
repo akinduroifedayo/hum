@@ -5,6 +5,7 @@ import {
   spokenText,
   usageBarHeight,
   usageChart,
+  usageColumns,
   usageScale,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -22,6 +23,7 @@ import { Note } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { buttonLook } from "../primitives.ts";
+import { ChartStep } from "../shell/ChartStep";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -206,7 +208,11 @@ export function MeterPage({
             <UseChart view={view} timeZone={tz} />
           ) : null}
           <View style={styles.stack}>
-            <Section title={t("mobile.meters.readings")} count={counts.all} />
+            <Section
+              foldable
+              title={t("mobile.meters.readings")}
+              count={counts.all}
+            />
             {noReadings ? null : (
               <View style={platform === "android" && styles.edge}>
                 <Segments
@@ -538,9 +544,29 @@ function HistoryRow({
 function UseChart({ view, timeZone }: { view: MeterView; timeZone: string }) {
   const { colors } = useShell();
   const [now] = useState(Date.now);
+  const [inspected, setInspected] = useState<string>();
   const chart = usageChart(view.history, now, timeZone);
   if (!chart) return null;
   const { bars, average } = chart;
+  const columns = usageColumns(bars);
+  const point = columns.find((bar) => bar.id === inspected) ?? columns.at(-1);
+  const current = point ? columns.indexOf(point) : -1;
+  const reading =
+    point && view.history.readings.find((row) => row.id === point.id);
+  function jump(delta: -1 | 1) {
+    if (columns.length < 2) return null;
+    const to = columns[current + delta];
+    const name = t(
+      delta === -1 ? "mobile.meters.earlier" : "mobile.meters.later",
+    );
+    return (
+      <ChartStep
+        delta={delta}
+        label={to ? [name, meterDate(to.at, timeZone)].join(" · ") : name}
+        onStep={to ? () => setInspected(to.id) : undefined}
+      />
+    );
+  }
   const max = usageScale(bars, average);
   const plotTop = 4;
   const plot = 96;
@@ -583,29 +609,53 @@ function UseChart({ view, timeZone }: { view: MeterView; timeZone: string }) {
               stroke={colors.hairlineStrong}
               strokeWidth="1"
             />
-            {bars.map((bar) => {
+            {columns.map((bar) => {
               const { height, capped } = usageBarHeight(bar, max, plot);
-              const x = bar.day * 15 + 2;
+              const { x, width } = bar;
+              const active = point?.id === bar.id;
               return (
                 <G key={bar.id}>
+                  {active ? (
+                    <Rect
+                      x={bar.left}
+                      y={0}
+                      height={baseline}
+                      width={bar.slot}
+                      fill={colors.tabCurrentFg}
+                      fillOpacity={0.09}
+                    />
+                  ) : null}
                   <Rect
                     x={x}
                     y={baseline - height}
-                    width="11"
+                    width={width}
                     height={height}
+                    rx={Math.min(1.3, height / 2)}
                     fill={
-                      bar.flagged ? "url(#meter-hatch)" : colors.textSecondary
+                      bar.flagged
+                        ? "url(#meter-hatch)"
+                        : active
+                          ? colors.tabCurrentFg
+                          : colors.textSecondary
                     }
-                    fillOpacity={bar.flagged ? 1 : 0.55}
+                    fillOpacity={bar.flagged || active ? 1 : 0.55}
                     stroke={bar.flagged ? colors.amber : undefined}
-                    strokeWidth={bar.flagged ? 1 : 0}
+                    strokeWidth={bar.flagged ? (active ? 2 : 1) : 0}
                   />
                   {capped ? (
                     <Path
-                      d={`M${x - 2} ${plotTop + 9}l15 -4v3l-15 4z`}
+                      d={`M${bar.left} ${plotTop + 9}l${bar.slot} -4v3l-${bar.slot} 4z`}
                       fill={colors.canvas}
                     />
                   ) : null}
+                  <Rect
+                    x={bar.left}
+                    y={0}
+                    height={baseline}
+                    width={bar.slot}
+                    fill="transparent"
+                    onPress={() => setInspected(bar.id)}
+                  />
                 </G>
               );
             })}
@@ -627,6 +677,37 @@ function UseChart({ view, timeZone }: { view: MeterView; timeZone: string }) {
             ))}
           </View>
         </View>
+        {point ? (
+          <View
+            style={[styles.sample, { backgroundColor: colors.surfaceSubtle }]}
+          >
+            {jump(-1)}
+            <View
+              style={styles.pair}
+              accessible
+              accessibilityLiveRegion="polite"
+            >
+              <HumText type="title-section" color={colors.textPrimary} mono>
+                {t("mobile.meters.rate", {
+                  reading: t("mobile.meters.numberUnit", {
+                    value: rateText(point.rate),
+                    unit: view.history.meter.unit,
+                  }),
+                })}
+              </HumText>
+              <HumText type="meta" color={colors.textSecondary}>
+                {meterDate(point.at, timeZone)}
+                {reading ? ` · ${reading.actor_name}` : null}
+              </HumText>
+              {point.flagged ? (
+                <HumText type="meta" color={colors.amberText}>
+                  {t("mobile.meters.excluded")}
+                </HumText>
+              ) : null}
+            </View>
+            {jump(1)}
+          </View>
+        ) : null}
         {bars.some((bar) => bar.flagged) ? (
           <HumText type="meta" color={colors.textSecondary}>
             {t("mobile.meters.chartFlagged")}
@@ -769,4 +850,11 @@ const styles = StyleSheet.create({
   menuButton: { width: 48, alignItems: "center", justifyContent: "center" },
   struck: { textDecorationLine: "line-through" },
   chart: { aspectRatio: 467 / 104 },
+  sample: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+  },
 });

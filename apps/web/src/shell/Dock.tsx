@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -28,6 +29,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/menu.tsx";
+import { commandKeycap } from "../command-menu-model.ts";
 import { notificationsCopy } from "../notifications-copy.ts";
 import {
   barModules,
@@ -45,9 +47,11 @@ import {
   type ShellPage,
   type Tooltip,
 } from "../shell-model.ts";
+import { sitesCopy } from "../sites-copy.ts";
 import { managesSites } from "../sites-model.ts";
 import { HumMark } from "./HumMark.tsx";
 import { Icon, NAV_STROKE } from "./Icon.tsx";
+import { ProfileContext } from "./Profile.tsx";
 import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
@@ -84,6 +88,13 @@ function moveBetween(e: KeyboardEvent<HTMLElement>) {
   items[next]?.focus();
 }
 
+interface Shortcut {
+  id: string;
+  label: string;
+  icon: IconId;
+  go: () => void;
+}
+
 interface Destination {
   key: string;
   label: string;
@@ -106,6 +117,7 @@ function DockButton({
   tipOpen,
   onTip,
   onPress,
+  shortcuts,
   menu,
   buttonRef: outerRef,
   children,
@@ -121,6 +133,7 @@ function DockButton({
   tipOpen: boolean;
   onTip: (show: boolean) => void;
   onPress?: () => void;
+  shortcuts?: Shortcut[];
   /** A menu the button opens, which names the button's state and keys. */
   menu?: {
     isOpen: boolean;
@@ -130,10 +143,24 @@ function DockButton({
   buttonRef?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
+  // i18n-ignore: DOM key name shared by the shortcut and keyboard handler
+  const shortcutKey = "ArrowRight";
   const tipId = useId();
   const ownRef = useRef<HTMLButtonElement>(null);
   const buttonRef = outerRef ?? ownRef;
-  const tipRef = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const delay = useRef<number | undefined>(undefined);
+  const cancel = () => window.clearTimeout(delay.current);
+  useEffect(() => () => window.clearTimeout(delay.current), []);
+
+  const dismiss = () => {
+    cancel();
+    onTip(false);
+  };
+  const returnToTile = () => {
+    buttonRef.current?.focus();
+    dismiss();
+  };
 
   // Fixed, so the scrolling module group can't clip it, and kept above the status bar.
   useLayoutEffect(() => {
@@ -165,21 +192,50 @@ function DockButton({
       data-nav-item={navItem ? "" : undefined}
       aria-label={label}
       aria-current={current ? "page" : undefined}
-      aria-expanded={expanded}
-      aria-controls={controls}
+      aria-expanded={shortcuts ? tipOpen : expanded}
+      aria-controls={shortcuts ? tipId : controls}
       aria-describedby={tooltip.body ? tipId : undefined}
-      onClick={onPress}
-      onPointerEnter={() => onTip(true)}
-      onPointerLeave={() => onTip(false)}
-      onFocus={() => onTip(true)}
-      onBlur={() => onTip(false)}
+      aria-keyshortcuts={shortcuts ? shortcutKey : undefined}
+      onBlur={(e) => {
+        if (!tipRef.current?.contains(e.relatedTarget)) dismiss();
+      }}
+      onClick={() => {
+        dismiss();
+        onPress?.();
+      }}
+      onFocus={(e) => {
+        if (e.currentTarget.matches(":focus-visible")) onTip(true);
+      }}
+      onKeyDown={(e) => {
+        if (!shortcuts || e.key !== shortcutKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+        onTip(true);
+        requestAnimationFrame(() => {
+          if (document.activeElement === buttonRef.current)
+            tipRef.current?.querySelector("button")?.focus();
+        });
+      }}
     >
       {children}
     </button>
   );
 
   return (
-    <div className="dock-item" style={staggerAt(order)}>
+    <div
+      className="dock-item"
+      style={staggerAt(order)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "touch") return;
+        cancel();
+        delay.current = window.setTimeout(() => onTip(true), 200);
+      }}
+      onPointerLeave={(e) => {
+        cancel();
+        if (!e.currentTarget.querySelector(":focus-visible")) onTip(false);
+      }}
+    >
       {menu ? (
         <MenuTrigger isOpen={menu.isOpen} onOpenChange={menu.onOpenChange}>
           {button}
@@ -188,23 +244,64 @@ function DockButton({
       ) : (
         button
       )}
-      <span
+      <div
         ref={tipRef}
-        className={`dock-tip${tipOpen ? " is-open" : ""}`}
-        data-theme="dark"
-        role="tooltip"
+        className={`dock-tip${shortcuts ? " dock-shortcuts" : ""}${tipOpen ? " is-open" : ""}`}
+        data-theme={shortcuts ? undefined : "dark"}
+        role={shortcuts ? undefined : "tooltip"}
+        inert={!tipOpen}
         id={tipId}
       >
-        <span className="dock-tip-head">
-          <span className="dock-tip-title">{tooltip.title}</span>
-          {tooltip.badge ? (
-            <span className="dock-tip-badge">{tooltip.badge}</span>
-          ) : null}
-        </span>
-        {tooltip.body ? (
-          <span className="dock-tip-body">{tooltip.body}</span>
-        ) : null}
-      </span>
+        {shortcuts ? (
+          <fieldset aria-label={tooltip.title}>
+            {shortcuts.map((shortcut) => (
+              <button
+                type="button"
+                key={shortcut.icon}
+                onBlur={(e) => {
+                  if (!tipRef.current?.contains(e.relatedTarget)) dismiss();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" || e.key === "ArrowLeft") {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    returnToTile();
+                  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const items = Array.from(
+                      tipRef.current?.querySelectorAll("button") ?? [],
+                    );
+                    const step = e.key === "ArrowDown" ? 1 : -1;
+                    items[
+                      (items.indexOf(e.currentTarget) + step + items.length) %
+                        items.length
+                    ]?.focus();
+                  }
+                }}
+                onClick={() => {
+                  returnToTile();
+                  shortcut.go();
+                }}
+              >
+                <Icon id={shortcut.icon} size={17} stroke={NAV_STROKE} />
+                {shortcut.label}
+              </button>
+            ))}
+          </fieldset>
+        ) : (
+          <>
+            <span className="dock-tip-head">
+              <span className="dock-tip-title">{tooltip.title}</span>
+              {tooltip.badge ? (
+                <span className="dock-tip-badge">{tooltip.badge}</span>
+              ) : null}
+            </span>
+            {tooltip.body ? (
+              <span className="dock-tip-body">{tooltip.body}</span>
+            ) : null}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -235,6 +332,7 @@ function AccountMenu({
   onSignOut: () => void;
   onNotificationSettings?: () => void;
 }) {
+  const openProfile = useContext(ProfileContext);
   return (
     <Menu
       aria-label={label}
@@ -269,6 +367,19 @@ function AccountMenu({
           </>
         }
       >
+        {openProfile && (
+          <MenuItem
+            id="my-profile"
+            textValue={sitesCopy.yourProfile}
+            className="account-action"
+            onAction={openProfile}
+          >
+            <span className="account-row">
+              <Icon id="person" size={16} stroke={NAV_STROKE} />
+              {sitesCopy.yourProfile}
+            </span>
+          </MenuItem>
+        )}
         {onNotificationSettings ? (
           <>
             <MenuSeparator />
@@ -429,6 +540,8 @@ export function Dock({
   nav,
   notify,
   onPage,
+  workShortcuts,
+  onCommands,
   onSwitchSite,
   onSignOut,
   inbox,
@@ -454,6 +567,8 @@ export function Dock({
   nav: ShellNav;
   notify: (message: string) => void;
   onPage: (page: ShellPage) => void;
+  workShortcuts?: Shortcut[];
+  onCommands?: (button: HTMLButtonElement) => void;
   onSwitchSite: (siteId: string) => void;
   onSignOut: () => void;
 }) {
@@ -471,6 +586,7 @@ export function Dock({
     setSwitcherOpen(false);
     if (refocus) badgeRef.current?.focus();
   }, []);
+  const [expanded, setExpanded] = useState(true);
   const tipFor = (key: string) => ({
     tipOpen: tip === key,
     onTip: (show: boolean) =>
@@ -542,7 +658,7 @@ export function Dock({
     ? {
         key: "purchase-fixture",
         label: purchaseCopy.title,
-        icon: "part",
+        icon: "receipt",
         current: fixture.purchases,
         unbuilt: false,
         tooltip: { title: purchaseCopy.title, badge: purchaseCopy.fixture },
@@ -552,7 +668,7 @@ export function Dock({
       ? {
           key: "purchases",
           label: purchaseCopy.title,
-          icon: "part",
+          icon: "receipt",
           current: section === "purchases",
           unbuilt: false,
           tooltip: { title: purchaseCopy.title },
@@ -704,6 +820,7 @@ export function Dock({
       order={order}
       navItem
       {...tipFor(d.key)}
+      shortcuts={d.key === "work-orders" ? workShortcuts : undefined}
       onPress={d.go}
     >
       <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
@@ -726,8 +843,32 @@ export function Dock({
         aria-label={copy.modulesNav}
         onKeyDown={moveBetween}
       >
-        <div className="dock-brand" role="img" aria-label={copy.hum}>
-          <HumMark height={20} />
+        <div className="dock-identity">
+          <div className="dock-brand" role="img" aria-label={copy.hum}>
+            <HumMark height={20} />
+            <svg
+              aria-hidden="true"
+              className="register-wordmark"
+              viewBox="0 0 65 24"
+              width="55"
+              height="21"
+            >
+              <path
+                fill="currentColor"
+                d="M0 0H5V8Q7 6 10 6Q16 6 16 13V23H11V14Q11 10 8.3 10Q5 10 5 14V23H0ZM19 6.4H24V15.5Q24 19 27 19Q30 19 30 15V6.4H35V23H30V21Q28 23.4 25 23.4Q19 23.4 19 16ZM38 6.4H43V8.5Q45 6 48 6Q51.5 6 53 9Q55 6 58.5 6Q65 6 65 13V23H60V13.7Q60 10 57.2 10Q54 10 54 14V23H49V13.7Q49 10 46.3 10Q43 10 43 14V23H38Z"
+              />
+            </svg>
+          </div>
+          <button
+            className="dock-toggle"
+            type="button"
+            aria-expanded={expanded}
+            aria-label={t("web.sidebar.toggle")}
+            title={t("web.sidebar.toggle")}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            <Icon id="sidebar" size={17} stroke={NAV_STROKE} />
+          </button>
         </div>
         {fixture ? (
           <span className="dock-badge" title={site.name}>
@@ -746,9 +887,29 @@ export function Dock({
             tipOpen={tip === "site" && !switcherOpen}
             onPress={() => setSwitcherOpen((open) => !open)}
           >
-            {site.code}
+            <span className="register-code">{site.code}</span>
+            <span className="dock-site-name">
+              <Icon id="building" size={18} stroke={NAV_STROKE} />
+              {site.name}
+              <Icon id="chevron-down" size={14} stroke={NAV_STROKE} />
+            </span>
           </DockButton>
         )}
+        {onCommands && (
+          <button
+            type="button"
+            className="dock-command"
+            aria-haspopup="dialog"
+            onClick={(e) => onCommands(e.currentTarget)}
+          >
+            <Icon id="search" size={16} stroke={NAV_STROKE} />
+            {t("web.sidebar.find")}
+            <kbd>{commandKeycap(navigator.platform)}</kbd>
+          </button>
+        )}
+        <span className="register-workspace">
+          {t("web.register.workspace")}
+        </span>
         <ul className="dock-modules">
           {fixture
             ? destinations.map((d, i) => <li key={d.key}>{tile(d, i + 1)}</li>)
@@ -769,7 +930,7 @@ export function Dock({
                           {
                             key: "purchase-fixture",
                             label: purchaseCopy.title,
-                            icon: "part",
+                            icon: "receipt",
                             current: false,
                             unbuilt: false,
                             tooltip: {
@@ -785,6 +946,21 @@ export function Dock({
                 </Fragment>
               ))}
         </ul>
+        {workShortcuts && workShortcuts.length > 1 && (
+          <div className="dock-quick">
+            <span className="register-workspace">
+              {t("web.sidebar.shortcuts")}
+            </span>
+            {workShortcuts
+              .filter((item) => item.id !== "work-orders")
+              .map((item) => (
+                <button type="button" key={item.id} onClick={item.go}>
+                  <Icon id={item.icon} size={18} stroke={NAV_STROKE} />
+                  {item.label}
+                </button>
+              ))}
+          </div>
+        )}
         <div className="dock-bottom">
           {bell ? (
             <DockButton
@@ -804,7 +980,7 @@ export function Dock({
               onPress={bell.onPress}
             >
               <Icon id="notifications" size={20} stroke={NAV_STROKE} />
-              <span className="dock-label">{notificationsCopy.title}</span>
+              <span className="dock-label">{notificationsCopy.title} </span>
               {bell.badge ? (
                 <span className="notif-badge" aria-hidden="true">
                   {bell.badge}
@@ -828,7 +1004,9 @@ export function Dock({
             ) : (
               <DockButton
                 tooltip={{ title: person.name }}
-                label={copy.accountLabel(person.name)}
+                label={copy.accountLabel(
+                  [person.initials, person.name, roleName(role)].join(" "),
+                )}
                 className="dock-avatar"
                 order={modules.length + 1 + (bell ? 1 : 0) + below.length}
                 menu={{
@@ -839,7 +1017,10 @@ export function Dock({
                 {...tipFor("account")}
                 tipOpen={tip === "account" && !menuOpen}
               >
-                <span aria-hidden="true">{person.initials}</span>
+                <span aria-hidden="true">{person.initials} </span>
+                <span className="register-user">
+                  {person.name} <small>{roleName(role)}</small>
+                </span>
               </DockButton>
             )}
           </div>

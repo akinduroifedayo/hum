@@ -3,6 +3,7 @@ import { it } from "node:test";
 import type { PmComplianceTotals } from "@hum/session";
 import {
   PM_COMPLIANCE_ASSETS_SHOWN,
+  pmComplianceAssetMatches,
   pmComplianceAssetRows,
   pmComplianceDatesProblem,
   pmComplianceGroupOpens,
@@ -123,6 +124,20 @@ it("points Switched off at the plate on the right only at the wide layout", () =
 it("opens a number's cycles only above zero", () => {
   assert.equal(pmComplianceOpens(0), false);
   assert.equal(pmComplianceOpens(1), true);
+});
+
+it("finds a report asset by name or equipment tag, including unpunctuated codes", () => {
+  const belt = { id: "belt", name: "Conveyor C-14", code: "AST-0015" };
+  assert.equal(pmComplianceAssetMatches(belt, "C14"), true);
+  assert.equal(pmComplianceAssetMatches(belt, "ast0015"), true);
+  assert.equal(
+    pmComplianceAssetMatches({ ...belt, code: null }, "  cOnVEyor  "),
+    true,
+  );
+  assert.equal(
+    pmComplianceAssetMatches({ ...belt, code: null }, "AST-0015"),
+    false,
+  );
 });
 
 it("shows the first assets in the API's order, then all of them", () => {
@@ -302,4 +317,19 @@ it("takes the report away when Hum refuses it, and only then", () => {
   assert.equal(pmComplianceRefused("unreachable"), false);
   assert.equal(pmComplianceRefused("session_ended"), false);
   assert.equal(pmComplianceRefused(null), false);
+});
+
+it("opens one interval without sharing cached cycles with the full site or another period", () => {
+  const scope = { number: "due", group: { kind: "site" } } as const;
+  const period = { from: "2026-12-14", to: "2026-12-20" };
+  const first = { ...scope, period };
+  assert.equal(
+    pmComplianceQuery({ kind: "days", days: 90 }, first),
+    "from=2026-12-14&to=2026-12-20",
+  );
+  assert.notEqual(pmComplianceScopeKey(scope), pmComplianceScopeKey(first));
+  assert.notEqual(
+    pmComplianceScopeKey(first),
+    pmComplianceScopeKey({ ...scope, period: { ...period, to: "2026-12-18" } }),
+  );
 });

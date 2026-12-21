@@ -62,7 +62,7 @@ describe("Parts required", () => {
       renderToStaticMarkup(createElement(PartsRequired, host));
     assert.match(
       render(),
-      /Filter.*Reserved 2 of 2.*North.*B1.*Move reservation/,
+      /Filter.*Covered 2 of 2.*Held.*1.*Picked.*1.*North.*B1.*Move reservation/,
     );
     host.online = false;
     assert.doesNotMatch(render(), /Reserve part|Move reservation/);

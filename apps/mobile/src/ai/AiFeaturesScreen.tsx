@@ -153,7 +153,18 @@ export function AiFeaturesScreen({
                   >
                     {row.label}
                   </HumText>
-                  <HumText type="body-large" color={colors.textSecondary}>
+                  <HumText
+                    type="meta"
+                    color={colors.textPrimary}
+                    style={{
+                      backgroundColor: colors.surfaceSubtle,
+                      paddingVertical: 3,
+                      paddingHorizontal: 8,
+                      borderRadius: 7,
+                      fontWeight: "600",
+                      flexShrink: 1,
+                    }}
+                  >
                     {row.state}
                   </HumText>
                 </View>

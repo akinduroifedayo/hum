@@ -23,6 +23,7 @@ import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath, showsNewestTag, showsSend } from "../documents-model.ts";
 import { useModalDialog } from "../modal-dialog.ts";
+import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import {
   type Approval,
@@ -37,6 +38,7 @@ import { AddDocument } from "./AddDocument.tsx";
 import { ApprovalImage, ApprovalPdf } from "./ApprovalFile.tsx";
 
 type Panel = "history" | "note" | "archive" | null;
+type Destination = Panel | "close" | "upload";
 
 const ZOOMS = [50, 75, 100, 125, 150, 200, 300] as const;
 
@@ -116,7 +118,9 @@ export function DocumentDialog({
     void load();
   }, [load]);
 
-  const close = () => onClose(changed.current);
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+  const [leave, setLeave] = useState<{ to: Destination } | null>(null);
   const newest = detail?.versions[0] ?? null;
   const file =
     detail?.versions.find((v) => v.id === picked.id) ?? newest ?? null;
@@ -150,9 +154,23 @@ export function DocumentDialog({
 
   const [moreOpen, setMoreOpen] = useState(false);
   const panelBody = useRef<HTMLElement>(null);
-  const openPanel = (next: typeof panel) => {
-    setMoreOpen(false);
+  const go = (next: Destination) => {
+    setNote("");
+    if (next === "close") return onClose(changed.current);
+    if (next === "upload") {
+      setPanel(null);
+      setUploading(true);
+      return;
+    }
+    if (next === "note" && file)
+      setPicked((current) => ({ ...current, id: file.id }));
     setPanel(next);
+  };
+  const openPanel = (next: Destination) => {
+    setMoreOpen(false);
+    if (sending) return;
+    if (panel === "note" && note.trim()) setLeave({ to: next });
+    else go(next);
   };
 
   useEffect(() => {
@@ -189,7 +207,7 @@ export function DocumentDialog({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          onClick={() => setUploading(true)}
+          onClick={() => openPanel("upload")}
         >
           <Icon id="plus" size={16} />
           {words.uploadNewVersion}
@@ -204,12 +222,12 @@ export function DocumentDialog({
       className="doc-dialog doc-page"
       aria-labelledby={titleId}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         // The Menu part closes More on Escape first; this covers any other
         // close request that reaches the dialog while More is open.
         if (moreOpen) setMoreOpen(false);
-        else if (panel) setPanel(null);
-        else close();
+        else openPanel(panel ? null : "close");
       }}
     >
       <header className="doc-page-head" data-theme="dark">
@@ -222,6 +240,11 @@ export function DocumentDialog({
               {documentFileLine(file)}
               {newestTag && file.id === newest?.id ? (
                 <span className="doc-tag">{words.newest}</span>
+              ) : null}
+              {newest &&
+              file.id !== newest.id &&
+              file.id !== issuedVersionId ? (
+                <span className="doc-tag">{words.earlier}</span>
               ) : null}
               {file.id === issuedVersionId ? (
                 <span className="doc-tag">{words.issuedWithWorkOrder}</span>
@@ -252,14 +275,14 @@ export function DocumentDialog({
               canNote={Boolean(powers?.note && !archived && newest)}
               canEdit={Boolean(online && powers?.edit && !archived)}
               onPanel={openPanel}
-              onUpload={() => setUploading(true)}
+              onUpload={() => openPanel("upload")}
             />
           ) : null}
           <button
             type="button"
             className="hum-btn hum-btn--secondary doc-close"
             aria-label={words.close}
-            onClick={close}
+            onClick={() => openPanel("close")}
           >
             <Icon id="close" size={16} />
           </button>
@@ -284,6 +307,26 @@ export function DocumentDialog({
         </div>
         {detail ? (
           <aside ref={panelBody} className="doc-side">
+            {file &&
+            !panel &&
+            (powers?.edit ||
+              detail.notes.length > 0 ||
+              offer.kind !== "none") ? (
+              <div className="doc-facts">
+                <p className="doc-muted">{detail.owner.name}</p>
+                <p className="doc-title">{file.file_name}</p>
+                <p className="doc-muted">
+                  {words.versionBy(
+                    file,
+                    new Date(file.verified_at).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    }),
+                  )}
+                </p>
+              </div>
+            ) : null}
             {archived ? (
               <p className="doc-note-box">{words.archivedNote}</p>
             ) : null}
@@ -331,14 +374,20 @@ export function DocumentDialog({
                 }}
               />
             ) : null}
-            {panel === "note" && newest ? (
+            {panel === "note" && file ? (
               <NoteForm
                 online={online}
-                onSend={async (note) => {
+                version={file.number}
+                note={note}
+                setNote={setNote}
+                sending={sending}
+                onSend={async () => {
+                  setSending(true);
                   const result = await api.note(documentId, {
-                    version_id: file?.id ?? newest.id,
+                    version_id: file.id,
                     note,
                   });
+                  setSending(false);
                   if (!result.ok) {
                     const e = result.error;
                     return e.error === "invalid" && "problem" in e
@@ -346,11 +395,11 @@ export function DocumentDialog({
                       : words.noteFailed;
                   }
                   update(result.value);
-                  setPanel(null);
+                  go(null);
                   notify(words.noteSent, true);
                   return null;
                 }}
-                onCancel={() => setPanel(null)}
+                onCancel={() => openPanel(null)}
               />
             ) : null}
             {online && powers?.edit && !archived ? (
@@ -372,7 +421,7 @@ export function DocumentDialog({
                   ref={archiveRef}
                   type="button"
                   className="doc-text-action doc-archive"
-                  onClick={() => setPanel("archive")}
+                  onClick={() => openPanel("archive")}
                 >
                   <Icon id="archive" size={16} />
                   {words.archive}
@@ -382,6 +431,16 @@ export function DocumentDialog({
           </aside>
         ) : null}
       </div>
+      {leave && file ? (
+        <LeaveDialog
+          intro={words.discardNote(file.number)}
+          onStay={() => setLeave(null)}
+          onLeave={() => {
+            setLeave(null);
+            go(leave.to);
+          }}
+        />
+      ) : null}
       {uploading && detail ? (
         <AddDocument
           version={{ title: detail.title }}
@@ -590,7 +649,7 @@ export function Viewer({
           <iframe
             className="doc-pdf"
             title={file.file_name}
-            src={`${src}#view=FitH`}
+            src={`${src}#view=FitH&navpanes=0`}
             onLoad={() => setLoaded(true)}
             onError={fail}
           />
@@ -760,19 +819,25 @@ function History({
 }
 
 function NoteForm({
+  version,
+  note,
+  setNote,
+  sending,
   online,
   onSend,
   onCancel,
 }: {
+  version: number;
+  note: string;
+  setNote: (value: string) => void;
+  sending: boolean;
   online: boolean;
   /** Answers the problem to show, or null once sent. */
-  onSend: (note: string) => Promise<string | null>;
+  onSend: () => Promise<string | null>;
   onCancel: () => void;
 }) {
   const fieldId = useId();
-  const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
   return (
     <form
       className="doc-note-form"
@@ -780,18 +845,17 @@ function NoteForm({
         e.preventDefault();
         const local = documentTextProblem(note, MAX_DOCUMENT_NOTE);
         if (local) return setProblem(words.problems[local]("note"));
-        setSending(true);
-        setProblem(await onSend(note));
-        setSending(false);
+        if (!sending && online) setProblem(await onSend());
       }}
     >
       <label htmlFor={fieldId} className="hum-label">
-        {words.noteLabel}
+        {words.noteLabel} · {words.version(version)}
       </label>
       <textarea
         id={fieldId}
         className="hum-input doc-textarea"
         value={note}
+        disabled={sending}
         rows={4}
         // biome-ignore lint/a11y/noAutofocus: the person just asked to write a note
         autoFocus
@@ -823,6 +887,7 @@ function NoteForm({
           type="button"
           className="hum-btn hum-btn--secondary"
           onClick={onCancel}
+          disabled={sending}
         >
           {words.cancel}
         </button>

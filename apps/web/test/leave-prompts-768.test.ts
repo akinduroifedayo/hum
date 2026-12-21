@@ -39,9 +39,18 @@ describe("Priority's leave prompt, through Shell's dialog", () => {
 
   it("an in-app leave from Priority asks first", () => {
     const page = between(shell, "<PrioritySettingsPage", "/>");
-    for (const to of ["people", "asset-types", "hold-reasons", "close-out"])
+    assert.match(page, /nav=\{settingsLinks\}/);
+    const nav = between(shell, "const settingsLinks = {", "\n  };");
+    for (const to of [
+      "people",
+      "asset-types",
+      "hold-reasons",
+      "close-out",
+      "labour",
+      "notification-defaults",
+    ])
       assert.match(
-        page,
+        nav,
         new RegExp(`guard\\(\\(\\) => setPage\\("${to}"\\)\\)`),
       );
     const guard = between(

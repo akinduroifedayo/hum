@@ -40,7 +40,7 @@
 }
 .state-long-wait .hum-mark {
   grid-area: 1 / 1;
-  color: var(--brand-violet);
+  color: var(--tab-current-fg);
 }
 .state-machine {
   grid-area: 2 / 1;

@@ -7,7 +7,10 @@ export const notOnDevice = {
 };
 
 export const bar = {
-  backTo: (parent: string) => t("mobile.sites.copy.bar.backTo", { parent }),
+  backTo: (parent: string) =>
+    parent === bar.back
+      ? parent
+      : t("mobile.sites.copy.bar.backTo", { parent }),
   /** The back pill's middle step, when the parent's name doesn't fit. */
   back: t("mobile.sites.copy.bar.back"),
 };
@@ -18,6 +21,8 @@ export const sitesScreen = {
   manage: t("mobile.sites.copy.sitesScreen.manage"),
   newSite: t("mobile.sites.copy.sitesScreen.newSite"),
   current: t("mobile.sites.copy.sitesScreen.current"),
+  people: (count: number) =>
+    count === 1 ? t("mobile.sites.one") : t("mobile.sites.people", { count }),
   /** `Central Time (Chicago) · USD`; a site saved before #65 may have no currency yet. */
   line: (timeZone: string, currency: string) =>
     currency ? `${timeZone} · ${currency}` : timeZone,

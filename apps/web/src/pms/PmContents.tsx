@@ -49,6 +49,7 @@ import {
   pmStepProblemText,
   pmTemplateOffered,
 } from "../pm-contents-model.ts";
+import type { PmContentRow as Row } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -60,7 +61,6 @@ import { stepMeta } from "./PmVersions.tsx";
 import type { Pms } from "./usePms.ts";
 
 type Docs = OwnerDocuments<"pm">;
-type Row = "checklist" | "instructions" | "parts";
 
 function reducer(state: ListState<Docs>, event: ListEvent<Docs>) {
   return nextListState(state, event);
@@ -123,7 +123,14 @@ export function PmContents({
   emptySteps?: string;
 }) {
   const base = useId();
-  const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
+  const [open, setOpen] = useState<ReadonlySet<Row>>(
+    () =>
+      new Set(
+        pms.screen.kind === "setup" && pms.screen.section
+          ? [pms.screen.section]
+          : [],
+      ),
+  );
   const docs = usePmDocuments(pms, id);
   const focusTo = useRef<string | null>(null);
 
@@ -173,6 +180,7 @@ export function PmContents({
         <button
           type="button"
           className="pm-contents-head"
+          id={`pm-edit-${key}`}
           aria-expanded={shown}
           aria-controls={`${base}-${key}`}
           onClick={() => toggle(key)}

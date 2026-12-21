@@ -15,6 +15,7 @@ import {
   type PmOpensAt,
   type PmTriggers,
   pmDueOrder,
+  pmSortDay,
 } from "./pm-meter.ts";
 import {
   type PmDuePoint,
@@ -731,14 +732,20 @@ export const pmByDue = <P extends PmScheduleRow>(a: PmView<P>, b: PmView<P>) =>
 export function pmList<P extends PmRow = Pm>(
   views: readonly PmView<P>[],
   assetOf: (pm: P) => PmListAsset,
-  filter: { query: string; state: PmStateFilter },
+  filter: { query: string; state: PmStateFilter; dueFirst?: boolean },
 ): PmList<P> {
   const byAsset = new Map<string, { asset: PmListAsset; views: PmView<P>[] }>();
   let shown = 0;
   for (const view of views) {
     const asset = assetOf(view.pm);
     if (filter.state !== "all" && view.state !== filter.state) continue;
-    const fields = [view.pm.title, view.pm.code, asset.name, asset.code];
+    const fields = [
+      view.pm.title,
+      view.pm.code,
+      asset.name,
+      asset.code,
+      view.open?.code ?? null,
+    ];
     if (!pmSearchFinds(filter.query, fields)) continue;
     shown += 1;
     const entry = byAsset.get(asset.id) ?? { asset, views: [] };
@@ -746,16 +753,26 @@ export function pmList<P extends PmRow = Pm>(
     byAsset.set(asset.id, entry);
   }
   const groups = [...byAsset.values()]
-    .sort(
-      (a, b) =>
+    .map(({ asset, views: rows }) => {
+      rows.sort(pmByDue);
+      const first = rows[0];
+      const day =
+        filter.dueFirst && first ? pmSortDay(viewSortable(first)) : null;
+      return { asset, rows, day };
+    })
+    .sort((a, b) => {
+      if (a.day !== b.day) {
+        if (a.day === null) return 1;
+        if (b.day === null) return -1;
+        return a.day.localeCompare(b.day);
+      }
+      return (
         a.asset.name.localeCompare(b.asset.name) ||
         (a.asset.code ?? "").localeCompare(b.asset.code ?? "") ||
-        a.asset.id.localeCompare(b.asset.id),
-    )
-    .map(({ asset, views: rows }) => ({
-      asset,
-      items: weekBands(rows.sort(pmByDue)),
-    }));
+        a.asset.id.localeCompare(b.asset.id)
+      );
+    })
+    .map(({ asset, rows }) => ({ asset, items: weekBands(rows) }));
   return { groups, total: views.length, shown };
 }
 

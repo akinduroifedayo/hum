@@ -1,8 +1,11 @@
 import { t } from "@hum/i18n/web";
 import {
+  containsRecordText,
+  followSiteChannel,
   type MyNotificationSettings,
   type MySettingsInput,
   myNotificationDraft,
+  notificationDraftChanged,
   notificationEventLabel,
   notificationQuietLine,
   notificationSettingChannels,
@@ -19,6 +22,8 @@ import { useEffect, useRef, useState } from "react";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordSearch } from "../shell/RecordSearch.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
 import { PushModeSection } from "./PushModeSection.tsx";
@@ -66,9 +71,21 @@ export function NotificationSettingsPage({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [query, setQuery] = useState("");
+  const dirty =
+    editor?.mode === "mine"
+      ? notificationDraftChanged(editor.view, editor.draft)
+      : !!editor?.draft.some(
+          ({ push, email }, index) =>
+            push !== editor.view.events[index]?.push ||
+            email !== editor.view.events[index]?.email,
+        );
   const [reload, setReload] = useState(0);
   const activeSave = useRef<AbortController | null>(null);
+  const error = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem) error.current?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
   const heading = useRef<HTMLHeadingElement>(null);
   const sessionChanged = useRef(onSessionChanged);
   sessionChanged.current = onSessionChanged;
@@ -95,7 +112,6 @@ export function NotificationSettingsPage({
     setProblem(null);
     setEditor(null);
     setSaved(false);
-    setDirty(false);
     void (async () => {
       const result =
         mode === "mine"
@@ -168,7 +184,6 @@ export function NotificationSettingsPage({
   const edit = (next: Editor) => {
     setEditor(next);
     setSaved(false);
-    setDirty(true);
     setProblem(null);
   };
   const disabled =
@@ -248,7 +263,6 @@ export function NotificationSettingsPage({
         ? { mode: "mine", view, draft: myNotificationDraft(view) }
         : { mode: "site", view, draft: view.events },
     );
-    setDirty(false);
     setSaved(true);
   };
 
@@ -258,11 +272,16 @@ export function NotificationSettingsPage({
           const choice = editor.draft.choices[kind];
           return {
             kind,
+            custom: choice,
+            site: { push: site_push, email: site_email },
             push: choice?.push ?? site_push,
             email: choice?.email ?? site_email,
           };
         })
       : (editor?.draft ?? []);
+  const matches = events.filter(({ kind }) =>
+    containsRecordText(notificationEventLabel(kind), query),
+  );
   const pushMode = editor?.mode === "mine" ? editor.view.push_mode : null;
   const channels = notificationSettingChannels(
     editor?.view.mail ?? false,
@@ -280,6 +299,7 @@ export function NotificationSettingsPage({
             </li>
             <li aria-current="page">{words.title}</li>
           </ol>
+          <SectionMenu scope=".notif-page" headings=".notif-settings h2" />
         </header>
       ) : null}
       <div
@@ -339,7 +359,7 @@ export function NotificationSettingsPage({
           <SkeletonLines label={words.loadingLabel} />
         ) : null}
         {problem && !(problem === "load" && !online) ? (
-          <div role="alert">
+          <div role="alert" ref={error}>
             <p>
               {
                 {
@@ -369,6 +389,18 @@ export function NotificationSettingsPage({
                 {pushMode === "off" ? (
                   <p role="status">{words.pushOff}</p>
                 ) : null}
+                <div className="notif-settings-search">
+                  <RecordSearch
+                    label={words.find}
+                    query={query}
+                    onChange={setQuery}
+                  />
+                  <span role="status">
+                    {matches.length
+                      ? `${matches.length} / ${events.length}`
+                      : words.empty}
+                  </span>
+                </div>
                 <table className="notif-settings-matrix">
                   <thead>
                     <tr>
@@ -382,11 +414,52 @@ export function NotificationSettingsPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {events.map((event) => {
+                    {matches.map((event) => {
                       const label = notificationEventLabel(event.kind);
                       return (
                         <tr key={event.kind}>
-                          <th scope="row">{label}</th>
+                          <th scope="row">
+                            <span>{label}</span>
+                            {editor.mode === "mine" &&
+                              "custom" in event &&
+                              channels.map((channel) => {
+                                if (event.custom?.[channel] === undefined)
+                                  return null;
+                                const follow = words.follow(
+                                  words[channel],
+                                  event.site[channel],
+                                );
+                                return (
+                                  <button
+                                    key={channel}
+                                    type="button"
+                                    className="notif-text-btn notif-follow"
+                                    disabled={disabled}
+                                    aria-label={words.channelFor(follow, label)}
+                                    onClick={() => {
+                                      edit({
+                                        ...editor,
+                                        draft: {
+                                          ...editor.draft,
+                                          choices: followSiteChannel(
+                                            editor.draft.choices,
+                                            event.kind,
+                                            channel,
+                                          ),
+                                        },
+                                      });
+                                      document
+                                        .getElementById(
+                                          `delivery-${event.kind}-${channel}`,
+                                        )
+                                        ?.focus();
+                                    }}
+                                  >
+                                    {follow}
+                                  </button>
+                                );
+                              })}
+                          </th>
                           <td>
                             <Icon id="lock" size={iconSize.small} />
                             <span className="sr-only">{words.inboxLocked}</span>
@@ -394,6 +467,7 @@ export function NotificationSettingsPage({
                           {channels.map((channel) => (
                             <td key={channel}>
                               <AiSwitch
+                                id={`delivery-${event.kind}-${channel}`}
                                 label={words.channelFor(words[channel], label)}
                                 checked={event[channel]}
                                 disabled={disabled}
@@ -433,13 +507,13 @@ export function NotificationSettingsPage({
                   </tbody>
                 </table>
                 {!editor.view.mail ? <p>{words.noMail}</p> : null}
-                {editor.mode === "mine" ? (
+                {editor.mode === "mine" &&
+                Object.keys(editor.draft.choices).length > 0 &&
+                !query ? (
                   <button
                     type="button"
                     className="hum-btn hum-btn--secondary"
-                    disabled={
-                      disabled || Object.keys(editor.draft.choices).length === 0
-                    }
+                    disabled={disabled}
                     onClick={() =>
                       edit({
                         ...editor,
@@ -554,6 +628,15 @@ export function NotificationSettingsPage({
               ) : null}
             </div>
             <div className="notif-settings-actions">
+              <span role="status">
+                {saved
+                  ? words.saved
+                  : dirty && !saving
+                    ? invalidHours
+                      ? words.invalidHours
+                      : words.unsaved
+                    : null}
+              </span>
               <button
                 type="button"
                 className="hum-btn hum-btn--primary"
@@ -563,7 +646,6 @@ export function NotificationSettingsPage({
               >
                 {saving ? words.saving : words.save}
               </button>
-              {saved ? <p role="status">{words.saved}</p> : null}
             </div>
           </>
         ) : null}

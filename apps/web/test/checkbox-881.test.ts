@@ -90,7 +90,14 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
       "locations/AssetPage.tsx",
     ])
       assert.match(read(row), /isChoiceClick\(event\)/, row);
-    assert.match(choice, /excludeFromTabOrder=\{inTree\}/);
+    const tree = read("locations/LocationTree.tsx");
+    assert.match(tree, /<CheckboxGlyph\b/);
+    assert.doesNotMatch(tree, /<(?:LabelChoice|Checkbox)\b/);
+    assert.match(
+      tree,
+      /aria-checked=\{label \? labelSelection\?\.has\(label\)/,
+    );
+    assert.match(tree, /labelSelection\.toggle\(label\)/);
     assert.match(choice, /isIndeterminate=/);
   });
 

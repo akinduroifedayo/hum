@@ -47,6 +47,7 @@ import {
   pickRange,
   rangeAnswered,
   rangeQuery,
+  scopeKey,
   startPick,
 } from "../src/pm-compliance/model.ts";
 import { complianceStore, type Slot } from "../src/pm-compliance/store.ts";
@@ -788,4 +789,19 @@ describe("a cycle's words", () => {
       "No PM cycle reached its due point between 6 Dec and 12 Dec 2026, so there is no share to show. 2 cycles were left out because their PMs were paused.",
     );
   });
+});
+
+it("opens one interval without sharing cached cycles with the full site or another period", () => {
+  const scope = { number: "due", group: { kind: "site" } } as const;
+  const period = { from: "2026-12-14", to: "2026-12-20" };
+  const first = { ...scope, period };
+  assert.equal(
+    rangeQuery({ kind: "days", days: 90 }, first),
+    "from=2026-12-14&to=2026-12-20",
+  );
+  assert.notEqual(scopeKey(scope), scopeKey(first));
+  assert.notEqual(
+    scopeKey(first),
+    scopeKey({ ...scope, period: { ...period, to: "2026-12-18" } }),
+  );
 });

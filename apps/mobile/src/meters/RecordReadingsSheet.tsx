@@ -110,11 +110,40 @@ export function RecordReadingsSheet({
             size={14}
             color={colors.textSecondary}
           />
-          <HumText type="meta" color={colors.textSecondary}>
+          <HumText type="meta" style={styles.fill} color={colors.textSecondary}>
             {source.label}
           </HumText>
         </View>
       </View>
+      {views.length > 1 ? (
+        <View style={styles.assetHead}>
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            accessibilityLiveRegion="polite"
+          >
+            {t("mobile.review.readings", {
+              done: draft.filled,
+              total: views.length,
+            })}
+          </HumText>
+          <View style={{ flexDirection: "row", gap: spacing.unit }}>
+            {views.map(({ meter }) => (
+              <View
+                key={meter.id}
+                style={{
+                  flex: 1,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: typed[meter.id]?.trim()
+                    ? colors.focus
+                    : colors.hairline,
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
       {views.map((view) => (
         <MeterInput
           key={view.meter.id}

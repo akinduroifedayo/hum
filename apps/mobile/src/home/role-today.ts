@@ -85,6 +85,7 @@ export interface CrewStrip {
 
 export interface WeekDayBar {
   day: string;
+  rows: WorkRow[];
   /** `Fri`, under the bar. */
   short: string;
   /** `Fri 4 Dec`, for the row fallback. */
@@ -102,6 +103,7 @@ export interface WorkRow {
   title: string;
   /** Time, then reason (affected rows) or time alone (later work). */
   meta: string[];
+  plannedDay?: string;
   label: string;
 }
 
@@ -110,9 +112,11 @@ export interface WeekView {
   total: number;
   /** `6 work orders · None late`, under the chart; the late part only when true. */
   footer: string;
+  notReady: number;
   days: WeekDayBar[];
   /** `Friday · 2 of 6 not ready`, one per day that has any. */
   exceptions: string[];
+  earlier: WorkRow[];
   affected: WorkRow[];
   /** Later work this week, by day. */
   later: { day: string; label: string; rows: WorkRow[] }[];
@@ -602,6 +606,18 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
     notStarted.has(o.status) &&
     o.scheduled_day !== null &&
     o.scheduled_day < today;
+  const byTime = (a: WorkOrder, b: WorkOrder) =>
+    `${a.scheduled_day}${a.scheduled_start_time ?? ""}`.localeCompare(
+      `${b.scheduled_day}${b.scheduled_start_time ?? ""}`,
+    );
+  const reason = (o: WorkOrder) =>
+    unready(o)
+      ? words.unmet(
+          unmetChecks(o.readiness)
+            .map((check) => readinessCheckLabels[check])
+            .join(", "),
+        )
+      : null;
   const bars = days.map((day) => {
     const on = scheduled.filter((o) => o.scheduled_day === day);
     const notReady = on.filter(unready).length;
@@ -615,19 +631,37 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       short: label.split(" ")[0] ?? label,
       label,
       count: on.length,
+      rows: on
+        .sort(byTime)
+        .map((o) =>
+          workRow(o, [
+            o.scheduled_start_time,
+            workOrderStatusLabels[o.status],
+            reason(o),
+          ]),
+        ),
       notReady,
       today: day === today,
       spoken: [label, String(on.length), exception].filter(Boolean).join(", "),
       exception,
     };
   });
-  const byTime = (a: WorkOrder, b: WorkOrder) =>
-    `${a.scheduled_day}${a.scheduled_start_time ?? ""}`.localeCompare(
-      `${b.scheduled_day}${b.scheduled_start_time ?? ""}`,
-    );
-  const affected = orders
-    .filter((o) => late(o) || (inWeek.has(o.scheduled_day ?? "") && unready(o)))
+  const earlier = orders
+    .filter((o) => late(o) && (o.scheduled_day ?? "") < weekStart)
     .sort(byTime);
+  const affected = orders
+    .filter((o) => inWeek.has(o.scheduled_day ?? "") && (late(o) || unready(o)))
+    .sort(byTime);
+  const attention = (o: WorkOrder) =>
+    workRow(
+      o,
+      [
+        o.scheduled_start_time,
+        late(o) ? words.late(dayLabel(o.scheduled_day ?? today)) : null,
+        reason(o),
+      ],
+      !late(o) && o.scheduled_day ? dayLabel(o.scheduled_day) : undefined,
+    );
   const affectedIds = new Set(affected.map((o) => o.id));
   const later = scheduled
     .filter(
@@ -642,21 +676,11 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
     rangeLabel: weekRangeLabel(weekStart),
     total,
     footer: words.weekCount(total, orders.some(late)),
+    notReady: bars.reduce((sum, day) => sum + day.notReady, 0),
     days: bars.map(({ exception: _, ...bar }) => bar),
     exceptions: bars.flatMap((bar) => (bar.exception ? [bar.exception] : [])),
-    affected: affected.map((o) =>
-      workRow(o, [
-        o.scheduled_start_time,
-        late(o) ? words.late(dayLabel(o.scheduled_day ?? today)) : null,
-        unready(o)
-          ? words.unmet(
-              unmetChecks(o.readiness)
-                .map((check) => readinessCheckLabels[check])
-                .join(", "),
-            )
-          : null,
-      ]),
-    ),
+    earlier: earlier.map(attention),
+    affected: affected.map(attention),
     later: days.flatMap((day) => {
       const rows = later.filter((o) => o.scheduled_day === day);
       return rows.length === 0
@@ -670,7 +694,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
           ];
     }),
     quiet:
-      affected.length > 0
+      earlier.length > 0 || affected.length > 0
         ? null
         : total === 0
           ? words.emptyWeek
@@ -678,7 +702,11 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
   };
 }
 
-function workRow(order: WorkOrder, meta: (string | null)[]): WorkRow {
+function workRow(
+  order: WorkOrder,
+  meta: (string | null)[],
+  plannedDay?: string,
+): WorkRow {
   const parts = meta.filter((part): part is string => Boolean(part));
   const code = codeOf(order);
   return {
@@ -686,7 +714,8 @@ function workRow(order: WorkOrder, meta: (string | null)[]): WorkRow {
     code,
     title: order.title,
     meta: parts,
-    label: [code, order.title, ...parts].join(", "),
+    ...(plannedDay ? { plannedDay } : {}),
+    label: [code, order.title, plannedDay, ...parts].filter(Boolean).join(", "),
   };
 }
 

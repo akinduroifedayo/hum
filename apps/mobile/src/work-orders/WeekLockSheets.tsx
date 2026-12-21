@@ -138,6 +138,7 @@ export function ReasonField({
   message: string | null;
 }) {
   const { colors } = useShell();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <HumText type="meta" color={colors.textSecondary}>
@@ -148,13 +149,19 @@ export function ReasonField({
         onChangeText={onChange}
         multiline
         accessibilityLabel={spokenText(label)}
-        accessibilityHint={helper}
+        accessibilityHint={message ?? helper}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholderTextColor={colors.textMuted}
         style={[
           styles.input,
           {
             color: colors.textPrimary,
-            borderColor: message ? colors.redline : colors.controlLine,
+            borderColor: message
+              ? colors.redline
+              : focused
+                ? colors.focus
+                : colors.controlLine,
             backgroundColor: colors.surfaceElevated,
           },
         ]}

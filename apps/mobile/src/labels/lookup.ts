@@ -1,5 +1,6 @@
 import { recordText } from "@hum/i18n/session";
 import {
+  containsRecordText,
   type LabelLookup,
   type LabelRecord,
   type LabelRef,
@@ -115,8 +116,8 @@ export function serverScan(
 }
 
 /**
- * Saved records for `Type code`: a code starting with what was typed, or a
- * name holding it, at sites the person may read now, the open site first.
+ * Type code also accepts a missing separator or the full numeric suffix
+ * on a label. Match only saved records at sites the person may read now.
  * Works offline; a record not on this phone isn't offered.
  */
 export function savedMatches({
@@ -134,7 +135,9 @@ export function savedMatches({
 }): Found[] {
   const code = normaliseCode(query);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (code === "") return [];
+  const compact = code.replace(/[-\s]/g, "");
+  const numberOnly = /^\d{3,}$/.test(code);
+  if (compact === "") return [];
   const out: Found[] = [];
   for (const kind of ["asset", "location", "part"] as const)
     for (const row of store.records(kind)) {
@@ -144,8 +147,10 @@ export function savedMatches({
       if (!found) continue;
       const { name, code: recordCode } = found.record;
       if (
-        (recordCode ?? "").startsWith(code) ||
-        words.every((w) => name.toLowerCase().includes(w))
+        recordCode?.startsWith(code) ||
+        recordCode?.replaceAll("-", "").startsWith(compact) ||
+        (numberOnly && recordCode?.endsWith(`-${code}`)) ||
+        words.every((w) => containsRecordText(name, w))
       )
         out.push(found);
     }

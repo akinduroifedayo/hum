@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   type AssetCostLinesQuery,
   assetCostLines,
+  costShareText,
   parseCostLinesQuery,
   ROLLUP_PAGE,
 } from "../src/asset-cost.ts";
@@ -468,5 +469,34 @@ describe("asset cost lines query", () => {
       query: ALL,
     });
     assert.deepEqual(result.scopes, [{ asset_id: PRESS, total: "0.00" }]);
+  });
+});
+
+describe("visible cost contributions", () => {
+  it("labels mixed spending, omitting zero, absent and lone categories", () => {
+    const mixed = [
+      { kind: "parts", share: 0.875 },
+      { kind: "labour", share: 0.125 },
+      { kind: "other", share: 0 },
+    ] as const;
+    assert.equal(
+      costShareText(mixed, "labour"),
+      (0.125).toLocaleString(undefined, {
+        style: "percent",
+        maximumFractionDigits: 1,
+      }),
+    );
+    assert.equal(costShareText(mixed, "other"), null);
+    assert.equal(costShareText(mixed, "services"), null);
+    assert.equal(costShareText([{ kind: "parts", share: 1 }], "parts"), null);
+    assert.equal(costShareText([], "labour"), null);
+  });
+  it("doesn't round a small nonzero share to zero", () => {
+    const mixed = [
+      { kind: "parts", share: 0.0003 },
+      { kind: "other", share: 0.9997 },
+    ] as const;
+    assert.equal(costShareText(mixed, "parts"), "<0.1%");
+    assert.equal(costShareText(mixed, "other"), ">99.9%");
   });
 });

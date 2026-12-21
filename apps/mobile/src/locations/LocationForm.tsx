@@ -41,7 +41,7 @@ export function LocationForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { platform } = useShell();
+  const { platform, reduceMotion } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const background = useBackground();
@@ -57,7 +57,7 @@ export function LocationForm({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       statusBarTranslucent={!ios}
       onRequestClose={onCancel}
@@ -87,6 +87,7 @@ export function LocationForm({
           />
           <KeyboardAvoidingView behavior="padding" style={styles.fill}>
             <ScrollView
+              keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
@@ -163,7 +164,7 @@ export function RenameDialog({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const background = useBackground();
   const ios = platform === "ios";
   const [name, setName] = useState(location.name);
@@ -195,7 +196,7 @@ export function RenameDialog({
     <Modal
       visible
       transparent
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       statusBarTranslucent
       onRequestClose={onCancel}
     >

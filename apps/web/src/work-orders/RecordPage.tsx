@@ -1,3 +1,5 @@
+import { t } from "@hum/i18n/web";
+import { type ReadinessCheckName, readinessCheckLabels } from "@hum/session";
 import {
   type ReactNode,
   type RefObject,
@@ -6,6 +8,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { readinessCopy } from "../readiness-copy.ts";
 import { recordPageCopy as words } from "../record-page-copy.ts";
 import {
   type LeadBlock,
@@ -117,8 +120,12 @@ export function LeadAction({
 export function NextStepBlock({
   block,
   action,
+  checks,
+  onReview,
 }: {
   block: LeadBlock;
+  checks: readonly ReadinessCheckName[];
+  onReview: () => void;
   action: (describedBy: string | undefined) => ReactNode;
 }) {
   const headingId = useId();
@@ -131,14 +138,54 @@ export function NextStepBlock({
       <h2 id={headingId} className="hum-type-meta wo-lead-eyebrow">
         {words.nextStep}
       </h2>
-      <p className="wo-lead-sentence">{block.sentence}</p>
+      {checks.length ? (
+        <>
+          {block.blockedReason ? null : (
+            <p className="wo-lead-sentence">{block.sentence}</p>
+          )}
+          <ul className="wo-lead-checks">
+            {[...checks]
+              .sort(
+                (a, b) =>
+                  Number(b === "permit_or_lockout") -
+                  Number(a === "permit_or_lockout"),
+              )
+              .map((check) => {
+                const permit = check === "permit_or_lockout";
+                return (
+                  <li key={check}>
+                    <Icon id={permit ? "lock" : "warning"} size={16} />
+                    <strong>{readinessCheckLabels[check]}</strong>
+                    <span>
+                      {permit
+                        ? t("web.record-page.confirmFirst")
+                        : readinessCopy.notMet}
+                    </span>
+                  </li>
+                );
+              })}
+          </ul>
+        </>
+      ) : (
+        <p className="wo-lead-sentence">{block.sentence}</p>
+      )}
       {block.button ? (
         <div className="wo-lead-action">
           {action(block.blockedReason ? reasonId : undefined)}
           {block.blockedReason ? (
-            <p id={reasonId} className="wo-lead-reason">
+            <p id={reasonId} className="sr-only">
               {block.blockedReason}
             </p>
+          ) : null}
+          {checks.length ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={onReview}
+            >
+              {t("web.record-page.reviewChecks")}
+              <Icon id="arrow-down" size={14} />
+            </button>
           ) : null}
         </div>
       ) : null}

@@ -16,6 +16,7 @@ import { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
 import { Switch, View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
+import { switchLook } from "../primitives.ts";
 import { HumText, useShell } from "../shell/ui";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
@@ -252,12 +253,7 @@ export function UploadDocumentForm({
             value={safety}
             disabled={sending || submitted}
             onValueChange={setSafety}
-            trackColor={{
-              true: colors.textPrimary,
-              false: colors.hairlineStrong,
-            }}
-            thumbColor={colors.surface}
-            ios_backgroundColor={colors.hairlineStrong}
+            {...switchLook(colors)}
           />
         </View>
       ) : null}

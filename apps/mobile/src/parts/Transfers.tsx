@@ -4,7 +4,7 @@ import {
   transferView,
   transferWords as w,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   KeyboardAvoidingView,
@@ -16,14 +16,83 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { OptionSheet, WideButton } from "../asset-types/ui";
 import { ScanScreen } from "../labels/ScanScreen";
-import { HumText, useShell } from "../shell/ui";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
 import {
   VendorButton as Button,
   VendorNote as Note,
   vendorStyles as styles,
   VendorValue as Value,
 } from "./vendor-controls.tsx";
+
+function TransferChoice({
+  title,
+  options,
+  value,
+  locked,
+  loading,
+  choose,
+}: {
+  title: string;
+  options: readonly { id: string; label: string }[];
+  value: string;
+  locked: boolean;
+  loading: boolean;
+  choose: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.id === value);
+  if (!options.length) return loading ? null : <Note>{w.none}</Note>;
+  if (locked || (options.length === 1 && current)) {
+    return (
+      <HumText type="row-title" color={colors.textPrimary}>
+        {current?.label ?? w.unavailable}
+      </HumText>
+    );
+  }
+  return (
+    <>
+      <Press
+        label={`${title}, ${current?.label ?? w.select}`}
+        onPress={() => setOpen(true)}
+        style={[
+          styles.button,
+          {
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.sm,
+            borderColor: colors.hairlineStrong,
+            borderRadius: radius.md,
+          },
+        ]}
+      >
+        <HumText
+          type="row-title"
+          color={current ? colors.textPrimary : colors.textSecondary}
+          style={{ flex: 1 }}
+        >
+          {current?.label ?? w.select}
+        </HumText>
+        <Icon name="chevron-down" size={18} color={colors.textSecondary} />
+      </Press>
+      {open ? (
+        <OptionSheet
+          title={title}
+          options={options}
+          selected={value}
+          onPick={(id) => {
+            setOpen(false);
+            choose(id);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}
 
 export function Transfers(
   props: TransferProps & {
@@ -93,20 +162,14 @@ export function Transfers(
           <View key={f.key} style={styles.body}>
             <Note>{f.label}</Note>
             {f.options ? (
-              <>
-                {f.options.length === 0 && !s.loading ? (
-                  <Note>{w.none}</Note>
-                ) : null}
-                {f.options.map((x) => (
-                  <Button
-                    key={x.id}
-                    disabled={locked}
-                    onPress={() => model.edit(f.key, x.id)}
-                  >
-                    {(f.value === x.id ? "✓ " : "") + x.label}
-                  </Button>
-                ))}
-              </>
+              <TransferChoice
+                title={f.label}
+                options={f.options}
+                value={f.value}
+                locked={locked}
+                loading={s.loading}
+                choose={(id) => model.edit(f.key, id)}
+              />
             ) : (
               <TextInput
                 accessibilityLabel={spokenText(f.label)}
@@ -235,16 +298,19 @@ export function Transfers(
         <Button onPress={() => void model.load()}>{w.retry}</Button>
       ) : null}
       {s.primary || s.retry ? (
-        <Button
+        <WideButton
+          label={s.saving ? w.saving : s.retry ? w.retry : s.primary}
+          busy={s.saving}
           disabled={s.retry ? s.saving : !s.valid}
           onPress={() => void model.submit()}
-        >
-          {s.saving ? w.saving : s.retry ? w.retry : s.primary}
-        </Button>
+        />
       ) : null}
-      <Button disabled={s.saving} onPress={close}>
-        {w.cancel}
-      </Button>
+      <WideButton
+        tone="text"
+        disabled={s.saving}
+        onPress={close}
+        label={w.cancel}
+      />
     </KeyboardAvoidingView>
   );
   if (props.onClose) return scanner ?? form;

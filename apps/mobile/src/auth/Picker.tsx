@@ -26,11 +26,11 @@ export interface PickerProps {
 }
 
 export function Picker(props: PickerProps) {
-  const { platform } = useShell();
+  const { platform, reduceMotion } = useShell();
   return (
     <Modal
       visible={props.visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={props.onClose}
     >

@@ -8,7 +8,6 @@ import { TextButton } from "../auth/ui";
 import {
   complianceCopy,
   homeDetail,
-  homeSentence,
   rateText,
   stateText,
   targetText,
@@ -52,6 +51,7 @@ import {
 
 export interface RoleTodayActions {
   onOpenWorkOrder: (id: string) => void;
+  onOpenWeek: () => void;
   onOpenRequest: (id: string) => void;
   onRetry: () => void;
   /** PM compliance's report, from its group (#523). */
@@ -256,7 +256,7 @@ function Pending({
 const pending = (state: SectionState) =>
   state === "loading" || state === "error" || state === "unavailable";
 
-function Heading({ text }: { text: string }) {
+function Heading({ text, count }: { text: string; count?: number }) {
   const { colors } = useShell();
   return (
     <HumText
@@ -266,6 +266,16 @@ function Heading({ text }: { text: string }) {
       style={styles.heading}
     >
       {text}
+      {count !== undefined ? (
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          style={{ fontVariant: ["tabular-nums"] }}
+        >
+          {" "}
+          · {count}
+        </HumText>
+      ) : null}
     </HumText>
   );
 }
@@ -305,7 +315,7 @@ function CrewGroup({ section, actions }: GroupProps<"crew">) {
     <>
       {section.crews.map((crew) => (
         <View key={crew.id} style={styles.section}>
-          <Heading text={crew.name} />
+          <Heading text={crew.name} count={crew.members.length} />
           <Card>
             {pending(section.state) ? (
               <Pending
@@ -413,7 +423,13 @@ function CrewMembers({
 
 function WeekGroup({ section, actions }: GroupProps<"week">) {
   if (section.week)
-    return <WeekBody week={section.week} onOpen={actions.onOpenWorkOrder} />;
+    return (
+      <WeekBody
+        week={section.week}
+        onOpen={actions.onOpenWorkOrder}
+        onOpenWeek={actions.onOpenWeek}
+      />
+    );
   return (
     <Card>
       <WeekTitle />
@@ -448,120 +464,185 @@ function WeekTitle() {
 function WeekBody({
   week,
   onOpen,
+  onOpenWeek,
 }: {
   week: WeekView;
+  onOpenWeek: () => void;
   onOpen: (id: string) => void;
 }) {
   const { colors, fontScale } = useShell();
   const [width, setWidth] = useState<number | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [showExceptions, setShowExceptions] = useState(false);
+  const notReady = t("mobile.home.roleToday.notReadyCount", {
+    count: week.notReady,
+  });
+  const selected = week.days.find((d) => d.day === filter && d.count > 0);
   const largest = Math.max(0, ...week.days.map((d) => d.count));
   const chart = width !== null && weekAsChart({ width, fontScale, largest });
   return (
     <View style={styles.section}>
       <Card>
-        <WeekTitle />
-        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          {width === null ? null : chart ? (
-            <View style={styles.chart}>
-              {week.days.map((day) => (
-                <View
-                  key={day.day}
-                  accessible
-                  accessibilityLabel={spokenText(day.spoken)}
-                  style={styles.column}
-                >
-                  <HumText
-                    type="meta"
-                    color={colors.textPrimary}
-                    style={styles.tabular}
-                  >
-                    {String(day.count)}
-                  </HumText>
-                  <View style={styles.barTrack}>
-                    <View
-                      style={[
-                        styles.bar,
-                        {
-                          height: `${largest === 0 ? 0 : (day.count / largest) * 100}%`,
-                          backgroundColor: day.today
-                            ? colors.textPrimary
-                            : colors.textSecondary,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <HumText
-                    type="meta"
-                    color={
-                      day.today ? colors.textPrimary : colors.textSecondary
-                    }
-                    style={day.today && styles.strong}
-                  >
-                    {day.short}
-                  </HumText>
-                </View>
-              ))}
-            </View>
-          ) : (
-            // Seven labelled rows where the columns would collide.
-            week.days.map((day, i) => (
-              <View
-                key={day.day}
-                accessible
-                accessibilityLabel={spokenText(day.spoken)}
-                style={[
-                  styles.dayRow,
-                  i > 0 && styles.divided,
-                  { borderColor: colors.hairline },
-                ]}
-              >
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={[styles.fill, day.today && styles.strong]}
-                >
-                  {day.label}
-                </HumText>
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.tabular}
-                >
-                  {String(day.count)}
-                </HumText>
-              </View>
-            ))
-          )}
+        <View style={styles.weekFoot}>
+          <WeekTitle />
+          <Press
+            label={t(
+              "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label",
+            )}
+            onPress={onOpenWeek}
+            style={styles.openWeek}
+          >
+            <Icon name="status-planned" size={16} color={colors.focus} />
+            <HumText type="row-title" color={colors.focus}>
+              {t("mobile.workQueue.week")}
+            </HumText>
+            <Icon name="chevron-right" size={14} color={colors.focus} />
+          </Press>
         </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {week.footer}
-        </HumText>
+        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {width !== null ? (
+            <View style={chart ? styles.chart : undefined}>
+              {week.days.map((day, index) => {
+                const active = selected?.day === day.day;
+                const ink = active
+                  ? colors.focus
+                  : day.today
+                    ? colors.textPrimary
+                    : colors.textSecondary;
+                return (
+                  <Press
+                    key={day.day}
+                    label={day.spoken}
+                    state={{ selected: active, disabled: day.count === 0 }}
+                    onPress={
+                      day.count > 0
+                        ? () => {
+                            setFilter(active ? null : day.day);
+                            setShowExceptions(false);
+                          }
+                        : undefined
+                    }
+                    style={[
+                      chart ? styles.column : styles.dayRow,
+                      !chart &&
+                        index > 0 && [
+                          styles.divided,
+                          { borderColor: colors.hairline },
+                        ],
+                      active && { backgroundColor: colors.focusBg },
+                    ]}
+                  >
+                    {!chart ? (
+                      <HumText
+                        type="body"
+                        color={ink}
+                        style={[styles.fill, day.today && styles.strong]}
+                      >
+                        {day.label}
+                      </HumText>
+                    ) : null}
+                    <HumText
+                      type={chart ? "meta" : "body"}
+                      color={ink}
+                      style={styles.tabular}
+                    >
+                      {String(day.count)}
+                    </HumText>
+                    {chart ? (
+                      <>
+                        <View
+                          style={[
+                            styles.barTrack,
+                            { backgroundColor: colors.surfaceSubtle },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.bar,
+                              {
+                                height: `${largest === 0 ? 0 : (100 * day.count) / largest}%`,
+                                backgroundColor: ink,
+                              },
+                            ]}
+                          >
+                            {day.notReady ? (
+                              <View
+                                style={{
+                                  height: `${(100 * day.notReady) / day.count}%`,
+                                  backgroundColor: colors.amber,
+                                }}
+                              />
+                            ) : null}
+                          </View>
+                        </View>
+                        <HumText
+                          type="meta"
+                          color={ink}
+                          style={day.today && styles.strong}
+                        >
+                          {day.short}
+                        </HumText>
+                      </>
+                    ) : null}
+                  </Press>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.weekFoot}>
+          <HumText type="body" color={colors.textSecondary}>
+            {week.footer}
+          </HumText>
+          {week.notReady ? (
+            <Press
+              label={notReady}
+              state={{ expanded: showExceptions }}
+              onPress={() => setShowExceptions(!showExceptions)}
+              style={styles.openWeek}
+            >
+              <Icon name="warning" size={15} color={colors.amberText} />
+              <HumText type="row-title" color={colors.amberText}>
+                {notReady}
+              </HumText>
+              <View style={showExceptions ? styles.flip : undefined}>
+                <Icon name="chevron-down" size={14} color={colors.amberText} />
+              </View>
+            </Press>
+          ) : null}
+        </View>
+        {showExceptions && week.notReady > 0 ? (
+          <View style={styles.weekBreakdown}>
+            {week.exceptions.map((text) => (
+              <HumText
+                key={text}
+                type="body"
+                color={colors.textSecondary}
+                style={styles.tabular}
+              >
+                {text}
+              </HumText>
+            ))}
+          </View>
+        ) : null}
       </Card>
-      {week.exceptions.map((text) => (
-        <HumText key={text} type="body" color={colors.textPrimary}>
-          {text}
-        </HumText>
-      ))}
-      {week.quiet ? (
-        <QuietLine text={week.quiet} spaceAbove={spacing.sm} />
-      ) : null}
-      {week.affected.length > 0 ? (
-        <Group>
-          {week.affected.map((row, i) => (
-            <WorkOrderRow
-              key={row.id}
-              row={row}
-              first={i === 0}
-              onOpen={onOpen}
-            />
-          ))}
-        </Group>
-      ) : null}
-      {week.later.map((day) => (
-        <View key={day.day} style={styles.section}>
-          <Heading text={day.label} />
+      {selected ? (
+        <View style={styles.section}>
+          <Press
+            label={t("mobile.home.roleToday.clearDay")}
+            onPress={() => setFilter(null)}
+            style={[
+              styles.dayRow,
+              { justifyContent: "space-between", flexWrap: "wrap" },
+            ]}
+          >
+            <Heading text={selected.label} count={selected.rows.length} />
+            <HumText type="row-title" color={colors.focus}>
+              {t("mobile.home.roleToday.clearDay")}
+            </HumText>
+          </Press>
           <Group>
-            {day.rows.map((row, i) => (
+            {selected.rows.map((row, i) => (
               <WorkOrderRow
                 key={row.id}
                 row={row}
@@ -571,7 +652,55 @@ function WeekBody({
             ))}
           </Group>
         </View>
-      ))}
+      ) : (
+        <>
+          {week.quiet ? (
+            <QuietLine text={week.quiet} spaceAbove={spacing.sm} />
+          ) : null}
+          {week.affected.length > 0 ? (
+            <Group>
+              {week.affected.map((row, i) => (
+                <WorkOrderRow
+                  key={row.id}
+                  row={row}
+                  first={i === 0}
+                  onOpen={onOpen}
+                />
+              ))}
+            </Group>
+          ) : null}
+          {week.earlier.length > 0 ? (
+            <View style={styles.section}>
+              <Heading text={t("mobile.home.roleToday.beforeWeek")} />
+              <Group>
+                {week.earlier.map((row, i) => (
+                  <WorkOrderRow
+                    key={row.id}
+                    row={row}
+                    first={i === 0}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </Group>
+            </View>
+          ) : null}
+          {week.later.map((day) => (
+            <View key={day.day} style={styles.section}>
+              <Heading text={day.label} count={day.rows.length} />
+              <Group>
+                {day.rows.map((row, i) => (
+                  <WorkOrderRow
+                    key={row.id}
+                    row={row}
+                    first={i === 0}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </Group>
+            </View>
+          ))}
+        </>
+      )}
     </View>
   );
 }
@@ -598,7 +727,18 @@ function WorkOrderRow({
       ]}
     >
       <View style={styles.rowText}>
-        <RecordTag code={unbroken(row.code)} />
+        <View style={styles.plannedLine}>
+          <RecordTag code={unbroken(row.code)} />
+          {row.plannedDay ? (
+            <HumText
+              type="meta"
+              color={colors.textSecondary}
+              style={styles.tabular}
+            >
+              {row.plannedDay}
+            </HumText>
+          ) : null}
+        </View>
         <HumText type="row-title" color={colors.textPrimary}>
           {unbroken(row.title)}
         </HumText>
@@ -639,7 +779,7 @@ function RequestsGroup({ section, actions }: GroupProps<"requests">) {
       ) : null}
       {section.groups.map((group) => (
         <View key={group.id} style={styles.section}>
-          <Heading text={group.title} />
+          <Heading text={group.title} count={group.rows.length} />
           <Group>
             {group.rows.map((row, i) => (
               <RequestItem
@@ -784,7 +924,7 @@ function ComplianceGroup({
           site={site}
           tone={section.tone}
           lifted
-          sentence={homeSentence(site)}
+          sentence={homeDetail(site)}
           more={null}
         >
           <SecondaryAction
@@ -874,7 +1014,9 @@ const styles = StyleSheet.create({
   heading: {
     paddingHorizontal: spacing.unit,
     fontWeight: "600",
-    textTransform: "uppercase",
+    fontSize: 15,
+    lineHeight: 21,
+    letterSpacing: -0.2,
   },
   group: {
     borderRadius: radius.sheet,
@@ -921,13 +1063,42 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chart: { flexDirection: "row" },
-  column: { flex: 1, alignItems: "center", gap: spacing.unit },
+  column: {
+    flex: 1,
+    alignItems: "center",
+    gap: spacing.unit,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+  },
+  weekFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: spacing.sm,
+    marginVertical: -spacing.sm,
+  },
+  openWeek: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minHeight: 48,
+  },
+  plannedLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    flexWrap: "wrap",
+  },
+  flip: { transform: [{ rotate: "180deg" }] },
+  weekBreakdown: { gap: spacing.sm },
   barTrack: {
     height: 72,
-    width: "60%",
+    borderRadius: radius.sm,
+    width: "58%",
     justifyContent: "flex-end",
   },
-  bar: { width: "100%", borderRadius: radius.sm },
+  bar: { width: "100%", borderRadius: radius.sm, overflow: "hidden" },
   dayRow: {
     flexDirection: "row",
     alignItems: "center",

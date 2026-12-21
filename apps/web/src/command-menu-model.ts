@@ -1,9 +1,9 @@
 import { t } from "@hum/i18n/web";
-import { mayHere, type Session } from "@hum/session";
+import { mayHere, purchaseCopy, type Session } from "@hum/session";
 import type { IconId } from "./shell-model.ts";
 
 /**
- * The web command menu's catalog (#871, DESIGN.md › Command menu): six pages
+ * The web command menu's catalog (#871, DESIGN.md › Command menu): pages
  * a signed-in person can open at the active site, in the design's order, with
  * the words each one is found by. The shell decides what each one runs.
  */
@@ -12,6 +12,11 @@ export type CommandId =
   | "work-orders"
   | "request-triage"
   | "assets"
+  | "planner-week"
+  | "pms"
+  | "parts"
+  | "purchases"
+  | "reports"
   | "notifications"
   | "conflict-inbox"
   | "notification-settings";
@@ -68,6 +73,41 @@ export function catalog(): Command[] {
       aliases: words(t("web.command-menu-model.aliases.assets")),
     },
     {
+      id: "planner-week",
+      group: "go-to",
+      icon: "planner-week",
+      label: t("web.requests.TriagePage.BoardSwitch.aria-label"),
+      aliases: words(t("web.command-menu-model.aliases.week")),
+    },
+    {
+      id: "pms",
+      group: "go-to",
+      icon: "pm-schedule",
+      label: t("web.shell-model.modules.label.2"),
+      aliases: words(t("web.command-menu-model.aliases.pms")),
+    },
+    {
+      id: "parts",
+      group: "go-to",
+      icon: "part",
+      label: t("web.shell-model.modules.label.4"),
+      aliases: words(t("web.command-menu-model.aliases.parts")),
+    },
+    {
+      id: "purchases",
+      group: "go-to",
+      icon: "receipt",
+      label: purchaseCopy.title,
+      aliases: words(t("web.command-menu-model.aliases.purchases")),
+    },
+    {
+      id: "reports",
+      group: "go-to",
+      icon: "reports",
+      label: t("web.shell-model.modules.label.5"),
+      aliases: words(t("web.command-menu-model.aliases.reports")),
+    },
+    {
       id: "notifications",
       group: "go-to",
       icon: "notifications",
@@ -104,6 +144,11 @@ export function commandsFor(session: Session, gates: CommandGates): Command[] {
     "work-orders": gates.workOrders && reads,
     "request-triage": gates.triage && mayHere(session, "triageRequests"),
     assets: reads,
+    "planner-week": gates.workOrders && reads,
+    pms: reads,
+    parts: reads,
+    reports: reads,
+    purchases: mayHere(session, "readPurchases"),
     notifications: gates.notifications,
     "conflict-inbox": gates.conflictInbox,
     "notification-settings": gates.notificationSettings,

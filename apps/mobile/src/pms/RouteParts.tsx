@@ -24,6 +24,7 @@ import { barShowsTitle } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
+import { stepLine } from "./contents.ts";
 import { pmCopy } from "./copy.ts";
 import { refusalText, skipUndoable, statePill } from "./model.ts";
 import { Layer, PushedPage } from "./PmPages";
@@ -90,9 +91,9 @@ export function RouteListRow({
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[styles.row, { minHeight: ios ? 60 : 72 }]}
+      style={[styles.row, { minHeight: ios ? 60 : 72, paddingVertical: 16 }]}
     >
-      <View style={styles.fill}>
+      <View style={[styles.fill, { gap: 6 }]}>
         <View style={styles.wrap}>
           <HumText
             type="body-large"
@@ -107,9 +108,16 @@ export function RouteListRow({
         <HumText type="body" color={colors.textSecondary}>
           {line}
         </HumText>
-        <HumText type="body" color={colors.textPrimary}>
-          {next}
-        </HumText>
+        <View style={styles.wrap}>
+          <Icon name="calendar" size={16} color={colors.focus} />
+          <HumText
+            type="body"
+            style={[styles.strong, styles.shrink]}
+            color={colors.textPrimary}
+          >
+            {next}
+          </HumText>
+        </View>
         {order ? (
           <HumText type="body" color={colors.textSecondary}>
             {order}
@@ -346,6 +354,14 @@ function RouteBody({
   const last = pm.last_outcome && routeOutcomeText(pm.last_outcome, pm.stops);
   const lastDay = pm.last_outcome?.due_on;
   const stops = routeStopLines(pm);
+  const nextDue = (
+    <InfoRow
+      label={routeCopy.nextDue}
+      value={routeNextText(view.next)}
+      detail={routeNextDetail(view, data.today) ?? undefined}
+      plain
+    />
+  );
   return (
     <>
       {routeStateNotes(view, data.timeZone).map(({ key, order, ...note }) => (
@@ -398,12 +414,7 @@ function RouteBody({
         </View>
       ) : null}
       <Section>
-        <InfoRow
-          label={routeCopy.nextDue}
-          value={routeNextText(view.next)}
-          detail={routeNextDetail(view, data.today) ?? undefined}
-          plain
-        />
+        {open ? null : nextDue}
         <InfoRow
           label={routeCopy.openOrder}
           value={open ? (open.code ?? routeCopy.openOrder) : routeCopy.noOrder}
@@ -411,6 +422,7 @@ function RouteBody({
           onPress={open ? () => onOpenWorkOrder(open.id) : undefined}
           plain={!open}
         />
+        {open ? nextDue : null}
         <InfoRow
           label={routeCopy.lastOutcome}
           value={last ? undefined : routeCopy.noOutcome}
@@ -461,22 +473,18 @@ function RouteBody({
 function StopRow({ stop }: { stop: RouteStopLine }) {
   const { colors } = useShell();
   const ink = stop.paused ? colors.textSecondary : colors.textPrimary;
-  return (
-    <View
-      accessible
-      accessibilityLabel={spokenText(
-        [
-          stop.number,
-          stop.name,
-          stop.code,
-          stop.work,
-          stop.paused && routeCopy.leftOut,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      )}
-      style={styles.stop}
-    >
+  const [expanded, setExpanded] = useState(false);
+  const label = [
+    stop.number,
+    stop.name,
+    stop.code,
+    stop.work,
+    stop.paused && routeCopy.leftOut,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const content = (
+    <>
       <HumText
         type="body"
         mono
@@ -512,6 +520,60 @@ function StopRow({ stop }: { stop: RouteStopLine }) {
           </View>
         ) : null}
       </View>
+    </>
+  );
+  if (!stop.steps.length)
+    return (
+      <View
+        accessible
+        accessibilityLabel={spokenText(label)}
+        style={styles.stop}
+      >
+        {content}
+      </View>
+    );
+  return (
+    <View>
+      <Press
+        label={label}
+        state={{ expanded }}
+        style={styles.stop}
+        onPress={() => setExpanded((v) => !v)}
+      >
+        {content}
+        <View
+          style={[
+            styles.stopChevron,
+            expanded && { transform: [{ rotate: "180deg" }] },
+          ]}
+        >
+          <Icon name="chevron-down" size={16} color={colors.textSecondary} />
+        </View>
+      </Press>
+      {expanded ? (
+        <View
+          style={[
+            styles.stopInstructions,
+            { backgroundColor: colors.surfaceSubtle },
+          ]}
+        >
+          {stop.steps.map((step, index) => (
+            <View key={`${step.title}-${index}`} style={styles.stopInstruction}>
+              <HumText type="meta" mono color={colors.textSecondary}>
+                {String(index + 1)}
+              </HumText>
+              <View style={styles.fill}>
+                <HumText type="body" color={colors.textPrimary}>
+                  {step.title}
+                </HumText>
+                <HumText type="meta" color={colors.textSecondary}>
+                  {stepLine(step)}
+                </HumText>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -529,7 +591,7 @@ function RouteHistory({
   const [all, setAll] = useState(false);
   if (history.length === 0)
     return (
-      <Section title={routeCopy.history}>
+      <Section foldable title={routeCopy.history}>
         <View style={styles.pad}>
           <HumText type="body-large" color={colors.textPrimary}>
             {routeCopy.noHistory}
@@ -543,7 +605,7 @@ function RouteHistory({
   const rest = !all && history.length > CYCLES_SHOWN;
   return (
     <>
-      <Section title={routeCopy.history}>
+      <Section foldable title={routeCopy.history}>
         {(rest ? history.slice(0, CYCLES_SHOWN) : history).map((outcome) => {
           const said = routeOutcomeText(outcome, stops);
           const day = outcome.due_on
@@ -617,6 +679,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   pill: { alignSelf: "flex-start", marginTop: spacing.unit },
+  stopChevron: { justifyContent: "center" },
+  stopInstructions: { gap: spacing.md, padding: spacing.lg },
+  stopInstruction: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    alignItems: "baseline",
+  },
   stop: {
     flexDirection: "row",
     gap: spacing.md,

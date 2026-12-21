@@ -1,12 +1,12 @@
 import {
-  flattenPartBins,
+  matchesStockView,
   mayHere,
   type PartScope,
   type PartSummary,
   type Session,
-  type StockCounts,
+  type StockView,
   type StoreroomSummary,
-  sumPartPlacements,
+  stockTotals,
 } from "@hum/session";
 import type { PartsFailure } from "./parts-api.ts";
 import { partsCopy } from "./parts-copy.ts";
@@ -20,6 +20,7 @@ export interface PartsState {
   siteId: string;
   query: string;
   load: PartsLoad;
+  view: StockView;
   selectedId: string | null;
   /** True only after explicit user selection, save, or QR deep-link (keeps narrow web on list first). */
   narrowDetailOpen: boolean;
@@ -33,6 +34,7 @@ export function initialPartsState(siteId: string): PartsState {
   return {
     siteId,
     query: "",
+    view: "all",
     load: { kind: "loading" },
     selectedId: null,
     narrowDetailOpen: false,
@@ -46,6 +48,7 @@ export function initialPartsState(siteId: string): PartsState {
 export type PartsAction =
   | { type: "site_changed"; siteId: string }
   | { type: "access_lost"; siteId: string }
+  | { type: "view"; view: StockView }
   | { type: "query_changed"; query: string }
   | { type: "loading" }
   | {
@@ -66,6 +69,20 @@ export type PartsAction =
     }
   | { type: "part_saved"; siteId: string; part: PartSummary };
 
+function selectionInView(
+  parts: readonly PartSummary[],
+  selectedId: string | null,
+  view: StockView,
+) {
+  const matches = (part: PartSummary) =>
+    view === "all" || matchesStockView(stockTotals(part), view);
+  return (
+    parts.find((part) => part.id === selectedId && matches(part)) ??
+    parts.find(matches) ??
+    null
+  );
+}
+
 export function partsReducer(
   state: PartsState,
   action: PartsAction,
@@ -81,6 +98,20 @@ export function partsReducer(
         ...initialPartsState(action.siteId),
         load: { kind: "loaded", parts: [] },
       };
+    case "view": {
+      if (state.view === action.view || state.load.kind !== "loaded")
+        return state;
+      const { parts } = state.load;
+      const selected = selectionInView(parts, state.selectedId, action.view);
+      return {
+        ...state,
+        view: action.view,
+        selectedId: selected?.id ?? null,
+        detail: selected,
+        detailError: null,
+        narrowDetailOpen: false,
+      };
+    }
     case "query_changed":
       return { ...state, query: action.query };
     case "loading":
@@ -88,20 +119,15 @@ export function partsReducer(
     case "loaded": {
       if (action.siteId !== state.siteId || action.query !== state.query)
         return state;
-      const selectedStillVisible =
-        state.selectedId !== null &&
-        action.parts.some((p) => p.id === state.selectedId);
-      const nextSelectedId = selectedStillVisible
-        ? state.selectedId
-        : (action.parts[0]?.id ?? null);
-      const nextDetail =
-        nextSelectedId === null
-          ? null
-          : (action.parts.find((p) => p.id === nextSelectedId) ?? null);
+      const nextDetail = selectionInView(
+        action.parts,
+        state.selectedId,
+        state.view,
+      );
       return {
         ...state,
         load: { kind: "loaded", parts: action.parts },
-        selectedId: nextSelectedId,
+        selectedId: nextDetail?.id ?? null,
         detail: nextDetail,
         detailError: null,
       };
@@ -130,6 +156,10 @@ export function partsReducer(
           : null;
       return {
         ...state,
+        view:
+          fromList && matchesStockView(stockTotals(fromList), state.view)
+            ? state.view
+            : "all",
         selectedId: action.partId,
         narrowDetailOpen: true,
         detail:
@@ -149,6 +179,9 @@ export function partsReducer(
       return {
         ...state,
         load: parts ? { kind: "loaded", parts } : state.load,
+        view: matchesStockView(stockTotals(action.part), state.view)
+          ? state.view
+          : "all",
         selectedId: action.part.id,
         detail: action.part,
         detailError: null,
@@ -171,6 +204,7 @@ export function partsReducer(
         : [action.part, ...existing];
       return {
         ...state,
+        view: "all",
         load: { kind: "loaded", parts: nextParts },
         selectedId: action.part.id,
         narrowDetailOpen: true,
@@ -207,11 +241,7 @@ export function partsPermissions(session: Session): PartsPermissions {
 }
 
 /** Compute verified site totals from unique active placements without double counting. */
-export function verifiedSiteTotals(part: PartSummary): StockCounts {
-  const bins = flattenPartBins(part);
-  if (bins.length === 0) return part.totals;
-  return sumPartPlacements(bins);
-}
+export { stockTotals as verifiedSiteTotals } from "@hum/session";
 
 export interface AddPartDraft {
   name: string;

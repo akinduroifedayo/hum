@@ -70,7 +70,7 @@ test("each vendor row shows its packs, stock units, expected date and cost", () 
     "Expected arrival 2026-12-23 · Total 24.00 USD",
   ]);
   assert.deepEqual(text(loose, true), [
-    "Packs Unavailable · Units 1",
+    "By the unit · Units 1",
     "Expected arrival – · Total 12.00 USD",
   ]);
   for (const units of ["", "0", "2.5", "four"])

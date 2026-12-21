@@ -22,7 +22,7 @@ import { pmSavedAt, pmVersionStamp } from "../pm-contents-model.ts";
 import { snapshotMeterRows } from "../pm-meter-copy.ts";
 import { pmSnapshotMeter } from "../pm-meter-model.ts";
 import { daysText, hoursText, toleranceText } from "../pms-copy.ts";
-import { pmDayText } from "../pms-model.ts";
+import { type PmContentRow, pmDayText } from "../pms-model.ts";
 import { routePathText, stopLabel, stopWorkText } from "../routes-copy.ts";
 import { routeLocations } from "../routes-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -120,41 +120,88 @@ export function PmCarries({
   instructions,
   parts,
   instructionsHeading = t("web.pm-contents.instructions"),
+  onEdit,
 }: {
   checklist: readonly ChecklistStepFields[];
   instructions: readonly PmIssuedInstruction[];
   parts: readonly PartUsed[];
   instructionsHeading?: string;
+  onEdit?: (section: PmContentRow) => void;
 }) {
   const sections = pmChecklistSections(checklist);
+  function heading(
+    row: PmContentRow,
+    icon: IconId,
+    label: string,
+    n: number,
+    empty: string,
+  ) {
+    const line = (
+      <>
+        <Icon id={icon} size={16} />
+        <span>{label}</span>{" "}
+        {n > 0 ? (
+          <span className="pm-carry-count">{n}</span>
+        ) : (
+          <span className="pm-carry-missing">{empty}</span>
+        )}
+      </>
+    );
+    return (
+      <h3 className="pm-carry-head">
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={() => onEdit(row)}
+            aria-label={t("web.pm-contents.editRow", {
+              label: `${label} ${n || empty}`,
+            })}
+          >
+            {line}
+            <Icon id="pencil" size={14} />
+          </button>
+        ) : (
+          line
+        )}
+      </h3>
+    );
+  }
   return (
     <div className="pm-carries">
-      <h3 className="pm-carry-head">{t("web.pm-contents.checklist")}</h3>
-      {checklist.length === 0 ? (
-        <p className="pm-carry-empty">{t("web.pm-contents.noSteps")}</p>
-      ) : (
-        sections.map((section) => (
-          <div key={section.name} className="pm-carry-group">
-            {section.name ? (
-              <p className="pm-carry-section">{section.name}</p>
-            ) : null}
-            <ol className="pm-carry-list">
-              {section.steps.map(({ index, step }) => (
-                <CarryRow
-                  key={index}
-                  icon={kindIcons[step.kind]}
-                  title={step.title}
-                  meta={stepMeta(step)}
-                />
-              ))}
-            </ol>
-          </div>
-        ))
+      {heading(
+        "checklist",
+        "checklist",
+        t("web.pm-contents.checklist"),
+        checklist.length,
+        t("web.pm-contents.noSteps"),
       )}
-      <h3 className="pm-carry-head">{instructionsHeading}</h3>
-      {instructions.length === 0 ? (
-        <p className="pm-carry-empty">{t("web.pm-contents.noInstructions")}</p>
-      ) : (
+      {checklist.length === 0
+        ? null
+        : sections.map((section) => (
+            <div key={section.name} className="pm-carry-group">
+              {section.name ? (
+                <p className="pm-carry-section">{section.name}</p>
+              ) : null}
+              <ol className="pm-carry-list">
+                {section.steps.map(({ index, step }) => (
+                  <CarryRow
+                    key={index}
+                    icon={kindIcons[step.kind]}
+                    title={step.title}
+                    meta={stepMeta(step)}
+                  />
+                ))}
+              </ol>
+            </div>
+          ))}
+      {heading(
+        "instructions",
+        "doc",
+        instructionsHeading,
+        instructions.length,
+        t("web.pm-contents.noInstructions"),
+      )}
+      {instructions.length === 0 ? null : (
         <ul className="pm-carry-list">
           {instructions.map((i) => (
             <CarryRow
@@ -166,10 +213,14 @@ export function PmCarries({
           ))}
         </ul>
       )}
-      <h3 className="pm-carry-head">{t("web.pm-contents.parts")}</h3>
-      {parts.length === 0 ? (
-        <p className="pm-carry-empty">{t("web.pm-contents.noPlannedParts")}</p>
-      ) : (
+      {heading(
+        "parts",
+        "part",
+        t("web.pm-contents.parts"),
+        parts.length,
+        t("web.pm-contents.noPlannedParts"),
+      )}
+      {parts.length === 0 ? null : (
         <ul className="pm-carry-list">
           {parts.map((p, index) => (
             <CarryRow

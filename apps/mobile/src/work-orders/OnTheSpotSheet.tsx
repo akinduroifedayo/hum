@@ -26,6 +26,7 @@ import { Segments } from "../asset-types/ui";
 import { revealOffset } from "../auth/look.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
+import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -148,7 +149,7 @@ export function OnTheSpotSheet({
   );
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
       onRequestClose={onClose}
     >
@@ -298,12 +299,7 @@ export function OnTheSpotSheet({
                   disabled={alreadyStopped}
                   value={alreadyStopped || stopped}
                   onValueChange={setStopped}
-                  trackColor={{
-                    true: colors.textPrimary,
-                    false: colors.hairlineStrong,
-                  }}
-                  thumbColor={colors.surface}
-                  ios_backgroundColor={colors.hairlineStrong}
+                  {...switchLook(colors)}
                 />
               </View>
               <Choice

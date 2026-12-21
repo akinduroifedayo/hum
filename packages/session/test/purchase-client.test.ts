@@ -3,9 +3,21 @@ import test from "node:test";
 import {
   purchaseCopy as copy,
   type PurchaseClient,
+  purchaseBasis,
   purchaseFixture,
+  purchasePackLine,
   purchaseProjectionText,
 } from "../src/purchase-client.ts";
+
+test("order basis distinguishes by-unit pricing from a missing or unknown pack count", () => {
+  const split = { packs: null, pack_size: 4, whole_pack_only: false };
+  assert.equal(purchaseBasis(split), "By the unit · 4 per pack");
+  assert.equal(purchasePackLine({ ...split, pack_size: 1 }), "By the unit");
+  const packed = { ...split, whole_pack_only: true };
+  assert.equal(purchasePackLine(packed), "Packs Unavailable");
+  assert.equal(purchaseBasis({ ...packed, packs: 2 }), "2 × 4");
+  assert.equal(purchasePackLine({ ...packed, packs: 2 }), "Packs 2");
+});
 
 test("purchase projection only omits excess when the quote has no maximum", () => {
   const projection = { projected_available: 10, excess_over_maximum: 10 };

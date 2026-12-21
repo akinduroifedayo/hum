@@ -16,6 +16,7 @@ import {
   failureEffect,
   filterSummary,
   footer,
+  groupBySiteDay,
   mayOpenTrail,
   maySeeActivity,
   NO_FILTERS,
@@ -362,6 +363,27 @@ describe("saved copy", () => {
 });
 
 describe("entry words", () => {
+  it("keeps mixed activity in reading order across site midnight", () => {
+    const lines = [
+      { kind: "comment", time: "2026-12-02T06:02:00Z" },
+      { kind: "entry", time: "2026-12-02T06:00:00Z" },
+      { kind: "carried", time: "2026-12-02T05:59:00Z" },
+    ];
+    const days = groupBySiteDay(
+      lines,
+      TZ,
+      new Date("2026-12-02T18:00:00Z"),
+      (line) => line.time,
+    );
+    assert.deepEqual(
+      days.map((day) => day.entries),
+      [lines.slice(0, 2), lines.slice(2)],
+    );
+    assert.deepEqual(
+      days.map((day) => day.key),
+      ["2026-12-02", "2026-12-01"],
+    );
+  });
   it("groups by site day with a Today header", () => {
     const now = new Date("2026-12-02T20:00:00.000Z");
     const groups = dayGroups(

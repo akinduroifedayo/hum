@@ -12,6 +12,7 @@ import {
   lateOf,
   openTarget,
   reviewQueueOf,
+  sentForReview,
 } from "../src/review-model.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -155,6 +156,27 @@ describe("the web review queue (#77)", () => {
     ],
     true,
   );
+
+  it("shows only an author's detailed open submissions, separate from the review queue", () => {
+    const mine = view(
+      [
+        ...queue.review,
+        {
+          entry: detail("theirs", { client_person_id: "other" }),
+          record: retiredPump,
+        },
+      ],
+      false,
+    );
+    assert.deepEqual(
+      sentForReview(mine, PIA).items.map((i) => i.entry.id),
+      ["r1", "r2"],
+    );
+    assert.equal(sentForReview(mine, PIA, "retired", "asset").items.length, 1);
+    assert.equal(sentForReview(mine, PIA, "any", "work_order").total, 2);
+    assert.equal(sentForReview(queue, PIA).total, 0);
+    assert.equal(reviewQueueOf(mine).total, 0);
+  });
 
   it("lists open late entries for a reviewer, through the Why late and Record filters", () => {
     assert.deepEqual(

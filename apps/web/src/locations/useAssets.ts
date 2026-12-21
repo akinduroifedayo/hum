@@ -23,7 +23,11 @@ import {
 import { writeSignal } from "../api-call.ts";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { AssetsApi, AssetsResult } from "../assets-api.ts";
-import { type AssetFormTarget, replayLoad } from "../assets-model.ts";
+import {
+  type AssetFormTarget,
+  type RegisterPlace,
+  replayLoad,
+} from "../assets-model.ts";
 import type { NodeId } from "../locations-model.ts";
 import type { Locations } from "./useLocations.ts";
 
@@ -69,6 +73,7 @@ export function useAssets({
   const [catalog, setCatalog] = useState<readonly AssetType[] | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [register, setRegister] = useState<RegisterPlace | null>(null);
   /** The asset a return reopens (#768), until it opens or is not there. */
   const [reopening, setReopening] = useState<string | null>(null);
   /** The open place was reached by Back or Forward (#768). */
@@ -112,6 +117,7 @@ export function useAssets({
     setCatalog(null);
     setCatalogFailed(false);
     setSelected(null);
+    setRegister(null);
     setReopening(null);
     setPlacing(false);
     setExpanded(new Set());
@@ -295,7 +301,8 @@ export function useAssets({
     setReopening(null);
     setPlacing(false);
   };
-  const openAsset = (asset: AssetRow) => {
+  const openAsset = (asset: AssetRow, place?: RegisterPlace) => {
+    setRegister(place ?? null);
     setForm(null);
     setDialog(null);
     revealAsset(asset);
@@ -497,6 +504,7 @@ export function useAssets({
     catalogFailed,
     assetTypes,
     activeAsset,
+    register,
     activeDetail,
     expanded,
     form,

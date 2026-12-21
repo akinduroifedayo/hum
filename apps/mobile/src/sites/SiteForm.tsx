@@ -228,6 +228,7 @@ export function SiteForm({
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <BusyForm value={saving}>
           <ScrollView
+            keyboardDismissMode={ios ? "interactive" : "on-drag"}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.body,

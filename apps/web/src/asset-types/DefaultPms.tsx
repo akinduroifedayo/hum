@@ -3,7 +3,7 @@ import {
   type AssetTypeCommand,
   type DefaultPm,
   defaultPmFormText,
-  defaultPmShortLine,
+  defaultPmSchedule,
   defaultPmText,
   defaultPmTimingLine,
   showMore,
@@ -33,6 +33,26 @@ type Open =
   | { kind: "add" }
   | { kind: "edit"; pm: DefaultPm }
   | { kind: "read"; pm: DefaultPm };
+
+function PmTiming({ pm }: { pm: DefaultPm }) {
+  const { interval, lead, steps } = defaultPmSchedule(pm);
+  return (
+    <span className="dpm-row-line" aria-hidden="true">
+      <span>
+        <Icon id="calendar" size={14} />
+        {interval}
+      </span>
+      <span>
+        <Icon id="clock" size={14} />
+        {lead}
+      </span>
+      <span>
+        <Icon id="checklist" size={14} />
+        {steps}
+      </span>
+    </span>
+  );
+}
 
 export function DefaultPms({
   type,
@@ -212,6 +232,7 @@ export function DefaultPms({
               <button
                 type="button"
                 className="dpm-row-open"
+                aria-description={defaultPmTimingLine(pm)}
                 data-dpm-row={pm.id}
                 onClick={() =>
                   show(
@@ -220,9 +241,7 @@ export function DefaultPms({
                 }
               >
                 <span className="dpm-row-title">{pm.title}</span>
-                <span className="dpm-row-line">
-                  {narrow ? defaultPmShortLine(pm) : defaultPmTimingLine(pm)}
-                </span>
+                <PmTiming pm={pm} />
               </button>
               {showControls ? (
                 <PmMenu

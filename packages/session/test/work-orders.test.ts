@@ -27,6 +27,7 @@ import { defaultTargets } from "../src/work-order-priority.ts";
 import {
   applyWorkOrderCommands,
   assetWork,
+  assetWorkScope,
   estimateProblem,
   estimateValue,
   eventKindOf,
@@ -475,6 +476,28 @@ describe("lists", () => {
     assert.deepEqual(
       workOrderLists([none, later, sooner, urgent]).open.map((w) => w.id),
       [urgent.id, sooner.id, later.id, none.id],
+    );
+  });
+
+  it("narrows open work and history to this machine without losing child work", () => {
+    const motor = "00000000-0000-4000-8000-0000000000b1";
+    const fan = "00000000-0000-4000-8000-0000000000b2";
+    const bearing = order({ asset_id: motor });
+    const belt = order({ asset_id: motor, status: "closed" });
+    const check = order({ asset_id: fan });
+    const repair = order({ asset_id: fan, status: "cancelled" });
+    const lists = { open: [check, bearing], history: [belt, repair] };
+    assert.deepEqual(assetWorkScope(lists, motor), {
+      open: [bearing],
+      history: [belt],
+    });
+    assert.deepEqual(assetWorkScope(lists, null), {
+      open: [check, bearing],
+      history: [belt, repair],
+    });
+    assert.deepEqual(
+      assetWorkScope({ open: [check], history: [repair] }, motor),
+      { open: [], history: [] },
     );
   });
 

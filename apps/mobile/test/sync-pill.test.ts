@@ -370,7 +370,8 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
         if (
           (file === "shell/frame.tsx" && enclosing(el) === "FullScreenTask") ||
           tag(el) !== "Modal" ||
-          attr(el, "presentationStyle") !== "fullScreen"
+          (attr(el, "presentationStyle") !== "fullScreen" &&
+            attr(el, "presentationStyle") !== "overFullScreen")
         )
           continue;
         const at = `${file}:${parse(file).getLineAndCharacterOfPosition(el.getStart()).line + 1}`;

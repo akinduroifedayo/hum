@@ -6,7 +6,9 @@ import {
   type AssetTypeFieldInput,
   type AssetTypeOptionInput,
   type AssetTypesView,
+  assetTypeMatch,
   assetTypeProblemMessages,
+  bySiteUsage,
   type CriticalityAnswers,
   type CriticalityLevel,
   type CriticalityQuestion,
@@ -340,12 +342,13 @@ export function trayRows(
   types: readonly AssetType[],
   filter: TypeFilter,
   query: string,
+  mostUsed = false,
 ): TrayRows {
-  const wanted = query.trim().toLocaleLowerCase();
-  const matches = (t: AssetType) =>
-    wanted === "" || t.name.toLocaleLowerCase().includes(wanted);
-  const sorted = sortTypes(types).filter(matches);
+  const sorted = sortTypes(types).filter(
+    (type) => assetTypeMatch(type, query) !== null,
+  );
   const live = sorted.filter((t) => t.archivedAt === null);
+  if (mostUsed) live.sort(bySiteUsage);
   return {
     active:
       filter === "all"

@@ -19,6 +19,7 @@ import {
   type PmState,
   type PmTrigger,
   pmComplianceCycles,
+  pmCompliancePeriods,
   pmComplianceRange,
   pmComplianceReport,
   pmComplianceTargetProblem,
@@ -410,9 +411,10 @@ export function createPmComplianceService({
     async summary(person: string, site: string, query: Query) {
       const report = await reportFor(person, site, query);
       if ("error" in report) return report;
-      const { cycles: _, ...numbers } = report;
+      const { cycles, ...numbers } = report;
       return {
         ...numbers,
+        periods: pmCompliancePeriods(report.range, cycles),
         assets_with_cycles: report.assets.length,
         definition: definition(report.site.target),
       };

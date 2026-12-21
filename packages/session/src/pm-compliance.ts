@@ -338,6 +338,49 @@ export interface PmComplianceReport {
 const scored = (o: PmCycleOutcome) =>
   o === "on_time" || o === "early" || o === "late";
 const leftOut = (o: PmCycleOutcome) => o === "paused" || o === "switched_off";
+export interface PmCompliancePeriod {
+  from: string;
+  to: string;
+  due: number;
+  on_time: number;
+}
+
+/**
+ * Use the same placement day as the underlying cycle list, including meter
+ * cycles and route stops. Zero due is a gap, never a zero compliance rate.
+ * The response has at most 31 periods even for a custom multi-year range.
+ */
+export function pmCompliancePeriods(
+  range: Pick<PmComplianceReport["range"], "from" | "to">,
+  cycles: readonly Pick<PmComplianceCycle, "on" | "outcome">[],
+): PmCompliancePeriod[] {
+  const first = pmDay(range.from);
+  const last = pmDay(range.to);
+  const days = last - first + 1;
+  const weekly = days > 31 && days <= 182;
+  const width = days <= 31 ? 1 : weekly ? 7 : Math.ceil(days / 24);
+  const anchor = weekly ? first - ((((first + 3) % 7) + 7) % 7) : first;
+  const periods: PmCompliancePeriod[] = [];
+  for (let at = anchor; at <= last; at += width) {
+    periods.push({
+      from: pmIsoDay(Math.max(first, at)),
+      to: pmIsoDay(Math.min(last, at + width - 1)),
+      due: 0,
+      on_time: 0,
+    });
+  }
+  for (const cycle of cycles) {
+    if (leftOut(cycle.outcome)) continue;
+    const on = pmDay(cycle.on);
+    if (on < first || on > last) continue;
+    const period = periods[Math.floor((on - anchor) / width)];
+    if (!period) continue;
+    period.due++;
+    if (cycle.outcome === "on_time") period.on_time++;
+  }
+  return periods;
+}
+
 const NO_ACT: PmComplianceAct = { reason: null, by: null, at: null };
 
 function placingDay(

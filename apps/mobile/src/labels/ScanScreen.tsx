@@ -3,6 +3,7 @@ import { spokenText } from "@hum/session";
 import { humTheme, primitives, radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import {
   Keyboard,
@@ -81,7 +82,7 @@ export function ScanScreen({
   onTypeInstead?: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const ios = platform === "ios";
   const bottomInset = useBottomInset();
   const [permission, requestPermission] = useCameraPermissions();
@@ -167,7 +168,7 @@ export function ScanScreen({
   if (permission && !permission.granted && !permission.canAskAgain)
     return (
       <Modal
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle="fullScreen"
         onRequestClose={close}
       >
@@ -224,10 +225,11 @@ export function ScanScreen({
 
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={close}
     >
+      <StatusBar style="light" />
       <View style={[styles.fill, { backgroundColor: background }]}>
         {permission?.granted ? (
           <CameraView
@@ -239,7 +241,14 @@ export function ScanScreen({
           />
         ) : null}
         <ScannerBar siteName={siteName} onClose={close} />
-        <View style={[styles.fill, styles.centre]} pointerEvents="none">
+        <View
+          style={[styles.fill, styles.centre]}
+          pointerEvents="none"
+          accessibilityElementsHidden={step.kind === "typing"}
+          importantForAccessibility={
+            step.kind === "typing" ? "no-hide-descendants" : "auto"
+          }
+        >
           <View style={styles.reticle}>
             <Svg width="100%" height="100%" viewBox="0 0 236 236">
               <Path
@@ -255,7 +264,7 @@ export function ScanScreen({
             {step.kind === "checking" ? words.opening : words.point}
           </HumText>
         </View>
-        {!permission?.granted ? (
+        {!permission?.granted && step.kind === "scanning" ? (
           <View style={styles.permission}>
             <PrimaryButton
               label={words.scan}
@@ -264,6 +273,10 @@ export function ScanScreen({
           </View>
         ) : null}
         <View
+          accessibilityElementsHidden={step.kind === "typing"}
+          importantForAccessibility={
+            step.kind === "typing" ? "no-hide-descendants" : "auto"
+          }
           style={[styles.bottom, { paddingBottom: bottomInset + spacing.lg }]}
         >
           <Press
@@ -278,19 +291,21 @@ export function ScanScreen({
               {words.typeCode}
             </BarText>
           </Press>
-          <Press
-            label={words.torch}
-            state={{ selected: torch }}
-            onPress={() => setTorch((t) => !t)}
-            onLongPress={showFullLabel?.bind(null, words.torch)}
-            largeContentTitle={ios ? words.torch : undefined}
-            style={[styles.thumb, torch ? { backgroundColor: ink } : null]}
-          >
-            <Icon name="eye" color={torch ? background : ink} />
-            <BarText label="scanTool" color={torch ? background : ink}>
-              {words.torch}
-            </BarText>
-          </Press>
+          {permission?.granted ? (
+            <Press
+              label={words.torch}
+              state={{ selected: torch }}
+              onPress={() => setTorch((t) => !t)}
+              onLongPress={showFullLabel?.bind(null, words.torch)}
+              largeContentTitle={ios ? words.torch : undefined}
+              style={[styles.thumb, torch ? { backgroundColor: ink } : null]}
+            >
+              <Icon name="torch" color={torch ? background : ink} />
+              <BarText label="scanTool" color={torch ? background : ink}>
+                {words.torch}
+              </BarText>
+            </Press>
+          ) : null}
         </View>
         {step.kind === "result" ? (
           <ResultSheet
@@ -552,8 +567,11 @@ function TypeCode({
           {words.typeHint}
         </HumText>
         <TextInput
-          value={query}
+          defaultValue={query}
           onChangeText={onQuery}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          selectionColor={colors.focus}
           autoFocus
           autoCapitalize="characters"
           autoCorrect={false}
@@ -582,11 +600,7 @@ function TypeCode({
                 <HumText type="meta" color={colors.textSecondary} mono>
                   {m.record.code ?? words.noCodeYet}
                 </HumText>
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  lines={{ normal: 1, large: "wrap" }}
-                >
+                <HumText type="body" color={colors.textPrimary}>
                   {m.record.name}
                 </HumText>
               </Press>
@@ -659,6 +673,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   match: {
+    minHeight: 56,
+    justifyContent: "center",
     paddingVertical: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },

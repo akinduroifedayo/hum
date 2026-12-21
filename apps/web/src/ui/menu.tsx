@@ -264,20 +264,16 @@ export function MenuItem<T extends object>({
             isDestructive={isDestructive}
           />
           <span className="flex min-w-0 flex-1 flex-col">
-            <AriaText
-              slot="label"
-              className={cx(description && "font-semibold")}
-            >
-              {children}
+            <AriaText slot="label" className="flex flex-col">
+              <span className={cx(description && "font-semibold")}>
+                {children}
+              </span>
+              {description ? (
+                <span className="font-sans text-help text-text-secondary">
+                  {description}
+                </span>
+              ) : null}
             </AriaText>
-            {description ? (
-              <AriaText
-                slot="description"
-                className="font-sans text-help text-text-secondary"
-              >
-                {description}
-              </AriaText>
-            ) : null}
           </span>
         </>
       )}

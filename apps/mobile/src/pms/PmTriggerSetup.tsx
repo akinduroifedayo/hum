@@ -35,6 +35,7 @@ export function PmTriggerSetup({
   problem,
   failed,
   addMeter,
+  onPickAsset,
   onPickTrigger,
   onPickMeter,
   onChange,
@@ -55,6 +56,7 @@ export function PmTriggerSetup({
     asset: MeterAsset;
     actions: PhoneMeterActions;
   } | null;
+  onPickAsset: () => void;
   onPickTrigger: (trigger: PmTriggerChoice) => void;
   onPickMeter: (id: string) => void;
   onChange: (field: PmMeterField, text: string) => void;
@@ -70,7 +72,9 @@ export function PmTriggerSetup({
       <TriggerCards trigger={trigger} onPick={onPickTrigger} />
       {trigger !== "meter" ? children : null}
       {trigger === "both" ? <Divider /> : null}
-      {trigger === "time" ? null : failed ? (
+      {trigger === "time" ? null : !draft.asset_id ? (
+        <SecondaryAction label={pmCopy.chooseAsset} onPress={onPickAsset} />
+      ) : failed ? (
         <LoadFailedNote
           title={sessionText("session.pm-meter.loadFailed")}
           body={sessionText("session.pm-meter.loadFailedBody")}

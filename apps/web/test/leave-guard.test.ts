@@ -106,12 +106,17 @@ describe("the leave dialog names the page being left (#669)", () => {
     assert.ok(start >= 0);
     const block = shell.slice(start, shell.indexOf("/>", start));
     assert.match(block, /onDirty=\{dirtyFor\["mail-service"\]\}/);
+    assert.match(block, /nav=\{settingsLinks\}/);
+    const links = shell.indexOf("const settingsLinks = {");
+    assert.ok(links >= 0);
+    const guarded = block + shell.slice(links, shell.indexOf("\n  };", links));
     const bare =
-      block.match(
+      guarded.match(
         /(?<!guard\()\(\) =>\s*(setPage|openTrail|openDeliveryLog)\(/g,
       ) ?? [];
     assert.deepEqual(bare, []);
-    assert.doesNotMatch(block, /onRequestLinks,/);
+    assert.doesNotMatch(guarded, /onRequestLinks,/);
+    assert.match(guarded, /guard\(onRequestLinks\)/);
   });
 
   it("Mail service's tray offers every settings page the Sites tray does", () => {
@@ -129,7 +134,13 @@ describe("the leave dialog names the page being left (#669)", () => {
     );
     const shell = read("../src/shell/Shell.tsx");
     const start = shell.indexOf("<MailServicePage");
-    const nav = shell.slice(start, shell.indexOf("onStatus=", start));
+    assert.match(
+      shell.slice(start, shell.indexOf("onStatus=", start)),
+      /nav=\{settingsLinks\}/,
+    );
+    const links = shell.indexOf("const settingsLinks = {");
+    assert.ok(links >= 0);
+    const nav = shell.slice(links, shell.indexOf("\n  };", links));
     // Sites is a row in the Mail service tray, not in its own.
     for (const row of [...offered, "onSites"]) {
       assert.match(

@@ -26,6 +26,7 @@ export interface ReadinessRow {
   check: ReadinessCheckName;
   label: string;
   state: string;
+  met: boolean;
   by: string | null;
   note: string | null;
   action: { kind: "mark" | "unmark"; label: string } | null;
@@ -66,6 +67,7 @@ export function readinessRowsOf(
   return order.readiness.map((c) => ({
     check: c.check,
     label: readinessCheckLabels[c.check],
+    met: c.met,
     state: c.met ? words.met : words.notMet,
     by: c.check === "parts_kitted" ? null : byLine(c, timeZone),
     note: c.check !== "parts_kitted" && c.note ? words.quoted(c.note) : null,

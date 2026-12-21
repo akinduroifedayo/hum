@@ -19,6 +19,7 @@ import {
   usageBarHeight,
   usageBars,
   usageChart,
+  usageColumns,
   usageScale,
   withRole,
 } from "@hum/session";
@@ -770,4 +771,32 @@ it("a lower flag draws no bar, even after an earlier reading is confirmed (#842)
     bars([a, b, { id: "c", value: 80, at: day(2), adjustment: 0 }]),
     [],
   );
+});
+
+it("lays a flagged reading alongside a confirmed reading on the same site day", () => {
+  const bar = {
+    at: "2026-12-02T10:00:00Z",
+    day: 1,
+    rate: 14,
+    flagged: false,
+    id: "confirmed",
+  };
+  const data = [
+    { ...bar, at: "2026-12-03T10:00:00Z", day: 2, id: "next" },
+    bar,
+    { ...bar, at: "2026-12-02T17:00:00Z", flagged: true, id: "flag" },
+  ];
+  const columns = usageColumns(data);
+  assert.deepEqual(
+    columns.map((c) => c.id),
+    ["confirmed", "flag", "next"],
+  );
+  assert.equal(data[0]?.id, "next");
+  const [first, flagged, last] = columns;
+  assert.ok(first && flagged && last);
+  assert.ok(first.x + first.width < flagged.x);
+  assert.ok(flagged.x + flagged.width < last.x);
+  assert.equal(first.width, flagged.width);
+  assert.ok(last.width > first.width);
+  assert.deepEqual(usageColumns([]), []);
 });

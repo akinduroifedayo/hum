@@ -1,6 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
-import { type Action, level } from "./roles.ts";
+import { type Action, level, permissions } from "./roles.ts";
 
 export const roleMatrixCopy = perLanguage(
   () =>
@@ -140,6 +140,33 @@ export const roleMatrixGroups = perLanguage(
       actions: readonly Action[];
     }[],
 );
+
+/** Match in the displayed words. Never recalculate a grant for a search. */
+export function permissionMatches(query: string, ...labels: string[]): boolean {
+  const text = labels.join(" ").toLowerCase().replaceAll("’", "'");
+  return query
+    .trim()
+    .toLowerCase()
+    .replaceAll("’", "'")
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
+export function permissionGroups(query: string) {
+  return roleMatrixGroups
+    .map(({ name, actions }) => ({
+      name,
+      actions: actions.filter((action) =>
+        permissionMatches(
+          query,
+          name,
+          permissions[action].specLabel,
+          roleMatrixQualifier(action) ?? "",
+        ),
+      ),
+    }))
+    .filter(({ actions }) => actions.length > 0);
+}
 
 export function roleMatrixQualifier(action: Action): string | null {
   if (level(action) === "company")

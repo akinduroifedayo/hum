@@ -12,6 +12,7 @@ import {
   type AssetFormTarget,
   anyPicture,
   assetNavigation,
+  assetRegister,
   assetWrite,
   availableAssetParents,
   changeAssetDraftLocation,
@@ -86,6 +87,81 @@ describe("asset pictures in lists (#298)", () => {
       photoSrc({ ...bare, main_photo: photo }),
       `/api/assets/asset-1/main-photo/${photo.id}`,
     );
+  });
+});
+
+describe("asset register", () => {
+  const rows: AssetRow[] = [
+    { ...asset(9, "line", null), state: "in_storage" },
+    { ...asset(10, "line", null), has_reading_to_check: true },
+    { ...asset(1, "dock", null), state: "out_of_service" },
+    {
+      ...asset(2, "line", "asset-10"),
+      state: "retired",
+      criticality: { safety: 2, quality: 3, production: 4, repairCost: 2 },
+    },
+  ];
+  const tree = buildAssetTree(
+    [location("dock", null), location("hall", null), location("line", "hall")],
+    rows,
+  );
+  const byCode = { column: "code", descending: false } as const;
+  it("includes nested equipment once and keeps reading alerts independent of service state", () => {
+    const result = assetRegister(tree, rows, "hall", "", "readings", byCode);
+    assert.deepEqual(
+      result.rows.map((a) => a.id),
+      ["asset-10"],
+    );
+    assert.deepEqual(result.counts, {
+      all: 3,
+      in_service: 1,
+      out_of_service: 0,
+      in_storage: 1,
+      retired: 1,
+      readings: 1,
+      work: 0,
+      stopped: 0,
+    });
+    assert.deepEqual(
+      assetRegister(tree, rows, null, "motor 1", "all", byCode).rows.map(
+        (a) => a.id,
+      ),
+      ["asset-1", "asset-10"],
+    );
+  });
+  it("ranks the register by direct open jobs, retaining zeros and sorting legacy rows last", () => {
+    const values = rows.map((a, i) => ({
+      ...a,
+      open_work_count: [0, 2, 13, undefined][i],
+    }));
+    const ranked = assetRegister(tree, values, null, "", "all", {
+      column: "open_work_count",
+      descending: true,
+    });
+    assert.deepEqual(
+      ranked.rows.map((r) => r.open_work_count),
+      [13, 2, 0, undefined],
+    );
+    const here = assetRegister(tree, values, "hall", "", "work", byCode);
+    assert.deepEqual(
+      here.rows.map((r) => r.id),
+      ["asset-10"],
+    );
+    assert.equal(here.counts.work, 1);
+    assert.equal(here.counts.readings, 1);
+  });
+  it("leaves unscored rows last, with a stable code order", () => {
+    for (const descending of [true, false]) {
+      const result = assetRegister(tree, rows, null, "", "all", {
+        column: "criticality",
+        descending,
+      });
+      assert.deepEqual(
+        result.rows.map((a) => a.id),
+        ["asset-2", "asset-1", "asset-9", "asset-10"],
+      );
+    }
+    assert.equal(rows[0]?.id, "asset-9");
   });
 });
 

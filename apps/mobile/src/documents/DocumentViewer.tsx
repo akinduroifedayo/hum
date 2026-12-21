@@ -5,14 +5,19 @@ import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
-import { documentCopy as copy } from "./model.ts";
+import { documentCopy as copy, documentPreviewHeight } from "./model.ts";
 import {
   DocumentAction,
   DocumentMeta,
@@ -66,7 +71,10 @@ export function DocumentViewer({
   /** The approver’s rendered copy and digest, or null while it is unavailable. */
   onShown?: (copy: RenderedCopy | null) => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
+  const window = useWindowDimensions();
+  const [frameWidth, setFrameWidth] = useState(0);
+  const [pageRatio, setPageRatio] = useState<number | null>(null);
   const view = documentViewOf(file.mime_type);
   const web = useRef<WebView<object>>(null);
   const [preview, setPreview] = useState<{
@@ -101,6 +109,7 @@ export function DocumentViewer({
     const source = local === null ? api.content(file.id) : null;
     setPreview(null);
     setPages(null);
+    setPageRatio(null);
     setError(false);
     setLoadedUri(null);
 
@@ -137,7 +146,7 @@ export function DocumentViewer({
           <script>
             const image = document.querySelector('img');
             const report = (state) => window.ReactNativeWebView.postMessage(JSON.stringify(state));
-            image.onload = () => report({ image: true });
+            image.onload = () => report({ image: true, ratio: image.naturalHeight / image.naturalWidth });
             image.onerror = () => report({ error: true });
             image.src = "./${filename}";
           </script>
@@ -281,9 +290,22 @@ export function DocumentViewer({
         />
       ) : (
         <View
+          onLayout={({ nativeEvent }) => {
+            const width = nativeEvent.layout.width;
+            if (frameWidth === width) return;
+            setFrameWidth(width);
+            if (frameWidth && loaded && view === "pdf")
+              web.current?.injectJavaScript("window.humPage(0);true;");
+          }}
           style={[
             styles.preview,
             {
+              height: documentPreviewHeight(
+                frameWidth || window.width,
+                window.height,
+                fontScale,
+                pageRatio,
+              ),
               backgroundColor: colors.surfaceSubtle,
               borderColor: colors.hairline,
             },
@@ -324,12 +346,17 @@ export function DocumentViewer({
                 try {
                   const state = JSON.parse(nativeEvent.data);
                   if (state.error) setError(true);
+                  if (Number.isFinite(state.ratio) && state.ratio > 0)
+                    setPageRatio(state.ratio);
                   if (state.image === true) setLoadedUri(preview.uri);
                   if (
                     Number.isInteger(state.page) &&
                     Number.isInteger(state.pages)
                   ) {
                     setPages({ page: state.page, pages: state.pages });
+                    web.current?.injectJavaScript(
+                      "var pageCanvas=document.querySelector('canvas');if(pageCanvas?.width){window.ReactNativeWebView.postMessage(JSON.stringify({ratio:pageCanvas.height/pageCanvas.width}));}true;",
+                    );
                     setLoadedUri(preview.uri);
                   }
                 } catch {
@@ -353,35 +380,43 @@ export function DocumentViewer({
           ) : null}
         </View>
       )}
-      {pages ? (
-        <View style={documentStyles.stack}>
-          <DocumentMeta type="meta" color={colors.textSecondary}>
-            {t("mobile.documents.DocumentViewer.DocumentViewer.2", {
-              page: pages.page,
-              pages: pages.pages,
-            })}
-          </DocumentMeta>
+      {pages && !error ? (
+        <View style={styles.pager}>
           {pages.pages > 1 ? (
-            <View style={documentStyles.actions}>
-              <DocumentAction
-                label={t(
-                  "mobile.documents.DocumentViewer.DocumentViewer.label.4",
-                )}
-                disabled={pages.page <= 1}
-                onPress={() =>
-                  web.current?.injectJavaScript("window.humPage(-1);true;")
-                }
-              />
-              <DocumentAction
-                label={t(
-                  "mobile.documents.DocumentViewer.DocumentViewer.label.5",
-                )}
-                disabled={pages.page >= pages.pages}
-                onPress={() =>
-                  web.current?.injectJavaScript("window.humPage(1);true;")
-                }
-              />
-            </View>
+            <DocumentAction
+              icon="chevron-left"
+              label={t(
+                "mobile.documents.DocumentViewer.DocumentViewer.label.4",
+              )}
+              disabled={pages.page <= 1}
+              onPress={() =>
+                web.current?.injectJavaScript("window.humPage(-1);true;")
+              }
+            />
+          ) : null}
+          <View style={styles.pageNumber}>
+            <DocumentMeta
+              type="meta"
+              color={colors.textSecondary}
+              accessibilityLiveRegion="polite"
+            >
+              {t("mobile.documents.DocumentViewer.DocumentViewer.2", {
+                page: pages.page,
+                pages: pages.pages,
+              })}
+            </DocumentMeta>
+          </View>
+          {pages.pages > 1 ? (
+            <DocumentAction
+              icon="chevron-right"
+              label={t(
+                "mobile.documents.DocumentViewer.DocumentViewer.label.5",
+              )}
+              disabled={pages.page >= pages.pages}
+              onPress={() =>
+                web.current?.injectJavaScript("window.humPage(1);true;")
+              }
+            />
           ) : null}
         </View>
       ) : null}
@@ -390,8 +425,9 @@ export function DocumentViewer({
 }
 
 const styles = StyleSheet.create({
+  pager: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  pageNumber: { flex: 1, alignItems: "center" },
   preview: {
-    height: 340,
     borderRadius: radius.md,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,

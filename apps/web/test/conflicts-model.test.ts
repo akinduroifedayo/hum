@@ -9,6 +9,7 @@ import {
 import { conflictsCopy } from "../src/conflicts-copy.ts";
 import {
   answerSettled,
+  conflictTime,
   deviceLabel,
   fieldReviews,
   holdSettled,
@@ -27,6 +28,17 @@ import {
   startSettled,
 } from "../src/conflicts-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
+
+it("dates entries on the other side of site midnight", () => {
+  const now = new Date("2026-12-21T06:20:00Z");
+  const zone = "America/Chicago";
+  assert.equal(
+    conflictTime("2026-12-21T05:59:00Z", zone, now),
+    "20 Dec 2026 · 23:59",
+  );
+  assert.equal(conflictTime("2026-12-21T06:01:00Z", zone, now), "00:01");
+  assert.equal(conflictTime(null, zone, now), conflictsCopy.timeUnavailable);
+});
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const PUMP = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";

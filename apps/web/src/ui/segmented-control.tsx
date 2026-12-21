@@ -25,8 +25,8 @@ import { cx } from "./cx.ts";
  * property only, on `motion-thumb` timing (`--duration-morph`,
  * `--ease-in-out`), and takes the new segment's size at once. BoardUI's
  * measured thumb, which animated width and height, is out. Colour changes
- * are instant. BoardUI's `plain` variant (no track, no thumb) is out: Hum
- * names no such look.
+ * are instant. Page navigation keeps the same focus and selection behavior
+ * with a narrow indicator under the active destination.
  *
  * Built on React Aria's ToggleButtonGroup with single selection that can't be
  * emptied: arrow keys move focus, Space/Enter selects.
@@ -34,6 +34,11 @@ import { cx } from "./cx.ts";
 
 // i18n-ignore: Tailwind classes, not words
 const styles = {
+  navigation: [
+    "h-auto gap-6 rounded-none border-0 bg-transparent p-0 max-[960px]:gap-4 max-[381px]:gap-3",
+    "[&>button]:rounded-none [&>button]:p-0 [&>button]:text-base max-[960px]:[&>button]:text-sm max-[381px]:[&>button]:text-[13px]",
+    "[&_.motion-thumb]:top-auto [&_.motion-thumb]:h-0.5 [&_.motion-thumb]:rounded-[1px] [&_.motion-thumb]:bg-text-primary [&_.motion-thumb]:shadow-none",
+  ].join(" "),
   track: [
     "relative m-0 box-border inline-flex h-7.5 max-w-full min-w-0 items-stretch gap-0.5 p-0.5",
     "rounded-md border border-solid border-hairline bg-segmented-control-background",
@@ -67,9 +72,11 @@ export interface SegmentedControlProps
   children?: ReactNode;
   className?: string;
   ref?: Ref<HTMLDivElement>;
+  presentation?: "navigation" | "segments";
 }
 
 export function SegmentedControl({
+  presentation = "segments",
   className,
   children,
   ref,
@@ -81,7 +88,11 @@ export function SegmentedControl({
       selectionMode="single"
       disallowEmptySelection
       {...props}
-      className={cx(styles.track, className)}
+      className={cx(
+        styles.track,
+        presentation === "navigation" && styles.navigation,
+        className,
+      )}
     >
       {children}
     </AriaToggleButtonGroup>

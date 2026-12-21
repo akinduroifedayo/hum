@@ -123,7 +123,7 @@ export function OpeningBalanceActivity({
             onPress={() => setReload(reload + 1)}
             style={styles.retry}
           >
-            <HumText type="row-title" color={colors.brandViolet}>
+            <HumText type="row-title" color={colors.focus}>
               {t("session.openingBalance.retry")}
             </HumText>
           </Pressable>

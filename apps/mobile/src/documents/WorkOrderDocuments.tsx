@@ -5,6 +5,7 @@ import {
   documentPowersIn,
   documentViewOf,
   spokenText,
+  technicalFileMatches,
   type WorkOrderDocuments,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -20,6 +21,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
+import { switchLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
@@ -41,6 +43,7 @@ import {
   DocumentMeta,
   DocumentProblem,
   DocumentRow,
+  DocumentSearch,
   documentStyles,
   type RowAvailability,
 } from "./ui";
@@ -424,6 +427,17 @@ function ReadingListScreen({
   onRetry: () => void;
 }) {
   const { colors } = useShell();
+  const [query, setQuery] = useState("");
+  const total =
+    list?.groups.reduce((n, group) => n + group.rows.length, 0) ?? 0;
+  const groups = list?.groups
+    .map((group) => ({
+      ...group,
+      rows: group.rows.filter((row) =>
+        technicalFileMatches(query, row.title, row.owner, row.open),
+      ),
+    }))
+    .filter((group) => group.rows.length);
   return (
     <>
       <RecordTag code={code} />
@@ -477,7 +491,7 @@ function ReadingListScreen({
         </Section>
       ) : null}
       {list && list.groups.length === 0 ? (
-        <Section title={copy.technical} count={0}>
+        <Section foldable title={copy.technical} count={0}>
           <HumText
             type="body"
             color={colors.textSecondary}
@@ -487,7 +501,15 @@ function ReadingListScreen({
           </HumText>
         </Section>
       ) : null}
-      {list?.groups.map((group) => (
+      {total > 0 ? (
+        <DocumentSearch
+          query={query}
+          setQuery={setQuery}
+          total={total}
+          empty={!groups?.length}
+        />
+      ) : null}
+      {groups?.map((group) => (
         <Section
           key={group.source}
           title={`${copy.technical} · ${technicalGroupTitle(group)}`}
@@ -911,12 +933,7 @@ function RowScreen({
             value={keep}
             disabled={working}
             onValueChange={changeKeep}
-            trackColor={{
-              true: colors.textPrimary,
-              false: colors.hairlineStrong,
-            }}
-            thumbColor={colors.surface}
-            ios_backgroundColor={colors.hairlineStrong}
+            {...switchLook(colors)}
           />
         </View>
       ) : null}

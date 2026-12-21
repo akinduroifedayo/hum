@@ -25,6 +25,7 @@ const many = (count: number, one: string, other: string) =>
 
 /** `13 Nov to 12 Dec 2026`: the first day's year shows only when it differs. */
 export function pmComplianceDatesText(from: string, to: string) {
+  if (from === to) return pmDayText(to, undefined, true);
   return t("web.pm-compliance.dates", {
     from: pmDayText(from, undefined, from.slice(0, 4) !== to.slice(0, 4)),
     to: pmDayText(to, undefined, true),

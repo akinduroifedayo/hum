@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type ConflictMarker,
+  codeDifference,
   correctedValue,
   fieldReviewFor,
   fieldReviewsOf,
@@ -9,6 +10,35 @@ import {
   parseConflictRow,
 } from "../src/conflicts.ts";
 
+describe("comparing printed codes", () => {
+  it("isolates the changed characters, keeping the common prefix and suffix intact", () => {
+    assert.deepEqual(codeDifference("CA-150 S", "CA-150 L"), {
+      before: "CA-150 ",
+      changed: "S",
+      after: "",
+    });
+    assert.deepEqual(codeDifference("07-AB1", "07-XB1"), {
+      before: "07-",
+      changed: "A",
+      after: "B1",
+    });
+    assert.deepEqual(codeDifference("M-10", "M-1"), {
+      before: "M-1",
+      changed: "0",
+      after: "",
+    });
+  });
+  it("leaves whole replacements, matches, missing and non-ASCII values intact", () => {
+    for (const [a, b] of [
+      ["Equal", "Equal"],
+      ["X", "Y"],
+      ["CA", "CA-10"],
+      ["CA", ""],
+      ["A-ü", "A-u"],
+    ] as const)
+      assert.equal(codeDifference(a, b), null);
+  });
+});
 describe("Conflict Inbox shapes (#76)", () => {
   it("reads a choice only in its exact shape", () => {
     assert.deepEqual(

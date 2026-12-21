@@ -16,12 +16,15 @@ export function backLabelOf({
   fromToday,
   fromInbox,
   fromPm,
+  returnLabel,
 }: {
   fromToday?: true;
   fromInbox?: true;
   /** The code of the PM page it was opened over (#518). */
   fromPm?: string;
+  returnLabel?: string;
 }): string {
+  if (returnLabel) return returnLabel;
   if (fromPm) return fromPm;
   if (fromToday) return tabLabels.home;
   return fromInbox ? tabLabels.inbox : workOrderCopy.back;
@@ -31,10 +34,11 @@ export function backLabelOf({
 export const WORK_ORDER_PAGE = [
   "nameplate",
   "exceptions",
-  "lead",
   "status",
-  "strip",
+  "lead",
   "checklist",
+  "execution",
+  "strip",
   "history",
   "rest",
 ] as const;
@@ -67,13 +71,19 @@ export interface LeadInput {
   checklist: Pick<ChecklistState, "sections" | "total"> | null;
 }
 
+export function firstUnrecordedStep(checklist: LeadInput["checklist"]) {
+  return (
+    checklist?.sections
+      .flatMap((section) => section.steps)
+      .find((row) => row.counted === null) ?? null
+  );
+}
+
 function nextChecklistStep(
   checklist: LeadInput["checklist"],
 ): NextChecklistStep | null {
   if (!checklist) return null;
-  const step = checklist.sections
-    .flatMap((section) => section.steps)
-    .find((row) => row.counted === null);
+  const step = firstUnrecordedStep(checklist);
   return step
     ? { number: step.number, total: checklist.total, text: step.step.title }
     : null;

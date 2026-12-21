@@ -70,8 +70,9 @@ export function AssetDowntimePanel({
       {interval ? (
         <HumText
           type="body"
-          color={colors.textSecondary}
+          color={stopped ? colors.textPrimary : colors.textSecondary}
           mono
+          style={{ fontVariant: ["tabular-nums"], paddingVertical: 6 }}
           accessibilityLabel={spokenText(
             t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
               siteStepTime: siteStepTime(interval.stopped_at, timeZone),
@@ -146,7 +147,7 @@ function DowntimeForm({
   actions: DowntimeActions;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const top = useTopInset();
   const bottom = useBottomInset();
   const [originalStop] = useState(() =>
@@ -236,7 +237,7 @@ function DowntimeForm({
   );
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
       onRequestClose={onClose}
     >

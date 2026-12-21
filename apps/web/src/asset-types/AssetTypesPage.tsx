@@ -1,6 +1,7 @@
 import {
   type AssetType,
   type AssetTypeCommand,
+  assetTypeMatch,
   type CreateAssetType,
   criticalityLabels,
   criticalityQuestions,
@@ -46,6 +47,7 @@ import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import { useWidth } from "../pms/pm-drafts/use-width.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -140,6 +142,7 @@ export function AssetTypesPage({
 
   const [filter, setFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
+  const [mostUsed, setMostUsed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(openType);
   const [dialog, setDialog] = useState<TypeDialogMode | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
@@ -154,7 +157,7 @@ export function AssetTypesPage({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
 
-  const rows = trayRows(all, filter, query);
+  const rows = trayRows(all, filter, query, mostUsed);
   const shownId = shownTypeId(rows, chosen);
   const type = all.find((t) => t.id === shownId) ?? null;
   const starters = starterCount(all);
@@ -322,6 +325,8 @@ export function AssetTypesPage({
       starters={starters}
       editable={editable}
       filterRef={filterRef}
+      mostUsed={mostUsed}
+      onSort={() => setMostUsed((value) => !value)}
       onFilter={setFilter}
       onQuery={setQuery}
       onChoose={choose}
@@ -504,6 +509,8 @@ export function AssetTypesPage({
               )}
             </div>
           ) : null}
+
+          <SectionMenu scope=".at-sheet" headings=".at-body h2" />
         </header>
         <div className="at-body">
           {view?.mayEdit && !online ? (
@@ -750,6 +757,8 @@ function TypesTray({
   starters,
   editable,
   filterRef,
+  mostUsed,
+  onSort,
   onFilter,
   onQuery,
   onChoose,
@@ -769,6 +778,8 @@ function TypesTray({
   starters: number;
   editable: boolean;
   filterRef: RefObject<HTMLInputElement | null>;
+  mostUsed: boolean;
+  onSort: () => void;
   onFilter: (filter: TypeFilter) => void;
   onQuery: (query: string) => void;
   onChoose: (id: string) => void;
@@ -777,6 +788,41 @@ function TypesTray({
   onNew?: () => void;
   onClose?: () => void;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  const navigate = (event: KeyboardEvent<HTMLElement>) => {
+    const key = event.key;
+    if (
+      (key !== "ArrowDown" &&
+        key !== "ArrowUp" &&
+        key !== "Home" &&
+        key !== "End") ||
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey
+    )
+      return;
+    const buttons = Array.from(
+      body.current?.querySelectorAll<HTMLButtonElement>("button.at-row") ?? [],
+    );
+    if (!buttons.length) return;
+    const index = buttons.findIndex((node) => node === event.currentTarget);
+    const fromSearch = filterRef.current === event.currentTarget;
+    if (fromSearch && key !== "ArrowDown") return;
+    event.preventDefault();
+    if (key === "ArrowUp" && index === 0) filterRef.current?.focus();
+    else {
+      const next =
+        key === "Home"
+          ? 0
+          : key === "End"
+            ? buttons.length - 1
+            : key === "ArrowUp"
+              ? index - 1
+              : index + 1;
+      buttons[next]?.focus();
+    }
+  };
   const loaded = list.kind === "loaded";
   const nothing =
     loaded &&
@@ -788,29 +834,56 @@ function TypesTray({
     starter: words.starter,
     custom: words.custom,
   };
-  const row = (t: AssetType) => (
-    <li key={t.id}>
+  const row = (t: AssetType) => {
+    const hit = assetTypeMatch(t, query);
+    return (
+      <li key={t.id}>
+        <button
+          type="button"
+          className={`at-row${t.id === shownId ? " is-selected" : ""}`}
+          aria-current={t.id === shownId ? "true" : undefined}
+          title={t.name}
+          onClick={() => onChoose(t.id)}
+          onKeyDown={navigate}
+        >
+          <Drawing id={t.drawing} size={24} muted={t.archivedAt !== null} />
+          <span className="at-row-name">
+            {t.name}
+            {hit && hit !== t.name ? (
+              <span className="at-field-hit">{hit}</span>
+            ) : null}
+          </span>
+          {t.archivedAt !== null ? (
+            <span className="at-tag">{words.archived}</span>
+          ) : t.starter ? null : (
+            <span className="at-tag">{words.custom}</span>
+          )}
+          <span className="at-row-count" aria-hidden="true">
+            {words.number(t.siteCount)}
+          </span>
+          <span className="sr-only">
+            {words.rowCount(t.siteCount, siteName)}
+          </span>
+        </button>
+      </li>
+    );
+  };
+
+  const order =
+    loaded && total > 1 ? (
       <button
         type="button"
-        className={`at-row${t.id === shownId ? " is-selected" : ""}`}
-        aria-current={t.id === shownId ? "true" : undefined}
-        title={t.name}
-        onClick={() => onChoose(t.id)}
+        className="at-order"
+        aria-pressed={mostUsed}
+        onClick={() => {
+          onSort();
+          body.current?.scrollTo({ top: 0 });
+        }}
       >
-        <Drawing id={t.drawing} size={24} muted={t.archivedAt !== null} />
-        <span className="at-row-name">{t.name}</span>
-        {t.archivedAt !== null ? (
-          <span className="at-tag">{words.archived}</span>
-        ) : t.starter ? null : (
-          <span className="at-tag">{words.custom}</span>
-        )}
-        <span className="at-row-count" aria-hidden="true">
-          {words.number(t.siteCount)}
-        </span>
-        <span className="sr-only">{words.rowCount(t.siteCount, siteName)}</span>
+        <Icon id="arrow-down" size={14} />
+        {words.mostUsed}
       </button>
-    </li>
-  );
+    ) : null;
 
   return (
     <>
@@ -831,7 +904,9 @@ function TypesTray({
             >
               <Icon id="close" size={16} />
             </button>
-          ) : null}
+          ) : (
+            order
+          )}
         </div>
         <SegmentedControl
           className="at-filter"
@@ -857,6 +932,7 @@ function TypesTray({
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             onKeyDown={(e) => {
+              navigate(e);
               if (e.key === "Escape" && query !== "") {
                 e.preventDefault();
                 e.stopPropagation();
@@ -879,6 +955,7 @@ function TypesTray({
             </button>
           )}
         </div>
+        {onClose ? order : null}
         {onNew ? (
           <button
             type="button"
@@ -890,7 +967,7 @@ function TypesTray({
           </button>
         ) : null}
       </div>
-      <div className="at-tray-body">
+      <div className="at-tray-body" ref={body}>
         {list.kind === "loading" ? (
           <ul className="at-rows" aria-busy="true" aria-label={words.loading}>
             {[118, 150, 136, 170, 124, 148, 160, 112, 140, 166, 130, 152].map(
@@ -1045,9 +1122,6 @@ function TypePage({
           </p>
           {narrow ? readOnly : null}
           <ul className="at-chips">
-            <li className="at-chip">
-              {type.starter ? words.starterType : words.customType}
-            </li>
             {archived ? (
               <li className="at-chip">{words.archivedChip}</li>
             ) : null}
@@ -1289,6 +1363,18 @@ function TypePage({
                 <dd>
                   <span className="at-answer">{type.defaults?.[q]}</span>
                   <span className="at-out-of">{words.outOfFive}</span>
+                  <span className="at-score" aria-hidden="true">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <span
+                        key={n}
+                        className={
+                          n <= (type.defaults?.[q] ?? 0)
+                            ? "is-filled"
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </span>
                 </dd>
               </div>
             ))}

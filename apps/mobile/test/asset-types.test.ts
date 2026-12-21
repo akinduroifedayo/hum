@@ -127,6 +127,27 @@ const memory = (): KeyValue & { data: Map<string, string> } => {
 };
 
 describe("asset types list", () => {
+  it("sorts by this site's asset counts and explains field-name matches", () => {
+    const data = {
+      ...view,
+      types: [
+        type({ name: "Actuator", siteCount: 0, totalCount: 300, fields: [] }),
+        type(),
+        archived,
+      ],
+    };
+    assert.deepEqual(
+      typesList(data, "Org", "all", "", true).rows.map((row) => row.name),
+      ["Conveyor", "Actuator"],
+    );
+    const rows = typesList(data, "Org", "all", "  SPEED ").rows;
+    assert.deepEqual(
+      rows.map((row) => row.field),
+      ["Belt speed"],
+    );
+    assert.equal(data.types[0]?.name, "Actuator");
+  });
+
   it("lists live types A–Z with counts, never archived ones", () => {
     const list = typesList(view, "Northfield Foods", "all", "");
     assert.deepEqual(

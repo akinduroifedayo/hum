@@ -42,7 +42,7 @@ export function MovePicker({
   onCancel: () => void;
   onComplete: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const background = useBackground();
   const topInset = useTopInset();
   const ios = platform === "ios";
@@ -77,7 +77,7 @@ export function MovePicker({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       statusBarTranslucent
       onRequestClose={ios ? onCancel : back}
     >

@@ -13,6 +13,7 @@ import {
   closeOutAiFieldOf,
   closeOutDraftOf,
 } from "./close-out-draft.ts";
+import { containsRecordText } from "./labels.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { type PlannedPart, readPlannedParts } from "./pm-carries.ts";
@@ -55,6 +56,7 @@ import {
 } from "./work-order-priority.ts";
 import {
   applyReadiness,
+  isReady,
   permitBlocksStart,
   type ReadinessCheck,
   type ReadinessCommand,
@@ -906,6 +908,8 @@ export interface WorkOrderDetail {
   events: WorkOrderEvent[];
   /** Its photos and recordings that aren't deleted, oldest first (#160). */
   media: Media[];
+  /** Verified photos still owned by linked requests. Only the site reader's detail GET includes these. */
+  request_photo_ids?: string[];
   /** Every hold, oldest first, and everyone's time entries (#158). */
   holds: WorkOrderHold[];
   time: WorkOrderTime[];
@@ -1018,6 +1022,11 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!serviceBookings) return null;
   const events = listOf(body.events, workOrderEventOf);
   const media = listOf(body.media ?? [], mediaOf);
+  const requestPhotos =
+    body.request_photo_ids === undefined
+      ? undefined
+      : listOf(body.request_photo_ids, id);
+  if (requestPhotos === null) return null;
   const holds = listOf(body.holds ?? [], workOrderHoldOf);
   const time = listOf(body.time ?? [], workOrderTimeOf);
   const lateTime = listOf(body.late_time ?? [], lateTimeOf);
@@ -1065,6 +1074,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         }),
         events,
         media,
+        ...(requestPhotos && { request_photo_ids: requestPhotos }),
         holds,
         time,
         late_time: lateTime,
@@ -1139,16 +1149,29 @@ export function workOrderLists<W extends WorkOrder>(
   };
 }
 
+/** Complete may still be in the open queue, but start checks no longer apply. */
+export function hasUnmetChecks(
+  order: Pick<WorkOrder, "status" | "readiness">,
+): boolean {
+  return (
+    order.status !== "complete" &&
+    !isLocked(order.status) &&
+    !isReady(order.readiness)
+  );
+}
+
 export function searchWorkOrders<W extends WorkOrder>(
   orders: readonly W[],
   query: string,
+  place?: (order: W) => string,
 ): W[] {
   const q = query.trim().toLowerCase();
   if (q === "") return [...orders];
   return orders.filter(
     (w) =>
-      w.title.toLowerCase().includes(q) ||
-      (w.code ?? "").toLowerCase().includes(q),
+      containsRecordText(w.title, q) ||
+      containsRecordText(w.code ?? "", q) ||
+      (place && containsRecordText(place(w), q)),
   );
 }
 
@@ -1247,6 +1270,16 @@ export function assetWork<W extends WorkOrder>(
     orders.filter((w) => w.asset_id !== null && assetIds.has(w.asset_id)),
   );
   return { open: lists.open, history: lists.closed };
+}
+
+/** Narrow the already permitted rows. Keep the original lists for downtime actions and for clearing the filter. */
+export function assetWorkScope<W extends WorkOrder>(
+  work: { open: readonly W[]; history: readonly W[] },
+  onlyAssetId: string | null,
+) {
+  if (onlyAssetId === null) return work;
+  const here = (w: W) => w.asset_id === onlyAssetId;
+  return { open: work.open.filter(here), history: work.history.filter(here) };
 }
 
 export interface WorkOrderActor {

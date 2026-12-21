@@ -12,7 +12,7 @@ import {
   shortagePurchaseWords,
   spokenText,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useReducer, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -71,9 +71,9 @@ export function PartsRequired(
   return (
     <View style={{ gap: spacing.sm }}>
       <HumText
-        type="body"
+        type="title-section"
         accessibilityRole="header"
-        color={colors.textSecondary}
+        color={colors.textPrimary}
       >
         {t("session.reservations.title")}
       </HumText>
@@ -104,24 +104,74 @@ export function PartsRequired(
           </HumText>
         ) : (
           rows.map((row) => (
-            <View key={row.id} style={{ gap: spacing.sm }}>
-              <HumText color={colors.textPrimary} type="body">
-                {row.name}
+            <View
+              key={row.id}
+              style={[
+                styles.part,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                },
+              ]}
+            >
+              <HumText type="row-title" color={colors.textPrimary}>
+                {row.part}
               </HumText>
-              <View style={{ flexDirection: "row", gap: spacing.sm }}>
-                {row.warning && (
-                  <Icon name="warning" size={16} color={colors.amberText} />
-                )}
-                <View style={{ flex: 1 }}>
-                  <HumText
-                    color={colors.textPrimary}
-                    accessibilityLiveRegion="polite"
-                    type="body"
+              <HumText type="meta" color={colors.textSecondary}>
+                {row.code} · {row.unit} · {row.cover}
+              </HumText>
+              <View
+                style={[styles.quantities, { borderColor: colors.hairline }]}
+                accessibilityLiveRegion="polite"
+              >
+                {row.quantities.map((q) => (
+                  <View
+                    key={q.label}
+                    style={styles.figure}
+                    accessible
+                    accessibilityLabel={spokenText(`${q.label}, ${q.value}`)}
                   >
-                    {row.cover}
+                    <HumText
+                      type="meta"
+                      color={
+                        q.warning ? colors.amberText : colors.textSecondary
+                      }
+                    >
+                      {q.label}
+                    </HumText>
+                    <View style={styles.amount}>
+                      {q.warning && (
+                        <Icon
+                          name="warning"
+                          size={15}
+                          color={colors.amberText}
+                        />
+                      )}
+                      <HumText
+                        type="title-section"
+                        color={
+                          q.warning ? colors.amberText : colors.textPrimary
+                        }
+                        style={styles.number}
+                      >
+                        {q.value}
+                      </HumText>
+                    </View>
+                  </View>
+                ))}
+              </View>
+              {row.allocations.map((a) => (
+                <View style={styles.place} key={a.id}>
+                  <Icon name="pin" size={16} color={colors.textSecondary} />
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    style={styles.name}
+                  >
+                    {row.allocations.length === 1 ? a.place : a.text}
                   </HumText>
                 </View>
-              </View>
+              ))}
               {row.purchase && host.renderPurchase && (
                 <TextButton
                   align="start"
@@ -129,11 +179,6 @@ export function PartsRequired(
                   onPress={() => row.purchase && openPurchase(row.purchase)}
                 />
               )}
-              {row.allocations.map((a) => (
-                <HumText type="body" key={a.id} color={colors.textSecondary}>
-                  {a.text}
-                </HumText>
-              ))}
               {row.allocations.some((a) => a.move) && (
                 <TextButton
                   align="start"
@@ -482,5 +527,24 @@ export function useLiveReservations(
 }
 
 const styles = StyleSheet.create({
+  part: {
+    padding: spacing.md,
+    gap: spacing.unit,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  quantities: {
+    gap: spacing.sm,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  figure: { flexGrow: 1, minWidth: 52, flexShrink: 1, gap: spacing.unit },
+  amount: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
+  number: { fontVariant: ["tabular-nums"], flexShrink: 1 },
+  place: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  name: { flex: 1 },
   sheetHead: { paddingHorizontal: screenMargin },
 });

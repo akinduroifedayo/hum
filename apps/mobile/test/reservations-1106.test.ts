@@ -32,7 +32,7 @@ for (const platform of ["ios", "android"] as const) {
     const parts = first.at(-1)?.parts ?? [];
     assert.match(
       parts.map((p) => p.props.children).join(" "),
-      /Reserved 2 of 2.*North.*B1/,
+      /Covered 2 of 2.*Held.*1.*Picked.*1.*North.*B1/,
     );
     const press = parts.find((p) =>
       String(p.props.label).includes("Actions for"),

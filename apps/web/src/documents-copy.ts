@@ -16,6 +16,9 @@ export const words = {
   documentsCount: (n: number) =>
     t("web.documents-copy.words.documentsCount", { n }),
   technical: t("web.documents-copy.words.technical"),
+  findFile: t("web.documents-copy.words.findFile"),
+  noFiles: t("web.documents-copy.words.noFiles"),
+  earlier: t("web.documents-copy.words.earlier"),
   technicalCount: (n: number) =>
     t("web.documents-copy.words.technicalCount", { n }),
   empty: t("web.documents-copy.words.empty"),
@@ -72,6 +75,8 @@ export const words = {
   notesSettle: t("web.documents-copy.words.notesSettle"),
   markNeedsUpdate: t("web.documents-copy.words.markNeedsUpdate"),
   noteLabel: t("web.documents-copy.words.noteLabel"),
+  discardNote: (version: number) =>
+    t("web.documents-copy.words.discardNote", { version }),
   noteHelp: t("web.documents-copy.words.noteHelp"),
   sendNote: t("web.documents-copy.words.sendNote"),
   noteSent: t("web.documents-copy.words.noteSent"),

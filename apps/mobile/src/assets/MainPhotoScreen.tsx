@@ -211,10 +211,10 @@ export function MainPhotoScreen({
                     style={[
                       styles.row,
                       {
-                        backgroundColor: colors.surface,
-                        borderColor: selected
-                          ? colors.textPrimary
-                          : colors.hairline,
+                        backgroundColor: selected
+                          ? colors.focusBg
+                          : colors.surface,
+                        borderColor: selected ? colors.focus : colors.hairline,
                       },
                     ]}
                   >
@@ -227,7 +227,7 @@ export function MainPhotoScreen({
                       </HumText>
                     </View>
                     {selected ? (
-                      <Icon name="check" size={18} color={colors.textPrimary} />
+                      <Icon name="check" size={18} color={colors.focus} />
                     ) : null}
                   </Press>
                 );

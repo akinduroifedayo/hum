@@ -35,6 +35,7 @@ const AUDITED: Record<string, number> = {
   "delivery-log.css": 1,
   "notifications.css": 2,
   "pm-compliance.css": 1,
+  "primitives.css": 2,
   // .loc-tree: the selected row draws the ring on :focus-visible.
   "locations.css": 1,
   // .req-photo-remove: the ring moves to ::before.
@@ -81,6 +82,17 @@ describe("every control that turns the outline off draws a focus ring (#881 F-B)
     );
   });
 
+  it("rings the entire combobox field when its input holds focus", () => {
+    assert.match(read("ui/input.tsx"), /data-focus-within:ui-focus-ring\b/);
+    assert.match(read("ui/combobox.tsx"), /<InputBase\b/);
+  });
+
+  it("rings the whole input group around its prefix and field", () => {
+    assert.match(
+      read("primitives.css"),
+      /\.hum-input-group:has\(input:focus\)\s*\{[^}]*outline:\s*2px solid var\(--focus-ring\)/,
+    );
+  });
   it("has checked every outline-off rule in the web app", () => {
     const found: Record<string, number> = {};
     for (const file of filesUnder(src)) {

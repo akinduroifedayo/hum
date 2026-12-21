@@ -78,7 +78,7 @@ export function ReportForm({
   form: info,
   via,
   frame,
-  sendHint = words.sendHint,
+  sendHint = words.followRequestHint,
 }: {
   api: RequestsApi;
   token: string;

@@ -106,7 +106,28 @@ export interface PurchaseClient {
   onOrder: number;
 }
 
+type PackBasis = Pick<PurchaseTerms, "packs" | "whole_pack_only" | "pack_size">;
+export function purchaseBasis({
+  packs,
+  whole_pack_only,
+  pack_size,
+}: PackBasis): string {
+  if (packs != null) return `${packs} × ${pack_size}`;
+  if (whole_pack_only !== false) return purchaseCopy.unknown;
+  return pack_size > 1
+    ? t("session.purchases.byUnitFromPack", { size: pack_size })
+    : t("session.purchases.byUnit");
+}
+
+export function purchasePackLine(terms: PackBasis): string {
+  return terms.packs == null && terms.whole_pack_only === false
+    ? purchaseBasis(terms)
+    : `${purchaseCopy.packs} ${terms.packs ?? purchaseCopy.unknown}`;
+}
+
 export const purchaseCopy = {
+  basis: t("session.purchases.basis"),
+  changedValue: t("session.purchases.changedValue"),
   decisionReason: t("session.purchases.decisionReason"),
   combine: t("session.purchases.combine"),
   split: t("session.purchases.split"),

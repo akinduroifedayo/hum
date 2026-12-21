@@ -33,6 +33,7 @@ export const assetTypesCopy = {
   all: t("web.asset-types-copy.assetTypesCopy.all"),
   archived: t("web.asset-types-copy.assetTypesCopy.archived"),
   filterLabel: t("web.asset-types-copy.assetTypesCopy.filterLabel"),
+  mostUsed: t("web.asset-types-copy.assetTypesCopy.mostUsed"),
   findLabel: t("web.asset-types-copy.assetTypesCopy.findLabel"),
   typesButton: t("web.asset-types-copy.assetTypesCopy.typesButton"),
   openTypes: t("web.asset-types-copy.assetTypesCopy.openTypes"),

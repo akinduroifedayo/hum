@@ -72,11 +72,12 @@ const styles = {
     "flex items-start justify-center px-4 pt-[max(16px,calc(var(--command-viewport,100dvh)*0.12))] pb-6",
   frameNarrow: "block",
   panel:
-    "box-border flex max-h-full min-h-0 flex-col overflow-y-auto border-solid border-hairline bg-elevated shadow-float outline-none motion-pop",
+    "box-border flex max-h-full min-h-0 flex-col overflow-y-auto overscroll-contain scroll-pt-24 scroll-pb-10 border-solid border-hairline bg-elevated shadow-float outline-none motion-pop",
   panelWide: "w-[520px] max-w-full rounded-sheet border",
   panelNarrow:
     "w-full border-0 border-b pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
-  header: "shrink-0 border-0 border-b border-solid border-hairline",
+  header:
+    "sticky top-0 z-10 shrink-0 bg-elevated border-0 border-b border-solid border-hairline",
   searchRow: "flex min-h-11 items-center gap-2 ps-4 pe-1",
   field: "flex min-w-0 flex-1",
   // The active row carries the focus outline; `!` beats the shell's own ring.
@@ -85,11 +86,11 @@ const styles = {
   close:
     "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-text-secondary outline-none ui-hover:bg-tray data-focus-visible:ui-focus-ring",
   scope: "m-0 px-4 pb-2 text-help text-text-secondary wrap-break-word",
-  list: "m-0 flex min-h-24 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-2 outline-none",
+  list: "m-0 flex min-h-24 shrink-0 flex-col gap-0.5 p-2 outline-none",
   empty:
     "flex flex-col items-center gap-1 px-4 py-6 text-center text-body text-text-secondary",
   hints:
-    "flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 border-0 border-t border-solid border-hairline px-4 text-help text-text-secondary",
+    "sticky bottom-0 z-10 bg-elevated flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 border-0 border-t border-solid border-hairline px-4 text-help text-text-secondary",
   row: [
     "box-border flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-start font-sans text-row-title text-text-primary no-underline outline-none",
     "data-focused:bg-tray data-focused:ui-focus-ring-inset",
@@ -311,7 +312,7 @@ export function CommandPalette({
                   ))}
                 </div>
               )}
-              className={cx(styles.list, !narrow && "max-h-96")}
+              className={styles.list}
             >
               {children}
             </AriaMenu>

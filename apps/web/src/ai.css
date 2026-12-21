@@ -38,6 +38,38 @@
 .ai-overview {
   max-width: none;
 }
+.ai-settings-grid > div {
+  min-width: 0;
+}
+.ai-settings-grid .ai-switch-row {
+  min-height: var(--action-tile);
+  padding-block: var(--space-unit);
+}
+.ai-settings-grid .ai-row-label .shell-icon {
+  color: var(--text-secondary);
+  vertical-align: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ai-row-link:hover .ai-row-label,
+  .ai-section-link:enabled:hover .ai-row-label {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@container ai-content (width >= 48rem) {
+  .ai-settings-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--space-3xl);
+  }
+  .ai-settings-grid > div + div {
+    padding-inline-start: var(--space-3xl);
+    border-inline-start: 1px solid var(--border-hairline);
+  }
+  .ai-settings-grid .ai-group {
+    margin-top: 0;
+  }
+}
 .ai-group {
   margin: var(--space-lg) 0 0;
   color: var(--text-secondary);

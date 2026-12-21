@@ -36,7 +36,7 @@ export function SavedProvenance({
     return note && value ? [{ at, value, note }] : [];
   });
   return (
-    <Section title={draftsCopy.savedTitle} foot={notes.foot}>
+    <Section foldable title={draftsCopy.savedTitle} foot={notes.foot}>
       {notes.plate ? <InfoRow label={notes.plate} plain /> : null}
       {plan.map((row) => (
         <InfoRow

@@ -19,6 +19,29 @@ import type { OtherCostLine } from "./other-cost.ts";
 
 export const COST_KINDS = ["labour", "parts", "services", "other"] as const;
 export type CostKindId = (typeof COST_KINDS)[number];
+
+/** Only compare positive contributions from the reader's visible breakdown. */
+export function costShareText(
+  shares: readonly { kind: CostKindId; share: number }[],
+  kind: CostKindId,
+): string | null {
+  const share = shares.find((part) => part.kind === kind)?.share;
+  if (
+    !share ||
+    share <= 0 ||
+    share >= 1 ||
+    shares.some((part) => part.share < 0) ||
+    !shares.some((part) => part.kind !== kind && part.share > 0)
+  )
+    return null;
+  if (share < 0.001) return "<0.1%";
+  if (share > 0.999) return ">99.9%";
+  return share.toLocaleString(undefined, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+}
+
 /** Groups per page; `Show more` reads the next. */
 export const ROLLUP_PAGE = 10;
 

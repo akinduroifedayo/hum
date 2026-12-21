@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetRow,
   type AssetType,
@@ -10,6 +11,7 @@ import {
   placeName,
   recentArrival,
 } from "@hum/session";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
 import type { AssetLead } from "../asset-report-model.ts";
@@ -26,7 +28,9 @@ import { AgentMark } from "../conflicts/AgentMark.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { type CostParts, CostStrip } from "../cost/CostSection.tsx";
+import { costCopy } from "../cost-copy.ts";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
+import { words as documentCopy } from "../documents-copy.ts";
 import {
   isChoiceClick,
   LabelChoice,
@@ -34,8 +38,10 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
+import { copyText } from "../people/CopyLink.tsx";
 import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { QuickView } from "../shell/QuickView.tsx";
 import {
   LongWaitLoader,
   OfflineNote,
@@ -127,7 +133,9 @@ export function AssetRowView({
   type,
   lane,
   childrenBelow,
+  path,
   onOpen,
+  register,
   menuCell = false,
   labelSelection,
 }: {
@@ -135,7 +143,15 @@ export function AssetRowView({
   type?: AssetType;
   lane: boolean;
   childrenBelow: number;
+  path?: string;
   onOpen: () => void;
+  register?: {
+    counts: boolean;
+    mostOpen: number;
+    tabIndex: number;
+    onFocus: () => void;
+    onDirect: () => void;
+  };
   menuCell?: boolean;
   labelSelection?: LabelSelection;
 }) {
@@ -143,6 +159,12 @@ export function AssetRowView({
     <tr
       className={`loc-content-row${row.state !== "in_service" ? " asset-row-muted" : ""}`}
       onClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          (event.target.closest(".quick-trigger") ||
+            event.target.closest(".quick-panel"))
+        )
+          return;
         if (!isChoiceClick(event)) onOpen();
       }}
     >
@@ -154,7 +176,79 @@ export function AssetRowView({
           />
         </td>
       ) : null}
-      <td className="loc-col-code loc-code">{row.code}</td>
+      <td className="loc-col-code loc-code">
+        {register ? (
+          <QuickView
+            tabIndex={register.tabIndex}
+            onFocus={register.onFocus}
+            label={row.name}
+            trigger={
+              <>
+                {row.code}
+                <Icon id="chevron-down" size={12} />
+              </>
+            }
+          >
+            {(close) => (
+              <div className="equipment-preview">
+                <div className="equipment-id">
+                  <AssetPicture
+                    src={photoSrc(row)}
+                    name={row.name}
+                    type={type ?? null}
+                    slot="plate"
+                    openable={false}
+                  />
+                  <div>
+                    <strong>{row.code}</strong>
+                    <div>{type?.name}</div>
+                  </div>
+                </div>
+                {path && <span>{path}</span>}
+                <div className="equipment-signals">
+                  <AssetStatePill state={row.state} />
+                  <CritChip answers={row.criticality} />
+                  {childrenBelow > 0 && (
+                    <span>{words.childCount(childrenBelow)}</span>
+                  )}
+                </div>
+                {register.counts &&
+                  row.open_work_count !== undefined &&
+                  row.open_work_count > 0 && (
+                    <button
+                      type="button"
+                      className="equipment-direct"
+                      onClick={() => {
+                        close();
+                        register.onDirect();
+                      }}
+                    >
+                      <Icon id="work-order" size={16} />
+                      {t("web.assets.direct")}
+                      <strong>{row.open_work_count}</strong>
+                      <Icon id="chevron-right" size={16} />
+                    </button>
+                  )}
+                <div className="equipment-actions">
+                  <CopyAssetCode code={row.code} />
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    onClick={() => {
+                      close();
+                      onOpen();
+                    }}
+                  >
+                    {t("web.assets.openRecord")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </QuickView>
+        ) : (
+          row.code
+        )}
+      </td>
       <td className="loc-col-name">
         <div className="asset-row-open">
           <AssetPicture
@@ -168,12 +262,59 @@ export function AssetRowView({
             type="button"
             className="loc-open"
             title={row.name}
+            id={register ? "register-" + row.id : undefined}
+            tabIndex={register?.tabIndex}
+            onFocus={register?.onFocus}
+            onKeyDown={
+              register
+                ? (e) => {
+                    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+                      return;
+                    const buttons = e.currentTarget
+                      .closest("tbody")
+                      ?.querySelectorAll<HTMLButtonElement>(".loc-open");
+                    if (!buttons) return;
+                    const i = Array.from(buttons).indexOf(e.currentTarget);
+                    const to =
+                      e.key === "ArrowDown"
+                        ? Math.min(buttons.length - 1, i + 1)
+                        : e.key === "ArrowUp"
+                          ? Math.max(0, i - 1)
+                          : e.key === "Home"
+                            ? 0
+                            : e.key === "End"
+                              ? buttons.length - 1
+                              : null;
+                    if (to !== null) {
+                      e.preventDefault();
+                      buttons[to]?.focus();
+                    }
+                  }
+                : undefined
+            }
             onClick={(event) => {
               event.stopPropagation();
               onOpen();
             }}
           >
-            <span>{row.name}</span>
+            <span>
+              {row.name}
+              {register ? (
+                <small className="register-id-narrow">{row.code}</small>
+              ) : null}
+              {path ? (
+                <small className="register-path" title={path}>
+                  {path}
+                </small>
+              ) : null}
+              {register?.counts &&
+              row.open_work_count !== undefined &&
+              row.open_work_count > 0 ? (
+                <small className="register-work-narrow">
+                  {t("web.assets.openCount", { count: row.open_work_count })}
+                </small>
+              ) : null}
+            </span>
           </button>
           {childrenBelow > 0 ? (
             <small className="asset-child-meta">
@@ -186,22 +327,68 @@ export function AssetRowView({
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
       </td>
       <td className="asset-col-state">
-        {assetStateLabels[row.state]}
+        {path ? (
+          <AssetStatePill state={row.state} />
+        ) : (
+          assetStateLabels[row.state]
+        )}
+        {row.has_reading_to_check ? (
+          <span className="register-alert">
+            <Icon id="warning" size={13} />
+            {t("web.assets.check")}
+          </span>
+        ) : null}
         <ReviewBadge table="asset" id={row.id} />
       </td>
       <td className="asset-col-crit">
         <CritChip answers={row.criticality} />
       </td>
+      {register?.counts ? (
+        <td className="register-work" title={t("web.assets.direct")}>
+          {row.open_work_count === undefined ? (
+            "—"
+          ) : row.open_work_count === 0 ? (
+            <span>0</span>
+          ) : (
+            <button
+              type="button"
+              className="register-open-jobs"
+              aria-label={t("web.assets.openAt", {
+                asset: row.name,
+                count: row.open_work_count,
+              })}
+              tabIndex={register.tabIndex}
+              onFocus={register.onFocus}
+              onClick={(event) => {
+                event.stopPropagation();
+                register.onDirect();
+              }}
+            >
+              <span className="register-load" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${(100 * row.open_work_count) / register.mostOpen}%`,
+                  }}
+                />
+              </span>
+              {row.open_work_count.toLocaleString("en-US")}
+              <Icon id="chevron-right" size={13} />
+            </button>
+          )}
+        </td>
+      ) : null}
       {menuCell ? <td className="loc-col-menu" /> : null}
     </tr>
   );
 }
 
 export function AssetColumns({
+  locationsOnly = false,
   menu = false,
   labelSelection,
   labelRecords = [],
 }: {
+  locationsOnly?: boolean;
   menu?: boolean;
   labelSelection?: LabelSelection;
   labelRecords?: readonly LabelRef[];
@@ -216,12 +403,12 @@ export function AssetColumns({
       <th scope="col" className="loc-col-code">
         {words.code}
       </th>
-      <th scope="col">{words.name}</th>
+      <th scope="col">{locationsOnly ? locationsCopy.location : words.name}</th>
       <th scope="col" className="asset-col-type">
         {words.typeColumn}
       </th>
       <th scope="col" className="asset-col-state">
-        {words.stateColumn}
+        {locationsOnly ? t("web.assets.total") : words.stateColumn}
       </th>
       <th scope="col" className="asset-col-crit">
         {criticalityCopy.column}
@@ -572,44 +759,86 @@ export function AssetPage({
       {row.state !== "retired" ? (
         <ArrivalNote asset={row} assets={assets} />
       ) : null}
-      {parts ? (
-        <CostStrip
-          parts={parts}
-          className="cost-section wo-record-strip asset-record-strip"
-        />
-      ) : null}
       <div className="wo-record-body">
         <div className="wo-record-left">
-          {work}
-          {pms}
-          {childAssets}
-          {meters}
-          {spareParts}
-          {documents}
-          {parts?.ledger ? (
-            <section
-              className="asset-section asset-record-ledger"
-              aria-labelledby={parts.headingId}
+          <Tabs className="asset-panes" defaultValue="work">
+            <TabsList
+              className="asset-panes-list"
+              aria-label={t("web.assets.sections")}
             >
-              {parts.ledger}
-            </section>
-          ) : null}
-          <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
-          {two ? null : specification}
+              <TabsTab value="work">{t("web.assets.maintenance")}</TabsTab>
+              {meters ? (
+                <TabsTab value="meters">
+                  {t("web.meters.meters")}
+                  {row.has_reading_to_check ? (
+                    <span className="asset-meter-alert">
+                      <Icon id="warning" size={15} />
+                      <span className="sr-only">{t("web.assets.check")}</span>
+                    </span>
+                  ) : null}
+                </TabsTab>
+              ) : null}
+              {spareParts ? (
+                <TabsTab value="parts">{t("web.assets.spares")}</TabsTab>
+              ) : null}
+              {documents ? (
+                <TabsTab value="documents">{documentCopy.documents}</TabsTab>
+              ) : null}
+              {parts ? <TabsTab value="cost">{costCopy.title}</TabsTab> : null}
+            </TabsList>
+            <TabsPanel className="asset-pane" value="work">
+              {work}
+              {pms}
+              {childAssets}
+              <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
+            </TabsPanel>
+            {meters ? (
+              <TabsPanel className="asset-pane" value="meters">
+                {meters}
+              </TabsPanel>
+            ) : null}
+            {spareParts ? (
+              <TabsPanel className="asset-pane" value="parts">
+                {spareParts}
+              </TabsPanel>
+            ) : null}
+            {documents ? (
+              <TabsPanel className="asset-pane" value="documents">
+                {documents}
+              </TabsPanel>
+            ) : null}
+            {parts ? (
+              <TabsPanel className="asset-pane" value="cost">
+                <CostStrip
+                  parts={parts}
+                  className="cost-section wo-record-strip asset-record-strip"
+                />
+                {parts.ledger ? (
+                  <section
+                    className="asset-section asset-record-ledger"
+                    aria-labelledby={parts.headingId}
+                  >
+                    {parts.ledger}
+                  </section>
+                ) : null}
+              </TabsPanel>
+            ) : null}
+          </Tabs>
           {two ? null : switcher}
+          {two || (rail && assets.railTab === "activity")
+            ? null
+            : specification}
         </div>
         {two ? (
           <div className="wo-record-right">
-            {specification}
             {switcher}
+            {rail && assets.railTab === "activity" ? null : specification}
           </div>
         ) : null}
       </div>
     </article>
   );
-  return cost
-    ? cost({ stripMax: layout.stripMax, children: record })
-    : record(null);
+  return cost ? cost({ stripMax: 2, children: record }) : record(null);
 }
 
 /**
@@ -758,7 +987,7 @@ export function AssetRail({
           }
         />
       </div>
-      <div className="rail-body">
+      <div className="rail-body" key={assets.railTab}>
         {assets.railTab === "activity" ? (
           <OpenClashes table="asset" id={asset.id} />
         ) : null}
@@ -904,5 +1133,29 @@ export function AssetRail({
         {assets.railTab === "activity" ? null : flags}
       </div>
     </section>
+  );
+}
+
+function CopyAssetCode({ code }: { code: string }) {
+  const [notice, setNotice] = useState("");
+  return (
+    <div>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={async () => {
+          const ok = await copyText(Promise.resolve(code));
+          setNotice(
+            ok
+              ? t("web.register.copied", { code })
+              : t("web.register.copyFailed", { code }),
+          );
+        }}
+      >
+        <Icon id="copy" size={14} />
+        {t("web.register.copy")}
+      </button>
+      <span role="status">{notice}</span>
+    </div>
   );
 }

@@ -103,16 +103,34 @@ export function PartsRequired(
           <p>{t("session.reservations.empty")}</p>
         ) : (
           rows.map((row) => (
-            <div key={row.id} style={{ overflowWrap: "anywhere" }}>
-              <strong>{row.name}</strong>
-              <p aria-live="polite">
-                {row.warning && (
-                  <span className="wo-needs-schedule">
-                    <Icon id="warning" size={14} />
+            <div key={row.id} className="wo-required-part">
+              <div className="wo-required-identity">
+                <strong>{row.part}</strong>
+                <span>
+                  <span className="wo-code">{row.code}</span> · {row.unit} ·{" "}
+                  {row.cover}
+                </span>
+                {row.allocations.map((a) => (
+                  <span className="wo-required-place" key={a.id}>
+                    <Icon id="pin" size={14} />
+                    {row.allocations.length === 1 ? a.place : a.text}
                   </span>
-                )}{" "}
-                {row.cover}
-              </p>
+                ))}
+              </div>
+              <dl className="wo-stock-figures" aria-live="polite">
+                {row.quantities.map((q) => (
+                  <div
+                    key={q.label}
+                    className={q.warning ? "is-low" : undefined}
+                  >
+                    <dt>{q.label}</dt>
+                    <dd>
+                      {q.warning && <Icon id="warning" size={15} />}
+                      {q.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
               {row.purchase && host.renderPurchase && (
                 <button
                   type="button"
@@ -122,9 +140,6 @@ export function PartsRequired(
                   {shortagePurchaseWords.open()}
                 </button>
               )}
-              {row.allocations.map((a) => (
-                <div key={a.id}>{a.text}</div>
-              ))}
               {row.allocations.some((a) => a.move) && (
                 <details>
                   <summary style={{ minHeight: 44 }}>

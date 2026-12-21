@@ -372,6 +372,7 @@ export function routeList(
         pmSearchFinds(filter.query, [
           pm.title,
           pm.code,
+          pm.open_work_order?.code ?? null,
           ...(pm.location?.path ?? []),
         ]),
     )

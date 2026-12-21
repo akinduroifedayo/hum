@@ -25,6 +25,13 @@ test("Back names the PM a work order was opened from (#518)", () => {
   assert.equal(backLabelOf({ fromPm: "PM-0142" }), "PM-0142");
 });
 
+test("Back names the report slice when opening its linked order", () => {
+  assert.equal(backLabelOf({ returnLabel: "Due cycles" }), "Due cycles");
+});
+test("A work order keeps the identity of the equipment behind it", () => {
+  assert.equal(backLabelOf({ returnLabel: "AST-0015" }), "AST-0015");
+});
+
 test("an Inbox record opens its work order as from Inbox", async () => {
   const shell = await read("shell/PhoneShell.tsx");
   const open = shell.slice(
@@ -38,6 +45,6 @@ test("an Inbox record opens its work order as from Inbox", async () => {
   const screen = await read("work-orders/WorkOrdersScreen.tsx");
   assert.match(
     screen,
-    /label: backLabelOf\(\{ fromToday, fromInbox, fromPm \}\)/,
+    /label: backLabelOf\(\{\s*fromToday,\s*fromInbox,\s*fromPm,\s*returnLabel,?\s*\}\)/,
   );
 });

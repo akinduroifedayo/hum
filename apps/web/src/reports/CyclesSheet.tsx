@@ -37,6 +37,14 @@ import {
 } from "../pm-compliance-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "../ui/item.tsx";
 import { CountedRows } from "./CountedRows.tsx";
 
 interface SheetCycles {
@@ -61,6 +69,7 @@ export function CyclesSheet({
   onCycles,
   onBack,
   onClose,
+  onOpenOrder,
   onOpenPm,
 }: {
   sheet: { list: PmComplianceGroup | null; cycles: SheetCycles | null } | null;
@@ -70,6 +79,7 @@ export function CyclesSheet({
   onCycles: (scope: PmComplianceScope, count: number) => void;
   onBack: () => void;
   onClose: () => void;
+  onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -89,7 +99,14 @@ export function CyclesSheet({
   const list = last.sheet?.list;
   const cycles = last.sheet?.cycles;
   const shown = cycles
-    ? cyclesStep(cycles, last.value, last.online, last.timeZone, onOpenPm)
+    ? cyclesStep(
+        cycles,
+        last.value,
+        last.online,
+        last.timeZone,
+        onOpenPm,
+        onOpenOrder,
+      )
     : list
       ? listStep(list, last.value, onCycles)
       : null;
@@ -167,10 +184,24 @@ export function CyclesSheet({
           <Icon id="close" size={16} />
         </button>
       </header>
-      {shown.note ? <p className="pmc-cycles-note">{shown.note}</p> : null}
-      <div className="pmc-cycles-body">{shown.body}</div>
+      <div className="pmc-cycles-body" key={step}>
+        {shown.note &&
+          (cycles?.scope.number === "due" || cycles?.scope.number === "late" ? (
+            <details className="pmc-cycles-note">
+              <summary>
+                <Icon id="info" size={15} />
+                {t("web.pm-compliance.howCounted")}
+                <Icon id="chevron-right" size={15} />
+              </summary>
+              <p>{shown.note}</p>
+            </details>
+          ) : (
+            <p className="pmc-cycles-note">{shown.note}</p>
+          ))}
+        {shown.body}
+      </div>
       <footer className="wk-sheet-foot pmc-cycles-foot">
-        <p>{shown.foot}</p>
+        {shown.foot ? <p>{shown.foot}</p> : null}
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -188,7 +219,7 @@ interface Step {
   sub: string;
   note: string | null;
   body: ReactNode;
-  foot: string;
+  foot?: string;
 }
 
 /** A crew's or asset's counted list, under 768px only. */
@@ -224,6 +255,7 @@ function cyclesStep(
   online: boolean,
   timeZone: string,
   onOpenPm: (id: string) => void,
+  onOpenOrder: ((id: string) => void) | undefined,
 ): Step {
   const { number, group } = loaded.scope;
   const cycles = loaded.saved
@@ -234,23 +266,24 @@ function cyclesStep(
     sub: pmComplianceSheetSub(
       cycles?.length ?? loaded.count,
       group,
-      value.range,
+      loaded.scope.period ?? value.range,
     ),
     note: pmComplianceSheetNote(number, value.definition.metric),
     body: cycles ? (
       cycles.length === 0 ? (
         <p className="pmc-cycles-none">{t("web.pm-compliance.sheet.none")}</p>
       ) : (
-        <ul className="pmc-cycle-rows">
+        <ItemGroup className="pmc-cycle-rows">
           {cycles.map((c) => (
             <CycleRow
               key={`${c.pm.id}/${c.asset.id}/${c.cycle}`}
               cycle={c}
               timeZone={timeZone}
               onOpen={() => onOpenPm(c.pm.id)}
+              onOpenOrder={onOpenOrder}
             />
           ))}
-        </ul>
+        </ItemGroup>
       )
     ) : loaded.failed || !online ? (
       <LoadFailed
@@ -267,7 +300,6 @@ function cyclesStep(
     ) : (
       <SkeletonLines rows={6} label={t("web.pm-compliance.sheet.loading")} />
     ),
-    foot: t("web.pm-compliance.sheet.foot"),
   };
 }
 
@@ -275,7 +307,9 @@ function CycleRow({
   cycle,
   timeZone,
   onOpen,
+  onOpenOrder,
 }: {
+  onOpenOrder: ((id: string) => void) | undefined;
   cycle: PmComplianceCycle;
   timeZone: string;
   onOpen: () => void;
@@ -284,29 +318,50 @@ function CycleRow({
   const status = line.status;
   const reason = status.kind === "act" ? status.reason : null;
   return (
-    <li>
+    <Item className="pmc-cycle-record">
       <button type="button" className="pmc-cycle" onClick={onOpen}>
-        <span className="pmc-off-title">
-          <span className="hum-type-row-title">{cycle.pm.name}</span>
-          <span className="pmc-code">{cycle.pm.number}</span>
-        </span>
-        <span className="pmc-meta">{pmComplianceCycleMeta(cycle)}</span>
-        {line.checkpoint ? (
-          <span className="pmc-cycle-extra">
-            {pmComplianceRouteText(line.checkpoint.name)}
+        <ItemContent>
+          <span className="pmc-off-title">
+            <ItemTitle className="hum-type-row-title">
+              {cycle.pm.name}
+            </ItemTitle>
+            <span className="pmc-code">{cycle.pm.number}</span>
           </span>
-        ) : null}
-        <span className="pmc-cycle-status">
-          <Icon id={outcomeIcons[cycle.outcome]} size={14} />
-          <span>{pmComplianceStatusText(status, timeZone)}</span>
-        </span>
-        {status.kind === "late_open" && status.floats ? (
-          <span className="pmc-cycle-extra">{pmComplianceFloatsText()}</span>
-        ) : null}
-        {reason ? (
-          <span className="pmc-quote">{pmComplianceQuote(reason)}</span>
-        ) : null}
+          <ItemDescription className="pmc-meta">
+            {pmComplianceCycleMeta(cycle)}
+          </ItemDescription>
+          {line.checkpoint ? (
+            <span className="pmc-cycle-extra">
+              {pmComplianceRouteText(line.checkpoint.name)}
+            </span>
+          ) : null}
+          <span className="pmc-cycle-status">
+            <Icon id={outcomeIcons[cycle.outcome]} size={14} />
+            <span>{pmComplianceStatusText(status, timeZone)}</span>
+          </span>
+          {status.kind === "late_open" && status.floats ? (
+            <span className="pmc-cycle-extra">{pmComplianceFloatsText()}</span>
+          ) : null}
+          {reason ? (
+            <span className="pmc-quote">{pmComplianceQuote(reason)}</span>
+          ) : null}
+        </ItemContent>
+        <Icon id="chevron-right" size={15} />
       </button>
-    </li>
+      {cycle.work_order && onOpenOrder ? (
+        <ItemActions>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary pmc-order-link"
+            aria-label={t("web.pm-compliance.sheet.openOrder", {
+              code: cycle.work_order.number,
+            })}
+            onClick={() => cycle.work_order && onOpenOrder(cycle.work_order.id)}
+          >
+            <Icon id="work-order" size={15} /> {cycle.work_order.number}
+          </button>
+        </ItemActions>
+      ) : null}
+    </Item>
   );
 }

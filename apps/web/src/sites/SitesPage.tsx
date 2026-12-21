@@ -11,8 +11,10 @@ import { iconSize } from "@hum/tokens";
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -30,6 +32,7 @@ import { priorityCopy } from "../priority-copy.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { scheduleCopy } from "../schedule-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { ProfileContext } from "../shell/Profile.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SiteChoices, timeZoneLabel } from "../site-fields.ts";
 import type { SitesApi } from "../sites-api.ts";
@@ -79,13 +82,18 @@ export interface SitesPageProps {
   onNotificationDefaults?: () => void;
 }
 
+/** Optional links are absent when the current site or role does not allow them. */
+export type SettingsLinks = Omit<
+  Parameters<typeof SettingsTray>[0],
+  "current" | "organisation" | "siteName" | "count" | "notify" | "onClose"
+>;
+
 /** The Settings sections: the organisation's, the open site's, then yours. */
 export function SettingsTray({
   current,
   organisation,
   siteName,
   count,
-  notify,
   onSites,
   onAssetTypes,
   onPeople,
@@ -103,6 +111,7 @@ export function SettingsTray({
 }: {
   current:
     | "sites"
+    | "audit"
     | "purchase-approval-settings"
     | "ai"
     | "priority"
@@ -114,7 +123,7 @@ export function SettingsTray({
   organisation: string;
   siteName: string;
   count: number | null;
-  notify: (message: string) => void;
+  notify?: (message: string) => void;
   onSites?: () => void;
   onAssetTypes: () => void;
   onPeople?: () => void;
@@ -133,9 +142,23 @@ export function SettingsTray({
   onNotificationDefaults?: () => void;
   onClose?: () => void;
 }) {
+  const openProfile = useContext(ProfileContext);
+  const [query, setQuery] = useState("");
+  const navigation = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = navigation.current;
+    if (!nav) return;
+    const term = query.trim().toLocaleLowerCase();
+    for (const item of nav.querySelectorAll<HTMLElement>(".settings-item")) {
+      item.hidden =
+        !!term && !item.textContent?.toLocaleLowerCase().includes(term);
+    }
+  });
+  const typeahead = useRef({ text: "", at: 0 });
   const item = (
     page:
       | "sites"
+      | "audit"
       | "purchase-approval-settings"
       | "ai"
       | "priority"
@@ -170,7 +193,78 @@ export function SettingsTray({
           </button>
         ) : null}
       </div>
-      <nav className="settings-nav" aria-label={sitesCopy.settingsNav}>
+      <label className="settings-find">
+        <Icon id="search" size={16} />
+        <input
+          type="search"
+          placeholder={t("web.settings.find")}
+          aria-label={t("web.settings.find")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+            }
+            if (e.key === "ArrowDown" || e.key === "Enter") {
+              e.preventDefault();
+              navigation.current
+                ?.querySelector<HTMLButtonElement>(
+                  "button.settings-item:not([hidden]):enabled",
+                )
+                ?.focus();
+            }
+          }}
+        />
+      </label>
+      <nav
+        ref={navigation}
+        data-filtering={!!query.trim()}
+        className="settings-nav"
+        aria-label={sitesCopy.settingsNav}
+        onKeyDown={(event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.nativeEvent.isComposing
+          )
+            return;
+          const links = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              "button.settings-item:not(:disabled):not([hidden])",
+            ),
+          );
+          const index = links.indexOf(event.target as HTMLButtonElement);
+          if (index < 0) return;
+          let target: HTMLButtonElement | undefined;
+          if (event.key === "ArrowDown")
+            target = links[(index + 1) % links.length];
+          else if (event.key === "ArrowUp")
+            target = links[(index + links.length - 1) % links.length];
+          else if (event.key === "Home") target = links[0];
+          else if (event.key === "End") target = links.at(-1);
+          else if (event.key.length === 1 && event.key.trim()) {
+            const now = event.timeStamp;
+            const text =
+              (now - typeahead.current.at < 650 ? typeahead.current.text : "") +
+              event.key.toLocaleLowerCase();
+            typeahead.current = { text, at: now };
+            target = links.find((link) =>
+              link.textContent?.trim().toLocaleLowerCase().startsWith(text),
+            );
+          }
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      >
+        <p role="status" className="settings-no-results">
+          {t("web.settings.noResults")}
+        </p>
         <p className="settings-group">{organisation}</p>
         {onSites || current === "sites"
           ? item(
@@ -196,12 +290,16 @@ export function SettingsTray({
           <Icon id="cube" size={16} />
           {assetTypesCopy.assetTypes}
         </button>
-        {onAudit ? (
-          <button type="button" className="settings-item" onClick={onAudit}>
-            <Icon id="history" size={iconSize.small} />
-            {auditCopy.auditTrail}
-          </button>
-        ) : null}
+        {onAudit || current === "audit"
+          ? item(
+              "audit",
+              onAudit,
+              <>
+                <Icon id="history" size={iconSize.small} />
+                {auditCopy.auditTrail}
+              </>,
+            )
+          : null}
         {onAi ||
         onPurchasing ||
         onPriority ||
@@ -211,7 +309,7 @@ export function SettingsTray({
         onCrews ||
         onLabour ||
         onNotificationDefaults ||
-        current !== "sites" ? (
+        (current !== "sites" && current !== "audit") ? (
           <p className="settings-group site-name">{siteName}</p>
         ) : null}
         {onLabour ? (
@@ -321,15 +419,19 @@ export function SettingsTray({
             )
           : null}
         <MailServiceTrayRow current={current === "mail-service"} />
-        <p className="settings-group">{sitesCopy.you}</p>
-        <button
-          type="button"
-          className="settings-item"
-          onClick={() => notify(sitesCopy.profileLater)}
-        >
-          <Icon id="person" size={iconSize.small} />
-          {sitesCopy.yourProfile}
-        </button>
+        {openProfile && (
+          <>
+            <p className="settings-group">{sitesCopy.you}</p>
+            <button
+              type="button"
+              className="settings-item"
+              onClick={openProfile}
+            >
+              <Icon id="person" size={iconSize.small} />
+              {sitesCopy.yourProfile}
+            </button>
+          </>
+        )}
       </nav>
       <div className="tray-foot">
         <span>{organisation}</span>
@@ -343,6 +445,7 @@ export function SettingsTray({
 
 function SitePanel({
   site,
+  focused,
   session,
   choices,
   locale,
@@ -354,6 +457,7 @@ function SitePanel({
   onClose,
 }: {
   site: SiteDetails;
+  focused: boolean;
   session: Session;
   choices: () => SiteChoices;
   locale: string;
@@ -373,7 +477,7 @@ function SitePanel({
     <>
       <div className="panel-head">
         <div className="panel-title-row">
-          <span className="site-tile is-strong" aria-hidden="true">
+          <span className="site-tile is-strong" aria-hidden={!focused}>
             {site.code}
           </span>
           {onClose ? (
@@ -387,7 +491,11 @@ function SitePanel({
             </button>
           ) : null}
         </div>
-        <h2 className="panel-name site-name">{site.name}</h2>
+        {focused ? (
+          <h1 className="hum-type-title-page site-name">{site.name}</h1>
+        ) : (
+          <h2 className="panel-name site-name">{site.name}</h2>
+        )}
         <p className="panel-subtitle">{siteSubtitle(site, currentId, now)}</p>
         {site.may_edit ? (
           <button
@@ -401,7 +509,7 @@ function SitePanel({
         ) : null}
       </div>
       <dl className="panel-rows">
-        <div>
+        <div className="site-code">
           <dt>{sitesCopy.rows.shortCode}</dt>
           <dd className="is-mono">{site.code}</dd>
         </div>
@@ -432,18 +540,6 @@ function SitePanel({
           onSignedOut={onSignedOut}
         />
       ) : null}
-      {site.id === currentId ? (
-        <ActivityPanel
-          key={site.id}
-          table="site"
-          recordId={site.id}
-          label={site.name}
-          rail={false}
-          trailChevron
-        />
-      ) : (
-        <p className="panel-note">{sitesCopy.emptySite(site.name)}</p>
-      )}
     </>
   );
 }
@@ -526,7 +622,8 @@ export function SitesPage({
 
   const view = list.kind === "loaded" ? list.view : null;
   const sites = view?.sites ?? [];
-  const selectedId = picked ?? (compact ? null : site.id);
+  const focused = sites.length === 1 && sites[0]?.id === site.id;
+  const selectedId = focused ? site.id : (picked ?? (compact ? null : site.id));
   const selected = sites.find((s) => s.id === selectedId) ?? null;
   const mayCreate = showsNewSite(session, list);
 
@@ -601,19 +698,37 @@ export function SitesPage({
     />
   );
 
+  const history = selected ? (
+    selected.id === site.id ? (
+      <ActivityPanel
+        key={selected.id}
+        table="site"
+        recordId={selected.id}
+        label={selected.name}
+        rail={focused && !compact}
+        trailChevron
+      />
+    ) : (
+      <p className="panel-note">{sitesCopy.emptySite(selected.name)}</p>
+    )
+  ) : null;
   const panel = selected ? (
-    <SitePanel
-      site={selected}
-      session={session}
-      choices={choices}
-      locale={locale}
-      now={now}
-      online={online}
-      notify={notify}
-      onSignedOut={onSitesChanged}
-      onEdit={() => openForm({ kind: "edit", site: selected })}
-      onClose={compact ? () => setPicked(null) : undefined}
-    />
+    <>
+      <SitePanel
+        focused={focused}
+        site={selected}
+        session={session}
+        choices={choices}
+        locale={locale}
+        now={now}
+        online={online}
+        notify={notify}
+        onSignedOut={onSitesChanged}
+        onEdit={() => openForm({ kind: "edit", site: selected })}
+        onClose={compact && !focused ? () => setPicked(null) : undefined}
+      />
+      {focused && !compact ? null : history}
+    </>
   ) : list.kind === "loading" && !compact ? (
     <PanelSkeleton />
   ) : null;
@@ -699,18 +814,17 @@ export function SitesPage({
               </button>
             </div>
           ) : null}
-          <div className="sites-title">
-            <h1 className="hum-type-title-page">{sitesCopy.sites}</h1>
-            {count === null ? null : (
-              <p className="hum-type-meta sites-count">{count}</p>
-            )}
-            {compact ? null : (
-              <p className="hum-type-body sites-intro">
-                {sitesCopy.sitesIntro}
-              </p>
-            )}
-          </div>
-          {list.kind === "failed" ? (
+          {focused ? (
+            <section className="site-panel site-profile">{panel}</section>
+          ) : (
+            <div className="sites-title">
+              <h1 className="hum-type-title-page">{sitesCopy.sites}</h1>
+              {count === null ? null : (
+                <p className="hum-type-meta sites-count">{count}</p>
+              )}
+            </div>
+          )}
+          {focused ? null : list.kind === "failed" ? (
             <div className="sites-failed">
               <div className="auth-note" role="status">
                 <Icon id="wifi-off" size={16} />
@@ -848,22 +962,7 @@ export function SitesPage({
               </tbody>
             </table>
           )}
-          {view && sites.length === 1 && view.may_create && sites[0] ? (
-            <div className="sites-only">
-              <span className="sites-only-tile" aria-hidden="true">
-                <Icon id="building" size={20} />
-              </span>
-              <div>
-                <p className="sites-only-title">
-                  {sitesCopy.onlySiteTitle(sites[0].name)}
-                </p>
-                <p className="hum-type-body sites-only-body">
-                  {sitesCopy.onlySiteBody}
-                </p>
-              </div>
-            </div>
-          ) : null}
-          {compact && selected ? (
+          {compact && selected && !focused ? (
             <section
               className="site-panel is-inline"
               aria-label={sitesCopy.siteDetails(selected.name)}
@@ -873,7 +972,9 @@ export function SitesPage({
           ) : null}
         </div>
       </main>
-      {compact ? null : (
+      {compact ? null : focused ? (
+        history
+      ) : (
         <aside
           className="shell-rail site-panel"
           aria-label={

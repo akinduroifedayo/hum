@@ -5,11 +5,21 @@ import {
   documentCopy,
   documentEditActions,
   documentList,
+  documentPreviewHeight,
   fileIcon,
   planParts,
   prepareDocument,
   uploadDocument,
 } from "../src/documents/model.ts";
+
+test("fits portrait and landscape pages while leaving room to page at large text", () => {
+  assert.equal(documentPreviewHeight(374, 914, 1, 1.29), 482);
+  assert.equal(documentPreviewHeight(374, 914, 1, 0.75), 281);
+  assert.equal(documentPreviewHeight(374, 914, 1.8, 1.5), 420);
+  assert.equal(documentPreviewHeight(820, 390, 1, 1.3), 222);
+  assert.equal(documentPreviewHeight(320, 568, 1, null), 324);
+  assert.equal(documentPreviewHeight(320, 568, 1, 0.05), 120);
+});
 
 const owner = { kind: "asset", id: "asset", name: "Drive motor" } as const;
 const row: DocumentSummary = {

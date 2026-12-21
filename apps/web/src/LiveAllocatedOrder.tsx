@@ -12,6 +12,7 @@ import {
   parseAllocatedRevision,
   purchaseDestinationLabel,
   purchaseJobLabel,
+  purchasePackLine,
   purchaseServiceDatePath,
   purchaseCopy as w,
 } from "@hum/session";
@@ -259,9 +260,8 @@ export function LiveAllocatedOrder({
               )}
               <p>
                 {line.destination ? w.units : w.stockUnits}{" "}
-                {line.terms.stock_units} · {w.packs}{" "}
-                {line.terms.packs ?? w.unknown} · {line.terms.total_cost}{" "}
-                {line.terms.currency}
+                {line.terms.stock_units} · {purchasePackLine(line.terms)} ·{" "}
+                {line.terms.total_cost} {line.terms.currency}
               </p>
               <p>
                 {w.expected} {line.terms.expected_date ?? "–"}
@@ -361,8 +361,8 @@ export function LiveAllocatedOrder({
                   {review.preview.lines.map((line) => (
                     <p key={line.id}>
                       {lineName(line.id)} · {w.units} {line.assigned_units} ·{" "}
-                      {w.stockUnits} {line.terms.stock_units} · {w.packs}{" "}
-                      {line.terms.packs ?? w.unknown} · {w.expected}{" "}
+                      {w.stockUnits} {line.terms.stock_units} ·{" "}
+                      {purchasePackLine(line.terms)} · {w.expected}{" "}
                       {line.terms.expected_date ?? "–"} ·{" "}
                       {line.terms.total_cost} {review.preview.currency}
                     </p>

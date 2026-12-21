@@ -16,6 +16,7 @@ import {
   type PurchaseOrderRecord,
   type PurchaseQuote,
   partCountOf,
+  purchaseBasis,
   purchaseFixture,
   purchaseIncrease,
   purchaseRoles,
@@ -257,7 +258,12 @@ function Value({
         type={total || warning ? "row-title" : "body"}
         mono={mono}
         color={warning ? colors.amberText : colors.textPrimary}
-        style={fontScale <= 1.35 ? [styles.pairText, styles.right] : undefined}
+        style={[
+          fontScale <= 1.35 && styles.pairText,
+          fontScale <= 1.35 && styles.right,
+          { fontVariant: ["tabular-nums"] },
+          total && { fontWeight: "700", fontSize: 18, lineHeight: 24 },
+        ]}
       >
         {value}
       </HumText>
@@ -276,8 +282,8 @@ function quoteFields(
   return [
     { label: w.vendor, value: quote.vendor },
     {
-      label: w.packs,
-      value: q.packs === null ? w.unknown : `${q.packs} × ${q.pack_size}`,
+      label: q.packs == null ? w.basis : w.packs,
+      value: purchaseBasis(q),
       mono: q.packs !== null,
     },
     { label: w.stockUnits, value: String(q.stock_units), mono: true },
@@ -351,6 +357,7 @@ export function PurchaseQuoteView({
         {fields.map((field, index) => {
           const before = previous[index];
           if (!before) return <Value key={field.label} {...field} />;
+          const changed = before.value !== field.value;
           return (
             <View
               key={field.label}
@@ -359,9 +366,16 @@ export function PurchaseQuoteView({
                 { borderBottomColor: colors.hairline },
               ]}
             >
-              <HumText type="row-title" color={colors.textPrimary}>
-                {field.label}
-              </HumText>
+              <View style={styles.compareHeading}>
+                <HumText type="row-title" color={colors.textPrimary}>
+                  {before.label === field.label ? field.label : w.basis}
+                </HumText>
+                {changed && (
+                  <HumText type="meta" color={colors.tabCurrentFg}>
+                    {w.changedValue}
+                  </HumText>
+                )}
+              </View>
               <Value
                 label={w.approved}
                 value={before.value}
@@ -371,6 +385,7 @@ export function PurchaseQuoteView({
               <Value
                 label={w.proposed}
                 value={field.value}
+                total={changed}
                 mono={field.mono ?? false}
                 warning={field.warning ?? false}
               />
@@ -1856,6 +1871,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   metricCell: { flexGrow: 1, minWidth: 96, gap: spacing.unit },
+  compareHeading: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    gap: spacing.sm,
+  },
   comparison: {
     padding: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,

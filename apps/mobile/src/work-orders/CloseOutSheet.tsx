@@ -568,6 +568,7 @@ export function CloseOutSheet({
                 styles.content,
                 clearance === null ? null : { paddingBottom: clearance },
               ]}
+              keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
             >
               <View style={styles.header}>
@@ -1496,12 +1497,12 @@ function Layer({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const topInset = useTopInset();
   if (platform === "ios" || over === "proposal")
     return (
       <Modal
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle="formSheet"
         onRequestClose={onClose}
       >

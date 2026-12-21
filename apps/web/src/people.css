@@ -28,9 +28,12 @@
   gap: var(--space-sm);
   padding: var(--space-sm) var(--filter-gutter) var(--space-md);
 }
+.people-filters .record-search {
+  width: 100%;
+}
 .people-selects {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-sm);
 }
 .people-select {
@@ -396,6 +399,49 @@
   margin: var(--space-unit) 0 0;
   color: var(--text-muted);
   font-size: var(--type-body-size);
+}
+
+.person-section-head:has(.record-search) {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.permission-lookup summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  list-style: none;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+}
+.permission-lookup summary::-webkit-details-marker {
+  display: none;
+}
+.permission-lookup[open] summary .shell-icon {
+  transform: rotate(180deg);
+}
+.permission-lookup .record-search {
+  width: 100%;
+}
+@media (max-width: 540px) {
+  .permission-lookup .can-do {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
+  }
+}
+.can-do h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 var(--space-md);
+  font-size: var(--type-body-size);
+  font-weight: 600;
+}
+.can-do h3 span {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  font-variant-numeric: tabular-nums;
 }
 
 .can-do {
@@ -921,6 +967,9 @@
 .people-tabs button {
   flex: 1;
 }
+.people-select:only-child {
+  grid-column: 1 / -1;
+}
 
 .people-role-counts {
   padding: 0 var(--space-md);
@@ -940,6 +989,13 @@
 }
 
 .people-role-matrix {
+  contain: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 22rem;
   padding: var(--space-xl);
 }
 
@@ -953,13 +1009,74 @@
 }
 
 .people-role-matrix-scroll {
-  overflow-x: auto;
+  overflow: auto;
+  scroll-padding-block-start: 4rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  isolation: isolate;
 }
 
 .people-role-matrix table {
   min-width: 920px;
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.people-role-matrix th[scope="col"] {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-sheet);
+}
+.people-role-matrix :is(th[scope="row"], th[scope="col"]:first-child) {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--bg-sheet);
+  border-inline-end: 1px solid var(--border-hairline);
+}
+.people-role-matrix th[scope="col"]:first-child {
+  z-index: 3;
+}
+.people-role-matrix th[scope="rowgroup"] {
+  background: var(--bg-tray);
+  text-align: start;
+  padding: 0;
+}
+.people-role-matrix th[scope="rowgroup"] button {
+  display: inline-flex;
+  position: sticky;
+  inset-inline-start: 0;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 36px;
+  padding: var(--space-unit) var(--space-md);
+  font-weight: 600;
+  text-align: start;
+  background: var(--bg-tray);
+  color: var(--text-primary);
+  border: 0;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.people-role-matrix th[scope="rowgroup"] button span {
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .people-role-matrix th[scope="rowgroup"] button:hover {
+    color: var(--tab-current-fg);
+  }
+}
+@media (pointer: coarse) {
+  .people-role-matrix th[scope="rowgroup"] button {
+    min-height: 44px;
+  }
+}
+@media (hover: hover) {
+  .people-role-matrix tbody tr:hover > :is(th[scope="row"], td) {
+    background: var(--tab-current-bg);
+  }
 }
 
 .people-role-matrix th,
@@ -970,8 +1087,8 @@
 }
 
 .people-role-matrix th:first-child {
-  width: 26%;
-  text-align: left;
+  width: min(26%, 46vw);
+  text-align: start;
 }
 
 .people-role-matrix th[scope="row"] {

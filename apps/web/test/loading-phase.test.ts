@@ -110,10 +110,10 @@ describe("Request Triage loading (#813)", () => {
     );
   });
 
-  it("shows no Requests board count or footer count until the list loads", () => {
+  it("keeps the waiting count in the queue and hides the footer count until loaded", () => {
     assert.match(
       page,
-      /boardSwitch\(requests === null \? null : queue\.waiting\.length\)/,
+      /<span className="tray-count">\{queue\.waiting\.length\}<\/span>/,
     );
     assert.match(
       page,

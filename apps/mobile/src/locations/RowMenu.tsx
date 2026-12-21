@@ -43,7 +43,7 @@ export function RowMenu({
   onPick: (action: ActionId) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
@@ -59,7 +59,12 @@ export function RowMenu({
       Math.min(top ?? centred, room - ROW_HEIGHT - spacing.sm - menuHeight),
     );
     return (
-      <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Modal
+        visible
+        transparent
+        animationType={reduceMotion ? "none" : "fade"}
+        onRequestClose={onClose}
+      >
         <Pressable
           accessibilityLabel={spokenText(locations.back)}
           onPress={onClose}
@@ -139,7 +144,7 @@ export function RowMenu({
     <Modal
       visible
       transparent
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}

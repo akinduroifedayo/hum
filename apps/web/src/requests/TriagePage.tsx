@@ -96,6 +96,7 @@ export type Board = "requests" | "work_orders" | "week";
 
 /** `Requests N | Work orders M | Planner’s week`: Requests only when `showRequests` (`147`, `#174`). */
 export function BoardSwitch({
+  navigation = false,
   board,
   requests,
   workOrders,
@@ -103,6 +104,7 @@ export function BoardSwitch({
   onBoard,
 }: {
   board: Board;
+  navigation?: boolean;
   requests: number | null;
   workOrders: number | null;
   showRequests?: boolean;
@@ -113,14 +115,20 @@ export function BoardSwitch({
     : ["work_orders", "week"];
   return (
     <SegmentedControl
-      className="triage-board"
+      className={navigation ? "triage-board work-board-switch" : "triage-board"}
+      presentation="segments"
       aria-label={words.switchLabel}
       selectedKeys={[board]}
       onSelectionChange={onChoice<Board>(onBoard)}
     >
       {boards.map((b) => {
-        const count =
-          b === "requests" ? requests : b === "work_orders" ? workOrders : null;
+        const count = navigation
+          ? null
+          : b === "requests"
+            ? requests
+            : b === "work_orders"
+              ? workOrders
+              : null;
         const label =
           b === "requests"
             ? words.requests
@@ -138,7 +146,19 @@ export function BoardSwitch({
                 : undefined
             }
           >
-            {label}
+            <span className="wo-board-label">
+              <Icon
+                id={
+                  b === "week"
+                    ? "calendar"
+                    : b === "requests"
+                      ? "inbox"
+                      : "work-order"
+                }
+                size={17}
+              />
+              {label}
+            </span>
             {count === null ? null : (
               <span className="wo-view-count">
                 {" "}
@@ -174,7 +194,6 @@ export interface TriagePageProps {
   /** A decision made a work order, or touched one: reload the board's list. */
   onDecided: () => void;
   onOpenOrder: (id: string) => void;
-  boardSwitch: (waiting: number | null) => ReactNode;
   /** An outside agent's waiting proposals on the request (#575). */
   proposals?:
     | ((request: SiteRequest, place: string, refresh: () => void) => ReactNode)
@@ -200,7 +219,6 @@ export function TriagePage({
   notify,
   onDecided,
   onOpenOrder,
-  boardSwitch,
   proposals,
 }: TriagePageProps) {
   const compact = layout === "compact";
@@ -372,7 +390,6 @@ export function TriagePage({
             </button>
           ) : null}
         </h2>
-        {boardSwitch(requests === null ? null : queue.waiting.length)}
         <label className="tray-filter wo-search">
           <Icon id="search" size={14} />
           <span className="sr-only">{words.searchLabel}</span>
@@ -419,9 +436,11 @@ export function TriagePage({
           return (
             <li key={label}>
               <p className="triage-group">
-                {label}
+                <span>
+                  {label} <span className="row-quantity">{rows.length}</span>
+                </span>
                 <span className="wo-mono">
-                  {words.oldest(age(group[0]?.created_at ?? "", now))}
+                  {words.oldest(age(rows[0]?.created_at ?? "", now))}
                 </span>
               </p>
               <ul className="triage-group-rows">
@@ -536,7 +555,7 @@ export function TriagePage({
           />
           <aside
             id={drawerId}
-            className={`shell-tray wo-tray is-drawer${drawer.open ? " is-open" : ""}`}
+            className={`shell-tray wo-tray triage-tray is-drawer${drawer.open ? " is-open" : ""}`}
             role="dialog"
             aria-modal="true"
             aria-label={words.queueLabel(siteName)}
@@ -550,7 +569,7 @@ export function TriagePage({
         </>
       ) : (
         <aside
-          className="shell-tray wo-tray"
+          className="shell-tray wo-tray triage-tray"
           aria-label={words.queueLabel(siteName)}
         >
           {tray}
@@ -562,7 +581,7 @@ export function TriagePage({
             <button
               type="button"
               className="hum-btn hum-btn--secondary sheet-tray-button"
-              aria-label={words.openQueue}
+              title={words.openQueue}
               aria-expanded={drawer.open}
               aria-controls={drawerId}
               onClick={drawer.onOpen}
@@ -989,7 +1008,10 @@ function RequestSheet({
   );
 
   return (
-    <article className="wo-page">
+    <article
+      className="wo-page triage-request"
+      data-reviewing={panel !== null || undefined}
+    >
       <div className="wo-title-block">
         <p className="wo-meta">
           <RequestStatePill
@@ -1052,6 +1074,7 @@ function RequestSheet({
                       alt={words.photo(i + 1)}
                       loading="lazy"
                     />
+                    <Icon id="eye" size={16} />
                   </a>
                 ) : (
                   <span className="wo-photo-tile is-waiting">

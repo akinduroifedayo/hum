@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 import {
   buildPlannerWeek,
   capacityRatioText,
+  cellWorkload,
   dayAgendaOf,
   defaultAgendaDay,
+  estimateText,
   excessDeltaText,
   formatOffShiftCrews,
   isoWeekNumber,
@@ -13,11 +15,21 @@ import {
   type SiteCrew,
   type SiteShift,
   shiftWeek,
+  unestimatedWork,
   type WeekPm,
   type WorkOrder,
   weekRangeLabel,
   weekStartOf,
 } from "../src/index.ts";
+
+it("distinguishes a missing estimate from a zero load and preserves short jobs", () => {
+  assert.equal(estimateText(0), "No estimate");
+  assert.equal(estimateText(0, true), "No estimate");
+  assert.equal(estimateText(0.04), "0.04 h");
+  assert.equal(estimateText(2.5), "2.5 h");
+  assert.equal(estimateText(1, true), "1 hour");
+  assert.equal(capacityRatioText(0, 12), "0 / 12 h");
+});
 
 const SHIFT_DAY_A: SiteShift = {
   id: "s-day-a",
@@ -398,6 +410,67 @@ describe("planner-week model (#174)", () => {
     });
     assert.equal(searched.backlog.length, 1);
     assert.equal(searched.backlog[0]?.order.code, "WO-1001");
+  });
+
+  it("counts only missing estimates in the capacity shown, even for grouped work", () => {
+    const pm = makeOrder({
+      status: "scheduled",
+      work_type: "preventive",
+      crew_id: "c-a",
+      scheduled_day: "2026-12-09",
+      scheduled_shift_id: SHIFT_DAY_A.id,
+      estimated_hours: null,
+    });
+    const build = (crewId?: string) =>
+      buildPlannerWeek({
+        weekStart: "2026-12-07",
+        orders: [
+          pm,
+          { ...pm, id: "wo-2", code: "WO-1002" },
+          { ...pm, id: "wo-3", code: "WO-1003", scheduled_day: "2026-12-10" },
+          { ...pm, id: "wo-4", code: "WO-1004", estimated_hours: 2 },
+          makeOrder({ id: "wo-5", code: "WO-1005", estimated_hours: null }),
+        ],
+        shifts: [SHIFT_DAY_A, SHIFT_NIGHT_B],
+        crews: CREWS,
+        filters: crewId ? { crewId } : {},
+      });
+    const week = build();
+    assert.equal(week.plannedHours, 2);
+    const wed = week.rows
+      .flatMap((row) => row.cells)
+      .find((c) => c.day === "2026-12-09" && c.crewId === "c-a");
+    assert.ok(wed);
+    assert.equal(wed.orders.length, 3);
+    assert.deepEqual(cellWorkload(wed), { notReady: 0, unestimated: 2 });
+    assert.equal(unestimatedWork(week), "3 jobs without estimates");
+    assert.equal(
+      unestimatedWork(week, "2026-12-09"),
+      "2 jobs without estimates",
+    );
+    assert.equal(
+      unestimatedWork(week, "2026-12-10"),
+      "1 job without an estimate",
+    );
+    assert.equal(unestimatedWork(week, "2026-12-11"), null);
+    assert.equal(unestimatedWork(build("c-b")), null);
+  });
+
+  it("finds the same order and equipment shorthand as the work queue", () => {
+    const search = (query: string) =>
+      buildPlannerWeek({
+        weekStart: "2026-12-07",
+        orders: [
+          makeOrder({ title: "Inspect conveyor C-14" }),
+          makeOrder({ id: "wo-2", code: "WO-1002" }),
+        ],
+        shifts: [SHIFT_DAY_A],
+        crews: CREWS,
+        filters: { query },
+      }).backlog.map(({ order }) => order.id);
+    assert.deepEqual(search("WO1001"), ["wo-1"]);
+    assert.deepEqual(search("c14"), ["wo-1"]);
+    assert.deepEqual(search("1003"), []);
   });
 
   it("knows work is placed when a filter hides its row", () => {

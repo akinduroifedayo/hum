@@ -1,8 +1,8 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  checkList,
   dayLabel,
   openHold,
-  readinessCheckLabels,
   siteClock,
   siteDayTime,
   spokenText,
@@ -65,9 +65,11 @@ import {
   HumText,
   LargeTitle,
   Press,
+  RecordTag,
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import { checklistCopy } from "./copy.ts";
 import {
   formatPhoneDuration,
   mayPhoneHold,
@@ -77,7 +79,8 @@ import { MetaLine } from "./MetaLine";
 import { workOrderPill } from "./media.ts";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
-import { NotReadyChip, StatusChip } from "./StatusChip";
+import { firstUnrecordedStep } from "./record-page.ts";
+import { NotReadyChip, ReadinessPreview, StatusChip } from "./StatusChip";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import { type TodayRow, todaySummaryParts } from "./today.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
@@ -105,7 +108,7 @@ export function TodayScreen({
   underPlate?: (plateInProgress: boolean) => ReactNode;
   data: PhoneWorkOrders;
   source: NonNullable<PhoneWorkOrders["today"]>;
-  onOpen: (id: string, action?: "hold") => void;
+  onOpen: (id: string, action?: "hold" | { checklistStep: string }) => void;
   onRetrySync: () => void;
   refreshCount: number;
   starting: boolean;
@@ -147,8 +150,8 @@ export function TodayScreen({
     });
   };
   const summary = todaySummaryParts({
-    day: shift?.day ?? today,
-    shift: shift?.shift.name,
+    day: today,
+    shift: shift?.active ? shift.shift.name : undefined,
     crew: shift?.crew.name,
     count: home.count,
     hours: home.hours,
@@ -306,9 +309,17 @@ export function TodayScreen({
       ) : null}
       {done.length > 0 ? (
         <Section
-          title={t("mobile.work-orders.TodayScreen.TodayScreen.title.6", {
-            length: done.length,
-          })}
+          title={
+            shift && !shift.active
+              ? t("mobile.work-orders.TodayScreen.lastShift", {
+                  shift: shift.shift.name,
+                  day: dayLabel(shift.day),
+                  length: done.length,
+                })
+              : t("mobile.work-orders.TodayScreen.TodayScreen.title.6", {
+                  length: done.length,
+                })
+          }
         >
           {done.map((row) => (
             <DoneRow key={row.order.id} row={row} data={data} onOpen={onOpen} />
@@ -472,8 +483,8 @@ function rowFacts(row: TodayRow, data: PhoneWorkOrders) {
     order.status === "on_hold"
       ? openHold(data.holds.filter((h) => h.work_order_id === order.id))
       : null;
-  const firstUnmet =
-    row.readiness.kind === "ready" ? undefined : row.readiness.unmet[0];
+  const checks = row.readiness.kind === "ready" ? [] : row.readiness.unmet;
+  const blocked = row.readiness.kind === "blocked";
   return {
     code: order.code || !order.unplanned ? unbroken(codeOf(order)) : null,
     title: unbroken(order.title),
@@ -487,10 +498,18 @@ function rowFacts(row: TodayRow, data: PhoneWorkOrders) {
           siteDayTime(hold.started_at, data.timeZone),
         ].join(" · ")
       : null,
+    blocked,
     unmet:
-      firstUnmet && row.section !== "done"
+      checks.length && row.section !== "done"
         ? t("mobile.work-orders.TodayScreen.TodayCard.unmet", {
-            readinessCheckLabels: readinessCheckLabels[firstUnmet],
+            readinessCheckLabels: checkList(
+              blocked
+                ? [
+                    "permit_or_lockout",
+                    ...checks.filter((c) => c !== "permit_or_lockout"),
+                  ]
+                : checks,
+            ),
           })
         : null,
     carried: row.carried_from
@@ -538,7 +557,7 @@ function NowPlate({
   row: TodayRow;
   data: PhoneWorkOrders;
   inProgress: boolean;
-  onOpen: (id: string, action?: "hold") => void;
+  onOpen: (id: string, action?: "hold" | { checklistStep: string }) => void;
   onStart: (id: string) => void;
 }) {
   const { colors, fontScale, platform, scheme } = useShell();
@@ -546,6 +565,10 @@ function NowPlate({
   const { order } = row;
   const facts = rowFacts(row, data);
   const checklist = data.checklist?.read(order);
+  const next =
+    inProgress && checklist?.known && !data.route?.read(order, checklist)
+      ? firstUnrecordedStep(checklist.state)
+      : null;
   const cells = plateReadoutOf({
     inProgress,
     myTimeMs: row.my_time_ms,
@@ -600,18 +623,18 @@ function NowPlate({
       <Press label={label} onPress={open} style={styles.plateMain}>
         <View style={[styles.plateMeta, large && styles.plateMetaStacked]}>
           <View style={styles.inline}>
-            <Icon name="clock" size={16} color={colors.textSecondary} />
-            <HumText type="meta" mono color={colors.textSecondary}>
-              {[facts.code, order.scheduled_start_time]
-                .filter(Boolean)
-                .join(" · ")}
-            </HumText>
+            {facts.code ? <RecordTag code={facts.code} /> : null}
+            {order.scheduled_start_time ? (
+              <HumText type="meta" mono color={colors.textSecondary}>
+                {order.scheduled_start_time}
+              </HumText>
+            ) : null}
           </View>
-          {pill === "inProgress" ? (
-            <StatusChip status="in_progress" />
-          ) : pill === "notReady" ? (
+          {pill === "notReady" ? (
             <NotReadyChip />
-          ) : null}
+          ) : (
+            <StatusChip status={order.status} />
+          )}
         </View>
         <HumText
           type="body-large"
@@ -629,13 +652,64 @@ function NowPlate({
         {cells.length > 0 ? <Readout cells={cells} large={large} /> : null}
         {facts.unmet ? (
           <View style={styles.notice}>
-            <Icon name="warning" size={16} color={colors.amberText} />
+            <Icon
+              name={facts.blocked ? "lock" : "warning"}
+              size={16}
+              color={colors.amberText}
+            />
             <HumText type="meta" color={colors.amberText} style={styles.flex}>
               {facts.unmet}
             </HumText>
           </View>
         ) : null}
       </Press>
+      {next && checklist ? (
+        <Press
+          label={`${checklistCopy.goToStep(next.number)}. ${next.step.title}`}
+          onPress={() => onOpen(order.id, { checklistStep: next.step.id })}
+          style={styles.resume}
+        >
+          <View
+            style={{
+              padding: 8,
+              borderRadius: 10,
+              backgroundColor: colors.focusBg,
+            }}
+          >
+            <Icon name="checklist" size={20} color={colors.focus} />
+          </View>
+          <View style={styles.flex}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {t("mobile.today.continue", {
+                number: next.number,
+                total: checklist.state.total,
+              })}
+            </HumText>
+            <HumText type="row-title" color={colors.textPrimary}>
+              {next.step.title}
+            </HumText>
+            <View
+              accessible={false}
+              style={{
+                marginTop: 6,
+                borderRadius: 2,
+                height: 4,
+                backgroundColor: colors.hairline,
+                overflow: "hidden",
+              }}
+            >
+              <View
+                style={{
+                  height: 4,
+                  backgroundColor: colors.focus,
+                  width: `${(100 * checklist.state.sections.reduce((sum, section) => sum + section.steps.filter((step) => step.counted !== null).length, 0)) / checklist.state.total}%`,
+                }}
+              />
+            </View>
+          </View>
+          <Icon name="chevron-right" size={18} color={colors.textSecondary} />
+        </Press>
+      ) : null}
       <View style={[styles.actions, large && styles.actionsStacked]}>
         {actions.primary ? (
           <PlateButton
@@ -800,7 +874,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         type="meta"
         color={colors.textSecondary}
         accessibilityRole="header"
-        style={styles.groupTitle}
+        style={[
+          styles.groupTitle,
+          {
+            fontWeight: "600",
+            fontSize: 15,
+            lineHeight: 21,
+            letterSpacing: -0.2,
+            textTransform: "none",
+          },
+        ]}
       >
         {title}
       </HumText>
@@ -870,22 +953,6 @@ function LaterRow({
   ) : null;
   return (
     <Press label={label} onPress={() => onOpen(order.id)} style={styles.row}>
-      {large ? null : <View style={styles.timeColumn}>{timeText}</View>}
-      <View style={styles.rail}>
-        <View style={[styles.railLine, { backgroundColor: colors.hairline }]} />
-        <View
-          style={[
-            styles.dot,
-            inProgress
-              ? { backgroundColor: colors.textPrimary }
-              : {
-                  backgroundColor: colors.surface,
-                  borderWidth: 1.5,
-                  borderColor: colors.textSecondary,
-                },
-          ]}
-        />
-      </View>
       <View
         style={[
           styles.rowBody,
@@ -895,12 +962,16 @@ function LaterRow({
           },
         ]}
       >
-        {large ? timeText : null}
-        <HumText
-          type="row-title"
-          color={colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
+        <View style={styles.plateMeta}>
+          <View style={styles.inline}>
+            {facts.code ? <RecordTag code={facts.code} /> : null}
+            {timeText}
+          </View>
+          {!inProgress && !facts.hold ? (
+            <StatusChip status={order.status} />
+          ) : null}
+        </View>
+        <HumText type="row-title" color={colors.textPrimary}>
           {facts.title}
         </HumText>
         <HumText type="meta" color={colors.textSecondary}>
@@ -937,14 +1008,8 @@ function LaterRow({
             </HumText>
           </View>
         ) : null}
-        {facts.unmet ? (
-          <View style={styles.notice}>
-            <Icon name="warning" size={14} color={colors.amberText} />
-            <HumText type="meta" color={colors.amberText} style={styles.flex}>
-              {facts.unmet}
-            </HumText>
-          </View>
-        ) : null}
+        {facts.unmet ? <ReadinessPreview start={row.readiness} /> : null}
+        {facts.sync ? <RowPill pill={facts.sync} fit={large} /> : null}
       </View>
     </Press>
   );
@@ -1035,7 +1100,12 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   notice: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  inline: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   section: { gap: spacing.unit },
   groupTitle: {
     paddingHorizontal: spacing.unit,
@@ -1054,15 +1124,28 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xl,
   },
   lifted: { borderWidth: 0 },
+  resume: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 56,
+    paddingVertical: spacing.sm,
+  },
   plateMain: { paddingTop: spacing.lg, gap: spacing.sm },
   plateMeta: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
     gap: spacing.sm,
   },
   plateMetaStacked: { flexDirection: "column", alignItems: "flex-start" },
-  plateTitle: { fontSize: 20, fontWeight: "600" },
+  plateTitle: {
+    fontSize: 22,
+    lineHeight: 27,
+    letterSpacing: -0.4,
+    fontWeight: "600",
+  },
   readout: {
     flexDirection: "row",
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -1087,7 +1170,7 @@ const styles = StyleSheet.create({
     columnGap: spacing.md,
     paddingVertical: spacing.sm,
   },
-  cellLabel: { fontSize: 12 },
+  cellLabel: { fontSize: 13 },
   actions: {
     flexDirection: "row-reverse",
     gap: spacing.sm,
@@ -1108,23 +1191,9 @@ const styles = StyleSheet.create({
     minHeight: rowHeight,
     paddingLeft: spacing.md,
   },
-  timeColumn: { minWidth: 48, paddingTop: spacing.md },
-  rail: { width: spacing.xl, alignItems: "center" },
-  railLine: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: StyleSheet.hairlineWidth,
-  },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: radius.pill,
-    marginTop: spacing.md + 5,
-  },
   rowBody: {
     flex: 1,
-    gap: 2,
+    gap: spacing.sm,
     paddingVertical: spacing.md,
     paddingRight: spacing.md,
   },

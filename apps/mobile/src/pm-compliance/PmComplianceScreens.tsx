@@ -41,12 +41,14 @@ import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
+import { CycleTimeline } from "./CycleTimeline";
 import {
   complianceCopy,
   countedNote,
   cycleMeta,
   cyclesNote,
   cyclesSub,
+  cyclesText,
   cyclesTitle,
   datesText,
   dayText,
@@ -143,6 +145,8 @@ export function StateLine({
 
 export function NumberCard({
   site,
+  history,
+  onOpenOutcome,
   tone,
   lifted,
   sentence,
@@ -150,6 +154,8 @@ export function NumberCard({
   children,
 }: {
   site: PmComplianceAnswer["site"];
+  history?: ReactNode;
+  onOpenOutcome?: (outcome: PmCycleOutcome) => void;
   tone: "amber" | "clear" | null;
   lifted: boolean;
   sentence: string;
@@ -170,13 +176,31 @@ export function NumberCard({
             },
       ]}
     >
-      <HumText
-        type="title-section"
-        color={colors.textPrimary}
-        accessibilityRole="header"
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 8,
+        }}
       >
-        {site.rate === null ? complianceCopy.nothingDue : complianceCopy.title}
-      </HumText>
+        <View style={{ flexGrow: 1, width: 120, flexShrink: 1 }}>
+          {" "}
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+          >
+            {site.rate === null
+              ? complianceCopy.nothingDue
+              : onOpenOutcome
+                ? outcomeText("on_time")
+                : complianceCopy.title}
+          </HumText>
+        </View>
+        {onOpenOutcome ? null : children}
+      </View>
       {site.rate === null ? (
         <>
           {site.target === null ? null : (
@@ -199,27 +223,121 @@ export function NumberCard({
           <HumText
             type="readout-total"
             color={colors.textPrimary}
-            style={styles.tabular}
+            style={[styles.tabular, styles.complianceRate]}
           >
             {rateText(site.rate)}
           </HumText>
-          {site.target === null ? null : (
-            <HumText type="body" color={colors.textSecondary}>
-              {targetText(site.target)}
-            </HumText>
-          )}
-          <StateLine state={site.state} tone={tone} />
+          <View style={styles.target}>
+            {site.target === null ? null : (
+              <HumText type="meta" color={colors.textSecondary}>
+                {targetText(site.target)}
+              </HumText>
+            )}
+            <StateLine state={site.state} tone={tone} />
+          </View>
         </View>
       )}
-      <HumText type="body-large" color={colors.textPrimary}>
-        {sentence}
-      </HumText>
-      {more ? (
-        <HumText type="body" color={colors.textPrimary}>
-          {more}
+      <View style={styles.lines}>
+        <HumText type="body" color={colors.textPrimary} style={styles.tabular}>
+          {sentence}
         </HumText>
+        {more ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.tabular}
+          >
+            {more}
+          </HumText>
+        ) : null}
+      </View>
+      {!history && site.due > 0 ? (
+        <OutcomeBar totals={site} onOpen={onOpenOutcome} />
       ) : null}
-      {children}
+      {history}
+      {onOpenOutcome ? children : null}
+    </View>
+  );
+}
+
+function OutcomeBar({
+  totals,
+  onOpen,
+}: {
+  totals: PmComplianceTotals;
+  onOpen?: ((outcome: PmCycleOutcome) => void) | undefined;
+}) {
+  const { colors, platform } = useShell();
+  const ink = {
+    on_time: colors.clearText,
+    early: colors.tabCurrentFg,
+    late: colors.amberText,
+    overdue: colors.redlineText,
+    skipped: colors.textMuted,
+  };
+  const outcomes = PM_COUNTED_OUTCOMES.filter((key) => totals.counts[key] > 0);
+  return (
+    <View style={styles.section}>
+      <View
+        style={styles.outcomeBar}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {outcomes.map((key) => (
+          <View
+            key={key}
+            style={{ flex: totals.counts[key], backgroundColor: ink[key] }}
+          />
+        ))}
+      </View>
+      <View style={styles.legend}>
+        {outcomes.map((key) => {
+          const items = (
+            <>
+              <View style={[styles.marker, { backgroundColor: ink[key] }]} />
+              <HumText
+                type="meta"
+                color={colors.textPrimary}
+                style={{ flexShrink: 1 }}
+              >
+                {outcomeText(key)}
+              </HumText>
+              <HumText type="meta" mono color={colors.textPrimary}>
+                {totals.counts[key]}
+              </HumText>
+            </>
+          );
+          return onOpen ? (
+            <Press
+              key={key}
+              label={`${outcomeText(key)}, ${cyclesText(totals.counts[key])}`}
+              onPress={() => onOpen(key)}
+              style={[
+                styles.legendButton,
+                { minHeight: touchTarget[platform].size },
+              ]}
+            >
+              <View
+                style={[
+                  styles.legendValue,
+                  { backgroundColor: colors.surfaceSubtle },
+                ]}
+              >
+                {items}
+                <Icon
+                  name="chevron-right"
+                  size={14}
+                  color={colors.textSecondary}
+                />
+              </View>
+            </Press>
+          ) : (
+            <View key={key} style={styles.inline}>
+              {items}
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -368,6 +486,10 @@ function ReportSkeleton() {
 }
 
 export interface ComplianceReportProps {
+  orderLinks?: {
+    visible: ReadonlySet<string>;
+    open: (id: string, source: string) => void;
+  } | null;
   store: ComplianceStore;
   siteName: string;
   timeZone: string;
@@ -387,6 +509,7 @@ export function PmComplianceReport({
   covered,
   onClose,
   onOpenPm,
+  orderLinks,
 }: ComplianceReportProps) {
   useComplianceStore(store);
   const [pick, setPick] = useState(startPick);
@@ -457,6 +580,7 @@ export function PmComplianceReport({
               />
             ) : (
               <CyclesPage
+                orderLinks={orderLinks}
                 store={store}
                 range={pick.shown}
                 scope={page.scope}
@@ -806,8 +930,10 @@ function ReportBody({
   onOpenCycles: (scope: PmComplianceScope) => void;
   onOpenGroup: (group: Exclude<PmComplianceGroup, { kind: "site" }>) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const pad = usePad();
+  const [explaining, setExplaining] = useState(false);
+  const [findingAsset, setFindingAsset] = useState(false);
   const { site, definition } = copy;
   const shows = look(site.state, fresh);
   const assets = assetRows(copy.assets, allAssets);
@@ -817,6 +943,18 @@ function ReportBody({
       <View style={pad}>
         <NumberCard
           site={site}
+          history={
+            copy.periods?.length && site.due > 0 ? (
+              <CycleTimeline
+                key={copy.range.from + copy.range.to}
+                periods={copy.periods}
+                open={(period) =>
+                  onOpenCycles({ number: "due", group: siteGroup, period })
+                }
+              />
+            ) : null
+          }
+          onOpenOutcome={(number) => onOpenCycles({ number, group: siteGroup })}
           tone={shows.tone}
           lifted={shows.lifted}
           sentence={
@@ -836,27 +974,51 @@ function ReportBody({
               onPress={onChangeRange}
             />
           ) : null}
-        </NumberCard>
-      </View>
-      <View style={[styles.section, pad]}>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {complianceCopy.howCounted}
-        </HumText>
-        {[definition.metric, definition.target, definition.route].map((text) =>
-          text ? (
-            <HumText key={text} type="body" color={colors.textSecondary}>
-              {text}
+          <Press
+            label={complianceCopy.howCounted}
+            state={{ expanded: explaining }}
+            onPress={() => setExplaining((shown) => !shown)}
+            style={[
+              styles.inline,
+              styles.explainer,
+              {
+                minHeight: touchTarget[platform].size,
+                borderColor: colors.hairline,
+              },
+            ]}
+          >
+            <Icon name="info" size={17} color={colors.textSecondary} />
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={[styles.fill, styles.strong]}
+            >
+              {complianceCopy.howCounted}
             </HumText>
-          ) : null,
-        )}
+            <Icon
+              name={explaining ? "chevron-down" : "chevron-right"}
+              size={16}
+              color={colors.textSecondary}
+            />
+          </Press>
+          {explaining &&
+            [definition.metric, definition.target, definition.route].map(
+              (text) =>
+                text ? (
+                  <HumText key={text} type="body" color={colors.textSecondary}>
+                    {text}
+                  </HumText>
+                ) : null,
+            )}
+        </NumberCard>
       </View>
       <GroupNumbers totals={site} group={siteGroup} onOpen={onOpenCycles} />
       {copy.crews.length > 0 ? (
-        <Section title={complianceCopy.byCrew} foot={complianceCopy.crewNote}>
+        <Section
+          foldable
+          title={complianceCopy.byCrew}
+          foot={complianceCopy.crewNote}
+        >
           {copy.crews.map((row) => (
             <GroupRow
               key={row.crew?.id ?? "none"}
@@ -867,8 +1029,33 @@ function ReportBody({
           ))}
         </Section>
       ) : null}
+      {copy.assets.length > 7 ? (
+        <View style={pad}>
+          <SecondaryAction
+            label={complianceCopy.findAsset}
+            onPress={() => setFindingAsset(true)}
+          />
+          {findingAsset ? (
+            <OptionSheet
+              title={complianceCopy.byAsset}
+              options={copy.assets.map(({ asset }) => ({
+                id: asset.id,
+                label: asset.name,
+                ...(asset.code ? { detail: asset.code } : {}),
+              }))}
+              onClose={() => setFindingAsset(false)}
+              onPick={(id) => {
+                setFindingAsset(false);
+                const found = copy.assets.find((row) => row.asset.id === id);
+                if (found) onOpenGroup({ kind: "asset", asset: found.asset });
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {copy.assets.length > 0 ? (
         <Section
+          foldable
           title={complianceCopy.byAsset}
           foot={complianceCopy.assetNote(
             assets.length,
@@ -965,7 +1152,10 @@ function CountedList({
 }) {
   return (
     <>
-      <Section title={`${complianceCopy.counted} · ${countedNote(totals.due)}`}>
+      <Section
+        foldable
+        title={`${complianceCopy.counted} · ${countedNote(totals.due)}`}
+      >
         {PM_COUNTED_OUTCOMES.map((outcome) => (
           <OutcomeRow
             key={outcome}
@@ -977,6 +1167,7 @@ function CountedList({
         ))}
       </Section>
       <Section
+        foldable
         title={`${complianceCopy.leftOut} · ${leftOutNote(totals.left_out, totals.due)}`}
       >
         {LEFT_OUT.map((outcome) => (
@@ -1140,6 +1331,7 @@ function groupDetail(totals: PmComplianceTotals): string {
 }
 
 function CyclesPage({
+  orderLinks,
   store,
   range,
   scope,
@@ -1156,9 +1348,11 @@ function CyclesPage({
   timeZone: string;
   online: boolean;
   back: { label: string; onPress: () => void };
+  orderLinks: ComplianceReportProps["orderLinks"];
   onOpenPm: ((pm: PmComplianceCycle["pm"]) => void) | null;
 }) {
   const { colors, platform } = useShell();
+  const [explained, setExplained] = useState(false);
   const pad = usePad();
   useEffect(() => {
     if (online) void store.loadCycles(range, scope);
@@ -1181,9 +1375,33 @@ function CyclesPage({
         back={back}
       >
         <View style={pad}>
-          <HumText type="body" color={colors.textSecondary}>
-            {cyclesNote(scope.number, answer?.definition.metric ?? metric)}
-          </HumText>
+          {scope.number === "due" || scope.number === "late" ? (
+            <Press
+              label={complianceCopy.howCounted}
+              state={{ expanded: explained }}
+              onPress={() => setExplained((shown) => !shown)}
+              style={[styles.inline, { minHeight: touchTarget[platform].size }]}
+            >
+              <Icon name="info" size={16} color={colors.textSecondary} />
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={[styles.strong, styles.fill]}
+              >
+                {complianceCopy.howCounted}
+              </HumText>
+              <Icon
+                name={explained ? "chevron-down" : "chevron-right"}
+                size={16}
+                color={colors.textSecondary}
+              />
+            </Press>
+          ) : null}
+          {explained || (scope.number !== "due" && scope.number !== "late") ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {cyclesNote(scope.number, answer?.definition.metric ?? metric)}
+            </HumText>
+          ) : null}
         </View>
         {!online && answer ? (
           <View style={pad}>
@@ -1223,13 +1441,18 @@ function CyclesPage({
             body={complianceCopy.cyclesNone}
           />
         ) : (
-          <Section foot={onOpenPm ? complianceCopy.foot : undefined}>
+          <Section>
             {cycles.map((c) => (
               <CycleRow
                 key={`${c.pm.id}:${c.asset.id}:${c.cycle}`}
                 cycle={c}
                 timeZone={timeZone}
                 onOpen={onOpenPm ? () => onOpenPm(c.pm) : null}
+                onOrder={
+                  c.work_order && orderLinks?.visible.has(c.work_order.id)
+                    ? (id) => orderLinks.open(id, cyclesTitle(scope.number))
+                    : null
+                }
               />
             ))}
           </Section>
@@ -1247,17 +1470,20 @@ function CyclesPage({
 }
 
 function CycleRow({
+  onOrder,
   cycle,
   timeZone,
   onOpen,
 }: {
+  onOrder: ((id: string) => void) | null;
   cycle: PmComplianceCycle;
   timeZone: string;
   onOpen: (() => void) | null;
 }) {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   const line = pmComplianceCycleLine(cycle);
   const status = statusText(line.status, timeZone);
+  const meta = cycleMeta(cycle);
   const extra = [
     line.status.kind === "act" && line.status.reason
       ? quoteText(line.status.reason)
@@ -1273,11 +1499,18 @@ function CycleRow({
         <HumText type="row-title" color={colors.textPrimary}>
           {cycle.pm.name}
         </HumText>
-        <MetaLine
-          parts={cycleMeta(cycle)}
-          type="meta"
-          color={colors.textSecondary}
-        />
+        <View>
+          <MetaLine
+            parts={meta.slice(0, 2)}
+            type="meta"
+            color={colors.textSecondary}
+          />
+          <MetaLine
+            parts={meta.slice(2)}
+            type="meta"
+            color={colors.textSecondary}
+          />
+        </View>
         <View style={styles.inline}>
           <Icon
             name={outcomeIcons[cycle.outcome]}
@@ -1294,15 +1527,13 @@ function CycleRow({
           </HumText>
         ))}
       </View>
-      {onOpen && platform === "ios" ? (
+      {onOpen ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
       ) : null}
     </>
   );
-  const spoken = [cycle.pm.name, ...cycleMeta(cycle), status, ...extra].join(
-    ", ",
-  );
-  return onOpen ? (
+  const spoken = [cycle.pm.name, ...meta, status, ...extra].join(", ");
+  const pm = onOpen ? (
     <Press label={spoken} onPress={onOpen} style={styles.cycle}>
       {body}
     </Press>
@@ -1315,6 +1546,24 @@ function CycleRow({
       {body}
     </View>
   );
+  const order = cycle.work_order;
+  if (!order || !onOrder) return pm;
+  return (
+    <View>
+      {pm}
+      <Press
+        label={complianceCopy.openOrder(order.number)}
+        onPress={() => onOrder(order.id)}
+        style={[styles.inline, styles.orderLink]}
+      >
+        <Icon name="work" size={16} color={colors.textSecondary} />
+        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          {order.number}
+        </HumText>
+        <Icon name="chevron-right" size={15} color={colors.textSecondary} />
+      </Press>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -1323,8 +1572,45 @@ const styles = StyleSheet.create({
   tabular: { fontVariant: ["tabular-nums"] },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   section: { gap: spacing.sm },
+  explainer: { borderTopWidth: StyleSheet.hairlineWidth },
   lines: { gap: spacing.unit },
-  number: { gap: spacing.unit },
+  number: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.xl,
+    rowGap: spacing.sm,
+    alignItems: "center",
+  },
+  complianceRate: {
+    fontSize: 44,
+    lineHeight: 50,
+    letterSpacing: -0.7,
+    fontWeight: "600",
+  },
+  target: { gap: spacing.unit, maxWidth: "100%" },
+  legend: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.sm,
+    rowGap: spacing.sm,
+  },
+  legendButton: { justifyContent: "center", maxWidth: "100%" },
+  legendValue: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  outcomeBar: {
+    flexDirection: "row",
+    gap: 2,
+    height: 8,
+    borderRadius: radius.sm,
+    overflow: "hidden",
+  },
+  marker: { width: 9, height: 9, borderRadius: 3 },
   pill: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -1358,6 +1644,12 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+  },
+  orderLink: {
+    minHeight: 48,
+    alignSelf: "flex-start",
+    paddingHorizontal: spacing.lg,
+    marginTop: -spacing.sm,
   },
   cycle: {
     flexDirection: "row",

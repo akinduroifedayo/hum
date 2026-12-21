@@ -177,6 +177,7 @@ export function CorrectOtherCostSheet({
                 styles.body,
                 clearance === null ? null : { paddingBottom: clearance },
               ]}
+              keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
             >
               <Input

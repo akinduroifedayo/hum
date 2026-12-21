@@ -10,6 +10,7 @@ import {
   type Session,
   spokenText,
   type TechnicalOwnerKind,
+  technicalFileMatches,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -32,6 +33,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
+import { switchLook } from "../primitives.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
@@ -72,6 +74,7 @@ import {
   DocumentMeta,
   DocumentProblem,
   DocumentRow,
+  DocumentSearch,
   documentStyles,
 } from "./ui";
 import { workOrderDocumentsCopy } from "./work-order-documents.ts";
@@ -211,6 +214,7 @@ function RecordDocuments({
     return cached ? documentList(cached) : null;
   });
   const [listError, setListError] = useState(false);
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [document, setDocument] = useState<DocumentDetail | null>(null);
@@ -525,6 +529,14 @@ function RecordDocuments({
 
   function content(inline = false) {
     if (inline || route?.kind === "list") {
+      const groups = list?.groups
+        .map((group) => ({
+          ...group,
+          documents: group.documents.filter((doc) =>
+            technicalFileMatches(query, doc.title, doc.owner, doc.newest),
+          ),
+        }))
+        .filter((group) => group.documents.length);
       return (
         <>
           {!inline ? (
@@ -579,35 +591,44 @@ function RecordDocuments({
               {copy.empty}
             </HumText>
           ) : null}
-          {list?.groups.map((group) => (
-            <Section
-              key={group.source}
-              title={
-                inline
-                  ? undefined
-                  : owner.kind === "asset" && group.source !== "part"
-                    ? groupTitles[group.source]
-                    : copy.technical
-              }
-              count={group.documents.length}
-            >
-              {group.documents.map((row) => (
-                <TechnicalDocumentRow
-                  key={row.id}
-                  row={row}
-                  source={group.source}
-                  online={online}
-                  showNeedsUpdate={
-                    (row.open_notes ?? 0) > 0 &&
-                    (row.owner.kind === "part"
-                      ? list.powers.edit
-                      : documentPowersIn(session, row.owner.kind).edit)
-                  }
-                  onPress={() => push({ kind: "document", id: row.id })}
-                />
-              ))}
-            </Section>
-          ))}
+          {list && list.count > 0 ? (
+            <DocumentSearch
+              query={query}
+              setQuery={setQuery}
+              total={list.count}
+              empty={!groups?.length}
+            />
+          ) : null}
+          {list &&
+            groups?.map((group) => (
+              <Section
+                key={group.source}
+                title={
+                  inline
+                    ? undefined
+                    : owner.kind === "asset" && group.source !== "part"
+                      ? groupTitles[group.source]
+                      : copy.technical
+                }
+                count={group.documents.length}
+              >
+                {group.documents.map((row) => (
+                  <TechnicalDocumentRow
+                    key={row.id}
+                    row={row}
+                    source={group.source}
+                    online={online}
+                    showNeedsUpdate={
+                      (row.open_notes ?? 0) > 0 &&
+                      (row.owner.kind === "part"
+                        ? list.powers.edit
+                        : documentPowersIn(session, row.owner.kind).edit)
+                    }
+                    onPress={() => push({ kind: "document", id: row.id })}
+                  />
+                ))}
+              </Section>
+            ))}
           {actions.add ? (
             <DocumentAction
               label={copy.add}
@@ -747,7 +768,13 @@ function RecordDocuments({
       <>
         <DocumentMeta type="telemetry" color={colors.textSecondary}>
           {documentFileLine(file)}
+          {current.versions[0]?.id !== file.id
+            ? ` · ${t("mobile.documents.earlier")}`
+            : null}
         </DocumentMeta>
+        <HumText type="body" color={colors.textSecondary}>
+          {file.file_name} · {file.created_by_name}
+        </HumText>
         {current.archived_at ? (
           <HumText type="body" color={colors.textSecondary}>
             {t("mobile.documents.DocumentsEntry.RecordDocuments.content.2")}
@@ -801,12 +828,7 @@ function RecordDocuments({
                 onValueChange={(next) =>
                   void toggleKeepOnPhones(current.id, next)
                 }
-                trackColor={{
-                  true: colors.textPrimary,
-                  false: colors.hairlineStrong,
-                }}
-                thumbColor={colors.surface}
-                ios_backgroundColor={colors.hairlineStrong}
+                {...switchLook(colors)}
               />
             </View>
             {keepError ? (

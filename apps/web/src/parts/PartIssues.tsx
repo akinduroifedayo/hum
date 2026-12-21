@@ -233,7 +233,7 @@ export function PartIssues({
   const close = () => setOpen(null);
   return (
     <section className="part-issues">
-      <h3>{t("session.part-issue.used")}</h3>
+      <h3 className="hum-type-title-section">{t("session.part-issue.used")}</h3>
       {part?.storerooms.some((room) =>
         room.bins.some((bin) => bin.on_hand < 0),
       ) && <p className="part-issue-count">{t("session.part-issue.count")}</p>}

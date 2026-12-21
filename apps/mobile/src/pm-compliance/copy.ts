@@ -33,6 +33,7 @@ export function dayText(day: string, year = true): string {
 }
 
 export function datesText(from: string, to: string): string {
+  if (from === to) return dayText(to);
   return t("mobile.pm-compliance.dates", {
     from: dayText(from, from.slice(0, 4) !== to.slice(0, 4)),
     to: dayText(to),
@@ -112,13 +113,6 @@ export function moreText(count: number): string {
 
 export function homeDetail(totals: PmComplianceTotals): string {
   return t("mobile.pm-compliance.home.detail", {
-    onTime: totals.counts.on_time,
-    count: totals.due,
-  });
-}
-
-export function homeSentence(totals: PmComplianceTotals): string {
-  return t("mobile.pm-compliance.home.sentence", {
     onTime: totals.counts.on_time,
     count: totals.due,
   });
@@ -359,9 +353,9 @@ export const complianceCopy = {
   byAsset: t("mobile.pm-compliance.byAsset"),
   assetNote: (shown: number, total: number) =>
     t("mobile.pm-compliance.assetNote", { shown, total }),
+  findAsset: t("mobile.pm-compliance.findAsset"),
   showAll: (total: number) => t("mobile.pm-compliance.showAll", { total }),
   offTitle: t("mobile.pm-compliance.off.title"),
-  foot: t("mobile.pm-compliance.cyclesFoot"),
   cyclesFailed: t("mobile.pm-compliance.cyclesFailed"),
   cyclesFailedBody: t("mobile.pm-compliance.cyclesFailedBody"),
   cyclesOffline: t("mobile.pm-compliance.cyclesOffline"),
@@ -387,5 +381,6 @@ export const complianceCopy = {
     after_today: t("mobile.pm-compliance.choose.afterToday"),
     after_to: t("mobile.pm-compliance.choose.afterTo"),
   },
+  openOrder: (code: string) => t("mobile.pmHistory.openOrder", { code }),
   openReport: t("mobile.pm-compliance.home.openReport"),
 };

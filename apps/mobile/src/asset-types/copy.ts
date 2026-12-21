@@ -10,6 +10,7 @@ export const typesScreen = {
   title: t("mobile.asset-types.copy.typesScreen.title"),
   back: t("mobile.asset-types.copy.typesScreen.back"),
   newType: t("mobile.asset-types.copy.typesScreen.newType"),
+  mostUsed: t("mobile.asset-types.copy.typesScreen.mostUsed"),
   find: t("mobile.asset-types.copy.typesScreen.find"),
   clearSearch: t("mobile.asset-types.copy.typesScreen.clearSearch"),
   all: t("mobile.asset-types.copy.typesScreen.all"),
@@ -212,6 +213,8 @@ export const criticality = {
   save: t("mobile.asset-types.copy.criticality.save"),
   /** `Production 4` */
   setter: (question: string, answer: number) => `${question} ${answer}`,
+  score: (label: string, score: number) =>
+    t("mobile.asset-types.copy.criticality.score", { label, score }),
   setsLevel: t("mobile.asset-types.copy.criticality.setsLevel"),
   levelTitle: (level: string) =>
     t("mobile.asset-types.copy.criticality.levelTitle", { level }),

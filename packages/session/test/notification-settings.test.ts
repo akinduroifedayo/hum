@@ -3,9 +3,13 @@ import { describe, it } from "node:test";
 import {
   type CrewShift,
   effectiveChannels,
+  followSiteChannel,
   inClockRange,
   localClock,
+  type MyNotificationSettings,
+  myNotificationDraft,
   NOTIFICATION_SETTING_KINDS,
+  notificationDraftChanged,
   notificationEventLabel,
   parseNotificationChoices,
   parseQuietHours,
@@ -35,6 +39,73 @@ const nights: CrewShift = {
 const utc = (iso: string) => new Date(`${iso}Z`);
 
 describe("notification settings (#413, Notifications rules 4 and 5)", () => {
+  it("distinguishes an explicit matching choice from following the site", () => {
+    const view: MyNotificationSettings = {
+      version: 1,
+      site_id: "site",
+      mail: true,
+      push_mode: "fetch",
+      crews: [],
+      quiet: null,
+      any_hour_urgent: false,
+      now: { quiet: null, until: null, held: 0 },
+      events: [
+        {
+          kind: "work_due",
+          inbox: true,
+          site_push: true,
+          site_email: false,
+          push: true,
+          email: false,
+          chosen: null,
+        },
+      ],
+    };
+    const draft = myNotificationDraft(view);
+    assert.equal(notificationDraftChanged(view, draft), false);
+    draft.choices.work_due = { push: true };
+    assert.equal(notificationDraftChanged(view, draft), true);
+    draft.choices = followSiteChannel(draft.choices, "work_due", "push");
+    assert.equal(notificationDraftChanged(view, draft), false);
+    draft.quiet = { from: "22:00", to: "06:00", time_zone: "America/Chicago" };
+    assert.equal(notificationDraftChanged(view, draft), true);
+  });
+
+  it("can follow the site per channel without writing a hidden choice", () => {
+    const before = {
+      work_due: { push: false, email: true },
+      work_assigned: { push: true },
+    };
+    const next = followSiteChannel(before, "work_due", "push");
+    assert.deepEqual(next, {
+      work_due: { email: true },
+      work_assigned: { push: true },
+    });
+    assert.equal(before.work_due.push, false);
+    assert.deepEqual(followSiteChannel(next, "work_due", "email"), {
+      work_assigned: { push: true },
+    });
+    assert.equal(next.work_due?.email, true);
+    assert.equal(
+      effectiveChannels(
+        "work_due",
+        next,
+        { work_due: { push: true, email: false } },
+        true,
+      ).push,
+      true,
+    );
+    assert.equal(
+      effectiveChannels(
+        "work_due",
+        next,
+        { work_due: { push: false, email: false } },
+        true,
+      ).push,
+      false,
+    );
+  });
+
   it("lets a person choose for every event that makes an inbox row, never a queue count", () => {
     assert.ok(NOTIFICATION_SETTING_KINDS.includes("work_assigned"));
     assert.ok(NOTIFICATION_SETTING_KINDS.includes("equipment_flagged"));

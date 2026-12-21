@@ -21,12 +21,17 @@ export function defaultPmTimingLine(pm: Timed): string {
   ].join(" · ");
 }
 
+export function defaultPmSchedule(pm: Timed) {
+  return {
+    interval: every(pm.interval_days),
+    lead: t("session.default-pms.opensShort", { count: pm.lead_days }),
+    steps: defaultPmStepsLine(pm.steps.length),
+  };
+}
+
 export function defaultPmShortLine(pm: Timed): string {
-  return [
-    every(pm.interval_days),
-    t("session.default-pms.opensShort", { count: pm.lead_days }),
-    defaultPmStepsLine(pm.steps.length),
-  ].join(" · ");
+  const { interval, lead, steps } = defaultPmSchedule(pm);
+  return [interval, lead, steps].join(" · ");
 }
 
 export function defaultPmRemoveLine(pm: Timed, organisation: string): string {

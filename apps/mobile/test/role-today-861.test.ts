@@ -569,6 +569,35 @@ describe("Supervisor: crew and review", () => {
 });
 
 describe("Planner: the week", () => {
+  const unmet = [
+    { check: "parts_kitted", met: false },
+  ] as WorkOrder["readiness"];
+
+  it("keeps prior shifts separate from the weekly readiness count", () => {
+    const week = weekOf(
+      [
+        order("night", { scheduled_day: "2026-11-29", readiness: unmet }),
+        order("mon", { scheduled_day: "2026-11-30", readiness: unmet }),
+        order("done", { scheduled_day: "2026-11-29", status: "complete" }),
+      ],
+      TODAY,
+    );
+    assert.equal(week.total, 1);
+    assert.equal(week.days[0]?.notReady, 1);
+    assert.equal(week.notReady, 1);
+    assert.deepEqual(
+      week.earlier.map((r) => r.id),
+      ["night"],
+    );
+    assert.deepEqual(
+      week.affected.map((r) => r.id),
+      ["mon"],
+    );
+    assert.equal(
+      weekOf([order("night", { scheduled_day: "2026-11-29" })], TODAY).quiet,
+      null,
+    );
+  });
   it("labels every day, including zero, and the total", () => {
     const week = weekOf(
       [order("1", { scheduled_day: "2026-12-04" }), order("2")],
@@ -595,9 +624,6 @@ describe("Planner: the week", () => {
   });
 
   it("names a day's unready work and lists late and unready work first", () => {
-    const unmet = [
-      { check: "parts_kitted", met: false },
-    ] as WorkOrder["readiness"];
     const week = weekOf(
       [
         order("late", {
@@ -616,6 +642,10 @@ describe("Planner: the week", () => {
       TODAY,
     );
     assert.deepEqual(week.exceptions, ["Friday · 2 of 4 not ready"]);
+    assert.equal(week.notReady, 2);
+    assert.equal(week.affected[1]?.plannedDay, "Fri 4 Dec");
+    assert.match(week.affected[1]?.label ?? "", /Fri 4 Dec/);
+    assert.equal(week.affected[0]?.plannedDay, undefined);
     assert.deepEqual(
       week.affected.map((r) => [r.id, r.meta]),
       [
@@ -634,6 +664,12 @@ describe("Planner: the week", () => {
     assert.equal(week.quiet, null);
     // `late` is still Scheduled on Monday: the footer drops `None late`.
     assert.equal(week.footer, "6 work orders");
+    assert.deepEqual(
+      week.days[4]?.rows.map((row) => row.id),
+      ["f1", "f2", "f3", "done"],
+    );
+    assert.equal(week.days[4]?.rows.length, week.days[4]?.count);
+    assert.deepEqual(week.days[2]?.rows, []);
     assert.match(week.days[4]?.spoken ?? "", /Fri 4 Dec, 4, Friday · 2 of 4/);
   });
 

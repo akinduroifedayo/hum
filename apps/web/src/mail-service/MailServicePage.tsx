@@ -393,24 +393,30 @@ export function MailServicePage({
         role="status"
         aria-label={words.loading()}
       >
-        <div className="mail-group">
-          <span className="hum-skeleton mail-skel is-field" />
-          <div className="mail-pair">
-            <span className="hum-skeleton mail-skel is-field" />
-            <span className="hum-skeleton mail-skel is-field" />
+        <div className="mail-columns">
+          <div className="mail-stack">
+            <div className="mail-group">
+              <span className="hum-skeleton mail-skel is-field" />
+              <div className="mail-pair">
+                <span className="hum-skeleton mail-skel is-field" />
+                <span className="hum-skeleton mail-skel is-field" />
+              </div>
+              <span className="hum-skeleton mail-skel is-help" />
+              <span className="hum-skeleton mail-skel is-help is-short" />
+            </div>
+            <div className="mail-group">
+              <span className="hum-skeleton mail-skel is-field" />
+              <span className="hum-skeleton mail-skel is-field" />
+              <span className="hum-skeleton mail-skel is-help" />
+            </div>
           </div>
-          <span className="hum-skeleton mail-skel is-help" />
-          <span className="hum-skeleton mail-skel is-help is-short" />
-        </div>
-        <div className="mail-group">
-          <span className="hum-skeleton mail-skel is-field" />
-          <span className="hum-skeleton mail-skel is-field" />
-          <span className="hum-skeleton mail-skel is-help" />
-        </div>
-        <div className="mail-group">
-          <span className="hum-skeleton mail-skel is-field" />
-          <span className="hum-skeleton mail-skel is-field" />
-          <span className="hum-skeleton mail-skel is-help" />
+          <div className="mail-stack">
+            <div className="mail-group">
+              <span className="hum-skeleton mail-skel is-field" />
+              <span className="hum-skeleton mail-skel is-field" />
+              <span className="hum-skeleton mail-skel is-help" />
+            </div>
+          </div>
         </div>
       </div>
     ) : null
@@ -463,327 +469,341 @@ export function MailServicePage({
         <SheetNote tone="neutral" icon="wifi-off" body={words.offline()} />
       ) : null}
 
-      <fieldset className="mail-group" disabled={state.phase === "saving"}>
-        <legend className="mail-group-title">{words.server()}</legend>
-        <Field label={words.host()} error={error("host")}>
-          {(control) => (
-            <input
-              {...control}
-              ref={ref("host")}
-              className="hum-input auth-input"
-              placeholder={words.hostPlaceholder()}
-              autoComplete="off"
-              spellCheck={false}
-              value={draft.host}
-              onChange={(e) =>
-                dispatch({ type: "edit", field: "host", value: e.target.value })
-              }
-            />
-          )}
-        </Field>
-        <div className="mail-pair">
-          <div className="mail-port">
-            <Field label={words.port()} error={error("port")}>
+      <div className="mail-columns">
+        <div className="mail-stack">
+          <fieldset className="mail-group" disabled={state.phase === "saving"}>
+            <legend className="mail-group-title">{words.server()}</legend>
+            <Field label={words.host()} error={error("host")}>
               {(control) => (
                 <input
                   {...control}
-                  ref={ref("port")}
-                  className="hum-input auth-input mail-mono"
-                  inputMode="numeric"
+                  ref={ref("host")}
+                  className="hum-input auth-input"
+                  placeholder={words.hostPlaceholder()}
                   autoComplete="off"
-                  value={draft.port}
+                  spellCheck={false}
+                  value={draft.host}
                   onChange={(e) =>
                     dispatch({
                       type: "edit",
-                      field: "port",
+                      field: "host",
                       value: e.target.value,
                     })
                   }
                 />
               )}
             </Field>
-          </div>
-          <Field label={words.security()}>
-            {(control) => (
-              <div className="auth-input-wrap auth-chevron">
-                <select
-                  {...control}
-                  className="hum-input auth-input has-trailing"
-                  value={draft.security}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "security",
-                      value: e.target.value as MailSecurity,
-                    })
-                  }
-                >
-                  {mailSecurities.map((s) => (
-                    <option key={s} value={s}>
-                      {words.securityOption[s]()}
-                    </option>
-                  ))}
-                </select>
-                <Icon id="chevron-down" size={14} />
+            <div className="mail-pair">
+              <div className="mail-port">
+                <Field label={words.port()} error={error("port")}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      ref={ref("port")}
+                      className="hum-input auth-input mail-mono"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={draft.port}
+                      onChange={(e) =>
+                        dispatch({
+                          type: "edit",
+                          field: "port",
+                          value: e.target.value,
+                        })
+                      }
+                    />
+                  )}
+                </Field>
               </div>
-            )}
-          </Field>
-        </div>
-        <p className="auth-help-text">{words.securityHelp()}</p>
-      </fieldset>
+              <Field label={words.security()}>
+                {(control) => (
+                  <div className="auth-input-wrap auth-chevron">
+                    <select
+                      {...control}
+                      className="hum-input auth-input has-trailing"
+                      value={draft.security}
+                      onChange={(e) =>
+                        dispatch({
+                          type: "security",
+                          value: e.target.value as MailSecurity,
+                        })
+                      }
+                    >
+                      {mailSecurities.map((s) => (
+                        <option key={s} value={s}>
+                          {words.securityOption[s]()}
+                        </option>
+                      ))}
+                    </select>
+                    <Icon id="chevron-down" size={14} />
+                  </div>
+                )}
+              </Field>
+            </div>
+            <p className="auth-help-text">{words.securityHelp()}</p>
+          </fieldset>
 
-      <fieldset className="mail-group" disabled={state.phase === "saving"}>
-        <legend className="mail-group-title">
-          {words.signIn()}{" "}
-          <span className="mail-caption">{words.signInCaption()}</span>
-        </legend>
-        <Field label={words.username()} error={error("username")}>
-          {(control) => (
-            <input
-              {...control}
-              ref={ref("username")}
-              className="hum-input auth-input"
-              autoComplete="off"
-              spellCheck={false}
-              value={draft.username}
-              onChange={(e) =>
-                dispatch({
-                  type: "edit",
-                  field: "username",
-                  value: e.target.value,
-                })
-              }
-            />
-          )}
-        </Field>
-        <Field
-          label={
-            line.kind === "input" || line.kind === "saved"
-              ? words.password()
-              : words.newPassword()
-          }
-          error={error("password")}
-        >
-          {(control) => (
-            <>
-              {line.kind === "saved" ? (
-                <div className="ai-saved-secret mail-saved" id={control.id}>
-                  <span className="mail-saved-text">
-                    <Icon id="lock" size={16} />
-                    {words.passwordSaved()}
-                  </span>
-                  <button
-                    type="button"
-                    className="ai-text-button"
-                    onClick={() => {
-                      focusPassword.current = true;
-                      dispatch({ type: "replace" });
-                    }}
-                  >
-                    {words.replace()}
-                  </button>
-                </div>
-              ) : (
-                <PasswordInput
+          <fieldset className="mail-group" disabled={state.phase === "saving"}>
+            <legend className="mail-group-title">
+              {words.signIn()}{" "}
+              <span className="mail-caption">{words.signInCaption()}</span>
+            </legend>
+            <Field label={words.username()} error={error("username")}>
+              {(control) => (
+                <input
                   {...control}
-                  inputRef={(el) => {
-                    passwordRef.current = el;
-                    ref("password")(el);
-                  }}
-                  showLabel={words.show()}
+                  ref={ref("username")}
+                  className="hum-input auth-input"
                   autoComplete="off"
-                  value={draft.password}
+                  spellCheck={false}
+                  value={draft.username}
                   onChange={(e) =>
                     dispatch({
                       type: "edit",
-                      field: "password",
+                      field: "username",
                       value: e.target.value,
                     })
                   }
                 />
               )}
-              <p
-                className={`auth-help-text${line.kind === "removes" ? " mail-warn" : ""}`}
-              >
-                {line.help}
-                {line.kind === "replacing" ? (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="ai-text-button"
-                      onClick={() => dispatch({ type: "keepSaved" })}
-                    >
-                      {words.keepSaved()}
-                    </button>
-                  </>
-                ) : null}
-              </p>
-            </>
-          )}
-        </Field>
-      </fieldset>
-
-      <fieldset className="mail-group" disabled={state.phase === "saving"}>
-        <legend className="mail-group-title">{words.sender()}</legend>
-        <Field label={words.fromName()} error={error("from_name")}>
-          {(control) => (
-            <input
-              {...control}
-              ref={ref("from_name")}
-              className="hum-input auth-input"
-              placeholder={words.fromNamePlaceholder(site.name)}
-              autoComplete="off"
-              value={draft.fromName}
-              onChange={(e) =>
-                dispatch({
-                  type: "edit",
-                  field: "fromName",
-                  value: e.target.value,
-                })
+            </Field>
+            <Field
+              label={
+                line.kind === "input" || line.kind === "saved"
+                  ? words.password()
+                  : words.newPassword()
               }
-            />
-          )}
-        </Field>
-        <Field
-          label={words.fromAddress()}
-          help={words.senderHelp(site.name)}
-          error={error("from_address")}
-        >
-          {(control) => (
-            <input
-              {...control}
-              ref={ref("from_address")}
-              className="hum-input auth-input"
-              type="email"
-              placeholder={words.fromAddressPlaceholder()}
-              autoComplete="off"
-              spellCheck={false}
-              value={draft.fromAddress}
-              onChange={(e) =>
-                dispatch({
-                  type: "edit",
-                  field: "fromAddress",
-                  value: e.target.value,
-                })
-              }
-            />
-          )}
-        </Field>
-      </fieldset>
-
-      <div className="mail-group mail-actions">
-        {state.errors.length > 0 ? (
-          <SheetNote
-            tone="redline"
-            icon="alert"
-            title={words.summary(state.errors.length)}
-            body=""
-          />
-        ) : null}
-        {actionError ? (
-          <SheetNote tone="redline" icon="alert" title={actionError} body="" />
-        ) : null}
-        <div className="mail-buttons">
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            aria-busy={state.phase === "saving"}
-            disabled={!maySave(state, online)}
-          >
-            {state.phase === "saving" ? (
-              <>
-                <span className="hum-spinner" aria-hidden="true" />
-                {words.saving()}
-              </>
-            ) : (
-              words.save()
-            )}
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            aria-busy={state.phase === "testing"}
-            disabled={!mayTest(state, online)}
-            onClick={() => void sendTest()}
-          >
-            {state.phase === "testing" ? (
-              <>
-                <span className="hum-spinner" aria-hidden="true" />
-                {words.sendingTest()}
-              </>
-            ) : (
-              <>
-                <Icon id="send" size={16} />
-                {words.sendTest()}
-              </>
-            )}
-          </button>
-          {showsCancel(state) ? (
-            <button
-              type="button"
-              className="hum-btn mail-ghost"
-              disabled={busy}
-              onClick={() => {
-                setActionError(null);
-                dispatch({ type: "cancel" });
-              }}
+              error={error("password")}
             >
-              {words.cancel()}
-            </button>
+              {(control) => (
+                <>
+                  {line.kind === "saved" ? (
+                    <div className="ai-saved-secret mail-saved" id={control.id}>
+                      <span className="mail-saved-text">
+                        <Icon id="lock" size={16} />
+                        {words.passwordSaved()}
+                      </span>
+                      <button
+                        type="button"
+                        className="ai-text-button"
+                        onClick={() => {
+                          focusPassword.current = true;
+                          dispatch({ type: "replace" });
+                        }}
+                      >
+                        {words.replace()}
+                      </button>
+                    </div>
+                  ) : (
+                    <PasswordInput
+                      {...control}
+                      inputRef={(el) => {
+                        passwordRef.current = el;
+                        ref("password")(el);
+                      }}
+                      showLabel={words.show()}
+                      autoComplete="off"
+                      value={draft.password}
+                      onChange={(e) =>
+                        dispatch({
+                          type: "edit",
+                          field: "password",
+                          value: e.target.value,
+                        })
+                      }
+                    />
+                  )}
+                  <p
+                    className={`auth-help-text${line.kind === "removes" ? " mail-warn" : ""}`}
+                  >
+                    {line.help}
+                    {line.kind === "replacing" ? (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="ai-text-button"
+                          onClick={() => dispatch({ type: "keepSaved" })}
+                        >
+                          {words.keepSaved()}
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
+                </>
+              )}
+            </Field>
+          </fieldset>
+        </div>
+        <div className="mail-stack">
+          <fieldset className="mail-group" disabled={state.phase === "saving"}>
+            <legend className="mail-group-title">{words.sender()}</legend>
+            <Field label={words.fromName()} error={error("from_name")}>
+              {(control) => (
+                <input
+                  {...control}
+                  ref={ref("from_name")}
+                  className="hum-input auth-input"
+                  placeholder={words.fromNamePlaceholder(site.name)}
+                  autoComplete="off"
+                  value={draft.fromName}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "edit",
+                      field: "fromName",
+                      value: e.target.value,
+                    })
+                  }
+                />
+              )}
+            </Field>
+            <Field
+              label={words.fromAddress()}
+              help={words.senderHelp(site.name)}
+              error={error("from_address")}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  ref={ref("from_address")}
+                  className="hum-input auth-input"
+                  type="email"
+                  placeholder={words.fromAddressPlaceholder()}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draft.fromAddress}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "edit",
+                      field: "fromAddress",
+                      value: e.target.value,
+                    })
+                  }
+                />
+              )}
+            </Field>
+          </fieldset>
+
+          <div className="mail-group mail-actions">
+            {state.errors.length > 0 ? (
+              <SheetNote
+                tone="redline"
+                icon="alert"
+                title={words.summary(state.errors.length)}
+                body=""
+              />
+            ) : null}
+            {actionError ? (
+              <SheetNote
+                tone="redline"
+                icon="alert"
+                title={actionError}
+                body=""
+              />
+            ) : null}
+            <div className="mail-buttons">
+              <button
+                type="submit"
+                className="hum-btn hum-btn--primary"
+                aria-busy={state.phase === "saving"}
+                disabled={!maySave(state, online)}
+              >
+                {state.phase === "saving" ? (
+                  <>
+                    <span className="hum-spinner" aria-hidden="true" />
+                    {words.saving()}
+                  </>
+                ) : (
+                  words.save()
+                )}
+              </button>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-busy={state.phase === "testing"}
+                disabled={!mayTest(state, online)}
+                onClick={() => void sendTest()}
+              >
+                {state.phase === "testing" ? (
+                  <>
+                    <span className="hum-spinner" aria-hidden="true" />
+                    {words.sendingTest()}
+                  </>
+                ) : (
+                  <>
+                    <Icon id="send" size={16} />
+                    {words.sendTest()}
+                  </>
+                )}
+              </button>
+              {showsCancel(state) ? (
+                <button
+                  type="button"
+                  className="hum-btn mail-ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setActionError(null);
+                    dispatch({ type: "cancel" });
+                  }}
+                >
+                  {words.cancel()}
+                </button>
+              ) : null}
+            </div>
+            <p className="auth-help-text">
+              {words.testHelp(saved?.recipient ?? "")}
+            </p>
+            {result ? (
+              result.kind === "sent" ? (
+                <p className="mail-test is-sent" role="status">
+                  <Icon id="check" size={16} />
+                  <span>{result.text}</span>
+                </p>
+              ) : (
+                <div className="auth-note tone-redline mail-test" role="status">
+                  <Icon id="alert" size={16} />
+                  <p>
+                    <Mono text={result.text} mono={result.mono} />
+                  </p>
+                </div>
+              )
+            ) : null}
+          </div>
+
+          <div className="mail-group mail-row">
+            <div>
+              <p className="mail-row-title">{words.deliveryLog()}</p>
+              <p className="auth-help-text">{words.deliveryLogHelp()}</p>
+            </div>
+            {onOpenDeliveryLog ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onOpenDeliveryLog}
+              >
+                <Icon id="history" size={16} />
+                {words.openDeliveryLog()}
+              </button>
+            ) : null}
+          </div>
+
+          {saved?.status === "on" && mayTurnOff(state, online) ? (
+            <div className="mail-group mail-row">
+              <div>
+                <p className="mail-row-title">{words.turnOffTitle()}</p>
+                <p className="auth-help-text">{words.turnOffHelp(site.name)}</p>
+              </div>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={openConfirm}
+              >
+                {words.turnOff()}
+              </button>
+            </div>
           ) : null}
         </div>
-        <p className="auth-help-text">
-          {words.testHelp(saved?.recipient ?? "")}
-        </p>
-        {result ? (
-          result.kind === "sent" ? (
-            <p className="mail-test is-sent" role="status">
-              <Icon id="check" size={16} />
-              <span>{result.text}</span>
-            </p>
-          ) : (
-            <div className="auth-note tone-redline mail-test" role="status">
-              <Icon id="alert" size={16} />
-              <p>
-                <Mono text={result.text} mono={result.mono} />
-              </p>
-            </div>
-          )
-        ) : null}
       </div>
-
-      <div className="mail-group mail-row">
-        <div>
-          <p className="mail-row-title">{words.deliveryLog()}</p>
-          <p className="auth-help-text">{words.deliveryLogHelp()}</p>
-        </div>
-        {onOpenDeliveryLog ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onOpenDeliveryLog}
-          >
-            <Icon id="history" size={16} />
-            {words.openDeliveryLog()}
-          </button>
-        ) : null}
-      </div>
-
-      {saved?.status === "on" && mayTurnOff(state, online) ? (
-        <div className="mail-group mail-row">
-          <div>
-            <p className="mail-row-title">{words.turnOffTitle()}</p>
-            <p className="auth-help-text">{words.turnOffHelp(site.name)}</p>
-          </div>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={openConfirm}
-          >
-            {words.turnOff()}
-          </button>
-        </div>
-      ) : null}
     </form>
   );
 

@@ -195,6 +195,20 @@ export interface RemovedAssetTypeField extends AssetTypeField {
   removedBy: string;
 }
 
+/** Report the matching field when the type name alone does not explain the hit. */
+export function assetTypeMatch(type: AssetType, query: string): string | null {
+  const needle = query.trim().toLocaleLowerCase();
+  if (type.name.toLocaleLowerCase().includes(needle)) return type.name;
+  return (
+    type.fields.find((field) => field.name.toLocaleLowerCase().includes(needle))
+      ?.name ?? null
+  );
+}
+
+export function bySiteUsage(a: AssetType, b: AssetType): number {
+  return b.siteCount - a.siteCount;
+}
+
 export interface AssetType {
   id: string;
   /** Send back in a change; a newer version on the server answers version_conflict. */

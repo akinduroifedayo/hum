@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/mobile";
-import { formatHours } from "@hum/session";
+import { estimateText } from "@hum/session";
 import { iconSize, radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { PrimaryButton } from "../auth/ui";
@@ -99,9 +99,7 @@ export function KindLine({
         color={colors.textSecondary}
         lines={{ normal: 1, large: 1 }}
       >
-        {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3", {
-          formatHours: formatHours(hours),
-        })}
+        {estimateText(hours)}
       </HumText>
     </View>
   );

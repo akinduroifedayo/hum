@@ -280,8 +280,10 @@ button.loc-crumb {
   height: var(--height-btn-secondary);
   font-weight: 500;
 }
-.loc-actions.is-quiet {
-  opacity: 0.45;
+.loc-actions.is-quiet .hum-btn {
+  background-color: var(--bg-sheet);
+  border-color: var(--border-hairline);
+  color: var(--text-secondary);
 }
 .loc-body {
   flex: 1;

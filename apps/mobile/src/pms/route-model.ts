@@ -260,6 +260,7 @@ export function stopWorkText(
 }
 
 export interface RouteStopLine {
+  steps: RouteStopView["checklist"];
   id: string;
   number: number;
   name: string;
@@ -275,6 +276,7 @@ export function routeStopLines(pm: Pick<RouteRow, "stops">): RouteStopLine[] {
     name: stop.asset_name ?? stop.asset_code ?? routeCopy.unnamedAsset,
     code: stop.asset_name ? stop.asset_code : null,
     work: stopWorkText(stop),
+    steps: stop.checklist,
     paused: routeStopPaused(stop),
   }));
 }

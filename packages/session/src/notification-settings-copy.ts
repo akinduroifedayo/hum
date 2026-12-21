@@ -8,6 +8,17 @@ export const notificationSettingsCopy = {
   siteDefaults: t("session.notificationSettings.siteDefaults"),
   defaultsHelp: t("session.notificationSettings.defaultsHelp"),
   choose: t("session.notificationSettings.choose"),
+  events: t("session.notificationSettings.events"),
+  find: t("session.notificationSettings.find"),
+  empty: t("session.notificationSettings.empty"),
+  follow: (channel: string, on: boolean) =>
+    on
+      ? t("session.notificationSettings.followOn", { channel })
+      : t("session.notificationSettings.followOff", { channel }),
+  leave: t("session.notificationSettings.leave"),
+  keep: t("session.notificationSettings.keep"),
+  discard: t("session.notificationSettings.discard"),
+  unsaved: t("session.notificationSettings.unsaved"),
   inbox: t("session.notificationSettings.inbox"),
   inboxLocked: t("session.notificationSettings.inboxLocked"),
   push: t("session.notificationSettings.push"),

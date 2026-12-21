@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   dayIn,
   directPurchaseCopy as direct,
@@ -21,6 +22,9 @@ import {
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
+import { InfoRow, OptionSheet, type SheetOption } from "../asset-types/ui";
+import { Icon } from "../shell/icons";
+import { useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import {
   PurchaseChoice,
@@ -34,6 +38,70 @@ import {
   VendorNote as Note,
   vendorStyles as ui,
 } from "./vendor-controls.tsx";
+
+function PurchasePicker({
+  title,
+  options,
+  selected,
+  disabled,
+  choose,
+}: {
+  title: string;
+  options: readonly SheetOption[];
+  selected: string;
+  disabled: boolean;
+  choose: (id: string) => void;
+}) {
+  const { platform, colors } = useShell();
+  const [open, setOpen] = useState(false);
+  const current = options.find((option) => option.id === selected);
+  if (options.length <= 4)
+    return (
+      <>
+        <Note>{title}</Note>
+        {options.map((option) => (
+          <PurchaseChoice
+            key={option.id}
+            label={[option.label, option.detail].filter(Boolean).join(" · ")}
+            selected={option.id === selected}
+            disabled={disabled}
+            choose={() => choose(option.id)}
+          />
+        ))}
+      </>
+    );
+  return (
+    <>
+      <InfoRow
+        label={title}
+        detail={
+          current
+            ? [current.label, current.detail].filter(Boolean).join(" · ")
+            : t("mobile.option.choose")
+        }
+        onPress={disabled ? undefined : () => setOpen(true)}
+        plain={disabled}
+        trailing={
+          platform === "android" && !disabled ? (
+            <Icon name="chevron-down" color={colors.textSecondary} size={18} />
+          ) : undefined
+        }
+      />
+      {open && !disabled && (
+        <OptionSheet
+          title={title}
+          options={options}
+          selected={selected}
+          onClose={() => setOpen(false)}
+          onPick={(id) => {
+            setOpen(false);
+            choose(id);
+          }}
+        />
+      )}
+    </>
+  );
+}
 
 export function PurchaseDraftScreen({
   api,
@@ -386,66 +454,65 @@ export function PurchaseDraftScreen({
               </View>
             </View>
           )}
-          <Note>{w.part}</Note>
-          {catalogue.map((item) => (
-            <PurchaseChoice
-              key={item.id}
-              label={item.name}
-              selected={part === item.id}
-              disabled={
-                busy || suggestion !== undefined || shortage !== undefined
-              }
-              choose={() => {
-                setPart(item.id);
-                setBin("");
-                setVendor("");
-              }}
+          <PurchasePicker
+            title={w.part}
+            options={catalogue.map((item) => ({
+              id: item.id,
+              label: item.name,
+              detail: item.code,
+            }))}
+            selected={part}
+            disabled={
+              busy || suggestion !== undefined || shortage !== undefined
+            }
+            choose={(id) => {
+              setPart(id);
+              setBin("");
+              setVendor("");
+            }}
+          />
+          {destination ? (
+            <PurchasePicker
+              title={direct.workDestination}
+              options={jobs.map((job) => ({
+                id: job.id,
+                label: job.title,
+                detail: job.code ?? "",
+              }))}
+              selected={destinationWork}
+              disabled={busy}
+              choose={setDestinationWork}
             />
-          ))}
-          <Note>{destination ? direct.workDestination : w.bin}</Note>
-          {destination
-            ? jobs.map((job) => (
-                <PurchaseChoice
-                  key={job.id}
-                  label={`${job.code ?? ""} · ${job.title}`}
-                  selected={destinationWork === job.id}
-                  disabled={busy}
-                  choose={() => setDestinationWork(job.id)}
-                />
-              ))
-            : placements.map((item) => (
-                <PurchaseChoice
-                  key={item.id}
-                  label={`${item.storeroom_name} · ${item.bin_name}`}
-                  selected={bin === item.id}
-                  disabled={busy || suggestion !== undefined}
-                  choose={() => setBin(item.id)}
-                />
-              ))}
+          ) : (
+            <PurchasePicker
+              key={part}
+              title={w.bin}
+              options={placements.map((item) => ({
+                id: item.id,
+                label: item.storeroom_name,
+                detail: item.bin_name,
+              }))}
+              selected={bin}
+              disabled={busy || suggestion !== undefined}
+              choose={setBin}
+            />
+          )}
         </>
       )}
-      <Note>{w.vendor}</Note>
-      {before && (
-        <PurchaseChoice
-          label={record.vendor_name}
-          selected={!vendor}
-          disabled={busy}
-          choose={() => setVendor("")}
-        />
-      )}
-      {offerRows.map((item) => (
-        <PurchaseChoice
-          key={item.id}
-          label={
-            item.is_preferred
-              ? `${item.vendor_name} · ${w.preferred}`
-              : item.vendor_name
-          }
-          selected={vendor === item.id}
-          disabled={busy}
-          choose={() => setVendor(item.id)}
-        />
-      ))}
+      <PurchasePicker
+        title={w.vendor}
+        options={[
+          ...(before ? [{ id: "", label: record.vendor_name }] : []),
+          ...offerRows.map((item) => ({
+            id: item.id,
+            label: item.vendor_name,
+            detail: item.is_preferred ? w.preferred : "",
+          })),
+        ]}
+        selected={vendor}
+        disabled={busy}
+        choose={setVendor}
+      />
       <PurchaseField
         label={w.units}
         value={

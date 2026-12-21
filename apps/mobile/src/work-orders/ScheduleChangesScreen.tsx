@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { LocalList } from "../shell/LocalList";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { ScreenBar, useArrivalFocus } from "../sites/ui";
@@ -54,7 +55,10 @@ export function ScheduleChangesScreen({
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
         kind="screen"
-        title={`${weekCopy.changes} · ${view.changeCount}`}
+        title={t(
+          "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.week",
+          { isoWeekNumber: isoWeekNumber(weekStart) },
+        )}
         titleIsLabel
         back={{
           label: t(
@@ -64,6 +68,8 @@ export function ScheduleChangesScreen({
         }}
       />
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={styles.fill}
         contentContainerStyle={[
           styles.body,
@@ -85,7 +91,6 @@ export function ScheduleChangesScreen({
             {t(
               "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen",
               {
-                isoWeekNumber: isoWeekNumber(weekStart),
                 siteName,
                 siteTimeWords: siteTimeWords(timeZone),
               },
@@ -174,7 +179,7 @@ export function ScheduleChangesScreen({
                   {weekCopy.noChanges}
                 </HumText>
               ) : (
-                view.changes.map((row) => <Change key={row.id} row={row} />)
+                <Changes key={number} rows={view.changes} />
               )}
             </Section>
 
@@ -214,9 +219,7 @@ export function ScheduleChangesScreen({
                       color={colors.textSecondary}
                     />
                   </Press>
-                  {shown
-                    ? group.rows.map((row) => <Change key={row.id} row={row} />)
-                    : null}
+                  {shown ? <Changes rows={group.rows} /> : null}
                 </View>
               );
             })}
@@ -246,6 +249,23 @@ function Section({
       </HumText>
       {children}
     </View>
+  );
+}
+
+function Changes({ rows }: { rows: readonly ChangeRow[] }) {
+  const list = (items: readonly ChangeRow[]) =>
+    items.map((row) => <Change key={row.id} row={row} />);
+  if (rows.length <= 7) return list(rows);
+  return (
+    <LocalList
+      rows={rows}
+      name={weekCopy.changes}
+      text={(row) =>
+        [row.code, row.title, row.line, row.who, row.reason].join(" ")
+      }
+    >
+      {list}
+    </LocalList>
   );
 }
 

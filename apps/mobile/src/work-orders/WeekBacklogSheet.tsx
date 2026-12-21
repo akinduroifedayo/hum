@@ -3,7 +3,7 @@ import {
   type BacklogCard,
   type BacklogEntry,
   type BacklogPmGroup,
-  formatHours,
+  estimateText,
   type WeekPmDaysWindow,
   weekPmCardLines,
   weekPmKind,
@@ -264,9 +264,7 @@ function BacklogGroupCard({
               color={colors.textSecondary}
               lines={{ normal: 1, large: 1 }}
             >
-              {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3", {
-                formatHours: formatHours(card.hours),
-              })}
+              {estimateText(card.hours)}
             </HumText>
           </View>
         );

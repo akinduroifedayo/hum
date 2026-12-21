@@ -342,7 +342,7 @@ export function PutOnHoldSheet({
   onSubmit: (reasonKey: string, note: string | null) => void;
   onClose: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const [reasonKey, setReasonKey] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -370,7 +370,12 @@ export function PutOnHoldSheet({
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible
+      transparent
+      animationType={reduceMotion ? "none" : "slide"}
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.sheetBackdrop}

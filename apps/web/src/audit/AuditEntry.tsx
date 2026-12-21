@@ -102,15 +102,17 @@ function Value({
   name,
   value,
   strong,
+  expanded = false,
 }: {
   name: string;
   value: string | null;
   strong: boolean;
+  expanded?: boolean;
 }) {
   const [full, setFull] = useState(false);
   const shown = valueText(value);
   if (shown.empty) return <span className="audit-empty">{words.empty}</span>;
-  const long = isLongValue(shown.text);
+  const long = !expanded && isLongValue(shown.text);
   return (
     <>
       <span
@@ -135,7 +137,13 @@ function Value({
  * Dismissal facts sit under their own labels. Edits use Was / Now, and
  * clashes show `Already in Hum` / `Entered` at equal weight.
  */
-export function AuditFields({ entry }: { entry: AuditEntryView }) {
+export function AuditFields({
+  entry,
+  expanded = false,
+}: {
+  entry: AuditEntryView;
+  expanded?: boolean;
+}) {
   const fields = auditDisplayFields(entry);
   if (fields.length === 0) return null;
   if (entry.intervalDismissed)
@@ -146,7 +154,7 @@ export function AuditFields({ entry }: { entry: AuditEntryView }) {
             <div key={name}>
               <dt>{name}</dt>
               <dd>
-                <Value name={name} value={after} strong />
+                <Value expanded={expanded} name={name} value={after} strong />
               </dd>
             </div>
           ))}
@@ -168,6 +176,15 @@ export function AuditFields({ entry }: { entry: AuditEntryView }) {
         row.field.nameplate,
       ])}
       className="audit-wasnow-field"
+      data-inline={
+        expanded &&
+        !clash &&
+        !row.field.nameplate &&
+        row.beforeLabel !== null &&
+        [row.field.before, row.field.after].every(
+          (v) => v !== null && v.length <= 18 && !v.includes("\n"),
+        )
+      }
     >
       {labelled ? <p className="audit-field-label">{row.label}</p> : null}
       <dl>
@@ -176,6 +193,7 @@ export function AuditFields({ entry }: { entry: AuditEntryView }) {
             <dt>{row.beforeLabel}</dt>
             <dd>
               <Value
+                expanded={expanded}
                 name={row.field.name}
                 value={row.field.before}
                 strong={clash}
@@ -186,7 +204,12 @@ export function AuditFields({ entry }: { entry: AuditEntryView }) {
         <div>
           <dt>{row.afterLabel}</dt>
           <dd>
-            <Value name={row.field.name} value={row.field.after} strong />
+            <Value
+              expanded={expanded}
+              name={row.field.name}
+              value={row.field.after}
+              strong
+            />
           </dd>
         </div>
       </dl>
@@ -317,6 +340,8 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
 }
 
 const activityIcon: Record<string, IconId> = {
+  Work: "work-order",
+  Readings: "reading",
   "Field edits": "pencil",
   Fields: "pencil",
   Details: "pencil",
@@ -385,12 +410,14 @@ export function ActivityEntry({
   entry,
   timeZone,
   now,
+  related,
   note = null,
   link = null,
 }: {
   entry: AuditEntryView;
   timeZone: string;
   now: Date;
+  related: boolean;
   note?: string | null;
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
@@ -432,6 +459,14 @@ export function ActivityEntry({
             <Codes text={title} />
           )}
         </p>
+        {related && entry.code && !title.includes(entry.code) ? (
+          <p className="activity-record">
+            <span className="activity-code">{entry.code}</span>
+            {entry.name && entry.name !== entry.code
+              ? ` · ${entry.name}`
+              : null}
+          </p>
+        ) : null}
         <Marks entry={entry} />
         <p className="audit-activity-meta">
           <SourceGlyph source={entry.source} size={12} />
@@ -443,7 +478,7 @@ export function ActivityEntry({
         {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
         {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
-        <AuditFields entry={entry} />
+        <AuditFields entry={entry} expanded />
         {note ? <p className="audit-activity-note">{note}</p> : null}
       </div>
     </li>

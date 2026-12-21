@@ -25,6 +25,7 @@ export function PartKit({
 }) {
   const [editor, setEditor] = useState<PartKitEditor | null>(null);
   const [message, setMessage] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [writeBlocked, setWriteBlocked] = useState(false);
   const service = host.source.kit;
   if (!service) return null;
@@ -55,6 +56,17 @@ export function PartKit({
   const canWrite =
     mayWrite && host.online && !host.source.refreshing && !pending;
   const verified = kitVerifier(kit, host);
+  const compact =
+    !!verified &&
+    !view.split &&
+    !view.blockers.length &&
+    view.placements.length > 0 &&
+    view.placements.every((p) =>
+      p.rows.every((row) => row.held === 0 && row.shortage === 0),
+    );
+  const toggle = expanded
+    ? t("session.part-kit.hideBins")
+    : t("session.part-kit.showBins");
   const show = (next: PartKitEditor) => {
     setMessage("");
     setEditor(next);
@@ -62,46 +74,71 @@ export function PartKit({
 
   return (
     <section className="wo-kit" aria-labelledby="wo-pick-list">
-      <h3 className="hum-type-title-section" id="wo-pick-list">
-        {kitWords.title}
-      </h3>
-      <p>
-        {host.order.code ?? host.order.id} · {host.order.title}
-      </p>
-      {view.placements.map((placement) => (
-        <div className="wo-kit-bin" key={placement.id}>
-          <h4>{placement.name}</h4>
-          {placement.rows.map((row) => (
-            <div className="wo-kit-row" key={row.id}>
-              <div>
-                <strong>{row.name}</strong>
-                <p aria-live="polite">
-                  {row.shortage > 0 && (
-                    <span className="wo-needs-schedule">
-                      <Icon id="warning" size={14} />{" "}
-                    </span>
-                  )}
-                  {kitWords.progress(row.held, row.picked, row.shortage)}
-                </p>
-              </div>
-              {canWrite && row.held > 0 ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  aria-label={kitWords.openPick(row.name, row.bin)}
-                  onClick={() =>
-                    show(new PartKitEditor(pickDraft(kit, row.id)))
-                  }
-                >
-                  {kitWords.pick}
-                </button>
-              ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
-                <span>{kitWords.picked}</span>
-              ) : null}
-            </div>
-          ))}
+      <div className="wo-check-heading">
+        <h3 className="hum-type-title-section" id="wo-pick-list">
+          {kitWords.title}{" "}
+          <span className="wo-code" title={host.order.title}>
+            {host.order.code ?? host.order.id}
+          </span>
+        </h3>
+        {compact && (
+          <button
+            type="button"
+            className="wo-link"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {toggle}
+          </button>
+        )}
+      </div>
+      {kit.staging_spot && (
+        <div className="wo-staging">
+          <span>{kitWords.spot}</span>
+          <strong>{kit.staging_spot}</strong>
         </div>
-      ))}
+      )}
+      {verified && (
+        <p className="wo-check-state is-met">
+          <Icon id="check-circle" size={16} />
+          {verified}
+        </p>
+      )}
+      {(!compact || expanded) &&
+        view.placements.map((placement) => (
+          <div className="wo-kit-bin" key={placement.id}>
+            <h4>{placement.name}</h4>
+            {placement.rows.map((row) => (
+              <div className="wo-kit-row" key={row.id}>
+                <div>
+                  <strong>{row.name}</strong>
+                  <p aria-live="polite">
+                    {row.shortage > 0 && (
+                      <span className="wo-needs-schedule">
+                        <Icon id="warning" size={14} />{" "}
+                      </span>
+                    )}
+                    {kitWords.progress(row.held, row.picked, row.shortage)}
+                  </p>
+                </div>
+                {canWrite && row.held > 0 ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    aria-label={kitWords.openPick(row.name, row.bin)}
+                    onClick={() =>
+                      show(new PartKitEditor(pickDraft(kit, row.id)))
+                    }
+                  >
+                    {kitWords.pick}
+                  </button>
+                ) : row.held === 0 && row.shortage === 0 && row.picked > 0 ? (
+                  <span>{kitWords.picked}</span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ))}
       {view.split && (
         <div>
           <strong>{kitWords.split}</strong>
@@ -110,12 +147,7 @@ export function PartKit({
           ))}
         </div>
       )}
-      {kit.staging_spot && (
-        <p>
-          {kitWords.spot} · {kit.staging_spot}
-        </p>
-      )}
-      {verified && <p>{verified}</p>}
+
       {view.nothingHeld && (
         <p className="wo-needs-schedule">{t("session.part-kit.nothingHeld")}</p>
       )}

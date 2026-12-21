@@ -5,6 +5,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AssetDetail,
   type AssetDowntime,
+  parseAssetsView,
   type Role,
   roles,
   type WorkOrder,
@@ -686,6 +687,13 @@ test("the asset page lists open work and work history, its child assets included
     await s.call("Technician", "GET", `/api/assets/${s.motor.id}/work-orders`)
   ).body;
   assert.equal(work.child_assets, 1);
+  const register = `/api/sites/${s.site.id}/assets`;
+  const { assets } = parseAssetsView(
+    (await s.call("Technician", "GET", register)).body,
+  );
+  assert.equal(assets.find((a) => a.id === s.motor.id)?.open_work_count, 1);
+  assert.equal(assets.find((a) => a.id === s.fan.id)?.open_work_count, 1);
+  assert.equal((await s.call("Requester", "GET", register)).status, 404);
   assert.deepEqual(work.cancel_reasons, { [cancelled.id]: "Raised twice" });
   assert.deepEqual(
     work.work_orders.map((w) => w.id).sort(),

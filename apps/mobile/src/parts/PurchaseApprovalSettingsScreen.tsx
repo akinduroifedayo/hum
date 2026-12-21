@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  notificationSettingsCopy,
   type PurchaseApprovalDraft,
   type PurchaseApprovalSettings,
   parsePurchaseApprovalSettings,
@@ -13,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { apiCaller } from "../auth/api.ts";
 import { Field, PrimaryButton } from "../auth/ui";
+import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { touchTarget } from "../shell/layout.ts";
@@ -144,7 +146,7 @@ export function PurchaseApprovalSettingsScreen({
       <ScreenBar
         kind="screen"
         title={t("mobile.purchase-approval.section")}
-        back={{ label: words.back, onPress: close }}
+        back={{ label: notificationSettingsCopy.settings, onPress: close }}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -231,12 +233,7 @@ export function PurchaseApprovalSettingsScreen({
                 <Switch
                   value={draft.enabled}
                   disabled={busy || !online}
-                  trackColor={{
-                    true: colors.textPrimary,
-                    false: colors.hairlineStrong,
-                  }}
-                  thumbColor={colors.surface}
-                  ios_backgroundColor={colors.hairlineStrong}
+                  {...switchLook(colors)}
                 />
               </View>
             </Press>

@@ -152,6 +152,9 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
   it("draws a back chevron or arrow only in the shared bar, never by hand", () => {
     // Every other left chevron or arrow, and why it isn't a screen's back.
     const notBack: Record<string, number> = {
+      "documents/DocumentViewer.tsx": 1,
+      "shell/ChartStep.tsx": 1,
+      "requests/RequestPhotos.tsx": 1,
       "work-orders/PlannerWeekScreen.tsx": 1, // the week stepper's previous week
       "work-orders/SlideToComplete.tsx": 1, // the slider thumb
       "work-orders/CloseOutSheet.tsx": 1, // a step back inside the close-out sheet
@@ -483,7 +486,7 @@ describe("one phone sheet header (#655)", () => {
       '{move === "cancel" ? words.close : undefined}',
     );
   });
-  it("renders the work order's More and opens it on both platforms", () => {
+  it("opens work order sections and the platform's More menu independently", () => {
     const tree = parse("work-orders/WorkOrdersScreen.tsx");
     const more = jsxIn(tree).filter((el) => tag(el) === "MoreControl");
     assert.equal(more.length, 1);
@@ -496,12 +499,14 @@ describe("one phone sheet header (#655)", () => {
     const value = slot.initializer;
     assert.ok(value && ts.isJsxExpression(value) && value.expression);
     const MoreControl = () => null;
+    const Press = () => null;
     const actions = [{ kind: "edit" }];
     for (const native of [true, false]) {
       const menus: unknown[][] = [];
       const steps: unknown[] = [];
       const shown = run(value.expression, {
         MoreControl,
+        Press,
         actions,
         step: { kind: "page" },
         t: (key: string) => key,
@@ -511,9 +516,16 @@ describe("one phone sheet header (#655)", () => {
         },
         setStep: (next: unknown) => steps.push(next),
       }) as Element | undefined;
-      assert.equal(shown?.[element], true, "the bar renders More");
-      assert.equal(shown?.type, MoreControl);
-      const onPress = shown?.props.onPress;
+      assert.ok(shown?.[element], "the bar renders both controls");
+      const [jump, moreButton] = shown.props.children as Element[];
+      assert.ok(jump && moreButton);
+      assert.equal(jump.type, Press);
+      assert.equal(jump.props.label, "mobile.assetSections.go");
+      (jump.props.onPress as () => void)();
+      assert.deepEqual(steps.splice(0), [{ kind: "sections" }]);
+      assert.equal(menus.length, 0);
+      assert.equal(moreButton.type, MoreControl);
+      const onPress = moreButton.props.onPress;
       assert.equal(typeof onPress, "function", "More has an onPress");
       (onPress as () => void)();
       if (native) {

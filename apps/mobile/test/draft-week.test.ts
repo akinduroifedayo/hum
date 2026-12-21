@@ -346,6 +346,7 @@ describe("confirming a Draft week", () => {
     const approved = order({
       id: "wo-new",
       code: "WO-1009",
+      estimated_hours: null,
       status: "approved",
     });
     const withApproved = proposeWeekDraft({
@@ -361,6 +362,13 @@ describe("confirming a Draft week", () => {
         },
       ],
     });
+    const view = draftViewOf(
+      { ...open(), proposal: withApproved },
+      { ...ctx, people },
+    );
+    assert.equal(view.flagged, null);
+    assert.equal(view.rows[0]?.problem, "Plan it first");
+    assert.equal(view.rows[0]?.hours, "No estimate");
     assert.deepEqual(confirmPlanOf(withApproved), {
       kind: "flag",
       rows: [{ work_order_id: approved.id, reason: "Plan it first" }],

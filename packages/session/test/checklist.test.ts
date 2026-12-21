@@ -6,6 +6,7 @@ import {
   type ChecklistStep,
   checklistCountLine,
   checklistGate,
+  checklistProgress,
   checklistResultOf,
   checklistState,
   checklistStepOf,
@@ -135,9 +136,26 @@ describe("a checklist's state", () => {
       ["1 of 3 done · 1 required left", "1 of 2 done"],
     );
     assert.equal(checklistCountLine(state), "2 of 5 done · 1 required left");
+    assert.deepEqual(
+      checklistProgress(state).map((stop) => stop.fraction),
+      [1, 0, 0, 1, 0],
+    );
     assert.equal(state.first_missing_step_id, lock.id);
     assert.equal(state.done_for_complete, false);
     assert.equal(state.started, true);
+  });
+
+  it("shows the recorded share for long checklists without treating a Fail as missing", () => {
+    const first = step();
+    const steps = [first, ...Array.from({ length: 19 }, () => step())];
+    const state = checklistState({ steps, results: [result(first, fail)] });
+    assert.deepEqual(checklistProgress(state), [
+      { id: "total", fraction: 0.05 },
+    ]);
+    assert.deepEqual(
+      checklistProgress(checklistState({ steps: [], results: [] })),
+      [],
+    );
   });
 
   it("counts a Fail and a valid reading outside its limits as recorded; both offer a follow-up", () => {

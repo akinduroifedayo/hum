@@ -540,3 +540,13 @@
     animation: tsp-fade-in var(--duration-fade) linear;
   }
 }
+.labour-body .labour-search {
+  margin: 12px 0;
+  width: min(100%, 340px);
+}
+.labour-body .labour-rate-table thead {
+  background: var(--bg-tray);
+}
+.labour-body .labour-rate-table tbody tr:hover {
+  background: var(--bg-elevated);
+}

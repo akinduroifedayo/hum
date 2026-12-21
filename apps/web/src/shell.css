@@ -11,12 +11,13 @@
 }
 
 .shell {
+  position: relative;
   --dock-width: var(--sidebar-width);
   --status-height: var(--status-bar-height);
   --tray-width: 268px;
   --rail-width: 260px;
   --sheet-head-height: 52px;
-  --shell-chrome-bg: var(--bg-dock);
+  --shell-chrome-bg: var(--bg-sheet);
   --shell-brand-tile: var(--brand-violet);
   display: grid;
   grid-template-columns: var(--dock-width) var(--tray-width) minmax(
@@ -68,18 +69,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-unit);
-  padding: var(--space-md) 0 10px;
+  gap: var(--space-sm);
+  padding: var(--space-lg) 0 var(--space-md);
   background: var(--shell-chrome-bg);
-  border-right: 1px solid var(--nav-hairline);
+  border-right: 1px solid var(--border-strong);
   color: var(--nav-fg);
 }
 .dock-brand {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-lg);
   background: var(--shell-brand-tile);
   color: var(--text-on-fill);
 }
@@ -95,14 +96,14 @@
   display: flex;
 }
 .dock-badge {
-  margin: 2px 0 var(--space-sm);
-  padding: 3px var(--space-unit);
-  border: 1px solid var(--border-strong);
+  margin: 0 0 var(--space-sm);
+  padding: var(--space-unit) var(--space-sm);
+  border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -130,8 +131,8 @@
   justify-content: center;
   gap: var(--space-unit);
   width: 64px;
-  min-height: 52px;
-  padding: 7px 2px 6px;
+  min-height: 56px;
+  padding: var(--space-sm) 2px;
   box-sizing: border-box;
   border: 0;
   border-radius: var(--radius-lg);
@@ -148,8 +149,14 @@
   letter-spacing: 0;
 }
 .dock-tile.is-active {
-  background: var(--nav-current-bg);
-  color: var(--nav-current-fg);
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
+}
+.dock-tile .shell-icon {
+  flex-shrink: 0;
+}
+.dock-badge:hover {
+  background: var(--nav-hover-bg);
 }
 .dock-tile.is-active .dock-label {
   font-weight: 600;
@@ -296,6 +303,67 @@
   visibility: visible;
   transform: none;
   transition-delay: 0s;
+}
+.dock-shortcuts {
+  min-width: 196px;
+  max-width: min(280px, 65vw);
+  gap: 2px;
+  padding: 5px;
+  background: var(--bg-sheet);
+  transition-duration: var(--duration-popover-exit);
+}
+.dock-shortcuts.is-open {
+  pointer-events: auto;
+  transition-duration: var(--duration-popover);
+}
+.dock-shortcuts::before {
+  position: absolute;
+  right: 100%;
+  inset-block: 0;
+  width: 20px;
+  content: "";
+}
+.dock-shortcuts fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.dock-item:has(:focus-visible) .dock-tip {
+  transition: none;
+}
+.dock-shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  min-height: 36px;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: start;
+}
+.dock-shortcuts .shell-icon {
+  color: var(--text-secondary);
+}
+.dock-shortcuts button:is(:hover, :focus-visible) {
+  background: var(--bg-elevated);
+  outline-offset: -2px;
+}
+.dock-shortcuts button:active {
+  background: var(--tree-selected-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-tip {
+    transition: none;
+    transform: none;
+  }
 }
 .dock-tip-head {
   display: flex;
@@ -503,22 +571,14 @@
   min-height: 0;
   background: var(--bg-sheet);
 }
-/* The page wash (DESIGN.md "Pass 2 look › Wash"): a main tab's or top-level
-   list's page ground, on --bg-ground only. It is fixed to the window, so a
-   sticky bar that paints it too lines up whether it is stuck or not. Rows sit
-   in a .wash-card; the wash never fills a card, row, panel or tray. */
 .shell-sheet.is-washed,
 .is-washed .wash-ground {
-  background:
-    var(--wash-page) fixed,
-    var(--bg-ground);
+  background: var(--bg-ground);
 }
 .wash-card {
   background: var(--bg-sheet);
   border-radius: var(--radius-sheet);
-  box-shadow:
-    0 0 0 1px var(--border-hairline),
-    var(--shadow-sheet);
+  border: 1px solid var(--border-hairline);
   overflow: clip;
 }
 .sheet-head {
@@ -753,8 +813,35 @@
 .status-pill-count {
   display: none;
 }
-@media (max-width: 320px) {
-  .narrow-status .status-pill-text {
+@media (max-width: 520px) {
+  .shell-narrow-head {
+    column-gap: var(--space-unit);
+    padding-inline: var(--space-sm);
+  }
+  .shell-narrow-head .dock-brand {
+    flex: none;
+    margin-inline-end: var(--space-unit);
+  }
+  .shell-narrow-head .dock-badge {
+    padding-inline: var(--space-unit);
+    max-width: 6em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .narrow-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
+  }
+  .narrow-status .sync-pill:has(.status-pill-count) {
+    justify-content: center;
+    height: 24px;
+    padding-inline: var(--space-unit);
+  }
+  .narrow-status
+    .sync-pill:has(.status-pill-count)
+    :is(.status-pill-text, .sync-dot) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -762,7 +849,50 @@
     overflow: hidden;
   }
   .narrow-status .status-pill-count {
-    display: inline;
+    display: inline-flex;
+    gap: var(--space-unit);
+    align-items: center;
+  }
+  .shell-narrow-head:has(.status-sync > span.sync-pill):not(
+    :has(.status-pill-count)
+  ) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    row-gap: 0;
+  }
+  .shell-narrow-head:has(.status-sync > span.sync-pill):not(
+      :has(.status-pill-count)
+    )
+    .narrow-status {
+    display: contents;
+  }
+  .shell-narrow-head
+    :is(.dock-brand, .status-command, .notif-head-bell, .dock-badge) {
+    grid-row: 1 / -1;
+  }
+  .shell-narrow-head .narrow-title {
+    grid-area: 1 / 2;
+  }
+  .shell-narrow-head .status-sync {
+    grid-area: 2 / 2;
+  }
+  .narrow-status .status-sync > span.sync-pill {
+    height: auto;
+    max-width: 100%;
+    min-height: 20px;
+    font-family: inherit;
+    line-height: 1.2;
+  }
+}
+@media (max-width: 359px) {
+  .shell-narrow-head {
+    padding-inline: var(--space-unit);
+    column-gap: 0;
+  }
+  .narrow-title {
+    font-size: var(--type-body-size);
   }
 }
 .status-key {

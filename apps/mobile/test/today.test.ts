@@ -553,6 +553,7 @@ describe("the product lead's calls on today's list (#161)", () => {
       assert.equal(list.shift?.shift.name, "Night shift");
       assert.equal(list.shift?.crew.name, "Crew A");
       assert.equal(list.shift?.day, "2026-12-02");
+      assert.equal(list.shift?.active, at === "2026-12-03T08:00:00.000Z");
       assert.deepEqual(
         list.sections.done.map((row) => [row.order.code, row.completed_at]),
         [["WO-1064", completedAt]],

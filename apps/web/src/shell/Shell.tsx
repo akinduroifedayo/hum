@@ -123,6 +123,7 @@ import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
+import { locationsCopy } from "../locations-copy.ts";
 import { MailServicePage } from "../mail-service/MailServicePage.tsx";
 import { MailServiceTrayContext } from "../mail-service/MailServiceTray.tsx";
 import {
@@ -162,6 +163,8 @@ import { AgentsTrayContext } from "../people/AgentsTray.tsx";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
+import { pmComplianceSheetTitle } from "../pm-compliance-copy.ts";
+import type { PmComplianceScope } from "../pm-compliance-model.ts";
 import { AssetPms } from "../pms/AssetPms.tsx";
 import { PmsPage } from "../pms/PmScreens.tsx";
 import { usePmMeters } from "../pms/usePmMeters.ts";
@@ -201,7 +204,7 @@ import {
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
-import { AssetWork } from "../work-orders/AssetWork.tsx";
+import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
 import {
   type WorkOrderChoices,
   WorkOrdersPage,
@@ -210,7 +213,9 @@ import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { useActivityHistory } from "./activity-history.ts";
 import { CommandMenu } from "./CommandMenu.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
+import { ProfileProvider } from "./Profile.tsx";
 import { Rail } from "./Rail.tsx";
+import { EmptyView } from "./States.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
@@ -434,6 +439,17 @@ export function Shell({
   const [openPerson, setOpenPerson] = useState<string | null>(null);
   // Manage › Agents opens People with `Kind` set to `Agents` (#552).
   const [peopleKind, setPeopleKind] = useState<PeopleKind>("people");
+  const [assetWorkSource, setAssetWorkSource] = useState<
+    (AssetWorkOrigin & { siteId: string; stamped: boolean }) | null
+  >(null);
+  const fromAsset =
+    assetWorkSource?.siteId === site.id ? assetWorkSource : null;
+  const [reportSource, setReportSource] = useState<{
+    orderId: string;
+    siteId: string;
+    scope: PmComplianceScope;
+    count: number;
+  } | null>(null);
   const [partActivitySource, setPartActivitySource] = useState<{
     siteId: string;
     orderId: string;
@@ -445,6 +461,8 @@ export function Shell({
   const activePartActivitySource =
     partActivitySource?.siteId === site.id ? partActivitySource : null;
   const setPage = useCallback((next: ShellPage) => {
+    setAssetWorkSource(null);
+    setReportSource(null);
     setPartActivitySource(null);
     setTrayOpen(false);
     setOpenType(null);
@@ -778,6 +796,31 @@ export function Shell({
   const openPurchaseSettings = mayConfigurePurchase
     ? () => guard(() => setPage("purchase-approval-settings"))
     : undefined;
+  const settingsLinks = {
+    onPurchasing: openPurchaseSettings,
+    onSites: managesSites(session)
+      ? () => guard(() => setPage("sites"))
+      : undefined,
+    onPeople: mayPeople ? () => guard(() => setPage("people")) : undefined,
+    onAssetTypes: () => guard(() => setPage("asset-types")),
+    onAudit: mayTrail ? () => guard(() => openTrail(null)) : undefined,
+    onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+    onPriority: mayPriority
+      ? () => guard(() => setPage("priority"))
+      : undefined,
+    onHoldReasons: mayPriority
+      ? () => guard(() => setPage("hold-reasons"))
+      : undefined,
+    onCloseOut: mayPriority
+      ? () => guard(() => setPage("close-out"))
+      : undefined,
+    onRequestLinks: onRequestLinks ? () => guard(onRequestLinks) : undefined,
+    onCrews: mayCrews ? () => guard(() => setPage("crews")) : undefined,
+    onLabour: mayLabour ? () => guard(() => setPage("labour")) : undefined,
+    onNotificationDefaults: mayNotificationDefaults
+      ? () => guard(() => setPage("notification-defaults"))
+      : undefined,
+  };
   const settings = requestView
     ? ("request" as const)
     : page === "purchases" && !mayPurchase
@@ -1192,6 +1235,11 @@ export function Shell({
         Object.hasOwn(pageSection, screen.page)
       )
         setPage(screen.page as ShellPage);
+      if (
+        (screen?.kind === "work_order" && fromAsset?.orderId === screen.id) ||
+        (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
+      )
+        setAssetWorkSource(fromAsset);
     },
     showRequest: (requestId, source, arrival) =>
       setRequestView({
@@ -1352,20 +1400,23 @@ export function Shell({
     )
       guard(() => leavePage(() => setPage(next)));
   };
-  const [workOrdersOpening, setWorkOrdersOpening] = useState(false);
+  const [workOrdersOpening, setWorkOrdersOpening] = useState<boolean | "week">(
+    false,
+  );
   const clearWorkOrdersOpening = useCallback(
     () => setWorkOrdersOpening(false),
     [],
   );
+  const openBoard = (board: true | "week") =>
+    guard(() =>
+      leavePage(() => {
+        setWorkOrdersOpening(board);
+        if (page !== "work-orders" || requestView) setPage("work-orders");
+      }),
+    );
   // Each command runs the entry it names in DESIGN.md › Command menu.
   const commandRuns: Record<CommandId, () => void> = {
-    "work-orders": () =>
-      guard(() =>
-        leavePage(() => {
-          setWorkOrdersOpening(true);
-          if (page !== "work-orders" || requestView) setPage("work-orders");
-        }),
-      ),
+    "work-orders": () => openBoard(true),
     "request-triage": () =>
       guard(() =>
         leavePage(() => {
@@ -1374,6 +1425,11 @@ export function Shell({
         }),
       ),
     assets: () => goTo("assets"),
+    "planner-week": () => openBoard("week"),
+    pms: () => goTo("pms"),
+    parts: () => goTo("parts"),
+    purchases: () => goTo("purchases"),
+    reports: () => goTo("reports"),
     notifications: openNotificationsPage,
     "conflict-inbox": () => guard(() => leavePage(() => openInbox(null))),
     "notification-settings": openNotificationSettings,
@@ -1579,7 +1635,11 @@ export function Shell({
     flagList === null &&
     (assets.replayLoad === "failed" ||
       Boolean(assets.form) ||
-      (load.kind === "loaded" && load.rows.length === 0));
+      (load.kind === "loaded" &&
+        (load.rows.length === 0 ||
+          (locations.state.selected === null &&
+            !assets.activeAsset &&
+            assets.rows.length > 0))));
   const [openPartId, setOpenPartId] = useState<string | null>(null);
   const [partOrigin, setPartOrigin] = useState<SparePartOrigin | null>(null);
   const [restoreSparePart, setRestoreSparePart] = useState<{
@@ -1853,6 +1913,8 @@ export function Shell({
 
   const compact = layout === "compact";
   const inSheet = railSlot(layout) === "in-sheet";
+  const restrictedAssets =
+    settings === "assets" && !mayHere(session, "readSiteRecords");
   const assetRecord =
     settings === "assets" &&
     !flagList &&
@@ -2126,6 +2188,7 @@ export function Shell({
   return (
     <AuditContext.Provider value={auditContext}>
       <ShellContexts
+        account={{ session, email, organisation: sites.organisation }}
         review={reviewContext}
         mailTray={mailTrayRow}
         agentsTray={agentsTrayRow}
@@ -2141,6 +2204,26 @@ export function Shell({
             nav={nav}
             notify={notify}
             onPage={goTo}
+            onCommands={(opener) => setCommandMenu({ opener, trigger: opener })}
+            workShortcuts={
+              commands.some((c) => c.id === "work-orders")
+                ? [
+                    ...commands
+                      .filter(
+                        (c) =>
+                          c.id === "work-orders" ||
+                          c.id === "request-triage" ||
+                          c.id === "planner-week",
+                      )
+                      .map((c) => ({
+                        id: c.id,
+                        label: c.label,
+                        icon: c.icon,
+                        go: commandRuns[c.id],
+                      })),
+                  ]
+                : undefined
+            }
             onSwitchSite={(id) =>
               guard(() => leavePage(() => sites.onSwitchSite(id)))
             }
@@ -2168,6 +2251,7 @@ export function Shell({
           (settings === "parts" ||
             (settings === "work-orders" && activePartActivitySource)) ? (
             <PartsPage
+              filterRef={settings === "parts" ? filterRef : undefined}
               covered={settings !== "parts"}
               onOpenRepairOrder={openWorkOrder}
               onOpenActivityOrder={
@@ -2356,24 +2440,54 @@ export function Shell({
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
               sourceBack={
-                activePartActivitySource
+                pms.may.read && reportSource?.siteId === site.id
                   ? {
-                      orderId: activePartActivitySource.orderId,
-                      label: sessionText("session.partUsage.backToPart"),
-                      onBack: () => {
-                        if (activePartActivitySource.stamped) history.back();
-                        else guard(() => leavePage(partActivityReturn));
-                      },
+                      orderId: reportSource.orderId,
+                      label: pmComplianceSheetTitle(reportSource.scope.number),
+                      onBack: () =>
+                        guard(() =>
+                          leavePage(() => {
+                            setPage("reports");
+                            pmCompliance.openSheet(
+                              reportSource.scope,
+                              reportSource.count,
+                            );
+                          }),
+                        ),
                     }
-                  : pms.may.read &&
-                      pms.intervalEvidenceReturn?.siteId === site.id
+                  : activePartActivitySource
                     ? {
-                        orderId: pms.intervalEvidenceReturn.orderId,
-                        label: t("web.pms.backToProposal"),
-                        onBack: () =>
-                          guard(() => leavePage(() => setPage("pms"))),
+                        orderId: activePartActivitySource.orderId,
+                        label: sessionText("session.partUsage.backToPart"),
+                        onBack: () => {
+                          if (activePartActivitySource.stamped) history.back();
+                          else guard(() => leavePage(partActivityReturn));
+                        },
                       }
-                    : undefined
+                    : fromAsset
+                      ? {
+                          orderId: fromAsset.orderId,
+                          label: assetsCopy.backToAsset,
+                          onBack: () => {
+                            if (fromAsset.stamped) history.back();
+                            else
+                              guard(() =>
+                                leavePage(() => {
+                                  reopenAsset(fromAsset.assetId);
+                                  setAssetWorkSource(fromAsset);
+                                }),
+                              );
+                          },
+                        }
+                      : pms.may.read &&
+                          pms.intervalEvidenceReturn?.siteId === site.id
+                        ? {
+                            orderId: pms.intervalEvidenceReturn.orderId,
+                            label: t("web.pms.backToProposal"),
+                            onBack: () =>
+                              guard(() => leavePage(() => setPage("pms"))),
+                          }
+                        : undefined
               }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
@@ -2472,6 +2586,22 @@ export function Shell({
             "reports" ? (
             <PmComplianceReport
               pmc={pmCompliance}
+              onOpenOrder={
+                workOrders
+                  ? (orderId) => {
+                      const current = pmCompliance.sheet?.cycles;
+                      if (!current) return;
+                      pmCompliance.closeSheet();
+                      openWorkOrder(orderId);
+                      setReportSource({
+                        siteId: site.id,
+                        orderId,
+                        scope: current.scope,
+                        count: current.count,
+                      });
+                    }
+                  : undefined
+              }
               siteName={site.name}
               timeZone={site.time_zone}
               layout={layout}
@@ -2583,13 +2713,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               filterRef={filterRef}
-              nav={{
-                onSites: managesSites(session)
-                  ? () => setPage("sites")
-                  : undefined,
-                onPeople: mayPeople ? () => setPage("people") : undefined,
-                onAssetTypes: () => setPage("asset-types"),
-              }}
+              nav={settingsLinks}
               initialRecord={trailRecord.record}
               initialActor={trailRecord.actor}
               onSignedOut={sites.onSitesChanged}
@@ -2608,37 +2732,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               clearNotice={clearToast}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => guard(() => setPage("sites"))
-                  : undefined,
-                onPeople: mayPeople
-                  ? () => guard(() => setPage("people"))
-                  : undefined,
-                onAssetTypes: () => guard(() => setPage("asset-types")),
-                onAudit: mayTrail
-                  ? () => guard(() => openTrail(null))
-                  : undefined,
-                onPriority: mayPriority
-                  ? () => guard(() => setPage("priority"))
-                  : undefined,
-                onHoldReasons: mayPriority
-                  ? () => guard(() => setPage("hold-reasons"))
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => guard(() => setPage("close-out"))
-                  : undefined,
-                onRequestLinks: onRequestLinks
-                  ? () => guard(onRequestLinks)
-                  : undefined,
-                onCrews: mayCrews
-                  ? () => guard(() => setPage("crews"))
-                  : undefined,
-                onLabour: mayLabour
-                  ? () => guard(() => setPage("labour"))
-                  : undefined,
-              }}
+              nav={settingsLinks}
               onDirty={dirtyFor.ai}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
@@ -2653,41 +2747,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               notify={notify}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => guard(() => setPage("sites"))
-                  : undefined,
-                onPeople: mayPeople
-                  ? () => guard(() => setPage("people"))
-                  : undefined,
-                onAssetTypes: () => guard(() => setPage("asset-types")),
-                onAudit: mayTrail
-                  ? () => guard(() => openTrail(null))
-                  : undefined,
-                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
-                onPriority: mayPriority
-                  ? () => guard(() => setPage("priority"))
-                  : undefined,
-                onHoldReasons: mayPriority
-                  ? () => guard(() => setPage("hold-reasons"))
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => guard(() => setPage("close-out"))
-                  : undefined,
-                onRequestLinks: onRequestLinks
-                  ? () => guard(onRequestLinks)
-                  : undefined,
-                onCrews: mayCrews
-                  ? () => guard(() => setPage("crews"))
-                  : undefined,
-                onLabour: mayLabour
-                  ? () => guard(() => setPage("labour"))
-                  : undefined,
-                onNotificationDefaults: mayNotificationDefaults
-                  ? () => guard(() => setPage("notification-defaults"))
-                  : undefined,
-              }}
+              nav={settingsLinks}
               onStatus={onMailStatus}
               onOpenDeliveryLog={
                 mayNotificationDefaults
@@ -2712,24 +2772,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               leaveGuard={requestLinksLeaveGuard}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => setPage("sites")
-                  : undefined,
-                onPeople: mayPeople ? () => setPage("people") : undefined,
-                onAssetTypes: () => setPage("asset-types"),
-                onAudit: mayTrail ? () => openTrail(null) : undefined,
-                onAi: mayAi ? () => setPage("ai") : undefined,
-                onPriority: mayPriority ? () => setPage("priority") : undefined,
-                onHoldReasons: mayPriority
-                  ? () => setPage("hold-reasons")
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => setPage("close-out")
-                  : undefined,
-                onCrews: mayCrews ? () => setPage("crews") : undefined,
-              }}
+              nav={settingsLinks}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
@@ -2742,32 +2785,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               notify={notify}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => guard(() => setPage("sites"))
-                  : undefined,
-                onPeople: mayPeople
-                  ? () => guard(() => setPage("people"))
-                  : undefined,
-                onAssetTypes: () => guard(() => setPage("asset-types")),
-                onAudit: mayTrail
-                  ? () => guard(() => openTrail(null))
-                  : undefined,
-                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
-                onHoldReasons: mayPriority
-                  ? () => guard(() => setPage("hold-reasons"))
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => guard(() => setPage("close-out"))
-                  : undefined,
-                onRequestLinks: onRequestLinks
-                  ? () => guard(onRequestLinks)
-                  : undefined,
-                onCrews: mayCrews
-                  ? () => guard(() => setPage("crews"))
-                  : undefined,
-              }}
+              nav={settingsLinks}
               onDirty={dirtyFor.priority}
               onRefused={sites.onSitesChanged}
             />
@@ -2780,32 +2798,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               notify={notify}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => guard(() => setPage("sites"))
-                  : undefined,
-                onPeople: mayPeople
-                  ? () => guard(() => setPage("people"))
-                  : undefined,
-                onAssetTypes: () => guard(() => setPage("asset-types")),
-                onAudit: mayTrail
-                  ? () => guard(() => openTrail(null))
-                  : undefined,
-                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
-                onPriority: mayPriority
-                  ? () => guard(() => setPage("priority"))
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => guard(() => setPage("close-out"))
-                  : undefined,
-                onRequestLinks: onRequestLinks
-                  ? () => guard(onRequestLinks)
-                  : undefined,
-                onCrews: mayCrews
-                  ? () => guard(() => setPage("crews"))
-                  : undefined,
-              }}
+              nav={settingsLinks}
               onDirty={dirtyFor["hold-reasons"]}
               onRefused={sites.onSitesChanged}
             />
@@ -2818,32 +2811,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               notify={notify}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => guard(() => setPage("sites"))
-                  : undefined,
-                onPeople: mayPeople
-                  ? () => guard(() => setPage("people"))
-                  : undefined,
-                onAssetTypes: () => guard(() => setPage("asset-types")),
-                onAudit: mayTrail
-                  ? () => guard(() => openTrail(null))
-                  : undefined,
-                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
-                onPriority: mayPriority
-                  ? () => guard(() => setPage("priority"))
-                  : undefined,
-                onHoldReasons: mayPriority
-                  ? () => guard(() => setPage("hold-reasons"))
-                  : undefined,
-                onRequestLinks: onRequestLinks
-                  ? () => guard(onRequestLinks)
-                  : undefined,
-                onCrews: mayCrews
-                  ? () => guard(() => setPage("crews"))
-                  : undefined,
-              }}
+              nav={settingsLinks}
               onDirty={dirtyFor["close-out"]}
               onRefused={sites.onSitesChanged}
             />
@@ -2856,24 +2824,7 @@ export function Shell({
               online={sites.online}
               layout={layout}
               notify={notify}
-              nav={{
-                onPurchasing: openPurchaseSettings,
-                onSites: managesSites(session)
-                  ? () => setPage("sites")
-                  : undefined,
-                onPeople: mayPeople ? () => setPage("people") : undefined,
-                onAssetTypes: () => setPage("asset-types"),
-                onAudit: mayTrail ? () => openTrail(null) : undefined,
-                onAi: mayAi ? () => setPage("ai") : undefined,
-                onPriority: mayPriority ? () => setPage("priority") : undefined,
-                onHoldReasons: mayPriority
-                  ? () => setPage("hold-reasons")
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => setPage("close-out")
-                  : undefined,
-                onRequestLinks,
-              }}
+              nav={settingsLinks}
               onRefused={sites.onSitesChanged}
             />
           ) : settings === "people" && people ? (
@@ -2921,42 +2872,11 @@ export function Shell({
               compact={layout === "compact"}
               onDirty={dirtyFor["purchase-approval-settings"]}
               tray={{
+                ...settingsLinks,
                 organisation: sites.organisation,
                 siteName: site.name,
                 count: null,
                 notify,
-                onSites: managesSites(session)
-                  ? () => guard(() => setPage("sites"))
-                  : undefined,
-                onAssetTypes: () => guard(() => setPage("asset-types")),
-                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
-                onPeople: mayPeople
-                  ? () => guard(() => setPage("people"))
-                  : undefined,
-                onAudit: mayTrail
-                  ? () => guard(() => openTrail(null))
-                  : undefined,
-                onHoldReasons: mayPriority
-                  ? () => guard(() => setPage("hold-reasons"))
-                  : undefined,
-                onCrews: mayCrews
-                  ? () => guard(() => setPage("crews"))
-                  : undefined,
-                onLabour: mayLabour
-                  ? () => guard(() => setPage("labour"))
-                  : undefined,
-                onRequestLinks: onRequestLinks
-                  ? () => guard(onRequestLinks)
-                  : undefined,
-                onNotificationDefaults: mayNotificationDefaults
-                  ? () => guard(() => setPage("notification-defaults"))
-                  : undefined,
-                onPriority: mayPriority
-                  ? () => guard(() => setPage("priority"))
-                  : undefined,
-                onCloseOut: mayPriority
-                  ? () => guard(() => setPage("close-out"))
-                  : undefined,
               }}
             />
           ) : settings === "sites" ? (
@@ -3066,6 +2986,14 @@ export function Shell({
                       : undefined
               }
             />
+          ) : restrictedAssets ? (
+            <main className="shell-sheet is-washed asset-restricted">
+              <EmptyView
+                art={{ icon: "lock" }}
+                title={locationsCopy.restricted}
+                body={locationsCopy.requesterHint(site.name)}
+              />
+            </main>
           ) : treeDrawer ? (
             <>
               <div
@@ -3091,7 +3019,7 @@ export function Shell({
               {tray}
             </aside>
           )}
-          {settings !== "assets" ? null : flagList ? (
+          {settings !== "assets" || restrictedAssets ? null : flagList ? (
             <FlagsSheet
               flags={flags}
               site={flagSite}
@@ -3126,6 +3054,27 @@ export function Shell({
                 workOrders
                   ? (asset) => (
                       <AssetWork
+                        key={asset.id}
+                        initialDirect={
+                          assets.register?.assetId === asset.id &&
+                          assets.register.direct
+                        }
+                        assets={assets.rows}
+                        origin={
+                          fromAsset?.assetId === asset.id ? fromAsset : null
+                        }
+                        onOpenRow={(origin) => {
+                          const stamped = activityHistory.openedScreens(
+                            `asset:${asset.id}`,
+                            `work_order:${origin.orderId}`,
+                          );
+                          openWorkOrder(origin.orderId);
+                          setAssetWorkSource({
+                            ...origin,
+                            siteId: site.id,
+                            stamped,
+                          });
+                        }}
                         api={workOrders.api}
                         asset={asset}
                         timeZone={site.time_zone}
@@ -3294,7 +3243,9 @@ export function Shell({
               }
             />
           )}
-          {settings !== "assets" || inSheet || assetRecord ? null : rail}
+          {settings !== "assets" || restrictedAssets || inSheet || assetRecord
+            ? null
+            : rail}
           {nav === "sidebar" ? statusBar : null}
           {notifications.inbox && nav === "sidebar" ? (
             <NotificationsPanel
@@ -3378,11 +3329,17 @@ export function Shell({
 
 /** The review and tray-row contexts, together so the tree keeps its depth. */
 function ShellContexts({
+  account,
   review,
   mailTray,
   agentsTray,
   children,
 }: {
+  account: {
+    session: Session;
+    email: string | undefined;
+    organisation: string;
+  };
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
@@ -3392,7 +3349,7 @@ function ShellContexts({
     <ReviewContext.Provider value={review}>
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
-          {children}
+          <ProfileProvider {...account}>{children}</ProfileProvider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>
     </ReviewContext.Provider>

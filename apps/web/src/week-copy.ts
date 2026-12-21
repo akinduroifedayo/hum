@@ -116,6 +116,8 @@ export const weekCopy = {
   leftInBacklog: (n: number) =>
     t("web.week-copy.weekCopy.leftInBacklog", { n }),
   noCrewHours: t("web.week-copy.weekCopy.noCrewHours"),
+  leftByYou: t("web.week-copy.weekCopy.leftByYou"),
+  finishPlacement: t("web.week-copy.weekCopy.finishPlacement"),
   editPlacement: t("web.week-copy.weekCopy.editPlacement"),
   leaveInBacklog: t("web.week-copy.weekCopy.leaveInBacklog"),
   confirmDraft: t("web.week-copy.weekCopy.confirmDraft"),

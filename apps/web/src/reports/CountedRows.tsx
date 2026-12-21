@@ -47,7 +47,16 @@ export function CountedRows({
           </span>
         )}
         <span className="pmc-row-share">
-          {share === null ? null : pmComplianceShareText(share, !narrow)}
+          {share === null ? null : (
+            <>
+              {!narrow ? (
+                <span className="pmc-share-track" aria-hidden="true">
+                  <span data-outcome={outcome} style={{ width: `${share}%` }} />
+                </span>
+              ) : null}
+              {pmComplianceShareText(share, false)}
+            </>
+          )}
         </span>
         <span className="pmc-row-count">{count}</span>
         <span className="pmc-row-go">
@@ -61,7 +70,7 @@ export function CountedRows({
           <button
             type="button"
             className="pmc-row"
-            aria-label={pmComplianceNumberName(outcome, count, group)}
+            aria-description={pmComplianceNumberName(outcome, count, group)}
             onClick={() => onOpen(outcome, count)}
           >
             {body}
@@ -76,8 +85,7 @@ export function CountedRows({
     <>
       <div className="pmc-band">
         <h3>{t("web.pm-compliance.counted")}</h3>
-        {/* The wide table's Due column opens these (#523). */}
-        {narrow && totals.due > 0 ? (
+        {totals.due > 0 ? (
           <button
             type="button"
             className="pmc-band-link"

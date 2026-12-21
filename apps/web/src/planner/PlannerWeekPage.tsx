@@ -3,6 +3,7 @@ import {
   type BacklogReadinessFilter,
   buildPlannerWeek,
   capacityRatioText,
+  cellWorkload,
   dayAgendaOf,
   dayLabel,
   defaultAgendaDay,
@@ -20,6 +21,8 @@ import {
   siteClock,
   siteToday,
   siteWorkers,
+  unestimatedWork,
+  type WeekCell,
   type WeekGroupedPmTile,
   type WeekPm,
   type WeekPmDaysWindow,
@@ -35,22 +38,28 @@ import { iconSize } from "@hum/tokens";
 import {
   type DragEvent,
   type FormEvent,
-  type ReactNode,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { ButtonGroup } from "@/button-group.tsx";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
+import {
+  ChipMenu,
+  ChipMenuRows,
+  MenuOption,
+} from "../audit/AuditTrailPage.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { QuickView } from "../shell/QuickView.tsx";
 import { LoadFailed, QuietLine, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
@@ -118,7 +127,6 @@ export interface PlannerWeekPageProps {
   /** `lockWeek`: only the Planner locks and unlocks the week (#175). */
   canLock: boolean;
   weekApi?: WeekApi;
-  boardSwitch: ReactNode;
   onReload: () => void;
   onOpenOrder: (id: string) => void;
   /** Opens a PM from the opened group (#533). */
@@ -180,7 +188,6 @@ export function PlannerWeekPage({
   canSchedule,
   canLock,
   weekApi = defaultWeekApi,
-  boardSwitch,
   onReload,
   onOpenOrder,
   onOpenPm,
@@ -199,6 +206,7 @@ export function PlannerWeekPage({
 
   const today = useMemo(() => siteToday(new Date(), timeZone), [timeZone]);
   const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(today));
+  const [roomy, setRoomy] = useState(false);
   const [crewFilter, setCrewFilter] = useState<string>("");
   const [shiftFilter, setShiftFilter] = useState<string>("");
   const [readinessFilter, setReadinessFilter] =
@@ -210,6 +218,9 @@ export function PlannerWeekPage({
   const [backlogSheetOpen, setBacklogSheetOpen] = useState(false);
   const backlogButton = useRef<HTMLButtonElement>(null);
   const backlogSheet = useRef<HTMLDialogElement>(null);
+  const [board, setBoard] = useState<"week" | "capacity" | "day">("week");
+  const dayView = board === "day";
+  const focusShift = useRef<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [dragOrderId, setDragOrderId] = useState<string | null>(null);
   const [dropCellKey, setDropCellKey] = useState<string | null>(null);
@@ -745,7 +756,6 @@ export function PlannerWeekPage({
         <header className="pw-head">
           <div className="pw-head-left">
             <div className="pw-head-top">
-              {boardSwitch}
               <h1 className="hum-type-title-page pw-title">{words.title}</h1>
             </div>
             <p className="hum-type-meta">
@@ -768,7 +778,6 @@ export function PlannerWeekPage({
         <header className="pw-head">
           <div className="pw-head-left">
             <div className="pw-head-top">
-              {boardSwitch}
               <h1 className="hum-type-title-page pw-title">{words.title}</h1>
             </div>
           </div>
@@ -785,7 +794,42 @@ export function PlannerWeekPage({
     );
   }
 
-  const primaryOverload = week.overloadedDays[0] ?? null;
+  const dragging =
+    dragOrderId && orders.find((order) => order.id === dragOrderId);
+  const targetRow =
+    dropCellKey &&
+    week.rows.find((row) =>
+      row.cells.some((cell) => `${row.id}:${cell.day}` === dropCellKey),
+    );
+  const target =
+    targetRow &&
+    targetRow.cells.find(
+      (cell) => `${targetRow.id}:${cell.day}` === dropCellKey,
+    );
+  const projected =
+    dragging &&
+    target &&
+    previewPlacement({
+      order: dragging,
+      day: target.day,
+      shiftId: target.shiftId,
+      crewId: target.crewId,
+      shifts,
+      crews,
+      orders,
+    });
+  const reportsInHeader =
+    !compact && weekLock.load.kind === "loaded" && !!weekView?.week;
+  const shownLoad = dayView ? agenda.day : week;
+  const primaryOverload = dayView
+    ? agenda.day.overloaded
+      ? agenda.day
+      : null
+    : (week.overloadedDays[0] ?? null);
+  const unknownHours = unestimatedWork(
+    week,
+    compact || dayView ? agenda.day.day : undefined,
+  );
   const pmMeta = weekPmMetaText(pms);
   const backlogPms = backlogPmText(week.backlogAll);
   const empty = weekEmptyText(week.weekNumber, pms);
@@ -864,6 +908,7 @@ export function PlannerWeekPage({
         ))}
       </SegmentedControl>
       <div className="pw-backlog-search-wrap">
+        <Icon id="search" size={15} />
         <input
           type="search"
           className="pw-backlog-search"
@@ -934,7 +979,6 @@ export function PlannerWeekPage({
       <header className="pw-head">
         <div className="pw-head-left">
           <div className="pw-head-top">
-            {boardSwitch}
             <h1 className="hum-type-title-page pw-title">{words.title}</h1>
           </div>
           <p className="hum-type-meta">
@@ -945,7 +989,10 @@ export function PlannerWeekPage({
 
         <div className="pw-head-controls">
           <div className="pw-week-label">
-            <div className="pw-week-stepper">
+            <ButtonGroup
+              className="pw-week-stepper"
+              aria-label={week.rangeLabel}
+            >
               <button
                 type="button"
                 className="pw-step-btn"
@@ -954,9 +1001,61 @@ export function PlannerWeekPage({
               >
                 ‹
               </button>
-              <span className="pw-week-range" aria-live="polite">
-                {week.rangeLabel}
-              </span>
+              <QuickView
+                label={t("web.planner.jump")}
+                trigger={
+                  <>
+                    <Icon id="calendar" size={16} />
+                    <span className="pw-week-range" aria-live="polite">
+                      {week.rangeLabel}
+                    </span>
+                    <Icon id="chevron-down" size={14} />
+                  </>
+                }
+              >
+                {(close) => {
+                  const jump = (date: string) => {
+                    close();
+                    setWeekStart(weekStartOf(date));
+                    setSelectedDay(date);
+                    if (!narrow) setBoard("day");
+                  };
+                  return (
+                    <form
+                      className="pw-jump"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        jump(
+                          String(new FormData(event.currentTarget).get("day")),
+                        );
+                      }}
+                    >
+                      <input
+                        type="date"
+                        aria-label={t("web.planner.jump")}
+                        name="day"
+                        required
+                        min="1900-01-01"
+                        max="9999-12-31"
+                        defaultValue={selectedDay}
+                      />
+                      <button
+                        className="hum-btn hum-btn--secondary"
+                        type="button"
+                        onClick={() => jump(today)}
+                      >
+                        {words.today}
+                      </button>
+                      <button
+                        className="hum-btn hum-btn--primary"
+                        type="submit"
+                      >
+                        {t("web.planner.go")}
+                      </button>
+                    </form>
+                  );
+                }}
+              </QuickView>
               <button
                 type="button"
                 className="pw-step-btn"
@@ -965,7 +1064,42 @@ export function PlannerWeekPage({
               >
                 ›
               </button>
-            </div>
+            </ButtonGroup>
+            {weekStart !== weekStartOf(today) && (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => {
+                  setWeekStart(weekStartOf(today));
+                  setSelectedDay(today);
+                }}
+              >
+                {words.today}
+              </button>
+            )}
+            {reportsInHeader && (
+              <div className="pw-insights">
+                <QuickView
+                  label={weekCopy.bandLabel}
+                  trigger={
+                    <>
+                      <Icon id="history" size={15} />
+                      {weekCopy.bandLabel}
+                      <Icon id="chevron-down" size={14} />
+                    </>
+                  }
+                >
+                  {() => (
+                    <WeekBand
+                      load={weekLock.load}
+                      timeZone={timeZone}
+                      online={online}
+                      onRetry={weekLock.retry}
+                    />
+                  )}
+                </QuickView>
+              </div>
+            )}
             {!online && loadedAt ? (
               <span className="hum-type-meta">
                 {words.asLoaded(
@@ -986,6 +1120,7 @@ export function PlannerWeekPage({
                   aria-expanded={backlogOpen}
                   onClick={() => setBacklogOpen((v) => !v)}
                 >
+                  <Icon id="sidebar" size={16} />
                   {words.backlogToggle(week.backlogAll.length)}
                 </button>
               );
@@ -997,13 +1132,16 @@ export function PlannerWeekPage({
               );
             // 768–1279px and narrower: the rest sit in Week options.
             if (layout === "compact") return null;
+            const preparing =
+              item === "draft" && draft.state.kind === "preparing";
             return (
               <button
                 key={item}
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                disabled={item === "draft" && draft.state.kind === "preparing"}
-                onClick={weekActions[item]}
+                aria-disabled={preparing || undefined}
+                aria-busy={preparing || undefined}
+                onClick={preparing ? undefined : weekActions[item]}
               >
                 {weekActionIcon(item)}
                 {weekActionLabel(item)}
@@ -1074,13 +1212,14 @@ export function PlannerWeekPage({
         </div>
       ) : null}
 
-      <WeekBand
-        load={weekLock.load}
-        timeZone={timeZone}
-        online={online}
-        onRetry={weekLock.retry}
-      />
-
+      {!reportsInHeader && (
+        <WeekBand
+          load={weekLock.load}
+          timeZone={timeZone}
+          online={online}
+          onRetry={weekLock.retry}
+        />
+      )}
       {!compact && !weekFailed ? (
         <section
           className="pw-summary-strip"
@@ -1089,12 +1228,51 @@ export function PlannerWeekPage({
           )}
         >
           <div className="pw-summary-total">
+            {projected && targetRow && target && (
+              <div
+                className="pw-projection"
+                data-alert={
+                  !projected.ok || projected.overloadedAfter || undefined
+                }
+              >
+                <strong>
+                  {targetRow.name} · {dayLabel(target.day)}
+                </strong>
+                {!projected.ok ? (
+                  <span>
+                    {target.working ? projected.message : words.offShift}
+                  </span>
+                ) : (
+                  <span>
+                    {capacityRatioText(
+                      projected.beforePlanned,
+                      projected.availableHours,
+                    )}{" "}
+                    →{" "}
+                    {capacityRatioText(
+                      projected.afterPlanned,
+                      projected.availableHours,
+                    )}
+                    {projected.overloadedAfter &&
+                      ` · ${excessDeltaText(projected.excessAfter)}`}
+                    {!projected.hours && ` · ${words.countUnknown(1)}`}
+                  </span>
+                )}
+              </div>
+            )}
             <span className="pw-ratio-hero">
-              {capacityRatioText(week.plannedHours, week.availableHours)}
+              {capacityRatioText(
+                shownLoad.plannedHours,
+                shownLoad.availableHours,
+              )}
             </span>
             <span className="hum-type-meta">
-              {words.plannedAvailable} · {words.crewsCount(week.crewCount)}
+              {words.plannedAvailable} ·{" "}
+              {dayView ? agenda.day.label : words.crewsCount(week.crewCount)}
             </span>
+            {unknownHours && (
+              <span className="pw-estimates hum-type-meta">{unknownHours}</span>
+            )}
           </div>
 
           {primaryOverload ? (
@@ -1109,32 +1287,46 @@ export function PlannerWeekPage({
           ) : null}
 
           <div className="pw-filters">
-            <select
-              className="pw-select"
-              aria-label={words.crewFilterLabel}
+            {!narrow && board === "week" && (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary pw-size"
+                aria-pressed={roomy}
+                onClick={() => setRoomy(!roomy)}
+              >
+                <Icon id="table" size={16} />
+                {t("web.planner.wide")}
+              </button>
+            )}
+            <SegmentedControl
+              aria-label={words.view}
+              selectedKeys={[board]}
+              onSelectionChange={onChoice<typeof board>(setBoard)}
+            >
+              <SegmentedControlItem id="week">
+                {words.weekView}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="capacity">
+                {words.capacityView}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="day">
+                {words.dayView}
+              </SegmentedControlItem>
+            </SegmentedControl>
+            <WeekFilter
+              name={words.crewFilterLabel}
+              all={words.allCrews}
+              items={activeCrews}
               value={crewFilter}
-              onChange={(e) => setCrewFilter(e.target.value)}
-            >
-              <option value="">{words.allCrews}</option>
-              {activeCrews.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className="pw-select"
-              aria-label={words.shiftFilterLabel}
+              onChange={setCrewFilter}
+            />
+            <WeekFilter
+              name={words.shiftFilterLabel}
+              all={words.allShifts}
+              items={activeShifts}
               value={shiftFilter}
-              onChange={(e) => setShiftFilter(e.target.value)}
-            >
-              <option value="">{words.allShifts}</option>
-              {activeShifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              onChange={setShiftFilter}
+            />
           </div>
         </section>
       ) : null}
@@ -1199,7 +1391,7 @@ export function PlannerWeekPage({
                 type="button"
                 className="pw-day-chip"
                 aria-pressed={selectedDay === d.day}
-                aria-label={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
+                aria-description={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
                 onClick={() => setSelectedDay(d.day)}
               >
                 <span className="pw-day-chip-wk">
@@ -1217,6 +1409,9 @@ export function PlannerWeekPage({
             <div>
               <h2 className="hum-type-title-section">{agenda.day.label}</h2>
               <p className="hum-type-meta">{words.plannedAvailable}</p>
+              {unknownHours && (
+                <span className="hum-type-meta">{unknownHours}</span>
+              )}
             </div>
             <div style={{ textAlign: "right" }}>
               <div className="pw-ratio-hero">
@@ -1334,7 +1529,15 @@ export function PlannerWeekPage({
         <div className="pw-body">
           {backlogOpen ? backlogPanel : null}
           <div className="pw-grid-wrap">
-            <table className="pw-grid" aria-label={words.title}>
+            <table
+              className="pw-grid"
+              data-roomy={roomy && board === "week"}
+              data-day={dayView || undefined}
+              data-capacity={board === "capacity" || undefined}
+              aria-label={
+                dayView ? `${words.title} · ${agenda.day.label}` : words.title
+              }
+            >
               <thead>
                 <tr>
                   <th scope="col" className="pw-crew-col">
@@ -1342,12 +1545,39 @@ export function PlannerWeekPage({
                     <div className="pw-crew-meta">{words.crewHeaderSub}</div>
                   </th>
                   {week.days.map((d) => (
-                    <th key={d.day} scope="col">
-                      <div className="pw-day-head">
+                    <th
+                      key={d.day}
+                      id={`pw-${d.day}`}
+                      data-selected={
+                        (dayView && agenda.day.day === d.day) || undefined
+                      }
+                      scope="col"
+                      aria-current={d.day === today ? "date" : undefined}
+                    >
+                      <button
+                        type="button"
+                        className="pw-day-head"
+                        aria-description={d.label}
+                        title={
+                          dayView && agenda.day.day === d.day
+                            ? words.weekView
+                            : words.focusDay(d.label)
+                        }
+                        aria-pressed={dayView && agenda.day.day === d.day}
+                        onClick={() => {
+                          setSelectedDay(d.day);
+                          setBoard(
+                            dayView && agenda.day.day === d.day
+                              ? "week"
+                              : "day",
+                          );
+                        }}
+                      >
                         <span
                           className={`pw-day-title${d.overloaded ? " is-over" : ""}`}
                         >
-                          {d.shortWeekday} {d.dayNumber}
+                          <span>{d.shortWeekday}</span>{" "}
+                          <strong>{d.dayNumber}</strong>
                           {d.overloaded ? (
                             <>
                               <Icon id="warning" size={iconSize.compact} />
@@ -1360,7 +1590,16 @@ export function PlannerWeekPage({
                         <span className="pw-day-ratio">
                           {capacityRatioText(d.plannedHours, d.availableHours)}
                         </span>
-                      </div>
+                        {d.availableHours > 0 && (
+                          <span className="pw-day-load" aria-hidden="true">
+                            <span
+                              style={{
+                                width: `${Math.min(100, (d.plannedHours / d.availableHours) * 100)}%`,
+                              }}
+                            />
+                          </span>
+                        )}
+                      </button>
                     </th>
                   ))}
                 </tr>
@@ -1368,7 +1607,11 @@ export function PlannerWeekPage({
               <tbody>
                 {week.rows.map((row) => (
                   <tr key={row.id}>
-                    <th scope="row" className="pw-crew-col">
+                    <th
+                      scope="row"
+                      className="pw-crew-col"
+                      id={`pw-crew-${row.id}`}
+                    >
                       <div className="pw-crew-name">{row.name}</div>
                       <div className="pw-crew-meta">
                         {row.shiftLabel}
@@ -1380,17 +1623,96 @@ export function PlannerWeekPage({
                           row.availableHours,
                         )}
                       </div>
+                      {row.availableHours > 0 && (
+                        <span className="pw-crew-load" aria-hidden="true">
+                          <span
+                            data-over={
+                              row.plannedHours > row.availableHours || undefined
+                            }
+                            style={{
+                              width: `${Math.min(100, (row.plannedHours * 100) / row.availableHours)}%`,
+                            }}
+                          />
+                        </span>
+                      )}
                     </th>
                     {row.cells.map((cell) => {
+                      if (dayView && cell.day !== agenda.day.day) return null;
                       const key = `${row.id}:${cell.day}`;
+                      const focusDay = () => {
+                        focusShift.current = key;
+                        setSelectedDay(cell.day);
+                        setBoard("day");
+                      };
+                      const tiles = (
+                        close?: () => HTMLButtonElement | null,
+                      ) => (
+                        <div className="pw-cell-tiles">
+                          {dayView && !cell.tiles.length && (
+                            <span className="hum-type-meta">
+                              {words.emptyShift}
+                            </span>
+                          )}
+                          {cell.tiles.map((tile) =>
+                            tile.kind === "pm_group" ? (
+                              <WeekGroupTile
+                                key={tile.id}
+                                tile={tile}
+                                day={cell.day}
+                                weekStart={weekStart}
+                                onOpen={(trigger) => {
+                                  openGroupSheet(
+                                    tile,
+                                    cell.day,
+                                    close?.() ?? trigger,
+                                  );
+                                }}
+                              />
+                            ) : (
+                              <WeekTile
+                                key={tile.id}
+                                tile={tile}
+                                day={cell.day}
+                                weekStart={weekStart}
+                                breakInName={
+                                  breakIn.has(tile.order.id)
+                                    ? breakInTileName(tile)
+                                    : null
+                                }
+                                hoverTitle
+                                drag={{
+                                  draggable: allowMutate,
+                                  onDragStart: (e) =>
+                                    handleDragStart(e, tile.order.id),
+                                  onDragEnd: handleDragEnd,
+                                }}
+                                onOpen={() => {
+                                  close?.();
+                                  onOpenOrder(tile.order.id);
+                                }}
+                              />
+                            ),
+                          )}
+                        </div>
+                      );
+                      const first = cell.tiles[0];
                       return (
                         <td
                           key={key}
+                          colSpan={dayView ? week.days.length : 1}
+                          headers={
+                            dayView
+                              ? `pw-crew-${row.id} pw-${cell.day}`
+                              : undefined
+                          }
                           className={`pw-cell${cell.working ? "" : " is-off"}${cell.overloaded ? " is-over" : ""}${dropCellKey === key ? " is-drop-target" : ""}`}
                           aria-label={
                             cell.working
                               ? `${row.name}, ${dayLabel(cell.day)}, ${capacityRatioText(cell.plannedHours, cell.availableHours)}`
                               : `${row.name}, ${dayLabel(cell.day)}, ${words.offShift}`
+                          }
+                          onDragEnter={
+                            allowMutate ? () => setDropCellKey(key) : undefined
                           }
                           onDragOver={
                             allowMutate
@@ -1405,10 +1727,18 @@ export function PlannerWeekPage({
                           }
                           onDragLeave={
                             allowMutate
-                              ? () =>
+                              ? (event) => {
+                                  if (
+                                    event.relatedTarget instanceof Node &&
+                                    event.currentTarget.contains(
+                                      event.relatedTarget,
+                                    )
+                                  )
+                                    return;
                                   setDropCellKey((cur) =>
                                     cur === key ? null : cur,
-                                  )
+                                  );
+                                }
                               : undefined
                           }
                           onDrop={
@@ -1424,10 +1754,83 @@ export function PlannerWeekPage({
                               : undefined
                           }
                         >
-                          {cell.working || cell.orders.length > 0 ? (
+                          {board === "capacity" &&
+                          (cell.working || cell.orders.length > 0) ? (
+                            <CapacityCell
+                              cell={cell}
+                              name={row.name}
+                              onOpen={focusDay}
+                            />
+                          ) : board === "week" && !roomy && first ? (
+                            <QuickView
+                              label={`${row.name} · ${dayLabel(cell.day)}`}
+                              trigger={
+                                <ShiftSummary
+                                  cell={cell}
+                                  first={
+                                    first.kind === "pm_group"
+                                      ? first.assetName
+                                      : first.order.title
+                                  }
+                                />
+                              }
+                            >
+                              {(close) => (
+                                <>
+                                  <div className="pw-shift-tools">
+                                    <span>
+                                      {capacityRatioText(
+                                        cell.plannedHours,
+                                        cell.availableHours,
+                                      )}
+                                    </span>
+                                    <button
+                                      className="hum-btn hum-btn--secondary"
+                                      type="button"
+                                      onClick={() => {
+                                        close();
+                                        focusDay();
+                                      }}
+                                    >
+                                      {words.dayView}
+                                      <Icon id="chevron-right" size={16} />
+                                    </button>
+                                  </div>
+                                  {tiles(close)}
+                                </>
+                              )}
+                            </QuickView>
+                          ) : cell.working || cell.orders.length > 0 ? (
                             <>
                               <div className="pw-cell-head">
-                                <span className="pw-cell-ratio">
+                                <span
+                                  className="pw-cell-ratio"
+                                  tabIndex={dayView ? -1 : undefined}
+                                  ref={(node) => {
+                                    if (
+                                      node &&
+                                      dayView &&
+                                      focusShift.current === key
+                                    ) {
+                                      focusShift.current = null;
+                                      node.focus({ preventScroll: true });
+                                      node.scrollIntoView({
+                                        block: "center",
+                                        inline: "nearest",
+                                      });
+                                    }
+                                  }}
+                                >
+                                  {dayView && (
+                                    <span className="sr-only">
+                                      {row.name} ·{" "}
+                                    </span>
+                                  )}
+                                  {dayView && (
+                                    <span className="pw-cell-label">
+                                      {agenda.day.label} ·{" "}
+                                    </span>
+                                  )}
                                   {capacityRatioText(
                                     cell.plannedHours,
                                     cell.availableHours,
@@ -1445,44 +1848,14 @@ export function PlannerWeekPage({
                                   </span>
                                 ) : null}
                               </div>
-                              <div className="pw-cell-tiles">
-                                {cell.tiles.map((tile) =>
-                                  tile.kind === "pm_group" ? (
-                                    <WeekGroupTile
-                                      key={tile.id}
-                                      tile={tile}
-                                      day={cell.day}
-                                      weekStart={weekStart}
-                                      onOpen={(trigger) =>
-                                        openGroupSheet(tile, cell.day, trigger)
-                                      }
-                                    />
-                                  ) : (
-                                    <WeekTile
-                                      key={tile.id}
-                                      tile={tile}
-                                      day={cell.day}
-                                      weekStart={weekStart}
-                                      breakInName={
-                                        breakIn.has(tile.order.id)
-                                          ? breakInTileName(tile)
-                                          : null
-                                      }
-                                      hoverTitle
-                                      drag={{
-                                        draggable: allowMutate,
-                                        onDragStart: (e) =>
-                                          handleDragStart(e, tile.order.id),
-                                        onDragEnd: handleDragEnd,
-                                      }}
-                                      onOpen={() => onOpenOrder(tile.order.id)}
-                                    />
-                                  ),
-                                )}
-                              </div>
+                              {tiles()}
                             </>
                           ) : (
-                            <span className="sr-only">{words.offShift}</span>
+                            <span
+                              className={dayView ? "hum-type-meta" : "sr-only"}
+                            >
+                              {words.offShift}
+                            </span>
                           )}
                         </td>
                       );
@@ -1658,6 +2031,26 @@ export function PlannerWeekPage({
                           : ""}
                       </span>
                     </div>
+                    {placementPreview.availableHours > 0 && (
+                      <div
+                        className="pw-forecast"
+                        data-over={
+                          placementPreview.overloadedAfter || undefined
+                        }
+                        aria-hidden="true"
+                      >
+                        <span
+                          style={{
+                            width: `${Math.min(100, (placementPreview.afterPlanned * 100) / placementPreview.availableHours)}%`,
+                          }}
+                        />
+                        <span
+                          style={{
+                            width: `${Math.min(100, (placementPreview.beforePlanned * 100) / placementPreview.availableHours)}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                     {placementReading ? (
                       <PmReading {...placementReading} />
                     ) : null}
@@ -1848,6 +2241,113 @@ export function PlannerWeekPage({
 type WeekAction = "draft" | "lock" | "unlock" | "changes";
 
 /** The same icon in the wide header and in Week options; Draft week has none. */
+function WeekFilter({
+  name,
+  all,
+  items,
+  value,
+  onChange,
+}: {
+  name: string;
+  all: string;
+  items: readonly { id: string; name: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <ChipMenu
+      name={name}
+      label={items.find((item) => item.id === value)?.name ?? all}
+      active={!!value}
+      choice="single"
+      onClear={() => onChange("")}
+    >
+      <ChipMenuRows selected={[value || "all"]}>
+        <MenuOption id="all" label={all} onPick={() => onChange("")} />
+        {items.map((item) => (
+          <MenuOption
+            key={item.id}
+            id={item.id}
+            label={item.name}
+            onPick={() => onChange(item.id)}
+          />
+        ))}
+      </ChipMenuRows>
+    </ChipMenu>
+  );
+}
+function ShiftSummary({ cell, first }: { cell: WeekCell; first: string }) {
+  const { notReady, unestimated } = cellWorkload(cell);
+  return (
+    <>
+      <span className="pw-cell-ratio">
+        {capacityRatioText(cell.plannedHours, cell.availableHours)}
+      </span>
+      <strong>
+        {words.countOrders(cell.orders.length)}
+        <Icon id="chevron-right" size={14} />
+      </strong>
+      <span className="pw-first-job" title={first}>
+        {first}
+      </span>
+      {cell.overloaded && (
+        <span className="pw-load-warning">
+          {overCapacityText(cell.excessHours)}
+        </span>
+      )}
+      {notReady > 0 && (
+        <span className="pw-load-warning">{words.countWarnings(notReady)}</span>
+      )}
+      {unestimated > 0 && <span>{words.countUnknown(unestimated)}</span>}
+    </>
+  );
+}
+
+function CapacityCell({
+  cell,
+  name,
+  onOpen,
+}: {
+  cell: WeekCell;
+  name: string;
+  onOpen: () => void;
+}) {
+  const { notReady, unestimated } = cellWorkload(cell);
+  const ratio = capacityRatioText(cell.plannedHours, cell.availableHours);
+  const count = words.countOrders(cell.orders.length);
+  const warning = notReady ? words.countWarnings(notReady) : null;
+  const missing = unestimated ? words.countUnknown(unestimated) : null;
+  const fill =
+    cell.availableHours > 0
+      ? Math.min(100, (100 * cell.plannedHours) / cell.availableHours)
+      : 0;
+  return (
+    <button
+      className="pw-capacity"
+      type="button"
+      onClick={onOpen}
+      title={words.focusDay(dayLabel(cell.day))}
+    >
+      <span className="sr-only">
+        {words.focusDay(dayLabel(cell.day))} · {name} ·{" "}
+        {!cell.working && words.offShift}
+      </span>
+      <span className="pw-cell-ratio">{ratio}</span>
+      <span className="pw-day-load" aria-hidden="true">
+        <span style={{ width: `${fill}%` }} />
+      </span>
+      <span className="pw-capacity-count">{count}</span>
+      {cell.overloaded && (
+        <span className="pw-cell-delta">
+          {excessDeltaText(cell.excessHours)}
+        </span>
+      )}
+      {warning && <span className="pw-load-warning">{warning}</span>}
+      {missing && <span>{missing}</span>}
+    </button>
+  );
+}
+
 function weekActionIconId(item: WeekAction) {
   if (item === "draft") return undefined;
   return item === "changes" ? "history" : "lock";

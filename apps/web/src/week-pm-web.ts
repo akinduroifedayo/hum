@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   type BacklogCard,
   dayLabel,
-  formatHours,
+  estimateText,
   spokenParts,
   type WeekPm,
   type WeekPmDaysWindow,
@@ -162,13 +162,13 @@ export function groupNoteText(
 
 export function countedOnceText(hours: readonly number[]): string {
   const parts = hours
-    .map((h) => `${formatHours(h)} h`)
+    .map((h) => estimateText(h))
     .reduce((sum, next) => t("web.week-pm.plus", { sum, next }));
   return t("web.week-pm.counted", { parts });
 }
 
 export function hoursSpoken(hours: number): string {
-  return t("web.week-pm.hoursSpoken", { count: Number(formatHours(hours)) });
+  return estimateText(hours, true);
 }
 
 const lowerFirst = (text: string) =>

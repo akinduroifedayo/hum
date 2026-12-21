@@ -5,6 +5,7 @@ import {
   type DraftPlacement,
   type DraftRow,
   editDraftPlacement,
+  estimateText,
   formatHours,
   type HeldPm,
   liveCrews,
@@ -50,6 +51,7 @@ export type DraftState =
   | {
       kind: "open";
       proposal: Proposal;
+      left: readonly string[];
       /** PMs Hum left in the backlog, and why (#533). */
       held: readonly HeldPm[];
       /** The Planner changed a placement, so Cancel asks first. */
@@ -115,6 +117,7 @@ export function draftReducer(
         kind: "open",
         proposal,
         held: action.held,
+        left: [],
         edited: false,
         editor: null,
         flags: {},
@@ -152,6 +155,7 @@ export function draftReducer(
     case "leave":
       return {
         ...state,
+        left: [...state.left, action.workOrderId],
         proposal: editDraftPlacement(
           state.proposal,
           action.workOrderId,
@@ -179,7 +183,9 @@ export function draftReducer(
     case "confirmFailed":
       return { ...state, confirming: false, problem: words.confirmFailed };
     case "cancel":
-      return state.edited ? { ...state, askingDiscard: true } : idleDraft;
+      return state.edited || state.editor !== null
+        ? { ...state, askingDiscard: true }
+        : idleDraft;
     case "keepEditing":
       return { ...state, askingDiscard: false };
   }
@@ -230,7 +236,7 @@ export interface DraftRowView {
 
 export interface LeftView {
   order: WorkOrder;
-  icon: "crew" | "warning" | "no-forecast" | "pm-schedule";
+  icon: "crew" | "history" | "warning" | "no-forecast" | "pm-schedule";
   reason: string;
 }
 
@@ -280,7 +286,7 @@ export function draftSheetOf(
       ]
         .filter((part): part is string => Boolean(part))
         .join(" · "),
-      hours: `${formatHours(row.order.estimated_hours ?? 0)} h`,
+      hours: estimateText(row.order.estimated_hours ?? 0),
       notReady:
         unmet.length > 0
           ? t("web.week-draft-model.draftSheetOf.rows.notReady", {
@@ -312,6 +318,8 @@ export function draftSheetOf(
       draftPms,
     ),
     left: proposal.leftInBacklog.map((order): LeftView => {
+      if (state.left.includes(order.id))
+        return { order, icon: "history", reason: words.leftByYou };
       const held = state.held.find((h) => h.work_order_id === order.id);
       if (held)
         return {

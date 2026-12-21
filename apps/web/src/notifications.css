@@ -193,6 +193,9 @@
   font-size: var(--type-body-size);
 }
 
+.notif-filters > button {
+  flex: 1;
+}
 .notif-filters {
   display: flex;
   margin: var(--space-md) var(--space-xl) var(--space-unit);
@@ -441,6 +444,7 @@
 
 /* The full list as a page. */
 .notif-page {
+  container-type: inline-size;
   grid-column: 2 / -1;
   grid-row: 1;
   min-width: 0;
@@ -456,6 +460,85 @@
   max-width: 720px;
   margin: 0 auto;
   padding: var(--space-md) 0 var(--space-2xl);
+}
+.notif-feed {
+  min-width: 0;
+}
+.notif-waiting-row:focus-visible,
+.notif-row-main:focus-visible,
+.notif-item-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+@container (min-width: 896px) {
+  .notif-page-column {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .notif-page .notif-list,
+  .notif-page-column > :not(.notif-back, .notif-page-head) {
+    grid-column: 1 / -1;
+  }
+  .notif-page .notif-page-head .notif-title-text {
+    font-size: var(--type-title-page-size);
+  }
+  .notif-page-column:has(.notif-waiting) {
+    max-width: 1120px;
+    padding-inline: var(--space-xl);
+  }
+  .notif-page .notif-list:has(.notif-waiting) {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(268px, 30%) minmax(0, 1fr);
+    gap: var(--space-xl);
+    border-top: 1px solid var(--border-hairline);
+    padding-top: var(--space-lg);
+  }
+  .notif-page .notif-list > .notif-section {
+    margin-top: 0;
+    background: var(--bg-ground);
+    padding-block: var(--space-sm);
+    border-radius: var(--radius-lg);
+  }
+  .notif-page .notif-filters {
+    margin-top: 0;
+    width: fit-content;
+  }
+  .notif-page .notif-filters > button {
+    flex: auto;
+  }
+  .notif-page .notif-row-main .notif-body {
+    display: grid;
+    column-gap: var(--space-md);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30%);
+  }
+  .notif-page .notif-row-main .notif-meta {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    text-align: end;
+    display: flex;
+    flex-direction: column;
+    align-items: end;
+    gap: var(--space-unit);
+    overflow-wrap: anywhere;
+  }
+  .notif-page .notif-row-main .notif-divider {
+    display: none;
+  }
+  .notif-page .notif-row + .notif-row {
+    border-top: 1px solid var(--border-hairline);
+  }
+  .notif-page .notif-row-main {
+    padding-block: var(--space-md);
+  }
+  .notif-page .notif-head {
+    flex-wrap: wrap;
+  }
+  .notif-page .notif-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .notif-page-head {
   border-bottom: 0;
@@ -496,7 +579,8 @@
   margin-inline-start: 0;
 }
 .notif-settings-personal h1 {
-  font-size: var(--type-title-section-size);
+  font-size: var(--type-title-page-size);
+  margin-block: var(--space-sm) var(--space-lg);
 }
 /* The heading takes focus from code on load (tabindex=-1), never from Tab, so
    it draws no ring (#723, as #403). */
@@ -523,6 +607,31 @@
 .notif-settings p {
   color: var(--text-secondary);
 }
+.notif-settings-search,
+.notif-settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+.notif-settings-search {
+  margin-bottom: var(--space-md);
+  flex-wrap: wrap;
+}
+.notif-settings-actions {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+  padding: var(--space-md) 0;
+  z-index: 2;
+}
+.notif-page:has(.notif-settings) {
+  scroll-padding-block: 52px 96px;
+}
 .notif-settings-matrix {
   width: 100%;
   border-collapse: collapse;
@@ -538,6 +647,47 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
+.notif-settings-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--space-sm);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-sheet);
+  box-shadow: 0 1px var(--border-hairline);
+}
+.notif-settings-matrix tbody th {
+  font-weight: 500;
+}
+.notif-settings-matrix tbody td {
+  width: 76px;
+}
+.notif-settings-matrix tr:is(:hover, :focus-within) > :is(th[scope="row"], td) {
+  background: var(--bg-tray);
+}
+.notif-settings-matrix .notif-follow {
+  display: flex;
+  padding-inline: 0;
+  color: var(--text-primary);
+  font-size: var(--type-meta-size);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: start;
+}
+.notif-settings-hours {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notif-settings-hours h2 {
+  margin-block-start: var(--space-sm);
+  font-size: var(--type-title-section-size);
+}
+.notif-settings-shift ul {
+  padding-inline-start: var(--space-lg);
+}
+.notif-settings-matrix + button,
 .notif-settings-hours,
 .notif-settings-actions {
   margin-block-start: var(--space-lg);
@@ -581,9 +731,26 @@
   }
   .notif-settings-personal .notif-settings-hours {
     margin-block-start: 0;
+    padding-left: var(--space-lg);
+    border-inline-start: 1px solid var(--border-hairline);
   }
 }
 
+@media (max-width: 580px) {
+  .notif-settings-matrix tbody td {
+    width: 52px;
+    padding-inline: var(--space-unit);
+  }
+  .notif-settings-matrix th {
+    padding-inline-end: var(--space-unit);
+  }
+}
+@media (min-width: 900px) and (min-height: 800px) {
+  .notif-settings-hours {
+    position: sticky;
+    top: var(--space-md);
+  }
+}
 @media (min-width: 1000px) {
   .notif-settings:has(.notif-push) {
     display: flow-root;

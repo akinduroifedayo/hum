@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  labelLink,
+  type LabelRef,
   requestDescriptionProblem,
   type SiteRequest,
   siteRequestOf,
@@ -14,14 +14,7 @@ import {
 } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
-import {
-  Image,
-  Linking,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { WideButton } from "../asset-types/ui";
 import { noSite } from "../auth/copy.ts";
 import { TextButton } from "../auth/ui";
@@ -34,6 +27,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { LocalList } from "../shell/LocalList";
 import {
   barShowsTitle,
   fabSize,
@@ -120,7 +114,7 @@ interface SiteRequests {
   requests: readonly SiteRequest[];
   unread: ReadonlySet<string>;
   onRead: (requestId: string) => void;
-  server: string;
+  onRequest: (ref: LabelRef) => void;
   canEdit: boolean;
   /** May read site records here, for a linked status (`shownLinkedStatus`). */
   readsSite: boolean;
@@ -254,6 +248,7 @@ export function MyRequests({
         />
       )}
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={active ? styles.hidden : styles.fill}
         onScroll={
           root?.onScrolled
@@ -288,27 +283,37 @@ export function MyRequests({
             {words.empty}
           </HumText>
         ) : (
-          rows.map((row) => (
-            <RequestRow
-              key={row.request.id}
-              description={row.request.description}
-              state={row.kind === "confirmed" ? row.request.state : null}
-              place={row.place}
-              sync={
-                row.kind === "queued"
-                  ? row.request.sync
-                  : store.recordSyncState("request", row.request.id)
-              }
-              unread={
-                row.kind === "confirmed" &&
-                row.source.unread.has(row.request.id)
-              }
-              onOpen={() => {
-                if (row.kind === "confirmed") row.source.onRead(row.request.id);
-                setOpened(row.request.id);
-              }}
-            />
-          ))
+          <LocalList
+            rows={rows}
+            key={siteId}
+            name={words.title}
+            text={(row) => [row.request.description, row.place?.name].join(" ")}
+          >
+            {(visible) =>
+              visible.map((row) => (
+                <RequestRow
+                  key={row.request.id}
+                  description={row.request.description}
+                  state={row.kind === "confirmed" ? row.request.state : null}
+                  place={row.place}
+                  sync={
+                    row.kind === "queued"
+                      ? row.request.sync
+                      : store.recordSyncState("request", row.request.id)
+                  }
+                  unread={
+                    row.kind === "confirmed" &&
+                    row.source.unread.has(row.request.id)
+                  }
+                  onOpen={() => {
+                    if (row.kind === "confirmed")
+                      row.source.onRead(row.request.id);
+                    setOpened(row.request.id);
+                  }}
+                />
+              ))
+            }
+          </LocalList>
         )}
       </ScrollView>
       {active ? (
@@ -408,18 +413,29 @@ function RequestRow({
       ]}
     >
       <View style={large ? styles.rowText : [styles.fill, styles.rowText]}>
+        <View
+          style={{
+            flexDirection: "row",
+            gap: 6,
+            flexWrap: "wrap",
+            alignItems: "center",
+          }}
+        >
+          {place?.code ? <LabelCode code={place.code} /> : null}
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={{ flexShrink: 1 }}
+            lines={{ normal: 2, large: "wrap" }}
+          >
+            {name}
+          </HumText>
+        </View>
         <HumText
           type="body-large"
           color={colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
-          {name}
-        </HumText>
-        {place?.code ? <LabelCode code={place.code} /> : null}
-        <HumText
-          type="meta"
-          color={colors.textSecondary}
-          lines={{ normal: 1, large: "wrap" }}
+          style={{ fontWeight: unread ? "600" : "500" }}
+          lines={{ normal: 3, large: "wrap" }}
         >
           {description}
         </HumText>
@@ -541,7 +557,7 @@ function LabelCode({ code }: { code: string }) {
 function RequestPage({
   store,
   request,
-  server,
+  onRequest,
   canEdit,
   readsSite,
   siteId,
@@ -552,7 +568,7 @@ function RequestPage({
 }: Pick<
   SiteRequests & PhoneMyRequests,
   | "store"
-  | "server"
+  | "onRequest"
   | "canEdit"
   | "readsSite"
   | "siteId"
@@ -874,7 +890,7 @@ function RequestPage({
           <TextButton
             align="start"
             label={words.newRequest}
-            onPress={() => void Linking.openURL(labelLink(server, label))}
+            onPress={() => onRequest(label)}
           />
         ) : null}
       </View>

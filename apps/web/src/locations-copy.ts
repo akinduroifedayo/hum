@@ -11,6 +11,8 @@ const locations = (n: number) =>
 const checkNetwork = t("web.locations-copy.checkNetwork");
 
 export const locationsCopy = {
+  restricted: t("web.locations.restricted"),
+  requesterHint: (site: string) => t("web.locations.requesterHint", { site }),
   tree: t("web.locations-copy.locationsCopy.tree"),
   openTree: t("web.locations-copy.locationsCopy.openTree"),
   closeTree: t("web.locations-copy.locationsCopy.closeTree"),

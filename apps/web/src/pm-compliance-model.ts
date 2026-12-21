@@ -1,4 +1,5 @@
 import {
+  containsRecordText,
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
   type PmComplianceAsset,
@@ -42,6 +43,7 @@ export type PmComplianceGroup =
 export interface PmComplianceScope {
   number: PmComplianceNumber;
   group: PmComplianceGroup;
+  period?: { from: string; to: string };
 }
 
 export function pmComplianceQuery(
@@ -49,7 +51,10 @@ export function pmComplianceQuery(
   scope?: PmComplianceScope,
 ): string {
   const q = new URLSearchParams();
-  if (range.kind === "days") q.set("days", String(range.days));
+  if (scope?.period) {
+    q.set("from", scope.period.from);
+    q.set("to", scope.period.to);
+  } else if (range.kind === "days") q.set("days", String(range.days));
   else {
     q.set("from", range.from);
     q.set("to", range.to);
@@ -73,7 +78,8 @@ export function pmComplianceScopeKey(scope: PmComplianceScope): string {
       : g.kind === "crew"
         ? `crew:${g.crew?.id ?? "none"}`
         : `asset:${g.asset.id}`;
-  return `${who}/${scope.number}`;
+  const key = `${who}/${scope.number}`;
+  return scope.period ? `${key}/${scope.period.from}/${scope.period.to}` : key;
 }
 
 /**
@@ -223,6 +229,16 @@ export function pmComplianceRefused(error: string | null): boolean {
 }
 
 export const PM_COMPLIANCE_ASSETS_SHOWN = 8;
+
+export function pmComplianceAssetMatches(
+  asset: PmComplianceAsset,
+  query: string,
+) {
+  return (
+    containsRecordText(asset.name, query) ||
+    containsRecordText(asset.code ?? "", query)
+  );
+}
 
 /** The first rows of `By asset`, or all of them; the API's order stays. */
 export function pmComplianceAssetRows<T>(

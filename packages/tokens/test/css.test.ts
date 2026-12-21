@@ -34,8 +34,8 @@ describe("tokens.css", () => {
       resolveVar(root, "--bg-sheet"),
       resolvedColors("light")["bg-sheet"],
     );
-    assert.equal(resolveVar(dark, "--bg-sheet"), "#14161C");
-    assert.equal(resolveVar(dark, "--btn-primary-bg"), "#F7F3EC");
+    assert.equal(resolveVar(dark, "--bg-sheet"), "#161D2A");
+    assert.equal(resolveVar(dark, "--btn-primary-bg"), "#304FD3");
   });
 
   it("honours Reduce Motion: no press scale or movement, fades stay", () => {
