@@ -1,18 +1,17 @@
-import { type CostKindId, isLiveMedia, type Media } from "@hum/session";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import {
-  type CostApi,
-  loadWorkOrderCost,
-  type OtherCostOperation,
-  type WorkOrderCostView,
-} from "../cost-api.ts";
+  type CostKindId,
+  isLiveMedia,
+  type Media,
+  projectWorkOrderCost,
+  type WorkOrderCostSnapshot,
+} from "@hum/session";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import type { CostApi, OtherCostOperation } from "../cost-api.ts";
 import { costCopy as words } from "../cost-copy.ts";
 import {
-  activeKind,
   costReadout,
   costWaitsOnDetail,
   heldRefreshKey,
-  ledgerLines,
   ledgerView,
   toggledKind,
 } from "../cost-model.ts";
@@ -117,11 +116,11 @@ export function CostSection({
     | { kind: "loading" }
     | {
         kind: "loaded";
-        view: WorkOrderCostView;
+        view: WorkOrderCostSnapshot;
         key: string;
         tryNumber: number;
       }
-    | { kind: "failed"; previous: WorkOrderCostView | null }
+    | { kind: "failed"; previous: WorkOrderCostSnapshot | null }
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
   const [operation, setOperation] = useState<OtherCostOperation | null>(null);
@@ -134,7 +133,7 @@ export function CostSection({
   useEffect(() => {
     if (key === null) return;
     let live = true;
-    void loadWorkOrderCost(api, workOrderId).then((result) => {
+    void api.loadWorkOrder(workOrderId).then((result) => {
       if (live)
         setState((last) =>
           result.ok
@@ -193,24 +192,18 @@ export function CostSection({
       ),
     [media],
   );
-  const readout = useMemo(() => view && costReadout(view.cost), [view]);
-  const lines = useMemo(
-    () =>
-      view &&
-      readout &&
-      ledgerLines({
-        // Either read leaving labour out keeps every labour line hidden.
-        labour: readout.excludesLabour ? null : view.labour,
-        other: view.other.lines,
-        purchases: view.cost.purchase_lines,
-        stockParts: view.cost.part_lines,
-      }),
-    [view, readout],
+  const projection = useMemo(
+    () => view && projectWorkOrderCost(view, { kind: selected }, timeZone),
+    [view, selected, timeZone],
   );
-  const kind = readout ? activeKind(selected, readout) : null;
+  const readout = useMemo(
+    () => projection && costReadout(projection.readout),
+    [projection],
+  );
+  const kind = projection?.kind ?? null;
   const ledger = useMemo(
-    () => lines && ledgerView(lines, kind, timeZone),
-    [lines, kind, timeZone],
+    () => projection && ledgerView(projection, timeZone),
+    [projection, timeZone],
   );
 
   const parts: CostParts = {

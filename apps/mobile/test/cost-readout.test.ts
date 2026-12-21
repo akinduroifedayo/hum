@@ -1,23 +1,29 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import {
+  costLedger,
+  parseAssetCostLines,
+  parseOtherCosts,
+  parseWorkOrderCost,
+  parseWorkOrderLabour,
+  projectWorkOrderCost,
+  settleByScope,
+} from "@hum/session";
 import { costApi } from "../src/cost/api.ts";
 import {
   correctionBody,
-  costLines,
+  costLine,
   costReadout,
-  labourHidesMoney,
-  parseAssetCostLinesPage,
-  parseLabourLines,
-  parseOtherCostLines,
-  parseOtherCosts,
-  parsePeriodCost,
-  parseWorkOrderCost,
+  otherCorrection,
   scopeKey,
-  settle,
   tileFilters,
   toggleKind,
 } from "../src/cost/model.ts";
+import { rollupGroupOf, rollupView } from "../src/cost/rollup.ts";
+
+// The phone's cost readout and ledger over `@hum/session`'s cost module,
+// which parses Hum's answers (packages/session/test/client-cost.test.ts).
 
 const kind = (amount: string, lines: number) => ({ amount, lines });
 const open = {
@@ -39,8 +45,6 @@ test("shows server labour and total when every source allows money", () => {
     r.shares.map((s) => [s.kind, s.share]),
     [
       ["labour", 0.8],
-      ["parts", 0],
-      ["services", 0],
       ["other", 0.2],
     ],
   );
@@ -73,29 +77,6 @@ test("a cost denying labour keeps the server's visible total", () => {
   assert.equal(r.excludes_labour, true);
 });
 
-test("invalid bodies fail closed", () => {
-  assert.equal(parseWorkOrderCost(null), null);
-  assert.equal(parseWorkOrderCost({ ...open, total: "1e3" }), null);
-  assert.equal(parseWorkOrderCost({ ...open, currency: "gbp" }), null);
-  // Labour money alongside excludes_labour is inconsistent.
-  assert.equal(parseWorkOrderCost({ ...open, excludes_labour: true }), null);
-  // Money missing where the server said it allows it.
-  const { amount: _a, ...labour } = open.labour;
-  assert.equal(parseWorkOrderCost({ ...open, labour }), null);
-  assert.equal(parsePeriodCost(open), null);
-  assert.ok(
-    parsePeriodCost({
-      ...open,
-      direct: kind("0.00", 0),
-      from: "2026-11-08",
-      to: "2026-12-08",
-      work_orders: 3,
-    }),
-  );
-  assert.equal(labourHidesMoney({}), null);
-  assert.equal(labourHidesMoney({ excludes_labour: false }), false);
-});
-
 test("an answer for another record, site or person is dropped", () => {
   const a = scopeKey({
     record: "work_order",
@@ -123,7 +104,7 @@ test("an answer for another record, site or person is dropped", () => {
     key: a,
     problem: "offline" as const,
   };
-  assert.equal(settle(loading, stale), loading);
+  assert.equal(settleByScope<{ key: string }>(loading, stale), loading);
 });
 
 test("hidden labour is never a filter; tapping a tile again clears it", () => {
@@ -135,100 +116,89 @@ test("hidden labour is never a filter; tapping a tile again clears it", () => {
   assert.equal(hidden.total, "20.00");
 });
 
+const labourLine = {
+  person_id: "p1",
+  person_name: "Grace Mensah",
+  started_at: "2026-12-07T09:00:00Z",
+  ended_at: "2026-12-07T11:00:00Z",
+  manual: false,
+  ms: 7_200_000,
+  time_id: "t1",
+  cost_id: "c1",
+  category: { key: "normal", name: "Normal", multiplier: "1" },
+  corrections: [],
+  cost: "80.00",
+};
 const labourBody = (excludes: boolean) => ({
   currency: "GBP",
   total_ms: 7_200_000,
   excludes_labour: excludes,
-  lines: [
-    {
-      person_name: "Grace Mensah",
-      started_at: "2026-12-07T09:00:00Z",
-      category: { key: "normal", name: "Normal", multiplier: "1" },
-      ms: 7_200_000,
-      ...(excludes ? {} : { cost: "80.00" }),
-    },
-  ],
+  ...(excludes ? {} : { total_cost: "80.00" }),
+  lines: [labourLine],
 });
-const otherBody = {
+const otherLine = (extra: Record<string, unknown> = {}) => ({
+  id: "oc-1",
+  cost_id: "row-2",
+  work_order_id: "w1",
+  description: "Skip hire",
+  amount: "120.00",
+  recorded_at: "2026-12-06T12:00:00.000Z",
+  category: { name: "Hire", key: "hire" },
+  receipt_media_id: "media-9",
+  made_offline: false,
+  added_by: "p2",
+  added_by_name: "Sam Kim",
+  corrections: [],
+  ...extra,
+});
+const otherBody = (extra: Record<string, unknown> = {}) => ({
   currency: "GBP",
-  lines: [
-    {
-      id: "o1",
-      description: "Crane hire",
-      amount: "20.00",
-      recorded_at: "2026-12-06T12:00:00Z",
-      category: { key: "hire", name: "Hire" },
-    },
-  ],
-};
+  lines: [otherLine()],
+  ...extra,
+});
 
 test("ledger lines are oldest first and keep the server amounts", () => {
-  const labour = parseLabourLines(labourBody(false));
-  const other = parseOtherCostLines(otherBody);
+  const labour = parseWorkOrderLabour(labourBody(false));
+  const other = parseOtherCosts(otherBody());
   assert.ok(labour && other);
-  const lines = costLines({
-    labour: labour.lines,
-    other,
-    labourAllowed: true,
-  });
+  const lines = costLedger({ labour: labour.lines, other: other.lines }).map(
+    costLine,
+  );
   assert.deepEqual(
     lines.map((l) => [l.kind, l.title, l.amount]),
     [
-      ["other", "Crane hire", "20.00"],
+      ["other", "Skip hire", "120.00"],
       ["labour", "Grace Mensah", "80.00"],
     ],
   );
 });
 
 test("labour rows are dropped unless both cost and labour allow money", () => {
-  const labour = parseLabourLines(labourBody(false));
-  const other = parseOtherCostLines(otherBody);
-  assert.ok(labour && other);
-  // The cost endpoint hides labour while the labour endpoint shows it.
   const { amount: _a, ...hours } = open.labour;
-  const cost = parseWorkOrderCost({
+  const hiddenCost = parseWorkOrderCost({
     ...open,
     labour: hours,
     total: "20.00",
     excludes_labour: true,
   });
-  assert.ok(cost);
-  const readout = costReadout(cost, !labour.excludes_labour);
-  const lines = costLines({
-    labour: labour.lines,
-    other,
-    labourAllowed: !readout.excludes_labour,
-  });
-  assert.deepEqual(
-    lines.map((l) => l.kind),
-    ["other"],
-  );
+  const shownCost = parseWorkOrderCost(open);
+  const other = parseOtherCosts(otherBody());
+  assert.ok(hiddenCost && shownCost && other);
+  const kinds = (cost: typeof shownCost, excludes: boolean) => {
+    const labour = parseWorkOrderLabour(labourBody(excludes));
+    assert.ok(labour);
+    const view = projectWorkOrderCost(
+      { cost, labour, other },
+      { kind: null },
+      "UTC",
+    );
+    return view.ledger.map((l) => l.kind);
+  };
+  // The cost endpoint hides labour while the labour endpoint shows it.
+  assert.deepEqual(kinds(hiddenCost, false), ["other"]);
   // And the labour endpoint hiding it, whatever the cost said.
-  const hidden = parseLabourLines(labourBody(true));
-  assert.ok(hidden);
-  assert.equal(hidden.excludes_labour, true);
-  assert.equal(
-    costReadout(open, !hidden.excludes_labour).excludes_labour,
-    true,
-  );
-});
-
-test("invalid ledger bodies fail closed", () => {
-  assert.equal(parseLabourLines({ excludes_labour: false }), null);
-  assert.equal(
-    parseLabourLines({
-      excludes_labour: false,
-      lines: [{ ...labourBody(false).lines[0], cost: "lots" }],
-    }),
-    null,
-  );
-  assert.equal(parseOtherCostLines({ lines: [{ id: "o1" }] }), null);
-  assert.equal(
-    parseOtherCostLines({
-      lines: [{ ...otherBody.lines[0], recorded_at: "soon" }],
-    }),
-    null,
-  );
+  assert.deepEqual(kinds(shownCost, true), ["other"]);
+  assert.deepEqual(kinds(shownCost, false), ["other", "labour"]);
 });
 
 test("only visible work order tiles filter; asset tiles are static", () => {
@@ -244,52 +214,36 @@ test("only visible work order tiles filter; asset tiles are static", () => {
   );
 });
 
-const otherLine = (extra: Record<string, unknown> = {}) => ({
-  id: "oc-1",
-  description: "Skip hire",
-  amount: "120.00",
-  recorded_at: "2026-12-01T10:00:00.000Z",
-  category: { name: "Hire", key: "hire" },
-  cost_id: "row-2",
-  receipt_media_id: "media-9",
-  corrections: [],
-  ...extra,
-});
 const hire = { key: "hire", name: "Hire", retired_at: null };
 
 test("other costs offer correction only when the server allows it, with live categories", () => {
-  const body = (extra: Record<string, unknown>) => ({
-    lines: [otherLine()],
-    ...extra,
-  });
   const retired = {
     key: "old",
     name: "Old",
     retired_at: "2026-01-01T00:00:00.000Z",
   };
+  const correct = (extra: Record<string, unknown>) => {
+    const other = parseOtherCosts(otherBody(extra));
+    assert.ok(other);
+    return otherCorrection(other);
+  };
   assert.deepEqual(
-    parseOtherCosts(
-      body({ may: { correct: true }, categories: [hire, retired] }),
-    )?.correct,
+    correct({ may: { correct: true }, categories: [hire, retired] }),
     { categories: [{ key: "hire", name: "Hire" }] },
   );
+  assert.equal(correct({ may: { correct: false }, categories: [hire] }), null);
+  assert.equal(correct({ categories: [hire] }), null);
   assert.equal(
-    parseOtherCosts(body({ may: { correct: false }, categories: [hire] }))
-      ?.correct,
+    correct({ may: { correct: true }, categories: [retired] }),
     null,
   );
-  assert.equal(parseOtherCosts(body({ categories: [hire] }))?.correct, null);
+  // A malformed category fails the read closed.
   assert.equal(
-    parseOtherCosts(body({ may: { correct: true }, categories: [retired] }))
-      ?.correct,
+    parseOtherCosts(
+      otherBody({ may: { correct: true }, categories: [{ key: 1 }] }),
+    ),
     null,
   );
-  // A malformed category turns correction off but keeps the lines.
-  const odd = parseOtherCosts(
-    body({ may: { correct: true }, categories: [{ key: 1 }] }),
-  );
-  assert.equal(odd?.correct, null);
-  assert.equal(odd?.lines.length, 1);
 });
 
 test("a correction body has exactly the server's keys and carries the receipt over", () => {
@@ -327,20 +281,19 @@ test("a correction body has exactly the server's keys and carries the receipt ov
   );
 });
 
-test("a line without receipt_media_id can't be corrected", () => {
+test("a line's fix replaces its newest row and keeps its receipt", () => {
   const fixOf = (line: Record<string, unknown>) => {
-    const parsed = parseOtherCostLines({ lines: [line] });
+    const parsed = parseOtherCosts({ currency: "GBP", lines: [line] });
     assert.ok(parsed);
-    const [only] = costLines({
-      labour: [],
-      other: parsed,
-      labourAllowed: true,
-    });
+    const [only] = costLedger({ labour: null, other: parsed.lines }).map(
+      costLine,
+    );
     assert.equal(only?.kind, "other");
     return only?.kind === "other" ? only.fix : undefined;
   };
   const { receipt_media_id: _, ...noReceipt } = otherLine();
-  assert.equal(fixOf(noReceipt), null);
+  // Without the receipt field the line doesn't read, so it can't drop one.
+  assert.equal(parseOtherCosts({ currency: "GBP", lines: [noReceipt] }), null);
   assert.deepEqual(fixOf(otherLine({ receipt_media_id: null })), {
     id: "oc-1",
     costId: "row-2",
@@ -437,12 +390,11 @@ test("stock part cost lines parse, format issuer metadata, keep negative credits
   });
   assert.ok(parsed);
   assert.deepEqual(parsed.part_lines, [issued, returned]);
-  const lines = costLines({
-    labour: [],
+  const lines = costLedger({
+    labour: null,
     other: [],
-    labourAllowed: true,
     stockParts: parsed.part_lines,
-  });
+  }).map(costLine);
   assert.equal(lines.length, 2);
   assert.equal(lines[0]?.title, "Late Seal Kit");
   assert.equal(lines[0]?.category, "Issued · 1.5 each · Dana Reyes");
@@ -452,7 +404,7 @@ test("stock part cost lines parse, format issuer metadata, keep negative credits
   assert.equal(lines[1]?.amount, "-4.00");
   assert.ok(!("purchase" in (lines[1] ?? {})));
 
-  const page = parseAssetCostLinesPage({
+  const page = parseAssetCostLines({
     scopes: [{ asset_id: "asset-b", total: "24.00" }],
     groups: [
       {
@@ -478,69 +430,72 @@ test("stock part cost lines parse, format issuer metadata, keep negative credits
         lines: [issued],
       },
     ],
+    lines: 2,
+    more: 0,
     next_cursor: null,
   });
   assert.ok(page);
-  assert.equal(page.groups.length, 2);
-  assert.equal(page.groups[0]?.workOrder, null);
-  assert.deepEqual(page.groups[1]?.workOrder, {
+  const groups = page.groups.map(rollupGroupOf);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0]?.workOrder, null);
+  assert.deepEqual(groups[1]?.workOrder, {
     id: "wo-route",
     code: "WO-ROUTE",
   });
 });
 
-test("readRollup recomputes scope totals without labour when period excludes labour (rule 7)", async () => {
+test("readRollup reads every page and works scope totals out without labour when the period excludes it (rule 7)", async () => {
+  const sent: string[] = [];
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  const labourGroup = {
+    key: "wo-1:labour",
+    kind: "labour",
+    at: "2026-12-07T14:00:00.000Z",
+    scope: "asset-a",
+    asset_id: "asset-a",
+    work_order: { id: "wo-1", code: "WO-1" },
+    amount: "10.00",
+    hours_ms: 3_600_000,
+    lines: [
+      {
+        ...labourLine,
+        person_name: "Dana Reyes",
+        started_at: "2026-12-07T14:00:00.000Z",
+        ended_at: "2026-12-07T15:00:00.000Z",
+        ms: 3_600_000,
+        cost: "10.00",
+      },
+    ],
+  };
   const api = costApi("https://hum.example.test", "tok", {
     fetch: async (input) => {
       const url = String(input);
-      if (url.includes("/cost/lines")) {
-        return new Response(
-          JSON.stringify({
-            scopes: [{ asset_id: "asset-a", total: "10.00" }],
-            groups: [
-              {
-                key: "wo-1:labour",
-                kind: "labour",
-                at: "2026-12-07T14:00:00.000Z",
-                scope: "asset-a",
-                asset_id: "asset-a",
-                work_order: { id: "wo-1", code: "WO-1" },
-                amount: "10.00",
-                hours_ms: 3_600_000,
-                lines: [
-                  {
-                    person_name: "Dana Reyes",
-                    started_at: "2026-12-07T14:00:00.000Z",
-                    ended_at: "2026-12-07T15:00:00.000Z",
-                    category: { name: "Normal" },
-                    ms: 3_600_000,
-                    cost: "10.00",
-                    no_rate: false,
-                  },
-                ],
-              },
-            ],
-            next_cursor: null,
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      return new Response(
-        JSON.stringify({
-          currency: "USD",
-          from: "2026-12-01",
-          to: "2026-12-31",
-          labour: { ms: 3_600_000, lines: 1 },
-          parts: { amount: "0.00", lines: 0 },
-          services: { amount: "0.00", lines: 0 },
-          other: { amount: "0.00", lines: 0 },
-          direct: { amount: "0.00", lines: 0 },
-          total: "0.00",
-          excludes_labour: true,
-          work_orders: 1,
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
+      sent.push(url);
+      if (url.includes("/cost/lines"))
+        return json({
+          scopes: [{ asset_id: "asset-a", total: "10.00" }],
+          groups: url.includes("cursor=") ? [] : [labourGroup],
+          lines: 1,
+          more: 0,
+          next_cursor: url.includes("cursor=") ? null : "next",
+        });
+      return json({
+        currency: "USD",
+        from: "2026-12-01",
+        to: "2026-12-31",
+        labour: { ms: 3_600_000, lines: 1 },
+        parts: { amount: "0.00", lines: 0 },
+        services: { amount: "0.00", lines: 0 },
+        other: { amount: "0.00", lines: 0 },
+        direct: { amount: "0.00", lines: 0 },
+        total: "0.00",
+        excludes_labour: true,
+        work_orders: 1,
+      });
     },
   });
   const result = await api.readRollup(
@@ -554,9 +509,11 @@ test("readRollup recomputes scope totals without labour when period excludes lab
     },
     "k1",
   );
-  assert.equal(result.status, "ready");
+  assert.ok(result.status === "ready");
   assert.equal(result.readout.total, "0.00");
   assert.equal(result.readout.excludes_labour, true);
-  assert.deepEqual(result.groups, []);
-  assert.deepEqual(result.scopes, [{ asset_id: "asset-a", total: "0.00" }]);
+  assert.equal(sent.filter((url) => url.includes("/cost/lines")).length, 2);
+  const view = rollupView(result.snap, { scope: null, kind: null }, 10, "UTC");
+  assert.deepEqual(view.groups, []);
+  assert.deepEqual([...view.totals], [["asset-a", "0.00"]]);
 });

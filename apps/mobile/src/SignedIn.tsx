@@ -2594,7 +2594,6 @@ export function SignedIn({
                       }
                       tree={{
                         children: (of) => flagTree.children(of),
-                        parents: (of) => flagTree.parents(of),
                         name: (of) => flagTree.get(of)?.name ?? "",
                         drawing: (of) => assetDrawing.get(of) ?? null,
                       }}

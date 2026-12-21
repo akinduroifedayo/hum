@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  LabourLine,
-  OtherCostLine,
-  WorkOrderDetail,
-  WorkOrderLabour,
+import {
+  type CostKindId,
+  type CostSummary,
+  costLedger,
+  type LabourLine,
+  type OtherCostLine,
+  projectCostReadout,
+  projectWorkOrderCost,
+  type WorkOrderCostSnapshot,
+  type WorkOrderDetail,
+  type WorkOrderLabour,
 } from "@hum/session";
 import {
-  activeKind,
-  type CostSummary,
   correctedFrom,
-  costReadout,
   formatMoney,
+  costReadout as formatReadout,
   heldRefreshKey,
-  ledgerDays,
-  ledgerLines,
+  ledgerLine,
   ledgerView,
   timeCategoryText,
   toggledKind,
@@ -76,14 +79,38 @@ function otherLine(over: Partial<OtherCostLine>): OtherCostLine {
   };
 }
 
-function labour(lines: LabourLine[], excludes_labour = false): WorkOrderLabour {
+function labour(lines: LabourLine[]): WorkOrderLabour {
   return {
     currency: "USD",
     lines,
     total_ms: lines.reduce((sum, l) => sum + l.ms, 0),
-    excludes_labour,
+    excludes_labour: false,
   };
 }
+
+function snapshot(
+  labourLines: LabourLine[],
+  other: OtherCostLine[],
+  cost: CostSummary = manager,
+): WorkOrderCostSnapshot {
+  return {
+    cost,
+    labour: labour(labourLines),
+    other: {
+      currency: "USD",
+      lines: other,
+      categories: [],
+      may: { add: false, correct: false },
+    },
+  };
+}
+
+const costReadout = (summary: CostSummary) =>
+  formatReadout(projectCostReadout(summary));
+const viewOf = (snap: WorkOrderCostSnapshot, kind: CostKindId | null) =>
+  ledgerView(projectWorkOrderCost(snap, { kind }, ZONE), ZONE);
+const ledgerLines = (labourLines: LabourLine[], other: OtherCostLine[]) =>
+  costLedger({ labour: labourLines, other }).map(ledgerLine);
 
 describe("formatMoney", () => {
   it("groups thousands and keeps two places", () => {
@@ -168,22 +195,20 @@ describe("cost readout", () => {
 
 describe("cost ledger", () => {
   it("lists every line oldest first under day headers in the site's zone", () => {
-    const lines = ledgerLines({
-      labour: labour([
-        labourLine({ time_id: "t2", started_at: "2026-12-08T15:00:00.000Z" }),
-        labourLine({}),
-      ]),
-      other: [
-        otherLine({}),
-        // 03:00Z on the 8th is still the 7th in Chicago.
-        otherLine({ id: "o2", recorded_at: "2026-12-08T03:00:00.000Z" }),
-      ],
-    });
-    assert.deepEqual(
-      lines.map((l) => l.key),
-      ["t1", "o1", "o2", "t2"],
+    const { days } = viewOf(
+      snapshot(
+        [
+          labourLine({ time_id: "t2", started_at: "2026-12-08T15:00:00.000Z" }),
+          labourLine({}),
+        ],
+        [
+          otherLine({}),
+          // 03:00Z on the 8th is still the 7th in Chicago.
+          otherLine({ id: "o2", recorded_at: "2026-12-08T03:00:00.000Z" }),
+        ],
+      ),
+      null,
     );
-    const days = ledgerDays(lines, ZONE);
     assert.deepEqual(
       days.map((d) => [d.day, d.label, d.lines.map((l) => l.key)]),
       [
@@ -194,15 +219,15 @@ describe("cost ledger", () => {
   });
 
   it("shows labour's person, category and hours, and other cost's category and receipt", () => {
-    const [time, spend] = ledgerLines({
-      labour: labour([
+    const [time, spend] = ledgerLines(
+      [
         labourLine({
           category: { key: "overtime", name: "Overtime", multiplier: "1.5" },
           cost: "112.5",
         }),
-      ]),
-      other: [otherLine({ receipt_media_id: "m1" })],
-    });
+      ],
+      [otherLine({ receipt_media_id: "m1" })],
+    );
     assert.deepEqual(time, {
       kind: "labour",
       key: "t1",
@@ -228,8 +253,8 @@ describe("cost ledger", () => {
   });
 
   it("carries the Admin's No rate flag and leaves a running timer uncosted", () => {
-    const [noRate, running] = ledgerLines({
-      labour: labour([
+    const [noRate, running] = ledgerLines(
+      [
         labourLine({ cost: "0.00", no_rate: true }),
         labourLine({
           time_id: null,
@@ -239,9 +264,9 @@ describe("cost ledger", () => {
           category: null,
           cost: null,
         }),
-      ]),
-      other: [],
-    });
+      ],
+      [],
+    );
     assert.equal(noRate?.kind === "labour" && noRate.noRate, true);
     assert.equal(running?.kind === "labour" && running.running, true);
     assert.equal(running?.kind === "labour" ? running.amount : "", null);
@@ -251,27 +276,16 @@ describe("cost ledger", () => {
     );
     assert.equal(running?.key, "p1@2026-12-07T17:00:00.000Z");
   });
-
-  it("omits labour lines without labour access (rule 7)", () => {
-    const lines = ledgerLines({
-      labour: labour([labourLine({ cost: undefined })], true),
-      other: [otherLine({})],
-    });
-    assert.deepEqual(
-      lines.map((l) => l.kind),
-      ["other"],
-    );
-  });
 });
 
 describe("cost filter", () => {
-  const lines = ledgerLines({
-    labour: labour([
+  const snap = snapshot(
+    [
       labourLine({}),
       labourLine({ time_id: "t2", started_at: "2026-12-08T15:00:00.000Z" }),
-    ]),
-    other: [otherLine({})],
-  });
+    ],
+    [otherLine({})],
+  );
 
   it("selects one kind at a time and clears on the same tile", () => {
     assert.equal(toggledKind(null, "labour"), "labour");
@@ -280,34 +294,37 @@ describe("cost filter", () => {
   });
 
   it("filters the lines and names the chip with the count", () => {
-    const view = ledgerView(lines, "labour", ZONE);
+    const view = viewOf(snap, "labour");
     assert.equal(view.chip, "Labour · 2 lines");
     assert.equal(view.empty, null);
     assert.deepEqual(
       view.days.flatMap((d) => d.lines.map((l) => l.key)),
       ["t1", "t2"],
     );
-    assert.equal(ledgerView(lines, "other", ZONE).chip, "Other · 1 line");
+    assert.equal(viewOf(snap, "other").chip, "Other · 1 line");
   });
 
   it("keeps an empty filter and says which kind has no lines", () => {
-    const view = ledgerView(lines, "parts", ZONE);
+    const view = viewOf(snap, "parts");
     assert.deepEqual(view.days, []);
     assert.equal(view.chip, "Parts · 0 lines");
     assert.equal(view.empty, "No parts lines");
   });
 
   it("says No cost yet when there is nothing at all", () => {
-    const view = ledgerView([], null, ZONE);
+    const view = viewOf(snapshot([], []), null);
     assert.equal(view.chip, null);
     assert.equal(view.empty, "No cost yet");
   });
 
   it("drops a labour filter once labour is hidden, never showing its lines", () => {
-    assert.equal(activeKind("labour", costReadout(manager)), "labour");
-    assert.equal(activeKind("labour", costReadout(supervisor)), null);
-    assert.equal(activeKind("other", costReadout(supervisor)), "other");
-    assert.equal(activeKind(null, costReadout(manager)), null);
+    assert.equal(viewOf(snap, "labour").chip, "Labour · 2 lines");
+    const hidden = viewOf({ ...snap, cost: supervisor }, "labour");
+    assert.equal(hidden.chip, null);
+    assert.deepEqual(
+      hidden.days.flatMap((d) => d.lines.map((l) => l.kind)),
+      ["other"],
+    );
   });
 });
 

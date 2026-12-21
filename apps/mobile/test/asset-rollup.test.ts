@@ -1,122 +1,191 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  costReadout,
-  type LabourWireLine,
-  scopeKey,
-} from "../src/cost/model.ts";
+  type AssetCostGroup,
+  type AssetRollupSnapshot,
+  DEFAULT_COST_PERIOD,
+  resolveCostPeriod,
+} from "@hum/session";
+import { costReadout, scopeKey } from "../src/cost/model.ts";
 import {
-  branchOf,
-  DEFAULT_ROLLUP_PERIOD,
-  type RollupOrder,
-  rollupGroups,
+  rollupGroupOf,
   rollupKindFilters,
-  rollupPeriod,
   rollupView,
-  scopeTotals,
 } from "../src/cost/rollup.ts";
 
 const TZ = "America/Chicago";
-const period = { from: "2026-11-09", to: "2026-12-08" };
+const period = { from: "2026-01-01", to: "2026-12-08" };
 
-const labour = (
-  started_at: string,
-  cost: string | null,
-  ended_at: string | null = started_at,
-): LabourWireLine => ({
+const labourLine = (started_at: string, cost: string) => ({
+  person_id: "p1",
   person_name: "Lena Okafor",
   started_at,
-  ended_at,
-  category: null,
+  ended_at: started_at,
+  manual: false,
   ms: 3_600_000,
+  time_id: `t-${started_at}`,
+  cost_id: `c-${started_at}`,
+  category: null,
+  corrections: [],
   cost,
-  no_rate: false,
 });
 
-const other = (id: string, recorded_at: string, amount: string) => ({
+const otherLine = (id: string, recorded_at: string, amount: string) => ({
   id,
+  cost_id: id,
+  work_order_id: "wo-b",
   description: `Line ${id}`,
   amount,
+  category: { key: "consumables", name: "Consumables" },
+  receipt_media_id: null,
   recorded_at,
-  category: "Consumables",
+  made_offline: false,
+  added_by: "p2",
+  added_by_name: "Sam Kim",
   corrections: [],
 });
 
-const orders: RollupOrder[] = [
+// pump is the asset; motor is its child; seal sits under motor. As Hum
+// sends them: newest group first, each group's lines newest first.
+const groups: AssetCostGroup[] = [
   {
-    order: { id: "wo-a", code: "WO-1", asset_id: "pump" },
-    labour: {
-      excludes_labour: false,
-      lines: [
-        labour("2026-12-01T15:00:00Z", "80.00"),
-        labour("2026-12-02T15:00:00Z", "40.00"),
-        // Running timer: not counted.
-        labour("2026-12-03T15:00:00Z", null, null),
-        // Before the period: not counted.
-        labour("2026-10-01T15:00:00Z", "999.00"),
-      ],
-    },
-    other: [other("o1", "2026-12-04T15:00:00Z", "12.50")],
+    key: "wo-b:other",
+    kind: "other",
+    at: "2026-12-06T15:00:00Z",
+    scope: "motor",
+    asset_id: "seal",
+    work_order: { id: "wo-b", code: "WO-2" },
+    amount: "12.00",
+    hours_ms: null,
+    lines: [
+      otherLine("o3", "2026-12-06T15:00:00Z", "7.00"),
+      otherLine("o2", "2026-12-05T15:00:00Z", "5.00"),
+    ],
   },
   {
-    order: { id: "wo-b", code: null, asset_id: "seal" },
-    labour: { excludes_labour: false, lines: [] },
-    other: [
-      other("o2", "2026-12-05T15:00:00Z", "5.00"),
-      other("o3", "2026-12-06T15:00:00Z", "7.00"),
+    key: "wo-a:other",
+    kind: "other",
+    at: "2026-12-04T15:00:00Z",
+    scope: "pump",
+    asset_id: "pump",
+    work_order: { id: "wo-a", code: "WO-1" },
+    amount: "12.50",
+    hours_ms: null,
+    lines: [otherLine("o1", "2026-12-04T15:00:00Z", "12.50")],
+  },
+  {
+    key: "wo-a:labour",
+    kind: "labour",
+    at: "2026-12-02T15:00:00Z",
+    scope: "pump",
+    asset_id: "pump",
+    work_order: { id: "wo-a", code: "WO-1" },
+    amount: "120.00",
+    hours_ms: 7_200_000,
+    lines: [
+      labourLine("2026-12-02T15:00:00Z", "40.00"),
+      labourLine("2026-12-01T15:00:00Z", "80.00"),
     ],
   },
 ];
 
-// pump is the asset; motor is its child; seal sits under motor.
-const parents: Record<string, string[]> = {
-  pump: [],
-  motor: ["pump"],
-  seal: ["pump", "motor"],
-};
-const scopeOf = (id: string) => branchOf("pump", id, parents[id] ?? []);
+const kind = (amount: string, lines: number) => ({ amount, lines });
+const snap = (labourShown = true): AssetRollupSnapshot => ({
+  assetId: "pump",
+  period,
+  cost: {
+    currency: "USD",
+    ...period,
+    labour: labourShown
+      ? { ms: 7_200_000, lines: 2, amount: "120.00" }
+      : { ms: 7_200_000, lines: 2 },
+    parts: kind("0.00", 0),
+    services: kind("0.00", 0),
+    other: kind("24.50", 3),
+    direct: kind("0.00", 0),
+    total: labourShown ? "144.50" : "24.50",
+    excludes_labour: !labourShown,
+    work_orders: 2,
+  },
+  lines: {
+    scopes: [
+      { asset_id: "pump", total: "132.50" },
+      { asset_id: "motor", total: "12.00" },
+    ],
+    groups,
+    lines: 5,
+    more: 0,
+    next_cursor: null,
+  },
+  complete: true,
+});
 
-const groupsOf = (labourShown: boolean, list = orders) =>
-  rollupGroups({
-    orders: list,
-    period,
-    timeZone: TZ,
-    labourShown,
-    selfId: "pump",
-    scopeOf,
-  });
-
-test("groups each work order's lines by kind, newest group first", () => {
-  const groups = groupsOf(true);
+test("shows each group Hum sent with its lines newest first", () => {
+  const [seal, , labour] = groups.map(rollupGroupOf);
   assert.deepEqual(
-    groups.map((g) => [g.key, g.scope, g.assetId, g.amount, g.lines.length]),
+    [seal?.key, seal?.scope, seal?.assetId, seal?.amount, seal?.ms],
+    ["wo-b:other", "motor", "seal", "12.00", null],
+  );
+  assert.deepEqual(
+    seal?.lines.map((l) => [l.key, l.amount]),
     [
-      ["wo-b:other", "motor", "seal", "12.00", 2],
-      ["wo-a:other", "pump", "pump", "12.50", 1],
-      ["wo-a:labour", "pump", "pump", "120.00", 2],
+      ["o3", "7.00"],
+      ["o2", "5.00"],
     ],
   );
-  // Source lines inside a group run newest first.
+  assert.equal(labour?.ms, 7_200_000);
   assert.deepEqual(
-    groups[0]?.lines.map((l) => l.key),
-    ["other:o3", "other:o2"],
+    labour?.lines.map((l) => l.amount),
+    ["40.00", "80.00"],
   );
-  assert.equal(groups[2]?.ms, 7_200_000);
-  assert.equal(groups[0]?.workOrder?.code, null);
 });
 
-test("labour lines never show while the asset read hides labour (rule 7)", () => {
-  const groups = groupsOf(false);
-  assert.ok(groups.every((g) => g.kind === "other"));
-  assert.ok(groups.flatMap((g) => g.lines).every((l) => l.kind === "other"));
+test("asset and kind filters work together; Show more pages groups", () => {
+  const page = rollupView(snap(), { scope: null, kind: null }, 2, TZ);
+  assert.equal(page.groups.length, 2);
+  assert.equal(page.more, 1);
+  assert.equal(page.lines, 5);
+  const pumpOther = rollupView(
+    snap(),
+    { scope: "pump", kind: "other" },
+    10,
+    TZ,
+  );
+  assert.deepEqual(
+    pumpOther.groups.map((g) => g.key),
+    ["wo-a:other"],
+  );
+  assert.equal(
+    rollupView(snap(), { scope: "fan", kind: null }, 10, TZ).empty,
+    "asset",
+  );
+  assert.equal(
+    rollupView(snap(), { scope: "motor", kind: "labour" }, 10, TZ).empty,
+    "kind",
+  );
 });
 
-test("labour lines never show while one order's labour read hides it", () => {
-  const hidden: RollupOrder[] = orders.map((o) => ({
-    ...o,
-    labour: { ...o.labour, excludes_labour: true },
-  }));
-  assert.ok(groupsOf(true, hidden).every((g) => g.kind === "other"));
+test("chip totals ignore the filters, the asset first", () => {
+  const view = rollupView(snap(), { scope: "motor", kind: "other" }, 10, TZ);
+  assert.deepEqual(
+    [...view.totals],
+    [
+      ["pump", "132.50"],
+      ["motor", "12.00"],
+    ],
+  );
+});
+
+test("labour groups and the totals that counted them never show while the period hides labour (rule 7)", () => {
+  const view = rollupView(snap(false), { scope: null, kind: null }, 10, TZ);
+  assert.ok(view.groups.every((g) => g.kind === "other"));
+  assert.deepEqual(
+    [...view.totals],
+    [
+      ["pump", "12.50"],
+      ["motor", "12.00"],
+    ],
+  );
 });
 
 test("the labour filter is offered only while labour money is visible", () => {
@@ -125,9 +194,9 @@ test("the labour filter is offered only while labour money is visible", () => {
     total: "10.00",
     excludes_labour: false,
     labour: { ms: 0, lines: 0, amount: "0.00" },
-    parts: { amount: "0.00", lines: 0 },
-    services: { amount: "0.00", lines: 0 },
-    other: { amount: "10.00", lines: 1 },
+    parts: kind("0.00", 0),
+    services: kind("0.00", 0),
+    other: kind("10.00", 1),
   };
   assert.equal(rollupKindFilters(costReadout(base), "labour"), true);
   const hidden = costReadout({
@@ -140,53 +209,11 @@ test("the labour filter is offered only while labour money is visible", () => {
   assert.equal(rollupKindFilters(hidden, "parts"), false);
 });
 
-test("branchOf counts deeper assets under the child holding them", () => {
-  assert.equal(branchOf("pump", "pump", []), "pump");
-  assert.equal(branchOf("pump", "seal", ["pump", "motor"]), "motor");
-  // Moved out of the branch: counts as the asset itself.
-  assert.equal(branchOf("pump", "valve", ["skid"]), "pump");
-});
-
-test("chip totals ignore the filters and include empty chips", () => {
-  const totals = scopeTotals(groupsOf(true), ["pump", "motor", "fan"]);
-  assert.deepEqual(Object.fromEntries(totals), {
-    pump: "132.50",
-    motor: "12.00",
-    fan: "0.00",
-  });
-});
-
-test("asset and kind filters work together; Show more pages groups", () => {
-  const groups = groupsOf(true);
-  const page = rollupView(groups, { scope: null, kind: null }, 2);
-  assert.equal(page.groups.length, 2);
-  assert.equal(page.more, 1);
-  assert.equal(page.lines, 5);
-  const pumpOther = rollupView(groups, { scope: "pump", kind: "other" }, 10);
-  assert.deepEqual(
-    pumpOther.groups.map((g) => g.key),
-    ["wo-a:other"],
-  );
-  assert.equal(
-    rollupView(groups, { scope: "fan", kind: null }, 10).empty,
-    "asset",
-  );
-  assert.equal(
-    rollupView(groups, { scope: "motor", kind: "labour" }, 10).empty,
-    "kind",
-  );
-  assert.equal(rollupView([], { scope: null, kind: null }, 10).empty, "none");
-});
-
-test("defaults to the last 30 site days, keyed by asset, site, person, period", () => {
-  assert.equal(DEFAULT_ROLLUP_PERIOD, "30d");
+test("opens on this year, as the web does, keyed by asset, site, person, period", () => {
+  assert.equal(DEFAULT_COST_PERIOD, "year");
   // 03:00 UTC on 9 Dec is still 8 Dec in Chicago.
-  const now = Date.parse("2026-12-09T03:00:00Z");
-  assert.deepEqual(rollupPeriod("30d", TZ, now), period);
-  assert.deepEqual(rollupPeriod("year", TZ, now), {
-    from: "2026-01-01",
-    to: "2026-12-08",
-  });
+  const now = new Date("2026-12-09T03:00:00Z");
+  assert.deepEqual(resolveCostPeriod(DEFAULT_COST_PERIOD, TZ, now), period);
   const key = scopeKey({
     record: "asset",
     id: "pump",
@@ -194,119 +221,12 @@ test("defaults to the last 30 site days, keyed by asset, site, person, period", 
     personId: "p1",
     ...period,
   });
-  assert.notEqual(
-    key,
-    scopeKey({
-      record: "asset",
-      id: "pump",
-      siteId: "fw1",
-      personId: "p1",
-      ...period,
-    }),
-  );
-  assert.notEqual(
-    key,
-    scopeKey({
-      record: "asset",
-      id: "pump",
-      siteId: "d02",
-      personId: "p2",
-      ...period,
-    }),
-  );
-});
-
-test("rollupGroups includes stock part lines and rounds once on the sum", () => {
-  const withStock: RollupOrder[] = [
-    {
-      order: { id: "wo-stock", code: "WO-1109", asset_id: "pump" },
-      labour: { excludes_labour: false, lines: [] },
-      other: [],
-      stockParts: [
-        {
-          id: "st-1",
-          kind: "parts",
-          returned: false,
-          name: "Seal Kit",
-          quantity: 1.5,
-          unit: "each",
-          issuer: "Dana Reyes",
-          amount: "16.0040",
-          recorded_at: "2026-12-07T14:00:00.000Z",
-        },
-        {
-          id: "st-2",
-          kind: "parts",
-          returned: false,
-          name: "Washer",
-          quantity: 0.5,
-          unit: "each",
-          issuer: "Dana Reyes",
-          amount: "0.0040",
-          recorded_at: "2026-12-07T15:00:00.000Z",
-        },
-      ],
-    },
-  ];
-  const groups = rollupGroups({
-    orders: withStock,
-    period,
-    timeZone: TZ,
-    labourShown: true,
-    selfId: "pump",
-    scopeOf: () => "pump",
-  });
-  assert.equal(groups.length, 1);
-  assert.equal(groups[0]?.kind, "parts");
-  assert.equal(groups[0]?.amount, "16.01");
-  assert.equal(groups[0]?.lines.length, 2);
-
-  // Two $0.0049 issues on separate orders in the same scope round once on the scope total.
-  const splitOrders: RollupOrder[] = [
-    {
-      order: { id: "wo-a", code: "WO-A", asset_id: "pump" },
-      labour: { excludes_labour: false, lines: [] },
-      other: [],
-      stockParts: [
-        {
-          id: "st-a",
-          kind: "parts",
-          returned: false,
-          name: "Washer",
-          quantity: 1,
-          unit: "each",
-          issuer: "Dana Reyes",
-          amount: "0.0049",
-          recorded_at: "2026-12-07T14:00:00.000Z",
-        },
-      ],
-    },
-    {
-      order: { id: "wo-b", code: "WO-B", asset_id: "pump" },
-      labour: { excludes_labour: false, lines: [] },
-      other: [],
-      stockParts: [
-        {
-          id: "st-b",
-          kind: "parts",
-          returned: false,
-          name: "Washer",
-          quantity: 1,
-          unit: "each",
-          issuer: "Dana Reyes",
-          amount: "0.0049",
-          recorded_at: "2026-12-07T15:00:00.000Z",
-        },
-      ],
-    },
-  ];
-  const splitGroups = rollupGroups({
-    orders: splitOrders,
-    period,
-    timeZone: TZ,
-    labourShown: true,
-    selfId: "pump",
-    scopeOf: () => "pump",
-  });
-  assert.equal(scopeTotals(splitGroups, ["pump"]).get("pump"), "0.01");
+  for (const other of [
+    { siteId: "fw1", personId: "p1" },
+    { siteId: "d02", personId: "p2" },
+  ])
+    assert.notEqual(
+      key,
+      scopeKey({ record: "asset", id: "pump", ...other, ...period }),
+    );
 });

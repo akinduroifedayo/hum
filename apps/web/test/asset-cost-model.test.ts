@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { AssetCostGroup, LabourLine, OtherCostLine } from "@hum/session";
 import {
-  anyCostLines,
-  costPeriod,
+  type AssetCostGroup,
+  type CostKindId,
+  type LabourLine,
+  type OtherCostLine,
+  projectAssetRollup,
+} from "@hum/session";
+import {
   groupDetail,
   groupTitle,
-  type RollupGroup,
   rollupGroupOf,
   rollupMonthLabel,
   rollupView,
@@ -118,30 +121,6 @@ const SENT: AssetCostGroup[] = [
 
 const GROUPS = SENT.map(rollupGroupOf);
 
-describe("asset cost period", () => {
-  it("reads this year from 1 January at the site", () => {
-    // 05:00 UTC on 1 January is still 31 December in Chicago.
-    assert.deepEqual(
-      costPeriod("year", ZONE, new Date("2026-01-01T05:00:00Z")),
-      { from: "2025-01-01", to: "2025-12-31" },
-    );
-    assert.deepEqual(
-      costPeriod("year", ZONE, new Date("2026-12-08T18:00:00Z")),
-      PERIOD,
-    );
-  });
-
-  it("reads 30 days ending today, across a month", () => {
-    assert.deepEqual(
-      costPeriod("30d", ZONE, new Date("2026-03-10T18:00:00Z")),
-      {
-        from: "2026-02-09",
-        to: "2026-03-10",
-      },
-    );
-  });
-});
-
 describe("asset cost groups", () => {
   it("shows each group Hum sent with its amount, hours and lines newest first", () => {
     assert.deepEqual(
@@ -180,21 +159,48 @@ describe("asset cost groups", () => {
 
 describe("asset cost ledger", () => {
   const view = (
-    filter: { scope: string | null; kind: "labour" | "other" | null },
-    groups: readonly RollupGroup[],
-    more = { more: 0, lines: 5, anyLines: true },
-  ) =>
-    rollupView({
-      groups,
-      ...more,
+    filter: { scope: string | null; kind: CostKindId | null },
+    groups: AssetCostGroup[],
+    counts = { more: 0, lines: 5, anyLines: true },
+  ) => {
+    const rollup = projectAssetRollup(
+      {
+        assetId: PRESS,
+        period: PERIOD,
+        cost: {
+          currency: "USD",
+          from: PERIOD.from,
+          to: PERIOD.to,
+          labour: { ms: 0, lines: 0, amount: "0.00" },
+          parts: { amount: "0.00", lines: 0 },
+          services: { amount: "0.00", lines: 0 },
+          other: { amount: "0.00", lines: counts.anyLines ? 3 : 0 },
+          direct: { amount: "0.00", lines: 0 },
+          total: "0.00",
+          excludes_labour: false,
+          work_orders: 1,
+        },
+        lines: {
+          scopes: [],
+          groups,
+          lines: counts.lines,
+          more: counts.more,
+          next_cursor: null,
+        },
+        complete: false,
+      },
       filter,
+      ZONE,
+    );
+    return rollupView(rollup, {
       timeZone: ZONE,
       period: PERIOD,
       scopeName: filter.scope === ROLLER ? "Roller R-2" : "Press P-1",
     });
+  };
 
   it("shows the pages read under month headers, with Hum's counts", () => {
-    const all = view({ scope: null, kind: null }, GROUPS, {
+    const all = view({ scope: null, kind: null }, SENT, {
       more: 13,
       lines: 31,
       anyLines: true,
@@ -210,7 +216,7 @@ describe("asset cost ledger", () => {
   });
 
   it("names the kind and its line count on the chip", () => {
-    const other = view({ scope: null, kind: "other" }, GROUPS.slice(1), {
+    const other = view({ scope: null, kind: "other" }, SENT.slice(1), {
       more: 0,
       lines: 3,
       anyLines: true,
@@ -242,8 +248,8 @@ describe("asset cost ledger", () => {
   it("never splits a month header across groups in order", () => {
     const spread = Array.from({ length: 23 }, (_, n) => {
       const at = new Date(Date.UTC(2026, 11, 7) - n * 86_400_000 * 9);
-      return { ...GROUPS[2], key: `w${n}:other`, at: at.toISOString() };
-    }) as RollupGroup[];
+      return { ...SENT[2], key: `w${n}:other`, at: at.toISOString() };
+    }) as AssetCostGroup[];
     const months = view({ scope: null, kind: null }, spread).months.map(
       (m) => m.month,
     );
@@ -260,32 +266,5 @@ describe("asset cost ledger", () => {
       rollupMonthLabel("2026-01-01T03:00:00Z", ZONE, "2026"),
       "December 2025",
     );
-  });
-});
-
-describe("asset cost lines in the period", () => {
-  const summary = (
-    labourLines: number,
-    otherLines: number,
-    hidden: boolean,
-  ) => ({
-    currency: "USD",
-    labour: {
-      ms: labourLines * 3_600_000,
-      lines: labourLines,
-      ...(hidden ? {} : { amount: "30.00" }),
-    },
-    parts: { amount: "0.00", lines: 0 },
-    services: { amount: "0.00", lines: 0 },
-    other: { amount: "0.00", lines: otherLines },
-    total: "0.00",
-    excludes_labour: hidden,
-  });
-
-  it("counts labour lines only where the reader sees them (rule 7)", () => {
-    assert.equal(anyCostLines(summary(2, 0, false)), true);
-    assert.equal(anyCostLines(summary(2, 0, true)), false);
-    assert.equal(anyCostLines(summary(0, 1, true)), true);
-    assert.equal(anyCostLines(summary(0, 0, false)), false);
   });
 });

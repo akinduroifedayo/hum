@@ -1,11 +1,16 @@
 import { t } from "@hum/i18n/session";
-import type {
-  AssetCostLines,
-  AssetRow,
-  CostKindId,
-  PeriodCost,
+import {
+  type AssetRollupSnapshot,
+  type AssetRow,
+  appendRollupPage,
+  COST_PERIODS,
+  type CostKindId,
+  type CostPeriodId,
+  DEFAULT_COST_PERIOD,
+  projectAssetRollup,
+  purchaseCopy,
+  resolveCostPeriod,
 } from "@hum/session";
-import { purchaseCopy } from "@hum/session";
 import {
   type ReactNode,
   useEffect,
@@ -19,27 +24,15 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import {
-  anyCostLines,
-  COST_PERIODS,
-  type CostPeriodId,
-  costPeriod,
-  DEFAULT_COST_PERIOD,
   groupDetail,
   groupTitle,
-  type RollupFilter,
   type RollupGroup,
-  rollupGroupOf,
   rollupView,
 } from "../asset-cost-model.ts";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
 import type { CostApi } from "../cost-api.ts";
 import { costCopy as words } from "../cost-copy.ts";
-import {
-  activeKind,
-  costReadout,
-  formatMoney,
-  toggledKind,
-} from "../cost-model.ts";
+import { costReadout, formatMoney, toggledKind } from "../cost-model.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -54,23 +47,16 @@ import {
 import { COST_KIND_ICONS, CostReadout } from "./CostReadout.tsx";
 import { type CostParts, CostStack } from "./CostSection.tsx";
 
-/** The pages read so far for one filter. */
-interface LedgerPages {
-  filter: RollupFilter;
-  groups: RollupGroup[];
-  lines: number;
-  more: number;
-  cursor: string | null;
-  /** A `Show more` read is on its way. */
-  reading: boolean;
-}
-
-const pagesOf = (answer: AssetCostLines) => ({
-  groups: answer.groups.map(rollupGroupOf),
-  lines: answer.lines,
-  more: answer.more,
-  cursor: answer.next_cursor,
-});
+/** The roll-up as read: a new filter keeps the last readout while it reads. */
+type RollupRead =
+  | { kind: "loading"; last: AssetRollupSnapshot | null }
+  | {
+      kind: "loaded";
+      snap: AssetRollupSnapshot;
+      /** A `Show more` read is on its way. */
+      reading: boolean;
+    }
+  | { kind: "failed" };
 
 /**
  * An asset's cost roll-up (#416, DESIGN.md "Labour and other cost", Asset
@@ -106,20 +92,10 @@ export function AssetCostSection({
   const headingId = useId();
   const { id: assetId, version } = asset;
   const [periodId, setPeriodId] = useState<CostPeriodId>(DEFAULT_COST_PERIOD);
-  const [cost, setCost] = useState<
-    | { kind: "loading" }
-    | { kind: "loaded"; cost: PeriodCost }
-    | { kind: "failed" }
-  >({ kind: "loading" });
-  const [ledger, setLedger] = useState<
-    | { kind: "loading" }
-    | ({ kind: "loaded" } & LedgerPages)
-    | { kind: "failed" }
-  >({ kind: "loading" });
-  // Each selector's total over every kind, formatted; the filters never move it.
-  const [totals, setTotals] = useState<ReadonlyMap<string, string> | null>(
-    null,
-  );
+  const [rollup, setRollup] = useState<RollupRead>({
+    kind: "loading",
+    last: null,
+  });
   const [tries, setTries] = useState(0);
   const [selected, setSelected] = useState<CostKindId | null>(null);
   const [scope, setScope] = useState<string | null>(null);
@@ -129,57 +105,43 @@ export function AssetCostSection({
   const period = useMemo(() => {
     void tries;
     void version;
-    return costPeriod(periodId, timeZone, new Date());
+    return resolveCostPeriod(periodId, timeZone);
   }, [periodId, timeZone, tries, version]);
 
-  useEffect(() => {
-    let live = true;
-    void costApi.assetCost(assetId, period).then((result) => {
-      if (live)
-        setCost(
-          result.ok
-            ? { kind: "loaded", cost: result.value }
-            : { kind: "failed" },
-        );
-    });
-    return () => {
-      live = false;
-    };
-  }, [costApi, assetId, period]);
-
+  const snap =
+    rollup.kind === "loaded"
+      ? rollup.snap
+      : rollup.kind === "loading"
+        ? rollup.last
+        : null;
+  const projection = useMemo(
+    () => snap && projectAssetRollup(snap, { scope, kind: selected }, timeZone),
+    [snap, scope, selected, timeZone],
+  );
   const readout = useMemo(
-    () => (cost.kind === "loaded" ? costReadout(cost.cost) : null),
-    [cost],
+    () => projection && costReadout(projection.readout),
+    [projection],
   );
   // Until the readout arrives the pick stands; then a tile that no longer
   // filters (labour after access was taken away) clears it.
-  const kind = readout ? activeKind(selected, readout) : selected;
+  const kind = projection ? projection.kind : selected;
 
   useEffect(() => {
     const controller = new AbortController();
     reads.current = controller;
-    const filter = { scope, kind };
     void costApi
-      .assetCostLines(
-        assetId,
-        period,
-        { ...filter, cursor: null },
-        controller.signal,
-      )
+      .loadAssetRollup(assetId, period, {
+        scope,
+        kind,
+        signal: controller.signal,
+      })
       .then((result) => {
         if (controller.signal.aborted) return;
-        if (!result.ok) return setLedger({ kind: "failed" });
-        setTotals(
-          new Map(
-            result.value.scopes.map((s) => [s.asset_id, formatMoney(s.total)]),
-          ),
+        setRollup(
+          result.ok
+            ? { kind: "loaded", snap: result.value, reading: false }
+            : { kind: "failed" },
         );
-        setLedger({
-          kind: "loaded",
-          filter,
-          ...pagesOf(result.value),
-          reading: false,
-        });
       });
     return () => controller.abort();
   }, [costApi, assetId, period, scope, kind]);
@@ -192,48 +154,58 @@ export function AssetCostSection({
     () => [assetId, ...children.map((child) => child.id)],
     [assetId, children],
   );
+  // Each selector's total over every kind, formatted; the filters never move
+  // it. A total `@hum/session` withholds shows as a dash.
+  const totals = useMemo(
+    () =>
+      projection &&
+      new Map(
+        projection.scopes.map((s) => [
+          s.asset_id,
+          s.total === null ? null : formatMoney(s.total),
+        ]),
+      ),
+    [projection],
+  );
   const nameOf = (id: string) => assets.tree.get(id)?.name ?? "";
-  const pages = ledger.kind === "loaded" ? ledger : null;
   const view =
-    pages && cost.kind === "loaded"
-      ? rollupView({
-          groups: pages.groups,
-          more: pages.more,
-          lines: pages.lines,
-          anyLines: anyCostLines(cost.cost),
-          filter: pages.filter,
+    rollup.kind === "loaded" && projection
+      ? rollupView(projection, {
           timeZone,
           period,
-          scopeName:
-            pages.filter.scope === null ? null : nameOf(pages.filter.scope),
+          scopeName: scope === null ? null : nameOf(scope),
         })
       : null;
-  const failed = cost.kind === "failed" || ledger.kind === "failed";
-  const loading = cost.kind === "loading" || ledger.kind === "loading";
+  const failed = rollup.kind === "failed";
+  const loading = rollup.kind === "loading";
   const excluding = readout?.excludesLabour === true;
   const periodName = words.periods[periodId];
 
   const showMore = () => {
     const controller = reads.current;
-    if (!controller || !pages || pages.cursor === null || pages.reading) return;
-    setLedger({ ...pages, reading: true });
+    if (
+      !controller ||
+      rollup.kind !== "loaded" ||
+      rollup.snap.lines.next_cursor === null ||
+      rollup.reading
+    )
+      return;
+    setRollup({ ...rollup, reading: true });
     void costApi
-      .assetCostLines(
-        assetId,
-        period,
-        { ...pages.filter, cursor: pages.cursor },
-        controller.signal,
-      )
+      .loadAssetRollup(assetId, period, {
+        scope,
+        kind,
+        cursor: rollup.snap.lines.next_cursor,
+        signal: controller.signal,
+      })
       .then((result) => {
         if (controller.signal.aborted) return;
-        if (!result.ok) return setLedger({ kind: "failed" });
-        const next = pagesOf(result.value);
-        setLedger((was) =>
+        if (!result.ok) return setRollup({ kind: "failed" });
+        setRollup((was) =>
           was.kind === "loaded"
             ? {
-                ...was,
-                ...next,
-                groups: [...was.groups, ...next.groups],
+                kind: "loaded",
+                snap: appendRollupPage(was.snap, result.value),
                 reading: false,
               }
             : was,
@@ -243,18 +215,26 @@ export function AssetCostSection({
   const choosePeriod = (next: CostPeriodId) => {
     if (next === periodId) return;
     setPeriodId(next);
-    setCost({ kind: "loading" });
-    setLedger({ kind: "loading" });
-    setTotals(null);
+    setRollup({ kind: "loading", last: null });
     setOpen(new Set());
   };
+  const readAgain = () =>
+    setRollup((was) => ({
+      kind: "loading",
+      last:
+        was.kind === "loaded"
+          ? was.snap
+          : was.kind === "loading"
+            ? was.last
+            : null,
+    }));
   const chooseScope = (next: string | null) => {
     setScope(next);
-    setLedger({ kind: "loading" });
+    readAgain();
   };
   const chooseKind = (next: CostKindId | null) => {
     setSelected(next);
-    setLedger({ kind: "loading" });
+    readAgain();
   };
   // `All` and the chip clear the kind only; the asset scope stays.
   const clearKind = () => chooseKind(null);
@@ -267,7 +247,7 @@ export function AssetCostSection({
 
   const parts: CostParts = {
     headingId,
-    busy: loading || pages?.reading === true,
+    busy: loading || (rollup.kind === "loaded" && rollup.reading),
     heading: (
       <div className="asset-cost-head">
         <div className="asset-cost-heading">
@@ -303,8 +283,7 @@ export function AssetCostSection({
         offlineBody={words.loadOfflineBody}
         offline={!online}
         onRetry={() => {
-          setCost({ kind: "loading" });
-          setLedger({ kind: "loading" });
+          setRollup({ kind: "loading", last: null });
           setTries((n) => n + 1);
         }}
       />
@@ -349,7 +328,9 @@ export function AssetCostSection({
                   total={
                     totals === null
                       ? null
-                      : (totals.get(id) ?? formatMoney("0"))
+                      : totals.has(id)
+                        ? (totals.get(id) ?? null)
+                        : formatMoney("0")
                   }
                   excluding={excluding}
                   pressed={scope === id}
@@ -395,7 +376,7 @@ export function AssetCostSection({
                   <button
                     type="button"
                     className="hum-btn hum-btn--secondary asset-cost-more"
-                    disabled={pages?.reading === true}
+                    disabled={rollup.kind === "loaded" && rollup.reading}
                     onClick={showMore}
                   >
                     {words.showMore}

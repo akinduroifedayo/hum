@@ -61,7 +61,7 @@ export function TimeEntries({
   useEffect(() => {
     if (refreshKey === null) return;
     let live = true;
-    void api.workOrderLabour(workOrderId).then((result) => {
+    void api.loadWorkOrderLabour(workOrderId).then((result) => {
       if (live)
         setState(
           result.ok
