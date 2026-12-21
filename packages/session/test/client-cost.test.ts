@@ -636,7 +636,8 @@ describe("asset roll-up projection", () => {
     );
     assert.equal(partial.lines, 19);
     assert.equal(partial.anyLines, true);
-    // A lines read made without access keeps the server's totals.
+    // Even without a labour group on this page, a partial read with labour lines
+    // in the period withholds scope totals rather than trusting them (rule 7).
     const clean = projectAssetRollup(
       snapOf(viewerCost, { ...page, groups: [otherGroup, directGroup] }, false),
       { scope: null, kind: null },
@@ -644,7 +645,28 @@ describe("asset roll-up projection", () => {
     );
     assert.deepEqual(
       clean.scopes.map((s) => s.total),
-      ["-12.00", "152.50"],
+      [null, null],
+    );
+    // When the period has zero labour lines, server scope totals are provably labour-free.
+    const noLabour = projectAssetRollup(
+      snapOf(
+        { ...viewerCost, labour: { ms: 0, lines: 0 } },
+        {
+          ...page,
+          scopes: [
+            { asset_id: ASSET, total: "-12.00" },
+            { asset_id: CHILD, total: "40.00" },
+          ],
+          groups: [otherGroup, directGroup],
+        },
+        false,
+      ),
+      { scope: null, kind: null },
+      TZ,
+    );
+    assert.deepEqual(
+      noLabour.scopes.map((s) => s.total),
+      ["-12.00", "40.00"],
     );
   });
 
@@ -924,6 +946,7 @@ describe("Viewer redaction fail-closed regressions", () => {
           ...viewerCost,
           from: period.from,
           to: period.to,
+          direct: { amount: "0.00", lines: 0 },
           work_orders: 1,
           labour: { ms: 3_600_000, lines: 1 },
         },
@@ -936,7 +959,7 @@ describe("Viewer redaction fail-closed regressions", () => {
               at: "2026-12-10T10:00:00Z",
               scope: "a1",
               asset_id: "a1",
-              work_order: { id: "wo1", number: 1, title: "Fix" },
+              work_order: { id: "wo1", code: "WO-1" },
               amount: "40.00",
               hours_ms: null,
               lines: [],
