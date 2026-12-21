@@ -803,12 +803,11 @@ async function receivePurchase(
   const previous = await readBook(tx, site, bin.part);
   const book = costBook(previous);
   const holes = await lockHoles(tx, site, bin.part);
-  const receipt = holesMatchBook(book, holes)
-    ? planPurchaseReceipt(input.delivery, input.terms, book, holes)
-    : null;
+  const receipt = planPurchaseReceipt(input.delivery, input.terms, book, holes);
   if (!receipt) return { error: "invalid_receipt" } as const;
   const { posting } = receipt;
   if (!posting) return { receipt };
+  if (!holesMatchBook(book, holes)) return { error: "invalid_receipt" } as const;
 
   const accepted = BigInt(receipt.accepted) * 1000n;
   const onHand = bin.onHand + accepted;
