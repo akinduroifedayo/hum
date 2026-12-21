@@ -112,6 +112,7 @@ test("signed-in purchasing offers only eligible actions and never performs fixtu
     const app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
+        access: h.appPool,
         auth: h.auth,
         sync: h.sync,
         purchasing,
@@ -188,6 +189,7 @@ test("site approval settings persist and route to a currently eligible escalatio
     const app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
+        access: h.appPool,
         auth: h.auth,
         sync: h.sync,
         purchasing,

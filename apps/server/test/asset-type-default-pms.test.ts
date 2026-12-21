@@ -41,6 +41,7 @@ describe("default PMs on asset types (#527): the API", () => {
     app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
+        access: h.appPool,
         auth: h.auth,
         sync: h.sync,
         sites: createSitesService({ pool: h.appPool }),

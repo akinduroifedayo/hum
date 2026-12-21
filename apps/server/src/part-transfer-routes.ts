@@ -1,4 +1,4 @@
-import type { Context, Hono } from "hono";
+import type { Context } from "hono";
 import type { TransferView } from "./part-transfer-data.ts";
 import {
   isTransferObject,
@@ -12,6 +12,7 @@ import {
   type TransferError,
   transferErrorStatus,
 } from "./part-transfers.ts";
+import type { RouteGate, SiteAuth } from "./route-gate.ts";
 
 const root = "/api/sites/:siteId/part-transfers";
 
@@ -30,9 +31,8 @@ function bad(c: Context) {
 }
 
 export function mountPartTransferRoutes(
-  app: Hono,
+  gate: RouteGate,
   service: PartTransfersService,
-  identifyPerson: (c: Context) => Promise<string | Response>,
 ) {
   function handler(
     run: (
@@ -42,20 +42,17 @@ export function mountPartTransferRoutes(
       id: string | null,
     ) => Promise<Response>,
   ) {
-    return async (c: Context) => {
+    return async (c: Context, { actor, siteId }: SiteAuth) => {
       c.header("Cache-Control", "no-store");
-      const person = await identifyPerson(c);
-      if (typeof person !== "string") return person;
-      const site = transferId(c.req.param("siteId"));
       const param = c.req.param("id");
       const id = transferId(param);
-      if (!site || (param !== undefined && !id))
+      if (param !== undefined && !id)
         return c.json({ error: "not_found" }, 404);
-      return run(c, person, site, id);
+      return run(c, actor, siteId, id);
     };
   }
 
-  app.get(
+  gate.get(
     root,
     handler(async (c, person, site) => {
       const param = c.req.query("part_id");
@@ -64,13 +61,13 @@ export function mountPartTransferRoutes(
       return send(c, await service.list(person, site, null, part));
     }),
   );
-  app.get(
+  gate.get(
     `${root}/:id`,
     handler(async (c, person, site, id) =>
       send(c, await service.list(person, site, id, null)),
     ),
   );
-  app.post(
+  gate.post(
     root,
     handler(async (c, person, site) => {
       const body: unknown = await c.req.json().catch(() => null);
@@ -96,7 +93,7 @@ export function mountPartTransferRoutes(
       );
     }),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: Transfer API endpoint.
     `${root}/:id/rate`,
     handler(async (c, person, site, id) => {
@@ -109,7 +106,7 @@ export function mountPartTransferRoutes(
       return send(c, await service.rate(person, site, id, rate));
     }),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: Transfer API endpoint.
     `${root}/:id/receive`,
     handler(async (c, person, site, id) => {

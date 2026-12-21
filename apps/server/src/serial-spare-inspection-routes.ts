@@ -1,64 +1,56 @@
-import type { Context, Hono } from "hono";
+import type { Context } from "hono";
 import { partMovementId } from "./part-movement-input.ts";
+import type { RouteGate, SiteAuth } from "./route-gate.ts";
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 
 export function registerSerialSpareInspectionRoutes(
-  app: Hono,
+  gate: RouteGate,
   serial: SerialSpareInspectionService,
-  identify: (
-    c: Context,
-  ) => Promise<{ person: string } | { response: Response }>,
 ) {
   const base = "/api/sites/:siteId/serial-spare-cycles/:cycleId";
+  /** Runs `handler` with the record the route names by `param`; a malformed id is not found. */
   function route(
+    param: "cycleId" | "partId" | "orderId" | "binId",
     handler: (
       c: Context,
       actor: string,
       site: string,
-      cycle: string,
+      record: string,
     ) => Promise<Response>,
   ) {
-    return async (c: Context) => {
-      const who = await identify(c);
-      if ("response" in who) return who.response;
-      const site = partMovementId(c.req.param("siteId"));
-      const cycle = partMovementId(
-        c.req.param("cycleId") ??
-          c.req.param("partId") ??
-          c.req.param("orderId") ??
-          c.req.param("binId"),
-      );
-      if (!site || !cycle) return c.json({ error: "not_found" }, 404);
-      return handler(c, who.person, site, cycle);
+    return async (c: Context, { actor, siteId }: SiteAuth) => {
+      const record = partMovementId(c.req.param(param));
+      if (!record) return c.json({ error: "not_found" }, 404);
+      return handler(c, actor, siteId, record);
     };
   }
 
-  app.get(
+  gate.get(
     "/api/sites/:siteId/part-bins/:binId/available-serials",
-    route(async (c, person, site, bin) => {
+    route("binId", async (c, person, site, bin) => {
       const state = await serial.available(person, site, bin);
       return state ? c.json(state) : c.json({ error: "not_found" }, 404);
     }),
   );
-  app.get(
+  gate.get(
     "/api/sites/:siteId/work-orders/:orderId/serial-repair",
-    route(async (c, person, site, order) => {
+    route("orderId", async (c, person, site, order) => {
       const state = await serial.repairOrder(person, site, order);
       return state ? c.json(state) : c.json({ error: "not_found" }, 404);
     }),
   );
 
-  app.get(
+  gate.get(
     "/api/sites/:siteId/parts/:partId/serial-spares",
-    route(async (c, person, site, part) => {
+    route("partId", async (c, person, site, part) => {
       const state = await serial.list(person, site, part);
       return state ? c.json(state) : c.json({ error: "not_found" }, 404);
     }),
   );
 
-  app.get(
+  gate.get(
     base,
-    route(async (c, person, site, cycle) => {
+    route("cycleId", async (c, person, site, cycle) => {
       const state = await serial.read(person, site, cycle);
       return state ? c.json(state) : c.json({ error: "not_found" }, 404);
     }),
@@ -78,9 +70,9 @@ export function registerSerialSpareInspectionRoutes(
     return c.json({ error: result.error }, status);
   }
 
-  app.post(
+  gate.post(
     `${base}/removal`,
-    route(async (c, person, site, cycle) => {
+    route("cycleId", async (c, person, site, cycle) => {
       const body: unknown = await c.req.json().catch(() => null);
       if (!body || typeof body !== "object" || Array.isArray(body))
         return c.json({ error: "bad_request" }, 400);
@@ -96,9 +88,9 @@ export function registerSerialSpareInspectionRoutes(
     }),
   );
 
-  app.post(
+  gate.post(
     `${base}/repair-cost`,
-    route(async (c, person, site, cycle) => {
+    route("cycleId", async (c, person, site, cycle) => {
       const body: unknown = await c.req.json().catch(() => null);
       if (!body || typeof body !== "object" || Array.isArray(body))
         return c.json({ error: "bad_request" }, 400);
@@ -113,9 +105,9 @@ export function registerSerialSpareInspectionRoutes(
     }),
   );
 
-  app.post(
+  gate.post(
     `${base}/actions`,
-    route(async (c, person, site, cycleId) => {
+    route("cycleId", async (c, person, site, cycleId) => {
       const body: unknown = await c.req.json().catch(() => null);
       if (!body || typeof body !== "object" || Array.isArray(body))
         return c.json({ error: "bad_request" }, 400);

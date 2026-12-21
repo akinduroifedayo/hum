@@ -52,6 +52,7 @@ describe("asset types API (Foundation rules 2, 4 and 12)", () => {
     app = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: {
+        access: h.appPool,
         auth: h.auth,
         sync: h.sync,
         sites: createSitesService({ pool: h.appPool }),

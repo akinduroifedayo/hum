@@ -249,6 +249,7 @@ const push =
 
 const services = databaseUrl
   ? {
+      access: pool,
       auth,
       sync: createSyncService({
         pool,

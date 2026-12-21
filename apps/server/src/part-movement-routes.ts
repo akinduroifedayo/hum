@@ -1,7 +1,8 @@
-import type { Context, Hono } from "hono";
+import type { Context } from "hono";
 import { parsePartMovement, partMovementId } from "./part-movement-input.ts";
 import type { PartMovementsService } from "./part-movements.ts";
 import { partUsageScope } from "./part-usage.ts";
+import type { RouteGate, SiteAuth } from "./route-gate.ts";
 
 function answer(
   c: Context,
@@ -21,38 +22,23 @@ function answer(
 }
 
 export function registerPartMovementRoutes(
-  app: Hono,
+  gate: RouteGate,
   movements: PartMovementsService,
-  identify: (
-    c: Context,
-  ) => Promise<{ person: string } | { response: Response }>,
 ) {
-  const route =
-    (
-      handler: (c: Context, person: string, site: string) => Promise<Response>,
-    ) =>
-    async (c: Context) => {
-      const who = await identify(c);
-      if ("response" in who) return who.response;
-      const site = partMovementId(c.req.param("siteId"));
-      if (!site) return c.json({ error: "not_found" }, 404);
-      return handler(c, who.person, site);
-    };
-
-  app.get(
+  gate.get(
     "/api/sites/:siteId/parts/:partId/usage",
-    route(async (c, person, site) => {
+    async (c, { actor: person, siteId: site }) => {
       const part = partMovementId(c.req.param("partId"));
       if (!part) return c.json({ error: "not_found" }, 404);
       const scope = partUsageScope(c.req.query());
       if (!scope) return c.json({ error: "bad_request" }, 400);
       return answer(c, await movements.usage(person, site, part, scope));
-    }),
+    },
   );
 
-  app.get(
+  gate.get(
     "/api/sites/:siteId/parts/:partId/stock-target-suggestion",
-    route(async (c, person, site) => {
+    async (c, { actor: person, siteId: site }) => {
       const part = partMovementId(c.req.param("partId"));
       const room = partMovementId(c.req.query("storeroom_id"));
       if (!part || !room) return c.json({ error: "not_found" }, 404);
@@ -60,37 +46,32 @@ export function registerPartMovementRoutes(
         c,
         await movements.stockTargetSuggestion(person, site, part, room),
       );
-    }),
+    },
   );
 
   const base = "/api/sites/:siteId/part-issues";
-  app.get(
-    base,
-    route(async (c, person, site) => {
-      const orderValue = c.req.query("work_order_id");
-      const partValue = c.req.query("part_id");
-      const order = partMovementId(orderValue);
-      const part = partMovementId(partValue);
-      if (
-        (orderValue !== undefined && !order) ||
-        (partValue !== undefined && !part)
-      )
-        return c.json({ error: "bad_request" }, 400);
-      return answer(c, await movements.list(person, site, order, part));
-    }),
-  );
+  gate.get(base, async (c, { actor: person, siteId: site }) => {
+    const orderValue = c.req.query("work_order_id");
+    const partValue = c.req.query("part_id");
+    const order = partMovementId(orderValue);
+    const part = partMovementId(partValue);
+    if (
+      (orderValue !== undefined && !order) ||
+      (partValue !== undefined && !part)
+    )
+      return c.json({ error: "bad_request" }, 400);
+    return answer(c, await movements.list(person, site, order, part));
+  });
 
-  app.get(
-    `${base}/:issueId`,
-    route(async (c, person, site) => {
-      const issue = partMovementId(c.req.param("issueId"));
-      if (!issue) return c.json({ error: "not_found" }, 404);
-      return answer(c, await movements.detail(person, site, issue));
-    }),
-  );
+  gate.get(`${base}/:issueId`, async (c, { actor: person, siteId: site }) => {
+    const issue = partMovementId(c.req.param("issueId"));
+    if (!issue) return c.json({ error: "not_found" }, 404);
+    return answer(c, await movements.detail(person, site, issue));
+  });
 
-  const write = (returning: boolean) =>
-    route(async (c, person, site) => {
+  const write =
+    (returning: boolean) =>
+    async (c: Context, { actor: person, siteId: site }: SiteAuth) => {
       const body: unknown = await c.req.json().catch(() => null);
       if (!body || typeof body !== "object" || Array.isArray(body))
         return c.json({ error: "bad_request" }, 400);
@@ -102,13 +83,13 @@ export function registerPartMovementRoutes(
       );
       if (!input) return c.json({ error: "bad_request" }, 400);
       return answer(c, await movements.write(person, site, input));
-    });
-  app.post(base, write(false));
-  app.post("/api/sites/:siteId/part-issues/:issueId/returns", write(true));
+    };
+  gate.post(base, write(false));
+  gate.post("/api/sites/:siteId/part-issues/:issueId/returns", write(true));
 
-  app.get(
+  gate.get(
     "/api/sites/:siteId/part-costs",
-    route(async (c, person, site) => {
+    async (c, { actor: person, siteId: site }) => {
       const kinds = ["work_order", "asset", "location"] as const;
       const chosen = kinds.filter(
         (kind) => c.req.query(`${kind}_id`) !== undefined,
@@ -118,6 +99,6 @@ export function registerPartMovementRoutes(
       if (chosen.length !== 1 || !kind || !id)
         return c.json({ error: "bad_request" }, 400);
       return answer(c, await movements.cost(person, site, kind, id));
-    }),
+    },
   );
 }

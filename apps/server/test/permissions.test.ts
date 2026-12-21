@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { isRole, permissions } from "@hum/session";
+import { after, before, describe, it } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import { isRole, permissions, type Role } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
+import { Hono } from "hono";
 import { createApp } from "../src/app.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
+import { createRouteGate } from "../src/route-gate.ts";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 type Services = NonNullable<Parameters<typeof createApp>[0]["services"]>;
 
@@ -16,6 +20,7 @@ const unused = {} as never;
  * missing here.
  */
 const everyService: Record<keyof Services, never> = {
+  access: unused,
   auth: unused,
   sync: unused,
   sites: unused,
@@ -157,5 +162,117 @@ describe("every server action has an explicit permission rule (#67)", () => {
         `${entry.table} syncs writes with no role rule`,
       );
     }
+  });
+});
+
+describe("the route gate enforces ROUTE_RULES where a request enters", () => {
+  let h: SyncHarness;
+  let viewer: string;
+  let site: string;
+  let elsewhere: string;
+  let token: string;
+  let requesterToken: string;
+
+  before(async () => {
+    h = await startSyncHarness();
+    viewer = await h.person("Val Viewer");
+    const requester = await h.person("Rae Requester");
+    site = (await h.createSite("Example Parts Plant", [viewer])).id;
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: requester,
+        roles: ["Requester"],
+      }),
+    );
+    elsewhere = (await h.createSite("Other Plant", [])).id;
+    token = (await h.signIn(viewer)).token;
+    requesterToken = (await h.signIn(requester)).token;
+  });
+  after(() => h?.close());
+
+  const send = (path: string, init: { method?: string; token?: string } = {}) =>
+    h.app.request(`http://hum.test${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        "content-type": "application/json",
+        ...(init.token ? h.bearer(init.token) : {}),
+      },
+      ...(init.method && init.method !== "GET" ? { body: "{}" } : {}),
+    });
+
+  // Read by any reader, written by a narrower row: one route module on the
+  // typed gate (part transfers) and one still inline in app.ts (storerooms),
+  // whose handler still answers role refusals by its own contract.
+  const paths = (siteId: string) => [
+    `/api/sites/${siteId}/part-transfers`,
+    `/api/sites/${siteId}/storerooms`,
+  ];
+
+  it("answers 401 without a session, before any role is read", async () => {
+    for (const path of paths(site))
+      assert.equal((await send(path)).status, 401, path);
+    // An identity rule needs a session too; a public one doesn't.
+    assert.equal((await send("/api/sites")).status, 401);
+    assert.equal((await send("/api/health")).status, 200);
+  });
+
+  it("answers 404 for a site the person can't see or a malformed site id", async () => {
+    for (const path of [...paths(elsewhere), ...paths("not-a-site")]) {
+      const res = await send(path, { token });
+      assert.equal(res.status, 404, path);
+      assert.deepEqual(await res.json(), { error: "not_found" });
+    }
+  });
+
+  it("refuses a typed route's role rule: 403 for a reader, not found for anyone who can't read the site", async () => {
+    const path = `/api/sites/${site}/part-transfers`;
+    const reader = await send(path, { method: "POST", token });
+    assert.equal(reader.status, 403);
+    assert.deepEqual(await reader.json(), { error: "role_refused" });
+    for (const method of ["GET", "POST"]) {
+      const res = await send(path, { method, token: requesterToken });
+      assert.equal(res.status, 404, method);
+      assert.deepEqual(await res.json(), { error: "not_found" });
+    }
+  });
+
+  it("lets an allowed call through to its handler", async () => {
+    for (const path of paths(site))
+      assert.equal((await send(path, { token })).status, 200, path);
+  });
+
+  it("settles a record rule with the handler's target", async () => {
+    const app = new Hono();
+    const gate = createRouteGate(app, {
+      pool: h.appPool,
+      identify: async () => ({
+        identity: { person_id: viewer, device_id: viewer, client: "web" },
+        agent: false,
+      }),
+      endedGuest: async (c) => c.json({ error: "signed_out" }, 401),
+    });
+    const held = (...roles: Role[]) => ({
+      siteId: site,
+      heldRoles: { company: null, site: roles },
+    });
+    const targets = new Map([
+      ["planner", held("Planner")],
+      ["viewer", held("Viewer")],
+      ["none", held()],
+    ]);
+    gate.routes.post("/api/work-orders/:id/plan", (c, auth) => c.json(auth), {
+      resolveTarget: async (c) => targets.get(c.req.param("id") ?? "") ?? null,
+    });
+    const status = async (id: string) =>
+      (
+        await app.request(`http://hum.test/api/work-orders/${id}/plan`, {
+          method: "POST",
+        })
+      ).status;
+    assert.equal(await status("planner"), 200);
+    assert.equal(await status("viewer"), 403);
+    assert.equal(await status("none"), 404);
+    assert.equal(await status("missing"), 404);
   });
 });

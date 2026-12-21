@@ -139,6 +139,7 @@ export function services(
   const relay = fakeRelay();
   const push = createPushService({ pool, notifications, relay });
   return {
+    access: pool,
     closeOutDrafts,
     auth,
     sync: createSyncService({

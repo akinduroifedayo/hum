@@ -42,6 +42,7 @@ Close calls left out, so a change there needs no run:
 | --- | --- |
 | `apps/server/src/permissions.ts` | Which role may call an endpoint, and a person's roles. The models check when the role is read (`sync.ts`), not the policy. The one role rule they hold, who marks a file Missing, is in `packages/session/src/media.ts`. |
 | `apps/server/src/app.ts`, `mcp.ts` | Route requests to the covered functions, `mcp.ts` as an outside agent's calls to the same API; the ended-access checks are in `auth.ts` and `sync.ts`. |
+| `apps/server/src/route-gate.ts` | Checks a route's `ROUTE_RULES` entry before its handler, with the roles `access.ts` reads: policy, like `permissions.ts`. For `POST /api/sync/ended-guest` it calls `auth.endedGuest` through `app.ts` and passes the answer on. |
 | `apps/server/src/asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. None of those fields is in a model. |
 | `apps/server/src/requests.ts` | A report sent online, with its own check on the request id. Its photos hang on the request, not on the work order file `HumMedia.tla` models. Its endpoint tests cover it. |
 | `apps/server/src/agent-proposals.ts` | An outside agent's proposal (#572), online only, with its own check on the proposal id. A person's accept writes through `work-orders.ts`, as any edit on the web does. |
