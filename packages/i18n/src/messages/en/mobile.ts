@@ -162,7 +162,7 @@ export const mobile = {
   "mobile.asset-types.copy.typesScreen.title": "Asset types",
   "mobile.asset-types.copy.typesScreen.back": "Manage",
   "mobile.asset-types.copy.typesScreen.newType": "New asset type",
-  "mobile.asset-types.copy.typesScreen.find": "Find type or field",
+  "mobile.asset-types.copy.typesScreen.find.summary": "Find type or field",
   "mobile.asset-types.copy.typesScreen.mostUsed": "Most used",
   "mobile.asset-types.copy.typesScreen.clearSearch": "Clear search",
   "mobile.asset-types.copy.typesScreen.all": "All",
@@ -2802,7 +2802,7 @@ export const mobile = {
     "{formatHours} h · {workOrderStatusLabels}",
   "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.back.label":
     "Planner’s week",
-  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen":
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.summary":
     "{siteName} · {siteTimeWords}",
   "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.week":
     "Week {isoWeekNumber}",
@@ -3642,7 +3642,7 @@ export const mobile = {
   "mobile.work-orders.copy.checklistCopy.stepsLeft": "1 required step left",
   "mobile.work-orders.copy.checklistCopy.stepsLeft.2":
     "{n} required steps left",
-  "mobile.work-orders.copy.checklistCopy.holdsComplete":
+  "mobile.work-orders.copy.checklistCopy.holdsComplete.summary":
     "Complete the required steps first",
   "mobile.work-orders.copy.checklistCopy.missingAnnounce": "1 required step",
   "mobile.work-orders.copy.checklistCopy.missingAnnounce.2":
@@ -3653,7 +3653,7 @@ export const mobile = {
     "Can’t be scheduled",
   "mobile.work-orders.draft-week.draftCopy.title": "Draft week",
   "mobile.work-orders.draft-week.draftCopy.marker": "Proposal",
-  "mobile.work-orders.draft-week.draftCopy.intro":
+  "mobile.work-orders.draft-week.draftCopy.intro.summary":
     "Confirm to schedule. Hum rechecks each placement.",
   "mobile.work-orders.draft-week.draftCopy.confirm": "Confirm Draft week",
   "mobile.work-orders.draft-week.draftCopy.confirming": "Confirming…",
@@ -5054,7 +5054,7 @@ export const mobile = {
     one: "{onTime} of {count} due cycle was done on time.",
     other: "{onTime} of {count} due cycles were done on time.",
   },
-  "mobile.pm-compliance.more": {
+  "mobile.pm-compliance.more.summary": {
     one: "{count} on-time cycle short of target",
     other: "{count} on-time cycles short of target",
   },

@@ -108,7 +108,7 @@ export function doneOnTimeText(totals: PmComplianceTotals): string {
 }
 
 export function moreText(count: number): string {
-  return t("mobile.pm-compliance.more", { count });
+  return t("mobile.pm-compliance.more.summary", { count });
 }
 
 export function homeDetail(totals: PmComplianceTotals): string {

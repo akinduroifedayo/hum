@@ -2150,7 +2150,6 @@ function WorkOrderPage({
   const parts: Record<WorkOrderPagePart, ReactNode> = {
     nameplate: (
       <View {...stops.top} style={styles.titleBlock}>
-        {" "}
         <View
           style={styles.metaRow}
           onLayout={({ nativeEvent: { layout } }) => {

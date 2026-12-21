@@ -89,7 +89,7 @@ export function ScheduleChangesScreen({
           </HumText>
           <HumText type="meta" color={colors.textSecondary}>
             {t(
-              "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen",
+              "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.summary",
               {
                 siteName,
                 siteTimeWords: siteTimeWords(timeZone),

@@ -537,7 +537,7 @@ export const web = {
   "web.asset-types-copy.assetTypesCopy.all": "All",
   "web.asset-types-copy.assetTypesCopy.archived": "Archived",
   "web.asset-types-copy.assetTypesCopy.filterLabel": "Show asset types",
-  "web.asset-types-copy.assetTypesCopy.findLabel": "Find type or field",
+  "web.asset-types-copy.assetTypesCopy.findLabel.summary": "Find type or field",
   "web.asset-types-copy.assetTypesCopy.mostUsed": "Most used",
   "web.asset-types-copy.assetTypesCopy.typesButton": "Types",
   "web.asset-types-copy.assetTypesCopy.openTypes": "Open the asset types list",
@@ -591,7 +591,7 @@ export const web = {
     "{name} is hidden from asset type lists and pickers. Its fields and audit trail stay in Hum; nothing was deleted. Bring it back any time to use it again.",
   "web.asset-types-copy.assetTypesCopy.extraFields": "Extra fields",
   "web.asset-types-copy.assetTypesCopy.addField": "Add field",
-  "web.asset-types-copy.assetTypesCopy.extraFieldsNote":
+  "web.asset-types-copy.assetTypesCopy.extraFieldsNote.summary":
     "In addition to the standard fields on every {name} asset.",
   "web.asset-types-copy.assetTypesCopy.noFields":
     "{name} has no extra fields yet. Its assets have only the standard fields.",
@@ -620,7 +620,7 @@ export const web = {
   "web.asset-types-copy.assetTypesCopy.defaultsTitle":
     "Default criticality answers",
   "web.asset-types-copy.assetTypesCopy.editDefaults": "Edit defaults",
-  "web.asset-types-copy.assetTypesCopy.defaultsNote":
+  "web.asset-types-copy.assetTypesCopy.defaultsNote.summary":
     "For new {name} assets. Child assets inherit their parent’s answers.",
   "web.asset-types-copy.assetTypesCopy.levelTitle":
     "Default Criticality {level}",
@@ -4372,7 +4372,7 @@ export const web = {
   "web.week-copy.weekCopy.draftFailed": "Draft failed",
   "web.week-copy.weekCopy.draftFailedBody":
     "Nothing changed on the week, and planning by hand still works.",
-  "web.week-copy.weekCopy.draftNote":
+  "web.week-copy.weekCopy.draftNote.summary":
     "Confirm to schedule. Hum rechecks each placement.",
   "web.week-copy.weekCopy.draftSummary": "placement",
   "web.week-copy.weekCopy.draftSummary.2": "placements",
@@ -4394,7 +4394,7 @@ export const web = {
   "web.week-copy.weekCopy.updateProposal": "Update proposal",
   "web.week-copy.weekCopy.invalidSummary": "placement",
   "web.week-copy.weekCopy.invalidSummary.2": "placements",
-  "web.week-copy.weekCopy.invalidSummary.3":
+  "web.week-copy.weekCopy.invalidSummary.3.summary":
     "Review {n} flagged {value}. Edit or leave in the backlog before confirming.",
   "web.week-copy.weekCopy.confirmFailed":
     "Couldn’t confirm the Draft week. Nothing was scheduled.",

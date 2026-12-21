@@ -11,7 +11,7 @@ export const typesScreen = {
   back: t("mobile.asset-types.copy.typesScreen.back"),
   newType: t("mobile.asset-types.copy.typesScreen.newType"),
   mostUsed: t("mobile.asset-types.copy.typesScreen.mostUsed"),
-  find: t("mobile.asset-types.copy.typesScreen.find"),
+  find: t("mobile.asset-types.copy.typesScreen.find.summary"),
   clearSearch: t("mobile.asset-types.copy.typesScreen.clearSearch"),
   all: t("mobile.asset-types.copy.typesScreen.all"),
   starter: t("mobile.asset-types.copy.typesScreen.starter"),

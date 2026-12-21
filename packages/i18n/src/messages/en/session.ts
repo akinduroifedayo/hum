@@ -2661,11 +2661,11 @@ export const session = {
     other: "Opens {count} days before",
   },
   "session.default-pms.sharedAcross": "Shared across {organisation}",
-  "session.default-pms.intro":
+  "session.default-pms.intro.summary":
     "New {type} assets get a copy, switched off. Default PMs repeat by time only.",
-  "session.default-pms.introPhone":
+  "session.default-pms.introPhone.summary":
     "New {type} assets get a copy, switched off.",
-  "session.default-pms.startingPoints":
+  "session.default-pms.startingPoints.summary":
     "Optional. Planners set the maker’s schedule before switching each PM on.",
   "session.default-pms.frequentCheck":
     "Daily, per-shift or weekly checks may also be required for this type. Set these up for your site.",

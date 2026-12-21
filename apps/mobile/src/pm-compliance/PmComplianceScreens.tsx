@@ -186,7 +186,6 @@ export function NumberCard({
         }}
       >
         <View style={{ flexGrow: 1, width: 120, flexShrink: 1 }}>
-          {" "}
           <HumText
             type="title-section"
             color={colors.textPrimary}

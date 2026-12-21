@@ -102,7 +102,7 @@ export const weekCopy = {
   nothingToDraft: t("web.week-copy.weekCopy.nothingToDraft"),
   draftFailed: t("web.week-copy.weekCopy.draftFailed"),
   draftFailedBody: t("web.week-copy.weekCopy.draftFailedBody"),
-  draftNote: t("web.week-copy.weekCopy.draftNote"),
+  draftNote: t("web.week-copy.weekCopy.draftNote.summary"),
   draftSummary: (n: number, hours: string) =>
     t("web.week-copy.weekCopy.draftSummary.3", {
       n,
@@ -128,7 +128,7 @@ export const weekCopy = {
   changesProposalOnly: t("web.week-copy.weekCopy.changesProposalOnly"),
   updateProposal: t("web.week-copy.weekCopy.updateProposal"),
   invalidSummary: (n: number) =>
-    t("web.week-copy.weekCopy.invalidSummary.3", {
+    t("web.week-copy.weekCopy.invalidSummary.3.summary", {
       n,
       value:
         n === 1

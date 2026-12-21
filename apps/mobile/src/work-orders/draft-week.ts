@@ -247,7 +247,7 @@ export interface DraftView {
 export const draftCopy = {
   title: t("mobile.work-orders.draft-week.draftCopy.title"),
   marker: t("mobile.work-orders.draft-week.draftCopy.marker"),
-  intro: t("mobile.work-orders.draft-week.draftCopy.intro"),
+  intro: t("mobile.work-orders.draft-week.draftCopy.intro.summary"),
   confirm: t("mobile.work-orders.draft-week.draftCopy.confirm"),
   confirming: t("mobile.work-orders.draft-week.draftCopy.confirming"),
   cancel: t("mobile.work-orders.draft-week.draftCopy.cancel"),
