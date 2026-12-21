@@ -267,19 +267,24 @@ export function createRouteGate(
     const rule: RouteRule = ROUTE_RULES[route];
     if (rule.kind === "public") return null;
     let permit: Permit;
+    const withNoStore = (res: Response) => {
+      if (!res.headers.has("cache-control"))
+        res.headers.set("cache-control", "no-store");
+      return res;
+    };
     if (rule.kind === "endedGuest") {
       const who = await endedGuest(c);
-      if (who instanceof Response) return who;
+      if (who instanceof Response) return withNoStore(who);
       const { site_id, ...identity } = who;
       permit = { identity, agent: false, guestSite: site_id };
     } else {
       const who = await identify(c, route);
-      if (who instanceof Response) return who;
-      if (who.agent && agentFree.has(route)) return refused(c);
+      if (who instanceof Response) return withNoStore(who);
+      if (who.agent && agentFree.has(route)) return withNoStore(refused(c));
       permit = who;
-      if (siteRule(rule)) {
+      if (siteRule(rule) && typed.has(route)) {
         const site = await siteAuth(c, rule, route, who.identity.person_id);
-        if (site instanceof Response) return site;
+        if (site instanceof Response) return withNoStore(site);
         if (site) permit = { ...permit, site };
       }
     }
@@ -317,14 +322,18 @@ export function createRouteGate(
         if (!permit)
           return handler(c, { actor: null, siteId: null, heldRoles: null });
         const actor = permit.identity.person_id;
-        if (!options)
+        const rule: RouteRule = ROUTE_RULES[route];
+        const roleChecked =
+          rule.kind === "action" ||
+          rule.kind === "anyOf" ||
+          rule.kind === "roles";
+        if (!options || !roleChecked)
           return handler(
             c,
             permit.site ?? { actor, siteId: null, heldRoles: null },
           );
         const target = await options.resolveTarget(c, actor);
         if (!target) return notFound(c);
-        const rule: RouteRule = ROUTE_RULES[route];
         const owner = target.requestOwner && "requestOwner" in rule;
         if (!owner && !allows(rule, target.heldRoles))
           return refusal(c, rule, target.heldRoles);
