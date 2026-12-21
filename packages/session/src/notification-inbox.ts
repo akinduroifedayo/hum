@@ -413,6 +413,7 @@ interface InboxState {
   marks: number;
   markedAt: ReadonlyMap<string, number>;
   allMarkedAt: number;
+  allPending: number;
 }
 
 type InboxAction =
@@ -429,6 +430,7 @@ type InboxAction =
   | { type: "access"; access: InboxAccess }
   | { type: "read"; ids: readonly string[] }
   | { type: "readAll" }
+  | { type: "readAllDone" }
   /** Hum took these marks. */
   | { type: "readTaken"; ids: readonly string[] }
   /** Hum didn't take these marks: the rows are unread again. */
@@ -450,6 +452,7 @@ function initialState(
     marks: 0,
     markedAt: new Map(),
     allMarkedAt: 0,
+    allPending: 0,
     view: {
       siteId,
       filter,
@@ -491,7 +494,7 @@ function keepRead(
   rows: readonly NotificationView[],
   asked: number,
 ): NotificationView[] {
-  if (state.allMarkedAt > asked)
+  if (state.allPending > 0 || state.allMarkedAt > asked)
     return rows.map((r) => (r.unread ? { ...r, unread: false } : r));
   const pending = new Set(state.view.pendingRead);
   return rows.map((r) =>
@@ -553,6 +556,7 @@ function inboxReducer(state: InboxState, action: InboxAction): InboxState {
           failed: false,
           rows: oneDueRowPerOrder([...fresh, ...older]),
           next: older.length > 0 ? view.next : action.page.next,
+          more: "idle",
           savedAt: action.at,
         },
         { paged: older.length > 0 },
@@ -636,9 +640,14 @@ function inboxReducer(state: InboxState, action: InboxAction): InboxState {
           rows: view.rows.map((r) => (r.unread ? { ...r, unread: false } : r)),
           unread: { count: 0, more: false },
         },
-        { marks: turn, allMarkedAt: turn },
+        { marks: turn, allMarkedAt: turn, allPending: state.allPending + 1 },
       );
     }
+    case "readAllDone":
+      return {
+        ...state,
+        allPending: Math.max(0, state.allPending - 1),
+      };
     case "readTaken": {
       const taken = new Set(action.ids);
       return change({
@@ -796,6 +805,7 @@ export function createNotificationInbox(options: {
     if (answer.kind === "ok") {
       try {
         const page = parseNotificationPage(answer.body);
+        listGen += 1;
         dispatch({ type: "listed", page, asked, at: now() });
         return;
       } catch {
@@ -856,10 +866,13 @@ export function createNotificationInbox(options: {
     await Promise.all(asks);
   }
 
+  let allMarking: Promise<void> | null = null;
+  let listGen = 0;
   let disposed = false;
   const end = () => {
     siteTurn += 1;
     feedTurn += 1;
+    listGen += 1;
   };
 
   return {
@@ -886,6 +899,7 @@ export function createNotificationInbox(options: {
       const feed = only !== "counts";
       if (feed) dispatch({ type: "asking", at: now() });
       await flush();
+      if (allMarking) await allMarking;
       if (turn !== siteTurn) return;
       await Promise.all([
         feed ? list() : undefined,
@@ -896,6 +910,7 @@ export function createNotificationInbox(options: {
       const { next, more, siteId, filter } = state.view;
       if (disposed || next === null || more === "loading") return;
       const turn = feedTurn;
+      const gen = listGen;
       const asked = state.marks;
       dispatch({ type: "more" });
       const answer = await transport.list(
@@ -903,7 +918,7 @@ export function createNotificationInbox(options: {
         state.local ? "all" : filter,
         next,
       );
-      if (turn !== feedTurn) return;
+      if (turn !== feedTurn || gen !== listGen) return;
       if (answer.kind === "ok") {
         try {
           const page = parseNotificationPage(answer.body);
@@ -935,16 +950,28 @@ export function createNotificationInbox(options: {
           .filter((r) => r.unread)
           .map((r) => r.id);
         dispatch({ type: "readAll" });
-        await flush();
-        if (turn !== siteTurn) return;
-        const answer = await transport.markRead(state.view.siteId, "all");
-        if (turn !== siteTurn) return;
-        if (answer.kind !== "ok") {
-          dispatch({ type: "readUndone", ids: flipped, unread });
-          const access =
-            answer.kind === "refused" ? accessOf(answer.body) : null;
-          if (access) dispatch({ type: "access", access });
-        }
+        const runAll = (async () => {
+          try {
+            await flush();
+            if (turn !== siteTurn) return;
+            const answer = await transport.markRead(state.view.siteId, "all");
+            if (turn !== siteTurn) return;
+            if (answer.kind !== "ok") {
+              dispatch({ type: "readUndone", ids: flipped, unread });
+              const access =
+                answer.kind === "refused" ? accessOf(answer.body) : null;
+              if (access) dispatch({ type: "access", access });
+            }
+          } finally {
+            if (turn === siteTurn) dispatch({ type: "readAllDone" });
+          }
+        })();
+        const prevAll = allMarking;
+        const chained = prevAll ? prevAll.then(() => runAll) : runAll;
+        allMarking = chained.finally(() => {
+          if (allMarking === chained) allMarking = null;
+        });
+        await runAll;
       }
       // Hum's count settles what this guessed.
       if (turn === siteTurn && !state.local) await counts();
