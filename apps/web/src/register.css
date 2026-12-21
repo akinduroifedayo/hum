@@ -1140,21 +1140,33 @@ hr.list-divider {
 }
 @media (min-width: 1024px) and (min-height: 680px) {
   .shell:has(> .shell-status[data-workspace]) {
+    --workspace-bar-height: 48px;
     box-sizing: border-box;
-    padding-top: 48px;
+    padding-top: var(--workspace-bar-height);
     grid-template-rows: minmax(0, 1fr);
   }
   .shell:has(> .shell-status[data-workspace]) > .shell-dock {
-    margin-top: -48px;
+    margin-top: calc(-1 * var(--workspace-bar-height));
   }
   .shell > .shell-status[data-workspace] {
     position: absolute;
     inset: 0 0 auto var(--dock-width);
-    height: 48px;
+    height: var(--workspace-bar-height);
     box-sizing: border-box;
     border-top: none;
     border-bottom: 1px solid var(--border-hairline);
     font-size: 13px;
+  }
+  .shell:has(> .shell-status[data-workspace])
+    :is(
+      .notif-panel,
+      .shell-tray.is-drawer,
+      .tray-scrim,
+      .audit-rail.is-overlay,
+      .lst-studio
+    ) {
+    top: var(--workspace-bar-height);
+    bottom: 0;
   }
   .shell-status .status-hint {
     height: 32px;
