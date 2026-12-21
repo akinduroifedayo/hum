@@ -800,15 +800,14 @@ export function projectCostReadout(
           }
         : { kind, ...cost[kind], ms: null },
   );
-  const total =
-    shown || !sent
-      ? cost.total
-      : money(
-          kinds.reduce(
-            (sum, k) => sum + (k.amount === null ? 0n : hundredths(k.amount)),
-            0n,
-          ),
-        );
+  const total = shown
+    ? cost.total
+    : money(
+        kinds.reduce(
+          (sum, k) => sum + (k.amount === null ? 0n : hundredths(k.amount)),
+          0n,
+        ),
+      );
   const visible = kinds.flatMap((k) =>
     k.amount === null ? [] : [{ kind: k.kind, cents: shareCents(k.amount) }],
   );
@@ -1100,7 +1099,9 @@ export function projectAssetRollup(
   const sent = snap.lines.groups;
   const leaked =
     readout.excludesLabour && sent.some((g) => g.kind === "labour");
-  const visible = leaked ? sent.filter((g) => g.kind !== "labour") : sent;
+  const visible = readout.excludesLabour
+    ? sent.filter((g) => g.kind !== "labour")
+    : sent;
   const ids = [
     snap.assetId,
     ...snap.lines.scopes
@@ -1113,11 +1114,17 @@ export function projectAssetRollup(
       s.total,
     ]),
   );
-  const totals = !leaked
+  // Fail closed when labour is hidden: recompute from visible non-labour groups
+  // if every unfiltered page was read, otherwise withhold whenever any labour
+  // lines exist in the period or leaked onto the page (a non-labour filter or
+  // partial page can hide labour groups while server scopes still included them).
+  const totals = !readout.excludesLabour
     ? sentTotals
     : snap.complete
       ? scopeTotalsOf(visible, ids)
-      : new Map<string, string | null>();
+      : leaked || snap.cost.labour.lines > 0
+        ? new Map<string, string | null>()
+        : sentTotals;
   const matching = visible.filter(
     (g) =>
       (filter.scope === null || g.scope === filter.scope) &&

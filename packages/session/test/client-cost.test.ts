@@ -895,3 +895,63 @@ describe("createCostClient", () => {
     });
   });
 });
+
+describe("Viewer redaction fail-closed regressions", () => {
+  it("recomputes total when cost excludes labour with an inconsistent total", () => {
+    const inconsistent = {
+      ...viewerCost,
+      total: "152.50",
+      excludes_labour: true,
+      labour: { ms: 3_600_000, lines: 1 },
+    };
+    const readout = projectCostReadout(inconsistent);
+    assert.equal(readout.excludesLabour, true);
+    assert.equal(readout.total, "40.00");
+    assert.equal(readout.kinds.find((k) => k.kind === "labour")?.amount, null);
+  });
+
+  it("withholds scope totals on partial/filtered page when labour is excluded and period has labour lines", () => {
+    const period = resolveCostPeriod(
+      "year",
+      "UTC",
+      new Date("2026-12-20T12:00:00Z"),
+    );
+    const view = projectAssetRollup(
+      {
+        assetId: "a1",
+        period,
+        cost: {
+          ...viewerCost,
+          from: period.from,
+          to: period.to,
+          work_orders: 1,
+          labour: { ms: 3_600_000, lines: 1 },
+        },
+        lines: {
+          scopes: [{ asset_id: "a1", total: "152.50" }],
+          groups: [
+            {
+              key: "wo1:other",
+              kind: "other",
+              at: "2026-12-10T10:00:00Z",
+              scope: "a1",
+              asset_id: "a1",
+              work_order: { id: "wo1", number: 1, title: "Fix" },
+              amount: "40.00",
+              hours_ms: null,
+              lines: [],
+            },
+          ],
+          lines: 1,
+          more: 1,
+          next_cursor: "cursor-2",
+        },
+        complete: false,
+      },
+      { scope: null, kind: "other" },
+      "UTC",
+    );
+    assert.equal(view.readout.excludesLabour, true);
+    assert.deepEqual(view.scopes, [{ asset_id: "a1", total: null }]);
+  });
+});
