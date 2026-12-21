@@ -1,12 +1,13 @@
 import {
   can,
   isRole,
-  MENTION_KINDS,
-  type NotificationFilter,
+  type NotificationEntry,
   type NotificationKind,
+  type NotificationView,
   notificationWhat,
   type Role,
   roleName,
+  type SavedNotifications,
   siteDay,
   type WorkOrderStatus,
   whenParts,
@@ -15,11 +16,6 @@ import { queueCopy } from "../agent-proposals/copy.ts";
 import type { RequestsInbox } from "../requests/model.ts";
 import { notificationCopy as copy } from "./copy.ts";
 import { type Inbox, type InboxItem, lateShownAt, shownAt } from "./model.ts";
-import {
-  type NotificationEntry,
-  type NotificationView,
-  parseNotification,
-} from "./notifications-api.ts";
 
 /**
  * The Inbox tab's two parts (DESIGN.md "Notifications (#409)"): the
@@ -205,19 +201,6 @@ export function inboxBadge(input: {
 
 // ---------------------------------------------------------------------------
 // The feed
-
-export function filterRows(
-  rows: readonly NotificationView[],
-  filter: NotificationFilter,
-): NotificationView[] {
-  if (filter === "unread") return rows.filter((r) => r.unread);
-  if (filter === "mentions")
-    return rows.filter((r) => MENTION_KINDS.includes(r.kind));
-  return [...rows];
-}
-
-export const unreadCount = (rows: readonly NotificationView[]): number =>
-  rows.filter((r) => r.unread).length;
 
 export interface FeedSection {
   key: "today" | "earlier";
@@ -450,34 +433,7 @@ export function showEmpty(input: {
 }
 
 // ---------------------------------------------------------------------------
-// Read marks
-
-/** The rows with these marked read: tapping one marks it at once, even offline. */
-export function withRead(
-  rows: readonly NotificationView[],
-  ids: ReadonlySet<string>,
-): NotificationView[] {
-  return rows.map((r) =>
-    r.unread && ids.has(r.id) ? { ...r, unread: false } : r,
-  );
-}
-
-// ---------------------------------------------------------------------------
 // The copy kept on the phone
-
-/**
- * One site's list as Hum last gave it: that site's rows and rows with no
- * site. Each site keeps its own copy, so another site's rows never show.
- */
-export interface SavedNotifications {
-  /** The open site the list was asked for. */
-  siteId: string;
-  /** When Hum last answered, by this phone's clock. */
-  savedAt: number;
-  rows: NotificationView[];
-  /** Read on this phone and not yet told to Hum. */
-  pendingRead: string[];
-}
 
 /** Cached purchase notices follow the current site's effective read access. */
 export function visibleNotifications(
@@ -491,62 +447,6 @@ export function visibleNotifications(
       row.record_table !== "purchase_request",
   );
   return rows.length === saved.rows.length ? saved : { ...saved, rows };
-}
-
-// 2: one copy per site, with its `siteId` (version 1 held every site's rows).
-const SAVED_VERSION = 2;
-
-export function savedText(saved: SavedNotifications): string {
-  return JSON.stringify({ version: SAVED_VERSION, ...saved });
-}
-
-/** The site's saved copy, or null when there is none, it is another site's or it can't be read. */
-export function parseSaved(
-  text: string | null,
-  siteId: string,
-): SavedNotifications | null {
-  if (!text) return null;
-  try {
-    const v = JSON.parse(text) as Record<string, unknown>;
-    if (v.version !== SAVED_VERSION || typeof v.savedAt !== "number")
-      return null;
-    if (v.siteId !== siteId) return null;
-    if (!Array.isArray(v.rows) || !Array.isArray(v.pendingRead)) return null;
-    return {
-      siteId,
-      savedAt: v.savedAt,
-      rows: v.rows.flatMap((row) => {
-        try {
-          return [parseNotification(row)];
-        } catch {
-          return [];
-        }
-      }),
-      pendingRead: v.pendingRead.filter(
-        (id): id is string => typeof id === "string",
-      ),
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * A fresh answer from Hum, with this phone's own read marks laid over it
- * until Hum has them.
- */
-export function freshList(
-  siteId: string,
-  rows: readonly NotificationView[],
-  pendingRead: readonly string[],
-  at: number,
-): SavedNotifications {
-  return {
-    siteId,
-    savedAt: at,
-    rows: withRead(rows, new Set(pendingRead)),
-    pendingRead: [...pendingRead],
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -629,7 +529,7 @@ export function recordTarget(
       record_table: record.table,
       record_id: record.id,
       title: row?.title ?? null,
-      ...(row?.comment_id && { comment_id: row.comment_id }),
+      comment_id: row?.comment_id ?? null,
       ...(row?.allocated_order_id && {
         allocated_order_id: row.allocated_order_id,
       }),

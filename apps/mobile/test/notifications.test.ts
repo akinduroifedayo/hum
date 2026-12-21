@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { notificationWhat } from "@hum/session";
+import {
+  type NotificationView,
+  notificationWhat,
+  parseNotificationPage,
+} from "@hum/session";
 import { notificationCopy as copy } from "../src/inbox/copy.ts";
 import {
   hasInbox,
@@ -8,34 +12,22 @@ import {
   type InboxItem,
   type LateItem,
 } from "../src/inbox/model.ts";
-import { notificationFeed } from "../src/inbox/notification-feed.ts";
 import {
   ageText,
   feedNotice,
   feedSections,
-  filterRows,
   inboxBadge,
   kindIcon,
-  parseSaved,
   recordTarget,
   rowTarget,
   rowText,
-  type SavedNotifications,
-  savedText,
   showEmpty,
   showSkeleton,
-  unreadCount,
   updatesHeading,
   visibleNotifications,
   waitingRows,
-  withRead,
 } from "../src/inbox/notifications.ts";
-import {
-  type NotificationsApi,
-  type NotificationView,
-  notificationsApi,
-  parseNotificationPage,
-} from "../src/inbox/notifications-api.ts";
+import { notificationsTransport } from "../src/inbox/notifications-api.ts";
 import type { RequestsInbox } from "../src/requests/model.ts";
 import { reaches, tabLayout } from "../src/shell/tabs.ts";
 
@@ -101,6 +93,7 @@ function row(over: Partial<NotificationView> = {}): NotificationView {
     unread: true,
     update_count: 1,
     items: [],
+    comment_id: null,
     ...over,
   };
 }
@@ -337,16 +330,19 @@ describe("the feed", () => {
           what: row().what,
           actor: { name: "Priya Nair", role: "Planner" },
           at: "2026-12-08T09:41:00Z",
+          comment_id: null,
         },
         {
           what: { kind: "work_on_hold", key: "onHold", params: {} },
           actor: { name: "Luis Ortega", role: null },
           at: "2026-12-08T09:40:00Z",
+          comment_id: null,
         },
         {
           what: row().what,
           actor: { name: "Priya Nair", role: "Planner" },
           at: "2026-12-08T09:39:30Z",
+          comment_id: null,
         },
       ],
     });
@@ -361,31 +357,6 @@ describe("the feed", () => {
       updatesHeading(row({ update_count: 2 })),
       "2 updates within 1 minute",
     );
-  });
-
-  it("filters Unread and Mentions on the phone", () => {
-    // Hum sends the open site's rows and rows with no site.
-    const here = [
-      row({ id: "a", unread: true }),
-      row({ id: "b", unread: false }),
-      row({ id: "d", site_id: null }),
-      row({ id: "m", kind: "mentioned", unread: false }),
-      row({ id: "c", kind: "work_commented", unread: false }),
-    ];
-    assert.deepEqual(
-      filterRows(here, "unread").map((r) => r.id),
-      ["a", "d"],
-    );
-    assert.deepEqual(
-      filterRows(here, "all").map((r) => r.id),
-      ["a", "b", "d", "m", "c"],
-    );
-    // A comment that mentions the reader, never one that only comments.
-    assert.deepEqual(
-      filterRows(here, "mentions").map((r) => r.id),
-      ["m"],
-    );
-    assert.equal(unreadCount(here), 2);
   });
 
   it("opens the exact purchase order from a mention without a cached record", () => {
@@ -609,300 +580,63 @@ describe("feed states", () => {
   });
 });
 
-/** A phone's saved copy for one site kept in memory, as the file would. */
-function memoryShelf(
-  start: Omit<SavedNotifications, "siteId"> | null = null,
-  siteId = "s1",
-) {
-  let text = start ? savedText({ siteId, ...start }) : null;
-  return {
-    read: () => parseSaved(text, siteId),
-    write: (saved: SavedNotifications) => {
-      text = savedText(saved);
-    },
-    get text() {
-      return text;
-    },
-  };
-}
-
-function fakeApi(answers: {
-  list: () => Awaited<ReturnType<NotificationsApi["list"]>>;
-  markRead?: (
-    ids: readonly string[],
-  ) => Awaited<ReturnType<NotificationsApi["markRead"]>>;
-}) {
-  const reads: string[][] = [];
-  const sites: string[] = [];
-  const api: NotificationsApi = {
-    list: async (site) => {
-      sites.push(site);
-      return answers.list();
-    },
-    markRead: async (ids) => {
-      reads.push([...ids]);
-      return answers.markRead
-        ? answers.markRead(ids)
-        : { kind: "ok", value: ids.length };
-    },
-  };
-  return { api, reads, sites };
-}
-
-describe("the notification list on the phone", () => {
-  it("keeps Hum's answer on the phone and shows it again offline", async () => {
-    const shelf = memoryShelf();
-    const { api, sites } = fakeApi({
-      list: () => ({
-        kind: "ok",
-        value: { notifications: [row()], next: null },
-      }),
-    });
-    const feed = notificationFeed({
-      api,
-      siteId: "s1",
-      shelf,
-      now: () => NOW,
-    });
-    await feed.refresh();
-    assert.deepEqual(sites, ["s1"], "Hum is asked for the open site");
-    assert.equal(feed.state().saved?.rows.length, 1);
-    assert.equal(feed.state().saved?.savedAt, NOW);
-    assert.equal(feed.state().saved?.siteId, "s1");
-
-    // Next launch, no connection: the saved rows show, and the stale line names their time.
-    const offline = notificationFeed({
-      api: fakeApi({ list: () => ({ kind: "unreachable" }) }).api,
-      siteId: "s1",
-      shelf,
-    });
-    assert.deepEqual(
-      offline.state().saved?.rows.map((r) => r.id),
-      ["n1"],
-    );
-    assert.equal(parseSaved("not json", "s1"), null);
-    assert.equal(parseSaved(null, "s1"), null);
-  });
-
-  it("never shows another site's saved list", () => {
-    const saved = savedText({
-      siteId: "s1",
-      savedAt: 1,
-      rows: [row()],
-      pendingRead: [],
-    });
-    assert.equal(parseSaved(saved, "s2"), null);
-    // The copy saved before each site kept its own held every site's rows.
-    assert.equal(
-      parseSaved(
-        JSON.stringify({ version: 1, savedAt: 1, rows: [], pendingRead: [] }),
-        "s1",
-      ),
-      null,
-    );
-    const elsewhere = notificationFeed({
-      api: fakeApi({ list: () => ({ kind: "unreachable" }) }).api,
-      siteId: "s2",
-      shelf: { read: () => parseSaved(saved, "s1"), write: async () => {} },
-    });
-    assert.equal(elsewhere.state().saved, null);
-  });
-
-  it("keeps the saved rows when a load fails, and counts the failure", async () => {
-    const shelf = memoryShelf({ savedAt: 1, rows: [row()], pendingRead: [] });
-    const feed = notificationFeed({
-      api: fakeApi({ list: () => ({ kind: "unreachable" }) }).api,
-      siteId: "s1",
-      shelf,
-    });
-    await feed.refresh();
-    assert.equal(feed.state().failed, true);
-    assert.equal(feed.state().failures, 1);
-    assert.equal(feed.state().saved?.rows.length, 1);
-    await feed.refresh();
-    assert.equal(feed.state().failures, 2);
-  });
-
-  it("marks a row read at once and tells Hum", async () => {
-    const shelf = memoryShelf({
-      savedAt: 1,
-      rows: [row(), row({ id: "n2" })],
-      pendingRead: [],
-    });
-    const { api, reads } = fakeApi({ list: () => ({ kind: "unreachable" }) });
-    const feed = notificationFeed({ api, siteId: "s1", shelf });
-    feed.markRead(["n1"]);
-    assert.deepEqual(
-      feed.state().saved?.rows.map((r) => r.unread),
-      [false, true],
-    );
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(reads, [["n1"]]);
-    assert.deepEqual(feed.state().saved?.pendingRead, []);
-  });
-
-  it("keeps a read mark made offline and sends it before the next load", async () => {
-    const shelf = memoryShelf({ savedAt: 1, rows: [row()], pendingRead: [] });
-    let online = false;
-    let told = false;
-    const { api, reads } = fakeApi({
-      list: () => ({
-        kind: "ok",
-        // Hum says read only once it has heard.
-        value: { notifications: [row({ unread: !told })], next: null },
-      }),
-      markRead: (ids) => {
-        if (!online) return { kind: "unreachable" };
-        told = true;
-        return { kind: "ok", value: ids.length };
-      },
-    });
-    const feed = notificationFeed({ api, siteId: "s1", shelf });
-    feed.markRead(["n1"]);
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(parseSaved(shelf.text, "s1")?.pendingRead, ["n1"]);
-    online = true;
-    await feed.refresh();
-    assert.deepEqual(reads, [["n1"], ["n1"]]);
-    assert.deepEqual(feed.state().saved?.pendingRead, []);
-    assert.equal(feed.state().saved?.rows[0]?.unread, false);
-  });
-
-  it("keeps an offline read mark after returning to a site with a load in flight", async () => {
-    const shelf = memoryShelf({ savedAt: 1, rows: [row()], pendingRead: [] });
-    let finishList!: (
-      value: Awaited<ReturnType<NotificationsApi["list"]>>,
-    ) => void;
-    const oldList = new Promise<Awaited<ReturnType<NotificationsApi["list"]>>>(
-      (resolve) => {
-        finishList = resolve;
-      },
-    );
-    const { api } = fakeApi({
-      list: () => ({ kind: "unreachable" }),
-      markRead: () => ({ kind: "unreachable" }),
-    });
-    const oldFeed = notificationFeed({
-      api: { ...api, list: () => oldList },
-      siteId: "s1",
-      shelf,
-    });
-    const refreshing = oldFeed.refresh();
-    await Promise.resolve();
-    oldFeed.setActive(false);
-
-    const reopened = notificationFeed({ api, siteId: "s1", shelf });
-    reopened.setActive(true);
-    reopened.markRead(["n1"]);
-    finishList({ kind: "ok", value: { notifications: [row()], next: null } });
-    await refreshing;
-
-    const relaunched = notificationFeed({ api, siteId: "s1", shelf });
-    assert.deepEqual(relaunched.state().saved?.pendingRead, ["n1"]);
-    assert.equal(relaunched.state().saved?.rows[0]?.unread, false);
-  });
-
-  it("lays a mark Hum hasn't taken yet over a fresh list", async () => {
-    const shelf = memoryShelf({
-      savedAt: 1,
-      rows: [row()],
-      pendingRead: ["n1"],
-    });
-    const { api } = fakeApi({
-      list: () => ({
-        kind: "ok",
-        value: { notifications: [row()], next: null },
-      }),
-      markRead: () => ({ kind: "unreachable" }),
-    });
-    const feed = notificationFeed({ api, siteId: "s1", shelf });
-    await feed.refresh();
-    assert.equal(feed.state().saved?.rows[0]?.unread, false);
-    assert.deepEqual(feed.state().saved?.pendingRead, ["n1"]);
-  });
-
-  it("marks only unread rows read", () => {
-    const rows = [row({ id: "a" }), row({ id: "b", unread: false })];
-    assert.deepEqual(
-      withRead(rows, new Set(["a", "b"])).map((r) => r.unread),
-      [false, false],
-    );
-    const { api, reads } = fakeApi({ list: () => ({ kind: "unreachable" }) });
-    const feed = notificationFeed({
-      api,
-      siteId: "s1",
-      shelf: memoryShelf({ savedAt: 1, rows, pendingRead: [] }),
-    });
-    feed.markRead(["b"]);
-    assert.deepEqual(reads, []);
-  });
-});
-
-describe("the notification API", () => {
+describe("the notification routes", () => {
   const server = "https://hum.example";
-  it("reads the list with the token in the header and marks rows read", async () => {
+  it("lists with the token in the header and marks rows read", async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetch = async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       return url.endsWith("/read")
         ? Response.json({ read: 1 })
-        : Response.json({
-            notifications: [
-              row(),
-              { ...row({ id: "x" }), kind: "from_the_future" },
-            ],
-            next: null,
-          });
+        : Response.json({ notifications: [], next: null });
     };
-    const api = notificationsApi(server, "tok-secret", { fetch });
-    const list = await api.list("s1");
-    assert.equal(list.kind, "ok");
-    assert.deepEqual(
-      list.kind === "ok" ? list.value.notifications.map((r) => r.id) : [],
-      ["n1"],
-    );
+    const transport = notificationsTransport(server, "tok-secret", { fetch });
+    assert.deepEqual(await transport.list("s1", "all", null), {
+      kind: "ok",
+      body: { notifications: [], next: null },
+    });
+    await transport.list("s1", "all", "cursor");
     assert.equal(
       calls[0]?.url,
       "https://hum.example/api/notifications?filter=all&site=s1",
+    );
+    assert.equal(
+      calls[1]?.url,
+      "https://hum.example/api/notifications?filter=all&site=s1&before=cursor",
     );
     assert.equal(
       (calls[0]?.init.headers as Record<string, string> | undefined)
         ?.authorization,
       "Bearer tok-secret",
     );
-    assert.deepEqual(await api.markRead(["n1"]), { kind: "ok", value: 1 });
-    assert.equal(calls[1]?.init.body, JSON.stringify({ ids: ["n1"] }));
+    assert.deepEqual(await transport.markRead("s1", ["n1"]), {
+      kind: "ok",
+      body: { read: 1 },
+    });
+    assert.equal(calls[2]?.init.body, JSON.stringify({ ids: ["n1"] }));
+    await transport.markRead("s1", "all");
+    assert.equal(
+      calls[3]?.init.body,
+      JSON.stringify({ all: true, site: "s1" }),
+    );
   });
 
-  it("hears a Requester's refusal", async () => {
-    const api = notificationsApi(server, "t", {
-      fetch: async () => Response.json({ error: "no_inbox" }, { status: 403 }),
+  it("hears a Requester's refusal, and calls anything else no answer", async () => {
+    const answering = (status: number, body: unknown) =>
+      notificationsTransport(server, "t", {
+        fetch: async () => Response.json(body, { status }),
+      });
+    assert.deepEqual(
+      await answering(403, { error: "no_inbox" }).list("s1", "all", null),
+      { kind: "refused", body: { error: "no_inbox" } },
+    );
+    assert.deepEqual(
+      await answering(401, { error: "session_ended" }).markRead("s1", ["n1"]),
+      { kind: "unreachable" },
+    );
+    assert.deepEqual(await answering(500, {}).list("s1", "all", null), {
+      kind: "unreachable",
     });
-    assert.deepEqual(await api.list("s1"), {
-      kind: "refused",
-      error: { error: "no_inbox" },
-    });
-  });
-
-  it("keeps the daily PM summary's count (#524)", () => {
-    const page = parseNotificationPage({
-      notifications: [
-        {
-          ...row({ kind: "pm_work_orders_summary", record_table: "site" }),
-          what: {
-            kind: "pm_work_orders_summary",
-            key: "session.notifications.what.pmWorkOrdersCreated",
-            params: { count: 2, extra: "dropped" },
-          },
-        },
-      ],
-      next: null,
-    });
-    assert.deepEqual(page.notifications[0]?.what.params, { count: 2 });
-  });
-
-  it("rejects a page that isn't one", () => {
-    assert.throws(() => parseNotificationPage({ rows: [] }));
   });
 });
 
@@ -966,10 +700,17 @@ it("hides cached purchase alerts immediately when the current site loses purchas
   assert.deepEqual(saved.rows, [work, order, request]);
 });
 
-it("keeps the target comment on an order mention", () => {
+it("keeps the target comment on an order mention, and drops one that isn't a comment id", () => {
+  const comment = "c0ffee00-0000-4000-8000-00000000000a";
   const page = parseNotificationPage({
     notifications: [
       row({
+        record_table: "purchase_order",
+        record_id: "po",
+        comment_id: comment.toUpperCase(),
+      }),
+      row({
+        id: "n2",
         record_table: "purchase_order",
         record_id: "po",
         comment_id: "authorised-comment",
@@ -977,8 +718,11 @@ it("keeps the target comment on an order mention", () => {
     ],
     next: null,
   });
-  const [notice] = page.notifications;
-  assert.ok(notice);
+  const [notice, unknown] = page.notifications;
+  assert.ok(notice && unknown);
+  assert.equal(unknown.comment_id, null);
+  assert.equal(rowTarget(unknown, () => false).kind, "open");
+  assert.ok(!("commentId" in rowTarget(unknown, () => false)));
   assert.deepEqual(
     rowTarget(notice, () => false),
     {
@@ -987,7 +731,7 @@ it("keeps the target comment on an order mention", () => {
       id: "po",
       code: notice.code,
       name: notice.title,
-      commentId: "authorised-comment",
+      commentId: comment,
     },
   );
 });

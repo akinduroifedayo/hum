@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { UNDO_MS } from "@hum/session";
+import { UNDO_MS, withNotificationsRead } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { notificationCopy } from "../src/inbox/copy.ts";
-import { withRead } from "../src/inbox/notifications.ts";
 import {
   BACK_EDGE,
   inBackEdge,
@@ -171,18 +170,20 @@ describe("swipe to mark read on the feed (#824 G2)", () => {
       { id: "n1", unread: true },
       { id: "n2", unread: true },
     ] as never[];
-    const shown = withRead(rows, new Set(["n1"])) as { unread: boolean }[];
+    const shown = withNotificationsRead(rows, new Set(["n1"])) as {
+      unread: boolean;
+    }[];
     assert.deepEqual(
       shown.map((r) => r.unread),
       [false, true],
     );
     assert.match(
       feed,
-      /const here = withRead\(state\.saved\?\.rows \?\? \[\], swipeRead\?\.held \?\? noneHeld\);/,
+      /const here = withNotificationsRead\(\s*state\.saved\?\.rows \?\? \[\],\s*swipeRead\?\.held \?\? noneHeld,?\s*\);/,
     );
     assert.match(
       shell,
-      /unreadCount\(\s*withRead\(feed\?\.state\.saved\?\.rows \?\? \[\], swipeRead\.held\),?\s*\)/,
+      /countUnread\(\s*withNotificationsRead\(feed\?\.state\.saved\?\.rows \?\? \[\], swipeRead\.held\),?\s*\)/,
     );
   });
 

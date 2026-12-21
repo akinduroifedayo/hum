@@ -1,24 +1,19 @@
 import {
   isRole,
+  type NotificationActor,
+  type NotificationEntry,
   type NotificationEventRecord,
-  type NotificationFilter,
   type NotificationKind,
+  type NotificationView,
   type NotificationWhatParams,
   notificationWhat,
   roleName,
   type Session,
   siteToday,
+  type WaitingCounts,
 } from "@hum/session";
 import { workOrderStatusIcon } from "@hum/tokens";
 import { clockText, dayLabel } from "./audit-model.ts";
-import type {
-  NotificationActor,
-  NotificationEntry,
-  NotificationPage,
-  NotificationsError,
-  NotificationView,
-  WaitingCounts,
-} from "./notifications-api.ts";
 import { notificationsCopy as words } from "./notifications-copy.ts";
 import type { IconId } from "./shell-model.ts";
 import { age } from "./triage-model.ts";
@@ -50,18 +45,6 @@ export const PANEL_ENTER_MS = 180;
 export const PANEL_EXIT_MS = 120;
 /** The badge and Waiting for you are asked again this often while the page is visible. */
 export const POLL_MS = 15_000;
-
-/** The badge: unread notifications, from the first page of the Unread filter. */
-export function unreadCount(page: NotificationPage | null): {
-  count: number;
-  more: boolean;
-} {
-  if (!page) return { count: 0, more: false };
-  return {
-    count: page.notifications.filter((n) => n.unread).length,
-    more: page.next !== null,
-  };
-}
 
 /** `4`, or `50+` when Hum has more unread than one page; null hides the badge. */
 export function badgeText(unread: {
@@ -412,155 +395,4 @@ export function pendingAssetStep<Row extends { site_id: string }>(
   if (now.row?.site_id === pending.siteId)
     return { kind: "open", row: now.row };
   return { kind: "drop" };
-}
-
-/** The feed for one filter: its rows, Hum's cursor, and how the latest ask went. */
-export interface FeedState {
-  filter: NotificationFilter;
-  load: "loading" | "failed" | "loaded";
-  rows: NotificationView[];
-  next: string | null;
-  more: "idle" | "loading" | "failed";
-}
-
-export type FeedAction =
-  | { type: "filter"; filter: NotificationFilter }
-  /** The site switcher moved: start the feed again for the new site. */
-  | { type: "site" }
-  | { type: "loaded"; page: NotificationPage }
-  | { type: "failed" }
-  | { type: "retry" }
-  | { type: "more" }
-  | { type: "moreLoaded"; page: NotificationPage }
-  | { type: "moreFailed" }
-  | { type: "read"; ids: readonly string[] }
-  | { type: "readAll" };
-
-export function initialFeed(filter: NotificationFilter = "all"): FeedState {
-  return { filter, load: "loading", rows: [], next: null, more: "idle" };
-}
-
-/** Rows read here stay read while an older answer lands. */
-function keepRead(
-  rows: readonly NotificationView[],
-  was: readonly NotificationView[],
-): NotificationView[] {
-  const read = new Set(was.filter((r) => !r.unread).map((r) => r.id));
-  return rows.map((r) =>
-    r.unread && read.has(r.id) ? { ...r, unread: false } : r,
-  );
-}
-
-export function feedReducer(state: FeedState, action: FeedAction): FeedState {
-  switch (action.type) {
-    case "filter":
-      return state.filter === action.filter
-        ? state
-        : initialFeed(action.filter);
-    case "site":
-      return initialFeed(state.filter);
-    case "retry":
-      return {
-        ...state,
-        load: state.load === "failed" ? "loading" : state.load,
-      };
-    case "loaded": {
-      // A refresh keeps the older pages already shown below the first.
-      const fresh = action.page.notifications;
-      const ids = new Set(fresh.map((r) => r.id));
-      // An order has one due row (#748): a newer one up top drops the old.
-      const dueOrders = new Set(
-        fresh.filter((r) => r.kind === "work_due").map((r) => r.record_id),
-      );
-      const oldest = fresh.at(-1)?.at;
-      const keptOlder =
-        state.load === "loaded" && action.page.next !== null && oldest
-          ? state.rows.filter(
-              (r) =>
-                !ids.has(r.id) &&
-                r.at < oldest &&
-                !(r.kind === "work_due" && dueOrders.has(r.record_id)),
-            )
-          : [];
-      return {
-        ...state,
-        load: "loaded",
-        rows: [...fresh, ...keptOlder],
-        next: keptOlder.length > 0 ? state.next : action.page.next,
-      };
-    }
-    case "failed":
-      // A failed refresh keeps what was shown; only the first load fails the list.
-      return state.load === "loaded" ? state : { ...state, load: "failed" };
-    case "more":
-      return state.next === null || state.more === "loading"
-        ? state
-        : { ...state, more: "loading" };
-    case "moreLoaded": {
-      const ids = new Set(state.rows.map((r) => r.id));
-      return {
-        ...state,
-        rows: [
-          ...state.rows,
-          ...action.page.notifications.filter((r) => !ids.has(r.id)),
-        ],
-        next: action.page.next,
-        more: "idle",
-      };
-    }
-    case "moreFailed":
-      return { ...state, more: "failed" };
-    case "read": {
-      const ids = new Set(action.ids);
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          r.unread && ids.has(r.id) ? { ...r, unread: false } : r,
-        ),
-      };
-    }
-    case "readAll":
-      return {
-        ...state,
-        rows: state.rows.map((r) => (r.unread ? { ...r, unread: false } : r)),
-      };
-  }
-}
-
-/** Applies a page Hum answered, keeping read marks made since it was asked. */
-export function withReadMarks(
-  page: NotificationPage,
-  shown: readonly NotificationView[],
-): NotificationPage {
-  return { ...page, notifications: keepRead(page.notifications, shown) };
-}
-
-/** How an answer that isn't a page is handled. */
-export function failureOutcome(
-  error:
-    | NotificationsError
-    | { error: "no_connection" }
-    | { error: "server_error"; status: number },
-): "signed_out" | "no_inbox" | "failed" {
-  switch (error.error) {
-    case "signed_out":
-    case "session_ended":
-      return "signed_out";
-    case "no_inbox":
-      return "no_inbox";
-    default:
-      // The web never queues: no connection is a load error with Try again.
-      return "failed";
-  }
-}
-
-/** The badge after marking `ids` read here. */
-export function unreadAfterRead(
-  unread: { count: number; more: boolean },
-  rows: readonly NotificationView[],
-  ids: readonly string[],
-): { count: number; more: boolean } {
-  const ask = new Set(ids);
-  const marked = rows.filter((r) => r.unread && ask.has(r.id)).length;
-  return { ...unread, count: Math.max(0, unread.count - marked) };
 }

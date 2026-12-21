@@ -1,19 +1,17 @@
+import { createNotificationInbox, type NotificationInbox } from "@hum/session";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  type FeedState,
-  type NotificationFeed,
-  notificationFeed,
-} from "./notification-feed.ts";
+import { type FeedState, feedState } from "./notification-feed.ts";
 import { phoneNotificationShelf } from "./notification-shelf.ts";
 import { SKELETON_DELAY_MS, visibleNotifications } from "./notifications.ts";
-import { notificationsApi } from "./notifications-api.ts";
+import { notificationsTransport } from "./notifications-api.ts";
 
 export interface Notifications {
   state: FeedState;
@@ -30,10 +28,8 @@ const idle: FeedState = {
   failed: false,
   failures: 0,
 };
-const noFeed = {
-  state: () => idle,
-  subscribe: () => () => {},
-};
+const noSubscribe = () => () => {};
+const noSnapshot = () => null;
 
 /**
  * The person's notification feed for the open site, kept by SignedIn so the
@@ -63,29 +59,39 @@ export function useNotifications(options: {
     online,
     syncedAt,
   } = options;
-  // A site switch makes a new feed over that site's saved copy.
-  const feed: NotificationFeed | null = useMemo(
-    () =>
-      enabled && siteId
-        ? notificationFeed({
-            api: notificationsApi(server, token),
-            siteId,
-            shelf: phoneNotificationShelf(server, personId, siteId),
-          })
-        : null,
-    [enabled, server, token, personId, siteId],
-  );
+  const siteRef = useRef(siteId);
+  siteRef.current = siteId;
+  const hasSite = siteId !== null;
+  const [inbox, setInbox] = useState<NotificationInbox | null>(null);
   useLayoutEffect(() => {
-    feed?.setActive(true);
-    return () => feed?.setActive(false);
-  }, [feed]);
-  const source = feed ?? noFeed;
-  const state = useSyncExternalStore(source.subscribe, source.state);
+    const site = siteRef.current;
+    if (!enabled || !hasSite || site === null) {
+      setInbox(null);
+      return;
+    }
+    const made = createNotificationInbox({
+      siteId: site,
+      transport: notificationsTransport(server, token),
+      shelf: phoneNotificationShelf(server, personId),
+    });
+    setInbox(made);
+    return () => made.dispose();
+  }, [enabled, hasSite, server, token, personId]);
+  // A site switch shows that site's saved copy at once.
+  useLayoutEffect(() => {
+    if (siteId !== null) inbox?.setSite(siteId);
+  }, [inbox, siteId]);
+
+  const view = useSyncExternalStore(
+    inbox?.subscribe ?? noSubscribe,
+    inbox?.snapshot ?? noSnapshot,
+  );
+  const state = useMemo(() => (view ? feedState(view) : idle), [view]);
 
   // `syncedAt` is the trigger: each sync, and each reconnect, asks again.
   useEffect(() => {
-    if (feed && online) void feed.refresh();
-  }, [feed, online, mayReadPurchases, syncedAt]);
+    if (inbox && online) void inbox.refresh();
+  }, [inbox, siteId, online, mayReadPurchases, syncedAt]);
 
   const [waitedPastDelay, setWaited] = useState(false);
   useEffect(() => {
@@ -96,11 +102,13 @@ export function useNotifications(options: {
   }, [state.loading]);
 
   const refresh = useCallback(() => {
-    if (feed) void feed.refresh();
-  }, [feed]);
+    if (inbox) void inbox.refresh();
+  }, [inbox]);
   const markRead = useCallback(
-    (ids: readonly string[]) => feed?.markRead(ids),
-    [feed],
+    (ids: readonly string[]) => {
+      void inbox?.markRead(ids);
+    },
+    [inbox],
   );
   const saved = visibleNotifications(state.saved, mayReadPurchases);
   return {

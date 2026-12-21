@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { parseNotification } from "@hum/session";
 import { emailLink } from "../src/links.ts";
-import { parseNotification } from "../src/notifications-api.ts";
 
 const NOTE = "0b1e5c2a-4d3f-4a8b-9c1d-2e3f4a5b6c7d";
 const COMMENT = "C0FFEE00-0000-4000-8000-000000000001";

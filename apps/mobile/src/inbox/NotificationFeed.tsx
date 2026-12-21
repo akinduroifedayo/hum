@@ -1,8 +1,11 @@
 import {
+  countUnread,
+  filterNotifications,
   type NotificationFilter,
   notificationSettingsCopy,
   type Role,
   spokenText,
+  withNotificationsRead,
 } from "@hum/session";
 import { motion, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -47,17 +50,14 @@ import {
   entryText,
   feedNotice,
   feedSections,
-  filterRows,
   type RowTarget,
   rowTarget,
   rowText,
   showEmpty,
   showSkeleton,
-  unreadCount,
   updatesHeading,
   type WaitingRowView,
   waitingRows,
-  withRead,
 } from "./notifications.ts";
 import type { NotificationView } from "./notifications-api.ts";
 import {
@@ -225,8 +225,11 @@ function Feed({
   const { state } = feed;
   // Hum sends only the open site's rows and rows with no site. A row swiped
   // read shows read at once, while its Undo shows (#824 G2).
-  const here = withRead(state.saved?.rows ?? [], swipeRead?.held ?? noneHeld);
-  const shown = filterRows(here, filter);
+  const here = withNotificationsRead(
+    state.saved?.rows ?? [],
+    swipeRead?.held ?? noneHeld,
+  );
+  const shown = filterNotifications(here, filter);
   const now = new Date();
   const sections = feedSections(shown, now, timeZone);
   const unread = here.filter((r) => r.unread).map((r) => r.id);
@@ -268,7 +271,7 @@ function Feed({
         >
           {copy.feedHeading}
         </HumText>
-        {unreadCount(here) > 0 ? (
+        {countUnread(here) > 0 ? (
           <Press
             label={copy.markAllRead}
             onPress={() => feed.markRead(unread)}

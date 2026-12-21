@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { observeWrites, writeSignal } from "../src/api-call.ts";
-import {
-  createNotificationsApi,
-  parseNotification,
-  READ_BATCH,
-} from "../src/notifications-api.ts";
+import { createNotificationsApi } from "../src/notifications-api.ts";
 
 interface Asked {
   method: string;
@@ -43,34 +39,22 @@ const wire = {
   at: "2026-12-08T15:41:00Z",
   first_at: "2026-12-08T15:40:00Z",
   unread: true,
-  update_count: 2,
-  items: [
-    {
-      what: {
-        kind: "work_assigned",
-        key: "assignedToCrew",
-        params: { crew: "Boilers" },
-      },
-      actor: null,
-      at: "2026-12-08T15:41:00Z",
-    },
-  ],
+  update_count: 1,
+  items: [],
 };
 
 const SITE = "5d0f8f8e-6a43-4c1e-9d2a-0c7b9f3e2a11";
 
 describe("notifications api", () => {
   it("asks for the open site and a filter, and pages with before", async () => {
-    const { asked, fetchImpl } = recording(200, {
-      notifications: [wire],
-      next: "2026-12-08T15:41:00Z|n1",
+    const answer = { notifications: [wire], next: "2026-12-08T15:41:00Z|n1" };
+    const { asked, fetchImpl } = recording(200, answer);
+    const { transport } = createNotificationsApi(fetchImpl);
+    assert.deepEqual(await transport.list(SITE, "unread", null), {
+      kind: "ok",
+      body: answer,
     });
-    const api = createNotificationsApi(fetchImpl);
-    const first = await api.list(SITE, "unread", null);
-    assert.ok(first.ok);
-    assert.equal(first.value.notifications[0]?.update_count, 2);
-    assert.equal(first.value.next, "2026-12-08T15:41:00Z|n1");
-    await api.list(SITE, "all", "2026-12-08T15:41:00Z|n1");
+    await transport.list(SITE, "all", "2026-12-08T15:41:00Z|n1");
     assert.equal(
       asked[0]?.url,
       `/api/notifications?site=${SITE}&filter=unread`,
@@ -82,112 +66,77 @@ describe("notifications api", () => {
     assert.equal(asked[0]?.method, "GET");
   });
 
-  it("reads the open site's Waiting for you counts, null hiding a row", async () => {
-    const { asked, fetchImpl } = recording(200, {
-      requests: {
-        count: 4,
-        oldest_at: "2026-12-08T13:00:00Z",
-        oldest_age_seconds: 7200,
-      },
-      conflicts: null,
-      review: { count: 1, oldest_at: null, oldest_age_seconds: null },
+  it("asks for the open site's Waiting for you counts", async () => {
+    const { asked, fetchImpl } = recording(200, { requests: null });
+    const { transport } = createNotificationsApi(fetchImpl);
+    assert.deepEqual(await transport.waiting?.(SITE), {
+      kind: "ok",
+      body: { requests: null },
     });
-    const result = await createNotificationsApi(fetchImpl).waiting(SITE);
     assert.equal(asked[0]?.url, `/api/notifications/waiting?site=${SITE}`);
-    assert.ok(result.ok);
-    assert.deepEqual(result.value, {
-      requests: {
-        count: 4,
-        oldest_at: "2026-12-08T13:00:00Z",
-        oldest_age_seconds: 7200,
-      },
-      conflicts: null,
-      review: { count: 1, oldest_at: null, oldest_age_seconds: null },
-      agent_proposals: null,
-    });
   });
 
-  it("marks ids read, at most 500 at once, or all of the open site's", async () => {
+  it("marks ids read with no site, or all of the open site's", async () => {
     const { asked, fetchImpl } = recording(200, { read: 3 });
-    const api = createNotificationsApi(fetchImpl);
-    const ids = Array.from({ length: READ_BATCH + 20 }, (_, i) => `n${i}`);
-    const some = await api.markRead(SITE, ids);
-    assert.ok(some.ok);
-    assert.equal(some.value, 3);
-    await api.markRead(SITE, "all");
+    const { transport } = createNotificationsApi(fetchImpl);
+    await transport.markRead(SITE, ["n1", "n2"]);
+    await transport.markRead(SITE, "all");
     assert.equal(asked[0]?.method, "POST");
     assert.equal(asked[0]?.url, "/api/notifications/read");
-    const sent = asked[0]?.body as { ids: string[] } | undefined;
-    assert.equal(sent?.ids.length, READ_BATCH);
-    assert.deepEqual(sent && Object.keys(sent), ["ids"], "ids carry no site");
+    assert.deepEqual(
+      asked[0]?.body,
+      { ids: ["n1", "n2"] },
+      "ids carry no site",
+    );
     assert.deepEqual(asked[1]?.body, { all: true, site: SITE });
   });
 
-  it("hands back a Requester's 403 no_inbox", async () => {
-    const { fetchImpl } = recording(403, { error: "no_inbox" });
-    const result = await createNotificationsApi(fetchImpl).list(
-      SITE,
-      "all",
-      null,
+  it("hands over refusals and server failures, and no connection as unreachable", async () => {
+    const { transport } = createNotificationsApi(
+      recording(403, { error: "no_inbox" }).fetchImpl,
     );
-    assert.deepEqual(result, { ok: false, error: { error: "no_inbox" } });
-  });
-
-  it("hands back sign-out and bad requests", async () => {
-    const signedOut = await createNotificationsApi(
-      recording(401, { error: "session_ended" }).fetchImpl,
-    ).waiting(SITE);
-    assert.deepEqual(signedOut, {
-      ok: false,
-      error: { error: "session_ended" },
+    assert.deepEqual(await transport.list(SITE, "all", null), {
+      kind: "refused",
+      body: { error: "no_inbox" },
     });
-    const bad = await createNotificationsApi(
-      recording(400, { error: "bad_request" }).fetchImpl,
-    ).markRead(SITE, []);
-    assert.deepEqual(bad, { ok: false, error: { error: "bad_request" } });
-  });
-
-  it("calls an unreadable answer or no connection a failure", async () => {
-    const broken = await createNotificationsApi(
-      recording(200, { notifications: "nope" }).fetchImpl,
-    ).list(SITE, "all", null);
-    assert.equal(broken.ok, false);
+    const failed = await createNotificationsApi(
+      recording(500, {}).fetchImpl,
+    ).transport.waiting?.(SITE);
+    assert.deepEqual(failed, {
+      kind: "refused",
+      body: { error: "server_error", status: 500 },
+    });
     const offline: typeof fetch = async () => {
       throw new TypeError("Failed to fetch");
     };
-    const lost = await createNotificationsApi(offline).list(SITE, "all", null);
-    assert.deepEqual(lost, { ok: false, error: { error: "no_connection" } });
-    const failed = await createNotificationsApi(
-      recording(500, {}).fetchImpl,
-    ).waiting(SITE);
-    assert.equal(failed.ok, false);
-    if (!failed.ok) assert.equal(failed.error.error, "server_error");
+    assert.deepEqual(
+      await createNotificationsApi(offline).transport.list(SITE, "all", null),
+      { kind: "unreachable" },
+    );
   });
 
-  it("refuses a row of an unknown kind", () => {
-    assert.throws(() => parseNotification({ ...wire, kind: "telepathy" }));
-    assert.throws(() => parseNotification({ ...wire, update_count: 0 }));
-  });
-
-  it("keeps the daily PM summary's count (#524)", () => {
-    const summary = parseNotification({
-      ...wire,
-      kind: "pm_work_orders_summary",
-      record_table: "site",
-      what: {
-        kind: "pm_work_orders_summary",
-        key: "session.notifications.what.pmWorkOrdersCreated",
-        params: { count: 4, extra: "dropped" },
-      },
-    });
-    assert.deepEqual(summary.what.params, { count: 4 });
+  it("opens one notification for an email's link, or says it's gone", async () => {
+    const { asked, fetchImpl } = recording(200, wire);
+    const found = await createNotificationsApi(fetchImpl).get("n/1");
+    assert.equal(asked[0]?.url, "/api/notifications/n%2F1");
+    assert.ok(found.ok);
+    assert.equal(found.value.comment_id, null);
+    const gone = await createNotificationsApi(
+      recording(404, { error: "not_found" }).fetchImpl,
+    ).get("n1");
+    assert.deepEqual(gone, { ok: false, error: { error: "not_found" } });
+    const future = await createNotificationsApi(
+      recording(200, { ...wire, kind: "telepathy" }).fetchImpl,
+    ).get("n1");
+    assert.equal(future.ok, false);
   });
 
   it("reading a notification leaves Activity's write signal alone", async () => {
     const fetchImpl = observeWrites(recording(200, { read: 1 }).fetchImpl);
     const before = writeSignal.current();
-    await createNotificationsApi(fetchImpl).markRead(SITE, ["n1"]);
-    await createNotificationsApi(fetchImpl).markRead(SITE, "all");
+    const { transport } = createNotificationsApi(fetchImpl);
+    await transport.markRead(SITE, ["n1"]);
+    await transport.markRead(SITE, "all");
     assert.equal(writeSignal.current(), before);
   });
 });
