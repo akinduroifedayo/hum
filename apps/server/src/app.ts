@@ -255,6 +255,7 @@ import {
   type RequestsError,
   type RequestsService,
 } from "./requests.ts";
+import { createRouteGate, type GatedRoute, type Permit } from "./route-gate.ts";
 import {
   readCrewChange,
   readNewCrew,
@@ -1017,6 +1018,8 @@ export function createApp({
   webApp?: WebApp;
   /** Without them, only the health routes exist. */
   services?: {
+    /** Reads the roles each route's `ROUTE_RULES` entry checks at entry (`route-gate.ts`). */
+    access: Pool;
     auth: AuthService;
     sync: SyncService;
     sites: SitesService;
@@ -1103,6 +1106,7 @@ export function createApp({
 
   if (!services) return app;
   const {
+    access,
     auth,
     sync,
     sites,
@@ -1205,9 +1209,9 @@ export function createApp({
     await next();
   });
 
-  async function identify(
+  async function authenticate(
     c: Context,
-    activity: "active" | "passive" = "active",
+    activity: "active" | "passive",
   ): Promise<
     { ok: true; identity: Identity } | { ok: false; error: AuthError }
   > {
@@ -1235,6 +1239,45 @@ export function createApp({
       };
     if (!fromHeader && activity === "active") setSessionCookie(c, token);
     return found;
+  }
+
+  // Only these look without counting as activity: the phone's session check
+  // and a sender's look at their request's refusals.
+  const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
+    // i18n-ignore: a route
+    `GET ${SESSION_STATUS_PATH}`,
+    // i18n-ignore: a route
+    "GET /api/public/requests/:token/refusals",
+  ]);
+  const gate = createRouteGate(app, {
+    pool: access,
+    identify: async (c, route) => {
+      const who = await authenticate(
+        c,
+        passive.has(route) ? "passive" : "active",
+      );
+      return who.ok
+        ? { identity: who.identity, agent: agentCallers.has(c.req.raw) }
+        : deny(c, who.error, 401);
+    },
+    endedGuest: async (c) => {
+      const token = bearer(c);
+      const who = token ? await auth.endedGuest(token) : null;
+      return who ?? deny(c, { error: "signed_out" }, 401);
+    },
+  });
+  app.use("/api/*", gate.middleware);
+
+  /** The caller the gate already let in, or, on a public route, whoever is signed in. */
+  async function identify(
+    c: Context,
+    activity: "active" | "passive" = "active",
+  ): Promise<
+    { ok: true; identity: Identity } | { ok: false; error: AuthError }
+  > {
+    const permit = c.get("permit");
+    if (permit) return { ok: true, identity: permit.identity };
+    return authenticate(c, activity);
   }
 
   if (comments) {
@@ -4867,12 +4910,13 @@ export function createApp({
     ),
   );
   // A guest whose access Hum ended keeps their queued assigned work in the
-  // review queue (#177, Roles rule 8). The ended session's token is taken
-  // here and nowhere else: it reads nothing and writes only late entries.
+  // review queue (#177, Roles rule 8). The route gate takes the ended
+  // session's token for this route alone (`kind: "endedGuest"`): it reads
+  // nothing and writes only late entries.
   app.post("/api/sync/ended-guest", async (c) => {
-    const token = bearer(c);
-    const who = token ? await auth.endedGuest(token) : null;
-    if (!who) return deny(c, { error: "signed_out" }, 401);
+    const permit: Permit | undefined = c.get("permit");
+    if (!permit?.guestSite) return deny(c, { error: "signed_out" }, 401);
+    const who = { ...permit.identity, site_id: permit.guestSite };
     try {
       const { changes } = parsePushRequest(await c.req.json());
       const response: PushResponse = {
@@ -4946,25 +4990,10 @@ export function createApp({
     });
   }
 
-  if (partMovements)
-    registerPartMovementRoutes(app, partMovements, async (c) => {
-      const who = await identify(c);
-      return who.ok
-        ? { person: who.identity.person_id }
-        : { response: deny(c, who.error, 401) };
-    });
+  if (partMovements) registerPartMovementRoutes(gate.routes, partMovements);
 
   if (serialSpareInspection)
-    registerSerialSpareInspectionRoutes(
-      app,
-      serialSpareInspection,
-      async (c) => {
-        const who = await identify(c);
-        return who.ok
-          ? { person: who.identity.person_id }
-          : { response: deny(c, who.error, 401) };
-      },
-    );
+    registerSerialSpareInspectionRoutes(gate.routes, serialSpareInspection);
 
   if (parts) {
     const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {
@@ -5462,23 +5491,10 @@ export function createApp({
     );
   }
 
-  if (partTransfers) {
-    mountPartTransferRoutes(app, partTransfers, async (c) => {
-      if (agentCallers.has(c.req.raw))
-        return c.json({ error: "role_refused" }, 403);
-      const who = await identify(c);
-      return who.ok ? who.identity.person_id : deny(c, who.error, 401);
-    });
-  }
+  if (partTransfers)
+    mountPartTransferRoutes(gate.routes.forbidAgents(), partTransfers);
 
-  if (purchasing) {
-    mountPurchasingRoutes(app, purchasing, async (c) => {
-      if (agentCallers.has(c.req.raw))
-        return c.json({ error: "role_refused" }, 403);
-      const who = await identify(c);
-      return who.ok ? who.identity.person_id : deny(c, who.error, 401);
-    });
-  }
+  if (purchasing) mountPurchasingRoutes(gate.routes.forbidAgents(), purchasing);
 
   if (vendors) {
     const VENDORS_STATUS = {

@@ -5,13 +5,14 @@ import {
   type PurchaseJob,
   type PurchaseOrderEdit,
 } from "@hum/session";
-import type { Context, Hono } from "hono";
+import type { Context } from "hono";
 import { type PurchasingService, purchaseErrorStatus } from "./purchasing.ts";
+import type { RouteGate, SiteAuth } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const root = "/api/sites/:siteId/purchase-requests";
 // i18n-ignore: API route pattern
-const record = `${root}/:requestId`;
+const record = `${root}/:requestId` as const;
 
 function uuid(value: unknown) {
   return typeof value === "string" && UUID.test(value)
@@ -282,9 +283,8 @@ function send(c: Context, result: Result, status: 200 | 201 = 200) {
 }
 
 export function mountPurchasingRoutes(
-  app: Hono,
+  gate: RouteGate,
   service: PurchasingService,
-  identifyPerson: (c: Context) => Promise<string | Response>,
 ) {
   function handler(
     run: (
@@ -294,16 +294,13 @@ export function mountPurchasingRoutes(
       id: string | null,
     ) => Promise<Response>,
   ) {
-    return async (c: Context) => {
+    return async (c: Context, { actor, siteId }: SiteAuth) => {
       c.header("Cache-Control", "no-store");
-      const person = await identifyPerson(c);
-      if (typeof person !== "string") return person;
-      const site = uuid(c.req.param("siteId"));
       const parameter = c.req.param("requestId");
       const id = uuid(parameter);
-      if (!site || (parameter !== undefined && !id))
+      if (parameter !== undefined && !id)
         return c.json({ error: "not_found" }, 404);
-      return run(c, person, site, id);
+      return run(c, actor, siteId, id);
     };
   }
 
@@ -329,13 +326,13 @@ export function mountPurchasingRoutes(
   }
 
   const settings = "/api/sites/:siteId/purchase-approval-settings";
-  app.get(
+  gate.get(
     settings,
     handler(async (c, person, site) =>
       send(c, await service.approvalSettings(person, site)),
     ),
   );
-  app.put(
+  gate.put(
     settings,
     handler(async (c, person, site) => {
       const body = fields(await c.req.json().catch(() => null), [
@@ -397,7 +394,7 @@ export function mountPurchasingRoutes(
     }),
   );
 
-  app.get(
+  gate.get(
     root,
     handler(async (c, person, site) => {
       const before = c.req.query("before");
@@ -407,7 +404,7 @@ export function mountPurchasingRoutes(
     }),
   );
 
-  app.post(
+  gate.post(
     root,
     handler(async (c, person, site) => {
       const input = readRequest(await c.req.json().catch(() => null));
@@ -418,7 +415,7 @@ export function mountPurchasingRoutes(
   );
 
   // i18n-ignore: API route pattern
-  app.post(
+  gate.post(
     `${root}/direct-preview`,
     handler(async (c, person, site) => {
       const input = readRequest(await c.req.json().catch(() => null));
@@ -434,7 +431,7 @@ export function mountPurchasingRoutes(
     }),
   );
 
-  app.post(
+  gate.post(
     `${root}/preview`,
     handler(async (c, person, site) => {
       const body = fields(await c.req.json().catch(() => null), [
@@ -477,7 +474,7 @@ export function mountPurchasingRoutes(
     }),
   );
 
-  app.get(
+  gate.get(
     "/api/sites/:siteId/purchase-orders/receivable",
     handler(async (c, person, site) => {
       const search = c.req.query("search")?.trim() ?? "";
@@ -486,7 +483,7 @@ export function mountPurchasingRoutes(
     }),
   );
 
-  app.get(
+  gate.get(
     "/api/sites/:siteId/purchase-orders/:orderId",
     handler(async (c, person, site) => {
       const id = uuid(c.req.param("orderId"));
@@ -716,55 +713,55 @@ export function mountPurchasingRoutes(
         }),
       );
     });
-  app.put(
+  gate.put(
     "/api/sites/:siteId/purchase-orders/:orderId/service-date",
     saveServiceDate(false),
   );
   // i18n-ignore: API route pattern
-  app.put(
+  gate.put(
     `${allocated}/:requestId/lines/:lineId/service-date`,
     saveServiceDate(true),
   );
 
-  app.on(
+  gate.on(
     ["GET", "POST"],
     "/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment",
     amendHeldUnits(false),
   );
-  app.on(
+  gate.on(
     ["GET", "POST"],
     // i18n-ignore: API route pattern
     `${allocated}/:requestId/lines/:lineId/receipts/:receiptId/held-amendment`,
     amendHeldUnits(true),
   );
-  app.post(
+  gate.post(
     "/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/supplier-return",
     returnHeldUnits(false),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: API route pattern
     `${allocated}/:requestId/lines/:lineId/receipts/:receiptId/supplier-return`,
     returnHeldUnits(true),
   );
-  app.post(
+  gate.post(
     "/api/sites/:siteId/purchase-orders/:orderId/balance-closure",
     closeBalance(false),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: API route pattern
     `${allocated}/:requestId/lines/:lineId/balance-closure`,
     closeBalance(true),
   );
-  app.post(
+  gate.post(
     "/api/sites/:siteId/purchase-orders/:orderId/receipts",
     recordReceipt(false),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: API route pattern
     `${allocated}/:requestId/lines/:lineId/receipts`,
     recordReceipt(true),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: API route pattern
     `${allocated}/:requestId/receipts`,
     handler(async (c, person, site) => {
@@ -794,7 +791,7 @@ export function mountPurchasingRoutes(
       );
     }),
   );
-  app.post(
+  gate.post(
     allocated,
     handler(async (c, person, site) => {
       const input = readAllocatedOrders(await c.req.json().catch(() => null));
@@ -819,7 +816,7 @@ export function mountPurchasingRoutes(
       );
     }),
   );
-  app.post(
+  gate.post(
     // i18n-ignore: API route pattern
     `${allocated}/preview`,
     handler(async (c, person, site) => {
@@ -837,7 +834,7 @@ export function mountPurchasingRoutes(
       );
     }),
   );
-  app.get(
+  gate.get(
     `${allocated}/:requestId`,
     handler(async (c, person, site, id) =>
       id
@@ -879,7 +876,7 @@ export function mountPurchasingRoutes(
     );
   }
   // i18n-ignore: API route pattern
-  app.post(
+  gate.post(
     `${allocated}/:requestId/dispatch-fixture`,
     mutation(["confirmed"], async (c, body, person, site, id, version) =>
       body.confirmed === true
@@ -891,10 +888,10 @@ export function mountPurchasingRoutes(
     ),
   );
   // i18n-ignore: API route pattern
-  const allocationLine = `${allocated}/:requestId/lines/:lineId`;
-  app.post(`${allocationLine}/preview`, allocationRevision(true));
-  app.patch(allocationLine, allocationRevision(false));
-  app.get(
+  const allocationLine = `${allocated}/:requestId/lines/:lineId` as const;
+  gate.post(`${allocationLine}/preview`, allocationRevision(true));
+  gate.patch(allocationLine, allocationRevision(false));
+  gate.get(
     record,
     handler(async (c, person, site, id) =>
       id ? send(c, await service.detail(person, site, id)) : bad(c),
@@ -907,7 +904,7 @@ export function mountPurchasingRoutes(
     // i18n-ignore: API route pattern
     [`${allocated}/:requestId/decision`, service.decideAllocatedOrder],
   ] as const) {
-    app.post(
+    gate.post(
       path,
       mutation(
         ["decision", "reason"],
@@ -921,14 +918,14 @@ export function mountPurchasingRoutes(
     );
   }
 
-  app.post(
+  gate.post(
     `${record}/order`,
     mutation([], async (c, _body, person, site, id, version) =>
       send(c, await service.createOrder(person, site, id, version), 201),
     ),
   );
 
-  app.patch(
+  gate.patch(
     `${record}/order`,
     mutation(
       ["part_vendor_id", "units", "expected_date"],
@@ -941,7 +938,7 @@ export function mountPurchasingRoutes(
     ),
   );
 
-  app.post(
+  gate.post(
     `${record}/order/dispatch-fixture`,
     mutation(["confirmed"], async (c, body, person, site, id, version) => {
       if (body.confirmed !== true) return bad(c);

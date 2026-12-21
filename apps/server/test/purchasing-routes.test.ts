@@ -4,17 +4,36 @@ import { Hono } from "hono";
 import type { Pool } from "pg";
 import { createPurchasingService, denyPurchasing } from "../src/purchasing.ts";
 import { mountPurchasingRoutes } from "../src/purchasing-routes.ts";
+import { createRouteGate } from "../src/route-gate.ts";
+import { startSyncHarness } from "./sync-harness.ts";
 
-test("purchasing routes reject client authority and require human confirmation and versions", async () => {
+test("purchasing routes reject client authority and require human confirmation and versions", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const buyer = await h.person("Sam Stores");
+  const site = await h.createSite(
+    "Example Parts Plant",
+    [buyer],
+    ["Storekeeper", "Manager"],
+  );
   const app = new Hono();
   const id = "11111111-1111-4111-8111-111111111111";
-  // Invalid requests must never reach the service or its database.
+  // Invalid requests must never reach the service or its database: only the
+  // route gate reads the caller's roles.
   const pool = {
     connect: () => assert.fail("unexpected database connection"),
   } as unknown as Pool;
   const service = createPurchasingService({ pool });
-  mountPurchasingRoutes(app, service, async () => id);
-  const root = `/api/sites/${id}/purchase-requests`;
+  const gate = createRouteGate(app, {
+    pool: h.appPool,
+    identify: async () => ({
+      identity: { person_id: buyer, device_id: id, client: "phone" },
+      agent: false,
+    }),
+    endedGuest: async (c) => c.json({ error: "signed_out" }, 401),
+  });
+  mountPurchasingRoutes(gate.routes, service);
+  const root = `/api/sites/${site.id}/purchase-requests`;
   async function send(path: string, body: object, method = "POST") {
     const result = await app.request(`http://hum.test${path}`, {
       method,
