@@ -424,6 +424,21 @@ describe("the list", () => {
     ),
   ];
 
+  it("sorts asset groups by the earliest next date and keeps the week band together", () => {
+    const list = pmList(views, assetOf, {
+      query: "",
+      state: "all",
+      dueFirst: true,
+    });
+    assert.deepEqual(
+      list.groups.map((g) => g.asset.name),
+      ["Feed pump", "Air handler"],
+    );
+    assert.equal(list.groups[0]?.items[0]?.kind, "week");
+    const original = pmList(views, assetOf, { query: "", state: "all" });
+    assert.deepEqual(list.groups, [...original.groups].reverse());
+  });
+
   it("groups by asset and bands PMs due the same week", () => {
     const list = pmList(views, assetOf, { query: "", state: "all" });
     assert.deepEqual(

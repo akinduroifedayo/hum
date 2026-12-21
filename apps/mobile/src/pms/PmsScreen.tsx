@@ -28,9 +28,17 @@ import {
   type WorkSubType,
 } from "@hum/session";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
+  Animated,
   Keyboard,
   ScrollView,
   StyleSheet,
@@ -67,6 +75,7 @@ import { barShowsTitle, touchTarget } from "../shell/layout.ts";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
+import { useDisclosure } from "../shell/useDisclosure";
 import { Banner, ScreenBar, Snackbar } from "../sites/ui";
 import type { PmDetail, PmsApi } from "./api.ts";
 import {
@@ -567,6 +576,7 @@ function PmList({
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
   const [state, setState] = useState<PmStateFilter>("all");
+  const [dueFirst, setDueFirst] = useState(false);
   const [kind, setKind] = useState<PmKind>("all");
   const [picking, setPicking] = useState(false);
   useBack(onBack);
@@ -577,7 +587,7 @@ function PmList({
     entries,
     routes,
     kind,
-    filter: { query, state },
+    filter: { query, state, dueFirst },
     may: data.may,
   });
   const byId = useMemo(
@@ -693,14 +703,14 @@ function PmList({
             </Section>
           ) : null}
           {screen.list?.groups.map((group) => (
-            <Section
+            <AssetGroup
               key={group.asset.id}
-              note={alsoOn(onRoutes.get(group.asset.id))}
               title={
                 group.asset.code
                   ? `${group.asset.name} · ${group.asset.code}`
                   : group.asset.name
               }
+              note={alsoOn(onRoutes.get(group.asset.id))}
             >
               {group.items.map((item) => (
                 <ListItem
@@ -710,7 +720,7 @@ function PmList({
                   onOpen={onOpen}
                 />
               ))}
-            </Section>
+            </AssetGroup>
           ))}
         </>
       );
@@ -806,6 +816,15 @@ function PmList({
                 menu
                 onPress={() => setPicking(true)}
               />
+              {kind !== "routes" && (
+                <Chip
+                  label={pmCopy.dueFirstLabel}
+                  shown={pmCopy.dueFirst}
+                  chosen={dueFirst}
+                  wrap
+                  onPress={() => setDueFirst(!dueFirst)}
+                />
+              )}
               <SecondaryAction label={pmStaleText.entry()} onPress={onStale} />
             </View>
           </>
@@ -922,6 +941,7 @@ function PmRow({
           : [nextText(view.next)]),
         state.label,
         paused,
+        view.open?.code && routeCopy.orderOpen(view.open.code),
         pmCopy.lastOutcome,
         last?.label ?? pmCopy.noCyclesYet,
         pill?.label,
@@ -929,15 +949,21 @@ function PmRow({
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[styles.row, { minHeight: ios ? 60 : 72 }]}
+      style={[styles.row, { minHeight: ios ? 60 : 72, paddingVertical: 16 }]}
     >
-      <View style={styles.fill}>
+      <View style={[styles.fill, { gap: 6 }]}>
         <HumText
           type="body-large"
           color={colors.textPrimary}
           lines={{ normal: 2, large: "wrap" }}
         >
-          {view.pm.title}
+          <HumText
+            type="body-large"
+            style={styles.strong}
+            color={colors.textPrimary}
+          >
+            {view.pm.title}
+          </HumText>
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {[view.pm.code, interval].filter(Boolean).join(" · ")}
@@ -962,18 +988,22 @@ function PmRow({
             {paused}
           </HumText>
         ) : null}
-        <View style={styles.pills}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {pmCopy.lastOutcome}
-          </HumText>
-          {last ? (
-            <StatusPill pill={last} />
-          ) : (
+        {view.open?.code && (
+          <View style={styles.pills}>
+            <Icon name="work-order" size={14} color={colors.textSecondary} />
             <HumText type="meta" color={colors.textSecondary}>
-              {pmCopy.noCyclesYet}
+              {routeCopy.orderOpen(view.open.code)}
             </HumText>
-          )}
-        </View>
+          </View>
+        )}
+        {last && (
+          <View style={styles.pills}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {pmCopy.lastOutcome}
+            </HumText>
+            <StatusPill pill={last} />
+          </View>
+        )}
         {pill ? <RowPill pill={pill} style={styles.pill} fit /> : null}
       </View>
       {ios ? (
@@ -1524,7 +1554,7 @@ function PageBody({
           plain
         />
       </Section>
-      <Section title={pmCopy.workDefaults}>
+      <Section foldable title={pmCopy.workDefaults}>
         <InfoRow
           label={pmCopy.workType}
           value={workTypeText(subType?.name ?? null)}
@@ -1623,7 +1653,7 @@ function HistorySection({
   const { colors } = useShell();
   if (history.length === 0)
     return (
-      <Section title={pmCopy.history}>
+      <Section foldable title={pmCopy.history}>
         <View style={styles.pad}>
           <HumText type="body-large" color={colors.textPrimary}>
             {pmCopy.noHistoryTitle}
@@ -1635,7 +1665,7 @@ function HistorySection({
       </Section>
     );
   return (
-    <Section title={pmCopy.history} count={history.length}>
+    <Section foldable title={pmCopy.history} count={history.length}>
       {history.map((outcome) => {
         const orderId = outcome.work_order_id;
         const meterRow = cycleRowText(outcome, unit);
@@ -1767,3 +1797,59 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   fabSlot: { position: "absolute", right: spacing.lg },
 });
+
+function AssetGroup({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const fade = useDisclosure(expanded);
+  const { colors, platform } = useShell();
+  return (
+    <View>
+      <Press
+        label={[title, note].filter(Boolean).join(", ")}
+        state={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+        style={{
+          paddingHorizontal: platform === "android" ? spacing.lg : 0,
+          minHeight: 48,
+          flexDirection: "row",
+          gap: spacing.sm,
+          alignItems: "center",
+        }}
+      >
+        <Icon
+          name={expanded ? "chevron-down" : "chevron-right"}
+          size={16}
+          color={colors.textSecondary}
+        />
+        <View style={{ flex: 1 }}>
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={{ fontWeight: "600" }}
+          >
+            {title}
+          </HumText>
+          {note ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {note}
+            </HumText>
+          ) : null}
+        </View>
+      </Press>
+      {expanded && (
+        <Animated.View style={{ opacity: fade }}>
+          <Section bare>{children}</Section>
+        </Animated.View>
+      )}
+    </View>
+  );
+}

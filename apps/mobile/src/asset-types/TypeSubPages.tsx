@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import type { CriticalityLevel } from "@hum/session";
 import { typePage, typesScreen } from "./copy.ts";
 import { CritChip, InfoRow, Section } from "./ui";
@@ -6,7 +7,8 @@ export type TypeSubPage = "fields" | "criticality" | "details";
 
 export function typeSubPageTitle(page: TypeSubPage): string {
   if (page === "fields") return typePage.extraFieldsShort;
-  if (page === "criticality") return typePage.criticalityAnswers;
+  if (page === "criticality")
+    return t("mobile.assets.copy.criticalityCopy.criticality");
   return typePage.details;
 }
 

@@ -145,6 +145,15 @@ const tally = (rows: Answer[]) =>
 async function checked(params: Record<string, string | number> = {}) {
   const s = await summary(params);
   assert.deepEqual(tally(await cyclesOf(params)), s.site.counts);
+  const periods: { due: number; on_time: number }[] = s.periods;
+  assert.equal(
+    periods.reduce((sum, row) => sum + row.due, 0),
+    s.site.due,
+  );
+  assert.equal(
+    periods.reduce((sum, row) => sum + row.on_time, 0),
+    s.site.counts.on_time,
+  );
   for (const o of OUTCOMES)
     assert.equal(
       (await cyclesOf({ ...params, outcome: o })).length,

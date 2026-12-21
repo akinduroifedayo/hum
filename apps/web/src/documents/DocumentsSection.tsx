@@ -4,6 +4,7 @@ import {
   type DocumentSummary,
   documentFileLine,
   documentProvenance,
+  technicalFileMatches,
 } from "@hum/session";
 import {
   useCallback,
@@ -28,6 +29,7 @@ import {
   shownList,
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { type RowChip, technicalChips } from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
 import { DocumentDialog } from "./DocumentDialog.tsx";
@@ -219,9 +221,9 @@ export function DocumentsSection({
         <ListError kept={list !== null} onRetry={() => void refresh()} />
       ) : null}
       {list && count === 0 ? <p className="doc-empty">{words.empty}</p> : null}
-      {list?.groups.map((group) => (
-        <Group key={group.source ?? "own"} group={group} onOpen={setOpen} />
-      ))}
+      {list && count > 0 ? (
+        <DocumentGroups groups={list.groups} onOpen={setOpen} />
+      ) : null}
       {open ? (
         <DocumentDialog
           api={api}
@@ -261,7 +263,55 @@ export function DocumentsSection({
   );
 }
 
-export function Group({
+export function DocumentGroups({
+  groups,
+  level,
+  onOpen,
+}: {
+  groups: DocumentsList["groups"];
+  level?: "h3" | "h4";
+  onOpen: (row: DocumentSummary) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const total = groups.reduce((n, g) => n + g.documents.length, 0);
+  const visible = query.trim()
+    ? groups
+        .map((group) => ({
+          ...group,
+          documents: group.documents.filter((row) =>
+            technicalFileMatches(query, row.title, row.owner, row.newest),
+          ),
+        }))
+        .filter((group) => group.documents.length)
+    : groups;
+  const count = visible.reduce((n, g) => n + g.documents.length, 0);
+  return (
+    <>
+      {total >= 4 || query ? (
+        <div className="doc-search">
+          <RecordSearch
+            label={words.findFile}
+            query={query}
+            onChange={setQuery}
+          />
+          <span role="status">
+            {count ? `${count} / ${total}` : words.noFiles}
+          </span>
+        </div>
+      ) : null}
+      {visible.map((group) => (
+        <Group
+          key={group.source ?? "own"}
+          group={group}
+          level={level}
+          onOpen={onOpen}
+        />
+      ))}
+    </>
+  );
+}
+
+function Group({
   group,
   level: Heading = "h3",
   onOpen,
@@ -309,6 +359,7 @@ function Row({
   onOpen: () => void;
 }) {
   const action = rowActionOf(row);
+  const chips = technicalChips(row);
   const file = source
     ? documentProvenance(row, source)
     : row.owner.kind === "part"
@@ -327,7 +378,7 @@ function Row({
         <span className="doc-meta hum-type-telemetry">{file}</span>
       </span>
       <span className="doc-chips">
-        <Chips chips={technicalChips(row)} />
+        <Chips chips={chips} />
       </span>
     </>
   );
@@ -337,12 +388,11 @@ function Row({
         type="button"
         className="doc-row-main"
         data-document-row={row.id}
-        aria-label={`${words.open(row.title)}, ${file}`}
         onClick={onOpen}
       >
         {body}
         {action === "open" ? (
-          <span className="doc-trail" aria-hidden="true">
+          <span className="doc-trail">
             <span className="doc-trail-button">{words.openShort}</span>
           </span>
         ) : null}

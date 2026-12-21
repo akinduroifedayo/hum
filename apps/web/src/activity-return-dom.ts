@@ -137,15 +137,14 @@ export function placeLink(link: HTMLElement, offset: number) {
 
 /**
  * The entries of a record's Activity, after its head row, in reading order:
- * one per line, a carried run whole. Under `Comments` the lines sit beside
- * the head rather than in its list.
+ * one list item per line in every day, including a whole carried run.
  */
 function activityEntries(head: HTMLElement): HTMLElement[] {
   const box = head.parentElement;
   if (!box) return [];
   return [
     ...box.querySelectorAll<HTMLElement>(
-      ".audit-activity > li, :scope > .comment-row, :scope > div:has(> .comment-carried)",
+      ":scope > .activity-group > .audit-activity > li",
     ),
   ].filter(
     (entry) =>

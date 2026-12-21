@@ -79,6 +79,20 @@ export const assetDetailsOrder = [
 ] as const;
 export type AssetDetailsPart = (typeof assetDetailsOrder)[number];
 
+export type AssetStop = AssetDetailsPart | "spares" | "downtime";
+
+export function assetStops(
+  mounted: ReadonlyMap<AssetStop, unknown>,
+): AssetStop[] {
+  const stops: AssetStop[] = [];
+  for (const part of assetDetailsOrder) {
+    if (part === "flags" && mounted.has("downtime")) stops.push("downtime");
+    if (mounted.has(part)) stops.push(part);
+    if (part === "specification" && mounted.has("spares")) stops.push("spares");
+  }
+  return stops;
+}
+
 type AssetWorkLook<W> =
   | { kind: "empty" }
   | { kind: "lists"; open: readonly W[]; history: readonly W[] };

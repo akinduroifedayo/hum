@@ -1,5 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { englishRecordText, t } from "@hum/i18n/session";
+import { containsRecordText } from "./labels.ts";
 import { fileSizeText } from "./media.ts";
 import { can, type Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
@@ -356,6 +357,21 @@ export function documentFileLine(file: DocumentFile): string {
     `v${file.number}`,
     fileSizeText(file.byte_size),
   ].join(" · ");
+}
+
+/** Use only the file this person can see. Instructions stay outside this search. */
+export function technicalFileMatches(
+  query: string,
+  title: string,
+  owner: Pick<DocumentOwner, "name" | "code"> | null,
+  file: Pick<DocumentFile, "file_name">,
+): boolean {
+  return (
+    !query.trim() ||
+    [title, owner?.name, owner?.code, file.file_name].some(
+      (value) => value && containsRecordText(value, query),
+    )
+  );
 }
 
 export const MAX_DOCUMENT_TITLE = 200;

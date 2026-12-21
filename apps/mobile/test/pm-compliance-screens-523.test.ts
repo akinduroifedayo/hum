@@ -213,6 +213,7 @@ function opened(
   platform: World["platform"] = "ios",
   more: Record<string, unknown> = {},
   onOpenPm: ComplianceReportProps["onOpenPm"] = () => {},
+  orderLinks: ComplianceReportProps["orderLinks"] = null,
 ) {
   const m = mount(
     { ...world, platform },
@@ -228,6 +229,7 @@ function opened(
     covered: false,
     onClose: () => {},
     onOpenPm,
+    orderLinks,
   };
   return async (now = online) => {
     props.online = now;
@@ -268,6 +270,42 @@ describe("the PM compliance report on a phone", () => {
       (p) => p.title === copy.cyclesTitle("due"),
     );
     assert.match(String(page?.detail), /^3 cycles/);
+  });
+
+  it("links a cycle directly to the permitted order while keeping the report return label", async () => {
+    const { store, replies } = phone();
+    const orders = ["a", "b"].map((id) => ({ id, number: `WO-${id}` }));
+    replies.cycles = {
+      kind: "ok",
+      value: {
+        ...everyCycle,
+        cycles: everyCycle.cycles.map((row, i) => ({
+          ...row,
+          work_order: orders[i] ?? null,
+        })),
+      },
+    };
+    const open = mock.fn<(id: string, source: string) => void>();
+    const visible = new Set(["b"]);
+    const show = opened(store, true, "android", {}, null, { visible, open });
+    openDue(await show());
+    const orderPress = async () =>
+      (await show()).parts.filter(
+        (part) =>
+          part.type === "Press" && String(part.props.label).includes("WO-"),
+      );
+    const buttons = await orderPress();
+    assert.equal(buttons.length, 1);
+    const link = buttons[0];
+    assert.ok(link && typeof link.props.onPress === "function");
+    assert.equal(link.props.label, copy.complianceCopy.openOrder("WO-b"));
+    link.props.onPress();
+    assert.deepEqual(open.mock.calls[0]?.arguments, [
+      "b",
+      copy.cyclesTitle("due"),
+    ]);
+    visible.clear();
+    assert.deepEqual(await orderPress(), []);
   });
 
   it("offers direct Back to PM compliance for a route from Due cycles", async () => {
@@ -640,6 +678,21 @@ const counted = ["on_time", "late"];
 
 for (const platform of ["ios", "android"] as const)
   describe(`every page of the report on ${platform}`, () => {
+    it("opens the matching site cycles straight from the chart legend", async () => {
+      const { store } = phone();
+      const show = opened(store, true, platform, inks(platform));
+      const first = within(await show(), "NumberCard");
+      const entry = first.parts.find(
+        (p) => p.type === "Press" && String(p.props.label).startsWith("Late,"),
+      );
+      assert.ok(entry);
+      (entry.props.onPress as () => void)();
+      const cycles = named(await show(), "CyclesPage")[0];
+      assert.deepEqual(cycles?.scope, {
+        number: "late",
+        group: { kind: "site" },
+      });
+    });
     it("shows its numbers once loaded", async () => {
       const pages = await walk(platform, loaded, "late");
       for (const page of [pages.report, pages.crew, pages.asset]) {

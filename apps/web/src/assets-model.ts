@@ -8,6 +8,7 @@ import {
   type AssetValueProblem,
   assetNameProblem,
   assetValueProblemMessages,
+  criticalityLevel,
   type FieldDraft,
   type LocationRow,
   mainPhotoPath,
@@ -38,6 +39,97 @@ export const anyPicture = (
   types: ReadonlyMap<string, AssetType>,
 ): boolean =>
   rows.some((row) => row.main_photo || types.has(row.asset_type_id ?? ""));
+
+export type RegisterColumn =
+  | "code"
+  | "name"
+  | "state"
+  | "criticality"
+  | "open_work_count";
+export type RegisterFilter =
+  | AssetState
+  | "all"
+  | "readings"
+  | "work"
+  | "stopped";
+export type RegisterSort = { column: RegisterColumn; descending: boolean };
+export interface RegisterPlace {
+  location: NodeId;
+  assetId: string;
+  filter: RegisterFilter;
+  sort: RegisterSort;
+  page: number;
+  direct: boolean;
+}
+
+/** Work from the asset rows already visible at this site. State and reading
+ * alerts are independent, so a flagged asset can still be in service. */
+export function assetRegister(
+  tree: SiteAssetTree,
+  assets: readonly AssetRow[],
+  location: NodeId,
+  query: string,
+  filter: RegisterFilter,
+  sort: RegisterSort,
+) {
+  const counts: Record<RegisterFilter, number> = {
+    all: 0,
+    in_service: 0,
+    out_of_service: 0,
+    in_storage: 0,
+    retired: 0,
+    readings: 0,
+    work: 0,
+    stopped: 0,
+  };
+  const rows: AssetRow[] = [];
+  for (const row of assets) {
+    if (
+      location !== null &&
+      !tree.locationPath(row.id).some((p) => p.id === location)
+    )
+      continue;
+    if (query && !matches(row, query)) continue;
+    counts.all++;
+    counts[row.state]++;
+    const work = (row.open_work_count ?? 0) > 0;
+    const stopped = row.downtime?.restarted_at === null;
+    if (work) counts.work++;
+    if (stopped) counts.stopped++;
+    if (row.has_reading_to_check) counts.readings++;
+    if (
+      filter === "all" ||
+      filter === row.state ||
+      (filter === "work" && work) ||
+      (filter === "stopped" && stopped) ||
+      (filter === "readings" && row.has_reading_to_check)
+    )
+      rows.push(row);
+  }
+  const compare = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const value = (row: AssetRow) =>
+    sort.column === "criticality"
+      ? criticalityLevel(row.criticality)
+      : (row[sort.column] ?? null);
+  rows.sort((a, b) => {
+    const av = value(a);
+    const bv = value(b);
+    if (av === null || bv === null) {
+      if (av !== bv) return av === null ? 1 : -1;
+    } else {
+      const result =
+        typeof av === "number" && typeof bv === "number"
+          ? av - bv
+          : compare.compare(String(av), String(bv));
+      if (result) return sort.descending ? -result : result;
+    }
+    return compare.compare(a.code, b.code) || a.id.localeCompare(b.id);
+  });
+  return { counts, rows };
+}
 
 export interface AssetTreeRow extends TreeRow {
   asset?: AssetRow;

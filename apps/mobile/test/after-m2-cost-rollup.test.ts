@@ -160,7 +160,21 @@ async function draw(
   const first = show();
   await Promise.resolve();
   await Promise.resolve();
-  return { first, show };
+  const expand = () => {
+    const trigger = show().parts.find(
+      (p) => (p.props.state as { expanded?: boolean })?.expanded === false,
+    );
+    assert.ok(trigger, "cost is collapsed until requested");
+    (trigger.props.onPress as () => void)();
+    const opened = show();
+    assert.ok(
+      opened.parts.some(
+        (p) => (p.props.state as { expanded?: boolean })?.expanded === true,
+      ),
+    );
+    return opened;
+  };
+  return { first, show, expand };
 }
 
 const edges = (part: Drawn["parts"][number] | undefined, what: string) => {
@@ -173,8 +187,8 @@ const inMargin = [margin, width - margin];
 describe("the asset cost roll-up keeps the page's side margin (P1)", () => {
   for (const platform of ["ios", "android"] as const) {
     it(`puts the tabs, scope line, total and cells on it, once: ${platform}`, async () => {
-      const { show } = await draw(platform);
-      const drawn = show();
+      const { expand } = await draw(platform);
+      const drawn = expand();
       const find = (is: (p: Drawn["parts"][number]) => boolean) =>
         drawn.parts.find(is);
       assert.deepEqual(
@@ -205,8 +219,8 @@ describe("the asset cost roll-up keeps the page's side margin (P1)", () => {
     });
 
     it(`keeps the ledger's section where the page's sections are: ${platform}`, async () => {
-      const { show } = await draw(platform);
-      const drawn = show();
+      const { expand } = await draw(platform);
+      const drawn = expand();
       const named = (name: string) =>
         drawn.parts.find((p) => (p.type as { name?: string }).name === name);
       assert.deepEqual(

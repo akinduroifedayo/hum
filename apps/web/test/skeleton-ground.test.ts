@@ -149,10 +149,10 @@ const cssPaint = (
 const RECORD_PAGE_PAINT = cssPaint(
   "work-orders.css",
   ".shell-sheet.wo-record-sheet",
-  "bg-ground",
+  "bg-sheet",
 );
 const recordPage = (name: string): Host =>
-  own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
+  own(name, [RECORD_PAGE_PAINT], ["bg-sheet"]);
 const ASSET_RECORD_PAINT = cssPaint(
   "assets.css",
   ".shell-sheet.asset-record-sheet",
@@ -752,7 +752,7 @@ const hosts: Record<string, Host[]> = {
           /shell-sheet wo-sheet wo-record-sheet/,
         ],
       ],
-      ["bg-ground"],
+      ["bg-sheet"],
     ),
   ],
   "work-orders/WorkOrdersPage.tsx": [
@@ -763,7 +763,7 @@ const hosts: Record<string, Host[]> = {
         RECORD_PAGE_PAINT,
         ["work-orders/WorkOrdersPage.tsx", /hum-skeleton wo-skel-lead/],
       ],
-      ["bg-ground"],
+      ["bg-sheet"],
     ),
     // The washed list (#858) loads in its white card, never on the wash.
     own(

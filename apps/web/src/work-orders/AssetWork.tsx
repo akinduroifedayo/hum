@@ -2,12 +2,21 @@ import { t } from "@hum/i18n/web";
 import {
   type AssetRow,
   type AssetWorkView,
+  assetWorkScope,
+  dayLabel,
+  estimateText,
+  hasUnmetChecks,
   isLocked,
+  readinessLine,
+  sitePhotoTime,
   type WorkOrder,
   workOrderLists,
+  workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
-import { useEffect, useState } from "react";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { useEffect, useRef, useState } from "react";
+import { placeLink, placeOfLink, STOPS } from "../activity-return-dom.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -15,10 +24,22 @@ import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { pendingSummary, UnmetChecks } from "./QueueControls.tsx";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
+export interface AssetWorkOrigin {
+  assetId: string;
+  orderId: string;
+  direct: boolean;
+  offset: number;
+}
+
 export function AssetWork({
+  initialDirect = false,
   api,
+  assets,
+  origin,
+  onOpenRow,
   asset,
   timeZone,
   mayCorrect,
@@ -27,6 +48,10 @@ export function AssetWork({
   onOpen,
 }: {
   api: WorkOrdersApi;
+  initialDirect?: boolean;
+  assets: readonly AssetRow[];
+  origin: AssetWorkOrigin | null;
+  onOpenRow: (from: AssetWorkOrigin) => void;
   asset: AssetRow;
   timeZone: string;
   mayCorrect: boolean;
@@ -35,6 +60,8 @@ export function AssetWork({
   onOpen: (id: string) => void;
 }) {
   const { id: assetId, version } = asset;
+  const [direct, setDirect] = useState(origin?.direct ?? initialDirect);
+  const initial = useRef(origin);
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "loaded"; view: AssetWorkView }
@@ -58,6 +85,34 @@ export function AssetWork({
     };
   }, [api, assetId, version, tries]);
 
+  useEffect(() => {
+    if (!initial.current) return;
+    if (state.kind !== "loaded") {
+      const cancel = () => {
+        initial.current = null;
+      };
+      for (const event of STOPS)
+        window.addEventListener(event, cancel, {
+          capture: true,
+          passive: true,
+        });
+      return () => {
+        for (const event of STOPS)
+          window.removeEventListener(event, cancel, true);
+      };
+    }
+    const { orderId, offset } = initial.current;
+    initial.current = null;
+    const target = document.getElementById(`asset-work-${orderId}`);
+    if (
+      !(target instanceof HTMLButtonElement) ||
+      (document.activeElement !== document.body &&
+        !document.activeElement?.matches("h1"))
+    )
+      return;
+    placeLink(target, offset);
+  }, [state]);
+
   if (state.kind === "failed")
     return (
       <SectionLoadFailed
@@ -70,12 +125,47 @@ export function AssetWork({
     );
   const view = state.kind === "loaded" ? state.view : null;
   const lists = view ? workOrderLists(view.work_orders) : null;
-  const work = lists && { open: lists.open, history: lists.closed };
-  const children = view && view.child_assets > 0 ? view.child_assets : 0;
+  const children = view?.child_assets ?? 0;
+  const onlyHere = direct && children > 0;
+  const work =
+    lists &&
+    assetWorkScope(
+      { open: lists.open, history: lists.closed },
+      onlyHere ? assetId : null,
+    );
+  const childAssets = new Map(assets.map((row) => [row.id, row]));
+  const rowFor = (order: WorkOrder) => {
+    const child =
+      order.asset_id && order.asset_id !== assetId
+        ? childAssets.get(order.asset_id)
+        : undefined;
+    return (
+      <WorkRow
+        key={order.id}
+        order={order}
+        reason={view?.cancel_reasons[order.id]}
+        timeZone={timeZone}
+        child={
+          child ? [child.code, child.name].filter(Boolean).join(" · ") : null
+        }
+        stopped={
+          !isLocked(order.status) && stopped && order.asset_id === assetId
+        }
+        onOpen={(link) =>
+          onOpenRow({
+            orderId: order.id,
+            assetId,
+            direct: onlyHere,
+            offset: placeOfLink(link).offset,
+          })
+        }
+      />
+    );
+  };
   const stopped = asset.downtime?.restarted_at === null;
   const recordableIds = view?.downtime_work_order_ids ?? [];
   const options =
-    work?.open.filter((order) => recordableIds.includes(order.id)) ?? [];
+    lists?.open.filter((order) => recordableIds.includes(order.id)) ?? [];
   const workOrderId = stopped
     ? asset.downtime?.work_order_id
     : options.length === 1
@@ -131,7 +221,19 @@ export function AssetWork({
           <h2 className="hum-type-title-section">
             {words.openWork} {work ? work.open.length : ""}
           </h2>
-          {children ? <p>{words.includesChildren(children)}</p> : null}
+          {children ? (
+            <Toggle
+              className="wo-toggle"
+              pressed={onlyHere}
+              onPressedChange={setDirect}
+            >
+              {onlyHere ? <Icon id="check" size={14} /> : null}
+              {t("web.work-orders.AssetWork.only")}
+            </Toggle>
+          ) : null}
+          {children && !onlyHere ? (
+            <p>{words.includesChildren(children)}</p>
+          ) : null}
         </div>
         {work === null ? (
           <span
@@ -142,16 +244,7 @@ export function AssetWork({
         ) : work.open.length === 0 ? (
           <p className="asset-empty">{words.noOpenWork}</p>
         ) : (
-          <ul className="wo-asset-rows">
-            {work.open.map((w) => (
-              <WorkRow
-                key={w.id}
-                order={w}
-                onOpen={onOpen}
-                stopped={stopped && w.asset_id === asset.id}
-              />
-            ))}
-          </ul>
+          <ul className="wo-asset-rows">{work.open.map(rowFor)}</ul>
         )}
       </section>
       <section className="asset-section wo-asset-work">
@@ -159,21 +252,14 @@ export function AssetWork({
           <h2 className="hum-type-title-section">
             {words.workHistory} {work ? work.history.length : ""}
           </h2>
-          {children ? <p>{words.includesChildren(children)}</p> : null}
+          {children && !onlyHere ? (
+            <p>{words.includesChildren(children)}</p>
+          ) : null}
         </div>
         {work === null ? null : work.history.length === 0 ? (
           <p className="asset-empty">{words.noWorkHistory}</p>
         ) : (
-          <ul className="wo-asset-rows">
-            {work.history.map((w) => (
-              <WorkRow
-                key={w.id}
-                order={w}
-                reason={view?.cancel_reasons[w.id]}
-                onOpen={onOpen}
-              />
-            ))}
-          </ul>
+          <ul className="wo-asset-rows">{work.history.map(rowFor)}</ul>
         )}
       </section>
     </>
@@ -185,41 +271,83 @@ function WorkRow({
   reason,
   onOpen,
   stopped,
+  child,
+  timeZone,
 }: {
   order: WorkOrder;
+  child: string | null;
+  timeZone: string;
   reason?: string;
-  onOpen: (id: string) => void;
+  onOpen: (link: HTMLButtonElement) => void;
   stopped?: boolean;
 }) {
   const cancelled = order.status === "cancelled";
+  const timing = isLocked(order.status)
+    ? sitePhotoTime(order.status_since, timeZone)
+    : order.scheduled_day
+      ? dayLabel(order.scheduled_day)
+      : order.finish_by
+        ? words.finishBy(sitePhotoTime(order.finish_by, timeZone))
+        : null;
+  const duration =
+    !isLocked(order.status) && order.estimated_hours
+      ? estimateText(order.estimated_hours)
+      : null;
+  const meta = [
+    child,
+    workTypeLabels[order.work_type],
+    cancelled && reason ? words.quoted(reason) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <li className={cancelled ? "is-muted" : undefined}>
       <button
         type="button"
         className="wo-asset-row"
-        aria-label={words.openWorkOrder(codeOf(order))}
-        onClick={() => onOpen(order.id)}
+        id={`asset-work-${order.id}`}
+        aria-label={[
+          words.openWorkOrder(codeOf(order)),
+          isLocked(order.status) ? null : words.priority(order.priority),
+          workOrderStatusLabels[order.status],
+          order.title,
+          stopped ? t("web.work-orders.AssetDowntime.StoppedSignal") : null,
+          meta,
+          hasUnmetChecks(order) ? pendingSummary(order) : null,
+          timing,
+          duration,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        aria-description={
+          hasUnmetChecks(order) ? readinessLine(order.readiness) : undefined
+        }
+        onClick={(event) => onOpen(event.currentTarget)}
       >
         <span className="wo-code">
           {order.status === "closed" || cancelled ? (
             <Icon id="lock" size={12} />
           ) : null}
           {codeOf(order)}
-        </span>
-        <span className="wo-asset-row-text">
-          <span className="wo-row-title">{order.title}</span>
-          {stopped ? <StoppedSignal /> : null}
-          <span className="wo-row-meta">
-            {workTypeLabels[order.work_type]}
-            {cancelled && reason ? ` · ${words.quoted(reason)}` : ""}
-          </span>
-        </span>
+        </span>{" "}
         {isLocked(order.status) ? null : (
           <span className="wo-row-priority">
             {words.priority(order.priority)}
           </span>
-        )}
-        <StatusPill status={order.status} />
+        )}{" "}
+        <StatusPill
+          className="pill-start wo-asset-status"
+          status={order.status}
+        />{" "}
+        <span className="wo-asset-row-text">
+          <span className="wo-row-title">{order.title}</span>{" "}
+          {stopped ? <StoppedSignal /> : null}{" "}
+          <span className="wo-row-meta">{meta}</span>{" "}
+          <UnmetChecks order={order} compact />
+        </span>{" "}
+        <span className="wo-asset-time">
+          {timing} {duration && <span>{duration}</span>}
+        </span>
       </button>
     </li>
   );

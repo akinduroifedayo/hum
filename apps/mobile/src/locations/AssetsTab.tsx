@@ -7,12 +7,14 @@ import {
   type AssetType,
   buildAssetTree,
   conflictFieldLabel,
+  criticalityLevel,
   type FieldReview,
   fieldReviewFor,
   labelRecordsUnder,
   type PlaceRef,
   proposalFieldLabel,
   spokenText,
+  type WorkOrder,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -44,6 +46,7 @@ import {
   useRecordProposals,
 } from "../agent-proposals/WorkOrderProposals";
 import {
+  CritChip,
   OptionSheet,
   SearchEmpty,
   SecondaryAction,
@@ -51,7 +54,10 @@ import {
 } from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
+import { AssetStatePill } from "../assets/AssetStatePill";
 import { assetCopy, criticalityCopy, lifecycleCopy } from "../assets/copy.ts";
+import { EquipmentFilters } from "../assets/EquipmentFilter";
+import { type EquipmentFilter, equipmentIndex } from "../assets/equipment.ts";
 import {
   ArrivalNote,
   MovedOutSection,
@@ -83,6 +89,7 @@ import { flagCopy } from "../flags/copy.ts";
 import type { LeadReport } from "../flags/tip.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
+import { labelCopy } from "../labels/copy.ts";
 import {
   LabelActions,
   OpenedLabel,
@@ -112,6 +119,12 @@ import {
   useArrivalFocus,
   useBackStep,
 } from "../sites/ui";
+import {
+  AssetSection,
+  AssetSectionSheet,
+  type AssetSections,
+  Sections,
+} from "./AssetSections";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -206,6 +219,7 @@ type Overlay =
 
 interface Nav {
   site: string;
+  browse: "locations" | EquipmentFilter;
   level: string | null;
   assetId: string | null;
   /** null: not searching. */
@@ -229,6 +243,7 @@ export function useAssets(
   const tree = assetTree.locations;
   const fresh: Nav = {
     site: site.id,
+    browse: "all",
     level: null,
     assetId: null,
     query: null,
@@ -248,6 +263,8 @@ export function useAssets(
     level,
     asset,
     query: nav.query,
+    browse: nav.browse,
+    choose: (browse: Nav["browse"]) => set({ browse }),
     overlay: nav.overlay,
     addLabel: asset
       ? assetCopy.newChild
@@ -308,9 +325,11 @@ export function useLevelArrival(placeRef: PlaceRef | null) {
 
 export function AssetsTab({
   assets,
+  orders,
   data,
   mayEdit,
   rootHeader,
+  rootTitle,
   top,
   bottom,
   scrollEndInset,
@@ -330,12 +349,14 @@ export function AssetsTab({
   proposals,
 }: {
   assets: Assets;
+  orders?: readonly Pick<WorkOrder, "status" | "asset_id">[] | undefined;
   data: AssetsData;
   mayEdit: boolean;
   /** Opens a record's item in the Conflict Inbox. */
   onSettle?: (itemId: string) => void;
   /** The shell's own header, shown at the site level. */
   rootHeader: ReactNode;
+  rootTitle: ReactNode;
   top: number;
   bottom: number;
   scrollEndInset: number;
@@ -398,11 +419,41 @@ export function AssetsTab({
     () => levelOf(tree, site.name, levelId),
     [tree, site.name, levelId],
   );
+  const equipment = useMemo(
+    () =>
+      equipmentIndex(
+        data.assets.filter(
+          (row) => tree.get(row.location_id) || row.sync === "needs_review",
+        ),
+        orders,
+      ),
+    [data.assets, tree, orders],
+  );
+  const root = !searching && !asset && levelId === null;
+  const canBrowse = root && equipment.groups.all.length > 0;
+  const browse =
+    canBrowse && assets.browse !== "locations"
+      ? equipment.groups[assets.browse].length > 0
+        ? assets.browse
+        : "all"
+      : null;
+  const fromRegister = useRef<{
+    id: string;
+    offset: number;
+    site: string;
+  } | null>(null);
+  const returning = useRef<number | null>(null);
+  const direct =
+    !!asset &&
+    asset.id === fromRegister.current?.id &&
+    site.id === fromRegister.current.site;
   const parents = asset ? assetTree.parents(asset.id) : [];
   const locationPath = asset ? assetTree.locationPath(asset.id) : [];
   const parent = parents.at(-1);
   const place = locationPath.at(-1);
-  const back = parent?.name ?? place?.name ?? level.back;
+  const back = direct
+    ? t("mobile.equipment.tab")
+    : (parent?.name ?? place?.name ?? level.back);
   const canWriteAssets = mayEdit && data.editAsset !== null;
   const canEditAsset =
     canWriteAssets && place !== undefined && asset?.state !== "retired";
@@ -451,7 +502,11 @@ export function AssetsTab({
   const [clashTarget, setClashTarget] = useState<string | null>(null);
   const listRef = useRef<FlatList<ListRow>>(null);
   const scrollY = useRef(0);
-  const listKey = searching ? "search" : (asset?.id ?? levelId ?? site.id);
+  const sections = useRef<AssetSections>(new Map());
+  const [sectionFor, setSectionFor] = useState<string | null>(null);
+  const listKey = searching
+    ? "search"
+    : (asset?.id ?? levelId ?? `${site.id}:${browse ?? "locations"}`);
   // A new list opens at its top.
   const reported = useRef<{ key: string | null; scrolled: boolean }>({
     key: null,
@@ -459,6 +514,8 @@ export function AssetsTab({
   });
   useEffect(() => {
     if (reported.current.key === listKey) return;
+    scrollY.current = 0;
+    setSectionFor(null);
     reported.current = { key: listKey, scrolled: false };
     onScrolled?.(false);
   }, [listKey, onScrolled]);
@@ -466,9 +523,12 @@ export function AssetsTab({
     if (asset && maySeeActivity) setTab({ id: asset.id, tab: "activity" });
     setClashTarget(conflictId);
   };
-  const landClash = useCallback(
-    (row: ViewInstance) => {
-      setClashTarget(null);
+  const landOn = useCallback(
+    (row: ViewInstance | null) => {
+      if (!row) {
+        listRef.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
+        return;
+      }
       const host = listRef.current?.getNativeScrollRef() as ViewInstance | null;
       if (!host) return;
       row.measureInWindow((_x, rowY) =>
@@ -482,6 +542,13 @@ export function AssetsTab({
       );
     },
     [reduceMotion],
+  );
+  const landClash = useCallback(
+    (row: ViewInstance) => {
+      setClashTarget(null);
+      landOn(row);
+    },
+    [landOn],
   );
   const pinned = placeRef ? (
     <OpenClashes
@@ -563,7 +630,11 @@ export function AssetsTab({
     ? types.get(asset.asset_type_id)
     : undefined;
   const goUp = () => {
-    if (parent) assets.openAsset(parent.id);
+    if (direct) {
+      returning.current = fromRegister.current?.offset ?? 0;
+      fromRegister.current = null;
+      assets.open(null);
+    } else if (parent) assets.openAsset(parent.id);
     else if (asset) assets.open(place?.id ?? null);
     else assets.open(levelId === null ? null : parentOf(tree, levelId));
   };
@@ -611,6 +682,22 @@ export function AssetsTab({
         }),
         assetCopy.section,
       );
+    } else if (browse) {
+      const shown = equipment.groups[browse];
+      shown.forEach((row, i) => {
+        rows.push({
+          kind: "asset",
+          row,
+          first: i === 0,
+          last: i === shown.length - 1,
+          path: shortPath(
+            [
+              ...assetTree.locationPath(row.id),
+              ...assetTree.parents(row.id),
+            ].map((part) => part.name),
+          ),
+        });
+      });
     } else if (asset && showActivity) {
       // Activity replaces the child assets under the tabs.
     } else if (asset) {
@@ -647,6 +734,8 @@ export function AssetsTab({
   }, [
     asset,
     assetTree,
+    browse,
+    equipment,
     data.assets,
     level,
     query,
@@ -773,6 +862,8 @@ export function AssetsTab({
     : level.location
       ? pillFor(level.location)
       : null;
+  const spares =
+    asset && assetSpareParts?.(asset.id, asset.name, asset.state === "retired");
   const assetDetails: Record<AssetDetailsPart, ReactNode> | null = asset
     ? {
         work: assetWork?.(asset.id),
@@ -782,11 +873,9 @@ export function AssetsTab({
             asset={asset}
             type={type}
             mark={mark}
-            spareParts={assetSpareParts?.(
-              asset.id,
-              asset.name,
-              asset.state === "retired",
-            )}
+            spareParts={
+              spares && <AssetSection part="spares">{spares}</AssetSection>
+            }
             onState={
               canMove ? () => assets.show({ kind: "asset-state" }) : undefined
             }
@@ -862,6 +951,10 @@ export function AssetsTab({
               pill={pill}
               onMessage={onMessage}
             />
+            <View style={[styles.inset, styles.metaRow]}>
+              <AssetStatePill state={asset.state} />
+              <CritChip level={criticalityLevel(asset.criticality)} />
+            </View>
             {canEditAsset ? (
               <Press
                 label={
@@ -981,9 +1074,17 @@ export function AssetsTab({
                 code={asset.code}
               />
             ) : (
-              assetDetailsOrder.map((part) => (
-                <Fragment key={part}>{assetDetails?.[part]}</Fragment>
-              ))
+              <Sections.Provider value={sections.current} key={asset.id}>
+                {assetDetailsOrder.map((part) =>
+                  part === "flags" ? (
+                    <Fragment key={part}>{assetDetails?.[part]}</Fragment>
+                  ) : (
+                    <AssetSection key={part} part={part}>
+                      {assetDetails?.[part]}
+                    </AssetSection>
+                  ),
+                )}
+              </Sections.Provider>
             )}
           </>
         ),
@@ -1010,6 +1111,9 @@ export function AssetsTab({
           <LevelBar
             back={back}
             onBack={goUp}
+            onSections={
+              asset && !showActivity ? () => setSectionFor(asset.id) : undefined
+            }
             onActions={
               asset && (canEditAsset || canMove || canRetire)
                 ? () => assets.show({ kind: "asset-actions" })
@@ -1029,6 +1133,17 @@ export function AssetsTab({
         maxToRenderPerBatch={12}
         windowSize={7}
         data={list}
+        onContentSizeChange={
+          browse
+            ? () => {
+                const offset = returning.current;
+                if (offset === null) return;
+                returning.current = null;
+                if (offset > 0)
+                  listRef.current?.scrollToOffset({ offset, animated: false });
+              }
+            : undefined
+        }
         onScroll={(e) => {
           scrollY.current = e.nativeEvent.contentOffset.y;
           const scrolled = scrollY.current > spacing.sm;
@@ -1051,7 +1166,9 @@ export function AssetsTab({
         ListHeaderComponent={
           searching ? (
             <Searching site={site.name} />
-          ) : siteEmpty ? undefined : (
+          ) : siteEmpty ? (
+            <>{rootTitle}</>
+          ) : (
             <View style={styles.contentHeader}>
               {assetPage ? (
                 assetPageOrder.map((part) => (
@@ -1059,6 +1176,7 @@ export function AssetsTab({
                 ))
               ) : (
                 <>
+                  {root ? rootTitle : null}
                   {level.location ? (
                     <LevelTitle
                       key={level.location.id}
@@ -1106,15 +1224,33 @@ export function AssetsTab({
                       }}
                     />
                   ) : null}
-                  <LabelActions
-                    labels={data.labels}
-                    records={
-                      level.location
-                        ? labelRecordsUnder(assetTree, level.location.id)
-                        : null
-                    }
+                  {level.location ? (
+                    <LabelActions
+                      labels={data.labels}
+                      records={labelRecordsUnder(assetTree, level.location.id)}
+                    />
+                  ) : null}
+                  <SearchBox
+                    onPress={() => assets.search("")}
+                    scan={root ? data.labels?.scan : undefined}
                   />
-                  <SearchBox onPress={() => assets.search("")} />
+                  {canBrowse ? (
+                    <AssetPageTabs
+                      tabs={[
+                        { value: "all", label: t("mobile.equipment.tab") },
+                        { value: "locations", label: locations.section },
+                      ]}
+                      value={browse ? "all" : "locations"}
+                      onChange={assets.choose}
+                    />
+                  ) : null}
+                  {browse ? (
+                    <EquipmentFilters
+                      value={browse}
+                      groups={equipment.groups}
+                      onChange={assets.choose}
+                    />
+                  ) : null}
                 </>
               )}
             </View>
@@ -1176,7 +1312,16 @@ export function AssetsTab({
                   lane={assetLane}
                   childCount={assetTree.children(row.id).length}
                   hasLateEntry={(data.late?.("asset", row.id)?.open ?? 0) > 0}
-                  onOpen={() => assets.openAsset(row.id)}
+                  openHere={browse ? equipment.open.get(row.id) : undefined}
+                  onOpen={() => {
+                    if (browse)
+                      fromRegister.current = {
+                        id: row.id,
+                        offset: scrollY.current,
+                        site: site.id,
+                      };
+                    assets.openAsset(row.id);
+                  }}
                 />
               ) : (
                 <LocationRow
@@ -1250,6 +1395,13 @@ export function AssetsTab({
           onMessage={onMessage}
           onCancel={cancel}
           onComplete={close}
+        />
+      ) : null}
+      {asset && sectionFor === asset.id && !showActivity && !searching ? (
+        <AssetSectionSheet
+          sections={sections.current}
+          onPick={landOn}
+          onClose={() => setSectionFor(null)}
         />
       ) : null}
       {actionLocation && canWriteAssets ? (
@@ -1451,25 +1603,47 @@ function LevelBar({
   back,
   onBack,
   onActions,
+  onSections,
 }: {
   back: string;
+  onSections?: () => void;
   onBack: () => void;
   onActions?: () => void;
 }) {
-  const { platform, fontScale } = useShell();
+  const { platform, fontScale, colors } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
   const sync = shellSyncPill(status.sync);
+  const side = touchTarget[platform].size;
   const layout = iconBarLayout({
     platform,
     fontScale,
-    windowWidth: width,
-    actions: onActions !== undefined,
+    windowWidth: width - (onActions && onSections ? side + spacing.sm : 0),
+    actions: !!(onActions || onSections),
     pillLabel: sync?.label ?? null,
   });
-  const more = onActions ? (
-    <MoreControl label={assetCopy.actions} onPress={onActions} />
-  ) : null;
+  const more =
+    onActions || onSections ? (
+      <View style={styles.topRowEnd}>
+        {onSections ? (
+          <Press
+            label={t("mobile.assetSections.go")}
+            onPress={onSections}
+            style={{
+              height: side,
+              width: side,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon name="contents" color={colors.textPrimary} size={22} />
+          </Press>
+        ) : null}
+        {onActions ? (
+          <MoreControl label={assetCopy.actions} onPress={onActions} />
+        ) : null}
+      </View>
+    ) : null;
   // iOS: the sync pill's suffix gives way first, then the back pill steps
   // down, so neither pushes More off the bar (#717).
   const fit = useBackStep({
@@ -1561,14 +1735,23 @@ function LevelTitle({
   );
   return (
     <View style={[styles.header, styles.titleBlock]}>
-      {idLine}
-      {picture ? (
+      <View
+        style={
+          fontScale >= largeTextScale ? styles.titleStack : styles.titleRow
+        }
+      >
         <View
-          style={
-            fontScale >= largeTextScale ? styles.titleStack : styles.titleRow
-          }
+          style={[styles.recordText, fontScale < largeTextScale && styles.fill]}
         >
+          {idLine}
           {heading}
+          {header.facts ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {header.facts}
+            </HumText>
+          ) : null}
+        </View>
+        {picture ? (
           <AssetPicture
             {...picture}
             name={title}
@@ -1577,15 +1760,8 @@ function LevelTitle({
             attempt={attempt}
             onStatus={setPhoto}
           />
-        </View>
-      ) : (
-        heading
-      )}
-      {header.facts ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {header.facts}
-        </HumText>
-      ) : null}
+        ) : null}
+      </View>
       {picture?.mainPhoto && photo === "failed" ? (
         <Press
           label={`${assetCopy.photoFailed}. ${assetCopy.photoRetry}`}
@@ -1632,29 +1808,57 @@ function LevelTitle({
   );
 }
 
-function SearchBox({ onPress }: { onPress: () => void }) {
+function SearchBox({
+  onPress,
+  scan,
+}: {
+  onPress: () => void;
+  scan?: () => void;
+}) {
   const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   return (
-    <Press
-      label={searchCopy.label}
-      role="search"
-      onPress={onPress}
-      style={[
-        styles.searchBox,
-        {
-          minHeight: ios ? 40 : 56,
-          borderRadius: ios ? radius.md : radius.pill,
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.hairline,
-        },
-      ]}
-    >
-      <Icon name="search" size={ios ? 18 : 22} color={colors.textSecondary} />
-      <HumText type="body-large" color={colors.textMuted} style={styles.shrink}>
-        {searchCopy.placeholder}
-      </HumText>
-    </Press>
+    <View style={styles.searchTools}>
+      <Press
+        label={searchCopy.label}
+        role="search"
+        onPress={onPress}
+        style={[
+          styles.searchBox,
+          styles.fill,
+          {
+            minHeight: ios ? 44 : 52,
+            borderRadius: ios ? radius.md : radius.pill,
+            backgroundColor:
+              scheme === "dark" ? colors.surfaceElevated : colors.hairline,
+          },
+        ]}
+      >
+        <Icon name="search" size={ios ? 18 : 22} color={colors.textSecondary} />
+        <HumText
+          type="body-large"
+          color={colors.textMuted}
+          style={styles.shrink}
+        >
+          {searchCopy.placeholder}{" "}
+        </HumText>{" "}
+      </Press>
+      {scan ? (
+        <Press
+          label={labelCopy.scan}
+          onPress={scan}
+          style={[
+            styles.square,
+            {
+              width: touchTarget[platform].size,
+              height: touchTarget[platform].size,
+            },
+          ]}
+        >
+          <Icon name="scan" size={24} color={colors.textPrimary} />
+        </Press>
+      ) : null}
+    </View>
   );
 }
 
@@ -1706,7 +1910,6 @@ function SearchBar({
             styles.searchBox,
             styles.fill,
             {
-              marginHorizontal: 0,
               minHeight: 40,
               borderRadius: radius.md,
               paddingRight: 0,
@@ -1958,6 +2161,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: spacing.md,
   },
+  recordText: { gap: spacing.unit },
   titleStack: { gap: spacing.sm, alignItems: "flex-start" },
   photoRetry: { alignSelf: "flex-start" },
   // On the content margin, the 16pt image icon beside the label, as on web.
@@ -2000,11 +2204,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingVertical: spacing.unit,
   },
-  searchBox: {
+  searchTools: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
     marginHorizontal: screenMargin,
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
   },
   searchInput: { flex: 1, paddingVertical: spacing.sm },

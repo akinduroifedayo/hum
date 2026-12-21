@@ -53,7 +53,7 @@ import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
-import { SettingsTray } from "../sites/SitesPage.tsx";
+import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -65,18 +65,7 @@ export interface CloseOutSettingsPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
-  nav: {
-    onPurchasing?: () => void;
-    onSites?: () => void;
-    onPeople?: () => void;
-    onAssetTypes: () => void;
-    onAudit?: () => void;
-    onAi?: () => void;
-    onPriority?: () => void;
-    onHoldReasons?: () => void;
-    onRequestLinks?: () => void;
-    onCrews?: () => void;
-  };
+  nav: SettingsLinks;
   onDirty: (dirty: boolean) => void;
   onRefused: () => void;
 }
@@ -322,6 +311,8 @@ export function CloseOutSettingsPage({
       onHoldReasons={navigate(nav.onHoldReasons)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
+      onLabour={navigate(nav.onLabour)}
+      onNotificationDefaults={navigate(nav.onNotificationDefaults)}
       onClose={compact ? closeDrawer : undefined}
     />
   );

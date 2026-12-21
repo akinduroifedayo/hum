@@ -3,6 +3,7 @@ import { Fragment, useContext } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Screen } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { LocalList } from "../shell/LocalList";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { TextScaleOverride } from "../shell/textScale.ts";
@@ -45,6 +46,7 @@ export function ChooseSiteScreen({
       >
         {(clearance) => (
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             style={styles.fill}
             contentContainerStyle={[
               styles.scroll,
@@ -81,33 +83,46 @@ export function ChooseSiteScreen({
                 )}
               </HumText>
             </View>
-            <View
-              style={[
-                styles.group,
-                {
-                  marginHorizontal: ios ? 0 : -spacing.sm,
-                  backgroundColor: colors.surface,
-                  borderColor:
-                    ios && scheme === "light" ? "transparent" : colors.hairline,
-                  borderWidth: ios ? StyleSheet.hairlineWidth : 1,
-                },
-              ]}
+            <LocalList
+              rows={choices}
+              name={chooseSite.title}
+              text={(row) => [row.name, row.code, row.role].join(" ")}
             >
-              {choices.map((choice, i) => (
-                <Fragment key={choice.code}>
-                  {i > 0 ? (
-                    <View
-                      style={[
-                        styles.divider,
-                        { backgroundColor: colors.hairline },
-                        ios ? styles.dividerInset : null,
-                      ]}
-                    />
-                  ) : null}
-                  <Row choice={choice} onPress={() => onChoose(choice.code)} />
-                </Fragment>
-              ))}
-            </View>
+              {(visible) => (
+                <View
+                  style={[
+                    styles.group,
+                    {
+                      marginHorizontal: ios ? 0 : -spacing.sm,
+                      backgroundColor: colors.surface,
+                      borderColor:
+                        ios && scheme === "light"
+                          ? "transparent"
+                          : colors.hairline,
+                      borderWidth: ios ? StyleSheet.hairlineWidth : 1,
+                    },
+                  ]}
+                >
+                  {visible.map((choice, i) => (
+                    <Fragment key={choice.code}>
+                      {i > 0 ? (
+                        <View
+                          style={[
+                            styles.divider,
+                            { backgroundColor: colors.hairline },
+                            ios ? styles.dividerInset : null,
+                          ]}
+                        />
+                      ) : null}
+                      <Row
+                        choice={choice}
+                        onPress={() => onChoose(choice.code)}
+                      />
+                    </Fragment>
+                  ))}
+                </View>
+              )}
+            </LocalList>
           </ScrollView>
         )}
       </PinnedBarScope>

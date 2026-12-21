@@ -400,6 +400,26 @@ describe("the tray", () => {
     type({ id: "t-air", name: "Air handling unit" }),
   ];
 
+  it("finds extra fields and ranks active types by local use, leaving ties A–Z", () => {
+    const candidates = [
+      type({ name: "Air skid", siteCount: 0, totalCount: 2000, fields: [] }),
+      type({ name: "Motor", siteCount: 4 }),
+      type({ name: "Conveyor", siteCount: 4 }),
+      cip,
+    ];
+    assert.deepEqual(
+      trayRows(candidates, "all", "", true).active.map((t) => t.name),
+      ["Conveyor", "Motor", "Air skid"],
+    );
+    assert.deepEqual(
+      trayRows(candidates, "starter", "  Belt SPEED ").active.map(
+        (t) => t.name,
+      ),
+      ["Conveyor", "Motor"],
+    );
+    assert.equal(candidates[0]?.name, "Air skid");
+  });
+
   it("lists A–Z, keeps archived types out of All and Starter, and shows them under Custom", () => {
     assert.deepEqual(
       trayRows(all, "all", "").active.map((t) => t.name),

@@ -114,7 +114,16 @@ export function PmControlSheet({
       onClose={busy ? () => {} : onClose}
     >
       <View style={styles.body}>
-        <View style={styles.head}>
+        <View
+          style={[
+            styles.head,
+            {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: colors.hairline,
+              paddingBottom: spacing.md,
+            },
+          ]}
+        >
           <HumText
             type="title-section"
             color={colors.textPrimary}

@@ -27,6 +27,7 @@ import {
   MenuOption,
 } from "../audit/AuditTrailPage.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
+import { conflictTime as clock } from "../conflicts-model.ts";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import {
   acceptLabel,
@@ -44,16 +45,6 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { LateChip, NoCode, SheetHead, SheetTitle } from "./SheetParts.tsx";
-
-function clock(iso: string | null, timeZone: string): string {
-  const time = new Date(iso ?? "");
-  if (!Number.isFinite(time.getTime())) return copy.timeUnavailable;
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(time);
-}
 
 function recordIcon(table: string): IconId {
   if (table === "document_note") return "doc";
@@ -322,6 +313,7 @@ export function ReviewTimeline({
           : copy.editHeld,
     },
   ];
+  timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const hold = isApprovalHold(entry);
   return (
     <div className="inbox-rail-body review-rail-body">
@@ -377,12 +369,13 @@ export function ReviewSheet({
   headless?: boolean;
   show: (value: unknown) => string;
   onMove: (step: number) => void;
-  onAccept: () => void;
-  onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
+  onAccept?: () => void;
+  onReject?: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
   onOpenRecord: (table: string, id: string) => void;
 }) {
   const { entry } = item;
   const [rejecting, setRejecting] = useState(false);
+  const mayReview = !!onAccept && !!onReject;
   const name = entry.client_name ?? copy.someone;
   const made = entry.client_made_at ?? entry.client_received_at;
   const madeLater =
@@ -466,7 +459,9 @@ export function ReviewSheet({
     rows[0] &&
     field &&
     current &&
-    Object.hasOwn(current, field)
+    Object.hasOwn(current, field) &&
+    current[field] != null &&
+    current[field] !== ""
       ? copy.fieldRemains(rows[0].field, show(current[field]))
       : "";
   const stays =
@@ -488,7 +483,10 @@ export function ReviewSheet({
     <article className="inbox-sheet-body" aria-labelledby={`late-${entry.id}`}>
       {headless ? null : (
         <SheetHead
-          crumbs={[copy.reviewQueue, item.record?.code ?? record]}
+          crumbs={[
+            mayReview ? copy.reviewQueue : copy.sentForReview,
+            item.record?.code ?? record,
+          ]}
           position={position}
           onMove={onMove}
         />
@@ -611,7 +609,7 @@ export function ReviewSheet({
           ) : null}
         </section>
       ) : null}
-      {online ? (
+      {online && mayReview ? (
         <div className="review-decisions">
           <section className="inbox-card review-decision">
             <div>
@@ -656,9 +654,9 @@ export function ReviewSheet({
       ) : null}
       <p className="inbox-footer">
         <Icon id="lock" size={14} />
-        {copy.reviewFooter(name)}
+        {mayReview ? copy.reviewFooter(name) : copy.sentFooter}
       </p>
-      {rejecting ? (
+      {mayReview && rejecting ? (
         <RejectDialog
           name={name}
           record={record}

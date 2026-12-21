@@ -47,10 +47,13 @@ import {
   type TriageContext,
   type TriageOrder,
 } from "./model.ts";
+import { type PhotoSource, RequestPhotos } from "./RequestPhotos";
 
 /** What the Inbox's Requests section needs from the signed-in phone. */
 export interface PhoneRequests extends TriageContext {
   data: RequestsInbox;
+  content?: PhotoSource;
+  online?: boolean;
   audit?: AuditAccess | null;
   suggestions: Readonly<Record<string, RequestSuggestion | undefined>>;
   orders: readonly TriageOrder[];
@@ -336,9 +339,21 @@ export function RequestSheet({
             words.photos(request.photos.length),
           ].join(" · ")}
         </HumText>
-        {request.photos.length > 0 ? (
+        {requests.content &&
+        request.photos.some((photo) => photo.verified_at) ? (
+          <RequestPhotos
+            key={request.id}
+            ids={request.photos
+              .filter((photo) => photo.verified_at)
+              .map((photo) => photo.id)}
+            content={requests.content}
+            online={!!requests.online}
+          />
+        ) : request.photos.length > 0 ? (
           <HumText type="meta" color={colors.textMuted}>
-            {words.photoNote}
+            {requests.content
+              ? t("mobile.requests.evidence.waiting")
+              : words.photoNote}
           </HumText>
         ) : null}
       </View>

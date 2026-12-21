@@ -1,5 +1,5 @@
-/* Settings › Mail service (#413). One 480px column of three hairline groups. */
 .mail-body {
+  container: mail-sheet / inline-size;
   padding-bottom: var(--space-3xl);
 }
 .mail-lede {
@@ -10,9 +10,28 @@
 .mail-form {
   display: grid;
   gap: var(--space-lg);
-  max-width: 480px;
+  max-width: calc(960px + var(--space-3xl));
   padding: 0 var(--space-3xl) var(--space-2xl);
   overflow-wrap: anywhere;
+}
+.mail-columns,
+.mail-stack {
+  display: grid;
+  gap: var(--space-lg);
+  align-content: start;
+  min-width: 0;
+}
+.mail-columns {
+  grid-template-columns: minmax(0, 480px);
+}
+@container mail-sheet (width >= 54rem) {
+  .mail-columns {
+    grid-template-columns: repeat(2, minmax(0, 480px));
+    column-gap: var(--space-3xl);
+  }
+  .mail-body .mail-lede {
+    max-width: 72ch;
+  }
 }
 .mail-mono {
   font-family: var(--font-mono);
@@ -61,7 +80,7 @@
 .mail-group-title {
   float: left;
   width: 100%;
-  margin: 0 0 var(--space-md);
+  margin: 0;
   padding: 0;
   font-weight: 600;
 }
@@ -71,6 +90,7 @@
 }
 .mail-pair {
   display: grid;
+  align-items: start;
   grid-template-columns: 120px minmax(0, 1fr);
   gap: var(--space-md);
 }

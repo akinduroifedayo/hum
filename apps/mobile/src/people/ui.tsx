@@ -254,15 +254,19 @@ export function SectionTitle({
   return (
     <View style={styles.sectionTitle}>
       <HumText
-        type="meta"
-        color={colors.textSecondary}
+        type="row-title"
+        color={colors.textPrimary}
         accessibilityRole="header"
-        style={[styles.fill, styles.medium]}
+        style={[styles.fill, styles.medium, { letterSpacing: -0.2 }]}
       >
         {title}
       </HumText>
       {aside ? (
-        <HumText type="meta" color={colors.textMuted}>
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          style={{ flexShrink: 1, maxWidth: "48%" }}
+        >
           {aside}
         </HumText>
       ) : null}

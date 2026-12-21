@@ -120,6 +120,7 @@ function Readout({
       </HumText>
       <HumText
         type="title-section"
+        style={{ fontVariant: ["tabular-nums"] }}
         mono={mono}
         color={tone === "flag" ? colors.amberText : colors.textPrimary}
       >
@@ -736,7 +737,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  readouts: { flexDirection: "row", gap: spacing.xl },
-  readout: { flex: 1, minWidth: 0, gap: spacing.unit / 2 },
+  readouts: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
+  readout: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 124,
+    minWidth: 0,
+    gap: spacing.unit / 2,
+  },
   androidUnit: { paddingRight: spacing.lg },
 });

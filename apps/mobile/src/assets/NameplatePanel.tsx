@@ -575,7 +575,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     gap: spacing.sm,
   },
-  actions: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.lg },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.lg,
+    rowGap: spacing.sm,
+  },
   photoRow: { alignItems: "center" },
   photo: { overflow: "hidden", borderRadius: radius.md },
   guide: {

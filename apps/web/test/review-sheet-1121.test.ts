@@ -88,7 +88,7 @@ const item: ReviewItem = {
     version: 1,
   },
 };
-const sheet = (shown: ReviewItem) =>
+const sheet = (shown: ReviewItem, reviewer = true) =>
   renderToStaticMarkup(
     createElement(ReviewSheet, {
       item: shown,
@@ -97,13 +97,20 @@ const sheet = (shown: ReviewItem) =>
       online: true,
       show: String,
       onMove: () => {},
-      onAccept: () => {},
-      onReject: async () => true,
+      ...(reviewer && { onAccept: () => {}, onReject: async () => true }),
       onOpenRecord: () => {},
     }),
   );
 const card = (html: string) =>
   /<section class="review-wasnow".*?<\/section>/s.exec(html)?.[0];
+
+it("keeps an author's sent entry readable without decision controls", () => {
+  const sent = sheet(item, false);
+  assert.match(sent, /Sent for review/);
+  assert.ok(card(sent));
+  assert.doesNotMatch(sent, /review-decisions|Your decision|Reject with/);
+  assert.match(sheet(item), /review-decisions/);
+});
 
 it("shows a late stock movement's entry, author and role, never its ids", () => {
   const html = sheet(item);

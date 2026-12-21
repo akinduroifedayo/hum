@@ -1,5 +1,6 @@
 import { recordText } from "@hum/i18n/session";
 import {
+  type LabelRef,
   type SiteRequest,
   type WorkOrderStatus,
   workOrderStatuses,
@@ -84,6 +85,19 @@ export function requestLabels(
     if (label) out.set(label.id, label);
   }
   return out;
+}
+
+/** A fresh report can only reuse a live label of the right kind at this site. */
+export function savedReportPlace(
+  store: Pick<DeviceStore, "confirmedRecords">,
+  siteId: string,
+  ref: LabelRef,
+): { place: RequestPlace; paused: boolean } | null {
+  const labels = requestLabels(store, siteId);
+  const label = labels.get(ref.id);
+  if (!label || label.kind !== ref.kind || label.deleted) return null;
+  const place = placeOf(labels, ref.id);
+  return place ? { place, paused: label.paused } : null;
 }
 
 /** Names up a chain of parents, outermost first; stops on a missing or looping link. */

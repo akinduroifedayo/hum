@@ -3,6 +3,7 @@ import type { MovementReviewDecision } from "@hum/session";
 import {
   auditMonoValue,
   type ConflictDetail,
+  codeDifference,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -33,6 +34,7 @@ import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
   answerSettled,
+  conflictTime as clock,
   deviceLabel,
   type Hold,
   holdSettled,
@@ -65,6 +67,7 @@ import {
   type RecordFilter,
   type ReviewItem,
   reviewQueueOf,
+  sentForReview,
   type WhyLateFilter,
 } from "../review-model.ts";
 import { decidedText, startDecided } from "../review-undo.ts";
@@ -88,16 +91,6 @@ import { useDecisionUndo } from "./useDecisionUndo.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
 type Late = Extract<InboxItem, { kind: "settled_first" }>;
-
-function clock(iso: string, timeZone: string): string {
-  const time = new Date(iso);
-  if (!Number.isFinite(time.getTime())) return copy.timeUnavailable;
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(time);
-}
 
 function shown(
   value: unknown,
@@ -195,11 +188,16 @@ export function ConflictInboxPage({
   const [why, setWhy] = useState<WhyLateFilter>("any");
   const [recordFilter, setRecordFilter] = useState<RecordFilter>("any");
   const [reviewSelected, setReviewSelected] = useState<string | null>(null);
+  const mayReview = view?.sees_all === true;
   const review = useMemo(
-    () => reviewQueueOf(view, why, recordFilter),
-    [view, why, recordFilter],
+    () =>
+      mayReview
+        ? reviewQueueOf(view, why, recordFilter)
+        : sentForReview(view, personId, why, recordFilter),
+    [view, personId, mayReview, why, recordFilter],
   );
-  const reviewing = mode === "review_queue" && view?.sees_all === true;
+  const showReview = mayReview || review.total > 0;
+  const reviewing = mode === "review_queue" && showReview;
   const reviewIndex = review.items.findIndex(
     (i) => i.entry.id === reviewSelected,
   );
@@ -548,17 +546,16 @@ export function ConflictInboxPage({
   const proposalCount = proposals?.count ?? null;
   const segmentKeys = [
     "needs_review" as const,
-    ...(view?.sees_all ? (["review_queue"] as const) : []),
+    ...(showReview ? (["review_queue"] as const) : []),
     ...(proposalCount !== null ? (["agent_proposals"] as const) : []),
   ];
   const segments =
     segmentKeys.length > 1 ? (
       <SegmentedControl
         className="inbox-segments"
+        orientation="vertical"
         aria-label={copy.title}
-        selectedKeys={[
-          proposing ? mode : mode === "agent_proposals" ? "needs_review" : mode,
-        ]}
+        selectedKeys={[proposing || reviewing ? mode : "needs_review"]}
         onSelectionChange={onChoice<typeof mode>(setMode)}
       >
         {segmentKeys.map((m) => {
@@ -570,17 +567,35 @@ export function ConflictInboxPage({
                 : (proposalCount ?? 0);
           return (
             <SegmentedControlItem key={m} id={m} className="inbox-segment">
-              {m === "needs_review"
-                ? view?.sees_all
-                  ? copy.needsReview
-                  : copy.yours
-                : m === "review_queue"
-                  ? copy.reviewQueue
-                  : proposalsCopy.segment}
-              <span
-                className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
-              >
-                {count.toLocaleString("en-GB")}
+              <span className="inbox-destination">
+                <Icon
+                  id={
+                    m === "needs_review"
+                      ? "inbox"
+                      : m === "agent_proposals"
+                        ? "source-agent"
+                        : mayReview
+                          ? "approval"
+                          : "clock"
+                  }
+                  size={16}
+                />
+                <span>
+                  {m === "needs_review"
+                    ? view?.sees_all
+                      ? copy.needsReview
+                      : copy.yours
+                    : m === "review_queue"
+                      ? mayReview
+                        ? copy.reviewQueue
+                        : copy.sentForReview
+                      : proposalsCopy.segment}
+                </span>{" "}
+                <span
+                  className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
+                >
+                  {count.toLocaleString("en-GB")}
+                </span>
               </span>
             </SegmentedControlItem>
           );
@@ -594,9 +609,7 @@ export function ConflictInboxPage({
         <h1 className="hum-type-title-page inbox-title" tabIndex={-1}>
           {copy.title}
         </h1>
-        <p className="inbox-intro">
-          {reviewing ? copy.reviewIntro : copy.intro}
-        </p>
+        <p className="inbox-intro">{siteName}</p>
         {segments}
         {reviewing ? null : view?.sees_all ? (
           <fieldset className="inbox-chips">
@@ -720,18 +733,23 @@ export function ConflictInboxPage({
           headless={compact}
           show={show}
           onMove={move}
-          onAccept={() => void decide(reviewItem, { kind: "accept" })}
-          onReject={(reason, recharge) =>
-            decide(reviewItem, {
-              kind: "reject",
-              reason,
-              ...(recharge && { recharge }),
-            })
-          }
+          {...(mayReview && {
+            onAccept: () => void decide(reviewItem, { kind: "accept" }),
+            onReject: (reason, recharge) =>
+              decide(reviewItem, {
+                kind: "reject",
+                reason,
+                ...(recharge && { recharge }),
+              }),
+          })}
           onOpenRecord={onOpenRecord}
         />
       ) : load.kind === "loaded" ? (
-        <QuietLine text={copy.reviewEmptyTitle} />
+        mayReview ? (
+          <QuietLine text={copy.reviewEmptyTitle} />
+        ) : (
+          <QuietLine text={copy.sentEmpty} />
+        )
       ) : (
         <SheetSkeleton />
       )
@@ -957,11 +975,6 @@ function isBlank(value: unknown): boolean {
     value === "" ||
     (Array.isArray(value) && value.length === 0)
   );
-}
-
-/** `On Pia’s phone` inside a sentence: only its first word drops the capital. */
-function inSentence(label: string): string {
-  return label.charAt(0).toLowerCase() + label.slice(1);
 }
 
 function correctable(item: Clash): boolean {
@@ -1196,36 +1209,31 @@ function ClashSheet({
       <SheetTitle id={`clash-${c.id}`} pushed={headless}>
         {copy.changedInTwo(field)}
       </SheetTitle>
-      <p className="inbox-who-line">
-        {t("web.conflicts.ConflictInboxPage.ClashSheet.2", {
-          value: c.client_name ?? copy.someone,
-          inSentence: inSentence(deviceName),
-          at: at(made.at),
-          value2: c.client_made_offline
-            ? t("web.conflicts.ConflictInboxPage.ClashSheet", {
-                noSignal: copy.noSignal,
-              })
-            : "",
-          value3: last?.name ?? copy.someone,
-          at2: at(last?.at ?? c.created_at),
-          nothingChanges: copy.nothingChanges,
-        })}
-      </p>
-      <div className="inbox-cards">
+      <p className="inbox-who-line">{copy.nothingChanges}</p>
+      <div className="inbox-cards inbox-comparison">
         <section className="inbox-card">
           <p className="inbox-card-head">
             <span>{deviceName}</span>
             <span className="inbox-tag">{copy.device}</span>
           </p>
-          <ShownValue field={field} text={show(c.client_value)} />
-          <p className="inbox-meta">
-            {copy.madeOnDevice(at(made.at))}
-            {c.client_made_offline ? ` · ${copy.noSignal}` : ""}
-            {made.clockAhead ? ` · ${copy.clockAhead}` : ""}
-          </p>
-          <p className="inbox-meta">
-            {copy.reachedHum(at(c.client_received_at))}
-          </p>
+          <ShownValue
+            field={field}
+            text={show(c.client_value)}
+            comparedWith={show(item.record.value)}
+          />
+          <div className="inbox-source">
+            <p className="inbox-meta">
+              {c.client_device_id === deviceId
+                ? (c.client_name ?? copy.someone) + " · "
+                : null}
+              {copy.madeOnDevice(at(made.at))}
+              {c.client_made_offline ? ` · ${copy.noSignal}` : ""}
+              {made.clockAhead ? ` · ${copy.clockAhead}` : ""}
+            </p>
+            <p className="inbox-meta">
+              {copy.reachedHum(at(c.client_received_at))}
+            </p>
+          </div>
           <p className="inbox-was">{copy.was(show(c.base_value))}</p>
           {online ? (
             <KeepButton
@@ -1240,10 +1248,16 @@ function ClashSheet({
             <span>{copy.alreadyInHum}</span>
             <span className="inbox-tag">{copy.server}</span>
           </p>
-          <ShownValue field={field} text={show(item.record.value)} />
-          {last ? (
-            <p className="inbox-meta">{`${last.name ?? copy.someone} · ${at(last.at)}`}</p>
-          ) : null}
+          <ShownValue
+            field={field}
+            text={show(item.record.value)}
+            comparedWith={show(c.client_value)}
+          />
+          <div className="inbox-source">
+            {last ? (
+              <p className="inbox-meta">{`${last.name ?? copy.someone} · ${at(last.at)}`}</p>
+            ) : null}
+          </div>
           <p className="inbox-was">{serverWas}</p>
           {online ? (
             <KeepButton
@@ -1376,17 +1390,30 @@ function KeepButton({
 function ShownValue({
   field,
   text,
+  comparedWith,
   struck = false,
 }: {
   field: string;
   text: string;
   struck?: boolean;
+  comparedWith?: string;
 }) {
+  const mono = auditMonoValue(field, text);
+  const difference =
+    mono && comparedWith ? codeDifference(text, comparedWith) : null;
   return (
     <p
-      className={`inbox-value${auditMonoValue(field, text) ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
+      className={`inbox-value${mono ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
     >
-      {text}
+      {difference ? (
+        <>
+          {difference.before}
+          <mark>{difference.changed}</mark>
+          {difference.after}
+        </>
+      ) : (
+        text
+      )}
     </p>
   );
 }

@@ -253,6 +253,16 @@ describe("the strip on a record a label lookup opened", () => {
 });
 
 describe("Type code against saved records", () => {
+  it("accepts an omitted separator or label number only for visible, saved records", () => {
+    const find = (query: string) =>
+      savedMatches({ query, session, store, openSiteId: HERE }).map(
+        (f) => f.record.code,
+      );
+    for (const query of ["ast0304", "AST 0304", "0304", "m304", "Motor M304"])
+      assert.deepEqual(find(query), ["AST-0304"]);
+    for (const query of ["AST0099", "0099", "-"])
+      assert.deepEqual(find(query), []);
+  });
   it("finds a code typed in any case, open site first, never a site the person left", () => {
     const found = savedMatches({
       query: "ast-03",

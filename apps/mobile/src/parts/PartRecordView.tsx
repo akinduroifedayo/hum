@@ -36,7 +36,8 @@ import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
+import { BackControl } from "../sites/ui";
 import type { PartsApi } from "./api.ts";
 import { stockCopy as words } from "./copy.ts";
 import { fitCopy } from "./fit-copy.ts";
@@ -94,7 +95,7 @@ export function PartRecordView({
   onSignedOut,
   placementOnly = false,
 }: PartRecordViewProps) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const { width, fontScale } = useWindowDimensions();
   const perms = stockPermissions(session);
@@ -195,7 +196,7 @@ export function PartRecordView({
 
   const totals = verifiedStockTotals(part);
   const bins = flattenPartBins(part);
-  const backText = backLabel ?? words.back;
+  const backText = backLabel ?? words.title;
 
   const triggerQrLabel = (target: PartSummary) => {
     const rec = partLabelRecord(target);
@@ -289,7 +290,7 @@ export function PartRecordView({
     <Modal
       visible={addBinOpen && perms.mayAddBin}
       transparent
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       onRequestClose={closeAddBin}
     >
       <View style={[styles.modalBackdrop, { backgroundColor: scrimColor }]}>
@@ -315,7 +316,7 @@ export function PartRecordView({
                     {
                       borderColor:
                         selectedStoreroomId === sr.id
-                          ? colors.brandViolet
+                          ? colors.focus
                           : colors.hairlineStrong,
                     },
                   ]}
@@ -335,7 +336,7 @@ export function PartRecordView({
                   {
                     borderColor:
                       selectedStoreroomId === "__new__"
-                        ? colors.brandViolet
+                        ? colors.focus
                         : colors.hairlineStrong,
                   },
                 ]}
@@ -375,7 +376,7 @@ export function PartRecordView({
                     {
                       borderColor:
                         selectedBinId === b.id
-                          ? colors.brandViolet
+                          ? colors.focus
                           : colors.hairlineStrong,
                     },
                   ]}
@@ -392,7 +393,7 @@ export function PartRecordView({
                   {
                     borderColor:
                       selectedBinId === "__new__"
-                        ? colors.brandViolet
+                        ? colors.focus
                         : colors.hairlineStrong,
                   },
                 ]}
@@ -482,12 +483,12 @@ export function PartRecordView({
           >
             {(
               [
+                [words.available, totals.available],
                 [words.onHand, totals.on_hand],
                 [words.reserved, totals.reserved],
-                [words.available, totals.available],
                 [words.onOrder, totals.on_order],
               ] as const
-            ).map(([label, value]) => (
+            ).map(([label, value], index) => (
               <View
                 key={label}
                 style={[styles.metricCell, { flexBasis: metricBasis }]}
@@ -497,9 +498,16 @@ export function PartRecordView({
                 </HumText>
                 <HumText
                   type="title-section"
-                  color={colors.textPrimary}
+                  color={
+                    index === 0 && value <= 0
+                      ? colors.amberText
+                      : colors.textPrimary
+                  }
                   mono
-                  style={styles.metricValue}
+                  style={[
+                    styles.metricValue,
+                    index === 0 && styles.availableValue,
+                  ]}
                 >
                   {value}
                 </HumText>
@@ -512,7 +520,8 @@ export function PartRecordView({
         <View key="bins">
           <View style={styles.binsHeader}>
             <HumText type="meta" color={colors.textSecondary}>
-              {words.binsHeading}
+              {words.binsHeading} ·{" "}
+              {part.storerooms.reduce((n, room) => n + room.bins.length, 0)}
             </HumText>
             {perms.mayAddBin && online ? (
               <Pressable
@@ -626,9 +635,9 @@ export function PartRecordView({
                     <View style={styles.metricsWrapPlain}>
                       {(
                         [
+                          [words.available, bin.available],
                           [words.onHand, bin.on_hand],
                           [words.reserved, bin.reserved],
-                          [words.available, bin.available],
                           [words.onOrder, bin.on_order],
                         ] as const
                       ).map(([label, value]) => (
@@ -706,24 +715,33 @@ export function PartRecordView({
   return (
     <View style={[styles.fill, { backgroundColor: colors.surface }]}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.detailContent,
           { paddingBottom: bottomInset + spacing.xl },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={spokenText(fitCopy.backTo(backText))}
-          onPress={onBack}
-          style={styles.backBtn}
-        >
-          <HumText type="row-title" color={colors.tabCurrentFg}>
-            ‹ {backText}
-          </HumText>
-        </Pressable>
-
+        <View style={[styles.metaRow, { justifyContent: "space-between" }]}>
+          <BackControl label={backText} onPress={onBack} />
+          {perms.mayPrintQr && onPrintLabel ? (
+            <Press
+              label={words.qrLabel}
+              onPress={() => triggerQrLabel(part)}
+              style={styles.qrAction}
+            >
+              <Icon name="scan" size={18} color={colors.textSecondary} />
+              <HumText type="body" color={colors.textPrimary}>
+                {words.qrLabel}
+              </HumText>
+            </Press>
+          ) : null}
+        </View>
         <View style={styles.recordHeader}>
-          <HumText type="title-page" color={colors.textPrimary}>
+          <HumText
+            type="title-page"
+            accessibilityRole="header"
+            color={colors.textPrimary}
+          >
             {part.name}
           </HumText>
           <View style={styles.metaRow}>
@@ -741,21 +759,6 @@ export function PartRecordView({
               {part.stock_unit}
             </HumText>
           </View>
-          {perms.mayPrintQr && onPrintLabel ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => triggerQrLabel(part)}
-              style={[
-                styles.secondaryBtn,
-                { borderColor: colors.hairlineStrong },
-              ]}
-            >
-              <Icon name="scan" size={16} color={colors.textPrimary} />
-              <HumText type="row-title" color={colors.textPrimary}>
-                {words.qrLabel}
-              </HumText>
-            </Pressable>
-          ) : null}
         </View>
 
         {qrRetryPart && qrRetryPart.id === part.id ? (
@@ -796,7 +799,7 @@ export function PartRecordView({
             }}
             style={[
               styles.tabBtn,
-              tab === "details" && { borderBottomColor: colors.brandViolet },
+              tab === "details" && { borderBottomColor: colors.tabCurrentFg },
             ]}
           >
             <HumText
@@ -814,7 +817,7 @@ export function PartRecordView({
             onPress={() => setTab("activity")}
             style={[
               styles.tabBtn,
-              tab === "activity" && { borderBottomColor: colors.brandViolet },
+              tab === "activity" && { borderBottomColor: colors.tabCurrentFg },
             ]}
           >
             <HumText
@@ -951,7 +954,7 @@ function StockTargetsModal({
   onSignedOut: () => void;
   onClose: () => void;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, reduceMotion } = useShell();
   const scrim = scheme === "dark" ? shadows.dark.scrim : shadows.light.scrim;
   const [minimum, setMinimum] = useState(
     String(draft?.minimum ?? targets.minimum ?? ""),
@@ -1010,7 +1013,7 @@ function StockTargetsModal({
     <Modal
       visible
       transparent
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       onRequestClose={() => {
         if (!saving) onClose();
       }}
@@ -1124,7 +1127,7 @@ export function PartRecordModal({
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
   onSignedOut: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, reduceMotion } = useShell();
   const [part, setPart] = useState<PartSummary | null>(initialPart);
   const perms = stockPermissions(session);
 
@@ -1171,7 +1174,7 @@ export function PartRecordModal({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
@@ -1205,7 +1208,13 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     gap: spacing.md,
   },
-  backBtn: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  qrAction: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
   recordHeader: { gap: spacing.sm },
   metaRow: {
     flexDirection: "row",
@@ -1219,7 +1228,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 5,
   },
-  tabsRow: { flexDirection: "row", gap: spacing.lg, borderBottomWidth: 1 },
+  tabsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   tabBtn: {
     minHeight: 44,
     justifyContent: "center",
@@ -1231,10 +1245,11 @@ const styles = StyleSheet.create({
   metricsWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.sm,
+    rowGap: spacing.lg,
+    columnGap: spacing.sm,
+    padding: spacing.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
   },
   metricsWrapPlain: {
     flexDirection: "row",
@@ -1243,7 +1258,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.unit,
   },
   metricCell: { flexGrow: 1, minWidth: 96, gap: 2 },
-  metricValue: { fontVariant: ["tabular-nums"] },
+  metricValue: { fontVariant: ["tabular-nums"], fontSize: 19 },
+  availableValue: { fontSize: 22, fontWeight: "700" },
   metricValueSmall: { fontVariant: ["tabular-nums"] },
   binsHeader: {
     flexDirection: "row",

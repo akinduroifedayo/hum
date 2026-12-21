@@ -38,6 +38,7 @@ import {
 } from "../audit/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { LocalList } from "../shell/LocalList";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
@@ -787,30 +788,51 @@ function Current({
             title={personScreen.rolesBySite}
             aside={personScreen.moreThanOne}
           />
-          <Card>
-            {detail.sites.map((site) => (
-              <SiteRow
-                key={site.id}
-                site={site}
-                chips={siteChips(detail, site.roles)}
-                onChange={
-                  live && site.may_edit
-                    ? () => onEdit({ scope: "site", site_id: site.id })
-                    : undefined
-                }
-              />
-            ))}
-            {live
-              ? detail.addable_sites.map((site) => (
-                  <ActionRow
-                    key={site.id}
-                    icon="plus"
-                    label={roleSheet.giveAt(site.name)}
-                    onPress={() => onEdit({ scope: "site", site_id: site.id })}
-                  />
-                ))
-              : null}
-          </Card>
+          <LocalList
+            key={detail.id}
+            rows={[
+              ...detail.sites.map((site) => ({
+                ...site,
+                assigned: true as const,
+              })),
+              ...(live
+                ? detail.addable_sites.map((site) => ({
+                    ...site,
+                    assigned: false as const,
+                  }))
+                : []),
+            ]}
+            name={personScreen.rolesBySite}
+            text={(site) => [site.code, site.name].join(" ")}
+          >
+            {(sites) => (
+              <Card>
+                {sites.map((site) =>
+                  site.assigned ? (
+                    <SiteRow
+                      key={site.id}
+                      site={site}
+                      chips={siteChips(detail, site.roles)}
+                      onChange={
+                        live && site.may_edit
+                          ? () => onEdit({ scope: "site", site_id: site.id })
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <ActionRow
+                      key={site.id}
+                      icon="plus"
+                      label={roleSheet.giveAt(site.name)}
+                      onPress={() =>
+                        onEdit({ scope: "site", site_id: site.id })
+                      }
+                    />
+                  ),
+                )}
+              </Card>
+            )}
+          </LocalList>
         </View>
       ) : null}
       {(kind && !expired) || mayEnd ? (
@@ -955,11 +977,11 @@ function EndAccessSheet({
   onEnd: () => void;
   onKeep: () => void;
 }) {
-  const { platform } = useShell();
+  const { platform, reduceMotion } = useShell();
   return (
     <Modal
       transparent
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onKeep}

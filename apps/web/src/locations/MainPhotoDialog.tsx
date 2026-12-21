@@ -232,8 +232,9 @@ export function MainPhotoDialog({
                   ref={fileRef}
                   type="file"
                   accept={mainPhotoMimeTypes.join(",")}
-                  className="sr-only"
-                  tabIndex={-1}
+                  aria-label={words.upload}
+                  hidden
+                  disabled={sending}
                   onChange={(e) => {
                     void upload(e.target.files?.[0]);
                     e.target.value = "";

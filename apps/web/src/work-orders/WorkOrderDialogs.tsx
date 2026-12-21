@@ -19,6 +19,7 @@ import {
   type SiteCrew,
   type SitePerson,
   type SiteShift,
+  startMoveNotice,
   subTypesFor,
   urgencies,
   urgencyLabels,
@@ -69,6 +70,7 @@ import {
 } from "../readiness-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordPicker } from "../shell/RecordPicker.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -337,7 +339,20 @@ function FormDialog({
   const problems = tried ? formProblems(form, editing, given) : {};
   const set = (patch: Partial<WorkOrderForm>) =>
     setForm((was) => ({ ...was, ...patch }));
-  const live = assets.filter((a) => a.state !== "retired");
+  const locations = places.map(({ id, code, path, name }) => ({
+    id,
+    code,
+    name: [path, name].filter(Boolean).join(" › "),
+  }));
+  const paths = new Map(locations.map(({ id, name }) => [id, name]));
+  const live = assets
+    .filter((a) => a.state !== "retired")
+    .map((asset) => ({
+      id: asset.id,
+      name: asset.name,
+      code: asset.code,
+      detail: paths.get(asset.location_id),
+    }));
   const chosenAsset = assets.find((a) => a.id === form.asset_id);
   const subs = subTypesFor(subTypes, form.work_type);
 
@@ -345,7 +360,17 @@ function FormDialog({
     e.preventDefault();
     setTried(true);
     if (!shared.online) return;
-    if (Object.keys(formProblems(form, editing, given)).length > 0) return;
+    if (Object.keys(formProblems(form, editing, given)).length > 0) {
+      const fields = e.currentTarget;
+      requestAnimationFrame(() => {
+        const target = fields.querySelector<HTMLElement>(
+          'input[aria-invalid="true"],textarea[aria-invalid="true"],[role="radiogroup"][aria-invalid="true"] input',
+        );
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
     if (order) {
       const changes = draftChanges(form, order);
       if (Object.keys(changes).length === 0) {
@@ -375,6 +400,7 @@ function FormDialog({
   return (
     <Modal
       width={640}
+      className="wo-compose"
       title={
         order
           ? words.editTitle(codeOf(order))
@@ -397,7 +423,7 @@ function FormDialog({
           {editing ? null : stepFollowUp && source ? (
             <p className="at-help">{stepFollowUp.line}</p>
           ) : (
-            <>
+            <div className="wo-target">
               <fieldset className="wo-fieldset">
                 <legend className="hum-label">{words.workIsOn}</legend>
                 <SegmentedControl
@@ -415,73 +441,59 @@ function FormDialog({
                     </SegmentedControlItem>
                   ))}
                 </SegmentedControl>
-                {form.on === "location" ? (
-                  <p className="at-help">{words.locationNote}</p>
-                ) : null}
               </fieldset>
+
               {form.on === "asset" ? (
-                <Row
+                <RecordPicker
+                  key="asset"
                   label={words.asset}
-                  help={
-                    source?.asset_id && source.asset_id === form.asset_id
-                      ? words.followUpAsset(codeOf(source))
-                      : null
-                  }
+                  placeholder={words.chooseAsset}
+                  options={live}
+                  value={form.asset_id}
+                  disabled={busy}
+                  onChange={(asset_id) => set({ asset_id })}
                   error={problems.place}
-                >
-                  {(control) => (
-                    <div className="wo-pick">
-                      <select
-                        {...control}
-                        className="hum-input"
-                        value={form.asset_id ?? ""}
-                        disabled={busy}
-                        onChange={(e) =>
-                          set({ asset_id: e.target.value || null })
-                        }
-                      >
-                        <option value="">{words.chooseAsset}</option>
-                        {live.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {[a.code, a.name].filter(Boolean).join(" · ")}
-                          </option>
-                        ))}
-                      </select>
-                      {chosenAsset ? (
+                  hint={
+                    chosenAsset ? (
+                      <span className="wo-picked">
                         <span className="wo-crit">
                           {critChip(chosenAsset.criticality).text}
                         </span>
-                      ) : null}
-                    </div>
-                  )}
-                </Row>
+                        {paths.get(chosenAsset.location_id)}
+                        {source?.asset_id && source.asset_id === form.asset_id
+                          ? words.followUpAsset(codeOf(source))
+                          : null}
+                      </span>
+                    ) : undefined
+                  }
+                />
               ) : (
-                <Row label={words.location} error={problems.place}>
-                  {(control) => (
-                    <select
-                      {...control}
-                      className="hum-input"
-                      value={form.location_id ?? ""}
-                      disabled={busy}
-                      onChange={(e) =>
-                        set({ location_id: e.target.value || null })
-                      }
-                    >
-                      <option value="">{words.chooseLocation}</option>
-                      {places.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {[p.code, p.path || p.name]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Row>
+                <RecordPicker
+                  key="location"
+                  label={words.location}
+                  placeholder={words.chooseLocation}
+                  options={locations}
+                  value={form.location_id}
+                  disabled={busy}
+                  error={problems.place}
+                  onChange={(location_id) => set({ location_id })}
+                  hint={words.locationNote}
+                />
               )}
-            </>
+            </div>
           )}
-          <div className="wo-two">
+          <Row label={words.title} error={problems.title}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input"
+                value={form.title}
+                disabled={busy}
+                onChange={(e) => set({ title: e.target.value })}
+              />
+            )}
+          </Row>
+          <div className="wo-estimate">
             <Row label={words.workType}>
               {(control) => (
                 <select
@@ -521,37 +533,26 @@ function FormDialog({
                 </select>
               )}
             </Row>
+            <Row
+              label={words.estimatedDuration}
+              help={words.hoursHelp}
+              error={problems.hours}
+            >
+              {(control) => (
+                <div className="wo-hours">
+                  <input
+                    {...control}
+                    className="hum-input"
+                    inputMode="decimal"
+                    value={form.hours}
+                    disabled={busy}
+                    onChange={(e) => set({ hours: e.target.value })}
+                  />
+                  <span>{words.hours}</span>
+                </div>
+              )}
+            </Row>
           </div>
-          <Row
-            label={words.estimatedDuration}
-            help={words.hoursHelp}
-            error={problems.hours}
-          >
-            {(control) => (
-              <div className="wo-hours">
-                <input
-                  {...control}
-                  className="hum-input"
-                  inputMode="decimal"
-                  value={form.hours}
-                  disabled={busy}
-                  onChange={(e) => set({ hours: e.target.value })}
-                />
-                <span>{words.hours}</span>
-              </div>
-            )}
-          </Row>
-          <Row label={words.title} error={problems.title}>
-            {(control) => (
-              <input
-                {...control}
-                className="hum-input"
-                value={form.title}
-                disabled={busy}
-                onChange={(e) => set({ title: e.target.value })}
-              />
-            )}
-          </Row>
           {editing ? null : (
             <fieldset role="presentation" className="wo-fieldset">
               <legend id={`${urgencyName}-legend`} className="hum-label">
@@ -559,6 +560,9 @@ function FormDialog({
               </legend>
               <RadioGroup
                 aria-labelledby={`${urgencyName}-legend`}
+                aria-describedby={
+                  problems.urgency ? `${urgencyName}-error` : undefined
+                }
                 name={urgencyName}
                 value={form.urgency ?? null}
                 onChange={(u) =>
@@ -580,7 +584,12 @@ function FormDialog({
                 ))}
               </RadioGroup>
               {problems.urgency ? (
-                <p className="hum-field-error at-error">{problems.urgency}</p>
+                <p
+                  id={`${urgencyName}-error`}
+                  className="hum-field-error at-error"
+                >
+                  {problems.urgency}
+                </p>
               ) : null}
             </fieldset>
           )}
@@ -1805,6 +1814,7 @@ export function StatusPopover({
   onPutOnHold?: () => void;
 }) {
   const head = words.moveHeader(codeOf(order), order.status);
+  const start = startMoveNotice(order.readiness);
   const sheetOpen = sheet && isOpen;
   useEffect(() => {
     if (!sheetOpen) return;
@@ -1824,25 +1834,32 @@ export function StatusPopover({
     <MenuSection key="moves" title={head}>
       {options
         .filter((option) => option !== cancel)
-        .map((option) => (
-          <MenuItem
-            key={option.kind}
-            id={option.kind}
-            icon={
-              option.kind === "close"
-                ? undefined
-                : option.kind === "back"
-                  ? "arrow-up"
-                  : "chevron-right"
-            }
-            description={option.effect}
-            isDisabled={busy || option.disabled}
-            className={row}
-            onAction={() => onPick(option)}
-          >
-            {option.label}
-          </MenuItem>
-        ))}
+        .map((option) => {
+          const notice = option.kind === "start" ? start : null;
+          return (
+            <MenuItem
+              key={option.kind}
+              id={option.kind}
+              icon={
+                notice
+                  ? notice.kind === "blocked"
+                    ? "lock"
+                    : "warning"
+                  : option.kind === "close"
+                    ? undefined
+                    : option.kind === "back"
+                      ? "arrow-up"
+                      : "chevron-right"
+              }
+              description={notice?.text ?? option.effect}
+              isDisabled={busy || option.disabled || notice?.kind === "blocked"}
+              className={row}
+              onAction={() => onPick(option)}
+            >
+              {option.label}
+            </MenuItem>
+          );
+        })}
       {onPutOnHold ? (
         <MenuItem
           id="hold"

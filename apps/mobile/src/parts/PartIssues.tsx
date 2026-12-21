@@ -269,7 +269,11 @@ export function PhonePartIssues({
     !pending.some(({ issueId }) => issueId === issue.id);
   return (
     <View style={styles.stack}>
-      <HumText type="row-title" color={colors.textPrimary}>
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
         {t("session.part-issue.used")}
       </HumText>
       {part?.storerooms.some((room) =>
@@ -291,8 +295,8 @@ export function PhonePartIssues({
         />
       )}
       {mayIssue && (
-        <TextButton
-          align="start"
+        <PrimaryButton
+          tone="secondary"
           label={t("session.part-issue.issue")}
           onPress={() => setOpen("issue")}
         />
@@ -354,10 +358,25 @@ export function PhonePartIssues({
         const item = partFor(issue);
         return (
           <View key={issue.id} style={styles.stack}>
-            <HumText type="body" color={colors.textPrimary}>
-              {item?.name ?? t("session.part-issue.unavailable")} ·{" "}
-              {movementAmount(issue.remaining_quantity, item?.stock_unit ?? "")}
-            </HumText>
+            <View style={styles.usedLine}>
+              <HumText
+                type="row-title"
+                color={colors.textPrimary}
+                style={styles.usedName}
+              >
+                {item?.name ?? t("session.part-issue.unavailable")}
+              </HumText>
+              <HumText
+                type="row-title"
+                color={colors.textPrimary}
+                style={styles.amount}
+              >
+                {movementAmount(
+                  issue.remaining_quantity,
+                  item?.stock_unit ?? "",
+                )}
+              </HumText>
+            </View>
             <HumText type="meta" color={colors.textSecondary}>
               {issueDate(issue, timeZone)}
               {issue.serial_number && ` · ${issue.serial_number}`}
@@ -1272,6 +1291,14 @@ function Choices({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   stack: { gap: spacing.sm },
+  usedLine: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: spacing.sm,
+    flexWrap: "wrap",
+  },
+  usedName: { flexGrow: 1, flexBasis: 150 },
+  amount: { fontVariant: ["tabular-nums"] },
   body: { padding: spacing.lg, gap: spacing.lg },
   header: {
     paddingHorizontal: spacing.lg,

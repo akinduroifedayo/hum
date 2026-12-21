@@ -17,6 +17,7 @@ import {
   readinessNoteProblem,
   readinessOf,
   readinessStored,
+  startMoveNotice,
   startReadiness,
 } from "../src/work-order-readiness.ts";
 import {
@@ -61,6 +62,27 @@ describe("readiness checks (#159)", () => {
     );
     for (const word of ["Blocked", "Gated"])
       assert.ok(!readinessLine(checks).includes(word));
+  });
+
+  it("gives Change status the same start requirement as the record", () => {
+    assert.equal(startMoveNotice([]), null);
+    assert.deepEqual(startMoveNotice(applied("machine_available")), {
+      kind: "warn",
+      text: "Not ready: Machine available",
+    });
+    const both = applied("machine_available", "permit_or_lockout");
+    assert.deepEqual(startMoveNotice(both), {
+      kind: "blocked",
+      text: "Permit or lockout not met",
+    });
+    const signed = both.map((check) =>
+      check.check === "permit_or_lockout" ? { ...check, met: true } : check,
+    );
+    assert.equal(startMoveNotice(signed)?.kind, "warn");
+    assert.equal(
+      startMoveNotice(signed.map((check) => ({ ...check, met: true }))),
+      null,
+    );
   });
 
   it("warns on start for unmet checks, and blocks only on permit or lockout", () => {

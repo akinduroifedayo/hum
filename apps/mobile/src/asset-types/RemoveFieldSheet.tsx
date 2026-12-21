@@ -199,8 +199,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  sample: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
-  value: { marginLeft: "auto" },
+  sample: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: spacing.md,
+    rowGap: spacing.unit,
+    paddingVertical: spacing.unit,
+  },
+  value: { marginLeft: "auto", flexShrink: 1, fontVariant: ["tabular-nums"] },
   rules: {
     gap: spacing.sm,
     padding: spacing.lg,

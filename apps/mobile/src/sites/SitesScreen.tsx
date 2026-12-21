@@ -9,11 +9,18 @@ import {
   useState,
 } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
 import { pmsApi } from "../pms/api.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { LocalList } from "../shell/LocalList";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
@@ -33,6 +40,7 @@ import { Banner, NoConnectionBanner, ScreenBar, Snackbar } from "./ui";
 export function SitesScreen({
   view,
   initialSiteId,
+  audit,
   currentCode,
   server,
   token,
@@ -43,6 +51,7 @@ export function SitesScreen({
 }: {
   view: SessionView;
   initialSiteId?: string;
+  audit: AuditAccess | null;
   currentCode: string;
   server: string;
   token: string;
@@ -119,9 +128,14 @@ export function SitesScreen({
   };
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
-  const onlySite =
-    list.mayCreate && list.rows.length === 1 ? list.rows[0] : undefined;
-
+  const onlySite = list.rows.length === 1 ? list.rows[0] : undefined;
+  const showHistory =
+    onlySite?.current && audit?.maySee && audit.scope.siteId === onlySite.id;
+  const activity = useRecordActivity(
+    showHistory ? audit : null,
+    "site",
+    showHistory ? onlySite.id : "",
+  );
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <View
@@ -147,6 +161,9 @@ export function SitesScreen({
         />
         {!ios && notice === "no-connection" ? <NoConnectionBanner /> : null}
         <ScrollView
+          keyboardShouldPersistTaps="handled"
+          onScroll={showHistory ? activity.onScroll : undefined}
+          scrollEventThrottle={100}
           contentContainerStyle={[
             ios ? styles.iosBody : styles.androidBody,
             { paddingBottom: bottomInset + spacing["3xl"] * 2 },
@@ -174,46 +191,66 @@ export function SitesScreen({
               action={{ label: loadError.action, onPress: load }}
             />
           ) : null}
-          <View
-            style={
-              ios
-                ? [
-                    styles.group,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor:
-                        scheme === "dark" ? colors.hairline : "transparent",
-                    },
-                  ]
-                : null
+          <LocalList
+            rows={list.rows}
+            name={sitesScreen.title}
+            text={(row) =>
+              [row.name, row.code, row.time_zone, row.currency].join(" ")
             }
           >
-            {list.rows.map((row, i) => (
-              <Fragment key={row.id}>
-                {i > 0 ? (
-                  <View
-                    style={[
-                      styles.divider,
-                      { backgroundColor: colors.hairline },
-                      ios ? styles.dividerInset : null,
-                    ]}
-                  />
-                ) : null}
-                <Row
-                  row={row}
-                  onPress={row.mayEdit ? () => openEdit(row) : undefined}
-                />
-              </Fragment>
-            ))}
-          </View>
-          {onlySite ? (
-            <View style={styles.note}>
-              <HumText type="body" color={colors.textSecondary}>
-                {sitesScreen.onlySite.title(onlySite.name)}
+            {(visible) => (
+              <View
+                style={
+                  ios
+                    ? [
+                        styles.group,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor:
+                            scheme === "dark" ? colors.hairline : "transparent",
+                        },
+                      ]
+                    : null
+                }
+              >
+                {visible.map((row, i) => (
+                  <Fragment key={row.id}>
+                    {i > 0 ? (
+                      <View
+                        style={[
+                          styles.divider,
+                          { backgroundColor: colors.hairline },
+                          ios ? styles.dividerInset : null,
+                        ]}
+                      />
+                    ) : null}
+                    <Row
+                      row={row}
+                      people={
+                        online?.sites.find((s) => s.id === row.id)?.people
+                      }
+                      onPress={row.mayEdit ? () => openEdit(row) : undefined}
+                    />
+                  </Fragment>
+                ))}
+              </View>
+            )}
+          </LocalList>
+          {showHistory ? (
+            <View style={ios && styles.bleed}>
+              <HumText
+                type="title-section"
+                accessibilityRole="header"
+                color={colors.textPrimary}
+                style={styles.activityHead}
+              >
+                {activityTabLabel(activity)}
               </HumText>
-              <HumText type="body" color={colors.textMuted}>
-                {sitesScreen.onlySite.body}
-              </HumText>
+              <ActivityPanel
+                activity={activity}
+                access={audit}
+                name={onlySite.name}
+              />
             </View>
           ) : null}
         </ScrollView>
@@ -253,12 +290,23 @@ export function SitesScreen({
   );
 }
 
-function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
+function Row({
+  row,
+  people,
+  onPress,
+}: {
+  row: SiteRow;
+  people?: number;
+  onPress?: () => void;
+}) {
   const { colors, platform, scheme, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const tile = codeTile(colors, scheme, row.current);
-  const line = sitesScreen.line(timeZoneLabel(row.time_zone), row.currency);
+  const local = sitesScreen.line(timeZoneLabel(row.time_zone), row.currency);
+  const line = [local, people === undefined ? null : sitesScreen.people(people)]
+    .filter(Boolean)
+    .join(" · ");
   const codeView = (
     <View style={[styles.codeTile, tile.style]}>
       <HumText type="meta" mono color={tile.fg} style={styles.strong}>
@@ -301,8 +349,13 @@ function Row({ row, onPress }: { row: SiteRow; onPress?: () => void }) {
         color={colors.textSecondary}
         lines={{ normal: 2, large: "wrap" }}
       >
-        {line}
+        {local}
       </HumText>
+      {people === undefined ? null : (
+        <HumText type="meta" color={colors.textSecondary} style={styles.strong}>
+          {sitesScreen.people(people)}
+        </HumText>
+      )}
     </View>
   );
   return (
@@ -419,7 +472,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  note: { gap: spacing.unit, paddingHorizontal: spacing.lg },
+  bleed: { marginHorizontal: -spacing.lg },
+  activityHead: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   fabSlot: { position: "absolute", right: spacing.lg },
   fab: {
     flexDirection: "row",

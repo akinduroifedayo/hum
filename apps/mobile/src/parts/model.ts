@@ -1,11 +1,8 @@
 import {
-  flattenPartBins,
   mayHere,
   type PartScope,
   type PartSummary,
   type Session,
-  type StockCounts,
-  sumPartPlacements,
 } from "@hum/session";
 import { stockCopy } from "./copy.ts";
 
@@ -210,10 +207,7 @@ export function filterOfflineParts(
   });
 }
 
-export function verifiedStockTotals(part: PartSummary): StockCounts {
-  const bins = flattenPartBins(part);
-  return bins.length === 0 ? part.totals : sumPartPlacements(bins);
-}
+export { stockTotals as verifiedStockTotals } from "@hum/session";
 
 export function validateMobileAddPart(
   input: { name: string; stock_unit: string; scope: PartScope },

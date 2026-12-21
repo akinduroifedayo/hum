@@ -3,6 +3,41 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.sites.one": "1 person",
+  "mobile.sites.people": "{count} people",
+  "mobile.pmHistory.chart": "Due cycles by date",
+  "mobile.pmHistory.onTime": "On time",
+  "mobile.pmHistory.missed": "Not on time",
+  "mobile.pmHistory.compare": "{onTime} of {due} on time",
+  "mobile.pmHistory.open": "Open {date}, {summary}",
+  "mobile.pmHistory.previous": "Previous period",
+  "mobile.pmHistory.next": "Next period",
+  "mobile.pmHistory.noDue": "No cycles due",
+  "mobile.pms.copiedPm": "Copied from {type} defaults",
+  "mobile.planning.metrics": "Week summary",
+  "mobile.register.showPlan": "Show plan and readiness",
+  "mobile.labour.find": "Find a person",
+  "mobile.labour.noResults": "No matching people",
+  "mobile.register.filters": "Search and filters",
+  "mobile.register.byPriority": "Priority",
+  "mobile.register.byTitle": "Title",
+  "mobile.register.byCode": "ID",
+  "mobile.register.kit": "Parts kit",
+  "mobile.register.machine": "Machine",
+  "mobile.register.permit": "Permit",
+  "mobile.register.tools": "Tools",
+  "mobile.workQueue.find": "Find work, asset or location",
+  "mobile.workQueue.history": "History {count}",
+  "mobile.workQueue.week": "Week",
+  "mobile.workQueue.assetOnly": "This asset only",
+  "mobile.workQueue.children": "Include children",
+  "mobile.people.findAgent": "Find agent",
+  "mobile.workQueue.mine": "Mine {count}",
+  "mobile.workQueue.otherChecks": " +{count}",
+  "mobile.today.continue": "Step {number} of {total}",
+  "mobile.workQueue.clear": "Clear filters",
+  "mobile.workQueue.none": "No work orders match these filters",
+  "mobile.workQueue.results": "{shown} of {total}",
   "mobile.purchase-approval.section": "Purchasing",
   "mobile.purchase-approval.title": "Limits and escalation",
   "mobile.purchase-approval.reload": "Discard and reload",
@@ -127,7 +162,8 @@ export const mobile = {
   "mobile.asset-types.copy.typesScreen.title": "Asset types",
   "mobile.asset-types.copy.typesScreen.back": "Manage",
   "mobile.asset-types.copy.typesScreen.newType": "New asset type",
-  "mobile.asset-types.copy.typesScreen.find": "Find an asset type",
+  "mobile.asset-types.copy.typesScreen.find.summary": "Find type or field",
+  "mobile.asset-types.copy.typesScreen.mostUsed": "Most used",
   "mobile.asset-types.copy.typesScreen.clearSearch": "Clear search",
   "mobile.asset-types.copy.typesScreen.all": "All",
   "mobile.asset-types.copy.typesScreen.starter": "Starter",
@@ -274,6 +310,7 @@ export const mobile = {
   "mobile.asset-types.copy.typePage.moving": "Moving…",
   "mobile.asset-types.copy.criticality.title": "Default criticality",
   "mobile.asset-types.copy.criticality.save": "Save",
+  "mobile.asset-types.copy.criticality.score": "{label}, {score} of 5",
   "mobile.asset-types.copy.criticality.setsLevel": "Sets the level",
   "mobile.asset-types.copy.criticality.levelTitle":
     "Default Criticality {level}",
@@ -1380,6 +1417,9 @@ export const mobile = {
   "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel":
     "Loading document",
   "mobile.documents.model.documentCopy.documents": "Documents",
+  "mobile.documents.findFile": "Find technical files",
+  "mobile.documents.noFiles": "No matching files",
+  "mobile.documents.earlier": "Earlier version",
   "mobile.documents.model.documentCopy.technical": "Technical documents",
   "mobile.documents.model.documentCopy.add": "Add technical document",
   "mobile.documents.model.documentCopy.empty": "No technical documents yet",
@@ -1639,6 +1679,8 @@ export const mobile = {
   "mobile.inbox.InboxTab.ClashSheet.serverWas.2": ", then ",
   "mobile.inbox.InboxTab.ClashSheet.serverWas.3": "Was {show}, then {join}",
   "mobile.inbox.InboxTab.ClashSheet.serverWas.4": "Was {show}",
+  "mobile.inbox.InboxTab.ClashSheet.pending":
+    "Nothing changes until someone chooses.",
   "mobile.inbox.InboxTab.ClashSheet.who": "Someone",
   "mobile.inbox.InboxTab.ClashSheet.who.2": " with {noSignal}",
   "mobile.inbox.InboxTab.ClashSheet.who.3":
@@ -2084,6 +2126,9 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.back": "Back",
   "mobile.people.copy.peopleScreen.manage": "Manage",
   "mobile.people.copy.peopleScreen.addPerson": "Add person",
+  "mobile.people.copy.peopleScreen.findPermission": "Find a permission",
+  "mobile.people.copy.peopleScreen.noPermission":
+    "No permissions match “{query}”.",
   "mobile.people.copy.peopleScreen.filter": "Filter name or email",
   "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
   "mobile.people.copy.peopleScreen.loading": "Loading people",
@@ -2297,6 +2342,15 @@ export const mobile = {
   "mobile.requests.copy.requestsCopy.openWork": "Open work {code}",
   "mobile.requests.copy.requestsCopy.sent": "Sent {at}",
   "mobile.requests.copy.requestsCopy.fromLabel": "From the QR label",
+  "mobile.requests.evidence.title": "Request photo",
+  "mobile.requests.evidence.waiting": "Waiting for upload",
+  "mobile.requests.evidence.open": "View full screen",
+  "mobile.requests.evidence.offline": "Connect to view photo",
+  "mobile.requests.evidence.failed": "Photo unavailable",
+  "mobile.requests.evidence.zoom": "Zoom in",
+  "mobile.requests.evidence.fit": "Fit photo",
+  "mobile.requests.evidence.next": "Next photo",
+  "mobile.requests.evidence.previous": "Previous photo",
   "mobile.requests.copy.requestsCopy.photoNote":
     "Photos open on the web workbench.",
   "mobile.requests.copy.requestsCopy.approve": "Approve into work order",
@@ -2560,6 +2614,7 @@ export const mobile = {
   "mobile.shell.copy.storeLine.4": "Phone store: Ready · {value} waiting",
   "mobile.shell.copy.storeLine.5": "Phone store: Failed ({error})",
   "mobile.shell.sync.changes": "{countText} changes",
+  "mobile.shell.sync.openReview": "Opens Conflicts and review",
   "mobile.shell.sync.syncPill.pill.spokenLabel": "Sync: {spoken}",
   "mobile.shell.sync.syncPill": "Saved on device",
   "mobile.shell.sync.syncPill.2": "Queued · {countText}",
@@ -2747,8 +2802,10 @@ export const mobile = {
     "{formatHours} h · {workOrderStatusLabels}",
   "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.back.label":
     "Planner’s week",
-  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen":
-    "Week {isoWeekNumber} · {siteName} · {siteTimeWords}",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.summary":
+    "{siteName} · {siteTimeWords}",
+  "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.week":
+    "Week {isoWeekNumber}",
   "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.text":
     "Couldn’t load schedule changes.",
   "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.title":
@@ -2774,6 +2831,8 @@ export const mobile = {
   "mobile.work-orders.TodayScreen.TodayScreen.later": "Later today",
   "mobile.work-orders.TodayScreen.TodayScreen.nothingNeedsYou":
     "Nothing needs you right now",
+  "mobile.work-orders.TodayScreen.lastShift":
+    "Done · {shift} · {day} · {length}",
   "mobile.work-orders.TodayScreen.Readout.myTime": "my time",
   "mobile.work-orders.TodayScreen.Readout.steps": "steps",
   "mobile.work-orders.TodayScreen.Readout.priority": "priority",
@@ -2846,6 +2905,7 @@ export const mobile = {
     "Your timer stopped.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleManualTime":
     "Added {duration} to your time worked.",
+  "mobile.work-orders.WorkOrdersScreen.reviewChecks": "Review checks",
   "mobile.work-orders.WorkOrdersScreen.MoveSheet.label":
     "Put on hold. Choose why. Time on hold is counted apart from time worked.",
   "mobile.work-orders.WorkOrdersScreen.MoveSheet": "Put on hold…",
@@ -3582,8 +3642,8 @@ export const mobile = {
   "mobile.work-orders.copy.checklistCopy.stepsLeft": "1 required step left",
   "mobile.work-orders.copy.checklistCopy.stepsLeft.2":
     "{n} required steps left",
-  "mobile.work-orders.copy.checklistCopy.holdsComplete":
-    "Required steps hold Complete",
+  "mobile.work-orders.copy.checklistCopy.holdsComplete.summary":
+    "Complete the required steps first",
   "mobile.work-orders.copy.checklistCopy.missingAnnounce": "1 required step",
   "mobile.work-orders.copy.checklistCopy.missingAnnounce.2":
     "{n} required steps",
@@ -3593,8 +3653,8 @@ export const mobile = {
     "Can’t be scheduled",
   "mobile.work-orders.draft-week.draftCopy.title": "Draft week",
   "mobile.work-orders.draft-week.draftCopy.marker": "Proposal",
-  "mobile.work-orders.draft-week.draftCopy.intro":
-    "Nothing is scheduled until you confirm. Hum checks each placement again when you confirm.",
+  "mobile.work-orders.draft-week.draftCopy.intro.summary":
+    "Confirm to schedule. Hum rechecks each placement.",
   "mobile.work-orders.draft-week.draftCopy.confirm": "Confirm Draft week",
   "mobile.work-orders.draft-week.draftCopy.confirming": "Confirming…",
   "mobile.work-orders.draft-week.draftCopy.cancel": "Cancel",
@@ -3639,6 +3699,11 @@ export const mobile = {
     "Not ready · {join}",
   "mobile.work-orders.draft-week.draftViewOf.summary":
     "{length} placement{s} · {formatHours} h",
+  "mobile.work-orders.draft-week.draftViewOf.needsReview": {
+    one: "Review {count} flagged placement. Edit or leave in the backlog before confirming.",
+    other:
+      "Review {count} flagged placements. Edit or leave in the backlog before confirming.",
+  },
   "mobile.work-orders.draft-week.draftViewOf.flagged":
     "{flaggedCount} placement{s} changed since Hum drafted. Fix {value} or leave {value2} in the backlog, then confirm again.",
   "mobile.work-orders.draft-week.draftViewOf.left.reason": "Not ready · {join}",
@@ -3962,8 +4027,10 @@ export const mobile = {
   "mobile.requests.report.opened": "Opened from QR scan",
   "mobile.requests.report.openedAt": "Opened from QR scan · {site}",
   "mobile.requests.report.detailsAfter": "Details show once it sends",
-  "mobile.requests.report.savedFirst":
-    "Saved on this phone first. It sends even with no signal.",
+  "mobile.add.locationFirst": "Choose a location first",
+  "mobile.requests.report.localDelivery":
+    "Saved on this phone · Sends when online",
+  "mobile.requests.report.placeholder": "What did you notice?",
   "mobile.requests.report.addPhoto": "Add photo",
   "mobile.requests.report.photosKept": "These photos are still on this phone.",
   "mobile.requests.report.wordsKept": "Your words are still on this phone.",
@@ -4013,7 +4080,19 @@ export const mobile = {
   "mobile.home.roleToday.noneWaiting": "No requests waiting for review",
   "mobile.home.roleToday.allReady": "All work orders are ready",
   "mobile.home.roleToday.emptyWeek": "No work orders scheduled this week",
+  "mobile.option.choose": "Choose…",
+  "mobile.option.find": "Search",
+  "mobile.review.answered": "{done} of {total} answered",
+  "mobile.review.readings": "{done} of {total} readings entered",
+  "mobile.review.labels": "Showing {shown} of {total} matches",
+  "mobile.review.noLabels": "No matching labels",
+  "mobile.option.search": "Search · {title}",
+  "mobile.option.empty": "No matching options",
+  "mobile.option.clear": "Clear search",
+  "mobile.home.roleToday.notReadyCount": "{count} not ready",
+  "mobile.home.roleToday.clearDay": "Show full week",
   "mobile.home.roleToday.weekTitle": "Work orders this week",
+  "mobile.home.roleToday.beforeWeek": "Before this week",
   "mobile.home.roleToday.weekCount": {
     one: "{count} work order",
     other: "{count} work orders",
@@ -4103,6 +4182,13 @@ export const mobile = {
   "mobile.inbox.notifications.nounDocument": "Document",
   "mobile.inbox.notifications.nounRequest": "Request",
   "mobile.inbox.notifications.nounAsset": "Asset",
+  "mobile.inbox.notifications.emptyMentions": "No mentions yet",
+  "mobile.inbox.notifications.noUnread": "No unread notifications",
+  "mobile.inbox.notifications.showAll": "Show all notifications",
+  "mobile.inbox.notifications.mentionsHint":
+    "You’ll see messages that mention you here.",
+  "mobile.inbox.notifications.readHint":
+    "You’ve read the notifications in this list.",
   "mobile.inbox.notifications.emptyTitle": "You’re up to date",
   "mobile.inbox.notifications.emptyBody":
     "Work assigned to you, mentions and changes to your work orders show here.",
@@ -4167,6 +4253,9 @@ export const mobile = {
     "A Team lead, Planner or Supervisor can confirm it.",
   "mobile.meters.checkOffline": "Checking a reading needs a connection.",
   "mobile.meters.useChart": "Use per day · Last 30 days",
+  "mobile.meters.earlier": "Previous reading on chart",
+  "mobile.meters.later": "Next reading on chart",
+  "mobile.meters.excluded": "Flagged · Excluded from forecast",
   "mobile.meters.chartAverage": "avg {value} a day",
   "mobile.meters.chartFlagged":
     "Hatched: the flagged reading. Not counted until someone checks it.",
@@ -4363,6 +4452,8 @@ export const mobile = {
   "mobile.pms.copy.outcomes.skipped": "Skipped",
   "mobile.pms.copy.outcomes.paused": "Paused",
   "mobile.pms.copy.outcomes.switched_off": "Switched off",
+  "mobile.pms.copy.dueFirst": "Due first",
+  "mobile.pms.copy.dueFirstLabel": "Sort assets by next due date",
   "mobile.pms.copy.due": "Due {day}",
   "mobile.pms.copy.afterCompletion": "After completion",
   "mobile.pms.copy.switchedOffImported": "Imported switched off for review",
@@ -4963,9 +5054,9 @@ export const mobile = {
     one: "{onTime} of {count} due cycle was done on time.",
     other: "{onTime} of {count} due cycles were done on time.",
   },
-  "mobile.pm-compliance.more": {
-    one: "{count} more on-time cycle would have met the target.",
-    other: "{count} more on-time cycles would have met the target.",
+  "mobile.pm-compliance.more.summary": {
+    one: "{count} on-time cycle short of target",
+    other: "{count} on-time cycles short of target",
   },
   "mobile.pm-compliance.spokenWithState":
     "PM compliance for the whole site is {rate}%, target at least {target}%: {state}.",
@@ -5009,6 +5100,7 @@ export const mobile = {
   "mobile.pm-compliance.crewNote":
     "The PM’s default crew at the due point. Targets apply to the whole site.",
   "mobile.pm-compliance.byAsset": "By asset",
+  "mobile.pm-compliance.findAsset": "Find asset or code",
   "mobile.pm-compliance.assetNote":
     "Lowest first · {shown} of {total} assets. Targets apply to the whole site.",
   "mobile.pm-compliance.showAll": "Show all {total} assets",
@@ -5034,7 +5126,7 @@ export const mobile = {
   "mobile.pm-compliance.cyclesSub": "{cycles} · {group} · {dates}",
   "mobile.pm-compliance.lateNote":
     "Late means done after the tolerance window closed, or still open after it. Late cycles do not count as on time.",
-  "mobile.pm-compliance.cyclesFoot": "Each row opens its cycle on the PM.",
+  "mobile.pmHistory.openOrder": "Open work order {code}",
   "mobile.pm-compliance.cyclesFailed": "Couldn’t load these cycles",
   "mobile.pm-compliance.cyclesFailedBody":
     "Nothing was changed. Try again, or go back and open the number again.",
@@ -5081,11 +5173,6 @@ export const mobile = {
   "mobile.pm-compliance.home.detail": {
     one: "{onTime} of {count} due cycle on time",
     other: "{onTime} of {count} due cycles on time",
-  },
-  "mobile.pm-compliance.home.sentence": {
-    one: "{onTime} of {count} due PM cycle was done on time. On time means completed inside the tolerance window.",
-    other:
-      "{onTime} of {count} due PM cycles were done on time. On time means completed inside the tolerance window.",
   },
   "mobile.pm-compliance.home.openReport": "Open report",
   "mobile.routes.group": "Routes",
@@ -5465,4 +5552,14 @@ export const mobile = {
   },
   "mobile.parts.fitCopy.openPartHint": "Opens part record",
   "mobile.parts.fitCopy.backTo": "Back to {label}",
+  "mobile.equipment.all": "All equipment",
+  "mobile.equipment.tab": "Equipment",
+  "mobile.equipment.filter": "Filter equipment",
+  "mobile.equipment.work": "With open work",
+  "mobile.equipment.open": "{count} open here",
+  "mobile.equipment.openSpoken": "{count} open on this asset",
+  "mobile.assetSections.go": "Go to section",
+  "mobile.assetSections.top": "Overview",
+  "mobile.assetSections.documents": "Documents & details",
+  "mobile.assetSections.downtime": "Downtime",
 } as const satisfies Catalog;

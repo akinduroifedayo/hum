@@ -4,6 +4,17 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.parts.count.find": "Search part, code or bin",
+  "session.parts.count.rooms": "Storeroom",
+  "session.parts.count.all": "All storerooms",
+  "session.parts.count.priority": "Priority bin",
+  "session.parts.count.part": "Part",
+  "session.parts.count.empty": "No matching bins",
+  "session.parts.count.quantityHint": "Use 0 for an empty bin",
+  "session.parts.count.quantityError":
+    "Enter 0 or more, up to 11 digits and 3 decimal places.",
+  "session.parts.count.addReason": "Enter a reason for this count.",
+  "session.parts.count.queue": "Save on device",
   "session.direct-purchases.lineKind": "Purchase type",
   "session.direct-purchases.stock": "Stock part",
   "session.direct-purchases.item": "Direct item",
@@ -155,6 +166,10 @@ export const session = {
   "session.purchases.job": "Work order",
   "session.purchases.jobUnits": "Units for job",
   "session.purchases.units": "Units",
+  "session.purchases.basis": "Order basis",
+  "session.purchases.byUnit": "By the unit",
+  "session.purchases.byUnitFromPack": "By the unit · {size} per pack",
+  "session.purchases.changedValue": "Changed",
   "session.purchases.packs": "Packs",
   "session.purchases.stockUnits": "Stock units",
   "session.purchases.packPrice": "Pack price",
@@ -399,6 +414,12 @@ export const session = {
     "Ask someone who can edit parts at this site to add a bin, then refresh the list.",
   "session.reservations.purchase.addBin": "Add bin",
   "session.reservations.purchase.refreshBins": "Refresh bins",
+  "session.reservations.requiredCount": "Required",
+  "session.reservations.heldCount": "Held",
+  "session.reservations.pickedCount": "Picked",
+  "session.reservations.shortCount": "Short",
+  "session.part-kit.showBins": "Show pick details",
+  "session.part-kit.hideBins": "Hide pick details",
   "session.reservations.title": "Parts required",
   "session.reservations.empty": "No parts required",
   "session.reservations.loading": "Loading required parts…",
@@ -411,7 +432,7 @@ export const session = {
   "session.reservations.part": "Part and location",
   "session.reservations.available": "{count} available",
   "session.reservations.short": "{count} short",
-  "session.reservations.cover": "Reserved {held} of {required}",
+  "session.reservations.covered": "Covered {held} of {required}",
   "session.reservations.picked": "{count} picked",
   "session.reservations.held": "{count} reserved",
   "session.reservations.destination": "Destination work order",
@@ -977,6 +998,24 @@ export const session = {
   "session.planner-week.MONTH_SHORT.10": "Oct",
   "session.planner-week.MONTH_SHORT.11": "Nov",
   "session.planner-week.MONTH_SHORT.12": "Dec",
+  "session.week-draft.review": {
+    one: "Review {count} placement",
+    other: "Review {count} placements",
+  },
+  "session.week-draft.blocked": {
+    one: "{count} placement needs changes",
+    other: "{count} placements need changes",
+  },
+  "session.planner-week.unestimatedWork": {
+    one: "{count} job without an estimate",
+    other: "{count} jobs without estimates",
+  },
+  "session.planner-week.noEstimate": "No estimate",
+  "session.planner-week.estimate": "{count} h",
+  "session.planner-week.spokenEstimate": {
+    one: "{count} hour",
+    other: "{count} hours",
+  },
   "session.planner-week.weekRangeLabel": "Wk {isoWeekNumber} · {span}",
   "session.planner-week.overCapacityText": "{formatHours} h over",
   "session.planner-week.formatOffShiftCrews": "{names} and {names2}",
@@ -1371,6 +1410,7 @@ export const session = {
     "Permit or lockout",
   "session.work-order-readiness.readinessCheckLabels.tools_or_contractor_booked":
     "Tools or contractor booked",
+  "session.work-order-readiness.startPermit": "Permit or lockout not met",
   "session.work-order-readiness.readinessLine": "Ready",
   "session.work-order-readiness.readinessLine.2": "Not ready: {checkList}",
   "session.work-order-readiness.readinessCount": {
@@ -1582,6 +1622,15 @@ export const session = {
   "session.notificationSettings.push": "Push",
   "session.notificationSettings.email": "Email",
   "session.notificationSettings.event": "Event",
+  "session.notificationSettings.events": "Events",
+  "session.notificationSettings.find": "Find an event",
+  "session.notificationSettings.empty": "No matching events",
+  "session.notificationSettings.followOn": "Use site {channel} · On",
+  "session.notificationSettings.followOff": "Use site {channel} · Off",
+  "session.notificationSettings.leave": "Discard notification changes?",
+  "session.notificationSettings.keep": "Keep editing",
+  "session.notificationSettings.discard": "Discard",
+  "session.notificationSettings.unsaved": "Unsaved changes",
   "session.notificationSettings.channelFor": "{channel} for {event}",
   "session.notificationSettings.pushOff":
     "Your Admin has turned off push on this server. Your inbox keeps every notification.",
@@ -1673,6 +1722,12 @@ export const session = {
   "session.notifications.what.partFitRemoved": "Spare part unlinked",
   "session.notifications.what.vendorCreated": "Vendor added",
   "session.notifications.what.stockBelowMinimum": "Stock below minimum",
+  "session.parts.availability.label": "Availability",
+  "session.parts.availability.all": "All {count}",
+  "session.parts.availability.unavailable": "None free {count}",
+  "session.parts.availability.ordered": "On order {count}",
+  "session.parts.availability.empty": "No parts match this filter",
+  "session.parts.availability.clear": "Show all results",
   "session.parts.stockTargets.title": "Stock targets",
   "session.parts.stockTargets.edit": "Edit stock targets",
   "session.parts.stockTargets.minimum": "Minimum",
@@ -2606,12 +2661,12 @@ export const session = {
     other: "Opens {count} days before",
   },
   "session.default-pms.sharedAcross": "Shared across {organisation}",
-  "session.default-pms.intro":
-    "Each new {type} asset gets a copy of these PMs, switched off. A planner switches on the ones that asset needs. Default PMs repeat by time only.",
-  "session.default-pms.introPhone":
-    "Each new {type} asset gets a copy of these PMs, switched off. A planner switches on the ones that asset needs.",
-  "session.default-pms.startingPoints":
-    "These are starting points, not requirements. A planner sets each one to the maker’s schedule before switching it on.",
+  "session.default-pms.intro.summary":
+    "New {type} assets get a copy, switched off. Default PMs repeat by time only.",
+  "session.default-pms.introPhone.summary":
+    "New {type} assets get a copy, switched off.",
+  "session.default-pms.startingPoints.summary":
+    "Optional. Planners set the maker’s schedule before switching each PM on.",
   "session.default-pms.frequentCheck":
     "Daily, per-shift or weekly checks may also be required for this type. Set these up for your site.",
   "session.default-pms.readOnly":

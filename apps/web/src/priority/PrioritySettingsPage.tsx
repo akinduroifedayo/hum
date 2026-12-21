@@ -40,7 +40,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
-import { SettingsTray } from "../sites/SitesPage.tsx";
+import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
@@ -53,18 +53,7 @@ export interface PrioritySettingsPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
-  nav: {
-    onPurchasing?: () => void;
-    onSites?: () => void;
-    onPeople?: () => void;
-    onAssetTypes: () => void;
-    onAudit?: () => void;
-    onAi?: () => void;
-    onHoldReasons?: () => void;
-    onCloseOut?: () => void;
-    onRequestLinks?: () => void;
-    onCrews?: () => void;
-  };
+  nav: SettingsLinks;
   /** Unsaved changes: the shell asks before anything leaves the page. */
   onDirty: (dirty: boolean) => void;
   /** The server refused: the person's roles changed; refresh the session. */
@@ -263,6 +252,8 @@ export function PrioritySettingsPage({
       onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
+      onLabour={navigate(nav.onLabour)}
+      onNotificationDefaults={navigate(nav.onNotificationDefaults)}
       onClose={compact ? closeDrawer : undefined}
     />
   );
@@ -458,6 +449,7 @@ function TablePage({
   const cell = (urgency: Urgency, level: CriticalityLevel) => (
     <select
       className="hum-input pri-select"
+      data-priority={draft.table[urgency][level]}
       aria-label={words.cellLabel(urgencyLabels[urgency], level)}
       value={draft.table[urgency][level]}
       disabled={disabled}

@@ -1,10 +1,6 @@
-# BRAND.md: the Hum brand
+# Hum Blue
 
-**Status:** locked by Ife on 2026-12-06. Written by the design lead from the final brand set: sheets 57–72 on the [R8 page of the Paper brand file](https://app.paper.design/file/01M948RD737MN62V8KMDMM05RJ/p-7-0). The decisions behind it are in `specs/hum-brand-and-landing.md`.
-
-This file covers how Hum looks and sounds on its touchpoints: the landing page, app store listings, docs, slides, print, labels and stickers. Source assets are in [`brand/`](brand/).
-
-**The product UI is not covered here.** Product screens still follow `DESIGN.md` and `@hum/tokens`. That stays true until the colour-splash pass after the build or pilot, which gets its own spec. Nothing in this file is a token, so never copy a hex from it into app code.
+Direction A, working brand system. The launch materials from December 6 are the historical baseline. This update covers product identity, application icons, navigation, typography and colour. The safety and photography guidance below still applies.
 
 ## 1. The idea
 
@@ -15,152 +11,34 @@ This file covers how Hum looks and sounds on its touchpoints: the landing page, 
   - *Persuade* on touchpoints: the page, listings, print and social. The brand leads here.
   - *Operate* in the app. Brand shows only in precise details: the logo, empty states and first run.
 
-## 2. Logo: the Asset tag
+## 2. The machine tag
 
-The logo is the tag that Hum prints for every machine, with an h built from nine modules and a Barlow wordmark beside it. It is signed off as final (sheets 57–58).
+A cut shoulder, a punched hole and a rounded lowercase h identify Hum. The clipped corner tells the tag apart from a document or a padlock. The lowercase wordmark repeats the shoulder of the h in the u and m. Leave one quarter of the tag height clear around the lockup.
 
-### Construction (32-unit grid, 1 module = 4 units)
+- Use [horizontal blue](brand/logo/hum-lockup-horizontal-blue.svg) on a light surface and [ice](brand/logo/hum-lockup-horizontal-ice.svg) on a dark surface. Use the stacked versions where width is limited.
+- Use the 24 × 32 master above 16 px. At exactly 16 px use the pixel-aligned cut with the square hole. The 16 px mark fits a 16 × 16 viewport.
+- Use the [app icon](brand/app-icon/app-icon.svg) with no extra rounding. The platform supplies its own mask. Android uses separate foreground, background and monochrome layers.
+- The original violet, lilac and porcelain filenames remain for compatibility. New placements should use blue, ice, white or black.
 
-| Part | Rule |
-|---|---|
-| Body | 24 × 32 units with 4-unit corners. It hangs straight and never rotates at rest. The one swing in the logo reveal is the only exception (section 9). |
-| Eyelet | A 4-unit circle centred 5 units from the top. It is always open, so the ground shows through. |
-| The h | Nine 4-unit modules on a 4-unit pitch, 6 units off the foot. It is a cut-out, never filled. Seams between the modules (0.5 unit) show only at 96 px and up (`hum-mark-seams-*.svg`). Below that the h is solid. |
-| Wordmark | "Hum" in Barlow Semi Condensed 700, +1% tracking, sentence case. Use the outlined SVGs and never retype it. |
-| Horizontal lockup | Tag, then word. The gap between them is 0.16 × the tag box height, and the word's baseline sits just above the tag's foot. This is the primary lockup. |
-| Stacked lockup | The word is centred under the tag, with a gap of 0.14 × the tag height. Use it where the space is square or tall. |
+## 3. Colour
 
-### Clear space and minimum sizes
-
-- **Clear space:** x = 8 units (a third of the tag's width) on every side of the mark and of every lockup. Nothing enters it: no text, edges, rules or other logos.
-
-| Use | Minimum |
-|---|---|
-| Mark | 16 px / 6 mm. At exactly 16 px, use the pixel cut (`hum-mark-16-*.svg`): a 12 × 16 body, 2 px corners, a square 2 px eyelet and 2 px strokes, with no anti-aliased edges. |
-| Horizontal lockup | Tag 20 px / 8 mm tall, about 66 px wide. |
-| Stacked lockup | Tag 32 px / 12 mm tall, so the word is at least 20 px. |
-| Seamed h | 96 px and up only: large print and signage. |
-
-### Colour versions
-
-The tag and the word are always one colour. Six versions are allowed:
-
-| Version | Logo on ground | Use |
+| Use | Day | Night |
 |---|---|---|
-| Primary | Violet 700 on Porcelain | Default on light grounds. |
-| On violet | Porcelain on Violet 700 | Violet bands and the app icon. |
-| Reversed | Lilac 200 on Violet 950 | The brand's night: marketing, social, print. |
-| On marigold | Violet 950 on Marigold 300 | Rare. Only where Marigold is already the ground. |
-| One colour, dark | Black | Fax, stamp, etch. |
-| One colour, light | White | Vinyl, and on top of a solid Violet plate over a photo. |
+| Primary button | #304FD3 | #304FD3 |
+| Button label | #FFFFFF | #FFFFFF |
+| Selected ink | #304FD3 | #9CB6FF |
+| Selected ground | #E9EEFF | #24365F |
+| Canvas | #F4F6FA | #10151F |
+| Record | #FFFFFF | #161D2A |
+| Heading | #192239 | #EFF4FF |
+| Secondary | #606D83 | #ADBBD2 |
+| Divider | #E3E7ED | #2D3749 |
 
-### Misuse
-
-Never do any of these to the logo:
-
-- Rotate the tag. It hangs straight.
-- Stretch it, squash it, or change the word's tracking.
-- Use a status colour on it.
-- Outline the tag or close the eyelet.
-- Add shadows, gradients or bevels.
-- Retype the word, or set it in capitals.
-- Put the word first, or stack the parts sideways.
-- Place it on a busy photo without a solid plate behind it.
-
-### App icon
-
-- **Design:** a Violet 700 ground with a Porcelain tag at 62% of the icon height. This keeps Marigold for actions.
-- **No extras:** no frame, gradient or added detail.
-- **Dark variant:** a Lilac 200 tag on Violet 950.
-- **Tinted variant (iOS):** a greyscale source, white tag on black.
-- **Android adaptive icon:** a Porcelain tag on a Violet background. The tag is 50% of the 72 dp safe zone.
-- **20 px and below:** the icon switches to the 16 px cut.
-
-## 3. Colour: Violet Enamel
-
-### Roles
-
-| Role | Colour | Hex | Use | Never |
-|---|---|---|---|---|
-| The message | Violet 700 | `#3D2594` | Wordmark, headlines, label header, brand fields. | Status. |
-| Drawings and reverse | Lilac 200 | `#D7BEFF` | Illustration, the reverse mark on dark. | Text on a light ground (about 1.5:1). |
-| The action | Marigold 300 | `#F5BD54` | One call to action per view, the label's scan strip. Text on it is Violet 950. | Any state. It sits only 4.7 ΔE00 from dark Amber, so it never marks one. |
-| Daylight ground | Porcelain 50 | `#F7F3EC` | Page ground, label stock. | — |
-
-- **Brand night:** Violet 950 `#1A1033`, for marketing, social and print.
-- **Neutral night:** Porcelain 950 `#15121C`, for long reading. The product's dark theme will start from it.
-- **The action on the neutral night** turns Porcelain, so Marigold never has to glow.
-
-### Area mix on brand surfaces
-
-These shares exclude photos and type:
-
-```chart
-type: pie
-title: Area mix on brand surfaces
-unit: %
-colour,share
-Porcelain,52
-Violet,24
-Lilac,10
-Violet 950,8
-Marigold,6
-```
-
-### Ramps
-
-These are OKLab steps between the locked anchors. They are primitives for brand work, not app tokens.
-
-| Step | Violet | Marigold | Porcelain |
-|---|---|---|---|
-| 50 | `#F8F4FF` | `#FFF9EC` | `#F7F3EC` ground |
-| 100 | `#EEE4FF` | `#FDEDD0` | `#EFE9DF` |
-| 200 | `#D7BEFF` Lilac | `#FAD697` | `#D2CCC5` |
-| 300 | `#BB9CFF` | `#F5BD54` action | `#B5B0AC` |
-| 400 | `#9B78F2` | `#D3A246` | `#9A9594` |
-| 500 | `#7B55DE` | `#B28737` | `#7F7A7C` |
-| 600 | `#5C38BE` | `#926E2A` | `#656165` |
-| 700 | `#3D2594` Violet | `#74551D` | `#4C494F` |
-| 800 | `#2F1D71` | `#573D10` | `#35323A` |
-| 900 | `#22154F` | `#3B2705` | `#1F1C26` |
-| 950 | `#1A1033` night | `#2E1D02` | `#15121C` ink |
-
-- **Locked anchors:** Violet 100, 200, 700, 900 and 950, Marigold 300 and Porcelain 50.
-- **Print and illustration only:** Marigold 600–800.
-
-### Approved text pairs (WCAG AA needs 4.5:1)
-
-| Text on ground | Ratio |
-|---|---|
-| Porcelain 950 on Porcelain | 16.7:1 |
-| White on Violet 700 | 11.1:1 |
-| Lilac 200 on Violet 950 | 10.9:1 |
-| Violet 950 on Marigold 300 | 10.5:1 |
-| Violet 700 on Porcelain | 10.0:1 |
-| Lilac 100 on Violet 700 | 9.1:1 |
-
-Lilac and Marigold are never text on a light ground.
-
-### Brand vs status
-
-- **Status colours stay separate.** The status colours (Cobalt, Emerald, Amber, Crimson in `DESIGN.md`) are not part of the brand palette and keep their meanings.
-- **Brand colour never signals state.** It never says ready, late, blocked or selected.
-- **Status never decorates.** Keep status colours out of illustrations, photo treatments and the logo.
-- **Status needs more than colour.** Red and Amber look alike to people with red-green colour blindness (deutan), so wherever status appears, an icon and a word carry it too.
+Use the semantic roles in [tokens.ts](packages/tokens/src/tokens.ts). The contrast table in [DESIGN.md](DESIGN.md) records foreground and ground for both modes. Existing violet identifiers are compatibility names. Keep green for successful checks, amber for attention and red for stoppages or failures. Pair status with a label and a symbol.
 
 ## 4. Type
 
-| Face | Weights | Use |
-|---|---|---|
-| Barlow Semi Condensed | 600, 700 | Display only, from 20 px up: headlines, the wordmark, asset IDs on labels and stickers. It is condensed like plant signage, so a long asset name stays on one line. Never body text, buttons or UI. |
-| Geist | 400, 500, 600 | Body, buttons, forms, captions. |
-| JetBrains Mono | 500 | IDs, times, readings and counts, and nothing else, so every number in a column lines up. |
-
-- **Scale:** ratio 1.25 from a 16 px base: 13 · 16 · 20 · 25 · 31 · 39 · 49.
-- **Tracking:** Barlow −0.5% at 49 px and up. Geist 0. Mono +2%.
-- **Example:** "Keep the record with the machine." in Barlow 700, then "Scan the asset tag to see the machine's work history and what's due next." in Geist 400, with `WO-1068 · 06:00–18:00 · 14,280 hr` in Mono.
-
-All three faces are free under the SIL Open Font License from Google Fonts or their own repositories. The wordmark SVGs are outlined, so they need no font.
+Geist carries titles, controls and reading text. Use tabular numerals for quantities, costs and time. Preserve the monospace treatment of short identifiers. The outlined lowercase logo is a separate drawing. Avoid resetting product names in all caps.
 
 ## 5. Icons
 
@@ -177,7 +55,7 @@ All three faces are free under the SIL Open Font License from Google Fonts or th
 - **Size tokens:** 16, 20, 24 and 32. Touch targets stay 44 pt (iOS) and 48 dp (Android) whatever the glyph size. Icon-only buttons get an accessible name.
 - **Starter set:** 24 icons in [`brand/icons/`](brand/icons/), drawn with `currentColor`.
 
-## 6. Illustration: crew at the machine, in Plate
+## 6. Legacy illustration reference (original print palette): crew at the machine, in Plate
 
 Plate draws real crews at real machines in flat enamel shapes. There is no mascot.
 
@@ -356,7 +234,7 @@ These were explored and dropped. Don't use them as a motif, a hero layer or a de
 
 | Folder | Files |
 |---|---|
-| `brand/logo/` | `hum-mark-*`, `hum-mark-16-*` (16 px cut), `hum-lockup-horizontal-*`, `hum-lockup-stacked-*` and `hum-wordmark-*`, each in `violet`, `porcelain`, `lilac`, `violet-950`, `black` and `white` (see section 2 for each one's ground). `hum-mark-seams-*` for 96 px and up. All are vector, with the wordmark outlined. Bounds are tight, so add clear space around them. |
+| `brand/logo/` | `hum-mark-*`, `hum-mark-16-*` (16 px cut), `hum-lockup-horizontal-*`, `hum-lockup-stacked-*` and `hum-wordmark-*`, in blue, ice, black and white. The seam studies are archival. All are vector, with the wordmark outlined. Bounds are tight, so add clear space around them. |
 | `brand/app-icon/` | `app-icon.svg` (full-bleed square: iOS and Expo apply the mask), `app-icon-rounded.svg` (for docs, listings and slides), `app-icon-dark.svg`, `app-icon-tinted.svg`, `app-icon-small.svg` (16 px cut), `android-adaptive-{foreground,background,monochrome}.svg` (108 dp canvas), `maskable.svg`, `favicon.svg` (16 px cut, Lilac in dark mode). |
 | `brand/app-icon/png/` | `app-icon-1024.png`, `app-icon-dark-1024.png`, `app-icon-tinted-1024.png`, `android-adaptive-foreground-1024.png`, `android-adaptive-monochrome-1024.png`, `play-store-512.png`, `apple-touch-icon-180.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon-32.png`, `favicon-16.png`. Expo builds every other iOS and Android size from the 1024 sources. |
 | `brand/icons/` | The 24 starter icons, outline, `currentColor`, 1.75 stroke. |

@@ -3,6 +3,7 @@ import { t as partText } from "@hum/i18n/session";
 import {
   auditMonoValue,
   checklistValueOf,
+  codeDifference,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -809,7 +810,9 @@ function LateSheet({
     rows[0] &&
     field &&
     current &&
-    Object.hasOwn(current, field)
+    Object.hasOwn(current, field) &&
+    current[field] != null &&
+    current[field] !== ""
       ? copy.fieldStays(rows[0].field, show(current[field]))
       : null;
   const note = acceptsAsNote(item);
@@ -1201,10 +1204,6 @@ function isBlank(value: unknown): boolean {
   );
 }
 
-function inSentence(label: string): string {
-  return label.charAt(0).toLowerCase() + label.slice(1);
-}
-
 function shownValue(
   value: unknown,
   nameOf: (id: string) => string | undefined,
@@ -1450,6 +1449,7 @@ function SecondaryButton({
 }
 
 function ValueCard({
+  comparedWith,
   label,
   tag,
   field,
@@ -1461,6 +1461,7 @@ function ValueCard({
   label: string;
   tag: string;
   field: string;
+  comparedWith?: string;
   value: string;
   meta: string[];
   was?: string;
@@ -1468,6 +1469,8 @@ function ValueCard({
 }) {
   const { colors } = useShell();
   const mono = auditMonoValue(field, value);
+  const difference =
+    mono && comparedWith ? codeDifference(value, comparedWith) : null;
   return (
     <View
       style={[
@@ -1499,8 +1502,30 @@ function ValueCard({
         mono={mono}
         color={colors.textPrimary}
         style={mono ? styles.monoValue : null}
+        accessibilityLabel={spokenText(difference ? value : undefined)}
       >
-        {value}
+        {difference ? (
+          <>
+            {difference.before}
+            <HumText
+              type="title-section"
+              mono
+              color={colors.textPrimary}
+              style={[
+                styles.monoValue,
+                {
+                  backgroundColor: colors.focusBg,
+                  textDecorationLine: "underline",
+                },
+              ]}
+            >
+              {difference.changed}
+            </HumText>
+            {difference.after}
+          </>
+        ) : (
+          value
+        )}
       </HumText>
       {meta.map((line) => (
         <HumText key={line} type="meta" color={colors.textMuted}>
@@ -1624,17 +1649,6 @@ function ClashSheet({
         : t("mobile.inbox.InboxTab.ClashSheet.serverWas.4", {
             show: show(c.base_value),
           });
-  const who = t("mobile.inbox.InboxTab.ClashSheet.who.3", {
-    value: c.client_name ?? t("mobile.inbox.InboxTab.ClashSheet.who"),
-    inSentence: inSentence(deviceLabel(c, deviceId)),
-    at: at(made.at),
-    value2: c.client_made_offline
-      ? t("mobile.inbox.InboxTab.ClashSheet.who.2", { noSignal: copy.noSignal })
-      : "",
-    value3: last?.name ?? t("mobile.inbox.InboxTab.ClashSheet.who"),
-    at2: at(last?.at ?? c.created_at),
-  });
-
   const save = () => {
     const value = correctedValue(c.table_name, c.field, text);
     if (!value) return setProblem(copy.correctedProblem);
@@ -1645,13 +1659,21 @@ function ClashSheet({
   return (
     <View style={styles.sheet}>
       <RecordLine record={item.record} actions={actions} />
-      <Heading pill={copy.needsReview} title={clashTitle(c)} body={who} />
+      <Heading
+        pill={copy.needsReview}
+        title={clashTitle(c)}
+        body={t("mobile.inbox.InboxTab.ClashSheet.pending")}
+      />
       <ValueCard
         label={deviceLabel(c, deviceId)}
         tag={copy.device}
         field={field}
         value={show(c.client_value)}
+        comparedWith={show(item.now.value)}
         meta={[
+          ...(c.client_device_id === deviceId && c.client_name
+            ? [c.client_name]
+            : []),
           t("mobile.inbox.InboxTab.ClashSheet.meta", {
             at: at(made.at),
             value: c.client_made_offline ? ` · ${copy.noSignal}` : "",
@@ -1674,6 +1696,7 @@ function ClashSheet({
         tag={copy.server}
         field={field}
         value={show(item.now.value)}
+        comparedWith={show(c.client_value)}
         meta={last ? [`${last.name ?? ""} · ${at(last.at)}`] : []}
         was={serverWas}
       />

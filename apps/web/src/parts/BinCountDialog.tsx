@@ -1,5 +1,16 @@
-import { binCountPath, binCountResult, type PartBinView } from "@hum/session";
+import {
+  binCountPath,
+  binCountResult,
+  countQuantityValid,
+  type PartBinView,
+  countRegisterWords as shelf,
+} from "@hum/session";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/input-group.tsx";
 import { humFetch } from "../api-call.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { partsCopy } from "../parts-copy.ts";
@@ -8,6 +19,7 @@ export function BinCountDialog({
   siteId,
   siteName,
   part,
+  unit,
   bin,
   balanceVersion,
   assignmentId,
@@ -19,6 +31,7 @@ export function BinCountDialog({
   siteId: string;
   siteName: string;
   part: string;
+  unit?: string;
   bin: Pick<PartBinView, "id" | "storeroom_name" | "bin_name">;
   assignmentId?: string;
   balanceVersion: number;
@@ -32,6 +45,10 @@ export function BinCountDialog({
   const active = useRef(true);
   const inFlight = useRef(false);
   const title = useId();
+  const qtyId = useId();
+  const [touched, setTouched] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const reasonField = useRef<HTMLTextAreaElement>(null);
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [attempt, setAttempt] = useState<{ id: string; counted_at: string }>();
@@ -48,7 +65,16 @@ export function BinCountDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!online || inFlight.current || refused || !reason.trim()) return;
+    if (!online || inFlight.current || refused) return;
+    setTouched(true);
+    if (!countQuantityValid(quantity)) {
+      field.current?.focus();
+      return;
+    }
+    if (!reason.trim()) {
+      reasonField.current?.focus();
+      return;
+    }
     inFlight.current = true;
     setSaving(true);
     setMessage("");
@@ -105,24 +131,46 @@ export function BinCountDialog({
       <h2 id={title} className="hum-type-title-section">
         {words.action}
       </h2>
-      <p>
-        {siteName} · {part} · {bin.storeroom_name} · {bin.bin_name}
-      </p>
-      <form className="parts-form" onSubmit={submit}>
-        <label className="parts-field">
-          {words.quantity}
-          <input
-            required
-            inputMode="decimal"
-            pattern="(?:0|[1-9][0-9]{0,10})(?:\.[0-9]{1,3})?"
-            readOnly={attempt !== undefined}
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-          />
-        </label>
+      <div className="count-identity">
+        <strong>{bin.bin_name}</strong>
+        <div>
+          <b>{part}</b>
+          <p>
+            {siteName} · {bin.storeroom_name}
+          </p>
+        </div>
+      </div>
+      <form className="parts-form" noValidate onSubmit={submit}>
+        <div className="hum-field">
+          <label htmlFor={qtyId}>{words.quantity}</label>
+          <InputGroup>
+            <InputGroupInput
+              id={qtyId}
+              ref={field}
+              aria-invalid={touched && !countQuantityValid(quantity)}
+              aria-describedby={`${qtyId}-hint`}
+              placeholder={shelf.quantityHint}
+              required
+              inputMode="decimal"
+              readOnly={attempt !== undefined}
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+            {unit && (
+              <InputGroupAddon align="inline-end">{unit}</InputGroupAddon>
+            )}
+          </InputGroup>
+          {touched && !countQuantityValid(quantity) ? (
+            <p id={`${qtyId}-hint`} className="parts-field-error" role="alert">
+              {shelf.quantityError}
+            </p>
+          ) : null}
+        </div>
         <label className="parts-field">
           {words.reason}
           <textarea
+            ref={reasonField}
+            aria-invalid={touched && !reason.trim()}
             required
             maxLength={500}
             readOnly={attempt !== undefined}
@@ -130,6 +178,11 @@ export function BinCountDialog({
             onChange={(event) => setReason(event.target.value)}
           />
         </label>
+        {touched && !reason.trim() ? (
+          <p className="parts-field-error" role="alert">
+            {shelf.addReason}
+          </p>
+        ) : null}
         {message && (
           <p className="parts-field-error" role="alert">
             {message}

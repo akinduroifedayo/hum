@@ -35,11 +35,11 @@ describe("humTheme", () => {
 });
 
 describe("nativeTextStyle", () => {
-  const barlow = "Barlow Semi Condensed";
+  const display = "Geist";
   const expected = {
     ios: {
-      "large-title": [38, "700", barlow],
-      "title-page": [28, "700", barlow],
+      "large-title": [38, "700", display],
+      "title-page": [28, "700", display],
       "title-section": [17, "600", "Geist"],
       "row-title": [16, "600", "Geist"],
       body: [15, "400", "Geist"],
@@ -47,8 +47,8 @@ describe("nativeTextStyle", () => {
       pill: [13, "600", "Geist"],
     },
     android: {
-      "large-title": [36, "700", barlow],
-      "title-page": [26, "700", barlow],
+      "large-title": [36, "700", display],
+      "title-page": [26, "700", display],
       "title-section": [16, "600", "Geist"],
       "row-title": [16, "600", "Geist"],
       body: [15, "400", "Geist"],
@@ -57,7 +57,7 @@ describe("nativeTextStyle", () => {
     },
   } as const;
 
-  it("uses DESIGN.md's sizes per platform, Barlow on titles only", () => {
+  it("uses DESIGN.md's sizes per platform, Geist for both titles and labels", () => {
     for (const platform of ["ios", "android"] as const) {
       for (const [role, [fontSize, fontWeight, fontFamily]] of Object.entries(
         expected[platform],
@@ -125,7 +125,7 @@ describe("nativeTitleMaxScale (DESIGN.md Display Title Cap, #817)", () => {
       ) as NativeTypeRole[]) {
         const style = nativeTextStyle(platform, role);
         const max = nativeTitleMaxScale(platform, role);
-        if (style.fontFamily !== "Barlow Semi Condensed") {
+        if (style.fontSize < 20) {
           assert.equal(max, undefined, `${platform} ${role} keeps scaling`);
           continue;
         }

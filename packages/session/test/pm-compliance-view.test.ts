@@ -5,6 +5,7 @@ import {
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
   pmComplianceCycleLine,
+  pmCompliancePeriods,
   pmComplianceScopeCycles,
 } from "../src/index.ts";
 
@@ -247,5 +248,66 @@ describe("the cycles a number counts", () => {
       pmComplianceScopeCycles(all, "paused").map((c) => c.outcome),
       ["paused"],
     );
+  });
+});
+
+describe("PM compliance history", () => {
+  it("uses the placement day, keeps two checkpoints distinct and drops exclusions from the denominator", () => {
+    const range = { from: "2026-12-20", to: "2026-12-22" };
+    const periods = pmCompliancePeriods(range, [
+      cycle({ on: range.from, outcome: "on_time" }),
+      cycle({ on: range.from, outcome: "early" }),
+      cycle({ on: range.to, outcome: "late" }),
+      cycle({ on: range.to, outcome: "skipped" }),
+      cycle({ on: range.to, outcome: "overdue" }),
+      cycle({ on: range.to, outcome: "paused" }),
+      cycle({ on: "2026-12-21", outcome: "switched_off" }),
+      cycle({ on: "2026-12-23", outcome: "late" }),
+    ]);
+    assert.deepEqual(
+      periods.map((p) => [p.from, p.to, p.due, p.on_time]),
+      [
+        [range.from, range.from, 2, 1],
+        ["2026-12-21", "2026-12-21", 0, 0],
+        [range.to, range.to, 3, 0],
+      ],
+    );
+    assert.deepEqual(
+      parsePmComplianceAnswer({ ...answer, periods }).periods,
+      periods,
+    );
+    assert.equal(parsePmComplianceAnswer(answer).periods, undefined);
+    assert.throws(() =>
+      parsePmComplianceAnswer({
+        ...answer,
+        periods: [{ ...periods[0], due: "3" }],
+      }),
+    );
+  });
+  it("clips weeks at both ends and bounds very long custom ranges", () => {
+    const range = { from: "2026-12-20", to: "2027-01-20" };
+    const bars = pmCompliancePeriods(range, [
+      cycle({ on: range.from, outcome: "on_time" }),
+      cycle({ on: range.to, outcome: "early" }),
+    ]);
+    assert.deepEqual(bars[0], {
+      from: range.from,
+      to: range.from,
+      due: 1,
+      on_time: 1,
+    });
+    assert.equal(bars[1]?.from, "2026-12-21");
+    assert.deepEqual(bars.at(-1), {
+      from: "2027-01-18",
+      to: range.to,
+      due: 1,
+      on_time: 0,
+    });
+    const long = pmCompliancePeriods(
+      { from: "2001-01-01", to: "2026-12-21" },
+      [],
+    );
+    assert.ok(long.length <= 31);
+    assert.equal(long.at(-1)?.to, "2026-12-21");
   });
 });

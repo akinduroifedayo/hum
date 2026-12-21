@@ -1,3 +1,4 @@
+import { notificationSettingsCopy } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useRef } from "react";
 import type { NotificationView } from "../notifications-api.ts";
@@ -51,8 +52,19 @@ export function NotificationsPage({
           {notifications.feed.load === "failed" ? null : (
             <MarkAllRead notifications={notifications} />
           )}
+          {onOpenSettings ? (
+            <button
+              type="button"
+              className="notif-icon-btn"
+              aria-label={notificationSettingsCopy.settings}
+              onClick={onOpenSettings}
+            >
+              <Icon id="gear" size={iconSize.small} />
+            </button>
+          ) : null}
         </header>
         <NotificationList
+          fullPage
           notifications={notifications}
           timeZone={timeZone}
           onOpenRow={onOpenRow}

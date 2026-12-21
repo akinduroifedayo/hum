@@ -6,6 +6,7 @@ import {
   type PersonDetail,
   type PersonProblem,
   type PersonWithLink,
+  permissionMatches,
   type Role,
   type RoleChangeAnswer,
   type RoleEdit,
@@ -55,6 +56,8 @@ import {
   showsLinkStep,
 } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordSearch } from "../shell/RecordSearch.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import { CopyButton, copyText, LinkField } from "./CopyLink.tsx";
 import { RolePicker, SitePicker } from "./RolePicker.tsx";
 import { useMailOn } from "./useMailOn.ts";
@@ -460,36 +463,74 @@ function RolesSection({
   );
 }
 
-function CanDo({ person, site }: { person: PersonDetail; site: Site }) {
+function CanDo({
+  person,
+  site,
+  compact = false,
+}: {
+  person: PersonDetail;
+  site: Site;
+  compact?: boolean;
+}) {
   const roles = person.sites.find((s) => s.id === site.id)?.roles ?? [];
+  const [query, setQuery] = useState("");
   const { may, mayNot } = abilities(roles, person.company_role);
+  const shown = (labels: string[]) =>
+    labels.filter((label) => permissionMatches(query, label));
+  const allowed = shown(may);
+  const denied = shown(mayNot);
   return (
     <section className="person-section">
       <div className="person-section-head">
-        <h2 className="person-section-title">
-          {peopleCopy.canDoAt(firstName(person.name), site.name)}
-        </h2>
+        {compact ? null : (
+          <h2 className="person-section-title">
+            {peopleCopy.canDoAt(firstName(person.name), site.name)}
+          </h2>
+        )}
+        <RecordSearch
+          label={peopleCopy.findPermission}
+          query={query}
+          onChange={setQuery}
+        />
       </div>
-      <div className="can-do">
-        <ul aria-label={peopleCopy.may}>
-          {may.map((label) => (
-            <li key={label}>
-              <span className="can-do-mark is-may" aria-hidden="true">
-                <Icon id="check" size={iconSize.compact} />
-              </span>
-              {label}
-            </li>
-          ))}
-        </ul>
-        <ul aria-label={peopleCopy.mayNot}>
-          {mayNot.map((label) => (
-            <li key={label} className="is-not">
-              <span className="can-do-mark" aria-hidden="true" />
-              {label}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {!allowed.length && !denied.length ? (
+        <p className="person-note" role="status">
+          {peopleCopy.noMatches(query)}
+        </p>
+      ) : (
+        <div className="can-do">
+          <details open>
+            <summary>
+              {peopleCopy.may} <span>{allowed.length}</span>
+              <Icon id="chevron-down" size={15} />
+            </summary>
+            <ul aria-label={peopleCopy.may}>
+              {allowed.map((label) => (
+                <li key={label}>
+                  <span className="can-do-mark is-may" aria-hidden="true">
+                    <Icon id="check" size={iconSize.compact} />
+                  </span>
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </details>
+          <details open>
+            <summary>
+              {peopleCopy.mayNot} <span>{denied.length}</span>
+              <Icon id="chevron-down" size={15} />
+            </summary>
+            <ul aria-label={peopleCopy.mayNot}>
+              {denied.map((label) => (
+                <li key={label} className="is-not">
+                  <span className="can-do-mark" aria-hidden="true" />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
     </section>
   );
 }
@@ -811,6 +852,8 @@ export function PersonPage({
           <Badge className="person-head-pill">{peopleCopy.guestBadge}</Badge>
         ) : null}
         <AccessPill access={person.access} className="person-head-pill" />
+
+        <SectionMenu scope=".person-page" headings="h2.person-section-title" />
       </header>
 
       {person.guest ? (
@@ -925,8 +968,20 @@ export function PersonPage({
         />
       )}
 
-      {person.access === "active" && !compact && !person.guest ? (
-        <CanDo person={person} site={site} />
+      {person.access === "active" && !person.guest ? (
+        compact ? (
+          <details className="permission-lookup">
+            <summary>
+              <span>
+                {peopleCopy.canDoAt(firstName(person.name), site.name)}
+              </span>
+              <Icon id="chevron-down" size={iconSize.small} />
+            </summary>
+            <CanDo person={person} site={site} compact />
+          </details>
+        ) : (
+          <CanDo person={person} site={site} />
+        )
       ) : null}
 
       {person.may_act ? (

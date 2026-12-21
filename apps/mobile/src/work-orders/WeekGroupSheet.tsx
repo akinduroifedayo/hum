@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  formatHours,
+  estimateText,
   spokenParts,
   type WeekGroupedPmTile,
   weekPmGroupLines,
@@ -186,12 +186,7 @@ export function WeekGroupSheet({
                     color={colors.textPrimary}
                     lines={{ normal: 1, large: 1 }}
                   >
-                    {t(
-                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3",
-                      {
-                        formatHours: formatHours(tile.hours),
-                      },
-                    )}
+                    {estimateText(tile.hours)}
                   </HumText>
                 </View>
                 <HumText type="body" color={colors.textPrimary}>
@@ -227,13 +222,7 @@ export function WeekGroupSheet({
                   const lines = pm
                     ? weekPmSheetLines(pm, weekPmFormat, weekStart)
                     : null;
-                  const meta = t(
-                    "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.15",
-                    {
-                      formatHours: formatHours(wo.estimated_hours ?? 0),
-                      workOrderStatusLabels: workOrderStatusLabels[wo.status],
-                    },
-                  );
+                  const meta = `${estimateText(wo.estimated_hours ?? 0)} · ${workOrderStatusLabels[wo.status]}`;
                   return (
                     <Press
                       key={wo.id}

@@ -10,7 +10,7 @@ import {
 import { buttonLook } from "../src/primitives.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
-import { frame } from "./yoga-style.ts";
+import { frame, stylesOf } from "./yoga-style.ts";
 
 // The Now plate (#820, DESIGN.md *Now plate and Later today*), rendered as
 // shipped and laid out by Yoga with TodayScreen's own stylesheet: the lift
@@ -82,6 +82,7 @@ function draw(
       priority: "priority",
       estimate: "estimate",
     },
+    recordTag: stylesOf("shell/ui.tsx", "recordTag"),
     StatusChip,
     NotReadyChip: StatusChip,
     HumText,
@@ -221,9 +222,12 @@ describe("the Now plate at the largest sizes (#820)", () => {
       assert.ok(found, "the In progress pill");
       return frame(found.node);
     };
-    const code = (d: Drawn) => textAt(d, "WO-2048 · 09:30");
+    const code = (d: Drawn) => textAt(d, "WO-2048");
     const large = draw("ios", 2, true);
     assert.ok(pill(large).y >= code(large).y + code(large).height);
+    assert.ok(
+      pill(large).y >= textAt(large, "09:30").y + textAt(large, "09:30").height,
+    );
     const normal = draw("ios", 1, true);
     assert.ok(pill(normal).y < code(normal).y + code(normal).height);
   });

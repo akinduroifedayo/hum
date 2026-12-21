@@ -23,7 +23,11 @@ import {
   type CriticalityAnswers,
   isAssetDate,
 } from "./asset-types.ts";
-import { type CodeProblem, isCodeProblem } from "./labels.ts";
+import {
+  type CodeProblem,
+  containsRecordText,
+  isCodeProblem,
+} from "./labels.ts";
 import {
   buildTree,
   type LocationTree,
@@ -97,6 +101,8 @@ export interface AssetRow extends TreeAsset {
   main_photo?: MainPhoto | null;
   /** At least one reading on this asset is waiting to be checked. */
   has_reading_to_check?: boolean;
+  /** Open work orders directly on this asset. Not present on older list responses or a detail. */
+  open_work_count?: number;
 }
 
 /** What `GET /api/sites/:siteId/assets` answers: every live asset, flat and slim. */
@@ -415,6 +421,14 @@ export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
     ...(body.main_photo !== undefined
       ? { main_photo: mainPhotoOf(body.main_photo) }
       : {}),
+    ...(body.open_work_count !== undefined
+      ? {
+          open_work_count: count(
+            body.open_work_count,
+            `${path}.open_work_count`,
+          ),
+        }
+      : {}),
     ...(body.has_reading_to_check !== undefined
       ? {
           has_reading_to_check: bool(
@@ -725,8 +739,8 @@ export function buildAssetTree<A extends TreeAsset, L extends TreeLocation>(
           naturalOrder.compare(a.name, b.name),
       );
       for (const asset of byCode) {
-        const text = `${asset.name} ${asset.code ?? ""}`.toLocaleLowerCase();
-        if (!words.every((w) => text.includes(w))) continue;
+        const text = `${asset.name} ${asset.code ?? ""}`;
+        if (!words.every((w) => containsRecordText(text, w))) continue;
         hits.push({
           asset,
           parents: parents(asset.id),

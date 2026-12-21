@@ -1,12 +1,12 @@
 /*
  * The copied parts shipped screens use: Badge (status pills),
  * SegmentedControl and Checkbox (#881 part PRs); Menu, Popover and
- * ContextMenu (#870); CommandPalette (#871); on the theme map. The theme
- * map scans all of src/ui; shipped styles take only the utilities these
+ * ContextMenu (#870); CommandPalette (#871); CloseButton for search and photo viewing;
+ * ComboBox for equipment selection. The theme map scans all of src/ui; shipped styles take only the utilities these
  * parts and what they import use, so a part no screen ships adds nothing
  * here. Keep this list beside SHIPPED_PARTS in
  * test/ui-boundary-881.test.ts.
  */
 @import "./ui/theme.css";
 @source not "./ui/**";
-@source "./ui/{badge,checkbox,checkbox-glyph,command-palette,context-menu,counter,cx,direction,glyph,hint-text,label,menu,menu-styles,popover,radio,segmented-control,switch,use-dismiss-on-outside-press}.{ts,tsx}";
+@source "./ui/{badge,button-group,chart,checkbox,checkbox-glyph,close-button,combobox,command-palette,context-menu,counter,cx,direction,empty,glyph,hint-text,icon-button,input,input-group,item,kbd,label,menu,menu-styles,popover,radio,segmented-control,spinner,switch,table,use-dismiss-on-outside-press}.{ts,tsx}";

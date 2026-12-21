@@ -491,6 +491,28 @@ export function usageChart(
   return { bars: usageBars(history, now, timeZone), average };
 }
 
+/** Keep the plot chronological even when flagged points arrive separately.
+ * Bars on one site day share a lane, so a flag never obscures a reading. */
+export function usageColumns(bars: ReturnType<typeof usageBars>) {
+  const counts = new Map<number, number>();
+  let days = 31;
+  for (const { day } of bars) {
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+    days = Math.max(days, day + 1);
+  }
+  const lane = 465 / days;
+  let start = 0;
+  return [...bars]
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((bar, i, all) => {
+      if (all[i - 1]?.day !== bar.day) start = i;
+      const slot = lane / (counts.get(bar.day) ?? 1);
+      const left = bar.day * lane + (i - start) * slot;
+      const gap = Math.min(2, slot * 0.1);
+      return { ...bar, left, slot, x: left + gap, width: slot - 2 * gap };
+    });
+}
+
 /**
  * The scale follows the confirmed bars and the average, so a high flagged
  * reading can't shrink them. Use never goes below 0 on this chart.

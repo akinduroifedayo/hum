@@ -90,14 +90,16 @@ export function AndroidModalFrame({
 /** A temporary edit or capture task can occupy the full display. */
 export function FullScreenTask({
   onRequestClose,
+  animationType = "slide",
   children,
 }: {
+  animationType?: "slide" | "fade" | "none";
   onRequestClose: () => void;
   children: ReactNode;
 }) {
   return (
     <Modal
-      animationType="slide"
+      animationType={animationType}
       presentationStyle="fullScreen"
       onRequestClose={onRequestClose}
     >

@@ -108,6 +108,38 @@ export function siteRequests(
   });
 }
 
+/** Only the server-confirmed link carries photos. An offline merge can still be refused. */
+export function reportPhotoIds(
+  store: Pick<DeviceStore, "confirmedRecords" | "mediaOn">,
+  siteId: string,
+  orderId: string,
+): string[] {
+  return store
+    .confirmedRecords("request")
+    .filter(
+      (row) =>
+        row.site_id === siteId &&
+        !row.data.deleted_at &&
+        row.data.work_order_id === orderId,
+    )
+    .flatMap((row) => store.mediaOn("request", row.id))
+    .filter(
+      ({ verified, data }) =>
+        verified &&
+        data.site_id === siteId &&
+        data.kind === "photo" &&
+        !data.comment_id &&
+        !data.deleted_at &&
+        !data.purged_at,
+    )
+    .sort(
+      (a, b) =>
+        String(a.data.created_at).localeCompare(String(b.data.created_at)) ||
+        a.id.localeCompare(b.id),
+    )
+    .map(({ id }) => id);
+}
+
 /** The Requests section for one site, or null for a person who doesn't triage. */
 export function requestsOf(
   store: RequestsStore,

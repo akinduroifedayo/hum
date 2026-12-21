@@ -14,6 +14,8 @@ import {
   ListBoxSection as AriaListBoxSection,
   type ListBoxSectionProps as AriaListBoxSectionProps,
   Popover as AriaPopover,
+  PopoverContext,
+  useSlottedContext,
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
@@ -26,6 +28,7 @@ import {
   useFieldHelp,
 } from "./input.tsx";
 import { Label } from "./label.tsx";
+import { dialogAround, popMotion, themeAround } from "./menu.tsx";
 import {
   MENU_ITEM,
   MENU_ITEM_INTERACTIVE,
@@ -104,6 +107,33 @@ export const comboBoxListClassName = cx(
   "max-h-55 min-h-0 overflow-y-auto overscroll-contain",
 );
 
+function ComboBoxPanel({
+  isOpen,
+  className,
+  children,
+}: {
+  isOpen: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const direction = useDirection();
+  const trigger = useSlottedContext(PopoverContext)?.triggerRef;
+  const field = isOpen ? trigger?.current : undefined;
+  return (
+    <AriaPopover
+      dir={direction}
+      offset={4}
+      UNSTABLE_portalContainer={dialogAround(field)}
+      data-theme={themeAround(field)}
+      className={() =>
+        cx(comboBoxPanelClassName, MENU_POPOVER_WIDTH, popMotion(), className)
+      }
+    >
+      {children}
+    </AriaPopover>
+  );
+}
+
 export function ComboBox<T extends object>({
   label,
   isOptional,
@@ -119,7 +149,6 @@ export function ComboBox<T extends object>({
   "aria-describedby": ariaDescribedBy,
   ...props
 }: ComboBoxProps<T>) {
-  const direction = useDirection();
   const { helpId, describedBy } = useFieldHelp(hint, ariaDescribedBy);
 
   return (
@@ -149,15 +178,7 @@ export function ComboBox<T extends object>({
           />
           <FieldErrorLine>{errorMessage}</FieldErrorLine>
           <FieldHelp id={helpId}>{hint}</FieldHelp>
-          <AriaPopover
-            dir={direction}
-            offset={4}
-            className={cx(
-              comboBoxPanelClassName,
-              MENU_POPOVER_WIDTH,
-              popoverClassName,
-            )}
-          >
+          <ComboBoxPanel isOpen={isOpen} className={popoverClassName}>
             <AriaListBox
               renderEmptyState={() => (
                 <div className={cx(MENU_ITEM, "text-text-tertiary")}>
@@ -168,7 +189,7 @@ export function ComboBox<T extends object>({
             >
               {children}
             </AriaListBox>
-          </AriaPopover>
+          </ComboBoxPanel>
         </>
       )}
     </AriaComboBox>

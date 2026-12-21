@@ -132,6 +132,7 @@ function setup(
     block: meterBlock(d, at, unseen),
     failed: false,
     addMeter: null,
+    onPickAsset: () => calls.push(["asset"]),
     onPickTrigger: (x: unknown) => calls.push(["trigger", x]),
     onPickMeter: (x: unknown) => calls.push(["meter", x]),
     onChange: (f: unknown, v: unknown) => calls.push(["change", f, v]),
@@ -150,6 +151,21 @@ function setup(
 }
 
 describe("setup: trigger cards and blocks", () => {
+  for (const platform of ["ios", "android"] as const) {
+    it(`asks for the asset before deciding its meter state on ${platform}`, () => {
+      const { m, props, calls } = setup(platform);
+      for (const trigger of ["meter", "both"] as const) {
+        const d = draft({ trigger, asset_id: "" });
+        const view = last(m.show(() => props(d)));
+        assert.equal(named(view, "Note").length, 0);
+        const choice = named(view, "SecondaryAction")[0];
+        assert.equal(choice?.label, pmCopy.chooseAsset);
+        press(choice?.onPress);
+      }
+      assert.deepEqual(calls, [["asset"], ["asset"]]);
+    });
+  }
+
   it("draws three radio rows on Android with the time block", () => {
     const { m, props, calls } = setup("android");
     const drawn = last(m.show(() => props()));

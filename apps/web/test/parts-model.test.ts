@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { PartSummary } from "@hum/session";
+import { type PartSummary, stockList } from "@hum/session";
 import {
   initialPartsState,
   partsReducer,
@@ -73,6 +73,70 @@ const samplePart: PartSummary = {
 };
 
 describe("web parts model (#1102)", () => {
+  const held: PartSummary = {
+    ...samplePart,
+    id: "held",
+    storerooms: [],
+    totals: { available: 0, on_hand: 3, reserved: 3, on_order: 0 },
+  };
+  const received: PartSummary = {
+    ...held,
+    totals: { available: 1, on_hand: 4, reserved: 3, on_order: 0 },
+  };
+  it("keeps reserved and negative availability distinct from the on-order filter", () => {
+    const short = {
+      ...held,
+      id: "short",
+      totals: { available: -1, on_hand: -1, reserved: 0, on_order: 2 },
+    };
+    const all = [samplePart, held, short, received];
+    const matches = stockList(all, "unavailable");
+    assert.deepEqual(
+      matches.rows.map((r) => r.part.id),
+      ["held", "short"],
+    );
+    const ordered = stockList(all, "ordered").rows;
+    assert.deepEqual(
+      ordered.map((r) => r.part.id),
+      [samplePart.id, "short"],
+    );
+    assert.equal(ordered[0]?.bin, undefined);
+    assert.equal(
+      stockList(
+        [{ ...samplePart, storerooms: samplePart.storerooms.slice(1) }],
+        "all",
+      ).rows[0]?.bin,
+      "B4",
+    );
+  });
+
+  it("keeps selection in the filtered results and returns to all after a delivery", () => {
+    let state = partsReducer(initialPartsState("site-a"), {
+      type: "loaded",
+      siteId: "site-a",
+      query: "",
+      parts: [samplePart, held],
+    });
+    state = partsReducer(state, { type: "view", view: "unavailable" });
+    assert.equal(state.detail?.id, held.id);
+    assert.equal(state.narrowDetailOpen, false);
+    state = partsReducer(state, {
+      type: "detail_loaded",
+      siteId: "site-a",
+      part: received,
+    });
+    assert.equal(state.view, "all");
+    assert.equal(state.detail?.totals.available, 1);
+    state = partsReducer(state, { type: "view", view: "unavailable" });
+    assert.equal(state.selectedId, null);
+    assert.equal(state.detail, null);
+    state = partsReducer(state, { type: "view", view: "ordered" });
+    assert.equal(state.selectedId, samplePart.id);
+    assert.equal(
+      partsReducer(state, { type: "site_changed", siteId: "site-b" }).view,
+      "all",
+    );
+  });
   it("clears stale rows and totals on site switch and lost access", () => {
     let state = initialPartsState("site-a");
     state = partsReducer(state, {

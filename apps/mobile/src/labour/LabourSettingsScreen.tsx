@@ -23,6 +23,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
 import { barShowsTitle } from "../shell/layout.ts";
 import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
@@ -162,6 +163,12 @@ export function LabourSettingsScreen({
   const [stale, setStale] = useState(false);
   const [settingSaving, setSettingSaving] = useState(false);
   const offline = connection === "offline";
+  const [personQuery, setPersonQuery] = useState("");
+  const search = personQuery.trim().toLocaleLowerCase();
+  const visiblePeople =
+    labour?.people.filter((person) =>
+      person.name.toLocaleLowerCase().includes(search),
+    ) ?? [];
   const admin = labour?.may_edit === true;
 
   const lost = useRef(onLost);
@@ -902,14 +909,33 @@ export function LabourSettingsScreen({
                 )}
               />
             </SheetSection>
+            {labour.people.length > 0 ? (
+              <FieldGroup>
+                <Field
+                  labelUp
+                  label={t("mobile.labour.find")}
+                  autoCapitalize="none"
+                  value={personQuery}
+                  onChangeText={setPersonQuery}
+                  autoCorrect={false}
+                  clearButtonMode="while-editing"
+                  returnKeyType="search"
+                />
+              </FieldGroup>
+            ) : null}
             <SheetSection title={t("mobile.labour.rates")}>
               {labour.people.length === 0 ? (
                 <SheetButton
                   label={t("mobile.labour.noPeople")}
                   chevron={false}
                 />
+              ) : visiblePeople.length === 0 ? (
+                <SheetButton
+                  label={t("mobile.labour.noResults")}
+                  chevron={false}
+                />
               ) : (
-                labour.people.map((person) => {
+                visiblePeople.map((person) => {
                   const target = {
                     kind: "person",
                     person_id: person.person_id,
@@ -919,17 +945,47 @@ export function LabourSettingsScreen({
                       ? t("mobile.labour.noRate")
                       : shown(person.rate);
                   const next = scheduled(target);
+                  const rateDetail = [
+                    person.guest ? t("mobile.labour.guest") : null,
+                    next ?? base,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  const compactRate =
+                    !next &&
+                    !person.guest &&
+                    fontScale <= 1.15 &&
+                    base.length <= 15;
                   return (
                     <SheetButton
                       key={person.person_id}
+                      spokenLabel={`${person.name}, ${rateDetail}`}
+                      icon={
+                        fontScale <= 1.15 ? (
+                          <Icon
+                            name="person"
+                            size={17}
+                            color={colors.textSecondary}
+                          />
+                        ) : undefined
+                      }
+                      trailing={
+                        compactRate ? (
+                          <HumText
+                            type="body"
+                            color={colors.textPrimary}
+                            style={{
+                              fontVariant: ["tabular-nums"],
+                              fontWeight: "600",
+                              maxWidth: "44%",
+                            }}
+                          >
+                            {base}
+                          </HumText>
+                        ) : undefined
+                      }
                       label={person.name}
-                      detail={[
-                        person.guest ? t("mobile.labour.guest") : null,
-                        next ?? base,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      lines={{ normal: 1, large: "wrap" }}
+                      detail={compactRate ? undefined : rateDetail}
                       chevron={labour.may_edit}
                       onPress={edit(
                         target,

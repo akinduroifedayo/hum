@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetType,
   type AssetTypeCommand,
@@ -1130,6 +1131,7 @@ export function CriticalityInstrument({
         key={q}
         role="presentation"
         className="at-question"
+        data-unanswered={(tried && answers[q] === undefined) || undefined}
         disabled={busy}
       >
         <legend id={`${base}-${q}-legend`} className="at-question-legend">
@@ -1192,6 +1194,13 @@ export function CriticalityInstrument({
         )}
       </div>
       {info}
+      <div className="criticality-progress" role="status">
+        {t("web.review.answered", {
+          done: criticalityQuestions.filter((q) => answers[q] !== undefined)
+            .length,
+          total: criticalityQuestions.length,
+        })}
+      </div>
       {criticalityQuestions.map(question)}
     </div>
   );

@@ -53,7 +53,8 @@ export function EntryRail({
   const role = roleText(entry);
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
-  const openLabel = words.open(entry.name);
+  const openLabel = words.open(entry.code || entry.name);
+  const target = entry.code ? `${openLabel} · ${entry.name}` : openLabel;
   return (
     <aside
       className={`shell-rail audit-rail${overlay ? " is-overlay" : " lift"}`}
@@ -156,8 +157,8 @@ export function EntryRail({
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={onOpen}
-            aria-label={openLabel}
-            title={openLabel}
+            aria-label={target}
+            title={target}
           >
             <span className="audit-open-label">{openLabel}</span>
           </button>

@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import {
   buildPlannerWeek,
+  capacityRatioText,
   formatHours,
   overCapacityText,
   type PlacementPreview,
@@ -94,6 +95,51 @@ export interface Proposal {
   leftInBacklog: WorkOrder[];
   /** Every working cell of the week with the valid rows counted in. */
   totals: DraftCellTotal[];
+}
+
+/** The working shifts a draft would overload. Proposal totals already
+ * include scheduled work and the locally valid placements exactly once. */
+export function draftImpact(
+  proposal: Proposal,
+  ctx: Pick<WeekDraftContext, "crews" | "shifts">,
+  flags: Readonly<Record<string, string>>,
+) {
+  const touched = new Set<string>();
+  let missing = 0;
+  let blocked = 0;
+  let invalid = 0;
+  for (const row of proposal.rows) {
+    if (!row.order.estimated_hours) missing++;
+    if (!row.valid) invalid++;
+    if (!row.valid || flags[row.order.id]) blocked++;
+    if (row.valid) touched.add(`${row.day}/${row.shift_id}/${row.crew_id}`);
+  }
+  const overloads = proposal.totals.flatMap((cell) => {
+    const key = `${cell.day}/${cell.shiftId}/${cell.crewId}`;
+    if (!cell.overloaded || !touched.has(key)) return [];
+    const shift = ctx.shifts.find((s) => s.id === cell.shiftId);
+    const crew =
+      cell.crewId == null ? null : ctx.crews.find((c) => c.id === cell.crewId);
+    return [
+      {
+        key,
+        day: cell.day,
+        name: [crew?.name, shift?.name].filter(Boolean).join(" · "),
+        load: capacityRatioText(cell.plannedHours, cell.availableHours),
+        excess: overCapacityText(cell.plannedHours - cell.availableHours),
+      },
+    ];
+  });
+  return {
+    overloads,
+    review: invalid ? t("session.week-draft.review", { count: invalid }) : null,
+    blocked: blocked
+      ? t("session.week-draft.blocked", { count: blocked })
+      : null,
+    unestimated: missing
+      ? t("session.planner-week.unestimatedWork", { count: missing })
+      : null,
+  };
 }
 
 export const MAX_DRAFT_REASON_LENGTH = 500;

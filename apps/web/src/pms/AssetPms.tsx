@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetRow,
   type AssetType,
@@ -146,13 +147,19 @@ export function AssetPms({
       ) : (
         <>
           {copiedFrom ? (
-            <>
-              <p className="at-section-note">
-                {defaultPmText.assetIntro(copiedFrom.name, { phone: false })}
-              </p>
-              <p className="dpm-starting">
-                {defaultPmText.assetStartingPoints({ mayBuild: may.build })}
-              </p>
+            <div className="asset-pm-origin">
+              <details>
+                <summary>
+                  {mine.sharedSource ??
+                    t("web.assets.copiedPm", { type: copiedFrom.name })}
+                </summary>
+                <p className="at-section-note">
+                  {defaultPmText.assetIntro(copiedFrom.name, { phone: false })}
+                </p>
+                <p className="dpm-starting">
+                  {defaultPmText.assetStartingPoints({ mayBuild: may.build })}
+                </p>
+              </details>
               {types.has(copiedFrom.id) ? (
                 <button
                   type="button"
@@ -162,7 +169,7 @@ export function AssetPms({
                   {defaultPmText.viewDefaults(copiedFrom.name)}
                 </button>
               ) : null}
-            </>
+            </div>
           ) : null}
           {mine.rows.length === 0 && !mine.frequentCheck ? (
             <p className="asset-empty">{copy.assetNone()}</p>
@@ -193,6 +200,7 @@ export function AssetPms({
                         {assetPmDetail(pm, pmDueOf(pm, new Date(), today), {
                           today,
                           reading: readingText,
+                          sharedSource: mine.sharedSource,
                         })}
                       </span>
                     </button>

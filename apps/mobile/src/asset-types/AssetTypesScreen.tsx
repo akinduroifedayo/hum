@@ -119,6 +119,7 @@ function SiteAssetTypes({
   const [reach, setReach] = useState<Reach>("asking");
   const [filter, setFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
+  const [mostUsed, setMostUsed] = useState(false);
   const [browsing, setBrowsing] = useState<"live" | "archived">("live");
   const [openId, setOpenId] = useState<string | null>(initialTypeId ?? null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -172,7 +173,7 @@ function SiteAssetTypes({
 
   const types = saved?.value ?? null;
   const list = types
-    ? typesList(types, view.organisation.name, filter, query)
+    ? typesList(types, view.organisation.name, filter, query, mostUsed)
     : null;
   const count = list?.counts.all;
   useEffect(() => {
@@ -251,6 +252,8 @@ function SiteAssetTypes({
           editable={editable}
           mayEdit={mayEdit}
           onFilter={setFilter}
+          mostUsed={mostUsed}
+          onSort={() => setMostUsed((value) => !value)}
           onQuery={setQuery}
           onBrowse={setBrowsing}
           onOpen={(id) => {
@@ -300,6 +303,8 @@ function ListFrame({
   editable,
   mayEdit,
   onFilter,
+  mostUsed,
+  onSort,
   onQuery,
   onBrowse,
   onOpen,
@@ -319,6 +324,8 @@ function ListFrame({
   editable: boolean;
   mayEdit: boolean;
   onFilter: (filter: TypeFilter) => void;
+  mostUsed: boolean;
+  onSort: () => void;
   onQuery: (query: string) => void;
   onBrowse: (to: "live" | "archived") => void;
   onOpen: (id: string) => void;
@@ -505,7 +512,43 @@ function ListFrame({
                     ]}
                   />
                 </View>
-                <SearchField value={query} onChange={onQuery} />
+                <View
+                  style={[
+                    styles.searchTools,
+                    ios ? null : styles.margin,
+                    fontScale >= largeTextScale && styles.stacked,
+                  ]}
+                >
+                  <SearchField value={query} onChange={onQuery} />
+                  {list.counts.all > 1 ? (
+                    <Press
+                      label={typesScreen.mostUsed}
+                      state={{ selected: mostUsed }}
+                      onPress={onSort}
+                      style={[
+                        styles.order,
+                        {
+                          minHeight: touchTarget[platform].size,
+                          borderColor: mostUsed
+                            ? colors.textPrimary
+                            : colors.hairlineStrong,
+                          borderRadius: ios ? radius.md + 2 : radius.pill,
+                          backgroundColor: mostUsed
+                            ? colors.textPrimary
+                            : colors.surface,
+                        },
+                      ]}
+                    >
+                      <HumText
+                        type="body"
+                        color={mostUsed ? colors.surface : colors.textPrimary}
+                        style={styles.strong}
+                      >
+                        {typesScreen.mostUsed}
+                      </HumText>
+                    </Press>
+                  ) : null}
+                </View>
                 {ios ? null : (
                   <HumText
                     type="meta"
@@ -606,7 +649,6 @@ function SearchField({
     <View
       style={[
         styles.search,
-        ios ? null : styles.margin,
         {
           minHeight: touchTarget[platform].size,
           borderRadius: ios ? radius.md + 2 : radius.pill,
@@ -699,6 +741,7 @@ function Row({ row, onPress }: { row: TypeRow; onPress: () => void }) {
     <Press
       label={[
         row.name,
+        ...(row.field ? [row.field] : []),
         row.line,
         row.archived
           ? typesScreen.archived
@@ -718,6 +761,11 @@ function Row({ row, onPress }: { row: TypeRow; onPress: () => void }) {
         >
           {row.name}
         </HumText>
+        {row.field ? (
+          <HumText type="body" color={colors.textPrimary}>
+            {row.field}
+          </HumText>
+        ) : null}
         <HumText type="body" color={colors.textSecondary}>
           {row.line}
         </HumText>
@@ -809,7 +857,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
+  searchTools: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
+  stacked: { flexDirection: "column" },
+  order: {
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   search: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 180,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,

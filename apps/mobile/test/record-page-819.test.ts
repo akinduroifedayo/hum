@@ -106,16 +106,17 @@ function bar(state: LeadState, over: Partial<BarInput> = {}): RecordBar {
 }
 
 describe("the work order page order (#819)", () => {
-  it("reads nameplate, exceptions, lead, status, strip, checklist, history, then the rest", () => {
+  it("leads with status and execution before costs and history", () => {
     assert.deepEqual(
       [...WORK_ORDER_PAGE],
       [
         "nameplate",
         "exceptions",
-        "lead",
         "status",
-        "strip",
+        "lead",
         "checklist",
+        "execution",
+        "strip",
         "history",
         "rest",
       ],

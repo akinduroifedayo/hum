@@ -36,6 +36,7 @@ import {
   FieldGroup,
   PrimaryButton,
 } from "../auth/ui";
+import { switchLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -428,15 +429,21 @@ export function AiSettingsScreen({
             </SheetSection>
             <SheetSection
               title={aiCopy.features}
-              {...(kept.size > 0 && {
-                foot: pmDraftReviewCopy.acceptanceNote(site.name),
-              })}
+              foot={
+                [
+                  view.mode === "off" && aiOverviewCopy.sendsNothingSite,
+                  kept.size > 0 && pmDraftReviewCopy.acceptanceNote(site.name),
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
             >
               {aiFeatureRows(view).map((row) => (
                 <SwitchRow
                   key={row.feature}
                   label={row.label}
                   detail={row.detail}
+                  showDetail={view.mode !== "off"}
                   kept={kept.get(row.feature) ?? null}
                   value={row.on}
                   disabled={busy || !row.editable}
@@ -574,6 +581,7 @@ function LineText({ line }: { line: Line }) {
 function SwitchRow({
   label,
   detail,
+  showDetail = true,
   kept = null,
   value,
   disabled,
@@ -582,6 +590,7 @@ function SwitchRow({
 }: {
   label: string;
   detail?: string;
+  showDetail?: boolean;
   kept?: Kept | null;
   value: boolean;
   disabled: boolean;
@@ -600,7 +609,7 @@ function SwitchRow({
         <HumText type="body-large" color={colors.textPrimary}>
           {label}
         </HumText>
-        {detail ? (
+        {showDetail && detail ? (
           <HumText type="body" color={colors.textSecondary}>
             {detail}
           </HumText>
@@ -614,9 +623,7 @@ function SwitchRow({
         disabled={disabled}
         onValueChange={onChange}
         style={stacked ? styles.leadingSwitch : undefined}
-        trackColor={{ true: colors.textPrimary, false: colors.hairlineStrong }}
-        thumbColor={colors.surface}
-        ios_backgroundColor={colors.hairlineStrong}
+        {...switchLook(colors)}
       />
     </View>
   );

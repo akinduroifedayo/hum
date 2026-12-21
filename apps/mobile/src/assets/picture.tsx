@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   assetTypeIconShapes,
+  equipmentPlate,
   type MainPhoto,
   mainPhotoPath,
   pictureRenditionPath,
@@ -161,6 +162,7 @@ export function AssetPicture({
 }) {
   const { colors } = useShell();
   const { size, radius, icon } = assetPicture.native[slot];
+  const plate = equipmentPlate(type?.drawing ?? null, size);
   const { square: source, original } = usePhotoSources(
     assetId,
     mainPhoto ?? null,
@@ -202,16 +204,31 @@ export function AssetPicture({
             styles.tile,
             box,
             {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.hairline,
+              backgroundColor: colors.focusBg,
+              borderColor: colors.focusBg,
             },
           ]}
         >
-          <TypeIconSvg
-            drawing={type.drawing}
-            size={icon}
-            color={colors.textSecondary}
-          />
+          {plate ? (
+            <Svg
+              width={size * 0.74}
+              height={size * 0.74}
+              viewBox="0 0 48 48"
+              stroke={colors.focus}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            >
+              <Path d={plate} />
+            </Svg>
+          ) : (
+            <TypeIconSvg
+              drawing={type.drawing}
+              size={icon}
+              color={colors.focus}
+            />
+          )}
         </View>
       ) : null}
       {showPhoto && source ? (

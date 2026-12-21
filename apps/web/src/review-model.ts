@@ -45,11 +45,34 @@ export function reviewQueueOf(
   record: RecordFilter = "any",
 ): ReviewQueue {
   if (!view?.sees_all) return { items: [], total: 0 };
-  const open = (view.review ?? []).flatMap(
-    ({ entry, record, retirement, author }) =>
-      entry.detail && entry.status === "open"
-        ? [{ entry, record, retirement, author }]
-        : [],
+  return groupReviewEntries(view.review ?? [], why, record);
+}
+
+/** An author's pending entries are read-only. Reviewers already have their full queue. */
+export function sentForReview(
+  view: ConflictsView | null,
+  personId: string,
+  why: WhyLateFilter = "any",
+  record: RecordFilter = "any",
+): ReviewQueue {
+  const entries =
+    !view || view.sees_all
+      ? []
+      : (view.review ?? []).filter(
+          ({ entry }) => entry.detail && entry.client_person_id === personId,
+        );
+  return groupReviewEntries(entries, why, record);
+}
+
+function groupReviewEntries(
+  entries: ReviewEntry[],
+  why: WhyLateFilter,
+  record: RecordFilter,
+): ReviewQueue {
+  const open = entries.flatMap(({ entry, record, retirement, author }) =>
+    entry.detail && entry.status === "open"
+      ? [{ entry, record, retirement, author }]
+      : [],
   );
   // Late entries come first, then counts awaiting approval, as the list groups them.
   const ordered = [

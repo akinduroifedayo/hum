@@ -208,6 +208,11 @@ export function SignInScreen({
   const emailField = (
     <Field
       key="email"
+      leading={
+        platform === "android" ? (
+          <Icon name="mail" size={18} color={colors.textSecondary} />
+        ) : undefined
+      }
       ref={emailRef}
       label={signIn.email}
       value={email}
@@ -230,6 +235,11 @@ export function SignInScreen({
   const passwordField = (
     <Field
       key="password"
+      leading={
+        platform === "android" ? (
+          <Icon name="lock" size={18} color={colors.textSecondary} />
+        ) : undefined
+      }
       ref={passwordRef}
       label={signIn.password}
       value={password}

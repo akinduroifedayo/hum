@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   defaultLabelOptions,
   type LabelRecord,
@@ -15,6 +16,7 @@ import { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { PrimaryButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
+import { filterOptions } from "../shell/filter-options.ts";
 import { Screen, useBottomInset } from "../shell/frame";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -45,7 +47,7 @@ export function PrintScreen({
   onPrint: (print: PhonePrint) => Promise<void>;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const target = touchTarget[platform].size;
   const [options, setOptions] = useState(() => defaultLabelOptions(units));
@@ -65,16 +67,15 @@ export function PrintScreen({
       }),
     [records, copies],
   );
-  const shown =
+  const matches =
     finding === null
       ? chosen
-      : printOrder(
-          records.filter((record) =>
-            `${record.code ?? ""} ${record.name}`
-              .toLowerCase()
-              .includes(finding.trim().toLowerCase()),
+      : printOrder([
+          ...filterOptions(records, finding, (record) =>
+            [record.code, record.name].join(" "),
           ),
-        ).slice(0, 40);
+        ]);
+  const shown = finding === null ? chosen : matches.slice(0, 40);
   const mayPrint = mayHandOff(chosen) && busy === null;
   const labels = labelCount(chosen);
   const queued = chosen.find((r) => r.code === null);
@@ -103,7 +104,7 @@ export function PrintScreen({
 
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
@@ -272,6 +273,8 @@ export function PrintScreen({
                   placeholder={words.findLabel}
                   placeholderTextColor={colors.textMuted}
                   value={finding}
+                  returnKeyType="search"
+                  clearButtonMode="while-editing"
                   onChangeText={setFinding}
                   autoCorrect={false}
                   spellCheck={false}
@@ -282,6 +285,20 @@ export function PrintScreen({
                     paddingHorizontal: spacing.md,
                   }}
                 />
+              ) : null}
+              {finding !== null ? (
+                <HumText
+                  type="meta"
+                  color={colors.textSecondary}
+                  accessibilityLiveRegion="polite"
+                >
+                  {matches.length
+                    ? t("mobile.review.labels", {
+                        shown: shown.length,
+                        total: matches.length,
+                      })
+                    : t("mobile.review.noLabels")}
+                </HumText>
               ) : null}
               {shown.map((r) => {
                 const key = labelKey(r);

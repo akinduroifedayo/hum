@@ -60,6 +60,38 @@ describe("Report a problem shows its actual entry point (#1136)", () => {
   }
 });
 
+for (const platform of ["ios", "android"] as const) {
+  it(`places an enabled photo action next to Send in the opening sheet on ${platform}`, () => {
+    const scene = reportScene({
+      platform,
+      fontScale: 1,
+      props: {
+        origin: "asset",
+        siteName: "Dallas Plant 02",
+        place: null,
+        photoLimit: 5,
+        paused: false,
+        onClose: () => {},
+        onSend: async () => null,
+      },
+    });
+    try {
+      const drawn = scene.show();
+      const photo = drawn.parts.find(
+        (p) => p.type === "Press" && p.props.label === "Add photo",
+      );
+      assert.ok(photo);
+      assert.equal(typeof photo.props.onPress, "function");
+      const a = scene.at(photo);
+      const b = scene.at(partsOf(drawn).button);
+      assert.ok(a.height >= 48 && a.width >= 48);
+      assert.ok(a.x + a.width <= b.x && Math.abs(a.y - b.y) < 6);
+    } finally {
+      scene.unmount();
+    }
+  });
+}
+
 const iosScales = [1, 2.143, 2.643];
 const cases: { platform: Platform; fontScale: number; scheme: Scheme }[] = [
   ...iosScales.flatMap((fontScale) =>

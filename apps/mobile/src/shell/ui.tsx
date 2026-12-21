@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type Ref,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -22,6 +23,7 @@ import {
   type AccessibilityRole,
   type AccessibilityState,
   Animated,
+  Easing,
   type HostInstance,
   Pressable,
   type StyleProp,
@@ -56,7 +58,7 @@ export interface Shell extends HumAppearance {
   fontScale: number;
 }
 
-const ShellContext = createContext<Shell | null>(null);
+export const ShellContext = createContext<Shell | null>(null);
 
 export function ShellProvider({
   platform,
@@ -272,7 +274,7 @@ export function LargeTitle({
   /** The heading, for TalkBack's arrival focus (useArrivalFocus, #754). */
   ref?: Ref<HostInstance>;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, fontScale, platform } = useShell();
   const width = useSafeWidth() - margin * 2;
   const type = titleType(kind);
   if (fontScale < largeTextScale)
@@ -282,8 +284,17 @@ export function LargeTitle({
         type={type}
         color={colors.textPrimary}
         accessibilityRole="header"
+        textBreakStrategy="balanced"
+        lineBreakStrategyIOS="standard"
         maxScale={maxScale}
-        style={style}
+        style={[
+          kind === "root"
+            ? platform === "ios"
+              ? { fontSize: 34, lineHeight: 42, letterSpacing: -1.1 }
+              : { fontSize: 26, lineHeight: 34, letterSpacing: -0.55 }
+            : { letterSpacing: -0.6 },
+          style,
+        ]}
       >
         {text}
       </HumText>
@@ -415,37 +426,18 @@ const styles = StyleSheet.create({
 export function RecordTag({ code }: { code: string }) {
   const { colors } = useShell();
   return (
-    <View style={[recordTag.chip, { borderColor: colors.hairlineStrong }]}>
-      <View
-        style={[recordTag.dot, { backgroundColor: colors.textMuted }]}
-        importantForAccessibility="no"
-      />
-      <HumText
-        type="meta"
-        mono
-        color={colors.textPrimary}
-        maxScale={recordTextMaxScale}
-      >
-        {code}
-      </HumText>
-    </View>
+    <HumText
+      type="meta"
+      mono
+      color={colors.textSecondary}
+      maxScale={recordTextMaxScale}
+      style={recordTag.code}
+    >
+      {code}
+    </HumText>
   );
 }
-
-const recordTag = StyleSheet.create({
-  chip: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minHeight: 22,
-    paddingHorizontal: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.tag,
-  },
-  dot: { width: 5, height: 5, borderRadius: radius.pill },
-});
-
+const recordTag = StyleSheet.create({ code: { fontWeight: "600" } });
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const InertContext = createContext(false);
@@ -496,14 +488,25 @@ export function Press({
   ref?: Ref<HostInstance>;
   children: ReactNode;
 }) {
-  const { motion } = useShell();
+  const { motion, colors, reduceMotion } = useShell();
+  const [focused, setFocused] = useState(false);
   const inert = useContext(InertContext);
   const [pressed, setPressed] = useState(false);
   const scale = useRef(new Animated.Value(1)).current;
+  const inactive =
+    inert || (onPress === undefined && onLongPress === undefined);
+  useEffect(() => {
+    if (inactive || reduceMotion) {
+      scale.stopAnimation();
+      scale.setValue(1);
+      setPressed(false);
+    }
+  }, [inactive, reduceMotion, scale]);
   const to = (value: number) =>
     Animated.timing(scale, {
       toValue: value,
       duration: motion.settle.press.enter,
+      easing: Easing.bezier(0.23, 1, 0.32, 1),
       useNativeDriver: true,
     }).start();
   return (
@@ -511,22 +514,24 @@ export function Press({
       ref={ref}
       accessibilityRole={role}
       accessibilityLabel={spokenText(label)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       accessibilityHint={hint}
-      accessibilityState={state}
+      accessibilityState={inactive ? { ...state, disabled: true } : state}
       onPress={onPress}
       onLongPress={onLongPress}
-      disabled={inert || (onPress === undefined && onLongPress === undefined)}
+      disabled={inactive}
       focusable={inert ? false : undefined}
       accessible={inert ? false : undefined}
       onPressIn={() => {
         onPressIn?.();
-        if (pressedStyle) setPressed(true);
-        to(motion.pressScale);
+        if (pressedStyle || reduceMotion) setPressed(true);
+        if (!reduceMotion) to(motion.pressScale);
       }}
       onPressOut={() => {
         onPressOut?.();
-        if (pressedStyle) setPressed(false);
-        to(1);
+        if (pressedStyle || reduceMotion) setPressed(false);
+        if (!reduceMotion) to(1);
       }}
       hitSlop={hitSlop}
       accessibilityShowsLargeContentViewer={largeContentTitle !== undefined}
@@ -535,7 +540,16 @@ export function Press({
       onAccessibilityAction={
         actions ? (e) => actions.on(e.nativeEvent.actionName) : undefined
       }
-      style={[style, pressed && pressedStyle, { transform: [{ scale }] }]}
+      style={[
+        style,
+        pressed && (pressedStyle ?? { opacity: 0.76 }),
+        focused && {
+          outlineColor: colors.focusRing,
+          outlineWidth: 2,
+          outlineOffset: -2,
+        },
+        !reduceMotion && { transform: [{ scale }] },
+      ]}
     >
       {children}
     </AnimatedPressable>

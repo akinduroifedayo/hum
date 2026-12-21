@@ -11,6 +11,7 @@ import {
   checklistSummary,
   checkStepDraft,
   draftOfStep,
+  orderWalk,
   parseChecklistRecord,
   resultOfDraft,
   stateOf,
@@ -36,6 +37,47 @@ const step: ChecklistStep = {
   reading_max: 11,
   reading_unit: "mm/s",
 };
+
+it("links a route to its issued steps in walk order, even if the equipment is no longer visible", () => {
+  const checkpoint = {
+    id: "a",
+    position: 1,
+    work_order_id: id,
+    site_id: "site",
+    asset_id: "motor",
+    state: "active" as const,
+    readings: [],
+  };
+  const linked = { ...step, checkpoint_id: checkpoint.id };
+  const walk = orderWalk(
+    {
+      steps: [
+        { ...linked, id: "later", position: 3 },
+        linked,
+        { ...step, id: "loose", position: 2 },
+      ],
+      checkpoints: [
+        {
+          ...checkpoint,
+          id: "b",
+          position: 2,
+          asset_id: "unknown",
+          state: "left_out",
+        },
+        { ...checkpoint, id: "removed", position: 3, state: "dropped" },
+        checkpoint,
+      ],
+      checkpointResults: [],
+    },
+    new Map([["motor", { name: "Drive", code: "AST-0001" }]]),
+  );
+  assert.deepEqual([...walk.keys()], ["a", "b"]);
+  assert.equal(walk.get("a")?.stepId, step.id);
+  assert.equal(walk.get("a")?.code, "AST-0001");
+  assert.equal(walk.get("b")?.status, "left_out");
+  assert.equal(walk.get("b")?.name, undefined);
+  assert.equal(walk.get("b")?.stepId, undefined);
+});
 
 const result = {
   id: "reading",

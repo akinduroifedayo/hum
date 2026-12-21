@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type RecordFields, withActor } from "@hum/db";
 import { pseudo } from "@hum/i18n";
@@ -14,6 +14,7 @@ import {
   parseReviewRow,
   wasNowOf,
 } from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
 import { createRequestSuggestions } from "../src/request-suggestions.ts";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -60,9 +61,11 @@ const decide = (who: string, id: string, body: unknown) =>
   call(who, "POST", `/api/requests/${id}/decision`, body);
 
 /** A request sent from the motor's label by someone with no account; its token. */
-async function sent(text = "Squealing from the drive end. Housing is hot.") {
+async function sent(
+  text = "Squealing from the drive end. Housing is hot.",
+  token: string = randomUUID(),
+) {
   const id = randomUUID();
-  const token = randomUUID();
   await withActor(h.pool, `request:${id}`, (tx) =>
     createRecord(tx, "request", {
       id,
@@ -161,6 +164,55 @@ before(async () => {
 after(() => h.close());
 
 describe("triage on the web (#168)", () => {
+  it("keeps verified request evidence separate from execution uploads and private to site readers", async () => {
+    const token = randomBytes(16).toString("base64url");
+    const request = await sent(undefined, token);
+    const photo = randomUUID();
+    const jpeg = new Uint8Array([255, 216, 255, 0, 0, 0, 0, 0, 0, 0]);
+    await withActor(h.pool, `request:${request}`, async (tx) => {
+      for (const id of [photo, randomUUID()]) {
+        await createRecord(tx, "media", {
+          id,
+          site_id: site,
+          request_id: request,
+          kind: "photo",
+          mime_type: "image/jpeg",
+          byte_size: 10,
+          part_size: 64 * 1024,
+          part_count: 1,
+          digest: mediaDigest([sha256(jpeg)]),
+        });
+      }
+    });
+    const upload = await h.app.request(
+      `http://hum.test/api/public/requests/${token}/photos/${photo}/parts/0`,
+      {
+        method: "PUT",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-hum-part-sha256": createHash("sha256").update(jpeg).digest("hex"),
+        },
+        body: jpeg,
+      },
+      { incoming: { socket: { remoteAddress: "192.0.2.16" } } },
+    );
+    assert.equal(upload.status, 200, await upload.text());
+    const body = approve();
+    const res = await decide("planner", request, body);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const path = `/api/work-orders/${body.work_order_id}`;
+    const read = await call("tech", "GET", path);
+    assert.deepEqual(read.body.request_photo_ids, [photo]);
+    assert.deepEqual(read.body.media, []);
+    assert.equal((await call("outsider", "GET", path)).status, 404);
+    const other = await openOrder();
+    assert.equal(
+      (await call("tech", "GET", `/api/work-orders/${other}`)).body
+        .request_photo_ids,
+      undefined,
+    );
+  });
+
   it("approves into a new Approved work order whose priority Hum works out from criticality and urgency", async () => {
     const id = await sent();
     const body = approve();

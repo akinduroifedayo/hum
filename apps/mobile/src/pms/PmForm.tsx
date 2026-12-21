@@ -338,6 +338,7 @@ export function PmForm({
           <BusyForm value={busy}>
             <ScrollView
               ref={problem.scroll}
+              keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
@@ -430,6 +431,7 @@ export function PmForm({
                       })
                     : null
                 }
+                onPickAsset={() => setPicking("asset")}
                 onPickTrigger={(next) =>
                   setDraft((was) => pickTrigger(was, next))
                 }

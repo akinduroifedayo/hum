@@ -19,6 +19,8 @@ import type { BadgeColor } from "@/badge.tsx";
 import { isRouteDetail, type PmAnswer, type PmDetail } from "./pms-api.ts";
 import type { IconId } from "./shell-model.ts";
 
+export type PmContentRow = "checklist" | "instructions" | "parts";
+
 export type PmScreen =
   | { kind: "list" }
   | { kind: "stale" }
@@ -28,7 +30,7 @@ export type PmScreen =
       /** Opened from the PM compliance report: Back returns to it. */
       from?: "pm-compliance";
     }
-  | { kind: "setup"; id: string | null; asset?: string }
+  | { kind: "setup"; id: string | null; asset?: string; section?: PmContentRow }
   /** A route's own page is `page`: its PM id alone opens it (#522). */
   | { kind: "new_route" }
   | { kind: "versions"; id: string }

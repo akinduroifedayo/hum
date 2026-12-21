@@ -52,6 +52,7 @@ export function assetPill(asset: AssetNode): Pill | null {
 
 export function AssetRow({
   asset,
+  openHere,
   type,
   path,
   childCount,
@@ -60,6 +61,7 @@ export function AssetRow({
   onOpen,
 }: {
   asset: AssetNode;
+  openHere?: number | undefined;
   type?: AssetType;
   lane: boolean;
   path?: string;
@@ -77,7 +79,7 @@ export function AssetRow({
   const children = childCount > 0 ? copy.childCount(childCount) : null;
   const level = criticalityLevel(asset.criticality);
   const crit = level ? typesScreen.crit(level) : typesScreen.notScored;
-  const stateMeta = ` · ${state} · ${crit}`;
+
   return (
     <View
       style={[
@@ -103,6 +105,9 @@ export function AssetRow({
           stopped ? t("mobile.assets.AssetDetails.AssetRow.label") : null,
           level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
           children,
+          openHere
+            ? t("mobile.equipment.openSpoken", { count: openHere })
+            : null,
           path,
           pill?.label,
         ]
@@ -112,33 +117,26 @@ export function AssetRow({
         style={styles.rowAction}
       >
         <View style={styles.rowText}>
+          <View style={styles.facts}>
+            <HumText
+              type="meta"
+              mono={asset.code !== null}
+              color={colors.textSecondary}
+            >
+              {asset.code ?? locations.noCode}
+            </HumText>
+            <HumText type="meta" color={colors.textSecondary}>
+              {crit}
+            </HumText>
+          </View>
           <HumText
             type="body-large"
+            style={{ fontWeight: "600" }}
             color={muted ? colors.textSecondary : colors.textPrimary}
             lines={{ normal: 2, large: "wrap" }}
           >
             {asset.name}
           </HumText>
-          <HumText
-            type="meta"
-            color={colors.textMuted}
-            lines={{ normal: 1, large: "wrap" }}
-          >
-            <HumText
-              type="meta"
-              mono={asset.code !== null}
-              color={colors.textMuted}
-            >
-              {asset.code ?? locations.noCode}
-            </HumText>
-            {stateMeta}
-          </HumText>
-          {stopped ? <StoppedSignal /> : null}
-          {children ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {children}
-            </HumText>
-          ) : null}
           {path ? (
             <HumText
               type="meta"
@@ -148,6 +146,43 @@ export function AssetRow({
               {path}
             </HumText>
           ) : null}
+          <View style={styles.facts}>
+            <HumText
+              type="meta"
+              color={muted ? colors.amberText : colors.textSecondary}
+            >
+              {state}
+            </HumText>
+            {stopped ? <StoppedSignal /> : null}
+            {children ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {children}
+              </HumText>
+            ) : null}
+            {openHere ? (
+              <View
+                style={[
+                  styles.facts,
+                  {
+                    backgroundColor: colors.focusBg,
+                    paddingVertical: 3,
+                    paddingHorizontal: 6,
+                    borderRadius: 6,
+                    gap: 4,
+                  },
+                ]}
+              >
+                <Icon name="work-order" size={14} color={colors.focus} />
+                <HumText
+                  type="meta"
+                  color={colors.focus}
+                  style={{ fontWeight: "600" }}
+                >
+                  {t("mobile.equipment.open", { count: openHere })}
+                </HumText>
+              </View>
+            ) : null}
+          </View>
         </View>
         {pill ? <RowPill pill={pill} /> : null}
         {platform === "ios" ? (
@@ -265,7 +300,7 @@ export function AssetDetails({
         ))}
       </Section>
       {extra?.removed.length ? (
-        <Section title={copy.removedFields}>
+        <Section foldable title={copy.removedFields}>
           {extra.removed.map(({ field, text }) => (
             <InfoRow
               key={field.id}
@@ -346,7 +381,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     minHeight: 48,
   },
-  rowText: { flex: 1, gap: spacing.unit / 2 },
+  facts: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  rowText: { flex: 1, gap: 5, paddingVertical: 5 },
   detail: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
   tags: { flexDirection: "row", gap: spacing.sm },

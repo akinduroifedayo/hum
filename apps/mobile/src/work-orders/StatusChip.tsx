@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/mobile";
-import { type WorkOrderStatus, workOrderStatusLabels } from "@hum/session";
+import {
+  readinessCheckLabels,
+  type StartReadiness,
+  type WorkOrderStatus,
+  workOrderStatusLabels,
+} from "@hum/session";
 import { iconSize, radius, spacing, workOrderStatusIcon } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
@@ -67,6 +72,33 @@ export function NotReadyChip() {
       color={colors.amberText}
       amber
     />
+  );
+}
+
+/** A row names the check that can stop Start first. Its spoken label lists every check. */
+export function ReadinessPreview({ start }: { start: StartReadiness }) {
+  const { colors } = useShell();
+  if (start.kind === "ready") return null;
+  const blocked = start.kind === "blocked";
+  const first = blocked ? "permit_or_lockout" : start.unmet[0];
+  if (!first) return null;
+  const more = start.unmet.length - 1;
+  return (
+    <View
+      style={{ flexDirection: "row", gap: spacing.unit, alignItems: "center" }}
+    >
+      <Icon
+        name={blocked ? "lock" : "warning"}
+        size={15}
+        color={colors.amberText}
+      />
+      <HumText type="meta" color={colors.amberText} style={{ flexShrink: 1 }}>
+        {t("mobile.work-orders.TodayScreen.TodayCard.unmet", {
+          readinessCheckLabels: readinessCheckLabels[first],
+        })}
+        {more ? t("mobile.workQueue.otherChecks", { count: more }) : null}
+      </HumText>
+    </View>
   );
 }
 

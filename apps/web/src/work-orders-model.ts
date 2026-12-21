@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   type Action,
   allowedMoves,
+  byScheduledDay,
   type ChecklistFollowUp,
   type CriticalityAnswers,
   type CriticalityLevel,
@@ -12,7 +13,9 @@ import {
   draftOverride,
   draftProblems,
   finishBy,
+  hasUnmetChecks,
   hoursText,
+  isAssignedTo,
   isLocked,
   isShiftWorkingOn,
   type MediaKind,
@@ -60,6 +63,7 @@ import {
   type WorkType,
   workingRunsAround,
   workOrderLists,
+  workOrderStatuses,
   workTypeLabels,
 } from "@hum/session";
 import { closeOutCopy } from "./close-out-copy.ts";
@@ -97,42 +101,201 @@ export type WorkOrdersEmpty =
 export function workOrdersEmptyOf({
   query,
   chosen,
+  filtered,
   view,
 }: {
   query: string;
   chosen: readonly Priority[];
+  filtered?: boolean;
   view: WorkOrderView;
 }): WorkOrdersEmpty {
-  if (chosen.length > 0) return { kind: "filtered", reset: "clearFilters" };
+  if (filtered || chosen.length > 0)
+    return { kind: "filtered", reset: "clearFilters" };
   if (query.trim() !== "") return { kind: "search", reset: "clearSearch" };
   return view === "open" ? { kind: "allDone" } : { kind: "closed" };
 }
 
-/** A view's rows by search and the chosen priorities (none chosen shows every priority). */
+export type OrderColumn =
+  | "id"
+  | "workOrder"
+  | "status"
+  | "priority"
+  | "dayAndShift";
+export const optionalOrderColumns = [
+  "id",
+  "priority",
+  "type",
+  "dayAndShift",
+  "lead",
+] as const;
+export type OptionalOrderColumn = (typeof optionalOrderColumns)[number];
+export const orderGroups = [
+  "lead",
+  "dayAndShift",
+  "priority",
+  "status",
+] as const;
+export type OrderGroup = (typeof orderGroups)[number];
+
+export interface OrderDisplay {
+  hidden: OptionalOrderColumn[];
+  group: OrderGroup | null;
+  folded: string[];
+}
+
+export const defaultOrderDisplay: OrderDisplay = {
+  hidden: [],
+  group: null,
+  folded: [],
+};
+
+export function toggleOrderColumn(
+  display: OrderDisplay,
+  column: OptionalOrderColumn,
+): OrderDisplay {
+  const { hidden } = display;
+  return {
+    ...display,
+    hidden: hidden.includes(column)
+      ? hidden.filter((value) => value !== column)
+      : [...hidden, column],
+  };
+}
+
+export function toggleOrderGroup(
+  display: OrderDisplay,
+  id: string,
+): OrderDisplay {
+  const { folded } = display;
+  return {
+    ...display,
+    folded: folded.includes(id)
+      ? folded.filter((value) => value !== id)
+      : [...folded, id],
+  };
+}
+
+/** Group by the identities of the actual people and shifts, even if their labels match. */
+export function orderGroupValue(order: WorkOrder, group: OrderGroup) {
+  switch (group) {
+    case "lead":
+      return order.lead_id;
+    case "dayAndShift":
+      return JSON.stringify([order.scheduled_day, order.scheduled_shift_id]);
+    case "priority":
+      return order.priority;
+    case "status":
+      return order.status;
+  }
+}
+
+export type OrderSort = { column: OrderColumn; descending: boolean };
+export type QueueFilters = {
+  mine: boolean;
+  statuses: WorkOrderStatus[];
+  notReady: boolean;
+  unplanned: boolean;
+  sort: OrderSort | null;
+};
+
+export const initialQueue: QueueFilters = {
+  mine: false,
+  statuses: [],
+  notReady: false,
+  unplanned: false,
+  sort: null,
+};
+
+export function nextOrderSort(
+  sort: OrderSort | null,
+  column: OrderColumn,
+): OrderSort | null {
+  if (sort?.column !== column) return { column, descending: false };
+  return sort.descending ? null : { column, descending: true };
+}
+
+function compareOrders(
+  column: OrderColumn,
+  a: WorkOrder,
+  b: WorkOrder,
+): number {
+  switch (column) {
+    case "id":
+      return (a.code ?? "").localeCompare(b.code ?? "", undefined, {
+        numeric: true,
+      });
+    case "workOrder":
+      return a.title.localeCompare(b.title);
+    case "status":
+      return (
+        workOrderStatuses.indexOf(a.status) -
+        workOrderStatuses.indexOf(b.status)
+      );
+    case "priority":
+      return a.priority - b.priority;
+    case "dayAndShift":
+      return byScheduledDay(a, b);
+  }
+}
+
 export function queueOf<W extends WorkOrder>(
   orders: readonly W[],
   view: WorkOrderView,
   query: string,
   chosen: readonly Priority[] = [],
-): {
-  rows: W[];
-  total: number;
-  open: number;
-  closed: number;
-  byPriority: Record<Priority, number>;
-} {
+  filters: QueueFilters = initialQueue,
+  place?: (order: W) => string,
+  viewer?: {
+    personId: string;
+    crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
+  },
+) {
   const lists = workOrderLists(orders);
-  const all = view === "open" ? lists.open : lists.closed;
+  const all = lists[view];
   const byPriority: Record<Priority, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
-  for (const w of all) byPriority[w.priority]++;
+  const byStatus = new Map<WorkOrderStatus, number>();
+  let notReady = 0;
+  let unplanned = 0;
+  let personal = 0;
+  const assigned = (w: W) =>
+    !!viewer && isAssignedTo(w, viewer.personId, viewer.crews);
+  const rows = searchWorkOrders(all, query, place).filter((w) => {
+    const status =
+      filters.statuses.length === 0 || filters.statuses.includes(w.status);
+    const priority = chosen.length === 0 || chosen.includes(w.priority);
+    const unmet = hasUnmetChecks(w);
+    const readiness = !filters.notReady || unmet;
+    const planning = !filters.unplanned || w.unplanned;
+    const mine = assigned(w);
+    if (status && priority && readiness && planning && mine) personal++;
+    if (filters.mine && !mine) return false;
+    if (status && readiness && planning) byPriority[w.priority]++;
+    if (priority && readiness && planning)
+      byStatus.set(w.status, (byStatus.get(w.status) ?? 0) + 1);
+    if (priority && status && planning && unmet) notReady++;
+    if (priority && status && readiness && w.unplanned) unplanned++;
+    return status && priority && readiness && planning;
+  });
+  const { sort } = filters;
+  if (sort)
+    rows.sort(
+      (a, b) => compareOrders(sort.column, a, b) * (sort.descending ? -1 : 1),
+    );
   return {
-    rows: searchWorkOrders(all, query).filter(
-      (w) => chosen.length === 0 || chosen.includes(w.priority),
-    ),
+    rows,
     total: all.length,
     open: lists.open.length,
     closed: lists.closed.length,
+    progressTotal: lists.open.filter((order) => order.status === "in_progress")
+      .length,
+    waitingTotal: lists.open.filter(hasUnmetChecks).length,
     byPriority,
+    byStatus,
+    personal,
+    showMine: filters.mine || all.some(assigned),
+    showUnplanned: filters.unplanned || all.some((w) => w.unplanned),
+    notReady,
+    unplanned,
   };
 }
 
@@ -419,8 +582,20 @@ export function detailAfter(
     | { ok: true; value: WorkOrderDetail }
     | { ok: false; error: WorkOrdersFailure },
   now: string,
+  fromWrite = false,
 ): DetailState {
-  if (result.ok) return { kind: "loaded", detail: result.value, at: now };
+  if (result.ok) {
+    const previous =
+      was?.kind === "loaded" || was?.kind === "stale" ? was.detail : null;
+    const photos =
+      fromWrite && previous?.work_order.id === result.value.work_order.id
+        ? previous.request_photo_ids
+        : undefined;
+    const detail = photos
+      ? { request_photo_ids: photos, ...result.value }
+      : result.value;
+    return { kind: "loaded", detail, at: now };
+  }
   if (result.error.error === "not_found")
     return { kind: "failed", failure: result.error, tried: now };
   if (was?.kind === "loaded" || was?.kind === "stale")

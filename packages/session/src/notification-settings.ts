@@ -64,6 +64,20 @@ export type NotificationChoices = Partial<
   Record<NotificationKind, ChannelChoice>
 >;
 /** A site's defaults, as its Admin set them. */
+/** Clear just one override. The other channel may be hidden at this site. */
+export function followSiteChannel(
+  choices: NotificationChoices,
+  kind: NotificationKind,
+  channel: keyof Channels,
+): NotificationChoices {
+  const next = { ...choices };
+  const row = { ...choices[kind] };
+  delete row[channel];
+  if (row.push === undefined && row.email === undefined) delete next[kind];
+  else next[kind] = row;
+  return next;
+}
+
 export type SiteNotificationDefaults = Partial<
   Record<NotificationKind, Channels>
 >;
@@ -602,6 +616,23 @@ export function myNotificationDraft(
     quiet: view.quiet,
     any_hour_urgent: view.any_hour_urgent,
   };
+}
+
+export function notificationDraftChanged(
+  view: MyNotificationSettings,
+  draft: MySettingsInput,
+): boolean {
+  return (
+    view.any_hour_urgent !== draft.any_hour_urgent ||
+    view.quiet?.from !== draft.quiet?.from ||
+    view.quiet?.to !== draft.quiet?.to ||
+    view.quiet?.time_zone !== draft.quiet?.time_zone ||
+    view.events.some(
+      ({ kind, chosen }) =>
+        draft.choices[kind]?.push !== chosen?.push ||
+        draft.choices[kind]?.email !== chosen?.email,
+    )
+  );
 }
 
 export function notificationSettingsPath(site: string): string {

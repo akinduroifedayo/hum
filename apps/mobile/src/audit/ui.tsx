@@ -444,6 +444,21 @@ export function EntryRow({
     <>
       <KindTile entry={entry} activity={!showRecord} />
       <View style={styles.entryText}>
+        {showRecord ? (
+          <HumText
+            type="meta"
+            color={match ? colors.focus : colors.textSecondary}
+            lines={{ normal: 1, large: "wrap" }}
+            style={match ? styles.strong : null}
+          >
+            {entry.code ? (
+              <HumText type="meta" mono color={colors.textSecondary}>
+                {codeLead}
+              </HumText>
+            ) : null}
+            {entry.name}
+          </HumText>
+        ) : null}
         <View style={styles.titleRow}>
           <HumText
             type="body-large"
@@ -454,24 +469,9 @@ export function EntryRow({
           </HumText>
           <Marks entry={entry} />
         </View>
-        {showRecord ? (
-          <HumText
-            type="body"
-            color={colors.textPrimary}
-            lines={{ normal: 1, large: "wrap" }}
-            style={match ? styles.strong : null}
-          >
-            {entry.code ? (
-              <HumText type="body" mono color={colors.textSecondary}>
-                {codeLead}
-              </HumText>
-            ) : null}
-            {entry.name}
-          </HumText>
-        ) : null}
         <View style={styles.metaRow}>
           <HumText
-            type="body"
+            type="meta"
             color={colors.textSecondary}
             lines={{ normal: 1, large: "wrap" }}
             style={styles.shrink}
@@ -479,7 +479,7 @@ export function EntryRow({
             {entryWho(entry)}
           </HumText>
           <HumText
-            type="body"
+            type="meta"
             mono
             color={colors.textSecondary}
             lines={{ normal: 1, large: 1 }}
@@ -1119,7 +1119,7 @@ export function ActivityPanel({
           />
         );
       })}
-      {footer ? (
+      {footer && footer !== "end" ? (
         <TrailFooter
           footer={footer}
           total={t?.total ?? 0}
@@ -1305,7 +1305,7 @@ export function EntryScreen({
   backLabel: string;
   onBack: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const role = roleText(entry);
@@ -1320,7 +1320,7 @@ export function EntryScreen({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={onBack}
     >

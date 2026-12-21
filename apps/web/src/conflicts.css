@@ -418,6 +418,33 @@ h2.inbox-sheet-title {
   background: var(--bg-sheet);
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
+.inbox-comparison {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.inbox-comparison .inbox-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inbox-comparison .inbox-card-head > span:first-child {
+  min-width: 0;
+}
+.inbox-source {
+  display: grid;
+  align-content: start;
+  gap: var(--space-unit);
+}
+.inbox-value mark {
+  color: inherit;
+  background: var(--signal-focus-bg);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+@supports (grid-template-rows: subgrid) {
+  .inbox-sheet:not(.is-compact, .is-detail) .inbox-comparison .inbox-card {
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+  }
+}
 .inbox-card.is-skeleton {
   min-height: 168px;
   box-shadow: none;
@@ -727,15 +754,32 @@ kbd {
   margin-top: var(--space-unit);
 }
 
-/* The SegmentedControl part draws the track and thumb; here the two segments
-   share the tray's width and carry their counts. */
 .inbox-segments {
   display: flex;
+  flex-direction: column;
+  height: auto;
   justify-self: stretch;
   margin-top: var(--space-sm);
 }
-.inbox-segment {
-  flex: 1;
+.inbox-segments .inbox-segment {
+  min-height: 34px;
+}
+.inbox-segments .inbox-segment > span:last-child {
+  width: 100%;
+  white-space: normal;
+}
+.inbox-destination {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: start;
+  gap: var(--space-sm);
+}
+.inbox-destination > span:first-of-type {
+  overflow-wrap: anywhere;
+}
+.is-compact .inbox-segments .inbox-segment {
+  min-height: 44px;
 }
 .inbox-segment .inbox-count {
   margin-inline-start: var(--space-unit);

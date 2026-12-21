@@ -170,7 +170,7 @@ export function SheetButton({
       <HumText
         type="body-large"
         color={danger ? colors.redlineText : colors.textPrimary}
-        style={strong && styles.strong}
+        style={(strong || !!detail) && styles.strong}
         lines={lines}
       >
         {label}
@@ -229,10 +229,16 @@ export function SheetButton({
 export function IconTile({ name }: { name: IconName }) {
   const { colors, platform, scheme } = useShell();
   if (platform === "android")
-    return <Icon name={name} size={20} color={colors.textPrimary} />;
+    return <Icon name={name} size={20} color={colors.focus} />;
   return (
-    <View style={[styles.iconTile, codeTile(colors, scheme, false).style]}>
-      <Icon name={name} size={20} color={colors.textPrimary} />
+    <View
+      style={[
+        styles.iconTile,
+        codeTile(colors, scheme, false).style,
+        { backgroundColor: colors.focusBg },
+      ]}
+    >
+      <Icon name={name} size={20} color={colors.focus} />
     </View>
   );
 }
@@ -492,7 +498,7 @@ export function SiteSheet({
     return (
       <Modal
         visible={visible}
-        animationType="slide"
+        animationType={shell.reduceMotion ? "none" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={close}
       >
@@ -549,7 +555,7 @@ export function SiteSheet({
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={shell.reduceMotion ? "none" : "fade"}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={close}

@@ -21,12 +21,17 @@ export function defaultPmTimingLine(pm: Timed): string {
   ].join(" · ");
 }
 
+export function defaultPmSchedule(pm: Timed) {
+  return {
+    interval: every(pm.interval_days),
+    lead: t("session.default-pms.opensShort", { count: pm.lead_days }),
+    steps: defaultPmStepsLine(pm.steps.length),
+  };
+}
+
 export function defaultPmShortLine(pm: Timed): string {
-  return [
-    every(pm.interval_days),
-    t("session.default-pms.opensShort", { count: pm.lead_days }),
-    defaultPmStepsLine(pm.steps.length),
-  ].join(" · ");
+  const { interval, lead, steps } = defaultPmSchedule(pm);
+  return [interval, lead, steps].join(" · ");
 }
 
 export function defaultPmRemoveLine(pm: Timed, organisation: string): string {
@@ -71,9 +76,9 @@ export const defaultPmText = {
   /** `phone` leaves out the last sentence, as drawn. */
   intro: (type: string, at: { phone: boolean }) =>
     at.phone
-      ? t("session.default-pms.introPhone", { type })
-      : t("session.default-pms.intro", { type }),
-  startingPoints: () => t("session.default-pms.startingPoints"),
+      ? t("session.default-pms.introPhone.summary", { type })
+      : t("session.default-pms.intro.summary", { type }),
+  startingPoints: () => t("session.default-pms.startingPoints.summary"),
   frequentCheck: () => t("session.default-pms.frequentCheck"),
   readOnly: () => t("session.default-pms.readOnly"),
   emptyTitle: () => t("session.default-pms.emptyTitle"),
@@ -102,7 +107,7 @@ export const defaultPmText = {
   assetStartingPoints: (at: { mayBuild: boolean }) =>
     at.mayBuild
       ? t("session.default-pms.assetStartingPoints")
-      : t("session.default-pms.startingPoints"),
+      : t("session.default-pms.startingPoints.summary"),
   viewDefaults: (type: string) =>
     t("session.default-pms.viewDefaults", { type }),
   /** `1 on · 2 switched off`, then the confirm hint for those who can switch. */

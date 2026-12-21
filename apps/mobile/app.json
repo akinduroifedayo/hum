@@ -3,6 +3,7 @@
     "name": "Hum",
     "slug": "hum",
     "version": "0.0.0",
+    "icon": "../../brand/app-icon/png/app-icon-1024.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -12,6 +13,11 @@
       }
     },
     "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "../../brand/app-icon/png/android-adaptive-foreground-1024.png",
+        "monochromeImage": "../../brand/app-icon/png/android-adaptive-monochrome-1024.png",
+        "backgroundColor": "#304FD3"
+      },
       "package": "com.hum.app",
       "predictiveBackGestureEnabled": true
     },

@@ -44,7 +44,7 @@ export function ShortagePurchaseScreen({
   signedOut: () => void;
   saved: (message: string) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, reduceMotion, platform } = useShell();
   const [placement, place] = useState<{
     part: PartSummary;
     refresh: () => void;
@@ -53,7 +53,7 @@ export function ShortagePurchaseScreen({
   const mayPlace = mayHere(session, "editParts");
   return (
     <Modal
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={close}
     >
@@ -66,6 +66,8 @@ export function ShortagePurchaseScreen({
           style={styles.sheetHead}
         />
         <ScrollView
+          automaticallyAdjustKeyboardInsets={platform === "ios"}
+          keyboardDismissMode={platform === "ios" ? "interactive" : "on-drag"}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.body}
         >
@@ -132,5 +134,5 @@ export function ShortagePurchaseScreen({
 
 const styles = StyleSheet.create({
   sheetHead: { paddingHorizontal: screenMargin },
-  body: { paddingHorizontal: screenMargin },
+  body: { paddingHorizontal: screenMargin, paddingBottom: screenMargin },
 });

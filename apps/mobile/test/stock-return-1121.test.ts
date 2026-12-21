@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dueCountBins, mayHere, sampleSession } from "@hum/session";
+import {
+  countRegister,
+  dueCountBins,
+  mayHere,
+  sampleSession,
+  countRegisterWords as shelf,
+  stockList,
+  stockViewWords,
+} from "@hum/session";
 import { stockCopy } from "../src/parts/copy.ts";
 import * as model from "../src/parts/model.ts";
 import { h, mount, standInHooks } from "./render-bar.ts";
@@ -20,6 +28,11 @@ const part = {
         {
           id: "b1",
           bin_name: "A1",
+          bin_id: "a",
+          on_hand: 5,
+          reserved: 0,
+          available: 5,
+          on_order: 0,
           storeroom_name: "Main",
           balance_version: 1,
           needs_count: true,
@@ -69,7 +82,11 @@ function stock({
       words: stockCopy,
       siteSnapshots: new Map(),
       mayHere,
+      countRegister,
+      shelf,
       dueCountBins,
+      stockList,
+      stockViewWords,
       useBack: nothing,
       useBottomInset: () => 0,
       useSafeAreaInsets: () => ({ top: statusBar, bottom: 0 }),
@@ -86,11 +103,13 @@ function stock({
         return [state, (action: A) => set((old) => reduce(old, action))];
       },
       ScrollView: "View",
+      Press: "Pressable",
+      BackControl: (props: Record<string, unknown>) => h("Pressable", props),
       Modal: () => h("View"),
       TextInput: () => h("View"),
       BinCountSheet: ({ bin }: { bin: { id: string } }) =>
         h("View", { accessibilityLabel: "Bin count sheet", counts: bin.id }),
-      VendorButton: (props: Record<string, unknown>) => h("Pressable", props),
+      Segments: (props: Record<string, unknown>) => h("View", props),
       PartRecordView: ({ onBack }: { onBack: () => void }) =>
         h("Pressable", { accessibilityLabel: "Back", onPress: onBack }),
     },
@@ -176,6 +195,26 @@ describe("Stock's pushed record and the way back (#1121)", () => {
       undefined,
       "the shell's wash shows behind the status bar",
     );
+  });
+
+  it("filters the same snapshot and resets without reloading", async () => {
+    const at = stock();
+    const all = await at.loaded();
+    const { onChange } =
+      all.find(({ props }) => props.label === stockViewWords.label)?.props ??
+      {};
+    assert.ok(typeof onChange === "function");
+    assert.ok(at.row(all));
+    onChange("unavailable");
+    const empty = at.show();
+    assert.equal(at.row(empty), undefined);
+    const reset = empty.find(
+      ({ props }) => props.label === stockViewWords.clear,
+    );
+    assert.ok(reset);
+    at.press(reset);
+    assert.ok(at.row(at.show()));
+    assert.equal(at.asked.length, 1);
   });
 
   it("opens a bin count outside the list's frame, so the sheet keeps its top inset", async () => {

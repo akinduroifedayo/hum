@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { filterOptions } from "../src/shell/filter-options.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -22,6 +23,9 @@ function open(count: number) {
     "OptionSheet",
     {
       useBottomInset: () => home,
+      filterOptions,
+      t: (key: string) => key,
+      TextInput: () => h("View", { style: { height: 48 } }),
       Modal: (props: { children: unknown }) =>
         h("View", { style: sheet, children: props.children }),
       // React Native's base style for a vertical ScrollView.

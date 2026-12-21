@@ -1,8 +1,8 @@
 import {
   grant,
+  permissionGroups,
   permissions,
   type Role,
-  roleMatrixGroups,
   roleMatrixQualifier,
   roleName,
   roles,
@@ -16,7 +16,10 @@ import { segmentedLook } from "../primitives.ts";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
-export function RolesMatrix() {
+import { peopleScreen } from "./copy.ts";
+
+export function RolesMatrix({ query }: { query: string }) {
+  const groups = permissionGroups(query);
   const { colors, platform, scheme } = useShell();
   const { minHeight } = segmentedLook(colors, scheme, platform);
   const [role, setRole] = useState<Role>(roles[0]);
@@ -72,7 +75,16 @@ export function RolesMatrix() {
           );
         })}
       </ScrollView>
-      {roleMatrixGroups.map(({ name, actions }) => (
+      {groups.length === 0 && (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {peopleScreen.noPermission(query)}
+        </HumText>
+      )}
+      {groups.map(({ name, actions }) => (
         <View key={name} style={styles.group}>
           <HumText
             type="meta"

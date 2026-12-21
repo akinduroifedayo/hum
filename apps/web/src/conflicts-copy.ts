@@ -157,6 +157,9 @@ export const conflictsCopy = {
             : table === "asset_downtime"
               ? t("web.conflicts-copy.conflictsCopy.noun.4")
               : t("web.conflicts-copy.conflictsCopy.noun.5"),
+  sentForReview: t("web.conflicts-copy.conflictsCopy.sentForReview"),
+  sentFooter: t("web.conflicts-copy.conflictsCopy.sentFooter"),
+  sentEmpty: t("web.conflicts-copy.conflictsCopy.sentEmpty"),
   reviewQueue: t("web.conflicts-copy.conflictsCopy.reviewQueue"),
   lateEntry: t("web.conflicts-copy.conflictsCopy.lateEntry"),
   lateEntries: t("web.conflicts-copy.conflictsCopy.lateEntries"),

@@ -17,10 +17,13 @@ import {
   checklistStepProblem,
   checklistTemplateOf,
   checkpointResultOf,
+  checkpointShown,
+  countedCheckpointResults,
   type LateChecklistResult,
   lateChecklistResultOf,
   limitsLine,
   normaliseStepFields,
+  orderedSteps,
   outsideLimitsLine,
   RECORDED_AFTER_SIGNOFF,
   readingLine,
@@ -55,6 +58,45 @@ export interface ChecklistRecord {
   /** What the person asking may do now (Hum's answer, not guessed here). */
   may: { build: boolean; record: boolean; sign: boolean };
 }
+
+/** Only the checkpoints issued with this order. PM versions can change mid-cycle. */
+export function orderWalk(
+  record: Pick<ChecklistRecord, "steps" | "checkpoints" | "checkpointResults">,
+  assets: ReadonlyMap<string, { name: string; code?: string | null }>,
+) {
+  const results = countedCheckpointResults(record.checkpointResults);
+  const links = new Map<string, string>();
+  for (const step of orderedSteps(record.steps)) {
+    if (step.checkpoint_id && !links.has(step.checkpoint_id))
+      links.set(step.checkpoint_id, step.id);
+  }
+  const walk = new Map<
+    string,
+    {
+      position: number;
+      name?: string;
+      code?: string | null;
+      status: Exclude<ReturnType<typeof checkpointShown>, "dropped">;
+      stepId?: string;
+    }
+  >();
+  for (const checkpoint of [...record.checkpoints].sort(
+    (a, b) => a.position - b.position,
+  )) {
+    const status = checkpointShown(checkpoint, results);
+    if (status === "dropped") continue;
+    const asset = assets.get(checkpoint.asset_id);
+    walk.set(checkpoint.id, {
+      position: checkpoint.position,
+      name: asset?.name,
+      code: asset?.code,
+      status,
+      stepId: links.get(checkpoint.id),
+    });
+  }
+  return walk;
+}
+export type OrderWalk = ReturnType<typeof orderWalk>;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);

@@ -20,7 +20,7 @@ import {
   type PmDetail,
   type PmResult,
 } from "../pms-api.ts";
-import type { PmScreen } from "../pms-model.ts";
+import type { PmContentRow, PmScreen } from "../pms-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 
 const api = createPmsApi();
@@ -171,6 +171,7 @@ export function usePms({
   } | null>(null);
   const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
   const [query, setQuery] = useState("");
+  const [dueFirst, setDueFirst] = useState(false);
   const [filter, setFilter] = useState<PmStateFilter>("all");
   const [kind, setKind] = useState<PmKindFilter>("all");
   /** The list's scroll, put back when the person comes back to it. */
@@ -191,6 +192,7 @@ export function usePms({
     setScreen({ kind: "list" });
     setIntervalEvidenceReturn(null);
     setQuery("");
+    setDueFirst(false);
     setFilter("all");
     setKind("all");
     setSkipping(false);
@@ -321,10 +323,15 @@ export function usePms({
     setScreen({ kind: "page", id, ...(from ? { from } : {}) });
   }, []);
   const openSetup = useCallback(
-    (id: string | null, asset?: string) => {
+    (id: string | null, asset?: string, section?: PmContentRow) => {
       setSkipping(false);
       setSetupFrom(id ? { kind: "page", id } : screen);
-      setScreen({ kind: "setup", id, ...(asset ? { asset } : {}) });
+      setScreen({
+        kind: "setup",
+        id,
+        ...(asset ? { asset } : {}),
+        ...(section ? { section } : {}),
+      });
     },
     [screen],
   );
@@ -377,6 +384,8 @@ export function usePms({
     setAfterSave,
     query,
     setQuery,
+    dueFirst,
+    setDueFirst,
     filter,
     setFilter,
     kind,

@@ -20,6 +20,7 @@ import {
   mayTakeBack,
   mergeChoices,
   queuedState,
+  reportPhotoIds,
   requestsOf,
   type TriageOrder,
 } from "../src/requests/model.ts";
@@ -121,6 +122,49 @@ function seeded(): DeviceStore {
 }
 
 describe("the phone's Requests section (#168)", () => {
+  it("carries only verified fault photos from confirmed requests for this order and site", () => {
+    const photo = {
+      id: PHOTO,
+      site_id: SITE,
+      request_id: OLD,
+      kind: "photo",
+      verified_at: "2026-12-03T07:39:00.000Z",
+      created_at: "2026-12-03T07:38:00.000Z",
+      deleted_at: null,
+      purged_at: null,
+      version: 1,
+      field_versions: {},
+    };
+    const store = storeWith([
+      ["request", request(OLD, { state: "approved", work_order_id: WO })],
+      ["request", request(NEW, { state: "sent" })],
+      ["media", photo],
+      ["media", { ...photo, id: PHOTO.replace(/1$/, "2"), verified_at: null }],
+      [
+        "media",
+        {
+          ...photo,
+          id: PHOTO.replace(/1$/, "3"),
+          deleted_at: photo.verified_at,
+        },
+      ],
+      [
+        "media",
+        {
+          ...photo,
+          id: PHOTO.replace(/1$/, "4"),
+          purged_at: photo.verified_at,
+        },
+      ],
+      ["media", { ...photo, id: PHOTO.replace(/1$/, "5"), request_id: NEW }],
+      ["media", { ...photo, id: PHOTO.replace(/1$/, "6"), comment_id: NEW }],
+    ]);
+    assert.deepEqual(reportPhotoIds(store, SITE, WO), [PHOTO]);
+    assert.deepEqual(reportPhotoIds(store, SITE, NEW), []);
+    assert.deepEqual(reportPhotoIds(store, HALL, WO), []);
+    store.close();
+  });
+
   it("shows only for a role that triages: hidden for everyone else", () => {
     const store = seeded();
     assert.equal(maysTriage(["Planner"]), true);

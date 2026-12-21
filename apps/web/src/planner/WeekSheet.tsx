@@ -9,6 +9,7 @@ import { weekCopy as words } from "../week-copy.ts";
  */
 export function WeekSheet({
   labelledBy,
+  busy,
   title,
   subtitle,
   onClose,
@@ -16,6 +17,7 @@ export function WeekSheet({
   children,
 }: {
   labelledBy: string;
+  busy?: boolean;
   title: ReactNode;
   subtitle?: ReactNode;
   /** `from` is the control that asked to close: the × button, or the focused element on Esc. */
@@ -46,13 +48,21 @@ export function WeekSheet({
         <button
           type="button"
           className="site-form-close"
+          disabled={busy}
           aria-label={words.close}
           onClick={(event) => onClose(event.currentTarget)}
         >
           <Icon id="close" size={16} />
         </button>
       </header>
-      <div className="wk-sheet-body">{children}</div>
+      <section
+        className="wk-sheet-body"
+        aria-labelledby={labelledBy}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: The named scroll region needs a Tab stop for Page Down in a read-only change history.
+        tabIndex={0}
+      >
+        {children}
+      </section>
       {footer ? <footer className="wk-sheet-foot">{footer}</footer> : null}
     </dialog>
   );

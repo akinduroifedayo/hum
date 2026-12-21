@@ -713,14 +713,14 @@ export function AssetForm({
       </FieldGroup>
       {start ? (
         <>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {criticalityCopy.criticality}
-          </HumText>
           <View style={styles.chipRow}>
+            <HumText
+              type="title-section"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+            >
+              {criticalityCopy.criticality}
+            </HumText>
             <CritChip level={criticalityLevel(start.criticality)} />
           </View>
           <HumText type="body" color={colors.textSecondary}>
@@ -797,5 +797,11 @@ export function AssetForm({
 }
 
 const styles = StyleSheet.create({
-  chipRow: { flexDirection: "row" },
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
 });

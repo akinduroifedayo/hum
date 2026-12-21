@@ -8,6 +8,8 @@ import {
   assetTypePartsPath,
   binCountPath,
   binCountResult,
+  countQuantityValid,
+  countRegister,
   dueCountBins,
   flattenPartBins,
   parseAddAssetPartAnswer,
@@ -130,6 +132,70 @@ describe("parts session contract (#1102)", () => {
       ],
     );
     assert.deepEqual(dueCountBins([]), []);
+    const due = dueCountBins([part]);
+    const [a, d] = due;
+    assert.ok(a && d);
+    const shelf = (id: string, room: string, label: string) => ({
+      part,
+      bin: {
+        ...a.bin,
+        id,
+        bin_name: label,
+        storeroom_id: room,
+        storeroom_name: room,
+      },
+    });
+    const entries = [
+      shelf("1", "Main", "A-11"),
+      shelf("2", "Main", "A-2"),
+      shelf("3", "Dock", "A-2"),
+    ];
+    const all = countRegister(entries, { query: "", room: null });
+    assert.deepEqual(
+      all.rows.map((r) => r.bin.id),
+      ["3", "2", "1"],
+    );
+    assert.deepEqual(
+      entries.map((r) => r.bin.id),
+      ["1", "2", "3"],
+    );
+    const aisle = countRegister(entries, {
+      query: "prt‑0001  A-2",
+      room: "Main",
+    });
+    assert.deepEqual(
+      aisle.rows.map((r) => r.bin.id),
+      ["2"],
+    );
+    assert.equal(aisle.total, 2);
+    assert.deepEqual(
+      aisle.rooms.map((r) => r.count),
+      [1, 1],
+    );
+    assert.equal(
+      countRegister(entries, { room: "former-room", query: "" }).rows.length,
+      0,
+    );
+    assert.equal(
+      countRegister(due, { query: "seal", room: null }).rows.length,
+      2,
+    );
+  });
+  it("accepts an empty shelf and rejects an empty or malformed quantity", () => {
+    for (const v of ["0", "0.004", "16", "12345678901.234"])
+      assert.ok(countQuantityValid(v), v);
+    for (const v of [
+      "",
+      " ",
+      "01",
+      "1.",
+      "1e3",
+      "-1",
+      ".5",
+      "0.0010",
+      "123456789012",
+    ])
+      assert.ok(!countQuantityValid(v), v);
   });
 
   it("sums A1 + A2 + B4 without double counting and keeps on_order separate", () => {

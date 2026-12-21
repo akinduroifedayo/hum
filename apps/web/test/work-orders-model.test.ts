@@ -10,6 +10,7 @@ import {
   emptyPlan,
   planOf,
   type Role,
+  readinessOf,
   type SiteShift,
   sampleSession,
   siteDayTime,
@@ -26,10 +27,12 @@ import {
   backIntroOf,
   cardDayAndShift,
   createInput,
+  defaultOrderDisplay,
   detailAfter,
   finishLine,
   formProblems,
   humPriority,
+  initialQueue,
   listPlanCells,
   mayChangePriority,
   mayEdit,
@@ -39,8 +42,11 @@ import {
   moveOpensPlan,
   moveOptions,
   newPriority,
+  nextOrderSort,
   noReadOf,
   offShiftReason,
+  optionalOrderColumns,
+  orderGroupValue,
   overrideOf,
   planBlock,
   planBody,
@@ -57,6 +63,8 @@ import {
   shiftChoices,
   shiftPatternHelp,
   statusTone,
+  toggleOrderColumn,
+  toggleOrderGroup,
   togglePriority,
   withLead,
   workOrdersEmptyOf,
@@ -324,17 +332,41 @@ describe("Change status (144-05)", () => {
 });
 
 describe("a failed refresh keeps the saved copy (144-39, 144-40)", () => {
+  const detail = {
+    work_order: order(),
+    events: [],
+    media: [],
+    holds: [],
+    time: [],
+    late_time: [],
+    closeout: null,
+    late_closeout: [],
+  };
+  it("keeps request photos across writes only for the same order until the next read", () => {
+    const withPhoto = { ...detail, request_photo_ids: ["original"] };
+    const loaded = detailAfter(undefined, { ok: true, value: withPhoto }, "t");
+    const saved = detailAfter(loaded, { ok: true, value: detail }, "t", true);
+    assert.equal(saved.kind, "loaded");
+    assert.deepEqual(saved.detail.request_photo_ids, ["original"]);
+    const next = detailAfter(saved, { ok: true, value: detail }, "t");
+    assert.equal(next.kind, "loaded");
+    assert.equal(next.detail.request_photo_ids, undefined);
+    const other = detailAfter(
+      saved,
+      {
+        ok: true,
+        value: {
+          ...detail,
+          work_order: { ...detail.work_order, id: "another" },
+        },
+      },
+      "t",
+      true,
+    );
+    assert.equal(other.kind, "loaded");
+    assert.equal(other.detail.request_photo_ids, undefined);
+  });
   it("keeps what Hum last answered and says how old it is", () => {
-    const detail = {
-      work_order: order(),
-      events: [],
-      media: [],
-      holds: [],
-      time: [],
-      late_time: [],
-      closeout: null,
-      late_closeout: [],
-    };
     const loaded = detailAfter(
       undefined,
       { ok: true, value: detail },
@@ -1208,6 +1240,175 @@ describe("the work order list with no rows (#822)", () => {
     assert.deepEqual(
       workOrdersEmptyOf({ query: "", chosen: [], view: "closed" }),
       { kind: "closed" },
+    );
+  });
+});
+
+describe("The work queue keeps start checks separate from status", () => {
+  const readiness = readinessOf({ permit_or_lockout: { met: false } });
+  const waiting = order({
+    title: "Replace bearing",
+    status: "scheduled",
+    priority: 2,
+    readiness,
+  });
+  const ready = order({
+    title: "Inspect belt",
+    status: "scheduled",
+    priority: 1,
+    unplanned: true,
+  });
+  const complete = order({ status: "complete", priority: 3, readiness });
+  const closed = order({ status: "closed", priority: 4, readiness });
+  const jobs = [waiting, closed, complete, ready];
+
+  it("keeps the register totals stable across searches and history", () => {
+    const working = order({ status: "in_progress" });
+    for (const view of ["open", "closed"] as const) {
+      const counts = queueOf([...jobs, working], view, "unmatched");
+      assert.equal(counts.rows.length, 0);
+      assert.equal(counts.progressTotal, 1);
+      assert.equal(counts.waitingTotal, 1);
+    }
+  });
+  it("finds a typed machine name, code or place with or without its separator", () => {
+    const fault = order({ title: "Inspect C‑14", code: "WO-0022" });
+    for (const query of ["C14", "C-14", "wo0022", "WO 0022", "ast0015"]) {
+      assert.deepEqual(
+        queueOf([fault], "open", query, [], initialQueue, () => "AST-0015")
+          .rows,
+        [fault],
+      );
+    }
+  });
+  it("finds a lead, an individually assigned person and their crew across the other filters", () => {
+    const team = {
+      personId: "me",
+      crews: [{ id: "line3", member_ids: ["me"] }],
+    };
+    const rows = [
+      order({ lead_id: "me" }),
+      order({ assignee_ids: ["me"] }),
+      order({ crew_id: "line3", readiness }),
+      order({ lead_id: "other", readiness }),
+    ];
+    const personal = queueOf(
+      rows,
+      "open",
+      "",
+      [],
+      { ...initialQueue, mine: true },
+      undefined,
+      team,
+    );
+    assert.equal(personal.rows.length, 3);
+    assert.equal(personal.notReady, 1);
+    const preparation = queueOf(
+      rows,
+      "open",
+      "",
+      [],
+      { ...initialQueue, notReady: true },
+      undefined,
+      team,
+    );
+    assert.equal(preparation.personal, 1);
+    assert.equal(preparation.rows.length, 2);
+  });
+  it("filters on actual unmet checks and excludes work that no longer needs a start", () => {
+    const result = queueOf(jobs, "open", "", [], {
+      ...initialQueue,
+      notReady: true,
+    });
+    assert.deepEqual(result.rows, [waiting]);
+    assert.equal(result.notReady, 1);
+    assert.equal(result.total, 3);
+    assert.equal(result.byStatus.get("scheduled"), 1);
+    assert.equal(result.unplanned, 0);
+    assert.equal(queueOf(jobs, "closed", "").notReady, 0);
+  });
+  it("uses other active choices when showing counts and clears a filtered empty state", () => {
+    const result = queueOf(jobs, "open", "", [2], {
+      ...initialQueue,
+      statuses: ["scheduled"],
+    });
+    assert.deepEqual(result.rows, [waiting]);
+    assert.deepEqual(result.byPriority, { 1: 1, 2: 1, 3: 0, 4: 0 });
+    assert.equal(result.notReady, 1);
+    assert.equal(result.unplanned, 0);
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: "",
+        chosen: [],
+        filtered: true,
+        view: "open",
+      }),
+      { kind: "filtered", reset: "clearFilters" },
+    );
+  });
+  it("searches visible equipment and returns to priority order after the third press", () => {
+    const result = queueOf(jobs, "open", "m-304", [], initialQueue, (w) =>
+      w === waiting ? "Drive Motor M-304" : "",
+    );
+    assert.deepEqual(result.rows, [waiting]);
+    const asc = nextOrderSort(null, "priority");
+    const desc = nextOrderSort(asc, "priority");
+    const reset = nextOrderSort(desc, "priority");
+    assert.equal(reset, null);
+    assert.deepEqual(
+      queueOf(jobs, "open", "", [], { ...initialQueue, sort: desc }).rows,
+      [complete, waiting, ready],
+    );
+    assert.deepEqual(queueOf(jobs, "open", "").rows, [
+      ready,
+      waiting,
+      complete,
+    ]);
+    assert.deepEqual(jobs, [waiting, closed, complete, ready]);
+  });
+});
+
+describe("work register presentation", () => {
+  it("keeps identity and status fixed while allowing optional fields to return", () => {
+    assert.deepEqual(optionalOrderColumns, [
+      "id",
+      "priority",
+      "type",
+      "dayAndShift",
+      "lead",
+    ]);
+    const reduced = toggleOrderColumn(defaultOrderDisplay, "dayAndShift");
+    assert.deepEqual(reduced.hidden, ["dayAndShift"]);
+    assert.deepEqual(
+      toggleOrderColumn(reduced, "dayAndShift"),
+      defaultOrderDisplay,
+    );
+  });
+  it("groups by record identity, including separate shifts on the same day", () => {
+    const morning = order({
+      lead_id: "one",
+      scheduled_day: "2026-12-21",
+      scheduled_shift_id: "day",
+    });
+    const evening = { ...morning, scheduled_shift_id: "night", lead_id: "two" };
+    assert.notEqual(
+      orderGroupValue(morning, "dayAndShift"),
+      orderGroupValue(evening, "dayAndShift"),
+    );
+    assert.notEqual(
+      orderGroupValue(morning, "lead"),
+      orderGroupValue(evening, "lead"),
+    );
+    assert.equal(
+      orderGroupValue(morning, "status"),
+      orderGroupValue(evening, "status"),
+    );
+    assert.equal(orderGroupValue(order({ lead_id: null }), "lead"), null);
+    const collapsed = toggleOrderGroup(defaultOrderDisplay, "lead:one");
+    assert.deepEqual(collapsed.folded, ["lead:one"]);
+    assert.deepEqual(
+      toggleOrderGroup(collapsed, "lead:one"),
+      defaultOrderDisplay,
     );
   });
 });

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { humMarkTiles, spokenText } from "@hum/session";
 import {
   controlHeight,
@@ -489,7 +490,13 @@ export function Note({
 export function StepHeader({ step }: { step: number }) {
   const { colors, platform } = useShell();
   return (
-    <View style={styles.steps}>
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={spokenText(firstRun.stepOf(step + 1))}
+      accessibilityValue={{ min: 1, max: 3, now: step + 1 }}
+      style={styles.steps}
+    >
       <HumText type="meta" color={colors.textMuted}>
         {firstRun.stepOf(step + 1)}
       </HumText>
@@ -502,7 +509,7 @@ export function StepHeader({ step }: { step: number }) {
               {
                 height: platform === "ios" ? 3 : 4,
                 backgroundColor:
-                  i <= step ? colors.textPrimary : colors.hairlineStrong,
+                  i <= step ? colors.focus : colors.hairlineStrong,
               },
             ]}
           />
@@ -714,6 +721,52 @@ export function Field({
     },
   };
 
+  if (input.returnKeyType === "search" && !input.secureTextEntry && !trailing) {
+    return (
+      <View
+        ref={row}
+        collapsable={false}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: spacing.sm,
+          paddingHorizontal: spacing.md,
+          minHeight: touchTarget[platform].size,
+          borderRadius: radius.md,
+          borderWidth: focused ? 1 : StyleSheet.hairlineWidth,
+          borderColor: focused ? colors.focus : colors.hairline,
+          backgroundColor: colors.surface,
+          opacity: form.opacity,
+        }}
+      >
+        <Icon name="search" size={18} color={colors.textSecondary} />
+        <TextInput
+          {...input}
+          {...common}
+          placeholder={input.placeholder ?? label}
+          clearButtonMode="never"
+          style={[
+            inputText(platform, scale, mono),
+            { flex: 1, color: colors.textPrimary, paddingVertical: spacing.sm },
+          ]}
+        />
+        {input.value && input.onChangeText && common.editable ? (
+          <Press
+            label={t("mobile.option.clear")}
+            onPress={() => input.onChangeText?.("")}
+            style={{
+              minWidth: touchTarget[platform].size,
+              minHeight: touchTarget[platform].size,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon name="close" color={colors.textSecondary} size={17} />
+          </Press>
+        ) : null}
+      </View>
+    );
+  }
   if (platform === "ios" && split) {
     const stack = fontScale >= largeTextScale;
     return (

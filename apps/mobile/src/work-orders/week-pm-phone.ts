@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type BacklogCard,
   dayLabel,
-  formatHours,
+  estimateText,
   siteClock,
   siteToday,
   spokenParts,
@@ -150,7 +150,7 @@ export function groupActionsShown(
 }
 
 export function hoursSpoken(hours: number): string {
-  return t("mobile.week-pm.hoursSpoken", { count: Number(formatHours(hours)) });
+  return estimateText(hours, true);
 }
 
 export const lowerFirst = (text: string) =>

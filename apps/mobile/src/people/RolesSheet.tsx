@@ -49,7 +49,7 @@ export function RolesSheet({
   onSave: (edit: RoleEdit) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   // What the last pick cleared (#287); it goes at the next change or save.
   const [cleared, setCleared] = useState<RoleToggleNotice | null>(null);
@@ -90,7 +90,16 @@ export function RolesSheet({
     if (refusal) AccessibilityInfo.announceForAccessibility(refusal);
   }, [refusal]);
   const refusalText = refusal ? (
-    <View style={styles.note}>
+    <View
+      style={[
+        styles.note,
+        {
+          backgroundColor: colors.surfaceSubtle,
+          padding: spacing.md,
+          borderRadius: radius.md,
+        },
+      ]}
+    >
       <Icon name="info" size={16} color={colors.textSecondary} />
       <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
         {refusal}
@@ -224,7 +233,7 @@ export function RolesSheet({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >

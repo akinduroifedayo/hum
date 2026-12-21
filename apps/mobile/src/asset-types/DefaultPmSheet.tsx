@@ -559,7 +559,13 @@ function ConflictNote({
 
 const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
-  stepActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  stepActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
   stepMenu: {
     minWidth: touchTarget.ios.size,
     minHeight: touchTarget.ios.size,

@@ -11,6 +11,7 @@ import {
   type PurchaseOrderRecord,
   type PurchaseQuote,
   type PurchaseRole,
+  purchaseBasis,
   purchaseWrites,
   type Session,
   purchaseCopy as w,
@@ -60,21 +61,65 @@ function values(quote: PurchaseQuote | PurchaseOrderRecord) {
     value !== null && "currency" in quote
       ? `${value} ${quote.currency}`
       : price(value);
-  return [
-    quote.vendor,
-    q.packs == null ? w.unknown : `${q.packs} × ${q.pack_size}`,
-    q.stock_units,
-    renderPrice(q.pack_price),
-    (q.unit_price && !q.unit_price_exact ? "≈ " : "") +
+  return {
+    vendor: quote.vendor,
+    packs: purchaseBasis(q),
+    units: String(q.stock_units),
+    packPrice: renderPrice(q.pack_price),
+    unitPrice:
+      (q.unit_price && !q.unit_price_exact ? "≈ " : "") +
       renderPrice(q.unit_price),
-    siteDate(q.expected_date),
-    "lead_days" in quote
-      ? quote.lead_days === null
-        ? w.unknown
-        : t("web.purchases.leadDays", { count: quote.lead_days })
-      : leadEstimate(q.expected_date),
-    renderPrice(q.total_cost),
-  ];
+    expected: siteDate(q.expected_date),
+    lead:
+      "lead_days" in quote
+        ? quote.lead_days === null
+          ? w.unknown
+          : t("web.purchases.leadDays", { count: quote.lead_days })
+        : leadEstimate(q.expected_date),
+    total: renderPrice(q.total_cost),
+  };
+}
+
+export function PurchaseSummaryTerms({
+  quote,
+  destination,
+}: {
+  quote: PurchaseOrderRecord;
+  destination: { label: string; value: string };
+}) {
+  const value = values(quote);
+  const units = quote.part_unit
+    ? `${value.units} ${quote.part_unit}`
+    : value.units;
+  const group = (title: string, rows: [string, string][]) => (
+    <section>
+      <h3 className="hum-type-title-section">{title}</h3>
+      <dl>
+        {rows.map(([label, text]) => (
+          <div className="purchase-term-row" key={label}>
+            <dt>{label}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+  return (
+    <div className="purchase-facts">
+      {group(t("web.purchases.pricing"), [
+        [quote.destination ? w.units : w.stockUnits, units],
+        [quote.terms.packs != null ? w.packs : w.basis, value.packs],
+        [w.packPrice, value.packPrice],
+        [w.unitPrice, value.unitPrice],
+      ])}
+      {group(t("web.purchases.deliveryTerms"), [
+        [w.vendor, value.vendor],
+        [destination.label, destination.value],
+        [t("web.purchases.leadEstimate"), value.lead],
+        [w.expected, value.expected],
+      ])}
+    </div>
+  );
 }
 export function PurchaseRecordTerms({
   quote,
@@ -85,6 +130,19 @@ export function PurchaseRecordTerms({
 }) {
   const current = values(quote);
   const previous = approved && values(approved);
+  const names: Record<keyof typeof current, string> = {
+    vendor: w.vendor,
+    packs:
+      quote.terms.packs != null && (!approved || approved.terms.packs != null)
+        ? w.packs
+        : w.basis,
+    units: w.stockUnits,
+    packPrice: w.packPrice,
+    unitPrice: w.unitPrice,
+    expected: w.expected,
+    lead: t("web.purchases.leadEstimate"),
+    total: w.total,
+  };
   return (
     <>
       <section className="purchase-terms-section">
@@ -101,44 +159,41 @@ export function PurchaseRecordTerms({
             </div>
           )}
           <dl>
-            {[
-              w.vendor,
-              w.packs,
-              w.stockUnits,
-              w.packPrice,
-              w.unitPrice,
-              w.expected,
-              t("web.purchases.leadEstimate"),
-              w.total,
-            ].map((label, i) => (
-              <div className="purchase-term-row" key={label}>
-                <dt>{label}</dt>
-                {previous && (
-                  <dd>
-                    <span className="purchase-term-label">{w.approved}</span>
-                    <span
-                      className={
-                        i === 0 || i === 5 ? undefined : "part-vendors-number"
-                      }
-                    >
-                      {previous[i]}
-                    </span>
-                  </dd>
-                )}
-                <dd>
+            {(Object.keys(names) as (keyof typeof current)[]).map((key) => {
+              const changed = previous && previous[key] !== current[key];
+              const numberClass =
+                key === "vendor" ||
+                key === "expected" ||
+                (key === "packs" && names.packs === w.basis)
+                  ? undefined
+                  : "part-vendors-number";
+              return (
+                <div
+                  className="purchase-term-row"
+                  key={key}
+                  data-changed={changed || undefined}
+                >
+                  <dt>
+                    {names[key]}{" "}
+                    {changed && (
+                      <span className="purchase-changed">{w.changedValue}</span>
+                    )}
+                  </dt>
                   {previous && (
-                    <span className="purchase-term-label">{w.proposed}</span>
+                    <dd>
+                      <span className="purchase-term-label">{w.approved}</span>
+                      <span className={numberClass}>{previous[key]}</span>
+                    </dd>
                   )}
-                  <span
-                    className={
-                      i === 0 || i === 5 ? undefined : "part-vendors-number"
-                    }
-                  >
-                    {current[i]}
-                  </span>
-                </dd>
-              </div>
-            ))}
+                  <dd>
+                    {previous && (
+                      <span className="purchase-term-label">{w.proposed}</span>
+                    )}
+                    <span className={numberClass}>{current[key]}</span>
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </div>
       </section>
@@ -521,8 +576,8 @@ function Activity({
                     ],
                     [
                       w.unitPrice,
-                      values(changes.before)[4],
-                      values(changes.after)[4],
+                      values(changes.before).unitPrice,
+                      values(changes.after).unitPrice,
                     ],
                     [
                       w.total,

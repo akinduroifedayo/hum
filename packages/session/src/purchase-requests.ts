@@ -1,6 +1,10 @@
 import { t } from "@hum/i18n/session";
 import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
-import { type PurchaseAction, purchaseCopy } from "./purchase-client.ts";
+import {
+  type PurchaseAction,
+  purchaseCopy,
+  purchasePackLine,
+} from "./purchase-client.ts";
 import {
   type PurchaseReceiving,
   parsePurchaseReceiving,
@@ -382,7 +386,7 @@ export function allocationRowText(
       `${purchaseCopy.orderTotal} ${formatMinor(order.reduce((sum, total) => sum + total, 0n))} ${offer.currency}`,
     );
   return [
-    `${purchaseCopy.packs} ${terms.packs ?? purchaseCopy.unknown} · ${direct ? purchaseCopy.units : purchaseCopy.stockUnits} ${terms.stock_units}`,
+    `${purchasePackLine(terms)} · ${direct ? purchaseCopy.units : purchaseCopy.stockUnits} ${terms.stock_units}`,
     cost.join(" · "),
   ];
 }

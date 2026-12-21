@@ -42,6 +42,8 @@ export const pmCopy = {
     paused: t("mobile.pms.copy.outcomes.paused"),
     switched_off: t("mobile.pms.copy.outcomes.switched_off"),
   } as Record<PmCycleOutcome, string>,
+  dueFirst: t("mobile.pms.copy.dueFirst"),
+  dueFirstLabel: t("mobile.pms.copy.dueFirstLabel"),
   due: (day: string) => t("mobile.pms.copy.due", { day }),
   afterCompletion: t("mobile.pms.copy.afterCompletion"),
   switchedOffImported: t("mobile.pms.copy.switchedOffImported"),

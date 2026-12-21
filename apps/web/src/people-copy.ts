@@ -11,6 +11,7 @@ export const refusedAction = {
 /** Every word Settings › People & roles shows (DESIGN.md "People & roles", #51). */
 export const peopleCopy = {
   peopleAndRoles: t("web.people-copy.peopleCopy.peopleAndRoles"),
+  findPermission: t("web.people-copy.peopleCopy.findPermission"),
   filter: t("web.people-copy.peopleCopy.filter"),
   role: t("web.people-copy.peopleCopy.role"),
   access: t("web.people-copy.peopleCopy.access"),

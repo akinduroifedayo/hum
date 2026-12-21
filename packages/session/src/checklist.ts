@@ -856,6 +856,18 @@ export function checklistState({
   };
 }
 
+/** Each short checklist shows results in display order, including failures. On long lists a single bar keeps each result legible as a share of the total. */
+export function checklistProgress(state: ChecklistState) {
+  if (state.total > 16)
+    return [{ id: "total", fraction: state.done / state.total }];
+  return state.sections.flatMap((section) =>
+    section.steps.map((row) => ({
+      id: row.step.id,
+      fraction: row.counted === null ? 0 : 1,
+    })),
+  );
+}
+
 function countsOf(steps: readonly StepState[]): ChecklistCounts {
   return {
     done: steps.filter((s) => s.counted !== null).length,

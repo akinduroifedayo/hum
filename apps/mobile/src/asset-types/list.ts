@@ -1,6 +1,8 @@
 import {
   type AssetType,
   type AssetTypesView,
+  assetTypeMatch,
+  bySiteUsage,
   type CriticalityLevel,
   can,
   criticalityLevel,
@@ -18,6 +20,7 @@ export interface TypeRow {
   starter: boolean;
   archived: boolean;
   line: string;
+  field?: string;
   /** null: not scored. */
   crit: CriticalityLevel | null;
 }
@@ -66,9 +69,6 @@ export function typeRow(type: AssetType): TypeRow {
   };
 }
 
-const matches = (type: AssetType, query: string) =>
-  type.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-
 /**
  * The everyday list: live types A–Z under a filter and search. Archived types
  * never show here; they have their own browse (`archivedList`).
@@ -78,8 +78,10 @@ export function typesList(
   organisation: string,
   filter: TypeFilter,
   query: string,
+  mostUsed = false,
 ): TypesList {
   const live = view.types.filter((t) => t.archivedAt === null).sort(byName);
+  if (mostUsed) live.sort(bySiteUsage);
   const starter = live.filter((t) => t.starter).length;
   const counts = {
     all: live.length,
@@ -92,8 +94,13 @@ export function typesList(
         (t) =>
           filter === "all" || (filter === "starter" ? t.starter : !t.starter),
       )
-      .filter((t) => matches(t, query))
-      .map(typeRow),
+      .flatMap((type) => {
+        const hit = assetTypeMatch(type, query);
+        if (hit === null) return [];
+        const row = typeRow(type);
+        if (hit !== type.name) row.field = hit;
+        return [row];
+      }),
     counts,
     archived: view.types.length - live.length,
     summary: typesScreen.summary(organisation, counts.starter, counts.custom),

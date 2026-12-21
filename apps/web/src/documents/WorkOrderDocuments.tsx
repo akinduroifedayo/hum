@@ -35,7 +35,12 @@ import {
 } from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
 import { DocumentDialog } from "./DocumentDialog.tsx";
-import { Chips, Group, ListError, SkeletonRows } from "./DocumentsSection.tsx";
+import {
+  Chips,
+  DocumentGroups,
+  ListError,
+  SkeletonRows,
+} from "./DocumentsSection.tsx";
 
 function reducer(state: ListState<Documents>, event: ListEvent<Documents>) {
   return nextListState(state, event);
@@ -233,14 +238,11 @@ export function WorkOrderDocuments({
             {technical === 0 ? (
               <p className="doc-empty">{words.empty}</p>
             ) : (
-              list.groups.map((group) => (
-                <Group
-                  key={group.source}
-                  group={group}
-                  level="h4"
-                  onOpen={openTechnical}
-                />
-              ))
+              <DocumentGroups
+                groups={list.groups}
+                level="h4"
+                onOpen={openTechnical}
+              />
             )}
           </div>
         </>
@@ -327,7 +329,6 @@ export function Instruction({
         type="button"
         className="doc-row-main"
         data-document-row={row.id}
-        aria-label={`${words.open(row.title)}, ${meta}`}
         onClick={() => onOpen()}
       >
         <span className="doc-icon">
@@ -343,7 +344,7 @@ export function Instruction({
         <span className="doc-chips">
           <Chips chips={chips} />
         </span>
-        <span className="doc-trail" aria-hidden="true">
+        <span className="doc-trail">
           <span className="doc-trail-button">{words.openShort}</span>
         </span>
       </button>

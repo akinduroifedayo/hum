@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { DraftPlacement, HeldPm, WeekPm } from "@hum/session";
+import {
+  type DraftPlacement,
+  draftImpact,
+  type HeldPm,
+  type WeekPm,
+} from "@hum/session";
 import {
   confirmRequest,
   type DraftState,
@@ -259,6 +264,10 @@ describe("confirming", () => {
       [at(BELT, "2026-12-08"), at(DRAFTY, "2026-12-09")],
       withDraft,
     );
+    assert.equal(
+      draftImpact(open.proposal, withDraft, {}).review,
+      "Review 1 placement",
+    );
     assert.deepEqual(confirmRequest(open.proposal), {
       refused: [{ work_order_id: DRAFTY.id, reason: "Plan it first" }],
     });
@@ -271,6 +280,10 @@ describe("confirming", () => {
       rows: [{ work_order_id: PUMP.id, reason: "WO-1002 is now On hold" }],
     });
     assert.equal(refused.kind, "open");
+    assert.equal(
+      draftImpact(refused.proposal, ctx, refused.flags).review,
+      null,
+    );
     if (refused.kind !== "open") return;
     assert.equal(refused.confirming, false);
     const sheet = draftSheetOf(refused, ctx, []);
@@ -308,6 +321,48 @@ describe("confirming", () => {
 });
 
 describe("the proposal sheet", () => {
+  it("counts overlapping proposed work once, keeping invalid rows and unknown hours apart", () => {
+    const day = "2026-12-08";
+    const unknown = { ...DRAFTY, estimated_hours: null };
+    const context = { ...ctx, orders: [...ctx.orders, unknown] };
+    const draft = opened(
+      context.orders.map((job) => at(job, day)),
+      context,
+    );
+    const impact = draftImpact(draft.proposal, context, {});
+    assert.equal(impact.blocked, "1 placement needs changes");
+    assert.equal(impact.unestimated, "1 job without an estimate");
+    assert.deepEqual(
+      impact.overloads.map((cell) => [cell.name, cell.load, cell.excess]),
+      [["Crew A · Day shift", "14 / 12 h", "2 h over"]],
+    );
+    assert.equal(
+      draftSheetOf(draft, context, []).rows.find(
+        (r) => r.row.order.id === unknown.id,
+      )?.hours,
+      "No estimate",
+    );
+    const change = draftReducer(draft, {
+      type: "leave",
+      workOrderId: unknown.id,
+      ctx: context,
+    });
+    assert.ok(change.kind === "open");
+    assert.equal(
+      draftSheetOf(change, context, []).left.find(
+        (row) => row.order.id === unknown.id,
+      )?.reason,
+      "You left it in the backlog",
+    );
+    assert.equal(draftImpact(change.proposal, context, {}).blocked, null);
+    const back = draftReducer(change, {
+      type: "leave",
+      workOrderId: BELT.id,
+      ctx: context,
+    });
+    assert.ok(back.kind === "open");
+    assert.deepEqual(draftImpact(back.proposal, context, {}).overloads, []);
+  });
   it("summarises placements and hours and names each row's place", () => {
     const open = opened([at(BELT, "2026-12-08"), at(PUMP, "2026-12-09")]);
     const sheet = draftSheetOf(open, ctx, [

@@ -47,7 +47,7 @@ import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
-import { SettingsTray } from "../sites/SitesPage.tsx";
+import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -73,19 +73,7 @@ export interface AiSettingsPageProps {
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
   clearNotice: () => void;
-  nav: {
-    onPurchasing?: () => void;
-    onSites?: () => void;
-    onPeople?: () => void;
-    onAssetTypes: () => void;
-    onAudit?: () => void;
-    onPriority?: () => void;
-    onHoldReasons?: () => void;
-    onCloseOut?: () => void;
-    onRequestLinks?: () => void;
-    onCrews?: () => void;
-    onLabour?: () => void;
-  };
+  nav: SettingsLinks;
   /** An unsaved setup, feature sheet or recording rows; the Shell asks before leaving (#669). */
   onDirty: (dirty: boolean) => void;
   onSignedOut: () => void;
@@ -302,6 +290,7 @@ export function AiSettingsPage({
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
       onLabour={navigate(nav.onLabour)}
+      onNotificationDefaults={navigate(nav.onNotificationDefaults)}
       onClose={compact ? closeDrawer : undefined}
     />
   );
@@ -579,116 +568,139 @@ function Overview({
             <span>{summary.note ?? aiOverviewCopy.manualWork}</span>
           </div>
         ) : null}
-        <h2 className="ai-group">{aiCopy.providerGroup}</h2>
-        <div className="ai-row">
-          <span className="ai-row-label">{aiCopy.atSite}</span>
-          <div className="ai-lane">
-            {view ? (
-              <AiSwitch
-                id={`${id}-site`}
-                label={aiCopy.atSite}
-                checked={view.mode !== "off"}
-                disabled={disabled}
-                busy={pending === "site"}
-                onChange={onSiteToggle}
-              />
-            ) : (
-              <span className="hum-skeleton is-switch" />
-            )}
-          </div>
-        </div>
-        <div className="ai-row">
-          <div className="ai-row-text">
-            <span className="ai-row-label">{aiCopy.provider}</span>
-            <span className="ai-row-detail">{aiCopy.noTraining}</span>
-          </div>
-          <div className="ai-lane ai-provider-value">
-            {summary ? (
-              <span>
-                {summary.provider}
-                {summary.hasProvider
-                  ? ` · ${view?.mode === "on" ? aiOverviewCopy.humManaged : summary.mode}`
-                  : ""}
-              </span>
-            ) : (
-              <span className="hum-skeleton" style={{ width: 120 }} />
-            )}
-          </div>
-        </div>
-        {view ? (
-          <button
-            id={`${id}-provider`}
-            type="button"
-            className="ai-row ai-section-link"
-            disabled={pending !== null}
-            onClick={(event) => onChange(event.currentTarget)}
-          >
-            <span className="ai-row-text">
-              <span className="ai-row-label">{aiCopy.providerSetupRow}</span>
-              <span className="ai-row-detail">{aiCopy.providerOptions}</span>
-            </span>
-            <Icon id="chevron-right" size={14} />
-          </button>
-        ) : null}
-        {current === "unavailable" ? (
-          <div className="ai-retry">
-            <TryAgain disabled={disabled} onClick={onRetry} />
-          </div>
-        ) : null}
-        {failed ? (
-          <p className="hum-field-error ai-inline-error" role="alert">
-            {failed}
-          </p>
-        ) : null}
-        <h2 className="ai-group">{aiCopy.features}</h2>
-        {Array.isArray(acceptance) ? (
-          <p className="ai-row-detail ai-acceptance-note">
-            {pmDraftReviewCopy.acceptanceNote(siteName)}
-          </p>
-        ) : null}
-        <ul className="ai-features">
-          {view
-            ? aiFeatureRows(view).map((row) => (
-                <li key={row.feature} className="ai-row ai-switch-row">
-                  <button
-                    id={`${id}-${row.feature}`}
-                    className="ai-row-text ai-row-link"
-                    type="button"
-                    onClick={(event) =>
-                      onFeature(row.feature, event.currentTarget)
-                    }
-                  >
-                    <span className="ai-row-label">{row.label}</span>
-                    <span
-                      className="ai-row-detail"
-                      id={`ai-${row.feature}-detail`}
-                    >
-                      {row.detail}
-                    </span>
-                    <KeptLines row={keptRow(acceptance, row.feature)} />
-                  </button>
-                  <div className="ai-lane">
-                    <AiSwitch
-                      label={row.label}
-                      describedBy={`ai-${row.feature}-detail`}
-                      checked={row.on}
-                      busy={pending === row.feature}
-                      disabled={disabled || !row.editable}
-                      onChange={(on) => onToggle(row.feature, on, row.label)}
-                    />
-                  </div>
-                </li>
-              ))
-            : skeletonRows.map((i) => (
-                <li key={i} className="ai-row is-skeleton" aria-hidden="true">
-                  <span className="ai-row-text">
-                    <span className="hum-skeleton" style={{ width: 140 }} />
-                    <span className="hum-skeleton" style={{ width: 210 }} />
-                  </span>
+        <div className="ai-settings-grid">
+          <div>
+            <h2 className="ai-group">{aiCopy.providerGroup}</h2>
+            <div className="ai-row">
+              <span className="ai-row-label">{aiCopy.atSite}</span>
+              <div className="ai-lane">
+                {view ? (
+                  <AiSwitch
+                    id={`${id}-site`}
+                    label={aiCopy.atSite}
+                    checked={view.mode !== "off"}
+                    disabled={disabled}
+                    busy={pending === "site"}
+                    onChange={onSiteToggle}
+                  />
+                ) : (
                   <span className="hum-skeleton is-switch" />
-                </li>
-              ))}
-        </ul>
+                )}
+              </div>
+            </div>
+            <div className="ai-row">
+              <div className="ai-row-text">
+                <span className="ai-row-label">{aiCopy.provider}</span>
+                <span className="ai-row-detail">{aiCopy.noTraining}</span>
+              </div>
+              <div className="ai-lane ai-provider-value">
+                {summary ? (
+                  <span>
+                    {summary.provider}
+                    {summary.hasProvider
+                      ? ` · ${view?.mode === "on" ? aiOverviewCopy.humManaged : summary.mode}`
+                      : ""}
+                  </span>
+                ) : (
+                  <span className="hum-skeleton" style={{ width: 120 }} />
+                )}
+              </div>
+            </div>
+            {view ? (
+              <button
+                id={`${id}-provider`}
+                type="button"
+                className="ai-row ai-section-link"
+                disabled={pending !== null}
+                onClick={(event) => onChange(event.currentTarget)}
+              >
+                <span className="ai-row-text">
+                  <span className="ai-row-label">
+                    {aiCopy.providerSetupRow}
+                  </span>
+                  <span className="ai-row-detail">
+                    {aiCopy.providerOptions}
+                  </span>
+                </span>
+                <Icon id="chevron-right" size={14} />
+              </button>
+            ) : null}
+            {current === "unavailable" ? (
+              <div className="ai-retry">
+                <TryAgain disabled={disabled} onClick={onRetry} />
+              </div>
+            ) : null}
+            {failed ? (
+              <p className="hum-field-error ai-inline-error" role="alert">
+                {failed}
+              </p>
+            ) : null}
+          </div>
+          <div>
+            <h2 className="ai-group">{aiCopy.features}</h2>
+            {view?.mode === "off" && (
+              <p className="ai-row-detail">{aiOverviewCopy.sendsNothingSite}</p>
+            )}
+            {Array.isArray(acceptance) ? (
+              <p className="ai-row-detail ai-acceptance-note">
+                {pmDraftReviewCopy.acceptanceNote(siteName)}
+              </p>
+            ) : null}
+            <ul className="ai-features">
+              {view
+                ? aiFeatureRows(view).map((row) => (
+                    <li key={row.feature} className="ai-row ai-switch-row">
+                      <button
+                        id={`${id}-${row.feature}`}
+                        className="ai-row-text ai-row-link"
+                        type="button"
+                        onClick={(event) =>
+                          onFeature(row.feature, event.currentTarget)
+                        }
+                      >
+                        <span className="ai-row-label">
+                          {row.label} <Icon id="chevron-right" size={14} />
+                        </span>
+                        <span
+                          className={
+                            view.mode === "off" ? "sr-only" : "ai-row-detail"
+                          }
+                          id={`ai-${row.feature}-detail`}
+                        >
+                          {row.detail}
+                        </span>
+                        <KeptLines row={keptRow(acceptance, row.feature)} />
+                      </button>
+                      <div className="ai-lane">
+                        <AiSwitch
+                          label={row.label}
+                          describedBy={`ai-${row.feature}-detail`}
+                          checked={row.on}
+                          busy={pending === row.feature}
+                          disabled={disabled || !row.editable}
+                          onChange={(on) =>
+                            onToggle(row.feature, on, row.label)
+                          }
+                        />
+                      </div>
+                    </li>
+                  ))
+                : skeletonRows.map((i) => (
+                    <li
+                      key={i}
+                      className="ai-row is-skeleton"
+                      aria-hidden="true"
+                    >
+                      <span className="ai-row-text">
+                        <span className="hum-skeleton" style={{ width: 140 }} />
+                        <span className="hum-skeleton" style={{ width: 210 }} />
+                      </span>
+                      <span className="hum-skeleton is-switch" />
+                    </li>
+                  ))}
+            </ul>
+          </div>
+        </div>
       </section>
     </>
   );

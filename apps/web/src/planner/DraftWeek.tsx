@@ -1,4 +1,5 @@
 import {
+  draftImpact,
   isoWeekNumber,
   type SiteCrew,
   type SiteShift,
@@ -91,7 +92,13 @@ export function useDraftWeek({
   };
 
   const confirm = async () => {
-    if (state.kind !== "open" || state.confirming) return;
+    if (
+      state.kind !== "open" ||
+      state.confirming ||
+      state.editor ||
+      state.askingDiscard
+    )
+      return;
     const request = confirmRequest(state.proposal);
     if ("refused" in request) {
       dispatch({ type: "refused", rows: request.refused });
@@ -209,6 +216,12 @@ function PlacementEditor({
   const set = (change: Partial<DraftEditor>) =>
     dispatch({ type: "edit", editor: { ...editor, ...change } });
   const id = `wk-edit-${editor.workOrderId}`;
+  const firstField = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    const field = firstField.current;
+    field?.focus({ preventScroll: true });
+    field?.closest(".wk-placement")?.scrollIntoView({ block: "start" });
+  }, []);
   const currentLead =
     editor.leadId && !workers.some((worker) => worker.id === editor.leadId)
       ? people.find((person) => person.id === editor.leadId)
@@ -219,6 +232,7 @@ function PlacementEditor({
         <span className="hum-label">{words.dayLabel}</span>
         <select
           className="hum-input"
+          ref={firstField}
           value={editor.day}
           onChange={(e) => set({ day: e.target.value })}
         >
@@ -363,8 +377,18 @@ function PlacementRow({
   const { row } = view;
   const editing = state.editor?.workOrderId === row.order.id;
   const problem = view.flag ?? view.invalid;
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   return (
-    <li className={`wk-draft-row${problem ? " is-flagged" : ""}`}>
+    <li
+      className={`wk-draft-row wk-placement${problem ? " is-flagged" : ""}`}
+      id={`wk-proposal-${row.order.id}`}
+      tabIndex={-1}
+    >
       <div className="wk-change-title">
         {row.order.code ? (
           <span className="hum-tag-id">{row.order.code}</span>
@@ -398,10 +422,12 @@ function PlacementRow({
           dispatch={dispatch}
         />
       ) : (
-        <div className="wk-row-actions">
+        <div className="wk-row-actions wk-placement-actions">
           <button
+            ref={editButton}
             type="button"
-            className="wk-link"
+            className="hum-btn hum-btn--secondary"
+            disabled={state.editor !== null || state.confirming}
             aria-label={`${words.editPlacement}, ${row.order.code ?? ""} ${row.order.title}`}
             onClick={() =>
               dispatch({
@@ -417,15 +443,21 @@ function PlacementRow({
               })
             }
           >
+            <Icon id="pencil" size={14} />
             {words.editPlacement}
           </button>
-          {view.flag ? (
+          {problem ? (
             <button
               type="button"
               className="wk-link"
-              onClick={() =>
-                dispatch({ type: "leave", workOrderId: row.order.id, ctx })
-              }
+              aria-label={`${words.leaveInBacklog}, ${row.order.code ?? row.order.title}`}
+              disabled={state.editor !== null || state.confirming}
+              onClick={() => {
+                dispatch({ type: "leave", workOrderId: row.order.id, ctx });
+                requestAnimationFrame(() =>
+                  document.getElementById("wk-draft-summary")?.focus(),
+                );
+              }}
             >
               {words.leaveInBacklog}
             </button>
@@ -459,19 +491,25 @@ export function DraftWeekSheet({
   onConfirm: () => void;
 }) {
   const sheet = draftSheetOf(state, ctx, people, pms);
+  const impact = draftImpact(state.proposal, ctx, state.flags);
+  const firstIssue = sheet.rows.find((v) => v.flag || v.invalid);
   const pmOf = (id: string) =>
     pms?.pms?.find((pm) => pm.work_order_id === id) ?? null;
   const summary = useRef<HTMLParagraphElement>(null);
   // Focus moves to the summary each time Hum refuses rows.
+  const reviewed = useRef(state.proposal);
   useEffect(() => {
-    if (sheet.flagged > 0) summary.current?.focus();
-  }, [sheet.flagged, state.flags]);
+    if (sheet.flagged > 0 && reviewed.current === state.proposal)
+      summary.current?.focus();
+    reviewed.current = state.proposal;
+  }, [sheet.flagged, state.flags, state.proposal]);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const asked = useRef(false);
   // The control that asked to close: Cancel, the header ×, or wherever Esc was.
   const opener = useRef<HTMLElement | null>(null);
   const askToClose = (from: HTMLElement | null) => {
+    if (state.confirming) return;
     opener.current = from;
     dispatch({ type: "cancel" });
   };
@@ -528,6 +566,11 @@ export function DraftWeekSheet({
     </div>
   ) : (
     <div className="wk-row-actions">
+      {state.editor ? (
+        <span role="status" className="wk-meta wk-finish-edit">
+          {words.finishPlacement}
+        </span>
+      ) : null}
       <button
         ref={cancelRef}
         type="button"
@@ -541,9 +584,12 @@ export function DraftWeekSheet({
         type="button"
         className="hum-btn hum-btn--secondary"
         aria-busy={state.confirming}
+        disabled={state.confirming || state.editor !== null}
         onClick={onConfirm}
       >
-        {state.confirming ? words.confirming : words.confirmDraft}
+        {state.confirming
+          ? words.confirming
+          : (impact.review ?? words.confirmDraft)}
         <ProposalMark />
       </button>
     </div>
@@ -551,6 +597,7 @@ export function DraftWeekSheet({
   return (
     <WeekSheet
       labelledBy="wk-draft-title"
+      busy={state.confirming}
       title={
         <>
           {words.draftWeek} <ProposalMark />
@@ -570,8 +617,55 @@ export function DraftWeekSheet({
           {state.problem}
         </p>
       ) : null}
-      <p className="wk-dialog-body">{words.draftNote}</p>
-      <p className="wk-mono">{sheet.summary}</p>
+      <div className="wk-review-summary" tabIndex={-1} id="wk-draft-summary">
+        <p className="wk-mono" aria-live="polite">
+          {sheet.summary}
+        </p>
+        {impact.review ? null : <p className="wk-meta">{words.draftNote}</p>}
+        <div className="wk-review-links">
+          {impact.blocked && firstIssue && !sheet.flagged ? (
+            <button
+              type="button"
+              className="wk-link wk-flag"
+              disabled={state.editor !== null || state.confirming}
+              onClick={() =>
+                document
+                  .getElementById(`wk-proposal-${firstIssue.row.order.id}`)
+                  ?.focus()
+              }
+            >
+              <Icon id="alert" size={16} />
+              {impact.blocked}
+              <Icon id="chevron-down" size={14} />
+            </button>
+          ) : null}
+          {impact.unestimated ? (
+            <span className="wk-meta">{impact.unestimated}</span>
+          ) : null}
+          {sheet.left.length ? (
+            <button
+              type="button"
+              className="wk-link"
+              onClick={() => document.getElementById("wk-draft-left")?.focus()}
+            >
+              {words.leftInBacklog(sheet.left.length)}{" "}
+              <Icon id="chevron-down" size={14} />
+            </button>
+          ) : null}
+        </div>
+        {impact.overloads.map((cell) => (
+          <div key={cell.key} className="wk-proposed-load">
+            <span>
+              {shortDay(cell.day)} · {cell.name}
+            </span>
+            <span className="wk-mono">{cell.load}</span>
+            <span className="wk-review-over">
+              <Icon id="warning" size={15} />
+              {cell.excess}
+            </span>
+          </div>
+        ))}
+      </div>
       <section className="wk-section">
         <h3 className="wk-section-title">
           {words.placements(sheet.rows.length)}
@@ -600,7 +694,7 @@ export function DraftWeekSheet({
       </section>
       {sheet.left.length > 0 ? (
         <section className="wk-section">
-          <h3 className="wk-section-title">
+          <h3 className="wk-section-title" id="wk-draft-left" tabIndex={-1}>
             {words.leftInBacklog(sheet.left.length)}
           </h3>
           <ul className="wk-list">

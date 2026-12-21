@@ -5,6 +5,7 @@ import {
   dayWithYear,
   filteredReadings,
   forecastAt,
+  forecastWindow,
   type Meter,
   type MeterForecast,
   type MeterHistory,
@@ -18,6 +19,7 @@ import {
   siteToday,
   usageBarHeight,
   usageChart,
+  usageColumns,
   usageScale,
   useForReading,
 } from "@hum/session";
@@ -451,13 +453,16 @@ function DailyUse({
   history,
   now,
   timeZone,
+  findReading,
 }: {
   history: MeterHistory;
   now: number;
   timeZone: string;
+  findReading: (id: string) => void;
 }) {
   const pattern = useId();
   const label = useId();
+  const [inspected, setInspected] = useState<string>();
   const chart = usageChart(history, now, timeZone);
   if (!chart) return null;
   const { bars, average } = chart;
@@ -469,14 +474,30 @@ function DailyUse({
     value: rateText(average),
   });
   const averageY = baseline - (Math.max(0, average) * plot) / max;
+  const columns = usageColumns(bars);
+  const point = columns.find((bar) => bar.id === inspected) ?? columns.at(-1);
+  const reading =
+    point && history.readings.find((entry) => entry.id === point.id);
+  const current = point ? columns.indexOf(point) : -1;
+  const move = (index: number) => {
+    const next = columns[index];
+    if (next) setInspected(next.id);
+  };
   return (
     <section className="asset-section meter-chart">
-      <h2 className="hum-type-title-section">{t("web.meters.useChart")}</h2>
-      <figure>
-        <p className="meter-average-label" aria-hidden="true">
+      <div className="meter-chart-head">
+        <h2 className="hum-type-title-section">{t("web.meters.useChart")}</h2>
+        <span className="meter-average-label" aria-hidden="true">
           {averageText}
-        </p>
-        <svg viewBox="0 0 467 160" role="img" aria-labelledby={label}>
+        </span>
+      </div>
+      <figure>
+        <svg
+          viewBox="0 0 467 104"
+          preserveAspectRatio="none"
+          role="img"
+          aria-labelledby={label}
+        >
           <title id={label}>
             {t("web.meters.useChart")} · {averageText}
           </title>
@@ -498,34 +519,52 @@ function DailyUse({
             y2={baseline}
             className="meter-chart-baseline"
           />
-          {bars.map((bar) => {
+          {columns.map((bar) => {
             const { height, capped } = usageBarHeight(bar, max, plot);
-            const x = bar.day * 15 + 2;
+            const { x, width } = bar;
             return (
-              <g key={bar.id}>
+              <g
+                key={bar.id}
+                className={bar.id === point?.id ? "is-inspected" : undefined}
+              >
+                {bar.id === point?.id ? (
+                  <rect
+                    x={bar.left}
+                    y={0}
+                    height={baseline}
+                    width={bar.slot}
+                    className="meter-cursor"
+                  />
+                ) : null}
                 <rect
                   x={x}
                   y={baseline - height}
-                  width="11"
+                  width={width}
+                  rx={Math.min(1.3, height / 2)}
                   height={height}
                   className={
                     bar.flagged ? "meter-bar-flagged" : "meter-bar-confirmed"
                   }
                   fill={bar.flagged ? `url(#${pattern})` : undefined}
-                >
-                  <title>
-                    {meterDate(bar.at, timeZone, false)} ·{" "}
-                    {t("web.meters.rate", {
-                      reading: readingText(bar.rate, history.meter.unit),
-                    })}
-                  </title>
-                </rect>
+                />
                 {capped ? (
                   <path
-                    d={`M${x - 2} ${plotTop + 9}l15 -4v3l-15 4z`}
+                    d={`M${bar.left} ${plotTop + 9}l${bar.slot} -4v3l-${bar.slot} 4z`}
                     className="meter-bar-break"
                   />
                 ) : null}
+                <rect
+                  x={bar.left}
+                  width={bar.slot}
+                  y={0}
+                  height={baseline}
+                  fill="transparent"
+                  cursor="pointer"
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") setInspected(bar.id);
+                  }}
+                  onPointerUp={() => setInspected(bar.id)}
+                />
               </g>
             );
           })}
@@ -537,6 +576,89 @@ function DailyUse({
             className="meter-average"
           />
         </svg>
+
+        <div className="meter-axis" aria-hidden="true">
+          {[forecastWindow, forecastWindow / 2, 0].map((ago) => (
+            <span key={ago}>
+              {meterDate(new Date(now - ago).toISOString(), timeZone, false)}
+            </span>
+          ))}
+        </div>
+        {point ? (
+          <div className="meter-inspect">
+            {columns.length > 1 ? (
+              <div className="meter-scrub">
+                {([-1, 1] as const).map((delta) => (
+                  <button
+                    type="button"
+                    key={delta}
+                    className="hum-btn hum-btn--secondary"
+                    aria-label={t(
+                      delta === -1 ? "web.meters.earlier" : "web.meters.later",
+                    )}
+                    aria-disabled={!columns[current + delta]}
+                    onClick={() => move(current + delta)}
+                    onKeyDown={(event) => {
+                      switch (event.key) {
+                        case "ArrowLeft":
+                          move(current - 1);
+                          break;
+                        case "ArrowRight":
+                          move(current + 1);
+                          break;
+                        case "Home":
+                          move(0);
+                          break;
+                        case "End":
+                          move(columns.length - 1);
+                          break;
+                        default:
+                          return;
+                      }
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }}
+                  >
+                    <Icon id="chevron-right" size={16} />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <output className="meter-sample" aria-atomic="true">
+              <span>{meterDate(point.at, timeZone)}</span>
+              <strong className="meter-mono">
+                {t("web.meters.rate", {
+                  reading: t("web.meters.numberUnit", {
+                    value: rateText(point.rate),
+                    unit: history.meter.unit,
+                  }),
+                })}
+              </strong>
+              {point.flagged ? (
+                <span className="meter-signal">
+                  <Icon id="warning" size={14} />
+                  {t("web.meters.excluded")}
+                </span>
+              ) : null}
+              {reading ? (
+                <span className="meter-meta">
+                  {readingText(reading.value, history.meter.unit)} ·{" "}
+                  {reading.actor_name}
+                </span>
+              ) : null}
+            </output>
+            {reading ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => findReading(reading.id)}
+              >
+                {t("web.meters.findReading")}{" "}
+                <Icon id="chevron-down" size={16} />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {bars.some((bar) => bar.flagged) ? (
           <figcaption>{t("web.meters.chartFlagged")}</figcaption>
         ) : null}
@@ -624,7 +746,11 @@ function HistoryRow({
   const value = readingText(reading.value, history.meter.unit);
   const use = useForReading(history.confirmed, reading);
   return (
-    <tr className={reading.status === "void" ? "meter-void-row" : undefined}>
+    <tr
+      id={`meter-reading-${reading.id}`}
+      tabIndex={-1}
+      className={reading.status === "void" ? "meter-void-row" : undefined}
+    >
       <td className="meter-log-date">
         {meterDate(reading.recorded_at, timeZone)}
       </td>
@@ -707,6 +833,7 @@ function HistoryRow({
 }
 
 function Readings({
+  now,
   history,
   meters,
   timeZone,
@@ -714,8 +841,17 @@ function Readings({
   history: MeterHistory;
   meters: Meters;
   timeZone: string;
+  now: number;
 }) {
   const [filter, setFilter] = useState<ReadingFilter>("all");
+  const [target, setTarget] = useState<string>();
+  useEffect(() => {
+    if (!target) return;
+    const row = document.getElementById(`meter-reading-${target}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center" });
+    setTarget(undefined);
+  }, [target]);
   const counts = readingCounts(history.readings);
   const entries = filteredReadings(history.readings, filter).map((reading) => ({
     kind: "reading" as const,
@@ -743,112 +879,123 @@ function Readings({
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const decisions = new Map(history.decisions.map((d) => [d.reading_id, d]));
   return (
-    <section className="asset-section meter-section">
-      <div className="asset-section-title meter-section-head">
-        <h2 className="hum-type-title-section">
-          {t("web.meters.readings", { count: counts.all })}
-        </h2>
-        <SegmentedControl
-          className="meter-segments"
-          aria-label={t("web.meters.filters")}
-          selectedKeys={[filter]}
-          onSelectionChange={onChoice<typeof filter>(setFilter)}
-        >
-          {(
-            [
-              ["all", t("web.meters.all")],
-              ["flagged", t("web.meters.toCheck", { count: counts.flagged })],
-              ["void", t("web.meters.voidCount", { count: counts.void })],
-            ] as const
-          ).map(([key, label]) => (
-            <SegmentedControlItem key={key} id={key}>
-              {label}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      </div>
-      {rows.length ? (
-        <table className="loc-table meter-table meter-history-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("web.meters.when")}</th>
-              <th scope="col" className="meter-log-value">
-                {t("web.meters.reading")}
-              </th>
-              <th scope="col" className="meter-log-use">
-                {t("web.meters.use")}
-              </th>
-              <th scope="col">{t("web.meters.bySource")}</th>
-              <th scope="col">
-                <span className="sr-only">{t("web.meters.status")}</span>
-              </th>
-              <th scope="col">
-                <span className="sr-only">{t("web.meters.actions")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) =>
-              row.kind === "reading" ? (
-                <HistoryRow
-                  key={row.reading.id}
-                  reading={row.reading}
-                  history={history}
-                  meters={meters}
-                  timeZone={timeZone}
-                  decision={decisions.get(row.reading.id)}
-                />
-              ) : (
-                <tr key={row.decision.id}>
-                  <td className="meter-log-date">
-                    {meterDate(row.at, timeZone)}
-                  </td>
-                  <td className="meter-log-value meter-mono">
-                    {t("web.meters.resetReadings", {
-                      old: readingText(row.old, history.meter.unit),
-                      start: readingText(row.start, history.meter.unit),
-                    })}
-                  </td>
-                  <td className="meter-log-use meter-mono">
-                    {t("web.meters.dash")}
-                  </td>
-                  <td className="meter-log-by">{row.decision.actor_name}</td>
-                  <td className="meter-log-status">
-                    {t(
-                      row.decision.kind === "rollover"
-                        ? "web.meters.rollover"
-                        : "web.meters.replacement",
-                    )}
-                  </td>
-                  <td className="meter-log-menu" />
-                </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      ) : (
-        <div className="meter-empty">
-          <p>
-            {t(
-              filter === "all"
-                ? "web.meters.noReadings"
-                : filter === "flagged"
-                  ? "web.meters.noFlagged"
-                  : "web.meters.noVoids",
-            )}
-          </p>
-          {filter !== "all" ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => setFilter("all")}
-            >
-              {t("web.meters.showAll")}
-            </button>
-          ) : null}
+    <>
+      <DailyUse
+        history={history}
+        now={now}
+        timeZone={timeZone}
+        findReading={(id) => {
+          setFilter("all");
+          setTarget(id);
+        }}
+      />
+      <section className="asset-section meter-section">
+        <div className="asset-section-title meter-section-head">
+          <h2 className="hum-type-title-section">
+            {t("web.meters.readings", { count: counts.all })}
+          </h2>
+          <SegmentedControl
+            className="meter-segments"
+            aria-label={t("web.meters.filters")}
+            selectedKeys={[filter]}
+            onSelectionChange={onChoice<typeof filter>(setFilter)}
+          >
+            {(
+              [
+                ["all", t("web.meters.all")],
+                ["flagged", t("web.meters.toCheck", { count: counts.flagged })],
+                ["void", t("web.meters.voidCount", { count: counts.void })],
+              ] as const
+            ).map(([key, label]) => (
+              <SegmentedControlItem key={key} id={key}>
+                {label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
-      )}
-    </section>
+        {rows.length ? (
+          <table className="loc-table meter-table meter-history-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("web.meters.when")}</th>
+                <th scope="col" className="meter-log-value">
+                  {t("web.meters.reading")}
+                </th>
+                <th scope="col" className="meter-log-use">
+                  {t("web.meters.use")}
+                </th>
+                <th scope="col">{t("web.meters.bySource")}</th>
+                <th scope="col">
+                  <span className="sr-only">{t("web.meters.status")}</span>
+                </th>
+                <th scope="col">
+                  <span className="sr-only">{t("web.meters.actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) =>
+                row.kind === "reading" ? (
+                  <HistoryRow
+                    key={row.reading.id}
+                    reading={row.reading}
+                    history={history}
+                    meters={meters}
+                    timeZone={timeZone}
+                    decision={decisions.get(row.reading.id)}
+                  />
+                ) : (
+                  <tr key={row.decision.id}>
+                    <td className="meter-log-date">
+                      {meterDate(row.at, timeZone)}
+                    </td>
+                    <td className="meter-log-value meter-mono">
+                      {t("web.meters.resetReadings", {
+                        old: readingText(row.old, history.meter.unit),
+                        start: readingText(row.start, history.meter.unit),
+                      })}
+                    </td>
+                    <td className="meter-log-use meter-mono">
+                      {t("web.meters.dash")}
+                    </td>
+                    <td className="meter-log-by">{row.decision.actor_name}</td>
+                    <td className="meter-log-status">
+                      {t(
+                        row.decision.kind === "rollover"
+                          ? "web.meters.rollover"
+                          : "web.meters.replacement",
+                      )}
+                    </td>
+                    <td className="meter-log-menu" />
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        ) : (
+          <div className="meter-empty">
+            <p>
+              {t(
+                filter === "all"
+                  ? "web.meters.noReadings"
+                  : filter === "flagged"
+                    ? "web.meters.noFlagged"
+                    : "web.meters.noVoids",
+              )}
+            </p>
+            {filter !== "all" ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => setFilter("all")}
+              >
+                {t("web.meters.showAll")}
+              </button>
+            ) : null}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -935,8 +1082,13 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
       {history ? (
         <>
           <CheckNote history={history} meters={meters} timeZone={timeZone} />
-          <DailyUse history={history} now={now} timeZone={timeZone} />
-          <Readings history={history} meters={meters} timeZone={timeZone} />
+          <Readings
+            key={meter.id}
+            now={now}
+            history={history}
+            meters={meters}
+            timeZone={timeZone}
+          />
         </>
       ) : null}
     </div>

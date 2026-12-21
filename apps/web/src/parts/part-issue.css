@@ -9,6 +9,44 @@
   margin-block: 1rem;
   overflow-wrap: anywhere;
 }
+.wo-record .part-issues {
+  margin: 0;
+  padding-block-start: var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+  gap: var(--space-sm);
+}
+.wo-record .part-issues > :is(h3, p) {
+  margin: 0;
+}
+.wo-record .part-issues > p {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.wo-record .part-issues > p strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.wo-record .part-issues > .part-issue-list > li {
+  padding-block: var(--space-md);
+  gap: var(--space-unit);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.wo-record .part-issues > .part-issue-list > li > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+@media (width >= 768px) {
+  .wo-record .part-issues {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .wo-record .part-issues > :not(h3, .hum-btn) {
+    grid-column: 1 / -1;
+  }
+  .wo-record .part-issues > .hum-btn {
+    grid-area: 1 / 2;
+  }
+}
 .part-issues button,
 .part-issue-list button {
   justify-self: start;

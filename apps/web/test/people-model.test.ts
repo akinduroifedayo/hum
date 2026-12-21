@@ -6,6 +6,7 @@ import {
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
+  permissionMatches,
   roleEditChange,
   type TakenPerson,
 } from "@hum/session";
@@ -259,6 +260,17 @@ describe("Requester in the pickers (#287)", () => {
 });
 
 describe("person page words", () => {
+  it("finds a permission by words or group without moving a denial to the allowed list", () => {
+    const { may, mayNot } = abilities(["Planner", "Storekeeper"], null);
+    const match = (label: string) =>
+      permissionMatches("  RETIRE    asset  ", label);
+    assert.deepEqual(may.filter(match), []);
+    assert.deepEqual(mayNot.filter(match), ["Retire an asset"]);
+    assert.equal(permissionMatches("order's", "A work order’s priority"), true);
+    assert.equal(permissionMatches("parts move", "Parts", "Move a bin"), true);
+    assert.ok(may.every((label) => permissionMatches("", label)));
+  });
+
   it("lists what roles combine to allow, in the role table's words", () => {
     const { may, mayNot } = abilities(["Planner", "Storekeeper"], null);
     assert.ok(may.includes("Add and edit assets and locations"));

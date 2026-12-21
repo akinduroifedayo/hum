@@ -604,9 +604,9 @@ export function createAssetsService({
       // digits, so shorter codes sort first.
       // A decision supersedes the original flag. A release from review can flag a held reading.
       const res = await pool.query<
-        AssetRow & { has_reading_to_check: boolean }
+        AssetRow & { has_reading_to_check: boolean; open_work_count: number }
       >(
-        `SELECT ${ROW_COLUMNS}, EXISTS (
+        `SELECT ${ROW_COLUMNS}, COALESCE(jobs.open_work_count, 0) AS open_work_count, EXISTS (
            SELECT 1 FROM meter m
            JOIN meter_reading r ON r.site_id = m.site_id AND r.meter_id = m.id
            WHERE m.site_id = a.site_id AND m.asset_id = a.id AND m.deleted_at IS NULL
@@ -618,6 +618,13 @@ export function createAssetsService({
                ORDER BY d.sync_seq DESC LIMIT 1
              ), NOT r.held AND r.flag IS NOT NULL)
          ) AS has_reading_to_check FROM asset a
+         LEFT JOIN (
+          SELECT asset_id, count(*)::int AS open_work_count
+          FROM work_order
+          WHERE site_id = $1 AND asset_id IS NOT NULL AND deleted_at IS NULL
+            AND status NOT IN ('closed', 'cancelled')
+          GROUP BY asset_id
+         ) jobs ON jobs.asset_id = a.id
          WHERE a.site_id = $1 AND a.deleted_at IS NULL
          ORDER BY length(a.code), a.code, a.id`,
         [siteId],
@@ -634,6 +641,7 @@ export function createAssetsService({
         assets: res.rows.map((row) => ({
           ...toRow(row),
           has_reading_to_check: row.has_reading_to_check,
+          open_work_count: row.open_work_count,
         })),
         may_edit: mayEditAssets(held),
         may_move: mayDo(held, "moveAsset"),

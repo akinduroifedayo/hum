@@ -1,5 +1,8 @@
-import { isoWeekNumber } from "@hum/session";
+import { t } from "@hum/i18n/web";
+import { containsRecordText, isoWeekNumber } from "@hum/session";
+import { useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { weekCopy as words } from "../week-copy.ts";
 import {
   type PlanContext,
@@ -41,14 +44,43 @@ function ChangeRow({ row }: { row: ScheduleChangeRow }) {
 }
 
 function ChangeRows({ rows }: { rows: ScheduleChangeRow[] }) {
+  const [query, setQuery] = useState("");
+  const terms = query.trim().split(/\s+/).filter(Boolean);
+  const visible = !terms.length
+    ? rows
+    : rows.filter((row) => {
+        const label = [
+          row.title,
+          row.by,
+          row.reason,
+          row.icon === "lock" ? "" : [row.code, row.move].join(" "),
+        ].join(" ");
+        return terms.every((term) => containsRecordText(label, term));
+      });
   return rows.length === 0 ? (
     <p className="wk-meta">{words.noChanges}</p>
   ) : (
-    <ul className="wk-list">
-      {rows.map((row) => (
-        <ChangeRow key={row.id} row={row} />
-      ))}
-    </ul>
+    <>
+      {rows.length > 7 || query ? (
+        <div className="change-search">
+          <RecordSearch
+            label={t("web.review.changes")}
+            query={query}
+            onChange={setQuery}
+          />
+          <span role="status">
+            {visible.length
+              ? visible.length + " / " + rows.length
+              : t("web.review.empty")}
+          </span>
+        </div>
+      ) : null}
+      <ul className="wk-list">
+        {visible.map((row) => (
+          <ChangeRow key={row.id} row={row} />
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -125,7 +157,7 @@ export function ScheduleChangesSheet({
             <h3 className="wk-section-title">
               {words.changesSince(current.number)}
             </h3>
-            <ChangeRows rows={current.rows} />
+            <ChangeRows key={current.number} rows={current.rows} />
           </section>
           {earlier.map((baseline) => (
             <details key={baseline.number} className="wk-section">

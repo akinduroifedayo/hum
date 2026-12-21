@@ -16,14 +16,22 @@ import {
   shiftWeek,
   siteToday,
   siteWorkers,
+  unestimatedWork,
   type WeekGroupedPmTile,
   type WeekPmDaysWindow,
   type WorkOrder,
   weekStartOf,
 } from "@hum/session";
 import { iconSize, radius, spacing } from "@hum/tokens";
-import { useEffect, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Animated,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -32,6 +40,7 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
+import { useDisclosure } from "../shell/useDisclosure";
 import {
   MoreControl,
   NoConnectionBanner,
@@ -88,10 +97,12 @@ import {
  * in the content.
  */
 export function WeekBar({
+  fromToday,
   onClose,
   onOptions,
   menu,
 }: {
+  fromToday?: boolean | undefined;
   onClose: () => void;
   onOptions: (() => void) | null;
   /** The options for iOS's pull-down; Android's More opens the sheet instead. */
@@ -102,9 +113,11 @@ export function WeekBar({
       kind="screen"
       title={null}
       back={{
-        label: t(
-          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
-        ),
+        label: fromToday
+          ? t("mobile.shell.copy.tabLabels.home")
+          : t(
+              "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
+            ),
         onPress: onClose,
       }}
       trailing={
@@ -122,6 +135,7 @@ export function WeekBar({
 
 export interface PlannerWeekScreenProps {
   data: PhoneWorkOrders;
+  fromToday?: boolean | undefined;
   onClose: () => void;
   onOpenOrder: (id: string) => void;
   onMessage: (text: string) => void;
@@ -142,11 +156,14 @@ type Placed = { ok: true } | { ok: false; error: string };
 
 export function PlannerWeekScreen({
   data,
+  fromToday,
   onClose,
   onOpenOrder,
   onMessage,
 }: PlannerWeekScreenProps) {
-  const { colors, fontScale, platform } = useShell();
+  const { colors, fontScale, platform, scheme, reduceMotion } = useShell();
+  const activeInk = scheme === "dark" ? colors.canvas : colors.textOnFill;
+  const { width } = useWindowDimensions();
   const bottomInset = useBottomInset();
   const large = fontScale >= largeTextScale;
   const canSchedule = data.may("planWorkOrders");
@@ -157,6 +174,15 @@ export function PlannerWeekScreen({
   );
   const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(today));
   const [selectedDay, setSelectedDay] = useState<string>(today);
+  const [metrics, setMetrics] = useState(false);
+  const summaryFade = useDisclosure(metrics);
+  const strip = useRef<ScrollViewInstance>(null);
+  const [stripWidth, setStripWidth] = useState(0);
+  const dayWidth = Math.max(
+    platform === "ios" ? 44 : 48,
+    Math.ceil(44 * fontScale),
+    Math.floor((stripWidth - 24) / 7),
+  );
   const [backlogOpen, setBacklogOpen] = useState(false);
   const [groupedId, setGroupedId] = useState<string | null>(null);
   const [groupAsking, setGroupAsking] = useState(false);
@@ -253,6 +279,15 @@ export function PlannerWeekScreen({
     [week, selectedDay],
   );
 
+  useEffect(() => {
+    const index = week.days.findIndex((d) => d.day === selectedDay);
+    if (index >= 0 && stripWidth)
+      strip.current?.scrollTo({
+        x: Math.max(0, (dayWidth + 4) * index - (stripWidth - dayWidth) / 2),
+        animated: false,
+      });
+  }, [dayWidth, selectedDay, stripWidth, week.days]);
+  const unknownHours = unestimatedWork(week, agenda.day.day);
   const activeShifts = useMemo(
     () => liveShifts(data.schedule.shifts),
     [data.schedule.shifts],
@@ -628,6 +663,7 @@ export function PlannerWeekScreen({
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <WeekBar
+        fromToday={fromToday}
         onClose={onClose}
         // More only with an action to pick: the offline note alone isn't
         // one (design lead, #717 issuecomment-7561665155).
@@ -682,6 +718,24 @@ export function PlannerWeekScreen({
                 {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
               </PageTitle>
               <View style={styles.metaLine}>
+                {selectedDay !== today && (
+                  <Press
+                    label={t("mobile.work-orders.TodayScreen.TodayScreen")}
+                    onPress={() => {
+                      setWeekStart(weekStartOf(today));
+                      setSelectedDay(today);
+                    }}
+                    style={styles.stepBtn}
+                  >
+                    <HumText
+                      type="body"
+                      color={colors.focus}
+                      style={styles.bold}
+                    >
+                      {t("mobile.work-orders.TodayScreen.TodayScreen")}
+                    </HumText>
+                  </Press>
+                )}
                 <HumText type="meta" color={colors.textSecondary}>
                   {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}
                 </HumText>
@@ -774,49 +828,132 @@ export function PlannerWeekScreen({
                 onRetry={() => data.week?.refresh()}
               />
             ) : lockKind !== "never" ? (
-              <WeekBandGroup
-                band={band}
-                onOpenChanges={() => setChangesOpen(true)}
-              />
+              <View>
+                <Press
+                  label={t("mobile.planning.metrics")}
+                  state={{ expanded: metrics }}
+                  onPress={() => setMetrics(!metrics)}
+                  style={[
+                    styles.metrics,
+                    { borderBottomColor: colors.hairline },
+                  ]}
+                >
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    style={[styles.fill, styles.bold]}
+                  >
+                    {t("mobile.planning.metrics")}
+                  </HumText>
+                  {band && !metrics && (
+                    <HumText
+                      type="meta"
+                      color={colors.textPrimary}
+                      style={{ flexShrink: 1 }}
+                    >
+                      {weekCopy.breakIn} · {band.breakIn.value}
+                    </HumText>
+                  )}
+                  <Icon
+                    name={metrics ? "chevron-down" : "chevron-right"}
+                    size={16}
+                    color={colors.textSecondary}
+                  />
+                </Press>
+                {metrics && (
+                  <Animated.View style={{ opacity: summaryFade }}>
+                    <WeekBandGroup
+                      band={band}
+                      onOpenChanges={() => setChangesOpen(true)}
+                    />
+                  </Animated.View>
+                )}
+              </View>
             ) : null}
 
             {/* 7-day strip */}
-            <View style={[styles.dayStrip, large && styles.dayStripWrap]}>
+            <ScrollView
+              horizontal
+              ref={strip}
+              showsHorizontalScrollIndicator={false}
+              onLayout={(e) => setStripWidth(e.nativeEvent.layout.width)}
+              contentContainerStyle={styles.dayStrip}
+            >
               {week.days.map((d) => {
                 const active = d.day === selectedDay;
+                const used = d.availableHours
+                  ? Math.min(1, d.plannedHours / d.availableHours)
+                  : d.plannedHours > 0
+                    ? 1
+                    : 0;
                 return (
                   <Press
                     key={d.day}
-                    label={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
+                    label={`${d.day === today ? `${t("mobile.work-orders.TodayScreen.TodayScreen")}, ` : ""}${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
                     state={{ selected: active }}
                     onPress={() => setSelectedDay(d.day)}
                     style={[
                       styles.dayCell,
+                      { width: dayWidth },
                       {
-                        backgroundColor: active
-                          ? colors.focusBg
-                          : colors.surface,
-                        borderColor: active ? colors.focus : colors.hairline,
+                        backgroundColor: active ? colors.focus : colors.surface,
+                        borderColor: active
+                          ? colors.focus
+                          : d.day === today
+                            ? colors.textSecondary
+                            : colors.hairline,
                       },
                     ]}
                   >
                     <HumText
                       type="meta"
-                      color={active ? colors.focus : colors.textSecondary}
+                      color={active ? activeInk : colors.textSecondary}
                     >
                       {d.shortWeekday}
                     </HumText>
                     <HumText
                       type="body"
                       mono
-                      color={active ? colors.focus : colors.textPrimary}
+                      color={active ? activeInk : colors.textPrimary}
                     >
                       {String(d.dayNumber)}
                     </HumText>
+                    <View
+                      style={[
+                        styles.capacityTrack,
+                        {
+                          backgroundColor: active
+                            ? colors.focus
+                            : colors.hairline,
+                        },
+                      ]}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      {active && (
+                        <View
+                          style={[
+                            StyleSheet.absoluteFill,
+                            { backgroundColor: activeInk, opacity: 0.28 },
+                          ]}
+                        />
+                      )}
+                      <View
+                        style={{
+                          height: 4,
+                          width: `${Math.round(100 * used)}%`,
+                          backgroundColor: active
+                            ? activeInk
+                            : d.overloaded
+                              ? colors.redlineText
+                              : colors.focus,
+                        }}
+                      />
+                    </View>
                   </Press>
                 );
               })}
-            </View>
+            </ScrollView>
 
             {pmsView.kind === "loading" ? (
               <SkeletonBars shape="lines" label={t("mobile.week-pm.loading")} />
@@ -885,6 +1022,12 @@ export function PlannerWeekScreen({
                     ) : null}
                   </View>
                 </View>
+
+                {unknownHours ? (
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {unknownHours}
+                  </HumText>
+                ) : null}
 
                 {/* Working crews in web grid order */}
                 {agenda.workingCrews.map((crew) => (
@@ -993,7 +1136,7 @@ export function PlannerWeekScreen({
 
       <WeekTaskModal
         visible={backlogOpen || placing || groupTile !== null}
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={() => {
           if (placing) setPlacement(null);
@@ -1430,18 +1573,29 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 4,
   },
-  dayStripWrap: {
-    flexWrap: "wrap",
+  metrics: {
+    minHeight: 48,
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   dayCell: {
-    flex: 1,
     minWidth: 44,
-    minHeight: 50,
+    minHeight: 62,
+    paddingVertical: spacing.sm,
     borderWidth: 1,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
+  },
+  capacityTrack: {
+    width: "68%",
+    height: 4,
+    marginTop: spacing.unit,
+    borderRadius: radius.pill,
+    overflow: "hidden",
   },
   daySummary: {
     flexDirection: "row",

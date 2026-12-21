@@ -456,10 +456,10 @@ export function shortWhen(iso: string, timeZone: string, now: Date): string {
   return `${date} ${clockText(iso, timeZone)}`;
 }
 
-export interface DayGroup {
+export interface DayGroup<T = AuditEntryView> {
   key: string;
   label: string;
-  entries: AuditEntryView[];
+  entries: T[];
 }
 
 /** Day headers in site time (`Today · Wed 2 Dec`), entries kept in server order. */
@@ -468,10 +468,19 @@ export function dayGroups(
   timeZone: string,
   now: Date,
 ): DayGroup[] {
+  return groupBySiteDay(entries, timeZone, now, shownTime);
+}
+
+export function groupBySiteDay<T>(
+  entries: readonly T[],
+  timeZone: string,
+  now: Date,
+  timeOf: (entry: T) => string,
+): DayGroup<T>[] {
   const today = siteDate(now, timeZone);
-  const groups: DayGroup[] = [];
+  const groups: DayGroup<T>[] = [];
   for (const entry of entries) {
-    const at = shownTime(entry);
+    const at = timeOf(entry);
     const key = siteDate(new Date(at), timeZone);
     let group = groups.at(-1);
     if (!group || group.key !== key) {

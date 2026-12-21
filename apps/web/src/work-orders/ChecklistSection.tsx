@@ -6,11 +6,13 @@ import {
   type ChecklistStep,
   type ChecklistStepFields,
   type ChecklistTemplate,
+  checklistProgress,
   checklistStepKindLabels,
   checklistStepKinds,
   followUpFor,
   isLocked,
   orderedSteps,
+  outsideLimitsLine,
   templateNameProblem,
   type WorkOrder,
 } from "@hum/session";
@@ -34,6 +36,7 @@ import {
   checkStepDraft,
   draftOfStep,
   kindIcons,
+  type OrderWalk,
   offeredTemplates,
   orderAfterAdd,
   type ResultLine,
@@ -86,6 +89,7 @@ export function ChecklistSection({
   onOpenOrder,
   onFollowUp,
   assetCode,
+  walk,
   mayRaise,
   maySaveTemplate,
   notify,
@@ -98,6 +102,7 @@ export function ChecklistSection({
   timeZone: string;
   online: boolean;
   checklist: ChecklistHandle;
+  walk?: OrderWalk | null;
   /** The site's work orders, for follow-ups raised from a step. */
   orders: readonly WorkOrder[];
   missingShown: boolean;
@@ -194,6 +199,10 @@ export function ChecklistSection({
       (editing?.kind === "step" && !frozen && stepById.has(editing.id)));
 
   const canRun = recordResults && !editorOpen && panel === null;
+  const firstMissing =
+    canRun && state.total > 1 && state.first_missing_step_id
+      ? stepStates.get(state.first_missing_step_id)
+      : null;
 
   const focusRow = (id: string) =>
     requestAnimationFrame(() =>
@@ -249,6 +258,9 @@ export function ChecklistSection({
     later: StepRow | undefined,
   ) => {
     const step = stepById.get(row.id);
+    const stop = step?.checkpoint_id
+      ? walk?.get(step.checkpoint_id)
+      : undefined;
     const stepState = stepStates.get(row.id);
     const followUp =
       stepState && row.followUps.length === 0 && mayRaise
@@ -295,6 +307,17 @@ export function ChecklistSection({
       <StepRowView
         key={row.id}
         row={row}
+        checkpoint={
+          stop
+            ? [
+                t("web.routes.orderCheckpoint", { number: stop.position }),
+                stop.name,
+                stop.code,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : null
+        }
         actions={canManage && !frozen && !editorOpen && panel === null}
         onEdit={() => setEditing({ kind: "step", id: row.id })}
         onRemove={() => void remove(row)}
@@ -349,6 +372,16 @@ export function ChecklistSection({
           </h2>
           {state.total > 0 ? <p className="cl-meta">{summary.count}</p> : null}
         </div>
+        {firstMissing ? (
+          <button
+            className="hum-btn hum-btn--secondary"
+            type="button"
+            onClick={() => focusRow(firstMissing.step.id)}
+          >
+            {words.goToStep(firstMissing.number)}
+            <Icon id="chevron-down" size={14} />
+          </button>
+        ) : null}
         {(canManage || (canSaveTemplate && state.total > 0)) &&
         !editorOpen &&
         panel === null ? (
@@ -375,6 +408,15 @@ export function ChecklistSection({
         ) : null}
       </div>
 
+      {state.total > 1 ? (
+        <div className="cl-progress" aria-hidden="true">
+          {checklistProgress(state).map(({ id, fraction }) => (
+            <span key={id}>
+              <span style={{ transform: `scaleX(${fraction})` }} />
+            </span>
+          ))}
+        </div>
+      ) : null}
       {load.kind === "failed" ? (
         <div className="wo-note" role="status">
           <Icon id="alert" size={16} />
@@ -437,7 +479,9 @@ export function ChecklistSection({
               <span className="cl-group-name">
                 {section.heading ?? words.noSection}
               </span>
-              <span className="cl-meta">{section.count}</span>
+              {section.steps.length > 1 && sections.length > 1 ? (
+                <span className="cl-meta">{section.count}</span>
+              ) : null}
             </h3>
           ) : null}
           <ol className="cl-steps">
@@ -565,6 +609,7 @@ function ResultText({ line }: { line: ResultLine }) {
 
 function StepRowView({
   row,
+  checkpoint,
   actions,
   onEdit,
   onRemove,
@@ -574,6 +619,7 @@ function StepRowView({
   children,
 }: {
   row: StepRow;
+  checkpoint: string | null;
   actions: boolean;
   onEdit: () => void;
   onRemove: () => void;
@@ -591,43 +637,48 @@ function StepRowView({
         <Icon id={row.kindIcon} size={20} />
       </span>
       <div className="cl-body">
-        <p className="cl-title">
-          <span className="sr-only">{words.stepLabel(row.number)}: </span>
-          {row.title}
-          {row.required && !row.missing ? (
-            <span className="cl-meta-word"> · {words.required}</span>
+        <div className="cl-copy">
+          {checkpoint ? (
+            <p className="cl-meta wo-stop-label">{checkpoint}</p>
           ) : null}
-        </p>
-        <p className="cl-meta">
-          {row.kindLabel}
-          {row.limits ? ` · ${row.limits}` : ""}
-        </p>
-        {row.result ? <ResultText line={row.result} /> : null}
-        {row.missing ? (
-          <ResultText
-            line={{
-              icon: "alert",
-              tone: "redline",
-              label: words.required,
-              detail: null,
-            }}
-          />
-        ) : null}
-        {row.by ? <p className="cl-meta">{row.by}</p> : null}
-        {row.afterSignoff ? <ResultText line={row.afterSignoff} /> : null}
-        {row.followUps.map((f) => (
-          <p key={f.id} className="cl-follow">
-            <Icon id="work-order" size={16} />
-            <button
-              type="button"
-              className="wo-link"
-              onClick={() => onOpenOrder(f.id)}
-            >
-              {f.label}
-            </button>
-            <StatusPill status={f.status} />
+          <p className="cl-title" id={`${stepAnchor(row.id)}-name`}>
+            <span className="sr-only">{words.stepLabel(row.number)}: </span>
+            {row.title}
+            {row.required && !row.missing ? (
+              <span className="cl-meta-word"> · {words.required}</span>
+            ) : null}
           </p>
-        ))}
+          <p className="cl-meta">
+            {row.kindLabel}
+            {row.limits ? ` · ${row.limits}` : ""}
+          </p>
+          {row.result ? <ResultText line={row.result} /> : null}
+          {row.missing ? (
+            <ResultText
+              line={{
+                icon: "alert",
+                tone: "redline",
+                label: words.required,
+                detail: null,
+              }}
+            />
+          ) : null}
+          {row.by ? <p className="cl-meta">{row.by}</p> : null}
+          {row.afterSignoff ? <ResultText line={row.afterSignoff} /> : null}
+          {row.followUps.map((f) => (
+            <p key={f.id} className="cl-follow">
+              <Icon id="work-order" size={16} />
+              <button
+                type="button"
+                className="wo-link"
+                onClick={() => onOpenOrder(f.id)}
+              >
+                {f.label}
+              </button>
+              <StatusPill status={f.status} />
+            </p>
+          ))}
+        </div>
         {children}
       </div>
       {actions ? (
@@ -704,7 +755,10 @@ function ResultEntry({
 
   if (step.kind === "pass_fail") {
     return (
-      <fieldset className="cl-detents">
+      <fieldset
+        className="cl-detents"
+        aria-describedby={`${stepAnchor(step.id)}-name`}
+      >
         <legend className="sr-only">{words.stepLabel(number)}</legend>
         <button
           type="button"
@@ -729,12 +783,20 @@ function ResultEntry({
   }
 
   const reading = step.kind === "reading";
+  const value = resultOfDraft(step, draft);
+  const outside =
+    value?.reading == null ? null : outsideLimitsLine(step, value.reading);
   const props = {
     id: inputId,
     className: "hum-input",
     value: draft,
     "aria-invalid": problem ? true : undefined,
-    "aria-describedby": problem ? `${inputId}-error` : undefined,
+    "aria-describedby": [
+      `${stepAnchor(step.id)}-name`,
+      problem ? `${inputId}-error` : outside ? `${inputId}-outside` : null,
+    ]
+      .filter(Boolean)
+      .join(" "),
     onChange: (
       e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => {
@@ -744,12 +806,11 @@ function ResultEntry({
   };
   return (
     <form
-      className="cl-entry"
+      className={reading ? "cl-entry cl-measure" : "cl-entry"}
       onSubmit={(event) => {
         event.preventDefault();
         if (disabled) return;
-        const result = resultOfDraft(step, draft);
-        if (result) send(result);
+        if (value) send(value);
         else setProblem(reading ? words.readingInvalid : words.noteInvalid);
       }}
       noValidate
@@ -764,6 +825,22 @@ function ResultEntry({
       ) : (
         <textarea {...props} rows={2} />
       )}
+      {outside ? (
+        <div
+          className="cl-reading-preview"
+          id={`${inputId}-outside`}
+          role="status"
+        >
+          <ResultText
+            line={{
+              icon: "warning",
+              tone: "amber",
+              label: words.outsideLimits,
+              detail: outside,
+            }}
+          />
+        </div>
+      ) : null}
       {problem ? (
         <p id={`${inputId}-error`} className="co-error" role="alert">
           {problem}

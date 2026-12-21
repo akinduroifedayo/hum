@@ -10,6 +10,7 @@ import {
   validateLinkPart,
 } from "../parts-fit-model.ts";
 import { verifiedSiteTotals } from "../parts-model.ts";
+import { Icon } from "../shell/Icon.tsx";
 
 export function LinkPartDialog({
   siteId,
@@ -227,6 +228,7 @@ export function LinkPartDialog({
                     >
                       <span className="parts-fit-picker-main">
                         <span className="parts-fit-picker-name">
+                          {isSelected ? <Icon id="check" size={16} /> : null}
                           {part.name}
                         </span>
                         <span className="parts-fit-picker-meta">

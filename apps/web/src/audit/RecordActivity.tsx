@@ -34,6 +34,7 @@ import {
   placeLink,
   placeNearest,
   placeOfLink,
+  scrollParent,
   selectWorkOrderActivityTab,
 } from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
@@ -47,6 +48,7 @@ import {
   activityTotal,
   EMPTY_TRAIL,
   failureEffect,
+  groupBySiteDay,
   maySeeActivity,
   type RecordRef,
   requestKey,
@@ -369,19 +371,37 @@ export function ActivityKindSelect({
   kindName,
   label,
   onChange,
-  className = "",
+  shortcuts = false,
 }: {
   kind: string | null;
   kinds: readonly string[];
   kindName: (kind: string) => string;
   label: (kind: string | null) => string;
   onChange: (kind: string | null) => void;
-  className?: string;
+  shortcuts?: boolean;
 }) {
   return (
-    <label className={`audit-chip audit-kind-chip ${className}`}>
+    <label
+      className="audit-chip audit-kind-chip"
+      title={label(kind)}
+      data-active={kind !== null && !(shortcuts && kind === "Comments")}
+    >
+      <Icon id="filter" size={14} />
       <span className="audit-chip-text" aria-hidden="true">
-        {words.kindChip(kind === null ? null : kindName(kind))}
+        {shortcuts && (kind === null || kind === "Comments") ? (
+          <>
+            <span className="activity-filter-label">
+              {t("web.activity.filter")}
+            </span>
+            <span className="activity-filter-value">{label(kind)}</span>
+          </>
+        ) : kind === null ? (
+          label(null)
+        ) : shortcuts ? (
+          label(kind)
+        ) : (
+          kindName(kind)
+        )}
       </span>
       <select
         aria-label={words.kind}
@@ -400,34 +420,42 @@ export function ActivityKindSelect({
   );
 }
 
-function KindMenu({ activity }: { activity: RecordActivityState }) {
+function KindMenu({
+  activity,
+  onChange,
+}: {
+  activity: RecordActivityState;
+  onChange: RecordActivityState["setKind"];
+}) {
   const { kinds, kind, state } = activity;
   if (kinds.length === 0) return null;
   const all = activity.total;
+  const count = (k: string | null) =>
+    k === null
+      ? all
+      : k === "Comments"
+        ? (activity.thread?.comments.length ?? 0)
+        : (state.activityCounts[k] ?? 0);
   const label = (k: string | null) => {
-    const n =
-      k === null
-        ? all
-        : k === "Comments"
-          ? (activity.thread?.comments.length ?? 0)
-          : (state.activityCounts[k] ?? 0);
+    const n = count(k);
     const name = k === null ? words.all : auditActivityName(k);
     return n === null ? name : `${name} ${n.toLocaleString("en-US")}`;
   };
   return (
-    <>
+    <div className="activity-tools">
       {activity.thread ? (
         <fieldset className="comment-kind-chips">
           <legend className="sr-only">{words.kind}</legend>
-          {[null, ...kinds].map((k) => (
+          {[null, ...kinds.filter((k) => k === "Comments")].map((k) => (
             <button
               type="button"
               key={k ?? ""}
-              className="audit-chip"
+              className="activity-shortcut"
               aria-pressed={kind === k}
-              onClick={() => activity.setKind(k)}
+              onClick={() => onChange(k)}
             >
-              {label(k)}
+              {k === null ? words.all : auditActivityName(k)}{" "}
+              <span>{count(k)?.toLocaleString("en-US")}</span>
             </button>
           ))}
         </fieldset>
@@ -437,10 +465,10 @@ function KindMenu({ activity }: { activity: RecordActivityState }) {
         kinds={kinds}
         kindName={auditActivityName}
         label={label}
-        onChange={activity.setKind}
-        className={activity.thread ? "comment-kind-menu" : ""}
+        onChange={onChange}
+        shortcuts={!!activity.thread}
       />
-    </>
+    </div>
   );
 }
 
@@ -470,10 +498,76 @@ export function RecordActivity({
   const { state, kind, label } = activity;
   const now = new Date();
   const controls = useCommentControls(activity.thread);
+  const [wide, setWide] = useState(false);
+  const resizeLabel = t(wide ? "web.activity.narrow" : "web.activity.wide");
   const headRef = useRef<HTMLDivElement>(null);
+  const thread = activity.thread;
+  const showComments = thread && (kind === null || kind === "Comments");
+  const combined = commentActivity(
+    kind === "Comments" ? [] : state.entries,
+    showComments ? thread.comments : [],
+    shownTime,
+  );
+  const days = groupBySiteDay(combined, activity.timeZone, now, (line) =>
+    line.kind === "entry"
+      ? shownTime(line.entry)
+      : line.kind === "comment"
+        ? line.comment.madeAt
+        : (line.comments[0]?.madeAt ?? ""),
+  );
   const head = (
     <div ref={headRef} className="audit-activity-head">
-      <KindMenu activity={activity} />
+      <KindMenu
+        activity={activity}
+        onChange={(next) => {
+          const head = headRef.current;
+          if (head) {
+            const area = scrollParent(head);
+            if (
+              area.classList.contains("rail-body") ||
+              area.classList.contains("wo-record-right")
+            )
+              area.scrollTop = 0;
+          }
+          activity.setKind(next);
+        }}
+      />
+      {days.length > 0 ? (
+        <label className="activity-jump" title={t("web.activity.jump")}>
+          <Icon id="calendar" size={16} />
+          <select
+            aria-label={t("web.activity.jump")}
+            value=""
+            onChange={(e) => {
+              const target =
+                headRef.current?.parentElement?.querySelectorAll<HTMLElement>(
+                  ".activity-day",
+                )[e.currentTarget.selectedIndex - 1];
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <option value="" disabled>
+              {t("web.activity.jump")}
+            </option>
+            {days.map((day) => (
+              <option key={day.key} value={day.key}>
+                {day.label} · {day.key.slice(0, 4)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <button
+        type="button"
+        className="activity-resize"
+        aria-label={resizeLabel}
+        title={resizeLabel}
+        data-wide={wide}
+        onClick={() => setWide(!wide)}
+      >
+        <Icon id={wide ? "shrink" : "expand"} size={15} />
+      </button>
       {activity.onOpenTrail ? (
         <button
           type="button"
@@ -485,13 +579,6 @@ export function RecordActivity({
         </button>
       ) : null}
     </div>
-  );
-  const thread = activity.thread;
-  const showComments = thread && (kind === null || kind === "Comments");
-  const combined = commentActivity(
-    kind === "Comments" ? [] : state.entries,
-    showComments ? thread.comments : [],
-    shownTime,
   );
   // Each link opens its own line's request and keeps where it sat (#768):
   // the line names the event or carried run, the link's place on screen its height.
@@ -594,25 +681,15 @@ export function RecordActivity({
     ) : (
       composerBox
     );
-  if (kind === "Comments")
+  if (kind === "Comments" && combined.length === 0)
     return (
       <>
         {head}
         {thread ? <CommentThreadState thread={thread} /> : null}
-        {combined.map((line) =>
-          line.kind === "comment" ? (
-            commentRow(line.comment)
-          ) : line.kind === "carried" ? (
-            <div key={line.comments[0]?.id}>
-              {carriedLabel(line)}
-              {line.comments.map(commentRow)}
-            </div>
-          ) : null,
-        )}
         {composer}
       </>
     );
-  if (state.status === "loading" && !thread)
+  if (state.status === "loading" && !showComments)
     return (
       <>
         {head}
@@ -649,7 +726,7 @@ export function RecordActivity({
         {entriesFailure}
       </>
     );
-  if (state.entries.length === 0 && !thread)
+  if (state.entries.length === 0 && !showComments && !entriesFailed)
     return (
       <>
         {head}
@@ -668,6 +745,7 @@ export function RecordActivity({
         ) : (
           <p className="at-rail-sub">{words.noActivity}</p>
         )}
+        {composer}
       </>
     );
   return (
@@ -681,45 +759,61 @@ export function RecordActivity({
           {t("web.comments.writeFailed")}
         </p>
       ) : null}
-      <ol className="audit-activity" aria-label={words.activityLabel(label)}>
-        {combined.map((line) => {
-          if (line.kind === "comment")
-            return <li key={line.comment.id}>{commentRow(line.comment)}</li>;
-          if (line.kind === "carried")
-            return (
-              <li key={line.comments[0]?.id}>
-                {carriedLabel(line)}
-                {line.comments.map(commentRow)}
-              </li>
-            );
-          const entry = line.entry;
-          const name = names.get(line);
-          if (activity.table === "request" && entry.request)
-            return (
-              <ChangeEntry
-                key={entry.id}
-                entry={entry}
-                state={entry.request.state}
-                timeZone={activity.timeZone}
-              />
-            );
-          return (
-            <ActivityEntry
-              key={entry.id}
-              entry={entry}
-              timeZone={activity.timeZone}
-              now={now}
-              note={noteOf?.(entry) ?? null}
-              link={
-                entry.request && openRequest && name
-                  ? { name, onOpen: openRequest(line) }
-                  : null
-              }
-            />
-          );
-        })}
-      </ol>
-      {state.nextCursor !== null ? (
+      {days.map((day) => (
+        <section className="activity-group" key={day.key}>
+          <h3 className="activity-day" tabIndex={-1}>
+            {day.label}
+          </h3>
+          <ol
+            className="audit-activity"
+            aria-label={words.activityLabel(label)}
+          >
+            {day.entries.map((line) => {
+              if (line.kind === "comment")
+                return (
+                  <li key={line.comment.id}>{commentRow(line.comment)}</li>
+                );
+              if (line.kind === "carried")
+                return (
+                  <li key={line.comments[0]?.id}>
+                    {carriedLabel(line)}
+                    {line.comments.map(commentRow)}
+                  </li>
+                );
+              const entry = line.entry;
+              const name = names.get(line);
+              if (activity.table === "request" && entry.request)
+                return (
+                  <ChangeEntry
+                    key={entry.id}
+                    entry={entry}
+                    state={entry.request.state}
+                    timeZone={activity.timeZone}
+                  />
+                );
+              return (
+                <ActivityEntry
+                  key={entry.id}
+                  entry={entry}
+                  timeZone={activity.timeZone}
+                  now={now}
+                  related={
+                    entry.table !== activity.table ||
+                    entry.recordId !== activity.recordId
+                  }
+                  note={noteOf?.(entry) ?? null}
+                  link={
+                    entry.request && openRequest && name
+                      ? { name, onOpen: openRequest(line) }
+                      : null
+                  }
+                />
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+      {kind !== "Comments" && state.nextCursor !== null ? (
         state.more === "failed" ? (
           <div className="audit-activity-more" role="alert">
             <p>{words.olderFailed}</p>

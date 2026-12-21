@@ -25,6 +25,27 @@ test("hide inaccessible data and suppress offline, locked or forbidden actions",
     assert.equal(reservationRows(access)?.[0]?.allocations[0]?.move, null);
   }
 });
+test("shows required, held, picked and short quantities separately without counting picked as held", () => {
+  const access = reservationAccess(reservationFixture());
+  assert.ok(access);
+  const row = reservationRows(access)?.[0];
+  assert.ok(row);
+  assert.equal(row.cover, "Covered 2 of 2");
+  assert.deepEqual(
+    row.quantities.map(({ label, value }) => [label, value]),
+    [
+      ["Required", 2],
+      ["Held", 1],
+      ["Picked", 1],
+      ["Short", 0],
+    ],
+  );
+  assert.equal(
+    row.quantities.some((q) => q.warning),
+    false,
+  );
+});
+
 test("review all unpicked units and both jobs before one commit", async () => {
   const h = reservationFixture();
   let writes = 0;

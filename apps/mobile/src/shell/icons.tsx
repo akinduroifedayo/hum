@@ -1,3 +1,46 @@
+import Archive from "lucide-react-native/icons/archive";
+import ArrowUpRight from "lucide-react-native/icons/arrow-up-right";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Camera from "lucide-react-native/icons/camera";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import ClipboardList from "lucide-react-native/icons/clipboard-list";
+import Clock from "lucide-react-native/icons/clock";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
+import EllipsisVertical from "lucide-react-native/icons/ellipsis-vertical";
+import Eye from "lucide-react-native/icons/eye";
+import EyeOff from "lucide-react-native/icons/eye-off";
+import FileImage from "lucide-react-native/icons/file-image";
+import FileSpreadsheet from "lucide-react-native/icons/file-spreadsheet";
+import FileText from "lucide-react-native/icons/file-text";
+import Flag from "lucide-react-native/icons/flag";
+import Globe from "lucide-react-native/icons/globe";
+import History from "lucide-react-native/icons/history";
+import Image from "lucide-react-native/icons/image";
+import ImageOff from "lucide-react-native/icons/image-off";
+import Info from "lucide-react-native/icons/info";
+import Layers from "lucide-react-native/icons/layers";
+import List from "lucide-react-native/icons/list";
+import LockKeyhole from "lucide-react-native/icons/lock-keyhole";
+import Mail from "lucide-react-native/icons/mail";
+import MapPin from "lucide-react-native/icons/map-pin";
+import MapPinPlus from "lucide-react-native/icons/map-pin-plus";
+import Mic from "lucide-react-native/icons/mic";
+import MicOff from "lucide-react-native/icons/mic-off";
+import Moon from "lucide-react-native/icons/moon";
+import Pencil from "lucide-react-native/icons/pencil";
+import Phone from "lucide-react-native/icons/phone";
+import Plus from "lucide-react-native/icons/plus";
+import ReceiptText from "lucide-react-native/icons/receipt-text";
+import Search from "lucide-react-native/icons/search";
+import SearchX from "lucide-react-native/icons/search-x";
+import Share2 from "lucide-react-native/icons/share-2";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import Upload from "lucide-react-native/icons/upload";
+import UserRound from "lucide-react-native/icons/user-round";
+import X from "lucide-react-native/icons/x";
+import type { ReactElement } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { brandGlyphs } from "./brand-icons.ts";
@@ -18,6 +61,50 @@ interface Glyph {
   shapes: readonly Shape[];
 }
 
+const actions = {
+  search: Search,
+  pencil: Pencil,
+  pin: MapPin,
+  close: X,
+  plus: Plus,
+  "eye-off": EyeOff,
+  eye: Eye,
+  "chevron-down": ChevronDown,
+  "chevron-right": ChevronRight,
+  archive: Archive,
+  "arrow-up-right": ArrowUpRight,
+  history: History,
+  "image-off": ImageOff,
+  "mic-off": MicOff,
+  info: Info,
+  clock: Clock,
+  work: ClipboardList,
+  phone: Phone,
+  lock: LockKeyhole,
+  mail: Mail,
+  flag: Flag,
+  "pin-plus": MapPinPlus,
+  "search-x": SearchX,
+  camera: Camera,
+  calendar: CalendarDays,
+  receipt: ReceiptText,
+  "shield-check": ShieldCheck,
+  "more-horizontal": Ellipsis,
+  "more-vertical": EllipsisVertical,
+  moon: Moon,
+  image: Image,
+  sliders: SlidersHorizontal,
+  contents: List,
+  share: Share2,
+  person: UserRound,
+  upload: Upload,
+  globe: Globe,
+  mic: Mic,
+  layers: Layers,
+  "document-file": FileText,
+  "document-image": FileImage,
+  "document-table": FileSpreadsheet,
+};
 const glyphs = {
   "status-requested": {
     strokeWidth: 1.75,
@@ -98,8 +185,6 @@ const glyphs = {
       { rect: [13, 13, 3, 3], fill: true },
     ],
   },
-  "chevron-down": { strokeWidth: 2.4, shapes: [{ d: "M6 9l6 6 6-6" }] },
-  "chevron-right": { strokeWidth: 2.4, shapes: [{ d: "M9 5l7 7-7 7" }] },
   "chevron-left": { strokeWidth: 2.4, shapes: [{ d: "M15 5l-7 7 7 7" }] },
   "chevron-up-down": {
     strokeWidth: 2.4,
@@ -107,40 +192,12 @@ const glyphs = {
   },
   "arrow-left": { strokeWidth: 2, shapes: [{ d: "M19 12H5M11 6l-6 6 6 6" }] },
   check: { strokeWidth: 2.4, shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }] },
-  close: { shapes: [{ d: "M6 6l12 12M18 6L6 18" }] },
   link: {
     shapes: [
       {
         d: "M10 13.9l4-4M6.2 12.3l-2.3 2.3a3.9 3.9 0 0 0 5.5 5.5l4-4M17.8 11.7l2.3-2.3a3.9 3.9 0 0 0-5.5-5.5l-4 4",
       },
     ],
-  },
-  pin: {
-    shapes: [
-      { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" },
-      { circle: [12, 10, 2.5] },
-    ],
-  },
-  "pin-plus": {
-    shapes: [
-      { d: "M11 20.5s-6-5.2-6-10.5a6 6 0 0 1 11.6-2.2" },
-      { circle: [11, 10, 2.2] },
-      { d: "M18 13v6M15 16h6" },
-    ],
-  },
-  search: {
-    strokeWidth: 2,
-    shapes: [{ circle: [11, 11, 6.5] }, { d: "M20 20l-4.2-4.2" }],
-  },
-  "search-x": {
-    strokeWidth: 2,
-    shapes: [
-      { circle: [11, 11, 6.5] },
-      { d: "M20 20l-4.2-4.2M8.8 8.8l4.4 4.4M13.2 8.8l-4.4 4.4" },
-    ],
-  },
-  pencil: {
-    shapes: [{ d: "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" }],
   },
   "folder-move": {
     shapes: [
@@ -168,27 +225,19 @@ const glyphs = {
       { circle: [9, 8, 3.25] },
     ],
   },
-  clock: { shapes: [{ d: "M12 7v5l3 2" }, { circle: [12, 12, 9] }] },
-  sliders: {
+  torch: {
     shapes: [
-      { d: "M4 8h3M11 8h9M4 16h9M17 16h3" },
-      { circle: [9, 8, 2] },
-      { circle: [15, 16, 2] },
+      {
+        d: "M5 3h14v4l-4 5v8a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-8L5 7zM5 7h14M12 14v2",
+      },
     ],
   },
-  phone: { shapes: [{ rect: [6, 2, 12, 20, 2] }, { d: "M11 18h2" }] },
   "no-connection": {
     shapes: [
       {
         d: "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.9M16.9 11.3A10 10 0 0 1 19 13M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5c4-.4 8.1.9 11.3 3.8",
       },
       { circle: [12, 20, 0.75], fill: true },
-    ],
-  },
-  plus: { shapes: [{ d: "M12 5v14M5 12h14" }] },
-  layers: {
-    shapes: [
-      { d: "M12 3.5 3 8l9 4.5L21 8zM3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5" },
     ],
   },
   // Brand icons (brand/icons/*.svg): checklist step types (#171).
@@ -217,57 +266,6 @@ const glyphs = {
       { d: "M14 3.5v4.5h4.5M8 12.5h8M8 16.5h5" },
     ],
   },
-  history: {
-    strokeWidth: 1.8,
-    shapes: [{ d: "M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 8v4.5l3 2" }],
-  },
-  archive: {
-    shapes: [
-      { rect: [3.5, 4.5, 17, 4, 1] },
-      { d: "M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4" },
-    ],
-  },
-  "more-horizontal": {
-    shapes: [
-      { circle: [6, 12, 1.25], fill: true },
-      { circle: [12, 12, 1.25], fill: true },
-      { circle: [18, 12, 1.25], fill: true },
-    ],
-  },
-  "more-vertical": {
-    shapes: [
-      { circle: [12, 6, 1.25], fill: true },
-      { circle: [12, 12, 1.25], fill: true },
-      { circle: [12, 18, 1.25], fill: true },
-    ],
-  },
-  info: {
-    shapes: [
-      { circle: [12, 12, 9] },
-      { d: "M12 11v5.5" },
-      { circle: [12, 7.75, 0.75], fill: true },
-    ],
-  },
-  lock: {
-    shapes: [{ rect: [5, 11, 14, 10, 2] }, { d: "M8 11V7.5a4 4 0 0 1 8 0V11" }],
-  },
-  "document-file": {
-    shapes: [{ d: "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" }],
-  },
-  "document-image": {
-    shapes: [
-      { rect: [3, 4, 18, 16, 2] },
-      { circle: [9, 9, 1.5] },
-      { d: "M3 17l5-4 4 3 4-5 5 5" },
-    ],
-  },
-  "document-table": {
-    shapes: [
-      { rect: [3, 4, 18, 16, 2] },
-      { d: "M3 9h18M3 14h18M9 9v11M15 9v11" },
-    ],
-  },
-  upload: { shapes: [{ d: "M12 15.5V4M7.5 8.5 12 4l4.5 4.5M5 20h14" }] },
   warning: {
     shapes: [
       {
@@ -284,42 +282,8 @@ const glyphs = {
       { circle: [12, 16.5, 0.75], fill: true },
     ],
   },
-  globe: {
-    shapes: [
-      { circle: [12, 12, 9] },
-      {
-        d: "M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z",
-      },
-    ],
-  },
-  eye: {
-    shapes: [
-      {
-        d: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z",
-      },
-      { circle: [12, 12, 3] },
-    ],
-  },
-  "eye-off": {
-    shapes: [
-      {
-        d: "M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-2.6 3.3M6.6 7.6C4 9.3 2.5 12 2.5 12s3.5 6 9.5 6a9 9 0 0 0 4.3-1.1M9.9 10a3 3 0 0 0 4.1 4.1",
-      },
-    ],
-  },
   "people-search": {
     shapes: [{ circle: [11, 11, 6.5] }, { d: "M20 20l-4.4-4.4" }],
-  },
-  share: {
-    shapes: [
-      {
-        d: "M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7",
-      },
-    ],
-  },
-  flag: {
-    strokeWidth: 1.8,
-    shapes: [{ d: "M6 21V4M6 4h11l-2 4 2 4H6" }],
   },
   ban: {
     shapes: [{ circle: [12, 12, 9] }, { d: "M5.6 5.6l12.8 12.8" }],
@@ -332,46 +296,7 @@ const glyphs = {
     shapes: [{ d: "M5 10v4M8.5 7v10M12 4v16M15.5 8v8M19 10.5v3" }],
   },
   comment: { shapes: [{ d: "M5 5h14v11H9l-4 3zM8 9h8M8 12h6" }] },
-  camera: {
-    strokeWidth: 1.8,
-    shapes: [
-      { d: "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10H4z" },
-      { circle: [12, 12.5, 3.5] },
-    ],
-  },
-  mic: {
-    strokeWidth: 1.8,
-    shapes: [
-      { rect: [9, 3, 6, 11, 3] },
-      { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" },
-    ],
-  },
   // The web `image` glyph (apps/web/src/shell/Icon.tsx): the main photo action.
-  image: {
-    shapes: [
-      { rect: [4, 5, 16, 14, 2] },
-      { circle: [9, 10, 1.5] },
-      { d: "M20 16l-4.5-4.5L7 19" },
-    ],
-  },
-  "image-off": {
-    strokeWidth: 1.8,
-    shapes: [
-      { d: "M4 4l16 16" },
-      { d: "M8.5 5H18a1 1 0 0 1 1 1v9.5M19 19H6a1 1 0 0 1-1-1V5.5" },
-      { d: "M5 16l4-4 4 4" },
-    ],
-  },
-  "mic-off": {
-    strokeWidth: 1.8,
-    shapes: [
-      { d: "M4 4l16 16" },
-      { d: "M9 9v2a3 3 0 0 0 5.1 2.1M15 10.5V6a3 3 0 0 0-5.7-1.3" },
-      {
-        d: "M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.5 6.5 0 0 1-.6 2.7M12 17.5V21",
-      },
-    ],
-  },
   power: { shapes: [{ d: "M12 3v8M6.5 6a8 8 0 1 0 11 0" }] },
   "pause-circle": {
     shapes: [{ circle: [12, 12, 9] }, { d: "M9.5 9v6M14.5 9v6" }],
@@ -465,21 +390,6 @@ const glyphs = {
       { d: "M15.75 12v1.5a2.75 2.75 0 0 0 5.5 0V12a9.25 9.25 0 1 0-3.6 7.3" },
     ],
   },
-  person: {
-    strokeWidth: 1.75,
-    shapes: [
-      { circle: [12, 8.5, 3.5] },
-      { d: "M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" },
-    ],
-  },
-  moon: {
-    strokeWidth: 1.75,
-    shapes: [{ d: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" }],
-  },
-  mail: {
-    strokeWidth: 1.75,
-    shapes: [{ rect: [3, 5.5, 18, 13, 2] }, { d: "m3.5 7 8.5 6 8.5-6" }],
-  },
   push: {
     strokeWidth: 1.75,
     shapes: [
@@ -491,7 +401,7 @@ const glyphs = {
   ...brandGlyphs,
 } satisfies Record<string, Glyph>;
 
-export type IconName = keyof typeof glyphs;
+export type IconName = keyof typeof glyphs | keyof typeof actions;
 
 function ShapeView({ shape, color }: { shape: Shape; color: string }) {
   const paint = shape.fill
@@ -508,6 +418,10 @@ function ShapeView({ shape, color }: { shape: Shape; color: string }) {
   return <Circle cx={cx} cy={cy} r={r} {...paint} />;
 }
 
+function isAction(name: IconName): name is keyof typeof actions {
+  return Object.hasOwn(actions, name);
+}
+
 export function Icon({
   name,
   color,
@@ -521,15 +435,16 @@ export function Icon({
   size?: number;
   strokeWidth?: number;
 }) {
-  const glyph: Glyph = glyphs[name];
-  const box = glyph.viewBox ?? 24;
-  return (
-    <View
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-    >
+  let content: ReactElement;
+  if (isAction(name)) {
+    const Action = actions[name];
+    content = (
+      <Action size={size} color={color} strokeWidth={strokeWidth ?? 1.8} />
+    );
+  } else {
+    const glyph: Glyph = glyphs[name];
+    const box = glyph.viewBox ?? 24;
+    content = (
       <Svg
         width={size}
         height={size}
@@ -547,6 +462,16 @@ export function Icon({
           />
         ))}
       </Svg>
+    );
+  }
+  return (
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+    >
+      {content}
     </View>
   );
 }

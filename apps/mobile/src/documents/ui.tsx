@@ -5,6 +5,7 @@ import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
 import { type ComponentProps, useEffect, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
+import { Field } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
@@ -47,6 +48,7 @@ export function DocumentMeta(props: ComponentProps<typeof HumText>) {
 
 export function DocumentAction({
   label,
+  icon,
   onPress,
   disabled = false,
   primary = false,
@@ -56,6 +58,7 @@ export function DocumentAction({
   onPress: () => void;
   disabled?: boolean;
   primary?: boolean;
+  icon?: IconName;
   destructive?: boolean;
 }) {
   const { colors, scheme } = useShell();
@@ -66,6 +69,7 @@ export function DocumentAction({
       state={{ disabled }}
       style={[
         styles.button,
+        icon && styles.pageAction,
         primary
           ? { backgroundColor: colors.ctaPrimaryBg }
           : {
@@ -77,19 +81,23 @@ export function DocumentAction({
         { opacity: disabled ? disabledOpacity : 1 },
       ]}
     >
-      <HumText
-        type="body"
-        color={
-          primary
-            ? colors.ctaPrimaryFg
-            : destructive
-              ? colors.redlineText
-              : colors.textPrimary
-        }
-        style={styles.strong}
-      >
-        {label}
-      </HumText>
+      {icon ? (
+        <Icon name={icon} size={22} color={colors.textPrimary} />
+      ) : (
+        <HumText
+          type="body"
+          color={
+            primary
+              ? colors.ctaPrimaryFg
+              : destructive
+                ? colors.redlineText
+                : colors.textPrimary
+          }
+          style={styles.strong}
+        >
+          {label}
+        </HumText>
+      )}
     </Press>
   );
 }
@@ -326,6 +334,43 @@ export function DocumentProblem({
   );
 }
 
+export function DocumentSearch({
+  query,
+  setQuery,
+  total,
+  empty,
+}: {
+  query: string;
+  setQuery: (value: string) => void;
+  total: number;
+  empty: boolean;
+}) {
+  const { colors } = useShell();
+  if (total < 4 && !query) return null;
+  return (
+    <>
+      <Field
+        label={t("mobile.documents.findFile")}
+        value={query}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        onChangeText={setQuery}
+      />
+      {empty ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {t("mobile.documents.noFiles")}
+        </HumText>
+      ) : null}
+    </>
+  );
+}
+
 export function DocumentField({
   label,
   value,
@@ -384,6 +429,7 @@ export const documentStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
+  pageAction: { minWidth: 50, alignItems: "center", alignSelf: "center" },
   button: {
     minHeight: 50,
     paddingHorizontal: spacing.md,

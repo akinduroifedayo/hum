@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/mobile";
-import { settleByScope, spokenParts, spokenText } from "@hum/session";
+import {
+  costShareText,
+  settleByScope,
+  spokenParts,
+  spokenText,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -151,7 +156,7 @@ function LineRow({
   line: CostLine;
   onCorrect?: (line: CostLine) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
   const detail =
     line.kind === "labour"
       ? [
@@ -191,6 +196,7 @@ function LineRow({
       )}
       style={{
         flexDirection: "row",
+        flexWrap: "wrap",
         alignItems: "flex-start",
         gap: 8,
         paddingHorizontal: spacing.lg,
@@ -204,7 +210,14 @@ function LineRow({
           color={colors.textSecondary}
         />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View
+        style={{
+          flexGrow: 1,
+          flexShrink: 1,
+          flexBasis: 132 * fontScale,
+          gap: 2,
+        }}
+      >
         <HumText type="row-title" color={colors.textPrimary}>
           {line.title}
         </HumText>
@@ -225,7 +238,16 @@ function LineRow({
           </HumText>
         </View>
       ) : (
-        <HumText type="body" mono color={colors.textPrimary}>
+        <HumText
+          type="body"
+          mono
+          color={colors.textPrimary}
+          style={{
+            fontVariant: ["tabular-nums"],
+            maxWidth: "100%",
+            marginLeft: "auto",
+          }}
+        >
           {amount}
         </HumText>
       )}
@@ -548,7 +570,11 @@ export function CostReadout({
           const on = active === cell.kind;
           const name = KIND_NAME[cell.kind]();
           const amount = amountOf(cell);
+          const share = costShareText(readout.shares, cell.kind);
           const detail = tileDetail(cell.tile);
+          const label = share
+            ? [name, amount, detail, share]
+            : [name, amount, detail];
           const body = (
             <>
               {on ? (
@@ -583,7 +609,7 @@ export function CostReadout({
                 {amount}
               </HumText>
               <HumText type="meta" color={colors.textSecondary}>
-                {detail}
+                {share ? `${detail} · ${share}` : detail}
               </HumText>
             </>
           );
@@ -591,7 +617,7 @@ export function CostReadout({
             <View
               key={cell.kind}
               accessible
-              accessibilityLabel={spokenParts([name, amount, detail])}
+              accessibilityLabel={spokenParts(label)}
               style={styles.cell}
             >
               {body}
@@ -599,7 +625,7 @@ export function CostReadout({
           ) : (
             <Press
               key={cell.kind}
-              label={`${name}, ${amount}, ${detail}`}
+              label={spokenParts(label)}
               role="button"
               state={{ selected: on }}
               onPress={() =>

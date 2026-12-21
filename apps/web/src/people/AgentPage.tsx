@@ -41,6 +41,7 @@ import { SourceTile } from "../audit/AuditEntry.tsx";
 import { peopleCopy, refusedAction } from "../people-copy.ts";
 import { shortDay } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import {
   AgentGrants,
   AgentNeverGranted,
@@ -513,6 +514,8 @@ export function AgentPage({
             {agentGrantCopy.readOnly}
           </Badge>
         ) : null}
+
+        <SectionMenu scope=".person-page" headings="h2.person-section-title" />
       </header>
 
       {keyOff ? (

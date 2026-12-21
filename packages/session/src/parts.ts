@@ -871,7 +871,66 @@ export function sumPartPlacements(
   };
 }
 
-/** Flatten all bin placements across storerooms for one part. */
+/** Only placements at this site count. A picked kit is already off the shelf. */
+export function stockTotals(part: PartSummary): StockCounts {
+  const bins = flattenPartBins(part);
+  return bins.length === 0 ? part.totals : sumPartPlacements(bins);
+}
+
+export type StockView = "all" | "unavailable" | "ordered";
+
+export function matchesStockView(
+  totals: StockCounts,
+  view: StockView,
+): boolean {
+  if (view === "unavailable") return totals.available <= 0;
+  if (view === "ordered") return totals.on_order > 0;
+  return true;
+}
+
+export function stockList(parts: readonly PartSummary[], view: StockView) {
+  let unavailable = 0;
+  let ordered = 0;
+  const rows = [];
+  for (const part of parts) {
+    const totals = stockTotals(part);
+    if (matchesStockView(totals, "unavailable")) unavailable++;
+    if (matchesStockView(totals, "ordered")) ordered++;
+    if (!matchesStockView(totals, view)) continue;
+    const [room] = part.storerooms;
+    const bin =
+      part.storerooms.length === 1 && room?.bins.length === 1
+        ? room.bins[0]?.bin_name
+        : undefined;
+    rows.push({ part, totals, bin });
+  }
+  return {
+    rows,
+    choices: [
+      {
+        value: "all",
+        label: t("session.parts.availability.all", { count: parts.length }),
+      },
+      {
+        value: "unavailable",
+        label: t("session.parts.availability.unavailable", {
+          count: unavailable,
+        }),
+      },
+      {
+        value: "ordered",
+        label: t("session.parts.availability.ordered", { count: ordered }),
+      },
+    ] as const,
+  };
+}
+
+export const stockViewWords = {
+  label: t("session.parts.availability.label"),
+  empty: t("session.parts.availability.empty"),
+  clear: t("session.parts.availability.clear"),
+};
+
 export function dueCountBins(parts: readonly PartSummary[]) {
   return parts.flatMap((part) =>
     flattenPartBins(part)
@@ -882,6 +941,78 @@ export function dueCountBins(parts: readonly PartSummary[]) {
   );
 }
 
+export const countRegisterWords = {
+  search: t("session.parts.count.find"),
+  rooms: t("session.parts.count.rooms"),
+  all: t("session.parts.count.all"),
+  priority: t("session.parts.count.priority"),
+  part: t("session.parts.count.part"),
+  empty: t("session.parts.count.empty"),
+  quantityHint: t("session.parts.count.quantityHint"),
+  quantityError: t("session.parts.count.quantityError"),
+  addReason: t("session.parts.count.addReason"),
+  queue: t("session.parts.count.queue"),
+};
+
+export interface CountFilter {
+  query: string;
+  room: string | null;
+}
+
+const shelfOrder = new Intl.Collator("en", {
+  numeric: true,
+  sensitivity: "base",
+});
+const shelfKey = (text: string) => text.toLowerCase().replace(/[‑–]/g, "-");
+
+/** Start from Hum's due placements. A part stocked twice needs two separate counts. */
+export function countRegister(
+  due: ReturnType<typeof dueCountBins>,
+  filter: CountFilter,
+) {
+  const rooms = new Map<string, { id: string; name: string; count: number }>();
+  const tokens = shelfKey(filter.query).trim().split(/\s+/).filter(Boolean);
+  const rows = due.filter(({ part, bin }) => {
+    const { storeroom_id: id, storeroom_name: name } = bin;
+    if (!rooms.has(id)) rooms.set(id, { id, name, count: 0 });
+    if (tokens.length) {
+      const haystack = shelfKey(
+        [
+          part.code,
+          part.name,
+          part.manufacturer_part_number,
+          name,
+          bin.bin_name,
+        ].join(" "),
+      );
+      if (!tokens.every((token) => haystack.includes(token))) return false;
+    }
+    const room = rooms.get(id);
+    if (room) room.count++;
+    return filter.room === null || filter.room === id;
+  });
+  rows.sort(
+    ({ bin: a, part: p }, { bin: b, part: q }) =>
+      shelfOrder.compare(a.storeroom_name, b.storeroom_name) ||
+      shelfOrder.compare(a.bin_name, b.bin_name) ||
+      shelfOrder.compare(p.name, q.name) ||
+      shelfOrder.compare(p.code, q.code),
+  );
+  const ordered = [...rooms.values()].sort((a, b) =>
+    shelfOrder.compare(a.name, b.name),
+  );
+  return {
+    rows,
+    rooms: ordered,
+    total: ordered.reduce((sum, room) => sum + room.count, 0),
+  };
+}
+
+export function countQuantityValid(value: string) {
+  return /^(?:0|[1-9][0-9]{0,10})(?:\.[0-9]{1,3})?$/.test(value);
+}
+
+/** Flatten all bin placements across storerooms for one part. */
 export function flattenPartBins(part: PartSummary): readonly PartBinView[] {
   return part.storerooms.flatMap((s) => s.bins);
 }

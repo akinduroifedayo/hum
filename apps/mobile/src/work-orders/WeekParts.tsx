@@ -614,7 +614,6 @@ const styles = StyleSheet.create({
   },
   marker: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   proposal: {
-    alignSelf: "flex-start",
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.xs,
     paddingHorizontal: 6,

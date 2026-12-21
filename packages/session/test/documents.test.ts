@@ -11,6 +11,7 @@ import {
   documentViewOf,
   fileTypeLabel,
   groupAssetDocuments,
+  technicalFileMatches,
   titleFromFileName,
 } from "../src/documents.ts";
 import { type Role, roles } from "../src/roles.ts";
@@ -203,6 +204,27 @@ describe("who does what with documents (Doc rule 4)", () => {
 });
 
 describe("files and their lines", () => {
+  it("finds the visible file by title, source, tag and filename", () => {
+    const file = { file_name: "C14-register-02.pdf" };
+    const hit = (query: string) =>
+      technicalFileMatches(
+        query,
+        "Drive assembly",
+        { name: "Conveyor C-14", code: "AST-0015" },
+        file,
+      );
+    for (const query of [
+      "  ASSEMBLY ",
+      "conveyor",
+      "C14",
+      "AST0015",
+      "REGISTER-02",
+      "",
+    ])
+      assert.equal(hit(query), true);
+    assert.equal(hit("register-01"), false);
+    assert.equal(technicalFileMatches("C14", "Register", null, file), true);
+  });
   it("opens PDFs and the common image types inside Hum, and downloads anything else", () => {
     assert.equal(documentViewOf("application/pdf"), "pdf");
     assert.equal(documentViewOf("IMAGE/PNG"), "image");

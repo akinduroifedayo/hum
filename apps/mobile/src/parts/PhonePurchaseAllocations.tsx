@@ -13,6 +13,7 @@ import {
   type PurchaseRequestRecord,
   purchaseDestinationLabel,
   purchaseJobLabel,
+  purchasePackLine,
   spokenText,
   purchaseCopy as w,
 } from "@hum/session";
@@ -256,7 +257,7 @@ export function PhonePurchaseAllocations({
                         {purchaseDestinationLabel(destination)}
                       </Note>
                     )}
-                    <Note>{`${w.assigned} ${line.units} · ${w.packs} ${line.terms.packs ?? w.unknown} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
+                    <Note>{`${w.assigned} ${line.units} · ${purchasePackLine(line.terms)} · ${destination ? w.units : w.stockUnits} ${line.terms.stock_units} · ${w.packExcess} ${line.terms.stock_units - line.units}`}</Note>
                     <Note>{`${w.expected} ${line.terms.expected_date ?? "–"} · ${line.terms.total_cost} ${order.currency}`}</Note>
                   </View>
                 );

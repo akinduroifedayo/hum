@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetType,
   type AssetTypeCommand,
@@ -115,6 +116,17 @@ export function CriticalityQuestions({
   const { colors, platform, scheme } = useShell();
   return (
     <>
+      <HumText
+        type="meta"
+        accessibilityLiveRegion="polite"
+        color={colors.textSecondary}
+      >
+        {t("mobile.review.answered", {
+          done: criticalityQuestions.filter((q) => draft[q] !== undefined)
+            .length,
+          total: criticalityQuestions.length,
+        })}
+      </HumText>
       {criticalityQuestions.map((q) => {
         const label = criticalityLabels[q];
         return (
@@ -209,7 +221,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  head: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  head: {
+    flexWrap: "wrap",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   scale: { flexDirection: "row", gap: spacing.sm },
   answer: {
     flex: 1,

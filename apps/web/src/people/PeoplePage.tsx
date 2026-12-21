@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Empty, EmptyDescription, EmptyTitle } from "@/empty.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -68,6 +69,7 @@ import {
 } from "../people-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordSearch } from "../shell/RecordSearch.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -116,11 +118,6 @@ type SheetView =
 type PeopleTab = "people" | "roles";
 
 const accessStates: readonly PersonAccess[] = ["active", "invited", "ended"];
-
-const kindOptions: readonly { value: PeopleKind; label: string }[] = [
-  { value: "people", label: agentsCopy.kinds.people },
-  { value: "agents", label: agentsCopy.kinds.agents },
-];
 
 function PersonListRow({
   row,
@@ -221,14 +218,12 @@ function Select<T extends string>({
   label,
   value,
   options,
-  all = true,
+
   onChange,
 }: {
   label: string;
   value: T | "all";
   options: readonly { value: T; label: string }[];
-  /** False for a choice that is always one of its options (`Kind`). */
-  all?: boolean;
   onChange: (value: T | "all") => void;
 }) {
   const shown = options.find((o) => o.value === value)?.label ?? peopleCopy.all;
@@ -242,7 +237,7 @@ function Select<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T | "all")}
       >
-        {all ? <option value="all">{peopleCopy.all}</option> : null}
+        <option value="all">{peopleCopy.all}</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -318,12 +313,18 @@ function PeopleTray({
       <SegmentedControl
         className="people-tabs"
         aria-label={peopleCopy.peopleAndRoles}
-        selectedKeys={[tab]}
-        onSelectionChange={onChoice<typeof tab>(onTab)}
+        selectedKeys={[tab === "roles" ? tab : kind]}
+        onSelectionChange={onChoice<PeopleKind | "roles">((next) => {
+          if (next !== "roles" && next !== kind) onKind(next);
+          if (next === "roles" || tab === "roles")
+            onTab(next === "roles" ? "roles" : "people");
+        })}
       >
         <SegmentedControlItem id="people">
           {roleMatrixCopy.people}
-          {view ? ` · ${view.people.length}` : ""}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="agents">
+          {agentsCopy.agents}
         </SegmentedControlItem>
         <SegmentedControlItem id="roles">
           {roleMatrixCopy.roles}
@@ -351,44 +352,15 @@ function PeopleTray({
         </ul>
       ) : (
         <>
-          {list.kind === "failed" ? null : alone ? (
-            view ? (
-              <div className="people-filters">
-                <div className="people-selects">
-                  <Select<PeopleKind>
-                    label={agentsCopy.kind}
-                    value={kind}
-                    all={false}
-                    options={kindOptions}
-                    onChange={(next) => next !== "all" && onKind(next)}
-                  />
-                </div>
-              </div>
-            ) : null
-          ) : (
+          {list.kind === "failed" || alone || noAgents ? null : (
             <div className="people-filters">
-              <div className="tray-filter">
-                <Icon id="search" size={iconSize.compact} />
-                <input
-                  className="hum-input"
-                  type="search"
-                  placeholder={peopleCopy.filter}
-                  aria-label={peopleCopy.filter}
-                  value={filter.query}
-                  onChange={(e) =>
-                    onFilter({ ...filter, query: e.target.value })
-                  }
-                />
-              </div>
+              <RecordSearch
+                label={peopleCopy.filter}
+                query={filter.query}
+                onChange={(query) => onFilter({ ...filter, query })}
+              />
               {view ? (
                 <div className="people-selects">
-                  <Select<PeopleKind>
-                    label={agentsCopy.kind}
-                    value={kind}
-                    all={false}
-                    options={kindOptions}
-                    onChange={(next) => next !== "all" && onKind(next)}
-                  />
                   {agentsShown ? (
                     <Select<Role>
                       label={peopleCopy.role}
@@ -519,6 +491,10 @@ function PeopleTray({
                   : peopleCopy.peopleAt(siteName)}
               </span>
               <span className="tray-foot-count">
+                {shownCount !==
+                (agentsShown ? view.agents.length : view.people.length)
+                  ? `${shownCount} / `
+                  : ""}
                 {agentsShown ? view.agents.length : view.people.length}
               </span>
             </div>
@@ -570,30 +546,13 @@ function OnlyYou({
 }
 
 /** No agents yet (DESIGN.md "States"): the header's `Add agent` stays the one primary. */
-function AgentsEmpty({
-  online,
-  onAdd,
-}: {
-  online: boolean;
-  onAdd: () => void;
-}) {
+function AgentsEmpty() {
   return (
-    <div className="people-empty agents-empty">
+    <Empty className="agents-empty">
       <SourceTile source="Agent" />
-      <h1 className="hum-type-title-section people-empty-title">
-        {agentsCopy.emptyTitle}
-      </h1>
-      <p className="hum-type-body">{agentsCopy.emptyBody}</p>
-      {online ? (
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={onAdd}
-        >
-          {agentsCopy.addAgent}
-        </button>
-      ) : null}
-    </div>
+      <EmptyTitle>{agentsCopy.emptyTitle}</EmptyTitle>
+      <EmptyDescription>{agentsCopy.emptyBody}</EmptyDescription>
+    </Empty>
   );
 }
 
@@ -722,7 +681,7 @@ export function PeoplePage({
           : null));
   // Activity · N sits beside the person page (Foundation rule 13).
   const personShown =
-    shown?.kind === "person"
+    tab !== "roles" && shown?.kind === "person"
       ? (view?.people.find((p) => p.id === shown.id) ?? null)
       : null;
   const selectedId =
@@ -808,7 +767,7 @@ export function PeoplePage({
       }}
       onKind={(next) => {
         setKind(next);
-        setFilter((was) => ({ ...was, role: "all", access: "all" }));
+        setFilter(NO_FILTER);
         setSheet(null);
         bodyRef.current?.scrollTo({ top: 0 });
       }}
@@ -842,8 +801,10 @@ export function PeoplePage({
           : shown?.kind === "added"
             ? shown.answer.person.name
             : shown?.kind === "agent"
-              ? (selectedAgent?.name ?? railAgent?.name ?? null)
-              : (selectedRow?.name ?? null);
+              ? (selectedAgent?.name ?? railAgent?.name ?? agentsCopy.agents)
+              : kind === "agents"
+                ? agentsCopy.agents
+                : (selectedRow?.name ?? null);
   const showAdd =
     tab === "people" &&
     online &&
@@ -924,10 +885,7 @@ export function PeoplePage({
         }
       />
     );
-  else if (kind === "agents")
-    body = (
-      <AgentsEmpty online={online} onAdd={() => show({ kind: "add-agent" })} />
-    );
+  else if (kind === "agents") body = <AgentsEmpty />;
   else if (shown?.kind === "added")
     body = (
       <PersonAdded

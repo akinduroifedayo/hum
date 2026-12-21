@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -90,8 +91,10 @@ export function BarText({
 export function BarPill({
   fit,
   pill: p,
+  onReview,
 }: {
   fit: PillFit;
+  onReview?: () => void;
   /** The shell's pill, or a screen's own state in its place, such as `Fetching · WO-1042` (#409 rule 9). */
   pill: SyncPill;
 }) {
@@ -104,12 +107,21 @@ export function BarPill({
     <Pressable
       accessible
       accessibilityLabel={spokenText(p.spokenLabel)}
+      accessibilityRole={onReview ? "button" : undefined}
+      accessibilityHint={
+        onReview ? t("mobile.shell.sync.openReview") : undefined
+      }
+      onPress={onReview}
+      hitSlop={
+        onReview ? { top: 12, bottom: 12, left: 4, right: 4 } : undefined
+      }
       accessibilityShowsLargeContentViewer={ios}
       accessibilityLargeContentTitle={ios ? p.label : undefined}
       onLongPress={showFullLabel?.bind(null, p.label)}
-      style={[
+      style={({ pressed }) => [
         styles.pill,
         { backgroundColor: c.bg, borderRadius, gap: pill.gap * scale },
+        pressed && onReview !== undefined && { opacity: 0.72 },
       ]}
     >
       <View

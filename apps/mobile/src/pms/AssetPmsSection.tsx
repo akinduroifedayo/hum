@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetType,
   assetPmDetail,
@@ -55,6 +56,8 @@ export function AssetPmsSection({
   } | null>(null);
   const [denied, setDenied] = useState(false);
   const assetId = asset.id;
+  const [expandedFor, setExpandedFor] = useState<string | null>(null);
+  const expanded = expandedFor === assetId;
   const entries = useMemo(
     () => pmEntries({ ...data.facts, today: data.today }),
     [data.facts, data.today],
@@ -119,6 +122,9 @@ export function AssetPmsSection({
   };
 
   const copiedFrom = section.copiedFrom;
+  const source =
+    section.sharedSource ??
+    (copiedFrom ? t("mobile.pms.copiedPm", { type: copiedFrom.name }) : null);
   const foot = assetPmsFoot({
     copied: copiedFrom !== null,
     rows: section.rows.length,
@@ -129,14 +135,37 @@ export function AssetPmsSection({
   return (
     <View style={styles.section}>
       <Section title={pmCopy.title} count={section.rows.length} inset />
-      {copiedFrom ? (
+      {copiedFrom && source ? (
         <View style={[styles.margin, styles.gap]}>
-          <HumText type="body" color={colors.textSecondary}>
-            {defaultPmText.assetIntro(copiedFrom.name, { phone: true })}
-          </HumText>
-          <HumText type="body" color={colors.textPrimary} style={styles.medium}>
-            {defaultPmText.assetStartingPoints({ mayBuild: build })}
-          </HumText>
+          <Press
+            label={source}
+            state={{ expanded }}
+            onPress={() => setExpandedFor(expanded ? null : assetId)}
+            style={styles.disclosure}
+          >
+            <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+              {source}
+            </HumText>
+            <Icon
+              name={expanded ? "chevron-down" : "chevron-right"}
+              size={16}
+              color={colors.textSecondary}
+            />
+          </Press>
+          {expanded ? (
+            <>
+              <HumText type="body" color={colors.textSecondary}>
+                {defaultPmText.assetIntro(copiedFrom.name, { phone: true })}
+              </HumText>
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={styles.medium}
+              >
+                {defaultPmText.assetStartingPoints({ mayBuild: build })}
+              </HumText>
+            </>
+          ) : null}
         </View>
       ) : null}
       {look === "none" ? (
@@ -152,6 +181,7 @@ export function AssetPmsSection({
             const detail = assetPmDetail(entry.view.pm, entry.due, {
               today: data.today,
               reading: readingText,
+              sharedSource: section.sharedSource,
             });
             const move = denied
               ? null
@@ -266,6 +296,12 @@ export function AssetPmsSection({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   medium: { fontWeight: "500" },
+  disclosure: {
+    flexDirection: "row",
+    minHeight: 48,
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   section: { gap: spacing.md },
   gap: { gap: spacing.sm },
   margin: { marginHorizontal: spacing.lg },

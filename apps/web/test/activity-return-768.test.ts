@@ -1671,15 +1671,19 @@ describe("wiring", () => {
 
   it("the fallback focuses the nearest entry, else the Activity tab or heading", () => {
     const dom = read("activity-return-dom.ts");
-    // One entry per line in both layouts: the list's items, and under
-    // Comments the rows and carried runs beside the head.
+    assert.match(dom, /":scope > \.activity-group > \.audit-activity > li"/);
+    assert.match(activity, /kind === "Comments" \? \[\] : state.entries/);
     assert.match(
-      dom,
-      /"\.audit-activity > li, :scope > \.comment-row, :scope > div:has\(> \.comment-carried\)"/,
+      activity,
+      /days\.map[\s\S]+?<section className="activity-group"[\s\S]+?<ol\s+className="audit-activity"[\s\S]+?day\.entries\.map/,
     );
     assert.match(
       activity,
-      /kind === "Comments"\)[\s\S]+?commentRow\(line\.comment\)[\s\S]+?<div key=\{line\.comments\[0\]\?\.id\}>\s+\{carriedLabel\(line\)\}/,
+      /<li key=\{line\.comment\.id\}>\{commentRow\(line\.comment\)\}<\/li>/,
+    );
+    assert.match(
+      activity,
+      /<li key=\{line\.comments\[0\]\?\.id\}>\s+\{carriedLabel\(line\)\}\s+\{line\.comments\.map\(commentRow\)\}\s+<\/li>/,
     );
     assert.match(read("comments/Thread.tsx"), /className=\{`comment-row\$\{/);
     assert.match(activity, /<p className="comment-carried">/);

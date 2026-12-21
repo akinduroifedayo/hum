@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
+  type PmCompliancePeriod,
   type PmComplianceTotals,
   type PmCycleOutcome,
   siteToday,
@@ -39,6 +40,7 @@ import {
   PM_COMPLIANCE_MENU,
   type PmComplianceGroup,
   type PmComplianceRange,
+  pmComplianceAssetMatches,
   pmComplianceAssetRows,
   pmComplianceGroupOpens,
   pmComplianceLook,
@@ -50,6 +52,9 @@ import {
 } from "../pm-compliance-model.ts";
 import { outcomeText } from "../pms-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { QuickView } from "../shell/QuickView.tsx";
+import { RecordSearch } from "../shell/RecordSearch.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import {
   EmptyView,
   LoadFailed,
@@ -60,6 +65,7 @@ import type { Layout } from "../shell-model.ts";
 import { ChooseDates } from "./ChooseDates.tsx";
 import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
+import { CycleTimeline } from "./CycleTimeline.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
@@ -71,6 +77,7 @@ type Open = (
   number: PmCycleOutcome | "due",
   group: PmComplianceGroup,
   count: number,
+  period?: PmCompliancePeriod,
 ) => void;
 
 export function PmComplianceReport({
@@ -79,6 +86,7 @@ export function PmComplianceReport({
   timeZone,
   layout,
   narrow,
+  onOpenOrder,
   onOpenPm,
 }: {
   pmc: PmCompliance;
@@ -87,6 +95,7 @@ export function PmComplianceReport({
   layout: Layout;
   /** Under 768px: the phone's order and rows. */
   narrow: boolean;
+  onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -103,8 +112,8 @@ export function PmComplianceReport({
       ? [pmComplianceDatesText(shown.value.range.from, shown.value.range.to)]
       : []),
   ].join(" · ");
-  const open: Open = (number, group, count) =>
-    pmc.openSheet({ number, group }, count);
+  const open: Open = (number, group, count, period) =>
+    pmc.openSheet({ number, group, period }, count);
   const state = pmComplianceShown({
     online: pmc.online,
     rangeFailed: pmc.rangeFailed !== null,
@@ -135,6 +144,8 @@ export function PmComplianceReport({
           </h1>
           <p className="pmc-facts">{facts}</p>
         </div>
+
+        <SectionMenu scope=".pmc-sheet" headings=".pmc-body h2" />
         {pmc.online ? (
           <RangeMenu
             {...chooseRange}
@@ -224,6 +235,7 @@ export function PmComplianceReport({
           onCycles={(scope, count) => pmc.openSheet(scope, count)}
           onBack={pmc.sheetBack}
           onClose={pmc.closeSheet}
+          onOpenOrder={onOpenOrder}
           onOpenPm={(id) => {
             pmc.closeSheet();
             onOpenPm(id);
@@ -292,7 +304,7 @@ function RangeMenu({
       <button
         type="button"
         className={`hum-btn hum-btn--secondary ${className}`}
-        aria-label={label}
+        aria-description={label}
       >
         {children}
       </button>
@@ -340,6 +352,7 @@ function Report({
   const offPlace = pmComplianceOffPlace(wide ? "wide" : "compact", listed);
   const card = (
     <Card
+      open={open}
       value={value}
       range={range}
       loadedAt={loadedAt}
@@ -349,6 +362,18 @@ function Report({
       changeRange={changeRange}
     />
   );
+  const brief =
+    value.periods?.length && value.site.due > 0 ? (
+      <div className="pmc-brief wash-card">
+        {card}
+        <CycleTimeline
+          periods={value.periods}
+          open={(period) => open("due", SITE, period.due, period)}
+        />
+      </div>
+    ) : (
+      card
+    );
   const how = <HowCounted value={value} narrow={narrow} />;
   const list = (
     <CountedList
@@ -372,19 +397,21 @@ function Report({
   if (wide)
     return (
       <div className="pmc-grid is-wide">
-        {card}
-        {how}
+        <div className="pmc-overview">{brief}</div>
         {list}
-        <div className="pmc-off-slot">{off}</div>
+        <div className="pmc-off-slot">
+          {how}
+          {off}
+        </div>
         {crews}
         {assets}
       </div>
     );
   return (
     <div className="pmc-grid">
-      {card}
-      {how}
+      {brief}
       {list}
+      {how}
       {crews}
       {assets}
       {off}
@@ -393,6 +420,7 @@ function Report({
 }
 
 function Card({
+  open,
   value,
   range,
   loadedAt,
@@ -405,11 +433,13 @@ function Card({
   range: PmComplianceRange;
   loadedAt: string | null;
   fresh: boolean;
+  open: Open;
   /** Under 768px the range selector alone shows the period: no eyebrow. */
   narrow: boolean;
   timeZone: string;
   changeRange: ReactNode;
 }) {
+  const [highlight, setHighlight] = useState<PmCycleOutcome | null>(null);
   const site = value.site;
   const look = pmComplianceLook(site.state, fresh);
   const judgement = pmComplianceJudgement(site.target, site.state);
@@ -458,10 +488,14 @@ function Card({
   const state = judgement.state;
   return (
     <section
-      className={`pmc-card wash-card${look.lifted ? " lift is-lifted" : ""}`}
+      className={`pmc-card${value.periods?.length ? "" : " wash-card"}${look.lifted && !value.periods?.length ? " lift is-lifted" : ""}`}
     >
       {offline}
-      {eyebrow}
+      {value.periods?.length ? (
+        <p className="pmc-eyebrow">{t("web.pmHistory.onTime")}</p>
+      ) : (
+        eyebrow
+      )}
       <p className="sr-only">
         {pmComplianceSpokenCard(site.rate, site.target, site.state)}
       </p>
@@ -482,6 +516,48 @@ function Card({
           ) : null}
         </span>
       </div>
+      {!value.periods?.length && (
+        <>
+          <div className="pmc-outcomes" aria-hidden="true">
+            {PM_COUNTED_OUTCOMES.map(
+              (o) =>
+                site.counts[o] > 0 && (
+                  <span
+                    key={o}
+                    data-outcome={o}
+                    className={
+                      highlight && highlight !== o ? "is-dim" : undefined
+                    }
+                    style={{ flexGrow: site.counts[o] }}
+                  />
+                ),
+            )}
+          </div>
+          <div className="pmc-outcome-labels">
+            {PM_COUNTED_OUTCOMES.map(
+              (o) =>
+                site.counts[o] > 0 && (
+                  <button
+                    type="button"
+                    key={o}
+                    aria-label={pmComplianceNumberName(o, site.counts[o], SITE)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse") setHighlight(o);
+                    }}
+                    onPointerLeave={() => setHighlight(null)}
+                    onFocus={() => setHighlight(o)}
+                    onBlur={() => setHighlight(null)}
+                    onClick={() => open(o, SITE, site.counts[o])}
+                  >
+                    <span data-outcome={o} aria-hidden="true" />
+                    {outcomeText(o)} <strong>{site.counts[o]}</strong>
+                    <Icon id="chevron-right" size={14} />
+                  </button>
+                ),
+            )}
+          </div>
+        </>
+      )}
       <div className="pmc-card-foot">
         <p>{pmComplianceDoneText(site.counts.on_time, site.due)}</p>
         {look.showMore && site.more_on_time_needed !== null ? (
@@ -502,13 +578,13 @@ function HowCounted({
   const d = value.definition;
   const rest = [d.target, d.route].filter((s): s is string => s !== null);
   return (
-    <section className={`pmc-how${narrow ? "" : " wash-card"}`}>
-      <h2 className={narrow ? "pmc-how-label" : "hum-type-title-section"}>
+    <details className={`pmc-how${narrow ? "" : " wash-card"}`}>
+      <summary className={narrow ? "pmc-how-label" : "hum-type-title-section"}>
         {t("web.pm-compliance.howCounted")}
-      </h2>
+      </summary>
       <p>{d.metric}</p>
       <p className={narrow ? undefined : "pmc-muted-text"}>{rest.join(" ")}</p>
-    </section>
+    </details>
   );
 }
 
@@ -653,6 +729,9 @@ function RateCell({
     );
   return (
     <td className="pmc-num pmc-rate">
+      <span aria-hidden="true" className="pmc-rate-track">
+        <span style={{ width: `${totals.rate}%` }} />
+      </span>
       {pmComplianceRateOpens(totals) ? (
         <button
           type="button"
@@ -669,6 +748,57 @@ function RateCell({
   );
 }
 
+function GroupBreakdown({
+  totals,
+  group,
+  open,
+  children,
+}: {
+  totals: PmComplianceTotals;
+  group: PmComplianceGroup;
+  open: Open;
+  children: ReactNode;
+}) {
+  return (
+    <QuickView
+      label={pmComplianceGroupText(group)}
+      trigger={
+        <>
+          <span>{children}</span>
+          <Icon id="chevron-down" size={14} />
+        </>
+      }
+    >
+      {(close) => (
+        <div className="quick-list">
+          {(["due", ...COLUMNS] as const).map((outcome) => {
+            const count =
+              outcome === "due" ? totals.due : totals.counts[outcome];
+            return (
+              <button
+                key={outcome}
+                type="button"
+                disabled={!pmComplianceOpens(count)}
+                className="quick-line"
+                onClick={() => {
+                  close();
+                  open(outcome, group, count);
+                }}
+              >
+                <span>
+                  {outcome === "due"
+                    ? t("web.pm-compliance.col.due")
+                    : outcomeText(outcome)}
+                </span>
+                <strong>{count}</strong>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </QuickView>
+  );
+}
 function TotalsCells({
   totals,
   group,
@@ -695,24 +825,71 @@ function TotalsCells({
   );
 }
 
-function TableHead({ first }: { first: string }) {
+type Metric = "due" | "rate" | (typeof COLUMNS)[number];
+type Sort = { metric: Metric; descending: boolean };
+function sortTotals<T extends PmComplianceTotals>(
+  rows: readonly T[],
+  sort: Sort | null,
+) {
+  if (!sort) return rows;
+  const { metric, descending } = sort;
+  const get = (row: T) =>
+    metric === "rate" || metric === "due" ? row[metric] : row.counts[metric];
+  return [...rows].sort((a, b) => {
+    const x = get(a),
+      y = get(b);
+    if (x === null || y === null)
+      return Number(x === null) - Number(y === null);
+    return descending ? y - x : x - y;
+  });
+}
+function TableHead({
+  first,
+  sort,
+  setSort,
+}: {
+  first: string;
+  sort: Sort | null;
+  setSort: (sort: Sort | null) => void;
+}) {
+  const heading = (metric: Metric, label: string) => {
+    const active = sort?.metric === metric;
+    return (
+      <th
+        scope="col"
+        key={metric}
+        className="pmc-num"
+        aria-sort={
+          active ? (sort.descending ? "descending" : "ascending") : undefined
+        }
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setSort(
+              active && !sort.descending
+                ? null
+                : { metric, descending: !active },
+            )
+          }
+        >
+          {label}
+          {active && (
+            <Icon id={sort.descending ? "arrow-down" : "arrow-up"} size={13} />
+          )}
+        </button>
+      </th>
+    );
+  };
   return (
     <thead>
       <tr>
         <th scope="col" className="pmc-name">
           {first}
         </th>
-        <th scope="col" className="pmc-num">
-          {t("web.pm-compliance.col.due")}
-        </th>
-        {COLUMNS.map((o) => (
-          <th key={o} scope="col" className="pmc-num">
-            {outcomeText(o)}
-          </th>
-        ))}
-        <th scope="col" className="pmc-num">
-          {t("web.pm-compliance.title")}
-        </th>
+        {heading("due", t("web.pm-compliance.col.due"))}
+        {COLUMNS.map((o) => heading(o, outcomeText(o)))}
+        {heading("rate", t("web.pm-compliance.title"))}
       </tr>
     </thead>
   );
@@ -720,6 +897,7 @@ function TableHead({ first }: { first: string }) {
 
 function CrewTable({ value, open }: { value: PmComplianceAnswer; open: Open }) {
   const target = value.site.target;
+  const [sort, setSort] = useState<Sort | null>(null);
   return (
     <section className="pmc-plate wash-card pmc-crews">
       <PlateHead
@@ -728,14 +906,20 @@ function CrewTable({ value, open }: { value: PmComplianceAnswer; open: Open }) {
       />
       <div className="pmc-table-wrap">
         <table className="pmc-table">
-          <TableHead first={t("web.pm-compliance.col.crew")} />
+          <TableHead
+            sort={sort}
+            setSort={setSort}
+            first={t("web.pm-compliance.col.crew")}
+          />
           <tbody>
-            {value.crews.map((row) => {
+            {sortTotals(value.crews, sort).map((row) => {
               const group: PmComplianceGroup = { kind: "crew", crew: row.crew };
               return (
                 <tr key={row.crew?.id ?? "none"}>
                   <th scope="row" className="pmc-name">
-                    {pmComplianceGroupText(group)}
+                    <GroupBreakdown totals={row} group={group} open={open}>
+                      {pmComplianceGroupText(group)}
+                    </GroupBreakdown>
                   </th>
                   <TotalsCells totals={row} group={group} open={open} />
                 </tr>
@@ -842,9 +1026,17 @@ function ByAsset({
   openList: (group: PmComplianceGroup) => void;
 }) {
   const [all, setAll] = useState(false);
-  const rows = pmComplianceAssetRows(value.assets, all);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort | null>(null);
+  const rows = query.trim()
+    ? value.assets.filter(({ asset }) => pmComplianceAssetMatches(asset, query))
+    : pmComplianceAssetRows(value.assets, all || (!!sort && !narrow));
   const total = value.assets_with_cycles;
-  const more = !all && value.assets.length > PM_COMPLIANCE_ASSETS_SHOWN;
+  const more =
+    !all &&
+    (!sort || narrow) &&
+    !query.trim() &&
+    value.assets.length > PM_COMPLIANCE_ASSETS_SHOWN;
   const showAll = more ? (
     <button
       type="button"
@@ -854,17 +1046,43 @@ function ByAsset({
       {pmComplianceShowAllText(total)}
     </button>
   ) : null;
+  const head = (
+    <header className="pmc-plate-head pmc-asset-head">
+      <div>
+        <h2 className="hum-type-title-section">
+          {t("web.pm-compliance.byAsset")}
+        </h2>
+        <p className="pmc-note">
+          {narrow
+            ? pmComplianceAssetNoteNarrow(rows.length, total)
+            : t("web.pm-compliance.assetNote")}
+        </p>
+      </div>
+      {total > 0 || query ? (
+        <RecordSearch
+          label={t("web.pm-compliance.findAsset")}
+          query={query}
+          onChange={setQuery}
+        />
+      ) : null}
+    </header>
+  );
+  const foot = (
+    <footer className="pmc-plate-foot">
+      <p role="status">
+        {query.trim()
+          ? rows.length === 0
+            ? t("web.pm-compliance.noAssets", { query: query.trim() })
+            : t("web.pm-compliance.matches", { shown: rows.length, total })
+          : pmComplianceAssetFoot(rows.length, total)}
+      </p>
+      {showAll}
+    </footer>
+  );
   if (narrow)
     return (
       <section className="pmc-plate wash-card pmc-assets">
-        <header className="pmc-plate-head is-stacked">
-          <h2 className="hum-type-title-section">
-            {t("web.pm-compliance.byAsset")}
-          </h2>
-          <p className="pmc-note">
-            {pmComplianceAssetNoteNarrow(rows.length, total)}
-          </p>
-        </header>
+        {head}
         <ul className="pmc-rows">
           {rows.map((row) => (
             <GroupRow
@@ -875,20 +1093,21 @@ function ByAsset({
             />
           ))}
         </ul>
-        {showAll ? <footer className="pmc-plate-foot">{showAll}</footer> : null}
+        {showAll || query.trim() ? foot : null}
       </section>
     );
   return (
     <section className="pmc-plate wash-card pmc-assets">
-      <PlateHead
-        title={t("web.pm-compliance.byAsset")}
-        note={t("web.pm-compliance.assetNote")}
-      />
+      {head}
       <div className="pmc-table-wrap">
         <table className="pmc-table">
-          <TableHead first={t("web.pm-compliance.col.asset")} />
+          <TableHead
+            sort={sort}
+            setSort={setSort}
+            first={t("web.pm-compliance.col.asset")}
+          />
           <tbody>
-            {rows.map((row) => {
+            {sortTotals(rows, sort).map((row) => {
               const group: PmComplianceGroup = {
                 kind: "asset",
                 asset: row.asset,
@@ -896,7 +1115,12 @@ function ByAsset({
               return (
                 <tr key={row.asset.id}>
                   <th scope="row" className="pmc-name">
-                    {row.asset.name}
+                    <GroupBreakdown totals={row} group={group} open={open}>
+                      {row.asset.name}
+                      {row.asset.code ? (
+                        <span className="pmc-asset-code">{row.asset.code}</span>
+                      ) : null}
+                    </GroupBreakdown>
                   </th>
                   <TotalsCells totals={row} group={group} open={open} />
                 </tr>
@@ -905,10 +1129,7 @@ function ByAsset({
           </tbody>
         </table>
       </div>
-      <footer className="pmc-plate-foot">
-        <p>{pmComplianceAssetFoot(rows.length, total)}</p>
-        {showAll}
-      </footer>
+      {foot}
     </section>
   );
 }

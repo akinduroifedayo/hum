@@ -6,6 +6,8 @@ import {
   type Keep,
   type LocationTree,
   parseConflictCommand,
+  siteClock,
+  siteDay,
   UNDO_MS,
 } from "@hum/session";
 import type {
@@ -15,6 +17,18 @@ import type {
   OpenConflict,
 } from "./conflicts-api.ts";
 import { conflictsCopy as copy } from "./conflicts-copy.ts";
+
+/** Phone clocks can cross a site midnight before a change reaches Hum. */
+export function conflictTime(
+  iso: string | null,
+  timeZone: string,
+  now = new Date(),
+): string {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return copy.timeUnavailable;
+  const day = siteDay(iso, timeZone, now);
+  const at = siteClock(iso, timeZone);
+  return day.kind === "today" ? at : `${day.text} · ${at}`;
+}
 
 export type InboxItem =
   | {

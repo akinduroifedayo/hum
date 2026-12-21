@@ -967,7 +967,9 @@ export const checklistCopy = {
     n === 1
       ? t("mobile.work-orders.copy.checklistCopy.stepsLeft")
       : t("mobile.work-orders.copy.checklistCopy.stepsLeft.2", { n }),
-  holdsComplete: t("mobile.work-orders.copy.checklistCopy.holdsComplete"),
+  holdsComplete: t(
+    "mobile.work-orders.copy.checklistCopy.holdsComplete.summary",
+  ),
   missingAnnounce: (n: number, step: number) =>
     t("mobile.work-orders.copy.checklistCopy.missingAnnounce.3", {
       value:

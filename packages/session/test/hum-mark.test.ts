@@ -13,6 +13,8 @@ import {
 const LOGO = new URL("../../../brand/logo/", import.meta.url);
 const COLOURS = [
   "black",
+  "blue",
+  "ice",
   "lilac",
   "porcelain",
   "violet-950",

@@ -19,10 +19,10 @@ export function RecordSkeleton({
       <span className="sr-only">{label}</span>
       {phase !== "frame" ? (
         <div
-          className={`wo-record${layout.columns === 2 ? " is-two" : ""}`}
+          className={`wo-record wo-job${layout.columns === 2 ? " is-two" : ""}`}
           aria-hidden="true"
         >
-          <div className="wo-record-head">
+          <div className="wo-record-head is-full">
             <div className="wo-title-block">
               <span className="wo-meta">
                 <span className="hum-skeleton wo-skel-id" />
@@ -31,23 +31,28 @@ export function RecordSkeleton({
               <span className="hum-skeleton wo-skel-title" />
               <span className="hum-skeleton wo-skel-meta" />
             </div>
-            <span className="hum-skeleton wo-skel-lead" />
+            {layout.columns === 1 ? (
+              <span className="hum-skeleton wo-skel-lead" />
+            ) : null}
           </div>
-          <div className="wo-skel-strip">
-            {["a", "b", "c", "d"].map((cell) => (
-              <span key={cell} className="hum-skeleton wo-skel-cell" />
-            ))}
-          </div>
-          <div className="wo-record-body">
-            <div className="wo-record-left">
-              <span className="hum-skeleton wo-skel-block" />
+          {layout.columns === 2 ? (
+            <div className="wo-record-right">
+              <span className="hum-skeleton wo-skel-lead" />
               <span className="hum-skeleton wo-skel-block" />
             </div>
-            {layout.columns === 2 ? (
-              <div className="wo-record-right">
+          ) : null}
+          <div className="wo-job-main">
+            <div className="wo-skel-strip">
+              {["a", "b", "c", "d"].map((cell) => (
+                <span key={cell} className="hum-skeleton wo-skel-cell" />
+              ))}
+            </div>
+            <div className="wo-record-body">
+              <div className="wo-record-left">
+                <span className="hum-skeleton wo-skel-block" />
                 <span className="hum-skeleton wo-skel-block" />
               </div>
-            ) : null}
+            </div>
           </div>
         </div>
       ) : null}

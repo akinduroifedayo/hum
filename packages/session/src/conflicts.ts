@@ -165,6 +165,31 @@ function step(value: unknown): ServerStep | null {
   };
 }
 
+/** Compare short printed identifiers without splitting a glyph or changing the saved value. */
+export function codeDifference(value: string, other: string) {
+  if (
+    value === other ||
+    !value ||
+    !other ||
+    !(/^[ -~]+$/.test(value) && /^[ -~]+$/.test(other))
+  )
+    return null;
+  let start = 0;
+  while (start < value.length && value[start] === other[start]) start++;
+  let end = value.length;
+  let last = other.length;
+  while (end > start && last > start && value[end - 1] === other[last - 1]) {
+    end--;
+    last--;
+  }
+  if (start === end || (start === 0 && end === value.length)) return null;
+  return {
+    before: value.slice(0, start),
+    changed: value.slice(start, end),
+    after: value.slice(end),
+  };
+}
+
 /** A clash's `sync_conflict` row from a pull or `GET /api/sites/:id/conflicts`; null for a late entry (`parseReviewRow`). */
 export function parseConflictRow(row: unknown): ConflictRow | null {
   if (!isObject(row) || row.route === "review_queue") return null;

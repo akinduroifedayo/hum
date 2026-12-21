@@ -5,6 +5,15 @@ import { isObject, SessionViewError, str } from "./parse.ts";
 import { can } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
 
+export function containsRecordText(text: string, query: string): boolean {
+  const value = text.toLocaleLowerCase();
+  const needle = query.trim().toLocaleLowerCase();
+  if (value.includes(needle)) return true;
+  if (!/\d/.test(needle)) return false;
+  const compact = (s: string) => s.replace(/[-\u2010\u2011\s]+(?=\d)/g, "");
+  return compact(value).includes(compact(needle));
+}
+
 export const labelKinds = ["asset", "location", "part"] as const;
 export type LabelKind = (typeof labelKinds)[number];
 

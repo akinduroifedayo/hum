@@ -28,17 +28,18 @@ import {
   stopText,
 } from "../routes-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { PmAfterSave } from "./PmAfterSave.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
 import {
   Crumbs,
   DetailNotes,
   type PageProps,
+  PmOrderLine,
   StateBadge,
   useHeading,
 } from "./PmScreens.tsx";
 import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
+import { stepMeta } from "./PmVersions.tsx";
 import { RouteOutcomeView } from "./RouteRows.tsx";
 import { type RouteMeters, useRouteMeters } from "./useRouteMeters.ts";
 
@@ -278,37 +279,40 @@ function RouteReadout({
   const last = pm.last_outcome;
   const paused = view.state === "paused";
   const done = open?.progress ? routeDoneOf(open.progress) : null;
+  const nextDue = (
+    <div className="pm-readout-cell">
+      <p className="pm-eyebrow">{t("web.routes.nextDue")}</p>
+      <p className="route-readout-value">{routeNextText(view.next, today)}</p>
+      {view.next.kind === "date" ? (
+        <p className="route-second">
+          {routeDueDayText(view.next.due_on, pm, today)}
+        </p>
+      ) : paused ? (
+        <p className="route-second">{t("web.routes.resumes")}</p>
+      ) : null}
+    </div>
+  );
   return (
     <div className="pm-readout route-readout">
-      <div className="pm-readout-cell">
-        <p className="pm-eyebrow">{t("web.routes.nextDue")}</p>
-        <p className="route-readout-value">{routeNextText(view.next, today)}</p>
-        {view.next.kind === "date" ? (
-          <p className="route-second">
-            {routeDueDayText(view.next.due_on, pm, today)}
-          </p>
-        ) : paused ? (
-          <p className="route-second">{t("web.routes.resumes")}</p>
-        ) : null}
-      </div>
+      {open ? null : nextDue}
       <div className="pm-readout-cell">
         <p className="pm-eyebrow">{t("web.routes.openOrder")}</p>
         {open ? (
           <>
-            <p className="pm-open-line">
-              <button
-                type="button"
-                className="hum-tag-id"
-                onClick={() => onOpenWorkOrder(open.id)}
-              >
-                {open.code ?? t("web.routes.openOrder")}
-              </button>
-              {open.status ? <StatusPill status={open.status} /> : null}
-            </p>
+            <PmOrderLine open={open} onOpen={onOpenWorkOrder} />
             {open.due_on ? (
               <p className="route-second">
                 {t("web.routes.orderDue", { date: routeDayText(open.due_on) })}
               </p>
+            ) : null}
+            {done && done.of > 0 ? (
+              <div className="route-progress" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${Math.min(100, (100 * done.done) / done.of)}%`,
+                  }}
+                />
+              </div>
             ) : null}
             {done ? (
               <p className="route-second">
@@ -332,6 +336,8 @@ function RouteReadout({
           </>
         )}
       </div>
+
+      {open ? nextDue : null}
       <div className="pm-readout-cell">
         <p className="pm-eyebrow">{t("web.routes.lastOutcome")}</p>
         {last ? (
@@ -457,6 +463,17 @@ function RouteStopRow({
   names: string[];
 }) {
   const paused = routeStopPaused(stop);
+  const description = (
+    <>
+      <span>{stopText(stop, names)}</span>
+      {paused ? (
+        <span className="route-left-out">
+          <Icon id="pause-bars" size={16} />
+          {t("web.routes.leftOut")}
+        </span>
+      ) : null}
+    </>
+  );
   return (
     <li
       className={`route-stop${paused ? " is-paused" : ""}${folded ? " is-folded" : ""}`}
@@ -471,14 +488,29 @@ function RouteStopRow({
             <span className="hum-tag-id">{stop.asset_code}</span>
           ) : null}
         </p>
-        <p className="route-second">{stopText(stop, names)}</p>
+        {stop.checklist.length > 0 ? (
+          <details className="route-instructions">
+            <summary className="route-second">
+              {description}
+              <span className="sr-only">
+                {" "}
+                · {stop.asset_name ?? stop.asset_code}
+              </span>
+              <Icon id="chevron-down" size={14} />
+            </summary>
+            <ol>
+              {stop.checklist.map((step, index) => (
+                <li key={`${index}-${step.title}`}>
+                  <div>{step.title}</div>
+                  <span className="cl-meta">{stepMeta(step)}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        ) : (
+          <p className="route-second route-stop-state">{description}</p>
+        )}
       </div>
-      {paused ? (
-        <p className="route-left-out">
-          <Icon id="pause-bars" size={16} />
-          {t("web.routes.leftOut")}
-        </p>
-      ) : null}
     </li>
   );
 }

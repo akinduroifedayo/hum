@@ -1552,6 +1552,17 @@ export function createWorkOrdersService({
       if (!visible) return { error: "not_found" };
       if (visible.held.guest) return readGuestDetail(pool, id, personId);
       const detail = await readDetail(pool, id);
+      const photos = await pool.query<{ id: string }>(
+        `SELECT m.id FROM request r
+         JOIN media m ON m.request_id = r.id AND m.site_id = r.site_id
+         WHERE r.site_id = $1 AND r.work_order_id = $2 AND r.deleted_at IS NULL
+           AND m.kind = 'photo' AND m.verified_at IS NOT NULL
+           AND m.deleted_at IS NULL AND m.purged_at IS NULL AND m.comment_id IS NULL
+         ORDER BY m.created_at, m.id`,
+        [visible.site_id, id],
+      );
+      if (photos.rows.length)
+        detail.request_photo_ids = photos.rows.map((photo) => photo.id);
       if (detail.work_order.purchase_services_booked == null) return detail;
       const service_bookings = await serviceBookingsOf(
         pool,

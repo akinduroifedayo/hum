@@ -4,6 +4,8 @@ import {
   type AssetTypeDetail,
   type AssetTypeErrorCode,
   type AssetTypeField,
+  criticalityLabels,
+  criticalityQuestions,
   drawingName as drawingLabel,
   type SessionView,
   spokenText,
@@ -605,6 +607,7 @@ export function TypeScreen({
   const removedSection =
     type.removedFields.length > 0 ? (
       <Section
+        foldable
         title={typePage.removedGroup}
         count={type.removedFields.length}
         foot={typePage.removedFoot(type.name)}
@@ -670,7 +673,7 @@ export function TypeScreen({
     >
       <View style={styles.notePad}>
         {crit ? (
-          <LevelBanner level={crit.level} body={crit.body} />
+          <LevelBanner level={crit.level} title={type.name} body={crit.body} />
         ) : (
           <Note
             tone="amber"
@@ -701,7 +704,7 @@ export function TypeScreen({
   );
 
   const aboutSection = (
-    <Section title={typePage.about}>
+    <Section foldable title={typePage.about}>
       {type.starter ? drawingRow : null}
       <InfoRow
         label={typePage.source}
@@ -762,7 +765,71 @@ export function TypeScreen({
         {removedSection}
       </>
     ) : page === "criticality" ? (
-      critSection
+      <>
+        {critSection}
+        {crit && type.defaults ? (
+          <Section bare>
+            {criticalityQuestions.map((q) => {
+              const score = type.defaults?.[q];
+              if (score === undefined) return null;
+              const highest = crit.question === q;
+              const label = criticalityLabels[q];
+              return (
+                <View
+                  key={q}
+                  style={styles.scoreRow}
+                  accessible
+                  accessibilityLabel={spokenText(
+                    criticality.score(label, score) +
+                      (highest ? `, ${criticality.setsLevel}` : ""),
+                  )}
+                >
+                  <View style={styles.scoreHead}>
+                    <HumText
+                      type="body-large"
+                      color={colors.textPrimary}
+                      style={styles.fill}
+                    >
+                      {label}
+                    </HumText>
+                    {highest && !large ? (
+                      <HumText type="meta" color={colors.textSecondary}>
+                        {criticality.setsLevel}
+                      </HumText>
+                    ) : null}
+                    <HumText type="body-large" color={colors.textPrimary}>
+                      {score} / 5
+                    </HumText>
+                  </View>
+                  {highest && large ? (
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {criticality.setsLevel}
+                    </HumText>
+                  ) : null}
+                  <View style={styles.scale}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <View
+                        key={n}
+                        style={[
+                          styles.tick,
+                          {
+                            backgroundColor:
+                              n > score
+                                ? colors.hairlineStrong
+                                : highest
+                                  ? colors.focus
+                                  : colors.textSecondary,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
+          </Section>
+        ) : null}
+      </>
     ) : (
       <>
         {!type.starter && !archived ? (
@@ -1219,6 +1286,14 @@ const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { gap: 0 },
+  scoreRow: {
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+  },
+  scoreHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  scale: { flexDirection: "row", gap: spacing.unit },
+  tick: { flex: 1, height: 4, borderRadius: 2 },
   bleed: { marginHorizontal: -spacing.lg },
   pad: { padding: spacing.lg },
   margin: { marginHorizontal: spacing.lg, marginVertical: spacing.sm },

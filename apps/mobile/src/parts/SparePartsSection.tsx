@@ -1009,7 +1009,7 @@ function LinkPartModal({
   onSignedOut: () => void;
   onLink: (partId: string, notes: string | null) => Promise<string | null>;
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, reduceMotion } = useShell();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<readonly PartSummary[]>([]);
   const [searching, setSearching] = useState(false);
@@ -1089,7 +1089,7 @@ function LinkPartModal({
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       onRequestClose={onClose}
     >
       <SafeAreaView
@@ -1231,7 +1231,7 @@ function LinkPartModal({
                       </HumText>
                     </View>
                     {isSelected ? (
-                      <Icon name="check" size={16} color={colors.brandViolet} />
+                      <Icon name="check" size={16} color={colors.focus} />
                     ) : null}
                   </Pressable>
                 );

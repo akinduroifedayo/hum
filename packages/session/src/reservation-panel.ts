@@ -108,7 +108,7 @@ export function coverText(row: {
   shortage: number;
 }) {
   return [
-    t("session.reservations.cover", {
+    t("session.reservations.covered", {
       held: row.covered,
       required: row.required,
     }),
@@ -367,14 +367,42 @@ export function reservationRows(
   return access.rows?.map((row) => ({
     id: row.id,
     name: [row.name, row.code, row.unit].join(" · "),
-    cover: coverText(row),
-    warning: row.shortage > 0,
+    part: row.name,
+    code: row.code,
+    unit: row.unit,
+    cover: t("session.reservations.covered", {
+      held: row.covered,
+      required: row.required,
+    }),
+    quantities: [
+      { label: t("session.reservations.requiredCount"), value: row.required },
+      {
+        label: t("session.reservations.heldCount"),
+        value:
+          row.allocations.reduce(
+            (n, a) => n + Math.round(a.movable * 1000),
+            0,
+          ) / 1000,
+      },
+      {
+        label: t("session.reservations.pickedCount"),
+        value:
+          row.allocations.reduce((n, a) => n + Math.round(a.picked * 1000), 0) /
+          1000,
+      },
+      {
+        label: t("session.reservations.shortCount"),
+        value: row.shortage,
+        warning: row.shortage > 0,
+      },
+    ],
     purchase:
       access.purchase && row.shortage > 0
         ? { partId: row.id, units: row.shortage }
         : null,
     allocations: row.allocations.map((a) => ({
       id: a.id,
+      place: [a.storeroom, a.bin].join(" · "),
       text: [
         a.storeroom,
         a.bin,

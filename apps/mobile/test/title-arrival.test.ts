@@ -259,6 +259,7 @@ function documents({ online = true } = {}) {
       groupTitles: model.groupTitles,
       ...emptyDocumentCache,
       documentList: (answer: unknown) => answer,
+      technicalFileMatches: session.technicalFileMatches,
       documentPowersIn: () => ({ open: true, edit: true, note: true }),
       documentProvenance: () => "PDF",
       documentViewOf: () => "pdf",
@@ -281,6 +282,7 @@ function documents({ online = true } = {}) {
         "DocumentViewer",
         "DocumentAction",
         "DocumentMeta",
+        "DocumentSearch",
         "DocumentProblem",
         "DocumentRow",
         "SkeletonBars",
@@ -662,6 +664,7 @@ function workOrderDocuments({ online = true } = {}) {
       documentCopy: model.documentCopy,
       copy: workOrderDocumentsCopy,
       documentStyles: {},
+      technicalFileMatches: session.technicalFileMatches,
       documentPowersIn: () => ({ keep_on_phones: true }),
       useDocumentsAccess: () => access,
       useSavedDocuments: () => null,
@@ -680,6 +683,7 @@ function workOrderDocuments({ online = true } = {}) {
         "SafeAreaView",
         "DocumentsBar",
         "DocumentRow",
+        "DocumentSearch",
         "DocumentProblem",
         "UploadDocumentForm",
         "ReadingListScreen",
@@ -1193,6 +1197,14 @@ function scheduleChanges({ failed = false, baseline = true as boolean } = {}) {
 }
 
 describe("Schedule changes: one focus per opening, none otherwise (#754)", () => {
+  it("keeps the week in the bar and the complete count on the page", async () => {
+    const c = scheduleChanges();
+    await c.settle();
+    assert.equal(c.part("ScreenBar").title, "Week 50");
+    const heading = c.part("HumText", (p) => p.accessibilityRole === "header");
+    assert.equal(said(heading.children), "Schedule changes · 0");
+  });
+
   it("arrival with the baselines on the phone: one request, on the heading", async () => {
     const c = scheduleChanges();
     await c.settle();

@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import { pictureRenditionPath } from "@hum/session";
+import { equipmentPlate, pictureRenditionPath } from "@hum/session";
 import { assetPicture } from "@hum/tokens";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
@@ -30,6 +30,7 @@ export function AssetPicture({
   openable?: boolean;
 }) {
   const { size, radius, icon } = assetPicture.web[slot];
+  const plate = equipmentPlate(type?.drawing ?? null, size);
   const square = src ? pictureRenditionPath(src, "web", slot) : null;
   const photo = square && attempt > 0 ? `${square}&try=${attempt}` : square;
   const [failed, setFailed] = useState<string | null>(null);
@@ -65,7 +66,23 @@ export function AssetPicture({
     >
       {type ? (
         <span className="asset-picture-tile" aria-hidden="true">
-          <TypeIconSvg drawing={type.drawing} size={icon} />
+          {plate ? (
+            <svg
+              viewBox="0 0 48 48"
+              width={size * 0.74}
+              height={size * 0.74}
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d={plate} />
+            </svg>
+          ) : (
+            <TypeIconSvg drawing={type.drawing} size={icon} />
+          )}
         </span>
       ) : null}
       {showPhoto ? (

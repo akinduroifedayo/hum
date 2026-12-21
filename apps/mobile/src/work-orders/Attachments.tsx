@@ -68,6 +68,7 @@ type Source = { uri: string; headers?: Record<string, string> };
 /** What the work order page needs for photos and recordings (#160). */
 export interface PhoneMedia {
   itemsOf: (workOrderId: string) => MediaItem[];
+  reportPhotos?: ((workOrderId: string) => string[]) | undefined;
   /** The person's roles at the open site. */
   roles: readonly Role[];
   /** A guest, whose phone holds only work assigned to them (#176). */

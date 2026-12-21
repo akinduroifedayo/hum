@@ -676,6 +676,7 @@ export function MovedOutSection({
   if (rows.length === 0) return null;
   return (
     <Section
+      foldable
       title={`${words.movedOut} · ${rows.length}`}
       foot={words.movedOutNote}
     >

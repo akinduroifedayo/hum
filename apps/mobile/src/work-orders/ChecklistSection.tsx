@@ -4,12 +4,15 @@ import {
   type ChecklistStep,
   type ChecklistValue,
   checklistCountLine,
+  checklistProgress,
   followUpFor,
   type LateChecklistResult,
   limitsLine,
   MAX_CHECKLIST_NOTE,
+  outsideLimitsLine,
   readingLine,
   type StepState,
+  spokenParts,
   spokenText,
 } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
@@ -42,6 +45,7 @@ import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
 import { refusalWhy, whyText } from "./model.ts";
 import { routeRunCopy } from "./route-copy.ts";
 import type { WorkOrderNode } from "./store.ts";
+import type { WorkTarget } from "./WorkIndex";
 
 export interface PhoneChecklist {
   read: (order: ChecklistOrder) => ChecklistOnPhone;
@@ -70,7 +74,7 @@ export function ChecklistSection({
   connection,
   timeZone,
   personName,
-  onLayout,
+  target,
   onStepLayout,
   onGroupLayout,
   onGoToStep,
@@ -91,7 +95,7 @@ export function ChecklistSection({
   connection: "online" | "offline";
   timeZone: string;
   personName: string;
-  onLayout: (y: number) => void;
+  target: WorkTarget;
   onStepLayout: (id: string, y: number) => void;
   onGroupLayout: (name: string, y: number) => void;
   onGoToStep: (id: string, number: number, remaining: number) => void;
@@ -122,18 +126,31 @@ export function ChecklistSection({
   };
 
   return (
-    <View
-      style={styles.section}
-      onLayout={(event) => onLayout(event.nativeEvent.layout.y)}
-    >
-      <HumText
-        type="body-large"
-        accessibilityRole="header"
-        color={colors.textPrimary}
-        style={styles.strong}
-      >
-        {words.title}
-      </HumText>
+    <View style={styles.section} {...target}>
+      <View style={styles.checkHead}>
+        <HumText
+          type="body-large"
+          accessibilityRole="header"
+          color={colors.textPrimary}
+          style={styles.strong}
+        >
+          {words.title}
+        </HumText>
+
+        {first && onCloseOut && (first.number > 1 || showMissing) ? (
+          <TextButton
+            label={words.goToStep(first.number)}
+            accessibilityLabel={spokenParts([
+              words.stepsLeft(state.required_left),
+              words.goToStep(first.number),
+            ])}
+            align="start"
+            onPress={() =>
+              onGoToStep(first.step.id, first.number, state.required_left)
+            }
+          />
+        ) : null}
+      </View>
       {load === "loading" ? (
         <View
           accessibilityRole="progressbar"
@@ -166,27 +183,41 @@ export function ChecklistSection({
           {words.none}
         </HumText>
       ) : (
-        <HumText
-          type="meta"
-          color={colors.textSecondary}
-          accessibilityLiveRegion="polite"
-        >
-          {checklistCountLine(state)}
-        </HumText>
-      )}
-      {first && onCloseOut ? (
         <View style={styles.stack}>
-          <Signal icon="alert" tone={showMissing ? "redline" : "secondary"}>
-            {words.holdsComplete} · {words.stepsLeft(state.required_left)}
-          </Signal>
-          <TextButton
-            label={words.goToStep(first.number)}
-            align="start"
-            onPress={() =>
-              onGoToStep(first.step.id, first.number, state.required_left)
-            }
-          />
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            accessibilityLiveRegion="polite"
+          >
+            {checklistCountLine(state)}
+          </HumText>
+          {state.total > 1 ? (
+            <View style={styles.progress} accessible={false}>
+              {checklistProgress(state).map(({ id, fraction }) => (
+                <View
+                  key={id}
+                  style={[
+                    styles.track,
+                    { backgroundColor: colors.hairlineStrong },
+                  ]}
+                >
+                  <View
+                    style={{
+                      width: `${100 * fraction}%`,
+                      height: 4,
+                      backgroundColor: colors.focus,
+                    }}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
+      )}
+      {first && onCloseOut && showMissing ? (
+        <Signal icon="alert" tone="redline">
+          {words.holdsComplete}
+        </Signal>
       ) : null}
       {state.sections.map((section) => (
         <View
@@ -194,8 +225,8 @@ export function ChecklistSection({
           style={styles.stack}
           onLayout={(e) => onGroupLayout(section.name, e.nativeEvent.layout.y)}
         >
-          {section.name || state.sections.length > 1 ? (
-            <View style={styles.stack}>
+          {section.name || (state.sections.length > 1 && section.total > 1) ? (
+            <View style={styles.checkHead}>
               {section.name ? (
                 <HumText
                   type="body"
@@ -206,9 +237,11 @@ export function ChecklistSection({
                   {section.name}
                 </HumText>
               ) : null}
-              <HumText type="meta" color={colors.textSecondary}>
-                {checklistCountLine(section)}
-              </HumText>
+              {state.sections.length > 1 && section.total > 1 ? (
+                <HumText type="meta" color={colors.textSecondary}>
+                  {checklistCountLine(section)}
+                </HumText>
+              ) : null}
             </View>
           ) : null}
           <ChecklistStepList
@@ -360,7 +393,11 @@ export function ChecklistStepList({
             checkpoint={checkpoint}
             showPads={canRecord && !signoff}
             sectionName={sectionName}
-            onStepLayout={onStepLayout}
+            onStepLayout={
+              !checkpoint && row === rows[0]
+                ? (id) => onStepLayout(id, 0)
+                : onStepLayout
+            }
             save={
               canRecord &&
               !signoff &&
@@ -497,9 +534,10 @@ function ChecklistRow({
     setError(message);
     if (platform === "ios") AccessibilityInfo.announceForAccessibility(message);
   };
+  const reading = step.kind === "reading" ? readingInputOf(input) : null;
+  const outside = reading?.ok ? outsideLimitsLine(step, reading.reading) : null;
   const saveText = () => {
-    if (step.kind === "reading") {
-      const reading = readingInputOf(input);
+    if (reading) {
       if (reading.ok)
         commit(
           { reading: reading.reading },
@@ -632,6 +670,11 @@ function ChecklistRow({
               },
             ]}
           />
+          {outside ? (
+            <Signal icon="warning" tone="amber">
+              {words.outsideLimits} · {outside}
+            </Signal>
+          ) : null}
           {input.trim() || step.required ? (
             <TextButton
               label={
@@ -865,6 +908,15 @@ export function Signal({
 
 const styles = StyleSheet.create({
   section: { gap: spacing.md },
+  checkHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: spacing.sm,
+    flexWrap: "wrap",
+  },
+  progress: { flexDirection: "row", gap: spacing.unit },
+  track: { flex: 1, borderRadius: radius.sm, overflow: "hidden" },
   stack: { gap: spacing.sm },
   step: {
     gap: spacing.sm,

@@ -23,17 +23,14 @@ export function isChoiceClick(event: { target: EventTarget }): boolean {
 export function LabelChoice({
   record,
   selection,
-  inTree = false,
 }: {
   record: LabelRef & { name: string };
   selection: LabelSelection;
-  inTree?: boolean;
 }) {
   return (
     <Checkbox
       className={selection.active ? "lbl-choice is-visible" : "lbl-choice"}
       aria-label={words.choose(record.name)}
-      excludeFromTabOrder={inTree}
       isSelected={selection.has(record)}
       onChange={() => selection.toggle(record)}
     />
@@ -41,9 +38,11 @@ export function LabelChoice({
 }
 
 export function SelectAllLabels({
+  label,
   records,
   selection,
 }: {
+  label?: string;
   records: readonly LabelRef[];
   selection: LabelSelection;
 }) {
@@ -51,7 +50,9 @@ export function SelectAllLabels({
   return (
     <Checkbox
       className="lbl-choice lbl-select-all"
-      aria-label={t("web.labels.LabelChoice.SelectAllLabels.aria-label")}
+      aria-label={
+        label ?? t("web.labels.LabelChoice.SelectAllLabels.aria-label")
+      }
       isSelected={records.length > 0 && selected === records.length}
       isIndeterminate={selected > 0 && selected !== records.length}
       isDisabled={records.length === 0}

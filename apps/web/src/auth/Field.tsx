@@ -124,7 +124,7 @@ export function PasswordInput({
         onClick={() => setShown((s) => !s)}
         onKeyDown={onShowKeyDown}
       >
-        <Icon id="eye" size={16} />
+        <Icon id={shown ? "eye-off" : "eye"} size={16} />
       </button>
     </div>
   );

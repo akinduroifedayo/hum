@@ -1,4 +1,3 @@
-import { BarlowSemiCondensed_700Bold } from "@expo-google-fonts/barlow-semi-condensed/700Bold";
 import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
 import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
 import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
@@ -46,10 +45,6 @@ import { TokensSample } from "./src/TokensSample";
 import { phoneWeekPms } from "./src/work-orders/week-pms-storage.ts";
 
 const fontFamilies = [
-  {
-    fontFamily: nativeFontFamilies.display,
-    fontDefinitions: [{ path: BarlowSemiCondensed_700Bold, weight: 700 }],
-  },
   {
     fontFamily: nativeFontFamilies.sans,
     fontDefinitions: [

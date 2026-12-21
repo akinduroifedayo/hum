@@ -17,7 +17,7 @@ export const HUM_MARK: HumMarkFile = {
   viewBox: "4 0 24 32",
   width: 24,
   height: 32,
-  d: "M8 0h16a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4ZM16 3a2 2 0 1 0 0 4a2 2 0 1 0 0-4ZM8 10h4v4h12v12h-4v-8h-8v8h-4Z",
+  d: "M9 0H20L28 8V27Q28 32 23 32H9Q4 32 4 27V5Q4 0 9 0ZM12 4a2.25 2.25 0 1 0 0 4.5A2.25 2.25 0 1 0 12 4ZM9.5 10.5H14V15Q15.5 13.5 18 13.5Q23 13.5 23 19V26.5H18.5V19.75Q18.5 17.5 16.5 17.5Q14 17.5 14 20.5V26.5H9.5Z",
   crisp: false,
 };
 
@@ -26,7 +26,7 @@ export const HUM_MARK_16: HumMarkFile = {
   viewBox: "0 0 16 16",
   width: 16,
   height: 16,
-  d: "M4 0h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2ZM7 1h2v2h-2ZM4 5h2v2h6v6h-2v-4h-4v4h-2Z",
+  d: "M4 0H10L14 4V14Q14 16 12 16H4Q2 16 2 14V2Q2 0 4 0ZM5 2H7V4H5ZM5 5H7V7H9Q11 7 11 9V13H9V9H7V13H5Z",
   crisp: true,
 };
 

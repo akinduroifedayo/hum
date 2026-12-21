@@ -66,7 +66,7 @@ export const triageCopy = {
   waitingSince: (at: string, ago: string) =>
     t("web.triage-copy.triageCopy.waitingSince", { at, ago }),
   fromLabel: t("web.triage-copy.triageCopy.fromLabel"),
-  fromPerson: t("web.triage-copy.triageCopy.fromPerson"),
+  fromPerson: t("web.triage-copy.triageCopy.signedIn"),
   requesterSees: t("web.triage-copy.triageCopy.requesterSees"),
   photo: (n: number) => t("web.triage-copy.triageCopy.photo", { n }),
   openPhoto: (n: number) => t("web.triage-copy.triageCopy.openPhoto", { n }),

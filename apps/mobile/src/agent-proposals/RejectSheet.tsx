@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Input } from "../work-orders/WorkOrdersScreen";
 import { rejectCopy } from "./copy.ts";
@@ -25,7 +26,7 @@ export function RejectSheet({
   onReject: (reason: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const [reason, setReason] = useState("");
   const empty = reason.trim() === "";
@@ -49,7 +50,9 @@ export function RejectSheet({
       }
       footer={
         ios ? undefined : (
-          <View style={styles.buttons}>
+          <View
+            style={fontScale >= largeTextScale ? styles.stack : styles.buttons}
+          >
             <View style={styles.fill}>
               <PrimaryButton
                 label={rejectCopy.keep}
@@ -81,6 +84,7 @@ export function RejectSheet({
       <Input
         label={rejectCopy.reason(agent)}
         value={reason}
+        editable={!busy}
         multiline
         onChange={(text) => setReason(text.slice(0, MAX_REJECT_REASON_LENGTH))}
         help={
@@ -94,6 +98,7 @@ export function RejectSheet({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  fill: { flexGrow: 1, flexShrink: 1 },
+  stack: { gap: spacing.sm },
   buttons: { flexDirection: "row", gap: spacing.md },
 });

@@ -1,5 +1,14 @@
 import { t } from "@hum/i18n/web";
 export const plannerWeekCopy = {
+  view: t("web.planner.view"),
+  capacityView: t("web.planner.capacity"),
+  countOrders: (count: number) => t("web.planner.loadCount", { count }),
+  countWarnings: (count: number) => t("web.planner.loadWarnings", { count }),
+  countUnknown: (count: number) => t("web.planner.loadUnknown", { count }),
+  dayView: t("web.planner.day"),
+  weekView: t("web.planner.week"),
+  focusDay: (day: string) => t("web.planner.focusDay", { day }),
+  emptyShift: t("web.planner.emptyShift"),
   title: t("web.planner-week-copy.plannerWeekCopy.title"),
   tabLabel: t("web.planner-week-copy.plannerWeekCopy.tabLabel"),
   siteTime: (siteName: string, zone: string) =>

@@ -1,4 +1,4 @@
-import type { LocationTree } from "@hum/session";
+import { containsRecordText, type LocationTree } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
 import { assetCopy } from "../assets/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
@@ -134,8 +134,8 @@ export function searchLocations(
   const stack = [...tree.children(null)].reverse();
   for (let node = stack.pop(); node; node = stack.pop()) {
     if (
-      node.name.toLocaleLowerCase().includes(needle) ||
-      node.code?.toLocaleLowerCase().includes(needle)
+      containsRecordText(node.name, needle) ||
+      containsRecordText(node.code ?? "", needle)
     )
       hits.push({
         ...rowOf(tree, node),

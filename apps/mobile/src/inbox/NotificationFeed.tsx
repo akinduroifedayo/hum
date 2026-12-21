@@ -323,6 +323,17 @@ function Feed({
       ) : null}
       {skeleton ? (
         <FeedSkeleton />
+      ) : empty && filter !== "all" ? (
+        <EmptyState
+          art="inbox-tray"
+          title={filter === "mentions" ? copy.emptyMentions : copy.noUnread}
+          body={filter === "mentions" ? copy.mentionsHint : copy.readHint}
+          action={{
+            label: copy.showAll,
+            onPress: () => setFilter("all"),
+            look: "tonal",
+          }}
+        />
       ) : empty ? (
         <EmptyState
           art="inbox-tray"
@@ -340,7 +351,12 @@ function Feed({
         />
       ) : (
         sections.map((section) => (
-          <Section key={section.key} title={section.title}>
+          <Section
+            foldable
+            key={section.key}
+            title={section.title}
+            count={section.rows.length}
+          >
             {section.rows.map((row) => (
               <FeedRow
                 key={row.id}
@@ -392,8 +408,8 @@ function ErrorCard({ onRetry }: { onRetry: () => void }) {
 
 /** Static rows while the first load runs past 300ms; no shimmer. */
 function FeedSkeleton() {
-  const { colors, scheme } = useShell();
-  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
+  const { colors } = useShell();
+  const fill = colors.skeleton;
   return (
     <View
       accessible
@@ -478,7 +494,11 @@ function FeedRow({
           style={[styles.feedRow, pad, styles.fill, readable && styles.noEnd]}
         >
           <View style={styles.lane}>
-            <Icon name={text.icon} size={20} color={colors.textPrimary} />
+            <Icon
+              name={text.icon}
+              size={20}
+              color={row.unread ? colors.focus : colors.textSecondary}
+            />
           </View>
           <View style={styles.rowText}>
             {text.code ? (
@@ -489,6 +509,7 @@ function FeedRow({
             <HumText
               type="body-large"
               color={colors.textPrimary}
+              style={{ fontWeight: row.unread ? "600" : "400" }}
               // Titles clamp to one line in rows and wrap in full on the record (#409).
               lines={{ normal: 1, large: 1 }}
             >
@@ -512,10 +533,7 @@ function FeedRow({
           <View style={styles.trailing}>
             {row.unread ? (
               <View
-                style={[
-                  styles.unreadDot,
-                  { backgroundColor: colors.textPrimary },
-                ]}
+                style={[styles.unreadDot, { backgroundColor: colors.focus }]}
               />
             ) : null}
           </View>

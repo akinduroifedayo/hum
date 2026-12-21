@@ -30,13 +30,18 @@ const ids = (list: readonly { id: string }[]) => list.map((c) => c.id);
 const planner = withRole(sampleSession, "Planner");
 
 describe("command catalog (#871)", () => {
-  it("lists the six commands in the design's order, with its labels and icons", () => {
+  it("lists the navigation commands in display order, with its labels and icons", () => {
     assert.deepEqual(
       catalog().map((c) => [c.group, c.label, c.icon]),
       [
         ["go-to", "Work orders", "work-order"],
         ["go-to", "Request triage", "doc"],
         ["go-to", "Assets", "asset"],
+        ["go-to", "Planner’s week", "planner-week"],
+        ["go-to", "PMs", "pm-schedule"],
+        ["go-to", "Parts", "part"],
+        ["go-to", "Purchases", "receipt"],
+        ["go-to", "Reports", "reports"],
         ["go-to", "Notifications", "notifications"],
         ["go-to", "Conflict Inbox", "inbox"],
         ["settings", "Notification settings", "manage"],
@@ -51,6 +56,11 @@ describe("command catalog (#871)", () => {
         ["work", "jobs", "orders", "wo"],
         ["requests", "triage", "intake"],
         ["assets", "equipment", "locations"],
+        ["week", "schedule", "crews", "shifts", "capacity"],
+        ["maintenance", "preventive", "inspections", "routes"],
+        ["stock", "inventory", "spares", "stores", "bins"],
+        ["purchase", "requests", "orders", "vendors", "procurement"],
+        ["compliance", "performance", "metrics"],
         ["notifications", "alerts", "mentions"],
         ["conflict", "clashes", "sync", "review", "refusals"],
         ["notifications", "alerts", "settings", "preferences", "email"],
@@ -70,8 +80,24 @@ describe("command catalog (#871)", () => {
 });
 
 describe("who sees which command (#871)", () => {
-  it("gives a Planner at this site all six", () => {
-    assert.deepEqual(ids(commandsFor(planner, all)), ids(catalog()));
+  it("gives a Planner all site commands except purchasing", () => {
+    assert.deepEqual(
+      ids(commandsFor(planner, all)),
+      ids(catalog()).filter((id) => id !== "purchases"),
+    );
+  });
+
+  it("exposes procurement only at a site with purchase access", () => {
+    const buying = commandsFor(withRole(sampleSession, "Storekeeper"), all);
+    assert.deepEqual(ids(filterCommands(buying, "vendors")), ["purchases"]);
+    assert.deepEqual(
+      ids(filterCommands(commandsFor(planner, all), "vendors")),
+      [],
+    );
+    assert.deepEqual(
+      ids(filterCommands(commandsFor(planner, all), "capacity")),
+      ["planner-week"],
+    );
   });
 
   it("keeps Request triage for a Planner", () => {
@@ -137,7 +163,16 @@ describe("who sees which command (#871)", () => {
           { ...all, notifications: false, notificationSettings: false },
         ),
       ),
-      ["work-orders", "request-triage", "assets", "conflict-inbox"],
+      [
+        "work-orders",
+        "request-triage",
+        "assets",
+        "planner-week",
+        "pms",
+        "parts",
+        "reports",
+        "conflict-inbox",
+      ],
     );
   });
 
@@ -152,11 +187,15 @@ describe("who sees which command (#871)", () => {
           notificationSettings: false,
         }),
       ),
-      ["assets"],
+      ["assets", "pms", "parts", "reports"],
     );
     assert.deepEqual(ids(commandsFor(planner, { ...all, triage: false })), [
       "work-orders",
       "assets",
+      "planner-week",
+      "pms",
+      "parts",
+      "reports",
       "notifications",
       "conflict-inbox",
       "notification-settings",
@@ -215,6 +254,10 @@ describe("command search (#871)", () => {
             "work-orders",
             "request-triage",
             "assets",
+            "planner-week",
+            "pms",
+            "parts",
+            "reports",
             "notifications",
             "conflict-inbox",
           ],

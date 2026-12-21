@@ -35,6 +35,7 @@ export type PmComplianceGroup =
 export interface PmComplianceScope {
   number: PmComplianceNumber;
   group: PmComplianceGroup;
+  period?: { from: string; to: string };
 }
 
 export function rangeQuery(
@@ -42,7 +43,10 @@ export function rangeQuery(
   scope?: PmComplianceScope,
 ): string {
   const q = new URLSearchParams();
-  if (range.kind === "days") q.set("days", String(range.days));
+  if (scope?.period) {
+    q.set("from", scope.period.from);
+    q.set("to", scope.period.to);
+  } else if (range.kind === "days") q.set("days", String(range.days));
   else {
     q.set("from", range.from);
     q.set("to", range.to);
@@ -66,7 +70,8 @@ export function scopeKey(scope: PmComplianceScope): string {
       : g.kind === "crew"
         ? `crew:${g.crew?.id ?? "none"}`
         : `asset:${g.asset.id}`;
-  return `${who}/${scope.number}`;
+  const key = `${who}/${scope.number}`;
+  return scope.period ? `${key}/${scope.period.from}/${scope.period.to}` : key;
 }
 
 export function opens(count: number): boolean {

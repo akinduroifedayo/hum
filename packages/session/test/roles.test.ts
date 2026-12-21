@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { roleMatrixGroups, roleMatrixQualifier } from "../src/role-matrix.ts";
+import {
+  permissionGroups,
+  roleMatrixGroups,
+  roleMatrixQualifier,
+} from "../src/role-matrix.ts";
 import {
   type Action,
   type AppRequestSender,
@@ -152,6 +156,20 @@ describe("role table", () => {
 });
 
 describe("read-only Roles matrix (#51)", () => {
+  it("finds actions across words, sections and role qualifications on both clients", () => {
+    assert.deepEqual(permissionGroups("  "), roleMatrixGroups);
+    assert.ok(
+      permissionGroups("ISSUE parts").some((g) =>
+        g.actions.some((a) => a === "issueParts"),
+      ),
+    );
+    assert.ok(
+      permissionGroups("company level only").some((g) =>
+        g.actions.some((a) => a === "editAssetTypes"),
+      ),
+    );
+    assert.deepEqual(permissionGroups("missing permission"), []);
+  });
   it("shows every permission row once and explains company-level grants", () => {
     const displayed = roleMatrixGroups.flatMap(({ actions }) => [...actions]);
     assert.deepEqual(displayed.sort(), Object.keys(permissions).sort());

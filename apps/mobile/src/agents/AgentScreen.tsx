@@ -32,6 +32,7 @@ import {
   PeopleHeader,
   SectionTitle,
 } from "../people/ui";
+import { switchLook } from "../primitives.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
@@ -432,7 +433,10 @@ function Sections({
         </View>
       ) : null}
       <View style={styles.section}>
-        <SectionTitle title={agentScreen.key} />
+        <SectionTitle
+          title={agentScreen.key}
+          aside={String(detail.keys.length)}
+        />
         {readOnlyAt ? null : onlyAdminText}
         <Card>
           {detail.keys.map((key) => {
@@ -588,12 +592,7 @@ function ReadOnlyRow({
           disabled={disabled}
           onValueChange={onChange}
           style={stacked ? styles.leadingSwitch : undefined}
-          trackColor={{
-            true: colors.textPrimary,
-            false: colors.hairlineStrong,
-          }}
-          thumbColor={colors.surface}
-          ios_backgroundColor={colors.hairlineStrong}
+          {...switchLook(colors)}
         />
       ) : on ? (
         <Badge icon="hold" label={label} />

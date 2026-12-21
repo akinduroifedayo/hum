@@ -5,6 +5,7 @@ import {
   type PmComplianceCrew,
   type PmComplianceCycle,
   type PmComplianceOffPeriod,
+  type PmCompliancePeriod,
   type PmCompliancePerson,
   type PmComplianceReport,
   type PmComplianceState,
@@ -24,6 +25,8 @@ export interface PmComplianceDefinition {
 /** `GET /pm-compliance`: the report without its cycles. */
 export type PmComplianceAnswer = Omit<PmComplianceReport, "cycles"> & {
   assets_with_cycles: number;
+  /** Older cached reports predate the optional timeline. */
+  periods?: PmCompliancePeriod[];
   definition: PmComplianceDefinition;
 };
 
@@ -209,6 +212,20 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
   const off = obj(b.switched_off, "switched_off");
   return {
     range: range(b.range),
+    ...(b.periods === undefined
+      ? {}
+      : {
+          periods: list(b.periods, "periods").map((item) => {
+            // i18n-ignore: a field path in a parse error for developers
+            const p = obj(item, "periods[]");
+            return {
+              from: str(p.from, "period.from"),
+              to: str(p.to, "period.to"),
+              due: num(p.due, "period.due"),
+              on_time: num(p.on_time, "period.on_time"),
+            };
+          }),
+        }),
     site: {
       ...totals(site),
       target: optNum(site.target, "site.target"),

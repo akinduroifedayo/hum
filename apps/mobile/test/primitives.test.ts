@@ -1,14 +1,37 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { controlStates, humTheme, motionFor } from "@hum/tokens";
+import {
+  contrastRatio,
+  contrastThreshold,
+  controlStates,
+  humTheme,
+  motionFor,
+} from "@hum/tokens";
 import {
   buttonLook,
   inputLook,
   phoneButtonStates,
   segmentedLook,
+  switchLook,
 } from "../src/primitives.ts";
 
 const normal = motionFor(false);
+
+describe("native switches", () => {
+  it("uses opaque tracks with a contrasting thumb for both states", () => {
+    for (const colors of [humTheme.light, humTheme.dark]) {
+      const { trackColor, thumbColor, ios_backgroundColor } =
+        switchLook(colors);
+      assert.equal(ios_backgroundColor, trackColor.false);
+      assert.notEqual(trackColor.false, trackColor.true);
+      for (const track of [trackColor.true, trackColor.false]) {
+        assert.ok(
+          contrastRatio(thumbColor, track) >= contrastThreshold["AA-UI"],
+        );
+      }
+    }
+  });
+});
 
 describe("phone core buttons", () => {
   it("shows every DESIGN.md state except fine-pointer hover", () => {
@@ -22,12 +45,12 @@ describe("phone core buttons", () => {
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "default", normal)
         .backgroundColor,
-      "#F5BD54",
+      "#304FD3",
     );
     assert.equal(
       buttonLook(humTheme.dark, "dark", "primary", "default", normal)
         .backgroundColor,
-      "#F7F3EC",
+      "#304FD3",
     );
     const sec = buttonLook(
       humTheme.dark,
@@ -40,16 +63,16 @@ describe("phone core buttons", () => {
     assert.equal(sec.borderColor, "rgba(255, 255, 255, 0.16)");
   });
 
-  it("labels Primary in Violet night and Secondary in ink, both schemes", () => {
+  it("labels Primary in white and Secondary in ink, both schemes", () => {
     for (const scheme of ["light", "dark"] as const) {
       const look = (variant: "primary" | "secondary") =>
         buttonLook(humTheme[scheme], scheme, variant, "default", normal).color;
-      assert.equal(look("primary"), "#1A1033");
+      assert.equal(look("primary"), "#FFFFFF");
       assert.equal(look("secondary"), humTheme[scheme].textPrimary);
     }
   });
 
-  it("is 50pt tall in a list, dims to 45% when disabled and rings focus in ink (light) or blue (dark)", () => {
+  it("is 50pt tall in a list, dims to 45% when disabled and rings focus in cobalt (light) or blue (dark)", () => {
     const d = buttonLook(
       humTheme.light,
       "light",
@@ -62,7 +85,7 @@ describe("phone core buttons", () => {
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "focus-visible", normal)
         .focusRing,
-      "#17161B",
+      "#304FD3",
     );
     assert.equal(
       buttonLook(humTheme.dark, "dark", "primary", "focus-visible", normal)

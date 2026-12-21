@@ -33,7 +33,8 @@ export const assetTypesCopy = {
   all: t("web.asset-types-copy.assetTypesCopy.all"),
   archived: t("web.asset-types-copy.assetTypesCopy.archived"),
   filterLabel: t("web.asset-types-copy.assetTypesCopy.filterLabel"),
-  findLabel: t("web.asset-types-copy.assetTypesCopy.findLabel"),
+  mostUsed: t("web.asset-types-copy.assetTypesCopy.mostUsed"),
+  findLabel: t("web.asset-types-copy.assetTypesCopy.findLabel.summary"),
   typesButton: t("web.asset-types-copy.assetTypesCopy.typesButton"),
   openTypes: t("web.asset-types-copy.assetTypesCopy.openTypes"),
   closeTypes: t("web.asset-types-copy.assetTypesCopy.closeTypes"),
@@ -114,7 +115,7 @@ export const assetTypesCopy = {
   extraFields: t("web.asset-types-copy.assetTypesCopy.extraFields"),
   addField: t("web.asset-types-copy.assetTypesCopy.addField"),
   extraFieldsNote: (name: string) =>
-    t("web.asset-types-copy.assetTypesCopy.extraFieldsNote", { name }),
+    t("web.asset-types-copy.assetTypesCopy.extraFieldsNote.summary", { name }),
   noFields: (name: string) =>
     t("web.asset-types-copy.assetTypesCopy.noFields", { name }),
   columns: {
@@ -157,7 +158,7 @@ export const assetTypesCopy = {
   defaultsTitle: t("web.asset-types-copy.assetTypesCopy.defaultsTitle"),
   editDefaults: t("web.asset-types-copy.assetTypesCopy.editDefaults"),
   defaultsNote: (name: string) =>
-    t("web.asset-types-copy.assetTypesCopy.defaultsNote", { name }),
+    t("web.asset-types-copy.assetTypesCopy.defaultsNote.summary", { name }),
   levelTitle: (level: string) =>
     t("web.asset-types-copy.assetTypesCopy.levelTitle", { level }),
   levelBody: (question: string, answer: number) =>

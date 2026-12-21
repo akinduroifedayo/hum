@@ -4,6 +4,7 @@ import {
   type DraftRow,
   dayLabel,
   editDraftPlacement,
+  estimateText,
   formatHours,
   type HeldPm,
   isoWeekNumber,
@@ -246,7 +247,7 @@ export interface DraftView {
 export const draftCopy = {
   title: t("mobile.work-orders.draft-week.draftCopy.title"),
   marker: t("mobile.work-orders.draft-week.draftCopy.marker"),
-  intro: t("mobile.work-orders.draft-week.draftCopy.intro"),
+  intro: t("mobile.work-orders.draft-week.draftCopy.intro.summary"),
   confirm: t("mobile.work-orders.draft-week.draftCopy.confirm"),
   confirming: t("mobile.work-orders.draft-week.draftCopy.confirming"),
   cancel: t("mobile.work-orders.draft-week.draftCopy.cancel"),
@@ -324,14 +325,14 @@ export function draftViewOf(
       ]
         .filter(Boolean)
         .join(" · "),
-      hours: `${formatHours(hoursOf(row))} h`,
+      hours: estimateText(hoursOf(row)),
       notReady:
         unmet.length > 0
           ? t("mobile.work-orders.draft-week.draftViewOf.rows.notReady", {
               join: unmet.join(", "),
             })
           : null,
-      problem: flags[row.order.id] ?? null,
+      problem: flags[row.order.id] ?? row.invalidReason ?? null,
       reading:
         pm && draftPms
           ? weekPmLines(pm, row.day, { weekStart: draftPms.weekStart })
@@ -339,7 +340,7 @@ export function draftViewOf(
       groupHead: null,
     };
   });
-  const flaggedCount = rows.filter((r) => r.problem).length;
+  const flaggedCount = rows.filter((r) => flags[r.row.order.id]).length;
   const hours = proposal.rows.reduce((sum, r) => sum + hoursOf(r), 0);
   const summary = t("mobile.work-orders.draft-week.draftViewOf.summary", {
     length: proposal.rows.length,
@@ -358,14 +359,24 @@ export function draftViewOf(
     flagged:
       flaggedCount === 0
         ? null
-        : t("mobile.work-orders.draft-week.draftViewOf.flagged", {
-            flaggedCount,
-            s: s(flaggedCount),
-            value: flaggedCount === 1 ? "it" : "them",
-            value2: flaggedCount === 1 ? "it" : "them",
-          }),
+        : rows.some(
+              ({ row }) =>
+                !row.valid && flags[row.order.id] === row.invalidReason,
+            )
+          ? t("mobile.work-orders.draft-week.draftViewOf.needsReview", {
+              count: flaggedCount,
+            })
+          : t("mobile.work-orders.draft-week.draftViewOf.flagged", {
+              flaggedCount,
+              s: s(flaggedCount),
+              value: flaggedCount === 1 ? "it" : "them",
+              value2: flaggedCount === 1 ? "it" : "them",
+            }),
     rows: placedTogether(
-      [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)],
+      [
+        ...rows.filter((r) => flags[r.row.order.id]),
+        ...rows.filter((r) => !flags[r.row.order.id]),
+      ],
       pmOf,
       draftPms,
     ),

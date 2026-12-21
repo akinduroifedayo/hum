@@ -92,7 +92,7 @@ export function AddPersonSheet({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const topInset = useTopInset();
   const background = useBackground();
@@ -259,6 +259,7 @@ export function AddPersonSheet({
           <PinnedBarScope bar={primary}>
             {(clearance) => (
               <ScrollView
+                keyboardDismissMode={ios ? "interactive" : "on-drag"}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[
                   styles.body,
@@ -446,7 +447,7 @@ export function AddPersonSheet({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
@@ -492,10 +493,9 @@ export function RoleList({
   notice?: string | null;
   onToggle: (role: Role) => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const tint =
-    scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
+  const tint = colors.focusBg;
   // Read out without moving focus (a polite live region on the web).
   useEffect(() => {
     if (notice) AccessibilityInfo.announceForAccessibility(notice);

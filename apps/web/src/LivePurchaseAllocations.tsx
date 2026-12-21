@@ -16,6 +16,7 @@ import {
   parseSavedAllocations,
   purchaseDestinationLabel,
   purchaseJobLabel,
+  purchasePackLine,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -259,9 +260,8 @@ export function LivePurchaseAllocations({
                       </p>
                     )}
                     <p>
-                      {w.assigned} {line.units} · {w.packs}{" "}
-                      {line.terms.packs ?? w.unknown} ·{" "}
-                      {destination ? w.units : w.stockUnits}{" "}
+                      {w.assigned} {line.units} · {purchasePackLine(line.terms)}{" "}
+                      · {destination ? w.units : w.stockUnits}{" "}
                       {line.terms.stock_units} · {w.packExcess}{" "}
                       {line.terms.stock_units - line.units}
                     </p>

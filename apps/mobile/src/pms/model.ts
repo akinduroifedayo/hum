@@ -158,7 +158,7 @@ interface PmListInput {
   /** The last sync failed while online. */
   failed: boolean;
   entries: readonly PmEntry[];
-  filter: { query: string; state: PmStateFilter };
+  filter: { query: string; state: PmStateFilter; dueFirst?: boolean };
   may: PmCapabilities;
 }
 

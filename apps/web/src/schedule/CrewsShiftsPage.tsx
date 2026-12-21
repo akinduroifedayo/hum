@@ -58,10 +58,11 @@ import {
 } from "../schedule-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { siteTimeZoneName } from "../site-fields.ts";
-import { SettingsTray } from "../sites/SitesPage.tsx";
+import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
 
@@ -72,18 +73,7 @@ export interface CrewsShiftsPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
-  nav: {
-    onPurchasing?: () => void;
-    onSites?: () => void;
-    onPeople?: () => void;
-    onAssetTypes: () => void;
-    onAudit?: () => void;
-    onAi?: () => void;
-    onPriority?: () => void;
-    onHoldReasons?: () => void;
-    onCloseOut?: () => void;
-    onRequestLinks?: () => void;
-  };
+  nav: SettingsLinks;
   /** The server refused: the person's roles changed; refresh the session. */
   onRefused: () => void;
 }
@@ -232,6 +222,8 @@ export function CrewsShiftsPage({
       onHoldReasons={navigate(nav.onHoldReasons)}
       onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
+      onLabour={navigate(nav.onLabour)}
+      onNotificationDefaults={navigate(nav.onNotificationDefaults)}
       onClose={compact ? closeDrawer : undefined}
     />
   );
@@ -291,6 +283,8 @@ export function CrewsShiftsPage({
               <li aria-current="page">{words.crewsAndShifts}</li>
             </ol>
           </nav>
+
+          <SectionMenu scope=".sites-sheet" headings=".sch-section-head h2" />
         </header>
         <div className="sites-body ai-body">
           {setup && !online ? <OfflineNote body={words.offlineBody} /> : null}
@@ -443,6 +437,76 @@ function RowActions({
   );
 }
 
+function ShiftDates({
+  cells,
+  today,
+}: {
+  cells: readonly PreviewCell[];
+  today: string;
+}) {
+  return (
+    <ol aria-hidden="true" className="sch-strip sch-dates">
+      {cells.map((cell) => (
+        <li
+          key={cell.day}
+          className={cell.day === today ? "is-today" : undefined}
+        >
+          {cell.weekday}
+          <span>{cell.date}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ShiftCalendar({
+  shift,
+  today,
+  page,
+  setPage,
+}: {
+  shift: SiteShift;
+  today: string;
+  page: number;
+  setPage: (next: number) => void;
+}) {
+  const week = shiftWeek(shift, today, page);
+  return (
+    <div className="sch-calendar">
+      <div className="sch-preview">
+        <ShiftDates cells={previewOf(shift, today)} today={today} />
+      </div>
+      <div className="sch-week">
+        <div className="sch-pager">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary sch-page"
+            aria-label={words.previousWeek}
+            disabled={!week.back}
+            onClick={() => setPage(page - 1)}
+          >
+            <Icon id="chevron-right" size={17} />
+          </button>
+          <p className="sch-range" aria-live="polite">
+            {week.range}
+          </p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary sch-page"
+            aria-label={words.nextWeek}
+            disabled={!week.next}
+            onClick={() => setPage(page + 1)}
+          >
+            <Icon id="chevron-right" size={17} />
+          </button>
+        </div>
+
+        <ShiftDates cells={week.cells} today={today} />
+      </div>
+    </div>
+  );
+}
+
 function StripCells({
   cells,
   label,
@@ -453,27 +517,30 @@ function StripCells({
   className: string;
 }) {
   return (
-    <ol className={className} aria-label={label}>
+    <ol className={`sch-strip ${className}`} aria-label={label}>
       {cells.map((cell) => (
         <li
           key={cell.day}
           className={`sch-cell${cell.works ? " is-on" : ""}`}
-          aria-label={cell.label}
           title={cell.label}
         >
-          <span className="sch-cell-day">{cell.weekday}</span>
-          <span className="sch-cell-date">{cell.date}</span>
-          <span className="sch-cell-state">
-            {cell.works ? words.works : words.off}
-          </span>
+          <span className="sr-only">{cell.label}</span>
+          <span aria-hidden="true">{cell.works ? words.works : words.off}</span>
         </li>
       ))}
     </ol>
   );
 }
 
-function ShiftStrip({ shift, today }: { shift: SiteShift; today: string }) {
-  const [page, setPage] = useState(0);
+function ShiftStrip({
+  shift,
+  today,
+  page,
+}: {
+  shift: SiteShift;
+  today: string;
+  page: number;
+}) {
   const week = shiftWeek(shift, today, page);
   return (
     <>
@@ -482,36 +549,11 @@ function ShiftStrip({ shift, today }: { shift: SiteShift; today: string }) {
         cells={previewOf(shift, today)}
         label={words.previewLabel(shift.name)}
       />
-      <div className="sch-week">
-        <div className="sch-pager">
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary sch-page"
-            aria-label={words.previousWeek}
-            disabled={!week.back}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            ‹
-          </button>
-          <p className="sch-range" aria-live="polite">
-            {week.range}
-          </p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary sch-page"
-            aria-label={words.nextWeek}
-            disabled={!week.next}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            ›
-          </button>
-        </div>
-        <StripCells
-          className="sch-week-cells"
-          cells={week.cells}
-          label={words.weekLabel(shift.name, week.range)}
-        />
-      </div>
+      <StripCells
+        className="sch-week"
+        cells={week.cells}
+        label={words.weekLabel(shift.name, week.range)}
+      />
     </>
   );
 }
@@ -534,6 +576,8 @@ function ShiftsSection({
   onArchive: (shift: SiteShift, archived: boolean) => void;
 }) {
   const groups = shiftGroups(setup.shifts);
+  const [page, setPage] = useState(0);
+  const first = groups.live[0];
   const row = (shift: SiteShift, archived: boolean) => {
     const lines = shiftLines(shift);
     return (
@@ -554,7 +598,9 @@ function ShiftsSection({
             onArchive={(next) => onArchive(shift, next)}
           />
         </div>
-        {archived ? null : <ShiftStrip shift={shift} today={today} />}
+        {archived ? null : (
+          <ShiftStrip shift={shift} today={today} page={page} />
+        )}
       </li>
     );
   };
@@ -562,6 +608,7 @@ function ShiftsSection({
     <section className="ai-section sch-section" aria-labelledby="sch-shifts">
       <div className="sch-section-head">
         <h2 id="sch-shifts" className="hum-type-title-section">
+          <span className="row-quantity">{groups.live.length}</span>
           {words.shifts}
         </h2>
         {mayEdit ? (
@@ -576,13 +623,21 @@ function ShiftsSection({
           </button>
         ) : null}
       </div>
-      {groups.live.length === 0 ? (
+      {!first ? (
         <div className="sch-empty">
           <p className="sch-name">{words.noShifts}</p>
           <p className="sch-muted">{words.noShiftsBody}</p>
         </div>
       ) : (
-        <ul className="sch-list">{groups.live.map((s) => row(s, false))}</ul>
+        <div className="sch-rotation">
+          <ShiftCalendar
+            shift={first}
+            today={today}
+            page={page}
+            setPage={setPage}
+          />
+          <ul className="sch-list">{groups.live.map((s) => row(s, false))}</ul>
+        </div>
       )}
       {groups.archived.length > 0 ? (
         <>
@@ -637,6 +692,7 @@ function CrewsSection({
     <section className="ai-section sch-section" aria-labelledby="sch-crews">
       <div className="sch-section-head">
         <h2 id="sch-crews" className="hum-type-title-section">
+          <span className="row-quantity">{groups.live.length}</span>
           {words.crews}
         </h2>
         {mayEdit ? (

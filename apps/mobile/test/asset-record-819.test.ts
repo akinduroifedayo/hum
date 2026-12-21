@@ -6,12 +6,38 @@ import {
   assetDetailsOrder,
   assetLeadOf,
   assetPageOrder,
+  assetStops,
   assetWorkLook,
   levelHeaderOf,
 } from "../src/locations/record-page.ts";
 
 const source = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+it("offers the mounted sections in reading order even when panels load late", () => {
+  assert.deepEqual(
+    assetStops(
+      new Map([
+        ["meters", {}],
+        ["spares", {}],
+        ["specification", {}],
+        ["work", {}],
+        ["downtime", {}],
+      ]),
+    ),
+    ["work", "specification", "spares", "meters", "downtime"],
+  );
+  assert.deepEqual(
+    assetStops(
+      new Map([
+        ["flags", {}],
+        ["pms", {}],
+      ]),
+    ),
+    ["pms", "flags"],
+  );
+  assert.deepEqual(assetStops(new Map()), []);
+});
 
 describe("a level's title block (#886 item 3)", () => {
   const level = (
@@ -67,9 +93,13 @@ describe("a level's title block (#886 item 3)", () => {
       tab.indexOf("function SearchBox("),
     );
     assert.match(title, /levelHeaderOf\(/);
+    const body = title.split(
+      "<View style={[styles.header, styles.titleBlock]}>",
+    )[1];
+    assert.ok(body);
     assert.match(
-      title,
-      /<View style=\{\[styles\.header, styles\.titleBlock\]\}>\s*\{idLine\}/,
+      body.replaceAll(/<View\s+style=\{[^}]+\}\s*>/g, ""),
+      /^\s*\{idLine\}\s*\{heading\}\s*\{header\.facts/,
     );
     assert.doesNotMatch(title, /\{back\}/);
   });

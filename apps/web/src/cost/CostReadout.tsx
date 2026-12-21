@@ -1,4 +1,4 @@
-import { COST_KINDS, type CostKindId } from "@hum/session";
+import { COST_KINDS, type CostKindId, costShareText } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { costCopy as words } from "../cost-copy.ts";
 import type { CostTile, CostReadout as Readout } from "../cost-model.ts";
@@ -75,7 +75,7 @@ export function CostReadout({
         {readout?.bar.map((segment) => (
           <span
             key={segment.kind}
-            className={`cost-bar-segment is-${segment.kind}`}
+            className={`cost-bar-segment is-${segment.kind}${selected === segment.kind ? " is-selected" : ""}`}
             style={{ flexGrow: segment.share }}
           />
         ))}
@@ -110,7 +110,12 @@ export function CostReadout({
                   >
                     {tile.amount}
                   </span>
-                  <TileDetail tile={tile} />
+                  <span className="cost-detail-line">
+                    <TileDetail tile={tile} />
+                    <span className="cost-tile-share">
+                      {costShareText(readout.bar, tile.kind)}
+                    </span>
+                  </span>
                 </button>
               ) : (
                 <div key={tile.kind} className="cost-tile is-hidden">

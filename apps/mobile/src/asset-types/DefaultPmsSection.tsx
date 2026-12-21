@@ -2,6 +2,7 @@ import {
   type AssetType,
   type DefaultPm,
   defaultPmFormText,
+  defaultPmSchedule,
   defaultPmShortLine,
   defaultPmText,
   showMore,
@@ -139,15 +140,16 @@ export function DefaultPmsSection({
           <Section inset>
             {visible.map((pm) => {
               const index = pms.indexOf(pm);
-              const line = defaultPmShortLine(pm);
+              const { interval, lead, steps } = defaultPmSchedule(pm);
               const voice = editable ? defaultPmVoiceActions(pms, index) : [];
               return (
                 <InfoRow
                   key={pm.id}
                   label={pm.title}
                   labelLines={{ normal: 2, large: "wrap" }}
-                  detail={line}
-                  spoken={`${pm.title}, ${line}`}
+                  detail={`${interval} · ${lead}`}
+                  value={steps}
+                  spoken={`${pm.title}, ${defaultPmShortLine(pm)}`}
                   onPress={() => onOpen(pm)}
                   onLongPress={ios && editable ? () => onMenu(pm) : undefined}
                   actions={

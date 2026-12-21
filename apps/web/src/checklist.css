@@ -178,6 +178,89 @@
   border-radius: var(--radius-sm);
 }
 
+.cl-progress {
+  display: flex;
+  gap: var(--space-unit);
+}
+.cl-progress > span {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.cl-progress > span > span {
+  display: block;
+  height: 100%;
+  background: var(--signal-focus);
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cl-progress > span > span {
+    transition: transform var(--duration-fade) var(--ease-out);
+  }
+}
+.cl-head-text {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-unit) var(--space-md);
+}
+
+.cl-group-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cl-copy {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: var(--space-unit);
+}
+
+.cl-detents .hum-btn {
+  min-height: 36px;
+}
+
+.cl-measure .hum-input {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-reading-preview,
+.cl-entry > .co-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@container checklist (width >= 40rem) {
+  .cl-body:has(> :is(.cl-detents, .cl-measure)) {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 34%);
+    align-items: start;
+    gap: var(--space-lg);
+  }
+  .cl-measure {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .cl-measure > label {
+    grid-column: 1 / -1;
+  }
+  .cl-measure > button {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: var(--height-input);
+  }
+}
+
+@media (pointer: coarse) {
+  .cl-detents .hum-btn,
+  .cl-entry .hum-btn {
+    min-height: 50px;
+  }
+}
+
 @container checklist (width < 28rem) {
   .cl-step {
     grid-template-columns: minmax(2ch, auto) 20px minmax(0, 1fr);

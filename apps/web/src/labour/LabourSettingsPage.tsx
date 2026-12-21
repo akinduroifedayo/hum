@@ -40,6 +40,7 @@ import {
   rosterRole,
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionMenu } from "../shell/SectionMenu.tsx";
 import {
   LoadFailed,
   OfflineNote,
@@ -100,7 +101,9 @@ function Button({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={label}
+      aria-label={
+        label && typeof children === "string" ? `${children}, ${label}` : label
+      }
     >
       {children}
     </button>
@@ -174,6 +177,7 @@ export function LabourSettingsPage({
   onAccessChange: () => void;
 }) {
   const site = currentSite(session);
+  const [findPerson, setFindPerson] = useState("");
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     onDirty(dirty);
@@ -413,80 +417,90 @@ export function LabourSettingsPage({
   }
 
   const rateRows = data
-    ? data.people.map((person) => {
-        const target = { kind: "person", person_id: person.person_id } as const;
-        const { current, next, usesDefault } = personRates(
-          data.rates,
-          person,
-          today,
-        );
-        const currentRate = current?.rate ?? null;
-        const from = current?.rate != null ? date(current.from) : "—";
-        const upcoming = scheduled(next);
-        const role = rosterRole(person);
-        const rate =
-          currentRate === null && admin ? (
-            <span className="cost-no-rate">
-              <Icon id="alert" size={14} />
-              {t("web.labour.noRate")}
-            </span>
-          ) : (
-            <>
-              <span className="wo-mono-reading">
-                {money(currentRate ?? person.rate)}
-              </span>
-              {currentRate !== null && usesDefault ? (
-                <small className="labour-secondary">
-                  {person.guest ? guestDefault() : defaultRate()}
-                </small>
-              ) : null}
-            </>
+    ? data.people
+        .filter((person) =>
+          [person.name, rosterRole(person)]
+            .join(" ")
+            .toLocaleLowerCase()
+            .includes(findPerson.trim().toLocaleLowerCase()),
+        )
+        .map((person) => {
+          const target = {
+            kind: "person",
+            person_id: person.person_id,
+          } as const;
+          const { current, next, usesDefault } = personRates(
+            data.rates,
+            person,
+            today,
           );
-        const action = edit ? (
-          <Button
-            label={t("web.labour.changeRate", { name: person.name })}
-            onClick={() => onRate(target, person.name, currentRate)}
-          >
-            {t("web.labour.edit")}
-          </Button>
-        ) : null;
-        return narrow ? (
-          <li key={person.person_id} className="labour-rate-card">
-            <div className="labour-rate-card-head">
-              <strong>
-                {person.name}
-                {role ? (
-                  <small className="labour-secondary">{role}</small>
+          const currentRate = current?.rate ?? null;
+          const from = current?.rate != null ? date(current.from) : "—";
+          const upcoming = scheduled(next);
+          const role = rosterRole(person);
+          const rate =
+            currentRate === null && admin ? (
+              <span className="cost-no-rate">
+                <Icon id="alert" size={14} />
+                {t("web.labour.noRate")}
+              </span>
+            ) : (
+              <>
+                <span className="wo-mono-reading">
+                  {money(currentRate ?? person.rate)}
+                </span>
+                {currentRate !== null && usesDefault ? (
+                  <small className="labour-secondary">
+                    {person.guest ? guestDefault() : defaultRate()}
+                  </small>
                 ) : null}
-              </strong>
-              {action}
-            </div>
-            <dl className="labour-rate-card-details">
-              <div>
-                <dt>{t("web.labour.hourly")}</dt>
-                <dd>{rate}</dd>
+              </>
+            );
+          const action = edit ? (
+            <Button
+              label={t("web.labour.changeRate", { name: person.name })}
+              onClick={() => onRate(target, person.name, currentRate)}
+            >
+              {t("web.labour.edit")}
+            </Button>
+          ) : null;
+          return narrow ? (
+            <li key={person.person_id} className="labour-rate-card">
+              <div className="labour-rate-card-head">
+                <strong>
+                  {person.name}
+                  {role ? (
+                    <small className="labour-secondary">{role}</small>
+                  ) : null}
+                </strong>
+                {action}
               </div>
-              <div>
-                <dt>{t("web.labour.from")}</dt>
-                <dd className="wo-mono-reading">{from}</dd>
-              </div>
-              <div className="labour-rate-card-next">
-                <dt>{t("web.labour.next")}</dt>
-                <dd className="wo-mono-reading">{upcoming}</dd>
-              </div>
-            </dl>
-          </li>
-        ) : (
-          <tr key={person.person_id}>
-            <th scope="row">{person.name}</th>
-            <td>{role}</td>
-            <td>{rate}</td>
-            <td className="wo-mono-reading">{from}</td>
-            <td className="wo-mono-reading">{upcoming}</td>
-            {action ? <td>{action}</td> : null}
-          </tr>
-        );
-      })
+              <dl className="labour-rate-card-details">
+                <div>
+                  <dt>{t("web.labour.hourly")}</dt>
+                  <dd>{rate}</dd>
+                </div>
+                <div>
+                  <dt>{t("web.labour.from")}</dt>
+                  <dd className="wo-mono-reading">{from}</dd>
+                </div>
+                <div className="labour-rate-card-next">
+                  <dt>{t("web.labour.next")}</dt>
+                  <dd className="wo-mono-reading">{upcoming}</dd>
+                </div>
+              </dl>
+            </li>
+          ) : (
+            <tr key={person.person_id}>
+              <th scope="row">{person.name}</th>
+              <td>{role}</td>
+              <td>{rate}</td>
+              <td className="wo-mono-reading">{from}</td>
+              <td className="wo-mono-reading">{upcoming}</td>
+              {action ? <td>{action}</td> : null}
+            </tr>
+          );
+        })
     : [];
 
   return (
@@ -500,6 +514,8 @@ export function LabourSettingsPage({
           </li>
           <li aria-current="page">{title()}</li>
         </ol>
+        <SectionMenu scope=".labour-sheet" headings=".labour-columns h2" />
+
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
         </div>
@@ -584,10 +600,22 @@ export function LabourSettingsPage({
               <h2 className="hum-type-title-section">
                 {t("web.labour.rates")}{" "}
                 <small className="labour-secondary">
-                  {t("web.labour.peopleCount", { count: data.people.length })}
+                  {t("web.labour.peopleCount", { count: rateRows.length })}
                 </small>
               </h2>
-              {data.people.length === 0 ? (
+              {data.people.length > 0 && (
+                <input
+                  className="hum-input labour-search"
+                  type="search"
+                  placeholder={t("web.labour.find")}
+                  aria-label={t("web.labour.find")}
+                  value={findPerson}
+                  onChange={(e) => setFindPerson(e.target.value)}
+                />
+              )}
+              {rateRows.length === 0 && data.people.length > 0 ? (
+                <p role="status">{t("web.labour.noMatch")}</p>
+              ) : data.people.length === 0 ? (
                 <p>{t("web.labour.noPeople")}</p>
               ) : narrow ? (
                 <ul

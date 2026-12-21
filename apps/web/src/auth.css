@@ -39,7 +39,8 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 400px;
-  padding: var(--space-3xl);
+  padding: clamp(var(--space-xl), 5vw, var(--space-3xl));
+  border: var(--hairline-width) solid var(--border-hairline);
   border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
   box-shadow: var(--shadow-sheet);
@@ -68,8 +69,9 @@
   gap: var(--space-sm);
 }
 .auth-head .hum-type-title-page {
-  font: 600 20px / 26px var(--font-sans);
-  letter-spacing: var(--type-title-section-tracking);
+  font: 700 28px / 1.14 var(--font-display);
+  letter-spacing: var(--type-title-page-tracking);
+  text-wrap: balance;
 }
 .auth-help {
   color: var(--text-secondary);
@@ -107,6 +109,11 @@
   font-size: 12px;
   line-height: 17px;
 }
+.auth-sheet .auth-input,
+.auth-sheet .auth-primary {
+  min-height: 40px;
+  font-size: 14px;
+}
 .auth-input {
   width: 100%;
 }
@@ -121,15 +128,15 @@
   align-items: center;
 }
 .auth-input.has-trailing {
-  padding-right: 40px;
+  padding-inline-end: 44px;
 }
 .auth-eye {
   position: absolute;
-  right: 3px;
+  inset-inline-end: 3px;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -138,7 +145,8 @@
   cursor: pointer;
 }
 .auth-eye[aria-pressed="true"] {
-  color: var(--text-primary);
+  color: var(--tab-current-fg);
+  background: var(--tab-current-bg);
 }
 .auth-pair {
   display: grid;
@@ -421,9 +429,9 @@
   .auth-frame .auth-canvas {
     padding: var(--space-lg);
   }
-  /* Three classes, so it outranks every sheet's width (is-wide, is-invite,
-     and sites.css's is-choose, which loads after this file). */
-  .auth-frame .auth-canvas .auth-sheet {
-    max-width: none;
+  .auth-sheet .auth-input,
+  .auth-sheet .auth-primary {
+    min-height: 44px;
+    font-size: 16px;
   }
 }

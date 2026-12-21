@@ -19,6 +19,7 @@ import {
   roleFromSearch,
   type SyncState,
   sheetFor,
+  shiftRoster,
   syncPill,
 } from "../src/shell-model.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
@@ -293,6 +294,14 @@ describe("people on shift (#858 footer)", () => {
 
   it("counts each active person on a crew whose shift is on, once", () => {
     assert.equal(peopleOnShift(setup, at("09:00")), 3);
+    assert.deepEqual(
+      shiftRoster(setup, at("09:00")).map((p) => p.id),
+      ["p1", "p2", "p3"],
+    );
+    assert.deepEqual(
+      shiftRoster(setup, at("05:59")).map((p) => p.id),
+      ["p5"],
+    );
   });
 
   it("follows the site's clock and a night shift past midnight", () => {

@@ -10,6 +10,8 @@ export const workOrdersCopy = {
   workOrders: t("web.work-orders-copy.workOrdersCopy.workOrders"),
   queueLabel: (site: string) =>
     t("web.work-orders-copy.workOrdersCopy.queueLabel", { site }),
+  jumpTo: t("web.work-orders-copy.workOrdersCopy.jumpTo"),
+  overview: t("web.work-orders-copy.workOrdersCopy.overview"),
   openQueue: t("web.work-orders-copy.workOrdersCopy.openQueue"),
   closeQueue: t("web.work-orders-copy.workOrdersCopy.closeQueue"),
   queueButton: (n: number) =>
@@ -27,11 +29,13 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.closedCount", { n }),
   filteredCount: (shown: number, total: number) =>
     t("web.work-orders-copy.workOrdersCopy.filteredCount", { shown, total }),
-  listFooter: (shown: number, total: number, open: boolean) => {
+  listFooter: (shown: number, total: number, open: boolean, order?: string) => {
     const kind = `${open ? t("web.work-orders-copy.workOrdersCopy.listFooter.kind") : t("web.work-orders-copy.workOrdersCopy.listFooter.kind.2")} ${total === 1 ? t("web.work-orders-copy.workOrdersCopy.listFooter.kind.3") : t("web.work-orders-copy.workOrdersCopy.listFooter.kind.4")}`;
-    const sort = open
-      ? t("web.work-orders-copy.workOrdersCopy.listFooter.sort")
-      : t("web.work-orders-copy.workOrdersCopy.listFooter.sort.2");
+    const sort =
+      order ??
+      (open
+        ? t("web.work-orders-copy.workOrdersCopy.listFooter.sort")
+        : t("web.work-orders-copy.workOrdersCopy.listFooter.sort.2"));
     return shown === total
       ? `${total} ${kind} · ${sort}`
       : t("web.work-orders-copy.workOrdersCopy.listFooter", {

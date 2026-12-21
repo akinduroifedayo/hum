@@ -21,13 +21,11 @@ const target = fileURLToPath(new URL("../../../DESIGN.md", import.meta.url));
 /** Primitive families in DESIGN.md order, each under its comment. */
 const families: readonly [comment: string, test: RegExp][] = [
   [
-    "Brand (BRAND.md, locked): the one primary action and its ink label",
+    "Legacy colour references for printed material",
     /^(violet-950|marigold-300|porcelain-50)$/,
   ],
-  [
-    "Hum violet: the mark tile, selected navigation and the web rail",
-    /^(violet-|white$)/,
-  ],
+  ["Blue navigation colours under legacy names", /^(violet-|white$)/],
+  ["Hum Blue surfaces, actions and labels", /^register-/],
   ["Graphite neutrals (OKLCH hue 268)", /^graphite-/],
   [
     "Brand neutrals: the hold panel and the light focus ring",
@@ -176,12 +174,12 @@ const frontMatterColours: Readonly<
   "control-line-dark": ["dark", "border-control"],
   "hairline-dark": ["dark", "border-hairline"],
   "strong-line-dark": ["dark", "border-strong"],
-  "violet-night": ["light", "btn-primary-fg"],
-  "marigold-action": ["light", "btn-primary-bg"],
-  "porcelain-action": ["dark", "btn-primary-bg"],
-  "hum-violet": ["light", "brand-violet"],
-  "hum-violet-dark": ["dark", "brand-violet"],
-  "hum-violet-dark-label": ["dark", "tab-current-fg"],
+  "action-label": ["light", "btn-primary-fg"],
+  "blue-action": ["light", "btn-primary-bg"],
+  "blue-action-dark": ["dark", "btn-primary-bg"],
+  "hum-blue": ["light", "brand-violet"],
+  "hum-blue-dark": ["dark", "brand-violet"],
+  "hum-blue-dark-label": ["dark", "tab-current-fg"],
   white: "white",
   "cobalt-signal": ["light", "signal-focus"],
   "cobalt-dark": "cobalt-600",

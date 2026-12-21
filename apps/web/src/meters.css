@@ -221,13 +221,25 @@
   padding-block: var(--space-unit);
   text-align: left;
 }
-.meter-chart svg {
+.meter-chart figure > svg {
   display: block;
   width: 100%;
-  max-height: 210px;
+  height: clamp(104px, 15vw, 166px);
+  touch-action: pan-y pinch-zoom;
 }
 .meter-chart-baseline {
-  stroke: var(--border-hairline);
+  stroke: var(--border-strong);
+}
+.meter-cursor {
+  fill: var(--tab-current-fg);
+  opacity: 0.09;
+}
+.meter-chart .is-inspected .meter-bar-confirmed {
+  fill: var(--tab-current-fg);
+  opacity: 1;
+}
+.meter-chart .is-inspected .meter-bar-flagged {
+  stroke-width: 2;
 }
 .meter-bar-confirmed {
   fill: var(--text-secondary);
@@ -246,16 +258,80 @@
   stroke-width: 1;
 }
 .meter-average {
-  stroke: var(--text-muted);
+  pointer-events: none;
+  stroke: var(--text-secondary);
   stroke-dasharray: 4 3;
 }
-/* Above the plot, right-aligned to the chart drawn inside the svg's 210px cap. */
-.meter-average-label {
-  max-width: calc(210px * 467 / 160);
-  margin: 0 auto var(--space-unit);
+.meter-chart-head,
+.meter-axis,
+.meter-inspect,
+.meter-sample,
+.meter-scrub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit) var(--space-md);
+  flex-wrap: wrap;
+}
+.meter-chart-head,
+.meter-axis {
+  justify-content: space-between;
+}
+.meter-chart-head {
+  margin-block-end: var(--space-md);
+}
+.meter-average-label,
+.meter-axis {
+  font: var(--type-meta-size) var(--font-mono);
   color: var(--text-secondary);
-  font: 12px var(--font-mono);
-  text-align: right;
+}
+.meter-average-label::before {
+  content: "";
+  display: inline-block;
+  width: 1.75em;
+  margin-inline-end: var(--space-sm);
+  vertical-align: middle;
+  border-top: 1px dashed currentColor;
+}
+.meter-inspect {
+  padding: var(--space-sm);
+  margin-block-start: var(--space-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+.meter-sample {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meter-scrub {
+  gap: var(--space-unit);
+}
+.meter-scrub .hum-btn {
+  padding: 0;
+  width: 36px;
+  min-height: 36px;
+}
+.meter-scrub .hum-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.meter-scrub .hum-btn:first-child svg {
+  transform: rotate(180deg);
+}
+@media (pointer: coarse) {
+  .meter-scrub .hum-btn {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+.meter-history-table tr:focus :is(.meter-meta, .meter-source) {
+  color: var(--text-secondary);
+}
+.meter-history-table tr:focus {
+  background: var(--tab-current-bg);
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: -2px;
 }
 .meter-history-table :is(th, td):is(.meter-log-value, .meter-log-use) {
   text-align: right;

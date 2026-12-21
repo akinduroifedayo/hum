@@ -15,15 +15,20 @@ const src = new URL("../src/", import.meta.url);
 /** Each search field: its file and the words that name it, as written. */
 const SEARCH = [
   ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
+  ["asset-types/ui.tsx", "searchLabel"],
   ["assets/AndroidMovePicker.tsx", "words.findPlace"],
   ["assets/Lifecycle.tsx", "words.findPlace"],
   ["audit/AuditTrailScreen.tsx", "words.search"],
   ["labels/PrintScreen.tsx", "words.findLabel"],
   ["labels/ScanScreen.tsx", "words.typeTitle"],
   ["locations/AssetsTab.tsx", "searchCopy.label"],
-  ["people/PeopleScreen.tsx", "peopleScreen.filter"],
+  [
+    "parts/StockScreen.tsx",
+    "showCounts ? shelf.search : words.searchPlaceholder",
+  ],
+  ["people/PeopleScreen.tsx", "label"],
   ["pms/PmsScreen.tsx", "placeholder"],
-  ["work-orders/WorkOrdersScreen.tsx", "words.search"],
+  ["work-orders/WorkOrdersScreen.tsx", 't("mobile.workQueue.find")'],
 ];
 
 /** Every text field's props, by name, as written in its JSX. */
@@ -57,7 +62,7 @@ function fields(file: string) {
 
 const named = (props: Record<string, string>) =>
   props.label ??
-  props.accessibilityLabel?.replace(/^spokenText\((.*)\)$/, "$1");
+  props.accessibilityLabel?.replace(/^spokenText\(\s*(.*?)\s*,?\s*\)$/s, "$1");
 
 describe("spelling in search fields (A4)", () => {
   for (const [file, label] of SEARCH as [string, string][])

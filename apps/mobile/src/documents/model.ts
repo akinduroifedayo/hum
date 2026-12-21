@@ -24,6 +24,18 @@ import { mediaDigest, sha256, toHex } from "@hum/sync";
 import type { Answer } from "../auth/api.ts";
 import type { PhoneCopy } from "./phone-copies.ts";
 
+/** Fit a landscape sheet to its width and leave room to page through tall files. */
+export function documentPreviewHeight(
+  width: number,
+  screenHeight: number,
+  fontScale: number,
+  ratio: number | null,
+) {
+  const room = Math.max(210, screenHeight * (fontScale > 1.25 ? 0.46 : 0.57));
+  const natural = width * (ratio ?? 1.3);
+  return Math.round(Math.min(room, Math.max(120, natural)));
+}
+
 export const documentCopy = {
   documents: t("mobile.documents.model.documentCopy.documents"),
   technical: t("mobile.documents.model.documentCopy.technical"),

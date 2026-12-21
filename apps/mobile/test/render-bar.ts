@@ -275,6 +275,7 @@ function compiler(
       platform: world.platform,
       fontScale: world.fontScale,
     }),
+    useDisclosure: (open: boolean) => (open ? 1 : 0),
     useShellStatus: () => ({ sync: world.sync }),
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),

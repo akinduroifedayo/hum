@@ -181,6 +181,12 @@ describe("Back or Forward to Work orders keeps the person's own choices", () => 
     shown: "closed",
     query: "bearing",
     chosen: ["high"],
+    filters: {
+      statuses: ["scheduled"],
+      notReady: true,
+      unplanned: false,
+      sort: null,
+    },
     wideQueue: true,
     railTab: "activity",
     kind: "comments",
@@ -214,6 +220,8 @@ describe("Back or Forward to Work orders keeps the person's own choices", () => 
       ["shown", '"open"'],
       ["query", '""'],
       ["chosen", "\\[\\]"],
+      ["dense", "false"],
+      ["display", "defaultOrderDisplay"],
       ["wideQueue", "false"],
       ["railTab", '"details"'],
     ])
@@ -233,7 +241,7 @@ describe("Back or Forward to Work orders keeps the person's own choices", () => 
     const written = keep.slice(0, keep.indexOf("};"));
     assert.match(
       written,
-      /choices: \{\s+board,\s+shown,\s+query,\s+chosen,\s+wideQueue,\s+railTab,\s+kind: record\?\.kind \?\? null,\s+scroll: scrolled\.current,\s+\}/,
+      /choices: \{\s+board,\s+shown,\s+query,\s+chosen,\s+filters,\s+dense,\s+display,\s+wideQueue,\s+railTab,\s+kind: record\?\.kind \?\? null,\s+scroll: scrolled\.current,\s+\}/,
     );
     assert.doesNotMatch(written, /list|details|view|orders|detail/);
     assert.match(

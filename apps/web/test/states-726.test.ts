@@ -221,7 +221,9 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
   it("Work orders: a list refresh that failed offline keeps the rows under the offline note, no Try again", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
     const at = page.indexOf('<div className="wo-table-wrap');
-    const note = page.slice(at, page.indexOf("<table", at));
+    const table = page.indexOf("<OrderTable", at);
+    assert.ok(at >= 0 && table > at);
+    const note = page.slice(at, table);
     assert.match(
       note,
       /list\.kind === "failed" && !online \? \(\s*<OfflineNote\s+body=\{\s*list\.at \? \(\s*<ListSentAt at=\{clockTime\(list\.at, timeZone\)\} \/>\s*\) : \(\s*words\.listOfflineBody\s*\)\s*\}/,

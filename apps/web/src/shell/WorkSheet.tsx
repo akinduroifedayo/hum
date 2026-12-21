@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import type { AssetRow, LabelRecord, LocationRow } from "@hum/session";
 import {
   type ReactNode,
@@ -12,7 +13,7 @@ import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
-import { anyPicture } from "../assets-model.ts";
+import { anyPicture, type RegisterPlace } from "../assets-model.ts";
 import { AgentMark } from "../conflicts/AgentMark.tsx";
 import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
@@ -34,6 +35,7 @@ import {
   TablePager,
   tablePageSize,
 } from "../locations/AssetPage.tsx";
+import { AssetRegister } from "../locations/AssetRegister.tsx";
 import { DraftForm } from "../locations/DraftForm.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
@@ -222,6 +224,16 @@ export function WorkSheet({
   const recordLayout = recordLayoutOf(recordWidth);
   const inMenu = overflowActions("asset", recordWidth);
   const crumbs = crumbsFor(tree, siteName, selected, assets, reporting);
+  const atSite =
+    tree !== null &&
+    selected === null &&
+    !form &&
+    !meter &&
+    !asset &&
+    assets.rows.length > 0;
+  const [showLocations, setShowLocations] = useState(false);
+  const expanded = !atSite || edit.kind !== "none" || showLocations;
+  const locationCount = load.kind === "loaded" ? load.rows.length : 0;
   const [savingTarget, setSavingTarget] = useState(form);
   const [aiMarks, setAiMarks] = useState<{
     form: typeof form;
@@ -232,6 +244,8 @@ export function WorkSheet({
   const saving = form !== null && savingTarget === form;
   const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const register = assets.register;
+  const restoring = useRef<string | null>(null);
   const recordId = meter
     ? `meter:${meter.id}`
     : asset
@@ -241,6 +255,17 @@ export function WorkSheet({
     void recordId;
     sheet.current?.scrollTo(0, 0);
     body.current?.scrollTo(0, 0);
+    if (restoring.current) {
+      const button = document.getElementById("register-" + restoring.current);
+      restoring.current = null;
+      if (button) {
+        button.focus({ preventScroll: true });
+        button.scrollIntoView({ block: "nearest" });
+      } else
+        sheet.current
+          ?.querySelector<HTMLButtonElement>(".register-filters button")
+          ?.focus();
+    }
   }, [recordId]);
   const compactTab = rail && meter ? meters.tab : undefined;
   useLayoutEffect(() => {
@@ -256,10 +281,10 @@ export function WorkSheet({
     assets.openLocation(id);
     body.current?.scrollTo(0, 0);
   };
-  const openAsset = (row: AssetRow) => {
+  const openAsset = (row: AssetRow, place?: RegisterPlace) => {
     setReportFor(null);
     meters.closeMeter();
-    assets.openAsset(row);
+    assets.openAsset(row, place);
     body.current?.scrollTo(0, 0);
   };
   const locationRow = selected ? tree?.get(selected) : undefined;
@@ -443,51 +468,99 @@ export function WorkSheet({
             <span>{words.tree}</span>
           </button>
         ) : null}
-        <nav aria-label={words.breadcrumb} className="loc-crumbs-nav">
-          <ol
-            className={`sheet-crumbs is-chevron loc-crumbs${meter ? " meter-crumbs" : ""}`}
+        {assetRecord &&
+        !reporting &&
+        register &&
+        asset?.id === register.assetId ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary register-return"
+            aria-label={t("web.assets.return")}
+            title={t("web.assets.return")}
+            onClick={() => {
+              restoring.current = register.assetId;
+              openLocation(register.location);
+            }}
           >
-            {crumbs.shown.map((c, i) => {
-              const last = !meter && i === crumbs.shown.length - 1;
-              return (
-                <li
-                  key={c.id ?? ""}
-                  aria-current={last ? "page" : undefined}
-                  className={i === 1 && crumbs.hidden ? "has-gap" : undefined}
-                >
-                  {i === 1 && crumbs.hidden ? (
-                    <span className="loc-crumb-gap" title={crumbs.full}>
-                      …
-                    </span>
-                  ) : null}
-                  {last ? (
-                    <span className="loc-crumb" title={c.name}>
-                      {c.name}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="loc-crumb"
-                      title={c.name}
-                      onClick={() =>
-                        c.asset ? openAsset(c.asset) : openLocation(c.id)
-                      }
-                    >
-                      {c.name}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-            {meter ? (
-              <li aria-current="page">
-                <span className="loc-crumb" title={meterTitle(meters)}>
-                  {meterTitle(meters)}
-                </span>
-              </li>
+            <Icon id="table" size={15} />
+            <span>{t("web.assets.register")}</span>
+          </button>
+        ) : null}
+        {atSite ? (
+          <div className="register-site">
+            <div>
+              <h1 className="hum-type-title-page loc-name">
+                {t("web.assets.register")}
+              </h1>
+              <p className="loc-subtitle">
+                {siteName} · <span className="loc-code">{siteCode}</span>
+              </p>
+            </div>
+            {edit.kind === "none" ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-expanded={expanded}
+                title={words.inside(tree.children(null).length, locationCount)}
+                onClick={() => setShowLocations(!showLocations)}
+              >
+                <Icon id="tree" size={16} />
+                {t("web.assets.directory")}
+                <span>{locationCount}</span>
+                <Icon
+                  id={expanded ? "chevron-down" : "chevron-right"}
+                  size={14}
+                />
+              </button>
             ) : null}
-          </ol>
-        </nav>
+          </div>
+        ) : (
+          <nav aria-label={words.breadcrumb} className="loc-crumbs-nav">
+            <ol
+              className={`sheet-crumbs is-chevron loc-crumbs${meter ? " meter-crumbs" : ""}`}
+            >
+              {crumbs.shown.map((c, i) => {
+                const last = !meter && i === crumbs.shown.length - 1;
+                return (
+                  <li
+                    key={c.id ?? ""}
+                    aria-current={last ? "page" : undefined}
+                    className={i === 1 && crumbs.hidden ? "has-gap" : undefined}
+                  >
+                    {i === 1 && crumbs.hidden ? (
+                      <span className="loc-crumb-gap" title={crumbs.full}>
+                        …
+                      </span>
+                    ) : null}
+                    {last ? (
+                      <span className="loc-crumb" title={c.name}>
+                        {c.name}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="loc-crumb"
+                        title={c.name}
+                        onClick={() =>
+                          c.asset ? openAsset(c.asset) : openLocation(c.id)
+                        }
+                      >
+                        {c.name}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+              {meter ? (
+                <li aria-current="page">
+                  <span className="loc-crumb" title={meterTitle(meters)}>
+                    {meterTitle(meters)}
+                  </span>
+                </li>
+              ) : null}
+            </ol>
+          </nav>
+        )}
         {form ? (
           <div
             key="asset-form-actions"
@@ -750,8 +823,11 @@ export function WorkSheet({
             assets={assets}
             onOpenLocation={openLocation}
             onOpenAsset={openAsset}
+            register={register?.location === selected ? register : undefined}
             tree={tree}
-            total={load.kind === "loaded" ? load.rows.length : 0}
+            total={locationCount}
+            atSite={atSite}
+            expanded={expanded}
             siteName={siteName}
             siteCode={siteCode}
             labelSelection={labels?.selection}
@@ -776,6 +852,9 @@ function Contents({
   assets,
   onOpenLocation,
   onOpenAsset,
+  register,
+  atSite,
+  expanded,
   tree,
   total,
   siteName,
@@ -787,7 +866,11 @@ function Contents({
   locations: Locations;
   assets: Assets;
   onOpenLocation: (id: NodeId) => void;
-  onOpenAsset: (asset: AssetRow) => void;
+  onOpenAsset: (asset: AssetRow, place?: RegisterPlace) => void;
+  register?: RegisterPlace;
+  atSite: boolean;
+  expanded: boolean;
+
   tree: Tree;
   total: number;
   siteName: string;
@@ -833,6 +916,8 @@ function Contents({
   const countIn =
     selected === null ? assets.rows.length : assets.tree.countIn(selected);
   const all = selected === null ? total : tree.countBelow(selected);
+  const locationsOnly = roots.length === 0;
+
   const saving = edit.kind !== "none" && edit.phase === "saving";
   const problem = edit.kind !== "none" ? edit.problem : null;
   const draft = {
@@ -867,126 +952,157 @@ function Contents({
 
   return (
     <>
-      <div className="loc-title">
-        <p className="loc-eyebrow">
-          <span className="loc-code">{self ? self.code : siteCode}</span>
-          {self ? words.location : words.site}
-          {mark("code")}
-        </p>
-        {renameSelf && self ? (
-          <DraftForm
-            {...draft}
-            label={words.locationName(self.code)}
-            value={renameSelf.name}
-            help={words.renameHelp(self.code)}
-            keysHelp={words.keysHelpRename}
-            offlineText={words.renameOffline}
-            submitLabel={words.saveName}
-            savingLabel={words.saving}
-          />
-        ) : (
-          <h1 className="hum-type-title-page loc-name">{name}</h1>
-        )}
-        {renameSelf ? null : mark("name")}
-        {count > 0 ? (
-          <p className="loc-subtitle">
-            {words.inside(direct, all)} ·{" "}
-            {assetWords.inside(roots.length, countIn)}
+      {atSite ? null : (
+        <div className="loc-title">
+          <p className="loc-eyebrow">
+            <span className="loc-code">{self ? self.code : siteCode}</span>
+            {self ? words.location : words.site}
+            {mark("code")}
           </p>
-        ) : null}
-      </div>
+          {renameSelf && self ? (
+            <DraftForm
+              {...draft}
+              label={words.locationName(self.code)}
+              value={renameSelf.name}
+              help={words.renameHelp(self.code)}
+              keysHelp={words.keysHelpRename}
+              offlineText={words.renameOffline}
+              submitLabel={words.saveName}
+              savingLabel={words.saving}
+            />
+          ) : (
+            <h1 className="hum-type-title-page loc-name">{name}</h1>
+          )}
+          {renameSelf ? null : mark("name")}
+          {count > 0 ? (
+            <p className="loc-subtitle">
+              {locationsOnly
+                ? words.locationCount(all)
+                : words.inside(direct, all)}{" "}
+              ·{" "}
+              {locationsOnly
+                ? assetWords.count(countIn)
+                : assetWords.inside(roots.length, countIn)}
+            </p>
+          ) : null}
+        </div>
+      )}
       {self ? <ReviewBanner table="location" id={self.id} /> : null}
       {proposals ? <div className="loc-proposals">{proposals}</div> : null}
-      <ContextMenuTrigger onOpen={onOpenMenu}>
-        <table className="loc-table asset-table">
-          <thead>
-            <AssetColumns
-              menu
-              labelSelection={labelSelection}
-              labelRecords={[
-                ...kids.map((row) => ({
-                  kind: "location" as const,
-                  id: row.id,
-                })),
-                ...roots.map((row) => ({ kind: "asset" as const, id: row.id })),
-              ]}
-            />
-          </thead>
-          <tbody>
-            {edit.kind === "adding" ? (
-              <tr className="loc-draft-row">
-                {labelSelection ? <td /> : null}
-                <td className="loc-col-code" />
-                <td colSpan={5}>
-                  <DraftForm
-                    {...draft}
-                    label={words.newLocationName}
-                    value={edit.name}
-                    help={words.addHelp(name)}
-                    keysHelp={words.keysHelpAdd}
-                    offlineText={words.addOffline}
-                    submitLabel={words.addLocation}
-                    savingLabel={words.adding}
-                  />
-                </td>
-              </tr>
-            ) : null}
-            {kids.slice(start, end).map((row) => {
-              const draftRename = renaming(row.id);
-              return draftRename ? (
-                <tr key={row.id} className="loc-draft-row">
-                  {labelSelection ? <td /> : null}
-                  <td className="loc-col-code loc-code">{row.code}</td>
-                  <td colSpan={5}>
-                    <DraftForm
-                      {...draft}
-                      label={words.locationName(row.code)}
-                      value={draftRename.name}
-                      help={words.renameHelp(row.code)}
-                      keysHelp={words.keysHelpRename}
-                      offlineText={words.renameOffline}
-                      submitLabel={words.saveName}
-                      savingLabel={words.saving}
+      {expanded ? (
+        <>
+          <ContextMenuTrigger onOpen={onOpenMenu}>
+            <table
+              className={`loc-table asset-table${locationsOnly ? " locations-only" : ""}`}
+            >
+              <thead>
+                <AssetColumns
+                  locationsOnly={locationsOnly}
+                  menu
+                  labelSelection={labelSelection}
+                  labelRecords={[
+                    ...kids.map((row) => ({
+                      kind: "location" as const,
+                      id: row.id,
+                    })),
+                    ...roots.map((row) => ({
+                      kind: "asset" as const,
+                      id: row.id,
+                    })),
+                  ]}
+                />
+              </thead>
+              <tbody>
+                {edit.kind === "adding" ? (
+                  <tr className="loc-draft-row">
+                    {labelSelection ? <td /> : null}
+                    <td className="loc-col-code" />
+                    <td colSpan={5}>
+                      <DraftForm
+                        {...draft}
+                        label={words.newLocationName}
+                        value={edit.name}
+                        help={words.addHelp(name)}
+                        keysHelp={words.keysHelpAdd}
+                        offlineText={words.addOffline}
+                        submitLabel={words.addLocation}
+                        savingLabel={words.adding}
+                      />
+                    </td>
+                  </tr>
+                ) : null}
+                {kids.slice(start, end).map((row) => {
+                  const draftRename = renaming(row.id);
+                  return draftRename ? (
+                    <tr key={row.id} className="loc-draft-row">
+                      {labelSelection ? <td /> : null}
+                      <td className="loc-col-code loc-code">{row.code}</td>
+                      <td colSpan={5}>
+                        <DraftForm
+                          {...draft}
+                          label={words.locationName(row.code)}
+                          value={draftRename.name}
+                          help={words.renameHelp(row.code)}
+                          keysHelp={words.keysHelpRename}
+                          offlineText={words.renameOffline}
+                          submitLabel={words.saveName}
+                          savingLabel={words.saving}
+                        />
+                      </td>
+                    </tr>
+                  ) : (
+                    <ContentRow
+                      key={row.id}
+                      row={row}
+                      inside={assets.tree.countIn(row.id)}
+                      mayOpenMenu={mayOpenMenu}
+                      onOpen={() => onOpenLocation(row.id)}
+                      onMenu={(at) => openMenu(row.id, at)}
+                      labelSelection={labelSelection}
                     />
-                  </td>
-                </tr>
-              ) : (
-                <ContentRow
-                  key={row.id}
-                  row={row}
-                  inside={assets.tree.countIn(row.id)}
-                  mayOpenMenu={mayOpenMenu}
-                  onOpen={() => onOpenLocation(row.id)}
-                  onMenu={(at) => openMenu(row.id, at)}
-                  labelSelection={labelSelection}
-                />
-              );
-            })}
-            {roots
-              .slice(Math.max(0, start - direct), Math.max(0, end - direct))
-              .map((asset) => (
-                <AssetRowView
-                  key={asset.id}
-                  row={asset}
-                  lane={assetLane}
-                  type={assets.assetTypes.get(asset.asset_type_id ?? "")}
-                  childrenBelow={assets.tree.children(asset.id).length}
-                  onOpen={() => onOpenAsset(asset)}
-                  menuCell
-                  labelSelection={labelSelection}
-                />
-              ))}
-            {count === 0 && edit.kind !== "adding" ? (
-              <tr>
-                <td colSpan={labelSelection ? 7 : 6} className="loc-nothing">
-                  {assetWords.noneInside(name)}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </ContextMenuTrigger>
-      <TablePager page={currentPage} count={count} onPage={setPage} />
+                  );
+                })}
+                {roots
+                  .slice(Math.max(0, start - direct), Math.max(0, end - direct))
+                  .map((asset) => (
+                    <AssetRowView
+                      key={asset.id}
+                      row={asset}
+                      lane={assetLane}
+                      type={assets.assetTypes.get(asset.asset_type_id ?? "")}
+                      childrenBelow={assets.tree.children(asset.id).length}
+                      onOpen={() => onOpenAsset(asset)}
+                      menuCell
+                      labelSelection={labelSelection}
+                    />
+                  ))}
+                {count === 0 && edit.kind !== "adding" ? (
+                  <tr>
+                    <td
+                      colSpan={labelSelection ? 7 : 6}
+                      className="loc-nothing"
+                    >
+                      {assetWords.noneInside(name)}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </ContextMenuTrigger>
+          <TablePager page={currentPage} count={count} onPage={setPage} />
+        </>
+      ) : null}
+      {locationsOnly && countIn > 0 && assets.view?.ok ? (
+        <AssetRegister
+          location={selected}
+          assets={assets}
+          initial={register}
+          onOpen={onOpenAsset}
+          selection={labelSelection}
+          query={state.query}
+          onClear={() => dispatch({ type: "query_changed", query: "" })}
+        />
+      ) : null}
       {documents}
       {selected !== null ? (
         <MovedOut place={{ kind: "location", id: selected }} assets={assets} />

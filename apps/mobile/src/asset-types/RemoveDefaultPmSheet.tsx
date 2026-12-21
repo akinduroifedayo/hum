@@ -122,7 +122,16 @@ export function ChangesBox({ lines }: { lines: readonly string[] }) {
         {defaultPmText.whatChanges()}
       </HumText>
       {lines.map((line) => (
-        <HumText key={line} type="body" color={colors.textSecondary}>
+        <HumText
+          key={line}
+          type="body"
+          color={colors.textSecondary}
+          style={{
+            paddingTop: spacing.sm,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: colors.hairline,
+          }}
+        >
           {line}
         </HumText>
       ))}

@@ -1,20 +1,12 @@
 import type { AgentRow } from "@hum/session";
-import { spokenText } from "@hum/session";
 import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { Chip } from "../audit/ui";
 import { Badge } from "../people/ui";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { agentRow, agentsEmpty, kindFilter } from "./copy.ts";
-import {
-  agentRowRoles,
-  agentRowSubLine,
-  type Kind,
-  rowKey,
-  rowMeta,
-} from "./model.ts";
+import { agentRow, agentsEmpty } from "./copy.ts";
+import { agentRowRoles, agentRowSubLine, rowKey, rowMeta } from "./model.ts";
 
 /** DESIGN: the agent tile is 36pt with an 8pt radius on phones. */
 const TILE = 36;
@@ -67,34 +59,6 @@ export function AgentName({
       >
         {name}
       </HumText>
-    </View>
-  );
-}
-
-/** `People` | `Agents`, beside the filter, as the app's other kind chips. */
-export function KindChips({
-  value,
-  onChange,
-}: {
-  value: Kind;
-  onChange: (kind: Kind) => void;
-}) {
-  return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={spokenText(kindFilter.label)}
-      style={styles.chips}
-    >
-      {(["people", "agents"] as const).map((kind) => (
-        <Chip
-          key={kind}
-          label={kindFilter[kind]}
-          wrap
-          chosen={value === kind}
-          radio
-          onPress={() => onChange(kind)}
-        />
-      ))}
     </View>
   );
 }
@@ -221,7 +185,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   nameLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   row: {
     flexDirection: "row",
     alignItems: "center",

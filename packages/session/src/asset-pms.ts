@@ -15,6 +15,8 @@ export interface AssetPms<P extends PmRow = PmRow> {
   off: number;
   /** The type the copies came from, while one of them was never switched on. */
   copiedFrom: { id: string; name: string } | null;
+  /** Every PM is a new copy of the same defaults. The list can explain their shared source once. */
+  sharedSource: string | null;
   /** A copy came from a type that carries the frequent-check note. */
   frequentCheck: boolean;
 }
@@ -45,6 +47,14 @@ export function assetPms<P extends PmRow>(
     on: mine.length - off,
     off,
     copiedFrom: freshId && freshName ? { id: freshId, name: freshName } : null,
+    sharedSource:
+      freshId &&
+      freshName &&
+      mine.every(
+        (pm) => pm.copied_from_type_id === freshId && pmNotSwitchedOnYet(pm),
+      )
+        ? t("session.pm-state.copied", { type: freshName })
+        : null,
     frequentCheck: copies.some(
       (pm) => typeOf(pm.copied_from_type_id)?.frequentCheck === true,
     ),
@@ -59,6 +69,7 @@ function nextDueDay(iso: string, today: string): string {
 }
 
 export interface AssetPmFormat {
+  sharedSource?: string | null;
   /** The site's calendar day. */
   today: string;
   reading: (value: number, unit: string) => string;
@@ -121,7 +132,7 @@ export function assetPmDetail(
 ): string {
   const parts: (string | null)[] = [intervalText(pm, f)];
   if (pm.checklist) parts.push(defaultPmStepsLine(pm.checklist.length));
-  if (pmNotSwitchedOnYet(pm)) {
+  if (pmNotSwitchedOnYet(pm) && !f.sharedSource) {
     const type = pm.copied_from_type_name;
     parts.push(
       type
