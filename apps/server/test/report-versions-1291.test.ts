@@ -18,11 +18,14 @@ import {
   replaceReportChart,
   suggestReportReplacements,
 } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
 import { createBacklogService } from "../src/backlog.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
+import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportRuns } from "../src/report-runs.ts";
+import { createReportVersionsService } from "../src/report-versions.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 let h: SyncHarness;
@@ -434,6 +437,100 @@ it("restores under the rights held now", async () => {
   await block(report.id, false);
   await shareSite(report.id, "viewer");
   await refusedAll("colleague", 403, "access_refused");
+});
+
+/** The app's pool, running `change` once, right after a person's report access is read. */
+function changedAfterAccess(change: () => Promise<void>): Pool {
+  let waiting = true;
+  const watch = <T extends Pool | PoolClient>(db: T): T =>
+    new Proxy(db, {
+      get(target, key) {
+        if (key === "query")
+          return async (text: string, values?: unknown[]) => {
+            const result = await target.query(text, values);
+            if (waiting && text.includes("hum_report_access")) {
+              waiting = false;
+              await change();
+            }
+            return result;
+          };
+        if (key === "connect")
+          return async () => watch(await (target as Pool).connect());
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  return watch(h.appPool);
+}
+
+it("never shows an editor what is published after they are made a viewer", async () => {
+  const reports = createReportBuilderService({ pool: h.appPool });
+  const racing = async () => {
+    const report = await twoVersions();
+    await share(report.id, "editor");
+    let changed = false;
+    const pool = changedAfterAccess(async () => {
+      await share(report.id, "viewer");
+      await withActor(h.appPool, people.owner, (tx) =>
+        updateRecord(tx, "report", report.id, { name: `Third ${report.id}` }),
+      );
+      changed = true;
+    });
+    return {
+      id: report.id,
+      service: createReportVersionsService({ pool, reports }),
+      async settled() {
+        assert.ok(changed, "the downgrade and publication landed mid-call");
+        assert.equal((await opened("owner", report.id)).revision, 3);
+        answers(
+          await call("colleague", "GET", `reports/${report.id}/versions`),
+          403,
+          "access_refused",
+        );
+      },
+    };
+  };
+
+  const list = await racing();
+  const listed = await list.service.list(
+    people.colleague,
+    north,
+    list.id,
+    null,
+  );
+  await list.settled();
+  assert.ok("versions" in listed, JSON.stringify(listed));
+  assert.deepEqual(
+    listed.versions.map((v) => v.revision),
+    [2, 1],
+  );
+
+  const open = await racing();
+  const later = await open.service.open(people.colleague, north, open.id, 3);
+  await open.settled();
+  assert.deepEqual(later, { error: "not_found" });
+
+  for (const [revision, error] of [
+    [3, "not_found"],
+    [2, "access_refused"],
+  ] as const) {
+    const back = await racing();
+    const draft_id = randomUUID();
+    const refused = await back.service.restore(
+      people.colleague,
+      north,
+      back.id,
+      revision,
+      { draft_id, base: 2, revision: 0 },
+    );
+    await back.settled();
+    assert.deepEqual(refused, { error });
+    const kept = await h.pool.query(
+      "SELECT 1 FROM report_draft WHERE id = $1",
+      [draft_id],
+    );
+    assert.equal(kept.rowCount, 0);
+  }
 });
 
 for (const [how, give] of [

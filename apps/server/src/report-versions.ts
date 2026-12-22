@@ -22,8 +22,6 @@ import {
 
 const { readablePmSite } = pmShared;
 
-type Db = Pool | PoolClient;
-
 const NOT_FOUND: ReportRefusal = { error: "not_found" };
 const PAGE = 50;
 
@@ -77,7 +75,7 @@ function versionOf(row: Row): ReportVersion {
 }
 
 async function versionAt(
-  db: Db,
+  db: PoolClient,
   report: string,
   revision: number,
 ): Promise<ReportVersion | null> {
@@ -90,7 +88,7 @@ async function versionAt(
 
 /** The report, for a person who may edit it now: only they read its past. */
 async function withHistory(
-  db: Db,
+  db: PoolClient,
   person: string,
   site: string,
   id: string,
@@ -121,7 +119,11 @@ export async function reportVersionToRun(
   });
 }
 
-/** A report's past publications, for its owner and editors; every call checks they are one now. */
+/**
+ * A report's past publications, for its owner and editors. Each call checks
+ * they are one in the same snapshot it reads the past from, so a person who
+ * loses that access never sees what is published afterwards.
+ */
 export function createReportVersionsService({
   pool,
   reports,
@@ -129,50 +131,53 @@ export function createReportVersionsService({
   pool: Pool;
   reports: Pick<ReportBuilderService, "restoreDraft">;
 }) {
-  async function history(
+  async function history<T extends object>(
     person: string,
     site: string,
     id: string,
-  ): Promise<SavedReport | ReportRefusal> {
-    if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
-    return withHistory(pool, person, site, id);
+    read: (
+      client: PoolClient,
+      report: SavedReport,
+    ) => Promise<T | ReportRefusal>,
+  ): Promise<T | ReportRefusal> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      if (!(await readablePmSite(client, person, site))) return NOT_FOUND;
+      const report = await withHistory(client, person, site, id);
+      return "error" in report ? report : await read(client, report);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
   }
 
   return {
-    async list(
-      person: string,
-      site: string,
-      id: string,
-      before: number | null,
-    ): Promise<ReportVersions | ReportRefusal> {
-      const report = await history(person, site, id);
-      if ("error" in report) return report;
-      const { rows } = await pool.query<Row>(
-        `${PUBLISHED}
-           AND ($2::bigint IS NULL OR (after_value ->> 'version')::int < $2)
-         ORDER BY id DESC LIMIT $3`,
-        [id, before, PAGE + 1],
-      );
-      const versions = rows.slice(0, PAGE).map((row) => {
-        const { definition: _, ...summary } = versionOf(row);
-        return summary;
-      });
-      return {
-        versions,
-        next: rows.length > PAGE ? (versions.at(-1)?.revision ?? null) : null,
-      };
-    },
+    list: (person: string, site: string, id: string, before: number | null) =>
+      history<ReportVersions>(person, site, id, async (client) => {
+        const { rows } = await client.query<Row>(
+          `${PUBLISHED}
+             AND ($2::bigint IS NULL OR (after_value ->> 'version')::int < $2)
+           ORDER BY id DESC LIMIT $3`,
+          [id, before, PAGE + 1],
+        );
+        const versions = rows.slice(0, PAGE).map((row) => {
+          const { definition: _, ...summary } = versionOf(row);
+          return summary;
+        });
+        return {
+          versions,
+          next: rows.length > PAGE ? (versions.at(-1)?.revision ?? null) : null,
+        };
+      }),
 
-    async open(
-      person: string,
-      site: string,
-      id: string,
-      revision: number,
-    ): Promise<ReportVersion | ReportRefusal> {
-      const report = await history(person, site, id);
-      if ("error" in report) return report;
-      return (await versionAt(pool, id, revision)) ?? NOT_FOUND;
-    },
+    open: (person: string, site: string, id: string, revision: number) =>
+      history<ReportVersion>(
+        person,
+        site,
+        id,
+        async (client) => (await versionAt(client, id, revision)) ?? NOT_FOUND,
+      ),
 
     /**
      * Puts a whole past version in the person's private draft, to preview and
@@ -185,10 +190,15 @@ export function createReportVersionsService({
       revision: number,
       { draft_id, ...draft }: RestoreReport,
     ): Promise<SavedReportDraft | ReportRefusal> {
-      const report = await history(person, site, id);
-      if ("error" in report) return report;
-      const version = await versionAt(pool, id, revision);
-      if (!version) return NOT_FOUND;
+      const past = await history<{
+        report: SavedReport;
+        version: ReportVersion;
+      }>(person, site, id, async (client, report) => {
+        const version = await versionAt(client, id, revision);
+        return version ? { report, version } : NOT_FOUND;
+      });
+      if ("error" in past) return past;
+      const { report, version } = past;
       return reports.restoreDraft(person, site, draft_id, {
         ...draft,
         report_id: id,
