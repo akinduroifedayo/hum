@@ -156,6 +156,8 @@ export * from "./schedule.ts";
 export * from "./serial-spares.ts";
 export * from "./session-status.ts";
 export * from "./shift-instants.ts";
+export * from "./shortages.ts";
+export * from "./shortages-controller.ts";
 export * from "./show-more.ts";
 export * from "./sites.ts";
 export * from "./spoken.ts";

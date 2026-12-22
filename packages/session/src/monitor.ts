@@ -36,7 +36,14 @@ import {
   parseHomePins,
   pmPinCard,
 } from "./home-pin.ts";
-import { isObject, SessionViewError, str } from "./parse.ts";
+import {
+  amount,
+  unreadable as fail,
+  list,
+  object,
+  str,
+  strOrNull,
+} from "./parse.ts";
 import {
   type PmComplianceAnswer,
   parsePmComplianceAnswer,
@@ -112,8 +119,8 @@ export function parseMonitorFilters(
   given: Record<string, unknown>,
 ): BacklogFilters {
   const known: readonly string[] = fieldsOf(widget);
-  const other = Object.keys(given).find((field) => !known.includes(field));
-  if (other !== undefined) throw new SavedViewProblem(other);
+  if (Object.keys(given).some((field) => !known.includes(field)))
+    throw new SavedViewProblem("filters");
   return parseBacklogFilters({ ...openingBacklogView.filters, ...given });
 }
 
@@ -194,19 +201,6 @@ export interface MonitorReading<T> {
   data: T;
 }
 
-function fail(what: string): never {
-  throw new SessionViewError(`${what} is not readable`);
-}
-
-const list = (value: unknown, path: string): unknown[] =>
-  Array.isArray(value) ? value : fail(path);
-const object = (value: unknown, path: string) =>
-  isObject(value) ? value : fail(path);
-const amount = (value: unknown, path: string): number =>
-  typeof value === "number" && Number.isFinite(value) ? value : fail(path);
-const strOrNull = (value: unknown, path: string) =>
-  value === null ? null : str(value, path);
-
 function parseOrder(value: unknown): MonitorOrder {
   const order = object(value, "order");
   const { status, priority } = order;
@@ -230,22 +224,32 @@ function parseWork(value: unknown): MonitorWork {
   return { scope, orders: list(work.orders, "work.orders").map(parseOrder) };
 }
 
+export function parseMonitorPart(value: unknown): MonitorStockItem["part"] {
+  const part = object(value, "part");
+  return {
+    id: str(part.id, "part.id"),
+    code: str(part.code, "part.code"),
+    name: str(part.name, "part.name"),
+    stock_unit: str(part.stock_unit, "part.stock_unit"),
+  };
+}
+
+export function parseMonitorStoreroom(
+  value: unknown,
+): MonitorStockItem["storeroom"] {
+  const storeroom = object(value, "storeroom");
+  return {
+    id: str(storeroom.id, "storeroom.id"),
+    name: str(storeroom.name, "storeroom.name"),
+  };
+}
+
 function parseStockItem(value: unknown): MonitorStockItem {
   const item = object(value, "item");
-  const part = object(item.part, "item.part");
-  const storeroom = object(item.storeroom, "item.storeroom");
   return {
     target_id: str(item.target_id, "item.target_id"),
-    part: {
-      id: str(part.id, "part.id"),
-      code: str(part.code, "part.code"),
-      name: str(part.name, "part.name"),
-      stock_unit: str(part.stock_unit, "part.stock_unit"),
-    },
-    storeroom: {
-      id: str(storeroom.id, "storeroom.id"),
-      name: str(storeroom.name, "storeroom.name"),
-    },
+    part: parseMonitorPart(item.part),
+    storeroom: parseMonitorStoreroom(item.storeroom),
     available: amount(item.available, "item.available"),
     minimum: amount(item.minimum, "item.minimum"),
     maximum: amount(item.maximum, "item.maximum"),
@@ -377,7 +381,7 @@ const parsers: { [W in MonitorWidget]: (data: unknown) => MonitorData[W] } = {
   crew: parseCrewHome,
 };
 
-function parseReading<T>(
+export function parseMonitorReading<T>(
   body: unknown,
   asked: { site: string; filters: BacklogFilters },
   parse: (data: unknown) => T,
@@ -398,13 +402,14 @@ export const parseMonitorAnswer = <W extends MonitorWidget>(
   widget: W,
   body: unknown,
   asked: { site: string; filters: BacklogFilters },
-): MonitorReading<MonitorData[W]> => parseReading(body, asked, parsers[widget]);
+): MonitorReading<MonitorData[W]> =>
+  parseMonitorReading(body, asked, parsers[widget]);
 
 export const parseMonitorPinAnswer = (
   body: unknown,
   { site, id }: { site: string; id: string },
 ): MonitorReading<MonitorPin> =>
-  parseReading(
+  parseMonitorReading(
     body,
     { site, filters: openingBacklogView.filters },
     (data): MonitorPin => {

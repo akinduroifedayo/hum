@@ -178,8 +178,9 @@ export function createPlannerHome({
   day?: string | undefined;
   dataChanged?: (listener: () => void) => () => void;
 }) {
-  const opened = who();
-  const { time_zone } = currentSite(opened.session);
+  const { person_id: openedBy, session: initialSession } = who();
+  const openedSite = initialSession.currentSiteCode;
+  const { time_zone } = currentSite(initialSession);
   let chosen = day;
   let lost: MonitorLoss | null = null;
   let closed = false;
@@ -199,8 +200,8 @@ export function createPlannerHome({
   function permitted(): boolean {
     const { person_id, session } = who();
     return (
-      person_id === opened.person_id &&
-      session.currentSiteCode === opened.session.currentSiteCode &&
+      person_id === openedBy &&
+      session.currentSiteCode === openedSite &&
       !session.guest &&
       mayHere(session, "readSiteRecords") &&
       mayHere(session, "planWorkOrders")

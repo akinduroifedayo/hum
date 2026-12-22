@@ -77,6 +77,7 @@ import { createReportRuns } from "./report-runs.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { createSitePerformanceService } from "./site-performance.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { sweepStockAlerts } from "./stock-replenishment.ts";
@@ -352,6 +353,11 @@ const services = databaseUrl
       reportBuilder: createReportBuilderService({ pool }),
       reportFormulas: createReportFormulasService({ pool }),
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      sitePerformance: createSitePerformanceService({
+        pool,
+        backlog,
+        pmCompliance,
+      }),
       pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({

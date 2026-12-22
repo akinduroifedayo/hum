@@ -43,6 +43,7 @@ const SERVICES = [
   "reportBuilder",
   "reportFormulas",
   "reportRuns",
+  "sitePerformance",
   "pmCompliance",
   "pmComplianceViews",
   "pmDrafts",
@@ -261,6 +262,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/home-layout-names": "person_only",
       "/api/sites/:siteId/home-layouts/:surface": "person_only",
       "/api/sites/:siteId/home-layouts/:surface/draft": "person_only",
+      "/api/sites/:siteId/monitor/shortages": "person_only",
       "/api/sites/:siteId/monitor/:widget": "person_only",
       "/api/sites/:siteId/monitor/pins/:id": "person_only",
       "/api/sites/:siteId/home-start": "person_only",
@@ -300,6 +302,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
     assert.deepEqual(names.sort(), [
       "GET /api/sites/:siteId/monitor/:widget",
       "GET /api/sites/:siteId/monitor/pins/:id",
+      "GET /api/sites/:siteId/monitor/shortages",
       "GET /api/sites/:siteId/my-requests",
       "GET /api/sites/:siteId/my-requests/labels",
     ]);
