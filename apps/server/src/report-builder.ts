@@ -152,6 +152,8 @@ async function openReport(
 
 interface RunPlan {
   report_id: string | null;
+  /** Shows unpublished changes, so a viewer of the report may not export it. */
+  from_draft: boolean;
   name: string;
   definition: ReportDefinition;
 }
@@ -205,6 +207,7 @@ async function planOf(
   if (source.kind === "definition")
     return {
       report_id: null,
+      from_draft: false,
       name: source.name,
       definition: resolveReportDefinition(source.definition),
     };
@@ -223,6 +226,7 @@ async function planOf(
     if ("error" in target) return target;
     return {
       report_id: target.report?.id ?? null,
+      from_draft: true,
       name: draft.name,
       definition: resolveReportDefinition(draft.definition),
     };
@@ -232,6 +236,7 @@ async function planOf(
   if (!report) return NOT_FOUND;
   const run = {
     report_id: report.id,
+    from_draft: false,
     name: report.name,
     definition: resolveReportDefinition(report.definition),
   };

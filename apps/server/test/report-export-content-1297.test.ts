@@ -111,18 +111,23 @@ const input = (
   ...over,
 });
 
-/** Reads a whole file of quoted cells, so a stray quote or comma fails. */
+/** Reads a whole file one quoted cell at a time, so a stray quote or comma fails. */
 function rowsOf(csv: string): Record<string, string>[] {
   assert.ok(csv.startsWith("\uFEFF") && csv.endsWith("\r\n"));
-  const lines = csv
-    .slice(1, -2)
-    .split('"\r\n"')
-    .map((line) =>
-      line
-        .replace(/^"|"$/g, "")
-        .split('","')
-        .map((cell) => cell.replaceAll('""', '"')),
-    );
+  const cell = /"((?:[^"]|"")*)"(,|\r\n)/y;
+  cell.lastIndex = 1;
+  const lines: string[][] = [];
+  let line: string[] = [];
+  while (cell.lastIndex < csv.length) {
+    const from = cell.lastIndex;
+    const found = cell.exec(csv);
+    assert.ok(found, `no quoted cell at ${from}`);
+    const [, text = "", end] = found;
+    line.push(text.replaceAll('""', '"'));
+    if (end === ",") continue;
+    lines.push(line);
+    line = [];
+  }
   const [head = [], ...rest] = lines;
   return rest.map((cells) => {
     assert.equal(cells.length, head.length);

@@ -395,7 +395,7 @@ export function reportDetailCsv(input: ReportExportInput): string {
   };
   const rows = input.results.flatMap((result) => {
     const { title: chart, measure, asOf, gaps } = chartFacts(input, result);
-    return detailRows(result, gaps).map((row): DetailRow => ({
+    return detailRows(result, gaps).map((row) => ({
       ...row,
       chart,
       measure,

@@ -202,6 +202,7 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
     assert.deepEqual(await redacted("report_run"), ["content"]);
     assert.deepEqual(await redacted("report_draft"), ["name", "definition"]);
+    assert.deepEqual(await redacted("report_export"), ["content"]);
   });
 
   describe("a new table", () => {

@@ -3,23 +3,56 @@ import { it } from "node:test";
 import {
   MAX_REPORT_CHARTS,
   parseReportExport,
+  parseStartReportExport,
   pmComplianceState,
   ReportProblem,
+  SessionViewError,
 } from "../src/index.ts";
 
 const id = (n: number) =>
   `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const asked = { format: "pdf", handoff: "preview", charts: [id(1), id(2)] };
+const asked = {
+  id: id(9),
+  format: "pdf",
+  handoff: "preview",
+  charts: [id(1), id(2)],
+};
 
 it("reads which charts to export, and how", () => {
-  assert.deepEqual(parseReportExport(asked), asked);
+  assert.deepEqual(parseStartReportExport(asked), asked);
   for (const format of ["summary_csv", "detail_csv"])
-    assert.equal(parseReportExport({ ...asked, format }).format, format);
+    assert.equal(parseStartReportExport({ ...asked, format }).format, format);
+});
+
+it("reads how an export is going, and refuses one that contradicts itself", () => {
+  const at = "2026-12-22T08:00:00.000Z";
+  const going = {
+    id: id(9),
+    run_id: id(8),
+    format: "pdf",
+    handoff: "preview",
+    state: "preparing",
+    record_count: 2,
+    started_at: at,
+    finished_at: null,
+  };
+  assert.deepEqual(parseReportExport(going), going);
+  const ready = { ...going, state: "ready", finished_at: at };
+  assert.deepEqual(parseReportExport(ready), ready);
+  for (const wrong of [
+    { ...going, state: "ready" },
+    { ...going, finished_at: at },
+    { ...going, state: "sent" },
+    { ...going, record_count: -1 },
+    null,
+  ])
+    assert.throws(() => parseReportExport(wrong), SessionViewError);
 });
 
 it("refuses an export it can't make whole", () => {
   const many = Array.from({ length: MAX_REPORT_CHARTS + 1 }, (_, n) => id(n));
   for (const [change, field] of [
+    [{ id: "first" }, "id"],
     [{ format: "xlsx" }, "format"],
     [{ handoff: "email" }, "handoff"],
     [{ charts: [] }, "charts"],
@@ -29,7 +62,7 @@ it("refuses an export it can't make whole", () => {
     [{ person: id(3) }, "format"],
   ] as const)
     assert.throws(
-      () => parseReportExport({ ...asked, ...change }),
+      () => parseStartReportExport({ ...asked, ...change }),
       (err) => err instanceof ReportProblem && err.field === field,
     );
 });

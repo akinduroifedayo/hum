@@ -407,6 +407,15 @@ const reportRunSweep = services
   : undefined;
 void sweepReportRuns();
 
+const sweepReportExports = () =>
+  services?.reportExports
+    .sweep()
+    .catch((err) => console.error("could not settle report exports:", err));
+const reportExportSweep = services
+  ? setInterval(sweepReportExports, 60 * 1000).unref()
+  : undefined;
+void sweepReportExports();
+
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
 const finalizeDecisions = () =>
@@ -660,6 +669,7 @@ function shutdown() {
   clearInterval(auditCleanup);
   clearInterval(timeSheetExportSweep);
   clearInterval(reportRunSweep);
+  clearInterval(reportExportSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);

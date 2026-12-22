@@ -1,5 +1,5 @@
 import type { BacklogViewField } from "./backlog-view.ts";
-import { isObject, SessionViewError } from "./parse.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
 
 export const MAX_REPORT_NAME = 80;
 
@@ -82,6 +82,19 @@ export function nameOf(value: unknown, field: ReportField): string {
   )
     throw new ReportProblem(field);
   return name;
+}
+
+export function timeOf(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
+}
+
+export function countOf(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
 }
 
 export function unique<T>(

@@ -6,11 +6,14 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import {
   newReportChart,
+  parseReportExport,
   parseReportRun,
   type ReportDefinition,
   startReportPages,
 } from "@hum/session";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { createNotificationsService } from "../src/notification-inbox.ts";
+import { dispatchEvents } from "../src/notifications.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -61,7 +64,12 @@ const addOrder = (site: string, title: string) =>
     });
   });
 
-const send = (who: Who, method: string, rest: string, body?: object) =>
+const send = async (
+  who: Who,
+  method: string,
+  rest: string,
+  body?: object,
+): Promise<Response> =>
   h.app.request(`/api/sites/${rest}`, {
     method,
     headers: { ...h.bearer(tokens[who]), "content-type": "application/json" },
@@ -97,20 +105,47 @@ const preview = (definition: ReportDefinition) => ({
   definition,
 });
 const chartIds = ({ charts }: ReportDefinition) => charts.map(({ id }) => id);
+const asking = (charts: string[], over: object = {}) => ({
+  id: randomUUID(),
+  format: "summary_csv" as const,
+  handoff: "download" as const,
+  charts,
+  ...over,
+});
 
-const make = (
+const ask = (
   who: Who,
   run: string,
   charts: string[],
   over: object = {},
   site = north,
 ) =>
-  send(who, "POST", `${site}/report-runs/${run}/exports`, {
-    format: "summary_csv",
-    handoff: "download",
-    charts,
-    ...over,
-  });
+  send(who, "POST", `${site}/report-runs/${run}/exports`, asking(charts, over));
+
+/** Makes one file and answers with its path. */
+async function made(
+  who: Who,
+  run: string,
+  charts: string[],
+  over: object = {},
+): Promise<string> {
+  const started = await ask(who, run, charts, over);
+  assert.equal(started.status, 202, await started.clone().text());
+  const { id } = parseReportExport(await started.json());
+  const path = `${north}/report-runs/${run}/exports/${id}`;
+  for (let tries = 0; tries < 200; tries += 1) {
+    const going = await send(who, "GET", path);
+    const { state } = parseReportExport(await going.json());
+    if (state === "ready") return path;
+    assert.equal(state, "preparing");
+    await sleep(10);
+  }
+  throw new Error("the export never finished");
+}
+const fileAt = (who: Who, path: string) => send(who, "GET", `${path}/file`);
+const fileOf = async (...asked: Parameters<typeof made>) =>
+  fileAt(asked[0], await made(...asked));
+
 async function refused(res: Response, status: number, error: string) {
   assert.deepEqual([res.status, await res.json()], [status, { error }]);
 }
@@ -121,33 +156,73 @@ async function logged(run: string) {
     handoff: string;
     charts: string[];
     record_count: number;
+    retrieved: boolean;
   }>(
-    `SELECT person_id, format, handoff, charts, record_count
+    `SELECT person_id, format, handoff, charts, record_count,
+       retrieved_at IS NOT NULL AS retrieved
      FROM report_export WHERE run_id = $1 ORDER BY created_at`,
     [run],
   );
   return rows;
 }
 
-async function sharedReport() {
+async function sharedReport(access: "viewer" | "editor" = "viewer") {
   const id = randomUUID();
+  const name = `Report ${id}`;
   const definition = twoCharts();
   const saved = await send("owner", "PUT", `${north}/reports/${id}`, {
-    name: `Report ${id}`,
+    name,
     revision: 0,
     definition,
   });
   assert.equal(saved.status, 200);
   const grant = `${north}/reports/${id}/grants/${reader}`;
-  const given = await send("owner", "PUT", grant, { access: "viewer" });
+  const given = await send("owner", "PUT", grant, { access });
   assert.equal(given.status, 200);
-  const run = await ready("reader", {
-    kind: "report",
-    report_id: id,
-    view_id: null,
-  });
-  return { grant, run, charts: chartIds(definition) };
+  const source = { kind: "report", report_id: id, view_id: null };
+  return { id, name, definition, grant, source, charts: chartIds(definition) };
 }
+
+/** A service whose PDFs wait at the first step of drawing until released. */
+function heldExports(
+  over: Partial<Parameters<typeof createReportExports>[0]> = {},
+) {
+  let reached = () => {};
+  let release = () => {};
+  const drawing = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const exports = createReportExports({
+    pool: h.appPool,
+    fonts: async () => {
+      reached();
+      await gate;
+      return nodeLabelFonts();
+    },
+    ...over,
+  });
+  return { exports, drawing, release: () => release() };
+}
+const pdfOf = (charts: string[]) => ({
+  ...asking(charts),
+  format: "pdf" as const,
+});
+
+const notices = async (run: string) => {
+  await dispatchEvents(h.appPool);
+  const page = await createNotificationsService({ pool: h.appPool }).list(
+    owner,
+    "all",
+    null,
+  );
+  assert.ok("notifications" in page);
+  return page.notifications
+    .filter((n) => n.record_id === run)
+    .map((n) => [n.kind, n.title]);
+};
 
 it("makes each file from one run at this site and logs it", async () => {
   await withActor(h.pool, h.admin, (tx) =>
@@ -157,7 +232,7 @@ it("makes each file from one run at this site and logs it", async () => {
   const run = await ready("owner", preview(definition));
   const [backlog = "", compliance = ""] = chartIds(definition);
 
-  const summary = await make("owner", run, [backlog, compliance]);
+  const summary = await fileOf("owner", run, [backlog, compliance]);
   assert.equal(summary.status, 200);
   assert.equal(summary.headers.get("cache-control"), "no-store");
   assert.equal(
@@ -168,30 +243,33 @@ it("makes each file from one run at this site and logs it", async () => {
   assert.match(figures, /"Backlog work orders".*"2","Work orders"/);
   assert.match(figures, /"At least 90%","No data"/);
 
-  const detail = await make("owner", run, [backlog], { format: "detail_csv" });
-  const records = await detail.text();
+  const path = await made("owner", run, [backlog], { format: "detail_csv" });
+  const base = {
+    person_id: owner,
+    handoff: "download",
+    record_count: 2,
+  };
+  const first = {
+    ...base,
+    format: "summary_csv",
+    charts: [backlog, compliance],
+    retrieved: true,
+  };
+  const second = { ...base, format: "detail_csv", charts: [backlog] };
+  assert.deepEqual(await logged(run), [first, { ...second, retrieved: false }]);
+  const records = await (await fileAt("owner", path)).text();
   assert.match(records, /"'=1\+1"/);
   assert.match(records, /"Sample repair"/);
   assert.doesNotMatch(records, /Elsewhere/);
+  assert.deepEqual(await logged(run), [first, { ...second, retrieved: true }]);
 
-  assert.deepEqual(await logged(run), [
-    {
-      person_id: owner,
-      format: "summary_csv",
-      handoff: "download",
-      charts: [backlog, compliance],
-      record_count: 2,
-    },
-    {
-      person_id: owner,
-      format: "detail_csv",
-      handoff: "download",
-      charts: [backlog],
-      record_count: 2,
-    },
-  ]);
   const trail = await send("admin", "GET", `${north}/audit`);
   assert.doesNotMatch(await trail.text(), /report_export|Weekly review/);
+  const audited = await h.pool.query<{ content: string }>(
+    `SELECT DISTINCT after_value ->> 'content' AS content FROM audit_entry
+     WHERE table_name = 'report_export'`,
+  );
+  assert.deepEqual(audited.rows, [{ content: "[redacted]" }]);
 });
 
 it("previews a PDF with the company, title, commentary and chosen figures", async () => {
@@ -213,7 +291,7 @@ it("previews a PDF with the company, title, commentary and chosen figures", asyn
     },
   };
   const run = await ready("owner", preview(definition));
-  const res = await make("owner", run, chartIds(definition).slice(0, 1), {
+  const res = await fileOf("owner", run, chartIds(definition).slice(0, 1), {
     format: "pdf",
     handoff: "preview",
   });
@@ -249,86 +327,235 @@ it("refuses anyone else, another site and a chart the run doesn't have", async (
   const definition = twoCharts();
   const run = await ready("owner", preview(definition));
   const charts = chartIds(definition);
-  await refused(await make("reader", run, charts), 404, "not_found");
-  await refused(await make("admin", run, charts), 404, "not_found");
-  await refused(await make("owner", run, charts, {}, south), 404, "not_found");
+  await refused(await ask("reader", run, charts), 404, "not_found");
+  await refused(await ask("admin", run, charts), 404, "not_found");
+  await refused(await ask("owner", run, charts, {}, south), 404, "not_found");
   await refused(
-    await make("owner", run, [...charts, randomUUID()]),
+    await ask("owner", run, [...charts, randomUUID()]),
     404,
     "not_found",
   );
-  const bad = await make("owner", run, []);
+  const bad = await ask("owner", run, []);
   assert.deepEqual(
     [bad.status, await bad.json()],
     [400, { error: "bad_request", field: "charts" }],
   );
   assert.deepEqual(await logged(run), []);
+
+  const path = await made("owner", run, charts);
+  for (const who of ["reader", "admin"] as const) {
+    await refused(await send(who, "GET", path), 404, "not_found");
+    await refused(await send(who, "POST", `${path}/cancel`), 404, "not_found");
+    await refused(await fileAt(who, path), 404, "not_found");
+  }
 });
 
-it("checks access again for each file, and a grant given back doesn't revive the run", async () => {
-  const { grant, run, charts } = await sharedReport();
-  assert.equal((await make("reader", run, charts)).status, 200);
+it("keeps a draft's files from an editor who became a viewer", async () => {
+  const title = "Unpublished title";
+  const report = await sharedReport("editor");
+  const { charts } = report;
+  const draft = randomUUID();
+  const saved = await send("reader", "PUT", `${north}/report-drafts/${draft}`, {
+    report_id: report.id,
+    base: 1,
+    revision: 0,
+    name: title,
+    definition: report.definition,
+  });
+  assert.equal(saved.status, 200);
+  const run = await ready("reader", { kind: "draft", draft_id: draft });
+  const paths: string[] = [];
+  for (const format of ["summary_csv", "detail_csv", "pdf"]) {
+    const path = await made("reader", run, charts, { format });
+    assert.equal((await fileAt("reader", path)).status, 200);
+    paths.push(path);
+  }
+  const [summary = ""] = paths;
+  assert.ok((await (await fileAt("reader", summary)).text()).includes(title));
+
+  const change = (access: string) =>
+    send("owner", "PUT", report.grant, { access });
+  assert.equal((await change("viewer")).status, 200);
+  for (const path of paths) {
+    await refused(await fileAt("reader", path), 404, "not_found");
+    await refused(await send("reader", "GET", path), 404, "not_found");
+  }
+  for (const format of ["summary_csv", "detail_csv", "pdf"])
+    await refused(
+      await ask("reader", run, charts, { format }),
+      404,
+      "not_found",
+    );
+
+  const published = await ready("reader", report.source);
+  const file = await (await fileOf("reader", published, charts)).text();
+  assert.ok(file.includes(report.name));
+  assert.ok(!file.includes(title));
+});
+
+it("lets an author export the draft of a report they never saved", async () => {
+  const definition = twoCharts();
+  const draft = randomUUID();
+  const saved = await send("owner", "PUT", `${north}/report-drafts/${draft}`, {
+    report_id: randomUUID(),
+    base: 0,
+    revision: 0,
+    name: "Not saved yet",
+    definition,
+  });
+  assert.equal(saved.status, 200);
+  const run = await ready("owner", { kind: "draft", draft_id: draft });
+  const file = await fileOf("owner", run, chartIds(definition));
+  assert.equal(file.status, 200);
+});
+
+it("checks access again at each retrieval, and clears the files of a run that ends", async () => {
+  const { grant, source, charts } = await sharedReport();
+  const run = await ready("reader", source);
+  const path = await made("reader", run, charts);
+  assert.equal((await fileAt("reader", path)).status, 200);
   assert.equal((await send("owner", "DELETE", grant)).status, 200);
-  await refused(await make("reader", run, charts), 404, "not_found");
+  await refused(await fileAt("reader", path), 404, "not_found");
+  await refused(await ask("reader", run, charts), 404, "not_found");
+
   await send("owner", "PUT", grant, { access: "viewer" });
-  await refused(await make("reader", run, charts), 409, "run_not_ready");
-  assert.equal((await logged(run)).length, 1);
+  await refused(await fileAt("reader", path), 409, "run_not_ready");
+  await refused(await ask("reader", run, charts), 409, "run_not_ready");
+  const stored = await h.pool.query<{ state: string; content: unknown }>(
+    "SELECT state, content FROM report_export WHERE run_id = $1",
+    [run],
+  );
+  assert.deepEqual(stored.rows, [{ state: "expired", content: null }]);
 });
 
-it("lets a revocation wait for a file being made, then refuses the next", async () => {
-  const { grant, run, charts } = await sharedReport();
-  let rendering = () => {};
-  let finish = () => {};
-  const started = new Promise<void>((resolve) => {
-    rendering = resolve;
+it("drops a file whose reader lost the report while it was made", async () => {
+  const { grant, source, charts } = await sharedReport();
+  const run = await ready("reader", source);
+  const { exports, drawing, release } = heldExports();
+  const asked = pdfOf(charts);
+  assert.ok(!("error" in (await exports.start(reader, north, run, asked))));
+  await drawing;
+  assert.equal((await send("owner", "DELETE", grant)).status, 200);
+  release();
+  await exports.idle();
+  assert.deepEqual(await exports.read(reader, north, run, asked.id), {
+    error: "not_found",
   });
-  const held = new Promise<void>((resolve) => {
-    finish = resolve;
+  await send("owner", "PUT", grant, { access: "viewer" });
+  const after = await exports.read(reader, north, run, asked.id);
+  assert.ok(!("error" in after));
+  assert.equal(after.state, "failed");
+});
+
+it("cancels an export for good, tells nobody, and lets another start", async () => {
+  const definition = twoCharts();
+  const run = await ready("owner", preview(definition));
+  const charts = chartIds(definition);
+  const { exports, drawing, release } = heldExports({ backgroundAbove: 0 });
+  const asked = pdfOf(charts);
+  const started = await exports.start(owner, north, run, asked);
+  assert.ok(!("error" in started));
+  assert.equal(started.state, "preparing");
+  await drawing;
+  assert.deepEqual(await exports.start(owner, north, run, asked), started);
+  assert.deepEqual(await exports.start(owner, north, run, pdfOf(charts)), {
+    error: "export_active",
   });
-  const slow = createReportExports({
-    pool: h.appPool,
+  assert.deepEqual(await exports.file(owner, north, run, asked.id), {
+    error: "export_not_ready",
+  });
+
+  const cancelled = await exports.cancel(owner, north, run, asked.id);
+  assert.ok(!("error" in cancelled));
+  assert.equal(cancelled.state, "cancelled");
+  release();
+  await exports.idle();
+  assert.deepEqual(await exports.read(owner, north, run, asked.id), cancelled);
+  assert.deepEqual(await exports.file(owner, north, run, asked.id), {
+    error: "export_not_ready",
+  });
+  assert.deepEqual(await notices(run), []);
+
+  const path = await made("owner", run, charts);
+  const late = await send("owner", "POST", `${path}/cancel`);
+  assert.equal(parseReportExport(await late.json()).state, "ready");
+  assert.equal((await fileAt("owner", path)).status, 200);
+});
+
+it("tells only its person when a large file is ready or couldn't be made", async () => {
+  const definition = twoCharts();
+  const charts = chartIds(definition);
+  const small = await ready("owner", preview(definition));
+  await made("owner", small, charts);
+  assert.deepEqual(await notices(small), []);
+
+  const large = await ready("owner", preview(definition));
+  const { exports, release } = heldExports({ backgroundAbove: 0 });
+  release();
+  await exports.start(owner, north, large, pdfOf(charts));
+  await exports.idle();
+  assert.deepEqual(await notices(large), [
+    ["report_export_ready", "Weekly review"],
+  ]);
+  const told = await h.pool.query<{ person_id: string }>(
+    "SELECT person_id FROM notification WHERE record_id = $1",
+    [large],
+  );
+  assert.deepEqual(told.rows, [{ person_id: owner }]);
+
+  const failing = await ready("owner", preview(definition));
+  const broken = heldExports({
+    backgroundAbove: 0,
     fonts: async () => {
-      rendering();
-      await held;
-      return nodeLabelFonts();
+      throw new Error("sample failure");
     },
   });
-  const making = slow.make(reader, north, run, {
-    format: "pdf",
-    handoff: "download",
-    charts,
+  const asked = pdfOf(charts);
+  await broken.exports.start(owner, north, failing, asked);
+  await broken.exports.idle();
+  const after = await broken.exports.read(owner, north, failing, asked.id);
+  assert.ok(!("error" in after));
+  assert.equal(after.state, "failed");
+  assert.deepEqual(await notices(failing), [
+    ["report_export_failed", "Weekly review"],
+  ]);
+});
+
+it("fails an export no process finished", async () => {
+  const definition = twoCharts();
+  const run = await ready("owner", preview(definition));
+  const charts = chartIds(definition);
+  const { exports } = heldExports({
+    staleAfterMs: -60_000,
+    schedule: () => {},
   });
-  await started;
-  let revoked = false;
-  const revoking = send("owner", "DELETE", grant).then((res) => {
-    revoked = true;
-    return res;
-  });
-  await sleep(100);
-  assert.equal(revoked, false);
-  finish();
-  assert.ok(!("error" in (await making)));
-  assert.equal((await revoking).status, 200);
-  await refused(await make("reader", run, charts), 404, "not_found");
+  const lost = asking(charts);
+  assert.ok(!("error" in (await exports.start(owner, north, run, lost))));
+  await exports.sweep();
+  const swept = await exports.read(owner, north, run, lost.id);
+  assert.ok(!("error" in swept));
+  assert.equal(swept.state, "failed");
+  assert.equal((await fileOf("owner", run, charts)).status, 200);
 });
 
 it("refuses a run that expired or lost its site role", async () => {
   const definition = twoCharts();
   const run = await ready("owner", preview(definition));
   const charts = chartIds(definition);
-  const later = createReportExports({
-    pool: h.appPool,
-    fonts: nodeLabelFonts,
+  const path = await made("owner", run, charts);
+  const id = path.split("/").at(-1) ?? "";
+  const { exports: later } = heldExports({
     now: () => Date.now() + 8 * 24 * 60 * 60 * 1000,
   });
-  const request = {
-    format: "summary_csv",
-    handoff: "download",
-    charts,
-  } as const;
-  assert.deepEqual(await later.make(owner, north, run, request), {
-    error: "run_not_ready",
-  });
+  const notReady = { error: "run_not_ready" };
+  assert.deepEqual(
+    await later.start(owner, north, run, asking(charts)),
+    notReady,
+  );
+  assert.deepEqual(await later.file(owner, north, run, id), notReady);
+  const old = await later.read(owner, north, run, id);
+  assert.ok(!("error" in old));
+  assert.equal(old.state, "expired");
 
   const member = await h.pool.query<{ id: string }>(
     "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
@@ -339,25 +566,30 @@ it("refuses a run that expired or lost its site role", async () => {
       updateRecord(tx, "site_member", member.rows[0]?.id ?? "", { roles }),
     );
   await setRoles(["Requester"]);
-  await refused(await make("owner", run, charts), 404, "not_found");
+  await refused(await fileAt("owner", path), 404, "not_found");
+  await refused(await ask("owner", run, charts), 404, "not_found");
   await setRoles(["Viewer"]);
-  await refused(await make("owner", run, charts), 409, "run_not_ready");
-  assert.deepEqual(await logged(run), []);
+  await refused(await fileAt("owner", path), 409, "run_not_ready");
+  await refused(await ask("owner", run, charts), 409, "run_not_ready");
 });
 
-it("keeps the log to its own person and never changes it", async () => {
+it("keeps an export to its own person, and what was asked for never changes", async () => {
   const definition = twoCharts();
   const run = await ready("owner", preview(definition));
-  assert.equal((await make("owner", run, chartIds(definition))).status, 200);
-  const { rows } = await h.pool.query<{ id: string }>(
-    "SELECT id FROM report_export WHERE run_id = $1",
-    [run],
+  const path = await made("owner", run, chartIds(definition));
+  const id = path.split("/").at(-1) ?? "";
+  const change = (person: string, changes: object) =>
+    withActor(h.appPool, person, (tx) =>
+      updateRecord(tx, "report_export", id, { ...changes }),
+    );
+  await assert.rejects(change(owner, { format: "pdf" }), /report_export_fixed/);
+  await assert.rejects(
+    change(owner, { content: Buffer.from("changed") }),
+    /report_export_fixed/,
   );
   await assert.rejects(
-    withActor(h.appPool, owner, (tx) =>
-      updateRecord(tx, "report_export", rows[0]?.id ?? "", { format: "pdf" }),
-    ),
-    /report_export_fixed/,
+    change(reader, { retrieved_at: new Date() }),
+    /report_not_owner/,
   );
   await assert.rejects(
     withActor(h.appPool, reader, (tx) =>
