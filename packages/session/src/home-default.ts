@@ -16,6 +16,7 @@ import {
   exactly,
   MAX_SAVED_VIEW_NAME,
   oneOf,
+  type SavedViewField,
   SavedViewProblem,
 } from "./saved-view.ts";
 
@@ -36,7 +37,7 @@ interface Widget<K extends HomePinKind, S> {
 }
 
 /** What a section shows, never whose pin it was or what it read. */
-export type HomeWidget =
+export type HomeDefaultWidget =
   | Widget<"backlog", BacklogViewSettings>
   | Widget<"pm_compliance", PmComplianceViewSettings>;
 
@@ -50,7 +51,7 @@ interface HomeDefaultHead {
 
 export interface SaveHomeDefault extends HomeDefaultHead {
   /** In reading order, whatever is urgent. */
-  widgets: HomeWidget[];
+  widgets: HomeDefaultWidget[];
 }
 
 /** What a person sees before they open or preview it. */
@@ -59,7 +60,7 @@ export interface HomeDefaultCard extends HomeDefaultHead {
 }
 
 export interface HomeDefault extends HomeDefaultCard {
-  widgets: HomeWidget[];
+  widgets: HomeDefaultWidget[];
 }
 
 export type HomeDefaultRefusal =
@@ -124,14 +125,14 @@ export function homeStartOf({
 const MAX_SUMMARY = 200;
 const MAX_WIDGETS = 24;
 
-function textOf(value: unknown, max: number, field: string): string {
+function textOf(value: unknown, max: number, field: SavedViewField): string {
   const text = typeof value === "string" ? value.trim() : "";
   if (text.length === 0 || text.length > max || /\p{Cc}/u.test(text))
     throw new SavedViewProblem(field);
   return text;
 }
 
-function idOf(value: unknown, field: string): string {
+function idOf(value: unknown, field: SavedViewField): string {
   if (!isUuid(value)) throw new SavedViewProblem(field);
   return value.toLowerCase();
 }
@@ -165,7 +166,7 @@ function audienceOf(value: unknown): HomeAudience {
   }
 }
 
-function widgetOf(value: unknown): HomeWidget {
+function widgetOf(value: unknown): HomeDefaultWidget {
   const field = "widgets";
   const given = exactly(value, ["kind", "name", "size", "settings"], field);
   const shown = {
@@ -190,7 +191,7 @@ function widgetOf(value: unknown): HomeWidget {
   }
 }
 
-function widgetsOf(value: unknown): HomeWidget[] {
+function widgetsOf(value: unknown): HomeDefaultWidget[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_WIDGETS)
     throw new SavedViewProblem("widgets");
   return value.map(widgetOf);

@@ -32,7 +32,17 @@ export type SavedViewField =
   | "filters"
   | "sort"
   | "columns"
-  | "range";
+  | "range"
+  | "id"
+  | "kind"
+  | "summary"
+  | "audience"
+  | "widgets"
+  | "default"
+  | "defaults"
+  | "start"
+  | "design"
+  | "to_add";
 
 /** Settings Hum can't keep whole: refused, never repaired by leaving some out. */
 export class SavedViewProblem extends SessionViewError {
@@ -67,18 +77,24 @@ export function oneOf<T extends string | number>(
   return found;
 }
 
-export function parseSaveView<S>(
-  body: unknown,
-  parseSettings: (value: unknown) => S,
-): SaveView<S> {
-  const given = exactly(body, ["name", "revision", "settings"], "settings");
-  const name = typeof given.name === "string" ? given.name.trim() : "";
+/** A name a person typed, trimmed. */
+export function savedName(value: unknown, field: SavedViewField): string {
+  const name = typeof value === "string" ? value.trim() : "";
   if (
     name.length === 0 ||
     name.length > MAX_SAVED_VIEW_NAME ||
     /\p{Cc}/u.test(name)
   )
-    throw new SavedViewProblem("name");
+    throw new SavedViewProblem(field);
+  return name;
+}
+
+export function parseSaveView<S>(
+  body: unknown,
+  parseSettings: (value: unknown) => S,
+): SaveView<S> {
+  const given = exactly(body, ["name", "revision", "settings"], "settings");
+  const name = savedName(given.name, "name");
   const { revision } = given;
   if (
     typeof revision !== "number" ||

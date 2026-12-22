@@ -21,6 +21,7 @@ import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles, heldList, mayDo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { publishedTo } from "./home-audience.ts";
+import { lockHomeStart, pointHomeStart } from "./home-start-choice.ts";
 import { pmViewRangeRefusal } from "./pm-compliance-views.ts";
 import { pmShared } from "./pms.ts";
 import type { SettingsRefusal } from "./saved-views.ts";
@@ -155,7 +156,10 @@ async function startOf(
        OR EXISTS (SELECT 1 FROM home_layout l
                   WHERE l.site_id = $1 AND l.person_id = $2
                     AND l.deleted_at IS NULL
-                    AND l.placements IS NOT NULL) AS has_own
+                    AND l.placements IS NOT NULL
+                    AND (l.name_id IS NULL OR EXISTS (
+                      SELECT 1 FROM home_layout_name n
+                      WHERE n.id = l.name_id AND n.deleted_at IS NULL))) AS has_own
      FROM (SELECT 1) one
      LEFT JOIN home_start_choice c
        ON c.site_id = $1 AND c.person_id = $2 AND c.deleted_at IS NULL`,
@@ -332,10 +336,7 @@ export function createHomeDefaultsService({
         pool,
         person,
         async (tx) => {
-          await tx.client.query(
-            "SELECT pg_advisory_xact_lock(hashtextextended('home_start_choice:' || $1::text || ':' || $2::text, 0))",
-            [site, person],
-          );
+          await lockHomeStart(tx, person, site);
           const held = await readablePmSite(tx.client, person, site);
           if (!held) return NOT_FOUND;
           if (choice.kind === "default") {
@@ -348,29 +349,8 @@ export function createHomeDefaultsService({
             if (!rows[0]) return NOT_FOUND;
             if (rows[0].version !== choice.revision) return CHANGED;
           }
-          const home_default_id = choice.kind === "default" ? choice.id : null;
-          const { rows } = await tx.client.query<{
-            id: string;
-            home_default_id: string | null;
-          }>(
-            `SELECT id, home_default_id FROM home_start_choice
-             WHERE site_id = $1 AND person_id = $2`,
-            [site, person],
-          );
-          const kept = rows[0];
-          if (!kept || kept.home_default_id !== home_default_id) {
-            await actAs(tx, held, "readSiteRecords");
-            if (kept)
-              await updateRecord(tx, "home_start_choice", kept.id, {
-                home_default_id,
-              });
-            else
-              await createRecord(tx, "home_start_choice", {
-                site_id: site,
-                person_id: person,
-                home_default_id,
-              });
-          }
+          const id = choice.kind === "default" ? choice.id : null;
+          await pointHomeStart(tx, person, site, held, id);
           return startOf(tx.client, person, site, held);
         },
       ),

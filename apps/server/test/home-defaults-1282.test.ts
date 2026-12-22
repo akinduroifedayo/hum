@@ -5,7 +5,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   backlogViewSettings,
   type HomeAudience,
-  type HomeWidget,
+  type HomeDefaultWidget,
   newReportChart,
   openingBacklogView,
   openingPmComplianceView,
@@ -120,13 +120,13 @@ const refused = (res: Answer, status: number, error: string) =>
 const defaults = (on = site) => `/api/sites/${on}/home-defaults`;
 const startPath = (on = site) => `/api/sites/${on}/home-start`;
 
-const backlog: HomeWidget = {
+const backlog: HomeDefaultWidget = {
   kind: "backlog",
   name: "Backlog",
   size: "small",
   settings: backlogViewSettings(openingBacklogView),
 };
-const compliance: HomeWidget = {
+const compliance: HomeDefaultWidget = {
   kind: "pm_compliance",
   name: "PM compliance",
   size: "large",
@@ -414,7 +414,7 @@ it("never carries the publisher's pins, views or another site's records", async 
         filters: { ...openingBacklogView.filters, asset: randomUUID() },
       },
     },
-  ] as HomeWidget[])
+  ] as HomeDefaultWidget[])
     refused(
       await put(randomUUID(), { ...layout(SITE), widgets: [widget] }),
       409,
