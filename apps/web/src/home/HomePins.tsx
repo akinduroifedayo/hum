@@ -50,6 +50,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -337,18 +338,13 @@ export function PinCard({
         span="full"
         actions={
           follow ? (
-            <label className="home-check">
-              <input
-                type="checkbox"
-                checked={follow.follows}
-                disabled={!context.online}
-                onChange={(event) => {
-                  const { checked } = event.target;
-                  void change(() => follow.set(checked));
-                }}
-              />
+            <Checkbox
+              isSelected={follow.follows}
+              isDisabled={!context.online}
+              onChange={(follows) => void change(() => follow.set(follows))}
+            >
               {t("web.home.filters.follow")}
-            </label>
+            </Checkbox>
           ) : null
         }
       >

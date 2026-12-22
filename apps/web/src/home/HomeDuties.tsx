@@ -33,6 +33,7 @@ import {
   type SiteMeasure,
 } from "@hum/session/site-performance";
 import { type ReactNode, useEffect, useRef } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { writeSignal } from "../api-call.ts";
 import { createShortagesRead } from "../monitor-api.ts";
 import { createPlannerHomeRead } from "../planner-home-api.ts";
@@ -948,16 +949,12 @@ export function SiteWork({
       count={slot.value?.data.orders.length}
       span="full"
       actions={
-        <label className="home-check">
-          <input
-            type="checkbox"
-            checked={following.follows}
-            onChange={(event) =>
-              monitor.follow("assigned_work", event.target.checked)
-            }
-          />
+        <Checkbox
+          isSelected={following.follows}
+          onChange={(follow) => monitor.follow("assigned_work", follow)}
+        >
           {t("web.home.filters.follow")}
-        </label>
+        </Checkbox>
       }
     >
       <SlotBody

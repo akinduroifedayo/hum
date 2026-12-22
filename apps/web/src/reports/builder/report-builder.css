@@ -89,7 +89,8 @@
   transform: scale(var(--press-scale));
 }
 :is(.rb-text-btn, .rb-icon-btn, .rb-tab, .rb-block):focus-visible,
-:is(.rb-more, .rb-section) > summary:focus-visible {
+:is(.rb-more, .rb-section) > summary:focus-visible,
+.rb-inspector-head h2:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -517,7 +518,6 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  outline: none;
 }
 .rb-inspector-fields {
   display: grid;
