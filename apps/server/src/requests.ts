@@ -1373,7 +1373,6 @@ export function createRequestsService({
         location_id: r.location_id,
         description: r.description,
         state: r.state,
-        // A Requester sees the state, not the work order or who decided (Q9).
         work_order_id: all ? r.work_order_id : null,
         reject_reason: r.reject_reason,
         decided_at: r.decided_at?.toISOString() ?? null,
@@ -1499,7 +1498,6 @@ export function createRequestsService({
   };
 }
 
-/** The site's labels by code: every one, or only those open for a request. */
 async function codesAt(
   db: Db,
   siteId: string,
@@ -1519,7 +1517,6 @@ async function codesAt(
   return res.rows;
 }
 
-/** A current Requester at the site, and whether they may send from Hum there now; null for anyone else. */
 async function requesterAt(
   db: Db,
   personId: string,

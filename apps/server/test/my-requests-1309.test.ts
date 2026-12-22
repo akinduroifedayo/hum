@@ -108,6 +108,16 @@ async function approved(description: string) {
   return { id, order };
 }
 
+async function simulateMissingLinkedOrderWithoutTriggers(order: string) {
+  await withActor(h.pool, h.admin, async (tx) => {
+    await tx.client.query("SET LOCAL session_replication_role = replica");
+    await tx.client.query(
+      "UPDATE work_order SET deleted_at = now() WHERE id = $1",
+      [order],
+    );
+  });
+}
+
 async function comment(request: string, body: string, toRequester: boolean) {
   const id = randomUUID();
   const res = await call("planner", "POST", "/api/comments", {
@@ -237,14 +247,7 @@ describe("GET /api/sites/:siteId/my-requests (#1309)", () => {
 
   it("shows no status once the linked work order is gone", async () => {
     const { id, order } = await approved("Belt frayed again");
-    // Hum keeps every work order (`work_order_kept`), so this goes under the trigger.
-    await withActor(h.pool, h.admin, async (tx) => {
-      await tx.client.query("SET LOCAL session_replication_role = replica");
-      await tx.client.query(
-        "UPDATE work_order SET deleted_at = now() WHERE id = $1",
-        [order],
-      );
-    });
+    await simulateMissingLinkedOrderWithoutTriggers(order);
     const { decision } = await one(id);
     assert.equal(decision.state, "approved");
     assert.ok("work_order_status" in decision);

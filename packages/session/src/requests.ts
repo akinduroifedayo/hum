@@ -612,8 +612,6 @@ export function parseStopEmails(body: unknown): EmailUpdates {
   return body.email_updates;
 }
 
-// A signed-in Requester's own ---------------------------------------------------------
-
 /** As the status page's decision, with a null status when the work order is gone. */
 export type MyRequestDecision =
   | Exclude<RequestDecision, { state: "approved" | "merged" }>

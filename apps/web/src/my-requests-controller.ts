@@ -37,7 +37,6 @@ export interface MyRequestsState {
   place: MyRequestsPlace;
 }
 
-/** An earlier answer keeps the decision but not the work order's status, which access may no longer allow. */
 function withoutLinkedStatus(request: MyRequest): MyRequest {
   const { decision } = request;
   return "work_order_status" in decision
