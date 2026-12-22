@@ -196,6 +196,22 @@ describe("shift and crew setup", () => {
       field: "member_ids",
       problem: "duplicate",
     });
+    assert.deepEqual(crewProblem({ lead_ids: [DANA, DANA] }), {
+      field: "lead_ids",
+      problem: "duplicate",
+    });
+    assert.equal(crewProblem({ member_ids: [DANA], lead_ids: [DANA] }), null);
+  });
+
+  it("reads a crew's designated leads, and tells none from a row stored without them", () => {
+    const row = { id: CREW_A, site_id: SITE, name: "A", member_ids: [MARCO] };
+    assert.deepEqual(siteCrewOf({ ...row, lead_ids: [MARCO] })?.lead_ids, [
+      MARCO,
+    ]);
+    assert.deepEqual(siteCrewOf({ ...row, lead_ids: [] })?.lead_ids, []);
+    const before = siteCrewOf(row);
+    assert.ok(before && !("lead_ids" in before));
+    assert.equal(siteCrewOf({ ...row, lead_ids: ["x"] }), null);
   });
 
   it("stores only the rotation's own field, with weekdays sorted once each", () => {

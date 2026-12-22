@@ -710,6 +710,7 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.site_crew.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.site_crew.shift_id": "Default shift",
   "server.audit-columns.AUDIT_COLUMNS.site_crew.member_ids": "Members",
+  "server.audit-columns.AUDIT_COLUMNS.site_crew.lead_ids": "Crew leads",
   "server.audit-columns.AUDIT_COLUMNS.site_crew.archived_at": "Archived",
   "server.audit-columns.AUDIT_COLUMNS.sync_change.original_reason":
     "Original reason",

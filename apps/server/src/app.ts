@@ -577,6 +577,7 @@ const SCHEDULE_STATUS = {
     409
   >),
   site_crew_member_invalid: 400,
+  site_crew_lead_invalid: 400,
   site_crew_shift_invalid: 400,
   name_taken: 409,
   version_changed: 409,

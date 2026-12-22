@@ -30,7 +30,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, mayDo } from "./access.ts";
 import { type BacklogService, readSnapshot } from "./backlog.ts";
-import { crewHome, type ReadCrewLeads } from "./crew-home.ts";
+import { crewHome } from "./crew-home.ts";
 import { homeFiltersOf } from "./home-filters.ts";
 import type { HomePinsService } from "./home-pins.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
@@ -248,15 +248,12 @@ export function createMonitorService({
   homePins,
   pmCompliance,
   reportRuns,
-  crewLeads = async () => [],
 }: {
   pool: Pool;
   backlog: BacklogService;
   homePins: HomePinsService;
   pmCompliance: PmComplianceService;
   reportRuns: Pick<ReportRunsService, "standaloneChart">;
-  /** Hum stores no designation yet. Without one, nobody leads a crew. */
-  crewLeads?: ReadCrewLeads;
 }) {
   const reading = <T>(
     person: string,
@@ -340,7 +337,7 @@ export function createMonitorService({
         return pinList(person, site);
       case "crew":
         return reading(person, site, (db, held) =>
-          crewHome(db, site, person, held, crewLeads),
+          crewHome(db, site, person, held),
         );
     }
   }

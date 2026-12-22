@@ -388,6 +388,89 @@ test("an Admin sets up a site's shifts, rotating ones too, and crews; every read
   );
 });
 
+test("those who edit crews designate and clear a crew's leads; nobody else does, and only an eligible member is taken", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const dana = s.people.get("Technician") as string;
+  const marco = s.people.get("Team lead") as string;
+  const crews = `/api/sites/${s.site.id}/crews`;
+  const made = await s.call("Admin", "POST", crews, {
+    name: "Crew A",
+    member_ids: [dana, marco],
+  });
+  assert.deepEqual(made.body.lead_ids, [], "nobody leads until designated");
+  let version = made.body.version as number;
+  const patch = (role: Role, body: Record<string, unknown>) =>
+    s.call(role, "PATCH", `${crews}/${made.body.id}`, { version, ...body });
+  const saved = async (role: Role, body: Record<string, unknown>) => {
+    const answer = await patch(role, body);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    version = answer.body.version as number;
+    return answer.body.lead_ids;
+  };
+
+  for (const role of ["Planner", "Supervisor", "Manager", "Admin"] as const) {
+    assert.deepEqual(await saved(role, { lead_ids: [marco] }), [marco], role);
+    assert.deepEqual(await saved(role, { lead_ids: [] }), [], role);
+  }
+  await saved("Planner", { lead_ids: [marco.toUpperCase()] });
+  for (const role of ["Team lead", "Technician", "Viewer"] as const)
+    for (const lead_ids of [[], [marco]]) {
+      const answer = await patch(role, { lead_ids });
+      assert.deepEqual(
+        [answer.status, answer.body.error],
+        [403, "role_refused"],
+        role,
+      );
+    }
+  const setup = await s.call(
+    "Viewer",
+    "GET",
+    `/api/sites/${s.site.id}/schedule-setup`,
+  );
+  assert.deepEqual(setup.body.crews?.[0]?.lead_ids, [marco]);
+
+  const refusal = async (lead_ids: unknown) => {
+    const { status, body } = await patch("Admin", { lead_ids });
+    return [status, body.error, body.field];
+  };
+  assert.deepEqual(await refusal([dana]), [
+    400,
+    "site_crew_lead_invalid",
+    undefined,
+  ]);
+  assert.deepEqual(await refusal([marco, marco]), [400, "invalid", "lead_ids"]);
+  for (const bad of [null, marco, ["x"]])
+    assert.deepEqual(await refusal(bad), [400, "bad_request", undefined]);
+  const elsewhere = await s.call(
+    "Admin",
+    "PATCH",
+    `/api/sites/${s.other.id}/crews/${made.body.id}`,
+    { version, lead_ids: [] },
+  );
+  assert.equal(elsewhere.status, 404);
+
+  assert.deepEqual(await saved("Planner", { name: "Crew B" }), [marco]);
+  assert.deepEqual(await saved("Planner", { member_ids: [dana] }), []);
+  const stale = await s.call("Planner", "PATCH", `${crews}/${made.body.id}`, {
+    version: version - 1,
+    lead_ids: [],
+  });
+  assert.deepEqual([stale.status, stale.body.error], [409, "version_changed"]);
+
+  const fields = (await s.trail("kind=Settings")).flatMap((e) => e.fields);
+  assert.ok(
+    fields.some((f) => f.name === "Crew leads" && f.after === "Marco Velez"),
+  );
+
+  const both = await s.call("Planner", "POST", crews, {
+    name: "Crew C",
+    member_ids: [marco],
+    lead_ids: [marco],
+  });
+  assert.deepEqual([both.status, both.body.lead_ids], [201, [marco]]);
+});
+
 test("a Planner assigns a lead, others and a crew and schedules a day and shift; Hum refuses an off-shift day and words it all in Activity", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());

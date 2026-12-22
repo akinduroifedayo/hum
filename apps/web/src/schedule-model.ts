@@ -1,6 +1,7 @@
 import {
   addDays,
   type CrewInput,
+  crewLeadChoices,
   crewProblem,
   dayLabel,
   dayWithYear,
@@ -155,8 +156,9 @@ function problemText(field: ScheduleField, problem: ScheduleProblem): string {
     case "not_day":
       return words.problems.not_day;
     case "duplicate":
-      return field === "member_ids"
-        ? words.problems.duplicate
+      if (field === "member_ids") return words.problems.duplicate;
+      return field === "lead_ids"
+        ? words.problems.lead_duplicate
         : words.problems.other;
   }
 }
@@ -173,10 +175,11 @@ export interface CrewDraft {
   name: string;
   shift_id: string | null;
   member_ids: string[];
+  lead_ids: string[];
 }
 
 export function emptyCrewDraft(): CrewDraft {
-  return { name: "", shift_id: null, member_ids: [] };
+  return { name: "", shift_id: null, member_ids: [], lead_ids: [] };
 }
 
 export function draftOfCrew(crew: SiteCrew): CrewDraft {
@@ -184,6 +187,7 @@ export function draftOfCrew(crew: SiteCrew): CrewDraft {
     name: crew.name,
     shift_id: crew.shift_id,
     member_ids: [...crew.member_ids],
+    lead_ids: [...(crew.lead_ids ?? [])],
   };
 }
 
@@ -192,6 +196,7 @@ export function crewInputOf(draft: CrewDraft): CrewInput {
     name: draft.name.trim(),
     shift_id: draft.shift_id,
     member_ids: draft.member_ids,
+    lead_ids: draft.lead_ids,
   };
 }
 
@@ -200,21 +205,64 @@ export function crewChanges(
   crew: SiteCrew,
 ): Partial<CrewInput> {
   const input = crewInputOf(draft);
+  const saved = { ...crew, lead_ids: crew.lead_ids ?? [] };
   return Object.fromEntries(
     Object.entries(input).filter(
       ([k, v]) =>
-        JSON.stringify(crew[k as keyof SiteCrew]) !== JSON.stringify(v),
+        JSON.stringify(saved[k as keyof SiteCrew]) !== JSON.stringify(v),
     ),
   ) as Partial<CrewInput>;
 }
 
+const toggled = (ids: readonly string[], id: string): string[] =>
+  ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id];
+
+/** Taking someone off the crew also stops them leading it. */
 export function toggleMember(draft: CrewDraft, personId: string): CrewDraft {
+  const member_ids = toggled(draft.member_ids, personId);
   return {
     ...draft,
-    member_ids: draft.member_ids.includes(personId)
-      ? draft.member_ids.filter((p) => p !== personId)
-      : [...draft.member_ids, personId],
+    member_ids,
+    lead_ids: draft.lead_ids.filter(
+      (id) => id !== personId || member_ids.includes(id),
+    ),
   };
+}
+
+export function toggleLead(draft: CrewDraft, personId: string): CrewDraft {
+  return { ...draft, lead_ids: toggled(draft.lead_ids, personId) };
+}
+
+export interface LeadChoice {
+  id: string;
+  name: string;
+  /** False for a saved lead who can't lead now, listed so they can be cleared. */
+  eligible: boolean;
+}
+
+/** The draft's members who may lead, then saved leads who no longer may. */
+export function leadChoices(
+  draft: CrewDraft,
+  crew: SiteCrew | null,
+  people: readonly SitePerson[],
+): LeadChoice[] {
+  const at = {
+    id: crew?.id ?? "",
+    member_ids: draft.member_ids,
+    archived_at: crew?.archived_at ?? null,
+  };
+  const eligible = crewLeadChoices(at, people);
+  const kept = (crew?.lead_ids ?? []).filter(
+    (id) => draft.member_ids.includes(id) && !eligible.some((p) => p.id === id),
+  );
+  return [
+    ...eligible.map(({ id, name }) => ({ id, name, eligible: true })),
+    ...kept.map((id) => ({
+      id,
+      name: people.find((p) => p.id === id)?.name ?? words.leadGone,
+      eligible: false,
+    })),
+  ];
 }
 
 export function crewErrors(draft: CrewDraft): ShiftErrors {
@@ -375,6 +423,8 @@ export function scheduleFailureText(failure: ScheduleFailure): {
       return { field: "name", text: words.problems.name_taken };
     case "site_crew_member_invalid":
       return { field: "member_ids", text: words.problems.member_invalid };
+    case "site_crew_lead_invalid":
+      return { field: "lead_ids", text: words.problems.lead_invalid };
     case "site_crew_shift_invalid":
       return { field: null, text: words.problems.shift_invalid };
     case "version_changed":

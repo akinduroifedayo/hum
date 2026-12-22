@@ -4036,6 +4036,14 @@ export const web = {
   "web.schedule-copy.scheduleCopy.shift": "Default shift",
   "web.schedule-copy.scheduleCopy.none": "None",
   "web.schedule-copy.scheduleCopy.membersLabel": "Members",
+  "web.schedule-copy.scheduleCopy.leadsLabel": "Crew leads",
+  "web.schedule-copy.scheduleCopy.leadsHelp":
+    "Pick from members with the Team lead role here. Leading a crew gives no extra permission.",
+  "web.schedule-copy.scheduleCopy.noLeadChoices":
+    "No member of this crew has the Team lead role here.",
+  "web.schedule-copy.scheduleCopy.leadIneligible":
+    "Can’t lead now: not an active Team lead here.",
+  "web.schedule-copy.scheduleCopy.leadGone": "Someone no longer at this site",
   "web.schedule-copy.scheduleCopy.cancel": "Cancel",
   "web.schedule-copy.scheduleCopy.save": "Save",
   "web.schedule-copy.scheduleCopy.saving": "Saving…",
@@ -4061,6 +4069,10 @@ export const web = {
     "This site already has one with that name.",
   "web.schedule-copy.scheduleCopy.problems.member_invalid":
     "Someone picked can’t work at this site any more. Take them off and save again.",
+  "web.schedule-copy.scheduleCopy.problems.lead_duplicate":
+    "Each person can lead a crew once.",
+  "web.schedule-copy.scheduleCopy.problems.lead_invalid":
+    "Someone picked can’t lead this crew. A crew lead is a member with the Team lead role here. Untick them and save again.",
   "web.schedule-copy.scheduleCopy.problems.shift_invalid":
     "That shift is archived or not at this site.",
   "web.schedule-copy.scheduleCopy.problems.stale":

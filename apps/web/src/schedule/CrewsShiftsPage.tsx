@@ -38,6 +38,7 @@ import {
   draftOfShift,
   emptyCrewDraft,
   emptyShiftDraft,
+  leadChoices,
   memberChoices,
   type PreviewCell,
   previewOf,
@@ -54,6 +55,7 @@ import {
   shiftLines,
   shiftWeek,
   toggleDay,
+  toggleLead,
   toggleMember,
 } from "../schedule-model.ts";
 import { onChoice } from "../segments.ts";
@@ -1006,6 +1008,7 @@ function CrewDialog({
   const errors = { ...(tried ? local : {}), ...server.errors };
   const shifts = shiftGroups(setup.shifts).live;
   const choices = memberChoices(setup.people, draft.member_ids);
+  const leads = leadChoices(draft, crew, setup.people);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -1094,6 +1097,27 @@ function CrewDialog({
             ))}
             {errors.member_ids ? (
               <p className="hum-field-error at-error">{errors.member_ids}</p>
+            ) : null}
+          </fieldset>
+          <fieldset className="sch-people">
+            <legend className="hum-label">{words.leadsLabel}</legend>
+            <p className="at-help">
+              {leads.length > 0 ? words.leadsHelp : words.noLeadChoices}
+            </p>
+            {leads.map((p) => (
+              <Checkbox
+                key={p.id}
+                className="sch-person"
+                isSelected={draft.lead_ids.includes(p.id)}
+                isDisabled={busy}
+                hint={p.eligible ? undefined : words.leadIneligible}
+                onChange={() => setDraft(toggleLead(draft, p.id))}
+              >
+                {p.name}
+              </Checkbox>
+            ))}
+            {errors.lead_ids ? (
+              <p className="hum-field-error at-error">{errors.lead_ids}</p>
             ) : null}
           </fieldset>
         </div>
