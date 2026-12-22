@@ -320,6 +320,7 @@ function Workspace({
     open: insightJobs.open,
     slot: insightJobs.slot,
     confirmed: Boolean(state?.widgets.backlog.value),
+    lost: Boolean(state?.lost),
   });
   const keepInsightChoice = useCallback<KeepInsightChoice>(
     (choice, current) =>

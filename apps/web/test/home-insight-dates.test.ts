@@ -6,6 +6,8 @@ import {
   type BacklogInsight,
   type BacklogOrder,
   compareBacklog,
+  createMonitor,
+  type MonitorRefusal,
   monitorContext,
   openingBacklogView,
 } from "@hum/session";
@@ -15,6 +17,8 @@ import {
   createInsightRead,
   homeInsightShown,
   type OpenInsight,
+  type SettledInsight,
+  settleHomeInsight,
 } from "../src/home/home-insight.ts";
 import { createHomeRead } from "../src/home/home-read.ts";
 
@@ -72,7 +76,7 @@ async function opened(test: TestContext, first: BacklogChangeAnswer) {
   const asked: string[] = [];
   const api = createBacklogApi(async (input) => {
     asked.push(String(input));
-    return Response.json(server.body, { status: server.status });
+    return Response.json(await server.body, { status: server.status });
   });
   const store = createHomeRead({
     read: createInsightRead("site-1", DATES, api),
@@ -86,8 +90,42 @@ async function opened(test: TestContext, first: BacklogChangeAnswer) {
       open,
       slot: store.current(),
       confirmed: true,
+      lost: false,
     });
   return { server, asked, store, shown };
+}
+
+async function besideHome(test: TestContext) {
+  const { server, store } = await opened(test, answer());
+  const home = {
+    next: { kind: "failed", reason: "no_connection" } as MonitorRefusal,
+    asked: 0,
+  };
+  const monitor = createMonitor({
+    reads: {
+      widget: async (widget) => {
+        if (widget === "backlog") home.asked += 1;
+        return widget === "backlog"
+          ? home.next
+          : { kind: "failed", reason: "no_connection" };
+      },
+      pin: async () => ({ kind: "failed", reason: "no_connection" }),
+    },
+    filters: openingBacklogView.filters,
+  });
+  test.after(() => monitor.close());
+  await settle();
+  const shown = (open: OpenInsight | null = { dates: DATES, seen }) => {
+    const { lost, widgets } = monitor.current();
+    return homeInsightShown({
+      offered: live,
+      open,
+      slot: store.current(),
+      confirmed: Boolean(widgets.backlog.value),
+      lost: lost !== null,
+    });
+  };
+  return { server, store, home, monitor, shown };
 }
 
 describe("the jobs behind an open Insight", () => {
@@ -170,9 +208,61 @@ describe("the jobs behind an open Insight", () => {
     });
 });
 
+describe("open jobs beside Home's own readings", () => {
+  it("show once they are read, even while Home has no reading yet", async (test) => {
+    const { monitor, shown } = await besideHome(test);
+    assert.equal(monitor.current().widgets.backlog.value, null);
+    const now = shown();
+    assert.ok(now.kind === "open" && now.jobs.value);
+    assert.equal(now.change?.joined.length, 3);
+  });
+
+  for (const loss of ["access", "session"] as const)
+    it(`go as soon as Home learns of lost ${loss}, and a late answer can't bring them back`, async (test) => {
+      const { server, store, home, monitor, shown } = await besideHome(test);
+      assert.equal(shown().kind, "open");
+      let land = (_: BacklogChangeAnswer) => {};
+      server.body = new Promise<BacklogChangeAnswer>((resolve) => {
+        land = resolve;
+      });
+      const refreshing = store.refresh();
+      home.next = { kind: "lost", loss };
+      await monitor.retry("backlog");
+      assert.ok(store.current()?.value);
+      assert.deepEqual(shown(), { kind: "withdrawn", hidden: false });
+      assert.deepEqual(shown(null), { kind: "none" });
+
+      land(answer());
+      await refreshing;
+      assert.ok(store.current()?.value);
+      assert.deepEqual(shown(), { kind: "withdrawn", hidden: false });
+
+      const kept: (SettledInsight | null)[] = [];
+      const { asked } = home;
+      await settleHomeInsight({
+        monitor,
+        write: async () => ({ ok: true }),
+        hidden: null,
+        keep: (next) => {
+          kept.push(next);
+          store.close();
+        },
+      });
+      assert.deepEqual(kept, [null]);
+      assert.equal(home.asked, asked);
+      assert.equal(store.current()?.value, null);
+      assert.deepEqual(shown(null), { kind: "none" });
+    });
+});
+
 describe("an Insight before its jobs are read", () => {
   it("follows Home's readings while closed", () => {
-    const closed = { open: null, slot: undefined, confirmed: true };
+    const closed = {
+      open: null,
+      slot: undefined,
+      confirmed: true,
+      lost: false,
+    };
     assert.deepEqual(homeInsightShown({ ...closed, offered: live }), {
       kind: "closed",
       change: live,
@@ -192,6 +282,7 @@ describe("an Insight before its jobs are read", () => {
         open: { dates: DATES, seen },
         slot: undefined,
         confirmed,
+        lost: false,
       });
       assert.ok(now.kind === "open");
       assert.equal(now.change, change);

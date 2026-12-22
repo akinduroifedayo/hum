@@ -149,6 +149,7 @@ export function homeInsightShown({
   open,
   slot,
   confirmed,
+  lost,
 }: {
   offered: BacklogChange | null;
   open: OpenInsight | null;
@@ -156,7 +157,11 @@ export function homeInsightShown({
   slot: InsightSlot | null | undefined;
   /** Whether Home still holds a reading of Backlog this person may see. */
   confirmed: boolean;
+  /** Whether Home knows the person lost this site or their session. An unread Home isn't lost. */
+  lost: boolean;
 }): HomeInsightShown {
+  if (lost)
+    return open ? { kind: "withdrawn", hidden: false } : { kind: "none" };
   if (!open)
     return offered ? { kind: "closed", change: offered } : { kind: "none" };
   if (slot === null) return { kind: "withdrawn", why: "off" };
