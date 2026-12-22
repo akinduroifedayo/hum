@@ -176,15 +176,17 @@ async function asReportNow(
   report: string | null,
   run: ReportHandoverRun,
 ): Promise<ReportHandoverRun> {
-  if (report === null) {
-    const charts = run.results?.map(({ chart }) => chart.id) ?? [];
-    const home = await currentHomeDefinition(db, person, site, charts);
-    return home ? currentHandoverRun(run, null, [home]) : run;
-  }
-  const { rows } = await db.query<{ dates: unknown }>(
-    "SELECT definition -> 'dates' AS dates FROM report_run WHERE id = $1",
+  const { rows } = await db.query<{ from_home: boolean; dates: unknown }>(
+    `SELECT from_home, definition -> 'dates' AS dates
+     FROM report_run WHERE id = $1`,
     [run.id],
   );
+  if (report === null)
+    return rows[0]?.from_home
+      ? currentHandoverRun(run, null, [
+          await currentHomeDefinition(db, person, site),
+        ])
+      : run;
   const dates = rows[0]?.dates ?? null;
   return currentHandoverRun(
     run,
