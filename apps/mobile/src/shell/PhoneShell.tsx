@@ -157,6 +157,10 @@ import {
   ReportsOverview,
   type ReportsOverviewProps,
 } from "../reports/ReportsOverview";
+import {
+  type ChosenRequestFilter,
+  requestFilterOf,
+} from "../requests/filter.ts";
 import { shownLinkedStatus } from "../requests/linked.ts";
 import {
   MyRequests,
@@ -1450,6 +1454,24 @@ function Frame({
       maySeeMyRequests && was === site.id ? was : null,
     );
   }, [maySeeMyRequests, site.id]);
+  const [chosenRequestFilter, setChosenRequestFilter] =
+    useState<ChosenRequestFilter | null>(null);
+  const requestScope = JSON.stringify([
+    workOrders?.personId ?? "",
+    site.id,
+    Boolean(guest),
+    [...held].sort(),
+  ]);
+  useEffect(() => {
+    setChosenRequestFilter((was) => (was?.scope === requestScope ? was : null));
+  }, [requestScope]);
+  const requestFilter = requestFilterOf({
+    data: ownRequests ?? null,
+    loaded: syncedAt !== null,
+    scope: requestScope,
+    chosen: chosenRequestFilter,
+    onChoose: setChosenRequestFilter,
+  });
   const todaySource = tab === "home" ? workOrders?.today : null;
   const refreshing =
     refreshingSince !== null &&
@@ -2394,6 +2416,7 @@ function Frame({
               ? {
                   list: ownRequests.requests,
                   unread: ownRequests.unread,
+                  filter: requestFilter?.value ?? "all",
                   linked: (request, fresh) =>
                     shownLinkedStatus(ownRequests.store, request, {
                       fresh,
@@ -2447,6 +2470,7 @@ function Frame({
         : undefined,
     onOpenWeek: () => setWorkOrderOpen({ kind: "week", fromToday: true }),
     onOpenWorkOrder: openHomeOrder,
+    requestFilter,
     onOpenRequest: (id: string) => {
       if (ownRequests?.siteId != null) ownRequests.onRead(id);
       setMyRequestFrom(id);
@@ -2918,6 +2942,7 @@ function Frame({
           <MyRequests
             key={site.id}
             data={ownRequests}
+            filter={requestFilter}
             ask={askParts}
             root={{
               bar: (
@@ -3346,6 +3371,7 @@ function Frame({
         <MyRequests
           key={`requests:${site.id}`}
           data={visibleMyRequests}
+          filter={requestFilter}
           initial={myRequestFrom ?? undefined}
           onClose={() => setMyRequestsSite(null)}
           ask={askParts}

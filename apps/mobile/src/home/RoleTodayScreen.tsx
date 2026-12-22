@@ -17,7 +17,8 @@ import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import { complianceCopy } from "../pm-compliance/copy.ts";
 import { OfflineLines } from "../pm-compliance/PmComplianceScreens";
-import { UnreadDot } from "../requests/MyRequests";
+import type { RequestFilterControl } from "../requests/filter.ts";
+import { RequestFilterSegments, UnreadDot } from "../requests/MyRequests";
 import { tabLabels } from "../shell/copy.ts";
 import { Icon } from "../shell/icons";
 import {
@@ -58,6 +59,8 @@ export interface RoleTodayActions {
   onOpenWorkOrder: (id: string) => void;
   onOpenWeek: () => void;
   onOpenRequest: (id: string) => void;
+  /** The filter `roleTodayOf` was given for the requests group. */
+  requestFilter?: RequestFilterControl | undefined;
   onRetry: () => void;
   /** PM compliance's report, from its group (#523). */
   onOpenCompliance: () => void;
@@ -894,14 +897,24 @@ function RequestsGroup({ section, actions }: GroupProps<"requests">) {
         </Card>
       </View>
     );
+  const { requestFilter } = actions;
+  const empty =
+    requestFilter?.value === "unread" && section.groups.length === 0
+      ? t("mobile.requests.mine.noUnread")
+      : section.firstUse;
   return (
     <View style={styles.section}>
       {section.quiet ? (
         <QuietLine text={section.quiet} spaceAbove={spacing.sm} />
       ) : null}
-      {section.firstUse ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {section.firstUse}
+      {requestFilter ? <RequestFilterSegments filter={requestFilter} /> : null}
+      {empty ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {empty}
         </HumText>
       ) : null}
       {section.groups.map((group) => (
