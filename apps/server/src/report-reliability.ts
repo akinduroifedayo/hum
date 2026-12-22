@@ -20,6 +20,36 @@ const { readablePmSite } = pmShared;
 
 export type ReliabilityService = ReturnType<typeof createReliabilityService>;
 
+/** Hum keeps no reliability targets for a site yet. */
+export const noReliabilityTargets = async (): Promise<ReliabilityTargets> => ({
+  downtime: null,
+  time_to_repair: null,
+  time_between_stops: null,
+});
+
+/** A live site's time zone and when its records start; null for any other. */
+export async function siteHistory(
+  db: Pool | PoolClient,
+  site: string,
+): Promise<{ time_zone: string; recorded_from: string | null } | null> {
+  const { rows } = await db.query<{
+    time_zone: string;
+    recorded_from: Date | null;
+  }>(
+    `SELECT time_zone, (SELECT e.created_at FROM audit_entry e
+       WHERE e.site_id = s.id ORDER BY e.id LIMIT 1) AS recorded_from
+     FROM site s WHERE s.id = $1 AND s.deleted_at IS NULL`,
+    [site],
+  );
+  const row = rows[0];
+  return row
+    ? {
+        time_zone: row.time_zone,
+        recorded_from: row.recorded_from?.toISOString() ?? null,
+      }
+    : null;
+}
+
 interface StopRow {
   id: string;
   asset_id: string;
@@ -156,16 +186,7 @@ export function createReliabilityService({
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
         if (!(await readablePmSite(client, person, site)))
           return { error: "not_found" };
-        const found = await client.query<{
-          time_zone: string;
-          recorded_from: Date | null;
-        }>(
-          `SELECT time_zone, (SELECT e.created_at FROM audit_entry e
-             WHERE e.site_id = s.id ORDER BY e.id LIMIT 1) AS recorded_from
-           FROM site s WHERE s.id = $1 AND s.deleted_at IS NULL`,
-          [site],
-        );
-        const at = found.rows[0];
+        const at = await siteHistory(client, site);
         if (!at) return { error: "not_found" };
         const clock = new Date(now());
         const range = pmComplianceRange(
@@ -186,7 +207,7 @@ export function createReliabilityService({
         return {
           site_id: site,
           as_of,
-          recorded_from: at.recorded_from?.toISOString() ?? null,
+          recorded_from: at.recorded_from,
           ...periods,
           targets,
           definition: definitionOf(targets),

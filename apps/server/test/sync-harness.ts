@@ -68,6 +68,7 @@ import { createReportFormulasService } from "../src/report-formulas.ts";
 import { createReportRuns } from "../src/report-runs.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
+import { createSitePerformanceService } from "../src/site-performance.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
@@ -225,6 +226,12 @@ export function services(
     reportBuilder: createReportBuilderService({ pool }),
     reportFormulas: createReportFormulasService({ pool }),
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
+    sitePerformance: createSitePerformanceService({
+      pool,
+      backlog,
+      pmCompliance,
+      now,
+    }),
     pmCompliance,
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,

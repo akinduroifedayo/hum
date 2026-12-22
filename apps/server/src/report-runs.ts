@@ -50,17 +50,11 @@ import {
 } from "./report-parts.ts";
 import {
   createReliabilityService,
+  noReliabilityTargets,
   type ReliabilityService,
 } from "./report-reliability.ts";
 
 const { readablePmSite } = pmShared;
-
-/** Hum keeps no reliability targets for a site yet. */
-const noTargets = async () => ({
-  downtime: null,
-  time_to_repair: null,
-  time_between_stops: null,
-});
 
 const daysAsked = (dates: ReportDates) =>
   dates.kind === "days"
@@ -138,7 +132,11 @@ export function createReportRuns({
   staleAfterMs = STALE_EXPORT_MS,
   lifeMs = EXPORT_LIFE_MS,
   now = Date.now,
-  reliability = createReliabilityService({ pool, targets: noTargets, now }),
+  reliability = createReliabilityService({
+    pool,
+    targets: noReliabilityTargets,
+    now,
+  }),
   maintenanceCost = createMaintenanceCostReader({ pool, now }),
   partUsage = createPartUsageReportService({ pool, now }),
   schedule = (job) => setImmediate(job),

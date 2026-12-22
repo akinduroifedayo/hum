@@ -42,6 +42,7 @@ const SERVICES = [
   "reportBuilder",
   "reportFormulas",
   "reportRuns",
+  "sitePerformance",
   "pmCompliance",
   "pmComplianceViews",
   "pmDrafts",

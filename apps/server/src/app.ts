@@ -284,6 +284,8 @@ import {
 } from "./schedule.ts";
 import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-routes.ts";
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import type { SitePerformanceService } from "./site-performance.ts";
+import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -1094,6 +1096,7 @@ export function createApp({
     reportBuilder?: ReportBuilderService;
     reportFormulas?: ReportFormulasService;
     reportRuns?: ReportRunsService;
+    sitePerformance?: SitePerformanceService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1174,6 +1177,7 @@ export function createApp({
     reportBuilder,
     reportFormulas,
     reportRuns,
+    sitePerformance,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -3831,6 +3835,7 @@ export function createApp({
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
+  if (sitePerformance) mountSitePerformanceRoutes(gate.routes, sitePerformance);
 
   if (pmCompliance) {
     app.get(
