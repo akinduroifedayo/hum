@@ -13,6 +13,7 @@ import {
   type ReportHandoverDraft,
   type ReportHandoverEntry,
   type ReportHandoverFigure,
+  type ReportHandoverRun,
   type ReportHandoverStatement,
   type ReportResult,
   readHandoverAnswer,
@@ -38,7 +39,7 @@ export interface ReportHandoverRefusal {
     | "not_found"
     | "changed"
     | "run_not_ready"
-    /** A line to confirm or edit no longer matches the run's results. */
+    /** The run isn't evidence for a line to confirm or edit. */
     | "unsupported_figure";
 }
 
@@ -57,7 +58,7 @@ const none = (reason: NoDraft["reason"]): NoDraft => ({
 
 function chosenFrom(
   answer: AiSendResult,
-  results: readonly ReportResult[],
+  run: ReportHandoverRun,
 ): ReportHandoverFigure[] | NoDraft {
   if (!answer.sent)
     return none(
@@ -67,7 +68,7 @@ function chosenFrom(
     );
   const chosen =
     answer.status >= 200 && answer.status < 300
-      ? readHandoverAnswer(answer.body, results)
+      ? readHandoverAnswer(answer.body, run)
       : null;
   if (!chosen) return none("unavailable");
   return chosen.length > 0 ? chosen : none("no_figures");
@@ -84,9 +85,10 @@ interface Row {
 interface LineRow {
   id: string;
   place: number;
-  figure: ReportHandoverFigure;
+  run: string;
+  figure: Omit<ReportHandoverFigure, "run">;
   decision: "drafted" | ReportHandoverDecision["decision"];
-  words: string | null;
+  note: string | null;
 }
 
 /** Whether the person may open this site's report now; one never saved is their own. */
@@ -126,35 +128,52 @@ async function ownRow(
 const linesOf = async (db: Db, handover: string): Promise<LineRow[]> =>
   (
     await db.query<LineRow>(
-      `SELECT id, place, figure, decision, words FROM report_handover_line
-       WHERE handover_id = $1 ORDER BY place`,
+      `SELECT id, place, run_id AS run, figure, decision, note
+       FROM report_handover_line WHERE handover_id = $1 ORDER BY place`,
       [handover],
     )
   ).rows;
 
 const statementsOf = (lines: readonly LineRow[]): ReportHandoverStatement[] =>
-  lines.flatMap(({ id, figure, decision, words }) =>
-    decision === "rejected" ? [] : [{ id, ...figure, decision, words }],
+  lines.flatMap(({ id, run, figure, decision, note }) =>
+    decision === "rejected" ? [] : [{ id, ...figure, run, decision, note }],
   );
 
 const savedOf = (
   row: Row,
   lines: readonly LineRow[],
-  results: readonly ReportResult[] | null,
+  run: ReportHandoverRun | null,
 ): SavedReportHandover =>
   parseSavedReportHandover({
     id: row.id,
     revision: row.version,
-    report_id: row.report_id,
     ...checkReportHandover(
       {
+        report_id: row.report_id,
         summary: statementsOf(lines),
         withheld: [],
         commentary: row.commentary,
       },
-      results,
+      run,
     ),
   });
+
+/** Holds the person's run as it is until this transaction ends, if its results are still theirs to use. */
+async function holdRun(
+  client: PoolClient,
+  person: string,
+  site: string,
+  run: string,
+): Promise<boolean> {
+  const held = await client.query(
+    `SELECT 1 FROM report_run
+     WHERE id = $1 AND site_id = $2 AND person_id = $3 AND state = 'ready'
+       AND expires_at > statement_timestamp()
+     FOR SHARE`,
+    [run, site, person],
+  );
+  return held.rowCount === 1;
+}
 
 /**
  * A person's own handovers. Every call checks they may read the site, and the
@@ -169,21 +188,28 @@ export function createReportHandovers({
   runs: Pick<ReportRunsService, "read">;
   gateway: AiGateway;
 }) {
-  /** The run's results; one row each is enough, as figures count every row. */
-  async function resultsOf(person: string, site: string, run: string) {
-    const read = await runs.read(person, site, run, 1);
+  /** A finished run open to the person; one row each is enough, as figures count every row. */
+  async function readyRun(
+    person: string,
+    site: string,
+    id: string,
+  ): Promise<
+    (ReportHandoverRun & { results: ReportResult[] }) | ReportHandoverRefusal
+  > {
+    const read = await runs.read(person, site, id, 1);
     if ("error" in read) return NOT_FOUND;
-    return read.results
-      ? { report_id: read.report_id, results: read.results }
-      : RUN_NOT_READY;
+    const { report_id, results } = read;
+    return results ? { id, report_id, results } : RUN_NOT_READY;
   }
 
   async function checkedAgainst(
     person: string,
     site: string,
-    run: string | null,
-  ): Promise<{ results: ReportResult[] | null } | ReportHandoverRefusal> {
-    return run === null ? { results: null } : resultsOf(person, site, run);
+    id: string | null,
+  ): Promise<{ run: ReportHandoverRun | null } | ReportHandoverRefusal> {
+    if (id === null) return { run: null };
+    const run = await readyRun(person, site, id);
+    return "error" in run ? run : { run };
   }
 
   /** The person's handover and a run of the same report, both open to them now. */
@@ -191,14 +217,14 @@ export function createReportHandovers({
     person: string,
     site: string,
     id: string,
-    run: string,
+    which: string,
   ) {
-    const checked = await resultsOf(person, site, run);
-    if ("error" in checked) return checked;
+    const run = await readyRun(person, site, which);
+    if ("error" in run) return run;
     const row = await ownRow(pool, person, site, id);
-    if (!row || row.removed || row.report_id !== checked.report_id)
+    if (!row || row.removed || row.report_id !== run.report_id)
       return NOT_FOUND;
-    return { row, lines: await linesOf(pool, id), results: checked.results };
+    return { row, lines: await linesOf(pool, id), run };
   }
 
   /** Changes the person's handover, holding it and its report's access. */
@@ -260,14 +286,14 @@ export function createReportHandovers({
       person: string,
       site: string,
       id: string,
-      run: string | null,
+      which: string | null,
     ): Promise<SavedReportHandover | ReportHandoverRefusal> {
-      const checked = await checkedAgainst(person, site, run);
+      const checked = await checkedAgainst(person, site, which);
       if ("error" in checked) return checked;
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
       const row = await ownRow(pool, person, site, id);
       return row && !row.removed
-        ? savedOf(row, await linesOf(pool, id), checked.results)
+        ? savedOf(row, await linesOf(pool, id), checked.run)
         : NOT_FOUND;
     },
 
@@ -280,7 +306,7 @@ export function createReportHandovers({
     ): Promise<SavedReportHandover | ReportHandoverRefusal> {
       const checked = await checkedAgainst(person, site, input.run);
       if ("error" in checked) return checked;
-      const { results } = checked;
+      const { run } = checked;
       const { report_id, revision, commentary } = input;
       try {
         return await change<SavedReportHandover>(
@@ -299,29 +325,32 @@ export function createReportHandovers({
             for (const made of input.decisions) {
               const line = lines.find((each) => each.id === made.line);
               if (!line) return NOT_FOUND;
-              if (line.decision === made.decision && line.words === made.words)
+              if (line.decision === made.decision && line.note === made.note)
                 continue;
               if (line.decision === "rejected") return CHANGED;
               pending.push(made);
             }
             if (row && row.commentary === commentary && pending.length === 0)
-              return savedOf(row, lines, results);
+              return savedOf(row, lines, run);
             if ((row?.version ?? 0) !== revision) return CHANGED;
 
             const kept = pending.filter((each) => each.decision !== "rejected");
-            const supported = checkReportHandover(
-              {
-                summary: statementsOf(lines).filter(({ id }) =>
-                  kept.some(({ line }) => line === id),
-                ),
-                withheld: [],
-                commentary: null,
-              },
-              results,
-            );
-            // Its old wording may be what the person is putting right.
-            if (supported.withheld.some(({ reason }) => reason !== "wording"))
-              return UNSUPPORTED;
+            if (kept.length > 0) {
+              if (!run || !(await holdRun(client, person, site, run.id)))
+                return RUN_NOT_READY;
+              const { withheld } = checkReportHandover(
+                {
+                  report_id,
+                  summary: statementsOf(lines).filter(({ id }) =>
+                    kept.some(({ line }) => line === id),
+                  ),
+                  withheld: [],
+                  commentary: null,
+                },
+                run,
+              );
+              if (withheld.length > 0) return UNSUPPORTED;
+            }
 
             await actAs(tx, held, "readSiteRecords");
             if (row)
@@ -334,14 +363,15 @@ export function createReportHandovers({
                 report_id,
                 commentary,
               });
-            for (const { line, decision, words } of pending)
+            for (const { line, decision, note } of pending)
               await updateRecord(tx, "report_handover_line", line, {
                 decision,
-                words,
+                note,
+                decided_run_id: decision === "rejected" ? null : run?.id,
               });
             const now = await ownRow(client, person, site, id);
             return now
-              ? savedOf(now, await linesOf(client, id), results)
+              ? savedOf(now, await linesOf(client, id), run)
               : NOT_FOUND;
           },
         );
@@ -384,21 +414,21 @@ export function createReportHandovers({
       person: string,
       site: string,
       id: string,
-      run: string,
+      which: string,
     ): Promise<ReportHandoverDraft | ReportHandoverRefusal> {
-      const asked = await draftable(person, site, id, run);
+      const asked = await draftable(person, site, id, which);
       if ("error" in asked) return asked;
       if (statementsOf(asked.lines).length > 0)
-        return { handover: savedOf(asked.row, asked.lines, asked.results) };
+        return { handover: savedOf(asked.row, asked.lines, asked.run) };
       if (!(await gateway.ready(site, FEATURE))) return none("ai_off");
-      const ask = askForHandover(asked.results);
+      const ask = askForHandover(asked.run.results);
       if (!ask) return none("no_figures");
       const answer = await gateway.send(site, FEATURE, ask);
       // The person may have lost the site or the report while the AI answered.
-      const current = await draftable(person, site, id, run);
+      const current = await draftable(person, site, id, which);
       if ("error" in current) return current;
-      const { results } = current;
-      const chosen = chosenFrom(answer, results);
+      const { run } = current;
+      const chosen = chosenFrom(answer, run);
       if ("handover" in chosen) return chosen;
       return change<ReportHandoverDraft>(
         person,
@@ -409,19 +439,22 @@ export function createReportHandovers({
           if (!row || row.removed) return NOT_FOUND;
           const lines = await linesOf(tx.client, id);
           if (statementsOf(lines).length === 0) {
+            if (!(await holdRun(tx.client, person, site, run.id)))
+              return RUN_NOT_READY;
             await actAs(tx, held, "readSiteRecords");
             const last = lines.at(-1)?.place ?? 0;
-            for (const [at, figure] of chosen.entries())
+            for (const [at, { run: run_id, ...figure }] of chosen.entries())
               await createRecord(tx, "report_handover_line", {
                 site_id: site,
                 person_id: person,
                 handover_id: id,
                 place: last + at + 1,
+                run_id,
                 figure: JSON.stringify(figure),
               });
           }
           return {
-            handover: savedOf(row, await linesOf(tx.client, id), results),
+            handover: savedOf(row, await linesOf(tx.client, id), run),
           };
         },
       );

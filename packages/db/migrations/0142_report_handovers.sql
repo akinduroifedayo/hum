@@ -21,7 +21,7 @@ LANGUAGE sql IMMUTABLE AS $$
     WHEN 'report_run' THEN ARRAY['content']
     WHEN 'report_draft' THEN ARRAY['name', 'definition']
     WHEN 'report_handover' THEN ARRAY['commentary']
-    WHEN 'report_handover_line' THEN ARRAY['figure', 'words']
+    WHEN 'report_handover_line' THEN ARRAY['figure', 'note']
     ELSE ARRAY[]::text[]
   END
 $$;
@@ -50,18 +50,22 @@ CREATE TABLE report_handover (
 CREATE INDEX report_handover_person_idx
   ON report_handover (site_id, person_id) WHERE deleted_at IS NULL;
 
--- One line Hum drafted. `figure` names a report figure and the value and scope
--- it was chosen at; `words` is a person's own wording around that figure.
+-- One line Hum drafted. `figure` is the chart and group, with the measure,
+-- filters, dates and value it was chosen at in run `run_id`. `decided_run_id`
+-- is the run it was confirmed or edited against. `note` is a person's own
+-- words beside the line, never part of its text.
 CREATE TABLE report_handover_line (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
   person_id uuid NOT NULL REFERENCES person (id),
   handover_id uuid NOT NULL,
   place integer NOT NULL CHECK (place > 0),
+  run_id uuid NOT NULL REFERENCES report_run (id),
   figure jsonb NOT NULL CHECK (jsonb_typeof(figure) = 'object'),
   decision text NOT NULL DEFAULT 'drafted'
     CHECK (decision IN ('drafted', 'confirmed', 'edited', 'rejected')),
-  words text CHECK (char_length(words) BETWEEN 1 AND 2000),
+  note text CHECK (char_length(note) BETWEEN 1 AND 2000),
+  decided_run_id uuid REFERENCES report_run (id),
   decided_at timestamptz,
   version integer NOT NULL DEFAULT 1,
   field_versions jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -76,8 +80,10 @@ CREATE TABLE report_handover_line (
     FOREIGN KEY (handover_id, site_id, person_id)
     REFERENCES report_handover (id, site_id, person_id),
   CONSTRAINT report_handover_line_place UNIQUE (handover_id, place),
-  CONSTRAINT report_handover_line_words
-    CHECK ((decision = 'edited') = (words IS NOT NULL)),
+  CONSTRAINT report_handover_line_note
+    CHECK ((decision = 'edited') = (note IS NOT NULL)),
+  CONSTRAINT report_handover_line_evidence
+    CHECK ((decision IN ('confirmed', 'edited')) = (decided_run_id IS NOT NULL)),
   CONSTRAINT report_handover_line_decided
     CHECK ((decision = 'drafted') = (decided_at IS NULL))
 );
@@ -97,8 +103,24 @@ BEGIN
 END;
 $$;
 
--- What Hum drafted never changes, a line starts undecided, and one rejected
--- stays rejected.
+-- Whether a run is evidence for a handover's line: finished, not expired, its
+-- author's, at its site and of its report. Nothing ties two runs of a report
+-- never saved, so there only the run the line was drafted from counts.
+CREATE FUNCTION hum_handover_evidence(
+  wanted_run uuid, handover uuid, drafted_run uuid
+) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM report_run r JOIN report_handover h ON h.id = handover
+    WHERE r.id = wanted_run AND r.state = 'ready' AND r.deleted_at IS NULL
+      AND r.expires_at > statement_timestamp()
+      AND r.site_id = h.site_id AND r.person_id = h.person_id
+      AND r.report_id IS NOT DISTINCT FROM h.report_id
+      AND (h.report_id IS NOT NULL OR r.id = drafted_run))
+$$;
+
+-- What Hum drafted never changes, a line starts undecided, one rejected stays
+-- rejected, and only its own report's run drafts, confirms or edits it.
 CREATE FUNCTION hum_report_handover_line_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -115,15 +137,23 @@ BEGIN
     IF NEW.decision <> 'drafted' THEN
       RAISE EXCEPTION 'report_handover_line_undecided';
     END IF;
+    IF NOT hum_handover_evidence(NEW.run_id, NEW.handover_id, NEW.run_id) THEN
+      RAISE EXCEPTION 'report_handover_other_run';
+    END IF;
     RETURN NEW;
   END IF;
-  IF (NEW.handover_id, NEW.place, NEW.figure)
-     IS DISTINCT FROM (OLD.handover_id, OLD.place, OLD.figure) THEN
+  IF (NEW.handover_id, NEW.place, NEW.run_id, NEW.figure)
+     IS DISTINCT FROM (OLD.handover_id, OLD.place, OLD.run_id, OLD.figure) THEN
     RAISE EXCEPTION 'report_handover_line_kept';
   END IF;
-  IF (NEW.decision, NEW.words) IS DISTINCT FROM (OLD.decision, OLD.words) THEN
+  IF (NEW.decision, NEW.note, NEW.decided_run_id)
+     IS DISTINCT FROM (OLD.decision, OLD.note, OLD.decided_run_id) THEN
     IF OLD.decision = 'rejected' OR NEW.decision = 'drafted' THEN
       RAISE EXCEPTION 'report_handover_line_final';
+    END IF;
+    IF NEW.decided_run_id IS NOT NULL AND NOT hum_handover_evidence(
+         NEW.decided_run_id, NEW.handover_id, NEW.run_id) THEN
+      RAISE EXCEPTION 'report_handover_other_run';
     END IF;
     NEW.decided_at := clock_timestamp();
   END IF;

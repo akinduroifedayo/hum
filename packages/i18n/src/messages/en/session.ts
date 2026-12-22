@@ -862,6 +862,9 @@ export const session = {
   "session.report-handover.draftedByHum": "Drafted by Hum",
   "session.report-handover.commentary":
     "Commentary, not checked against the report",
+  "session.report-handover.note": "Note, not checked against the report",
+  "session.report-handover.chartTitle":
+    "Chart title, not checked against the report",
   "session.report-handover.backlogCount": "Backlog",
   "session.report-handover.backlogHours": "Backlog labour hours",
   "session.report-handover.pmCompliance": "PM compliance",

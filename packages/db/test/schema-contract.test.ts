@@ -206,7 +206,7 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("report_handover"), ["commentary"]);
     assert.deepEqual(await redacted("report_handover_line"), [
       "figure",
-      "words",
+      "note",
     ]);
   });
 

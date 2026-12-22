@@ -9,7 +9,6 @@ import {
   discardHandoverSummary,
   firstReportPage,
   groupReportChart,
-  handoverWordsProblem,
   newReportChart,
   type PmComplianceCycle,
   parseHandoverDraft,
@@ -17,6 +16,7 @@ import {
   parseSavedReportHandover,
   parseSaveReportHandover,
   projectReportHandover,
+  type ReportHandoverRun,
   type ReportHandoverStatement,
   ReportProblem,
   type ReportResult,
@@ -33,6 +33,8 @@ const PM = id(3);
 const FILLER = id(31);
 const CAPPER = id(32);
 const LINE = id(500);
+const REPORT = id(800);
+const RUN = id(700);
 
 const order = (n: number, over: Partial<BacklogOrder> = {}): BacklogOrder => ({
   id: id(100 + n),
@@ -127,34 +129,40 @@ function pmResult(
   });
 }
 
+const runOf = (
+  results: ReportResult[],
+  over: Partial<ReportHandoverRun> = {},
+): ReportHandoverRun => ({ id: RUN, report_id: REPORT, results, ...over });
+
 /** Undecided lines for the figures at these places in what Hum offered. */
 function picked(
-  results: readonly ReportResult[],
+  results: ReportResult[],
   ...places: number[]
 ): ReportHandoverStatement[] {
   const found = readHandoverAnswer(
     { figures: places.map((n) => `f${n}`) },
-    results,
+    runOf(results),
   );
   assert.ok(found);
   return found.map((figure, at) => ({
     ...figure,
     id: id(500 + at),
     decision: "drafted",
-    words: null,
+    note: null,
   }));
 }
 const handoverOf = (
   summary: readonly ReportHandoverStatement[],
   commentary: string | null = null,
-) => ({ summary, withheld: [], commentary });
+) => ({ report_id: REPORT, summary, withheld: [], commentary });
 const linesOf = (
   summary: readonly ReportHandoverStatement[],
-  results: readonly ReportResult[],
+  results: ReportResult[],
 ) =>
-  projectReportHandover(handoverOf(summary), results).summary?.statements.map(
-    ({ text }) => text,
-  );
+  projectReportHandover(
+    handoverOf(summary),
+    runOf(results),
+  ).summary?.statements.map(({ checked }) => checked.text);
 
 describe("generating a summary", () => {
   it("writes each line from the reader's own figures and links its evidence", () => {
@@ -165,11 +173,11 @@ describe("generating a summary", () => {
     ];
     const shown = projectReportHandover(
       handoverOf(picked(results, 1, 2, 3, 4)),
-      results,
+      runOf(results),
     );
     assert.equal(shown.summary?.label, "Drafted by Hum");
     assert.deepEqual(
-      shown.summary?.statements.map(({ text }) => text),
+      shown.summary?.statements.map(({ checked }) => checked.text),
       [
         "Backlog: 3 work orders",
         "Backlog labour hours: 4.0 h, 1 missing estimate",
@@ -177,23 +185,29 @@ describe("generating a summary", () => {
         "Backlog · P1: 1 work order",
       ],
     );
-    assert.partialDeepStrictEqual(shown.summary?.statements[3], {
+    assert.deepEqual(shown.summary?.statements[3], {
+      id: id(503),
       chart: COUNT,
       group: { key: "1" },
-      unit: "work_orders",
-      figure: { value: 1, records: 1, counted: 1 },
-      as_of: "2026-12-22T08:00:00.000Z",
       decision: "drafted",
+      checked: {
+        source: "report",
+        text: "Backlog · P1: 1 work order",
+        name: "Backlog · P1",
+        unit: "work_orders",
+        figure: { value: 1, records: 1, counted: 1 },
+        as_of: "2026-12-22T08:00:00.000Z",
+      },
+      chart_title: null,
+      note: null,
     });
     assert.deepEqual(shown.withheld, []);
   });
 
   it("says a figure covers only part of the site", () => {
-    const results = [
-      backlogResult(COUNT, "backlog_count", { asset: FILLER, title: "Line 3" }),
-    ];
+    const results = [backlogResult(COUNT, "backlog_count", { asset: FILLER })];
     assert.deepEqual(linesOf(picked(results, 1), results), [
-      "Line 3 (filtered): 2 work orders",
+      "Backlog (filtered): 2 work orders",
     ]);
   });
 
@@ -218,7 +232,7 @@ describe("generating a summary", () => {
   });
 
   it("refuses an answer with a word, a number or a reference of its own", () => {
-    const results = [backlogResult(COUNT, "backlog_count")];
+    const run = runOf([backlogResult(COUNT, "backlog_count")]);
     for (const answer of [
       null,
       "Backlog fell to 7",
@@ -229,8 +243,8 @@ describe("generating a summary", () => {
       { figures: ["f1"], text: "Backlog fell to 7" },
       { figures: [{ ref: "f1", value: 7 }] },
     ])
-      assert.equal(readHandoverAnswer(answer, results), null);
-    assert.deepEqual(readHandoverAnswer({ figures: [] }, results), []);
+      assert.equal(readHandoverAnswer(answer, run), null);
+    assert.deepEqual(readHandoverAnswer({ figures: [] }, run), []);
   });
 
   it("sends names and figures only, a bounded number of them", () => {
@@ -245,6 +259,7 @@ describe("generating a summary", () => {
     assert.equal(ask?.sources.length, 60);
     assert.deepEqual(JSON.parse(ask?.sources[0] ?? ""), {
       ref: "f1",
+      title: null,
       name: "Backlog",
       figure: "4 work orders",
     });
@@ -267,92 +282,71 @@ describe("generating a summary", () => {
 
 describe("editing and discarding", () => {
   const results = [backlogResult(COUNT, "backlog_count", { title: "Line 3" })];
-  const reworded = (words: string) =>
-    picked(results, 1).map((each) => ({
-      ...each,
-      decision: "edited" as const,
-      words,
-    }));
+  const PROSE = [
+    "Really a quadrillion work orders.",
+    "Line 3 fell by seven to {figure}",
+    "{name}: 0 work orders",
+    "Umpteen, ٧ or sept",
+  ];
+  const checkedOf = (summary: ReportHandoverStatement[], of = results) =>
+    projectReportHandover(
+      handoverOf(summary),
+      runOf(of),
+    ).summary?.statements.map(({ checked }) => checked);
 
-  it("keeps Hum's name and figure inside a person's own wording", () => {
-    const shown = projectReportHandover(
-      handoverOf(reworded("{name} still has {figure} waiting.")),
-      results,
-    );
-    assert.partialDeepStrictEqual(shown.summary?.statements[0], {
-      text: "Line 3 still has 3 work orders waiting.",
-      decision: "edited",
-    });
-  });
-
-  it("never reads a slot out of a chart's title", () => {
-    const titled = [
-      backlogResult(COUNT, "backlog_count", { title: "Line {figure}" }),
-    ];
-    const [line] = picked(titled, 1);
-    assert.ok(line);
-    const words = "{name} has {figure}";
-    assert.deepEqual(linesOf([{ ...line, decision: "edited", words }], titled), [
-      "Line {figure} has 3 work orders",
-    ]);
-  });
-
-  it("withholds wording that drops the figure or states another value", () => {
-    for (const [words, problem] of [
-      ["{name} is quiet.", "figure_missing"],
-      ["{figure} and {figure}", "figure_missing"],
-      ["Fell by 7 to {figure}", "unsupported_figure"],
-      ["Fell by 3.5 to {figure}", "unsupported_figure"],
-      ["Shift ٧ has {figure}", "unsupported_figure"],
-      ["Backlog{figure}", "unsupported_figure"],
-      ["Backlog is -{figure}", "unsupported_figure"],
-      ["{figure}{name}", "unsupported_figure"],
-      // The name's own digits, typed as a value.
-      ["Line 3 has {figure}", "unsupported_figure"],
-      ["{name} had 3 failures, {figure}", "unsupported_figure"],
-      // Values written as words.
-      ["{name} fell by seven to {figure}", "unsupported_figure"],
-      ["{name} has Twenty-One late, {figure}", "unsupported_figure"],
-      ["{name} is fortyfive over, {figure}", "unsupported_figure"],
-      ["{name} doubled to {figure}", "unsupported_figure"],
-      ["Two dozens more than {figure}", "unsupported_figure"],
-      ["{name} is at minus {figure}", "unsupported_figure"],
-      ["{name} has {figure} hundred", "unsupported_figure"],
-      ["{name} fell by se\u200bven to {figure}", "unsupported_figure"],
-    ] as const) {
-      assert.equal(handoverWordsProblem(words), problem, words);
+  it("never lets an edit into checked text, whatever it says", () => {
+    const untouched = checkedOf(picked(results, 1));
+    assert.equal(untouched?.[0]?.text, "Backlog: 3 work orders");
+    for (const note of PROSE) {
+      const edited = picked(results, 1).map((each) => ({
+        ...each,
+        decision: "edited" as const,
+        note,
+      }));
+      assert.deepEqual(checkedOf(edited), untouched);
       assert.deepEqual(
-        projectReportHandover(handoverOf(reworded(words)), results),
+        projectReportHandover(handoverOf(edited), runOf(results)).summary
+          ?.statements[0]?.note,
         {
-          summary: null,
-          withheld: [
-            { id: LINE, chart: COUNT, group: null, reason: "wording" },
-          ],
-          commentary: null,
+          source: "person",
+          label: "Note, not checked against the report",
+          text: note,
         },
       );
     }
-    for (const words of [
-      "{name} still has {figure}, often after someone phones.",
-      "Tonight’s weight: {figure}.",
-    ])
-      assert.equal(handoverWordsProblem(words), null, words);
+  });
+
+  it("never lets a chart's title into checked text", () => {
+    for (const title of PROSE) {
+      const titled = [backlogResult(COUNT, "backlog_count", { title })];
+      const line = picked(titled, 1);
+      assert.deepEqual(checkedOf(line, titled), checkedOf(picked(results, 1)));
+      assert.deepEqual(
+        projectReportHandover(handoverOf(line), runOf(titled)).summary
+          ?.statements[0]?.chart_title,
+        {
+          source: "person",
+          label: "Chart title, not checked against the report",
+          text: title,
+        },
+      );
+    }
   });
 
   it("tells checked figures from commentary nobody checked", () => {
     const text = "7 people short, two sick.";
     const shown = projectReportHandover(
       handoverOf(picked(results, 1), text),
-      results,
+      runOf(results),
     );
-    assert.equal(shown.summary?.source, "report");
+    assert.equal(shown.summary?.statements[0]?.checked.source, "report");
     assert.deepEqual(shown.commentary, {
       source: "person",
       label: "Commentary, not checked against the report",
       text,
     });
     assert.doesNotMatch(JSON.stringify(shown.summary), /short|sick/);
-    assert.deepEqual(projectReportHandover(handoverOf([], text), []), {
+    assert.deepEqual(projectReportHandover(handoverOf([], text), runOf([])), {
       summary: null,
       withheld: [],
       commentary: shown.commentary,
@@ -363,15 +357,12 @@ describe("editing and discarding", () => {
     const both = [...results, backlogResult(HOURS, "backlog_hours")];
     const checked = checkReportHandover(
       handoverOf(picked(both, 1, 2), "Two short."),
-      results,
+      runOf(results),
     );
-    assert.deepEqual(
-      [checked.summary.length, checked.withheld.length],
-      [1, 1],
-    );
+    assert.deepEqual([checked.summary.length, checked.withheld.length], [1, 1]);
     assert.deepEqual(discardHandoverSummary(checked), [
-      { line: LINE, decision: "rejected", words: null },
-      { line: id(501), decision: "rejected", words: null },
+      { line: LINE, decision: "rejected", note: null },
+      { line: id(501), decision: "rejected", note: null },
     ]);
   });
 });
@@ -385,6 +376,58 @@ describe("checking again after the report changes", () => {
     commentary: null,
   };
 
+  it("takes evidence only from the line's own report, however alike the figures", () => {
+    const reasonsFor = (
+      report_id: string | null,
+      run: ReportHandoverRun | null,
+    ) =>
+      checkReportHandover(
+        { ...handoverOf(summary), report_id },
+        run,
+      ).withheld.map(({ reason }) => reason);
+    const later = { id: id(701) };
+    assert.deepEqual(reasonsFor(REPORT, runOf(before, later)), []);
+    for (const report_id of [id(801), null])
+      assert.deepEqual(reasonsFor(REPORT, runOf(before, { report_id })), [
+        "other_report",
+      ]);
+    assert.deepEqual(reasonsFor(null, runOf(before)), ["other_report"]);
+
+    // Two runs of reports never saved can't be told to be the same report.
+    const own = runOf(before, { report_id: null });
+    assert.deepEqual(reasonsFor(null, own), []);
+    assert.deepEqual(reasonsFor(null, { ...own, ...later }), ["other_report"]);
+  });
+
+  it("withholds a line when any part of its evidence differs", () => {
+    const [line] = summary;
+    assert.ok(line);
+    const { evidence } = line;
+    const { figure, filters } = evidence;
+    for (const over of [
+      { measure: "backlog_hours" },
+      { grouping: "priority" },
+      { filters: { ...filters, asset: FILLER } },
+      { filters: {} },
+      { filters: { ...filters, extra: null } },
+      { range: { from: "2026-12-01", to: "2026-12-22" } },
+      { figure: { ...figure, value: figure.value + 1 } },
+      { figure: { ...figure, records: figure.records + 1 } },
+      { figure: { ...figure, counted: figure.counted - 1 } },
+    ])
+      assert.deepEqual(
+        projectReportHandover(
+          handoverOf([{ ...line, evidence: { ...evidence, ...over } }]),
+          runOf(before),
+        ),
+        outdated,
+        JSON.stringify(over),
+      );
+    const reordered = Object.fromEntries(Object.entries(filters).reverse());
+    const same = { ...line, evidence: { ...evidence, filters: reordered } };
+    assert.deepEqual(linesOf([same], before), ["Backlog: 3 work orders"]);
+  });
+
   it("withholds a line once its filter changes, even at the same value", () => {
     const all = ORDERS.map((each) => ({ ...each, asset: order(1).asset }));
     const whole = [backlogResult(COUNT, "backlog_count", { orders: all })];
@@ -392,7 +435,7 @@ describe("checking again after the report changes", () => {
       backlogResult(COUNT, "backlog_count", { orders: all, asset: FILLER }),
     ];
     assert.deepEqual(
-      projectReportHandover(handoverOf(picked(whole, 1)), filtered),
+      projectReportHandover(handoverOf(picked(whole, 1)), runOf(filtered)),
       outdated,
     );
   });
@@ -405,29 +448,31 @@ describe("checking again after the report changes", () => {
       [],
     ])
       assert.deepEqual(
-        projectReportHandover(handoverOf(summary), after),
+        projectReportHandover(handoverOf(summary), runOf(after)),
         outdated,
       );
   });
 
-  it("drops a withheld line's old value and wording", () => {
+  it("drops a withheld line's old value and note", () => {
     const edited = summary.map((each) => ({
       ...each,
       decision: "edited" as const,
-      words: "Was {figure}",
+      note: "It was 3",
     }));
-    const checked = checkReportHandover(handoverOf(edited), []);
+    const checked = checkReportHandover(handoverOf(edited), runOf([]));
     assert.deepEqual(checked, {
+      report_id: REPORT,
       summary: [],
       withheld: outdated.withheld,
       commentary: null,
     });
-    assert.deepEqual(
-      checkReportHandover(handoverOf(edited), null).withheld.map(
-        ({ reason }) => reason,
-      ),
-      ["not_checked"],
-    );
+    for (const run of [null, runOf([], { results: null })])
+      assert.deepEqual(
+        checkReportHandover(handoverOf(edited), run).withheld.map(
+          ({ reason }) => reason,
+        ),
+        ["not_checked"],
+      );
   });
 
   it("withholds a rolling period's line once its days move on", () => {
@@ -435,7 +480,7 @@ describe("checking again after the report changes", () => {
     const days = { from: "2026-11-24", to: "2026-12-23", today: "2026-12-23" };
     const { withheld } = projectReportHandover(
       handoverOf(picked([pmResult(cycles)], 1)),
-      [pmResult(cycles, days)],
+      runOf([pmResult(cycles, days)]),
     );
     assert.deepEqual(withheld, [
       { id: LINE, chart: PM, group: null, reason: "outdated" },
@@ -446,10 +491,10 @@ describe("checking again after the report changes", () => {
     const hours = backlogResult(HOURS, "backlog_hours");
     const shown = projectReportHandover(
       handoverOf(picked([...before, hours], 1, 2)),
-      [firstReportPage(backlogResult(COUNT, "backlog_count"), 1)],
+      runOf([firstReportPage(backlogResult(COUNT, "backlog_count"), 1)]),
     );
     assert.deepEqual(
-      shown.summary?.statements.map(({ text }) => text),
+      shown.summary?.statements.map(({ checked }) => checked.text),
       ["Backlog: 3 work orders"],
     );
     assert.deepEqual(shown.withheld, [
@@ -477,10 +522,14 @@ describe("reading and saving a handover", () => {
     ],
     commentary: "First line\nSecond line",
   };
-  const edit = { line: LINE, decision: "edited", words: "Now {figure}" };
+  const edit = {
+    line: LINE,
+    decision: "edited",
+    note: "Really a quadrillion, 7 at most",
+  };
   const save = {
     report_id: null,
-    run: id(700),
+    run: RUN,
     revision: 1,
     commentary: "Written by hand, 4 people short.",
     decisions: [edit],
@@ -513,7 +562,15 @@ describe("reading and saving a handover", () => {
       { summary: [{ ...first, group: { key: 7 } }] },
       { summary: [{ ...first, decision: "rejected" }] },
       { summary: [{ ...first, decision: "edited" }] },
-      { summary: [{ ...first, words: "Now {figure}" }] },
+      { summary: [{ ...first, note: "Not edited" }] },
+      { summary: [{ ...first, run: null }] },
+      { summary: [{ ...first, evidence: "[]" }] },
+      { summary: [{ ...first, evidence: { ...first.evidence, text: "7" } }] },
+      {
+        summary: [
+          { ...first, evidence: { ...first.evidence, filters: { asset: 7 } } },
+        ],
+      },
       { summary: [first, second] },
     ])
       assert.throws(
@@ -526,25 +583,24 @@ describe("reading and saving a handover", () => {
     );
   });
 
-  it("refuses a save with a value, or a figure, of its own", () => {
+  it("refuses a save that brings its own text or evidence for a line", () => {
     for (const over of [
       { commentary: "a\u0000b" },
       { commentary: "x".repeat(2001) },
       { summary: [first] },
       { decisions: [edit, edit] },
-      { decisions: [{ ...edit, words: null }] },
-      { decisions: [{ ...edit, words: "Now seven, was {figure}" }] },
-      { decisions: [{ ...edit, words: "Backlog fell to 7" }] },
+      { decisions: [{ ...edit, note: null }] },
       { decisions: [{ ...edit, decision: "confirmed" }] },
-      { decisions: [{ ...edit, decision: "drafted", words: null }] },
-      { decisions: [{ ...edit, basis: "[]" }] },
+      { decisions: [{ ...edit, decision: "drafted", note: null }] },
+      { decisions: [{ ...edit, text: "Backlog: 7 work orders" }] },
+      { decisions: [{ ...edit, evidence: first.evidence }] },
       { run: null },
     ])
       assert.throws(
         () => parseSaveReportHandover({ ...save, ...over }),
         ReportProblem,
       );
-    const reject = { line: LINE, decision: "rejected", words: null };
+    const reject = { line: LINE, decision: "rejected", note: null };
     const offline = { ...save, run: null, decisions: [reject] };
     assert.deepEqual(parseSaveReportHandover(offline), offline);
   });

@@ -15,9 +15,16 @@ const saved: SavedReportHandover = {
       id: line,
       chart: id,
       group: null,
-      basis: "[]",
+      run,
+      evidence: {
+        measure: "backlog_count",
+        grouping: null,
+        filters: { asset: null },
+        range: null,
+        figure: { value: 3, records: 3, counted: 3 },
+      },
       decision: "drafted",
-      words: null,
+      note: null,
     },
   ],
   withheld: [],
@@ -28,7 +35,7 @@ const asked: SaveReportHandover = {
   run,
   revision: 1,
   commentary: "Two people short.",
-  decisions: [{ line, decision: "confirmed", words: null }],
+  decisions: [{ line, decision: "confirmed", note: null }],
 };
 
 function api(status: number, body: unknown) {

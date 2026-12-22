@@ -9,7 +9,7 @@ import {
   parseReportRun,
   parseSavedReportHandover,
   projectReportHandover,
-  type ReportResult,
+  type ReportHandoverRun,
   type SavedReportHandover,
 } from "@hum/session";
 import type { AiGateway, AiSendResult } from "../src/ai.ts";
@@ -139,26 +139,54 @@ function definition(asset: string | null = null) {
 async function finished(
   who: Who,
   source: object,
-): Promise<{ id: string; results: ReportResult[] }> {
+  at = site,
+): Promise<ReportHandoverRun> {
   const id = randomUUID();
-  const started = await call(who, "POST", "report-runs", { id, source });
+  const asked = { id, source };
+  const started = await call(who, "POST", "report-runs", asked, at);
   assert.equal(started.status, 202, JSON.stringify(started.body));
   for (let tries = 0; tries < 200; tries += 1) {
-    const res = await call(who, "GET", `report-runs/${id}`);
-    const { results, state } = parseReportRun(res.body);
+    const res = await call(who, "GET", `report-runs/${id}`, {}, at);
+    const { report_id, results, state } = parseReportRun(res.body);
     if (state !== "running") {
       assert.ok(results);
-      return { id, results };
+      return { id, report_id, results };
     }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error("the run never finished");
 }
-const run = (asset: string | null = null) =>
-  finished("owner", {
-    kind: "definition",
-    name: "Handover",
+/** A run of a report never saved. */
+const run = (asset: string | null = null, at = site) =>
+  finished(
+    "owner",
+    { kind: "definition", name: "Handover", definition: definition(asset) },
+    at,
+  );
+
+async function saveReport(
+  id: string,
+  revision = 0,
+  asset: string | null = null,
+) {
+  const made = await call("owner", "PUT", `reports/${id}`, {
+    name: `Report ${id}`,
+    revision,
     definition: definition(asset),
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+}
+const reportSource = (report_id: string) => ({
+  kind: "report",
+  report_id,
+  view_id: null,
+});
+const reportRun = (id: string) => finished("owner", reportSource(id));
+
+const asReports = (id: string, change: Record<string, unknown>) =>
+  withActor(h.appPool, "system:reports", async (tx) => {
+    await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
+    await updateRecord(tx, "report_run", id, change);
   });
 
 const save = (who: Who, id: string, over: object = {}, at = site) =>
@@ -210,15 +238,25 @@ async function drafted(
   assert.ok(handover);
   return handover;
 }
-const texts = (handover: SavedReportHandover, results: ReportResult[]) =>
-  projectReportHandover(handover, results).summary?.statements.map(
-    ({ text }) => text,
+const texts = (handover: SavedReportHandover, against: ReportHandoverRun) =>
+  projectReportHandover(handover, against).summary?.statements.map(
+    ({ checked }) => checked.text,
   );
+const reasons = ({ withheld }: SavedReportHandover) =>
+  withheld.map(({ reason }) => reason);
 const decide = (
   line: string | undefined,
   decision: "confirmed" | "edited" | "rejected",
-  words: string | null = null,
-) => ({ decisions: [{ line, decision, words }] });
+  note: string | null = null,
+) => ({ decisions: [{ line, decision, note }] });
+const changeLine = (
+  line: string | undefined,
+  fields: Record<string, unknown>,
+  actor = people.owner,
+) =>
+  withActor(h.appPool, actor, (tx) =>
+    updateRecord(tx, "report_handover_line", line ?? "", fields),
+  );
 
 const auditOf = async (table: string, id: string | undefined) =>
   (
@@ -246,12 +284,7 @@ async function setRoles(person: string, roles: string[]) {
 
 async function sharedReport() {
   const id = randomUUID();
-  const made = await call("owner", "PUT", `reports/${id}`, {
-    name: `Report ${id}`,
-    revision: 0,
-    definition: definition(),
-  });
-  assert.equal(made.status, 200, JSON.stringify(made.body));
+  await saveReport(id);
   const grant = `reports/${id}/grants/${people.colleague}`;
   const share = async () => {
     const res = await call("owner", "PUT", grant, { access: "viewer" });
@@ -262,17 +295,18 @@ async function sharedReport() {
     id,
     share,
     revoke: () => call("owner", "DELETE", grant),
-    source: { kind: "report", report_id: id, view_id: null },
+    source: reportSource(id),
   };
 }
 
-it("saves a draft from the reader's run, and withholds it once the filter changes", async () => {
+it("saves a draft from the reader's run, and withholds it on any other", async () => {
   const whole = await run();
   const { id } = await started({ commentary: "Two people short." });
   const made = await drafted("owner", id, whole.id);
   assert.equal(made.commentary, "Two people short.");
-  assert.deepEqual(texts(made, whole.results), ["Backlog: 3 work orders"]);
+  assert.deepEqual(texts(made, whole), ["Backlog: 3 work orders"]);
   assert.equal(made.summary[0]?.decision, "drafted");
+  assert.equal(made.summary[0]?.run, whole.id);
   assert.equal(sends.length, 1);
   assert.equal(sends[0]?.feature, "ask_hum");
   assert.deepEqual(Object.keys(sends[0]?.input ?? {}).sort(), [
@@ -284,15 +318,116 @@ it("saves a draft from the reader's run, and withholds it once the filter change
   assert.deepEqual(savedFrom(await open("owner", id, whole.id)), made);
   const withheld = async (which?: string) => {
     const res = await open("owner", id, which);
-    assert.doesNotMatch(JSON.stringify(res.body), /basis|words/);
+    assert.doesNotMatch(JSON.stringify(res.body), /evidence|"note"/);
     const now = savedFrom(res);
     assert.deepEqual(now.summary, []);
     assert.equal(now.commentary, "Two people short.");
-    return now.withheld.map(({ reason }) => reason);
+    return reasons(now);
   };
-  const filtered = await run(conveyor);
-  assert.deepEqual(await withheld(filtered.id), ["outdated"]);
+  for (const other of [await run(), await run(conveyor)])
+    assert.deepEqual(await withheld(other.id), ["other_report"]);
   assert.deepEqual(await withheld(), ["not_checked"]);
+});
+
+it("refuses a run of any other report as evidence, however alike the figures", async () => {
+  const [mine, twin] = [randomUUID(), randomUUID()];
+  await saveReport(mine);
+  await saveReport(twin);
+  const own = await reportRun(mine);
+  const about = { report_id: mine };
+  const { id } = await started(about);
+  const made = await drafted("owner", id, own.id);
+  const line = made.summary[0]?.id;
+  const never = await started();
+  const neverRun = await run();
+  const neverMade = await drafted("owner", never.id, neverRun.id);
+  const neverLine = neverMade.summary[0]?.id;
+
+  const refuses = async (
+    handover: string,
+    which: string,
+    report_id: string | null,
+    of: string | undefined,
+  ) => {
+    for (const decision of [
+      decide(of, "confirmed"),
+      decide(of, "edited", "Looks right"),
+    ]) {
+      const over = { report_id, run: which, revision: 1, ...decision };
+      answers(await save("owner", handover, over), 409, "unsupported_figure");
+    }
+    const opened = savedFrom(await open("owner", handover, which));
+    assert.deepEqual([opened.summary, reasons(opened)], [[], ["other_report"]]);
+    await assert.rejects(
+      changeLine(of, { decision: "confirmed", decided_run_id: which }),
+      /report_handover_other_run/,
+    );
+  };
+  const twinRun = await reportRun(twin);
+  const unsavedTwin = await run();
+  for (const other of [twinRun, unsavedTwin]) {
+    await refuses(id, other.id, mine, line);
+    answers(await draft("owner", id, other.id), 404, "not_found");
+  }
+  for (const other of [twinRun, unsavedTwin])
+    await refuses(never.id, other.id, null, neverLine);
+  await assert.rejects(
+    withActor(h.appPool, people.owner, (tx) =>
+      createRecord(tx, "report_handover_line", {
+        site_id: site,
+        person_id: people.owner,
+        handover_id: id,
+        place: 2,
+        run_id: twinRun.id,
+        figure: "{}",
+      }),
+    ),
+    /report_handover_other_run/,
+  );
+
+  const fresh = await reportRun(mine);
+  const over = { ...about, run: fresh.id, revision: 1 };
+  const confirmed = savedFrom(
+    await save("owner", id, { ...over, ...decide(line, "confirmed") }),
+  );
+  assert.deepEqual(texts(confirmed, fresh), ["Backlog: 3 work orders"]);
+});
+
+it("refuses a saved report's line once the report's filter changes", async () => {
+  const report_id = randomUUID();
+  await saveReport(report_id);
+  const { id } = await started({ report_id });
+  const whole = await reportRun(report_id);
+  const line = (await drafted("owner", id, whole.id)).summary[0]?.id;
+  await saveReport(report_id, 1, conveyor);
+  const filtered = await reportRun(report_id);
+  const now = savedFrom(await open("owner", id, filtered.id));
+  assert.deepEqual([now.summary, reasons(now)], [[], ["outdated"]]);
+  const over = { report_id, run: filtered.id, revision: 1 };
+  for (const decision of [
+    decide(line, "confirmed"),
+    decide(line, "edited", "Looks right"),
+  ])
+    answers(
+      await save("owner", id, { ...over, ...decision }),
+      409,
+      "unsupported_figure",
+    );
+  const rejected = { report_id, revision: 1, ...decide(line, "rejected") };
+  assert.equal((await save("owner", id, rejected)).status, 200);
+});
+
+it("refuses a run past its expiry before the sweep clears it", async () => {
+  const which = await run();
+  const { id } = await started();
+  const line = (await drafted("owner", id, which.id)).summary[0]?.id;
+  await asReports(which.id, { expires_at: new Date(Date.now() - 1000) });
+  const over = { run: which.id, revision: 1, ...decide(line, "confirmed") };
+  answers(await save("owner", id, over), 409, "run_not_ready");
+  await assert.rejects(
+    changeLine(line, { decision: "confirmed", decided_run_id: which.id }),
+    /report_handover_other_run/,
+  );
 });
 
 it("answers a repeated draft with the saved lines, and drafts again once they're rejected", async () => {
@@ -315,13 +450,13 @@ it("answers a repeated draft with the saved lines, and drafts again once they're
 });
 
 it("records who confirmed, edited or rejected each line, and none of the content", async () => {
-  const { id: which, results } = await run();
+  const source = await run();
   const { id } = await started({ commentary: "Private remark" });
-  const line = (await drafted("owner", id, which)).summary[0]?.id;
+  const line = (await drafted("owner", id, source.id)).summary[0]?.id;
   const step = async (revision: number, over: object) =>
     savedFrom(
       await save("owner", id, {
-        run: which,
+        run: source.id,
         revision,
         commentary: "Private remark",
         ...over,
@@ -329,9 +464,10 @@ it("records who confirmed, edited or rejected each line, and none of the content
     );
   const confirmed = await step(1, decide(line, "confirmed"));
   assert.equal(confirmed.summary[0]?.decision, "confirmed");
-  const words = "Still {figure} to clear.";
-  const edited = await step(2, decide(line, "edited", words));
-  assert.deepEqual(texts(edited, results), ["Still 3 work orders to clear."]);
+  const note = "Still a quadrillion to clear.";
+  const edited = await step(2, decide(line, "edited", note));
+  assert.deepEqual(texts(edited, source), ["Backlog: 3 work orders"]);
+  assert.equal(edited.summary[0]?.note, note);
   assert.deepEqual((await step(3, decide(line, "rejected"))).summary, []);
 
   const trail = await auditOf("report_handover_line", line);
@@ -346,7 +482,7 @@ it("records who confirmed, edited or rejected each line, and none of the content
     for (const value of [row.before_value, row.after_value])
       if (value)
         assert.deepEqual(
-          [value.figure, value.words],
+          [value.figure, value.note],
           ["[redacted]", "[redacted]"],
         );
   const handover = await auditOf("report_handover", id);
@@ -368,6 +504,7 @@ it("records who confirmed, edited or rejected each line, and none of the content
 
 it("counts decided lines for Managers and Admins, and no undecided one", async () => {
   const at = (await h.createSite("Example Bottling 3", [people.owner])).id;
+  const { id: run_id } = await run(null, at);
   const lines = await withActor(h.appPool, people.owner, async (tx) => {
     const scope = { site_id: at, person_id: people.owner };
     const handover = await createRecord(tx, "report_handover", scope);
@@ -377,7 +514,8 @@ it("counts decided lines for Managers and Admins, and no undecided one", async (
         ...scope,
         handover_id: handover.id,
         place,
-        figure: JSON.stringify({ chart: CHART, group: null, basis: "[]" }),
+        run_id,
+        figure: "{}",
       });
       made.push(line.id);
     }
@@ -393,8 +531,9 @@ it("counts decided lines for Managers and Admins, and no undecided one", async (
   await withActor(h.appPool, people.owner, async (tx) => {
     const set = (id: string, change: Record<string, unknown>) =>
       updateRecord(tx, "report_handover_line", id, change);
-    await set(first, { decision: "confirmed" });
-    await set(second, { decision: "edited", words: "Now {figure}" });
+    const against = { decided_run_id: run_id };
+    await set(first, { decision: "confirmed", ...against });
+    await set(second, { decision: "edited", note: "Rising", ...against });
     await set(third, { decision: "rejected" });
   });
   assert.deepEqual(await kept(), {
@@ -406,41 +545,30 @@ it("counts decided lines for Managers and Admins, and no undecided one", async (
   });
 });
 
-it("refuses a value the results don't support, typed or outdated", async () => {
-  const whole = await run();
-  const filtered = await run(conveyor);
+it("keeps whatever a person types out of the checked text", async () => {
+  const source = await run();
   const { id } = await started();
-  const made = await drafted("owner", id, whole.id);
+  const made = await drafted("owner", id, source.id);
   const line = made.summary[0]?.id;
-  for (const words of [
-    "Conveyor 04 has {figure}",
-    "Down by seven to {figure}",
-    "Backlog fell to 7",
-  ]) {
-    const over = { run: whole.id, revision: 1 };
+  const notes = ["Really a quadrillion", "Down by seven to {figure}", "0"];
+  for (const [at, note] of notes.entries()) {
+    const over = { run: source.id, revision: at + 1 };
     const res = await save("owner", id, {
       ...over,
-      ...decide(line, "edited", words),
+      ...decide(line, "edited", note),
     });
-    assert.deepEqual(
-      [res.status, res.body],
-      [400, { error: "bad_request", field: "handover" }],
-      words,
-    );
+    const edited = savedFrom(res);
+    assert.deepEqual(edited.summary, [
+      { ...made.summary[0], decision: "edited", note },
+    ]);
+    const shown = projectReportHandover(edited, source).summary?.statements[0];
+    assert.equal(shown?.checked.text, "Backlog: 3 work orders");
+    assert.deepEqual(shown?.note, {
+      source: "person",
+      label: "Note, not checked against the report",
+      text: note,
+    });
   }
-  for (const decision of [
-    decide(line, "confirmed"),
-    decide(line, "edited", "Now {figure}"),
-  ])
-    answers(
-      await save("owner", id, { run: filtered.id, revision: 1, ...decision }),
-      409,
-      "unsupported_figure",
-    );
-  assert.deepEqual(savedFrom(await open("owner", id, whole.id)), made);
-
-  const rejected = { revision: 1, ...decide(line, "rejected") };
-  assert.equal((await save("owner", id, rejected)).status, 200);
 });
 
 it("repeats a save safely, never over a newer one, and keeps a rejection", async () => {
@@ -561,13 +689,7 @@ it("keeps a handover and a run from anyone else, any other site, and an ended ru
   answers(await save("admin", randomUUID(), away), 404, "not_found");
   answers(await save("owner", id, { ...away, revision: 1 }), 404, "not_found");
 
-  await withActor(h.appPool, "system:reports", async (tx) => {
-    await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
-    await updateRecord(tx, "report_run", which, {
-      state: "expired",
-      content: null,
-    });
-  });
+  await asReports(which, { state: "expired", content: null });
   answers(await draft("owner", id, which), 409, "run_not_ready");
   answers(await open("owner", id, which), 409, "run_not_ready");
   assert.equal(sends.length, 0);
@@ -598,64 +720,69 @@ it("closes a handover when the report's grant is taken away", async () => {
     parseReportHandovers(listed.body).map((each) => each.id === id),
     parseReportHandovers(listed.body).map(() => false),
   );
+  const confirm = { decision: "confirmed", decided_run_id: mine.id };
   await assert.rejects(
-    withActor(h.appPool, people.colleague, (tx) =>
-      updateRecord(tx, "report_handover_line", line ?? "", {
-        decision: "confirmed",
-      }),
-    ),
+    changeLine(line, confirm, people.colleague),
     /report_handover_not_open/,
   );
 
   await report.share();
   answers(await open("colleague", id, mine.id), 409, "run_not_ready");
+  const late = { ...over, run: mine.id, revision: 1 };
+  answers(
+    await save("colleague", id, { ...late, ...decide(line, "confirmed") }),
+    409,
+    "run_not_ready",
+  );
+  await assert.rejects(
+    changeLine(line, confirm, people.colleague),
+    /report_handover_other_run/,
+  );
   const again = await finished("colleague", report.source);
   const back = savedFrom(await open("colleague", id, again.id));
-  assert.deepEqual(texts(back, again.results), ["Backlog: 3 work orders"]);
+  assert.deepEqual(texts(back, again), ["Backlog: 3 work orders"]);
 });
 
 it("has the database hold a handover to its author and a draft to what Hum chose", async () => {
   const { id: which } = await run();
   const { id } = await started();
-  const line = (await drafted("owner", id, which)).summary[0]?.id ?? "";
-  const change = (
-    actor: string,
-    table: string,
-    record: string,
-    fields: Record<string, unknown>,
-  ) =>
-    withActor(h.appPool, actor, (tx) =>
-      updateRecord(tx, table, record, fields),
-    );
-  const LINES = "report_handover_line";
+  const line = (await drafted("owner", id, which)).summary[0]?.id;
+  const { id: other } = await run();
   await assert.rejects(
-    change(people.colleague, "report_handover", id, { commentary: "Theirs" }),
+    withActor(h.appPool, people.colleague, (tx) =>
+      updateRecord(tx, "report_handover", id, { commentary: "Theirs" }),
+    ),
     /report_not_owner/,
   );
   await assert.rejects(
-    change(people.colleague, LINES, line, { decision: "confirmed" }),
+    changeLine(line, { decision: "confirmed" }, people.colleague),
     /report_not_owner/,
   );
+  const against = { decided_run_id: which };
+  for (const [fields, rule] of [
+    [{ figure: "{}" }, /report_handover_line_kept/],
+    [{ run_id: other }, /report_handover_line_kept/],
+    [{ decision: "confirmed" }, /report_handover_line_evidence/],
+    [{ decision: "edited", ...against }, /report_handover_line_note/],
+    [
+      { decision: "confirmed", note: "Beside", ...against },
+      /report_handover_line_note/,
+    ],
+  ] as const)
+    await assert.rejects(changeLine(line, fields), rule);
+  await changeLine(line, { decision: "rejected" });
   await assert.rejects(
-    change(people.owner, LINES, line, { figure: "{}" }),
-    /report_handover_line_kept/,
-  );
-  await assert.rejects(
-    change(people.owner, LINES, line, { decision: "edited" }),
-    /report_handover_line_words/,
-  );
-  await change(people.owner, LINES, line, { decision: "rejected" });
-  await assert.rejects(
-    change(people.owner, LINES, line, { decision: "confirmed" }),
+    changeLine(line, { decision: "confirmed", ...against }),
     /report_handover_line_final/,
   );
   await assert.rejects(
     withActor(h.appPool, people.owner, (tx) =>
-      createRecord(tx, LINES, {
+      createRecord(tx, "report_handover_line", {
         site_id: site,
         person_id: people.owner,
         handover_id: id,
         place: 2,
+        run_id: which,
         figure: "{}",
         decision: "confirmed",
       }),

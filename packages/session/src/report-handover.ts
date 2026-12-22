@@ -6,6 +6,7 @@ import {
   type ReportFigure,
   type ReportMeasure,
   type ReportResult,
+  type ReportRun,
   type ReportUnit,
 } from "./report-builder.ts";
 import { reportTextOf } from "./report-pages.ts";
@@ -23,10 +24,9 @@ import {
 export const MAX_HANDOVER_STATEMENTS = 8;
 /** The most figures one draft chooses from, whole charts before their groups. */
 export const MAX_HANDOVER_FIGURES = 60;
-/** Where a person's own wording shows Hum's figure. */
-export const HANDOVER_FIGURE_SLOT = "{figure}";
-/** Where it shows the figure's name, the only way a name's number gets in. */
-export const HANDOVER_NAME_SLOT = "{name}";
+
+/** A run as evidence: which report it prepared, and what it found. */
+export type ReportHandoverRun = Pick<ReportRun, "id" | "report_id" | "results">;
 
 /** A chart's whole figure, or one group's; `reportEvidence` lists its records. */
 export interface ReportFigureRef {
@@ -34,9 +34,25 @@ export interface ReportFigureRef {
   readonly group: { readonly key: string | null } | null;
 }
 
+/** What a figure showed, and of what, when Hum chose it. */
+export interface ReportFigureEvidence {
+  readonly measure: string;
+  /** What the chart's groups are, for one group's figure. */
+  readonly grouping: string | null;
+  readonly filters: Readonly<Record<string, string | null>>;
+  readonly range: { readonly from: string; readonly to: string } | null;
+  readonly figure: {
+    readonly value: number;
+    readonly records: number;
+    readonly counted: number;
+  };
+}
+
 export interface ReportHandoverFigure extends ReportFigureRef {
-  /** The value and scope it was chosen at; on any other, it isn't shown. */
-  readonly basis: string;
+  /** The run it was chosen from. */
+  readonly run: string;
+  /** On any other evidence, the line isn't shown. */
+  readonly evidence: ReportFigureEvidence;
 }
 
 const keptDecisions = ["drafted", "confirmed", "edited"] as const;
@@ -46,20 +62,25 @@ const decisions = ["confirmed", "edited", "rejected"] as const;
 export interface ReportHandoverStatement extends ReportHandoverFigure {
   readonly id: string;
   readonly decision: (typeof keptDecisions)[number];
-  /** A person's own wording around the figure, only when `edited`. */
-  readonly words: string | null;
+  /** The person's own words beside the line, only when `edited`. */
+  readonly note: string | null;
 }
 
-const withheldReasons = ["outdated", "wording", "not_checked"] as const;
+const withheldReasons = ["outdated", "other_report", "not_checked"] as const;
 
 /** A line that can't show now; it never says what it showed. */
 export interface ReportHandoverWithheld extends ReportFigureRef {
   readonly id: string;
-  /** Its figure or scope changed or went, its wording doesn't fit it, or no results were given to check it against. */
+  /** Its figure or scope changed or went, the run isn't its report's, or there were no results to check it against. */
   readonly reason: (typeof withheldReasons)[number];
 }
 
 export interface ReportHandover {
+  /**
+   * The report every line is about. Null for one never saved: nothing then
+   * ties two runs together, so only the run a line was chosen from supports it.
+   */
+  readonly report_id: string | null;
   readonly summary: readonly ReportHandoverStatement[];
   readonly withheld: readonly ReportHandoverWithheld[];
   /** The person's own words, with or without a summary. */
@@ -70,8 +91,6 @@ export interface ReportHandover {
 export interface SavedReportHandover extends ReportHandover {
   readonly id: string;
   readonly revision: number;
-  /** Null for a report never saved. */
-  readonly report_id: string | null;
 }
 
 export interface ReportHandoverEntry {
@@ -84,7 +103,8 @@ export interface ReportHandoverEntry {
 export interface ReportHandoverDecision {
   readonly line: string;
   readonly decision: (typeof decisions)[number];
-  readonly words: string | null;
+  /** What `edited` adds. It never changes the line's own text. */
+  readonly note: string | null;
 }
 
 /** What to save over the revision last read; 0 makes it. */
@@ -103,35 +123,44 @@ export type ReportHandoverDraft =
   | { handover: SavedReportHandover }
   | { handover: null; reason: (typeof draftProblems)[number] };
 
-export interface ReportHandoverLine extends ReportFigureRef {
-  id: string;
+/** Hum's own sentence about one figure; no words typed into the report or handover. */
+export interface ReportCheckedText {
+  source: "report";
   text: string;
   name: string;
   unit: ReportUnit;
-  figure: ReportFigure;
+  figure: ReportFigureEvidence["figure"];
   as_of: string;
-  /** `edited` when a person reworded it, `drafted` until they decide. */
+}
+
+/** Words a person typed. Hum can't check them: show them with their label, apart. */
+export interface ReportUncheckedText {
+  source: "person";
+  label: string;
+  text: string;
+}
+
+export interface ReportHandoverLine extends ReportFigureRef {
+  id: string;
+  /** `edited` when a person added a note, `drafted` until they decide. */
   decision: ReportHandoverStatement["decision"];
+  checked: ReportCheckedText;
+  chart_title: ReportUncheckedText | null;
+  note: ReportUncheckedText | null;
 }
 
-/**
- * A handover as one reader's results support it now, for a screen or a PDF.
- * `source` tells checked report figures from words nobody checked.
- */
+/** A handover as one reader's run supports it now, for a screen or a PDF. */
 export interface ReportHandoverProjection {
-  summary: {
-    source: "report";
-    label: string;
-    statements: ReportHandoverLine[];
-  } | null;
+  summary: { label: string; statements: ReportHandoverLine[] } | null;
   withheld: ReportHandoverWithheld[];
-  commentary: { source: "person"; label: string; text: string } | null;
+  commentary: ReportUncheckedText | null;
 }
 
-interface SupportedFigure extends ReportHandoverFigure {
+interface SupportedFigure extends ReportFigureRef {
+  evidence: ReportFigureEvidence;
+  title: string | null;
   name: string;
   unit: ReportUnit;
-  figure: ReportFigure;
   shown: string;
   as_of: string;
 }
@@ -149,9 +178,8 @@ function measureName(measure: ReportMeasure): string {
 
 function figureText(
   unit: ReportUnit,
-  { value, records, counted }: ReportFigure,
-): string | null {
-  if (value === null || records === null || counted === null) return null;
+  { value, records, counted }: ReportFigureEvidence["figure"],
+): string {
   switch (unit) {
     case "work_orders":
       return t("session.backlog.count", { count: value });
@@ -182,7 +210,7 @@ function figuresOf(result: ReportResult): SupportedFigure[] {
   const as_of =
     result.source === "backlog" ? result.backlog.as_of : result.as_of;
 
-  const measured = chart.title ?? measureName(chart.measure);
+  const measured = measureName(chart.measure);
   const scoped =
     scope === "subset"
       ? t("session.report-handover.filtered", { name: measured })
@@ -200,26 +228,23 @@ function figuresOf(result: ReportResult): SupportedFigure[] {
     name: string,
     { value, records, counted }: ReportFigure,
   ): SupportedFigure[] => {
-    const shown = figureText(unit, { value, records, counted });
-    if (shown === null) return [];
-    const filters = Object.entries(chart.filters).sort(([a], [b]) =>
-      a.localeCompare(b),
-    );
+    if (value === null || records === null || counted === null) return [];
+    const figure = { value, records, counted };
     return [
       {
         chart: chart.id,
         group,
-        basis: JSON.stringify([
-          chart.measure,
-          group && chart.group,
-          filters,
-          range && [range.from, range.to],
-          [value, records, counted],
-        ]),
+        evidence: {
+          measure: chart.measure,
+          grouping: group && chart.group,
+          filters: { ...chart.filters },
+          range: range && { from: range.from, to: range.to },
+          figure,
+        },
+        title: chart.title,
         name,
         unit,
-        figure: { value, records, counted },
-        shown,
+        shown: figureText(unit, figure),
         as_of,
       },
     ];
@@ -259,19 +284,19 @@ export function askForHandover(
     ? null
     : {
         question: QUESTION,
-        sources: offered.map(({ ref, figure: { name, shown } }) =>
-          JSON.stringify({ ref, name, figure: shown }),
+        sources: offered.map(({ ref, figure: { title, name, shown } }) =>
+          JSON.stringify({ ref, title, name, figure: shown }),
         ),
       };
 }
 
 /**
- * The figures the AI chose. An answer with anything but known refs, each
- * once, is refused whole: Hum writes the words and the numbers itself.
+ * The figures the AI chose from this run. An answer with anything but known
+ * refs, each once, is refused whole: Hum writes the words and the numbers.
  */
 export function readHandoverAnswer(
   body: unknown,
-  results: readonly ReportResult[],
+  { id, results }: ReportHandoverRun,
 ): ReportHandoverFigure[] | null {
   if (!isObject(body) || Object.keys(body).join() !== "figures") return null;
   const refs = body.figures;
@@ -281,76 +306,63 @@ export function readHandoverAnswer(
     new Set(refs).size !== refs.length
   )
     return null;
-  const offered = offeredFigures(results);
+  const offered = offeredFigures(results ?? []);
   const chosen: ReportHandoverFigure[] = [];
   for (const asked of refs) {
     const found = offered.find(({ ref }) => ref === asked);
     if (!found) return null;
-    const { chart, group, basis } = found.figure;
-    chosen.push({ chart, group, basis });
+    const { chart, group, evidence } = found.figure;
+    chosen.push({ chart, group, run: id, evidence });
   }
   return chosen;
 }
 
-/** English amounts, and words that change the figure beside them. */
-const NUMBER_WORD =
-  /^(?:zero|none|nil|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen|couple|pair|half|halve|halved|third|quarter|twice|thrice|double|doubled|triple|tripled|minus|negative)+s?$/u;
-
-function statesNumber(text: string): boolean {
-  const plain = text.normalize("NFKC").replace(/\p{Cf}/gu, "").toLowerCase();
-  return (
-    /\p{N}/u.test(plain) ||
-    (plain.match(/\p{L}+/gu) ?? []).some((word) => NUMBER_WORD.test(word))
-  );
-}
-
-/**
- * Why a person's wording can't carry a figure: it must show Hum's figure once,
- * standing alone, and state no other number, in digits or in words. A number
- * in the figure's name comes in through the name slot, never typed.
- */
-export function handoverWordsProblem(
-  words: string,
-): "figure_missing" | "unsupported_figure" | null {
-  const [before, after, ...more] = words.split(HANDOVER_FIGURE_SLOT);
-  if (before === undefined || after === undefined || more.length > 0)
-    return "figure_missing";
-  const alone =
-    /(?:^|[\s(“"])$/u.test(before) && !/^[\p{L}\p{N}%{]/u.test(after);
-  return alone && !statesNumber(before) && !statesNumber(after)
-    ? null
-    : "unsupported_figure";
-}
-
-const worded = (words: string, name: string, shown: string) =>
-  words
-    .split(HANDOVER_FIGURE_SLOT)
-    .map((part) => part.split(HANDOVER_NAME_SLOT).join(name))
-    .join(shown);
-
 const sameFigure = (a: ReportFigureRef, b: ReportFigureRef) =>
   a.chart === b.chart && a.group?.key === b.group?.key;
 
-function supportFor(
-  { chart, group, basis, words }: ReportHandoverStatement,
-  current: readonly SupportedFigure[] | null,
-): SupportedFigure | ReportHandoverWithheld["reason"] {
-  if (!current) return "not_checked";
-  const found = current.find((each) => sameFigure(each, { chart, group }));
-  if (found?.basis !== basis) return "outdated";
-  return words !== null && handoverWordsProblem(words) ? "wording" : found;
+function sameEvidence(a: ReportFigureEvidence, b: ReportFigureEvidence) {
+  const filters = Object.keys(a.filters);
+  return (
+    a.measure === b.measure &&
+    a.grouping === b.grouping &&
+    filters.length === Object.keys(b.filters).length &&
+    filters.every(
+      (field) =>
+        Object.hasOwn(b.filters, field) &&
+        a.filters[field] === b.filters[field],
+    ) &&
+    a.range?.from === b.range?.from &&
+    a.range?.to === b.range?.to &&
+    a.figure.value === b.figure.value &&
+    a.figure.records === b.figure.records &&
+    a.figure.counted === b.figure.counted
+  );
 }
 
 function check(
-  { summary, withheld }: ReportHandover,
-  results: readonly ReportResult[] | null,
+  { report_id, summary, withheld }: ReportHandover,
+  run: ReportHandoverRun | null,
 ) {
-  const current = results?.flatMap(figuresOf) ?? null;
+  const current = run?.results?.flatMap(figuresOf) ?? null;
+  const supportFor = (
+    line: ReportHandoverStatement,
+  ): SupportedFigure | ReportHandoverWithheld["reason"] => {
+    if (!run || !current) return "not_checked";
+    if (
+      run.report_id !== report_id ||
+      (report_id === null && run.id !== line.run)
+    )
+      return "other_report";
+    const found = current.find((each) => sameFigure(each, line));
+    return found && sameEvidence(found.evidence, line.evidence)
+      ? found
+      : "outdated";
+  };
   const held = [...withheld];
   const lines: { statement: ReportHandoverStatement; of: SupportedFigure }[] =
     [];
   for (const statement of summary) {
-    const of = supportFor(statement, current);
+    const of = supportFor(statement);
     const { id, chart, group } = statement;
     if (typeof of === "string") held.push({ id, chart, group, reason: of });
     else lines.push({ statement, of });
@@ -359,62 +371,71 @@ function check(
 }
 
 /**
- * The handover with every line these results don't support withheld, its old
- * value and wording left out. Null results check nothing, so all are withheld.
+ * The handover with every line this run doesn't support withheld, its old
+ * value and note left out. Without a run nothing is checked, so all are.
  */
 export function checkReportHandover(
   handover: ReportHandover,
-  results: readonly ReportResult[] | null,
+  run: ReportHandoverRun | null,
 ): ReportHandover {
-  const { lines, withheld } = check(handover, results);
+  const { lines, withheld } = check(handover, run);
   return {
+    report_id: handover.report_id,
     summary: lines.map(({ statement }) => statement),
     withheld,
     commentary: handover.commentary,
   };
 }
 
-/** The handover's words, every figure taken from `results` alone. */
+const unchecked = (
+  label: string,
+  text: string | null,
+): ReportUncheckedText | null =>
+  text === null ? null : { source: "person", label, text };
+
+/** The handover to show: checked text from the run alone, a person's words apart. */
 export function projectReportHandover(
   handover: ReportHandover,
-  results: readonly ReportResult[],
+  run: ReportHandoverRun,
 ): ReportHandoverProjection {
-  const { lines, withheld } = check(handover, results);
-  const { commentary } = handover;
+  const { lines, withheld } = check(handover, run);
   return {
     summary:
       lines.length > 0
         ? {
-            source: "report",
             label: t("session.report-handover.draftedByHum"),
             statements: lines.map(({ statement, of }) => ({
               id: statement.id,
               chart: statement.chart,
               group: statement.group,
-              text:
-                statement.words === null
-                  ? t("session.report-handover.statement", {
-                      name: of.name,
-                      figure: of.shown,
-                    })
-                  : worded(statement.words, of.name, of.shown),
-              name: of.name,
-              unit: of.unit,
-              figure: of.figure,
-              as_of: of.as_of,
               decision: statement.decision,
+              checked: {
+                source: "report",
+                text: t("session.report-handover.statement", {
+                  name: of.name,
+                  figure: of.shown,
+                }),
+                name: of.name,
+                unit: of.unit,
+                figure: of.evidence.figure,
+                as_of: of.as_of,
+              },
+              chart_title: unchecked(
+                t("session.report-handover.chartTitle"),
+                of.title,
+              ),
+              note: unchecked(
+                t("session.report-handover.note"),
+                statement.note,
+              ),
             })),
           }
         : null,
     withheld,
-    commentary:
-      commentary === null
-        ? null
-        : {
-            source: "person",
-            label: t("session.report-handover.commentary"),
-            text: commentary,
-          },
+    commentary: unchecked(
+      t("session.report-handover.commentary"),
+      handover.commentary,
+    ),
   };
 }
 
@@ -426,7 +447,7 @@ export const discardHandoverSummary = ({
   [...summary, ...withheld].map(({ id }) => ({
     line: id,
     decision: "rejected",
-    words: null,
+    note: null,
   }));
 
 function textOf(value: unknown): string {
@@ -434,8 +455,51 @@ function textOf(value: unknown): string {
   return value;
 }
 
+const textOrNull = (value: unknown) => (value === null ? null : textOf(value));
+
+/** Words a person typed, kept as they are: they never join checked text. */
 const wordsOrNull = (value: unknown) =>
   value === null ? null : reportTextOf(value, "handover");
+
+function numberOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new ReportProblem("handover");
+  return value;
+}
+
+function evidenceOf(value: unknown): ReportFigureEvidence {
+  const given = exactly(
+    value,
+    ["measure", "grouping", "filters", "range", "figure"],
+    "handover",
+  );
+  if (!isObject(given.filters)) throw new ReportProblem("handover");
+  const range =
+    given.range === null
+      ? null
+      : exactly(given.range, ["from", "to"], "handover");
+  const figure = exactly(
+    given.figure,
+    ["value", "records", "counted"],
+    "handover",
+  );
+  return {
+    measure: textOf(given.measure),
+    grouping: textOrNull(given.grouping),
+    filters: Object.fromEntries(
+      Object.entries(given.filters).map(([field, each]) => [
+        field,
+        textOrNull(each),
+      ]),
+    ),
+    range: range && { from: textOf(range.from), to: textOf(range.to) },
+    figure: {
+      value: numberOf(figure.value),
+      records: numberOf(figure.records),
+      counted: numberOf(figure.counted),
+    },
+  };
+}
 
 function figureRefOf(given: Record<"chart" | "group", unknown>) {
   const { group } = given;
@@ -443,26 +507,27 @@ function figureRefOf(given: Record<"chart" | "group", unknown>) {
   const { key } = exactly(group, ["key"], "handover");
   return {
     chart: uuidOf(given.chart, "id"),
-    group: { key: key === null ? null : textOf(key) },
+    group: { key: textOrNull(key) },
   };
 }
 
 function statementOf(value: unknown): ReportHandoverStatement {
   const given = exactly(
     value,
-    ["id", "chart", "group", "basis", "decision", "words"],
+    ["id", "chart", "group", "run", "evidence", "decision", "note"],
     "handover",
   );
   const decision = oneOf(given.decision, keptDecisions, "handover");
-  const words = wordsOrNull(given.words);
-  if ((decision === "edited") !== (words !== null))
+  const note = wordsOrNull(given.note);
+  if ((decision === "edited") !== (note !== null))
     throw new ReportProblem("handover");
   return {
     id: uuidOf(given.id, "id"),
     ...figureRefOf(given),
-    basis: textOf(given.basis),
+    run: uuidOf(given.run, "id"),
+    evidence: evidenceOf(given.evidence),
     decision,
-    words,
+    note,
   };
 }
 
@@ -501,7 +566,11 @@ export function parseReportHandovers(body: unknown): ReportHandoverEntry[] {
   return listOf(
     handovers,
     (each) => {
-      const given = exactly(each, ["id", "report_id", "updated_at"], "handover");
+      const given = exactly(
+        each,
+        ["id", "report_id", "updated_at"],
+        "handover",
+      );
       return {
         id: uuidOf(given.id, "id"),
         report_id: uuidOrNull(given.report_id, "id"),
@@ -513,15 +582,12 @@ export function parseReportHandovers(body: unknown): ReportHandoverEntry[] {
 }
 
 function decisionOf(value: unknown): ReportHandoverDecision {
-  const given = exactly(value, ["line", "decision", "words"], "handover");
+  const given = exactly(value, ["line", "decision", "note"], "handover");
   const decision = oneOf(given.decision, decisions, "handover");
-  const words = wordsOrNull(given.words);
-  if (
-    (decision === "edited") !== (words !== null) ||
-    (words !== null && handoverWordsProblem(words))
-  )
+  const note = wordsOrNull(given.note);
+  if ((decision === "edited") !== (note !== null))
     throw new ReportProblem("handover");
-  return { line: uuidOf(given.line, "id"), decision, words };
+  return { line: uuidOf(given.line, "id"), decision, note };
 }
 
 export function parseSaveReportHandover(body: unknown): SaveReportHandover {
