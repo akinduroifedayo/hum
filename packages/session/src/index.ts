@@ -18,6 +18,8 @@ export * from "./audit.ts";
 export * from "./auth.ts";
 export * from "./backlog.ts";
 export * from "./backlog-report.ts";
+export * from "./backlog-sort.ts";
+export * from "./backlog-view.ts";
 export * from "./checklist.ts";
 export * from "./client-cost.ts";
 export * from "./close-out.ts";

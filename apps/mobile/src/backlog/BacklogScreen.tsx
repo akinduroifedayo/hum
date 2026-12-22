@@ -288,7 +288,9 @@ function Population({
                   const facts = [
                     codeOf(order),
                     ...(view.presentation === "table"
-                      ? backlogOrderCells(order).map(backlogCellText)
+                      ? backlogOrderCells(order, view.columns).map(
+                          backlogCellText,
+                        )
                       : backlogOrderFacts(order)),
                   ];
                   return (

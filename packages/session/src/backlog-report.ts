@@ -11,7 +11,13 @@ import {
   backlogPriorityText,
   backlogShown,
 } from "./backlog.ts";
-import { labourEstimateText } from "./labour-estimate.ts";
+import {
+  type BacklogColumn,
+  type BacklogSort,
+  backlogColumns,
+  sortBacklog,
+} from "./backlog-sort.ts";
+import { labourEstimateText, labourSum } from "./labour-estimate.ts";
 import { workOrderStatusLabels } from "./work-order-lifecycle.ts";
 import { type Priority, priorities } from "./work-order-priority.ts";
 
@@ -31,10 +37,17 @@ export type BacklogFilters = Readonly<
 export const backlogPresentations = ["headline", "bars", "table"] as const;
 export type BacklogPresentation = (typeof backlogPresentations)[number];
 
-export interface BacklogView {
+/** What a saved view keeps. */
+export interface BacklogViewSettings {
   readonly filters: BacklogFilters;
   readonly measure: BacklogMeasure;
   readonly presentation: BacklogPresentation;
+  readonly sort: BacklogSort;
+  /** The table's columns after the work order, in order. */
+  readonly columns: readonly BacklogColumn[];
+}
+
+export interface BacklogView extends BacklogViewSettings {
   /** What the list is narrowed to: an open priority bar, or missing estimates. */
   readonly listed: Priority | "missing" | null;
 }
@@ -69,6 +82,8 @@ export const openingBacklogView: BacklogView = {
   filters: { asset: null, location: null, priority: null, assignee: null },
   measure: "count",
   presentation: "headline",
+  sort: { field: "priority", direction: "asc" },
+  columns: backlogColumns,
   listed: null,
 };
 
@@ -104,11 +119,14 @@ const matches = (order: BacklogOrder, filters: BacklogFilters) =>
 
 export function backlogReport(
   all: readonly BacklogOrder[],
-  { filters, presentation, listed }: BacklogView,
+  { filters, presentation, sort, listed }: BacklogView,
 ): BacklogReport {
   const whole: BacklogSelection = {
     scope: all.length > 0 && isFiltered(filters) ? "subset" : "site",
-    orders: all.filter((order) => matches(order, filters)),
+    orders: sortBacklog(
+      all.filter((order) => matches(order, filters)),
+      sort,
+    ),
   };
   const groups = priorities.map(
     (level): BacklogGroup => ({
@@ -245,6 +263,13 @@ export function backlogMeasureTexts(
   return measure === "count" ? [count, labour] : [labour, count];
 }
 
+/** A bar's exact size, so bars add up to the whole: orders, or hundredths of known hours. */
+export const backlogBarSize = (
+  { orders }: BacklogSelection,
+  measure: BacklogMeasure,
+): number =>
+  measure === "count" ? orders.length : labourSum(orders).hundredths;
+
 /** The list's heading, and its one way to narrow or to list everything again. */
 export function backlogListHead(
   view: BacklogView,
@@ -277,16 +302,6 @@ export function backlogListHead(
 export const backlogChoiceText = ({ code, name }: BacklogChoice): string =>
   [code, name].filter(Boolean).join(" · ");
 
-export const backlogColumns = [
-  "priority",
-  "status",
-  "labour",
-  "asset",
-  "location",
-  "assignee",
-] as const;
-export type BacklogColumn = (typeof backlogColumns)[number];
-
 export function backlogColumnText(column: BacklogColumn): string {
   if (column === "status") return backlogReportCopy.status;
   if (column === "labour") return backlogCopy.measureHours;
@@ -296,6 +311,7 @@ export function backlogColumnText(column: BacklogColumn): string {
 /** A table row's values after its title, on web and phones alike. */
 export function backlogOrderCells(
   order: BacklogOrder,
+  columns: readonly BacklogColumn[] = backlogColumns,
 ): { column: BacklogColumn; text: string }[] {
   const text: Record<BacklogColumn, string> = {
     priority: backlogPriorityText(order.priority),
@@ -309,7 +325,7 @@ export function backlogOrderCells(
       order.assigned.map((person) => person.name).join(", ") ||
       t("session.backlog.noOneAssigned"),
   };
-  return backlogColumns.map((column) => ({ column, text: text[column] }));
+  return columns.map((column) => ({ column, text: text[column] }));
 }
 
 export const backlogCellText = (cell: {

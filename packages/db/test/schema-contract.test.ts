@@ -52,6 +52,7 @@ describe("schema contract", () => {
         "audit_export",
         "auth_session",
         "available_part_serial",
+        "backlog_view",
         "checklist_result",
         "checklist_signoff",
         "checklist_step",

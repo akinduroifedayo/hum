@@ -73,7 +73,8 @@ export interface BacklogUnavailable extends BacklogScope {
 export type BacklogAnswer = Backlog | BacklogUnavailable;
 
 /** The measure a viewer puts first; the other stays beside it. */
-export type BacklogMeasure = "count" | "hours";
+export type BacklogMeasure = (typeof backlogMeasures)[number];
+export const backlogMeasures = ["count", "hours"] as const;
 
 const strOrNull = (value: unknown, path: string) =>
   value === null ? null : str(value, path);
