@@ -3855,6 +3855,12 @@ export function createApp({
         backlog.read(person, site, c.req.query("at")),
       ),
     );
+    app.post(
+      "/api/sites/:siteId/backlog/history",
+      reportRoute(async (person, site, c) =>
+        backlog.history(person, site, await readBody(c)),
+      ),
+    );
     app.get(
       "/api/sites/:siteId/backlog-limits",
       reportRoute((person, site) => backlog.limits(person, site)),

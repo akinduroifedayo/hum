@@ -228,6 +228,7 @@ export const ROUTE_RULES = {
     action: "editSites",
   },
   "GET /api/sites/:siteId/backlog": read,
+  "POST /api/sites/:siteId/backlog/history": read,
   "GET /api/sites/:siteId/backlog-limits": read,
   "PATCH /api/sites/:siteId/backlog-limits": siteSettings,
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.

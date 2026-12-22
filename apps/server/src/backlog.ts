@@ -7,6 +7,7 @@ import {
   type BacklogCauseAnswer,
   type BacklogFigures,
   type BacklogFollowUpAnswer,
+  type BacklogHistory,
   type BacklogInsight,
   type BacklogLimitProblem,
   type BacklogLimits,
@@ -23,6 +24,7 @@ import {
   compareBacklog,
   isBacklogChangeMaterial,
   isBacklogOrder,
+  MAX_BACKLOG_HISTORY_INSTANTS,
   readBacklogQuestion,
   type SiteCrew,
   type WorkOrderPlan,
@@ -41,76 +43,173 @@ const INSTANT =
 
 export type BacklogService = ReturnType<typeof createBacklogService>;
 
-type OrderRow = Omit<
-  BacklogOrder,
-  "priority" | "asset" | "locations" | "assigned"
-> &
-  Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id"> & {
-    priority: BacklogOrder["priority"] | null;
-    asset_id: string | null;
-    location_id: string;
-  };
-type AssetRow = BacklogPlace & { location_id: string | null };
-type LocationRow = BacklogPlace & {
-  parent_id: string | null;
-  name_message_key: string | null;
-};
+type Held<T> = T & { readings: number[] };
+
+type OrderRow = Held<
+  Omit<
+    BacklogOrder,
+    "priority" | "asset" | "locations" | "assigned" | "opened_at"
+  > &
+    Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id"> & {
+      priority: BacklogOrder["priority"] | null;
+      asset_id: string | null;
+      location_id: string;
+    }
+>;
+type AssetRow = Held<BacklogPlace & { location_id: string | null }>;
+type LocationRow = Held<
+  BacklogPlace & {
+    parent_id: string | null;
+    name_message_key: string | null;
+  }
+>;
+type CrewRow = Held<Pick<SiteCrew, "id" | "member_ids">>;
+type OpeningRow = Held<{ id: string; opened_at: Date }>;
 
 type Until = "<=" | "<";
 
+type Instants = readonly Date[] | null;
+
+const EACH_INSTANT =
+  "unnest($2::timestamptz[]) WITH ORDINALITY reading(moment, n)";
+
 const rowsAt = (
   table: "work_order" | "asset" | "location" | "site_crew",
+  instants: Instants,
   until: Until,
-) => `(
-  SELECT now_row.* FROM ${table} now_row
-  WHERE now_row.site_id = $1 AND $2::timestamptz IS NULL
-  UNION ALL
-  SELECT then_row.* FROM (
-    SELECT DISTINCT ON (record_id) after_value FROM audit_entry
-    WHERE site_id = $1 AND table_name = '${table}' AND created_at ${until} $2
-    ORDER BY record_id, id DESC
-  ) entry, jsonb_populate_record(NULL::${table}, entry.after_value) then_row
+  only?: "ids",
+) =>
+  instants === null
+    ? `(
+  SELECT now_row.*, ARRAY[1] AS readings FROM ${table} now_row
+  WHERE now_row.site_id = $1 AND $2::timestamptz[] IS NULL
+    ${only ? "AND now_row.id = ANY($3::uuid[])" : ""}
+)`
+    : `(
+  WITH entry AS MATERIALIZED (
+    SELECT id, record_id, created_at FROM audit_entry
+    WHERE site_id = $1 AND table_name = '${table}'
+      ${only ? "AND record_id = ANY($3::uuid[])" : ""}
+      AND created_at <= (SELECT max(moment) FROM ${EACH_INSTANT})
+  ), picked AS (
+    SELECT latest.id, array_agg(reading.n::int) AS readings
+    FROM ${EACH_INSTANT} CROSS JOIN LATERAL (
+      SELECT DISTINCT ON (entry.record_id) entry.id FROM entry
+      WHERE entry.created_at ${until} reading.moment
+      ORDER BY entry.record_id, entry.id DESC
+    ) latest
+    GROUP BY latest.id
+  )
+  SELECT then_row.*, picked.readings
+  FROM picked JOIN audit_entry held ON held.id = picked.id
+  CROSS JOIN LATERAL jsonb_populate_record(NULL::${table}, held.after_value) then_row
 )`;
 
+const inReading = <T extends Held<{ id: string }>>(
+  rows: readonly T[],
+  reading: number,
+) =>
+  new Map(
+    rows
+      .filter((row) => row.readings.includes(reading))
+      .map((row) => [row.id, row]),
+  );
+
 type History = "required" | "allow_missing";
+
+interface BacklogRows {
+  orders: OrderRow[];
+  assets: Map<string, AssetRow>;
+  locations: Map<string, LocationRow>;
+  crews: Map<string, CrewRow>;
+  openings: Map<string, OpeningRow>;
+  people: Map<string, BacklogPerson>;
+}
 
 async function ordersAt(
   db: PoolClient,
   site: string,
-  at: Date | null,
+  instants: Instants,
   history: History,
   until: Until,
-): Promise<BacklogOrder[] | null> {
-  const { rows } = await db.query<OrderRow>(
+): Promise<(BacklogOrder[] | null)[]> {
+  const at = instants?.map((instant) => instant.toISOString()) ?? null;
+  const found = await db.query<OrderRow>(
     `SELECT id, code, title, status, priority,
        scheduled_day::text AS scheduled_day, scheduled_shift_id,
        estimated_hours::float8 AS estimated_hours, planned_headcount,
        labour_hours_override::float8 AS labour_hours_override,
        asset_id, location_id, lead_id, crew_id,
-       coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids
-     FROM ${rowsAt("work_order", until)} w
+       coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids, readings
+     FROM ${rowsAt("work_order", instants, until)} w
      WHERE status NOT IN ('closed', 'cancelled')`,
     [site, at],
   );
-  const members = rows.filter(isBacklogOrder);
-  const assets = new Map(
-    (
-      await db.query<AssetRow>(
-        `SELECT id, code, name, location_id FROM ${rowsAt("asset", until)} a
-         WHERE id = ANY($3::uuid[])`,
-        [site, at, members.map((order) => order.asset_id)],
-      )
-    ).rows.map((asset) => [asset.id, asset]),
+  const members = found.rows.filter(isBacklogOrder);
+  const idsOf = (key: "id" | "asset_id" | "crew_id") => [
+    ...new Set(members.map((order) => order[key]).filter((id) => id !== null)),
+  ];
+  const { rows: assets } = await db.query<AssetRow>(
+    `SELECT id, code, name, location_id, readings
+     FROM ${rowsAt("asset", instants, until, "ids")} a`,
+    [site, at, idsOf("asset_id")],
   );
-  const locations = new Map(
-    (
-      await db.query<LocationRow>(
-        `SELECT id, code, name, name_message_key, parent_id
-         FROM ${rowsAt("location", until)} l`,
-        [site, at],
-      )
-    ).rows.map((location) => [location.id, location]),
+  const { rows: locations } = await db.query<LocationRow>(
+    `SELECT id, code, name, name_message_key, parent_id, readings
+     FROM ${rowsAt("location", instants, until)} l`,
+    [site, at],
   );
+  const { rows: crews } = await db.query<CrewRow>(
+    `SELECT id, member_ids, readings
+     FROM ${rowsAt("site_crew", instants, until, "ids")} c`,
+    [site, at, idsOf("crew_id")],
+  );
+  const { rows: openings } = await db.query<OpeningRow>(
+    `SELECT e.work_order_id AS id,
+       least(CASE e.kind WHEN 'created' THEN w.created_at ELSE e.created_at END,
+             e.made_at) AS opened_at,
+       CASE WHEN $2::timestamptz[] IS NULL THEN ARRAY[1]
+         ELSE ARRAY(SELECT reading.n::int FROM ${EACH_INSTANT}
+                    WHERE e.kind = 'created' OR e.created_at ${until} reading.moment)
+       END AS readings
+     FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
+     WHERE e.site_id = $1 AND e.work_order_id = ANY($3::uuid[])
+       AND e.kind IN ('created', 'reopened')
+     ORDER BY e.kind = 'reopened', e.created_at, e.id`,
+    [site, at, idsOf("id")],
+  );
+  const { rows: named } = await db.query<BacklogPerson>(
+    "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+    [
+      [
+        ...new Set([
+          ...members.flatMap((order) => [order.lead_id, ...order.assignee_ids]),
+          ...crews.flatMap((crew) => crew.member_ids),
+        ]),
+      ],
+    ],
+  );
+  const people = new Map(named.map((person) => [person.id, person]));
+  return (instants ?? [null]).map((_, index) => {
+    const reading = index + 1;
+    return backlogOf(
+      {
+        orders: members.filter((order) => order.readings.includes(reading)),
+        assets: inReading(assets, reading),
+        locations: inReading(locations, reading),
+        crews: inReading(crews, reading),
+        openings: inReading(openings, reading),
+        people,
+      },
+      history,
+    );
+  });
+}
+
+function backlogOf(
+  { orders: members, assets, locations, crews, openings, people }: BacklogRows,
+  history: History,
+): BacklogOrder[] | null {
   const pathTo = (id: string | null): BacklogPlace[] | null => {
     const path: BacklogPlace[] = [];
     for (let next = id; next !== null; ) {
@@ -126,32 +225,6 @@ async function ordersAt(
     return path.length > 0 ? path : null;
   };
 
-  const crews = new Map(
-    (
-      await db.query<Pick<SiteCrew, "id" | "member_ids">>(
-        `SELECT id, member_ids FROM ${rowsAt("site_crew", until)} c
-         WHERE id = ANY($3::uuid[])`,
-        [site, at, members.map((order) => order.crew_id)],
-      )
-    ).rows.map((crew) => [crew.id, crew.member_ids]),
-  );
-  const people = new Map(
-    (
-      await db.query<BacklogPerson>(
-        "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
-        [
-          [
-            ...members.flatMap((order) => [
-              order.lead_id,
-              ...order.assignee_ids,
-            ]),
-            ...[...crews.values()].flat(),
-          ],
-        ],
-      )
-    ).rows.map((person) => [person.id, person]),
-  );
-
   const orders: BacklogOrder[] = [];
   for (const {
     asset_id,
@@ -160,6 +233,7 @@ async function ordersAt(
     assignee_ids,
     crew_id,
     priority,
+    readings: _,
     ...order
   } of members) {
     const asset = asset_id === null ? null : assets.get(asset_id);
@@ -167,7 +241,7 @@ async function ordersAt(
       asset === undefined
         ? null
         : pathTo(asset ? asset.location_id : location_id);
-    const crew = crew_id === null ? [] : crews.get(crew_id);
+    const crew = crew_id === null ? [] : crews.get(crew_id)?.member_ids;
     let recorded = path !== null && crew !== undefined;
     const assigned: BacklogPerson[] = [];
     for (const id of new Set([lead_id, ...assignee_ids, ...(crew ?? [])])) {
@@ -185,6 +259,7 @@ async function ordersAt(
         : null,
       locations: path ?? [],
       assigned,
+      opened_at: openings.get(order.id)?.opened_at.toISOString() ?? null,
     });
   }
   return orders.sort(byBacklogOrder);
@@ -247,48 +322,69 @@ async function readableLimits(
   return (await readablePmSite(db, person, site)) ? limitsOf(db, site) : null;
 }
 
+interface BacklogRead {
+  site: string;
+  limits: BacklogLimits;
+  clock: number;
+  history: History;
+}
+
 export async function answerAt(
   client: PoolClient,
-  {
-    site,
-    limits,
-    clock,
-    history,
-  }: { site: string; limits: BacklogLimits; clock: number; history: History },
+  read: BacklogRead,
   at: Date | null,
   until: Until = "<=",
 ): Promise<BacklogAnswer> {
-  const asOf = at?.getTime() ?? clock;
-  const scope = {
-    site_id: site,
-    as_of: new Date(until === "<" ? asOf - 1 : asOf).toISOString(),
-    definition: t("server.backlog.definitionWithHours"),
-  };
+  const [answer] = await answersAt(client, read, at && [at], until);
+  if (!answer) throw new Error("a Backlog read has no answer");
+  return answer;
+}
+
+async function answersAt(
+  client: PoolClient,
+  { site, limits, clock, history }: BacklogRead,
+  instants: Instants,
+  until: Until = "<=",
+): Promise<BacklogAnswer[]> {
   const first = await client.query<{ created_at: Date }>(
     "SELECT created_at FROM audit_entry WHERE site_id = $1 ORDER BY id LIMIT 1",
     [site],
   );
   const recorded = first.rows[0]?.created_at ?? null;
   const recorded_from = recorded?.toISOString() ?? null;
-  if (
-    at !== null &&
-    (recorded === null || (until === "<" ? at <= recorded : at < recorded))
-  )
-    return {
-      state: "unavailable",
-      ...scope,
-      reason: "before_history",
-      recorded_from,
+  const isRecorded = (at: Date) =>
+    recorded !== null && (until === "<" ? at > recorded : at >= recorded);
+  const dated = instants?.filter(isRecorded) ?? null;
+  const found =
+    dated?.length === 0
+      ? []
+      : await ordersAt(client, site, dated, history, until);
+  const definition = t("server.backlog.definitionWithHours");
+  let next = 0;
+  return (instants ?? [null]).map((at): BacklogAnswer => {
+    const asOf = at?.getTime() ?? clock;
+    const scope = {
+      site_id: site,
+      as_of: new Date(until === "<" ? asOf - 1 : asOf).toISOString(),
+      definition,
     };
-  const orders = await ordersAt(client, site, at, history, until);
-  return orders === null
-    ? {
+    if (at !== null && !isRecorded(at))
+      return {
         state: "unavailable",
         ...scope,
-        reason: "incomplete_history",
+        reason: "before_history",
         recorded_from,
-      }
-    : { state: "available", ...scope, orders, limits };
+      };
+    const orders = found[next++] ?? null;
+    return orders === null
+      ? {
+          state: "unavailable",
+          ...scope,
+          reason: "incomplete_history",
+          recorded_from,
+        }
+      : { state: "available", ...scope, orders, limits };
+  });
 }
 
 /** Whether the person turned Insights off, for every chart at every site. */
@@ -338,6 +434,25 @@ export function instantOf(asked: unknown, clock: number): Date | null {
     Date.parse(asked) <= clock
     ? new Date(asked)
     : null;
+}
+
+function historyInstantsOf(asked: unknown, clock: number): Date[] | null {
+  if (
+    !Array.isArray(asked) ||
+    asked.length === 0 ||
+    asked.length > MAX_BACKLOG_HISTORY_INSTANTS
+  )
+    return null;
+  const instants: Date[] = [];
+  for (const each of asked as unknown[]) {
+    const at =
+      typeof each === "string" && each.endsWith("Z")
+        ? instantOf(each, clock)
+        : null;
+    if (at === null) return null;
+    instants.push(at);
+  }
+  return instants;
 }
 
 export interface EmptyPeriod {
@@ -410,6 +525,28 @@ export function createBacklogService({
           { site, limits, clock, history: "required" },
           at,
         );
+      });
+    },
+
+    /** Backlog at each instant asked, in that order, from one snapshot. */
+    async history(
+      person: string,
+      site: string,
+      body: unknown,
+    ): Promise<BacklogHistory | Refused> {
+      const clock = now();
+      return reading<BacklogHistory | Refused>(async (client) => {
+        const limits = await readableLimits(client, person, site);
+        if (!limits) return NOT_FOUND;
+        const instants = historyInstantsOf(fieldsOf(body).instants, clock);
+        if (instants === null) return bad("instants");
+        return {
+          readings: await answersAt(
+            client,
+            { site, limits, clock, history: "required" },
+            instants,
+          ),
+        };
       });
     },
 
