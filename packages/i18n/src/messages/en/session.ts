@@ -1007,6 +1007,26 @@ export const session = {
   },
   "session.report-formula.stepKnown": "The known values come to {amount}",
   "session.report-formula.classIs": "{name}: {range}",
+  "session.report-calculation.dates": "{from} to {to}",
+  "session.report-calculation.soFar": "{dates}, so far",
+  "session.report-calculation.noTimeWhy": "No time has passed in these dates.",
+  "session.report-calculation.beforeHistoryWhy":
+    "Hum has no records from these dates.",
+  "session.report-calculation.incompleteHistoryWhy":
+    "Hum’s records start partway through these dates.",
+  "session.report-calculation.cannotCompare": "Can’t compare",
+  "session.report-calculation.noChange": "No change",
+  "session.report-calculation.up": "Up {amount}",
+  "session.report-calculation.down": "Down {amount}",
+  "session.report-calculation.points": {
+    one: "{value} percentage point",
+    other: "{value} percentage points",
+  },
+  "session.report-calculation.live":
+    "Choose dates to compare this calculation.",
+  "session.report-calculation.periodNotStarted": "These dates start on {day}.",
+  "session.report-calculation.comparisonNotStarted":
+    "The comparison dates start on {day}.",
   "session.labour.crewSize": "Planned crew size",
   "session.labour.crewSizeHelp": "People needed, whoever is assigned",
   "session.labour.crewSizeProblem":

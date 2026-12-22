@@ -696,6 +696,21 @@ const amountOf = (reading: Reading<Ratio>, unit: FormulaUnit): FormulaAmount =>
     ? { state: "known", value: shownText(reading.value, unit), unit }
     : { ...reading, unit };
 
+export interface FormulaFigure {
+  readonly value: string;
+  readonly unit: FormulaUnit;
+}
+
+/** From one figure to another, both as shown, so the three always agree. */
+export function formulaChange(
+  now: FormulaFigure,
+  before: FormulaFigure,
+): FormulaFigure {
+  const unit = sharedUnit(now.unit, before.unit);
+  const change = minus(ratioOf(now.value), ratioOf(before.value));
+  return { value: shownText(change, unit), unit };
+}
+
 /** Settles every unit once, then reads as many records as there are. */
 function formulaCompiler(
   { fields, counts }: Pick<FormulaSource, "fields" | "counts">,

@@ -13,7 +13,7 @@ import {
   type ReportPeriod,
   resolveReportDates,
   resolveWidgetDates,
-} from "../src/index.ts";
+} from "../src/report-period.ts";
 
 const ZONE = "America/Chicago";
 const NOW = "2026-12-15T15:00:00.000Z";
