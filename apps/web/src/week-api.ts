@@ -96,11 +96,12 @@ export interface WeekApi {
     weekStart: string,
     signal?: AbortSignal,
   ): Promise<WeekResult<PmRecoverySuggestion>>;
-  /** Schedules the reviewed plan; Hum checks every on-time rule again. */
+  /** Schedules the reviewed plan, with the reason a locked week records; Hum checks every on-time rule again. */
   confirmRecovery(
     siteId: string,
     weekStart: string,
     placements: readonly ConfirmPlacement[],
+    reason: string | null,
   ): Promise<WeekResult<DraftConfirmed>>;
 }
 
@@ -311,10 +312,10 @@ export function createWeekApi(fetchImpl: api.Fetch = api.humFetch): WeekApi {
         { method: "GET", ...(signal ? { signal } : {}) },
         parsePmRecoverySuggestion,
       ),
-    confirmRecovery: (siteId, weekStart, placements) =>
+    confirmRecovery: (siteId, weekStart, placements, reason) =>
       call(
         `${path(siteId, weekStart)}/recovery-plan/confirm`,
-        { method: "POST", body: { placements } },
+        { method: "POST", body: { placements, reason } },
         confirmedOf,
       ),
   };

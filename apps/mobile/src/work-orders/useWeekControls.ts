@@ -3,6 +3,7 @@ import {
   proposeWeekDraft,
   recoveryDraftContext,
   recoveryDraftOf,
+  recoveryNeedsReason,
   type WorkOrder,
 } from "@hum/session";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import type { WeekOption } from "./WeekParts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 import type { WeekError } from "./week-api.ts";
 import {
+  moveReasonMessage,
   type WeekAnswer,
   weekActionsOf,
   weekBandOf,
@@ -188,6 +190,14 @@ export function useWeekControls({
   const retryDraft = () =>
     recovering.current ? startRecovery() : startDraft();
 
+  /** The recovery plan changes a locked week, so Confirm asks why. */
+  const needsReason =
+    recovery !== null &&
+    draft.kind === "open" &&
+    draft.proposal.rows.some((row) =>
+      recoveryNeedsReason(recovery.locked_weeks, row.order, row),
+    );
+
   const confirmDraft = async () => {
     if (draft.kind !== "open") return;
     if (!api) {
@@ -199,11 +209,16 @@ export function useWeekControls({
       dispatch({ type: "refused", rows: plan.rows });
       return;
     }
+    const problem = needsReason ? moveReasonMessage(draft.reason) : null;
+    if (problem) {
+      dispatch({ type: "reasonRefused", problem });
+      return;
+    }
+    const reason = needsReason ? draft.reason.trim() : null;
     dispatch({ type: "confirming" });
-    const res = await (recovery ? api.confirmRecovery : api.confirm)(
-      weekStart,
-      plan.placements,
-    );
+    const res = await (recovery
+      ? api.confirmRecovery(weekStart, plan.placements, reason)
+      : api.confirm(weekStart, plan.placements));
     if (res.kind === "ok") {
       dispatch({ type: "confirmed" });
       data.week?.refresh();
@@ -214,6 +229,12 @@ export function useWeekControls({
       dispatch({ type: "stop" });
       data.week?.refresh();
       setToast(t("mobile.pm-recovery-plan.taken"));
+      return;
+    }
+    if (res.kind === "refused" && res.error.error === "reason_required") {
+      dispatch({ type: "stop" });
+      data.week?.refresh();
+      setToast(t("mobile.pm-recovery-plan.locked"));
       return;
     }
     if (res.kind === "refused" && "rows" in res.error) {
@@ -305,6 +326,7 @@ export function useWeekControls({
     draft,
     dispatch,
     draftCtx,
+    needsReason,
     startRecovery,
     retryDraft,
     stopDraft,

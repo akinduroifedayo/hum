@@ -9,6 +9,7 @@ import {
   type RecoveryPlanInput,
   recoveryDraftContext,
   recoveryDraftOf,
+  recoveryNeedsReason,
   recoveryPlacementProblems,
   type SiteCrew,
   type SiteShift,
@@ -315,6 +316,7 @@ describe("suggested recovery plan (#1265)", () => {
       week_start: WEEK,
       today: WEEK,
       can_apply: true,
+      locked_weeks: [WEEK],
       jobs: pmRecoveryPlan(at),
     };
     const read = parsePmRecoverySuggestion(JSON.parse(JSON.stringify(plan)));
@@ -323,6 +325,7 @@ describe("suggested recovery plan (#1265)", () => {
     assert.deepEqual(draft, {
       placements: [{ ...place("belt", TUE), reason: null }],
       held: [{ work_order_id: "approved", reason: { kind: "needs_planning" } }],
+      locked_weeks: [WEEK],
     });
     assert.deepEqual(
       recoveryDraftContext(at, draft).orders.map((o) => o.id),
@@ -330,5 +333,35 @@ describe("suggested recovery plan (#1265)", () => {
       "other backlog work stays out of the recovery review",
     );
     assert.throws(() => parsePmRecoverySuggestion({ ...plan, jobs: [{}] }));
+    assert.throws(() =>
+      parsePmRecoverySuggestion({ ...plan, locked_weeks: undefined }),
+    );
+  });
+
+  it("needs a reason only for a change that leaves or enters a locked week", () => {
+    const waiting = {
+      scheduled_day: null,
+      scheduled_shift_id: null,
+      crew_id: null,
+      lead_id: null,
+    };
+    const to = { day: "2026-12-16", shift_id: "day", crew_id: "a" };
+    const kept = {
+      scheduled_day: to.day,
+      scheduled_shift_id: to.shift_id,
+      crew_id: to.crew_id,
+      lead_id: "dana",
+    };
+    const [week, next] = ["2026-12-14", "2026-12-21"];
+    assert.equal(recoveryNeedsReason([], waiting, to), false);
+    assert.equal(recoveryNeedsReason([next], waiting, to), false);
+    assert.equal(recoveryNeedsReason([week], waiting, to), true);
+    const leaving = { ...kept, scheduled_day: "2026-12-22" };
+    assert.equal(recoveryNeedsReason([next], leaving, to), true);
+    assert.equal(recoveryNeedsReason([week], kept, to), false);
+    assert.equal(
+      recoveryNeedsReason([week], kept, { ...to, lead_id: null }),
+      true,
+    );
   });
 });

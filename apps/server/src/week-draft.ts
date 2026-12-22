@@ -129,8 +129,11 @@ export async function schedulePlacements(
   person: string,
   site: string,
   placements: readonly ConfirmPlacement[],
+  /** Why each placement changes a locked week, by work order. */
+  reasons: ReadonlyMap<string, string> = new Map(),
 ): Promise<void> {
   for (const p of placements) {
+    const reason = reasons.get(p.work_order_id);
     const refuse = (code: string): never => {
       throw new DraftRefused({
         work_order_id: p.work_order_id,
@@ -140,15 +143,21 @@ export async function schedulePlacements(
       });
     };
     try {
-      const saved = await applyWorkOrderUpdate(tx, person, p.work_order_id, {
-        crew_id: p.crew_id,
-        scheduled_day: p.day,
-        scheduled_shift_id: p.shift_id,
-        ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
-        ...(p.scheduled_start_time === undefined
-          ? {}
-          : { scheduled_start_time: p.scheduled_start_time }),
-      });
+      const saved = await applyWorkOrderUpdate(
+        tx,
+        person,
+        p.work_order_id,
+        {
+          crew_id: p.crew_id,
+          scheduled_day: p.day,
+          scheduled_shift_id: p.shift_id,
+          ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
+          ...(p.scheduled_start_time === undefined
+            ? {}
+            : { scheduled_start_time: p.scheduled_start_time }),
+        },
+        reason,
+      );
       if ("error" in saved) refuse(saved.error);
       const moved = await applyWorkOrderCommand(
         tx,
@@ -158,6 +167,8 @@ export async function schedulePlacements(
         site,
       );
       if ("error" in moved) refuse(moved.error);
+      if (reason)
+        await tx.client.query("SELECT set_config('hum.reason', '', true)");
     } catch (err) {
       const refused = refusal(err);
       if (refused) refuse(refused.error);

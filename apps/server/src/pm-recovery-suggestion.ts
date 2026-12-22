@@ -5,15 +5,18 @@ import {
   criticalityLevel,
   criticalityOf,
   isBacklogOrder,
+  moveReasonProblem,
   type PmRecoverySuggestion,
   pmRecoveryPlan,
   pmRecoveryRows,
   type RecoveryPlanInput,
   type RecoveryProblem,
+  recoveryNeedsReason,
   recoveryPlacementProblems,
   siteClock,
   siteToday,
   weekPmHoldText,
+  weekStartOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo } from "./access.ts";
@@ -24,6 +27,7 @@ import {
   type ConfirmPlacement,
   DraftRefused,
   type DraftRowRefusal,
+  readDraftConfirm,
   schedulePlacements,
 } from "./week-draft.ts";
 import { weekPmsAt } from "./week-pms.ts";
@@ -37,7 +41,61 @@ export type RecoveryConfirmation =
   | { scheduled: number; left_in_backlog: number }
   /** `recovery_taken`: work moved or a slot filled since the plan. */
   | { error: "draft_invalid" | "recovery_taken"; rows: DraftRowRefusal[] }
+  /** The plan touches a week that is locked now, and no reason came with it. */
+  | { error: "reason_required" }
   | Refused;
+
+export interface RecoveryConfirm {
+  placements: ConfirmPlacement[];
+  reason: string | null;
+}
+
+/** The confirm body, with a blank or absent reason read as none. */
+export function readRecoveryConfirm(body: unknown): RecoveryConfirm | null {
+  const placements = readDraftConfirm(body);
+  if (!placements) return null;
+  const { reason = null } = body as { reason?: unknown };
+  if (reason === null) return { placements, reason };
+  if (typeof reason !== "string" || moveReasonProblem(reason) === "too_long")
+    return null;
+  return { placements, reason: reason.trim() || null };
+}
+
+async function lockedWeeksAt(db: PoolClient, site: string): Promise<string[]> {
+  const { rows } = await db.query<{ week_start: string }>(
+    `SELECT week_start::text AS week_start FROM planner_week
+     WHERE site_id = $1 AND locked ORDER BY week_start`,
+    [site],
+  );
+  return rows.map((row) => row.week_start);
+}
+
+/**
+ * Holds the work orders, then every week they leave or enter in date order,
+ * as an ordinary placement does. The plan's own week is held alone, so
+ * everything read after this is what is saved.
+ */
+async function holdStill(
+  db: PoolClient,
+  site: string,
+  weekStart: string,
+  ids: readonly string[],
+) {
+  const held = await db.query<{ day: string | null }>(
+    `SELECT scheduled_day::text AS day FROM work_order
+     WHERE site_id = $1 AND id = ANY($2::uuid[])
+     ORDER BY id FOR NO KEY UPDATE`,
+    [site, ids],
+  );
+  const left = held.rows.flatMap(({ day }) => (day ? [weekStartOf(day)] : []));
+  for (const week of [...new Set([weekStart, ...left])].sort())
+    await db.query(
+      week === weekStart
+        ? "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))"
+        : "SELECT pg_advisory_xact_lock_shared(hum_planner_week_key($1, $2))",
+      [site, week],
+    );
+}
 
 async function criticalityAt(
   db: PoolClient,
@@ -110,6 +168,7 @@ export async function readPmRecoverySuggestion(
       week_start: weekStart,
       today: input.now.today,
       can_apply: mayDo(held, "planWorkOrders"),
+      locked_weeks: await lockedWeeksAt(client, site),
       jobs: pmRecoveryPlan(input),
     };
   } finally {
@@ -120,14 +179,15 @@ export async function readPmRecoverySuggestion(
 
 /**
  * Schedules a reviewed recovery plan, or none of it. Unlike Draft week, each
- * placement must still be on time and fit with the rest of the batch.
+ * placement must still be on time and fit with the rest of the batch, and one
+ * that changes a locked week's plan needs the Planner's reason.
  */
 export async function confirmPmRecoverySuggestion(
   pool: Pool,
   person: string,
   site: string,
   weekStart: string,
-  placements: readonly ConfirmPlacement[],
+  { placements, reason }: RecoveryConfirm,
   now: () => number,
 ): Promise<RecoveryConfirmation> {
   try {
@@ -140,16 +200,11 @@ export async function confirmPmRecoverySuggestion(
       };
       const before = await refused();
       if (before) return before;
-      // The order an ordinary placement takes them: its row, then the week
-      // shared. Alone on the week, everything read below is what is saved.
-      await db.query(
-        `SELECT 1 FROM work_order WHERE site_id = $1 AND id = ANY($2::uuid[])
-         ORDER BY id FOR NO KEY UPDATE`,
-        [site, placements.map((p) => p.work_order_id)],
-      );
-      await db.query(
-        "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
-        [site, weekStart],
+      await holdStill(
+        db,
+        site,
+        weekStart,
+        placements.map((p) => p.work_order_id),
       );
       const since = await refused();
       if (since) return since;
@@ -167,9 +222,9 @@ export async function confirmPmRecoverySuggestion(
             reason: problemText(problem),
           })),
         };
-      const versions = new Map(input.orders.map((o) => [o.id, o.version]));
+      const orderOf = new Map(input.orders.map((o) => [o.id, o]));
       const changed = placements.filter(
-        (p) => versions.get(p.work_order_id) !== p.version,
+        (p) => orderOf.get(p.work_order_id)?.version !== p.version,
       );
       if (changed.length > 0)
         return {
@@ -180,7 +235,16 @@ export async function confirmPmRecoverySuggestion(
           })),
         };
 
-      await schedulePlacements(tx, person, site, placements);
+      const locked = await lockedWeeksAt(db, site);
+      const reasons = new Map<string, string>();
+      for (const p of placements) {
+        const order = orderOf.get(p.work_order_id);
+        if (!order || !recoveryNeedsReason(locked, order, p)) continue;
+        if (!reason) return { error: "reason_required" };
+        reasons.set(p.work_order_id, reason);
+      }
+
+      await schedulePlacements(tx, person, site, placements, reasons);
       return {
         scheduled: placements.length,
         left_in_backlog: (await workOrdersAt(db, site)).filter(isBacklogOrder)

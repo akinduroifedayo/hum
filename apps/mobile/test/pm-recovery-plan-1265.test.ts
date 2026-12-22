@@ -78,6 +78,7 @@ function section(
               week_start: weekStart,
               today: weekStart,
               can_apply: canApply,
+              locked_weeks: [],
               jobs,
             },
           },

@@ -292,6 +292,7 @@ describe("the week calls", () => {
       week_start: "2026-12-07",
       today: "2026-12-08",
       can_apply: false,
+      locked_weeks: ["2026-12-07"],
       jobs: [
         {
           work_order_id: WO,
@@ -330,10 +331,13 @@ describe("the week calls", () => {
     assert.deepEqual(
       await weekApi(SERVER, "tok", SITE, {
         fetch: hum.fetch,
-      }).confirmRecovery("2026-12-07", []),
+      }).confirmRecovery("2026-12-07", [], "Late parts"),
       { kind: "refused", error: { error: "recovery_taken", rows } },
     );
-    assert.deepEqual(hum.sent[0]?.body, { placements: [] });
+    assert.deepEqual(hum.sent[0]?.body, {
+      placements: [],
+      reason: "Late parts",
+    });
     assert.match(
       hum.sent[0]?.url ?? "",
       /\/weeks\/2026-12-07\/recovery-plan\/confirm$/,

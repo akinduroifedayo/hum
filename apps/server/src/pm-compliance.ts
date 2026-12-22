@@ -35,10 +35,10 @@ import { readPmRecovery } from "./pm-recovery.ts";
 import { confirmPmRecovery, reviewPmRecovery } from "./pm-recovery-plan.ts";
 import {
   confirmPmRecoverySuggestion,
+  type RecoveryConfirm,
   readPmRecoverySuggestion,
 } from "./pm-recovery-suggestion.ts";
 import { type PmError, pmShared } from "./pms.ts";
-import type { ConfirmPlacement } from "./week-draft.ts";
 
 const { readablePmSite } = pmShared;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -468,16 +468,9 @@ export function createPmComplianceService({
       person: string,
       site: string,
       weekStart: string,
-      placements: readonly ConfirmPlacement[],
+      confirm: RecoveryConfirm,
     ) =>
-      confirmPmRecoverySuggestion(
-        pool,
-        person,
-        site,
-        weekStart,
-        placements,
-        now,
-      ),
+      confirmPmRecoverySuggestion(pool, person, site, weekStart, confirm, now),
 
     reviewRecovery: (person: string, site: string, raw: unknown) =>
       reviewPmRecovery(pool, person, site, raw, new Date(now())),

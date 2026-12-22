@@ -267,6 +267,7 @@ export function PlannerWeekScreen({
     draft,
     dispatch,
     draftCtx,
+    needsReason,
     startRecovery,
     retryDraft,
     stopDraft,
@@ -1531,6 +1532,7 @@ export function PlannerWeekScreen({
             short: `${d.shortWeekday} ${d.dayNumber}`,
           }))}
           crews={activeCrews}
+          needsReason={needsReason}
           dispatch={dispatch}
           onConfirm={() => void confirmDraft()}
         />

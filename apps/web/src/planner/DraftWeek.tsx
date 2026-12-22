@@ -3,6 +3,7 @@ import {
   isoWeekNumber,
   recoveryDraftContext,
   recoveryDraftOf,
+  recoveryNeedsReason,
   type SiteCrew,
   type SiteShift,
   type WeekDraftContext,
@@ -41,7 +42,7 @@ export function useDraftWeek({
   onUnavailable,
   onRefused,
   onConfirmed,
-  onTaken,
+  onHandOff,
 }: {
   api: WeekApi;
   siteId: string;
@@ -50,8 +51,11 @@ export function useDraftWeek({
   onUnavailable: () => void;
   onRefused: () => void;
   onConfirmed: (scheduled: number, left: number) => void;
-  /** Work or a slot in a recovery plan went elsewhere first, so none was saved (#1265). */
-  onTaken: () => void;
+  /**
+   * Since a recovery plan was reviewed, its work or slot went elsewhere or its
+   * week was locked. None was saved, and the Planner places it by hand (#1265).
+   */
+  onHandOff: (why: "recovery_taken" | "reason_required") => void;
 }) {
   const [state, dispatch] = useReducer(draftReducer, idleDraft);
   /** The recovery plan the open Proposal came from; null for Draft week. */
@@ -130,6 +134,13 @@ export function useDraftWeek({
     dispatch({ type: "close" });
   };
 
+  const needsReason =
+    recovery !== null &&
+    state.kind === "open" &&
+    state.proposal.rows.some((row) =>
+      recoveryNeedsReason(recovery.locked_weeks, row.order, row),
+    );
+
   const confirm = async () => {
     if (
       state.kind !== "open" ||
@@ -143,12 +154,16 @@ export function useDraftWeek({
       dispatch({ type: "refused", rows: request.refused });
       return;
     }
+    const reason = needsReason ? state.reason.trim() : null;
+    if (reason === "") {
+      dispatch({ type: "reasonMissing" });
+      return;
+    }
     dispatch({ type: "confirming" });
-    const res = await (recovery ? api.confirmRecovery : api.confirmDraft)(
-      siteId,
-      ctx.weekStart,
-      request.placements,
-    );
+    const { placements } = request;
+    const res = await (recovery
+      ? api.confirmRecovery(siteId, ctx.weekStart, placements, reason)
+      : api.confirmDraft(siteId, ctx.weekStart, placements));
     if (res.ok) {
       dispatch({ type: "close" });
       onConfirmed(res.value.scheduled, res.value.left_in_backlog);
@@ -158,12 +173,13 @@ export function useDraftWeek({
       dispatch({ type: "refused", rows: res.error.rows });
       return;
     }
-    if (res.error.error === "recovery_taken") {
+    const why = res.error.error;
+    if (why === "recovery_taken" || why === "reason_required") {
       dispatch({ type: "close" });
-      onTaken();
+      onHandOff(why);
       return;
     }
-    if (res.error.error === "role_refused") onRefused();
+    if (why === "role_refused") onRefused();
     dispatch({ type: "confirmFailed" });
   };
 
@@ -172,6 +188,8 @@ export function useDraftWeek({
     dispatch,
     /** The week the Proposal is built on; a recovery plan leaves other backlog work out. */
     ctx: recovery ? recoveryDraftContext(ctx, recovery) : ctx,
+    /** The plan changes a locked week, so Confirm asks why. */
+    needsReason,
     start,
     startRecovery,
     retry: () => (recovering.current ? startRecovery() : start()),
@@ -529,6 +547,7 @@ export function DraftWeekSheet({
   people,
   workers,
   pms,
+  needsReason,
   dispatch,
   onConfirm,
 }: {
@@ -541,6 +560,8 @@ export function DraftWeekSheet({
   workers: readonly DraftPerson[];
   /** The week's PM answer; null before it loads, and nothing PM shows. */
   pms: DraftPms | null;
+  /** A recovery plan that changes a locked week asks why, as placing by hand does. */
+  needsReason: boolean;
   dispatch: (action: DraftAction) => void;
   onConfirm: () => void;
 }) {
@@ -557,6 +578,10 @@ export function DraftWeekSheet({
       summary.current?.focus();
     reviewed.current = state.proposal;
   }, [sheet.flagged, state.flags, state.proposal]);
+  const reasonField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state.reasonMissing) reasonField.current?.focus();
+  }, [state.reasonMissing]);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const asked = useRef(false);
@@ -720,6 +745,26 @@ export function DraftWeekSheet({
           </div>
         ))}
       </div>
+      {needsReason ? (
+        <label className="hum-field">
+          <span className="hum-label">{words.changeReasonLabel}</span>
+          <textarea
+            ref={reasonField}
+            className="hum-input wk-textarea"
+            value={state.reason}
+            maxLength={500}
+            disabled={state.confirming}
+            aria-invalid={state.reasonMissing}
+            aria-describedby="wk-draft-reason-help"
+            onChange={(e) => dispatch({ type: "reason", text: e.target.value })}
+          />
+          <span id="wk-draft-reason-help" className="hum-type-meta">
+            {state.reasonMissing
+              ? words.changeReasonMissing
+              : words.changeReasonHelper}
+          </span>
+        </label>
+      ) : null}
       <section className="wk-section">
         <h3 className="wk-section-title">
           {words.placements(sheet.rows.length)}

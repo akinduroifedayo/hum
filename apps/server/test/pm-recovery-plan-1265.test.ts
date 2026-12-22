@@ -100,8 +100,27 @@ const placement = async (id: string, day = WED) => ({
   crew_id: crew,
 });
 
-const confirm = (who: Who, placements: unknown[]) =>
-  call(who, "POST", `${planPath()}/confirm`, { placements });
+const confirm = (who: Who, placements: unknown[], reason?: string | null) =>
+  call(who, "POST", `${planPath()}/confirm`, { placements, reason });
+
+interface WeekAnswer {
+  week: { locked: boolean } | null;
+  baseline: { id: string; entries: { work_order_id: string }[] } | null;
+  changes: {
+    work_order_id: string;
+    from_day: string | null;
+    to_day: string | null;
+    reason: string | null;
+  }[];
+}
+const weekAt = (start = WEEK) =>
+  api<WeekAnswer>("Planner", "GET", `/api/sites/${site}/weeks/${start}`);
+const lockWeek = (start = WEEK) =>
+  api("Planner", "POST", `/api/sites/${site}/weeks/${start}/lock`, {});
+const changesAt = async (start = WEEK) =>
+  (await weekAt(start)).changes
+    .map((c) => [c.work_order_id, c.from_day, c.to_day, c.reason])
+    .sort();
 
 const recoveryPath = () => `/api/sites/${site}/pm-compliance/recovery`;
 const byHand = (day: string): PmRecoveryChange => ({
@@ -441,6 +460,126 @@ it("refuses a change by hand reviewed before the suggestion was applied", async 
   assert.equal(stale.status, 409);
   assert.equal(errorOf(stale.data), "recovery_changed");
   assert.deepEqual(await placed(belt), ["scheduled", WED]);
+});
+
+it("asks why in a locked week, records it on each change and keeps the lock and baseline", async () => {
+  const belt = await makeJob("Belt B-1", 2);
+  const fan = await makeJob("Fan F-2", 2);
+  const pump = await makeJob("Pump P-3", 2);
+  assert.deepEqual((await planFor()).locked_weeks, []);
+  assert.equal((await confirm("Planner", [await placement(belt)])).status, 200);
+  await lockWeek();
+  const { week, baseline } = await weekAt();
+  assert.equal(week?.locked, true);
+  assert.deepEqual(
+    baseline?.entries.map((entry) => entry.work_order_id),
+    [belt],
+  );
+  assert.deepEqual((await planFor()).locked_weeks, [WEEK]);
+
+  const rows = [await placement(fan), await placement(pump)];
+  for (const reason of [undefined, null, "   "])
+    assert.deepEqual(await confirm("Planner", rows, reason), {
+      status: 409,
+      data: { error: "reason_required" },
+    });
+  assert.equal((await confirm("Planner", rows, "x".repeat(501))).status, 400);
+  assert.deepEqual(await placed(fan), ["planned", null]);
+  assert.deepEqual(await placed(pump), ["planned", null]);
+  assert.deepEqual(await changesAt(), []);
+
+  const done = await confirm("Planner", rows, "  Crew A has open hours ");
+  assert.equal(done.status, 200, JSON.stringify(done.data));
+  assert.deepEqual(
+    await changesAt(),
+    [
+      [fan, null, WED, "Crew A has open hours"],
+      [pump, null, WED, "Crew A has open hours"],
+    ].sort(),
+  );
+  const after = await weekAt();
+  assert.deepEqual(after.week, week);
+  assert.deepEqual(after.baseline, baseline);
+});
+
+it("writes nothing when the week is locked while the confirm waits", async () => {
+  const belt = await makeJob("Belt B-1");
+  const rows = [await placement(belt)];
+  assert.deepEqual((await planFor()).locked_weeks, []);
+  const result = await whileOpen(
+    async (tx) => {
+      await tx.client.query(
+        "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
+        [site, WEEK],
+      );
+      const made = await tx.client.query<{ id: string }>(
+        `INSERT INTO planner_week_baseline (site_id, week_start)
+         VALUES ($1, $2) RETURNING id`,
+        [site, WEEK],
+      );
+      await createRecord(tx, "planner_week", {
+        site_id: site,
+        week_start: WEEK,
+        locked: true,
+        baseline_id: made.rows[0]?.id,
+      });
+    },
+    async () => {
+      const waiting = confirm("Planner", rows, null);
+      await untilWaiting();
+      return { waiting };
+    },
+  );
+  assert.deepEqual(await result.waiting, {
+    status: 409,
+    data: { error: "reason_required" },
+  });
+  assert.deepEqual(await placed(belt), ["planned", null]);
+  assert.equal((await orderAt(belt)).version, rows[0]?.version);
+  const { week, changes } = await weekAt();
+  assert.equal(week?.locked, true);
+  assert.deepEqual(changes, []);
+});
+
+it("takes no reason in place of the right to plan or an open slot", async () => {
+  const belt = await makeJob("Belt B-1");
+  const fan = await makeJob("Fan F-2");
+  const rows = [await placement(belt)];
+  assert.equal((await confirm("Planner", [await placement(fan)])).status, 200);
+  await lockWeek();
+  const why = "Belt is squealing";
+  assert.equal((await confirm("Manager", rows, why)).status, 403);
+  const full = await confirm("Planner", rows, why);
+  assert.equal(full.status, 409);
+  assert.equal(errorOf(full.data), "recovery_taken");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+  assert.deepEqual(await placed(fan), ["scheduled", WED]);
+  assert.deepEqual(await changesAt(), []);
+});
+
+it("asks why when work leaves another locked week, and records none for an unlocked one", async () => {
+  const next = "2026-12-21";
+  const belt = await makeJob("Belt B-1", 2);
+  const fan = await makeJob("Fan F-2", 2);
+  await api("Planner", "PATCH", `/api/work-orders/${belt}`, {
+    crew_id: crew,
+    scheduled_day: next,
+    scheduled_shift_id: shift,
+  });
+  await lockWeek(next);
+  assert.deepEqual((await planFor()).locked_weeks, [next]);
+  const rows = [await placement(belt), await placement(fan)];
+  assert.equal(
+    errorOf((await confirm("Planner", rows)).data),
+    "reason_required",
+  );
+  assert.deepEqual(await placed(belt), ["planned", next]);
+  assert.deepEqual(await placed(fan), ["planned", null]);
+
+  const why = "Due before the shutdown";
+  assert.equal((await confirm("Planner", rows, why)).status, 200);
+  assert.deepEqual(await changesAt(next), [[belt, next, WED, why]]);
+  assert.deepEqual(await changesAt(), []);
 });
 
 it("shows no review by hand to a Planner made Manager while it waits", async () => {

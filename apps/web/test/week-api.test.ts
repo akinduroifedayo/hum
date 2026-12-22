@@ -296,6 +296,7 @@ describe("week API client", () => {
       week_start: WEEK,
       today: "2026-12-08",
       can_apply: true,
+      locked_weeks: [WEEK],
       jobs: [
         {
           work_order_id: uuid(101),
@@ -346,7 +347,7 @@ describe("week API client", () => {
       { work_order_id: uuid(101), reason: "This slot is no longer open" },
     ];
     const { api, sent } = server(409, { error: "recovery_taken", rows });
-    assert.deepEqual(await api.confirmRecovery(SITE, WEEK, []), {
+    assert.deepEqual(await api.confirmRecovery(SITE, WEEK, [], "Late parts"), {
       ok: false,
       error: { error: "recovery_taken", rows },
     });
@@ -354,9 +355,18 @@ describe("week API client", () => {
       {
         url: `${weekPath}/recovery-plan/confirm`,
         method: "POST",
-        body: { placements: [] },
+        body: { placements: [], reason: "Late parts" },
       },
     ]);
+    assert.deepEqual(
+      await server(409, { error: "reason_required" }).api.confirmRecovery(
+        SITE,
+        WEEK,
+        [],
+        null,
+      ),
+      { ok: false, error: { error: "reason_required" } },
+    );
   });
 
   it("reads the rows Hum refused on confirm", async () => {

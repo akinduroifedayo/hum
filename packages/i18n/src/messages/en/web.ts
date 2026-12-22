@@ -6824,6 +6824,8 @@ export const web = {
   "web.pm-recovery-plan.offlineBody": "Connect to Hum to load this plan.",
   "web.pm-recovery-plan.taken":
     "The plan no longer fits, so nothing was scheduled. Place the work here.",
+  "web.pm-recovery-plan.locked":
+    "The week was locked, so nothing was scheduled. Place the work here with a reason.",
   "web.routes.closeOutProgressUnavailable": "Checkpoint progress unavailable",
   "web.routes.closeOutLeftOut": "{count} left out",
   "web.routes.closeOutSkipped": "{count} skipped",

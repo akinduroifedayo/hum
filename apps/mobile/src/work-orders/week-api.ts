@@ -68,11 +68,14 @@ export interface WeekApi {
     placements: readonly ConfirmPlacement[],
   ): Promise<Answer<{ scheduled: number; left_in_backlog: number }, WeekError>>;
   /** Open PM work in priority order, with on-time slots or why it has none (#1265). */
-  recoveryPlan(weekStart: string): Promise<Answer<PmRecoverySuggestion, WeekError>>;
-  /** Schedules the reviewed plan; Hum checks every on-time rule again. */
+  recoveryPlan(
+    weekStart: string,
+  ): Promise<Answer<PmRecoverySuggestion, WeekError>>;
+  /** Schedules the reviewed plan, with the reason a locked week records; Hum checks every on-time rule again. */
   confirmRecovery(
     weekStart: string,
     placements: readonly ConfirmPlacement[],
+    reason: string | null,
   ): Promise<Answer<{ scheduled: number; left_in_backlog: number }, WeekError>>;
   /** A plan change with the reason a locked week records (`PATCH /api/work-orders/:id`). */
   move(
@@ -275,10 +278,10 @@ export function weekApi(
         { method: "GET", secret: true, token },
         parsePmRecoverySuggestion,
       ),
-    confirmRecovery: (weekStart, placements) =>
+    confirmRecovery: (weekStart, placements, reason) =>
       call(
         `${week(weekStart)}/recovery-plan/confirm`,
-        { method: "POST", secret: true, token, body: { placements } },
+        { method: "POST", secret: true, token, body: { placements, reason } },
         parseConfirmed,
       ),
     move: (id, changes, reason) =>

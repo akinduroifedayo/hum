@@ -6,6 +6,7 @@ import {
   isBacklogOrder,
   previewPlacement,
   weekDaysOf,
+  weekStartOf,
 } from "./planner-week.ts";
 import type { PmRecoveryRow, PmRecoveryStatus } from "./pm-recovery.ts";
 import {
@@ -68,6 +69,8 @@ export interface PmRecoverySuggestion {
   week_start: string;
   today: string;
   can_apply: boolean;
+  /** The Monday of each week locked at the site when the plan was read. */
+  locked_weeks: string[];
   jobs: RecoveryPlanJob[];
 }
 
@@ -351,12 +354,36 @@ export function recoveryPlacementProblems(
   });
 }
 
-/** The plan as the ordinary Draft week takes it. */
+/** Whether a placement changes a locked week's plan, the old week's or the new one's, so it needs a reason. */
+export function recoveryNeedsReason(
+  lockedWeeks: readonly string[],
+  order: Pick<
+    WorkOrder,
+    "scheduled_day" | "scheduled_shift_id" | "crew_id" | "lead_id"
+  >,
+  to: Omit<RecoveryPlacement, "work_order_id"> & { lead_id?: string | null },
+): boolean {
+  const unchanged =
+    order.scheduled_day === to.day &&
+    order.scheduled_shift_id === to.shift_id &&
+    order.crew_id === to.crew_id &&
+    (to.lead_id === undefined || order.lead_id === to.lead_id);
+  return (
+    !unchanged &&
+    [order.scheduled_day, to.day].some(
+      (day) => day !== null && lockedWeeks.includes(weekStartOf(day)),
+    )
+  );
+}
+
+/** The plan as the ordinary Draft week takes it, with the locked weeks it was read against. */
 export function recoveryDraftOf(plan: PmRecoverySuggestion): {
   placements: DraftPlacement[];
   held: HeldPm[];
+  locked_weeks: string[];
 } {
   return {
+    locked_weeks: plan.locked_weeks,
     placements: plan.jobs.flatMap(({ work_order_id, outcome }) =>
       outcome.kind === "slot"
         ? [
@@ -496,6 +523,9 @@ export function parsePmRecoverySuggestion(body: unknown): PmRecoverySuggestion {
     today: day(body.today, "today"),
     can_apply:
       typeof body.can_apply === "boolean" ? body.can_apply : bad("can_apply"),
+    locked_weeks: Array.isArray(body.locked_weeks)
+      ? body.locked_weeks.map((week) => day(week, "locked_weeks"))
+      : bad("locked_weeks"),
     jobs: Array.isArray(body.jobs) ? body.jobs.map(readJob) : bad("jobs"),
   };
 }

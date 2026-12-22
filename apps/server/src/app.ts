@@ -235,6 +235,7 @@ import {
 import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
+import { readRecoveryConfirm } from "./pm-recovery-suggestion.ts";
 import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
 import type { PurchasingService } from "./purchasing.ts";
@@ -3760,16 +3761,17 @@ export function createApp({
     app.post(`${planPath}/confirm`, async (c) => {
       const req = await weekPathRequest(c);
       if ("answer" in req) return req.answer;
-      const placements = readDraftConfirm(await readBody(c));
-      if (!placements) return c.json({ error: "bad_request" }, 400);
+      const confirm = readRecoveryConfirm(await readBody(c));
+      if (!confirm) return c.json({ error: "bad_request" }, 400);
       const result = await pmCompliance.confirmRecoveryPlan(
         req.personId,
         req.siteId,
         req.weekStart,
-        placements,
+        confirm,
       );
       if (!("error" in result)) return c.json(result);
-      if ("rows" in result) return c.json(result, 409);
+      if ("rows" in result || result.error === "reason_required")
+        return c.json(result, 409);
       return c.json(result, result.error === "role_refused" ? 403 : 404);
     });
     app.post(

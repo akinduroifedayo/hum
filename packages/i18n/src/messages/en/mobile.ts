@@ -5223,6 +5223,8 @@ export const mobile = {
   "mobile.pm-recovery-plan.offlineBody": "Connect to Hum to load this plan.",
   "mobile.pm-recovery-plan.taken":
     "The plan no longer fits, so nothing was scheduled.",
+  "mobile.pm-recovery-plan.locked":
+    "The week was locked, so nothing was scheduled. Place the work by hand with a reason.",
   "mobile.routes.group": "Routes",
   "mobile.routes.kind": "Kind of PM",
   "mobile.routes.kinds.all": "All",

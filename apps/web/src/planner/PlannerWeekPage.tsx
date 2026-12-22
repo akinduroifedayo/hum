@@ -400,8 +400,12 @@ export function PlannerWeekPage({
       });
       onReload();
     },
-    onTaken: () => {
-      notify(t("web.pm-recovery-plan.taken"));
+    onHandOff: (why) => {
+      notify(
+        why === "reason_required"
+          ? t("web.pm-recovery-plan.locked")
+          : t("web.pm-recovery-plan.taken"),
+      );
       openBacklog();
       onReload();
     },
@@ -2209,6 +2213,7 @@ export function PlannerWeekPage({
           people={people}
           workers={workers}
           pms={{ pms, assetName: draftAssetName }}
+          needsReason={draft.needsReason}
           dispatch={draft.dispatch}
           onConfirm={() => void draft.confirm()}
         />
