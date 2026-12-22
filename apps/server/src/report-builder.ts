@@ -186,22 +186,12 @@ async function homeChartsNow(
   ]);
 }
 
-/**
- * What a run of the person's Home could prepare now, if `charts` came from
- * one; null when none did. A pin they removed still counts as from Home.
- */
+/** What a run of the person's Home could prepare now. */
 export async function currentHomeDefinition(
   db: Db,
   person: string,
   site: string,
-  charts: readonly string[],
-): Promise<ReportDefinition | null> {
-  const pins = await db.query(
-    `SELECT 1 FROM home_pin
-     WHERE id = ANY($1::uuid[]) AND site_id = $2 AND person_id = $3 LIMIT 1`,
-    [charts, site, person],
-  );
-  if (!pins.rowCount) return null;
+): Promise<ReportDefinition> {
   const shown = await homeChartsNow(db, person, site);
   return { charts: [...shown.values()].map(({ chart }) => chart) };
 }

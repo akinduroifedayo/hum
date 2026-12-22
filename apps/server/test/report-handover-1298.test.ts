@@ -560,8 +560,10 @@ it("withholds a line once the report's shared dates change, not its comparison",
   );
 });
 
-async function pinnedTo(report_id: string): Promise<string> {
-  const pin = randomUUID();
+async function pinnedTo(
+  report_id: string,
+  pin: string = randomUUID(),
+): Promise<string> {
   const pinned = await call("colleague", "PUT", `home-report-pins/${pin}`, {
     report_id,
     chart_id: CHART,
@@ -767,6 +769,90 @@ it("withholds only the Home charts whose filters or pin changed", async () => {
   assert.equal(removed.status, 204);
   await shows([widget], [pin]);
 });
+
+const addWidget = async (id: string) => {
+  const made = await call("colleague", "PUT", `home-widgets/${id}`, {
+    revision: 0,
+    chart: { ...newReportChart(id, "backlog_count"), title: "My backlog" },
+    home: [],
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+};
+const addPin = async (id: string) => {
+  await pinnedTo((await sharedReport()).id, id);
+};
+const unsavedSource = async (made: object) => ({
+  kind: "definition",
+  name: "Conveyor only",
+  definition: made,
+});
+const draftSource = async (made: object) => {
+  const draft_id = randomUUID();
+  const kept = await call("colleague", "PUT", `report-drafts/${draft_id}`, {
+    report_id: randomUUID(),
+    base: 0,
+    revision: 0,
+    name: `Draft ${draft_id}`,
+    definition: made,
+  });
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  return { kind: "draft", draft_id };
+};
+
+for (const { from, sourceOf } of [
+  { from: "an unsaved report", sourceOf: unsavedSource },
+  { from: "a draft never published", sourceOf: draftSource },
+])
+  for (const { on, add } of [
+    { on: "report pin", add: addPin },
+    { on: "widget", add: addWidget },
+  ])
+    it(`keeps the evidence of ${from} when a Home ${on} has its chart's id, and still withholds the Home run`, async () => {
+      const shared = randomUUID();
+      const charts = definition(conveyor).charts.map((chart) => ({
+        ...chart,
+        id: shared,
+      }));
+      const unsaved = await finished("colleague", await sourceOf({ charts }));
+      const mine = await started({}, "colleague");
+      const made = await drafted("colleague", mine.id, unsaved.id);
+      const filtered = ["Backlog (filtered): 2 work orders"];
+      assert.deepEqual(texts(made, unsaved), filtered);
+
+      await add(shared);
+      const home = await homeRun(shared);
+      const other = await started({}, "colleague");
+      const shown = await drafted("colleague", other.id, home.id);
+      assert.equal(shown.summary.length, 1);
+      assert.deepEqual(
+        savedFrom(await open("colleague", mine.id, unsaved.id)),
+        made,
+      );
+
+      const removed = await call("colleague", "DELETE", `home-pins/${shared}`);
+      assert.equal(removed.status, 204);
+      const stale = savedFrom(await open("colleague", other.id, home.id));
+      assert.deepEqual([stale.summary, reasons(stale)], [[], ["outdated"]]);
+      answers(
+        await save("colleague", other.id, {
+          run: home.id,
+          revision: 1,
+          ...decide(shown.summary[0]?.id, "confirmed"),
+        }),
+        409,
+        "unsupported_figure",
+      );
+
+      const confirmed = savedFrom(
+        await save("colleague", mine.id, {
+          run: unsaved.id,
+          revision: 1,
+          ...decide(made.summary[0]?.id, "confirmed"),
+        }),
+      );
+      assert.equal(confirmed.summary[0]?.decision, "confirmed");
+      assert.deepEqual(texts(confirmed, unsaved), filtered);
+    });
 
 it("closes a Home run's handover evidence and PDF when a pinned report's grant goes", async () => {
   const report = await sharedReport();

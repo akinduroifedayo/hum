@@ -566,6 +566,7 @@ export function createReportRuns({
             site_id: site,
             person_id: person,
             report_id: plan.report_id,
+            from_home: source.kind === "home",
             home_report_ids: plan.home_report_ids ?? [],
             editors_only: source.kind === "draft" || source.kind === "version",
             published: plan.published,
