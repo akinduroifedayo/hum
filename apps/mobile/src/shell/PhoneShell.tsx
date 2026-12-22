@@ -102,7 +102,12 @@ import {
   leadOn,
 } from "../flags/tip.ts";
 import { HomeInsight } from "../home/HomeInsight";
-import { HomePanels, SiteLeadCard } from "../home/HomePanels";
+import {
+  HomePanels,
+  type HomePanelsProps,
+  RolePanel,
+  SiteLeadCard,
+} from "../home/HomePanels";
 import { HomeEditButton } from "../home/HomeWidgets";
 import { InsightJobs } from "../home/InsightJobs";
 import type { InsightJobs as InsightJobsReader } from "../home/insight-jobs.ts";
@@ -112,6 +117,7 @@ import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
 import {
   contractsIdlePlate,
   insightPlace,
+  type PanelSection,
   type RoleSection,
   type RoleTodayInput,
   roleTodayOf,
@@ -2603,6 +2609,8 @@ function Frame({
       : null;
   const roleToday = roleInput ? roleTodayOf(roleInput) : null;
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
+  const existingSections =
+    roleToday?.frame === "existing" ? roleToday.sections : [];
   // Hum can list a job before its record reaches this phone.
   const openHeldOrder = (open: WorkOrderPageOpen) => jobWait.ask(open, tab);
   const openHomeOrder = (id: string) =>
@@ -2628,6 +2636,8 @@ function Frame({
           showPurchase({ id, kind: allocated ? "allocation" : "order" })),
     };
   });
+  const openApproval: HomePanelsProps["onOpenApproval"] =
+    showPurchase && (({ kind, id }) => showPurchase({ kind, id }));
   const roleActions = {
     backlogBefore,
     onAskBacklog:
@@ -2661,6 +2671,17 @@ function Frame({
           lifted={lifted}
           timeZone={site.time_zone}
           onOpenWorkOrder={openHomeOrder}
+        />
+      ) : null,
+    rolePanel: (section: PanelSection) =>
+      phoneHome ? (
+        <RolePanel
+          section={section}
+          home={phoneHome}
+          session={session}
+          timeZone={site.time_zone}
+          onOpenWorkOrder={openHomeOrder}
+          onOpenApproval={openApproval}
         />
       ) : null,
   };
@@ -2740,9 +2761,7 @@ function Frame({
             ? askChart
             : undefined
         }
-        onOpenApproval={
-          showPurchase && (({ kind, id }) => showPurchase({ kind, id }))
-        }
+        onOpenApproval={openApproval}
         destinations={phoneHomeDestinations({
           session,
           ready,
@@ -3309,9 +3328,17 @@ function Frame({
               )}
               {/* Home draws its own title, and this under it (#821). */}
               {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
-              {tab === "home" && !todaySource && !roleFrame && phoneHome ? (
+              {roleToday && !todaySource && !roleFrame && phoneHome ? (
                 <View style={styles.homePanels}>
-                  {homePanels([], editHome(true))}
+                  <RoleSections
+                    key={roleToday.key}
+                    sections={existingSections}
+                    timeZone={site.time_zone}
+                    existing={null}
+                    panels={homePanels(existingSections, editHome(true))}
+                    insight={homeInsight}
+                    {...roleActions}
+                  />
                 </View>
               ) : null}
               {roleFrame ? (
