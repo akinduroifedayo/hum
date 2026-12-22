@@ -228,8 +228,6 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/backlog-views": read,
   "PUT /api/sites/:siteId/backlog-views/:id": read,
   "DELETE /api/sites/:siteId/backlog-views/:id": read,
-  // A person's own reports, views, templates and runs, held to them and the
-  // site by `report-builder.ts` and `report-runs.ts`.
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
   "PUT /api/sites/:siteId/reports/:id": read,
@@ -239,6 +237,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/report-templates/:id": read,
   "POST /api/sites/:siteId/report-runs": read,
   "GET /api/sites/:siteId/report-runs/:id": read,
+  "GET /api/sites/:siteId/report-runs/:id/evidence": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,

@@ -4,6 +4,7 @@ import { after, before, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   newReportChart,
+  parseReportEvidencePage,
   parseReportRun,
   parseSavedReport,
   parseSavedReports,
@@ -12,6 +13,7 @@ import {
   projectReportChart,
   type ReportChart,
   type ReportDefinition,
+  type ReportEvidencePage,
   reportFromTemplate,
   reportTemplateOf,
 } from "@hum/session";
@@ -223,14 +225,20 @@ it("refuses another site's records without saying they exist", async () => {
   assert.equal(foreign.status, 409);
   assert.deepEqual(foreign.body, { error: "record_not_here" });
   assert.deepEqual(unknown, foreign);
-  assert.deepEqual(
-    await runNow({
-      kind: "definition",
-      name: "Preview",
-      definition: countOf(southAsset),
-    }),
-    [0],
-  );
+  for (const asset of [southAsset, randomUUID()]) {
+    const id = randomUUID();
+    const preview = await call(mine, "POST", at(north, "report-runs"), {
+      id,
+      source: {
+        kind: "definition",
+        name: "Preview",
+        definition: countOf(asset),
+      },
+    });
+    assert.deepEqual(preview, foreign);
+    const none = await call(mine, "GET", at(north, `report-runs/${id}`));
+    assert.equal(none.status, 404);
+  }
   const broken = await save(randomUUID(), {
     charts: [{ ...first(countOf(null)), measure: "SELECT 1" }],
   });
@@ -238,6 +246,118 @@ it("refuses another site's records without saying they exist", async () => {
     [broken.status, broken.body],
     [400, { error: "bad_request", field: "measure" }],
   );
+});
+
+it("refuses to run a stored report or view whose record isn't the site's", async () => {
+  const good = countOf(null);
+  const { id: chart, measure, filters, dates, sort, columns } = first(good);
+  const stored = { site_id: north, person_id: owner };
+  const { report, kept, view } = await withActor(
+    h.appPool,
+    owner,
+    async (tx) => {
+      const bad = await createRecord(tx, "report", {
+        ...stored,
+        name: "Stored with a foreign record",
+        definition: JSON.stringify(countOf(southAsset)),
+      });
+      const fine = await createRecord(tx, "report", {
+        ...stored,
+        name: "Stored and fine",
+        definition: JSON.stringify(good),
+      });
+      const seen = await createRecord(tx, "report_view", {
+        ...stored,
+        report_id: fine.id,
+        name: "View of a foreign record",
+        definition: JSON.stringify({
+          charts: [
+            {
+              id: chart,
+              measure,
+              filters: { ...filters, asset: southAsset },
+              dates,
+              sort,
+              columns,
+            },
+          ],
+        }),
+      });
+      return { report: bad.id, kept: fine.id, view: seen.id };
+    },
+  );
+  for (const source of [
+    { kind: "report", report_id: report, view_id: null },
+    { kind: "report", report_id: kept, view_id: view },
+  ]) {
+    const refused = await call(mine, "POST", at(north, "report-runs"), {
+      id: randomUUID(),
+      source,
+    });
+    assert.deepEqual(
+      [refused.status, refused.body],
+      [409, { error: "record_not_here" }],
+    );
+  }
+});
+
+it("sends a large chart in bounded pages with whole figures", async () => {
+  const definition = countOf(filler);
+  const chart = first(definition).id;
+  const id = randomUUID();
+  await call(mine, "POST", at(north, "report-runs"), {
+    id,
+    source: { kind: "definition", name: "Paged", definition },
+  });
+  const whole = (await finished(mine, north, id)).results?.[0];
+  assert.ok(whole?.source === "backlog" && !whole.page);
+  const every = whole.backlog.orders.map((order) => order.id);
+  assert.ok(every.length > 1);
+
+  const run = at(north, `report-runs/${id}`);
+  const limited = await call(mine, "GET", `${run}?limit=1`);
+  const short = parseReportRun(limited.body).results?.[0];
+  assert.ok(short?.source === "backlog");
+  assert.equal(short.backlog.orders.length, 1);
+  assert.equal(short.page?.next, 1);
+  assert.equal(projectReportChart(short).total.value, every.length);
+
+  const seen: string[] = [];
+  let from: number | null = 0;
+  while (from !== null) {
+    const res = await call(
+      mine,
+      "GET",
+      `${run}/evidence?chart=${chart}&from=${from}&limit=1`,
+    );
+    assert.equal(res.status, 200);
+    const page: ReportEvidencePage = parseReportEvidencePage(res.body);
+    assert.ok(page.source === "backlog" && page.rows.length === 1);
+    seen.push(...page.rows.map((order) => order.id));
+    from = page.next;
+  }
+  assert.deepEqual(seen, every);
+
+  for (const [to, field] of [
+    [`${run}?limit=0`, "limit"],
+    [`${run}?limit=101`, "limit"],
+    [`${run}/evidence?chart=${chart}&limit=101`, "limit"],
+    [`${run}/evidence?chart=${chart}&from=-1`, "from"],
+    [`${run}/evidence`, "chart"],
+  ] as const) {
+    const res = await call(mine, "GET", to);
+    assert.deepEqual(
+      [res.status, res.body],
+      [400, { error: "bad_request", field }],
+    );
+  }
+  const evidence = `report-runs/${id}/evidence?chart=${chart}`;
+  for (const res of [
+    await call(mine, "GET", `${run}/evidence?chart=${randomUUID()}`),
+    await call(colleague, "GET", at(north, evidence)),
+    await call(mine, "GET", at(south, evidence)),
+  ])
+    assert.deepEqual([res.status, res.body], [404, { error: "not_found" }]);
 });
 
 it("reuses a template at another site with only that site's records", async () => {
@@ -434,6 +554,77 @@ it("cancels one run for good, tells nobody and leaves others alone", async () =>
   assert.equal(untouched.state, "ready");
 });
 
+it("reads nothing for a run cancelled before its worker starts", async () => {
+  let work = () => {};
+  let reads = 0;
+  const backlog = createBacklogService({ pool: h.appPool });
+  const { runs } = heldRuns({
+    step: undefined,
+    schedule: (job) => {
+      work = job;
+    },
+    backlog: {
+      read: (...asked) => {
+        reads += 1;
+        return backlog.read(...asked);
+      },
+    },
+  });
+  const id = randomUUID();
+  await runs.start(owner, north, id, twoCharts());
+  await runs.cancel(owner, north, id);
+  work();
+  await runs.idle();
+  assert.equal(reads, 0);
+  const after = await runs.read(owner, north, id);
+  assert.ok(!("error" in after));
+  assert.deepEqual([after.state, after.results], ["cancelled", null]);
+
+  const kept = randomUUID();
+  await runs.start(owner, north, kept, twoCharts());
+  work();
+  await runs.idle();
+  assert.equal(reads, 1);
+});
+
+it("says a chart's dates aren't reached, and fails on any other refusal", async () => {
+  const chart = newReportChart(randomUUID(), "pm_compliance");
+  assert.ok(chart.measure === "pm_compliance");
+  const day = "2999-01-01";
+  const dates = { kind: "fixed", from: day, to: day } as const;
+  const source = {
+    kind: "definition" as const,
+    name: "Dates ahead",
+    definition: { charts: [{ ...chart, dates }] },
+  };
+  const ahead = heldRuns({ step: undefined });
+  const early = randomUUID();
+  await ahead.runs.start(owner, north, early, source);
+  await ahead.runs.idle();
+  const run = await ahead.runs.read(owner, north, early);
+  assert.ok(!("error" in run));
+  const [result] = run.results ?? [];
+  assert.ok(result?.source === "unavailable");
+  assert.equal(result.reason, "dates_not_reached");
+
+  const other = heldRuns({
+    step: undefined,
+    pmCompliance: {
+      cycles: async () => ({
+        error: "bad_request",
+        field: "days",
+        problem: "not_allowed",
+      }),
+    },
+  });
+  const refused = randomUUID();
+  await other.runs.start(owner, north, refused, source);
+  await other.runs.idle();
+  const failed = await other.runs.read(owner, north, refused);
+  assert.ok(!("error" in failed));
+  assert.deepEqual([failed.state, failed.results], ["failed", null]);
+});
+
 it("keeps small runs quiet, and fails a broken or abandoned one", async () => {
   const quiet = heldRuns({ backgroundAbove: 1000, step: undefined });
   const small = randomUUID();
@@ -522,7 +713,11 @@ it("checks access on every call, while a run is going and in the inbox", async (
   assert.deepEqual(await runs.read(owner, north, id), { error: "not_found" });
   assert.deepEqual(await inbox(), []);
 
+  await ready.runs.sweep();
   await setRoles(["Viewer"]);
+  const cleared = await ready.runs.read(owner, north, done);
+  assert.ok(!("error" in cleared));
+  assert.deepEqual([cleared.state, cleared.results], ["expired", null]);
   const back = await runs.read(owner, north, id);
   assert.ok(!("error" in back));
   assert.deepEqual([back.state, back.results], ["failed", null]);

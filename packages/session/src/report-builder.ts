@@ -4,6 +4,7 @@ import {
   backlogAssetText,
   backlogPriorityText,
   parseBacklog,
+  parseBacklogOrder,
 } from "./backlog.ts";
 import {
   type BacklogFilters,
@@ -35,29 +36,32 @@ import {
 } from "./pm-compliance.ts";
 import {
   type PmComplianceCyclesAnswer,
+  parsePmComplianceCycle,
   parsePmComplianceCyclesAnswer,
 } from "./pm-compliance-view.ts";
 import { isDay } from "./schedule.ts";
 import {
+  isWorkOrderStatus,
   workOrderStatuses,
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
+import { isPriority } from "./work-order-priority.ts";
 
 export const MAX_REPORT_CHARTS = 20;
 export const MAX_REPORT_NAME = 80;
+/** The most evidence rows one answer holds for a chart. */
+export const REPORT_PAGE_ROWS = 100;
 
 const backlogCapability = {
   source: "backlog",
   dated: false,
   groups: ["priority", "status", "asset", "location"],
   filters: backlogFilterFields,
-  /** The filters that name a record, so a template asks for them again. */
   records: ["asset", "location", "assignee"],
   columns: backlogColumns,
   sorts: backlogSortFields,
 } as const;
 
-/** What each measure a report may use can filter, group, list and sort by. */
 export const REPORT_MEASURES = {
   backlog_count: { ...backlogCapability, unit: "work_orders" },
   backlog_hours: { ...backlogCapability, unit: "hours" },
@@ -173,7 +177,6 @@ export interface ReportRefusal {
     | "name_taken"
     /** A filter names a record this site doesn't have. */
     | "record_not_here"
-    /** The report no longer has a chart the view changes. */
     | "view_outdated"
     | "run_active";
 }
@@ -689,17 +692,26 @@ export function applyReportView(
     : null;
 }
 
-/** Every figure comes from these rows: none has a field to disagree with. */
+/** Set when a result holds only its chart's first rows. */
+export interface ReportPage {
+  /** Worked out from every row, not only the ones sent. */
+  figures: ReportProjection;
+  /** Where the rows not sent begin. */
+  next: number;
+}
+
 export interface ReportBacklogResult {
   source: "backlog";
   chart: ReportBacklogChart;
   backlog: Backlog;
+  page?: ReportPage;
 }
 export interface ReportComplianceResult {
   source: "pm_compliance";
   chart: ReportComplianceChart;
   as_of: string;
   compliance: PmComplianceCyclesAnswer;
+  page?: ReportPage;
 }
 export type ReportUnavailableReason =
   | "before_history"
@@ -747,8 +759,7 @@ const cycleKeys: Record<
 
 type Rank = string | number | null;
 
-/** A missing value comes last either way. */
-function compareRanks(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
+function compareNullsLast(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
   if (a === null || b === null) return Number(a === null) - Number(b === null);
   return (
     sign *
@@ -776,7 +787,7 @@ export function reportComplianceResult(
     compliance: {
       ...compliance,
       cycles: pmComplianceCycles(compliance, filter).sort((a, b) =>
-        compareRanks(key(a), key(b), sign),
+        compareNullsLast(key(a), key(b), sign),
       ),
     },
   };
@@ -874,8 +885,8 @@ function groupFigures<T>(
   return [...found.values()]
     .sort(
       (a, b) =>
-        compareRanks(a.place.rank, b.place.rank) ||
-        compareRanks(a.place.key, b.place.key),
+        compareNullsLast(a.place.rank, b.place.rank) ||
+        compareNullsLast(a.place.key, b.place.key),
     )
     .map(({ place: { key, label }, rows: own }) => ({
       key,
@@ -908,8 +919,10 @@ const backlogBy = ({ group }: ReportBacklogChart) =>
 const complianceBy = ({ group }: ReportComplianceChart) =>
   group === null ? null : complianceGroups[group];
 
-/** The numbers of a headline, bar or table, all from the result's own rows. */
+/** The numbers of a headline, bar or table, counted from every row. */
 export function projectReportChart(result: ReportResult): ReportProjection {
+  if (result.source !== "unavailable" && result.page)
+    return result.page.figures;
   const { chart } = result;
   const head = {
     unit: REPORT_MEASURES[chart.measure].unit,
@@ -964,7 +977,7 @@ const rowsBehind = <T>(
       ? rows.filter((row) => by(row).key === group.key)
       : [];
 
-/** The records behind the whole chart, or behind one of its groups. */
+/** The records the result holds behind the whole chart, or one of its groups. */
 export function reportEvidence(
   result: ReportBacklogResult,
   group?: { key: string | null },
@@ -995,11 +1008,189 @@ export function reportEvidence(
   }
 }
 
+/** The result cut to its first `limit` rows; one that fits stays as it is. */
+export function firstReportPage(
+  result: ReportResult,
+  limit: number,
+): ReportResult {
+  if (result.source === "unavailable" || reportEvidence(result).length <= limit)
+    return result;
+  const page = { figures: projectReportChart(result), next: limit };
+  if (result.source === "backlog") {
+    const { backlog } = result;
+    const orders = backlog.orders.slice(0, limit);
+    return { ...result, backlog: { ...backlog, orders }, page };
+  }
+  const { compliance } = result;
+  const cycles = compliance.cycles.slice(0, limit);
+  return { ...result, compliance: { ...compliance, cycles }, page };
+}
+
+/** Which rows of a chart to send; without a group, the whole chart's. */
+export interface ReportEvidenceAsk {
+  group?: { key: string | null } | undefined;
+  from: number;
+  limit: number;
+}
+
+interface EvidenceRows<Source, Row> {
+  source: Source;
+  rows: Row[];
+  /** Where the next page begins; null after the last row. */
+  next: number | null;
+}
+export type ReportEvidencePage =
+  | EvidenceRows<"backlog", BacklogOrder>
+  | EvidenceRows<"pm_compliance", PmComplianceCycle>
+  | EvidenceRows<"unavailable", never>;
+
+function rowsFrom<T>(
+  rows: readonly T[],
+  { from, limit }: ReportEvidenceAsk,
+): { rows: T[]; next: number | null } {
+  const end = from + limit;
+  return { rows: rows.slice(from, end), next: end < rows.length ? end : null };
+}
+
+export function reportEvidencePage(
+  result: ReportResult,
+  ask: ReportEvidenceAsk,
+): ReportEvidencePage {
+  switch (result.source) {
+    case "backlog":
+      return {
+        source: "backlog",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "pm_compliance":
+      return {
+        source: "pm_compliance",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "unavailable":
+      return { source: "unavailable", rows: [], next: null };
+  }
+}
+
 function timeOf(value: unknown, path: string): string {
   const at = str(value, path);
   if (Number.isNaN(Date.parse(at)))
     throw new SessionViewError(`${path} is not a time`);
   return at;
+}
+
+function countOf(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
+}
+
+const countOrNull = (value: unknown, path: string) =>
+  value === null ? null : countOf(value, path);
+
+function figureOf(given: Record<string, unknown>): ReportFigure {
+  const { value } = given;
+  if (value !== null && (typeof value !== "number" || !Number.isFinite(value)))
+    throw new SessionViewError("figure.value is not a number");
+  return {
+    value,
+    records: countOrNull(given.records, "figure.records"),
+    counted: countOrNull(given.counted, "figure.counted"),
+  };
+}
+
+/** Hum's own words come in the reader's language, not the server's. */
+function groupLabel(
+  group: ReportGroup | null,
+  key: string | null,
+  sent: string | null,
+): string | null {
+  const level = Number(key);
+  if (group === "priority" && isPriority(level))
+    return backlogPriorityText(level);
+  return group === "status" && isWorkOrderStatus(key)
+    ? workOrderStatusLabels[key]
+    : sent;
+}
+
+function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
+  if (!isObject(value) || !isObject(value.total))
+    throw new SessionViewError("figures is not an object");
+  return {
+    unit: oneOf(value.unit, [REPORT_MEASURES[chart.measure].unit], "measure"),
+    calculation: str(value.calculation, "figures.calculation"),
+    scope: oneOf(value.scope, ["site", "subset"], "filters"),
+    total: figureOf(value.total),
+    groups: listOf(
+      value.groups,
+      (each): ReportGroupFigure => {
+        if (!isObject(each))
+          throw new SessionViewError("figures.groups is not an object");
+        const key = each.key === null ? null : str(each.key, "group.key");
+        const label =
+          each.label === null ? null : str(each.label, "group.label");
+        return {
+          key,
+          label: groupLabel(chart.group, key, label),
+          ...figureOf(each),
+        };
+      },
+      "group",
+    ),
+    gaps: listOf(
+      value.gaps,
+      (each): ReportGap => {
+        if (!isObject(each))
+          throw new SessionViewError("figures.gaps is not an object");
+        const kind = oneOf(
+          each.kind,
+          ["missing_estimates", "left_out", "nothing_due"],
+          "source",
+        );
+        return kind === "nothing_due"
+          ? { kind }
+          : { kind, count: countOf(each.count, "gap.count") };
+      },
+      "source",
+    ),
+  };
+}
+
+function pageOf(value: unknown, chart: ReportChart): { page?: ReportPage } {
+  if (value === undefined) return {};
+  if (!isObject(value)) throw new SessionViewError("page is not an object");
+  return {
+    page: {
+      figures: figuresOf(value.figures, chart),
+      next: countOf(value.next, "page.next"),
+    },
+  };
+}
+
+export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
+  if (!isObject(body)) throw new SessionViewError("page is not an object");
+  const next = countOrNull(body.next, "page.next");
+  const source = oneOf(
+    body.source,
+    ["backlog", "pm_compliance", "unavailable"],
+    "source",
+  );
+  switch (source) {
+    case "backlog":
+      return {
+        source,
+        rows: listOf(body.rows, parseBacklogOrder, "source"),
+        next,
+      };
+    case "pm_compliance":
+      return {
+        source,
+        rows: listOf(body.rows, parsePmComplianceCycle, "source"),
+        next,
+      };
+    case "unavailable":
+      return { source, rows: [], next: null };
+  }
 }
 
 function parseReportResult(value: unknown): ReportResult {
@@ -1024,8 +1215,14 @@ function parseReportResult(value: unknown): ReportResult {
         chart,
         as_of: timeOf(value.as_of, "result.as_of"),
         compliance: parsePmComplianceCyclesAnswer(value.compliance),
+        ...pageOf(value.page, chart),
       }
-    : { source: "backlog", chart, backlog: parseBacklog(value.backlog) };
+    : {
+        source: "backlog",
+        chart,
+        backlog: parseBacklog(value.backlog),
+        ...pageOf(value.page, chart),
+      };
 }
 
 const runStates = [
@@ -1043,7 +1240,6 @@ export interface ReportRun {
   report_id: string | null;
   name: string;
   state: ReportRunState;
-  /** Charts prepared, out of all of them. */
   progress: { done: number; total: number };
   started_at: string;
   finished_at: string | null;
@@ -1081,12 +1277,6 @@ function runSourceOf(value: unknown): ReportRunSource {
 export function parseStartReportRun(body: unknown): StartReportRun {
   const given = exactly(body, ["id", "source"], "source");
   return { id: uuidOf(given.id, "id"), source: runSourceOf(given.source) };
-}
-
-function countOf(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new SessionViewError(`${path} is not a count`);
-  return value;
 }
 
 export function parseReportRun(body: unknown): ReportRun {

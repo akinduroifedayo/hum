@@ -1,7 +1,11 @@
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  firstReportPage,
+  REPORT_PAGE_ROWS,
   type ReportChart,
   type ReportDefinition,
+  type ReportEvidenceAsk,
+  type ReportEvidencePage,
   type ReportRefusal,
   type ReportResult,
   type ReportRun,
@@ -10,6 +14,7 @@ import {
   reportBacklogResult,
   reportComplianceResult,
   reportEvidence,
+  reportEvidencePage,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actAs } from "./access.ts";
@@ -26,7 +31,6 @@ import { brokenConstraint, reportToRun } from "./report-builder.ts";
 
 const { readablePmSite } = pmShared;
 
-/** The one actor besides its owner that may change a run (`hum_report_rules`). */
 const REPORTS_ACTOR = "system:reports";
 const NOT_FOUND: ReportRefusal = { error: "not_found" };
 const RUN_ACTIVE: ReportRefusal = { error: "run_active" };
@@ -89,21 +93,25 @@ export function createReportRuns({
 }) {
   const running = new Set<Promise<void>>();
 
-  function runOf(row: Row): ReportRun {
+  async function ownRow(
+    db: Pool | PoolClient,
+    person: string,
+    site: string,
+    id: string,
+  ): Promise<Row | null> {
+    const { rows } = await db.query<Row>(
+      `SELECT id, report_id, name, state, charts_done, charts_total,
+         created_at, finished_at, expires_at, content
+       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3`,
+      [id, site, person],
+    );
+    const row = rows[0];
+    if (!row) return null;
     const expired =
       row.state === "ready" &&
       row.expires_at !== null &&
       row.expires_at.getTime() <= now();
-    return {
-      id: row.id,
-      report_id: row.report_id,
-      name: row.name,
-      state: expired ? "expired" : row.state,
-      progress: { done: row.charts_done, total: row.charts_total },
-      started_at: row.created_at.toISOString(),
-      finished_at: row.finished_at?.toISOString() ?? null,
-      results: expired ? null : row.content,
-    };
+    return expired ? { ...row, state: "expired", content: null } : row;
   }
 
   async function ownRun(
@@ -111,29 +119,45 @@ export function createReportRuns({
     person: string,
     site: string,
     id: string,
+    limit = REPORT_PAGE_ROWS,
   ): Promise<ReportRun | null> {
-    const { rows } = await db.query<Row>(
-      `SELECT id, report_id, name, state, charts_done, charts_total,
-         created_at, finished_at, expires_at, content
-       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3`,
-      [id, site, person],
+    const row = await ownRow(db, person, site, id);
+    return (
+      row && {
+        id: row.id,
+        report_id: row.report_id,
+        name: row.name,
+        state: row.state,
+        progress: { done: row.charts_done, total: row.charts_total },
+        started_at: row.created_at.toISOString(),
+        finished_at: row.finished_at?.toISOString() ?? null,
+        results:
+          row.content?.map((result) => firstReportPage(result, limit)) ?? null,
+      }
     );
-    return rows[0] ? runOf(rows[0]) : null;
   }
 
   async function read(
     person: string,
     site: string,
     id: string,
+    limit?: number,
   ): Promise<ReportRun | ReportRefusal> {
     if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
-    return (await ownRun(pool, person, site, id)) ?? NOT_FOUND;
+    return (await ownRun(pool, person, site, id, limit)) ?? NOT_FOUND;
   }
 
-  /**
-   * Moves a run on only while it is still running, so a cancelled run never
-   * takes results, and fails it once its owner can't read the site.
-   */
+  function expireReady(which: string, values: unknown[]): Promise<void> {
+    return withActor(pool, REPORTS_ACTOR, async ({ client }) => {
+      await client.query("SELECT set_config('hum.source', 'hum', true)");
+      await client.query(
+        `UPDATE report_run SET state = 'expired', content = NULL
+         WHERE state = 'ready' AND ${which}`,
+        values,
+      );
+    });
+  }
+
   function advance(job: Job, change: Change, before?: Date): Promise<boolean> {
     return withActor(pool, REPORTS_ACTOR, async (tx) => {
       const open = await tx.client.query<{ background: boolean }>(
@@ -172,7 +196,6 @@ export function createReportRuns({
     });
   }
 
-  /** Reads each chart as its owner, and each source once for the whole run. */
   function chartReader({ person, site }: Job) {
     const reads = new Map<string, { as_of: string; answer: unknown }>();
     async function once<T>(key: string, load: () => Promise<T>) {
@@ -199,8 +222,7 @@ export function createReportRuns({
         );
         if (!("error" in answer))
           return reportComplianceResult(chart, as_of, answer);
-        // The dates were checked when saved: only one after today is refused.
-        return answer.error === "bad_request"
+        return answer.problem === "after_today"
           ? { source: "unavailable", chart, as_of, reason: "dates_not_reached" }
           : null;
       }
@@ -224,6 +246,12 @@ export function createReportRuns({
     const results: ReportResult[] = [];
     let records = 0;
     for (const chart of charts) {
+      const moved = await advance(job, {
+        charts_done: results.length,
+        background: records > backgroundAbove,
+      });
+      if (!moved) return;
+      if (results.length > 0) await step?.(results.length);
       const result = await readChart(chart);
       if (!result) {
         await advance(job, { state: "failed" });
@@ -231,13 +259,6 @@ export function createReportRuns({
       }
       results.push(result);
       records += reportEvidence(result).length;
-      if (results.length === charts.length) break;
-      const moved = await advance(job, {
-        charts_done: results.length,
-        background: records > backgroundAbove,
-      });
-      if (!moved) return;
-      await step?.(results.length);
     }
     await advance(job, {
       state: "ready",
@@ -262,6 +283,19 @@ export function createReportRuns({
 
   return {
     read,
+
+    async evidence(
+      person: string,
+      site: string,
+      id: string,
+      chart: string,
+      ask: ReportEvidenceAsk,
+    ): Promise<ReportEvidencePage | ReportRefusal> {
+      if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
+      const row = await ownRow(pool, person, site, id);
+      const result = row?.content?.find((each) => each.chart.id === chart);
+      return result ? reportEvidencePage(result, ask) : NOT_FOUND;
+    },
 
     /** A repeat of a start that already landed answers with that run. */
     async start(
@@ -337,7 +371,10 @@ export function createReportRuns({
       });
     },
 
-    /** Fails runs no process finished in time and clears expired results. */
+    /**
+     * Fails runs no process finished in time, and clears results that expired
+     * or whose owner can't read the site any more.
+     */
     async sweep(): Promise<void> {
       const before = new Date(now() - staleAfterMs);
       const stale = await pool.query<Job>(
@@ -347,14 +384,14 @@ export function createReportRuns({
       );
       for (const job of stale.rows)
         await advance(job, { state: "failed" }, before);
-      await withActor(pool, REPORTS_ACTOR, async ({ client }) => {
-        await client.query("SELECT set_config('hum.source', 'hum', true)");
-        await client.query(
-          `UPDATE report_run SET state = 'expired', content = NULL
-           WHERE state = 'ready' AND expires_at <= $1`,
-          [new Date(now())],
-        );
-      });
+      await expireReady("expires_at <= $1", [new Date(now())]);
+      const owners = await pool.query<Omit<Job, "id">>(
+        `SELECT DISTINCT person_id AS person, site_id AS site FROM report_run
+         WHERE state = 'ready'`,
+      );
+      for (const { person, site } of owners.rows)
+        if (!(await readablePmSite(pool, person, site)))
+          await expireReady("person_id = $1 AND site_id = $2", [person, site]);
     },
 
     /** Resolves when no run is going in this process (tests). */

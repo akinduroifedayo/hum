@@ -55,8 +55,7 @@ export const brokenConstraint = (err: unknown) =>
     ? err.constraint
     : undefined;
 
-/** Which of `$1` belong to site `$2`, removed records included. */
-const RECORDS_HERE: Record<ReportRecordField, string> = {
+const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
   asset: "SELECT id FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2",
   location:
     "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
@@ -72,7 +71,6 @@ const RECORDS_HERE: Record<ReportRecordField, string> = {
                         OR w.assignee_ids @> to_jsonb(p.id::text))))`,
 };
 
-/** Whether every record the charts filter by is this site's own. */
 async function recordsHere(
   db: Db,
   site: string,
@@ -82,7 +80,10 @@ async function recordsHere(
   for (const { field, id } of charts.flatMap((c) => reportRecordFilters(c)))
     wanted.set(field, (wanted.get(field) ?? new Set<string>()).add(id));
   for (const [field, ids] of wanted) {
-    const found = await db.query(RECORDS_HERE[field], [[...ids], site]);
+    const found = await db.query(SITE_RECORDS_INCLUDING_REMOVED[field], [
+      [...ids],
+      site,
+    ]);
     if (found.rowCount !== ids.size) return false;
   }
   return true;
@@ -102,16 +103,32 @@ async function ownReport(
   return rows[0] ? parseSavedReport(fieldsOf(rows[0])) : null;
 }
 
+interface RunPlan {
+  report_id: string | null;
+  name: string;
+  definition: ReportDefinition;
+}
+
 /** What a run prepares: an unsaved definition, or the person's own report as one of its views shows it. */
 export async function reportToRun(
   db: Db,
   person: string,
   site: string,
   source: ReportRunSource,
-): Promise<
-  | { report_id: string | null; name: string; definition: ReportDefinition }
-  | ReportRefusal
-> {
+): Promise<RunPlan | ReportRefusal> {
+  const plan = await planOf(db, person, site, source);
+  if ("error" in plan) return plan;
+  return (await recordsHere(db, site, plan.definition.charts))
+    ? plan
+    : { error: "record_not_here" };
+}
+
+async function planOf(
+  db: Db,
+  person: string,
+  site: string,
+  source: ReportRunSource,
+): Promise<RunPlan | ReportRefusal> {
   if (source.kind === "definition")
     return {
       report_id: null,
@@ -139,7 +156,6 @@ export async function reportToRun(
 
 /** A person's own reports; every call checks they may read the site now. */
 export function createReportBuilderService({ pool }: { pool: Pool }) {
-  /** A repeat of a save that already landed answers with what is there. */
   async function keep<S extends Saved>(
     person: string,
     site: string,
@@ -153,7 +169,6 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     }: {
       table: "report" | "report_template" | "report_view";
       read: (value: unknown) => S;
-      /** The columns that never change; null when they aren't the person's. */
       scope: (tx: ActorTx) => Promise<Record<string, string> | null>;
       problem?: (tx: ActorTx) => Promise<ReportRefusal | null>;
     },

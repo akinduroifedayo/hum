@@ -72,6 +72,30 @@ it("reaches each report route and reads its answer", async () => {
   );
 });
 
+it("asks for one page of a chart's records, or of one group's", async () => {
+  const page = { source: "backlog", rows: [], next: 40 };
+  const { reports, calls } = api(200, page);
+  assert.deepEqual(
+    await reports.evidence("s 1", id, id, { from: 0, limit: 20 }),
+    { ok: true, value: page },
+  );
+  for (const key of ["in_progress", null])
+    await reports.evidence("s1", id, id, {
+      group: { key },
+      from: 20,
+      limit: 20,
+    });
+  const at = `report-runs/${id}/evidence?chart=${id}`;
+  assert.deepEqual(
+    calls.map(([, path]) => path),
+    [
+      `/api/sites/s%201/${at}&from=0&limit=20`,
+      `/api/sites/s1/${at}&from=20&limit=20&group=in_progress`,
+      `/api/sites/s1/${at}&from=20&limit=20&group=`,
+    ],
+  );
+});
+
 it("tells a refusal from an answer it can't read", async () => {
   for (const [status, error] of [
     [404, "not_found"],

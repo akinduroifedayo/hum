@@ -6,20 +6,24 @@ import {
   type Backlog,
   type BacklogOrder,
   duplicateReport,
+  firstReportPage,
   groupReportChart,
   newReportChart,
   type PmComplianceCycle,
   parseReportDefinition,
+  parseReportEvidencePage,
   parseReportRun,
   parseReportTemplateDefinition,
   parseReportViewDefinition,
   parseSaveReport,
   projectReportChart,
   type ReportChart,
+  type ReportEvidencePage,
   ReportProblem,
   reportBacklogResult,
   reportComplianceResult,
   reportEvidence,
+  reportEvidencePage,
   reportFromTemplate,
   reportPresentations,
   reportTemplateOf,
@@ -414,6 +418,98 @@ describe("a named view", () => {
         view,
       ),
       null,
+    );
+  });
+});
+
+describe("paging a large chart", () => {
+  const orders = Array.from({ length: 5 }, (_, n) =>
+    order(n, { priority: n < 3 ? 1 : 2 }),
+  );
+  const grouped = groupReportChart(backlogChart("backlog_count"), "priority");
+  assert.ok(grouped.measure !== "pm_compliance");
+  const whole = reportBacklogResult(grouped, backlog(orders));
+
+  it("keeps every figure right while it sends only the first rows", () => {
+    const first = firstReportPage(whole, 2);
+    assert.equal(reportEvidence(first).length, 2);
+    assert.deepEqual(projectReportChart(first), projectReportChart(whole));
+    assert.equal(projectReportChart(first).total.value, 5);
+    assert.ok(first.source === "backlog");
+    assert.equal(first.page?.next, 2);
+    assert.deepEqual(firstReportPage(whole, 5), whole);
+  });
+
+  it("walks the rows of a chart or one group once each, in order", () => {
+    const walk = (group?: { key: string | null }) => {
+      const codes: (string | null)[] = [];
+      let from: number | null = 0;
+      while (from !== null) {
+        const sent = reportEvidencePage(whole, { group, from, limit: 2 });
+        const page: ReportEvidencePage = parseReportEvidencePage(
+          JSON.parse(JSON.stringify(sent)),
+        );
+        assert.ok(page.source === "backlog" && page.rows.length <= 2);
+        codes.push(...page.rows.map(({ code }) => code));
+        from = page.next;
+      }
+      return codes;
+    };
+    const codes = (rows: BacklogOrder[]) => rows.map(({ code }) => code);
+    assert.deepEqual(walk(), codes(reportEvidence(whole)));
+    assert.deepEqual(
+      walk({ key: "1" }),
+      codes(reportEvidence(whole, { key: "1" })),
+    );
+    assert.deepEqual(walk({ key: "4" }), []);
+  });
+
+  it("pages PM cycles the same way", () => {
+    const chart = groupReportChart(pmChart(), "crew");
+    assert.ok(chart.measure === "pm_compliance");
+    const cycles = [1, 2, 3].map((n) =>
+      cycle(n, n === 1 ? "late" : "on_time", null),
+    );
+    const all = reportComplianceResult(
+      chart,
+      "2026-12-22T08:00:00.000Z",
+      compliance(cycles),
+    );
+    const first = firstReportPage(all, 1);
+    assert.deepEqual(projectReportChart(first), projectReportChart(all));
+    const page = reportEvidencePage(all, {
+      group: { key: null },
+      from: 2,
+      limit: 2,
+    });
+    assert.equal(page.rows.length, 1);
+    assert.equal(page.next, null);
+    assert.deepEqual(
+      parseReportEvidencePage(JSON.parse(JSON.stringify(page))),
+      page,
+    );
+  });
+
+  it("reads a paged run back, and refuses a page it can't trust", () => {
+    const run = {
+      id: id(1),
+      report_id: null,
+      name: "Large",
+      state: "ready",
+      progress: { done: 1, total: 1 },
+      started_at: "2026-12-22T08:00:00.000Z",
+      finished_at: "2026-12-22T08:00:01.000Z",
+      results: [firstReportPage(whole, 2)],
+    };
+    const sent = JSON.parse(JSON.stringify(run));
+    assert.deepEqual(parseReportRun(sent), run);
+    sent.results[0].page.figures.total.value = "5";
+    assert.throws(() => parseReportRun(sent));
+    assert.throws(() =>
+      parseReportEvidencePage({ source: "backlog", rows: [{}], next: null }),
+    );
+    assert.throws(() =>
+      parseReportEvidencePage({ source: "backlog", rows: [], next: -1 }),
     );
   });
 });

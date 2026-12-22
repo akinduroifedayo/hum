@@ -3,6 +3,7 @@ import {
   parseSaveReportTemplate,
   parseSaveReportView,
   parseStartReportRun,
+  REPORT_PAGE_ROWS,
   ReportProblem,
   type ReportRefusal,
 } from "@hum/session";
@@ -39,7 +40,16 @@ const idAt = (c: Context, name: "id" | "viewId"): string | null => {
   return UUID.test(id) ? id.toLowerCase() : null;
 };
 
-/** Hands on a body that parses; anything else is a 400 naming the field. */
+const badRequest = (c: Context, field: string) =>
+  c.json({ error: "bad_request", field }, 400);
+
+const limitAt = (c: Context): number | null => {
+  const limit = c.req.query("limit") ?? String(REPORT_PAGE_ROWS);
+  return /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= REPORT_PAGE_ROWS
+    ? Number(limit)
+    : null;
+};
+
 async function withBody<T>(
   c: Context,
   parse: (body: unknown) => T,
@@ -50,7 +60,7 @@ async function withBody<T>(
     input = parse(await c.req.json().catch(() => null));
   } catch (err) {
     if (!(err instanceof ReportProblem)) throw err;
-    return c.json({ error: "bad_request", field: err.field }, 400);
+    return badRequest(c, err.field);
   }
   return use(input);
 }
@@ -127,7 +137,35 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
     "/api/sites/:siteId/report-runs/:id",
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
-      return id ? answer(c, await runs.read(actor, siteId, id)) : notFound(c);
+      if (!id) return notFound(c);
+      const limit = limitAt(c);
+      return limit === null
+        ? badRequest(c, "limit")
+        : answer(c, await runs.read(actor, siteId, id, limit));
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/report-runs/:id/evidence",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      const chart = c.req.query("chart") ?? "";
+      if (!UUID.test(chart)) return badRequest(c, "chart");
+      const from = c.req.query("from") ?? "0";
+      if (!/^\d{1,9}$/.test(from)) return badRequest(c, "from");
+      const limit = limitAt(c);
+      if (limit === null) return badRequest(c, "limit");
+      // An empty `group` asks for the records with nothing in the grouping.
+      const key = c.req.query("group");
+      return answer(
+        c,
+        await runs.evidence(actor, siteId, id, chart.toLowerCase(), {
+          group: key === undefined ? undefined : { key: key || null },
+          from: Number(from),
+          limit,
+        }),
+      );
     },
   );
 

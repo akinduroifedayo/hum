@@ -1,7 +1,3 @@
--- A person's own reports (#1266): definitions, their named views, templates
--- and prepared results. Private, so the tables stay out of SYNC_REGISTRY and
--- out of the tables the site's audit trail lists. An id stays the same across
--- changes, and `version` is the revision a save is checked against.
 CREATE OR REPLACE FUNCTION hum_redacted_columns(table_name text) RETURNS text[]
 LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE table_name
@@ -67,8 +63,6 @@ CREATE TABLE report_view (
 CREATE UNIQUE INDEX report_view_name_once
   ON report_view (report_id, person_id, lower(name)) WHERE deleted_at IS NULL;
 
--- A template belongs to the company, not a site: its owner uses it at any
--- site they can read, and it never says which site it came from.
 CREATE TABLE report_template (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organisation_id uuid NOT NULL REFERENCES organisation (id),
@@ -90,8 +84,6 @@ CREATE UNIQUE INDEX report_template_name_once
   ON report_template (organisation_id, person_id, lower(name))
   WHERE deleted_at IS NULL;
 
--- One preparation of a report's results. `content` holds them only while
--- ready, apart from the definition, until they expire.
 CREATE TABLE report_run (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
@@ -148,7 +140,6 @@ BEGIN
         RAISE EXCEPTION 'report_scope_kept';
       END IF;
     END LOOP;
-    -- Hum moves a person's run on; it changes nothing else of theirs.
     IF TG_TABLE_NAME = 'report_run'
        AND hum_current_actor() = 'system:reports' THEN
       RETURN NEW;

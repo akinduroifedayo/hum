@@ -228,6 +228,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/reports/:id/views": "person_only",
       "/api/sites/:siteId/report-templates": "person_only",
       "/api/sites/:siteId/report-runs/:id": "person_only",
+      "/api/sites/:siteId/report-runs/:id/evidence": "person_only",
     });
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",
