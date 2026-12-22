@@ -2,6 +2,8 @@ import { t } from "@hum/i18n/mobile";
 import {
   type Action,
   addDays,
+  type Backlog,
+  backlogCopy,
   dayLabel,
   type PmComplianceAnswer,
   type Role,
@@ -175,6 +177,13 @@ export type RoleSection =
       note: "offline" | "failed" | null;
       period: string | null;
     }
+  | {
+      kind: "backlog";
+      state: SectionState;
+      answer: Backlog | null;
+      savedAt: number | null;
+      note: "offline" | "failed" | null;
+    }
   | { kind: "existing" };
 
 export type RoleSectionKind = RoleSection["kind"];
@@ -222,6 +231,7 @@ export interface RoleTodayInput {
   plateInProgress?: boolean;
   /** PM compliance at the start range (#523), where the phone reads it. */
   pmCompliance?: Slot<PmComplianceAnswer> | null;
+  backlog?: Slot<Backlog> | null;
   workOrders: {
     orders: readonly WorkOrder[];
     schedule: PhoneSchedule;
@@ -395,13 +405,26 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   const dated =
     planner || sections.some((s) => s.kind === "crew" || s.kind === "review");
   const period = rangeText(PM_COMPLIANCE_START);
+  const measures: RoleSection[] = [];
   if (compliance)
-    sections.splice(plate && sections[0]?.kind === "crew" ? 1 : 0, 0, {
+    measures.push({
       ...compliance,
       lifted: lift === "offTarget",
       tone: lift === "personalWork" ? null : compliance.tone,
       period: dated ? period : null,
     });
+  if (
+    mine.includes("Manager") &&
+    reads &&
+    input.backlog &&
+    input.backlog.status !== "gone"
+  )
+    measures.push(backlogOf(input.backlog, input.sync.online));
+  sections.splice(
+    plate && sections[0]?.kind === "crew" ? 1 : 0,
+    0,
+    ...measures,
+  );
 
   const facts = [
     input.siteName,
@@ -456,6 +479,28 @@ function complianceOf(
   };
 }
 
+function backlogOf(
+  { saved, status }: Slot<Backlog>,
+  online: boolean,
+): Extract<RoleSection, { kind: "backlog" }> {
+  const failed = status === "failed";
+  if (!saved)
+    return {
+      kind: "backlog",
+      state: !online ? "unavailable" : failed ? "error" : "loading",
+      answer: null,
+      savedAt: null,
+      note: null,
+    };
+  return {
+    kind: "backlog",
+    state: online && status === "ok" ? "ready" : "offline-cached",
+    answer: saved.value,
+    savedAt: saved.savedAt,
+    note: !online ? "offline" : failed ? "failed" : null,
+  };
+}
+
 /** The first candidate by DESIGN.md's order, or none. */
 export function liftOf(candidates: readonly LiftKind[]): LiftKind | null {
   return liftOrder.find((kind) => candidates.includes(kind)) ?? null;
@@ -490,6 +535,10 @@ const pendingWords = {
     failed: complianceCopy.loadFailed,
     offline: complianceCopy.offlineNothing,
   },
+  backlog: {
+    failed: backlogCopy.loadFailed,
+    offline: backlogCopy.offlineNothing,
+  },
 };
 
 export interface PendingText {
@@ -516,7 +565,9 @@ export function pendingText(
         ? pendingWords.requests
         : kind === "pmCompliance"
           ? pendingWords.pmCompliance
-          : pendingWords.workOrders;
+          : kind === "backlog"
+            ? pendingWords.backlog
+            : pendingWords.workOrders;
   if (state === "error")
     return { title: thing.failed, body: null, retry: true };
   if (state === "unavailable")

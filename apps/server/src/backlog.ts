@@ -1,0 +1,165 @@
+import { t } from "@hum/i18n/server";
+import { recordText } from "@hum/i18n/session";
+import {
+  type BacklogAnswer,
+  type BacklogOrder,
+  type BacklogPlace,
+  byBacklogOrder,
+  isBacklogOrder,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { pmShared } from "./pms.ts";
+
+const { readablePmSite } = pmShared;
+const INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+export type BacklogService = ReturnType<typeof createBacklogService>;
+
+type OrderRow = Omit<BacklogOrder, "priority" | "asset" | "locations"> & {
+  priority: BacklogOrder["priority"] | null;
+  asset_id: string | null;
+  location_id: string;
+};
+type AssetRow = BacklogPlace & { location_id: string | null };
+type LocationRow = BacklogPlace & {
+  parent_id: string | null;
+  name_message_key: string | null;
+};
+
+const rowsAt = (table: "work_order" | "asset" | "location") => `(
+  SELECT now_row.* FROM ${table} now_row
+  WHERE now_row.site_id = $1 AND $2::timestamptz IS NULL
+  UNION ALL
+  SELECT then_row.* FROM (
+    SELECT DISTINCT ON (record_id) after_value FROM audit_entry
+    WHERE site_id = $1 AND table_name = '${table}' AND created_at <= $2
+    ORDER BY record_id, id DESC
+  ) entry, jsonb_populate_record(NULL::${table}, entry.after_value) then_row
+)`;
+
+async function ordersAt(
+  db: PoolClient,
+  site: string,
+  at: Date | null,
+): Promise<BacklogOrder[] | null> {
+  const { rows } = await db.query<OrderRow>(
+    `SELECT id, code, title, status, priority,
+       scheduled_day::text AS scheduled_day, scheduled_shift_id,
+       asset_id, location_id
+     FROM ${rowsAt("work_order")} w
+     WHERE status NOT IN ('closed', 'cancelled')`,
+    [site, at],
+  );
+  const members = rows.filter(isBacklogOrder);
+  const assets = new Map(
+    (
+      await db.query<AssetRow>(
+        `SELECT id, code, name, location_id FROM ${rowsAt("asset")} a
+         WHERE id = ANY($3::uuid[])`,
+        [site, at, members.map((order) => order.asset_id)],
+      )
+    ).rows.map((asset) => [asset.id, asset]),
+  );
+  const locations = new Map(
+    (
+      await db.query<LocationRow>(
+        `SELECT id, code, name, name_message_key, parent_id
+         FROM ${rowsAt("location")} l`,
+        [site, at],
+      )
+    ).rows.map((location) => [location.id, location]),
+  );
+  const pathTo = (id: string | null): BacklogPlace[] | null => {
+    const path: BacklogPlace[] = [];
+    for (let next = id; next !== null; ) {
+      const location = locations.get(next);
+      if (!location || path.some((place) => place.id === next)) return null;
+      path.unshift({
+        id: location.id,
+        code: location.code,
+        name: recordText(location.name_message_key, location.name),
+      });
+      next = location.parent_id;
+    }
+    return path.length > 0 ? path : null;
+  };
+
+  const orders: BacklogOrder[] = [];
+  for (const { asset_id, location_id, priority, ...order } of members) {
+    const asset = asset_id === null ? null : assets.get(asset_id);
+    const path = pathTo(asset ? asset.location_id : location_id);
+    if (asset === undefined || path === null || priority === null) return null;
+    orders.push({
+      ...order,
+      priority,
+      asset: asset && { id: asset.id, code: asset.code, name: asset.name },
+      locations: path,
+    });
+  }
+  return orders.sort(byBacklogOrder);
+}
+
+export function createBacklogService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
+  return {
+    async read(
+      person: string,
+      site: string,
+      asked: string | undefined,
+    ): Promise<
+      | BacklogAnswer
+      | { error: "not_found" }
+      | { error: "bad_request"; field: "at"; problem: "not_allowed" }
+    > {
+      const clock = now();
+      const at = asked === undefined ? null : new Date(asked);
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        if (!(await readablePmSite(client, person, site)))
+          return { error: "not_found" };
+        if (
+          asked !== undefined &&
+          (!INSTANT.test(asked) || !(Date.parse(asked) <= clock))
+        )
+          return { error: "bad_request", field: "at", problem: "not_allowed" };
+        const scope = {
+          site_id: site,
+          as_of: (at ?? new Date(clock)).toISOString(),
+          definition: t("server.backlog.definition"),
+        };
+        const first = await client.query<{ created_at: Date }>(
+          "SELECT created_at FROM audit_entry WHERE site_id = $1 ORDER BY id LIMIT 1",
+          [site],
+        );
+        const recorded = first.rows[0]?.created_at ?? null;
+        const recorded_from = recorded?.toISOString() ?? null;
+        if (at !== null && (recorded === null || at < recorded))
+          return {
+            state: "unavailable",
+            ...scope,
+            reason: "before_history",
+            recorded_from,
+          };
+        const orders = await ordersAt(client, site, at);
+        return orders === null
+          ? {
+              state: "unavailable",
+              ...scope,
+              reason: "incomplete_history",
+              recorded_from,
+            }
+          : { state: "available", ...scope, orders };
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    },
+  };
+}

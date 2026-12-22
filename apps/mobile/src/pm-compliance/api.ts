@@ -26,7 +26,7 @@ export interface ComplianceApi {
   recovery(): Promise<Answer<PmRecoveryAnswer, ComplianceError>>;
 }
 
-function parseError(body: unknown): ComplianceError | null {
+export function parseError(body: unknown): ComplianceError | null {
   if (typeof body !== "object" || body === null) return null;
   const { error } = body as Record<string, unknown>;
   return typeof error === "string" ? { error } : null;

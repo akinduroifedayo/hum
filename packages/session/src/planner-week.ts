@@ -381,10 +381,21 @@ function placeLabelFor(
   return "";
 }
 
-export function isBacklogOrder(order: WorkOrder): boolean {
+export function isBacklogOrder(
+  order: Pick<WorkOrder, "status" | "scheduled_day" | "scheduled_shift_id">,
+): boolean {
   if (order.status === "approved" || order.status === "planned") return true;
   if (order.status === "scheduled" && needsDayAndShift(order)) return true;
   return false;
+}
+
+export function byBacklogOrder(
+  a: Pick<WorkOrder, "id" | "code" | "priority">,
+  b: Pick<WorkOrder, "id" | "code" | "priority">,
+): number {
+  return (
+    a.priority - b.priority || (a.code ?? a.id).localeCompare(b.code ?? b.id)
+  );
 }
 
 function isScheduledOnWeek(
@@ -721,11 +732,7 @@ export function buildPlannerWeek({
   // Build backlog cards.
   const backlogAll: BacklogCard[] = orders
     .filter(isBacklogOrder)
-    .sort(
-      (a, b) =>
-        a.priority - b.priority ||
-        (a.code ?? a.id).localeCompare(b.code ?? b.id),
-    )
+    .sort(byBacklogOrder)
     .map((order) => {
       const unmet = unmetChecks(order.readiness);
       return {

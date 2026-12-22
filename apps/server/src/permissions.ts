@@ -223,6 +223,7 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
+  "GET /api/sites/:siteId/backlog": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "GET /api/sites/:siteId/pm-compliance/recovery": read,

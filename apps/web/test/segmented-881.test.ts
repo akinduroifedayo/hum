@@ -48,6 +48,7 @@ const SCREENS = [
   "meters/MeterScreens.tsx",
   "requests/TriagePage.tsx",
   "conflicts/ConflictInboxPage.tsx",
+  "reports/ReportViews.tsx",
 ];
 
 describe("segmented controls are the copied part (#881)", () => {

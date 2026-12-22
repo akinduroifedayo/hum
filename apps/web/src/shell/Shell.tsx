@@ -9,6 +9,7 @@ import "../delivery-log.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
+  backlogCopy,
   can,
   currentSite,
   documentPowersIn,
@@ -173,7 +174,10 @@ import {
   LeaveDialog,
   PrioritySettingsPage,
 } from "../priority/PrioritySettingsPage.tsx";
+import { BacklogReport } from "../reports/BacklogReport.tsx";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
+import { type ReportView, ReportViews } from "../reports/ReportViews.tsx";
+import { useBacklog } from "../reports/useBacklog.ts";
 import { usePmCompliance } from "../reports/usePmCompliance.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
@@ -444,11 +448,14 @@ export function Shell({
   >(null);
   const fromAsset =
     assetWorkSource?.siteId === site.id ? assetWorkSource : null;
-  const [reportSource, setReportSource] = useState<{
-    orderId: string;
-    siteId: string;
-    sheet: { scope: PmComplianceScope; count: number } | null;
-  } | null>(null);
+  const [reportView, setReportView] = useState<ReportView>("pm-compliance");
+  const [reportSource, setReportSource] = useState<
+    | ({ orderId: string; siteId: string } & (
+        | { view: "backlog" | "recovery" }
+        | { view: "pm-compliance"; scope: PmComplianceScope; count: number }
+      ))
+    | null
+  >(null);
   const [partActivitySource, setPartActivitySource] = useState<{
     siteId: string;
     orderId: string;
@@ -951,10 +958,18 @@ export function Shell({
   const pmCompliance = usePmCompliance({
     may: pms.may.read,
     siteId: site.id,
-    active: settings === "reports",
+    active: settings === "reports" && reportView === "pm-compliance",
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
+  const backlog = useBacklog({
+    may: pms.may.read,
+    siteId: site.id,
+    active: settings === "reports" && reportView === "backlog",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const reportViews = <ReportViews view={reportView} onView={setReportView} />;
   const openPmVersion = (
     id: string,
     number: number,
@@ -2442,18 +2457,26 @@ export function Shell({
                 pms.may.read && reportSource?.siteId === site.id
                   ? {
                       orderId: reportSource.orderId,
-                      label: reportSource.sheet
-                        ? pmComplianceSheetTitle(
-                            reportSource.sheet.scope.number,
-                          )
-                        : t("web.pm-recovery.title"),
+                      label:
+                        reportSource.view === "backlog"
+                          ? backlogCopy.title
+                          : reportSource.view === "recovery"
+                            ? t("web.pm-recovery.title")
+                            : pmComplianceSheetTitle(reportSource.scope.number),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
-                            const { sheet } = reportSource;
                             setPage("reports");
-                            if (sheet)
-                              pmCompliance.openSheet(sheet.scope, sheet.count);
+                            setReportView(
+                              reportSource.view === "backlog"
+                                ? "backlog"
+                                : "pm-compliance",
+                            );
+                            if (reportSource.view === "pm-compliance")
+                              pmCompliance.openSheet(
+                                reportSource.scope,
+                                reportSource.count,
+                              );
                           }),
                         ),
                     }
@@ -2585,9 +2608,31 @@ export function Shell({
               }}
             />
           ) : settings === "parts" && partsApi ? null : settings ===
-            "reports" ? (
+              "reports" && reportView === "backlog" ? (
+            <BacklogReport
+              key={site.id}
+              report={backlog}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              narrow={nav === "bar"}
+              views={reportViews}
+              onOpenOrder={
+                workOrders
+                  ? (orderId) => {
+                      openWorkOrder(orderId);
+                      setReportSource({
+                        siteId: site.id,
+                        orderId,
+                        view: "backlog",
+                      });
+                    }
+                  : undefined
+              }
+            />
+          ) : settings === "reports" ? (
             <PmComplianceReport
               pmc={pmCompliance}
+              views={reportViews}
               onOpenOrder={
                 workOrders
                   ? (orderId) => {
@@ -2597,9 +2642,13 @@ export function Shell({
                       setReportSource({
                         siteId: site.id,
                         orderId,
-                        sheet: from
-                          ? { scope: from.scope, count: from.count }
-                          : null,
+                        ...(from
+                          ? {
+                              view: "pm-compliance" as const,
+                              scope: from.scope,
+                              count: from.count,
+                            }
+                          : { view: "recovery" as const }),
                       });
                     }
                   : undefined

@@ -27,6 +27,9 @@
   margin: var(--space-unit) 0 0;
   color: var(--text-secondary);
 }
+.pmc-views {
+  margin-top: var(--space-md);
+}
 .pmc-range {
   flex-shrink: 0;
 }

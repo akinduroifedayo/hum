@@ -87,6 +87,7 @@ export function PmComplianceReport({
   timeZone,
   layout,
   narrow,
+  views,
   onOpenOrder,
   onOpenPm,
 }: {
@@ -96,6 +97,7 @@ export function PmComplianceReport({
   layout: Layout;
   /** Under 768px: the phone's order and rows. */
   narrow: boolean;
+  views: ReactNode;
   onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
 }) {
@@ -144,6 +146,7 @@ export function PmComplianceReport({
             {t("web.pm-compliance.title")}
           </h1>
           <p className="pmc-facts">{facts}</p>
+          {views}
         </div>
 
         <SectionMenu scope=".pmc-sheet" headings=".pmc-body h2" />
