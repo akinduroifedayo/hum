@@ -28,7 +28,10 @@ export function mountSavedViewRoutes<S, T extends SavedViewTable>(
   views: SavedViewsService<S, T>,
   parseSettings: (value: unknown) => S,
 ) {
-  const one = `${path}/:id` as const;
+  const one =
+    path === "/api/sites/:siteId/backlog-views"
+      ? "/api/sites/:siteId/backlog-views/:id"
+      : "/api/sites/:siteId/pm-compliance-views/:id";
 
   gate.get(path, async (c, auth) => {
     c.header("Cache-Control", "no-store");

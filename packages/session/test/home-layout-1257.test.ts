@@ -106,6 +106,7 @@ describe("arranging Home pins", () => {
     const warnings = (placements: readonly HomePlacement[]) =>
       arrangeHomePins([pin(A), pin(B)], placements)
         .flatMap(({ pin: each }) => {
+          assert.ok(each.kind === "backlog");
           const card = backlogPinCard(each, backlog);
           assert.ok(card.state === "shown");
           return card.targets.map(
