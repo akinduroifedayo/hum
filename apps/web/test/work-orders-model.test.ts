@@ -20,7 +20,10 @@ import {
   withWorkType,
 } from "@hum/session";
 import { readinessRows } from "../src/readiness-model.ts";
-import { createWorkOrdersApi } from "../src/work-orders-api.ts";
+import {
+  createWorkOrdersApi,
+  parseWorkOrderError,
+} from "../src/work-orders-api.ts";
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   activityNote,
@@ -446,6 +449,40 @@ describe("New work order (144-04)", () => {
     );
   });
 
+  it("says what a crew size and labour hours take, before and after sending (#1251)", () => {
+    const form = emptyDraft({
+      on: "location",
+      location_id: "l",
+      title: "Roof",
+      urgency: "low",
+      headcount: "1.5",
+      labour_override: "0",
+    });
+    const crewSize = "Give the crew size as a whole number, 1 to 999.";
+    const labour =
+      "Give the labour hours as a number from 0.01 to 9999, like 7.5, or leave them blank.";
+    assert.deepEqual(formProblems(form, false), {
+      headcount: crewSize,
+      labour_override: labour,
+    });
+    for (const [field, problem, said] of [
+      ["planned_headcount", "not_headcount", crewSize],
+      ["labour_hours_override", "not_hours", labour],
+    ] as const) {
+      const refused = parseWorkOrderError({ error: "invalid", field, problem });
+      assert.ok(refused);
+      assert.equal(refusalText(refused, "WO-1042", null), said);
+    }
+    assert.partialDeepStrictEqual(
+      createInput(
+        { ...form, headcount: "3", labour_override: "7.5" },
+        "id",
+        null,
+      ),
+      { planned_headcount: 3, labour_hours_override: 7.5 },
+    );
+  });
+
   it("keeps a sub-type only while it sits under the work type", () => {
     const subs = [
       { id: "belts", work_type: "corrective" as const },
@@ -763,6 +800,7 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
   it("shows the Plan block's four columns, and plain values with nothing planned", () => {
     const planned = order({
       estimated_hours: 2.5,
+      planned_headcount: 4,
       lead_id: DANA,
       assignee_ids: [MARCO],
       crew_id: CREW_A,
@@ -774,6 +812,8 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       needsDayAndShift: false,
       shiftLine: "06:00–14:00 · start time not set",
       hours: "2.5 h",
+      crewSize: "4",
+      labour: "10 h",
       lead: "Dana Reyes",
       with: "Marco Vélez, Crew: Crew A",
     });
@@ -786,6 +826,8 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
       needsDayAndShift: false,
       shiftLine: null,
       hours: "Not set",
+      crewSize: "Not set",
+      labour: "Needs a duration and crew size",
       lead: "No lead yet",
       with: "Nobody else yet",
     });

@@ -4,11 +4,16 @@ import {
   type BacklogOrder,
   type BacklogView,
   backlogChoices,
+  backlogListHead,
+  backlogMeasureTexts,
+  backlogMissingText,
+  backlogNoneMissingText,
   backlogOrderCells,
   backlogReport,
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
+  measureBacklogBy,
   openBacklogGroup,
   openingBacklogView,
   type Priority,
@@ -37,6 +42,9 @@ const order = (
   priority,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
   asset: filler,
   locations: [packaging, line3],
   assigned: [],
@@ -213,6 +221,7 @@ describe("Backlog presentations", () => {
       [
         ["priority", "P1"],
         ["status", "Approved"],
+        ["labour", "3 h"],
         ["asset", "AST-0001 Filler F-1"],
         ["location", "Packaging › Line 3"],
         ["assignee", "Marco Velez, Dana Reyes, Ines Duarte"],
@@ -223,6 +232,85 @@ describe("Backlog presentations", () => {
         .filter((c) => c.column === "asset" || c.column === "assignee")
         .map((c) => c.text),
       ["No asset", "No one assigned"],
+    );
+  });
+});
+
+describe("Backlog labour under filters", () => {
+  const labour = [
+    order("1", 1),
+    order("2", 1, { planned_headcount: null }),
+    order("3", 2, { asset: capper, labour_hours_override: 5 }),
+    order("4", 2, { asset: capper, estimated_hours: null }),
+  ];
+  const read = (view: BacklogView) => backlogReport(labour, view);
+  const act = (view: BacklogView) => {
+    const { action } = backlogListHead(view, read(view));
+    assert.ok(action);
+    return action;
+  };
+  const atFiller = filterBacklog(start, "asset", filler.id);
+
+  it("measures count, hours and missing estimates over the same matches", () => {
+    for (const [view, count, hours] of [
+      [start, "4 work orders", "Labour hours: 8.0 h"],
+      [atFiller, "2 work orders", "Labour hours: 3.0 h"],
+    ] as const) {
+      const shown = read(view);
+      assert.deepEqual(backlogMeasureTexts(shown, "count"), [count, hours]);
+      assert.deepEqual(backlogMeasureTexts(shown, "hours"), [hours, count]);
+    }
+    assert.equal(
+      backlogMissingText(read(atFiller).orders),
+      "1 missing estimate",
+    );
+  });
+
+  it("lists only the matches that miss an estimate, without moving the totals", () => {
+    const { label, view } = act(atFiller);
+    assert.equal(label, "Show missing estimates");
+    const shown = read(view);
+    assert.deepEqual(ids(shown.evidence.orders), ["2"]);
+    assert.equal(shown.evidence.scope, "subset");
+    assert.deepEqual(ids(shown.orders), ["1", "2"]);
+
+    const other = filterBacklog(view, "asset", capper.id);
+    assert.deepEqual(ids(read(other).evidence.orders), ["4"]);
+    for (const as of ["headline", "bars", "table"] as const)
+      assert.deepEqual(
+        ids(read(showBacklogAs(view, as)).evidence.orders),
+        ["2"],
+        as,
+      );
+  });
+
+  it("goes back to every match, and to the whole site on clear", () => {
+    const missing = act(measureBacklogBy(atFiller, "hours")).view;
+    const back = act(missing);
+    assert.equal(back.label, "Show all work orders");
+    assert.deepEqual(ids(read(back.view).evidence.orders), ["1", "2"]);
+
+    const cleared = clearBacklogFilters(missing);
+    assert.deepEqual(ids(read(cleared).evidence.orders), ids(labour));
+    assert.equal(cleared.measure, "hours");
+  });
+
+  it("opens one drill at a time", () => {
+    const missing = act(showBacklogAs(start, "bars")).view;
+    const bar = openBacklogGroup(missing, 1);
+    assert.deepEqual(ids(read(bar).evidence.orders), ["1", "2"]);
+    assert.equal(act(bar).label, "Show all priorities");
+    assert.deepEqual(ids(read(act(bar).view).evidence.orders), ids(labour));
+  });
+
+  it("claims only the matches have estimates while filtered", () => {
+    assert.equal(
+      backlogNoneMissingText("site"),
+      "Every work order has an estimate",
+    );
+    assert.equal(
+      backlogNoneMissingText("subset"),
+      "Every matching work order has an estimate",
     );
   });
 });

@@ -34,6 +34,7 @@ import {
   isWorkType,
   type LateCloseOut,
   type LateTime,
+  labourPlanFields,
   lateCloseOutOf,
   type Media,
   mayMarkCheckOn,
@@ -342,6 +343,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
+  w.planned_headcount, w.labour_hours_override::float8 AS labour_hours_override,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
@@ -1136,6 +1138,8 @@ function fieldsOf(input: WorkOrderInput): WorkOrderChanges {
     sub_type_id: input.sub_type_id,
     description: input.description,
     estimated_hours: input.estimated_hours,
+    planned_headcount: input.planned_headcount ?? null,
+    labour_hours_override: input.labour_hours_override ?? null,
   };
 }
 
@@ -1198,7 +1202,10 @@ export async function applyWorkOrderUpdate(
   const next = Object.fromEntries(
     Object.entries(stored(changes)).filter(
       ([field, value]) =>
-        !isDeepStrictEqual(current[field as keyof WorkOrder], value ?? null),
+        !isDeepStrictEqual(
+          current[field as keyof WorkOrder] ?? null,
+          value ?? null,
+        ),
     ),
   );
   if (Object.keys(next).length === 0) return { row: current };
@@ -1883,7 +1890,7 @@ const isText = (v: unknown): v is string =>
   typeof v === "string" && !v.includes("\0");
 const optionalTextValue = (v: unknown): v is string | null | undefined =>
   v === undefined || v === null || isText(v);
-const optionalHours = (v: unknown): v is number | null | undefined =>
+const optionalNumber = (v: unknown): v is number | null | undefined =>
   v === undefined || v === null || typeof v === "number";
 const lower = (v: string | null | undefined) => (v ? v.toLowerCase() : null);
 
@@ -1896,6 +1903,7 @@ const CREATE_KEYS = [
   "urgency",
   "override",
   ...editableWorkOrderFields,
+  ...labourPlanFields,
 ];
 
 function readOverride(
@@ -1923,6 +1931,7 @@ export function readNewWorkOrder(
   const { id, asset_id, location_id, title, work_type, sub_type_id } = body;
   const { follow_up_of, follow_up_step_id } = body;
   const { description, estimated_hours, urgency } = body;
+  const { planned_headcount, labour_hours_override } = body;
   const override = readOverride(body.override);
   if (
     !isUrgency(urgency) ||
@@ -1938,7 +1947,9 @@ export function readNewWorkOrder(
     !isWorkType(work_type) ||
     !optionalId(sub_type_id) ||
     !optionalTextValue(description) ||
-    !optionalHours(estimated_hours)
+    !optionalNumber(estimated_hours) ||
+    !optionalNumber(planned_headcount) ||
+    !optionalNumber(labour_hours_override)
   )
     return { error: "bad_request" };
   return {
@@ -1954,6 +1965,10 @@ export function readNewWorkOrder(
     sub_type_id: lower(sub_type_id),
     description: description ?? null,
     estimated_hours: estimated_hours ?? null,
+    ...(typeof planned_headcount === "number" ? { planned_headcount } : {}),
+    ...(typeof labour_hours_override === "number"
+      ? { labour_hours_override }
+      : {}),
     urgency,
     ...(override ? { override } : {}),
   };
@@ -1962,7 +1977,11 @@ export function readNewWorkOrder(
 export function readWorkOrderChanges(
   body: unknown,
 ): (WorkOrderChanges & PlanChanges & { reason?: string }) | WorkOrderError {
-  const keys: readonly string[] = [...editableWorkOrderFields, ...planFields];
+  const keys: readonly string[] = [
+    ...editableWorkOrderFields,
+    ...labourPlanFields,
+    ...planFields,
+  ];
   if (!isObject(body)) return { error: "bad_request" };
   const { reason, ...fields } = body;
   if (
@@ -2003,6 +2022,13 @@ export function readWorkOrderChanges(
     )
       return { error: "bad_request" };
     out.estimated_hours = fields.estimated_hours;
+  }
+  for (const field of labourPlanFields) {
+    if (!(field in fields)) continue;
+    const value = fields[field];
+    if (value !== null && typeof value !== "number")
+      return { error: "bad_request" };
+    out[field] = value;
   }
   return out;
 }

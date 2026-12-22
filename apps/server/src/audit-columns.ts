@@ -2248,6 +2248,11 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.description"),
         ),
         estimated_hours: hours,
+        planned_headcount: count(sessionText("session.labour.crewSize")),
+        labour_hours_override: {
+          name: sessionText("session.labour.override"),
+          show: hours.show,
+        },
         status: oneOf(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.status"),
           workOrderStatusLabels,

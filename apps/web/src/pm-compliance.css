@@ -30,6 +30,10 @@
 .pmc-views {
   margin-top: var(--space-md);
 }
+.pmc-measure {
+  justify-self: start;
+  margin-bottom: var(--space-sm);
+}
 .pmc-range {
   flex-shrink: 0;
 }

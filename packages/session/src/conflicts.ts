@@ -293,6 +293,8 @@ const FIELD_LABELS: Record<string, Record<string, string>> = perLanguage(
       estimated_hours: t(
         "session.conflicts.FIELD_LABELS.work_order.estimated_hours",
       ),
+      planned_headcount: t("session.labour.crewSize"),
+      labour_hours_override: t("session.labour.override"),
       status: t("session.conflicts.FIELD_LABELS.work_order.status"),
       lead_id: t("session.conflicts.FIELD_LABELS.work_order.lead_id"),
       assignee_ids: t("session.conflicts.FIELD_LABELS.work_order.assignee_ids"),

@@ -1091,6 +1091,8 @@ export function createSyncService({
             ...(typeof follow_up_step_id === "string"
               ? { follow_up_step_id }
               : {}),
+            planned_headcount: change.fields.planned_headcount,
+            labour_hours_override: change.fields.labour_hours_override,
           },
         );
         if ("error" in allowed) return commandRefusal(change, allowed);

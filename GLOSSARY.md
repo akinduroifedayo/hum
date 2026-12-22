@@ -109,6 +109,12 @@ The hours a crew or shift has available, shown against the hours planned into it
 **Backlog**:
 Count Approved and Planned work orders and Scheduled orders missing a day or shift. Exclude all other statuses. Count each order once.
 
+**Planned crew size**:
+How many people a work order needs, as a whole number a planner enters. It doesn't depend on who is assigned.
+
+**Labour hours**:
+A work order's estimated duration times its planned crew size, or the hours a planner sets instead. Without either it is a missing estimate, never zero. Not the same as time worked or capacity.
+
 **Unlocked week**:
 A week whose schedule has not been locked. Break-in work and schedule compliance are not counted.
 

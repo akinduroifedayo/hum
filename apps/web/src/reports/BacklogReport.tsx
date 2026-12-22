@@ -1,6 +1,7 @@
 import {
   type Backlog,
   type BacklogGroup,
+  type BacklogMeasure,
   type BacklogOrder,
   type BacklogPresentation,
   type BacklogView,
@@ -8,9 +9,13 @@ import {
   backlogColumns,
   backlogColumnText,
   backlogCopy,
-  backlogCountText,
   backlogFilterFields,
   backlogGroupText,
+  backlogHoursText,
+  backlogListHead,
+  backlogMeasureTexts,
+  backlogMissingText,
+  backlogNoneMissingText,
   backlogOrderCells,
   backlogOrderFacts,
   backlogPresentations,
@@ -21,6 +26,7 @@ import {
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
+  measureBacklogBy,
   openBacklogGroup,
   type Priority,
   showBacklogAs,
@@ -181,7 +187,11 @@ function Population({
   const [cleared, setCleared] = useState(0);
   const shown = backlogReport(backlog.orders, view);
   const { open, evidence } = shown;
+  const { title, action } = backlogListHead(view, shown);
+  const [first, second] = backlogMeasureTexts(shown, view.measure);
   const choices = backlogChoices(backlog.orders, view.filters);
+  const measureBy = (measure: BacklogMeasure) =>
+    show(measureBacklogBy(view, measure));
   const present = (as: BacklogPresentation) => show(showBacklogAs(view, as));
   const clear = () => {
     show(clearBacklogFilters(view));
@@ -200,6 +210,19 @@ function Population({
   return (
     <div className="pmc-grid">
       <section className="pmc-card wash-card">
+        <SegmentedControl
+          className="pmc-measure"
+          aria-label={backlogCopy.measure}
+          selectedKeys={[view.measure]}
+          onSelectionChange={onChoice(measureBy)}
+        >
+          <SegmentedControlItem id="count" fitLabel>
+            {backlogCopy.measureCount}
+          </SegmentedControlItem>
+          <SegmentedControlItem id="hours" fitLabel>
+            {backlogCopy.measureHours}
+          </SegmentedControlItem>
+        </SegmentedControl>
         {online ? null : (
           <p className="pmc-offline" role="status">
             <Icon id="wifi-off" size={14} />
@@ -207,17 +230,20 @@ function Population({
           </p>
         )}
         <p className="sr-only" role="status">
-          {backlogCountText(shown)}
+          {first}
         </p>
         <div className="pmc-card-main">
           <span className="pmc-number" aria-hidden="true">
-            {shown.orders.length}
+            {view.measure === "count"
+              ? shown.orders.length
+              : backlogHoursText(shown.orders)}
           </span>
           <span className="pmc-judgement">
             <span className="pmc-state">{backlogTargetText(shown.scope)}</span>
           </span>
         </div>
         <div className="pmc-card-foot">
+          <p>{[second, backlogMissingText(shown.orders)].join(" · ")}</p>
           <p>{backlogRefreshedText(backlog, timeZone)}</p>
         </div>
       </section>
@@ -291,22 +317,24 @@ function Population({
                     tabIndex={-1}
                     ref={list}
                   >
-                    {open ? backlogGroupText(open) : backlogCopy.orders}
+                    {title}
                   </h2>
-                  {open ? (
+                  {action ? (
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
                       onClick={() => {
-                        show(openBacklogGroup(view, null));
+                        show(action.view);
                         list.current?.focus({ preventScroll: true });
                       }}
                     >
-                      {backlogReportCopy.showAll}
+                      {action.label}
                     </button>
                   ) : null}
                 </header>
-                {view.presentation === "table" ? (
+                {evidence.orders.length === 0 ? (
+                  <QuietLine text={backlogNoneMissingText(shown.scope)} />
+                ) : view.presentation === "table" ? (
                   <BacklogTable orders={evidence.orders} onOpen={onOpenOrder} />
                 ) : (
                   <ul className="pmc-rows">

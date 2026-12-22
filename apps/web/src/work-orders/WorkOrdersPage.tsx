@@ -21,6 +21,7 @@ import {
   initials,
   isHoldable,
   isLocked,
+  labourCopy,
   latestEvent,
   type MediaKind,
   madeFromPm,
@@ -1218,6 +1219,7 @@ export function WorkOrdersPage({
       places={places}
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
+      mayPlanLabour={may("planWorkOrders")}
       mayBuildChecklists={may("buildChecklists")}
       timeZone={site.time_zone}
       plan={plan}
@@ -3646,6 +3648,20 @@ function WorkOrderSheet({
                         {block.hours}
                         {mark("estimated_hours")}
                         {proposedBy(["estimated_hours"])}
+                      </dd>
+                    </div>
+                    <div className="wo-plan-duration">
+                      <dt>{labourCopy.crewSize}</dt>
+                      <dd className="wo-mono">
+                        {block.crewSize}
+                        {mark("planned_headcount")}
+                      </dd>
+                    </div>
+                    <div className="wo-plan-duration">
+                      <dt>{labourCopy.hours}</dt>
+                      <dd>
+                        {block.labour}
+                        {mark("labour_hours_override")}
                       </dd>
                     </div>
                     <div>
