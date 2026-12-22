@@ -4,6 +4,7 @@ import {
   addDays,
   type BacklogPlace,
   dayIn,
+  isReportCostChart,
   type LabourAccess,
   type LabourSetting,
   labourAccess,
@@ -45,7 +46,7 @@ export type MaintenanceCostReader = ReturnType<
 interface Reading {
   db: PoolClient;
   siteId: string;
-  site: SiteRow;
+  site: SiteRow & { cost_target: string | null };
   setting: LabourSetting;
   access: LabourAccess;
 }
@@ -343,7 +344,7 @@ export async function reportResultsNow(
   siteId: string,
   results: ReportResult[],
 ): Promise<{ results: ReportResult[]; labour: LabourView | null } | null> {
-  if (!results.some(({ source }) => source === "maintenance_cost"))
+  if (!results.some(({ chart }) => isReportCostChart(chart)))
     return { results, labour: null };
   const may = await accessNow(db, person, siteId);
   return (
@@ -376,8 +377,9 @@ export function createMaintenanceCostReader({
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const may = await accessNow(db, person, siteId);
       if (!may) return NOT_FOUND;
-      const found = await db.query<SiteRow>(
-        "SELECT currency, time_zone FROM site WHERE id = $1",
+      const found = await db.query<Reading["site"]>(
+        `SELECT currency, time_zone, cost_target_monthly::text AS cost_target
+         FROM site WHERE id = $1`,
         [siteId],
       );
       const site = found.rows[0];
@@ -423,6 +425,7 @@ export function createMaintenanceCostReader({
           time_zone: site.time_zone,
           range: { ...range, today },
           excludes_labour: !access.cost,
+          ...(access.cost && { monthly_target: site.cost_target }),
           postings: await postingsWithin(found, range, as_of),
         };
       }),

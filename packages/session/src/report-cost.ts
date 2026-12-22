@@ -88,6 +88,11 @@ export interface MaintenanceCost {
   range: { from: string; to: string; today: string };
   /** This reader may not see labour cost, so no posting is labour (cost rule 7). */
   excludes_labour: boolean;
+  /**
+   * The site's monthly cost target when this was read, null when none is set.
+   * Left out for a reader who may not see labour cost (target rule 12).
+   */
+  monthly_target?: string | null;
   postings: MaintenanceCostPosting[];
 }
 
@@ -106,7 +111,10 @@ export interface MaintenanceCostChart {
 }
 
 /** The same cost for someone who may not see labour. */
-export const withoutLabourCost = (cost: MaintenanceCost): MaintenanceCost => ({
+export const withoutLabourCost = ({
+  monthly_target: _,
+  ...cost
+}: MaintenanceCost): MaintenanceCost => ({
   ...cost,
   excludes_labour: true,
   postings: cost.postings.filter(({ kind }) => kind !== "labour"),
@@ -241,14 +249,18 @@ export function maintenanceCostEvidence(
   );
 }
 
-/** A currency's smallest unit, in the ten-thousandths charges are kept in. */
-function minorUnit(currency: string): bigint {
+/** The decimals a currency shows, four at most: charges are kept to four. */
+export function currencyDecimals(currency: string): number {
   const { maximumFractionDigits: digits = 2 } = new Intl.NumberFormat("en", {
     style: "currency",
     currency,
   }).resolvedOptions();
-  return BigInt(10 ** Math.max(0, 4 - digits));
+  return Math.min(4, digits);
 }
+
+/** A currency's smallest unit, in the ten-thousandths charges are kept in. */
+const minorUnit = (currency: string): bigint =>
+  BigInt(10 ** (4 - currencyDecimals(currency)));
 
 /** `amount / parts` to the nearest whole `unit`, halves away from zero. */
 function rounded(amount: bigint, parts: bigint, unit: bigint): bigint {
@@ -463,6 +475,41 @@ export function parseMaintenanceCostPosting(
   };
 }
 
+function monthlyTarget(
+  value: unknown,
+  excludes_labour: boolean,
+): Pick<MaintenanceCost, "monthly_target"> {
+  if (value === undefined) return {};
+  if (excludes_labour) return bad("monthly_target");
+  if (value === null) return { monthly_target: null };
+  const amount = str(value, "monthly_target");
+  return /^\d+(\.\d{1,4})?$/.test(amount) && tenThousandths(amount) > 0n
+    ? { monthly_target: amount }
+    : bad("monthly_target");
+}
+
+export function parseMaintenanceCostTarget(
+  value: unknown,
+): MaintenanceCostTarget {
+  if (!isObject(value)) return bad("target");
+  const { state, monthly, scaled } = value;
+  switch (state) {
+    case "no_target_set":
+    case "whole_site_only":
+      return { state };
+    case "on_target":
+    case "off_target":
+      return typeof monthly === "number" &&
+        Number.isFinite(monthly) &&
+        typeof scaled === "number" &&
+        Number.isFinite(scaled)
+        ? { state, monthly, scaled }
+        : bad("target");
+    default:
+      return bad("target.state");
+  }
+}
+
 /** Throws on any other shape, a repeated charge, or labour in an answer that excludes it. */
 export function parseMaintenanceCost(body: unknown): MaintenanceCost {
   if (!isObject(body) || !isObject(body.range)) return bad("answer");
@@ -488,6 +535,7 @@ export function parseMaintenanceCost(body: unknown): MaintenanceCost {
     time_zone: str(body.time_zone, "time_zone"),
     range,
     excludes_labour,
+    ...monthlyTarget(body.monthly_target, excludes_labour),
     postings,
   };
 }

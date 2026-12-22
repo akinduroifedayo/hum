@@ -26,13 +26,6 @@ const { readablePmSite } = pmShared;
 
 export type ReliabilityService = ReturnType<typeof createReliabilityService>;
 
-/** Hum keeps no reliability targets for a site yet. */
-export const noReliabilityTargets = async (): Promise<ReliabilityTargets> => ({
-  downtime: null,
-  time_to_repair: null,
-  time_between_stops: null,
-});
-
 /** A live site's time zone and when its records start; null for any other. */
 export async function siteHistory(
   db: Pool | PoolClient,

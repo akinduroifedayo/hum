@@ -41,6 +41,7 @@ import {
   checkedHandover,
   handoverOpen,
 } from "./report-handover.ts";
+import { siteTargetsNow } from "./site-targets.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -422,7 +423,7 @@ export function createReportExports({
       !sameHandover(open, asked)
     )
       return null;
-    const { name, definition, results, handover } = open;
+    const { name, definition, results, handover, labour } = open;
     const { rows } = await pool.query<SiteRow>(
       `SELECT s.name AS site, o.name AS organisation, s.time_zone,
          s.pm_compliance_target AS target, p.name AS author
@@ -433,7 +434,9 @@ export function createReportExports({
     );
     const place = rows[0];
     const backlogLimits = await limitsOf(pool, job.site);
-    return place && backlogLimits
+    const seesCost = labour !== null && labour !== "none";
+    const siteTargets = await siteTargetsNow(pool, job.site, seesCost);
+    return place && backlogLimits && siteTargets
       ? {
           input: {
             organisation: place.organisation,
@@ -441,6 +444,7 @@ export function createReportExports({
             timeZone: place.time_zone,
             target: place.target,
             backlogLimits,
+            siteTargets,
             name,
             pages: parseReportDefinition(definition).pages,
             results,

@@ -16,10 +16,12 @@ import {
   backlogReportCopy,
   backlogTargetLine,
   dayIn,
+  daysBetween,
   isPriority,
   isReportBacklogChart,
   isReportCostChart,
   isReportPartsChart,
+  isReportReliabilityChart,
   labourEstimate,
   labourEstimateText,
   movementMoney,
@@ -52,9 +54,15 @@ import {
   type MaintenanceCost,
   type MaintenanceCostPosting,
   maintenanceCostKindLabel,
+  projectMaintenanceCost,
 } from "@hum/session/report-cost";
 import type { PartUsageReportMovement } from "@hum/session/report-parts";
-import type { ReliabilityEvent } from "@hum/session/report-reliability";
+import {
+  type ReliabilityEvent,
+  type ReliabilityMeasure,
+  reliabilityTargetView,
+} from "@hum/session/report-reliability";
+import { costTargetText, type SiteTargets } from "@hum/session/site-targets";
 import { csvCell } from "./csv.ts";
 import {
   type ReportCell,
@@ -77,6 +85,8 @@ export interface ReportExportInput {
   target: number | null;
   /** The site's Backlog limits now, which may differ from the run's. */
   backlogLimits: BacklogLimits;
+  /** The site's stop and cost targets now; no `cost` for a reader who may not see labour cost. */
+  siteTargets: SiteTargets;
   name: string;
   pages: ReportDefinition["pages"];
   results: readonly ReportResult[];
@@ -100,6 +110,7 @@ const words = perLanguage(() => ({
     no_data: t("server.report-export.state.no_data"),
     on_target: t("server.report-export.state.on_target"),
     below_target: t("server.report-export.state.below_target"),
+    over_target: t("server.report-export.state.over_target"),
   },
   movements: {
     issue: t("server.report-export.movement.issue"),
@@ -233,6 +244,86 @@ function backlogTargetOf(
   };
 }
 
+const NO_TARGET: TargetText = { target: null, state: null };
+const notSet = (): TargetText => ({
+  target: backlogLimitText("count", null),
+  state: null,
+});
+
+function stopTargetText(measure: ReliabilityMeasure, hours: number): string {
+  const value = hours.toFixed(1);
+  switch (measure) {
+    case "downtime":
+      return t("server.targets.downtimeValue", { value });
+    case "time_to_repair":
+      return t("server.targets.timeToRepairValue", { value });
+    case "time_between_stops":
+      return t("server.targets.timeBetweenStopsValue", { value });
+  }
+}
+
+function stopTargetOf(
+  result: ReportResult,
+  chart: ReportReliabilityChart,
+  value: number | null,
+  targets: SiteTargets,
+): TargetText {
+  const entered = targets[chart.measure];
+  if (entered === null) return notSet();
+  const target = stopTargetText(chart.measure, entered);
+  if (result.source !== "asset_stops")
+    return { target, state: words.states.no_data };
+  const { period } = result.reliability;
+  const judged = reliabilityTargetView({ targets, period }, chart, value);
+  if (!("entered" in judged)) return NO_TARGET;
+  const missed =
+    judged.direction === "at_most"
+      ? words.states.over_target
+      : words.states.below_target;
+  return {
+    target:
+      judged.days === null
+        ? target
+        : t("server.report-export.scaledTarget", {
+            target,
+            scaled: t("server.report-export.hours", {
+              hours: judged.applied.toFixed(1),
+            }),
+            count: judged.days,
+          }),
+    state: judged.state === "off_target" ? missed : words.states[judged.state],
+  };
+}
+
+function costTargetOf(
+  result: ReportResult,
+  chart: ReportCostChart,
+  { cost: entered, currency }: SiteTargets,
+): TargetText {
+  if (entered === undefined) return NO_TARGET;
+  if (entered === null) return notSet();
+  const target = t("server.targets.costValue", {
+    value: costTargetText(entered, currency),
+  });
+  if (result.source !== "maintenance_cost")
+    return { target, state: words.states.no_data };
+  const { cost } = result;
+  if (cost.currency !== currency) return NO_TARGET;
+  const judged = projectMaintenanceCost(cost, chart, entered).target;
+  if (!judged || !("scaled" in judged)) return NO_TARGET;
+  return {
+    target: t("server.report-export.scaledTarget", {
+      target,
+      scaled: costTargetText(judged.scaled, currency),
+      count: daysBetween(cost.range.from, cost.range.to) + 1,
+    }),
+    state:
+      judged.state === "off_target"
+        ? words.states.over_target
+        : words.states.on_target,
+  };
+}
+
 /**
  * A target belongs to an official measure of the whole site, and so does its
  * state. Null where the measure, or what its reader may see of it, has none.
@@ -240,15 +331,16 @@ function backlogTargetOf(
 function targetOf(
   result: ReportResult,
   { scope, total }: ReportProjection,
-  { target, backlogLimits }: ReportExportInput,
+  { target, backlogLimits, siteTargets }: ReportExportInput,
 ): TargetText {
   const { chart } = result;
   if (
     isReportPartsChart(chart) ||
-    (isReportCostChart(chart) && chart.measure !== "cost_total") ||
+    (isReportCostChart(chart) &&
+      (chart.measure !== "cost_total" || siteTargets.cost === undefined)) ||
     (result.source === "maintenance_cost" && result.cost.excludes_labour)
   )
-    return { target: null, state: null };
+    return NO_TARGET;
   if (scope === "subset")
     return { target: backlogReportCopy.targetSubset, state: null };
   if (isReportBacklogChart(chart))
@@ -257,8 +349,10 @@ function targetOf(
       chart.measure === "backlog_count" ? "count" : "hours",
       backlogLimits,
     );
-  if (chart.measure !== "pm_compliance" || target === null)
-    return { target: backlogLimitText("count", null), state: null };
+  if (isReportReliabilityChart(chart))
+    return stopTargetOf(result, chart, total.value, siteTargets);
+  if (isReportCostChart(chart)) return costTargetOf(result, chart, siteTargets);
+  if (target === null) return notSet();
   const state = pmComplianceState({ rate: total.value }, target);
   return {
     target: t("server.pm.compliance_target_value", { value: target }),

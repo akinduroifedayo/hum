@@ -491,6 +491,53 @@ describe("the official downtime target", () => {
     );
   });
 
+  it("stays with its comparison beside a live pivot, whole or cut", () => {
+    const targets = {
+      downtime: 5,
+      time_to_repair: null,
+      time_between_stops: null,
+    };
+    const answer = answerOf({ targets });
+    const whole = reportReliabilityResult(chartOf({ pivot }), answer);
+    const cut = received(firstReportPage(whole, 1));
+    for (const each of [whole, cut]) {
+      assert.deepEqual(projectReportChart(each).target, {
+        state: "off_target",
+        direction: "at_most",
+        entered: 5,
+        applied: 10,
+        days: 14,
+      });
+      assert.ok(each.source === "asset_stops");
+      assert.partialDeepStrictEqual(each.comparison, {
+        previous: { value: 0 },
+        change: 10.5,
+        missing_history: false,
+      });
+      const table = reportChartDetails(each).pivot;
+      assert.ok(table?.state === "ready");
+      assert.equal(table.rows[0]?.cells[0]?.[0]?.value, 10.5);
+    }
+
+    const [selected] = connectReportCharts({ connections: [] }, [whole], {
+      field: "asset",
+      key: FILLER.id,
+    });
+    assert.ok(selected?.effect === "filter");
+    assert.deepEqual(selected.shown.target, { state: "whole_site_only" });
+    const part = reportChartDetails(selected.result).pivot;
+    assert.ok(part?.state === "ready");
+    assert.equal(part.rows[0]?.cells[0]?.[0]?.value, 4);
+
+    const filters = { asset: null, asset_type: id(61) };
+    assert.deepEqual(
+      projectReportChart(
+        reportReliabilityResult(chartOf({ pivot, filters }), answer),
+      ).target,
+      { state: "whole_site_only" },
+    );
+  });
+
   it("is never guessed, and never judges a part", () => {
     assert.deepEqual(reportChartTarget(result, gauge, {}), { kind: "unknown" });
     assert.deepEqual(reportChartTarget(result, gauge, { downtime: null }), {

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/server";
 import { pmDay, pmIsoDay, siteToday } from "@hum/session";
 import {
   type ReliabilityMeasure,
@@ -17,6 +18,7 @@ import {
   type SiteReading,
   siteFigureIdsOf,
 } from "@hum/session/site-performance";
+import { costTargetText } from "@hum/session/site-targets";
 import type { Pool } from "pg";
 import type { BacklogService } from "./backlog.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
@@ -27,10 +29,10 @@ import {
 } from "./report-cost.ts";
 import {
   createReliabilityService,
-  noReliabilityTargets,
   type ReliabilityService,
   siteHistory,
 } from "./report-reliability.ts";
+import { readReliabilityTargets } from "./site-targets.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -61,11 +63,10 @@ export function createSitePerformanceService({
   now = Date.now,
   reliability = createReliabilityService({
     pool,
-    targets: noReliabilityTargets,
+    targets: readReliabilityTargets,
     now,
   }),
   maintenanceCost = createMaintenanceCostReader({ pool, now }),
-  monthlyCostTarget = async () => null,
 }: {
   pool: Pool;
   backlog: Pick<BacklogService, "read" | "readClose">;
@@ -73,8 +74,6 @@ export function createSitePerformanceService({
   now?: () => number;
   reliability?: Pick<ReliabilityService, "read">;
   maintenanceCost?: Pick<MaintenanceCostReader, "read">;
-  /** Hum keeps no cost target for a site yet; asked only for a reader who sees labour. */
-  monthlyCostTarget?: (site: string) => Promise<string | null>;
 }) {
   async function start(person: string, site: string) {
     if (!(await readablePmSite(pool, person, site))) throw new SiteUnreadable();
@@ -129,13 +128,18 @@ export function createSitePerformanceService({
             to: period.to,
           }),
         );
+        const monthlyTarget = cost.monthly_target ?? null;
         return costSiteReading({
           cost,
           periods,
           recorded_from,
-          monthlyTarget: cost.excludes_labour
-            ? null
-            : await monthlyCostTarget(site),
+          monthlyTarget,
+          targetDefinition:
+            monthlyTarget === null
+              ? null
+              : t("server.cost.target", {
+                  value: costTargetText(monthlyTarget, cost.currency),
+                }),
         });
       },
     };

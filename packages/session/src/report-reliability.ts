@@ -400,8 +400,9 @@ export const reliabilityPeriodDays = ({
 export const weeklyTargetOver = (entered: number, days: number): number =>
   Math.floor((2 * Math.round(entered * 10) * days + 7) / 14) / 10;
 
-function targetOf(
-  { targets, period }: ReliabilityAnswer,
+/** A chart's whole figure against these targets, scaled to the period where they are a rate. */
+export function reliabilityTargetView(
+  { targets, period }: Pick<ReliabilityAnswer, "targets" | "period">,
   { measure, filters }: ReliabilityChart,
   value: number | null,
 ): ReliabilityTargetView {
@@ -562,7 +563,7 @@ export function projectReliabilityChart(
     scope: wholeSite(chart) ? "site" : "subset",
     so_far: period.so_far,
     ...figures,
-    target: targetOf(answer, chart, total.value),
+    target: reliabilityTargetView(answer, chart, total.value),
     comparison: {
       from: previous.from,
       to: previous.to,
@@ -622,6 +623,60 @@ function targetValue(value: unknown, path: string): number | null {
   )
     throw new SessionViewError(`${path} is not a target`);
   return value;
+}
+
+function finite(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new SessionViewError(`${path} is not a number`);
+  return value;
+}
+
+export function parseReliabilityTargetView(
+  value: unknown,
+  measure: ReliabilityMeasure,
+): ReliabilityTargetView {
+  const given = object(value, "target");
+  switch (given.state) {
+    case "whole_site_only":
+    case "no_target_set":
+      return { state: given.state };
+    case "no_data":
+    case "on_target":
+    case "off_target": {
+      const { target: direction } = RELIABILITY_MEASURES[measure];
+      if (given.direction !== direction)
+        throw new SessionViewError("target.direction is not its measure's");
+      return {
+        state: given.state,
+        direction,
+        entered: finite(given.entered, "target.entered"),
+        applied: finite(given.applied, "target.applied"),
+        days: orNull(finite, given.days, "target.days"),
+      };
+    }
+    default:
+      throw new SessionViewError("target.state is unknown");
+  }
+}
+
+export function parseReliabilityComparison(
+  value: unknown,
+): ReliabilityComparison {
+  const given = object(value, "comparison");
+  const previous = object(given.previous, "comparison.previous");
+  const at = (key: "value" | "records" | "counted") =>
+    orNull(finite, previous[key], `comparison.previous.${key}`);
+  return {
+    from: str(given.from, "comparison.from"),
+    to: str(given.to, "comparison.to"),
+    previous: {
+      value: at("value"),
+      records: at("records"),
+      counted: at("counted"),
+    },
+    change: orNull(finite, given.change, "comparison.change"),
+    missing_history: bool(given.missing_history, "comparison.missing_history"),
+  };
 }
 
 function definitionOf(value: unknown, path: string) {

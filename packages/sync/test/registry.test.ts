@@ -45,6 +45,11 @@ describe("sync registry", () => {
     ]);
   });
 
+  it("keeps a site's cost target off devices, since everyone who reads the site pulls its row", () => {
+    const site = SYNC_REGISTRY.find((t) => t.table === "site");
+    assert.deepEqual(site?.hidden, ["cost_target_monthly"]);
+  });
+
   it("syncs reservations, staged picks and stock totals as read-only site records (#1106, #1107)", () => {
     for (const table of [
       "work_order_part_reservation",

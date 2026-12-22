@@ -10,6 +10,7 @@ import {
   parseSavedReport,
   pmDay,
   pmIsoDay,
+  projectReportChart,
   type ReportChartOptions,
   type ReportReliabilityChart,
   type ReportReliabilityResult,
@@ -292,6 +293,40 @@ it("answers which pump stopped longest from a sorted pivot", async () => {
     ["all", 6],
     [assets.booster, 1],
   ]);
+});
+
+it("judges a live pivot by the site's stored target, but not one asset type", async () => {
+  const setTarget = (downtime_target_hours: number | null) =>
+    withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", site, { downtime_target_hours }),
+    );
+  await setTarget(35);
+  try {
+    const whole = await resultOf(chartOf({ pivot }));
+    assert.deepEqual(projectReportChart(whole).target, {
+      state: "on_target",
+      direction: "at_most",
+      entered: 35,
+      applied: 10,
+      days: 2,
+    });
+    assert.partialDeepStrictEqual(whole.comparison, {
+      previous: { value: 0 },
+      change: 10,
+      missing_history: false,
+    });
+    const table = reportChartDetails(whole).pivot;
+    assert.ok(table?.state === "ready");
+    assert.equal(table.rows[0]?.cells[0]?.[0]?.value, 10);
+
+    const filters = { asset: null, asset_type: pump };
+    const pumps = await resultOf(chartOf({ pivot, filters }));
+    assert.deepEqual(projectReportChart(pumps).target, {
+      state: "whole_site_only",
+    });
+  } finally {
+    await setTarget(null);
+  }
 });
 
 it("shows zero for a quiet site, and nothing for days before its records", async () => {

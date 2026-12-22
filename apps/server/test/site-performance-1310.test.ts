@@ -19,10 +19,6 @@ import { createBacklogService } from "../src/backlog.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
 import { createMaintenanceCostReader } from "../src/report-cost.ts";
-import {
-  createReliabilityService,
-  noReliabilityTargets,
-} from "../src/report-reliability.ts";
 import { createSitePerformanceService } from "../src/site-performance.ts";
 import {
   noCloseOutRequired,
@@ -172,6 +168,11 @@ function shown(figures: readonly SiteFigure[], id: SiteFigureId) {
   return figure;
 }
 
+const setTargets = (targets: Record<string, number | string | null>) =>
+  withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site", site, targets),
+  );
+
 type Options = Parameters<typeof createSitePerformanceService>[0];
 const service = (over: Partial<Options> = {}) =>
   createSitePerformanceService({
@@ -219,7 +220,7 @@ it("answers all six measures over 30 days, with stored targets and honest gaps",
   );
 });
 
-it("gives cost with labour only to someone who may see it, and asks for no target otherwise", async () => {
+it("gives cost with labour only to someone who may see it, and its target to nobody else", async () => {
   const full = shown((await read(manager)).figures, "cost");
   assert.partialDeepStrictEqual(full, {
     value: 80,
@@ -246,37 +247,29 @@ it("gives cost with labour only to someone who may see it, and asks for no targe
     [job, labourOnly].sort(),
   );
 
-  let asked = 0;
-  const targeted = service({
-    monthlyCostTarget: async () => {
-      asked += 1;
-      return "1.00";
-    },
-  });
-  const hidden = await targeted.read(viewer, site);
-  assert.ok(!("error" in hidden));
-  assert.equal(asked, 0);
-  assert.ok(!siteExceptions(hidden.figures).some(({ id }) => id === "cost"));
-  const seen = await targeted.read(manager, site);
-  assert.ok(!("error" in seen));
-  assert.equal(siteExceptions(seen.figures)[0]?.id, "cost");
+  await setTargets({ cost_target_monthly: "1.00" });
+  try {
+    const hidden = await read(viewer);
+    assert.equal(shown(hidden.figures, "cost").target, null);
+    assert.ok(!siteExceptions(hidden.figures).some(({ id }) => id === "cost"));
+    const seen = await read(manager);
+    assert.equal(siteExceptions(seen.figures)[0]?.id, "cost");
+  } finally {
+    await setTargets({ cost_target_monthly: null });
+  }
 });
 
-it("ranks a reliability miss with controlled targets", async () => {
-  const answer = await service({
-    reliability: createReliabilityService({
-      pool: h.appPool,
-      targets: async () => ({
-        ...(await noReliabilityTargets()),
-        time_to_repair: 0.5,
-      }),
-    }),
-  }).read(manager, site);
-  assert.ok(!("error" in answer));
-  assert.deepEqual(
-    siteExceptions(answer.figures).map(({ id }) => id),
-    ["time_to_repair", "backlog_count"],
-  );
+it("ranks a reliability miss against the site's stored target", async () => {
+  await setTargets({ time_to_repair_target_hours: 0.5 });
+  try {
+    const { figures } = await read(manager);
+    assert.deepEqual(
+      siteExceptions(figures).map(({ id }) => id),
+      ["time_to_repair", "backlog_count"],
+    );
+  } finally {
+    await setTargets({ time_to_repair_target_hours: null });
+  }
 });
 
 it("opens the figures, their parts and the jobs behind them", async () => {
