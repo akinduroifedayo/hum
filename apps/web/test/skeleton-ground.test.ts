@@ -566,6 +566,20 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/delivery/ReportDelivery.tsx": [
+    own(
+      "Report file sheet",
+      [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/delivery/SchedulePanel.tsx": [
+    own(
+      "Report schedules and their delivery log, in the export sheet",
+      [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
   "requests/AssetReport.tsx": [
     own(
       "Report a problem on an asset page (#905)",

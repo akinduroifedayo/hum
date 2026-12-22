@@ -1,0 +1,474 @@
+import { t } from "@hum/i18n/web";
+import type {
+  ReportExportFormat,
+  ReportExportHandoff,
+  ReportFigureRef,
+  ReportPerson,
+} from "@hum/session";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
+import { saveFile } from "../../audit/useAuditExport.ts";
+import type { KeyValueStore } from "../../device.ts";
+import { WeekSheet } from "../../planner/WeekSheet.tsx";
+import { createReportBuilderApi } from "../../report-builder-api.ts";
+import { createReportExportApi } from "../../report-export-api.ts";
+import { createReportHandoverApi } from "../../report-handover-api.ts";
+import { createReportSharingApi } from "../../report-sharing-api.ts";
+import { onChoice } from "../../segments.ts";
+import { Icon } from "../../shell/Icon.tsx";
+import { SectionLoadFailed, SkeletonLines } from "../../shell/States.tsx";
+import type { ToastAction } from "../../shell/Toast.tsx";
+import { statesCopy } from "../../states-copy.ts";
+import { DeliveryStatus, formatName } from "./DeliveryStatus.tsx";
+import {
+  createDeliverySession,
+  type DeliverableReport,
+  type DeliveryAsk,
+  type DeliverySession,
+  type DeliveryState,
+} from "./delivery-session.ts";
+import { createExportMemory } from "./export-memory.ts";
+import { HandoverPanel } from "./HandoverPanel.tsx";
+import { createHandoverSession } from "./handover-session.ts";
+import { createReportScheduleApi } from "./report-schedule-api.ts";
+import { SchedulePanel } from "./SchedulePanel.tsx";
+import { createScheduleSession } from "./schedule-session.ts";
+import "./report-delivery.css";
+
+export type { DeliverableReport } from "./delivery-session.ts";
+
+type DeliveryTab = "export" | "handover" | "schedule";
+/** `file` shows one export by itself, whichever page or report is open. */
+export type DeliveryView = DeliveryTab | "file";
+
+function useStore<T>(store: {
+  current: () => T;
+  subscribe: (listener: () => void) => () => void;
+}): T {
+  return useSyncExternalStore(store.subscribe, store.current, store.current);
+}
+
+/**
+ * One person's report files, handover and schedules at a site. Mount it above
+ * the report pages to keep a long file going while the person works elsewhere.
+ */
+export function useReportDelivery({
+  site,
+  person,
+  store,
+  timeZone,
+  online,
+  notify,
+  onSignedOut,
+}: {
+  site: string;
+  /** Keeps the ids of the person's exports, to find one after a reload. */
+  store: KeyValueStore;
+  /** The person signed in, who a new schedule starts with. */
+  person: ReportPerson;
+  timeZone: string;
+  online: boolean;
+  notify: (text: string, done?: boolean, action?: ToastAction) => void;
+  onSignedOut: () => void;
+}) {
+  const latest = useRef({ notify, onSignedOut });
+  latest.current = { notify, onSignedOut };
+  const [view, setView] = useState<DeliveryView | null>(null);
+  const { person_id } = person;
+
+  const sessions = useMemo(() => {
+    const runs = createReportBuilderApi();
+    const signedOut = () => latest.current.onSignedOut();
+    const files: DeliverySession = createDeliverySession({
+      site,
+      runs,
+      files: createReportExportApi(),
+      memory: createExportMemory(store, { site, person: person_id }),
+      save: saveFile,
+      onSignedOut: signedOut,
+      announce: (outcome, ask) => {
+        const format = formatName(ask.format);
+        if (outcome === "failed") {
+          latest.current.notify(t("web.report-delivery.failedToast"));
+          return;
+        }
+        latest.current.notify(
+          t("web.report-delivery.ready", { format }),
+          true,
+          ask.handoff === "download"
+            ? {
+                label: t("web.report-delivery.download"),
+                run: () => void files.download(),
+              }
+            : {
+                label: t("web.report-delivery.openPreview"),
+                run: () => {
+                  setView("file");
+                  void files.show();
+                },
+              },
+        );
+      },
+    });
+    return {
+      files,
+      handover: createHandoverSession({
+        site,
+        runs,
+        api: createReportHandoverApi(),
+        onSignedOut: signedOut,
+      }),
+      schedules: createScheduleSession({
+        site,
+        api: createReportScheduleApi(),
+        sharing: createReportSharingApi(),
+        onSignedOut: signedOut,
+      }),
+    };
+  }, [site, person_id, store]);
+
+  useEffect(
+    () => () => {
+      sessions.files.close();
+      sessions.handover.close();
+      sessions.schedules.close();
+      setView(null);
+    },
+    [sessions],
+  );
+
+  return {
+    ...sessions,
+    person,
+    timeZone,
+    online,
+    view,
+    open: setView,
+    /** Opens the export a notification is about, as Hum has it now. */
+    openRun: (run: string) => {
+      setView("file");
+      void sessions.files.recover(run);
+    },
+    close: () => {
+      void sessions.handover.keep();
+      setView(null);
+    },
+  };
+}
+
+export type ReportDeliveryControl = ReturnType<typeof useReportDelivery>;
+
+/** The report header's one Export CSV action. The sheet holds every other way. */
+export function ReportExportAction({
+  delivery,
+  report,
+}: {
+  delivery: ReportDeliveryControl;
+  /** Null while the report on screen can't be sent, such as one with no charts. */
+  report: DeliverableReport | null;
+}) {
+  const state = useStore(delivery.files);
+  const working = state.kind === "working";
+  return (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary rdel-action"
+      disabled={!report}
+      aria-haspopup="dialog"
+      aria-busy={working || undefined}
+      onClick={() => delivery.open("export")}
+    >
+      <Icon id="download" size={14} />
+      {t("web.report-delivery.exportCsv")}
+    </button>
+  );
+}
+
+export const chartsAsk = (
+  { source, run }: DeliverableReport,
+  format: ReportExportFormat,
+  handoff: ReportExportHandoff = "download",
+): DeliveryAsk => ({
+  source,
+  run,
+  format,
+  handoff,
+  handover: null,
+  exact: false,
+});
+
+/** Progress, cancel and download under the header, while the sheet is closed. */
+export function ReportDeliveryStatus({
+  delivery,
+  report,
+}: {
+  delivery: ReportDeliveryControl;
+  /** Null on a page other than the report's. */
+  report: DeliverableReport | null;
+}) {
+  const state = useStore(delivery.files);
+  if (delivery.view !== null) return null;
+  return (
+    <DeliveryStatus
+      state={state}
+      session={delivery.files}
+      source={report?.source ?? null}
+      timeZone={delivery.timeZone}
+      online={delivery.online}
+      onOpenPreview={() => {
+        delivery.open("file");
+        void delivery.files.show();
+      }}
+    />
+  );
+}
+
+function formatHelp(format: ReportExportFormat): string {
+  switch (format) {
+    case "pdf":
+      return t("web.report-delivery.pdfHelp");
+    case "summary_csv":
+      return t("web.report-delivery.summaryHelp");
+    case "detail_csv":
+      return t("web.report-delivery.detailHelp");
+  }
+}
+
+function ExportPanel({
+  delivery,
+  report,
+  busy,
+}: {
+  delivery: ReportDeliveryControl;
+  report: DeliverableReport;
+  busy: boolean;
+}) {
+  const [format, setFormat] = useState<ReportExportFormat>("summary_csv");
+  const locked = busy || !delivery.online;
+  return (
+    <section
+      className="rdel-form"
+      aria-label={t("web.report-delivery.exportTab")}
+    >
+      <SegmentedControl
+        aria-label={t("web.report-delivery.formatLabel")}
+        selectedKeys={[format]}
+        onSelectionChange={onChoice<ReportExportFormat>(setFormat)}
+      >
+        <SegmentedControlItem id="summary_csv" fitLabel>
+          {formatName("summary_csv")}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="detail_csv" fitLabel>
+          {formatName("detail_csv")}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="pdf">
+          {formatName("pdf")}
+        </SegmentedControlItem>
+      </SegmentedControl>
+      <p className="hum-type-body rdel-quiet">{formatHelp(format)}</p>
+      <div className="wk-row-actions">
+        {format === "pdf" ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={locked}
+            onClick={() =>
+              void delivery.files.start(chartsAsk(report, "pdf", "preview"))
+            }
+          >
+            <Icon id="eye" size={14} />
+            {t("web.report-delivery.previewPdf")}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          disabled={locked}
+          onClick={() => void delivery.files.start(chartsAsk(report, format))}
+        >
+          <Icon id="download" size={14} />
+          {t("web.report-delivery.download")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** One export by itself: from a notification, or a preview opened elsewhere. */
+export function ReportFile({
+  state,
+  session,
+  timeZone,
+  online,
+}: {
+  state: DeliveryState;
+  session: DeliverySession;
+  timeZone: string;
+  online: boolean;
+}) {
+  if (state.kind !== "finding")
+    return (
+      <DeliveryStatus
+        state={state}
+        session={session}
+        source={null}
+        timeZone={timeZone}
+        online={online}
+        inSheet
+        onOpenPreview={() => void session.show()}
+      />
+    );
+  if (state.problem === null)
+    return <SkeletonLines label={t("web.report-delivery.finding")} />;
+  return (
+    <SectionLoadFailed
+      title={t("web.report-delivery.findFailed")}
+      body={statesCopy.serverBody}
+      offlineBody={t("web.report-delivery.findOffline")}
+      offline={!online}
+      onRetry={() => void session.recover(state.run)}
+    />
+  );
+}
+
+/** The side sheet to export a report, hand it over, or email it on a schedule. */
+export function ReportDeliverySheet({
+  delivery,
+  report,
+  onOpenFigure,
+}: {
+  delivery: ReportDeliveryControl;
+  report: DeliverableReport | null;
+  /** Opens the records behind a handover's figure, where the page can. */
+  onOpenFigure?: (figure: ReportFigureRef) => void;
+}) {
+  const { files, handover, schedules, view, timeZone, online } = delivery;
+  const file = useStore(files);
+  const handoverState = useStore(handover);
+  const scheduleState = useStore(schedules);
+  if (view === "file")
+    return file.kind === "idle" ? null : (
+      <WeekSheet
+        labelledBy="report-delivery-title"
+        title={t("web.report-delivery.fileTitle")}
+        onClose={delivery.close}
+      >
+        <ReportFile
+          state={file}
+          session={files}
+          timeZone={timeZone}
+          online={online}
+        />
+      </WeekSheet>
+    );
+  if (view === null || !report) return null;
+  const busy = file.kind === "working";
+  return (
+    <WeekSheet
+      labelledBy="report-delivery-title"
+      title={t("web.report-delivery.sheetTitle")}
+      subtitle={report.name}
+      onClose={delivery.close}
+    >
+      <SegmentedControl
+        aria-label={t("web.report-delivery.tabs")}
+        selectedKeys={[view]}
+        onSelectionChange={onChoice<DeliveryTab>(delivery.open)}
+      >
+        <SegmentedControlItem id="export">
+          {t("web.report-delivery.exportTab")}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="handover">
+          {t("web.report-delivery.handoverTab")}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="schedule">
+          {t("web.report-delivery.scheduleTab")}
+        </SegmentedControlItem>
+      </SegmentedControl>
+      {view === "export" ? (
+        <ExportPanel delivery={delivery} report={report} busy={busy} />
+      ) : null}
+      {view === "handover" ? (
+        <HandoverPanel
+          state={handoverState}
+          session={handover}
+          report={report}
+          timeZone={timeZone}
+          online={online}
+          fileBusy={busy}
+          onOpenFigure={
+            onOpenFigure &&
+            ((figure) => {
+              delivery.close();
+              onOpenFigure(figure);
+            })
+          }
+          onPdf={(id) =>
+            void files.start({
+              source: handoverState.source ?? report.source,
+              run: handoverState.run,
+              format: "pdf",
+              handoff: "preview",
+              handover: id,
+              exact: true,
+            })
+          }
+        />
+      ) : null}
+      {view === "schedule" ? (
+        <SchedulePanel
+          state={scheduleState}
+          session={schedules}
+          report={report}
+          person={delivery.person}
+          online={online}
+        />
+      ) : null}
+      {view === "schedule" ? null : (
+        <DeliveryStatus
+          state={file}
+          session={files}
+          source={report.source}
+          timeZone={timeZone}
+          online={online}
+          inSheet
+          onOpenPreview={() => void files.show()}
+        />
+      )}
+    </WeekSheet>
+  );
+}
+
+/** Everything at once, for a page with no layout of its own for the parts. */
+export function ReportDelivery({
+  delivery,
+  report,
+  onOpenFigure,
+}: {
+  delivery: ReportDeliveryControl;
+  report: DeliverableReport | null;
+  onOpenFigure?: (figure: ReportFigureRef) => void;
+}) {
+  return (
+    <div className="rdel">
+      <div className="wk-row-actions rdel-actions">
+        <ReportExportAction delivery={delivery} report={report} />
+      </div>
+      <ReportDeliveryStatus delivery={delivery} report={report} />
+      <ReportDeliverySheet
+        delivery={delivery}
+        report={report}
+        onOpenFigure={onOpenFigure}
+      />
+    </div>
+  );
+}

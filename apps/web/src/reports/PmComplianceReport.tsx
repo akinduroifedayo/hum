@@ -102,6 +102,7 @@ export function PmComplianceReport({
   layout,
   narrow,
   views,
+  exportAction,
   planning,
   recoveryPlan,
   onOpenOrder,
@@ -116,6 +117,7 @@ export function PmComplianceReport({
   /** Under 768px: the phone's order and rows. */
   narrow: boolean;
   views: ReactNode;
+  exportAction?: ReactNode;
   /** The suggested plan, under the work needing attention (#1265), given how many changes were made there by hand. */
   recoveryPlan: (changes: number) => ReactNode;
   onOpenOrder?: ((id: string) => void) | undefined;
@@ -171,7 +173,7 @@ export function PmComplianceReport({
           <p className="pmc-facts">{facts}</p>
           {views}
         </div>
-
+        {exportAction}
         <SectionMenu scope=".pmc-sheet" headings=".pmc-body h2" />
         {pmc.online ? (
           <RangeMenu

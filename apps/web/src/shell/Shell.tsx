@@ -185,6 +185,15 @@ import { createReportBuilderApi } from "../report-builder-api.ts";
 import { type ReportLanding, reportLanding } from "../report-link.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
+import {
+  ReportDeliverySheet,
+  ReportExportAction,
+  useReportDelivery,
+} from "../reports/delivery/ReportDelivery.tsx";
+import {
+  backlogScreenReport,
+  complianceReport,
+} from "../reports/delivery/standard-report.ts";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
 import { RecoveryPlanPlate } from "../reports/RecoveryPlanPlate.tsx";
 import { type ReportView, ReportViews } from "../reports/ReportViews.tsx";
@@ -1000,6 +1009,29 @@ export function Shell({
       }
     : undefined;
   const reportViews = <ReportViews view={reportView} onView={setReportView} />;
+  const reportDelivery = useReportDelivery({
+    site: site.id,
+    person: {
+      person_id: assetTypes.identity.personId,
+      name: session.person.name,
+    },
+    store: assetTypes.store,
+    timeZone: site.time_zone,
+    online: sites.online,
+    notify,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const reportRange = pmCompliance.report?.range ?? pmCompliance.range;
+  const reportShown = useMemo(
+    () =>
+      reportView === "backlog"
+        ? backlogScreenReport(backlog.view)
+        : complianceReport(reportRange),
+    [reportView, backlog.view, reportRange],
+  );
+  const reportExport = (
+    <ReportExportAction delivery={reportDelivery} report={reportShown} />
+  );
   const openPmVersion = (
     id: string,
     number: number,
@@ -1215,6 +1247,14 @@ export function Shell({
           notificationId: target.notificationId,
         });
         showNotifications();
+        return;
+      case "report_export":
+        if (target.siteId !== site.id) {
+          showNotifications();
+          return;
+        }
+        setPage("reports");
+        reportDelivery.openRun(target.run);
         return;
       case "conflicts":
         openInbox(null);
@@ -2773,6 +2813,7 @@ export function Shell({
               timeZone={site.time_zone}
               narrow={nav === "bar"}
               views={reportViews}
+              exportAction={reportExport}
               change={
                 <BacklogChangePanel
                   change={backlogChange}
@@ -2797,6 +2838,7 @@ export function Shell({
                   : undefined
               }
               views={reportViews}
+              exportAction={reportExport}
               recoveryPlan={(changes) =>
                 workOrders ? (
                   <RecoveryPlanPlate
@@ -3569,6 +3611,10 @@ export function Shell({
               onClose={closeCommandMenu}
             />
           ) : null}
+          <ReportDeliverySheet
+            delivery={reportDelivery}
+            report={settings === "reports" && pms.may.read ? reportShown : null}
+          />
           <Toast message={toast} onDone={clearToast} />
         </div>
       </ShellContexts>
