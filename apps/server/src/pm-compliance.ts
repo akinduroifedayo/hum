@@ -524,12 +524,18 @@ export function createPmComplianceService({
         const problem = pmComplianceTargetProblem(target);
         if (problem)
           return { error: "bad_request", field: "target_percent", problem };
-        await actAs(tx, held, "editSites");
         const found = await tx.client.query<{ id: string }>(
           "SELECT id FROM site WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE",
           [site],
         );
         if (!found.rows[0]) return { error: "not_found" };
+        await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+          person,
+        ]);
+        const current = await readablePmSite(tx.client, person, site);
+        if (!current) return { error: "not_found" };
+        if (!mayDo(current, "editSites")) return { error: "role_refused" };
+        await actAs(tx, current, "editSites");
         await updateRecord(tx, "site", site, { pm_compliance_target: target });
         return { target_percent: target as number | null };
       });
