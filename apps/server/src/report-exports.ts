@@ -22,6 +22,7 @@ import { actAs, type HeldRoles } from "./access.ts";
 import { BACKGROUND_EXPORT_ABOVE, STALE_EXPORT_MS } from "./audit.ts";
 import { limitsOf } from "./backlog.ts";
 import { emitEvent } from "./events.ts";
+import type { OrganisationLogos } from "./organisation-logos.ts";
 import { pmShared } from "./pms.ts";
 import { brokenConstraint } from "./report-builder.ts";
 import {
@@ -131,9 +132,16 @@ interface StoredExport {
   with: StartedWith;
 }
 
+interface ExportSource {
+  input: ReportExportInput;
+  handover: ReportHandoverExport | null;
+  organisationId: string;
+}
+
 interface SiteRow {
   author: string;
   site: string;
+  organisation_id: string;
   organisation: string;
   time_zone: string;
   target: number | null;
@@ -309,6 +317,7 @@ const withheld = (
 export function createReportExports({
   pool,
   fonts,
+  logoOf = async () => null,
   backgroundAbove = BACKGROUND_EXPORT_ABOVE,
   staleAfterMs = STALE_EXPORT_MS,
   now = Date.now,
@@ -316,6 +325,8 @@ export function createReportExports({
 }: {
   pool: Pool;
   fonts: () => Promise<LabelFonts>;
+  /** Asked only for the organisation of the site the run belongs to. */
+  logoOf?: OrganisationLogos;
   /** Above this many records the person is told when the file is finished. */
   backgroundAbove?: number;
   staleAfterMs?: number;
@@ -443,10 +454,7 @@ export function createReportExports({
   async function inputOf(
     job: Job,
     asked: StartedWith,
-  ): Promise<{
-    input: ReportExportInput;
-    handover: ReportHandoverExport | null;
-  } | null> {
+  ): Promise<ExportSource | null> {
     const open = await openRun(pool, job, contentsOf(asked));
     if (
       "error" in open ||
@@ -456,7 +464,8 @@ export function createReportExports({
       return null;
     const { name, definition, results, handover, labour } = open;
     const { rows } = await pool.query<SiteRow>(
-      `SELECT s.name AS site, o.name AS organisation, s.time_zone,
+      `SELECT s.name AS site, o.id::text AS organisation_id,
+         o.name AS organisation, s.time_zone,
          s.pm_compliance_target AS target, p.name AS author
        FROM site s JOIN organisation o ON o.id = s.organisation_id
        JOIN person p ON p.id = $2
@@ -486,14 +495,14 @@ export function createReportExports({
             author: place.author,
             shown: projectReportHandover(handover.handover, handover.run),
           },
+          organisationId: place.organisation_id,
         }
       : null;
   }
 
   async function render(
     format: ReportExportFormat,
-    input: ReportExportInput,
-    handover: ReportHandoverExport | null,
+    { input, handover, organisationId }: ExportSource,
   ): Promise<Buffer> {
     switch (format) {
       case "summary_csv":
@@ -507,6 +516,7 @@ export function createReportExports({
               ? reportHandoverPdfContent(input, handover)
               : reportPdfContent(input)),
             fonts: await fonts(),
+            logo: await logoOf(organisationId),
           }),
         );
     }
@@ -556,10 +566,7 @@ export function createReportExports({
     const stored = await exportOf(pool, job);
     if (stored?.made.state !== "preparing") return;
     const from = await inputOf(job, stored.with);
-    await settle(
-      job,
-      from && (await render(stored.made.format, from.input, from.handover)),
-    );
+    await settle(job, from && (await render(stored.made.format, from)));
   }
 
   function begin(job: Job): void {

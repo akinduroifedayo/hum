@@ -20,6 +20,11 @@ export type ReportPdfBlock =
     };
 
 export interface ReportPdfInput {
+  /**
+   * A PNG the caller has checked, printed above the organisation's name on the
+   * first page. One that doesn't decode is logged and left out.
+   */
+  logo?: Uint8Array | null;
   organisation: string;
   title: string;
   /** Lines under the title, such as the site and the time. */
@@ -43,6 +48,8 @@ const BOTTOM = HEIGHT - MARGIN - 14;
 const GAP = 6;
 const BAR_LABEL = BODY * 0.35;
 const BAR_VALUE = BODY * 0.2;
+const LOGO_WIDTH = 60 * MM;
+const LOGO_HEIGHT = 16 * MM;
 const BLACK = grayscale(0);
 const RULE = grayscale(0.75);
 
@@ -86,8 +93,12 @@ export function wrapReportText(
   return line ? [...lines, line] : lines;
 }
 
-/** A report as one A4 PDF, black on white, with the label fonts embedded. */
+/**
+ * A report as one A4 PDF, black on white, with the label fonts embedded. Only
+ * the logo keeps its own colours.
+ */
 export async function reportPdf({
+  logo,
   organisation,
   title,
   facts,
@@ -214,6 +225,20 @@ export async function reportPdf({
     y += GAP;
   }
 
+  async function drawLogo(png: Uint8Array) {
+    const image = await doc.embedPng(new Uint8Array(png)).catch((err) => {
+      console.error("report logo left out:", err);
+      return null;
+    });
+    if (!image) return;
+    const { width, height } = image.scale(
+      Math.min(1, LOGO_WIDTH / image.width, LOGO_HEIGHT / image.height),
+    );
+    page.drawImage(image, { x: MARGIN, y: HEIGHT - y - height, width, height });
+    y += height + GAP;
+  }
+
+  if (logo) await drawLogo(logo);
   write(organisation, STYLES.heading);
   write(title, STYLES.title);
   for (const fact of facts) write(fact, STYLES.text);

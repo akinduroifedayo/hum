@@ -58,6 +58,14 @@ services:
       HUM_PUSH_RELAY_URL: ${HUM_PUSH_RELAY_URL:-}
       HUM_PUSH_RELAY_KEY: ${HUM_PUSH_RELAY_KEY:-}
       HUM_AGENT_CALLS_PER_MINUTE: ${HUM_AGENT_CALLS_PER_MINUTE:-}
+      HUM_ORGANISATION_LOGO_DIR: ${HUM_ORGANISATION_LOGO_DIR:+/organisation-logos}
+    volumes:
+      - type: bind
+        source: ${HUM_ORGANISATION_LOGO_DIR:-/dev/null}
+        target: /organisation-logos
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test:
         [
