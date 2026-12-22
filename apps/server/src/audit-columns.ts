@@ -1099,6 +1099,9 @@ export const AUDIT_COLUMNS = perLanguage(
         member_ids: people(
           t("server.audit-columns.AUDIT_COLUMNS.site_crew.member_ids"),
         ),
+        lead_ids: people(
+          t("server.audit-columns.AUDIT_COLUMNS.site_crew.lead_ids"),
+        ),
         archived_at: siteTime(
           t("server.audit-columns.AUDIT_COLUMNS.site_crew.archived_at"),
         ),

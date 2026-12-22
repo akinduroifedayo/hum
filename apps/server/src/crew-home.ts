@@ -1,6 +1,5 @@
 import {
   type CrewHomeData,
-  type CrewLeads,
   type CrewTimers,
   crewHomeData,
   crewTimersOf,
@@ -13,12 +12,6 @@ import type { PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo } from "./access.ts";
 import { crewsOf, peopleOf, shiftsOf } from "./schedule.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
-
-/** Who the site's editors designated to lead each crew. */
-export type ReadCrewLeads = (
-  db: PoolClient,
-  site: string,
-) => Promise<CrewLeads[]>;
 
 async function openOrders(
   db: PoolClient,
@@ -78,7 +71,6 @@ export async function crewHome(
   site: string,
   person: string,
   held: HeldRoles,
-  crewLeads: ReadCrewLeads,
 ): Promise<CrewHomeData> {
   const now = new Date();
   const zone = await db.query<{ time_zone: string }>(
@@ -110,7 +102,10 @@ export async function crewHome(
     now,
     time_zone,
     crews,
-    leads: await crewLeads(db, site),
+    leads: crews.map((crew) => ({
+      crew_id: crew.id,
+      person_ids: crew.lead_ids ?? [],
+    })),
     people: await peopleOf(db, site),
     shifts: await shiftsOf(db, site),
     orders,

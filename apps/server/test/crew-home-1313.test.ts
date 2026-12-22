@@ -1,23 +1,27 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  removeRecord,
+  restoreRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   type CrewHomeData,
-  type CrewLeads,
   monitorPath,
   openingBacklogView,
   parseMonitorAnswer,
   pmDay,
   pmIsoDay,
   type Role,
+  type ScheduleSetup,
   siteToday,
 } from "@hum/session";
-import { createMonitorService } from "../src/monitor.ts";
 import {
   noonZone,
   type SyncHarness,
-  services,
   startSyncHarness,
 } from "./sync-harness.ts";
 
@@ -66,32 +70,29 @@ async function read(who: Who): Promise<CrewHomeData> {
   return parseMonitorAnswer("crew", body, { site, filters: NONE }).data;
 }
 
-/** The same read once crews have designated leads. */
-async function readLed(who: Who, leads: CrewLeads[]): Promise<CrewHomeData> {
-  const { backlog, homePins, pmCompliance, reportRuns } = services(h.appPool);
-  const monitor = createMonitorService({
-    pool: h.appPool,
-    backlog,
-    homePins,
-    pmCompliance,
-    reportRuns,
-    crewLeads: async () => leads,
+/** Saves a crew as its editor does, in Crews & shifts. */
+async function saveCrew(crew: string, change: Record<string, unknown>) {
+  const headers = h.bearer(people.get("sam")?.token ?? "");
+  const setup = await h.app.request(`/api/sites/${site}/schedule-setup`, {
+    headers,
   });
-  const answer = await monitor.read("crew", id(who), site, NONE);
-  assert.ok(!("error" in answer));
-  const body: unknown = JSON.parse(JSON.stringify(answer));
-  return parseMonitorAnswer("crew", body, { site, filters: NONE }).data;
+  const { crews } = (await setup.json()) as ScheduleSetup;
+  const version = crews.find((each) => each.id === crew)?.version;
+  const res = await h.app.request(`/api/sites/${site}/crews/${crew}`, {
+    method: "PATCH",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ version, ...change }),
+  });
+  assert.equal(res.status, 200, await res.text());
 }
 
 const titles = (data: CrewHomeData, ids: readonly string[]) =>
   ids.map((each) => data.orders.find((o) => o.id === each)?.title);
 
-const change = (
-  table: "site_crew" | "site_member",
-  record: string,
-  fields: Record<string, unknown>,
-) =>
-  withActor(h.pool, h.admin, (tx) => updateRecord(tx, table, record, fields));
+const change = (member: string, fields: Record<string, unknown>) =>
+  withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", member, fields),
+  );
 
 before(async () => {
   h = await startSyncHarness();
@@ -229,31 +230,64 @@ it("gives a Team lead their own next job and no crew until one is designated", a
   );
 });
 
-it("lists only the led crew's blocked work, and drops it when the crew or role goes", async () => {
-  const leads = [{ crew_id: crewA, person_ids: [id("lee")] }];
+it("lists only the designated crew's blocked work, and drops it when the designation, crew, role or membership goes", async () => {
+  const leeInA = [["Crew A", "Held in A"]];
   const led = async () => {
-    const data = await readLed("lee", leads);
-    return data.led.map((crew) => [crew.name, ...titles(data, crew.blocked)]);
+    const data = await read("lee");
+    const shown = data.led.map((crew) => [
+      crew.name,
+      ...titles(data, crew.blocked),
+    ]);
+    const sent = JSON.stringify(data);
+    for (const hidden of ["Crew B", "Held in B"])
+      assert.ok(!sent.includes(hidden), hidden);
+    if (shown.length === 0)
+      for (const hidden of ["Crew A", "Held in A"])
+        assert.ok(!sent.includes(hidden), hidden);
+    return shown;
   };
-  assert.deepEqual(await led(), [["Crew A", "Held in A"]]);
-  assert.ok(!JSON.stringify(await readLed("lee", leads)).includes("Held in B"));
+  const designate = () => saveCrew(crewA, { lead_ids: [id("lee")] });
+  await designate();
+  assert.deepEqual(await led(), leeInA);
 
-  await change("site_crew", crewA, { archived_at: new Date() });
+  await saveCrew(crewA, { lead_ids: [] });
   assert.deepEqual(await led(), []);
-  await change("site_crew", crewA, { archived_at: null });
+  await designate();
+
+  await saveCrew(crewA, { archived: true });
+  assert.deepEqual(await led(), []);
+  await saveCrew(crewA, { archived: false });
+  assert.deepEqual(await led(), leeInA);
 
   const member = people.get("lee")?.member ?? "";
-  await change("site_member", member, { roles: ["Technician"] });
+  await change(member, { roles: ["Technician"] });
   assert.deepEqual(await led(), []);
-  await change("site_member", member, { roles: ["Team lead"] });
+  await change(member, { roles: ["Team lead"] });
+  assert.deepEqual(await led(), leeInA);
 
   const without = [id("sam"), id("tess"), id("omar")];
-  await change("site_crew", crewA, { member_ids: JSON.stringify(without) });
+  await saveCrew(crewA, { member_ids: without });
   assert.deepEqual(await led(), []);
-  await change("site_crew", crewA, {
-    member_ids: JSON.stringify([...without, id("lee")]),
+  await saveCrew(crewA, { member_ids: [...without, id("lee")] });
+  assert.deepEqual(await led(), [], "coming back doesn't lead it again");
+  await designate();
+  assert.deepEqual(await led(), leeInA);
+});
+
+it("refuses the crew read once access to the site ends, designated or not", async () => {
+  await saveCrew(crewA, { lead_ids: [id("lee")] });
+  const member = people.get("lee")?.member ?? "";
+  await withActor(h.pool, h.admin, (tx) =>
+    removeRecord(tx, "site_member", member),
+  );
+  const res = await h.app.request(monitorPath(site, "crew", NONE), {
+    headers: h.bearer(people.get("lee")?.token ?? ""),
   });
-  assert.equal((await led()).length, 1);
+  assert.equal(res.status, 404);
+  assert.ok(!(await res.text()).includes("Crew A"));
+  await withActor(h.pool, h.admin, (tx) =>
+    restoreRecord(tx, "site_member", member),
+  );
 });
 
 it("sends no crew facts to someone with neither duty, or once a Supervisor loses theirs", async () => {
@@ -268,7 +302,7 @@ it("sends no crew facts to someone with neither duty, or once a Supervisor loses
   assert.deepEqual(await read("tess"), nothing);
   assert.deepEqual(await read("vic"), nothing);
   const member = people.get("sam")?.member ?? "";
-  await change("site_member", member, { roles: ["Viewer"] });
+  await change(member, { roles: ["Viewer"] });
   assert.deepEqual(await read("sam"), nothing);
-  await change("site_member", member, { roles: ["Supervisor"] });
+  await change(member, { roles: ["Supervisor"] });
 });

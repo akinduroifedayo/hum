@@ -182,6 +182,88 @@ describe("crews, shifts and scheduling in the database (#157)", () => {
     assert.equal(await crew({ member_ids: JSON.stringify([dana]) }), "applied");
   });
 
+  it("lets only a crew's own Team leads be designated, and forgets one who leaves it", async () => {
+    const { site, person } = await withActor(pool, ADMIN, (tx) =>
+      place(tx, "Leads"),
+    );
+    const [marco, lena, dana, outsider] = await withActor(
+      pool,
+      ADMIN,
+      async () => [
+        await person("Marco Velez", ["Team lead"]),
+        await person("Lena Ortiz", ["Team lead", "Technician"]),
+        await person("Dana Reyes", ["Technician"]),
+        await person("Omar Haddad", ["Team lead"]),
+      ],
+    );
+    const list = (...ids: unknown[]) => JSON.stringify(ids);
+    const crew = await withActor(pool, ADMIN, (tx) =>
+      createRecord<RecordFields>(tx, "site_crew", {
+        site_id: site.id,
+        name: "Crew A",
+        member_ids: list(marco, lena, dana),
+      }),
+    );
+    const set = (fields: Record<string, unknown>) =>
+      refused(pool, (tx) => updateRecord(tx, "site_crew", crew.id, fields));
+    const leads = async () =>
+      (
+        await pool.query<{ lead_ids: string[] }>(
+          "SELECT lead_ids FROM site_crew WHERE id = $1",
+          [crew.id],
+        )
+      ).rows[0]?.lead_ids;
+    assert.deepEqual(await leads(), [], "membership alone designates nobody");
+
+    for (const who of [dana, outsider])
+      assert.equal(
+        await set({ lead_ids: list(who) }),
+        "site_crew_lead_invalid",
+      );
+    assert.match(
+      await set({ lead_ids: list(marco, marco) }),
+      /check constraint/,
+    );
+    assert.equal(await set({ lead_ids: list(marco, lena) }), "applied");
+
+    // Leaving clears it, and coming back doesn't restore it.
+    assert.equal(await set({ member_ids: list(lena, dana) }), "applied");
+    assert.deepEqual(await leads(), [lena]);
+    assert.equal(await set({ member_ids: list(marco, lena, dana) }), "applied");
+    assert.deepEqual(await leads(), [lena]);
+
+    // A lead whose role went blocks no other edit, but isn't designated anew.
+    const member = await pool.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+      [site.id, lena],
+    );
+    await withActor(pool, ADMIN, (tx) =>
+      updateRecord(tx, "site_member", member.rows[0]?.id ?? "", {
+        roles: ["Technician"],
+      }),
+    );
+    assert.equal(await set({ name: "Crew B" }), "applied");
+    assert.equal(await set({ lead_ids: list(lena, marco) }), "applied");
+    assert.equal(await set({ lead_ids: list(marco) }), "applied");
+    assert.equal(
+      await set({ lead_ids: list(marco, lena) }),
+      "site_crew_lead_invalid",
+    );
+
+    assert.equal(
+      await set({ lead_ids: list(), archived_at: new Date() }),
+      "applied",
+    );
+    assert.equal(
+      await set({ lead_ids: list(marco) }),
+      "site_crew_lead_invalid",
+    );
+    assert.equal(
+      await set({ lead_ids: list(marco), archived_at: null }),
+      "applied",
+    );
+  });
+
   it("judges a work order's lead, others, crew, day and shift", async () => {
     const { site, hall, person } = await withActor(pool, ADMIN, (tx) =>
       place(tx, "Plan"),

@@ -37,6 +37,11 @@ export interface SiteCrew {
   name: string;
   shift_id: string | null;
   member_ids: string[];
+  /**
+   * Members designated to lead it (#1313), which alone grants nothing: see
+   * `crewsLedBy`. Absent from a crew stored on a phone before Hum kept them.
+   */
+  lead_ids?: string[];
   archived_at: string | null;
   version: number;
 }
@@ -350,6 +355,8 @@ export interface CrewInput {
   name: string;
   shift_id: string | null;
   member_ids: string[];
+  /** The whole list; left out, the crew keeps the leads it has. */
+  lead_ids?: string[];
 }
 
 export type ScheduleField =
@@ -359,7 +366,8 @@ export type ScheduleField =
   | "days_of_week"
   | "cycle_pattern"
   | "effective_on"
-  | "member_ids";
+  | "member_ids"
+  | "lead_ids";
 
 export type ScheduleProblem =
   | "blank"
@@ -388,6 +396,7 @@ export const SCHEDULE_REFUSALS = [
   "site_crew_kept",
   "site_crew_shift_invalid",
   "site_crew_member_invalid",
+  "site_crew_lead_invalid",
 ] as const;
 export type ScheduleRefusal = (typeof SCHEDULE_REFUSALS)[number];
 
@@ -441,11 +450,11 @@ export function crewProblem(
     const problem = scheduleNameProblem(input.name);
     if (problem) return { field: "name", problem };
   }
-  if (
-    input.member_ids !== undefined &&
-    new Set(input.member_ids).size !== input.member_ids.length
-  )
-    return { field: "member_ids", problem: "duplicate" };
+  for (const field of ["member_ids", "lead_ids"] as const) {
+    const list = input[field];
+    if (list && new Set(list).size !== list.length)
+      return { field, problem: "duplicate" };
+  }
   return null;
 }
 
@@ -528,13 +537,16 @@ export function siteCrewOf(row: unknown): SiteCrew | null {
   const site = id(row.site_id);
   const name = text(row.name);
   const members = ids(row.member_ids ?? []);
-  if (!crewId || !site || name === null || !members) return null;
+  const leads = row.lead_ids === undefined ? undefined : ids(row.lead_ids);
+  if (!crewId || !site || name === null || !members || leads === null)
+    return null;
   return {
     id: crewId,
     site_id: site,
     name,
     shift_id: id(row.shift_id),
     member_ids: members,
+    ...(leads && { lead_ids: leads }),
     archived_at: time(row.archived_at),
     version: version(row.version),
   };

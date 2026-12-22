@@ -69,6 +69,7 @@ export type CrewChange = Partial<CrewInput> & Versioned;
 type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PERSON_LISTS = ["member_ids", "lead_ids"];
 const NAME_TAKEN = new Set(["site_shift_name_idx", "site_crew_name_idx"]);
 
 async function siteRoles(
@@ -152,8 +153,8 @@ function stored(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...fields };
   if (typeof out.name === "string") out.name = out.name.trim();
-  if (Array.isArray(out.member_ids))
-    out.member_ids = JSON.stringify(out.member_ids);
+  for (const key of PERSON_LISTS)
+    if (Array.isArray(out[key])) out[key] = JSON.stringify(out[key]);
   if (archived !== undefined) out.archived_at = archived ? new Date() : null;
   return out;
 }
@@ -317,7 +318,7 @@ const SHIFT_KEYS = [
   "cycle_pattern",
   "effective_on",
 ];
-const CREW_KEYS = ["name", "shift_id", "member_ids"];
+const CREW_KEYS = ["name", "shift_id", ...PERSON_LISTS];
 
 function readFields(
   body: Record<string, unknown>,
@@ -348,7 +349,7 @@ function readFields(
     out[key] =
       key === "shift_id" && typeof v === "string"
         ? v.toLowerCase()
-        : key === "member_ids"
+        : PERSON_LISTS.includes(key)
           ? (v as string[]).map((d) => d.toLowerCase())
           : v;
   }
