@@ -242,7 +242,7 @@ describe("reviewing and saving a manual recovery (#1264)", () => {
     at.planner.setReason("  ");
     await at.planner.save();
     assert.equal(at.planner.read().notice, "reason_blank");
-    assert.deepEqual(at.confirmed, []);
+    assert.equal(at.confirmed.length, 0);
     at.planner.setReason(" Seal kit arrived early ");
     await at.planner.save();
     assert.equal(at.confirmed[0]?.reason, "Seal kit arrived early");
