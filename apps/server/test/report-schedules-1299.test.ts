@@ -117,6 +117,7 @@ async function plant() {
     asked: 0,
     whileWriting: async () => {},
     beforeClaim: async () => {},
+    afterMaySend: async () => {},
     failure: null as MailAttemptFailure | null,
   };
   const schedules = createReportSchedules({
@@ -151,7 +152,11 @@ async function plant() {
   const dispatcher = createMailDispatcher({
     pool: h.appPool,
     secretKey,
-    maySend: mayEmail,
+    maySend: async (due, db, at) => {
+      const allowed = await mayEmail(due, db, at);
+      if (allowed && due.record_id === id) await state.afterMaySend();
+      return allowed;
+    },
     compose: async (due) => {
       const finish = await schedules.compose(due);
       if (due.record_id === id) await state.beforeClaim();
@@ -451,6 +456,123 @@ it("sends nothing when the recipient is revoked between writing and claiming", a
   await p.dispatch();
   assert.equal(p.state.asked, 1);
   assert.equal(p.sent.length, 0);
+});
+
+const idOf = async (sql: string, values: string[]) => {
+  const { rows } = await h.pool.query<{ id: string }>(sql, values);
+  assert.ok(rows[0]);
+  return rows[0].id;
+};
+
+const changeSchedule = (p: Plant, fields: Record<string, unknown>) =>
+  withActor(h.appPool, people.owner, (tx) =>
+    updateRecord(tx, "report_schedule", p.id, fields),
+  );
+
+let movers = 0;
+const lostAfterMaySend: {
+  why: string;
+  change: (p: Plant, recipient: string) => Promise<unknown>;
+}[] = [
+  {
+    why: "the recipient loses the site",
+    change: (p, recipient) => p.setRoles(recipient, ["Requester"]),
+  },
+  {
+    why: "the recipient loses the report",
+    change: async (p, recipient) => {
+      const grant = await idOf(
+        `SELECT id FROM report_grant
+         WHERE report_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
+        [p.report, recipient],
+      );
+      await withActor(h.appPool, people.owner, (tx) =>
+        removeRecord(tx, "report_grant", grant),
+      );
+    },
+  },
+  {
+    why: "the recipient signs in with another address",
+    change: async (_p, recipient) => {
+      const login = await idOf("SELECT id FROM login WHERE person_id = $1", [
+        recipient,
+      ]);
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "login", login, {
+          email: `sample.moved.${movers}@example.test`,
+        }),
+      );
+    },
+  },
+  {
+    why: "the sender loses the site",
+    change: (p) => p.setRoles(people.owner, ["Requester"]),
+  },
+  {
+    why: "the schedule is paused",
+    change: (p) => changeSchedule(p, { paused: "person", next_run_at: null }),
+  },
+  {
+    why: "the schedule drops the recipient",
+    change: (p) => changeSchedule(p, { recipient_ids: [people.second] }),
+  },
+];
+
+for (const { why, change } of lostAfterMaySend)
+  for (const ai_summary of [false, true])
+    it(`sends nothing when ${why} after the send was allowed, ${ai_summary ? "with" : "without"} a summary`, async () => {
+      const p = await plant();
+      const recipient = await h.person(`Sample Mover ${++movers}`);
+      await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: p.site,
+          person_id: recipient,
+          roles: ["Viewer"],
+        }),
+      );
+      ok(await p.builder.grant(...p.at, recipient, "viewer"));
+      const shared = job("WO-1");
+      p.state.jobs.set(people.owner, [shared]);
+      p.state.jobs.set(recipient, [shared]);
+      await p.create({ ai_summary, recipient_ids: [recipient] });
+      p.state.clock = MONDAY + 31 * MINUTE;
+      await p.schedules.sweep();
+      let allowed = 0;
+      p.state.afterMaySend = async () => {
+        allowed += 1;
+        await change(p, recipient);
+      };
+      await p.dispatch();
+      assert.equal(allowed, 1);
+      assert.equal(p.state.asked, ai_summary ? 1 : 0);
+      assert.equal(p.sent.length, 0);
+      const { rows } = await h.pool.query(
+        `SELECT m.attempt_count, q.next_attempt_at, q.payload_ciphertext
+         FROM report_delivery d JOIN mail_delivery m ON m.id = d.id
+         JOIN mail_queue q ON q.delivery_id = d.id WHERE d.schedule_id = $1`,
+        [p.id],
+      );
+      assert.deepEqual(rows, [
+        { attempt_count: 0, next_attempt_at: null, payload_ciphertext: null },
+      ]);
+    });
+
+it("sends only the live link when AI is turned off after the send was allowed", async () => {
+  const p = await plant();
+  const shared = job("WO-1");
+  p.state.jobs.set(people.owner, [shared]);
+  p.state.jobs.set(people.reader, [shared]);
+  await p.create({ ai_summary: true });
+  p.state.clock = MONDAY + 31 * MINUTE;
+  await p.schedules.sweep();
+  p.state.afterMaySend = async () => {
+    await turnAiOff(p);
+  };
+  await p.dispatch();
+  assert.equal(p.state.asked, 1);
+  assert.equal(p.sent.length, 1);
+  assert.ok(p.sent[0]?.text.includes(p.link));
+  assert.doesNotMatch(p.sent[0]?.text ?? "", /AI summary|WO-1/);
 });
 
 async function previewDuring(change: (p: Plant) => Promise<unknown>) {

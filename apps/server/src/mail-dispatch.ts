@@ -48,12 +48,12 @@ export function createMailDispatcher({
   maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
   /**
    * Prepares a message afresh for this attempt; null sends the queued one.
-   * What it returns runs in the claim's transaction once `maySend` allows the
-   * send, and writes the message from what still holds then.
+   * What it returns runs last before the claim, in its transaction. It decides
+   * again whether the email may go: `refused` stops it as `maySend` does.
    */
   compose?: (
     mail: DueMail,
-  ) => Promise<((db: PoolClient) => Promise<MailMessage | null>) | null>;
+  ) => Promise<((db: PoolClient) => Promise<MailMessage | "refused">) | null>;
   send: MailSmtpSender;
   now?: () => Date;
   /** Tests shorten this; production keeps it well inside the lease. */
@@ -110,8 +110,9 @@ export function createMailDispatcher({
         const signal = startDeadline();
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
-          if (await maySend(row, client, now())) {
-            const composed = (await finish?.(client)) ?? null;
+          const allowed = await maySend(row, client, now());
+          const composed = allowed ? await finish?.(client) : "refused";
+          if (composed !== "refused") {
             // Spent waiting or checking: leave it due for the next pass
             // rather than claim a send that has no time left.
             if (signal.aborted) return null;

@@ -28,7 +28,7 @@ import {
   sharedReportResults,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { actAs, type HeldRoles, rolesAt } from "./access.ts";
+import { actAs, type HeldRoles } from "./access.ts";
 import type { AccountMail } from "./account-mail.ts";
 import {
   enqueueMail,
@@ -199,47 +199,51 @@ interface Letter {
 
 type SummaryScope = Pick<Letter, "site_id" | "report_id" | "sender_id">;
 
+const LETTER = `s.site_id, s.report_id, s.sender_id, s.ai_summary,
+  jsonb_build_array(s.sender_id, s.cadence, s.run_time, s.recipient_ids,
+    s.ai_summary)::text AS settings,
+  p.name AS sender_name, r.name AS report_name, t.name AS site_name,
+  o.name AS organisation_name,
+  CASE WHEN r.deleted_at IS NOT NULL THEN 'report_deleted'
+       WHEN r.person_id <> s.sender_id
+         OR NOT hum_reads_site(s.site_id, s.sender_id) THEN 'owner_lost'
+  END AS lost`;
+const LETTER_JOINS = `JOIN report r ON r.id = s.report_id
+  JOIN person p ON p.id = s.sender_id
+  JOIN site t ON t.id = s.site_id
+  JOIN organisation o ON o.id = t.organisation_id`;
+
 async function letterOf(db: Db, schedule: string): Promise<Letter | null> {
   const { rows } = await db.query<Letter>(
-    `SELECT s.site_id, s.report_id, s.sender_id, s.ai_summary,
-       jsonb_build_array(s.sender_id, s.cadence, s.run_time, s.recipient_ids,
-         s.ai_summary)::text AS settings,
-       p.name AS sender_name, r.name AS report_name, t.name AS site_name,
-       o.name AS organisation_name,
-       CASE WHEN r.deleted_at IS NOT NULL THEN 'report_deleted'
-            WHEN r.person_id <> s.sender_id
-              OR NOT hum_reads_site(s.site_id, s.sender_id) THEN 'owner_lost'
-       END AS lost
-     FROM report_schedule s
-     JOIN report r ON r.id = s.report_id
-     JOIN person p ON p.id = s.sender_id
-     JOIN site t ON t.id = s.site_id
-     JOIN organisation o ON o.id = t.organisation_id
-     WHERE s.id = $1`,
+    `SELECT ${LETTER} FROM report_schedule s ${LETTER_JOINS} WHERE s.id = $1`,
     [schedule],
   );
   return rows[0] ?? null;
 }
 
+const summaryAuthoritySql = (sender: string, recipient: string) =>
+  `CASE WHEN r.deleted_at IS NULL
+      AND hum_reads_site(r.site_id, ${sender})
+      AND hum_reads_site(r.site_id, ${recipient})
+    THEN jsonb_build_array(r.version,
+      (SELECT jsonb_build_array(a.id, a.version) FROM site_ai_setting a
+       WHERE a.site_id = r.site_id AND a.deleted_at IS NULL),
+      (SELECT c.labour_cost_open FROM site_labour_setting c
+       WHERE c.site_id = r.site_id AND c.deleted_at IS NULL),
+      hum_person_roles_at(${sender}, r.site_id),
+      hum_person_roles_at(${recipient}, r.site_id))::text END`;
+
 async function summaryAuthority(
   db: Db,
-  { site_id: site, report_id: report, sender_id: sender }: SummaryScope,
+  { report_id: report, sender_id: sender }: SummaryScope,
   recipient: string,
-): Promise<string> {
-  const { rows } = await db.query(
-    `SELECT r.version AS report,
-       (SELECT jsonb_build_array(a.id, a.version) FROM site_ai_setting a
-        WHERE a.site_id = $1 AND a.deleted_at IS NULL) AS ai,
-       (SELECT l.labour_cost_open FROM site_labour_setting l
-        WHERE l.site_id = $1 AND l.deleted_at IS NULL) AS labour
-     FROM report r WHERE r.id = $2`,
-    [site, report],
+): Promise<string | null> {
+  const { rows } = await db.query<{ authority: string | null }>(
+    `SELECT ${summaryAuthoritySql("$2::uuid", "$3::uuid")} AS authority
+     FROM report r WHERE r.id = $1`,
+    [report, sender, recipient],
   );
-  return JSON.stringify([
-    rows,
-    await rolesAt(db, sender, site),
-    await rolesAt(db, recipient, site),
-  ]);
+  return rows[0]?.authority ?? null;
 }
 
 const messageOf = (
@@ -290,6 +294,25 @@ export async function reportMailLive(
     [mail.id],
   );
   return (live.rowCount ?? 0) > 0;
+}
+
+// One statement, so a change committed between two checks can't slip past both.
+// It locks no account: account mail locks a person before the site's mail.
+async function letterAtClaim(
+  db: PoolClient,
+  delivery: string,
+): Promise<(Letter & { authority: string | null }) | null> {
+  const { rows } = await db.query<Letter & { authority: string | null }>(
+    `SELECT ${LETTER},
+       ${summaryAuthoritySql("s.sender_id", "d.person_id")} AS authority
+     FROM report_delivery d
+     JOIN mail_delivery m ON m.id = d.id
+     JOIN report_schedule s ON s.id = d.schedule_id
+     ${LETTER_JOINS}
+     WHERE d.id = $1 AND ${MAY_STILL_SEND}`,
+    [delivery],
+  );
+  return rows[0] ?? null;
 }
 
 function usableSummary(text: string | null): string | null {
@@ -557,9 +580,11 @@ export function createReportSchedules({
           );
           const authority = new Map<string, string>();
           if (settings.ai_summary)
-            for (const { id, reads, email } of people.values())
-              if (reads && email)
-                authority.set(id, await summaryAuthority(client, scope, id));
+            for (const { id, reads, email } of people.values()) {
+              if (!reads || !email) continue;
+              const held = await summaryAuthority(client, scope, id);
+              if (held !== null) authority.set(id, held);
+            }
           return {
             people,
             authority,
@@ -586,7 +611,9 @@ export function createReportSchedules({
               state: "no_access",
               summary: null,
             };
-          const stands = authority.get(id) === before.authority.get(id);
+          const held = authority.get(id);
+          const stands =
+            held !== undefined && held === before.authority.get(id);
           return {
             person_id: id,
             name: to.name,
@@ -736,31 +763,33 @@ export function createReportSchedules({
 
     /**
      * This attempt's email, from what the recipient and sender see now. The
-     * claim finishes it, without the summary if what allowed that has changed.
+     * claim finishes it: refused once the email may not go, and without the
+     * summary if what allowed that has changed.
      */
     async compose(
       due: DueMail,
-    ): Promise<((db: PoolClient) => Promise<MailMessage | null>) | null> {
+    ): Promise<((db: PoolClient) => Promise<MailMessage | "refused">) | null> {
       const { event, record_id, recipient_person_id: recipient } = due;
       if (event !== "report_schedule" || !record_id || !recipient || !mail)
         return null;
-      if (!(await reportMailLive(pool, due))) return null;
-      const letter = await letterOf(pool, record_id);
-      if (!letter) return null;
       const { publicUrl } = mail;
-      const authority = letter.ai_summary
+      const letter = (await reportMailLive(pool, due))
+        ? await letterOf(pool, record_id)
+        : null;
+      const authority = letter?.ai_summary
         ? await summaryAuthority(pool, letter, recipient)
         : null;
-      const summary = letter.ai_summary
-        ? await summaryFor(letter, recipient)
-        : null;
+      const summary =
+        letter && authority !== null
+          ? await summaryFor(letter, recipient)
+          : null;
       return async (db) => {
-        const current = await letterOf(db, record_id);
-        if (!current) return null;
+        const current = await letterAtClaim(db, due.id);
+        if (!current) return "refused";
         const stands =
-          summary !== null &&
-          current.settings === letter.settings &&
-          (await summaryAuthority(db, current, recipient)) === authority;
+          authority !== null &&
+          current.authority === authority &&
+          current.settings === letter?.settings;
         return messageOf(current, publicUrl, stands ? summary : null);
       };
     },
