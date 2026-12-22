@@ -638,13 +638,6 @@ describe("the Insight in the shell", () => {
     readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
   const shell = source("shell/PhoneShell.tsx");
 
-  it("sits after the role's own cards and before pinned widgets", () => {
-    assert.match(
-      source("home/HomePanels.tsx"),
-      /<StoreCards[\s\S]*?<AdminLinks[\s\S]*?<HomeInsight[\s\S]*?<HomeWidgets/,
-    );
-  });
-
   it("opens its jobs over Home, for the Home they came from", () => {
     assert.match(
       shell,

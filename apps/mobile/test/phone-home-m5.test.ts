@@ -47,7 +47,11 @@ import {
   phoneHomeKey,
   siteRank,
 } from "../src/home/phone-home.ts";
-import { type RoleTodayInput, roleTodayOf } from "../src/home/role-today.ts";
+import {
+  insightPlace,
+  type RoleTodayInput,
+  roleTodayOf,
+} from "../src/home/role-today.ts";
 import { blockedText, storeGroups } from "../src/home/stores.ts";
 
 const TZ = "America/Chicago";
@@ -172,6 +176,32 @@ function input(roles: Role[], over: Partial<RoleTodayInput> = {}) {
   };
   return given;
 }
+
+/** The groups Home's Insight follows, or null where the panels place it. */
+const mainWork = ({ sections, frame }: ReturnType<typeof roleTodayOf>) => {
+  const place = insightPlace(sections, frame === "plate");
+  return place === null
+    ? null
+    : sections.slice(0, place).map(({ kind }) => kind);
+};
+
+it("puts Home's Insight after each role's main work", () => {
+  for (const [roles, after] of [
+    [["Planner"], ["week"]],
+    [["Planner", "Storekeeper"], ["week"]],
+    [["Planner", "Manager"], ["backlog"]],
+    [["Supervisor"], ["review"]],
+    [["Technician", "Planner"], []],
+    [["Technician", "Manager"], []],
+    [["Technician"], null],
+    [["Team lead"], null],
+    [["Manager"], null],
+    [["Storekeeper"], null],
+    [["Viewer"], null],
+    [["Admin"], null],
+  ] as [Role[], string[] | null][])
+    assert.deepEqual(mainWork(roleTodayOf(input(roles))), after, roles.join());
+});
 
 describe("a Supervisor's Home", () => {
   it("leads with the lifted review, then the measures", () => {
@@ -417,6 +447,15 @@ describe("a Supervisor's crew", () => {
         ),
         ["crew", "review", "backlog"],
       );
+  });
+
+  it("comes before the Insight, which comes before the measures", () => {
+    assert.deepEqual(mainWork(crewed(["Supervisor"])), ["crew", "review"]);
+    const working = crewed(["Technician", "Supervisor", "Manager"], {
+      plateInProgress: true,
+    });
+    assert.deepEqual(mainWork(working), ["crew"]);
+    assert.equal(working.sections[1]?.kind, "backlog");
   });
 
   it("says how long, where, what's stuck and what's next, each job once", () => {
@@ -749,35 +788,63 @@ describe("a pinned widget", () => {
     assert.equal(widgetFace("pin-1", slot(pinned(9))).warning, null);
   });
 
-  it("says the days a scaled chart target covers, and judges only a reading", () => {
+  const chartFace = (
+    measure: "downtime" | "cost_total",
+    result: object,
+    over: Partial<MonitorSlot<MonitorPin>> = {},
+  ) => {
     const id = "30000000-0000-4000-8000-000000000001";
-    const line = (measure: "downtime" | "cost_total", result: object) => {
-      const chart = { ...newReportChart(id, measure), title: "Site chart" };
-      const data = {
-        widget: { id, revision: 1, chart, home: [] },
-        home: {},
-        result: { chart, ...result },
-      } as unknown as MonitorPin;
-      return widgetFace(id, slot(data)).lines[0]?.text;
-    };
-    const downtime = (state: string, days: number | null, applied = 42.9) =>
-      line("downtime", {
-        source: "asset_stops",
-        reliability: {
-          as_of: NOW.toISOString(),
-          recorded_from: "2026-01-01T00:00:00.000Z",
-          period: {
-            from: "2026-11-04",
-            to: "2026-12-03",
-            starts_at: "2026-11-04T06:00:00.000Z",
-            ends_at: NOW.toISOString(),
-            so_far: true,
-          },
-          calculation: "Downtime",
-          events: [],
-        },
-        target: { state, direction: "at_most", entered: 10, applied, days },
-      });
+    const chart = { ...newReportChart(id, measure), title: "Site chart" };
+    const data = {
+      widget: { id, revision: 1, chart, home: [] },
+      home: {},
+      result: { chart, ...result },
+    } as unknown as MonitorPin;
+    return widgetFace(id, slot(data, over));
+  };
+  const downtimeResult = (
+    state: string,
+    days: number | null,
+    applied = 42.9,
+  ) => ({
+    source: "asset_stops",
+    reliability: {
+      as_of: NOW.toISOString(),
+      recorded_from: "2026-01-01T00:00:00.000Z",
+      period: {
+        from: "2026-11-04",
+        to: "2026-12-03",
+        starts_at: "2026-11-04T06:00:00.000Z",
+        ends_at: NOW.toISOString(),
+        so_far: true,
+      },
+      calculation: "Downtime",
+      events: [],
+    },
+    target: { state, direction: "at_most", entered: 10, applied, days },
+  });
+
+  it("keeps a missed chart's words neutral, and a missed Backlog amber", () => {
+    const off = downtimeResult("off_target", 30);
+    const missed = chartFace("downtime", off);
+    assert.deepEqual(
+      missed.lines.map(({ tone }) => tone),
+      ["neutral"],
+    );
+    assert.match(String(missed.warning), /Off target$/);
+    const stale = chartFace("downtime", off, { stale: true });
+    assert.equal(stale.lines[0]?.tone, null);
+    const met = chartFace("downtime", downtimeResult("on_target", 30));
+    assert.equal(met.lines[0]?.tone, "clear");
+    const { lines } = widgetFace("pin-1", slot(pinned(1)));
+    assert.ok(lines.some(({ tone }) => tone === "amber"));
+  });
+
+  it("says the days a scaled chart target covers, and judges only a reading", () => {
+    const line = (measure: "downtime" | "cost_total", result: object) =>
+      chartFace(measure, result).lines[0]?.text;
+    const downtime = (...given: Parameters<typeof downtimeResult>) =>
+      line("downtime", downtimeResult(...given));
     assert.equal(
       downtime("on_target", 30),
       "Target at most 42.9 h for these 30 days · On target",

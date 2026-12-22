@@ -348,6 +348,43 @@ for (const platform of ["ios", "android"] as const) {
   });
 }
 
+it("draws a neutral miss with the warning icon and no amber", () => {
+  const look = (tone: string | null) => {
+    const drawn = last(
+      mount(world("ios"), "home/HomeWidgets.tsx", "Line", {
+        ...shared,
+        useShell: () => ({
+          colors: {
+            amberText: "amber",
+            clearText: "clear",
+            textSecondary: "secondary",
+          },
+        }),
+      }).show(() => ({ tone, text: "Off target" })),
+    );
+    return drawn.parts.flatMap(({ type, props }) =>
+      type === "Icon"
+        ? [[props.name, props.color]]
+        : type === "HumText"
+          ? [[props.children, props.color]]
+          : [],
+    );
+  };
+  assert.deepEqual(look("neutral"), [
+    ["warning", "secondary"],
+    ["Off target", "secondary"],
+  ]);
+  assert.deepEqual(look("amber"), [
+    ["warning", "amber"],
+    ["Off target", "amber"],
+  ]);
+  assert.deepEqual(look("clear"), [
+    ["check", "clear"],
+    ["Off target", "clear"],
+  ]);
+  assert.deepEqual(look(null), [["Off target", "secondary"]]);
+});
+
 describe("a compact widget", () => {
   const face: WidgetFace = {
     id: "pin-1",

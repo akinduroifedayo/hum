@@ -42,6 +42,7 @@ import { BacklogCard, ComplianceCard, HomeLink, ReviewCard } from "./HomeCards";
 import {
   type CrewMember,
   type CrewStrip,
+  insightPlace,
   pendingText,
   type RequestRow,
   type RoleSection,
@@ -75,6 +76,8 @@ export interface RoleTodayActions {
   existing: ReactNode;
   /** `HomePanels`: before the existing content, or after the last group. */
   panels?: ReactNode;
+  /** `HomeInsight`, drawn here only where `insightPlace` puts it among the groups. */
+  insight?: ReactNode;
   /** Opens Ask Hum on Backlog, where AI is on. */
   onAskBacklog?: (() => void) | undefined;
   /** The Backlog count Hum recorded for the date it compares with. */
@@ -176,18 +179,24 @@ export function RoleTodayScreen({
 export function RoleSections({
   sections,
   timeZone,
+  plate = false,
   ...actions
 }: {
   sections: readonly RoleSection[];
   timeZone: string;
+  /** Under the #820 plate, which is then the first of the main work. */
+  plate?: boolean;
 } & RoleTodayActions) {
-  const { panels = null } = actions;
+  const { panels = null, insight = null } = actions;
+  const place = insightPlace(sections, plate);
   return (
     <View style={styles.stack}>
-      {sections.map((section) => (
+      {place === 0 ? insight : null}
+      {sections.map((section, index) => (
         <Fragment key={section.kind}>
           {section.kind === "existing" ? panels : null}
           <SectionView section={section} timeZone={timeZone} {...actions} />
+          {place === index + 1 ? insight : null}
         </Fragment>
       ))}
       {sections.some(({ kind }) => kind === "existing") ? null : panels}
