@@ -65,6 +65,12 @@ export function datesProblem(
   return from > to ? "after_to" : null;
 }
 
+export function calendarDay(date: Date): string {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
+}
+
 export type LoadStatus = "idle" | "loading" | "ok" | "failed" | "gone";
 
 export function look(state: PmComplianceState, fresh: boolean) {

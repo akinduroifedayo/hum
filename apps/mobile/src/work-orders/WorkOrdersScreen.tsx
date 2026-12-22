@@ -539,7 +539,13 @@ export type WorkOrderOpen =
       source?: WorkOrderNode;
       checklistFollowUp?: ChecklistFollowUp;
     }
-  | { kind: "week"; fromToday?: true };
+  | {
+      kind: "week";
+      fromToday?: true;
+      returnLabel?: string;
+      /** The week whose recovery plan opens for review (#1265). */
+      recoveryWeek?: string;
+    };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
@@ -1206,6 +1212,12 @@ export function WorkOrderScreens({
       <PlannerWeekScreen
         data={data}
         fromToday={open.fromToday}
+        returnLabel={open.returnLabel}
+        recoveryWeek={open.recoveryWeek}
+        onRecoveryStarted={() => {
+          const { recoveryWeek: _, ...week } = open;
+          onOpen(week);
+        }}
         onClose={onClose}
         onOpenOrder={(id) =>
           onOpen(

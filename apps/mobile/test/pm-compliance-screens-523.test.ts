@@ -253,7 +253,9 @@ function opened(
   more: Record<string, unknown> = {},
   onOpenPm: ComplianceReportProps["onOpenPm"] = () => {},
   orderLinks: ComplianceReportProps["orderLinks"] = null,
+  planning: ComplianceReportProps["planning"] = null,
   back = { label: "Home", onPress: () => {} },
+  recoveryPlan: ComplianceReportProps["recoveryPlan"] = undefined,
 ) {
   const m = mount(
     { ...world, platform },
@@ -271,6 +273,8 @@ function opened(
     onClose: back.onPress,
     onOpenPm,
     orderLinks,
+    planning,
+    recoveryPlan,
   };
   return async (now = online) => {
     props.online = now;
@@ -662,7 +666,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
 
     const onPress = mock.fn();
     const back = { label: "Reports", onPress };
-    const show = opened(phone().store, true, "ios", {}, null, null, back);
+    const show = opened(phone().store, true, "ios", {}, null, null, null, back);
     const page = named(await show(), "PushedPage")[0]?.back as typeof back;
     assert.equal(page.label, "Reports");
     page.onPress();
@@ -754,6 +758,74 @@ describe("PM work needing attention on a phone (#1263)", () => {
       open.mock.calls.map((call) => call.arguments),
       [["b", title]],
     );
+  });
+
+  it("lets only a Planner with a connection pick work to change (#1264)", async () => {
+    const planning = {} as NonNullable<ComplianceReportProps["planning"]>;
+    const RecoveryPlanSheet = stub("RecoveryPlanSheet");
+    const boxes = (drawn: Drawn) =>
+      within(drawn, "RecoveryPage").parts.filter(
+        (p) => p.type === "Press" && p.props.role === "checkbox",
+      );
+    const reader = opened(phone().store);
+    openRecovery(await reader());
+    assert.equal(boxes(await reader()).length, 0);
+
+    const more = { RecoveryPlanSheet };
+    const show = opened(
+      phone().store,
+      true,
+      "ios",
+      more,
+      () => {},
+      null,
+      planning,
+    );
+    openRecovery(await show());
+    const change = async () => {
+      const page = within(await show(), "RecoveryPage");
+      return named(page, "PrimaryButton")[0];
+    };
+    assert.equal((await change())?.disabled, true);
+    const second = boxes(await show())[1];
+    assert.ok(second);
+    (second.props.onPress as () => void)();
+    const button = await change();
+    assert.equal(button?.label, session.pmRecoverySelectedText(1));
+    assert.ok(typeof button?.onPress === "function");
+    button.onPress();
+    assert.deepEqual(named(await show(), "RecoveryPlanSheet")[0]?.ids, ["b"]);
+    assert.equal(boxes(await show(false)).length, 0);
+  });
+
+  it("keeps the suggested plan beside changes by hand, and tells it of each one (#1264, #1265)", async () => {
+    const Suggested = stub("Suggested");
+    const show = opened(
+      phone().store,
+      true,
+      "ios",
+      { RecoveryPlanSheet: stub("RecoveryPlanSheet") },
+      () => {},
+      null,
+      {} as NonNullable<ComplianceReportProps["planning"]>,
+      undefined,
+      (changes) => h(Suggested, { changes }) as never,
+    );
+    openRecovery(await show());
+    const page = async () => within(await show(), "RecoveryPage");
+    assert.equal(named(await page(), "Suggested")[0]?.changes, 0);
+    const all = named(await page(), "SecondaryAction")[0];
+    assert.ok(typeof all?.onPress === "function");
+    all.onPress();
+    const change = named(await page(), "PrimaryButton")[0];
+    assert.ok(typeof change?.onPress === "function");
+    change.onPress();
+    const sheet = named(await page(), "RecoveryPlanSheet")[0];
+    assert.deepEqual(sheet?.ids, ["a", "b"]);
+    assert.ok(typeof sheet?.onChanged === "function");
+    sheet.onChanged();
+    assert.equal(named(await page(), "Suggested")[0]?.changes, 1);
+    assert.equal(named(await page(), "RecoveryRow").length, 2);
   });
 
   it("drops the report too when Hum refuses the list", async () => {

@@ -31,6 +31,15 @@ export const writeSignal = {
   },
 };
 
+function isNonMutatingPost(path: string): boolean {
+  return (
+    /^\/api\/(conflicts|agent-proposals)\/[^/]+\/undo-hold$/.test(path) ||
+    /^\/api\/work-orders\/[^/]+\/part-reservations\/preview$/.test(path) ||
+    /^\/api\/sites\/[^/]+\/pm-compliance\/recovery\/review$/.test(path) ||
+    path === "/api/notifications/read"
+  );
+}
+
 export function observeWrites(fetchImpl: Fetch): Fetch {
   return async (input, init) => {
     const res = await fetchImpl(input, init);
@@ -39,18 +48,9 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
     ).toUpperCase();
     if (method === "GET" || method === "HEAD") return res;
 
-    // The Undo timer renews every five seconds without changing Activity,
-    // and reading a notification (#413) or previewing a reservation move
-    // (#1121) changes no record.
     const url = input instanceof Request ? input.url : input;
     const path = new URL(url, "https://hum.invalid").pathname;
-    if (
-      method === "POST" &&
-      (/^\/api\/(conflicts|agent-proposals)\/[^/]+\/undo-hold$/.test(path) ||
-        /^\/api\/work-orders\/[^/]+\/part-reservations\/preview$/.test(path) ||
-        path === "/api/notifications/read")
-    )
-      return res;
+    if (method === "POST" && isNonMutatingPost(path)) return res;
 
     writes += 1;
     for (const listener of writeListeners) listener();

@@ -201,6 +201,15 @@ export const server = {
     "Not in this week",
   "server.week-draft.createWeekDrafts.confirm.refuse.reason":
     "Hum refused this placement",
+  "server.pm-recovery-plan.taken": "This slot is no longer open",
+  "server.pm-recovery-plan.notOpen": "No longer waiting to be scheduled",
+  "server.pm-recovery-plan.changed": "Changed since the plan",
+  "server.pm-recovery-plan.PROBLEM.notOpen": "No longer open PM work",
+  "server.pm-recovery-plan.PROBLEM.pastApproved": "Already past Approved",
+  "server.pm-recovery-plan.PROBLEM.started":
+    "Work has started, so its day and shift stay",
+  "server.pm-recovery-plan.PROBLEM.onHold":
+    "Work is on hold, so its day and shift stay",
   "server.audit.CLASHED": "Two values clashed",
   "server.audit.clashField.name": "Field",
   "server.audit.notedFields.after": "Cleared",
