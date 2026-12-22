@@ -21,16 +21,18 @@ import {
   siteHomeView,
 } from "@hum/session/site-home";
 import type { SiteMeasure } from "@hum/session/site-performance";
+import type { BacklogChangeApi, BacklogRange } from "../backlog/api.ts";
 import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
 import { createHomeInsight, type HomeInsightApi } from "./insight.ts";
+import { createInsightJobs, type InsightJobs } from "./insight-jobs.ts";
 import type { HomeLayoutApi } from "./layout-api.ts";
 import { createPhoneStart, type PhoneStartApi } from "./start.ts";
 
 export interface PhoneHomeReads
   extends Pick<PhoneStartApi, "defaults" | "summary"> {
   monitor: MonitorReads;
-  insight: HomeInsightApi;
+  insight: HomeInsightApi & Pick<BacklogChangeApi, "change">;
   layout: HomeLayoutApi;
   site: SiteHomeReads;
   shortages: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
@@ -121,9 +123,28 @@ export function openPhoneHome({
   void arrange.load();
   void start.load();
   if (site) void site.open(scope);
+  const refreshing = new Set<() => void>();
   return {
     monitor,
     insight,
+    /** The jobs behind the observation on `dates`, whatever Home shows later. */
+    insightJobs: (dates: BacklogRange): InsightJobs =>
+      createInsightJobs({
+        api: reads.insight,
+        monitor,
+        dates,
+        onLost: (loss) => {
+          if (loss === "session") lose("session_ended");
+        },
+        refreshes: (listener) => {
+          refreshing.add(listener);
+          const unhear = dataChanged?.(listener);
+          return () => {
+            refreshing.delete(listener);
+            unhear?.();
+          };
+        },
+      }),
     arrange,
     start,
     site,
@@ -134,6 +155,7 @@ export function openPhoneHome({
     },
     /** As when a person pulls down or the app comes back. */
     async refresh(): Promise<void> {
+      for (const again of refreshing) again();
       await Promise.all([
         monitor.refresh(),
         arrange.load(),

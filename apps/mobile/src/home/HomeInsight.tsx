@@ -19,8 +19,8 @@ import { homeInsightView } from "./insight.ts";
 import type { PhoneHome } from "./phone-home.ts";
 
 export interface HomeInsightActions {
-  /** Opens the jobs behind the change, which compares with `from`. */
-  onOpenJobs: (from: string) => void;
+  /** Opens the jobs behind the change, on the dates observed. */
+  onOpenJobs: (dates: BacklogRange) => void;
   /** Opens Backlog in Reports on the dates observed. */
   onOpenReport?: ((dates: BacklogRange) => void) | undefined;
   /** Null asks without a date, while the change is out of date. */
@@ -64,7 +64,7 @@ export function HomeInsight({
         {failed}
       </View>
     ) : null;
-  const from = change.before.as_of;
+  const dates = { from: change.before.as_of, to: change.after.as_of };
   const where = placeOfChange(change);
   const facts = explained
     ? backlogChangeFacts(change, timeZone).slice(1)
@@ -93,19 +93,19 @@ export function HomeInsight({
         />
         <HomeLink
           label={backlogChangeCopy.viewJobs}
-          onPress={() => onOpenJobs(from)}
+          onPress={() => onOpenJobs(dates)}
         />
         {onOpenReport ? (
           <HomeLink
             label={t("mobile.home.m5.insight.report")}
-            onPress={() => onOpenReport({ from, to: change.after.as_of })}
+            onPress={() => onOpenReport(dates)}
           />
         ) : null}
         {onAsk ? (
           <HomeLink
             icon="comment"
             label={backlogChangeCopy.askHum}
-            onPress={() => onAsk(staleSince === null ? from : null)}
+            onPress={() => onAsk(staleSince === null ? dates.from : null)}
           />
         ) : null}
       </View>

@@ -7,6 +7,7 @@ import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
 import type { InsightChoice } from "../src/backlog/insight-choice.ts";
 import { createHomeInsight, homeInsightView } from "../src/home/insight.ts";
+import { createInsightJobs } from "../src/home/insight-jobs.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -14,6 +15,7 @@ import { frame } from "./yoga-style.ts";
 const THEN = "2026-12-15T15:00:00.000Z";
 const NOW = "2026-12-22T15:00:00.000Z";
 const LATER = "2026-12-22T15:05:00.000Z";
+const OBSERVED = { from: THEN, to: NOW };
 const HEADLINE =
   "Backlog went from 1 on 15 Dec 2026, 09:00 to 4 on 22 Dec 2026, 09:00.";
 const FLOAT_ERROR = 0.01;
@@ -265,6 +267,125 @@ describe("Home's Insight on the phone", () => {
   });
 });
 
+type Reply = Answer<session.BacklogChangeAnswer, BacklogError>;
+const noConnection: Reply = { kind: "unreachable" };
+const refusedAs = (error: BacklogError["error"]): Reply => ({
+  kind: "refused",
+  error: { error },
+});
+
+async function jobsOf(test: TestContext) {
+  const home = await phone(test);
+  const asked = {
+    reply: { kind: "ok", value: answer() } as Reply | Promise<Reply>,
+    ranges: [] as unknown[],
+    lost: [] as string[],
+  };
+  const heard = new Set<() => void>();
+  const jobs = createInsightJobs({
+    api: {
+      change: async (range) => {
+        asked.ranges.push(range);
+        return asked.reply;
+      },
+    },
+    monitor: home.monitor,
+    dates: OBSERVED,
+    onLost: (loss) => asked.lost.push(loss),
+    refreshes: (listener) => {
+      heard.add(listener);
+      return () => heard.delete(listener);
+    },
+  });
+  const ids = () => jobs.current().evidence?.after.orders.map(({ id }) => id);
+  return { ...home, asked, heard, jobs, ids };
+}
+
+describe("the jobs behind Home's Insight", () => {
+  it("keeps the dates observed while Home moves on to later ones", async (test) => {
+    const { server, monitor, asked, heard, jobs, ids } = await jobsOf(test);
+    const stop = jobs.subscribe(() => {});
+    test.after(stop);
+    await jobs.refresh();
+    server.next = read(answer({}, LATER));
+    await monitor.retry("backlog");
+    assert.equal(monitor.current().view.evidence?.after.as_of, LATER);
+
+    const fewer = answer();
+    fewer.after.orders.pop();
+    asked.reply = { kind: "ok", value: fewer };
+    for (const again of heard) again();
+    await settle();
+    assert.deepEqual(asked.ranges, [OBSERVED, OBSERVED]);
+    assert.equal(jobs.current().evidence?.before.as_of, THEN);
+    assert.equal(jobs.current().evidence?.after.as_of, NOW);
+    assert.deepEqual(ids(), ["1", "2", "3"]);
+    assert.equal(jobs.current().evidence?.joined.length, 2);
+  });
+
+  it("refreshes only while its page is open", async (test) => {
+    const { heard, jobs } = await jobsOf(test);
+    assert.equal(heard.size, 0);
+    const stops = [jobs.subscribe(() => {}), jobs.subscribe(() => {})];
+    assert.equal(heard.size, 1);
+    for (const stop of stops) stop();
+    assert.equal(heard.size, 0);
+  });
+
+  it("never shows an answer for other dates", async (test) => {
+    const { asked, jobs, ids } = await jobsOf(test);
+    await jobs.refresh();
+    asked.reply = { kind: "ok", value: answer({}, LATER) };
+    await jobs.refresh();
+    assert.equal(jobs.current().stale, true);
+    assert.equal(jobs.current().evidence?.after.as_of, NOW);
+    assert.equal(ids()?.length, 4);
+  });
+
+  it("keeps what Home showed after a failed read, until Home reads again", async (test) => {
+    const { server, monitor, asked, jobs, ids } = await jobsOf(test);
+    asked.reply = noConnection;
+    await jobs.refresh();
+    assert.equal(jobs.current().checked, true);
+    assert.equal(jobs.current().stale, true);
+    assert.equal(ids()?.length, 4);
+    server.next = read(answer({}, LATER));
+    await monitor.retry("backlog");
+    assert.equal(jobs.current().shown, null);
+  });
+
+  it("drops every job once access or the session ends", async (test) => {
+    for (const [error, loss] of [
+      ["not_found", "access"],
+      ["session_ended", "session"],
+    ] as const) {
+      const { asked, jobs } = await jobsOf(test);
+      await jobs.refresh();
+      asked.reply = refusedAs(error);
+      await jobs.refresh();
+      const { lost, shown, evidence } = jobs.current();
+      assert.deepEqual([lost, shown, evidence], [loss, null, null]);
+      assert.deepEqual(asked.lost, [loss]);
+    }
+
+    const { server, monitor, jobs } = await jobsOf(test);
+    await jobs.refresh();
+    server.next = { kind: "lost", loss: "access" };
+    await monitor.retry("backlog");
+    assert.equal(jobs.current().lost, "access");
+    assert.equal(jobs.current().evidence, null);
+  });
+
+  it("shows nothing unconfirmed too long", async (test) => {
+    const { jobs } = await jobsOf(test);
+    await jobs.refresh();
+    const later = Date.now() + session.MONITOR_EXPIRES_MS;
+    test.mock.method(Date, "now", () => later);
+    assert.equal(jobs.current().shown, null);
+    assert.equal(jobs.current().evidence, null);
+  });
+});
+
 const stub = (name: string) =>
   ({
     [name]: (props: Record<string, unknown>) =>
@@ -317,7 +438,7 @@ for (const platform of ["ios", "android"] as const)
             home,
             timeZone: "America/Chicago",
             online,
-            onOpenJobs: (from: string) => opened.push(["jobs", from]),
+            onOpenJobs: (dates: unknown) => opened.push(["jobs", dates]),
             onOpenReport: (dates: unknown) => opened.push(["report", dates]),
             onAsk: online
               ? (from: string | null) => opened.push(["ask", from])
@@ -356,8 +477,8 @@ for (const platform of ["ios", "android"] as const)
         run(found.props.onPress);
       }
       assert.deepEqual(opened, [
-        ["jobs", THEN],
-        ["report", { from: THEN, to: NOW }],
+        ["jobs", OBSERVED],
+        ["report", OBSERVED],
         ["ask", THEN],
       ]);
     });
@@ -400,7 +521,7 @@ for (const platform of ["ios", "android"] as const)
     });
 
     async function jobs(test: TestContext) {
-      const home = await phone(test);
+      const home = await jobsOf(test);
       const opened: string[] = [];
       const mounted = mount(
         world,
@@ -419,10 +540,11 @@ for (const platform of ["ios", "android"] as const)
       const show = (over: Record<string, unknown> = {}) => {
         const drawn = mounted
           .show(() => ({
-            monitor: home.monitor,
+            jobs: home.jobs,
             timeZone: "America/Chicago",
             online: true,
             covered: false,
+            asking: false,
             openable: new Set(["2"]),
             onOpenOrder: (id: string) => opened.push(id),
             ...over,
@@ -435,15 +557,15 @@ for (const platform of ["ios", "android"] as const)
     }
 
     it("checks access before it lists the dated jobs", async (test) => {
-      const { server, opened, show } = await jobs(test);
-      let reply = (_: Read) => {};
-      server.next = new Promise<Read>((resolve) => {
+      const { asked, opened, show } = await jobs(test);
+      let reply = (_: Reply) => {};
+      asked.reply = new Promise<Reply>((resolve) => {
         reply = resolve;
       });
       const waiting = show();
       assert.equal(named(waiting, "SkeletonRows").length, 1);
       assert.equal(named(waiting, "InfoRow").length, 0);
-      reply(read());
+      reply({ kind: "ok", value: answer() });
       await settle();
       const ready = show();
       assert.deepEqual(
@@ -462,9 +584,41 @@ for (const platform of ["ios", "android"] as const)
       );
     });
 
+    it("checks the same dates again on return and around Ask Hum, dropping a revoked job", async (test) => {
+      const { asked, show } = await jobs(test);
+      show();
+      await settle();
+      const visit = async (over: Record<string, unknown>, reads: number) => {
+        show(over);
+        await settle();
+        assert.equal(asked.ranges.length, reads, JSON.stringify(over));
+      };
+      await visit({}, 1);
+      await visit({ covered: true }, 1);
+      const fewer = answer();
+      fewer.after.orders = fewer.after.orders.filter(({ id }) => id !== "2");
+      asked.reply = { kind: "ok", value: fewer };
+      await visit({}, 2);
+      await visit({ asking: true }, 3);
+      await visit({}, 4);
+      assert.ok(asked.ranges.every((range) => range === OBSERVED));
+
+      const back = show();
+      const labels = named(back, "InfoRow").map(({ label }) => label);
+      assert.ok(!labels.includes("Job 2"));
+      assert.ok(labels.includes(HEADLINE.replace("to 4 on", "to 3 on")));
+      assert.deepEqual(
+        named(back, "Section").flatMap(({ title }) => title ?? []),
+        [
+          "1 work order on 15 Dec 2026, 09:00",
+          "3 work orders on 22 Dec 2026, 09:00",
+        ],
+      );
+    });
+
     it("lists no job once access has ended", async (test) => {
-      const { server, show } = await jobs(test);
-      server.next = { kind: "lost", loss: "access" };
+      const { asked, show } = await jobs(test);
+      asked.reply = refusedAs("not_found");
       show();
       await settle();
       const ended = show();
@@ -500,7 +654,12 @@ describe("the Insight in the shell", () => {
       shell,
       /const rootCovered =[\s\S]*?insightJobs !== null \|\|[\s\S]*?;/,
     );
-    assert.match(shell, /askWholeSite\("backlog", insightJobs\.from\)/);
+    assert.match(shell, /jobs: phoneHome\.insightJobs\(dates\)/);
+    assert.match(shell, /jobs=\{insightJobs\.jobs\}/);
+    assert.match(
+      shell,
+      /askWholeSite\("backlog", insightJobs\.jobs\.dates\.from\)/,
+    );
   });
 
   it("opens the whole site's change in Reports on its dates, until Reports closes", () => {

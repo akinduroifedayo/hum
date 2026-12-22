@@ -5,10 +5,9 @@ import {
   backlogChangeText,
   backlogCopy,
   backlogGapText,
-  type Monitor,
   siteClock,
 } from "@hum/session";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
 import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
@@ -17,12 +16,15 @@ import { Jobs } from "../backlog/BacklogChangeSection";
 import { LoadFailed } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
+import type { InsightJobs as JobsReader } from "./insight-jobs.ts";
 
 interface InsightJobsProps {
-  monitor: Pick<Monitor, "current" | "subscribe" | "retry">;
+  jobs: Pick<JobsReader, "current" | "subscribe" | "refresh">;
   timeZone: string;
   online: boolean;
   covered: boolean;
+  /** Ask Hum's sheet is open over the page. */
+  asking: boolean;
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
 }
@@ -53,31 +55,29 @@ export function InsightJobs({
   );
 }
 
-/** Online, access is checked again before the first job shows. */
+/**
+ * Online, access is checked again before the first job shows, and each time
+ * the person comes back to the page or opens or closes Ask Hum over it.
+ */
 export function InsightJobsBody({
-  monitor,
+  jobs,
   timeZone,
   online,
   covered,
+  asking,
   openable,
   onOpenOrder,
 }: InsightJobsProps) {
   const pad = usePad();
-  const [asked, setAsked] = useState(false);
-  const [checked, setChecked] = useState(!online);
-  const { lost, widgets, view } = useSyncExternalStore(
-    monitor.subscribe,
-    monitor.current,
+  const { lost, checked, shown, stale, evidence } = useSyncExternalStore(
+    jobs.subscribe,
+    jobs.current,
   );
-  const { value, stale, refreshing } = widgets.backlog;
+  const over = covered ? "page" : asking ? "ask" : null;
   useEffect(() => {
-    if (online && !covered)
-      void monitor.retry("backlog").then(() => setAsked(true));
-  }, [monitor, online, covered]);
-  useEffect(() => {
-    if (asked && !refreshing) setChecked(true);
-  }, [asked, refreshing]);
-  const retry = () => void monitor.retry("backlog");
+    if (online && over !== "page") void jobs.refresh();
+  }, [jobs, online, over]);
+  const retry = () => void jobs.refresh();
   if (lost !== null)
     return (
       <View style={pad}>
@@ -90,7 +90,7 @@ export function InsightJobsBody({
       </View>
     );
   if (online && !checked) return <SkeletonRows rows={5} />;
-  if (value === null)
+  if (shown === null)
     return (
       <View style={pad}>
         <LoadFailed
@@ -100,8 +100,7 @@ export function InsightJobsBody({
         />
       </View>
     );
-  const { before } = value.data;
-  const { evidence } = view;
+  const { before } = shown.data;
   return (
     <>
       <Section>
@@ -115,7 +114,7 @@ export function InsightJobsBody({
           <InfoRow
             plain={!online}
             label={t("mobile.home.m5.couldNotRefresh", {
-              time: siteClock(value.as_of, timeZone),
+              time: siteClock(shown.as_of, timeZone),
             })}
             detail={online ? backlogCopy.refresh : undefined}
             onPress={online ? retry : undefined}

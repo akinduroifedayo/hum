@@ -98,6 +98,7 @@ import {
 import { HomePanels, SiteLeadCard } from "../home/HomePanels";
 import { HomeEditButton } from "../home/HomeWidgets";
 import { InsightJobs } from "../home/InsightJobs";
+import type { InsightJobs as InsightJobsReader } from "../home/insight-jobs.ts";
 import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
 import type { PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
@@ -1434,7 +1435,7 @@ function Frame({
   // Held by its Home, so another site, role or sign-in closes the page.
   const [insightIn, setInsightIn] = useState<{
     home: PhoneHome;
-    from: string;
+    jobs: InsightJobsReader;
   } | null>(null);
 
   const site = currentSite(session);
@@ -2317,7 +2318,7 @@ function Frame({
   });
   const askHere =
     insightJobs && pageScope.source === "home"
-      ? askWholeSite("backlog", insightJobs.from)
+      ? askWholeSite("backlog", insightJobs.jobs.dates.from)
       : pageScope;
   useAskPage(
     ask,
@@ -2664,7 +2665,11 @@ function Frame({
         sections={sections}
         edit={edit}
         insight={{
-          onOpenJobs: (from) => setInsightIn({ home: phoneHome, from }),
+          onOpenJobs: (dates) =>
+            setInsightIn({
+              home: phoneHome,
+              jobs: phoneHome.insightJobs(dates),
+            }),
           onOpenReport:
             backlog && backlogChange
               ? (dates) => {
@@ -3605,8 +3610,9 @@ function Frame({
       {insightJobs ? (
         <InsightJobs
           key={`insight:${site.id}`}
-          monitor={insightJobs.home.monitor}
+          jobs={insightJobs.jobs}
           ask={askParts}
+          asking={ask?.place === "sheet"}
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}

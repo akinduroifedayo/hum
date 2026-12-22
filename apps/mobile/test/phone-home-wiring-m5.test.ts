@@ -91,11 +91,12 @@ for (const platform of ["ios", "android"] as const)
     assert.deepEqual(opened, ["screen:people", "screen:sites", "tab:inbox"]);
   });
 
-it("offers a Storekeeper's pick list only while the shell can open it", async () => {
+it("offers a Storekeeper's pick list only while the shell can open it, and refreshes open jobs on their dates", async () => {
   const refused = async () => ({
     kind: "refused" as const,
     error: { error: "server_error" } as never,
   });
+  const ranges: unknown[] = [];
   const failed = async () =>
     ({ kind: "failed", reason: "no_connection" }) as const;
   const unread = async () => ({ kind: "failed" }) as const;
@@ -120,7 +121,14 @@ it("offers a Storekeeper's pick list only while the shell can open it", async ()
   const home = openPhoneHome({
     reads: {
       monitor: { widget: failed, pin: failed },
-      insight: { dismiss: refused, setInsights: refused },
+      insight: {
+        change: async (range) => {
+          ranges.push(range);
+          return refused();
+        },
+        dismiss: refused,
+        setInsights: refused,
+      },
       layout: {
         names: refused,
         saveName: refused,
@@ -170,6 +178,17 @@ it("offers a Storekeeper's pick list only while the shell can open it", async ()
     held = session.withRole(held, "Requester");
     assert.equal(shortages.open(pick, place), false);
     assert.deepEqual(opened, ["wo-1"]);
+
+    const dates = {
+      from: "2026-11-26T15:00:00.000Z",
+      to: "2026-12-03T15:00:00.000Z",
+    };
+    const leave = home.insightJobs(dates).subscribe(() => {});
+    await home.refresh();
+    assert.deepEqual(ranges, [dates]);
+    leave();
+    await home.refresh();
+    assert.deepEqual(ranges, [dates]);
   } finally {
     home.close();
   }
