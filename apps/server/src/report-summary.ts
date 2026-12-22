@@ -106,15 +106,18 @@ function sourcesOf(result: ReportResult): object[] {
 
 const numbersIn = (text: string) => text.match(/\d+(?:[.,]\d+)*/g) ?? [];
 
-/**
- * One word of prose with the punctuation around it. Inside a word only a
- * hyphen, dash, slash or apostrophe joins two parts. A point, comma or colon
- * joins only the digits of a number that starts the word: a scheme starts
- * with a letter and may hold digits. An address, scheme, markup or escape
- * needs more than that, so none fits, known or not.
- */
-const PROSE_WORD =
-  /^[“”"‘’'„‚«»(¿¡–—-]*(?:(?:[0-9]+(?:[.,:][0-9]+)+|[\p{L}\p{M}0-9]+)(?:[-–—/'’][\p{L}\p{M}0-9]+)*)?[“”"‘’'«»).,:;!?…%–—-]*$/u;
+const OPENING_PUNCTUATION = /[“”"‘’'„‚«»(¿¡–—-]*/u;
+const PUNCTUATED_NUMBER = /[0-9]+(?:[.,:][0-9]+)+/u;
+const LETTERS_OR_DIGITS = /[\p{L}\p{M}0-9]+/u;
+const WORD_PART_JOINER = /[-–—/'’]/u;
+const CLOSING_PUNCTUATION = /[“”"‘’'«»).,:;!?…%–—-]*/u;
+
+const FIRST_WORD_PART = `(?:${PUNCTUATED_NUMBER.source}|${LETTERS_OR_DIGITS.source})`;
+const JOINED_WORD_PARTS = `(?:${WORD_PART_JOINER.source}${LETTERS_OR_DIGITS.source})*`;
+const PROSE_WORD = new RegExp(
+  `^${OPENING_PUNCTUATION.source}(?:${FIRST_WORD_PART}${JOINED_WORD_PARTS})?${CLOSING_PUNCTUATION.source}$`,
+  "u",
+);
 const DOTTED_NUMBERS = /[0-9]\.[0-9]+\.[0-9]/;
 
 const isPlainProse = (text: string) =>

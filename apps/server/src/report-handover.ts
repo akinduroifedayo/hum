@@ -132,12 +132,20 @@ async function ownRow(
     : null;
 }
 
-/**
- * The handover's lines. A whole figure saved before its evidence named the
- * chart's grouping takes it from the run it was drafted from.
- */
+type LineWithDraftedGroup = LineRow & { drafted_group: string | null };
+
+function restoreMissingWholeFigureGrouping({
+  drafted_group,
+  ...line
+}: LineWithDraftedGroup): LineRow {
+  const { figure } = line;
+  if (figure.group !== null || figure.evidence.grouping !== null) return line;
+  const evidence = { ...figure.evidence, grouping: drafted_group };
+  return { ...line, figure: { ...figure, evidence } };
+}
+
 async function linesOf(db: Db, handover: string): Promise<LineRow[]> {
-  const { rows } = await db.query<LineRow & { drafted_group: string | null }>(
+  const { rows } = await db.query<LineWithDraftedGroup>(
     `SELECT l.id, l.place, l.run_id AS run, l.figure, l.decision, l.note,
        (SELECT c.chart ->> 'group'
         FROM report_run r,
@@ -147,12 +155,7 @@ async function linesOf(db: Db, handover: string): Promise<LineRow[]> {
      FROM report_handover_line l WHERE l.handover_id = $1 ORDER BY l.place`,
     [handover],
   );
-  return rows.map(({ drafted_group, ...line }) => {
-    const { figure } = line;
-    if (figure.group !== null || figure.evidence.grouping !== null) return line;
-    const evidence = { ...figure.evidence, grouping: drafted_group };
-    return { ...line, figure: { ...figure, evidence } };
-  });
+  return rows.map(restoreMissingWholeFigureGrouping);
 }
 
 const statementsOf = (lines: readonly LineRow[]): ReportHandoverStatement[] =>

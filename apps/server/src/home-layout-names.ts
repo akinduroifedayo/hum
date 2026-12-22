@@ -86,18 +86,30 @@ async function startOf(
   return rows[0];
 }
 
-async function namesOf(
+async function readStartChoiceBeforeLayouts(
   db: Pool | PoolClient,
   person: string,
   site: string,
-): Promise<HomeLayoutNames> {
-  // The choice first: a layout chosen by then is in the list unless it's removed.
+): Promise<{ chosen: StartChoice | undefined; layouts: HomeLayoutName[] }> {
   const chosen = await startOf(db, person, site);
   const { rows: layouts } = await db.query<HomeLayoutName>(
     `SELECT id, version AS revision, name FROM home_layout_name
      WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL
      ORDER BY lower(name), id`,
     [site, person],
+  );
+  return { chosen, layouts };
+}
+
+async function namesOf(
+  db: Pool | PoolClient,
+  person: string,
+  site: string,
+): Promise<HomeLayoutNames> {
+  const { chosen, layouts } = await readStartChoiceBeforeLayouts(
+    db,
+    person,
+    site,
   );
   const kept = (choice: string | null | undefined) =>
     layouts.find(({ id }) => id === choice)?.id ?? null;

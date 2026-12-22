@@ -245,6 +245,10 @@ export function createMonitor({
     state = snapshot();
   }
 
+  function distinguishRemovedPinFromLostSite() {
+    void slots.pins.refresh();
+  }
+
   function keepPins(ids: string[]) {
     for (const [id, slot] of pins)
       if (!ids.includes(id)) {
@@ -259,9 +263,10 @@ export function createMonitor({
           read: (signal) => reads.pin(id, signal),
           live,
           changed,
-          // The list tells a removed pin from a lost site.
           lost: (loss) =>
-            loss === "session" ? end(loss) : void slots.pins.refresh(),
+            loss === "session"
+              ? end(loss)
+              : distinguishRemovedPinFromLostSite(),
         }),
       );
     for (const id of added) void pins.get(id)?.refresh();

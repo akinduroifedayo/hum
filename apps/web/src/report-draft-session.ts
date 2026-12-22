@@ -67,6 +67,15 @@ const NOTHING: Told = { turns: [], assumptions: [] };
 const NO_PICK: ReportDraftPick = { measure: null, asset_type: null };
 const PREVIEW_POLL_MS = 500;
 
+function withoutRefusedPick(
+  question: ReportDraftState["question"],
+): ReportDraftPick {
+  const picked = question?.ask.picked ?? NO_PICK;
+  return question?.about === "measure"
+    ? { ...picked, measure: null }
+    : { ...picked, asset_type: null };
+}
+
 const opened = (start: ReportContent): ReportDraftState => ({
   edits: startReportEdits(start),
   selected: null,
@@ -295,16 +304,11 @@ export function createReportDraftSession({
       const earlier = question
         ? [...question.ask.earlier, question.ask.request]
         : toldOf(selectedChart()).turns;
-      const picked = question?.ask.picked ?? NO_PICK;
       await send(
         askNow({
           request: words,
           earlier: earlier.slice(-MAX_DRAFT_TURNS),
-          // These words answer the question, so they replace a pick it refused.
-          picked:
-            question?.about === "measure"
-              ? { ...picked, measure: null }
-              : { ...picked, asset_type: null },
+          picked: withoutRefusedPick(question),
         }),
       );
     },
