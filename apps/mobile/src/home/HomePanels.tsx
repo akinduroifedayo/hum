@@ -52,6 +52,8 @@ export interface HomePanelsProps {
   onOpenWorkOrder: (id: string) => void;
   onOpenBacklog: (view: BacklogView) => void;
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
+  /** Opens the published report a pinned chart comes from. */
+  onOpenReport?: ((report: string) => void) | undefined;
   /** Opens a purchase in its review. Without it the purchases only show. */
   onOpenApproval?: ((approval: SiteApproval) => void) | undefined;
   /** What the phone can open for an Admin. */
@@ -70,6 +72,7 @@ export function HomePanels({
   onOpenWorkOrder,
   onOpenBacklog,
   onOpenCompliance,
+  onOpenReport,
   onOpenApproval,
   destinations,
   edit = null,
@@ -131,6 +134,7 @@ export function HomePanels({
         timeZone={timeZone}
         onOpenBacklog={onOpenBacklog}
         onOpenCompliance={onOpenCompliance}
+        onOpenReport={onOpenReport}
       />
     </View>
   );

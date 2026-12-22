@@ -144,12 +144,37 @@ Open **Reports** from the tab bar or **More**. It opens on the overview.
 
 1. Compare **Open backlog**, **Top priority (P1)**, **PM compliance** and **Labour to clear** with web, using the same weeks and filters. Step **Backlog trend** with **Earlier date** and **Later date**.
 2. Open an order from **Open work** and go back with **Reports**. Press **Open Backlog**, open an order and go back with **Backlog**. With the PM fixture, select an asset, a location and four weeks. Check that **PMs due** lists the cycles behind the compliance figure, including finished work. Change the period and verify the old results disappear. Open and leave **Open PM compliance**.
-3. **Edit report** reorders sections on this phone only. **Views** has **Save current view** and delete, with no rename or pin. The phone has no custom reports, snapshots, handovers or schedules, so record those as web only.
+3. **Edit report** reorders sections on this phone only.
 4. **Export CSV**: choose **Summary** or **Records**, try **Cancel export**, then finish one with **Share CSV**.
 5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."
 6. Remove site access while an export runs. Figures and export go: "You can’t export reports at this site."
 
-Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOverview.tsx), [PhoneShell.tsx](../../../../apps/mobile/src/shell/PhoneShell.tsx).
+### Saved views and Home pins on the phone
+
+Save a filtered PM compliance view on web first. The phone opens, pins and deletes PM compliance views but can't save one. No view can be renamed here.
+
+1. Filter the overview and press **Views**. The sheet is titled **Views and reports**. Under **Custom reports** are the **Backlog** and **PM compliance** views. Fill in **View name** and press **Save current Backlog view**.
+2. Clear the filters, then open the saved view from **Views**. The filters return. Open the PM compliance view. The report opens with its saved range and filters. Leave it and press **Open PM compliance**: it opens without them.
+3. Press **Actions for {name}** on each view and choose **Pin to Home**, then **Pin a copy**. Expect "Pinned to Home." and the pins under **On Home**. If this phone's Home is already arranged, a new pin waits under "New on desktop" until **Edit** adds it.
+4. On **Home**, press **Open Backlog** and **Open PM compliance** on the pins. Each opens with the pin's own filters. Back from Backlog, open **Reports**: the overview's earlier filters are back.
+5. **Remove from Home** asks first and keeps the saved view. **Delete view** on a view with a linked pin leaves "The saved view behind this widget was removed" on Home.
+
+### Custom reports on the phone
+
+Publish the reports on web first. They are written there only. Use one report with a grouped chart, two pages, a chart connection and a link to a second report, and share both with the phone's reader.
+
+1. Press **Views**. Under **Custom reports**, try **Find a report** and **All**, **Favorites**, **Shared with you** and **Yours**. Open the report. The header gives the site and "Figures from {time}".
+2. Under **Period and filters**, change **Period**, **Compare with** and a filter. Expect "Only you see these changes." **Undo my changes** restores the published setup. **Refresh** reads new figures. A view saved for this report on web is under **Saved views**, with **As published** to leave it.
+3. Under a grouped chart, press **All groups** and choose one. A connected chart says "Shows only your choice." or gives its share. Press **View records** and compare the rows with web. Open a work order this phone holds and go back: **Records** is still open. **Clear choice** ends the choice.
+4. Choose a group again and press **Open linked report**. Back returns to the first report with the same page and choice.
+5. Press **Pin to Home** on a chart. Expect **Pinned to Home**. Close the report and check the chart on **Home**, adding it from "New on desktop" if Home is arranged. It shows the chart as published, without the reader's own filters. Press **Open report** on it: the same report opens, and Back returns to Home.
+6. Start a long report and press **Cancel**. Expect "Cancelled. No figures were prepared." Press **Try again**, then go back while it runs. A message says "{report} is ready", with **Open report**.
+7. Go offline with the report open. It says "Hum couldn’t check this report again. It shows as last read." Refresh Home offline: the pinned chart keeps its last figures and time, without **Open report**. Reconnect and refresh: **Open report** returns.
+8. Remove the reader's access on web, then background the app and return. The open report gives way to "Report not available". On Home the pin says "You can’t open this chart any more", with no figures and no **Open report**.
+
+A custom chart pin isn't listed under **On Home** in **Views**, so remove it on web. Snapshots, handovers, schedules, sharing and custom report exports are web only.
+
+Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOverview.tsx), [ViewsSheet.tsx](../../../../apps/mobile/src/reports/ViewsSheet.tsx), [CustomReportScreen.tsx](../../../../apps/mobile/src/reports/CustomReportScreen.tsx), [HomeWidgets.tsx](../../../../apps/mobile/src/home/HomeWidgets.tsx), [PhoneShell.tsx](../../../../apps/mobile/src/shell/PhoneShell.tsx). Retest: `custom-report-m5.test.ts`, `home-pin-open-m5.test.ts` and `reports-overview.test.ts` in `apps/mobile/test`.
 
 ## Ask Hum
 

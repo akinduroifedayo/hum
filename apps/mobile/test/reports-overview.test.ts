@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
@@ -737,6 +738,7 @@ function screen({
           "OfflineLines",
           "OptionSheet",
           "QuietLine",
+          "ReportLibrarySection",
           "SearchEmpty",
           "Section",
           "Segments",
@@ -774,6 +776,9 @@ function screen({
         online?: boolean;
         covered?: boolean;
         onOpenPm?: (id: string) => void;
+        library?: object;
+        pins?: ViewsSheetProps["pins"];
+        onOpenReport?: (report: string) => void;
       } = {},
     ) {
       Object.assign(props, change);
@@ -1049,6 +1054,22 @@ describe("the overview on the phone", () => {
     }
   });
 
+  it("offers custom reports beside saved views, and closes Views to open one", async () => {
+    const page = screen({ live });
+    await page.show({
+      library: {},
+      pins: noPins,
+      onOpenReport: (report) => page.opened.push(report),
+    });
+    const { drawn } = await openSheet(page, "Views");
+    const [sheet] = named(drawn, "ViewsSheet");
+    assert.equal(sheet?.pins, noPins);
+    const library = sheet?.library as { props: Record<string, unknown> };
+    call(library.props.onOpen, "report-1");
+    assert.deepEqual(page.opened, ["report-1"]);
+    assert.equal(named(await page.show(), "ViewsSheet").length, 0);
+  });
+
   it("sends no export once Hum refuses Backlog under the open sheet", async () => {
     let reply: Answer<session.Backlog, BacklogError> = ok(live);
     const { store: exporter, calls } = exporterWith();
@@ -1118,6 +1139,7 @@ describe("the overview on the phone", () => {
       ...session,
       ...copy,
       ...views,
+      t,
       readStatus,
       newDeviceId: ids(),
       Alert: {
@@ -1389,6 +1411,24 @@ describe("the overview on the phone", () => {
       "pms opened",
       "closed",
     ]);
+  });
+
+  it("lists custom reports above the saved Backlog and PM compliance views", async () => {
+    const { api, more } = hum([pinOf("pin-1", "backlog", "copy")]);
+    const { draw } = viewsSheet(api, {
+      ...more,
+      library: h(stub("InfoRow"), {
+        label: "Sample report",
+      }) as unknown as ViewsSheetProps["library"],
+    });
+    draw();
+    await settle();
+    const drawn = draw();
+    assert.equal(named(drawn, "FormSheet")[0]?.title, "Views and reports");
+    assert.deepEqual(
+      named(drawn, "InfoRow").map(({ label }) => label),
+      ["Sample report", "Line 3", "Day crew", "Line 3"],
+    );
   });
 
   it("pins a view linked or as a copy, and refreshes Home", async () => {

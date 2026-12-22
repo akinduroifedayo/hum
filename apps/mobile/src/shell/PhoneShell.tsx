@@ -158,6 +158,8 @@ import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { CustomReportScreen } from "../reports/CustomReportScreen";
+import type { CustomReportStore } from "../reports/custom-report-store.ts";
 import { exportEndText, overviewCopy } from "../reports/overview-copy.ts";
 import {
   ReportsOverview,
@@ -1249,10 +1251,21 @@ export interface PhoneShellProps {
   /** Where the shell puts the screens `phoneHome` opens. */
   homeOpeners?: { current: HomeOpeners };
   /** The Reports tab's overview, for the people `backlog` is for. */
-  reportsOverview?: Pick<
-    ReportsOverviewProps,
-    "overview" | "exporter" | "views" | "pmViews" | "pins" | "onLost"
-  > | null;
+  reportsOverview?:
+    | (Pick<
+        ReportsOverviewProps,
+        | "overview"
+        | "exporter"
+        | "views"
+        | "pmViews"
+        | "pins"
+        | "library"
+        | "onLost"
+      > & {
+        /** The published custom report the person has open. */
+        reader: CustomReportStore;
+      })
+    | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1393,6 +1406,11 @@ function Frame({
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
   useComplianceStore(reportsOverview?.exporter ?? null);
+  const reader = reportsOverview?.reader ?? null;
+  useComplianceStore(reader);
+  // Held by its store, so another site, role or sign-in closes the page.
+  const [customIn, setCustomIn] = useState<CustomReportStore | null>(null);
+  const customOpen = reader !== null && customIn === reader;
   const backlogBefore = useBacklogBefore(phoneHome);
   const backlogAskFrom = useBacklogAskFrom(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
@@ -1554,7 +1572,7 @@ function Frame({
   useEffect(() => {
     if (!backlogOpen) backlog?.leave();
   }, [backlogOpen, backlog]);
-  const reportOpen = complianceOpen || backlogOpen;
+  const reportOpen = complianceOpen || backlogOpen || customOpen;
   const linksOrders = reportOpen || tab === "reports";
   const orders = workOrders?.orders;
   const reportOrders = useMemo(
@@ -2155,6 +2173,36 @@ function Frame({
       },
     });
   }, [exported]);
+  const showCustomReport = () => {
+    setComplianceSite(null);
+    setBacklogSite(null);
+    setPmTrailIn(null);
+    setCustomIn(reader);
+  };
+  const openCustomReport = reader
+    ? (id: string) => {
+        void reader.open(id);
+        void reportsOverview?.library?.change(id, { opened: true });
+        showCustomReport();
+      }
+    : undefined;
+  // A long custom report that is ready after the person left its page.
+  const readyReport = reader?.ready() ?? null;
+  useEffect(() => {
+    if (readyReport === null || customOpen || !reader) return;
+    reader.told();
+    setLater({
+      text: t("mobile.customReport.ready", { report: readyReport }),
+      ms: UNDO_MS,
+      action: {
+        label: t("mobile.customReport.open"),
+        onPress: () => {
+          setLater(null);
+          showCustomReport();
+        },
+      },
+    });
+  }, [readyReport]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -2224,11 +2272,11 @@ function Frame({
     pmAsset: shownPm?.asset_id,
     report: backlogOpen
       ? "backlog"
-      : complianceOpen || tab === "reports"
+      : reportOpen || tab === "reports"
         ? "reports"
         : null,
-    // Backlog's filters say nothing about PM compliance.
-    filters: complianceOpen ? undefined : backlog?.view().filters,
+    // Backlog's filters say nothing about PM compliance or a custom report.
+    filters: complianceOpen || customOpen ? undefined : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   useAskPage(
@@ -2242,6 +2290,7 @@ function Frame({
       fetching?.id ?? null,
       requestOpen,
       complianceOpen,
+      customOpen,
       workOrderOpen?.kind ?? null,
       pmTrail.length,
       pmShown,
@@ -2252,17 +2301,24 @@ function Frame({
   );
   const orderPage =
     workOrderOpen?.kind === "page" ? orderAtRest(workOrderOpen) : null;
+  const customState = customOpen ? reader.state() : null;
+  const customName =
+    customState?.kind === "open"
+      ? customState.report.name
+      : t("mobile.customReport.library.title");
   const askedFrom =
     pmTrail.length > 0
       ? (shownPm?.code ?? pmCopy.title)
-      : complianceOpen
-        ? complianceCopy.title
-        : backlogOpen
-          ? backlogCopy.title
-          : visibleMyRequests
-            ? myRequestsTitle
-            : ((tab === "assets" ? assets.asset?.code : null) ??
-              tabLabels[tab]);
+      : customOpen
+        ? customName
+        : complianceOpen
+          ? complianceCopy.title
+          : backlogOpen
+            ? backlogCopy.title
+            : visibleMyRequests
+              ? myRequestsTitle
+              : ((tab === "assets" ? assets.asset?.code : null) ??
+                tabLabels[tab]);
   // Over another order, Back still goes where that order's Back went.
   const openCited = (id: string) =>
     setWorkOrderOpen(
@@ -2352,7 +2408,11 @@ function Frame({
   const backlogReading = {
     timeZone: site.time_zone,
     online: status.connection === "online",
-    covered: complianceOpen || pmTrail.length > 0 || workOrderOpen !== null,
+    covered:
+      complianceOpen ||
+      customOpen ||
+      pmTrail.length > 0 ||
+      workOrderOpen !== null,
     openable: reportOrders,
   };
   const backlogView = backlog
@@ -2549,6 +2609,7 @@ function Frame({
           setComplianceView(view);
           setComplianceSite(site.id);
         }}
+        onOpenReport={openCustomReport}
         onOpenApproval={
           showPurchase && (({ kind, id }) => showPurchase({ kind, id }))
         }
@@ -3231,6 +3292,7 @@ function Frame({
                         setComplianceSite(site.id);
                       }}
                       onHomeChanged={() => void phoneHome?.arrange.load()}
+                      onOpenReport={openCustomReport}
                       onOpenPm={
                         pms
                           ? (pmId) =>
@@ -3539,6 +3601,26 @@ function Frame({
                   }))
               : null
           }
+        />
+      ) : null}
+      {customOpen ? (
+        <CustomReportScreen
+          store={reader}
+          ask={askParts}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          online={status.connection === "online"}
+          covered={pmTrail.length > 0 || workOrderOpen !== null}
+          backLabel={tabLabels[tab]}
+          openable={reportOrders}
+          onOpenOrder={(id) =>
+            setWorkOrderOpen({ kind: "page", id, returnLabel: customName })
+          }
+          onPinned={() => void phoneHome?.arrange.load()}
+          onClose={() => {
+            reader.leave();
+            setCustomIn(null);
+          }}
         />
       ) : null}
       {pms

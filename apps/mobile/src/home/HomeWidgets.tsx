@@ -27,7 +27,7 @@ import {
   type HomeEditing,
   isCompact,
 } from "./arrange.ts";
-import { type WidgetFace, widgetFace } from "./figures.ts";
+import { type PinOpening, type WidgetFace, widgetFace } from "./figures.ts";
 import { HomeCard, HomeLink } from "./HomeCards";
 import type { PhoneHome } from "./phone-home.ts";
 
@@ -85,11 +85,14 @@ export function HomeWidgets({
   timeZone,
   onOpenBacklog,
   onOpenCompliance,
+  onOpenReport,
 }: {
   home: Arranging;
   timeZone: string;
   onOpenBacklog: (view: BacklogView) => void;
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
+  /** Opens the published report a pinned chart comes from. */
+  onOpenReport?: ((report: string) => void) | undefined;
 }) {
   const { colors, platform } = useShell();
   const shown = useSyncExternalStore(monitor.subscribe, monitor.current);
@@ -166,17 +169,13 @@ export function HomeWidgets({
     const opens = now.lost === null && slot ? widgetFace(id, slot).opens : null;
     if (opens?.kind === "backlog") onOpenBacklog(opens.view);
     else if (opens?.kind === "pm_compliance") onOpenCompliance(opens.view);
+    else if (opens?.kind === "custom") onOpenReport?.(opens.report);
     else void monitor.retryPin(id);
   };
   const opener = ({ id, opens }: WidgetFace) => {
-    if (changing || !opens) return null;
-    return {
-      label:
-        opens.kind === "backlog"
-          ? t("mobile.home.m5.backlog.report")
-          : t("mobile.home.m5.widgets.openCompliance"),
-      onPress: () => openPin(id),
-    };
+    if (changing || !opens || (opens.kind === "custom" && !onOpenReport))
+      return null;
+    return { label: openingText(opens.kind), onPress: () => openPin(id) };
   };
   const warnings = changing
     ? []
@@ -324,6 +323,17 @@ export function HomeWidgets({
       ) : null}
     </View>
   );
+}
+
+function openingText(kind: PinOpening["kind"]): string {
+  switch (kind) {
+    case "backlog":
+      return t("mobile.home.m5.backlog.report");
+    case "pm_compliance":
+      return t("mobile.home.m5.widgets.openCompliance");
+    case "custom":
+      return t("mobile.customReport.open");
+  }
 }
 
 const problemText = (problem: ArrangeProblem) => {

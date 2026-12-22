@@ -398,17 +398,19 @@ export function Section({
 
 export function TextAction({
   label,
+  spoken,
   icon,
   onPress,
 }: {
   label: string;
+  spoken?: string;
   icon?: IconName;
   onPress: () => void;
 }) {
   const { colors, platform } = useShell();
   return (
     <Press
-      label={label}
+      label={spoken ?? label}
       onPress={onPress}
       style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
     >

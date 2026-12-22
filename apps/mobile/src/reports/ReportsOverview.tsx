@@ -74,6 +74,7 @@ import { codeOf } from "../work-orders/model.ts";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { exportsPms, overviewReport } from "./export-report.ts";
 import type { ExportStore } from "./export-store.ts";
+import type { ReportLibraryApi } from "./library-api.ts";
 import {
   asOfText,
   averageText,
@@ -123,6 +124,7 @@ import {
   trendPoints,
 } from "./overview-model.ts";
 import { type OverviewStore, openingOverviewView } from "./overview-store.ts";
+import { ReportLibrarySection } from "./ReportLibrarySection";
 import { TrendChart } from "./TrendChart";
 import { ViewsSheet, type ViewsSheetProps } from "./ViewsSheet";
 
@@ -134,6 +136,7 @@ export interface ReportsOverviewProps {
   views: BacklogViewsApi;
   pmViews: ComplianceViewsApi;
   pins: ViewsSheetProps["pins"];
+  library?: ReportLibraryApi;
   exporter: ExportStore;
   siteName: string;
   timeZone: string;
@@ -149,6 +152,8 @@ export interface ReportsOverviewProps {
   onOpenComplianceView: ViewsSheetProps["onOpenCompliance"];
   onHomeChanged: () => void;
   onOpenPm: ((id: string) => void) | null;
+  /** Opens a published custom report from the library. */
+  onOpenReport?: (report: string) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
 }
 
@@ -325,6 +330,7 @@ function Report({
   views,
   pmViews,
   pins,
+  library,
   exporter,
   timeZone,
   online,
@@ -337,6 +343,7 @@ function Report({
   onOpenComplianceView,
   onHomeChanged,
   onOpenPm,
+  onOpenReport,
   onLost,
   live,
   period,
@@ -778,6 +785,18 @@ function Report({
           pmViews={compliance ? pmViews : null}
           pins={pins}
           view={view}
+          library={
+            library && onOpenReport ? (
+              <ReportLibrarySection
+                api={library}
+                onOpen={(report) => {
+                  setSheet(null);
+                  onOpenReport(report);
+                }}
+                onLost={onLost}
+              />
+            ) : undefined
+          }
           onOpen={show}
           onOpenCompliance={onOpenComplianceView}
           onHomeChanged={onHomeChanged}

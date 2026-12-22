@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type BacklogView,
   backlogCopy,
@@ -11,7 +12,13 @@ import {
   type SavedPmComplianceView,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import {
   FormSheet,
@@ -56,6 +63,8 @@ export interface ViewsSheetProps {
   pmViews: ComplianceViewsApi | null;
   pins: Pick<HomePinsApi, "list" | "add" | "remove">;
   view: BacklogView;
+  /** The published custom reports, above the person's own views. */
+  library?: ReactNode;
   onOpen: (view: BacklogView) => void;
   onOpenCompliance: (settings: PmComplianceViewSettings) => void;
   /** A pin, or a view a pin may follow, changed. */
@@ -79,6 +88,7 @@ export function ViewsSheet({
   pmViews,
   pins,
   view,
+  library,
   onOpen,
   onOpenCompliance,
   onHomeChanged,
@@ -309,11 +319,14 @@ export function ViewsSheet({
 
   return (
     <FormSheet
-      title={viewsCopy.title}
+      title={
+        library ? t("mobile.customReport.viewsAndReports") : viewsCopy.title
+      }
       dismiss={{ label: viewsCopy.close }}
       onClose={onClose}
       androidSystemInsets
     >
+      {library}
       {notice ? (
         <Note
           tone={notice.failed ? "redline" : "neutral"}

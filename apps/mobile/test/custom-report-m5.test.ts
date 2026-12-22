@@ -1,0 +1,886 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import * as session from "@hum/session";
+import {
+  applyReaderFilters,
+  type Backlog,
+  type BacklogOrder,
+  filterReportChart,
+  firstReportPage,
+  groupReportChart,
+  type HomeReportPin,
+  type MonitorPin,
+  type MonitorSlot,
+  newReportChart,
+  type ReportBacklogResult,
+  type ReportChart,
+  type ReportDefinition,
+  type ReportEvidenceAsk,
+  type ReportLibraryItem,
+  type ReportRun,
+  type ReportRunSource,
+  reportEvidencePage,
+  resolveHomeReportPin,
+  resolveReportDefinition,
+  type SavedReport,
+  showReportChartAs,
+} from "@hum/session";
+import { isCompact } from "../src/home/arrange.ts";
+import { widgetFace } from "../src/home/figures.ts";
+import { readStatus } from "../src/pms/contents.ts";
+import {
+  type CustomReportApi,
+  customReportApi,
+} from "../src/reports/custom-report-api.ts";
+import {
+  amountText,
+  lineRates,
+  type PlotPicture,
+  pictureOf,
+  plotRows,
+  rangeProblem,
+  recordRows,
+  sharedFilter,
+  withFilter,
+} from "../src/reports/custom-report-model.ts";
+import {
+  customReportStore,
+  type OpenReport,
+  shownCharts,
+} from "../src/reports/custom-report-store.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
+
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const SITE = uuid(1);
+const REPORT = uuid(2);
+const OTHER = uuid(3);
+const CHART = uuid(10);
+const TABLE = uuid(11);
+const SECOND_TAB = uuid(21);
+const AT = "2026-12-20T10:00:00.000Z";
+
+const order = (n: number, priority: 1 | 2): BacklogOrder => ({
+  id: uuid(100 + n),
+  code: `WO-${n}`,
+  title: `Inspect belt ${n}`,
+  status: "approved",
+  priority,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: null,
+  planned_headcount: null,
+  labour_hours_override: null,
+  asset: null,
+  locations: [],
+  assigned: [],
+});
+const backlog: Backlog = {
+  state: "available",
+  site_id: SITE,
+  as_of: AT,
+  definition: "Open work orders.",
+  orders: [order(1, 1), order(2, 1), order(3, 2)],
+  limits: { count: null, hours: null },
+};
+
+const byPriority = groupReportChart(
+  newReportChart(CHART, "backlog_count"),
+  "priority",
+);
+const tabOf = (id: string, title: string, chart: string) => ({
+  id,
+  title,
+  groups: [
+    {
+      id: `${id.slice(0, -2)}9${id.slice(-1)}`,
+      title: null,
+      blocks: [
+        { kind: "chart" as const, chart, size: { columns: 6, rows: 4 } },
+      ],
+    },
+  ],
+});
+const definition: ReportDefinition = {
+  charts: [byPriority, newReportChart(TABLE, "backlog_count")],
+  pages: {
+    tabs: [tabOf(uuid(20), "First", CHART), tabOf(SECOND_TAB, "Second", TABLE)],
+    filters: [],
+    connections: [{ from: CHART, to: TABLE, effect: "filter" }],
+    links: [
+      { from: CHART, report: OTHER, pass: { dates: false, filters: [] } },
+    ],
+  },
+};
+const saved = (over: Partial<SavedReport> = {}): SavedReport => ({
+  id: REPORT,
+  name: "Sample weekly report",
+  revision: 1,
+  access: "viewer",
+  definition,
+  ...over,
+});
+
+function resultOf(chart: ReportChart, first?: number): ReportBacklogResult {
+  assert.ok(chart.measure === "backlog_count");
+  const whole: ReportBacklogResult = { source: "backlog", chart, backlog };
+  return first === undefined ? whole : firstReportPage(whole, first);
+}
+
+const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
+const unreachable = { kind: "unreachable" } as const;
+const refused = (error: "not_found" | "signed_out" | "view_outdated") =>
+  ({ kind: "refused", error: { error } }) as const;
+const settled = async () => {
+  for (let turns = 0; turns < 5; turns += 1)
+    await new Promise((resolve) => setImmediate(resolve));
+};
+
+function setUp({ first }: { first?: number } = {}) {
+  const reports = new Map([
+    [REPORT, saved()],
+    [OTHER, saved({ id: OTHER, name: "Sample linked report" })],
+  ]);
+  const runs = new Map<string, ReportRun>();
+  const sources: ReportRunSource[] = [];
+  const cancelled: string[] = [];
+  const evidence: ReportEvidenceAsk[] = [];
+  const lost: string[] = [];
+  const pinned: { id: string; report_id: string; chart_id: string }[] = [];
+  const net = {
+    down: false,
+    signedOut: false,
+    running: false,
+    outdated: false,
+    pinsDown: false,
+    evidenceDown: false,
+  };
+  let clock = 0;
+  let ids = 1000;
+
+  const api: CustomReportApi = {
+    open: async (id) => {
+      if (net.down) return unreachable;
+      if (net.signedOut) return refused("signed_out");
+      const report = reports.get(id);
+      return report ? ok(report) : refused("not_found");
+    },
+    views: async () => ok([]),
+    options: async () => ok([{ id: uuid(50), code: "L-1", name: "Line 1" }]),
+    start: async ({ id, source }) => {
+      if (net.down) return unreachable;
+      sources.push(source);
+      if (net.outdated && source.kind === "filtered")
+        return refused("view_outdated");
+      const published = resolveReportDefinition(definition);
+      const shown =
+        source.kind === "filtered"
+          ? applyReaderFilters(published, source.filters)
+          : published;
+      assert.ok(shown);
+      const run: ReportRun = {
+        id,
+        report_id: "report_id" in source ? source.report_id : REPORT,
+        name: "Sample weekly report",
+        state: net.running ? "running" : "ready",
+        progress: { done: 0, total: 2 },
+        started_at: AT,
+        finished_at: net.running ? null : AT,
+        results: net.running
+          ? null
+          : shown.charts.map((chart) => resultOf(chart, first)),
+      };
+      runs.set(id, run);
+      return ok(run);
+    },
+    run: async (id) => {
+      if (net.down) return unreachable;
+      const run = runs.get(id);
+      return run && reports.has(REPORT) ? ok(run) : refused("not_found");
+    },
+    cancel: async (id) => {
+      cancelled.push(id);
+      const run = runs.get(id);
+      if (!run) return refused("not_found");
+      const ended: ReportRun = { ...run, state: "cancelled", results: null };
+      runs.set(id, ended);
+      return ok(ended);
+    },
+    evidence: async (_run, chart, ask) => {
+      evidence.push(ask);
+      if (net.evidenceDown) return unreachable;
+      const given = definition.charts.find(({ id }) => id === chart);
+      return given && reports.has(REPORT)
+        ? ok(reportEvidencePage(resultOf(given), ask))
+        : refused("not_found");
+    },
+  };
+  const placed = (
+    id: string,
+    pin: { report_id: string; chart_id: string },
+  ): HomeReportPin => ({ id, ...pin, state: "unavailable" });
+  const store = customReportStore({
+    api,
+    pins: {
+      reportPins: async () =>
+        ok([placed(uuid(60), { report_id: REPORT, chart_id: TABLE })]),
+      addReportPin: async (id, pin) => {
+        pinned.push({ id, ...pin });
+        return net.pinsDown ? unreachable : ok(placed(id, pin));
+      },
+    },
+    newId: () => uuid(ids++),
+    onLost: (error) => lost.push(error),
+    now: () => clock,
+    wait: async () => {
+      clock += 5000;
+      await settled();
+    },
+  });
+  const open = (): OpenReport => {
+    const state = store.state();
+    assert.ok(state.kind === "open", state.kind);
+    return state;
+  };
+  const finish = () => {
+    for (const [id, run] of runs)
+      runs.set(id, {
+        ...run,
+        state: "ready",
+        finished_at: AT,
+        results: definition.charts.map((chart) => resultOf(chart)),
+      });
+  };
+  return {
+    store,
+    open,
+    finish,
+    reports,
+    sources,
+    cancelled,
+    evidence,
+    lost,
+    pinned,
+    net,
+  };
+}
+
+const codes = (pages: readonly session.ReportEvidencePage[]) =>
+  pages.flatMap((page) =>
+    recordRows(page, "UTC").flatMap(({ orders }) =>
+      orders.map(({ code }) => code),
+    ),
+  );
+
+describe("the custom report requests", () => {
+  it("asks only for what a reader may do, at this site", async () => {
+    const calls: [method: string, url: string, body: unknown][] = [];
+    const api = customReportApi("https://hum.example.test", "token", "s 1", {
+      fetch: async (url: string, init: RequestInit) => {
+        const sent = new Headers(init.headers);
+        assert.equal(sent.get("authorization"), "Bearer token");
+        calls.push([
+          init.method ?? "GET",
+          url,
+          init.method === "POST" && init.body
+            ? JSON.parse(String(init.body))
+            : null,
+        ]);
+        return new Response(JSON.stringify({ error: "not_found" }), {
+          status: 404,
+        });
+      },
+    });
+    const source = {
+      kind: "report",
+      report_id: REPORT,
+      view_id: null,
+    } as const;
+    assert.deepEqual(await api.open(REPORT), refused("not_found"));
+    await api.views(REPORT);
+    await api.start({ id: uuid(70), source });
+    await api.run(uuid(70));
+    await api.evidence(uuid(70), CHART, { from: 0, limit: 100 });
+    await api.evidence(uuid(70), CHART, {
+      from: 100,
+      limit: 100,
+      group: { key: null },
+    });
+    const fields = [
+      "asset",
+      "location",
+      "assignee",
+      "crew",
+      "part",
+      "storeroom",
+    ] as const;
+    for (const field of fields) await api.options(field);
+    const site = "https://hum.example.test/api/sites/s%201";
+    const evidence = `${site}/report-runs/${uuid(70)}/evidence?chart=${CHART}`;
+    assert.deepEqual(calls, [
+      ["GET", `${site}/reports/${REPORT}`, null],
+      ["GET", `${site}/reports/${REPORT}/views`, null],
+      ["POST", `${site}/report-runs`, { id: uuid(70), source }],
+      ["GET", `${site}/report-runs/${uuid(70)}`, null],
+      ["GET", `${evidence}&from=0&limit=100`, null],
+      ["GET", `${evidence}&from=100&limit=100&group=`, null],
+      ...[
+        "assets",
+        "locations",
+        "schedule-setup",
+        "schedule-setup",
+        "parts",
+        "storerooms",
+      ].map((path) => ["GET", `${site}/${path}`, null]),
+    ]);
+  });
+});
+
+describe("reading a custom report on the phone", () => {
+  it("opens it as published, filters it for this reader only and goes back", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT);
+    const published = { kind: "report", report_id: REPORT, view_id: null };
+    assert.deepEqual(sources, [published]);
+    assert.equal(open().results?.length, 2);
+
+    await store.change((chart) => filterReportChart(chart, { priority: "1" }));
+    assert.equal(sources.at(-1)?.kind, "filtered");
+    await store.refresh();
+    assert.deepEqual(sources.at(-1), sources.at(-2));
+
+    await store.clearChanges();
+    assert.deepEqual(sources.at(-1), published);
+  });
+
+  it("shows it as published once the filters no longer fit", async () => {
+    const { store, open, net } = setUp();
+    await store.open(REPORT);
+    net.outdated = true;
+    await store.change((chart) => filterReportChart(chart, { priority: "1" }));
+    assert.equal(open().notice, "filters_outdated");
+    assert.equal(open().problem, null);
+    assert.ok(open().run);
+  });
+
+  it("keeps the reader's place when it checks access again", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT);
+    await store.select(CHART, { key: "1" });
+    store.showTab(SECOND_TAB);
+    await store.openRecords({ chart: TABLE, group: null });
+    const run = open().run?.id;
+    await store.recheck();
+    assert.equal(open().run?.id, run);
+    assert.equal(sources.length, 1);
+    assert.equal(open().tab, SECOND_TAB);
+    assert.equal(open().selection?.key, "1");
+    assert.equal(store.records()?.ask.chart, TABLE);
+  });
+
+  it("says a report it couldn't check is as last read, until it can", async () => {
+    const { store, open, net } = setUp();
+    await store.open(REPORT);
+    net.down = true;
+    await store.recheck();
+    assert.equal(open().unchecked, true);
+    assert.equal(open().results?.length, 2);
+    net.down = false;
+    await store.recheck();
+    assert.equal(open().unchecked, false);
+  });
+
+  it("opens after a first try with no connection", async () => {
+    const { store, open, net } = setUp();
+    net.down = true;
+    await store.open(REPORT);
+    assert.deepEqual(store.state(), { kind: "failed", offline: true });
+    net.down = false;
+    await store.retry();
+    assert.equal(open().report.id, REPORT);
+  });
+
+  it("keeps nothing once access ends", async () => {
+    const { store, reports } = setUp();
+    await store.open(REPORT);
+    await settled();
+    await store.openRecords({ chart: CHART, group: null });
+    reports.delete(REPORT);
+    await store.recheck();
+    assert.deepEqual(store.state(), { kind: "gone" });
+    assert.equal(store.records(), null);
+    assert.equal(store.pin(TABLE), "checking");
+  });
+
+  it("closes the report when a page of its records is refused", async () => {
+    const { store, reports } = setUp({ first: 1 });
+    await store.open(REPORT);
+    reports.delete(REPORT);
+    await store.openRecords({ chart: CHART, group: null });
+    await settled();
+    assert.deepEqual(store.state(), { kind: "gone" });
+  });
+
+  it("reports a lost sign-in once and drops the report", async () => {
+    const { store, net, lost } = setUp();
+    await store.open(REPORT);
+    net.signedOut = true;
+    await store.recheck();
+    await store.recheck();
+    assert.deepEqual(lost, ["signed_out"]);
+    assert.deepEqual(store.state(), { kind: "closed" });
+  });
+});
+
+describe("records and linked reports", () => {
+  it("shows only the chosen group's records in a connected chart", async () => {
+    const { store } = setUp({ first: 1 });
+    await store.open(REPORT);
+    await store.select(CHART, { key: "1" });
+    await store.openRecords({ chart: TABLE, group: null });
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-1", "WO-2"]);
+  });
+
+  it("keeps the records asked for when a page fails, and reads it again", async () => {
+    const { store, net, evidence } = setUp({ first: 1 });
+    await store.open(REPORT);
+    net.evidenceDown = true;
+    await store.openRecords({ chart: CHART, group: { key: "1" } });
+    assert.equal(store.records()?.problem, "offline");
+    net.evidenceDown = false;
+    await store.moreRecords();
+    const records = store.records();
+    assert.equal(records?.problem, null);
+    assert.equal(records?.next, null);
+    assert.deepEqual(codes(records?.pages ?? []), ["WO-1", "WO-2"]);
+    assert.deepEqual(evidence.at(-1)?.group, { key: "1" });
+  });
+
+  it("follows a link and comes back to the choice it left, without a new run", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT);
+    await store.select(CHART, { key: "1" });
+    await store.followLink();
+    assert.equal(open().report.id, OTHER);
+    assert.equal(open().back, "Sample weekly report");
+    assert.deepEqual(open().arrived, { field: "priority", key: "1" });
+    assert.ok(shownCharts(open()).every(({ effect }) => effect === "filter"));
+    assert.equal(sources.length, 2);
+
+    await store.goBack();
+    assert.equal(open().report.id, REPORT);
+    assert.equal(open().selection?.key, "1");
+    assert.equal(open().back, null);
+    assert.equal(sources.length, 2);
+  });
+
+  it("stays put when the linked report isn't open to the reader", async () => {
+    const { store, open, reports } = setUp();
+    await store.open(REPORT);
+    await store.select(CHART, { key: "1" });
+    reports.delete(OTHER);
+    await store.followLink();
+    assert.equal(open().report.id, REPORT);
+    assert.equal(open().notice, "link_gone");
+  });
+});
+
+describe("a long run", () => {
+  it("goes on after the person leaves, then says it is ready once", async () => {
+    const { store, open, net, finish, sources } = setUp();
+    net.running = true;
+    const opening = store.open(REPORT);
+    await settled();
+    assert.equal(open().running, true);
+    store.leave();
+    finish();
+    await opening;
+    assert.equal(sources.length, 1);
+    assert.equal(open().running, false);
+    assert.equal(store.ready(), "Sample weekly report");
+    store.told();
+    assert.equal(store.ready(), null);
+  });
+
+  it("cancels on the server and says so", async () => {
+    const { store, open, net, cancelled } = setUp();
+    net.running = true;
+    const opening = store.open(REPORT);
+    await settled();
+    store.cancel();
+    await opening;
+    assert.equal(cancelled.length, 1);
+    assert.equal(open().problem, "cancelled");
+    assert.equal(open().results, null);
+  });
+
+  it("keeps nothing when a finished report is left", async () => {
+    const { store } = setUp();
+    await store.open(REPORT);
+    assert.equal(store.ready(), null);
+    store.leave();
+    assert.deepEqual(store.state(), { kind: "closed" });
+  });
+});
+
+describe("pinning a published chart", () => {
+  it("knows what is pinned, and pins once after a lost answer", async () => {
+    const { store, net, pinned } = setUp();
+    await store.open(REPORT);
+    await settled();
+    assert.equal(store.pin(TABLE), "on");
+    assert.equal(store.pin(CHART), "off");
+    assert.equal(await store.addPin(TABLE), false);
+
+    net.pinsDown = true;
+    assert.equal(await store.addPin(CHART), false);
+    assert.equal(store.pin(CHART), "failed");
+    net.pinsDown = false;
+    assert.equal(await store.addPin(CHART), true);
+    assert.equal(store.pin(CHART), "on");
+    assert.equal(pinned.length, 2);
+    assert.deepEqual(pinned[1], pinned[0]);
+    assert.equal(pinned[0]?.report_id, REPORT);
+    assert.equal(pinned[0]?.chart_id, CHART);
+  });
+});
+
+describe("figures on the phone", () => {
+  it("never shows an unknown amount as zero", () => {
+    const none = { currency: null };
+    assert.notEqual(
+      amountText(null, "hours", none),
+      amountText(0, "hours", none),
+    );
+  });
+
+  it("draws a grouped chart as labelled bars on one scale", () => {
+    const picture = pictureOf(
+      resultOf(showReportChartAs(byPriority, "bar")),
+      "UTC",
+    );
+    assert.ok(picture.kind === "plot");
+    assert.equal(picture.line, false);
+    assert.deepEqual(picture.series[0]?.values, [2, 1]);
+    assert.deepEqual(
+      plotRows(picture).map(({ marks }) => marks[0]?.width),
+      [1, 0.5],
+    );
+  });
+
+  it("leaves a gap in a line where a figure is missing", () => {
+    const plot: PlotPicture = {
+      kind: "plot",
+      line: true,
+      places: ["Mon", "Tue", "Wed"],
+      series: [
+        {
+          key: "s0",
+          label: "Hours",
+          before: false,
+          unit: "hours",
+          values: [0, null, 10],
+          texts: ["0 h", "No data", "10 h"],
+        },
+      ],
+      notes: [],
+    };
+    assert.deepEqual(lineRates(plot)[0]?.rates, [0, null, 100]);
+    assert.deepEqual(
+      plotRows(plot).map(({ label, marks }) => [label, marks[0]?.text]),
+      [
+        ["Wed", "10 h"],
+        ["Tue", "No data"],
+        ["Mon", "0 h"],
+      ],
+    );
+  });
+
+  it("filters only the charts that have the field", () => {
+    const urgent = withFilter("priority", "1")(byPriority);
+    assert.ok(urgent);
+    assert.equal(sharedFilter([urgent], "priority"), "1");
+    assert.equal(sharedFilter([urgent, byPriority], "priority"), null);
+    assert.equal(withFilter("storeroom", uuid(50))(byPriority), null);
+  });
+
+  it("refuses dates that run backwards or too long", () => {
+    assert.equal(rangeProblem("2026-12-02", "2026-12-02"), null);
+    assert.equal(rangeProblem("2026-12-02", "2026-12-01"), "wrongOrder");
+    assert.equal(rangeProblem("2010-01-01", "2026-12-01"), "tooLong");
+  });
+});
+
+const world: World = {
+  platform: "ios",
+  fontScale: 1,
+  width: 390,
+  sync: { kind: "synced" } as never,
+};
+const stub = (name: string) =>
+  ({
+    [name]: (props: Record<string, unknown>) =>
+      h("View", { children: props.children ?? [] }),
+  })[name];
+const named = (drawn: Drawn, name: string) =>
+  drawn.parts
+    .filter(({ type }) => typeof type === "function" && type.name === name)
+    .map(({ props }) => props);
+const last = (frames: Drawn[]): Drawn => {
+  const drawn = frames.at(-1);
+  assert.ok(drawn);
+  return drawn;
+};
+const call = (fn: unknown, ...given: unknown[]) => {
+  assert.ok(typeof fn === "function");
+  fn(...given);
+};
+
+describe("the report library in Views", () => {
+  const item = (
+    n: number,
+    over: Partial<ReportLibraryItem> = {},
+  ): ReportLibraryItem => ({
+    report_id: uuid(200 + n),
+    name: `Sample report ${n}`,
+    access: "viewer",
+    owner: { person_id: uuid(300), name: "Sample Owner" },
+    favorite: false,
+    tags: [],
+    opened_at: null,
+    folder_ids: [],
+    ...over,
+  });
+  const section = (read: () => Promise<unknown>) => {
+    const opened: string[] = [];
+    const lost: string[] = [];
+    const mounted = mount(
+      world,
+      "reports/ReportLibrarySection.tsx",
+      "ReportLibrarySection",
+      {
+        ...session,
+        t,
+        readStatus,
+        FIRST_REPORTS: 10,
+        ...Object.fromEntries(
+          [
+            "Field",
+            "FieldGroup",
+            "InfoRow",
+            "LoadFailed",
+            "Section",
+            "Segments",
+            "SkeletonRows",
+            "TextAction",
+          ].map((name) => [name, stub(name)]),
+        ),
+      },
+    );
+    const props = {
+      api: { read },
+      onOpen: (id: string) => opened.push(id),
+      onLost: (error: string) => lost.push(error),
+    };
+    return { draw: () => last(mounted.show(() => props)), opened, lost };
+  };
+
+  it("lists the last opened first, narrows them and opens one", async () => {
+    const reports = [
+      item(1),
+      item(2, { opened_at: AT }),
+      item(3, { favorite: true }),
+    ];
+    const { draw, opened } = section(async () => ok({ reports, folders: [] }));
+    assert.equal(named(draw(), "SkeletonRows").length, 1);
+    await settled();
+    const labels = () => named(draw(), "InfoRow").map(({ label }) => label);
+    assert.deepEqual(labels(), [
+      "Sample report 2",
+      "Sample report 1",
+      "Sample report 3",
+    ]);
+    call(named(draw(), "Segments")[0]?.onChange, "favorites");
+    assert.deepEqual(labels(), ["Sample report 3"]);
+    call(named(draw(), "InfoRow")[0]?.onPress);
+    assert.deepEqual(opened, [uuid(203)]);
+    call(named(draw(), "Field")[0]?.onChangeText, "no such report");
+    assert.deepEqual(labels(), [t("mobile.customReport.library.noMatches")]);
+  });
+
+  it("offers another try after a failed read, and reports a lost sign-in", async () => {
+    let answer: unknown = unreachable;
+    const { draw, lost } = section(async () => answer);
+    draw();
+    await settled();
+    const retry = named(draw(), "LoadFailed")[0]?.onRetry;
+    answer = refused("signed_out");
+    call(retry);
+    await settled();
+    assert.deepEqual(lost, ["signed_out"]);
+  });
+});
+
+describe("a pinned report chart on Home", () => {
+  const pin = (report_pin: HomeReportPin): MonitorPin => ({
+    report_pin,
+    home: {},
+    result:
+      report_pin.state === "available"
+        ? resultOf(resolveHomeReportPin(report_pin, {}))
+        : null,
+  });
+  const slotOf = (data: MonitorPin): MonitorSlot<MonitorPin> => ({
+    value: {
+      site_id: SITE,
+      as_of: AT,
+      filters: session.openingBacklogView.filters,
+      data,
+    },
+    failure: null,
+    refreshing: false,
+    stale: false,
+    expired: false,
+  });
+  const placed = { id: uuid(61), report_id: REPORT, chart_id: CHART };
+  const slot = slotOf(
+    pin({
+      ...placed,
+      state: "available",
+      report_name: "Sample weekly report",
+      chart: byPriority,
+      filters: {},
+    }),
+  );
+
+  it("names its report only while the person may read it", () => {
+    const shown = widgetFace(placed.id, slot);
+    assert.equal(shown.state, "shown");
+    assert.deepEqual(shown.opens, { kind: "custom", report: REPORT });
+    const stale = widgetFace(placed.id, { ...slot, stale: true });
+    assert.equal(stale.state, "shown");
+    assert.equal(stale.opens, null);
+    const gone = widgetFace(
+      placed.id,
+      slotOf(pin({ ...placed, state: "unavailable" })),
+    );
+    assert.equal(gone.state, "unavailable");
+    assert.equal(gone.opens, null);
+  });
+
+  it("opens that report from its card", () => {
+    const opened: string[] = [];
+    const drawn = last(
+      mount(
+        world,
+        "home/HomeWidgets.tsx",
+        "HomeWidgets",
+        {
+          ...session,
+          t,
+          isCompact,
+          useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
+          PLAIN_LAYOUT: {
+            layout_id: null,
+            placements: [],
+            design: session.plainHomeDesign,
+            to_add: [],
+          },
+          homeScreen: () => ({
+            tabs: [],
+            tab_id: null,
+            groups: [
+              {
+                section: null,
+                folded: false,
+                widgets: [
+                  {
+                    pin: { id: placed.id, slot },
+                    size: "medium",
+                    title: null,
+                  },
+                ],
+              },
+            ],
+            out_of_sight: [],
+            to_add: [],
+          }),
+          widgetFace,
+          TextButton: stub("TextButton"),
+        },
+        ["home/HomeCards.tsx"],
+      ).show(() => ({
+        home: {
+          monitor: {
+            subscribe: () => () => {},
+            current: () => ({
+              lost: null,
+              pins: [{ id: placed.id, slot }],
+              widgets: { pins: { value: {}, failure: null, expired: false } },
+            }),
+          },
+          arrange: {
+            subscribe: () => () => {},
+            state: () => ({ status: "ready", editing: null, saved: null }),
+          },
+        },
+        timeZone: "UTC",
+        onOpenBacklog: () => assert.fail("opened Backlog"),
+        onOpenCompliance: () => assert.fail("opened PM compliance"),
+        onOpenReport: (id: string) => opened.push(id),
+      })),
+    );
+    const link = drawn.parts.find(
+      ({ type, props }) =>
+        type === "Press" && props.label === t("mobile.customReport.open"),
+    );
+    call(link?.props.onPress);
+    assert.deepEqual(opened, [REPORT]);
+  });
+});
+
+describe("custom reports in the signed-in app", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+  const shell = source("shell/PhoneShell.tsx");
+
+  it("open from Reports and from Home, over the tab they came from", () => {
+    assert.equal(
+      shell.match(/onOpenReport=\{openCustomReport\}/g)?.length,
+      2,
+      "Home and Reports",
+    );
+    assert.match(
+      shell,
+      /<CustomReportScreen\s[\s\S]*?covered=\{pmTrail\.length > 0 \|\| workOrderOpen !== null\}\s*backLabel=\{tabLabels\[tab\]\}/,
+    );
+  });
+
+  it("belong to one person, site and access, and stop with them", () => {
+    assert.match(
+      shell,
+      /const customOpen = reader !== null && customIn === reader;/,
+    );
+    assert.match(
+      source("SignedIn.tsx"),
+      /reportsOverview\?\.reader\.close\(\);/,
+    );
+  });
+
+  it("read Home's layout again after a chart is pinned", () => {
+    assert.match(
+      shell,
+      /<CustomReportScreen\s[\s\S]*?onPinned=\{\(\) => void phoneHome\?\.arrange\.load\(\)\}/,
+    );
+  });
+
+  it("rest the tab behind them", () => {
+    assert.match(
+      shell,
+      /const reportOpen = complianceOpen \|\| backlogOpen \|\| customOpen;/,
+    );
+    assert.match(shell, /const backlogReading = \{[^}]*customOpen \|\|/);
+  });
+});

@@ -232,10 +232,14 @@ export interface WidgetBar {
   share: number;
 }
 
-/** The report behind a pin, with the settings its figures were read with. */
+/**
+ * The report behind a pin: a standard one with the settings its figures were
+ * read with, or the published custom report a chart comes from.
+ */
 export type PinOpening =
   | { kind: "backlog"; view: BacklogView }
-  | { kind: "pm_compliance"; view: PmComplianceViewSettings };
+  | { kind: "pm_compliance"; view: PmComplianceViewSettings }
+  | { kind: "custom"; report: string };
 
 export interface WidgetFace {
   id: string;
@@ -460,10 +464,14 @@ export function widgetFace(
   const name = title ?? card.name;
   if (card.state === "unread") return bare("failed", name);
   const { missed, ...body } = faceBody(card, !stale);
+  const opens: PinOpening | null =
+    "report_pin" in value.data
+      ? { kind: "custom", report: value.data.report_pin.report_id }
+      : body.opens;
   return {
     ...bare("shown", name),
     ...body,
-    opens: stale ? null : body.opens,
+    opens: stale ? null : opens,
     warning: missed
       ? ((body.lines.find(({ tone }) => tone === "amber") ?? body.lines[0])
           ?.text ?? null)

@@ -84,12 +84,35 @@ const pmPin: session.MonitorViewPin = {
   }),
 };
 
+const REPORT = "10000000-0000-4000-8000-000000000003";
+const CHART = "10000000-0000-4000-8000-000000000004";
+const reportPin: session.AvailableHomeReportPin = {
+  id: "10000000-0000-4000-8000-000000000005",
+  report_id: REPORT,
+  chart_id: CHART,
+  state: "available",
+  report_name: "Sample weekly report",
+  chart: session.newReportChart(CHART, "backlog_count"),
+  filters: {},
+};
+const pinnedChart = session.resolveHomeReportPin(reportPin, {});
+assert.ok(pinnedChart.measure === "backlog_count");
+const customPin: session.MonitorReportPin = {
+  report_pin: reportPin,
+  home: {},
+  result: { source: "backlog", chart: pinnedChart, backlog },
+};
+
 const labels = {
   backlog: t("mobile.home.m5.backlog.report"),
   pm_compliance: t("mobile.home.m5.widgets.openCompliance"),
+  custom: t("mobile.customReport.open"),
 };
+type Shown = session.MonitorViewPin | session.MonitorReportPin;
+const kindOf = (shown: Shown) =>
+  "pin" in shown ? shown.pin.kind : ("custom" as const);
 
-async function home(test: TestContext, shown: session.MonitorViewPin) {
+async function home(test: TestContext, shown: Shown) {
   const reading = <T>(data: T) => ({
     kind: "ok" as const,
     value: {
@@ -101,9 +124,16 @@ async function home(test: TestContext, shown: session.MonitorViewPin) {
   });
   const failed = { kind: "failed", reason: "no_connection" } as const;
   const server: {
-    listed: session.HomePin[];
+    listed: session.MonitorListedPin[];
     pin: session.MonitorRead<session.MonitorPin>;
-  } = { listed: [shown.pin], pin: reading(shown) };
+  } = {
+    listed: [
+      "pin" in shown
+        ? shown.pin
+        : { id: shown.report_pin.id, kind: "report" as const },
+    ],
+    pin: reading(shown),
+  };
   const monitor = session.createMonitor({
     reads: {
       widget: async (widget) =>
@@ -160,16 +190,17 @@ async function home(test: TestContext, shown: session.MonitorViewPin) {
           onOpenBacklog: (view: unknown) => opened.push(["backlog", view]),
           onOpenCompliance: (view: unknown) =>
             opened.push(["pm_compliance", view]),
+          onOpenReport: (report: string) => opened.push(["custom", report]),
         }))
         .at(-1)?.parts ?? [];
     assert.ok(parts.length > 0);
     const press = parts.find(
       ({ type, props }) =>
-        type === "Press" && props.label === labels[shown.pin.kind],
+        type === "Press" && props.label === labels[kindOf(shown)],
     )?.props.onPress;
     return typeof press === "function" ? () => void press() : null;
   };
-  return { monitor, server, opened, link, failed };
+  return { monitor, server, opened, link, failed, reading };
 }
 
 describe("opening the report behind a Home pin", () => {
@@ -198,8 +229,36 @@ describe("opening the report behind a Home pin", () => {
     assert.deepEqual(opened, [["pm_compliance", pmSettings]]);
   });
 
-  for (const shown of [backlogPin, pmPin]) {
-    const { kind } = shown.pin;
+  it("opens the published report a pinned chart comes from", async (test) => {
+    const { link, opened } = await home(test, customPin);
+    const press = link();
+    assert.ok(press);
+    press();
+    assert.deepEqual(opened, [["custom", REPORT]]);
+  });
+
+  it("opens no custom report once it is closed to the person", async (test) => {
+    const { monitor, server, link, opened, reading } = await home(
+      test,
+      customPin,
+    );
+    const press = link();
+    assert.ok(press);
+    const { id, report_id, chart_id } = reportPin;
+    const closed: session.MonitorReportPin = {
+      report_pin: { id, report_id, chart_id, state: "unavailable" },
+      home: {},
+      result: null,
+    };
+    server.pin = reading(closed);
+    await monitor.refresh();
+    assert.equal(link(), null);
+    press();
+    assert.deepEqual(opened, []);
+  });
+
+  for (const shown of [backlogPin, pmPin, customPin]) {
+    const kind = kindOf(shown);
 
     it(`${kind}: offers no link while its figures are out of date`, async (test) => {
       const { monitor, server, link, opened, failed } = await home(test, shown);

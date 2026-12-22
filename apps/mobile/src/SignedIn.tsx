@@ -211,7 +211,10 @@ import {
 } from "./pms/store.ts";
 import { usePushRegistration, usePushTap } from "./push/phone";
 import { phoneArrangement } from "./reports/arrangement-storage.ts";
+import { customReportApi } from "./reports/custom-report-api.ts";
+import { customReportStore } from "./reports/custom-report-store.ts";
 import { exportStore } from "./reports/export-store.ts";
+import { reportLibraryApi } from "./reports/library-api.ts";
 import { overviewApi } from "./reports/overview-api.ts";
 import { overviewStore } from "./reports/overview-store.ts";
 import { shareReportCsv } from "./reports/share-report-csv.ts";
@@ -899,6 +902,7 @@ export function SignedIn({
   const reportsOverview = useMemo(() => {
     if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);
+    const pins = homePinsApi(server, token, siteId);
     const lost = (error: "signed_out" | "session_ended") =>
       callbacks.current.onLost(error);
     return {
@@ -916,7 +920,14 @@ export function SignedIn({
       }),
       views: backlogViewsApi(server, token, siteId),
       pmViews: complianceViewsApi(server, token, siteId),
-      pins: homePinsApi(server, token, siteId),
+      pins,
+      library: reportLibraryApi(server, token, siteId),
+      reader: customReportStore({
+        api: customReportApi(server, token, siteId),
+        pins,
+        newId: newDeviceId,
+        onLost: lost,
+      }),
       onLost: lost,
     };
   }, [server, token, personId, siteId, backlogFor]);
@@ -924,6 +935,7 @@ export function SignedIn({
     () => () => {
       reportsOverview?.overview.close();
       reportsOverview?.exporter.close();
+      reportsOverview?.reader.close();
     },
     [reportsOverview],
   );
