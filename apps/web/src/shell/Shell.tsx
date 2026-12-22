@@ -2636,6 +2636,16 @@ export function Shell({
           ) : settings === "reports" ? (
             <PmComplianceReport
               pmc={pmCompliance}
+              planning={
+                workOrders?.schedule && mayHere(session, "planWorkOrders")
+                  ? {
+                      siteId: site.id,
+                      schedule: workOrders.schedule,
+                      onSaved: (text) => notify(text, true),
+                      onRefused: sites.onSitesChanged,
+                    }
+                  : undefined
+              }
               views={reportViews}
               onOpenOrder={
                 workOrders

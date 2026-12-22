@@ -252,6 +252,7 @@ function opened(
   more: Record<string, unknown> = {},
   onOpenPm: ComplianceReportProps["onOpenPm"] = () => {},
   orderLinks: ComplianceReportProps["orderLinks"] = null,
+  planning: ComplianceReportProps["planning"] = null,
 ) {
   const m = mount(
     { ...world, platform },
@@ -268,6 +269,7 @@ function opened(
     onClose: () => {},
     onOpenPm,
     orderLinks,
+    planning,
   };
   return async (now = online) => {
     props.online = now;
@@ -647,6 +649,43 @@ describe("PM work needing attention on a phone (#1263)", () => {
       open.mock.calls.map((call) => call.arguments),
       [["b", title]],
     );
+  });
+
+  it("lets only a Planner with a connection pick work to change (#1264)", async () => {
+    const planning = {} as NonNullable<ComplianceReportProps["planning"]>;
+    const RecoveryPlanSheet = stub("RecoveryPlanSheet");
+    const boxes = (drawn: Drawn) =>
+      within(drawn, "RecoveryPage").parts.filter(
+        (p) => p.type === "Press" && p.props.role === "checkbox",
+      );
+    const reader = opened(phone().store);
+    openRecovery(await reader());
+    assert.equal(boxes(await reader()).length, 0);
+
+    const more = { RecoveryPlanSheet };
+    const show = opened(
+      phone().store,
+      true,
+      "ios",
+      more,
+      () => {},
+      null,
+      planning,
+    );
+    openRecovery(await show());
+    const change = async () => {
+      const page = within(await show(), "RecoveryPage");
+      return named(page, "PrimaryButton")[0];
+    };
+    assert.equal((await change())?.disabled, true);
+    const second = boxes(await show())[1];
+    assert.ok(second);
+    (second.props.onPress as () => void)();
+    const button = await change();
+    assert.equal(button?.label, session.pmRecoverySelectedText(1));
+    (button?.onPress as () => void)();
+    assert.deepEqual(named(await show(), "RecoveryPlanSheet")[0]?.ids, ["b"]);
+    assert.equal(boxes(await show(false)).length, 0);
   });
 
   it("drops the report too when Hum refuses the list", async () => {

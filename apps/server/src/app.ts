@@ -3714,7 +3714,9 @@ export function createApp({
             ? 403
             : result.error === "not_found"
               ? 404
-              : 400,
+              : "review" in result
+                ? 409
+                : 400,
         );
       return c.json(result);
     };
@@ -3743,6 +3745,18 @@ export function createApp({
     app.get(
       "/api/sites/:siteId/pm-compliance/recovery",
       reportRoute((person, site) => pmCompliance.recovery(person, site)),
+    );
+    app.post(
+      "/api/sites/:siteId/pm-compliance/recovery/review",
+      reportRoute(async (person, site, c) =>
+        pmCompliance.reviewRecovery(person, site, await readBody(c)),
+      ),
+    );
+    app.post(
+      "/api/sites/:siteId/pm-compliance/recovery/confirm",
+      reportRoute(async (person, site, c) =>
+        pmCompliance.confirmRecovery(person, site, await readBody(c)),
+      ),
     );
     app.put(
       "/api/sites/:siteId/pm-compliance-target",

@@ -398,6 +398,23 @@ export function draftPmPlacements({
   };
 }
 
+/** Why the crew can't take work on `shift`, or on no shift yet when null. */
+export function shiftCrewProblem(
+  crewId: string | null,
+  shift: Pick<SiteShift, "id" | "name"> | null,
+  crews: readonly SiteCrew[],
+): string | null {
+  if (crewId === null) return null;
+  const crew = crews.find((c) => c.id === crewId && c.archived_at === null);
+  if (!crew) return t("session.week-draft.placementProblem");
+  return shift && crew.shift_id !== shift.id
+    ? t("session.week-draft.placementProblem.2", {
+        name: crew.name,
+        name2: shift.name,
+      })
+    : null;
+}
+
 /**
  * Why a placement can't enter the schedule now, or null. The preview judges
  * the day and shift; the crew must be a live crew on that shift; only
@@ -409,17 +426,8 @@ export function placementProblem(
   crews: readonly SiteCrew[],
 ): string | null {
   if (!preview.ok) return preview.message;
-  if (placement.crew_id !== null) {
-    const crew = crews.find(
-      (c) => c.id === placement.crew_id && c.archived_at === null,
-    );
-    if (!crew) return t("session.week-draft.placementProblem");
-    if (crew.shift_id !== preview.shift.id)
-      return t("session.week-draft.placementProblem.2", {
-        name: crew.name,
-        name2: preview.shift.name,
-      });
-  }
+  const crew = shiftCrewProblem(placement.crew_id, preview.shift, crews);
+  if (crew) return crew;
   if (placement.order.status === "approved")
     return t("session.week-draft.placementProblem.3");
   if (placement.order.status !== "planned")

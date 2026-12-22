@@ -184,6 +184,7 @@ import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { complianceApi } from "./pm-compliance/api.ts";
 import { PM_COMPLIANCE_START } from "./pm-compliance/model.ts";
+import { recoveryPlanApi } from "./pm-compliance/recovery-plan-api.ts";
 import { phoneCompliance } from "./pm-compliance/storage.ts";
 import { complianceStore } from "./pm-compliance/store.ts";
 import { pmsApi } from "./pms/api.ts";
@@ -824,6 +825,11 @@ export function SignedIn({
     [server, token, personId, siteId, readsCompliance],
   );
   useEffect(() => () => compliance?.close(), [compliance]);
+  const recoveryPlan = useMemo(
+    () =>
+      siteId && readsCompliance ? recoveryPlanApi(server, token, siteId) : null,
+    [server, token, siteId, readsCompliance],
+  );
   const backlogFor = backlogScope(session, personId);
   const backlog = useMemo(
     () =>
@@ -2658,6 +2664,7 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             compliance={compliance}
+            recoveryPlan={recoveryPlan}
             backlog={backlog}
             purchaseOrder={purchaseOrder}
             parts={{

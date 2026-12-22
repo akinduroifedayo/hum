@@ -68,6 +68,7 @@ import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
+import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
@@ -89,10 +90,13 @@ export function PmComplianceReport({
   layout,
   narrow,
   views,
+  planning,
   onOpenOrder,
   onOpenPm,
 }: {
   pmc: PmCompliance;
+  /** Given to a Planner, who may change the work in the recovery list. */
+  planning?: RecoveryPlanning | undefined;
   siteName: string;
   timeZone: string;
   layout: Layout;
@@ -231,6 +235,8 @@ export function PmComplianceReport({
           />
         )}
         <RecoveryPlate
+          key={planning?.siteId}
+          planning={planning}
           recovery={pmc.recovery}
           online={pmc.online}
           timeZone={timeZone}

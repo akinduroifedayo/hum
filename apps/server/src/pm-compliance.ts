@@ -32,6 +32,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import { readPmRecovery } from "./pm-recovery.ts";
+import { confirmPmRecovery, reviewPmRecovery } from "./pm-recovery-plan.ts";
 import { type PmError, pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
@@ -454,6 +455,12 @@ export function createPmComplianceService({
 
     recovery: (person: string, site: string) =>
       readPmRecovery(pool, person, site, new Date(now())),
+
+    reviewRecovery: (person: string, site: string, raw: unknown) =>
+      reviewPmRecovery(pool, person, site, raw, new Date(now())),
+
+    confirmRecovery: (person: string, site: string, raw: unknown) =>
+      confirmPmRecovery(pool, person, site, raw, new Date(now())),
 
     async saveTarget(
       person: string,

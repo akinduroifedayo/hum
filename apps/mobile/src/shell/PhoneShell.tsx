@@ -9,6 +9,7 @@ import {
   humMarkTiles,
   type LabelRecord,
   mayHere,
+  type PmRecoveryPlanApi,
   purchaseCopy,
   type Session,
   siteToday,
@@ -1179,6 +1180,8 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for a Manager who reads site records (#523). */
   compliance?: ComplianceStore | null;
+  /** Reviews and saves changes to the recovery list's work, for a Planner. */
+  recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
@@ -1229,6 +1232,7 @@ function Frame({
   ownRequests,
   syncedAt = null,
   compliance = null,
+  recoveryPlan = null,
   backlog = null,
   parts = null,
   purchaseOrder,
@@ -2995,6 +2999,22 @@ function Frame({
                   visible: reportOrders,
                   open: (id, source) =>
                     setWorkOrderOpen({ kind: "page", id, returnLabel: source }),
+                }
+              : null
+          }
+          planning={
+            recoveryPlan && workOrders && plans
+              ? {
+                  api: recoveryPlan,
+                  schedule: workOrders.schedule,
+                  onSaved: (text) => {
+                    showMessage(text);
+                    workOrders.week?.refresh();
+                  },
+                  onRefused: () => {
+                    showMessage(purchaseCopy.denied);
+                    workOrders.week?.refresh();
+                  },
                 }
               : null
           }

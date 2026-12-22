@@ -74,6 +74,25 @@ async function openJobs(
   return jobs;
 }
 
+/** The site's open PM work now, or null when there is no such site. */
+export async function pmRecoveryAt(
+  db: PoolClient,
+  site: string,
+  now: Date,
+): Promise<PmRecoveryAnswer | null> {
+  const found = await db.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id=$1 AND deleted_at IS NULL",
+    [site],
+  );
+  const zone = found.rows[0]?.time_zone;
+  if (!zone) return null;
+  const today = siteToday(now, zone);
+  return {
+    today,
+    rows: pmRecoveryRows(await openJobs(db, site, now), today),
+  };
+}
+
 export async function readPmRecovery(
   pool: Pool,
   person: string,
@@ -85,17 +104,7 @@ export async function readPmRecovery(
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     if (!(await readablePmSite(client, person, site)))
       return { error: "not_found" };
-    const found = await client.query<{ time_zone: string }>(
-      "SELECT time_zone FROM site WHERE id=$1 AND deleted_at IS NULL",
-      [site],
-    );
-    const zone = found.rows[0]?.time_zone;
-    if (!zone) return { error: "not_found" };
-    const today = siteToday(now, zone);
-    return {
-      today,
-      rows: pmRecoveryRows(await openJobs(client, site, now), today),
-    };
+    return (await pmRecoveryAt(client, site, now)) ?? { error: "not_found" };
   } finally {
     await client.query("ROLLBACK");
     client.release();
