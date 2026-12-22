@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type AskScope,
   type ConnectedReportChart,
   connectReportCharts,
   projectReportChart,
@@ -15,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { chartAskScope } from "../../ask/ask-model.ts";
 import { momentText } from "../../audit-model.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
@@ -28,6 +30,7 @@ import {
   type ReportLeaveGuard,
   useReportLeave,
 } from "../builder/useReportLeave.ts";
+import { RunChartInsight } from "../ChartInsight.tsx";
 import { CombinedSection } from "../combined/CombinedSection.tsx";
 import { RecordsSheet } from "./RecordsSheet.tsx";
 import { ReportBody } from "./ReportBody.tsx";
@@ -64,6 +67,8 @@ interface PageProps {
   /** Runs once leaving is settled, so it asks nothing more. */
   onOpenBuilder: (reportId: string) => void;
   onOpenOrder?: (id: string) => void;
+  /** Asks in the shell's Ask Hum panel about one chart's jobs. */
+  onAsk?: ((scope: AskScope) => void) | undefined;
 }
 
 export function BackButton({
@@ -218,6 +223,7 @@ function OpenReport({
   onBack,
   onOpenBuilder,
   onOpenOrder,
+  onAsk,
   viewer,
   state,
 }: PageProps & { viewer: ReportViewer; state: OpenViewer }) {
@@ -297,7 +303,12 @@ function OpenReport({
     const own = state.selection?.chart === id ? state.selection : null;
     const at = own ? groups.findIndex(({ key }) => key === own.key) : -1;
     const linked = pages.links.some(({ from }) => from === id);
-    return (
+    const explained =
+      run !== null &&
+      chart.effect !== "filter" &&
+      chart.effect !== "incomplete";
+    const scope = chartAskScope("reports", whole);
+    const row = (
       <div className="rvw-row">
         {group !== null && groups.length > 0 ? (
           <SelectField
@@ -342,6 +353,23 @@ function OpenReport({
           </button>
         ) : null}
       </div>
+    );
+    return (
+      <>
+        {row}
+        {explained ? (
+          <RunChartInsight
+            site={site}
+            run={run.id}
+            chart={id}
+            name={name}
+            timeZone={timeZone}
+            online={online}
+            onAsk={onAsk && scope ? () => onAsk(scope) : undefined}
+            onRefused={() => void viewer.recheck()}
+          />
+        ) : null}
+      </>
     );
   };
 

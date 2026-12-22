@@ -18,6 +18,7 @@ import type { SiteMeasure } from "@hum/session/site-performance";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
+import type { AskedChart } from "../ask/chart-scope.ts";
 import { TextButton } from "../auth/ui";
 import { datesText } from "../pm-compliance/copy.ts";
 import type { PinnedChart } from "../reports/custom-report-store.ts";
@@ -36,9 +37,12 @@ import {
   measureRows,
 } from "./figures.ts";
 import { CodeTag, HomeCard, HomeLink } from "./HomeCards";
+import { HomeInsight, type HomeInsightActions } from "./HomeInsight";
+import { HomeStart, PublishedWidgets } from "./HomeStart";
 import { HomeWidgets, Line } from "./HomeWidgets";
 import { type AdminLink, adminLinks, type PhoneHome } from "./phone-home.ts";
 import type { RoleSection } from "./role-today.ts";
+import { showsOwnHome } from "./start.ts";
 import { blockedText, storeGroups } from "./stores.ts";
 
 const ROWS_SHOWN = 5;
@@ -48,6 +52,9 @@ export interface HomePanelsProps {
   session: Session;
   personId: string;
   timeZone: string;
+  online: boolean;
+  /** Where Home's Insight leads. */
+  insight: HomeInsightActions;
   /** What Home already draws, so no measure shows twice. */
   sections: readonly RoleSection[];
   onOpenWorkOrder: (id: string) => void;
@@ -55,6 +62,8 @@ export interface HomePanelsProps {
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
   /** Opens the published report a pinned chart comes from, at that chart. */
   onOpenReport?: ((report: string, pinned: PinnedChart) => void) | undefined;
+  /** Starts Ask Hum from a pinned chart. Absent while AI is off or offline. */
+  onAskChart?: ((asked: AskedChart) => void) | undefined;
   /** Opens a purchase in its review. Without it the purchases only show. */
   onOpenApproval?: ((approval: SiteApproval) => void) | undefined;
   /** What the phone can open for an Admin. */
@@ -63,17 +72,20 @@ export interface HomePanelsProps {
   edit?: ReactNode;
 }
 
-/** Each role's own cards, then the widgets this person pinned. */
+/** Each role's own cards, then this person's widgets or the published layout Home opens with. */
 export function HomePanels({
   home,
   session,
   personId,
   timeZone,
+  online,
+  insight,
   sections,
   onOpenWorkOrder,
   onOpenBacklog,
   onOpenCompliance,
   onOpenReport,
+  onAskChart,
   onOpenApproval,
   destinations,
   edit = null,
@@ -81,6 +93,11 @@ export function HomePanels({
   const monitor = useSyncExternalStore(
     home.monitor.subscribe,
     home.monitor.current,
+  );
+  const start = useSyncExternalStore(home.start.subscribe, home.start.state);
+  const { editing } = useSyncExternalStore(
+    home.arrange.subscribe,
+    home.arrange.state,
   );
   const held = session.rolesAt[session.currentSiteCode] ?? [];
   const above = sections.flatMap((section): SiteMeasure[] => {
@@ -100,6 +117,7 @@ export function HomePanels({
   return (
     <View style={styles.stack}>
       {edit}
+      <HomeStart home={home} online={online} timeZone={timeZone} />
       <BlockedCards
         session={session}
         monitor={monitor}
@@ -130,13 +148,31 @@ export function HomePanels({
           />
         </>
       ) : null}
-      <HomeWidgets
+      <HomeInsight
         home={home}
         timeZone={timeZone}
-        onOpenBacklog={onOpenBacklog}
-        onOpenCompliance={onOpenCompliance}
-        onOpenReport={onOpenReport}
+        online={online}
+        {...insight}
       />
+      {start.board && !editing ? (
+        <PublishedWidgets
+          key={start.board.id}
+          board={start.board}
+          monitor={home.monitor}
+          timeZone={timeZone}
+          onOpen={{ backlog: onOpenBacklog, compliance: onOpenCompliance }}
+        />
+      ) : null}
+      {editing || showsOwnHome(start) ? (
+        <HomeWidgets
+          home={home}
+          timeZone={timeZone}
+          onOpenBacklog={onOpenBacklog}
+          onOpenCompliance={onOpenCompliance}
+          onOpenReport={onOpenReport}
+          onAskChart={onAskChart}
+        />
+      ) : null}
     </View>
   );
 }

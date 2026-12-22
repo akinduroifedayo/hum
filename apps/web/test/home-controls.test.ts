@@ -8,12 +8,14 @@ import {
   compareBacklog,
   homeReportPinFrom,
   newReportChart,
+  openingBacklogView,
   type Session,
   sampleSession,
   siteDayTime,
   withRole,
 } from "@hum/session";
 import ts from "typescript";
+import type { HomeInsightShown } from "../src/home/home-insight.ts";
 import { createHomeVisit } from "../src/home/useHome.ts";
 
 const src = new URL("../src/", import.meta.url);
@@ -52,12 +54,16 @@ registerHooks({
   },
 });
 
-const { createElement } = createRequire(import.meta.url)("react");
+const { createElement, Fragment } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Breakdown, SiteSections, SiteWork } = await import(
   "../src/home/HomeDuties.tsx"
 );
-const { HomeInsight } = await import("../src/home/HomeInsight.tsx");
+const { HomeInsight, HomeWarnings } = await import(
+  "../src/home/HomeInsight.tsx"
+);
+const { HomeDutyGroups } = await import("../src/home/HomeParts.tsx");
+const { BacklogAges } = await import("../src/home/HomeBacklog.tsx");
 const { PinCard } = await import("../src/home/HomePins.tsx");
 const { ReportNotOpen } = await import("../src/reports/viewer/ReportPage.tsx");
 
@@ -355,27 +361,124 @@ describe("the Insight's work orders", () => {
     locations: [],
     assigned: [],
   };
-  const draw = (insightOpen: boolean) =>
-    renderToStaticMarkup(
-      createElement(HomeInsight, {
-        change: compareBacklog(
-          backlog("2026-12-15T15:00:00.000Z", []),
-          backlog("2026-12-22T15:00:00.000Z", [joined]),
-        ),
-        monitor: { retry: async () => {} },
-        visit: { insightOpen },
-        offset: () => 0,
-        context,
-        onReport: () => {},
-        onAsk: undefined,
-      }),
+  const before = backlog("2026-12-15T15:00:00.000Z", []);
+  const after = backlog("2026-12-22T15:00:00.000Z", [joined]);
+  const change = compareBacklog(before, after);
+  const read = {
+    ...slot,
+    value: {
+      site_id: "site-1",
+      as_of: "2026-12-22T15:20:00.000Z",
+      filters: openingBacklogView.filters,
+      data: {
+        before,
+        after,
+        insight: { ai: true, hidden: false, offered: true },
+      },
+    },
+  };
+  const card = (insight: HomeInsightShown) =>
+    createElement(HomeInsight, {
+      insight,
+      monitor: { reread: async () => {} },
+      offset: () => 0,
+      context,
+      onJobs: () => {},
+      onRefresh: () => {},
+      onSettled: () => {},
+      onReport: () => {},
+      onAsk: undefined,
+    });
+  const observation = (open: boolean) =>
+    card(
+      open ? { kind: "open", change, jobs: read } : { kind: "closed", change },
+    );
+  const draw = (open: boolean) => renderToStaticMarkup(observation(open));
+
+  const roles = (insight: ReturnType<typeof observation> | null) =>
+    createElement(
+      HomeDutyGroups,
+      { insight },
+      null,
+      createElement(
+        Fragment,
+        null,
+        createElement("h2", null, "My work"),
+        createElement("h2", null, "Crew attention"),
+      ),
+      createElement("h2", null, "Site performance"),
+      createElement("h2", null, "Stores"),
     );
 
-  it("are open again after a return only if the person left them open", () => {
-    assert.match(draw(true), /aria-expanded="true"[\s\S]*Replace belt/);
+  it("places one Insight after the complete primary duty and before secondary duties", () => {
+    const html = renderToStaticMarkup(roles(observation(true)));
+    assert.match(
+      html,
+      /My work[\s\S]*Crew attention[\s\S]*Replace belt[\s\S]*Site performance[\s\S]*Stores/,
+    );
+    assert.equal(html.match(/Replace belt/g)?.length, 1);
+  });
+
+  it("leaves duties, required warnings and manual evidence in place without an Insight", () => {
+    const current = {
+      ...backlog("2026-12-22T15:00:00.000Z", [
+        joined,
+        { ...joined, id: "wo-2", code: "WO-0002", title: "Check seals" },
+      ]),
+      limits: { count: 1, hours: null },
+    };
+    const html = renderToStaticMarkup(
+      createElement(
+        Fragment,
+        null,
+        createElement(HomeWarnings, { backlog: current }),
+        roles(null),
+        createElement(BacklogAges, {
+          backlog: current,
+          change: null,
+          records: null,
+          context,
+          onReport: () => {},
+          onAsk: undefined,
+        }),
+      ),
+    );
+    assert.match(
+      html,
+      /home-warnings[\s\S]*My work[\s\S]*Crew attention[\s\S]*Site performance[\s\S]*Stores[\s\S]*Open in Reports[\s\S]*Replace belt/,
+    );
+    assert.doesNotMatch(html, /Hide insights|>Dismiss</);
+  });
+
+  it("show only while open, with when they were last read", () => {
+    const shown = draw(true);
+    assert.match(shown, /aria-expanded="true"[\s\S]*Replace belt/);
+    assert.ok(
+      shown.includes(
+        `Updated ${siteDayTime("2026-12-22T15:20:00.000Z", context.timeZone)}`,
+      ),
+    );
     const shut = draw(false);
     assert.match(shut, /aria-expanded="false"/);
     assert.doesNotMatch(shut, /Replace belt/);
+  });
+
+  it("wait for this person's access to be checked, and say when that fails", () => {
+    const waiting = renderToStaticMarkup(
+      card({ kind: "open", change, jobs: { ...slot, refreshing: true } }),
+    );
+    assert.match(waiting, /Loading Backlog changed/);
+    assert.doesNotMatch(waiting, /Replace belt/);
+    const failed = renderToStaticMarkup(
+      card({
+        kind: "open",
+        change: null,
+        jobs: { ...slot, failure: "failed" },
+      }),
+    );
+    assert.match(failed, /This didn’t load[\s\S]*Try again/);
+    assert.match(failed, /Hide jobs/);
+    assert.doesNotMatch(failed, /Replace belt|Open in Reports|Dismiss/);
   });
 });
 

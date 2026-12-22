@@ -124,6 +124,26 @@ describe("the phone's Backlog copy", () => {
     );
     assert.equal(asked[0], "https://hum.example.test/api/sites/s%201/backlog");
   });
+
+  it("asks for a change on exact dates, or the last 7 days without any", async () => {
+    const asked: string[] = [];
+    const { change } = backlogApi("https://hum.example.test", "token", "s1", {
+      fetch: async (url) => {
+        asked.push(url);
+        return Response.json({});
+      },
+    });
+    await change();
+    await change({
+      from: "2026-12-15T15:00:00.000Z",
+      to: "2026-12-22T15:00:00.000Z",
+    });
+    const path = "https://hum.example.test/api/sites/s1/backlog/change";
+    assert.deepEqual(asked, [
+      path,
+      `${path}?from=2026-12-15T15%3A00%3A00.000Z&to=2026-12-22T15%3A00%3A00.000Z`,
+    ]);
+  });
 });
 
 const input = (

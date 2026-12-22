@@ -1,0 +1,19 @@
+.chart-insight {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.chart-insight :is(p, ul) {
+  margin: 0;
+}
+.chart-insight ul {
+  display: grid;
+  gap: var(--space-unit);
+  padding-inline-start: var(--space-xl);
+}
+.chart-insight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}

@@ -20,8 +20,17 @@ export type { BacklogError };
 
 const CAUSES_TIMEOUT_MS = 65_000;
 
+/** The two instants a Backlog change compares. */
+export interface BacklogRange {
+  from: string;
+  to: string;
+}
+
 export interface BacklogChangeApi {
-  change(): Promise<Answer<BacklogChangeAnswer, BacklogError>>;
+  /** Compares the dates in `range`, or the last 7 days without one. */
+  change(
+    range?: BacklogRange | null,
+  ): Promise<Answer<BacklogChangeAnswer, BacklogError>>;
   dismiss(as_of: string): Promise<Answer<null, BacklogError>>;
   setInsights(hidden: boolean): Promise<Answer<null, BacklogError>>;
   causes(
@@ -60,9 +69,11 @@ export function backlogApi(
   return {
     read: () =>
       call(path, { method: "GET", secret: true, token }, parseBacklog),
-    change: () =>
+    change: (range = null) =>
       call(
-        `${path}/change`,
+        range
+          ? `${path}/change?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`
+          : `${path}/change`,
         { method: "GET", secret: true, token },
         parseBacklogChange,
       ),

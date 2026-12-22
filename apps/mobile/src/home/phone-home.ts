@@ -1,6 +1,7 @@
 import {
   createMonitor,
   createShortageBoard,
+  currentSite,
   type HomeDestinations,
   type MonitorRead,
   type MonitorReads,
@@ -20,11 +21,18 @@ import {
   siteHomeView,
 } from "@hum/session/site-home";
 import type { SiteMeasure } from "@hum/session/site-performance";
+import type { BacklogChangeApi, BacklogRange } from "../backlog/api.ts";
+import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
+import { createHomeInsight, type HomeInsightApi } from "./insight.ts";
+import { createInsightJobs, type InsightJobs } from "./insight-jobs.ts";
 import type { HomeLayoutApi } from "./layout-api.ts";
+import { createPhoneStart, type PhoneStartApi } from "./start.ts";
 
-export interface PhoneHomeReads {
+export interface PhoneHomeReads
+  extends Pick<PhoneStartApi, "defaults" | "summary"> {
   monitor: MonitorReads;
+  insight: HomeInsightApi & Pick<BacklogChangeApi, "change">;
   layout: HomeLayoutApi;
   site: SiteHomeReads;
   shortages: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
@@ -54,11 +62,13 @@ export function openPhoneHome({
   reads,
   access,
   onLost,
+  onInsightSaved,
   dataChanged,
 }: {
   reads: PhoneHomeReads;
   access: () => PhoneHomeAccess;
   onLost: (error: ArrangeLoss) => void;
+  onInsightSaved?: (choice: InsightChoice) => void;
   /** Announces a change made on this phone. */
   dataChanged?: (listener: () => void) => () => void;
 }) {
@@ -75,7 +85,29 @@ export function openPhoneHome({
     filters: openingBacklogView.filters,
     ...changes,
   });
+  const insight = createHomeInsight({
+    api: reads.insight,
+    monitor,
+    onLost: lose,
+    onSaved: onInsightSaved,
+  });
   const arrange = createHomeArrange({ api: reads.layout, onLost: lose });
+  const start = createPhoneStart({
+    siteId: currentSite(session).id,
+    api: {
+      defaults: reads.defaults,
+      layouts: reads.layout,
+      summary: reads.summary,
+    },
+    may: () => {
+      const now = access().session;
+      return (
+        mayOpenPhoneHome(now) && now.currentSiteCode === session.currentSiteCode
+      );
+    },
+    onLost: lose,
+    onChanged: () => void arrange.load(),
+  });
   const scope = siteHomeScope(session, person_id, reads.site);
   const site = scope && createSiteHome();
   const shortages = mayReadShortages(session)
@@ -89,17 +121,45 @@ export function openPhoneHome({
     shortages?.subscribe(watch(shortages.current)),
   ];
   void arrange.load();
+  void start.load();
   if (site) void site.open(scope);
+  const refreshing = new Set<() => void>();
   return {
     monitor,
+    insight,
+    /** The jobs behind the observation on `dates`, whatever Home shows later. */
+    insightJobs: (dates: BacklogRange): InsightJobs =>
+      createInsightJobs({
+        api: reads.insight,
+        monitor,
+        dates,
+        onLost: (loss) => {
+          if (loss === "session") lose("session_ended");
+        },
+        refreshes: (listener) => {
+          refreshing.add(listener);
+          const unhear = dataChanged?.(listener);
+          return () => {
+            refreshing.delete(listener);
+            unhear?.();
+          };
+        },
+      }),
     arrange,
+    start,
     site,
     shortages,
+    /** After a pin or layout change made elsewhere on this phone; a first pin can change how Home opens. */
+    async layoutChanged(): Promise<void> {
+      await Promise.all([arrange.load(), start.load()]);
+    },
     /** As when a person pulls down or the app comes back. */
     async refresh(): Promise<void> {
+      for (const again of refreshing) again();
       await Promise.all([
         monitor.refresh(),
         arrange.load(),
+        start.refresh(),
         site?.refresh(),
         shortages?.refresh(),
       ]);
@@ -108,7 +168,9 @@ export function openPhoneHome({
       ended = true;
       for (const stop of unwatch) stop?.();
       monitor.close();
+      insight.close();
       arrange.close();
+      start.close();
       if (site) void site.open(null);
       shortages?.close();
     },

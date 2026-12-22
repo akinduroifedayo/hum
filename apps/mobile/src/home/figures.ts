@@ -13,6 +13,7 @@ import {
   type ReportFigure,
   type ReportGap,
   type ReportProjection,
+  type ReportResult,
 } from "@hum/session";
 import type { SiteHomeView } from "@hum/session/site-home";
 import {
@@ -453,6 +454,37 @@ function customOpening({
         changed.map(({ field, value }) => [field, value]),
       ),
     },
+  };
+}
+
+export interface AskableChart {
+  name: string;
+  /** The report it is published in; null for a widget made on Home. */
+  report: string | null;
+  /** The published chart the pin shows; null for a widget made on Home. */
+  source: { report: string; chart: string } | null;
+  result: ReportResult;
+}
+
+/** A pinned chart to ask about, with its effective filters. Null while stale. */
+export function askableChart(
+  id: string,
+  slot: MonitorSlot<MonitorPin>,
+  title: string | null = null,
+): AskableChart | null {
+  const data = slot.value?.data;
+  if (!data || slot.stale || "pin" in data || !data.result) return null;
+  const { name, state } = widgetFace(id, slot, title);
+  if (state !== "shown") return null;
+  const pin =
+    "report_pin" in data && data.report_pin.state === "available"
+      ? data.report_pin
+      : null;
+  return {
+    name,
+    report: pin ? pin.report_name : null,
+    source: pin ? { report: pin.report_id, chart: pin.chart_id } : null,
+    result: data.result,
   };
 }
 

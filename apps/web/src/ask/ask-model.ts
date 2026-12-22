@@ -11,6 +11,7 @@ import {
   currentSite,
   type MonitorContext,
   openingBacklogView,
+  type ReportResult,
   type Session,
 } from "@hum/session";
 import type { Board } from "../requests/TriagePage.tsx";
@@ -51,6 +52,27 @@ export const homeChangeScope = (
   change
     ? { source: "home", filters: change.filters, from: change.from }
     : wholeSiteScope("home");
+
+/**
+ * A chart's filters and the earlier count it compares with. Null where Ask Hum
+ * can't take on all of them: it answers about current Backlog jobs alone.
+ */
+export function chartAskScope(
+  source: "home" | "reports",
+  result: ReportResult,
+): AskScope | null {
+  if (result.source !== "backlog" || result.chart.calculation) return null;
+  const { filters } = result.chart;
+  const { period } = result;
+  if (!period) return { source, filters, from: null };
+  const { dates, previous } = period;
+  if (dates.state !== "dated" || dates.current.ended) return null;
+  return {
+    source,
+    filters,
+    from: previous?.source === "backlog" ? previous.backlog.as_of : null,
+  };
+}
 
 /** What is on screen as Ask Hum tells pages, boards and records apart. */
 export function askPlace({

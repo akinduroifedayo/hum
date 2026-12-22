@@ -205,7 +205,8 @@ export function BacklogChangeSection({
   );
 }
 
-function Jobs({
+/** The jobs of a change in their groups. One not on this phone shows without a link. */
+export function Jobs({
   compared,
   sections,
   openable,

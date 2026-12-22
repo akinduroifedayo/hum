@@ -9,6 +9,7 @@ import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
+import { type AskedChart, askOpenChart } from "../ask/chart-scope.ts";
 import {
   FormSheet,
   InfoRow,
@@ -25,9 +26,11 @@ import {
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { HumText, useShell } from "../shell/ui";
+import { ChartInsight } from "./ChartInsight";
 import { CombinedReports } from "./CombinedReports";
 import { CustomReportChart, ReportCard } from "./CustomReportChart";
 import { CustomReportControls } from "./CustomReportControls";
+import { mayAskAboutChart, shownInsight } from "./chart-insight-model.ts";
 import type { CombinedReportSource } from "./combined-report-api.ts";
 import {
   chartName,
@@ -57,6 +60,8 @@ interface ScreenProps {
   /** The work orders this phone holds. */
   openable: ReadonlySet<string> | null;
   ask?: AskParts | null;
+  /** Starts a new Ask Hum conversation from one chart. */
+  onAskChart?: ((asked: AskedChart) => void) | undefined;
   onOpenOrder: (id: string) => void;
   onPinned: () => void;
   onClose: () => void;
@@ -73,6 +78,7 @@ export function CustomReportScreen({
   backLabel,
   openable,
   ask,
+  onAskChart,
   onOpenOrder,
   onPinned,
   onClose,
@@ -129,6 +135,7 @@ export function CustomReportScreen({
             online={online}
             covered={covered}
             openable={openable}
+            onAskChart={onAskChart}
             onOpenOrder={onOpenOrder}
             onPinned={onPinned}
           />
@@ -191,6 +198,7 @@ function OpenPage({
   online,
   covered,
   openable,
+  onAskChart,
   onOpenOrder,
   onPinned,
 }: Pick<
@@ -200,6 +208,7 @@ function OpenPage({
   | "online"
   | "covered"
   | "openable"
+  | "onAskChart"
   | "onOpenOrder"
   | "onPinned"
 > & {
@@ -235,7 +244,15 @@ function OpenPage({
     const chart = charts.get(each.chart);
     if (chart)
       return (
-        <CustomReportChart key={each.chart} chart={chart} timeZone={timeZone}>
+        <OpenChart
+          key={each.chart}
+          store={store}
+          state={state}
+          chart={chart}
+          timeZone={timeZone}
+          live={online && !covered && !state.unchecked}
+          onAskChart={onAskChart}
+        >
           <ChartActions
             store={store}
             state={state}
@@ -245,7 +262,7 @@ function OpenPage({
             onPicking={(open) => setPicking(open ? each.chart : null)}
             onPinned={onPinned}
           />
-        </CustomReportChart>
+        </OpenChart>
       );
     const settings = definition.charts.find(({ id }) => id === each.chart);
     return settings ? (
@@ -446,6 +463,61 @@ function RunStatus({
         />
       ) : null}
     </View>
+  );
+}
+
+/** A chart with what Hum can add to it. Without AI, the chart is all there is. */
+function OpenChart({
+  store,
+  state,
+  chart,
+  timeZone,
+  live,
+  onAskChart,
+  children,
+}: Pick<ScreenProps, "store" | "timeZone" | "onAskChart"> & {
+  state: OpenReport;
+  chart: ConnectedReportChart;
+  live: boolean;
+  children: ReactNode;
+}) {
+  const { result } = chart;
+  const { id } = result.chart;
+  const { run } = state;
+  useEffect(() => {
+    if (live && run) void store.loadInsight(id);
+  }, [store, id, run, live]);
+  const read = store.insight(id);
+  const insight = shownInsight(chart, read, live);
+  const name = chartName(result.chart);
+  return (
+    <CustomReportChart
+      chart={chart}
+      timeZone={timeZone}
+      insight={
+        insight ? (
+          <ChartInsight
+            insight={insight}
+            chart={name}
+            onRetry={() => void store.loadInsight(id)}
+            onRecords={(group) => void store.openRecords({ chart: id, group })}
+            onDismiss={() => void store.dismissInsight(id)}
+          />
+        ) : null
+      }
+    >
+      {children}
+      {onAskChart && mayAskAboutChart(read, live) ? (
+        <TextAction
+          label={t("mobile.ask.chart.ask")}
+          spoken={t("mobile.ask.chart.askNamed", { chart: name })}
+          onPress={() => {
+            const asked = askOpenChart(state, id);
+            if (asked) onAskChart(asked);
+          }}
+        />
+      ) : null}
+    </CustomReportChart>
   );
 }
 

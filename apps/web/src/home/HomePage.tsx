@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type AskScope,
   createHomeShortcuts,
   crewHomeView,
   currentSite,
@@ -42,6 +43,7 @@ import {
   PublishedHome,
   Shortcuts,
 } from "./HomeBar.tsx";
+import { HomeDefaultsPanel } from "./HomeDefaultsPanel.tsx";
 import {
   AdminSummary,
   PlannerSections,
@@ -53,6 +55,7 @@ import { HomeInsight, HomeWarnings } from "./HomeInsight.tsx";
 import {
   HomeCard,
   type HomeContext,
+  HomeDutyGroups,
   Quiet,
   SlotBody,
   WidgetFailed,
@@ -67,7 +70,17 @@ import {
   recordsOf,
   ShiftSections,
 } from "./HomeWork.tsx";
+import { defaultSourceOf } from "./home-default-author.ts";
 import type { HomeEditorProblem } from "./home-editor.ts";
+import {
+  closesInsight,
+  homeInsightOffer,
+  homeInsightShown,
+  type KeepInsightChoice,
+  type SettledInsight,
+  settledInsight,
+  settleHomeInsight,
+} from "./home-insight.ts";
 import {
   type HomeSectionId,
   homeSections,
@@ -88,6 +101,7 @@ import {
   useHomeLayouts,
   useHomeMonitor,
   useMinute,
+  useOpenInsight,
   useStore,
 } from "./useHome.ts";
 import "./home.css";
@@ -121,6 +135,8 @@ export interface HomePageProps {
   onReceipt?: ((orderId: string, allocated: boolean) => void) | undefined;
   onDay?: ((day: string) => void) | undefined;
   onAsk?: ((from: MonitorContext | null) => void) | undefined;
+  /** Opens Ask Hum on the jobs behind one pin. */
+  onAskPin?: ((scope: AskScope) => void) | undefined;
 }
 
 function useJobWords(
@@ -273,6 +289,7 @@ function Workspace({
   onReceipt,
   onDay,
   onAsk,
+  onAskPin,
   context,
   sections,
 }: HomePageProps & {
@@ -294,6 +311,55 @@ function Workspace({
   const [asking, setAsking] = useState<{ layout: string | null } | null>(null);
   const resuming = asking !== null && asking.layout === layoutId;
   const [said, setSaid] = useState("");
+  const [settled, setSettled] = useState<SettledInsight | null>(null);
+  const offer = state && homeInsightOffer(state, settled);
+  const insightJobs = useOpenInsight(siteId, visit);
+  const { show: showInsightJobs } = insightJobs;
+  const accessLost = Boolean(state?.lost || (edit?.lost && layoutId === null));
+  const insight = homeInsightShown({
+    offered: offer?.change ?? null,
+    open: insightJobs.open,
+    slot: insightJobs.slot,
+    confirmed: Boolean(state?.widgets.backlog.value),
+    lost: accessLost,
+  });
+  const keepInsightChoice = useCallback<KeepInsightChoice>(
+    (choice, current) =>
+      setSettled((was) => settledInsight(was, choice, current)),
+    [],
+  );
+  const settleInsight = useCallback<KeepInsightChoice>(
+    (choice, current) => {
+      keepInsightChoice(choice, current);
+      if (closesInsight(choice, visit.insight)) showInsightJobs(null);
+    },
+    [keepInsightChoice, showInsightJobs, visit],
+  );
+  const withdrawn = insight.kind === "withdrawn" ? insight.why : null;
+  const openAsOf = insightJobs.open?.dates.to ?? null;
+  useEffect(() => {
+    if (accessLost) {
+      if (openAsOf !== null) showInsightJobs(null);
+      return;
+    }
+    if (!monitor || !withdrawn || openAsOf === null) return;
+    void settleHomeInsight({
+      monitor,
+      write: async () => ({ ok: true }),
+      choice:
+        withdrawn === "dismissed"
+          ? { kind: withdrawn, as_of: openAsOf }
+          : { kind: withdrawn },
+      keep: settleInsight,
+    });
+  }, [
+    accessLost,
+    monitor,
+    withdrawn,
+    openAsOf,
+    settleInsight,
+    showInsightJobs,
+  ]);
   const visitKey = siteVisitKey(session, personId);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
@@ -313,7 +379,9 @@ function Workspace({
   const saveButton = useRef<HTMLButtonElement>(null);
   const editing = edit?.editing ?? null;
   const isEditing = editing !== null;
-  quiet.current = isEditing || widgetAsk !== null;
+  const mayPublish = mayHere(session, "editSites");
+  const [publishing, setPublishing] = useState(false);
+  quiet.current = isEditing || widgetAsk !== null || publishing;
   const wasEditing = useRef(false);
   useEffect(() => {
     if (isEditing) saveButton.current?.focus();
@@ -323,12 +391,17 @@ function Workspace({
 
   const ready =
     shown !== null && state !== null && state.widgets.pins.value !== null;
+  const jobsLoading =
+    insight.kind === "open" &&
+    !insight.jobs.value &&
+    !insight.jobs.failure &&
+    !insight.jobs.expired;
   const restored = useRef(false);
   useEffect(() => {
-    if (!ready || restored.current) return;
+    if (!ready || jobsLoading || restored.current) return;
     restored.current = true;
     if (sheet.current) sheet.current.scrollTop = visit.offset;
-  }, [ready, visit]);
+  }, [ready, jobsLoading, visit]);
   const offset = useCallback(() => sheet.current?.scrollTop ?? 0, []);
 
   const homeState = () => ({
@@ -350,7 +423,7 @@ function Workspace({
 
   // A named layout the person removed elsewhere also reads as lost; the site isn't.
   const layoutGone = edit?.lost === true && layoutId !== null;
-  if ((state && state.lost !== null) || (edit?.lost && !layoutGone))
+  if (accessLost)
     return (
       <main ref={sheet} className="shell-sheet is-washed home-sheet">
         <div className="home-body">
@@ -364,7 +437,6 @@ function Workspace({
   const answer = state?.widgets.backlog.value?.data ?? null;
   const backlog = answer?.after ?? null;
   const change = state?.view.evidence ?? null;
-  const insight = state?.view.insight ?? null;
   const ai = answer?.insight.ai === true;
   // Full screen shows this page alone, so the panel would open out of sight.
   const askHere = ai && !presenting ? onAsk : undefined;
@@ -407,6 +479,21 @@ function Workspace({
     await monitor?.retry("pins");
     if (revision > 0) await monitor?.retryPin(id);
   };
+  const publishSource = () =>
+    shown?.kind === "own" &&
+    edit?.layout &&
+    edit.layout.layout_id === layoutId &&
+    state?.widgets.pins.value
+      ? defaultSourceOf(
+          opened?.names.layouts.find(({ id }) => id === layoutId)?.name ?? "",
+          pins,
+          edit.layout,
+        )
+      : null;
+  const shownRevision =
+    shown?.kind === "default"
+      ? opened?.start.defaults.find(({ id }) => id === shown.id)?.revision
+      : undefined;
   const summary = has("admin") && state ? homeSummary(session, state) : null;
   const besidePm = has("crew") && has("pm");
   const pmCard = has("pm") ? (
@@ -479,7 +566,16 @@ function Workspace({
               </>
             ) : (
               <>
-                <LayoutMenu layouts={layouts} online={online} onSay={setSaid} />
+                <LayoutMenu
+                  layouts={layouts}
+                  online={online}
+                  onSay={setSaid}
+                  onPublish={
+                    mayPublish && !presenting
+                      ? () => setPublishing(true)
+                      : undefined
+                  }
+                />
                 {document.fullscreenEnabled ? (
                   <button
                     type="button"
@@ -605,72 +701,85 @@ function Workspace({
         <div className="home-grid" inert={isEditing}>
           {monitor && state ? (
             <>
-              {has("my_shift") ? (
-                <ShiftSections
-                  session={session}
-                  personId={personId}
-                  works={works}
-                  holdReasons={words.reasons}
-                  categories={words.categories}
-                  visit={visit}
-                  context={context}
-                />
-              ) : null}
-              {has("crew") ? (
-                <CrewSections
-                  session={session}
-                  monitor={monitor}
-                  state={state}
-                  works={works}
-                  beside={pmCard}
-                  context={context}
-                />
-              ) : null}
-              {has("site") ? (
-                <SiteSections
-                  session={session}
-                  personId={personId}
-                  jobRunning={busyWithJob}
-                  visit={visit}
-                  context={context}
-                  onApproval={onApproval}
-                />
-              ) : null}
-              {has("planner") ? (
-                <PlannerSections
-                  session={session}
-                  personId={personId}
-                  visit={visit}
-                  context={context}
-                  onDay={onDay}
-                />
-              ) : null}
-              {has("shortages") ? (
-                <ShortageSections
-                  session={session}
-                  personId={personId}
-                  visit={visit}
-                  offset={offset}
-                  context={context}
-                  onPickList={onPickList}
-                  onReceipt={onReceipt}
-                />
-              ) : null}
-              {has("site_work") ? (
-                <SiteWork monitor={monitor} state={state} context={context} />
-              ) : null}
-              {summary ? <AdminSummary summary={summary} /> : null}
-              {insight ? (
-                <HomeInsight
-                  change={insight}
-                  monitor={monitor}
-                  visit={visit}
-                  offset={offset}
-                  context={context}
-                  onReport={onBacklogReport}
-                  onAsk={askHere}
-                />
-              ) : null}
+              <HomeDutyGroups
+                insight={
+                  insight.kind === "open" || insight.kind === "closed" ? (
+                    <HomeInsight
+                      insight={insight}
+                      monitor={monitor}
+                      offset={offset}
+                      context={context}
+                      onJobs={showInsightJobs}
+                      onRefresh={insightJobs.refresh}
+                      onSettled={settleInsight}
+                      onReport={onBacklogReport}
+                      onAsk={askHere}
+                    />
+                  ) : null
+                }
+              >
+                {has("my_shift") ? (
+                  <ShiftSections
+                    session={session}
+                    personId={personId}
+                    works={works}
+                    holdReasons={words.reasons}
+                    categories={words.categories}
+                    visit={visit}
+                    context={context}
+                  />
+                ) : null}
+                {has("crew") ? (
+                  <CrewSections
+                    session={session}
+                    monitor={monitor}
+                    state={state}
+                    works={works}
+                    beside={pmCard}
+                    context={context}
+                  />
+                ) : null}
+                {has("site") ? (
+                  <>
+                    <SiteSections
+                      session={session}
+                      personId={personId}
+                      jobRunning={busyWithJob}
+                      visit={visit}
+                      context={context}
+                      onApproval={onApproval}
+                    />
+                    {has("site_work") ? (
+                      <SiteWork
+                        monitor={monitor}
+                        state={state}
+                        context={context}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+                {has("planner") ? (
+                  <PlannerSections
+                    session={session}
+                    personId={personId}
+                    visit={visit}
+                    context={context}
+                    onDay={onDay}
+                  />
+                ) : null}
+                {has("shortages") ? (
+                  <ShortageSections
+                    session={session}
+                    personId={personId}
+                    visit={visit}
+                    offset={offset}
+                    context={context}
+                    onPickList={onPickList}
+                    onReceipt={onReceipt}
+                  />
+                ) : null}
+                {summary ? <AdminSummary summary={summary} /> : null}
+              </HomeDutyGroups>
               {besidePm ? null : pmCard}
               {has("backlog") ? (
                 <HomeCard
@@ -741,15 +850,18 @@ function Workspace({
               online={online}
               onChange={(next) => void filters.save(next)}
             />
-            {ai && answer?.insight.hidden && monitor ? (
+            {offer?.hidden && monitor ? (
               <button
                 type="button"
                 className="home-link"
                 disabled={!online}
                 onClick={() =>
-                  void createBacklogApi()
-                    .setInsights(siteId, false)
-                    .then(() => monitor.retry("backlog"))
+                  void settleHomeInsight({
+                    monitor,
+                    write: () => createBacklogApi().setInsights(siteId, false),
+                    choice: { kind: "shown" },
+                    keep: keepInsightChoice,
+                  })
                 }
               >
                 {t("web.home.insight.show")}
@@ -790,7 +902,7 @@ function Workspace({
         ) : null}
         {shown?.kind === "default" ? (
           <PublishedHome
-            key={shown.id}
+            key={`${shown.id}:${shownRevision}`}
             id={shown.id}
             backlog={backlog}
             context={context}
@@ -819,6 +931,7 @@ function Workspace({
                       })
               }
               onStartReport={presenting ? undefined : onStartReport}
+              onAsk={ai && !presenting ? onAskPin : undefined}
             />
           ) : state.widgets.pins.failure || state.widgets.pins.expired ? (
             <WidgetFailed
@@ -830,6 +943,15 @@ function Workspace({
           ) : null
         ) : null}
       </div>
+      {publishing && mayPublish ? (
+        <HomeDefaultsPanel
+          siteId={siteId}
+          source={publishSource()}
+          online={online}
+          onChanged={(withdrawn) => void layouts.publishedChanged(withdrawn)}
+          onClose={() => setPublishing(false)}
+        />
+      ) : null}
       {widgetAsk ? (
         <HomeWidgetPanel
           key={widgetAsk.start.id}

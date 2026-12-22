@@ -386,6 +386,8 @@ export function AskHumPanel({
   here: AskScope;
   /** What a conversation about this page leaves out, when it covers less. */
   note?: string | null;
+  /** What the chart this conversation started from is, in place of `note`. */
+  chartNote?: string | null;
   timeZone: string;
   /** Whether this phone holds the job, so its page can open. */
   hasOrder: (id: string) => boolean;
@@ -402,6 +404,7 @@ function AskSheet({
   ask,
   here,
   note = null,
+  chartNote = null,
   timeZone,
   hasOrder,
   onFetchOrder,
@@ -424,6 +427,7 @@ function AskSheet({
   const ready = state.kind === "ready" ? state : null;
   const turns = ready?.turns ?? [];
   const switchTo = askSwitchText(state, here);
+  const about = chartNote ?? (switchTo === null ? note : null);
 
   const startAt = (scope: AskScope) => {
     cited.drop();
@@ -529,9 +533,9 @@ function AskSheet({
                     onPress={() => startAt(here)}
                   />
                 ) : null}
-                {note && ready && switchTo === null ? (
+                {about && ready ? (
                   <HumText type="body" color={colors.textSecondary}>
-                    {note}
+                    {about}
                   </HumText>
                 ) : null}
                 {switchTo ? (

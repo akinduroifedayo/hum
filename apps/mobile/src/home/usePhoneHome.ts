@@ -1,8 +1,17 @@
-import type { MonitorState, Session, ShortageAccess } from "@hum/session";
+import type {
+  HomeLayout,
+  MonitorState,
+  Session,
+  ShortageAccess,
+} from "@hum/session";
 import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+import { backlogApi } from "../backlog/api.ts";
+import type { InsightChoice } from "../backlog/insight-choice.ts";
+import { complianceApi } from "../pm-compliance/api.ts";
 import type { ArrangeLoss } from "./arrange.ts";
+import { homeDefaultsApi } from "./defaults-api.ts";
 import { homeLayoutApi } from "./layout-api.ts";
 import { monitorApi, shortagesRead } from "./monitor-api.ts";
 import { siteHomeReads } from "./performance-api.ts";
@@ -29,6 +38,8 @@ export interface PhoneHomeOptions {
   session: Session | null;
   online: boolean;
   onLost: (error: ArrangeLoss) => void;
+  /** A choice about Insights that Hum saved from Home. */
+  onInsightSaved: (choice: InsightChoice) => void;
   /** Announces a change made on this phone. It must keep its identity. */
   dataChanged?: (listener: () => void) => () => void;
 }
@@ -46,6 +57,15 @@ export function useHomeMonitor(home: PhoneHome | null): MonitorState | null {
   return useSyncExternalStore<MonitorState | null>(
     monitor?.subscribe ?? nothing.subscribe,
     monitor?.current ?? nothing.state,
+  );
+}
+
+/** Home's layout as saved, with the titles the person gave its widgets. */
+export function useHomeLayout(home: PhoneHome | null): HomeLayout | null {
+  const arrange = home?.arrange;
+  return useSyncExternalStore<HomeLayout | null>(
+    arrange?.subscribe ?? nothing.subscribe,
+    arrange ? () => arrange.state().saved : nothing.state,
   );
 }
 
@@ -102,7 +122,10 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
     const made = openPhoneHome({
       reads: {
         monitor: monitorApi(server, token, siteId),
+        insight: backlogApi(server, token, siteId),
         layout: homeLayoutApi(server, token, siteId),
+        defaults: homeDefaultsApi(server, token, siteId),
+        summary: complianceApi(server, token, siteId).summary,
         site: siteHomeReads(server, token, siteId),
         shortages: shortagesRead(server, token, siteId),
       },
@@ -112,6 +135,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
         ...latest.current.openers.current,
       }),
       onLost: (error) => latest.current.onLost(error),
+      onInsightSaved: (choice) => latest.current.onInsightSaved(choice),
       ...(dataChanged ? { dataChanged } : {}),
     });
     setOpened({ key, home: made });

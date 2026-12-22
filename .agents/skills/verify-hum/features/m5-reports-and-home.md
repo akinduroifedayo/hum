@@ -139,6 +139,12 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 
 Retest: `home-widget-editor-1276.test.ts`, `home-pin-report.test.ts`, `home-controls.test.ts` and `home-shell.test.ts` in `apps/web/test`, and `home-widgets-1276.test.ts` in `apps/server/test`.
 
+### Crew access and published layouts
+
+1. As Priya, open WO-0002, then **Crews and shifts** in **Plan**. Edit Crew A. Marco should be a member with no lead designation. Select him under **Crew leads**, save and reopen. On Marco's Home, check that Crew A appears and Crew B does not. Clear the designation, leaving him a member. Refresh his Home and check for leftover names, counts and accessible labels.
+2. As Ada on web, save a Backlog view named Open jobs and pin it. On **Home**, choose **My Home → Published layouts → Publish this layout**. Name it Shift check, add a summary and choose the Planner role. Verify Priya can preview its three open orders and Dana cannot choose it. Publish a second Planner layout. Only someone without a higher preference should see a tie.
+3. As Priya on a phone, open the Home layout picker. Choose an independent start under **This phone opens with**, restart and compare with web. Moving a widget must preserve both preferences. Restore **Same as your other devices**. Withdraw Shift check as Ada and check that the preview and figures disappear after refresh.
+
 ### Phone
 
 1. Repeat the role check. Then downgrade the signed-in person, background the app and return. The old role's cards and figures go once the new roles arrive. Repeat with a site switch.
@@ -203,6 +209,9 @@ Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOvervie
 - **AI on.** Ask "Which jobs are in the backlog?" from Backlog. Check the cited orders against the Backlog readback. Open one: the conversation minimizes and can be restored with its original scope. As Priya, ask for a follow-up. **Reject draft** creates nothing, and **Review draft** creates nothing until it is saved. Dana gets no draft.
 - **Clearing.** Switch site or account: the next conversation is empty. Change the site's AI setting or the person's access: the conversation clears and says why.
 - **Offline.** The web panel says "Connect to Hum to ask a question."
+
+- **Chart access.** Open Explain on a cost chart with labour and on its Home pin. Revoke labour access without changing the chart ID. While refreshing, check that the earlier total and observation are gone, including from the accessibility tree. After refresh, compare the visible result to permitted postings.
+- **Dates and dismissal.** With Insights enabled, open **View jobs** and compare the dates and jobs with the originating observation and **Open in Reports**. Dismiss an older observation in Reports while the current Home observation is visible. The current one should remain. Hiding Insights should affect both screens and leave mandatory warnings visible.
 
 ## Local server checks
 

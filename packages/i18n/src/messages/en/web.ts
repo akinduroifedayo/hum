@@ -6915,6 +6915,18 @@ export const web = {
   "web.report-viewer.snapshot.gone": "Snapshot not available",
   "web.report-viewer.snapshot.failed": "Couldn’t open this snapshot",
   "web.report-viewer.snapshot.opening": "Opening the snapshot",
+  "web.chart-insight.explain": "Explain {chart}",
+  "web.chart-insight.ask": "Ask Hum about {chart}",
+  "web.chart-insight.dismiss": "Dismiss the observation on {chart}",
+  "web.chart-insight.facts": "How {chart} was worked out",
+  "web.chart-insight.reading": "Working out the explanation",
+  "web.chart-insight.offline":
+    "The explanation comes back when you’re connected.",
+  "web.chart-insight.busy":
+    "Another report of yours is still running. Try again when it finishes.",
+  "web.chart-insight.gone":
+    "Hum can’t show this explanation now. The chart may have changed, or you may no longer see its records.",
+  "web.chart-insight.failed": "Couldn’t explain this chart.",
   "web.report-library.title": "Views and reports",
   "web.report-library.close": "Close views and reports",
   "web.report-library.back": "Views and reports",
@@ -9180,6 +9192,73 @@ export const web = {
   "web.home.choose.previewName": "Preview {name}",
   "web.home.choose.use": "Use this",
   "web.home.choose.useName": "Use {name}",
+  "web.home.publish.open": "Published layouts",
+  "web.home.publish.new": "Publish this layout",
+  "web.home.publish.edit": "Change published layout",
+  "web.home.publish.loading": "Loading published layouts",
+  "web.home.publish.none": "No layouts are published at this site.",
+  "web.home.publish.order":
+    "A person’s own choice comes first, then crew, role and site. Anyone who matches several at the same level picks one.",
+  "web.home.publish.openOwn":
+    "To publish a layout, open one of your own on Home first.",
+  "web.home.publish.empty":
+    "This layout has nothing to publish. Pin a saved Backlog or PM compliance view from Reports first.",
+  "web.home.publish.unread":
+    "Some widgets haven’t loaded. You can publish this layout once they all show.",
+  "web.home.publish.crew": "A crew",
+  "web.home.publish.noCrews":
+    "Crews haven’t loaded, so only the site and its roles are listed.",
+  "web.home.publish.tied":
+    "Shares its audience with {names}. People with no choice of their own will be asked to pick one.",
+  "web.home.publish.summary": "Short summary",
+  "web.home.publish.summaryHelp": "People see this when they choose a layout.",
+  "web.home.publish.audience": "Who gets it",
+  "web.home.publish.audienceKept":
+    "This stays as it is. To reach other people, publish another layout.",
+  "web.home.publish.replace":
+    "Replace its widgets with the ones on the layout you have open",
+  "web.home.publish.widgets": {
+    one: "{count} widget, with the filters it shows now",
+    other: "{count} widgets, with the filters they show now",
+  },
+  "web.home.publish.left": {
+    one: "{count} widget is left out. Only saved Backlog and PM compliance views can be published.",
+    other:
+      "{count} widgets are left out. Only saved Backlog and PM compliance views can be published.",
+  },
+  "web.home.publish.told": "Hum notifies the people it reaches.",
+  "web.home.publish.publish": "Publish",
+  "web.home.publish.publishing": "Publishing…",
+  "web.home.publish.done": "{name} published",
+  "web.home.publish.change": "Change",
+  "web.home.publish.changeName": "Change {name}",
+  "web.home.publish.withdraw": "Withdraw",
+  "web.home.publish.withdrawName": "Withdraw {name}",
+  "web.home.publish.withdrawAsk":
+    "Withdraw {name}? People who open Home with it get their next match. Their own layouts stay as they are.",
+  "web.home.publish.withdrawn": "{name} withdrawn",
+  "web.home.publish.back": "Back",
+  "web.home.publish.close": "Close",
+  "web.home.publish.closed": "You can no longer publish layouts at this site.",
+  "web.home.publish.problem.load": "Couldn’t load published layouts.",
+  "web.home.publish.problem.name": "Enter a name.",
+  "web.home.publish.problem.summary": "Enter a short summary on one line.",
+  "web.home.publish.problem.audience": "Choose who gets this layout.",
+  "web.home.publish.problem.widgets":
+    "This layout can’t be published as it is. It may have too many widgets.",
+  "web.home.publish.problem.changed":
+    "This layout changed somewhere else, so nothing was published. Go back and open it again to see the latest.",
+  "web.home.publish.problem.withdraw_changed":
+    "This layout changed somewhere else, so it wasn’t withdrawn. Check the latest, then try again.",
+  "web.home.publish.problem.gone":
+    "This layout was withdrawn somewhere else, so nothing was published.",
+  "web.home.publish.problem.landed":
+    "An earlier try did publish this layout, with other settings. Check who gets it, then publish your changes.",
+  "web.home.publish.problem.not_here":
+    "The crew or a filter uses a record that isn’t at this site any more. Choose another.",
+  "web.home.publish.problem.no_connection":
+    "No connection. Try again when you’re back online.",
+  "web.home.publish.problem.failed": "That didn’t go through. Try again.",
   "web.home.shortcut.new_work_order": "New work order",
   "web.home.shortcut.assign_work": "Assign work",
   "web.home.shortcut.report_problem": "Report a problem",

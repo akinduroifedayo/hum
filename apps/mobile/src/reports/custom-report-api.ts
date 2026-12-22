@@ -1,5 +1,7 @@
 import {
+  type ChartInsightAnswer,
   parseAssetsView,
+  parseChartInsightAnswer,
   parseLocationsView,
   parsePartsList,
   parseReportEvidencePage,
@@ -42,6 +44,9 @@ export interface CustomReportApi {
     chart: string,
     ask: ReportEvidenceAsk,
   ): Reply<ReportEvidencePage>;
+  /** One chart of a run explained, as this person may see it now. */
+  explanation(run: string, chart: string): Reply<ChartInsightAnswer>;
+  dismissInsight(run: string, chart: string): Reply<null>;
   /** The records a filter can choose. */
   options(field: RecordField): Reply<RecordOption[]>;
 }
@@ -141,6 +146,18 @@ export function customReportApi(
         parseReportEvidencePage,
       );
     },
+    explanation: (run, chart) =>
+      call(
+        `${at("report-runs", run, "explanation")}?${new URLSearchParams({ chart })}`,
+        { method: "GET", ...signed },
+        parseChartInsightAnswer,
+      ),
+    dismissInsight: (run, chart) =>
+      call(
+        at("report-runs", run, "dismissal"),
+        { method: "PUT", ...signed, body: { chart } },
+        () => null,
+      ),
     options: (field) =>
       call(
         at(lists[field].path),

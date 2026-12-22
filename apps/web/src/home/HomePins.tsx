@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type AskScope,
   addHomeTab,
   type Backlog,
   backlogPinCard,
@@ -85,6 +86,7 @@ import {
   reportFromHomeWidget,
   type WidgetStart,
 } from "./home-widget-author.ts";
+import { PinInsight } from "./PinInsight.tsx";
 import { useController, useStore } from "./useHome.ts";
 
 export interface MonitorPinSlot {
@@ -349,10 +351,15 @@ export function PinCard({
   onOpenReport,
   onEditWidget,
   onStartReport,
+  explains = false,
+  onAsk,
 }: {
   widget: HomeScreenWidget<MonitorPinSlot>;
   monitor: Monitor;
   context: HomeContext;
+  /** Offers Explain, and Ask Hum with `onAsk`. Off while the layout is edited. */
+  explains?: boolean;
+  onAsk?: ((scope: AskScope) => void) | undefined;
   onOpenReport?: ((report: PinReport) => void) | undefined;
   onEditWidget?: ((start: WidgetStart, home: HomeFilters) => void) | undefined;
   onStartReport?: ((report: NewReport) => void) | undefined;
@@ -454,6 +461,16 @@ export function PinCard({
             );
           }}
         </SlotBody>
+        {explains && slot.value && card ? (
+          <PinInsight
+            card={card}
+            asOf={slot.value.as_of}
+            name={name}
+            context={context}
+            onAsk={onAsk}
+            onRefused={() => void monitor.retryPin(id)}
+          />
+        ) : null}
         {report && onOpenReport ? (
           <LinkButton onClick={() => onOpenReport(report)}>
             {t("web.home.pins.report")}
@@ -852,6 +869,7 @@ export function PinBoard({
   onOpenReport,
   onEditWidget,
   onStartReport,
+  onAsk,
 }: {
   editor: HomeEditor;
   layout: HomeLayout;
@@ -867,6 +885,8 @@ export function PinBoard({
   onEditWidget: ((start: WidgetStart, home: HomeFilters) => void) | undefined;
   /** Opens a copy of a standalone widget as a new report. */
   onStartReport: ((report: NewReport) => void) | undefined;
+  /** Asks Ask Hum about a pin's jobs. Given only while the site's AI is on. */
+  onAsk?: ((scope: AskScope) => void) | undefined;
 }) {
   const [said, setSaid] = useState("");
   const [dragged, setDragged] = useState<string | null>(null);
@@ -904,6 +924,8 @@ export function PinBoard({
         onOpenReport={onOpenReport}
         onEditWidget={editing ? undefined : onEditWidget}
         onStartReport={editing ? undefined : onStartReport}
+        explains={!editing}
+        onAsk={onAsk}
       />
     );
     if (!editing)

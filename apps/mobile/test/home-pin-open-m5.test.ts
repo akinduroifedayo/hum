@@ -392,7 +392,10 @@ it("wires a pin's settings into the shell's reports, and restores Backlog on clo
     panels,
     /onOpenCompliance=\{\(view\) => \{\s*if \(!compliance\) return;\s*setComplianceView\(view\);\s*setComplianceSite\(site\.id\);/,
   );
-  assert.match(shell, /if \(!backlogOpen\) backlog\?\.leave\(\);/);
+  assert.match(
+    shell,
+    /if \(backlogOpen\) return;\s*backlog\?\.leave\(\);\s*backlogChange\?\.compareNow\(\);/,
+  );
   assert.match(
     source("home/HomePanels.tsx"),
     /<HomeWidgets[\s\S]*?onOpenBacklog=\{onOpenBacklog\}\s*onOpenCompliance=\{onOpenCompliance\}/,

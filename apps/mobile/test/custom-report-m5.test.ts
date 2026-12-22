@@ -37,6 +37,10 @@ import { widgetFace } from "../src/home/figures.ts";
 import type { HomePinsApi } from "../src/home/pins-api.ts";
 import { readStatus } from "../src/pms/contents.ts";
 import {
+  mayAskAboutChart,
+  shownInsight,
+} from "../src/reports/chart-insight-model.ts";
+import {
   type CustomReportApi,
   customReportApi,
 } from "../src/reports/custom-report-api.ts";
@@ -176,6 +180,8 @@ function setUp({
   const evidence: ReportEvidenceAsk[] = [];
   const lost: string[] = [];
   const pinned: { id: string; report_id: string; chart_id: string }[] = [];
+  const explained: string[] = [];
+  const dismissed = new Set<string>();
   const listPins: HomePinsApi["reportPins"] = async () =>
     ok([homePin(uuid(60), { report_id: REPORT, chart_id: TABLE })]);
   const net = {
@@ -187,6 +193,10 @@ function setUp({
     outdated: false,
     pinsDown: false,
     evidenceDown: false,
+    ai: true,
+    insightsGone: false,
+    insightsDown: false,
+    insightHeld: Promise.resolve(),
     held: Promise.resolve(),
   };
   let clock = 0;
@@ -247,6 +257,34 @@ function setUp({
       if (net.down || net.evidenceDown) return unreachable;
       return page && reports.has(REPORT) ? ok(page) : refused("not_found");
     },
+    explanation: async (id, chart) => {
+      explained.push(chart);
+      const result = runs
+        .get(id)
+        ?.results?.find((each) => each.chart.id === chart);
+      await net.insightHeld;
+      if (net.down || net.insightsDown) return unreachable;
+      if (!result || net.insightsGone || !reports.has(REPORT))
+        return refused("not_found");
+      const explanation = session.explainReportChart(result);
+      const offered = net.ai && !dismissed.has(chart);
+      return ok({
+        explanation,
+        insight: {
+          ai: net.ai,
+          hidden: false,
+          observation: offered
+            ? session.chartObservation(explanation, result)
+            : null,
+        },
+      });
+    },
+    dismissInsight: async (_run, chart) => {
+      if (net.down || net.insightsDown) return unreachable;
+      if (!reports.has(REPORT)) return refused("not_found");
+      dismissed.add(chart);
+      return ok(null);
+    },
   };
   const store = customReportStore({
     api,
@@ -291,6 +329,7 @@ function setUp({
     evidence,
     lost,
     pinned,
+    explained,
     net,
   };
 }
@@ -312,7 +351,7 @@ describe("the custom report requests", () => {
         calls.push([
           init.method ?? "GET",
           url,
-          init.method === "POST" && init.body
+          init.method !== "GET" && init.body
             ? JSON.parse(String(init.body))
             : null,
         ]);
@@ -336,6 +375,8 @@ describe("the custom report requests", () => {
       limit: 100,
       group: { key: null },
     });
+    await api.explanation(uuid(70), CHART);
+    await api.dismissInsight(uuid(70), CHART);
     const fields = [
       "asset",
       "location",
@@ -354,6 +395,12 @@ describe("the custom report requests", () => {
       ["GET", `${site}/report-runs/${uuid(70)}`, null],
       ["GET", `${evidence}&from=0&limit=100`, null],
       ["GET", `${evidence}&from=100&limit=100&group=`, null],
+      [
+        "GET",
+        `${site}/report-runs/${uuid(70)}/explanation?chart=${CHART}`,
+        null,
+      ],
+      ["PUT", `${site}/report-runs/${uuid(70)}/dismissal`, { chart: CHART }],
       ...[
         "assets",
         "locations",
@@ -906,6 +953,182 @@ describe("labour cost hidden while a cost report is open", () => {
   });
 });
 
+describe("Insights on a report's charts", () => {
+  const many: Backlog = {
+    ...backlog,
+    orders: [order(1, 1), order(2, 1), order(3, 1), order(4, 2)],
+  };
+  const read = (chart: ReportChart) => {
+    assert.ok(chart.measure === "backlog_count");
+    return session.reportBacklogResult(chart, many);
+  };
+  const opened = async () => {
+    const page = setUp({ read });
+    await page.store.open(REPORT);
+    await settled();
+    return page;
+  };
+  const shown = (
+    { store, open }: Awaited<ReturnType<typeof opened>>,
+    live = true,
+  ) => {
+    const chart = shownCharts(open()).find(
+      ({ result }) => result.chart.id === CHART,
+    );
+    assert.ok(chart);
+    return shownInsight(chart, store.insight(CHART), live);
+  };
+
+  it("reads one from the run on show, about the group that stands out", async () => {
+    const page = await opened();
+    await page.store.loadInsight(CHART);
+    await page.store.loadInsight(CHART);
+    assert.deepEqual(page.explained, [CHART]);
+    const insight = shown(page);
+    assert.ok(insight?.kind === "observed");
+    assert.match(insight.text, /3/);
+    assert.deepEqual(insight.about?.group, { key: "1" });
+    assert.equal(mayAskAboutChart(page.store.insight(CHART), true), true);
+  });
+
+  it("offers nothing offline, or once a choice narrows the chart", async () => {
+    const page = await opened();
+    await page.store.loadInsight(CHART);
+    assert.equal(shown(page, false), null);
+    assert.equal(mayAskAboutChart(page.store.insight(CHART), false), false);
+    const insight = page.store.insight(CHART);
+    assert.equal(shownInsight({ effect: "filter" }, insight, true), null);
+    assert.ok(shownInsight({ effect: "highlight" }, insight, true));
+  });
+
+  it("leaves the chart and its records to use by hand with AI off", async () => {
+    const page = await opened();
+    page.net.ai = false;
+    await page.store.loadInsight(CHART);
+    assert.equal(shown(page), null);
+    assert.equal(mayAskAboutChart(page.store.insight(CHART), true), false);
+    await page.store.openRecords({ chart: CHART, group: { key: "1" } });
+    assert.equal(codes(page.store.records()?.pages ?? []).length, 3);
+  });
+
+  it("drops a dismissed one, and keeps it after a save that failed", async () => {
+    const page = await opened();
+    await page.store.loadInsight(CHART);
+    page.net.insightsDown = true;
+    await page.store.dismissInsight(CHART);
+    const kept = shown(page);
+    assert.ok(kept?.kind === "observed");
+    assert.equal(kept.dismissal, "failed");
+    page.net.insightsDown = false;
+    await page.store.dismissInsight(CHART);
+    assert.equal(shown(page), null);
+    assert.equal(mayAskAboutChart(page.store.insight(CHART), true), true);
+  });
+
+  it("says when it couldn't check, and tries again", async () => {
+    const page = await opened();
+    page.net.insightsDown = true;
+    await page.store.loadInsight(CHART);
+    assert.deepEqual(shown(page), { kind: "failed" });
+    page.net.insightsDown = false;
+    await page.store.loadInsight(CHART);
+    assert.equal(shown(page)?.kind, "observed");
+  });
+
+  it("closes the report when access ended before the insight was read", async () => {
+    const { store, reports } = await opened();
+    reports.delete(REPORT);
+    await store.loadInsight(CHART);
+    assert.deepEqual(store.state(), { kind: "gone" });
+    assert.equal(store.insight(CHART), null);
+  });
+
+  it("closes the report when access ended before a dismissal", async () => {
+    const { store, reports } = await opened();
+    await store.loadInsight(CHART);
+    reports.delete(REPORT);
+    await store.dismissInsight(CHART);
+    assert.deepEqual(store.state(), { kind: "gone" });
+    assert.equal(store.insight(CHART), null);
+  });
+
+  it("checks a refused chart once, not for ever", async () => {
+    const page = await opened();
+    page.net.insightsGone = true;
+    await page.store.loadInsight(CHART);
+    assert.equal(page.store.insight(CHART), null);
+    await page.store.loadInsight(CHART);
+    assert.deepEqual(shown(page), { kind: "failed" });
+    assert.equal(page.explained.length, 2);
+  });
+
+  it("hides it while access is checked, and drops an answer from before", async () => {
+    const page = await opened();
+    await page.store.loadInsight(CHART);
+    const late = gate();
+    page.net.insightHeld = late.held;
+    const reading = page.store.loadInsight(TABLE);
+    const checking = page.store.recheck();
+    assert.equal(page.store.insight(CHART), null);
+    await checking;
+    late.open();
+    await reading;
+    assert.equal(page.store.insight(TABLE), null);
+    await page.store.loadInsight(CHART);
+    assert.equal(shown(page)?.kind, "observed");
+  });
+
+  it("reads the figures again when the person may now see others", async () => {
+    let orders = many.orders;
+    const page = setUp({
+      read: (chart) => {
+        assert.ok(chart.measure === "backlog_count");
+        return session.reportBacklogResult(chart, { ...many, orders });
+      },
+    });
+    await page.store.open(REPORT);
+    await settled();
+    orders = [order(4, 2)];
+    page.finish();
+    await page.store.loadInsight(CHART);
+    assert.equal(page.store.insight(CHART), null);
+    assert.deepEqual(
+      shownCharts(page.open()).map((chart) => chart.shown.total.value),
+      [1, 1],
+    );
+  });
+
+  it("draws the words, their records and Dismiss, or another try", () => {
+    const pressed: unknown[] = [];
+    const draw = (insight: unknown) =>
+      last(
+        mount(world, "reports/ChartInsight.tsx", "ChartInsight", {
+          t,
+          TextAction: stub("TextAction"),
+        }).show(() => ({
+          insight,
+          chart: "Sample chart",
+          onRetry: () => pressed.push("retry"),
+          onRecords: (group: unknown) => pressed.push(group),
+          onDismiss: () => pressed.push("dismiss"),
+        })),
+      );
+    const observed = {
+      kind: "observed",
+      text: "Sample words",
+      about: { group: { key: "1" }, label: "P1" },
+      dismissal: null,
+    };
+    for (const { onPress } of named(draw(observed), "TextAction"))
+      call(onPress);
+    for (const { onPress } of named(draw({ kind: "failed" }), "TextAction"))
+      call(onPress);
+    assert.deepEqual(pressed, [{ key: "1" }, "dismiss", "retry"]);
+    const saving = draw({ ...observed, about: null, dismissal: "saving" });
+    assert.equal(named(saving, "TextAction").length, 0);
+  });
+});
+
 describe("a long run", () => {
   it("goes on after the person leaves, then says it is ready once", async () => {
     const { store, open, net, finish, sources } = setUp();
@@ -1443,7 +1666,7 @@ describe("custom reports in the signed-in app", () => {
   it("read Home's layout again after a chart is pinned", () => {
     assert.match(
       shell,
-      /<CustomReportScreen\s[\s\S]*?onPinned=\{\(\) => void phoneHome\?\.arrange\.load\(\)\}/,
+      /<CustomReportScreen\s[\s\S]*?onPinned=\{\(\) => void phoneHome\?\.layoutChanged\(\)\}/,
     );
   });
 
