@@ -9,6 +9,9 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  monitorPath,
+  openingBacklogView,
+  parseMonitorAnswer,
   parseShortageReading,
   shortagesPath,
   shortageView,
@@ -16,6 +19,8 @@ import {
 } from "@hum/session";
 import { sweepStockAlerts } from "../src/stock-replenishment.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
+
+const NONE = openingBacklogView.filters;
 
 async function example(t: TestContext) {
   const data = await purchasePhoneData();
@@ -78,6 +83,23 @@ async function example(t: TestContext) {
     return { board, view: shortageView(board), text: JSON.stringify(body) };
   }
 
+  const tokens = new Map<string, string>();
+  async function getLowStock(person: string, at = site.id) {
+    const token = tokens.get(person) ?? (await h.signIn(person)).token;
+    tokens.set(person, token);
+    return h.app.request(monitorPath(at, "low_stock", NONE), {
+      headers: h.bearer(token),
+    });
+  }
+
+  async function lowStock(person: string, at = site.id) {
+    const res = await getLowStock(person, at);
+    const body: unknown = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    return parseMonitorAnswer("low_stock", body, { site: at, filters: NONE })
+      .data.items;
+  }
+
   async function dispatch() {
     assert.ok(purchasing);
     const submitted = await purchasing.submit(buyer, site.id, {
@@ -120,7 +142,17 @@ async function example(t: TestContext) {
     return order;
   }
 
-  return { ...data, purchasing, target, setWork, get, read, dispatch };
+  return {
+    ...data,
+    purchasing,
+    target,
+    setWork,
+    get,
+    read,
+    getLowStock,
+    lowStock,
+    dispatch,
+  };
 }
 
 test("shows a shortage with its jobs and dated delivery beside today's kit, and leaves hidden jobs out", async (t) => {
@@ -278,9 +310,9 @@ test("counts a planned part that has no bin yet as a stockout for its job", asyn
   assert.equal(view.affected_jobs, 1);
 });
 
-test("shows stock below a minimum that has no maximum, without raising a stock alert", async (t) => {
+test("shows stock below a minimum that has no maximum on both Home reads, without raising a stock alert", async (t) => {
   const e = await example(t);
-  const { h, reviewer, outsider, site, other, fixture } = e;
+  const { h, buyer, admin, reviewer, lead, outsider, site, other, fixture } = e;
   const change = (table: string, id: string, values: Record<string, unknown>) =>
     withActor(h.pool, h.admin, (tx) => updateRecord(tx, table, id, values));
   const made = await withActor(h.pool, h.admin, async (tx) => {
@@ -323,8 +355,26 @@ test("shows stock below a minimum that has no maximum, without raising a stock a
     };
   });
   const { first, second } = made;
-  const row = async () =>
-    (await e.read()).board.shortages.find(({ part }) => part.id === made.part);
+  const row = async () => {
+    const { shortages } = (await e.read()).board;
+    assert.deepEqual(
+      (await e.lowStock(admin)).map((item) => [
+        item.part,
+        item.storeroom,
+        item.available,
+        item.minimum,
+      ]),
+      shortages
+        .filter(({ available, minimum }) => available < (minimum ?? -Infinity))
+        .map((item) => [
+          item.part,
+          item.storeroom,
+          item.available,
+          item.minimum,
+        ]),
+    );
+    return shortages.find(({ part }) => part.id === made.part);
+  };
   const stock = (
     placement: string,
     values: { on_hand: number; reserved?: number },
@@ -347,8 +397,20 @@ test("shows stock below a minimum that has no maximum, without raising a stock a
   );
   assert.deepEqual(alerts, [{ part_id: fixture.part.id }]);
 
+  const items = await e.lowStock(admin);
+  assert.deepEqual(
+    items.map(({ target_id, maximum }) => [target_id, maximum]),
+    [
+      [made.target, null],
+      [e.target.id, 15],
+    ],
+  );
+  for (const person of [buyer, reviewer, lead])
+    assert.deepEqual(await e.lowStock(person), items);
   assert.equal((await e.get(reviewer)).status, 403);
   assert.ok(!(await e.read(outsider, other.id)).text.includes(made.part));
+  assert.deepEqual(await e.lowStock(outsider, other.id), []);
+  assert.equal((await e.getLowStock(outsider)).status, 404);
 
   await change("part_stock_target", made.target, { minimum: null });
   assert.equal(await row(), undefined);
@@ -397,6 +459,13 @@ test("shows stock below a minimum that has no maximum, without raising a stock a
     removeRecord(tx, "storeroom", made.room),
   );
   assert.equal(await row(), undefined);
+
+  await change("part_stock_target", e.target.id, { minimum: null });
+  assert.deepEqual(await e.lowStock(admin), []);
+  assert.deepEqual(
+    (await e.read()).board.shortages.map(({ kind }) => kind),
+    ["job_short"],
+  );
 });
 
 test("leaves damaged units out of stock measured against a minimum alone", async (t) => {

@@ -262,7 +262,10 @@ it("sums up the site for an Admin, telling zero, unread and failed apart", () =>
     widgets: {
       ...opening.widgets,
       assigned_work: slot({ scope: "site", orders: [] }),
-      low_stock: slot({ items: [item] }, { failure: "failed", stale: true }),
+      low_stock: slot(
+        { items: [item, { ...item, target_id: "target-2", maximum: null }] },
+        { failure: "failed", stale: true },
+      ),
       maintenance: {
         value: null,
         failure: "no_connection",
@@ -276,7 +279,7 @@ it("sums up the site for an Admin, telling zero, unread and failed apart", () =>
   assert.deepEqual(homeSummary(holding("Admin"), state), {
     assigned_work: { count: 0, as_of: AT, stale: false, failure: null },
     maintenance: { ...unread, failure: "no_connection" },
-    low_stock: { count: 1, as_of: AT, stale: true, failure: "failed" },
+    low_stock: { count: 2, as_of: AT, stale: true, failure: "failed" },
     backlog: { ...unread, failure: null },
   });
 });

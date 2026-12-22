@@ -11,6 +11,7 @@ import { readSnapshot } from "./backlog.ts";
 import { readSitePickList } from "./part-reservation-store.ts";
 import { pmShared } from "./pms.ts";
 import type { PurchasingService } from "./purchasing.ts";
+import { stockBelowMinimum } from "./stock-below-minimum.ts";
 
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
@@ -19,8 +20,7 @@ export type ShortagesService = ReturnType<typeof createShortagesService>;
 
 /**
  * Parts below their minimum, and parts a job the reader may see still lacks. A
- * job they may not see adds no row, name or count. A minimum is enough here;
- * `part_stock_below_minimum` also needs a maximum, to suggest a purchase.
+ * job they may not see adds no row, name or count.
  */
 async function readShortages(
   db: PoolClient,
@@ -55,16 +55,7 @@ async function readShortages(
        LEFT JOIN placed p ON p.work_order_id = n.work_order_id AND p.part_id = n.part_id
        GROUP BY n.work_order_id, n.part_id, n.units
        HAVING n.units > coalesce(sum(p.requested), 0)
-     ), low AS (
-       SELECT t.part_id, t.storeroom_id
-       FROM part_stock_target t
-       JOIN storeroom r ON r.id = t.storeroom_id AND r.deleted_at IS NULL
-       JOIN part_bin pb ON pb.site_id = t.site_id AND pb.part_id = t.part_id
-         AND pb.storeroom_id = t.storeroom_id AND pb.deleted_at IS NULL
-       JOIN storeroom_bin b ON b.id = pb.bin_id AND b.deleted_at IS NULL
-       WHERE t.site_id = $1 AND t.minimum IS NOT NULL
-       GROUP BY t.id
-       HAVING sum(pb.on_hand - pb.reserved) < t.minimum
+     ), low AS (${stockBelowMinimum("$1")}
      ), short AS (
        SELECT part_id, storeroom_id FROM needs
        UNION
