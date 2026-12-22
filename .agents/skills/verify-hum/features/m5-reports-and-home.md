@@ -225,6 +225,7 @@ These tests are server evidence for states the fixture can't reach. Run them fro
 | Exports | [Export routes](../../../../apps/server/src/report-export-routes.ts) under `/api/sites/:siteId/report-runs/:id/exports`. Compare each period's records and dates, including downtime clipped at the previous period's cutoff: [report-export-source-periods-1269](../../../../apps/server/test/report-export-source-periods-1269.test.ts). Shifts that share a name keep consistent labels in CSV and PDF: [report-export-shifts-1297](../../../../apps/server/test/report-export-shifts-1297.test.ts). |
 | Home report pins | `GET /api/sites/:siteId/home-report-pins`. Deletion preview, stale revision refusal, replacement and access loss: [report-integration-1277-1299](../../../../apps/server/test/report-integration-1277-1299.test.ts). |
 | Handover and delivery | [Handover routes](../../../../apps/server/src/report-handover-routes.ts). Match the report figure with the handover PDF and the recipient's summary, then revoke access between queueing and sending and read the Admin delivery log: [report-supervisor-journey-1300](../../../../apps/server/test/report-supervisor-journey-1300.test.ts). Keep delivery in the injected test sender. |
+| Site performance | In [site-performance-1310](../../../../apps/server/test/site-performance-1310.test.ts), start a Manager read with a labour charge and a cost target. Switch to Viewer after the cost query and before the response. Verify the response withholds the inclusive cost, target and ranking. A fresh Viewer read must exclude labour. |
 | My requests | [my-requests-1309](../../../../apps/server/test/my-requests-1309.test.ts). |
 
 ```sh
@@ -238,5 +239,6 @@ env -u DATABASE_URL node --test --test-concurrency=1 \
   apps/server/test/report-export-shifts-1297.test.ts \
   apps/server/test/report-integration-1277-1299.test.ts \
   apps/server/test/report-supervisor-journey-1300.test.ts \
+  apps/server/test/site-performance-1310.test.ts \
   apps/server/test/my-requests-1309.test.ts
 ```
