@@ -18,7 +18,7 @@ const STATUS = {
 const refuse = (c: Context, error: keyof typeof STATUS) =>
   c.json({ error }, STATUS[error]);
 
-const viewId = (c: Context): string | null => {
+export const pathId = (c: Context): string | null => {
   const id = c.req.param("id") ?? "";
   return UUID.test(id) ? id.toLowerCase() : null;
 };
@@ -35,7 +35,7 @@ export function mountBacklogViewRoutes(
 
   gate.put("/api/sites/:siteId/backlog-views/:id", async (c, auth) => {
     c.header("Cache-Control", "no-store");
-    const id = viewId(c);
+    const id = pathId(c);
     if (!id) return refuse(c, "not_found");
     let input: SaveBacklogView;
     try {
@@ -49,7 +49,7 @@ export function mountBacklogViewRoutes(
   });
 
   gate.delete("/api/sites/:siteId/backlog-views/:id", async (c, auth) => {
-    const id = viewId(c);
+    const id = pathId(c);
     if (!id) return refuse(c, "not_found");
     const result = await views.remove(auth.actor, auth.siteId, id);
     return "error" in result ? refuse(c, result.error) : c.body(null, 204);

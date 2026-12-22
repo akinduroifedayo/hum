@@ -188,6 +188,8 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { mountHomePinRoutes } from "./home-pin-routes.ts";
+import type { HomePinsService } from "./home-pins.ts";
 import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
@@ -1073,6 +1075,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    homePins?: HomePinsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1146,6 +1149,7 @@ export function createApp({
     weekPms,
     backlog,
     backlogViews,
+    homePins,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3785,6 +3789,7 @@ export function createApp({
   }
 
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
+  if (homePins) mountHomePinRoutes(gate.routes, homePins);
 
   if (pmCompliance) {
     app.get(

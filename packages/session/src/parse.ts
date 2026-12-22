@@ -15,6 +15,11 @@ export function str(value: unknown, path: string): string {
   return value;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const isUuid = (value: unknown): value is string =>
+  typeof value === "string" && UUID.test(value);
+
 export function role(value: unknown, path: string): Role {
   if (typeof value !== "string" || !isRole(value))
     throw new SessionViewError(`${path} is not a role`);

@@ -14,7 +14,7 @@ import {
   backlogSortDirections,
   backlogSortFields,
 } from "./backlog-sort.ts";
-import { isObject, SessionViewError, str } from "./parse.ts";
+import { isObject, isUuid, SessionViewError, str } from "./parse.ts";
 import { priorities } from "./work-order-priority.ts";
 
 export const MAX_BACKLOG_VIEW_NAME = 80;
@@ -51,8 +51,6 @@ export class BacklogViewProblem extends SessionViewError {
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function exactly<K extends string>(
   value: unknown,
   keys: readonly K[],
@@ -81,8 +79,7 @@ function filterOf(field: BacklogFilterField, value: unknown): string | null {
   if (value === null) return null;
   if (field === "priority")
     return oneOf(value, priorities.map(String), "filters");
-  if (typeof value !== "string" || !UUID.test(value))
-    throw new BacklogViewProblem("filters");
+  if (!isUuid(value)) throw new BacklogViewProblem("filters");
   return value.toLowerCase();
 }
 
@@ -112,7 +109,7 @@ function columnsOf(value: unknown): BacklogColumn[] {
   return columns;
 }
 
-function settingsOf(value: unknown): BacklogViewSettings {
+export function parseBacklogViewSettings(value: unknown): BacklogViewSettings {
   const given = exactly(
     value,
     ["measure", "presentation", "filters", "sort", "columns"],
@@ -147,7 +144,11 @@ export function parseSaveBacklogView(body: unknown): SaveBacklogView {
     revision < 0
   )
     throw new BacklogViewProblem("revision");
-  return { name, revision, settings: settingsOf(given.settings) };
+  return {
+    name,
+    revision,
+    settings: parseBacklogViewSettings(given.settings),
+  };
 }
 
 export function parseSavedBacklogView(value: unknown): SavedBacklogView {
@@ -184,4 +185,7 @@ export const backlogViewSettings = ({
 
 export const openSavedBacklogView = ({
   settings,
-}: SavedBacklogView): BacklogView => ({ ...settings, listed: null });
+}: Pick<SavedBacklogView, "settings">): BacklogView => ({
+  ...settings,
+  listed: null,
+});

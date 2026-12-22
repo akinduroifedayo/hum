@@ -69,6 +69,7 @@ describe("schema contract", () => {
         "document_version",
         "equipment_flag",
         "equipment_flag_photo",
+        "home_pin",
         "hum_event",
         "label_print",
         "labour_rate",
