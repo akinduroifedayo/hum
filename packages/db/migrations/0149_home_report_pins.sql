@@ -48,15 +48,10 @@ BEGIN
 END;
 $$;
 
--- Whether a run was started from Home, and the reports it drew from there.
--- `report_id` stays the one report a run is of; a run is open only while every
--- report behind it is.
+-- The reports a run of Home drew from. `report_id` stays the one report a run
+-- is of; a run is open only while every report behind it is.
 ALTER TABLE report_run
-  ADD COLUMN from_home boolean NOT NULL DEFAULT false,
-  ADD COLUMN home_report_ids uuid[] NOT NULL DEFAULT '{}',
-  ADD CONSTRAINT report_run_from_home
-    CHECK (CASE WHEN from_home THEN report_id IS NULL
-                ELSE home_report_ids = '{}' END);
+  ADD COLUMN home_report_ids uuid[] NOT NULL DEFAULT '{}';
 
 -- Whether every one of these reports is open to a person now; nulls are none.
 CREATE FUNCTION hum_reports_open(wanted uuid[], reader uuid) RETURNS boolean
