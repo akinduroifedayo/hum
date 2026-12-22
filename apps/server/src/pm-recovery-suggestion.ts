@@ -13,7 +13,6 @@ import {
   type RecoveryProblem,
   recoveryNeedsReason,
   recoveryPlacementProblems,
-  siteClock,
   siteToday,
   weekPmHoldText,
   weekStartOf,
@@ -130,7 +129,7 @@ async function planInputAt(
   const orders = await workOrdersAt(db, site);
   return {
     weekStart,
-    now: { today, time: siteClock(now, zone) },
+    now,
     timeZone: zone,
     recovery: pmRecoveryRows(await openJobs(db, site, now), today),
     orders,
@@ -167,7 +166,7 @@ export async function readPmRecoverySuggestion(
     if (!held || !input) return { error: "not_found" };
     return {
       week_start: weekStart,
-      today: input.now.today,
+      today: siteToday(input.now, input.timeZone),
       can_apply: mayDo(held, "planWorkOrders"),
       locked_weeks: await lockedWeeksAt(client, site),
       jobs: pmRecoveryPlan(input),

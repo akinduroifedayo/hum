@@ -69,9 +69,10 @@ async function api<T>(
   return res.data as T;
 }
 
-const planPath = () => `/api/sites/${site}/weeks/${WEEK}/recovery-plan`;
-const planFor = async (who: Who = "Planner") =>
-  parsePmRecoverySuggestion(await api(who, "GET", planPath()));
+const planPath = (week = WEEK) =>
+  `/api/sites/${site}/weeks/${week}/recovery-plan`;
+const planFor = async (who: Who = "Planner", week = WEEK) =>
+  parsePmRecoverySuggestion(await api(who, "GET", planPath(week)));
 const errorOf = (data: unknown) => (data as { error?: string }).error;
 const outcomeOf = (plan: PmRecoverySuggestion, id: string) => {
   const outcome = plan.jobs.find((j) => j.work_order_id === id)?.outcome;
@@ -146,7 +147,12 @@ const confirmByHand = (seen: PmRecoveryReview, change: PmRecoveryChange) =>
     reason: null,
   });
 
-async function makeJob(name: string, hours: number | null = 5, plan = true) {
+async function makeJob(
+  name: string,
+  hours: number | null = 5,
+  plan = true,
+  begins = { on: "2026-12-09", at: "2026-12-09T00:00:00.000Z" },
+) {
   const asset = await withActor(h.appPool, h.admin, async (tx) => {
     const location = await createRecord(tx, "location", {
       site_id: site,
@@ -161,7 +167,7 @@ async function makeJob(name: string, hours: number | null = 5, plan = true) {
     ).id as string;
   });
   const now = clock;
-  clock = new Date("2026-12-09T00:00:00.000Z");
+  clock = new Date(begins.at);
   const { pm } = await api<{ pm: { id: string } }>(
     "Planner",
     "POST",
@@ -170,7 +176,7 @@ async function makeJob(name: string, hours: number | null = 5, plan = true) {
       asset_id: asset,
       title: `Service ${name}`,
       mode: "fixed",
-      start_on: "2026-12-09",
+      start_on: begins.on,
       interval_days: 7,
       lead_days: 3,
     },
@@ -243,10 +249,10 @@ before(async () => {
 });
 after(() => h?.close());
 
-beforeEach(async () => {
-  clock = new Date("2026-12-13T12:00:00.000Z");
-  site = (await h.createSite(`Example Plan ${++sites}`, [], ["Viewer"], ZONE))
-    .id;
+async function openSite(timeZone: string) {
+  site = (
+    await h.createSite(`Example Plan ${++sites}`, [], ["Viewer"], timeZone)
+  ).id;
   await withActor(h.appPool, h.admin, async (tx) => {
     for (const role of MEMBERS)
       await createRecord(tx, "site_member", {
@@ -284,6 +290,11 @@ beforeEach(async () => {
       201,
     )
   ).id;
+}
+
+beforeEach(async () => {
+  clock = new Date("2026-12-13T12:00:00.000Z");
+  await openSite(ZONE);
 });
 
 it("suggests on-time slots without writing, and explains what it holds", async () => {
@@ -357,6 +368,47 @@ it("confirms night work that ends at midnight, and rechecks an edited start time
   ]);
   assert.equal(exact.status, 200, JSON.stringify(exact.data));
   assert.deepEqual(await placed(belt), ["scheduled", THU]);
+});
+
+it("neither suggests nor confirms a shift that ended before the clock repeated its hour", async () => {
+  const week = "2026-10-26";
+  const sunday = "2026-11-01";
+  clock = new Date("2026-11-01T06:29:00.000Z");
+  await openSite("America/Chicago");
+  const setShift = (version: number, start_time: string, end_time: string) =>
+    api("Planner", "PATCH", `/api/sites/${site}/shifts/${shift}`, {
+      version,
+      start_time,
+      end_time,
+      rotation_kind: "weekly",
+      days_of_week: [7],
+      effective_on: "2026-10-01",
+    });
+  const confirmed = (row: unknown) =>
+    call("Planner", "POST", `${planPath(week)}/confirm`, {
+      placements: [row],
+    });
+  await setShift(1, "01:30", "01:55");
+  const belt = await makeJob("Belt B-1", 0.25, true, {
+    on: "2026-10-25",
+    at: "2026-10-25T18:00:00.000Z",
+  });
+  assert.equal(outcomeOf(await planFor("Planner", week), belt), "slot");
+
+  clock = new Date("2026-11-01T07:25:00.000Z");
+  assert.equal(outcomeOf(await planFor("Planner", week), belt), "no_open_slot");
+  const row = await placement(belt, sunday);
+  const ended = await confirmed(row);
+  assert.equal(ended.status, 409);
+  assert.equal(errorOf(ended.data), "recovery_taken");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+  assert.equal((await orderAt(belt)).version, row.version);
+
+  await setShift(2, "02:30", "03:30");
+  assert.equal(outcomeOf(await planFor("Planner", week), belt), "slot");
+  const upcoming = await confirmed(row);
+  assert.equal(upcoming.status, 200, JSON.stringify(upcoming.data));
+  assert.deepEqual(await placed(belt), ["scheduled", sunday]);
 });
 
 it("still lets a Planner place work by hand on a night that runs past the window", async () => {

@@ -15,11 +15,15 @@ import {
   type SiteShift,
   type WeekPm,
   type WorkOrder,
+  wallInstant,
 } from "../src/index.ts";
 
 const WEEK = "2026-12-07";
 const TUE = "2026-12-08";
 const WED = "2026-12-09";
+
+const siteTime = (day: string, time: string, timeZone = "UTC") =>
+  wallInstant(`${day} ${time}`, timeZone);
 
 const DAY: SiteShift = {
   id: "s-day",
@@ -135,7 +139,7 @@ function input(
 ): RecoveryPlanInput {
   return {
     weekStart: WEEK,
-    now: { today: WEEK, time: "05:00" },
+    now: siteTime(WEEK, "05:00"),
     timeZone: "UTC",
     recovery: jobs.map((j) => j.row),
     orders: [...jobs.map((j) => j.order), ...others],
@@ -332,7 +336,7 @@ describe("suggested recovery work finishes inside its window (#1265)", () => {
     ) =>
       nights([lasting(hours, from, through)], {
         weekStart: week,
-        now: { today: week, time: "05:00" },
+        now: siteTime(week, "05:00", timeZone),
         timeZone,
       });
     const spring = (hours: number) =>
@@ -366,7 +370,7 @@ describe("suggested recovery work finishes inside its window (#1265)", () => {
           problemsOf(
             nights([lasting(hours, saturday, saturday)], {
               weekStart: week,
-              now: { today: week, time: "05:00" },
+              now: siteTime(week, "05:00", timeZone),
               timeZone,
             }),
             atNight("belt", saturday),
@@ -374,6 +378,38 @@ describe("suggested recovery work finishes inside its window (#1265)", () => {
           problems,
           `${timeZone} ${hours} h`,
         );
+  });
+
+  it("knows a shift has begun when the clock repeats its hour", () => {
+    const sunday = "2026-11-01";
+    const at = (now: string, start_time: string, end_time: string) =>
+      nights([lasting(0.25, sunday, sunday)], {
+        weekStart: "2026-10-26",
+        now: new Date(now),
+        timeZone: "America/Chicago",
+        shifts: [{ ...NIGHT, start_time, end_time }],
+      });
+    const ends = (now: string) => at(now, "01:30", "01:55");
+    const before = ends("2026-11-01T06:29:59.999Z");
+    assert.deepEqual(shown(before), [["belt", sunday]]);
+    assert.deepEqual(problemsOf(before, atNight("belt", sunday)), []);
+    for (const now of [
+      "2026-11-01T06:30:00.000Z",
+      "2026-11-01T06:55:00.000Z",
+      "2026-11-01T07:25:00.000Z",
+      "2026-11-01T07:29:00.000Z",
+    ]) {
+      const begun = ends(now);
+      assert.deepEqual(shown(begun), [["belt", "no_open_slot"]], now);
+      assert.deepEqual(
+        problemsOf(begun, atNight("belt", sunday)),
+        [{ kind: "taken" }],
+        now,
+      );
+    }
+    const later = at("2026-11-01T07:25:00.000Z", "02:30", "03:30");
+    assert.deepEqual(shown(later), [["belt", sunday]]);
+    assert.deepEqual(problemsOf(later, atNight("belt", sunday)), []);
   });
 });
 
@@ -425,14 +461,12 @@ describe("suggested recovery plan (#1265)", () => {
 
   it("offers neither past days nor a shift that has started", () => {
     const jobs = [job("belt", { from: WEEK, through: WED })];
-    assert.deepEqual(
-      shown(input(jobs, { now: { today: TUE, time: "05:59" } })),
-      [["belt", TUE]],
-    );
-    assert.deepEqual(
-      shown(input(jobs, { now: { today: TUE, time: "06:00" } })),
-      [["belt", WED]],
-    );
+    assert.deepEqual(shown(input(jobs, { now: siteTime(TUE, "05:59") })), [
+      ["belt", TUE],
+    ]);
+    assert.deepEqual(shown(input(jobs, { now: siteTime(TUE, "06:00") })), [
+      ["belt", WED],
+    ]);
   });
 
   it("explains each hold", () => {

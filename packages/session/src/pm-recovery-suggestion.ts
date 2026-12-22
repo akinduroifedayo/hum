@@ -18,8 +18,9 @@ import {
   liveCrews,
   type SiteCrew,
   type SiteShift,
+  siteToday,
 } from "./schedule.ts";
-import { shiftRun, wallInstant } from "./shift-instants.ts";
+import { type Stretch, shiftRun, wallInstant } from "./shift-instants.ts";
 import { siteDayBoundary } from "./sites.ts";
 import {
   type DraftPlacement,
@@ -39,8 +40,8 @@ import type { WorkOrder } from "./work-orders.ts";
 
 export interface RecoveryPlanInput {
   weekStart: string;
-  /** The site's day and `HH:MM` now. */
-  now: { today: string; time: string };
+  now: Date;
+  /** The site's. */
   timeZone: string;
   recovery: readonly PmRecoveryRow[];
   orders: readonly WorkOrder[];
@@ -136,7 +137,7 @@ function initialRecoveryHold(
 }
 
 function standingsOf(input: RecoveryPlanInput): Standing[] {
-  const { today } = input.now;
+  const today = siteToday(input.now, input.timeZone);
   const orderOf = new Map(input.orders.map((order) => [order.id, order]));
   const pmOf = new Map(input.pms.map((pm) => [pm.work_order_id, pm]));
   const standings = input.recovery.flatMap((row): Standing[] => {
@@ -207,16 +208,16 @@ function rankedByRecoveryPriority(
 
 const FINISHED: readonly string[] = ["complete", "closed", "cancelled"];
 
-type OpenSlot = Extract<PlacementPreview, { ok: true }>;
+type OpenSlot = Extract<PlacementPreview, { ok: true }> & { run: Stretch };
 
-/** The slot with `members` in it, or null when its shift or crew can't take them. */
+/** The slot with `members` in it, or null when its shift has begun or its crew can't take them. */
 function openSlot(
   input: RecoveryPlanInput,
   orders: readonly WorkOrder[],
   members: readonly [WorkOrder, ...WorkOrder[]],
   { day, shift_id, crew_id }: Slot,
 ): OpenSlot | null {
-  const { shifts, crews, now } = input;
+  const { shifts, crews, now, timeZone } = input;
   const preview = previewPlacement({
     order: members,
     day,
@@ -232,7 +233,8 @@ function openSlot(
     placementProblem({ order: members[0], crew_id }, preview, crews) !== null
   )
     return null;
-  if (day === now.today && preview.shift.start_time <= now.time) return null;
+  const run = shiftRun(preview.shift, day, timeZone);
+  if (!run || run.from <= now) return null;
   const staffed = crew_id
     ? (preview.crew?.member_ids.length ?? 0) > 0
     : !liveCrews(crews).some((crew) => crew.shift_id === shift_id);
@@ -248,7 +250,7 @@ function openSlot(
         ? order.crew_id === crew_id
         : order.crew_id === null && order.scheduled_shift_id === shift_id),
   );
-  return unknownLoad ? null : preview;
+  return unknownLoad ? null : { ...preview, run };
 }
 
 const HOUR = 3_600_000;
@@ -260,12 +262,10 @@ const HOUR = 3_600_000;
  * last day does at the site.
  */
 function finishesOnTime(
-  { day, shift, members, afterPlanned }: OpenSlot,
+  { day, shift, run, members, afterPlanned }: OpenSlot,
   lastOnTimeDay: string | null,
   timeZone: string,
 ): boolean {
-  const run = shiftRun(shift, day, timeZone);
-  if (!run) return false;
   const opens = run.from.getTime();
   const windowEnd =
     lastOnTimeDay === null
