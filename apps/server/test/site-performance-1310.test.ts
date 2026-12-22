@@ -331,30 +331,149 @@ it("fails one source without the others, and never as zero", async () => {
   assert.equal(shown(answer.figures, "cost").value, 80);
 });
 
+async function setRole(person: string, role: string) {
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+    [site, person],
+  );
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles: [role] }),
+  );
+}
+
+async function openLabourCost(labour_cost_open: boolean) {
+  const labour = createLabourService({ pool: h.appPool });
+  const setting = await labour.categories(h.admin, site);
+  assert.ok("version" in setting, JSON.stringify(setting));
+  const saved = await labour.saveSetting(h.admin, site, {
+    version: setting.version,
+    labour_cost_open,
+    categories: setting.categories.map((category) => ({
+      key: category.key,
+      name: category.name,
+      multiplier: category.multiplier,
+      retired: category.retired_at !== null,
+    })),
+  });
+  assert.ok("setting" in saved, JSON.stringify(saved));
+}
+
+/** The service, with `change` made once, straight after its first cost `step`. */
+function changedAfter(step: "read" | "recheck", change: () => Promise<void>) {
+  const costs = createMaintenanceCostReader({ pool: h.appPool });
+  let changed = false;
+  const stepped = async <T>(on: typeof step, answer: Promise<T>) => {
+    const result = await answer;
+    if (on === step && !changed) {
+      changed = true;
+      await change();
+    }
+    return result;
+  };
+  return service({
+    maintenanceCost: {
+      read: (...args) => stepped("read", costs.read(...args)),
+      recheck: (...args) => stepped("recheck", costs.recheck(...args)),
+    },
+  });
+}
+
+const reductions = [
+  {
+    name: "a Manager made a Viewer",
+    person: () => leaver,
+    allow: () => setRole(leaver, "Manager"),
+    reduce: () => setRole(leaver, "Viewer"),
+    restore: () => setRole(leaver, "Manager"),
+  },
+  {
+    name: "a Viewer whose site closes labour cost",
+    person: () => viewer,
+    allow: () => openLabourCost(true),
+    reduce: () => openLabourCost(false),
+    restore: () => openLabourCost(false),
+  },
+];
+for (const { name, person, allow, reduce, restore } of reductions)
+  it(`withholds labour cost from ${name} during the read`, async () => {
+    await setTargets({ cost_target_monthly: "1.00" });
+    try {
+      await allow();
+      const full = await read(person());
+      assert.equal(shown(full.figures, "cost").value, 80);
+      assert.equal(siteExceptions(full.figures)[0]?.id, "cost");
+      const answer = await changedAfter("read", reduce).read(person(), site);
+      assert.ok(!("error" in answer));
+      assert.deepEqual(answer.figures, (await read(person())).figures);
+      assert.partialDeepStrictEqual(shown(answer.figures, "cost"), {
+        value: 30,
+        target: null,
+        money: { excludes_labour: true },
+      });
+      assert.deepEqual(
+        siteExceptions(answer.figures).map(({ id }) => id),
+        ["backlog_count"],
+      );
+      assert.deepEqual(
+        answer.figures.filter(({ id }) => id !== "cost"),
+        full.figures.filter(({ id }) => id !== "cost"),
+      );
+
+      for (const step of ["read", "recheck"] as const) {
+        await allow();
+        assert.equal((await open(person(), "cost")).jobs.length, 2);
+        const parts = await changedAfter(step, reduce).breakdown(
+          person(),
+          site,
+          "cost",
+        );
+        assert.ok(!("error" in parts));
+        const now = await open(person(), "cost");
+        assert.deepEqual({ ...parts, as_of: now.as_of }, now);
+        assert.deepEqual(
+          parts.groups.map(({ key }) => key),
+          ["other"],
+        );
+        assert.deepEqual(
+          parts.jobs.map(({ id }) => id),
+          [job],
+        );
+      }
+    } finally {
+      await restore();
+      await setTargets({ cost_target_monthly: null });
+    }
+  });
+
+it("fails cost alone when its last access check fails", async () => {
+  const costs = createMaintenanceCostReader({ pool: h.appPool });
+  const unchecked = service({
+    maintenanceCost: {
+      read: costs.read,
+      recheck: async () => {
+        throw new Error("sample failure");
+      },
+    },
+  });
+  const answer = await unchecked.read(manager, site);
+  assert.ok(!("error" in answer));
+  assert.deepEqual(
+    answer.figures.flatMap(({ id, state }) => (state === "failed" ? [id] : [])),
+    ["cost"],
+  );
+  await assert.rejects(
+    unchecked.breakdown(manager, site, "cost"),
+    /sample failure/,
+  );
+});
+
 it("answers only people who read the site, checked on each read and once more at the end", async () => {
   for (const person of [requester, outsider])
     for (const to of [path(), path("cost")])
       assert.equal((await ask(person, to)).status, 404);
 
   assert.equal((await ask(leaver, path())).status, 200);
-  const member = await h.pool.query<{ id: string }>(
-    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
-    [site, leaver],
-  );
-  const costs = createMaintenanceCostReader({ pool: h.appPool });
-  const leaving = service({
-    maintenanceCost: {
-      read: async (person, at, dates) => {
-        const cost = await costs.read(person, at, dates);
-        await withActor(h.pool, h.admin, (tx) =>
-          updateRecord(tx, "site_member", member.rows[0]?.id ?? "", {
-            roles: ["Requester"],
-          }),
-        );
-        return cost;
-      },
-    },
-  });
+  const leaving = changedAfter("read", () => setRole(leaver, "Requester"));
   assert.deepEqual(await leaving.read(leaver, site), { error: "not_found" });
   for (const to of [path(), path("downtime")])
     assert.equal((await ask(leaver, to)).status, 404);

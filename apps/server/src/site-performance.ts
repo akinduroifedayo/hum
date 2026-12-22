@@ -73,10 +73,14 @@ export function createSitePerformanceService({
   pmCompliance: Pick<PmComplianceService, "summary" | "cycles">;
   now?: () => number;
   reliability?: Pick<ReliabilityService, "read">;
-  maintenanceCost?: Pick<MaintenanceCostReader, "read">;
+  maintenanceCost?: Pick<MaintenanceCostReader, "read" | "recheck">;
 }) {
-  async function start(person: string, site: string) {
+  async function mustRead(person: string, site: string) {
     if (!(await readablePmSite(pool, person, site))) throw new SiteUnreadable();
+  }
+
+  async function start(person: string, site: string) {
+    await mustRead(person, site);
     const history = await siteHistory(pool, site);
     if (!history) throw new SiteUnreadable();
     const { time_zone, recorded_from } = history;
@@ -91,6 +95,16 @@ export function createSitePerformanceService({
     const stops = async (measure: ReliabilityMeasure) => {
       stopsRead ??= reliability.read(person, site, dates);
       return reliabilitySiteReading(answered(await stopsRead), measure);
+    };
+
+    let costRead: ReturnType<MaintenanceCostReader["read"]> | undefined;
+    const readCost = () => {
+      costRead ??= maintenanceCost.read(person, site, {
+        kind: "fixed",
+        from: previous.from,
+        to: period.to,
+      });
+      return costRead;
     };
 
     const sources: Record<
@@ -121,12 +135,9 @@ export function createSitePerformanceService({
         );
       },
       cost: async () => {
+        const kept = answered(await readCost());
         const cost = answered(
-          await maintenanceCost.read(person, site, {
-            kind: "fixed",
-            from: previous.from,
-            to: period.to,
-          }),
+          await maintenanceCost.recheck(person, site, kept),
         );
         const monthlyTarget = cost.monthly_target ?? null;
         return costSiteReading({
@@ -145,6 +156,7 @@ export function createSitePerformanceService({
     };
     return {
       sources,
+      readCost,
       scope: {
         site_id: site,
         as_of: clock.toISOString(),
@@ -167,15 +179,11 @@ export function createSitePerformanceService({
     return ids.flatMap((id) => known.get(id) ?? []);
   }
 
-  /** Runs `work`, then checks once more that the person still reads the site. */
-  async function reading<T>(
-    person: string,
-    site: string,
+  async function orNotFound<T>(
     work: () => Promise<T>,
   ): Promise<T | typeof NOT_FOUND> {
     try {
-      const answer = await work();
-      return (await readablePmSite(pool, person, site)) ? answer : NOT_FOUND;
+      return await work();
     } catch (err) {
       if (err instanceof SiteUnreadable) return NOT_FOUND;
       throw err;
@@ -183,13 +191,16 @@ export function createSitePerformanceService({
   }
 
   return {
-    /** Every measure; one whose source fails is marked failed on its own. */
+    /**
+     * Every measure; one whose source fails is marked failed on its own. The
+     * site and then labour cost are checked last, after every slower read.
+     */
     read: (
       person: string,
       site: string,
     ): Promise<SitePerformance | typeof NOT_FOUND> =>
-      reading(person, site, async () => {
-        const { sources, scope } = await start(person, site);
+      orNotFound(async () => {
+        const { sources, readCost, scope } = await start(person, site);
         const figuresOf = async (
           measure: SiteMeasure,
         ): Promise<SiteFigure[]> => {
@@ -204,21 +215,43 @@ export function createSitePerformanceService({
             }));
           }
         };
-        const figures = await Promise.all(SITE_MEASURES.map(figuresOf));
-        return { ...scope, figures: figures.flat() };
+        const [others] = await Promise.all([
+          Promise.all(
+            SITE_MEASURES.filter((measure) => measure !== "cost").map(
+              figuresOf,
+            ),
+          ),
+          readCost().catch(() => undefined),
+        ]);
+        await mustRead(person, site);
+        const cost = await figuresOf("cost");
+        return { ...scope, figures: [...others.flat(), ...cost] };
       }),
 
-    /** One measure's figures again, with their parts and the live jobs behind them. */
+    /**
+     * One measure's figures again, with their parts and the live jobs behind
+     * them. Access is checked last, as in `read`.
+     */
     breakdown: (
       person: string,
       site: string,
       measure: SiteMeasure,
     ): Promise<SiteBreakdown | typeof NOT_FOUND> =>
-      reading(person, site, async () => {
+      orNotFound(async () => {
         const { sources, scope } = await start(person, site);
-        const { figures, groups, orders } = await sources[measure](true);
-        const jobs = await jobsOf(site, orders);
-        return { ...scope, measure, figures, groups, jobs };
+        const found = await sources[measure](true);
+        const jobs = await jobsOf(site, found.orders);
+        await mustRead(person, site);
+        const { figures, groups, orders } =
+          measure === "cost" ? await sources.cost(true) : found;
+        const seen = new Set(orders);
+        return {
+          ...scope,
+          measure,
+          figures,
+          groups,
+          jobs: jobs.filter(({ id }) => seen.has(id)),
+        };
       }),
   };
 }
