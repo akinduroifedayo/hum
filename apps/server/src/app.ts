@@ -276,6 +276,7 @@ import {
   pushLogStatuses,
 } from "./push.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportCombinationRoutes } from "./report-combination-routes.ts";
 import {
   mountReportDraftAskRoutes,
   type ReportDraftAsks,
@@ -292,6 +293,7 @@ import { mountReportOverviewViewRoutes } from "./report-overview-view-routes.ts"
 import type { ReportOverviewViewsService } from "./report-overview-views.ts";
 import type { ReportOwnershipService } from "./report-ownership.ts";
 import { mountReportOwnershipRoutes } from "./report-ownership-routes.ts";
+import type { ReportRelationshipsService } from "./report-relationships.ts";
 import {
   mountReportBuilderRoutes,
   mountReportRunRoutes,
@@ -1148,6 +1150,7 @@ export function createApp({
     reportLibrary?: ReportLibraryService;
     reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
+    reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
     sitePerformance?: SitePerformanceService;
@@ -1245,6 +1248,7 @@ export function createApp({
     reportLibrary,
     reportOverviewViews,
     reportOwnership,
+    reportRelationships,
     reportRuns,
     chartInsights,
     sitePerformance,
@@ -3949,6 +3953,8 @@ export function createApp({
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
   if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
+  if (reportRelationships)
+    mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
   if (sitePerformance) {

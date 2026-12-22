@@ -260,6 +260,7 @@ export function versionChangesText({
     changes.rearranged && t("web.report-library.versions.rearranged"),
     changes.pages_changed && t("web.report-library.versions.pages"),
     changes.dates_changed && t("web.report-library.versions.dates"),
+    changes.combined_changed && t("web.report-library.versions.combined"),
   ].filter((part): part is string => typeof part === "string");
   return parts.length > 0
     ? parts.join(" · ")

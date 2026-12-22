@@ -7,7 +7,14 @@ import {
   type CreditMethod,
   creditMethods,
   dayIn,
+  newReportChart,
+  parseCombinedReportFields,
+  parseReportCombinationAnswer,
+  parseSavedReport,
+  parseSavedReportDraft,
   type ReportAnswer,
+  type ReportCombination,
+  type ReportDefinition,
   type Role,
 } from "@hum/session";
 import { createAssetTypesService } from "../src/asset-types.ts";
@@ -380,6 +387,135 @@ it("credits the shared work order four ways", async () => {
     logged: { "Sample Dana": 1, "Sample Marco": 1 },
     hours: { "Sample Dana": 0.75, "Sample Marco": 0.25 },
   });
+});
+
+async function send(who: string, method: string, path: string, body?: unknown) {
+  const { token } = await h.signIn(id(who));
+  const res = await h.app.request(path, {
+    method,
+    headers: { ...h.bearer(token), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, headers: res.headers, body: await res.json() };
+}
+const combinations = (at = site) => `/api/sites/${at}/report-combinations`;
+const combination = (
+  over: Partial<ReportCombination> = {},
+): ReportCombination => ({
+  id: randomUUID(),
+  title: null,
+  chart: "table",
+  dates: { kind: "days", days: 7 },
+  report: { ...pressReport(), group: "asset.type" },
+  credit: "hours",
+  ...over,
+});
+
+it("serves the site's fields and a combination's real totals over HTTP", async () => {
+  const offered = await send("Viewer", "GET", `${combinations()}/fields`);
+  assert.equal(offered.status, 200);
+  assert.ok(
+    parseCombinedReportFields(offered.body).some((field) => field.id === power),
+  );
+
+  const res = await send("Viewer", "POST", combinations(), combination());
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const answer = parseReportCombinationAnswer(res.body);
+  assert.deepEqual(answer.period, { from: daysAway(-6), to: today() });
+  assert.ok(answer.figures.state === "available");
+  assert.deepEqual(
+    answer.figures.totals.map((figure) => figure.value),
+    [2, 3, 4, 5, 3, 2400],
+  );
+  assert.deepEqual(
+    answer.figures.groups.map((group) => group.label),
+    ["Sample press"],
+  );
+  assert.deepEqual(
+    answer.credit?.people.map(({ name, credit }) => [name, credit]),
+    [
+      ["Sample Dana", 0.75],
+      ["Sample Marco", 0.25],
+    ],
+  );
+  assert.deepEqual(
+    answer.credit?.uncredited.rows.map((row) => row.id),
+    [unlogged],
+  );
+});
+
+it("gives nothing over HTTP to someone who can't read the site's records", async () => {
+  for (const [who, at] of [
+    ["Requester", site],
+    ["Outsider", site],
+    ["Viewer", elsewhere],
+  ] as const) {
+    const asked = await send(who, "POST", combinations(at), combination());
+    assert.ok([403, 404].includes(asked.status), `${who} ${asked.status}`);
+    assert.equal("figures" in asked.body, false);
+    const offered = await send(who, "GET", `${combinations(at)}/fields`);
+    assert.ok([403, 404].includes(offered.status), `${who} ${offered.status}`);
+    assert.equal("fields" in offered.body, false);
+  }
+});
+
+it("names the setting it refuses", async () => {
+  const refusal = async (body: unknown) => {
+    const res = await send("Viewer", "POST", combinations(), body);
+    assert.equal(res.status, 400);
+    return res.body;
+  };
+  assert.deepEqual(await refusal({ ...combination(), extra: 1 }), {
+    error: "bad_request",
+    field: "combined",
+  });
+  assert.deepEqual(
+    await refusal(combination({ report: { ...pressReport(), group: power } })),
+    { error: "bad_request", field: power, problem: "needs_ranges" },
+  );
+  assert.deepEqual(
+    await refusal(
+      combination({
+        dates: { kind: "fixed", from: daysAway(2), to: daysAway(3) },
+      }),
+    ),
+    { error: "bad_request", field: "period" },
+  );
+});
+
+it("keeps combined records in a report from draft to published", async () => {
+  const at = `/api/sites/${site}/report-drafts/${randomUUID()}`;
+  const definition: ReportDefinition = {
+    charts: [newReportChart(randomUUID(), "backlog_count")],
+    combined: [combination({ title: "Sample presses" })],
+  };
+  const draft = await send("Viewer", "PUT", at, {
+    name: "Sample combined report",
+    revision: 0,
+    definition,
+    report_id: randomUUID(),
+    base: 0,
+  });
+  assert.equal(draft.status, 200, JSON.stringify(draft.body));
+  assert.deepEqual(
+    parseSavedReportDraft(draft.body).definition.combined,
+    definition.combined,
+  );
+  const published = await send("Viewer", "POST", `${at}/publish`, {
+    revision: parseSavedReportDraft(draft.body).revision,
+  });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  const saved = parseSavedReport(published.body);
+  const opened = await send(
+    "Viewer",
+    "GET",
+    `/api/sites/${site}/reports/${saved.id}`,
+  );
+  assert.deepEqual(
+    parseSavedReport(opened.body).definition.combined,
+    definition.combined,
+  );
 });
 
 it("holds unlogged work apart, then credits it once time and lead are corrected", async () => {

@@ -7109,6 +7109,7 @@ export const web = {
   "web.report-library.versions.rearranged": "Charts reordered",
   "web.report-library.versions.pages": "Layout or shared filters changed",
   "web.report-library.versions.dates": "Period changed",
+  "web.report-library.versions.combined": "Combined records changed",
   "web.report-library.versions.restore": "Restore as draft",
   "web.report-library.versions.replaceDraft":
     "You have unpublished changes to this report. Restoring replaces them.",
@@ -8019,6 +8020,123 @@ export const web = {
     "Another report of yours is still running. Try again when it finishes.",
   "web.report-builder.ask.no_connection": "No connection. Ask again later.",
   "web.report-builder.ask.server_error": "Couldn’t reach Hum’s AI. Try again.",
+  "web.report-combined.add": "Combine records",
+  "web.report-combined.heading": "Combined records",
+  "web.report-combined.how":
+    "Count and add up assets with their work orders, labour and parts. Hum counts each record once.",
+  "web.report-combined.edit": "Edit",
+  "web.report-combined.editNamed": "Edit {name}",
+  "web.report-combined.title": "Title",
+  "web.report-combined.untitled": "Combined records",
+  "web.report-combined.byGroup": "{measures} by {group}",
+  "web.report-combined.activity": "Assets to include",
+  "web.report-combined.measure.label": "What to show",
+  "web.report-combined.measure.calculate": "Total or average a field",
+  "web.report-combined.measure.sum": "Total of {field}",
+  "web.report-combined.measure.average": "Average of {field}",
+  "web.report-combined.measure.full":
+    "You can show up to {count} figures. Remove one to add another.",
+  "web.report-combined.field.asset": "{field} (asset)",
+  "web.report-combined.field.workOrder": "{field} (work order)",
+  "web.report-combined.field.refused": "{field}: {reason}",
+  "web.report-combined.field.choose": "Choose a field",
+  "web.report-combined.field.missing": "Field that isn’t available",
+  "web.report-combined.needsGroup": "Choose a breakdown to use bars.",
+  "web.report-combined.datesHelp":
+    "Covers work orders raised on these days, with all their labour and parts.",
+  "web.report-combined.filter.help": "Records must match every filter.",
+  "web.report-combined.filter.add": "Add a filter",
+  "web.report-combined.filter.match": "Match",
+  "web.report-combined.filter.mode.range": "A range",
+  "web.report-combined.filter.mode.is": "One value",
+  "web.report-combined.filter.from": "From",
+  "web.report-combined.filter.to": "To",
+  "web.report-combined.filter.anyOf": "Any of these",
+  "web.report-combined.filter.value": "Value",
+  "web.report-combined.filter.choose": "Choose",
+  "web.report-combined.filter.yes": "Yes",
+  "web.report-combined.filter.no": "No",
+  "web.report-combined.filter.needsValue": "Give this filter a value first.",
+  "web.report-combined.filter.apply": "Add filter",
+  "web.report-combined.remove": "Remove",
+  "web.report-combined.removeNamed": "Remove {name}",
+  "web.report-combined.removeAll": "Remove combined records",
+  "web.report-combined.refused":
+    "Hum can’t use that setting, so nothing changed. Fixed dates can cover up to a year.",
+  "web.report-combined.fieldsLoading": "Loading the fields you can use",
+  "web.report-combined.fieldsFailed": "Couldn’t load the fields",
+  "web.report-combined.loading": "Working out the figures…",
+  "web.report-combined.updating": "Updating the figures…",
+  "web.report-combined.problem.gone":
+    "These records aren’t available to you. Ask an Admin for access.",
+  "web.report-combined.problem.period":
+    "Hum can’t use these dates. Choose dates that have started, up to a year.",
+  "web.report-combined.problem.field":
+    "This uses a field that isn’t available any more. Choose another in its settings.",
+  "web.report-combined.problem.no_connection": "No connection.",
+  "web.report-combined.problem.server_error": "Couldn’t work out the figures.",
+  "web.report-combined.problem.earlier":
+    "The figures below are from before this.",
+  "web.report-combined.raised": "Work orders raised {from} to {to}",
+  "web.report-combined.onlyAssets": "Assets: {activity}",
+  "web.report-combined.notRecorded": "Not recorded",
+  "web.report-combined.mixedUnits": "Different units",
+  "web.report-combined.withMissing": "{amount} ({count} not recorded)",
+  "web.report-combined.missingHours": {
+    one: "{count} work order has no time logged",
+    other: "{count} work orders have no time logged",
+  },
+  "web.report-combined.missingValues": {
+    one: "{count} record has no value",
+    other: "{count} records have no value",
+  },
+  "web.report-combined.overlap":
+    "A record can be in more than one group, so the groups can add up to more than the total for: {measures}.",
+  "web.report-combined.moreGroups": {
+    one: "{count} more group isn’t shown. The total includes it.",
+    other: "{count} more groups aren’t shown. The totals include them.",
+  },
+  "web.report-combined.leftLabour": {
+    one: "{count} labour entry on these work orders isn’t for the chosen assets, so it’s left out.",
+    other:
+      "{count} labour entries on these work orders aren’t for the chosen assets, so they’re left out.",
+  },
+  "web.report-combined.leftParts": {
+    one: "{count} parts entry on these work orders isn’t for the chosen assets, so it’s left out.",
+    other:
+      "{count} parts entries on these work orders aren’t for the chosen assets, so they’re left out.",
+  },
+  "web.report-combined.credit.title": "Work credit",
+  "web.report-combined.credit.label": "Give credit to",
+  "web.report-combined.credit.help":
+    "Decides who a shared work order counts for. The work order itself still counts once.",
+  "web.report-combined.credit.none": "Don’t show credit",
+  "web.report-combined.credit.by": "Work credit: {method}",
+  "web.report-combined.credit.covered":
+    "{credited} of {total} work orders credited",
+  "web.report-combined.credit.person": "Person",
+  "web.report-combined.credit.credit": "Work orders credited",
+  "web.report-combined.credit.uncredited": {
+    one: "{reason}: {count} work order without credit",
+    other: "{reason}: {count} work orders without credit",
+  },
+  "web.report-combined.credit.overlap":
+    "Everyone on a shared work order gets full credit, so credits can add up to more than the work orders.",
+  "web.report-combined.credit.running": {
+    one: "{count} work order still has a timer running, so its credit can change.",
+    other:
+      "{count} work orders still have a timer running, so their credit can change.",
+  },
+  "web.report-combined.records.show": "Records behind these figures",
+  "web.report-combined.records.of": "Show records for",
+  "web.report-combined.records.all": "Everything",
+  "web.report-combined.records.credited": "Credited to {person}",
+  "web.report-combined.records.assets": "Assets",
+  "web.report-combined.records.workOrders": "Work orders",
+  "web.report-combined.records.more": {
+    one: "{count} more isn’t listed. The figures include it.",
+    other: "{count} more aren’t listed. The figures include them.",
+  },
   "web.pm-compliance.title": "PM compliance",
   "web.pm-compliance.filter.title": "Filter PM compliance",
   "web.pm-compliance.filter.allCrews": "All crews",

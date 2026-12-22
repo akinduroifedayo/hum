@@ -57,6 +57,11 @@ import {
   reportTemplateChartOptions,
 } from "./report-chart-options.ts";
 import {
+  isPortableCombination,
+  parseReportCombinations,
+  type ReportCombination,
+} from "./report-combination.ts";
+import {
   MAINTENANCE_COST_MEASURES,
   type MaintenanceCost,
   type MaintenanceCostMeasure,
@@ -339,6 +344,8 @@ export interface ReportDefinition {
   readonly pages?: ReportPages;
   /** The period its charts share and what to compare it with, once chosen. */
   readonly dates?: ReportDashboardDates;
+  /** Combined records, each with its own dates and filters. Left out when none. */
+  readonly combined?: readonly ReportCombination[];
 }
 
 /**
@@ -361,6 +368,7 @@ export interface ReportDraftDefinition {
   readonly charts: readonly ReportDraftChart[];
   readonly pages?: ReportPages;
   readonly dates?: ReportDashboardDates;
+  readonly combined?: readonly ReportCombination[];
 }
 
 /** A record the template's reader picks at their own site. */
@@ -842,12 +850,17 @@ const lacksDates = ({ charts, dates }: ReportDraftDefinition): boolean =>
 function definitionOf<T extends ReportDraftChart>(
   value: unknown,
   read: (each: unknown) => T,
-): { charts: T[]; pages?: ReportPages; dates?: ReportDashboardDates } {
-  const has = (key: "pages" | "dates") =>
+): {
+  charts: T[];
+  pages?: ReportPages;
+  dates?: ReportDashboardDates;
+  combined?: ReportCombination[];
+} {
+  const has = (key: "pages" | "dates" | "combined") =>
     isObject(value) && Object.hasOwn(value, key);
   const given = exactly(
     value,
-    ["charts", ...(["pages", "dates"] as const).filter(has)],
+    ["charts", ...(["pages", "dates", "combined"] as const).filter(has)],
     "definition",
   );
   const charts = chartsOf(given.charts, read);
@@ -858,6 +871,9 @@ function definitionOf<T extends ReportDraftChart>(
     }),
     ...(has("dates") && {
       dates: inField("dates", () => parseReportDates(given.dates)),
+    }),
+    ...(has("combined") && {
+      combined: parseReportCombinations(given.combined),
     }),
   };
   if (lacksDates(definition)) throw new ReportProblem("dates");
@@ -881,6 +897,7 @@ export function resolvedReportDefinition({
   charts,
   pages,
   dates,
+  combined,
 }: ReportDraftDefinition): ReportDefinition | null {
   const resolved = charts.flatMap((chart) =>
     isUnresolvedReportChart(chart) ? [] : [chart],
@@ -890,6 +907,7 @@ export function resolvedReportDefinition({
         charts: resolved,
         ...(pages && { pages }),
         ...(dates && { dates }),
+        ...(combined && { combined }),
       }
     : null;
 }
@@ -909,7 +927,13 @@ export function parseReportTemplateDefinition(
 ): ReportTemplateDefinition {
   if (!isObject(value)) throw new ReportProblem("definition");
   const { choose: asked, ...rest } = value;
-  const { charts, pages, dates } = parseReportDefinition(rest);
+  const { charts, pages, dates, combined } = parseReportDefinition(rest);
+  if (
+    combined?.some(
+      (each) => each.title !== null || !isPortableCombination(each),
+    )
+  )
+    throw new ReportProblem("combined");
   if (
     pages &&
     JSON.stringify(pages) !== JSON.stringify(blankReportPages(pages))
@@ -939,6 +963,7 @@ export function parseReportTemplateDefinition(
     charts,
     ...(pages && { pages }),
     ...(dates && { dates }),
+    ...(combined && { combined }),
     choose: unique(choose, (each) => `${each.chart}:${each.field}`, "choose"),
   };
 }
@@ -1314,7 +1339,7 @@ export const reportDefinitionRecords = ({
 
 /** Gives copied charts new ids, and the pages that place them the same ones. */
 export function duplicateReport(
-  { charts, pages, dates }: ReportDefinition,
+  { charts, pages, dates, combined }: ReportDefinition,
   newId: () => string,
 ): ReportDefinition {
   const ids = new Map(charts.map(({ id }) => [id, newId()]));
@@ -1325,21 +1350,29 @@ export function duplicateReport(
     })),
     ...(pages && { pages: copyReportPages(pages, ids, newId) }),
     ...(dates && { dates }),
+    ...(combined && {
+      combined: combined.map((each) => ({ ...each, id: newId() })),
+    }),
   };
 }
 
 /**
  * Drops every record, title, written block, link and chart identity the
  * report had. A shared record filter is asked for again on each chart.
+ * Combined records that use one site's own fields stay behind: without those
+ * fields they would answer a wider question.
  */
 export function reportTemplateOf(
   definition: ReportDefinition,
   newId: () => string,
 ): ReportTemplateDefinition {
-  const { charts, pages, dates } = duplicateReport(
+  const { charts, pages, dates, combined } = duplicateReport(
     resolveReportDefinition(definition),
     newId,
   );
+  const portable = (combined ?? [])
+    .filter(isPortableCombination)
+    .map((each) => ({ ...each, title: null }));
   const choose: ReportTemplateChoice[] = [];
   return {
     charts: charts.map((chart) => {
@@ -1352,6 +1385,7 @@ export function reportTemplateOf(
     }),
     ...(pages && { pages: blankReportPages(pages) }),
     ...(dates && { dates }),
+    ...(portable.length > 0 && { combined: portable }),
     choose,
   };
 }

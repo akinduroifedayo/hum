@@ -58,7 +58,7 @@ function FigureTable({ plot, caption }: { plot: Plot; caption: string }) {
   );
 }
 
-function PlotView({ plot, caption }: { plot: Plot; caption: string }) {
+export function PlotView({ plot, caption }: { plot: Plot; caption: string }) {
   const id = useId();
   const slices = plot.series[0]?.mark === "slice";
   const legend = !slices && (plot.series.length > 1 || plot.legend !== "none");

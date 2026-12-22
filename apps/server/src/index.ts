@@ -87,6 +87,7 @@ import { createReportHandovers } from "./report-handover.ts";
 import { createReportLibraryService } from "./report-library.ts";
 import { createReportOverviewViewsService } from "./report-overview-views.ts";
 import { createReportOwnershipService } from "./report-ownership.ts";
+import { createReportRelationshipsService } from "./report-relationships.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createReportSchedules } from "./report-schedules.ts";
 import { createReportSharingService } from "./report-sharing.ts";
@@ -403,6 +404,7 @@ const services = databaseUrl
       reportLibrary: createReportLibraryService({ pool }),
       reportOverviewViews: createReportOverviewViewsService({ pool }),
       reportOwnership: createReportOwnershipService({ pool }),
+      reportRelationships: createReportRelationshipsService({ pool }),
       reportRuns,
       chartInsights: createChartInsights({
         pool,

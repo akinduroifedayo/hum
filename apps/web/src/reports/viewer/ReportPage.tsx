@@ -28,6 +28,7 @@ import {
   type ReportLeaveGuard,
   useReportLeave,
 } from "../builder/useReportLeave.ts";
+import { CombinedSection } from "../combined/CombinedSection.tsx";
 import { RecordsSheet } from "./RecordsSheet.tsx";
 import { ReportBody } from "./ReportBody.tsx";
 import { ReportControls } from "./ReportControls.tsx";
@@ -266,6 +267,12 @@ function OpenReport({
     if (leaveGuard.current) leaveGuard.current(go);
     else go();
   };
+  const openOrder =
+    onOpenOrder &&
+    ((id: string) => {
+      scroll.current = page.current?.scrollTop ?? null;
+      onOpenOrder(id);
+    });
   const nameOf = (id: string) => {
     const chart = state.definition.charts.find((each) => each.id === id);
     return chart ? chartName(chart) : report.name;
@@ -462,6 +469,12 @@ function OpenReport({
             onTab={viewer.showTab}
             actions={actions}
           />
+          <CombinedSection
+            site={site}
+            items={(draftDefinition ?? state.definition).combined ?? []}
+            refresh={run?.id ?? ""}
+            onOpenOrder={openOrder}
+          />
         </div>
         {open && editing ? (
           <EditPanel
@@ -481,13 +494,7 @@ function OpenReport({
         records={viewer.records}
         title={nameOf}
         timeZone={timeZone}
-        onOpenOrder={
-          onOpenOrder &&
-          ((id) => {
-            scroll.current = page.current?.scrollTop ?? null;
-            onOpenOrder(id);
-          })
-        }
+        onOpenOrder={openOrder}
       />
     </main>
   );

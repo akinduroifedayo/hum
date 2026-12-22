@@ -49,6 +49,7 @@ const SERVICES = [
   "reportLibrary",
   "reportOverviewViews",
   "reportOwnership",
+  "reportRelationships",
   "reportRuns",
   "chartInsights",
   "sitePerformance",
@@ -211,6 +212,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/requester/requests",
         "POST /api/setup",
         "POST /api/sites/:siteId/guests",
+        "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
         "POST /api/sites/:siteId/report-drafts/ask",
         "POST /api/sites/:siteId/report-handovers/:id/summary",
@@ -336,6 +338,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-handovers": "person_only",
       "/api/sites/:siteId/report-handovers/:id": "person_only",
       "/api/sites/:siteId/report-formulas": "person_only",
+      "/api/sites/:siteId/report-combinations/fields": "person_only",
       "/api/sites/:siteId/report-library": "person_only",
       "/api/sites/:siteId/report-folders/:id/people": "person_only",
       "/api/sites/:siteId/report-folders/:id/reports/:reportId/rights":

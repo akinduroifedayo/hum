@@ -16,6 +16,7 @@ export type ReportField =
   | "pages"
   | "group"
   | "dates"
+  | "combined"
   | "options"
   | "pivot"
   | "calculation"

@@ -6,9 +6,11 @@ import {
   groupReportChart,
   isReportBacklogChart,
   newReportChart,
+  type ReportCombinationAnswer,
   type ReportContent,
   reportBacklogResult,
   reportComplianceResult,
+  reportFields,
   reportMeasureLabel,
   type SavedReport,
 } from "@hum/session";
@@ -21,6 +23,11 @@ import {
   type ReportAuthorApi,
   type ReportAuthorState,
 } from "../src/reports/builder/report-author.ts";
+import {
+  groupBy,
+  newCombination,
+} from "../src/reports/combined/combined-edits.ts";
+import type { Loaded } from "../src/reports/combined/combined-loader.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -71,6 +78,12 @@ const { FormulaEditor } = await import(
 );
 const { ReportInspector } = await import(
   "../src/reports/builder/ReportInspector.tsx"
+);
+const { CombinedResult } = await import(
+  "../src/reports/combined/CombinedResult.tsx"
+);
+const { CombinedSettings } = await import(
+  "../src/reports/combined/CombinedPanel.tsx"
 );
 
 const id = (n: number) =>
@@ -353,6 +366,125 @@ describe("the report builder", () => {
     const html = builder({ closed: true });
     assert.match(html, /isn’t available to you/);
     assert.doesNotMatch(html, /Open work/);
+  });
+});
+
+describe("combined records in the builder", () => {
+  const item = groupBy(newCombination(id(70)), "work_order.status");
+  const answer: ReportCombinationAnswer = {
+    as_of: "2026-12-22T10:00:00.000Z",
+    period: { from: "2026-12-16", to: "2026-12-22" },
+    words: { measures: ["Work orders"], group: "Status", filters: [] },
+    figures: {
+      state: "available",
+      coverage: { complete: true },
+      totals: [{ value: 3, unit: { kind: "count" }, missing: 0 }],
+      overlaps: [false],
+      groups: [
+        {
+          label: "Approved",
+          figures: [{ value: 3, unit: { kind: "count" }, missing: 0 }],
+          assets: { count: 0, rows: [] },
+          work_orders: { count: 0, rows: [] },
+        },
+      ],
+      groups_count: 1,
+      assets: { count: 0, rows: [] },
+      work_orders: {
+        count: 3,
+        rows: [{ id: id(71), code: "WO-71", name: "Inspect belt" }],
+      },
+      left_out: { labour: 0, parts: 0 },
+    },
+    credit: {
+      method: "hours",
+      work_orders: 3,
+      credited: 2,
+      uncredited: { count: 1, rows: [] },
+      running: 0,
+      overlaps: false,
+      people: [
+        {
+          id: id(72),
+          name: "Sample Dana",
+          credit: 0.75,
+          work_orders: { count: 1, rows: [] },
+        },
+      ],
+    },
+  };
+  const result = (now: Loaded<ReportCombinationAnswer>, chart = item.chart) =>
+    renderToStaticMarkup(
+      createElement(CombinedResult, {
+        item: { ...item, chart },
+        name: "Work orders by Status",
+        now,
+        onRetry: () => {},
+        onOpenOrder: () => {},
+      }),
+    );
+
+  it("has a button to start, and shows the ones the report holds", () => {
+    assert.ok(!isOff(buttonNamed(builder(), "Combine records")));
+    assert.doesNotMatch(builder(), /Combined records/);
+    const html = builder(undefined, {
+      name: "Open work",
+      definition: { charts: [chart], combined: [item] },
+    });
+    assert.match(html, /<h2[^>]*>Combined records<\/h2>/);
+    assert.match(html, /Working out the figures/);
+    assert.ok(buttonNamed(html, "Edit"));
+  });
+
+  it("shows totals, groups, credit and the records behind them", () => {
+    const now = { value: answer, loading: false, problem: null };
+    for (const kind of ["bar", "table"] as const) {
+      const html = result(now, kind);
+      assert.match(html, /<dt>Work orders<\/dt><dd><strong>3<\/strong>/);
+      assert.match(html, /<th scope="row">Approved<\/th><td>3<\/td>/);
+      assert.match(html, /<th scope="row">Sample Dana<\/th><td>0\.75<\/td>/);
+      assert.match(html, /2 of 3 work orders credited/);
+      assert.match(html, /No time logged: 1 work order without credit/);
+      assert.match(html, /WO-71 Inspect belt<\/button>/);
+      assert.match(html, /2 more aren’t listed/);
+    }
+  });
+
+  it("offers another try when it helps and shows nothing once access ends", () => {
+    const failed = result({
+      value: null,
+      loading: false,
+      problem: "server_error",
+    });
+    assert.ok(buttonNamed(failed, "Try again"));
+    const gone = result({ value: null, loading: false, problem: "gone" });
+    assert.match(gone, /aren’t available to you/);
+    assert.equal(buttonNamed(gone, "Try again"), "");
+    assert.doesNotMatch(gone, /WO-71|Sample Dana/);
+  });
+
+  it("guides the choices and says why some don't fit", () => {
+    const html = renderToStaticMarkup(
+      createElement(CombinedSettings, {
+        item: newCombination(id(70)),
+        fields: reportFields([]),
+        timeZone: "America/Chicago",
+        disabled: false,
+        onChange: () => {},
+        onRemove: () => {},
+      }),
+    );
+    for (const words of [
+      "Assets to include",
+      "Without work orders",
+      "Hours worked",
+      "Status (work order)",
+      "Only number fields can be calculated.",
+      "Choose a breakdown to use bars.",
+      "Give credit to",
+      "Share of hours worked",
+    ])
+      assert.ok(html.includes(words), words);
   });
 });
 

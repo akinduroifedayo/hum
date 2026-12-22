@@ -127,6 +127,7 @@ export * from "./report-calculation-text.ts";
 export * from "./report-chart-calculation.ts";
 export * from "./report-chart-details.ts";
 export * from "./report-chart-options.ts";
+export * from "./report-combination.ts";
 export * from "./report-connections.ts";
 export { maintenanceCostPostingId } from "./report-cost.ts";
 export * from "./report-draft.ts";

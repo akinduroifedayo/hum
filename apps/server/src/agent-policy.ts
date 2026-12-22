@@ -70,7 +70,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance|report-overview)-views(?:\/|$)/,
   /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/monitor\//,
-  /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];

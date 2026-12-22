@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   MAX_REPORT_CHARTS,
+  MAX_REPORT_COMBINATIONS,
   MAX_REPORT_NAME,
   MAX_REPORT_TABS,
   newReportChart,
@@ -15,6 +16,15 @@ import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { onChoice } from "../../segments.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../../shell/States.tsx";
+import { CombinedPanel } from "../combined/CombinedPanel.tsx";
+import { CombinedSection } from "../combined/CombinedSection.tsx";
+import {
+  addCombination,
+  changeCombination,
+  combinationsOf,
+  newCombination,
+  removeCombination,
+} from "../combined/combined-edits.ts";
 import "./report-builder.css";
 import { AskPanel } from "./AskPanel.tsx";
 import {
@@ -97,6 +107,9 @@ function Workspace({
   );
   const [tabId, setTabId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("chart");
+  const [combining, setCombining] = useState<string | null>(null);
+  const combinations = combinationsOf(content);
+  const combination = combinations.find(({ id }) => id === combining);
   const [asking, setAsking] = useState<Exclude<DiscardOf, "leave"> | null>(
     null,
   );
@@ -125,6 +138,12 @@ function Workspace({
   const pick = (id: string) => {
     session.select(id);
     setPanel("chart");
+    setCombining(null);
+  };
+  const combine = () => {
+    const made = newCombination(makeId());
+    edit((latest) => addCombination(latest, made));
+    setCombining(made.id);
   };
   const add = () => {
     const made = newReportChart(makeId(), "backlog_count");
@@ -323,6 +342,17 @@ function Workspace({
             </button>
             <button
               type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={
+                disabled || combinations.length >= MAX_REPORT_COMBINATIONS
+              }
+              onClick={combine}
+            >
+              <Icon id="plus" size={16} />
+              {t("web.report-combined.add")}
+            </button>
+            <button
+              type="button"
               className="rb-text-btn"
               disabled={disabled}
               onClick={() => write("heading")}
@@ -355,6 +385,13 @@ function Workspace({
               onSelect={pick}
             />
           ) : null}
+          <CombinedSection
+            site={site}
+            items={combinations}
+            selected={combination?.id ?? null}
+            disabled={disabled}
+            onEdit={setCombining}
+          />
         </div>
         <aside
           className="rb-side"
@@ -362,8 +399,11 @@ function Workspace({
         >
           <SegmentedControl
             aria-label={t("web.report-builder.settings")}
-            selectedKeys={[panel]}
-            onSelectionChange={onChoice<Panel>(setPanel)}
+            selectedKeys={combination ? [] : [panel]}
+            onSelectionChange={onChoice<Panel>((chosen) => {
+              setCombining(null);
+              setPanel(chosen);
+            })}
           >
             {PANELS.map((each) => (
               <SegmentedControlItem key={each} id={each} fitLabel>
@@ -371,7 +411,24 @@ function Workspace({
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
-          {panel === "ask" ? (
+          {combination ? (
+            <CombinedPanel
+              key={combination.id}
+              site={site}
+              item={combination}
+              timeZone={timeZone}
+              disabled={disabled}
+              onChange={(change) =>
+                edit((latest) =>
+                  changeCombination(latest, combination.id, change),
+                )
+              }
+              onRemove={() => {
+                setCombining(null);
+                edit((latest) => removeCombination(latest, combination.id));
+              }}
+            />
+          ) : panel === "ask" ? (
             <AskPanel open={open} formulas={formulas} timeZone={timeZone} />
           ) : panel === "report" ? (
             <ReportSettings

@@ -12,12 +12,16 @@ import {
   dayIn,
   type Priority,
   type ReportAnswer,
+  type ReportCombination,
+  type ReportCombinationAnswer,
   type ReportCoverage,
   type ReportFieldProblem,
   type ReportLabour,
   type ReportOrder,
   type ReportPart,
   type ReportRow,
+  reportCombinationAnswer,
+  reportCombinationPeriod,
   reportFields,
   timeSheet,
   type WorkCredit,
@@ -235,7 +239,7 @@ export function createReportRelationshipsService({
       : { fields: reportFields(found.types) };
   }
 
-  return {
+  const reads = {
     fields,
 
     async combine(
@@ -303,6 +307,36 @@ export function createReportRelationshipsService({
         await client.query("ROLLBACK");
         client.release();
       }
+    },
+  };
+
+  return {
+    ...reads,
+
+    /** A report's saved combination, its moving dates ending on the site's today. */
+    async answer(
+      person: string,
+      site: string,
+      asked: ReportCombination,
+    ): Promise<ReportCombinationAnswer | Refused> {
+      const known = await fields(person, site);
+      if ("error" in known) return known;
+      const problem = combinedReportProblem(asked.report, known.fields);
+      if (problem) return { error: "bad_request", ...problem };
+      const { rows } = await pool.query<{ time_zone: string }>(
+        "SELECT time_zone FROM site WHERE id = $1",
+        [site],
+      );
+      if (!rows[0]) return { error: "not_found" };
+      const today = dayIn(rows[0].time_zone, new Date(now()));
+      const found = await reads.combine(person, site, {
+        period: reportCombinationPeriod(asked.dates, today),
+        report: asked.report,
+        ...(asked.credit !== null && { credit: asked.credit }),
+      });
+      return "error" in found
+        ? found
+        : reportCombinationAnswer(asked.report, known.fields, found);
     },
   };
 }

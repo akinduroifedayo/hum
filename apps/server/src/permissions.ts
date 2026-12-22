@@ -324,6 +324,9 @@ export const ROUTE_RULES = {
   // A person's own formulas, held to them by `report-formulas.ts`.
   "GET /api/sites/:siteId/report-formulas": read,
   "PUT /api/sites/:siteId/report-formulas/:id": read,
+  // Reads records only; `report-relationships.ts` checks access again each time.
+  "GET /api/sites/:siteId/report-combinations/fields": read,
+  "POST /api/sites/:siteId/report-combinations": read,
   "POST /api/sites/:siteId/report-runs": read,
   "GET /api/sites/:siteId/report-runs/:id": read,
   "GET /api/sites/:siteId/report-runs/:id/opened": read,
