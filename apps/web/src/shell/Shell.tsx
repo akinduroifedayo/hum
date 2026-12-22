@@ -1099,6 +1099,7 @@ export function Shell({
   const pmCompliance = usePmCompliance({
     may: pms.may.read,
     siteId: site.id,
+    accessKey: `${assetTypes.identity.personId}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`,
     active:
       settings === "reports" && !reportPage && reportView === "pm-compliance",
     online: sites.online,

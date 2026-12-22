@@ -30,6 +30,30 @@ interface Saved<T> {
   at: string;
 }
 
+interface ReadAccess {
+  cache: object;
+}
+
+interface SavedRead<T> extends Saved<T> {
+  access?: ReadAccess;
+}
+
+/** Online evidence must come from this opening; offline copies stay in their access scope. */
+export function savedPmRead<T>(
+  saved: SavedRead<T> | undefined,
+  access: ReadAccess | undefined,
+  online: boolean,
+): Saved<T> | undefined {
+  if (!access) return saved;
+  return (
+    online
+      ? saved?.access === access
+      : saved?.access?.cache === access.cache
+  )
+    ? saved
+    : undefined;
+}
+
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 const REFUSED = ["role_refused", "not_found"];
 
@@ -40,12 +64,19 @@ export function usePmRead<T>(
   online: boolean,
   load: () => Promise<Result<T, { error: string }>>,
   onSignedOut: () => void,
+  opening?: ReadAccess,
 ) {
-  const [saved, setSaved] = useState(new Map<string, Saved<T>>());
-  const [failed, setFailed] = useState<{ key: string; error: string } | null>(
-    null,
-  );
+  const [saved, setSaved] = useState(new Map<string, SavedRead<T>>());
+  const [failed, setFailed] = useState<{
+    key: string;
+    error: string;
+    access: ReadAccess | undefined;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const access = useMemo(() => {
+    void attempt;
+    return opening && { cache: opening.cache };
+  }, [opening, attempt]);
   const [busy, setBusy] = useState(false);
   const reload = useCallback(() => {
     setFailed(null);
@@ -66,23 +97,27 @@ export function usePmRead<T>(
           new Map(was).set(key, {
             value: result.value,
             at: new Date().toISOString(),
+            ...(access && { access }),
           }),
         );
         return;
       }
-      if (SIGNED_OUT.includes(result.error.error)) onSignedOut();
-      if (REFUSED.includes(result.error.error))
+      const error = result.error.error;
+      const signedOut = SIGNED_OUT.includes(error);
+      if (signedOut) onSignedOut();
+      if (REFUSED.includes(error) || (access && signedOut))
         setSaved((was) => {
+          if (access) return new Map();
           const next = new Map(was);
           next.delete(key);
           return next;
         });
-      setFailed({ key, error: result.error.error });
+      setFailed({ key, error, access });
     });
     return () => {
       live = false;
     };
-  }, [attempt, enabled, key, load, online, onSignedOut]);
+  }, [access, attempt, enabled, key, load, online, onSignedOut]);
 
   const put = useCallback(
     (value: T) =>
@@ -93,8 +128,9 @@ export function usePmRead<T>(
   );
 
   return {
-    saved: enabled ? saved.get(key) : undefined,
-    failed: failed?.key === key ? failed.error : null,
+    saved: enabled ? savedPmRead(saved.get(key), access, online) : undefined,
+    failed:
+      failed?.key === key && failed.access === access ? failed.error : null,
     busy: enabled && online && busy,
     reload,
     put,

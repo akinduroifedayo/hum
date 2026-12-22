@@ -34,6 +34,7 @@ import {
   type PmComplianceGroup,
   type PmComplianceScope,
   pmComplianceGroupTotals,
+  pmComplianceRefused,
   pmComplianceScopeKey,
 } from "../pm-compliance-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -97,19 +98,20 @@ export function CyclesSheet({
       timeZone !== last.timeZone)
   )
     setLast({ sheet, value, online, timeZone });
-  const list = last.sheet?.list;
-  const cycles = last.sheet?.cycles;
+  const current = sheet ?? last.sheet;
+  const list = current?.list;
+  const cycles = current?.cycles;
   const shown = cycles
     ? cyclesStep(
-        cycles,
-        last.value,
-        last.online,
-        last.timeZone,
+        sheet ? cycles : { ...cycles, saved: undefined },
+        sheet ? value : last.value,
+        sheet ? online : last.online,
+        sheet ? timeZone : last.timeZone,
         onOpenPm,
         onOpenOrder,
       )
     : list
-      ? listStep(list, last.value, onCycles)
+      ? listStep(list, sheet ? value : last.value, onCycles)
       : null;
   const active = sheet !== null && shown !== null;
   const step = cycles ? pmComplianceScopeKey(cycles.scope) : "list";
@@ -199,7 +201,7 @@ export function CyclesSheet({
           ) : (
             <p className="pmc-cycles-note">{shown.note}</p>
           ))}
-        {shown.body}
+        {active ? shown.body : null}
       </div>
       <footer className="wk-sheet-foot pmc-cycles-foot">
         {shown.foot ? <p>{shown.foot}</p> : null}
@@ -272,7 +274,12 @@ function cyclesStep(
       loaded.scope.period ?? value.range,
     ),
     note: pmComplianceSheetNote(number, value.definition.metric),
-    body: cycles ? (
+    body: pmComplianceRefused(loaded.failed) ? (
+      <LoadFailed
+        title={t("web.pm-compliance.accessTitle")}
+        body={t("web.pm-compliance.accessBody")}
+      />
+    ) : cycles ? (
       cycles.length === 0 ? (
         <p className="pmc-cycles-none">{t("web.pm-compliance.sheet.none")}</p>
       ) : (

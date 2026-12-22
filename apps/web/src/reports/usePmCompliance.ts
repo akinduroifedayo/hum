@@ -7,14 +7,7 @@ import {
   type PmComplianceViewSettings,
   pmComplianceFiltersQuery,
 } from "@hum/session";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPmComplianceApi } from "../pm-compliance-api.ts";
 import { pmComplianceAnnounce } from "../pm-compliance-copy.ts";
 import {
@@ -28,6 +21,8 @@ import {
   type PmComplianceGroup,
   type PmComplianceRange,
   type PmComplianceScope,
+  type PmComplianceSheetAction,
+  type PmComplianceSheetState,
   pmComplianceRangeKey,
   pmComplianceRefused,
   pmComplianceScopeKey,
@@ -48,6 +43,7 @@ interface Shown extends PmComplianceAsk {
 export function usePmCompliance({
   may,
   siteId,
+  accessKey,
   active,
   online,
   onSignedOut,
@@ -55,6 +51,7 @@ export function usePmCompliance({
   /** Whoever can read PMs here can read their compliance. */
   may: boolean;
   siteId: string;
+  accessKey: string;
   active: boolean;
   online: boolean;
   onSignedOut: () => void;
@@ -82,8 +79,6 @@ export function usePmCompliance({
   /** Goes up when the filters change other than by typing in them. */
   const [filterResets, setFilterResets] = useState(0);
   const [announced, setAnnounced] = useState("");
-  const [opened, sheetTo] = useReducer(pmComplianceSheetNext, null);
-  const scope = opened?.cycles?.scope ?? null;
 
   const loadSummary = useCallback(
     () => api.summary(siteId, range, filters),
@@ -150,12 +145,33 @@ export function usePmCompliance({
     pmComplianceRefused(failed) ||
     pmComplianceRefused(wholeRead.failed) ||
     pmComplianceRefused(recovery.failed);
+  const cycleAccess = useMemo(
+    () => ({ siteId, accessKey, may, refused }),
+    [siteId, accessKey, may, refused],
+  );
+  const [openedAt, setOpenedAt] = useState<{
+    access: object;
+    sheet: PmComplianceSheetState | null;
+  } | null>(null);
+  const opened = openedAt?.access === cycleAccess ? openedAt.sheet : null;
+  const cycleStep = opened?.cycles;
+  const scope = cycleStep?.scope ?? null;
+  const sheetTo = useCallback(
+    (action: PmComplianceSheetAction) =>
+      setOpenedAt((was) => ({
+        access: cycleAccess,
+        sheet: pmComplianceSheetNext(
+          was?.access === cycleAccess ? was.sheet : null,
+          action,
+        ),
+      })),
+    [cycleAccess],
+  );
   useEffect(() => {
     if (!refused) return;
     setShown(null);
     setWhole(null);
     setAskFailed(null);
-    sheetTo({ kind: "close" });
   }, [refused]);
 
   useEffect(() => {
@@ -204,14 +220,21 @@ export function usePmCompliance({
         : Promise.reject(new Error("no scope")),
     [api, siteId, sheetRange, sheetFilters, scope],
   );
+  const cycleKey = scope
+    ? `${siteId}/${pmComplianceRangeKey(sheetRange)}/${pmComplianceFiltersQuery(sheetFilters)}/${pmComplianceScopeKey(scope)}`
+    : "";
+  const canReadCycles = active && may && !refused && scope !== null;
+  const cycleOpening = useMemo(
+    () => ({ cache: cycleAccess, cycleKey, cycleStep, online, canReadCycles }),
+    [cycleAccess, cycleKey, cycleStep, online, canReadCycles],
+  );
   const cycles = usePmRead<PmComplianceCyclesAnswer>(
-    scope
-      ? `${siteId}/${pmComplianceRangeKey(sheetRange)}/${pmComplianceFiltersQuery(sheetFilters)}/${pmComplianceScopeKey(scope)}`
-      : "",
-    active && may && scope !== null,
+    cycleKey,
+    canReadCycles,
     online,
     loadCycles,
     onSignedOut,
+    cycleOpening,
   );
 
   return {
@@ -259,34 +282,35 @@ export function usePmCompliance({
         setFilterResets((n) => n + 1);
         sheetTo({ kind: "close" });
       },
-      [change],
+      [change, sheetTo],
     ),
     retry,
-    sheet: opened
-      ? {
-          list: opened.list,
-          cycles: opened.cycles
-            ? {
-                ...opened.cycles,
-                saved: cycles.saved,
-                failed: cycles.failed,
-                busy: cycles.busy,
-                reload: cycles.reload,
-              }
-            : null,
-        }
-      : null,
+    sheet:
+      active && opened
+        ? {
+            list: opened.list,
+            cycles: opened.cycles
+              ? {
+                  ...opened.cycles,
+                  saved: cycles.saved,
+                  failed: cycles.failed,
+                  busy: cycles.busy,
+                  reload: cycles.reload,
+                }
+              : null,
+          }
+        : null,
     openSheet: useCallback(
       (scope: PmComplianceScope, count: number) =>
         sheetTo({ kind: "cycles", scope, count }),
-      [],
+      [sheetTo],
     ),
     openList: useCallback(
       (group: PmComplianceGroup) => sheetTo({ kind: "list", group }),
-      [],
+      [sheetTo],
     ),
-    sheetBack: useCallback(() => sheetTo({ kind: "back" }), []),
-    closeSheet: useCallback(() => sheetTo({ kind: "close" }), []),
+    sheetBack: useCallback(() => sheetTo({ kind: "back" }), [sheetTo]),
+    closeSheet: useCallback(() => sheetTo({ kind: "close" }), [sheetTo]),
   };
 }
 
