@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
+  type PmRecoveryChange,
+  type PmRecoveryReview,
   type PmRecoverySuggestion,
+  parsePmRecoveryAnswer,
+  parsePmRecoveryReview,
   parsePmRecoverySuggestion,
   type Role,
   type WorkOrder,
@@ -98,6 +102,29 @@ const placement = async (id: string, day = WED) => ({
 
 const confirm = (who: Who, placements: unknown[]) =>
   call(who, "POST", `${planPath()}/confirm`, { placements });
+
+const recoveryPath = () => `/api/sites/${site}/pm-compliance/recovery`;
+const byHand = (day: string): PmRecoveryChange => ({
+  kind: "edit",
+  crew_id: crew,
+  place: { day, shift_id: shift, start_time: null },
+});
+const reviewByHand = async (id: string, change: PmRecoveryChange) =>
+  parsePmRecoveryReview(
+    await api("Planner", "POST", `${recoveryPath()}/review`, {
+      work_order_ids: [id],
+      change,
+    }),
+  );
+const confirmByHand = (seen: PmRecoveryReview, change: PmRecoveryChange) =>
+  call("Planner", "POST", `${recoveryPath()}/confirm`, {
+    orders: seen.rows.map(({ work_order }) => ({
+      work_order_id: work_order.id,
+      version: work_order.version,
+    })),
+    change,
+    reason: null,
+  });
 
 /** A PM due Wed 16 Dec, on time Tue 15 to Thu 17, with its order's estimate set. */
 async function makeJob(name: string, hours: number | null = 5, plan = true) {
@@ -367,6 +394,85 @@ it("lets one of two confirms have the last open hours", async () => {
   assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409]);
   const statuses = [(await placed(belt))[0], (await placed(fan))[0]];
   assert.deepEqual(statuses.sort(), ["planned", "scheduled"]);
+});
+
+it("suggests around work placed by hand on the same report, and moves none of it", async () => {
+  const belt = await makeJob("Belt B-1");
+  const fan = await makeJob("Fan F-2");
+  const first = (await planFor()).jobs.find((j) => j.work_order_id === belt);
+  assert.ok(first?.outcome.kind === "slot");
+  const { day } = first.outcome;
+  const suggested = await placement(belt, day);
+
+  const change = byHand(day);
+  const saved = await confirmByHand(await reviewByHand(fan, change), change);
+  assert.deepEqual(saved, { status: 200, data: { saved: 1 } });
+
+  const taken = await confirm("Planner", [suggested]);
+  assert.equal(taken.status, 409);
+  assert.equal(errorOf(taken.data), "recovery_taken");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+
+  const fresh = await planFor();
+  assert.equal(outcomeOf(fresh, fan), undefined);
+  const next = fresh.jobs.find((j) => j.work_order_id === belt)?.outcome;
+  assert.ok(next?.kind === "slot");
+  assert.notEqual(next.day, day);
+  const done = await confirm("Planner", [await placement(belt, next.day)]);
+  assert.equal(done.status, 200);
+  assert.deepEqual(await placed(belt), ["scheduled", next.day]);
+  assert.deepEqual(await placed(fan), ["scheduled", day]);
+
+  const list = parsePmRecoveryAnswer(
+    await api("Planner", "GET", recoveryPath()),
+  );
+  assert.deepEqual(
+    list.rows.map((row) => row.work_order.id).sort(),
+    [belt, fan].sort(),
+  );
+});
+
+it("refuses a change by hand reviewed before the suggestion was applied", async () => {
+  const belt = await makeJob("Belt B-1");
+  const change = byHand("2026-12-17");
+  const seen = await reviewByHand(belt, change);
+  assert.equal((await confirm("Planner", [await placement(belt)])).status, 200);
+  const stale = await confirmByHand(seen, change);
+  assert.equal(stale.status, 409);
+  assert.equal(errorOf(stale.data), "recovery_changed");
+  assert.deepEqual(await placed(belt), ["scheduled", WED]);
+});
+
+it("shows no review by hand to a Planner made Manager while it waits", async () => {
+  const belt = await makeJob("Belt B-1");
+  const change = byHand(WED);
+  const seen = await reviewByHand(belt, change);
+  await api("Planner", "PATCH", `/api/work-orders/${belt}`, {
+    estimated_hours: 4,
+  });
+  const result = await whileOpen(
+    async (tx) => {
+      await tx.client.query(
+        "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
+        [site, WEEK],
+      );
+    },
+    async () => {
+      const waiting = confirmByHand(seen, change);
+      await untilWaiting();
+      await withActor(h.appPool, h.admin, (tx) =>
+        tx.client.query(
+          "UPDATE site_member SET roles = '{Manager}' WHERE site_id = $1 AND person_id = $2",
+          [site, person("Planner")],
+        ),
+      );
+      return { waiting };
+    },
+  );
+  assert.deepEqual(await result.waiting, {
+    status: 403,
+    data: { error: "role_refused" },
+  });
 });
 
 it("rechecks rights after it waits: a Planner made Manager writes nothing", async () => {

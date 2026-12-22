@@ -31,6 +31,7 @@ const api = createWeekApi();
 /** An on-time slot for each open PM job, or why it has none (#1265). It changes nothing itself. */
 export function RecoveryPlanPlate({
   siteId,
+  changes,
   online,
   timeZone,
   onReview,
@@ -38,6 +39,8 @@ export function RecoveryPlanPlate({
   onSignedOut,
 }: {
   siteId: string;
+  /** Counts the changes made by hand beside this plan; each one reads it again. */
+  changes: number;
   online: boolean;
   timeZone: string;
   onReview: (weekStart: string) => void;
@@ -49,10 +52,10 @@ export function RecoveryPlanPlate({
     const thisWeek = weekStartOf(siteToday(new Date(), timeZone));
     return choice === "this" ? thisWeek : shiftWeek(thisWeek, 1);
   }, [choice, timeZone]);
-  const load = useCallback(
-    () => api.recoveryPlan(siteId, weekStart),
-    [siteId, weekStart],
-  );
+  const load = useCallback(() => {
+    void changes;
+    return api.recoveryPlan(siteId, weekStart);
+  }, [siteId, weekStart, changes]);
   const { saved, failed, busy, reload } = usePmRead(
     `${siteId}/${weekStart}`,
     true,

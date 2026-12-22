@@ -524,6 +524,104 @@ export const session = {
     "Version {number} · Approved safety procedure",
   "session.pm-contents.notIssued": "No version issued yet",
   "session.pm-contents.safetyNotApproved": "Safety procedure not approved yet",
+  "session.pm-recovery-plan.choose": "Select work to change",
+  "session.pm-recovery-plan.chooseAll": "Select all",
+  "session.pm-recovery-plan.chooseOne": "Select {number}",
+  "session.pm-recovery-plan.clear": "Clear selection",
+  "session.pm-recovery-plan.selected": {
+    one: "Change {count} work order",
+    other: "Change {count} work orders",
+  },
+  "session.pm-recovery-plan.title": {
+    one: "Change {count} PM work order",
+    other: "Change {count} PM work orders",
+  },
+  "session.pm-recovery-plan.lead": "Lead",
+  "session.pm-recovery-plan.crew": "Crew",
+  "session.pm-recovery-plan.day": "Day",
+  "session.pm-recovery-plan.shift": "Shift",
+  "session.pm-recovery-plan.start": "Start time",
+  "session.pm-recovery-plan.status": "Status",
+  "session.pm-recovery-plan.keep": "Leave as it is",
+  "session.pm-recovery-plan.noLead": "No lead",
+  "session.pm-recovery-plan.noCrew": "No crew",
+  "session.pm-recovery-plan.pickShift": "Pick a shift",
+  "session.pm-recovery-plan.noShifts": "No shift works on this day.",
+  "session.pm-recovery-plan.startHelper": "Optional, like 07:30",
+  "session.pm-recovery-plan.clearPlace": "Leave the day and shift as they are",
+  "session.pm-recovery-plan.notSet": "Not set",
+  "session.pm-recovery-plan.unlisted": "No longer listed",
+  "session.pm-recovery-plan.formNote":
+    "Only what you set here changes. You review it before anything is saved.",
+  "session.pm-recovery-plan.scoreNote":
+    "Moving late work doesn’t change its compliance score.",
+  "session.pm-recovery-plan.review": "Review changes",
+  "session.pm-recovery-plan.reviewAgain": "Check again",
+  "session.pm-recovery-plan.back": "Back",
+  "session.pm-recovery-plan.cancel": "Cancel",
+  "session.pm-recovery-plan.checking": "Checking…",
+  "session.pm-recovery-plan.saving": "Saving…",
+  "session.pm-recovery-plan.save": {
+    one: "Save {count} change",
+    other: "Save {count} changes",
+  },
+  "session.pm-recovery-plan.saved": {
+    one: "{count} work order changed",
+    other: "{count} work orders changed",
+  },
+  "session.pm-recovery-plan.blocked": {
+    one: "{count} work order can’t take this change. Nothing is saved while it’s here.",
+    other:
+      "{count} work orders can’t take this change. Nothing is saved while they’re here.",
+  },
+  "session.pm-recovery-plan.leaveOut": {
+    one: "Leave it out",
+    other: "Leave {count} out",
+  },
+  "session.pm-recovery-plan.planFirst": {
+    one: "Move it to Planned first",
+    other: "Move {count} to Planned first",
+  },
+  "session.pm-recovery-plan.loads": "Planned hours",
+  "session.pm-recovery-plan.load":
+    "{crew} · {day} · {shift}: {before} to {after}",
+  "session.pm-recovery-plan.change": "{field}: {before} → {after}",
+  "session.pm-recovery-plan.changeSpoken": "{field}, from {before} to {after}",
+  "session.pm-recovery-plan.unchanged": "Already set this way",
+  "session.pm-recovery-plan.changedSince": "Changed since your last review",
+  "session.pm-recovery-plan.afterWindow":
+    "After its on-time window. It still counts as late.",
+  "session.pm-recovery-plan.outsideBaseline": "Not in the locked week’s plan",
+  "session.pm-recovery-plan.unmet": "Not ready: {checks}",
+  "session.pm-recovery-plan.reason": "Reason for changing a locked week",
+  "session.pm-recovery-plan.reasonHelper":
+    "Kept with the week’s schedule changes.",
+  "session.pm-recovery-plan.offline": "Connect to change PM work here.",
+  "session.pm-recovery-plan.setupFailed":
+    "Could not load shifts, crews and people.",
+  "session.pm-recovery-plan.retry": "Try again",
+  "session.pm-recovery-plan.notice.nothing_set":
+    "Set a lead, a crew or a day and shift.",
+  "session.pm-recovery-plan.notice.place_incomplete":
+    "Pick both a day and a shift.",
+  "session.pm-recovery-plan.notice.start_invalid":
+    "Write the start time as hours and minutes, like 07:30.",
+  "session.pm-recovery-plan.notice.nothing_changes":
+    "Every work order is already set this way.",
+  "session.pm-recovery-plan.notice.changed":
+    "Work changed since your review, so nothing was saved. Check it again.",
+  "session.pm-recovery-plan.notice.invalid":
+    "Nothing was saved. Some work can’t take this change.",
+  "session.pm-recovery-plan.notice.reason_required":
+    "This touches a locked week, so nothing was saved. Give a reason.",
+  "session.pm-recovery-plan.notice.reason_blank":
+    "Give a reason to change a locked week.",
+  "session.pm-recovery-plan.notice.reason_too_long":
+    "Keep the reason to 500 characters.",
+  "session.pm-recovery-plan.notice.review_failed":
+    "Hum couldn’t check this. Nothing was saved. Try again.",
+  "session.pm-recovery-plan.notice.save_unknown":
+    "Hum didn’t answer, so this may already be saved. Check again to see.",
   "session.meter.value": "Meter reading",
   "session.meter.record": "Record a meter reading",
   "session.meter.manage":

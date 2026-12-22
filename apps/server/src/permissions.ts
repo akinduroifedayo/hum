@@ -227,6 +227,14 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "GET /api/sites/:siteId/pm-compliance/recovery": read,
+  "POST /api/sites/:siteId/pm-compliance/recovery/review": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/sites/:siteId/pm-compliance/recovery/confirm": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "PUT /api/sites/:siteId/pm-compliance-target": {
     kind: "action",
     action: "editSites",

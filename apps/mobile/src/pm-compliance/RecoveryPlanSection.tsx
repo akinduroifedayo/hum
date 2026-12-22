@@ -24,6 +24,7 @@ import { LoadFailed, OfflineLines } from "./PmComplianceScreens";
 /** An on-time slot for each open PM job, or why it has none (#1265). It changes nothing itself. */
 export function RecoveryPlanSection({
   api,
+  changes,
   online,
   covered,
   timeZone,
@@ -31,6 +32,8 @@ export function RecoveryPlanSection({
   onOpenPlanner,
 }: {
   api: Pick<WeekApi, "recoveryPlan"> | null;
+  /** Counts the changes made by hand beside this plan; each one reads it again. */
+  changes: number;
   online: boolean;
   /** Another page is over this one; it reads again when that closes. */
   covered: boolean;
@@ -53,6 +56,7 @@ export function RecoveryPlanSection({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     void attempt;
+    void changes;
     if (!api || !online || covered) return;
     let live = true;
     setStatus("loading");
@@ -66,7 +70,7 @@ export function RecoveryPlanSection({
     return () => {
       live = false;
     };
-  }, [api, online, covered, weekStart, attempt]);
+  }, [api, online, covered, weekStart, attempt, changes]);
 
   const connected = online && api !== null;
   const shown = saved?.plan.week_start === weekStart ? saved : null;

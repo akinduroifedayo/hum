@@ -68,6 +68,7 @@ import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
+import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
@@ -89,19 +90,22 @@ export function PmComplianceReport({
   layout,
   narrow,
   views,
+  planning,
   recoveryPlan,
   onOpenOrder,
   onOpenPm,
 }: {
   pmc: PmCompliance;
+  /** Given to a Planner, who may change the work in the recovery list. */
+  planning?: RecoveryPlanning | undefined;
   siteName: string;
   timeZone: string;
   layout: Layout;
   /** Under 768px: the phone's order and rows. */
   narrow: boolean;
   views: ReactNode;
-  /** The suggested plan, under the work needing attention (#1265). */
-  recoveryPlan: ReactNode;
+  /** The suggested plan, under the work needing attention (#1265), given how many changes were made there by hand. */
+  recoveryPlan: (changes: number) => ReactNode;
   onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
 }) {
@@ -110,6 +114,7 @@ export function PmComplianceReport({
     heading.current?.focus({ preventScroll: true });
   }, []);
   const [choosing, setChoosing] = useState(false);
+  const [changes, setChanges] = useState(0);
   const shown = pmc.report;
   const today = shown?.value.range.today ?? siteToday(new Date(), timeZone);
   const facts = [
@@ -234,13 +239,16 @@ export function PmComplianceReport({
           />
         )}
         <RecoveryPlate
+          key={planning?.siteId}
+          planning={planning}
           recovery={pmc.recovery}
           online={pmc.online}
           timeZone={timeZone}
+          onChanged={() => setChanges((n) => n + 1)}
           onOpenOrder={onOpenOrder}
           onOpenPm={onOpenPm}
         />
-        {recoveryPlan}
+        {recoveryPlan(changes)}
       </div>
       {shown ? (
         <CyclesSheet

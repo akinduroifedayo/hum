@@ -2637,12 +2637,23 @@ export function Shell({
           ) : settings === "reports" ? (
             <PmComplianceReport
               pmc={pmCompliance}
+              planning={
+                workOrders?.schedule && mayHere(session, "planWorkOrders")
+                  ? {
+                      siteId: site.id,
+                      schedule: workOrders.schedule,
+                      onSaved: (text) => notify(text, true),
+                      onRefused: sites.onSitesChanged,
+                    }
+                  : undefined
+              }
               views={reportViews}
-              recoveryPlan={
+              recoveryPlan={(changes) =>
                 workOrders ? (
                   <RecoveryPlanPlate
-                    key={site.id}
+                    key={`${site.id}:${mayHere(session, "planWorkOrders")}`}
                     siteId={site.id}
+                    changes={changes}
                     online={sites.online}
                     timeZone={site.time_zone}
                     onReview={(recoveryWeek) => openBoard({ recoveryWeek })}

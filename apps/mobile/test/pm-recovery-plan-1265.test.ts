@@ -67,7 +67,9 @@ function section(
   const onReview = mock.fn<(weekStart: string) => void>();
   const onOpenPlanner = mock.fn<() => void>();
   const recoveryPlan = mock.fn(
-    async (weekStart: string): Promise<Answer<PmRecoverySuggestion, WeekError>> =>
+    async (
+      weekStart: string,
+    ): Promise<Answer<PmRecoverySuggestion, WeekError>> =>
       refused
         ? { kind: "refused", error: { error: "not_found" } }
         : {
@@ -100,13 +102,15 @@ function section(
   );
   const props = {
     api: { recoveryPlan },
+    changes: 0,
     online,
     covered: false,
     timeZone: "America/Chicago",
     onReview,
     onOpenPlanner,
   };
-  const show = async () => {
+  const show = async (changes = 0) => {
+    props.changes = changes;
     m.show(() => props);
     await new Promise((done) => setImmediate(done));
     const drawn = m.show(() => props).at(-1);
@@ -154,6 +158,22 @@ describe("the suggested recovery plan on a phone (#1265)", () => {
     assert.deepEqual(named(drawn, "PrimaryButton"), []);
     assert.ok(said(drawn).includes(slot.title));
     assert.ok(said(drawn).includes(t("mobile.pm-recovery-plan.plannerOnly")));
+  });
+
+  it("drops a slot that a change by hand took (#1264)", async () => {
+    const jobs = [slot];
+    const { show, recoveryPlan } = section(jobs);
+    assert.equal(named(await show(), "PrimaryButton").length, 1);
+    await show();
+    assert.equal(recoveryPlan.mock.callCount(), 1);
+    jobs.splice(0, 1, {
+      ...slot,
+      outcome: { kind: "held", reason: { kind: "no_open_slot" } },
+    });
+    const drawn = await show(1);
+    assert.equal(recoveryPlan.mock.callCount(), 2);
+    assert.deepEqual(named(drawn, "PrimaryButton"), []);
+    assert.ok(said(drawn).includes(t("mobile.pm-recovery-plan.noneFit")));
   });
 
   it("asks nothing offline and says when a load failed", async () => {

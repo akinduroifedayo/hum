@@ -14,6 +14,9 @@ import {
   pmComplianceGroupCode,
   pmComplianceGroupTotals,
   pmComplianceScopeCycles,
+  pmRecoveryChooseText,
+  pmRecoveryPlanCopy,
+  pmRecoverySelectedText,
   siteToday,
   spokenText,
 } from "@hum/session";
@@ -39,7 +42,6 @@ import {
 } from "../asset-types/ui";
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
-import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
@@ -88,6 +90,7 @@ import {
 import {
   assetRows,
   type CompliancePage,
+  calendarDay,
   closePage,
   datesProblem,
   look,
@@ -106,6 +109,7 @@ import {
   recoveryIcons,
   startPick,
 } from "./model.ts";
+import { type RecoveryPlanning, RecoveryPlanSheet } from "./RecoveryPlanSheet";
 import type { ComplianceStore, Slot } from "./store.ts";
 
 const noStore = { subscribe: () => () => {}, version: () => 0 };
@@ -118,12 +122,6 @@ export function useComplianceStore(
 }
 
 const LEFT_OUT = ["paused", "switched_off"] as const;
-
-function calendarDay(date: Date): string {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part) => String(part).padStart(2, "0"))
-    .join("-");
-}
 
 export function StateLine({
   state,
@@ -503,17 +501,28 @@ export interface ComplianceReportProps {
     visible: ReadonlySet<string>;
     open: (id: string, source: string) => void;
   } | null;
-  /** The suggested plan, under the work needing attention (#1265). */
-  recoveryPlan?: ReactNode;
+  /** The suggested plan, under the work needing attention (#1265), given how many changes were made there by hand. */
+  recoveryPlan?: ((changes: number) => ReactNode) | undefined;
   store: ComplianceStore;
   siteName: string;
   timeZone: string;
   online: boolean;
   covered: boolean;
+  /** Given to a Planner, who may change the work in the recovery list. */
+  planning?: RecoveryPlanning | null;
+  backLabel: string;
   onClose: () => void;
   onOpenPm:
     | ((pmId: string, back: string, reportBack?: PmsOpen["reportBack"]) => void)
     | null;
+}
+
+export function PmComplianceEntry({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Section bare>
+      <InfoRow label={complianceCopy.title} onPress={onOpen} />
+    </Section>
+  );
 }
 
 export function PmComplianceReport({
@@ -522,6 +531,8 @@ export function PmComplianceReport({
   timeZone,
   online,
   covered,
+  planning = null,
+  backLabel,
   onClose,
   onOpenPm,
   orderLinks,
@@ -573,7 +584,7 @@ export function PmComplianceReport({
           timeZone={timeZone}
           online={online}
           onChoose={choose}
-          onBack={onClose}
+          back={{ label: backLabel, onPress: onClose }}
           onOpen={open}
         />
       </Layer>
@@ -598,6 +609,7 @@ export function PmComplianceReport({
               />
             ) : page.kind === "recovery" ? (
               <RecoveryPage
+                planning={planning}
                 orderLinks={orderLinks}
                 plan={recoveryPlan}
                 store={store}
@@ -661,7 +673,7 @@ function ReportPage({
   timeZone,
   online,
   onChoose,
-  onBack,
+  back,
   onOpen,
 }: {
   store: ComplianceStore;
@@ -670,7 +682,7 @@ function ReportPage({
   timeZone: string;
   online: boolean;
   onChoose: (range: PmComplianceRange) => void;
-  onBack: () => void;
+  back: { label: string; onPress: () => void };
   onOpen: (page: CompliancePage) => void;
 }) {
   const { platform } = useShell();
@@ -698,7 +710,7 @@ function ReportPage({
       <PushedPage
         title={complianceCopy.title}
         detail={siteText(siteName)}
-        back={{ label: tabLabels.home, onPress: onBack }}
+        back={back}
       >
         {slot.status === "gone" ? null : (
           <Section>
@@ -1615,6 +1627,7 @@ function CycleRow({
 }
 
 function RecoveryPage({
+  planning,
   orderLinks,
   plan,
   store,
@@ -1624,8 +1637,9 @@ function RecoveryPage({
   back,
   onOpenPm,
 }: {
+  planning: RecoveryPlanning | null;
   orderLinks: ComplianceReportProps["orderLinks"];
-  plan: ReactNode;
+  plan: ComplianceReportProps["recoveryPlan"];
   store: ComplianceStore;
   timeZone: string;
   online: boolean;
@@ -1635,6 +1649,9 @@ function RecoveryPage({
 }) {
   const { platform } = useShell();
   const pad = usePad();
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const [changing, setChanging] = useState<readonly string[] | null>(null);
+  const [changes, setChanges] = useState(0);
   useEffect(() => {
     if (online && !covered) void store.loadRecovery();
   }, [store, online, covered]);
@@ -1643,6 +1660,10 @@ function RecoveryPage({
   const retry = () => void store.loadRecovery();
   const failed = online && slot.status === "failed";
   const snackbar = platform === "android" && rows !== null;
+  const listed = rows?.map((row) => row.work_order.id) ?? [];
+  const chosen = listed.filter((id) => picked.includes(id));
+  const choosing = planning !== null && online && listed.length > 0;
+  const all = chosen.length === listed.length;
   return (
     <>
       <PushedPage
@@ -1664,6 +1685,25 @@ function RecoveryPage({
               title={recoveryCopy.failed}
               body={recoveryCopy.failedBody}
               onRetry={retry}
+            />
+          </View>
+        ) : null}
+        {choosing ? (
+          <View style={[pad, styles.section]}>
+            <SecondaryAction
+              label={
+                all ? pmRecoveryPlanCopy.clear : pmRecoveryPlanCopy.chooseAll
+              }
+              onPress={() => setPicked(all ? [] : listed)}
+            />
+            <PrimaryButton
+              label={
+                chosen.length === 0
+                  ? pmRecoveryPlanCopy.choose
+                  : pmRecoverySelectedText(chosen.length)
+              }
+              disabled={chosen.length === 0}
+              onPress={() => setChanging(chosen)}
             />
           </View>
         ) : null}
@@ -1690,6 +1730,13 @@ function RecoveryPage({
               <RecoveryRow
                 key={row.work_order.id}
                 row={row}
+                picked={choosing ? chosen.includes(row.work_order.id) : null}
+                onPick={(on) =>
+                  setPicked((was) => [
+                    ...was.filter((id) => id !== row.work_order.id),
+                    ...(on ? [row.work_order.id] : []),
+                  ])
+                }
                 onOpen={onOpenPm ? () => onOpenPm(row.pm.id) : null}
                 onOrder={
                   orderLinks?.visible.has(row.work_order.id)
@@ -1700,7 +1747,7 @@ function RecoveryPage({
             ))}
           </Section>
         )}
-        {slot.status === "gone" ? null : plan}
+        {slot.status === "gone" ? null : plan?.(changes)}
       </PushedPage>
       {failed && snackbar ? (
         <RefreshFailed
@@ -1709,16 +1756,37 @@ function RecoveryPage({
           onRetry={retry}
         />
       ) : null}
+      {planning && changing ? (
+        <RecoveryPlanSheet
+          planning={planning}
+          ids={changing}
+          timeZone={timeZone}
+          online={online}
+          onChanged={() => {
+            retry();
+            setChanges((n) => n + 1);
+          }}
+          onClose={(saved) => {
+            setChanging(null);
+            if (saved) setPicked([]);
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
 function RecoveryRow({
   row,
+  picked,
+  onPick,
   onOpen,
   onOrder,
 }: {
   row: PmRecoveryRow;
+  /** Null when this person can't change the work from here. */
+  picked: boolean | null;
+  onPick: (on: boolean) => void;
   onOpen: (() => void) | null;
   onOrder: ((id: string) => void) | null;
 }) {
@@ -1772,10 +1840,8 @@ function RecoveryRow({
       {body}
     </View>
   );
-  if (!onOrder || order.number === null) return record;
-  return (
-    <View>
-      {record}
+  const link =
+    onOrder && order.number !== null ? (
       <Press
         label={complianceCopy.openOrder(order.number)}
         onPress={() => onOrder(order.id)}
@@ -1787,6 +1853,30 @@ function RecoveryRow({
         </HumText>
         <Icon name="chevron-right" size={15} color={colors.textSecondary} />
       </Press>
+    ) : null;
+  if (picked === null && !link) return record;
+  return (
+    <View>
+      {record}
+      {link}
+      {picked === null ? null : (
+        <Press
+          label={pmRecoveryChooseText(order.number)}
+          role="checkbox"
+          state={{ checked: picked }}
+          onPress={() => onPick(!picked)}
+          style={[styles.inline, styles.orderLink]}
+        >
+          <View style={[styles.pick, { borderColor: colors.controlLine }]}>
+            {picked ? (
+              <Icon name="check" size={16} color={colors.textPrimary} />
+            ) : null}
+          </View>
+          <HumText type="body" color={colors.textPrimary}>
+            {pmRecoveryChooseText(order.number)}
+          </HumText>
+        </Press>
+      )}
     </View>
   );
 }
@@ -1875,6 +1965,14 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: spacing.lg,
     marginTop: -spacing.sm,
+  },
+  pick: {
+    width: 22,
+    height: 22,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
   cycle: {
     flexDirection: "row",

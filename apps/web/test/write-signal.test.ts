@@ -5,6 +5,7 @@ import { createAssetTypesApi } from "../src/asset-types-api.ts";
 import { activityAsk, activityFilter, requestKey } from "../src/audit-model.ts";
 import { createConflictsApi } from "../src/conflicts-api.ts";
 import { createPeopleApi } from "../src/people-api.ts";
+import { createPmRecoveryPlanApi } from "../src/pm-recovery-plan-api.ts";
 import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 
 // Activity used to load again only when each screen passed and bumped a
@@ -124,6 +125,28 @@ describe("the write signal (api-call.ts)", () => {
       `/api/sites/${SITE}/part-reservations/preview`,
     ])
       assert.equal(await post(near), 1, near);
+  });
+
+  it("stays put for a PM recovery review, and moves for its save (#1264)", async () => {
+    const change = { kind: "plan" } as const;
+    const api = createPmRecoveryPlanApi(
+      SITE,
+      observeWrites(answering(200, { rows: [], loads: [], saved: 1 })),
+    );
+    assert.equal(
+      await moved(() => api.review({ work_order_ids: [ORDER], change })),
+      0,
+    );
+    assert.equal(
+      await moved(() =>
+        api.confirm({
+          orders: [{ work_order_id: ORDER, version: 1 }],
+          change,
+          reason: null,
+        }),
+      ),
+      1,
+    );
   });
 
   it("is what every API reaches Hum with when none is given", async () => {
