@@ -164,6 +164,10 @@ interface RunPlan {
 const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
 
+/** As `lockReport`, but runs of one report may start together. */
+const shareReport = (client: PoolClient, id: string) =>
+  client.query("SELECT 1 FROM report WHERE id = $1 FOR SHARE", [id]);
+
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */
 async function editable(
   db: Db,
@@ -179,7 +183,7 @@ async function editable(
 
 /** What a run prepares: an unsaved definition, the person's draft, or a report open to them as one of their views shows it. */
 export async function reportToRun(
-  db: Db,
+  db: PoolClient,
   person: string,
   site: string,
   source: ReportRunSource,
@@ -193,7 +197,7 @@ export async function reportToRun(
 }
 
 async function planOf(
-  db: Db,
+  db: PoolClient,
   person: string,
   site: string,
   source: ReportRunSource,
@@ -214,6 +218,7 @@ async function planOf(
     );
     if (!rows[0]) return NOT_FOUND;
     const draft = draftOf(rows[0]);
+    await shareReport(db, draft.report_id);
     const target = await editable(db, person, site, draft.report_id);
     if ("error" in target) return target;
     return {
@@ -222,6 +227,7 @@ async function planOf(
       definition: resolveReportDefinition(draft.definition),
     };
   }
+  await shareReport(db, source.report_id);
   const report = await openReport(db, person, site, source.report_id);
   if (!report) return NOT_FOUND;
   const run = {

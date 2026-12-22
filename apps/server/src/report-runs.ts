@@ -307,6 +307,9 @@ export function createReportRuns({
       try {
         const started = await withActor(pool, person, async (tx) => {
           const { client } = tx;
+          await client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+            person,
+          ]);
           const held = await readablePmSite(client, person, site);
           if (!held) return NOT_FOUND;
           const known = await ownRun(client, person, site, id);
