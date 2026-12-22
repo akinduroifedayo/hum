@@ -35,6 +35,10 @@ export const server = {
   "server.audit.partKit.readyBy": "Kit marked ready by",
   "server.backlog.definitionWithHours":
     "Backlog counts Approved and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
+  "server.cost.definition":
+    "Cost adds labour, parts, services and other cost. Labour counts on the day the time started, stock parts on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Timers still running don't count yet. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
+  "server.cost.definitionExcludingLabour":
+    "Cost excluding labour adds parts, services and other cost. Stock parts count on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",
