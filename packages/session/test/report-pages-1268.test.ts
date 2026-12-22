@@ -11,6 +11,7 @@ import {
   firstReportPage,
   fitReportPages,
   groupReportChart,
+  isReportBacklogChart,
   moveReportBlock,
   newReportChart,
   openLinkedReport,
@@ -116,7 +117,7 @@ function backlogChart(
   over: Partial<ReportBacklogChart> = {},
 ): ReportBacklogChart {
   const chart = newReportChart(chartId, "backlog_count");
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return { ...chart, ...over };
 }
 function pmChart(
@@ -135,26 +136,28 @@ const charts: ReportChart[] = [
   backlogChart(TOTALS, byPriority),
   backlogChart(UNRELATED),
 ];
-const result = (chart: ReportChart, own = orders): ReportResult =>
-  chart.measure === "pm_compliance"
-    ? reportComplianceResult(chart, AT, {
-        range: { from: "2026-12-01", to: "2026-12-15", today: "2026-12-22" },
-        definition: { metric: "On time over due", target: null, route: "Stop" },
-        cycles: [
-          cycle(1, conveyor, "on_time"),
-          cycle(2, conveyor, "late"),
-          cycle(3, filler, "on_time"),
-          cycle(4, filler, "on_time"),
-          cycle(5, conveyor, "paused"),
-        ],
-      })
-    : reportBacklogResult(chart, {
-        state: "available",
-        site_id: id(99),
-        as_of: AT,
-        definition: "How Backlog is counted",
-        orders: own,
-      });
+function result(chart: ReportChart, own = orders): ReportResult {
+  if (isReportBacklogChart(chart))
+    return reportBacklogResult(chart, {
+      state: "available",
+      site_id: id(99),
+      as_of: AT,
+      definition: "How Backlog is counted",
+      orders: own,
+    });
+  assert.ok(chart.measure === "pm_compliance");
+  return reportComplianceResult(chart, AT, {
+    range: { from: "2026-12-01", to: "2026-12-15", today: "2026-12-22" },
+    definition: { metric: "On time over due", target: null, route: "Stop" },
+    cycles: [
+      cycle(1, conveyor, "on_time"),
+      cycle(2, conveyor, "late"),
+      cycle(3, filler, "on_time"),
+      cycle(4, filler, "on_time"),
+      cycle(5, conveyor, "paused"),
+    ],
+  });
+}
 
 const pagesOf = (
   own: readonly ReportChart[] = charts,
@@ -291,6 +294,9 @@ describe("arranging pages", () => {
   });
 });
 
+const assetOf = ({ filters }: ReportChart) =>
+  "asset" in filters ? filters.asset : "no such filter";
+
 describe("shared filters", () => {
   const definition: ReportDefinition = {
     charts: [...charts, pmChart(PM)],
@@ -305,9 +311,9 @@ describe("shared filters", () => {
   it("reach every chart that has the field, except the ones left out", () => {
     const resolved = resolveReportDefinition(definition);
     assert.deepEqual(
-      resolved.charts.map(({ filters }) => [
-        filters.asset,
-        "priority" in filters ? filters.priority : "no such filter",
+      resolved.charts.map((chart) => [
+        assetOf(chart),
+        "priority" in chart.filters ? chart.filters.priority : "no such filter",
       ]),
       [
         [CONVEYOR, "1"],
@@ -319,7 +325,7 @@ describe("shared filters", () => {
     );
     assert.deepEqual(parseReportDefinition(resolved), resolved);
     assert.deepEqual(resolveReportDefinition(resolved), resolved);
-    assert.equal(definition.charts[0]?.filters.asset, null);
+    assert.deepEqual(definition.charts.slice(0, 1).map(assetOf), [null]);
   });
 
   it("give way to a named view's own filters", () => {
@@ -340,9 +346,8 @@ describe("shared filters", () => {
       ],
     });
     const seen = applyReportView(resolveReportDefinition(definition), view);
-    assert.equal(seen?.charts[0]?.filters.asset, FILLER);
-    assert.equal(seen?.charts[1]?.filters.asset, CONVEYOR);
     assert.ok(seen?.pages);
+    assert.deepEqual(seen.charts.slice(0, 2).map(assetOf), [FILLER, CONVEYOR]);
   });
 
   it("name their records, so a save can check them", () => {
@@ -556,6 +561,89 @@ describe("selecting while charts hold only their first rows", () => {
         })),
       );
   });
+});
+
+describe("reading pages that repeat a record", () => {
+  const line = Array.from({ length: 230 }, (_, n) =>
+    order(n, { asset: n % 2 === 0 ? conveyor : filler }),
+  );
+  const alike = cycle(1, conveyor, "on_time");
+  const route: PmComplianceCycle = {
+    ...alike,
+    pm: { ...alike.pm, kind: "route" },
+  };
+  const cycles: PmComplianceCycle[] = [
+    route,
+    { ...route, asset: { ...conveyor, id: FILLER } },
+    { ...route, cycle: 2 },
+    { ...route, pm: { ...route.pm, id: id(299) } },
+  ];
+  const backlogOf = (group: "asset" | null, own = line) =>
+    result(backlogChart(REPAIRS, { group }), own);
+  const complianceOf = (group: "asset" | null, own = cycles) =>
+    reportComplianceResult(pmChart(PM, { group }), AT, {
+      range: { from: "2026-12-01", to: "2026-12-15", today: "2026-12-22" },
+      definition: { metric: "On time over due", target: null, route: "Stop" },
+      cycles: own,
+    });
+  const read = (first: ReportResult, rest: ReportResult, limit: number) =>
+    completeReportResult<never>(firstReportPage(first, limit), async (ask) =>
+      reportEvidencePage(rest, { ...ask, limit }),
+    );
+  const repeated = (err: unknown) =>
+    err instanceof Error && err.message === "pages repeat a record";
+  const swap = <T>(rows: readonly T[], at: number, from: number): T[] =>
+    rows.map((row, n) => (n === at ? (rows[from] ?? row) : row));
+
+  for (const group of [null, "asset"] as const) {
+    const name = group ? "grouped" : "ungrouped";
+
+    it(`refuses a repeat in a ${name} chart though the count matches`, async () => {
+      const whole = backlogOf(group);
+      assert.ok(whole.source === "backlog");
+      const rows = reportEvidence(whole);
+      for (const [at, from] of [
+        [150, 0],
+        [150, 120],
+        [220, 150],
+      ] as const) {
+        const faulty: ReportResult = {
+          ...whole,
+          backlog: { ...whole.backlog, orders: swap(rows, at, from) },
+        };
+        await assert.rejects(read(whole, faulty, 100), repeated);
+      }
+      const compliance = complianceOf(group);
+      const own = reportEvidence(compliance);
+      const faulty = {
+        ...compliance,
+        compliance: { ...compliance.compliance, cycles: swap(own, 3, 0) },
+      };
+      await assert.rejects(read(compliance, faulty, 1), repeated);
+    });
+
+    it(`keeps different records that read alike in a ${name} chart`, async () => {
+      const same = line.map((each) => ({
+        ...each,
+        code: "WO-1",
+        title: "Sample repair",
+        asset: each.asset && { ...each.asset, code: null, name: "Conveyor" },
+      }));
+      for (const [whole, limit] of [
+        [backlogOf(group, same), 100],
+        [complianceOf(group), 1],
+      ] as const) {
+        const full = await read(whole, whole, limit);
+        assert.ok(!("error" in full));
+        assert.deepEqual(full, whole);
+        for (const key of group ? [CONVEYOR, FILLER] : [])
+          assert.deepEqual(
+            reportEvidence(full, { key }),
+            reportEvidence(whole, { key }),
+          );
+      }
+    });
+  }
 });
 
 describe("opening a linked report", () => {

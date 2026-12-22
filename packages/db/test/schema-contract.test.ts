@@ -134,6 +134,7 @@ describe("schema contract", () => {
         "report_draft",
         "report_folder",
         "report_folder_share",
+        "report_formula",
         "report_grant",
         "report_library_entry",
         "report_run",

@@ -60,6 +60,7 @@ import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
+import { createReportFormulasService } from "../src/report-formulas.ts";
 import { createReportLibraryService } from "../src/report-library.ts";
 import { createReportOwnershipService } from "../src/report-ownership.ts";
 import { createReportRuns } from "../src/report-runs.ts";
@@ -212,6 +213,7 @@ export function services(
     backlog,
     backlogViews: createBacklogViewsService({ pool }),
     reportBuilder,
+    reportFormulas: createReportFormulasService({ pool }),
     reportLibrary: createReportLibraryService({ pool }),
     reportOwnership: createReportOwnershipService({ pool }),
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),

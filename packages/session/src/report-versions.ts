@@ -22,6 +22,9 @@ const chartSettings = [
   "dates",
   "sort",
   "columns",
+  "options",
+  "pivot",
+  "calculation",
 ] as const;
 export type ReportChartSetting = (typeof chartSettings)[number];
 

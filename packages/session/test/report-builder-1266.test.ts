@@ -8,6 +8,7 @@ import {
   duplicateReport,
   firstReportPage,
   groupReportChart,
+  isReportBacklogChart,
   newReportChart,
   type PmComplianceCycle,
   parseReportDefinition,
@@ -99,7 +100,7 @@ function backlogChart(
   over: object = {},
 ) {
   const chart = { ...newReportChart(id(9), measure), ...over };
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return chart;
 }
 function pmChart(over: object = {}) {
@@ -201,7 +202,7 @@ describe("projecting a chart", () => {
 
   it("lists exactly the work orders behind each bar", () => {
     const chart = groupReportChart(backlogChart("backlog_count"), "priority");
-    assert.ok(chart.measure !== "pm_compliance");
+    assert.ok(isReportBacklogChart(chart));
     const result = reportBacklogResult(chart, backlog(orders));
     const shown = projectReportChart(result);
     assert.equal(shown.unit, "work_orders");
@@ -225,7 +226,7 @@ describe("projecting a chart", () => {
 
   it("sums known hours and discloses missing estimates, never as zero", () => {
     const chart = groupReportChart(backlogChart("backlog_hours"), "asset");
-    assert.ok(chart.measure !== "pm_compliance");
+    assert.ok(isReportBacklogChart(chart));
     const shown = projectReportChart(
       reportBacklogResult(chart, backlog(orders)),
     );
@@ -427,7 +428,7 @@ describe("paging a large chart", () => {
     order(n, { priority: n < 3 ? 1 : 2 }),
   );
   const grouped = groupReportChart(backlogChart("backlog_count"), "priority");
-  assert.ok(grouped.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(grouped));
   const whole = reportBacklogResult(grouped, backlog(orders));
 
   it("keeps every figure right while it sends only the first rows", () => {
@@ -488,6 +489,45 @@ describe("paging a large chart", () => {
       parseReportEvidencePage(JSON.parse(JSON.stringify(page))),
       page,
     );
+  });
+
+  it("refuses a record listed twice, whole or by group, but not a shared name", () => {
+    const pm = groupReportChart(pmChart(), "crew");
+    assert.ok(pm.measure === "pm_compliance");
+    const at = "2026-12-22T08:00:00.000Z";
+    const one = cycle(1, "on_time", null);
+    const work = (own: BacklogOrder[]) =>
+      reportBacklogResult(grouped, backlog(own));
+    const pms = (own: PmComplianceCycle[]) =>
+      reportComplianceResult(pm, at, compliance(own));
+    const runOf = (result: object) => ({
+      id: id(1),
+      report_id: null,
+      name: "Sample report",
+      state: "ready",
+      progress: { done: 1, total: 1 },
+      started_at: at,
+      finished_at: at,
+      results: [result],
+    });
+    const alike = order(1, { code: "WO-0", title: "Sample work 0" });
+    for (const { result, key, twice } of [
+      { result: work([order(0), order(0)]), key: "3", twice: true },
+      { result: work([order(0), alike]), key: "3", twice: false },
+      { result: pms([one, one]), key: null, twice: true },
+      { result: pms([one, { ...one, cycle: 2 }]), key: null, twice: false },
+    ]) {
+      const check = (read: () => unknown) => {
+        if (twice) assert.throws(read);
+        else read();
+      };
+      check(() => parseReportRun(runOf(result)));
+      for (const group of [undefined, { key }]) {
+        const page = reportEvidencePage(result, { group, from: 0, limit: 2 });
+        assert.equal(page.rows.length, 2);
+        check(() => parseReportEvidencePage(page));
+      }
+    }
   });
 
   it("reads a paged run back, and refuses a page it can't trust", () => {

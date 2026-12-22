@@ -6,6 +6,7 @@ import {
   groupReportChart,
   isUnresolvedReportChart,
   newReportChart,
+  newReportChartOptions,
   parsePastReportDefinition,
   parseReportDefinition,
   parseReportVersion,
@@ -218,6 +219,56 @@ describe("comparing two versions", () => {
         { id: id(2), title: null, change: "removed" },
       ],
     });
+  });
+
+  it("names a change to how a chart is drawn, pivoted or calculated", () => {
+    const [plain] = parseReportDefinition({ charts: [compliance] }).charts;
+    assert.ok(plain);
+    const due = {
+      kind: "sum",
+      of: { kind: "field", field: "due" },
+      where: null,
+    };
+    const added = {
+      options: newReportChartOptions(plain, "gauge"),
+      pivot: {
+        rows: ["asset"],
+        columns: [],
+        measures: ["pm_compliance"],
+        sort: null,
+        limit: null,
+      },
+      calculation: {
+        name: "Due cycles",
+        description: null,
+        formula: { expression: due, classes: null, formats: [] },
+        comparison: { kind: "none" },
+      },
+    };
+    const contentWith = (settings: object): ReportContent => ({
+      name: "Compliance",
+      definition: parseReportDefinition({
+        charts: [{ ...plain, ...settings }],
+      }),
+    });
+    for (const [setting, value] of Object.entries(added)) {
+      const changes = compareReportContent(
+        contentWith({}),
+        contentWith({ [setting]: value }),
+      );
+      assert.deepEqual(changes.charts, [
+        { id: id(2), title: null, change: "changed", settings: [setting] },
+      ]);
+      const version = {
+        revision: 2,
+        name: "Compliance",
+        at: "2026-12-22T08:00:00.000Z",
+        by: null,
+        changes,
+      };
+      const page = { versions: [version], next: null };
+      assert.deepEqual(parseReportVersions(page), page);
+    }
   });
 
   it("tells moved charts from changed ones, and ignores stored key order", () => {

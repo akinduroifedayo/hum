@@ -252,6 +252,8 @@ import {
   pushLogStatuses,
 } from "./push.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
+import type { ReportFormulasService } from "./report-formulas.ts";
 import type { ReportLibraryService } from "./report-library.ts";
 import { mountReportLibraryRoutes } from "./report-library-routes.ts";
 import type { ReportOwnershipService } from "./report-ownership.ts";
@@ -1087,6 +1089,7 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     reportBuilder?: ReportBuilderService;
+    reportFormulas?: ReportFormulasService;
     reportLibrary?: ReportLibraryService;
     reportOwnership?: ReportOwnershipService;
     reportRuns?: ReportRunsService;
@@ -1166,6 +1169,7 @@ export function createApp({
     backlog,
     backlogViews,
     reportBuilder,
+    reportFormulas,
     reportLibrary,
     reportOwnership,
     reportRuns,
@@ -3768,6 +3772,7 @@ export function createApp({
 
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
   if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
