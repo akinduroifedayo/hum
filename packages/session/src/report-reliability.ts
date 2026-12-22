@@ -1,5 +1,5 @@
 import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
-import { isObject, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import { pmDay, pmIsoDay } from "./pm-schedule.ts";
 import type {
   ReportFigure,
@@ -15,6 +15,8 @@ const capability = {
   groups: ["asset"],
   filters: ["asset"],
   records: ["asset"],
+  columns: ["asset", "from", "to", "hours", "workOrder"],
+  sorts: ["date", "asset", "hours"],
   unit: "hours",
 } as const;
 
@@ -79,6 +81,22 @@ export interface ReliabilityEvent {
   ongoing: boolean;
   counted: boolean;
   stops: ReliabilityStop[];
+}
+
+/** Tells one measure's events apart: an asset has only one from any instant. */
+export const reliabilityEventId = ({
+  asset,
+  from,
+}: Pick<ReliabilityEvent, "asset" | "from">): string =>
+  `${asset.id}:${Date.parse(from)}`;
+
+/** One measure's events in a period, and what its figures need besides them. */
+export interface ReliabilityReading {
+  as_of: string;
+  recorded_from: string | null;
+  period: ReliabilityPeriod;
+  calculation: string;
+  events: ReliabilityEvent[];
 }
 
 export type ReliabilityGap =
@@ -373,39 +391,41 @@ function groupsOf(
   measure: ReliabilityMeasure,
   events: readonly ReliabilityEvent[],
 ): ReportGroupFigure[] {
-  const assets = [...new Set(events.map(({ asset }) => asset))].sort(
-    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
-  );
+  const assets = [
+    ...new Map(events.map(({ asset }) => [asset.id, asset])).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return assets.map((asset) => ({
     key: asset.id,
     label: backlogAssetText(asset),
     ...figureOf(
       measure,
-      events.filter((event) => event.asset === asset),
+      events.filter((event) => event.asset.id === asset.id),
       true,
     ),
   }));
 }
 
-export function projectReliabilityChart(
+const startOfRecords = (recorded_from: string | null) =>
+  recorded_from === null ? Number.POSITIVE_INFINITY : Date.parse(recorded_from);
+
+export const reliabilityReading = (
   answer: ReliabilityAnswer,
   chart: ReliabilityChart,
-): ReliabilityProjection {
-  const { measure } = chart;
-  const { period, previous, recorded_from } = answer;
-  const starts =
-    recorded_from === null
-      ? Number.POSITIVE_INFINITY
-      : Date.parse(recorded_from);
-  const events = reliabilityEvidence(answer, chart);
-  const total = figureOf(measure, events, starts < Date.parse(period.ends_at));
-  const before = figureOf(
-    measure,
-    reliabilityEvidence(answer, chart, undefined, "previous"),
-    starts < Date.parse(previous.ends_at),
-  );
-  const missing_history = starts > Date.parse(previous.starts_at);
+): ReliabilityReading => ({
+  as_of: answer.as_of,
+  recorded_from: answer.recorded_from,
+  period: answer.period,
+  calculation: answer.definition[chart.measure].metric,
+  events: reliabilityEvidence(answer, chart),
+});
 
+/** The figures of a reading, all from its own events. */
+export function projectReliabilityReading(
+  { events, period, recorded_from }: ReliabilityReading,
+  { measure, group }: Pick<ReliabilityChart, "measure" | "group">,
+): Pick<ReliabilityProjection, "total" | "groups" | "gaps"> {
+  const starts = startOfRecords(recorded_from);
+  const total = figureOf(measure, events, starts < Date.parse(period.ends_at));
   const gaps: ReliabilityGap[] = [];
   if (starts > Date.parse(period.starts_at))
     gaps.push({ kind: "history_starts", at: recorded_from });
@@ -414,15 +434,36 @@ export function projectReliabilityChart(
   const leftOut = events.filter((event) => !event.counted).length;
   if (leftOut > 0) gaps.push({ kind: "left_out", count: leftOut });
   if (total.value === null) gaps.push({ kind: "no_events" });
+  return {
+    total,
+    groups: group === null ? [] : groupsOf(measure, events),
+    gaps,
+  };
+}
+
+export function projectReliabilityChart(
+  answer: ReliabilityAnswer,
+  chart: ReliabilityChart,
+): ReliabilityProjection {
+  const { measure } = chart;
+  const { period, previous } = answer;
+  const reading = reliabilityReading(answer, chart);
+  const figures = projectReliabilityReading(reading, chart);
+  const { total } = figures;
+  const starts = startOfRecords(answer.recorded_from);
+  const before = figureOf(
+    measure,
+    reliabilityEvidence(answer, chart, undefined, "previous"),
+    starts < Date.parse(previous.ends_at),
+  );
+  const missing_history = starts > Date.parse(previous.starts_at);
 
   return {
     unit: RELIABILITY_MEASURES[measure].unit,
-    calculation: answer.definition[measure].metric,
+    calculation: reading.calculation,
     scope: chart.filters.asset === null ? "site" : "subset",
     so_far: period.so_far,
-    total,
-    groups: chart.group === null ? [] : groupsOf(measure, events),
-    gaps,
+    ...figures,
     target: targetOf(answer, chart, total.value),
     comparison: {
       from: previous.from,
@@ -542,6 +583,40 @@ function stopOf(value: unknown): ReliabilityStop {
   )
     throw new SessionViewError("stop restarts before it stops");
   return stop;
+}
+
+export function parseReliabilityEvent(value: unknown): ReliabilityEvent {
+  const given = object(value, "event");
+  const event = {
+    asset: assetOf(given.asset),
+    from: time(given.from, "event.from"),
+    to: time(given.to, "event.to"),
+    ongoing: bool(given.ongoing, "event.ongoing"),
+    counted: bool(given.counted, "event.counted"),
+    stops: list(given.stops, "event.stops").map(stopOf),
+  };
+  if (Date.parse(event.to) < Date.parse(event.from))
+    throw new SessionViewError("event ends before it starts");
+  if (
+    event.stops.length === 0 ||
+    event.stops.some(({ asset_id }) => asset_id !== event.asset.id)
+  )
+    throw new SessionViewError("event is not from its asset's stops");
+  return event;
+}
+
+export function parseReliabilityReading(value: unknown): ReliabilityReading {
+  const given = object(value, "reliability");
+  const events = list(given.events, "events").map(parseReliabilityEvent);
+  if (new Set(events.map(reliabilityEventId)).size !== events.length)
+    throw new SessionViewError("events lists an event twice");
+  return {
+    as_of: time(given.as_of, "as_of"),
+    recorded_from: orNull(time, given.recorded_from, "recorded_from"),
+    period: periodOf(given.period, "period"),
+    calculation: str(given.calculation, "calculation"),
+    events,
+  };
 }
 
 export function parseReliabilityAnswer(body: unknown): ReliabilityAnswer {

@@ -4,6 +4,7 @@ import {
   type Backlog,
   type BacklogOrder,
   groupReportChart,
+  isReportBacklogChart,
   newReportChart,
   newReportChartOptions,
   type PmComplianceCycle,
@@ -96,7 +97,7 @@ const chartOf = (
 ) => groupReportChart(newReportChart(id(9), measure), group);
 
 function backlogResult(chart: ReportChart, orders: BacklogOrder[]) {
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return reportBacklogResult(chart, backlog(orders));
 }
 function pmResult(

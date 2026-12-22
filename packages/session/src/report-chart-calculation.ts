@@ -139,13 +139,28 @@ const recordOf = <T>(inputs: Inputs<T>, id: string, row: T): FormulaRecord => ({
 const cycleRecord = (cycle: PmComplianceCycle): FormulaRecord =>
   recordOf(cycleInputs, pmComplianceCycleId(cycle), cycle);
 
-/** The values a formula over this measure can use. */
-export const reportFormulaInputs = (
+type ReportFormulaInputs = Pick<FormulaSource, "counts" | "fields">;
+
+const cycleFormulaInputs = (): ReportFormulaInputs => ({
+  counts: "records",
+  fields: fieldsOf(cycleInputs),
+});
+
+/** The values a formula over this measure can use; null when it takes none. */
+export function reportFormulaInputs(
   measure: ReportMeasure,
-): Pick<FormulaSource, "counts" | "fields"> =>
-  measure === "pm_compliance"
-    ? { counts: "records", fields: fieldsOf(cycleInputs) }
-    : { counts: "work_orders", fields: fieldsOf(orderInputs) };
+): ReportFormulaInputs | null {
+  switch (REPORT_MEASURES[measure].source) {
+    case "pm_compliance":
+      return cycleFormulaInputs();
+    case "backlog":
+      return { counts: "work_orders", fields: fieldsOf(orderInputs) };
+    case "asset_stops":
+    case "maintenance_cost":
+    case "part_usage":
+      return null;
+  }
+}
 
 /** Refuses a formula that can't be worked out over the measure's own values. */
 export function parseReportCalculation(
@@ -161,8 +176,10 @@ export function parseReportCalculation(
     ...parseReportFormulaDefinition(definition),
     comparison: parseReportComparison(comparison),
   }));
+  const inputs = reportFormulaInputs(measure);
+  if (!inputs) throw new ReportProblem("calculation");
   const checked = evaluateFormula(calculation.formula, {
-    ...reportFormulaInputs(measure),
+    ...inputs,
     records: [],
   });
   if (
@@ -184,6 +201,9 @@ function recordsBehind(
       );
     case "pm_compliance":
       return reportEvidence(result, group).map(cycleRecord);
+    case "asset_stops":
+    case "maintenance_cost":
+    case "part_usage":
     case "unavailable":
       return [];
   }
@@ -195,6 +215,7 @@ export function reportCalculationFigures(
   { formula }: ReportCalculation,
 ): ReportCalculationFigures {
   const inputs = reportFormulaInputs(result.chart.measure);
+  if (!inputs) throw new ReportProblem("calculation");
   const outcome = (group?: { key: string | null }) =>
     evaluateFormula(formula, {
       ...inputs,
@@ -243,7 +264,7 @@ export function compareReportCalculation(
     return start;
   };
   return compareCalculation(formula, dates, {
-    ...reportFormulaInputs("pm_compliance"),
+    ...cycleFormulaInputs(),
     recorded_from: history.recorded_from,
     records: (period) =>
       history

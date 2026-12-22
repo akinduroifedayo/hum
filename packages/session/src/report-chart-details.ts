@@ -154,6 +154,8 @@ function pivotOf(result: Readable): ReportPivot | null {
 export function reportChartDetails(result: ReportResult): ReportChartDetails {
   if (result.source === "unavailable") return {};
   if (result.page) return result.page.details ?? {};
+  if (result.source !== "backlog" && result.source !== "pm_compliance")
+    return {};
   const { options, calculation } = result.chart;
   const drawing = options && drawingOf(result, options);
   const pivot = pivotOf(result);

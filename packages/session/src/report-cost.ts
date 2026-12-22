@@ -71,6 +71,12 @@ export interface MaintenanceCostPosting {
   cost_centre: string | null;
 }
 
+/** Tells charges apart: ids are unique only within one kind of source record. */
+export const maintenanceCostPostingId = ({
+  source,
+  id,
+}: Pick<MaintenanceCostPosting, "source" | "id">): string => `${source}:${id}`;
+
 /** A site's charges in a range. Every figure comes from `postings`. */
 export interface MaintenanceCost {
   site_id: string;
@@ -159,6 +165,12 @@ const kindLabels: Record<CostKindId, string> = perLanguage(() => ({
   services: t("session.report-cost.kind.services"),
   other: t("session.report-cost.kind.other"),
 }));
+
+/** A cost kind in the reader's language; null for anything else. */
+export function maintenanceCostKindLabel(key: string | null): string | null {
+  const kind = COST_KINDS.find((known) => known === key);
+  return kind === undefined ? null : kindLabels[kind];
+}
 
 const places: Record<
   MaintenanceCostGroup,
@@ -424,7 +436,9 @@ function workOrder(value: unknown): MaintenanceCostPosting["work_order"] {
 
 const sources = Object.keys(SOURCE_KINDS) as MaintenanceCostSource[];
 
-function posting(value: unknown): MaintenanceCostPosting {
+export function parseMaintenanceCostPosting(
+  value: unknown,
+): MaintenanceCostPosting {
   if (!isObject(value)) return bad("posting");
   const source =
     sources.find((known) => known === value.source) ?? bad("posting.source");
@@ -461,13 +475,10 @@ export function parseMaintenanceCost(body: unknown): MaintenanceCost {
   };
   if (range.from > range.to) return bad("range");
   const excludes_labour = bool(body.excludes_labour, "excludes_labour");
-  const postings = list(body.postings, posting, "postings");
+  const postings = list(body.postings, parseMaintenanceCostPosting, "postings");
   if (excludes_labour && postings.some(({ kind }) => kind === "labour"))
     return bad("excludes_labour");
-  if (
-    new Set(postings.map(({ source, id }) => `${source}:${id}`)).size !==
-    postings.length
-  )
+  if (new Set(postings.map(maintenanceCostPostingId)).size !== postings.length)
     return bad("postings.repeated");
   return {
     site_id: str(body.site_id, "site_id"),

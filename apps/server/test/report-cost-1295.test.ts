@@ -11,6 +11,10 @@ import {
 import {
   type AllocationInputLine,
   dayIn,
+  newReportChart,
+  parseReportEvidencePage,
+  parseReportRun,
+  projectReportChart,
   type ReportDates,
 } from "@hum/session";
 import {
@@ -673,6 +677,86 @@ test("a kept answer tells only an Admin which time had no rate", async (t) => {
     assert.ok("setting" in saved, JSON.stringify(saved));
     assert.deepEqual(labourOf(await matchesFreshRead(supervisor)), alike);
   });
+
+  await t.test(
+    "nor can an Admin made a Manager in a finished run",
+    async () => {
+      const member = (
+        await h.pool.query<{ id: string }>(
+          "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+          [site.id, manager],
+        )
+      ).rows[0];
+      assert.ok(member);
+      const become = (role: string) =>
+        withActor(h.pool, h.admin, (tx) =>
+          updateRecord(tx, "site_member", member.id, { roles: [role] }),
+        );
+      await become("Admin");
+      const session = await h.signIn(manager);
+      const call = async (method: string, path: string, body?: object) => {
+        const reply = await h.app.request(
+          `/api/sites/${site.id}/report-runs${path}`,
+          {
+            method,
+            headers: {
+              ...h.bearer(session.token),
+              "content-type": "application/json",
+            },
+            ...(body && { body: JSON.stringify(body) }),
+          },
+        );
+        const answer = await reply.json();
+        assert.ok(reply.ok, JSON.stringify(answer));
+        return answer;
+      };
+      const everything = newReportChart(randomUUID(), "cost_total");
+      const labourOnly = newReportChart(randomUUID(), "cost_labour");
+      const run = randomUUID();
+      await call("POST", "", {
+        id: run,
+        source: {
+          kind: "definition",
+          name: "Example rate check",
+          definition: { charts: [everything, labourOnly] },
+        },
+      });
+      const readRun = async (query = "") =>
+        parseReportRun(await call("GET", `/${run}${query}`));
+      for (let tries = 0; tries < 200; tries += 1) {
+        if ((await readRun()).state !== "running") break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const gapsIn = async (query: string) =>
+        (await readRun(query)).results?.map(
+          (result) => projectReportChart(result).gaps,
+        );
+      for (const query of ["", "?limit=1"])
+        assert.deepEqual(await gapsIn(query), [
+          [{ kind: "no_cost", count: 2 }],
+          [{ kind: "no_cost", count: 1 }],
+        ]);
+
+      await become("Manager");
+      for (const query of ["", "?limit=1"])
+        assert.deepEqual(await gapsIn(query), [
+          [{ kind: "no_cost", count: 1 }],
+          [],
+        ]);
+      const page = parseReportEvidencePage(
+        await call(
+          "GET",
+          `/${run}/evidence?chart=${everything.id}&from=0&limit=100`,
+        ),
+      );
+      assert.ok(page.source === "maintenance_cost");
+      assert.equal(page.rows.length, 3);
+      assert.deepEqual(
+        page.rows.filter(({ no_cost }) => no_cost).map(({ id }) => id),
+        [unpriced.id],
+      );
+    },
+  );
 });
 
 test("months and currencies follow each site's own calendar and money", async (t) => {

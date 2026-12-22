@@ -11,19 +11,22 @@ import {
 } from "./pm-compliance.ts";
 import {
   groupReportChart,
+  isReportBacklogChart,
   MAX_REPORT_NAME,
   projectReportChart,
   REPORT_MEASURES,
+  type ReportBacklogChart,
   type ReportBacklogResult,
   type ReportChart,
+  type ReportComplianceChart,
   type ReportComplianceResult,
   type ReportFigure,
   type ReportGap,
   type ReportGroup,
-  type ReportMeasure,
   type ReportProjection,
   type ReportResult,
   type ReportUnavailableReason,
+  type ReportUnavailableResult,
   type ReportUnit,
   reportEvidence,
 } from "./report-builder.ts";
@@ -357,8 +360,15 @@ export function parseReportChartOptions(value: unknown): ReportChartOptions {
   }
 }
 
-const stacksFor = (measure: ReportMeasure): readonly ReportStack[] =>
-  measure === "pm_compliance" ? ["outcome"] : REPORT_MEASURES[measure].groups;
+/** The charts these views can draw; any other shows as a number, bars or a table. */
+type DrawnChart = ReportBacklogChart | ReportComplianceChart;
+const isDrawn = (chart: ReportChart): chart is DrawnChart =>
+  isReportBacklogChart(chart) || chart.measure === "pm_compliance";
+
+const stacksFor = (chart: ReportChart): readonly ReportStack[] =>
+  isReportBacklogChart(chart)
+    ? REPORT_MEASURES[chart.measure].groups
+    : ["outcome"];
 
 function openingInterval({ dates }: ReportChart): ReportChartInterval {
   if (dates === null) return "week";
@@ -408,8 +418,7 @@ export function newReportChartOptions(
         view,
         interval: chart.dates && chart.group === null ? interval : null,
         stack:
-          stacksFor(chart.measure).find((stack) => stack !== chart.group) ??
-          "outcome",
+          stacksFor(chart).find((stack) => stack !== chart.group) ?? "outcome",
         amounts: "measure",
         axes,
         references: [],
@@ -441,6 +450,8 @@ const decimals: Record<ReportChartUnit, { opening: number; most: number }> = {
   work_orders: { opening: 0, most: 0 },
   cycles: { opening: 0, most: 0 },
   hours: { opening: 1, most: 2 },
+  money: { opening: 2, most: 4 },
+  stock_units: { opening: 0, most: 3 },
   percent: { opening: 0, most: 1 },
   share: { opening: 1, most: 1 },
 };
@@ -505,6 +516,7 @@ export function reportTemplateChartOptions(
 }
 
 export type ReportChartProblemReason =
+  | "not_offered"
   | "needs_dates"
   | "needs_group"
   | "one_series"
@@ -531,6 +543,7 @@ export function reportChartProblems(
   chart: ReportChart,
   options: ReportChartOptions,
 ): ReportChartProblem[] {
+  if (!isDrawn(chart)) return [{ option: "view", reason: "not_offered" }];
   const problems: ReportChartProblem[] = [];
   const add = (
     option: ReportChartProblem["option"],
@@ -553,7 +566,7 @@ export function reportChartProblems(
         if (!grouped) add("view", "needs_group");
       } else if (!dated) add("interval", "needs_dates");
       else if (grouped) add("interval", "time_or_group");
-      if (!stacksFor(chart.measure).includes(options.stack))
+      if (!stacksFor(chart).includes(options.stack))
         add("stack", "stack_not_offered");
       else if (options.stack === chart.group) add("stack", "same_as_group");
       break;
@@ -614,6 +627,7 @@ export const reportChartViewChoices = (
 
 const problemTexts = perLanguage(
   (): Record<ReportChartProblemReason, string> => ({
+    not_offered: t("session.reportChart.problem.notOffered"),
     needs_dates: t("session.reportChart.problem.needsDates"),
     needs_group: t("session.reportChart.problem.needsGroup"),
     one_series: t("session.reportChart.problem.oneSeries"),
@@ -648,7 +662,7 @@ export const reportReferenceText = ({
 
 /** The site's current targets by measure: null is none set, absent is not known. */
 export type ReportOfficialTargets = Partial<
-  Record<ReportMeasure, number | null>
+  Record<DrawnChart["measure"], number | null>
 >;
 
 export type ReportChartTarget =
@@ -665,14 +679,15 @@ export type ReportChartTarget =
   | { kind: "subset" }
   | { kind: "unknown" };
 
-const targetDirections: Record<ReportMeasure, "at_least" | "at_most"> = {
-  backlog_count: "at_most",
-  backlog_hours: "at_most",
-  pm_compliance: "at_least",
-};
+const targetDirections: Record<DrawnChart["measure"], "at_least" | "at_most"> =
+  {
+    backlog_count: "at_most",
+    backlog_hours: "at_most",
+    pm_compliance: "at_least",
+  };
 
 function targetOf(
-  chart: ReportChart,
+  chart: DrawnChart,
   { view }: ReportChartOptions,
   { scope, total, gaps }: ReportProjection,
   targets: ReportOfficialTargets,
@@ -706,9 +721,18 @@ export const reportChartTarget = (
   options: ReportChartOptions,
   targets: ReportOfficialTargets,
 ): ReportChartTarget =>
-  targetOf(result.chart, options, projectReportChart(result), targets);
+  isDrawn(result.chart)
+    ? targetOf(result.chart, options, projectReportChart(result), targets)
+    : { kind: "unknown" };
 
 type Readable = ReportBacklogResult | ReportComplianceResult;
+
+interface UnreadableResult extends ReportUnavailableResult {
+  chart: DrawnChart;
+}
+const isDrawable = (
+  result: ReportResult,
+): result is Readable | UnreadableResult => isDrawn(result.chart);
 
 const withOrders = (
   result: ReportBacklogResult,
@@ -728,7 +752,7 @@ const withCycles = (
 function regroup(result: Readable, group: ReportGroup): Readable {
   const chart = groupReportChart(result.chart, group);
   if (result.source === "backlog")
-    return chart.measure === "pm_compliance" ? result : { ...result, chart };
+    return isReportBacklogChart(chart) ? { ...result, chart } : result;
   return chart.measure === "pm_compliance" ? { ...result, chart } : result;
 }
 
@@ -1047,9 +1071,10 @@ export function projectReportChartOptions(
   options: ReportChartOptions,
   targets: ReportOfficialTargets,
 ): ReportChartDrawing {
+  const unfit = reportChartProblems(result.chart, options);
+  if (unfit.length > 0 || !isDrawable(result))
+    return { state: "incompatible", problems: unfit };
   const { chart } = result;
-  const unfit = reportChartProblems(chart, options);
-  if (unfit.length > 0) return { state: "incompatible", problems: unfit };
   const projection = projectReportChart(result);
   const target = targetOf(chart, options, projection, targets);
   if (result.source === "unavailable")
