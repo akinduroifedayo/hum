@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import { describe, it } from "node:test";
+import {
+  groupReportChart,
+  isReportBacklogChart,
+  newReportChart,
+  type ReportContent,
+  reportBacklogResult,
+  reportComplianceResult,
+  reportMeasureLabel,
+  type SavedReport,
+} from "@hum/session";
+import ts from "typescript";
+import { showChartAs } from "../src/reports/builder/builder-edits.ts";
+import {
+  createReportAuthor,
+  type ReportAuthorApi,
+  type ReportAuthorState,
+} from "../src/reports/builder/report-author.ts";
+
+const src = new URL("../src/", import.meta.url);
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@hum/web-jsx/"))
+      return next(
+        new URL(`jsx/${specifier.slice("@hum/web-jsx/".length)}.ts`, src).href,
+        context,
+      );
+    if (specifier.startsWith("@/"))
+      return next(new URL(`ui/${specifier.slice(2)}`, src).href, context);
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (/\.(css|png|svg|jpg|webp)(\?.*)?$/.test(url))
+      return {
+        format: "module",
+        source: "export default '';",
+        shortCircuit: true,
+      };
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(url), "utf8"),
+      {
+        fileName: url,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: "@hum/web-jsx",
+        },
+      },
+    );
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+
+const { createElement } = createRequire(import.meta.url)("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { ReportBuilderView } = await import(
+  "../src/reports/builder/ReportBuilder.tsx"
+);
+const { ChartPreview } = await import(
+  "../src/reports/builder/ChartPreview.tsx"
+);
+const { ReportInspector } = await import(
+  "../src/reports/builder/ReportInspector.tsx"
+);
+
+const id = (n: number) =>
+  `60000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const chart = groupReportChart(
+  newReportChart(id(1), "backlog_count"),
+  "priority",
+);
+const published: SavedReport = {
+  id: id(2),
+  name: "Open work",
+  definition: { charts: [chart] },
+  revision: 1,
+  access: "owner",
+};
+const none = async () =>
+  ({ ok: false, error: { error: "server_error" } }) as const;
+const api: ReportAuthorApi & { list: typeof none } = {
+  ask: none,
+  open: none,
+  drafts: none,
+  saveDraft: none,
+  discardDraft: none,
+  publish: none,
+  start: none,
+  run: none,
+  cancel: none,
+  list: none,
+};
+
+type Over = Partial<Omit<ReportAuthorState, "draft">>;
+
+function session(over: Over = {}, content: ReportContent = published) {
+  const author = createReportAuthor({
+    site: "s1",
+    start: {
+      report_id: published.id,
+      published,
+      draft: null,
+      content: { name: content.name, definition: content.definition },
+    },
+    api,
+    wait: () => new Promise(() => {}),
+  });
+  author.session.select(chart.id);
+  return {
+    state: "open" as const,
+    author,
+    now: { ...author.current(), ...over },
+    edit: () => {},
+  };
+}
+const builder = (over?: Over, content?: ReportContent) =>
+  renderToStaticMarkup(
+    createElement(ReportBuilderView, {
+      view: session(over, content),
+      api,
+      site: "s1",
+      timeZone: "America/Chicago",
+      onClose: () => {},
+    }),
+  );
+const inspector = (over?: Over) =>
+  renderToStaticMarkup(
+    createElement(ReportInspector, {
+      open: session(over),
+      chart: chart.id,
+      onClose: () => {},
+    }),
+  );
+const buttonNamed = (html: string, words: string) =>
+  html
+    .match(/<button[^>]*>.*?<\/button>/gs)
+    ?.find((button) => button.replace(/<[^>]*>/g, "").trim() === words) ?? "";
+const isOff = (button: string) => /<button[^>]* disabled=""/.test(button);
+
+describe("the report builder", () => {
+  it("shows the page, the chosen chart's settings and nothing to publish yet", () => {
+    const html = builder();
+    assert.match(html, /<h1[^>]*>Edit Open work<\/h1>/);
+    assert.match(html, /Page 1/);
+    assert.match(html, /Chart title/);
+    assert.match(html, /Break down by/);
+    const publish = buttonNamed(html, "Publish");
+    assert.ok(publish);
+    assert.ok(isOff(publish));
+    assert.ok(isOff(buttonNamed(html, "Undo")));
+  });
+
+  it("offers a button for each move a drag can make", () => {
+    const html = builder();
+    assert.match(html, /aria-label="Move [^"]+ earlier"/);
+    assert.match(html, /aria-label="Move [^"]+ later"/);
+    assert.match(html, /Width of /);
+    assert.match(html, /Height of /);
+  });
+
+  it("shows the figures it has and how they are worked out", () => {
+    const headline = newReportChart(chart.id, "backlog_count");
+    assert.ok(isReportBacklogChart(headline));
+    const preview = {
+      ...session().now.preview,
+      results: [
+        reportBacklogResult(headline, {
+          state: "available",
+          site_id: "site-1",
+          as_of: "2026-12-21T15:00:00.000Z",
+          definition: "Definition words.",
+          orders: [
+            {
+              id: id(20),
+              code: "WO-20",
+              title: "Inspect belt",
+              status: "approved",
+              priority: 2,
+              scheduled_day: null,
+              scheduled_shift_id: null,
+              estimated_hours: 1.5,
+              planned_headcount: 2,
+              labour_hours_override: null,
+              asset: { id: id(21), code: "AST-0001", name: "Filler F-1" },
+              locations: [],
+              assigned: [],
+            },
+          ],
+          limits: { count: null, hours: null },
+        }),
+      ],
+    };
+    const html = builder({ preview });
+    assert.match(html, /<strong>1 /);
+    assert.match(html, /How this is worked out/);
+  });
+
+  it("names both scales and both series of a bar and line chart", () => {
+    const combo = showChartAs(newReportChart(id(6), "pm_compliance"), "combo");
+    assert.ok(combo.measure === "pm_compliance");
+    const { options } = combo;
+    assert.ok(options?.view === "combo");
+    const { axes } = options;
+    const result = reportComplianceResult(
+      {
+        ...combo,
+        options: {
+          ...options,
+          axes: {
+            x: "Day due",
+            y: { ...axes.y, title: "On time rate" },
+            bars: { ...axes.bars, title: "Cycles due" },
+          },
+        },
+      },
+      "2026-12-22T15:00:00.000Z",
+      {
+        range: { from: "2026-12-21", to: "2026-12-22", today: "2026-12-22" },
+        definition: {
+          metric: "On time over due",
+          target: null,
+          route: "Per stop",
+        },
+        cycles: [
+          {
+            pm: {
+              id: id(30),
+              number: "PM-1",
+              name: "Sample plan",
+              kind: "asset",
+              mode: "fixed",
+            },
+            asset: { id: id(21), code: "AST-0001", name: "Filler F-1" },
+            crew: null,
+            cycle: 1,
+            due_on: "2026-12-21",
+            due_reading: null,
+            on: "2026-12-21",
+            outcome: "on_time",
+            still_open: false,
+            work_order: null,
+            done_on: null,
+            window_closed_on: null,
+            days_after_window: null,
+            reason: null,
+            by: null,
+            at: null,
+          },
+        ],
+      },
+    );
+    const html = renderToStaticMarkup(
+      createElement(ChartPreview, {
+        result,
+        name: "On time",
+        timeZone: "America/Chicago",
+      }),
+    );
+    assert.match(
+      html,
+      /<span[^>]*>On time rate<\/span><span[^>]*>Cycles due<\/span>/,
+    );
+    assert.match(html, />Day due<\/p>/);
+    for (const series of ["Due", reportMeasureLabel("pm_compliance")]) {
+      assert.ok(html.includes(`${series}</li>`), `${series} in the legend`);
+      assert.ok(html.includes(`${series}</th>`), `${series} in the table`);
+    }
+  });
+
+  it("lets the author settle a conflict without losing either side", () => {
+    const html = builder({ changed: true, problem: "published_since" });
+    assert.match(html, /Someone published this report after you began/);
+    assert.ok(buttonNamed(html, "Keep mine"));
+    assert.ok(buttonNamed(html, "Use the published version"));
+  });
+
+  it("shows progress that can be stopped", () => {
+    const { preview } = session().now;
+    const html = builder({
+      preview: { ...preview, running: true, progress: { done: 1, total: 4 } },
+    });
+    assert.match(html, /aria-label="1 of 4 charts ready"/);
+    assert.ok(buttonNamed(html, "Stop updating"));
+  });
+
+  it("asks for a replacement for a chart it can't read", () => {
+    const html = builder(undefined, {
+      name: "Open work",
+      definition: {
+        charts: [
+          { id: id(5), title: "Old", unresolved: { measure: "retired" } },
+        ],
+      },
+    });
+    assert.match(html, /Hum can’t read this chart’s measure, “retired”/);
+    assert.match(html, /Choose a measure/);
+  });
+
+  it("keeps nothing on screen once access ends", () => {
+    const html = builder({ closed: true });
+    assert.match(html, /isn’t available to you/);
+    assert.doesNotMatch(html, /Open work/);
+  });
+});
+
+describe("the inspector beside a report", () => {
+  it("has the quick settings, Cancel and Save changes", () => {
+    const html = inspector();
+    assert.match(html, /<aside[^>]*aria-labelledby/);
+    for (const words of [
+      "Edit report",
+      "Chart title",
+      "Chart type",
+      "Chart height",
+      "Compare with previous period",
+      "Restore defaults",
+    ])
+      assert.ok(html.includes(words), words);
+    assert.ok(isOff(buttonNamed(html, "Save changes")));
+    assert.ok(!isOff(buttonNamed(html, "Cancel")));
+  });
+
+  it("saves only a change", () => {
+    const html = inspector({ changed: true });
+    assert.ok(!isOff(buttonNamed(html, "Save changes")));
+  });
+
+  it("says when Save would also publish earlier changes", () => {
+    const html = inspector({ changed: true, recovered: true });
+    assert.match(html, /Saving publishes them too/);
+  });
+});
