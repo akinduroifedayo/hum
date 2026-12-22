@@ -35,6 +35,16 @@ export const server = {
   "server.audit.partKit.readyBy": "Kit marked ready by",
   "server.backlog.definitionWithHours":
     "Backlog counts Approved and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
+  "server.reliability.downtime":
+    "Downtime adds up the hours each asset was stopped within these dates, from its recorded stop and restart times. Stops that overlap on one asset count once. A stop with no restart yet counts up to now, or to the end of the dates if they are over.",
+  "server.reliability.timeToRepair":
+    "Time to repair (MTTR) is the average full length of the stops that restarted within these dates. Stops that overlap on one asset count as one stop. A stop with no restart yet is left out.",
+  "server.reliability.timeBetweenStops":
+    "Time between stops (MTBF) is the average recorded time from a restart to the next stop on the same asset, when that next stop falls within these dates. It is not verified running time. A gap that Hum could not record in full is left out.",
+  "server.reliability.downtimeTarget": "Target: at most {value} hours a week.",
+  "server.reliability.timeToRepairTarget": "Target: at most {value} hours.",
+  "server.reliability.timeBetweenStopsTarget":
+    "Target: at least {value} hours.",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",
