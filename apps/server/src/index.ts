@@ -31,6 +31,7 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
@@ -335,6 +336,7 @@ const services = databaseUrl
       }),
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
+      homeLayouts: createHomeLayoutsService({ pool }),
       pmCompliance: createPmComplianceService({ pool }),
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({

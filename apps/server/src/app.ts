@@ -188,6 +188,8 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
+import type { HomeLayoutsService } from "./home-layouts.ts";
 import { mountHomePinRoutes } from "./home-pin-routes.ts";
 import type { HomePinsService } from "./home-pins.ts";
 import type { LabelsService } from "./labels.ts";
@@ -1078,6 +1080,7 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     homePins?: HomePinsService;
+    homeLayouts?: HomeLayoutsService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1153,6 +1156,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    homeLayouts,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -3796,6 +3800,7 @@ export function createApp({
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
+  if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
 
   if (pmCompliance) {
     app.get(

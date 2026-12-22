@@ -240,6 +240,12 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/home-pins": read,
   "PUT /api/sites/:siteId/home-pins/:id": read,
   "DELETE /api/sites/:siteId/home-pins/:id": read,
+  // A person's own layouts, held to them and the site by `home-layouts.ts`.
+  "GET /api/sites/:siteId/home-layouts/:surface": read,
+  "PUT /api/sites/:siteId/home-layouts/:surface": read,
+  "GET /api/sites/:siteId/home-layouts/:surface/draft": read,
+  "PUT /api/sites/:siteId/home-layouts/:surface/draft": read,
+  "DELETE /api/sites/:siteId/home-layouts/:surface/draft": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "GET /api/sites/:siteId/pm-compliance/recovery": read,
