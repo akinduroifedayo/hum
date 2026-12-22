@@ -87,8 +87,7 @@ export const trendRangeText = (from: string, to: string): string =>
   });
 
 /** Null when no work order has an estimate to add up. */
-export function labourText(orders: readonly BacklogOrder[]): string | null {
-  const hours = measuredValue(orders, "hours");
+export function labourText(hours: number | null): string | null {
   return hours === null
     ? null
     : t("mobile.reportsOverview.labourOf", { hours: hours.toFixed(1) });

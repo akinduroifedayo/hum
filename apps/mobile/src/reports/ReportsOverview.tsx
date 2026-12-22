@@ -804,7 +804,7 @@ function Measures({
   const change = (measure: BacklogMeasure) =>
     start ? changeText(orders, start, measure) : undefined;
   const urgent = orders.filter((order) => order.priority === 1);
-  const labour = labourText(urgent);
+  const labour = labourText(measuredValue(urgent, "hours"));
   const average = averageText(orders);
   const answer = pm?.saved?.value ?? null;
   const judged = answer && judgePmCompliance(answer);
