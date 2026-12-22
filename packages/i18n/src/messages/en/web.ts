@@ -6694,6 +6694,39 @@ export const web = {
   "web.pm-compliance.assetFootAllMany":
     "{total} assets with PM cycles in range. Asset rows show no target or state. Targets apply to the whole site.",
   "web.pm-compliance.showAll": "Show all {total} assets",
+  "web.pm-compliance.noLocation": "No location",
+  "web.pm-compliance.col.location": "Location",
+  "web.pm-compliance.byLocation": "By location",
+  "web.pm-compliance.findLocation": "Find location or code",
+  "web.pm-compliance.noLocations": "No locations match “{query}”",
+  "web.pm-compliance.locationMatches": "{shown} of {total} locations",
+  "web.pm-compliance.locationNote":
+    "Lowest PM compliance first · counted by where each asset is now",
+  "web.pm-compliance.locationNoteNarrow":
+    "Lowest first · {shown} of {total} locations, by where each asset is now. Targets apply to the whole site.",
+  "web.pm-compliance.locationFootSome":
+    "Showing {shown} of {total} locations with PM cycles in range. Location rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.locationFootAllOne":
+    "1 location with PM cycles in range. Location rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.locationFootAllMany":
+    "{total} locations with PM cycles in range. Location rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.showAllLocations": "Show all {total} locations",
+  "web.pm-compliance.col.pm": "PM",
+  "web.pm-compliance.byPm": "By PM",
+  "web.pm-compliance.findPm": "Find PM or ID",
+  "web.pm-compliance.noPms": "No PMs match “{query}”",
+  "web.pm-compliance.pmMatches": "{shown} of {total} PMs",
+  "web.pm-compliance.pmNote":
+    "Lowest PM compliance first · a route counts each checkpoint",
+  "web.pm-compliance.pmNoteNarrow":
+    "Lowest first · {shown} of {total} PMs. A route counts each checkpoint. Targets apply to the whole site.",
+  "web.pm-compliance.pmFootSome":
+    "Showing {shown} of {total} PMs with cycles in range. PM rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.pmFootAllOne":
+    "1 PM with cycles in range. PM rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.pmFootAllMany":
+    "{total} PMs with cycles in range. PM rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.showAllPms": "Show all {total} PMs",
   "web.pm-compliance.rowOnTime": "{onTime} of {due} on time",
   "web.pm-compliance.rowLeftOut": "{count} left out",
   "web.pm-compliance.sheet.due": "Due cycles",

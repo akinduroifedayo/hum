@@ -1,20 +1,23 @@
 import {
   containsRecordText,
   PM_COUNTED_OUTCOMES,
-  type PmComplianceAnswer,
-  type PmComplianceAsset,
-  type PmComplianceCrew,
-  type PmComplianceNumber,
+  type PmComplianceGroup,
+  type PmComplianceRange,
+  type PmComplianceScope,
   type PmComplianceState,
   type PmComplianceTotals,
   type PmCycleOutcome,
 } from "@hum/session";
 import type { IconId, Layout } from "./shell-model.ts";
 
-/** The report's one range (DESIGN.md › PM compliance › Range). */
-export type PmComplianceRange =
-  | { kind: "days"; days: 7 | 30 | 90 }
-  | { kind: "dates"; from: string; to: string };
+export {
+  type PmComplianceGroup,
+  type PmComplianceRange,
+  type PmComplianceScope,
+  pmComplianceGroupTotals,
+  pmComplianceQuery,
+  pmComplianceScopeKey,
+} from "@hum/session";
 
 export const PM_COMPLIANCE_START: PmComplianceRange = {
   kind: "days",
@@ -33,53 +36,8 @@ export const pmComplianceOutcomeIcons: Record<PmCycleOutcome, IconId> = {
   switched_off: "power",
 };
 
-/** Whose numbers: the whole site, one crew (null is `No crew`) or one asset. */
-export type PmComplianceGroup =
-  | { kind: "site" }
-  | { kind: "crew"; crew: PmComplianceCrew | null }
-  | { kind: "asset"; asset: PmComplianceAsset };
-
-/** The number a person opened, and whose it is. */
-export interface PmComplianceScope {
-  number: PmComplianceNumber;
-  group: PmComplianceGroup;
-  period?: { from: string; to: string };
-}
-
-export function pmComplianceQuery(
-  range: PmComplianceRange,
-  scope?: PmComplianceScope,
-): string {
-  const q = new URLSearchParams();
-  if (scope?.period) {
-    q.set("from", scope.period.from);
-    q.set("to", scope.period.to);
-  } else if (range.kind === "days") q.set("days", String(range.days));
-  else {
-    q.set("from", range.from);
-    q.set("to", range.to);
-  }
-  if (scope && scope.number !== "due") q.set("outcome", scope.number);
-  if (scope?.group.kind === "crew")
-    q.set("crew", scope.group.crew?.id ?? "none");
-  if (scope?.group.kind === "asset") q.set("asset", scope.group.asset.id);
-  return q.toString();
-}
-
 export function pmComplianceRangeKey(range: PmComplianceRange): string {
   return range.kind === "days" ? `d${range.days}` : `${range.from}/${range.to}`;
-}
-
-export function pmComplianceScopeKey(scope: PmComplianceScope): string {
-  const g = scope.group;
-  const who =
-    g.kind === "site"
-      ? "site"
-      : g.kind === "crew"
-        ? `crew:${g.crew?.id ?? "none"}`
-        : `asset:${g.asset.id}`;
-  const key = `${who}/${scope.number}`;
-  return scope.period ? `${key}/${scope.period.from}/${scope.period.to}` : key;
 }
 
 /**
@@ -156,19 +114,6 @@ export function pmComplianceListRows(totals: PmComplianceTotals): {
   };
 }
 
-/** The numbers of the site, a crew (null is `No crew`) or an asset. */
-export function pmComplianceGroupTotals(
-  value: Pick<PmComplianceAnswer, "site" | "crews" | "assets">,
-  group: PmComplianceGroup,
-): PmComplianceTotals | null {
-  if (group.kind === "site") return value.site;
-  if (group.kind === "crew") {
-    const id = group.crew?.id ?? null;
-    return value.crews.find((r) => (r.crew?.id ?? null) === id) ?? null;
-  }
-  return value.assets.find((r) => r.asset.id === group.asset.id) ?? null;
-}
-
 /**
  * The sheet behind a number. Under 768px a group row opens its counted list
  * first (`list`), and a row there opens its cycles one step further.
@@ -231,17 +176,16 @@ export function pmComplianceRefused(error: string | null): boolean {
 export const PM_COMPLIANCE_ASSETS_SHOWN = 8;
 
 export function pmComplianceAssetMatches(
-  asset: PmComplianceAsset,
+  record: { name: string; code: string | null },
   query: string,
 ) {
   return (
-    containsRecordText(asset.name, query) ||
-    containsRecordText(asset.code ?? "", query)
+    containsRecordText(record.name, query) ||
+    containsRecordText(record.code ?? "", query)
   );
 }
 
-/** The first rows of `By asset`, or all of them; the API's order stays. */
-export function pmComplianceAssetRows<T>(
+export function pmComplianceBreakdownRows<T>(
   rows: readonly T[],
   all: boolean,
 ): T[] {

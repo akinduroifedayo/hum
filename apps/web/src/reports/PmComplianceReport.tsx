@@ -2,16 +2,18 @@ import { t } from "@hum/i18n/web";
 import {
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
+  type PmComplianceBreakdownKind,
   type PmCompliancePeriod,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  pmComplianceBreakdown,
+  pmComplianceGroupCode,
   siteToday,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
-  pmComplianceAssetFoot,
-  pmComplianceAssetNoteNarrow,
+  pmComplianceBreakdownText,
   pmComplianceDatesText,
   pmComplianceDoneText,
   pmComplianceErrorBody,
@@ -31,7 +33,6 @@ import {
   pmComplianceRangeText,
   pmComplianceRateName,
   pmComplianceRateText,
-  pmComplianceShowAllText,
   pmComplianceSpokenCard,
 } from "../pm-compliance-copy.ts";
 import {
@@ -41,7 +42,7 @@ import {
   type PmComplianceGroup,
   type PmComplianceRange,
   pmComplianceAssetMatches,
-  pmComplianceAssetRows,
+  pmComplianceBreakdownRows,
   pmComplianceGroupOpens,
   pmComplianceLook,
   pmComplianceOffPlace,
@@ -391,8 +392,21 @@ function Report({
   ) : (
     <CrewTable value={value} open={open} />
   );
-  const assets = (
-    <ByAsset value={value} narrow={narrow} open={open} openList={openList} />
+  const breakdown = (kind: PmComplianceBreakdownKind) => (
+    <Breakdown
+      kind={kind}
+      value={value}
+      narrow={narrow}
+      open={open}
+      openList={openList}
+    />
+  );
+  const breakdowns = (
+    <>
+      {breakdown("asset")}
+      {value.locations?.length ? breakdown("location") : null}
+      {value.plans?.length ? breakdown("plan") : null}
+    </>
   );
   if (wide)
     return (
@@ -404,7 +418,7 @@ function Report({
           {off}
         </div>
         {crews}
-        {assets}
+        {breakdowns}
       </div>
     );
   return (
@@ -413,7 +427,7 @@ function Report({
       {list}
       {how}
       {crews}
-      {assets}
+      {breakdowns}
       {off}
     </div>
   );
@@ -954,11 +968,14 @@ function GroupRow({
   openList: (group: PmComplianceGroup) => void;
 }) {
   const opens = pmComplianceGroupOpens(totals);
+  const meta = [pmComplianceGroupCode(group), pmComplianceGroupLine(totals)]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
   const body = (
     <>
       <span className="pmc-group-text">
         <span className="pmc-group-name">{pmComplianceGroupText(group)}</span>
-        <span className="pmc-meta">{pmComplianceGroupLine(totals)}</span>
+        <span className="pmc-meta">{meta}</span>
       </span>
       <span className="pmc-group-rate">
         {totals.rate === null ? null : pmComplianceRateText(totals.rate)}
@@ -1014,12 +1031,14 @@ function CrewRows({
   );
 }
 
-function ByAsset({
+function Breakdown({
+  kind,
   value,
   narrow,
   open,
   openList,
 }: {
+  kind: PmComplianceBreakdownKind;
   value: PmComplianceAnswer;
   narrow: boolean;
   open: Open;
@@ -1028,42 +1047,44 @@ function ByAsset({
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort | null>(null);
+  const every = pmComplianceBreakdown(value, kind);
   const rows = query.trim()
-    ? value.assets.filter(({ asset }) => pmComplianceAssetMatches(asset, query))
-    : pmComplianceAssetRows(value.assets, all || (!!sort && !narrow));
-  const total = value.assets_with_cycles;
+    ? every.filter((row) =>
+        pmComplianceAssetMatches(
+          { name: pmComplianceGroupText(row.group), code: row.code },
+          query,
+        ),
+      )
+    : pmComplianceBreakdownRows(every, all || (!!sort && !narrow));
+  const total = every.length;
+  const words = pmComplianceBreakdownText(
+    kind,
+    rows.length,
+    total,
+    query.trim(),
+  );
   const more =
     !all &&
     (!sort || narrow) &&
     !query.trim() &&
-    value.assets.length > PM_COMPLIANCE_ASSETS_SHOWN;
+    total > PM_COMPLIANCE_ASSETS_SHOWN;
   const showAll = more ? (
     <button
       type="button"
       className="hum-btn hum-btn--secondary"
       onClick={() => setAll(true)}
     >
-      {pmComplianceShowAllText(total)}
+      {words.showAll}
     </button>
   ) : null;
   const head = (
     <header className="pmc-plate-head pmc-asset-head">
       <div>
-        <h2 className="hum-type-title-section">
-          {t("web.pm-compliance.byAsset")}
-        </h2>
-        <p className="pmc-note">
-          {narrow
-            ? pmComplianceAssetNoteNarrow(rows.length, total)
-            : t("web.pm-compliance.assetNote")}
-        </p>
+        <h2 className="hum-type-title-section">{words.title}</h2>
+        <p className="pmc-note">{narrow ? words.noteNarrow : words.note}</p>
       </div>
       {total > 0 || query ? (
-        <RecordSearch
-          label={t("web.pm-compliance.findAsset")}
-          query={query}
-          onChange={setQuery}
-        />
+        <RecordSearch label={words.find} query={query} onChange={setQuery} />
       ) : null}
     </header>
   );
@@ -1072,9 +1093,9 @@ function ByAsset({
       <p role="status">
         {query.trim()
           ? rows.length === 0
-            ? t("web.pm-compliance.noAssets", { query: query.trim() })
-            : t("web.pm-compliance.matches", { shown: rows.length, total })
-          : pmComplianceAssetFoot(rows.length, total)}
+            ? words.none
+            : words.matches
+          : words.foot}
       </p>
       {showAll}
     </footer>
@@ -1086,8 +1107,8 @@ function ByAsset({
         <ul className="pmc-rows">
           {rows.map((row) => (
             <GroupRow
-              key={row.asset.id}
-              group={{ kind: "asset", asset: row.asset }}
+              key={row.id}
+              group={row.group}
               totals={row}
               openList={openList}
             />
@@ -1101,31 +1122,21 @@ function ByAsset({
       {head}
       <div className="pmc-table-wrap">
         <table className="pmc-table">
-          <TableHead
-            sort={sort}
-            setSort={setSort}
-            first={t("web.pm-compliance.col.asset")}
-          />
+          <TableHead sort={sort} setSort={setSort} first={words.column} />
           <tbody>
-            {sortTotals(rows, sort).map((row) => {
-              const group: PmComplianceGroup = {
-                kind: "asset",
-                asset: row.asset,
-              };
-              return (
-                <tr key={row.asset.id}>
-                  <th scope="row" className="pmc-name">
-                    <GroupBreakdown totals={row} group={group} open={open}>
-                      {row.asset.name}
-                      {row.asset.code ? (
-                        <span className="pmc-asset-code">{row.asset.code}</span>
-                      ) : null}
-                    </GroupBreakdown>
-                  </th>
-                  <TotalsCells totals={row} group={group} open={open} />
-                </tr>
-              );
-            })}
+            {sortTotals(rows, sort).map((row) => (
+              <tr key={row.id}>
+                <th scope="row" className="pmc-name">
+                  <GroupBreakdown totals={row} group={row.group} open={open}>
+                    {pmComplianceGroupText(row.group)}
+                    {row.code ? (
+                      <span className="pmc-asset-code">{row.code}</span>
+                    ) : null}
+                  </GroupBreakdown>
+                </th>
+                <TotalsCells totals={row} group={row.group} open={open} />
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
