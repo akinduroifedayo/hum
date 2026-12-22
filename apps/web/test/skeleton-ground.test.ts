@@ -546,6 +546,19 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/overview/ReportsOverview.tsx": [
+    own(
+      "Reports overview, in its card on the wash",
+      [
+        paint(".wash-card", "bg-sheet"),
+        [
+          "reports/overview/ReportsOverview.tsx",
+          /pmc-card wash-card">\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/RecoveryPlanPlate.tsx": [
     own(
       "Suggested PM recovery plan, in its card on the wash",

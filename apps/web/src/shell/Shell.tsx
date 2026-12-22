@@ -194,6 +194,8 @@ import {
   backlogScreenReport,
   complianceReport,
 } from "../reports/delivery/standard-report.ts";
+import { ReportsOverviewPage } from "../reports/overview/ReportsOverviewPage.tsx";
+import { useReportsOverview } from "../reports/overview/useReportsOverview.ts";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
 import { RecoveryPlanPlate } from "../reports/RecoveryPlanPlate.tsx";
 import { type ReportView, ReportViews } from "../reports/ReportViews.tsx";
@@ -470,9 +472,10 @@ export function Shell({
   >(null);
   const fromAsset =
     assetWorkSource?.siteId === site.id ? assetWorkSource : null;
-  const [reportView, setReportView] = useState<ReportView>("pm-compliance");
+  const [reportView, setReportView] = useState<ReportView>("overview");
   const [reportSource, setReportSource] = useState<
     | ({ orderId: string; siteId: string } & (
+        | { view: "overview" }
         | { view: "backlog" }
         | {
             view: "pm-compliance";
@@ -1008,7 +1011,6 @@ export function Shell({
         });
       }
     : undefined;
-  const reportViews = <ReportViews view={reportView} onView={setReportView} />;
   const reportDelivery = useReportDelivery({
     site: site.id,
     person: {
@@ -1031,6 +1033,21 @@ export function Shell({
   );
   const reportExport = (
     <ReportExportAction delivery={reportDelivery} report={reportShown} />
+  );
+  const reportsOverview = useReportsOverview({
+    may: pms.may.read,
+    siteId: site.id,
+    timeZone: site.time_zone,
+    active: settings === "reports" && reportView === "overview",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+    ...(workOrders ? { workOrders: workOrders.api } : {}),
+  });
+  const reportViews = (
+    <ReportViews
+      view={reportView}
+      onView={(view) => guard(() => setReportView(view))}
+    />
   );
   const openPmVersion = (
     id: string,
@@ -2650,11 +2667,13 @@ export function Shell({
                       label:
                         reportSource.view === "backlog"
                           ? backlogCopy.title
-                          : !reportSource.sheet
-                            ? t("web.pm-recovery.title")
-                            : pmComplianceSheetTitle(
-                                reportSource.sheet.scope.number,
-                              ),
+                          : reportSource.view === "overview"
+                            ? t("web.reports-overview.title")
+                            : !reportSource.sheet
+                              ? t("web.pm-recovery.title")
+                              : pmComplianceSheetTitle(
+                                  reportSource.sheet.scope.number,
+                                ),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
@@ -2823,6 +2842,41 @@ export function Shell({
               }
               onOpenOrder={openBacklogOrder}
               onAsk={ask.enabled ? () => ask.open(ask.context) : undefined}
+            />
+          ) : settings === "reports" && reportView === "overview" ? (
+            <ReportsOverviewPage
+              key={site.id}
+              report={reportsOverview}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              views={reportViews}
+              notify={notify}
+              onDirty={dirtyFor.reports}
+              onOpenBacklog={(view) =>
+                guard(() => {
+                  backlog.show(view);
+                  setReportView("backlog");
+                })
+              }
+              onOpenPmCompliance={(range) =>
+                guard(() => {
+                  pmCompliance.choose(range);
+                  setReportView("pm-compliance");
+                })
+              }
+              onOpenOrder={
+                workOrders
+                  ? (orderId) =>
+                      guard(() => {
+                        openWorkOrder(orderId);
+                        setReportSource({
+                          siteId: site.id,
+                          orderId,
+                          view: "overview",
+                        });
+                      })
+                  : undefined
+              }
             />
           ) : settings === "reports" ? (
             <PmComplianceReport

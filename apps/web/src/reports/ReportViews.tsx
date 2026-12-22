@@ -6,7 +6,7 @@ import {
 } from "@/segmented-control.tsx";
 import { onChoice } from "../segments.ts";
 
-export type ReportView = "pm-compliance" | "backlog";
+export type ReportView = "overview" | "pm-compliance" | "backlog";
 
 export function ReportViews({
   view,
@@ -22,6 +22,9 @@ export function ReportViews({
       selectedKeys={[view]}
       onSelectionChange={onChoice(onView)}
     >
+      <SegmentedControlItem id="overview" fitLabel>
+        {t("web.reports-overview.tab")}
+      </SegmentedControlItem>
       <SegmentedControlItem id="pm-compliance" fitLabel>
         {t("web.pm-compliance.title")}
       </SegmentedControlItem>

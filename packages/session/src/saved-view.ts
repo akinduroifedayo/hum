@@ -16,7 +16,10 @@ export interface SavedView<S> extends SaveView<S> {
   id: string;
 }
 
-export type SavedViewTable = "backlog_view" | "pm_compliance_view";
+export type SavedViewTable =
+  | "backlog_view"
+  | "pm_compliance_view"
+  | "report_overview_view";
 
 export type SavedViewRefusal<T extends SavedViewTable> =
   | { error: "not_found" }

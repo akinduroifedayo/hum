@@ -51,6 +51,8 @@ const SCREENS = [
   "reports/ReportViews.tsx",
   "reports/BacklogReport.tsx",
   "reports/PmComplianceControls.tsx",
+  "reports/overview/OverviewInspector.tsx",
+  "reports/overview/ReportsOverview.tsx",
 ];
 
 describe("segmented controls are the copied part (#881)", () => {
