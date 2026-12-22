@@ -1,4 +1,4 @@
-import { SessionViewError } from "./parse.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportUnavailableReason } from "./report-builder.ts";
 import {
   type FormulaFigure,
@@ -6,12 +6,16 @@ import {
   type FormulaRecord,
   type FormulaSource,
   formulaChange,
+  parseFormulaFigure,
+  parseFormulaOutcome,
   previewFormula,
 } from "./report-formula.ts";
+import { exactly, oneOf, ReportProblem } from "./report-parse.ts";
 import type {
   ReportEffectiveDates,
   ReportEffectivePeriod,
 } from "./report-period.ts";
+import { isDay } from "./schedule.ts";
 
 export interface CalculationRecord extends FormulaRecord {
   /** The instant that decides which period it counts in. */
@@ -83,6 +87,81 @@ function figureOf(
     return at >= start && at < end;
   });
   return previewFormula(formula, { ...source, records });
+}
+
+function periodFrom(value: unknown): CalculationPeriod {
+  const { dates, figure } = exactly(value, ["dates", "figure"], "calculation");
+  const given = exactly(
+    dates,
+    ["from", "to", "start", "end", "ended"],
+    "calculation",
+  );
+  if (typeof given.ended !== "boolean") throw new ReportProblem("calculation");
+  const start = str(given.start, "period.start");
+  const end = str(given.end, "period.end");
+  instant(start);
+  instant(end);
+  return {
+    dates: {
+      from: dayOf(given.from),
+      to: dayOf(given.to),
+      start,
+      end,
+      ended: given.ended,
+    },
+    figure: figureFrom(figure),
+  };
+}
+
+function dayOf(value: unknown): string {
+  if (!isDay(value)) throw new ReportProblem("calculation");
+  return value;
+}
+
+function figureFrom(value: unknown): CalculationFigure {
+  if (!isObject(value)) throw new ReportProblem("calculation");
+  if (value.state === "no_time") return { state: "no_time" };
+  if (value.state === "unavailable")
+    return {
+      state: "unavailable",
+      reason: oneOf(
+        value.reason,
+        ["before_history", "incomplete_history"],
+        "calculation",
+      ),
+    };
+  return parseFormulaOutcome(value);
+}
+
+/** Reads back a comparison a report run prepared from a checked formula. */
+export function parseCalculationComparison(
+  value: unknown,
+): CalculationComparison {
+  if (!isObject(value)) throw new ReportProblem("calculation");
+  const state = oneOf(
+    value.state,
+    ["dated", "not_started", "restricted"],
+    "calculation",
+  );
+  if (state === "restricted") return { state };
+  const reading = {
+    time_zone: str(value.time_zone, "comparison.time_zone"),
+    as_of: str(value.as_of, "comparison.as_of"),
+  };
+  if (state === "not_started")
+    return {
+      state,
+      ...reading,
+      which: oneOf(value.which, ["period", "comparison"], "calculation"),
+      from: dayOf(value.from),
+    };
+  return {
+    state,
+    ...reading,
+    current: periodFrom(value.current),
+    previous: value.previous === null ? null : periodFrom(value.previous),
+    change: value.change === null ? null : parseFormulaFigure(value.change),
+  };
 }
 
 /**

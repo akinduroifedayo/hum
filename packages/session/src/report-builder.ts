@@ -40,6 +40,25 @@ import {
   parsePmComplianceCyclesAnswer,
 } from "./pm-compliance-view.ts";
 import {
+  type CalculationComparison,
+  parseCalculationComparison,
+} from "./report-calculation.ts";
+import {
+  parseReportCalculation,
+  type ReportCalculation,
+} from "./report-chart-calculation.ts";
+import {
+  parseReportChartDetails,
+  type ReportChartDetails,
+  reportChartDetails,
+} from "./report-chart-details.ts";
+import {
+  parseReportChartOptions,
+  type ReportChartOptions,
+  reportChartProblems,
+  reportTemplateChartOptions,
+} from "./report-chart-options.ts";
+import {
   blankReportPages,
   copyReportPages,
   parseReportPages,
@@ -47,16 +66,21 @@ import {
   type ReportPages,
 } from "./report-pages.ts";
 import {
+  countOf,
+  countOrNull,
   exactly,
+  inField,
   listOf,
   NO_CREW,
   nameOf,
+  numberOrNull,
   oneOf,
   ReportProblem,
   unique,
   uuidOf,
   uuidOrNull,
 } from "./report-parse.ts";
+import { type PivotSettings, parsePivotSettings } from "./report-pivot.ts";
 import { isDay } from "./schedule.ts";
 import {
   isWorkOrderStatus,
@@ -143,16 +167,20 @@ interface ComplianceChartSettings {
 
 type ReportChartSettings = BacklogChartSettings | ComplianceChartSettings;
 
-interface ChartHead<Group> {
+interface ChartHead<Group extends ReportGroup, Measure extends ReportMeasure> {
   readonly id: string;
   readonly title: string | null;
   readonly presentation: ReportPresentation;
   readonly group: Group | null;
+  /** Each of these is left out until the author chooses it. */
+  readonly options?: ReportChartOptions;
+  readonly pivot?: PivotSettings<Group, Measure>;
+  readonly calculation?: ReportCalculation;
 }
 
-export type ReportBacklogChart = ChartHead<BacklogGroupField> &
+export type ReportBacklogChart = ChartHead<BacklogGroupField, BacklogMeasures> &
   BacklogChartSettings;
-export type ReportComplianceChart = ChartHead<PmGroupField> &
+export type ReportComplianceChart = ChartHead<PmGroupField, "pm_compliance"> &
   ComplianceChartSettings;
 export type ReportChart = ReportBacklogChart | ReportComplianceChart;
 
@@ -337,10 +365,50 @@ const groupOf = <T extends ReportGroup>(
   groups: readonly T[],
 ): T | null => (value === null ? null : oneOf(value, groups, "group"));
 
+const detailKeys = ["options", "pivot", "calculation"] as const;
+
+const optionsFit = (chart: ReportChart): boolean =>
+  !chart.options || reportChartProblems(chart, chart.options).length === 0;
+
+const pivotOf = <F extends string, M extends string>(
+  { pivot }: Record<string, unknown>,
+  fields: readonly F[],
+  measures: readonly M[],
+): { pivot?: PivotSettings<F, M> } =>
+  pivot === undefined
+    ? {}
+    : { pivot: parsePivotSettings(pivot, fields, measures) };
+
+function withDetails(
+  chart: ReportChart,
+  { options, calculation }: Record<string, unknown>,
+): ReportChart {
+  const read: ReportChart = {
+    ...chart,
+    ...(options !== undefined && {
+      options: inField("options", () => parseReportChartOptions(options)),
+    }),
+    ...(calculation !== undefined && {
+      calculation: parseReportCalculation(calculation, chart.measure),
+    }),
+  };
+  if (!optionsFit(read)) throw new ReportProblem("options");
+  return read;
+}
+
 function chartOf(value: unknown): ReportChart {
   const given = exactly(
     value,
-    ["id", "title", "presentation", "group", ...settingKeys],
+    [
+      "id",
+      "title",
+      "presentation",
+      "group",
+      ...settingKeys,
+      ...detailKeys.filter(
+        (key) => isObject(value) && Object.hasOwn(value, key),
+      ),
+    ],
     "charts",
   );
   const settings = settingsOf(given);
@@ -351,11 +419,31 @@ function chartOf(value: unknown): ReportChart {
   const shown = (group: ReportGroup | null) =>
     oneOf(given.presentation, presentationsFor(group), "presentation");
   if (settings.measure === "pm_compliance") {
-    const group = groupOf(given.group, REPORT_MEASURES.pm_compliance.groups);
-    return { ...head, presentation: shown(group), group, ...settings };
+    const { groups } = REPORT_MEASURES.pm_compliance;
+    const group = groupOf(given.group, groups);
+    return withDetails(
+      {
+        ...head,
+        presentation: shown(group),
+        group,
+        ...settings,
+        ...pivotOf(given, groups, ["pm_compliance"]),
+      },
+      given,
+    );
   }
-  const group = groupOf(given.group, backlogCapability.groups);
-  return { ...head, presentation: shown(group), group, ...settings };
+  const { groups } = backlogCapability;
+  const group = groupOf(given.group, groups);
+  return withDetails(
+    {
+      ...head,
+      presentation: shown(group),
+      group,
+      ...settings,
+      ...pivotOf(given, groups, ["backlog_count", "backlog_hours"]),
+    },
+    given,
+  );
 }
 
 function chartsOf(value: unknown): ReportChart[] {
@@ -379,6 +467,16 @@ export function parseReportDefinition(value: unknown): ReportDefinition {
   return { charts, pages: parseReportPages(given.pages, charts) };
 }
 
+/** The chart without the author's title, notes, axis words or references. */
+const templateChart = (chart: ReportChart): ReportChart => ({
+  ...chart,
+  title: null,
+  ...(chart.options && { options: reportTemplateChartOptions(chart.options) }),
+  ...(chart.calculation && {
+    calculation: { ...chart.calculation, description: null },
+  }),
+});
+
 export function parseReportTemplateDefinition(
   value: unknown,
 ): ReportTemplateDefinition {
@@ -392,7 +490,9 @@ export function parseReportTemplateDefinition(
     throw new ReportProblem("pages");
   if (
     charts.some(
-      (chart) => chart.title !== null || reportRecordFilters(chart).length > 0,
+      (chart) =>
+        JSON.stringify(chart) !== JSON.stringify(templateChart(chart)) ||
+        reportRecordFilters(chart).length > 0,
     )
   )
     throw new ReportProblem("charts");
@@ -585,23 +685,30 @@ export function newReportChart(
   };
 }
 
-/** Groups the chart and shows it the way recommended for that grouping. */
+/**
+ * Groups the chart and shows it the way recommended for that grouping. Chart
+ * options that no longer fit are left out, so the result can always be saved.
+ */
 export function groupReportChart(
   chart: ReportChart,
   group: ReportGroup | null,
 ): ReportChart {
   const [presentation] = presentationsFor(group);
-  return chart.measure === "pm_compliance"
-    ? {
-        ...chart,
-        presentation,
-        group: groupOf(group, REPORT_MEASURES.pm_compliance.groups),
-      }
-    : {
-        ...chart,
-        presentation,
-        group: groupOf(group, backlogCapability.groups),
-      };
+  const grouped: ReportChart =
+    chart.measure === "pm_compliance"
+      ? {
+          ...chart,
+          presentation,
+          group: groupOf(group, REPORT_MEASURES.pm_compliance.groups),
+        }
+      : {
+          ...chart,
+          presentation,
+          group: groupOf(group, backlogCapability.groups),
+        };
+  if (optionsFit(grouped)) return grouped;
+  const { options: _, ...rest } = grouped;
+  return rest;
 }
 
 export const showReportChartAs = (
@@ -717,7 +824,7 @@ export function reportTemplateOf(
       const fields = reportRecordFilters(chart).map(({ field }) => field);
       choose.push(...fields.map((field) => ({ chart: chart.id, field })));
       return filterReportChart(
-        { ...chart, title: null },
+        templateChart(chart),
         Object.fromEntries(fields.map((field) => [field, null])),
       );
     }),
@@ -801,6 +908,8 @@ export function applyReportView(
 export interface ReportPage {
   /** Worked out from every row, not only the ones sent. */
   figures: ReportProjection;
+  /** The same for the chart's saved options, pivot and calculation. */
+  details?: ReportChartDetails;
   /** Where the rows not sent begin. */
   next: number;
 }
@@ -816,6 +925,8 @@ export interface ReportComplianceResult {
   chart: ReportComplianceChart;
   as_of: string;
   compliance: PmComplianceCyclesAnswer;
+  /** The whole chart's calculation over the periods it compares, as it ran. */
+  comparison?: CalculationComparison;
   page?: ReportPage;
 }
 export type ReportUnavailableReason =
@@ -1120,7 +1231,14 @@ export function firstReportPage(
 ): ReportResult {
   if (result.source === "unavailable" || reportEvidence(result).length <= limit)
     return result;
-  const page = { figures: projectReportChart(result), next: limit };
+  const { options, pivot, calculation } = result.chart;
+  const page: ReportPage = {
+    figures: projectReportChart(result),
+    ...((options || pivot || calculation) && {
+      details: reportChartDetails(result),
+    }),
+    next: limit,
+  };
   if (result.source === "backlog") {
     const { backlog } = result;
     const orders = backlog.orders.slice(0, limit);
@@ -1184,28 +1302,14 @@ function timeOf(value: unknown, path: string): string {
   return at;
 }
 
-function countOf(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new SessionViewError(`${path} is not a count`);
-  return value;
-}
-
-const countOrNull = (value: unknown, path: string) =>
-  value === null ? null : countOf(value, path);
-
-function figureOf(given: Record<string, unknown>): ReportFigure {
-  const { value } = given;
-  if (value !== null && (typeof value !== "number" || !Number.isFinite(value)))
-    throw new SessionViewError("figure.value is not a number");
-  return {
-    value,
-    records: countOrNull(given.records, "figure.records"),
-    counted: countOrNull(given.counted, "figure.counted"),
-  };
-}
+const figureOf = (given: Record<string, unknown>): ReportFigure => ({
+  value: numberOrNull(given.value, "figure.value"),
+  records: countOrNull(given.records, "figure.records"),
+  counted: countOrNull(given.counted, "figure.counted"),
+});
 
 /** Hum's own words come in the reader's language, not the server's. */
-function groupLabel(
+export function reportGroupLabel(
   group: ReportGroup | null,
   key: string | null,
   sent: string | null,
@@ -1236,7 +1340,7 @@ function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
           each.label === null ? null : str(each.label, "group.label");
         return {
           key,
-          label: groupLabel(chart.group, key, label),
+          label: reportGroupLabel(chart.group, key, label),
           ...figureOf(each),
         };
       },
@@ -1264,9 +1368,13 @@ function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
 function pageOf(value: unknown, chart: ReportChart): { page?: ReportPage } {
   if (value === undefined) return {};
   if (!isObject(value)) throw new SessionViewError("page is not an object");
+  const { options, pivot, calculation } = chart;
   return {
     page: {
       figures: figuresOf(value.figures, chart),
+      ...((options || pivot || calculation) && {
+        details: parseReportChartDetails(value.details, chart),
+      }),
       next: countOf(value.next, "page.next"),
     },
   };
@@ -1336,6 +1444,9 @@ function parseReportResult(value: unknown): ReportResult {
     chart,
     as_of: timeOf(value.as_of, "result.as_of"),
     compliance,
+    ...(value.comparison !== undefined && {
+      comparison: parseCalculationComparison(value.comparison),
+    }),
     ...pageOf(value.page, chart),
   };
 }

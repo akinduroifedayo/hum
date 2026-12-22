@@ -954,6 +954,95 @@ function attempt(run: () => FormulaOutcome): FormulaOutcome {
   }
 }
 
+const FIGURE = /^-?\d+(\.\d+)?$/;
+
+function figureValueOf(value: unknown): string {
+  if (typeof value !== "string" || !FIGURE.test(value))
+    refuse({ kind: "number" });
+  return value;
+}
+
+function anyUnitOf(value: unknown): FormulaUnit {
+  if (!isObject(value) || value.kind !== "rate") return unitOf(value);
+  const given = exactly(value, ["kind", "over", "per"]);
+  return {
+    kind: "rate",
+    over: unitOf(given.over),
+    per: oneOf(given.per, ["hours", ...countUnits]),
+  };
+}
+
+export function parseFormulaFigure(value: unknown): FormulaFigure {
+  const given = exactly(value, ["value", "unit"]);
+  return { value: figureValueOf(given.value), unit: anyUnitOf(given.unit) };
+}
+
+function amountFrom(value: unknown): FormulaAmount {
+  if (!isObject(value)) return refuse({ kind: "malformed" });
+  const unit = anyUnitOf(value.unit);
+  const state = oneOf(value.state, ["known", "missing", "no_result"]);
+  switch (state) {
+    case "known":
+      return { state, value: figureValueOf(value.value), unit };
+    case "missing":
+      return { state, unit };
+    case "no_result":
+      return {
+        state,
+        reason: oneOf(value.reason, ["no_records", "divide_by_zero"]),
+        unit,
+      };
+  }
+}
+
+function recordCountOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    refuse({ kind: "malformed" });
+  return value;
+}
+
+function stepFrom(value: unknown): FormulaStep {
+  const given = exactly(value, ["expression", "amount", "records", "known"]);
+  const records =
+    given.records === null ? null : exactly(given.records, ["used", "missing"]);
+  return {
+    expression: formulaReader().expression(given.expression, "total", 1),
+    amount: amountFrom(given.amount),
+    records: records && {
+      used: recordCountOf(records.used),
+      missing: recordCountOf(records.missing),
+    },
+    known: given.known === null ? null : figureValueOf(given.known),
+  };
+}
+
+function classFrom(value: unknown): FormulaClass {
+  const given = exactly(value, ["name", "from", "to"]);
+  return { name: nameOf(given.name), ...rangeOf(given) };
+}
+
+function formatFrom(value: unknown): FormulaFormat {
+  const given = exactly(value, ["tone", "label"]);
+  return { tone: oneOf(given.tone, formulaTones), label: nameOf(given.label) };
+}
+
+/** Reads back an outcome worked out elsewhere. One from an invalid formula is refused. */
+export function parseFormulaOutcome(value: unknown): FormulaOutcome {
+  if (!isObject(value)) return refuse({ kind: "malformed" });
+  if (value.state === "restricted") return { state: "restricted" };
+  const amount = amountFrom(value);
+  if (!Array.isArray(value.steps)) return refuse({ kind: "malformed" });
+  const steps = value.steps.map(stepFrom);
+  return amount.state === "known"
+    ? {
+        ...amount,
+        class: value.class === null ? null : classFrom(value.class),
+        format: value.format === null ? null : formatFrom(value.format),
+        steps,
+      }
+    : { ...amount, steps };
+}
+
 /**
  * Works a formula out over these records. For a group pass its own records:
  * its figure and class come from them, never from other figures or classes.

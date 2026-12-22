@@ -1,10 +1,5 @@
 import { isObject } from "./parse.ts";
 import {
-  MAX_REPORT_NAME,
-  type ReportField,
-  ReportProblem,
-} from "./report-builder.ts";
-import {
   type Formula,
   FormulaProblem,
   parseFormula,
@@ -13,6 +8,11 @@ import {
   type FormulaFunctionChoice,
   formulaFunctions,
 } from "./report-formula-text.ts";
+import {
+  MAX_REPORT_NAME,
+  type ReportField,
+  ReportProblem,
+} from "./report-parse.ts";
 
 export const MAX_FORMULA_DESCRIPTION = 500;
 

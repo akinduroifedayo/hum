@@ -151,14 +151,16 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
         orders: reportEvidence({ ...result, chart }, pick),
       },
     };
-  if (result.source === "pm_compliance" && chart.measure === "pm_compliance")
+  if (result.source === "pm_compliance" && chart.measure === "pm_compliance") {
+    const { comparison: _wholeChartOnly, ...rest } = result;
     return {
-      ...result,
+      ...rest,
       compliance: {
         ...result.compliance,
         cycles: reportEvidence({ ...result, chart }, pick),
       },
     };
+  }
   return null;
 }
 
