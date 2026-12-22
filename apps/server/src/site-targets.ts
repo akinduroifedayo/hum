@@ -35,6 +35,7 @@ type Stored = Targets & { currency: string };
 
 type TargetRefusal = { error: "bad_request" } & (
   | { field: SiteTarget; problem: SiteTargetProblem }
+  | { field: "currency"; problem: "not_site_currency" }
   | { field: "targets"; problem: "missing" }
 );
 
@@ -97,13 +98,19 @@ function namedTargets(
   raw: unknown,
   currency: string,
 ): { named: Partial<Targets> } | TargetRefusal {
-  const body: Partial<Record<SiteTarget, unknown>> =
+  const body: Partial<Record<SiteTarget | "currency", unknown>> =
     typeof raw === "object" && raw !== null ? raw : {};
   const named: Partial<Targets> = {};
   for (const target of SITE_TARGETS) {
     const value = body[target];
     if (value === undefined) continue;
     if (target === "cost") {
+      if (body.currency !== currency)
+        return {
+          error: "bad_request",
+          field: "currency",
+          problem: "not_site_currency",
+        };
       const read = readCostTarget(value, currency);
       if ("problem" in read)
         return { error: "bad_request", field: target, problem: read.problem };
@@ -134,7 +141,7 @@ export function createSiteTargetsService({ pool }: { pool: Pool }) {
       return (await siteTargetsNow(pool, site, seesCost)) ?? NOT_FOUND;
     },
 
-    /** Changes only the targets `raw` names; null clears one. */
+    /** Changes only the targets `raw` names; null clears one. Naming `cost` needs the site's `currency` too. */
     save: (person: string, site: string, raw: unknown): Promise<SavedTargets> =>
       withActor(pool, person, async (tx): Promise<SavedTargets> => {
         const asked = await readablePmSite(tx.client, person, site);
