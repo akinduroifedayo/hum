@@ -20,6 +20,7 @@ LANGUAGE sql IMMUTABLE AS $$
     WHEN 'agent_key' THEN ARRAY['key_hash']
     WHEN 'report_run' THEN ARRAY['content']
     WHEN 'report_draft' THEN ARRAY['name', 'definition']
+    WHEN 'report_export' THEN ARRAY['content']
     WHEN 'report_handover' THEN ARRAY['commentary']
     WHEN 'report_handover_line' THEN ARRAY['figure', 'note']
     ELSE ARRAY[]::text[]
