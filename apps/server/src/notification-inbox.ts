@@ -287,6 +287,7 @@ async function load(
               WHEN 'asset' THEN ast.name
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
               WHEN 'part_stock_alert' THEN stock_part.name
+              WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
               WHEN 'purchase_request' THEN CASE
                 WHEN approval.payload ? 'held_amendment_id' THEN coalesce(pha_po.code, pha_pao.code)
@@ -328,6 +329,7 @@ async function load(
      LEFT JOIN asset ra ON ra.id = r.asset_id
      LEFT JOIN location rl ON rl.id = r.location_id
      LEFT JOIN asset ast ON n.record_table = 'asset' AND ast.id = n.record_id
+     LEFT JOIN report_run ON n.record_table = 'report_run' AND report_run.id = n.record_id
      WHERE n.person_id = $1
        AND ($2::boolean IS FALSE OR n.read_at IS NULL)
        AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))

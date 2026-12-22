@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./report-period": "./src/report-period.ts",
+    "./report-reliability": "./src/report-reliability.ts",
+    "./report-cost": "./src/report-cost.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

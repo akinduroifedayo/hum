@@ -259,6 +259,14 @@ import {
   type PushService,
   pushLogStatuses,
 } from "./push.ts";
+import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
+import type { ReportFormulasService } from "./report-formulas.ts";
+import {
+  mountReportBuilderRoutes,
+  mountReportRunRoutes,
+} from "./report-routes.ts";
+import type { ReportRunsService } from "./report-runs.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -1083,6 +1091,9 @@ export function createApp({
     homePins?: HomePinsService;
     homeLayouts?: HomeLayoutsService;
     ask?: AskService;
+    reportBuilder?: ReportBuilderService;
+    reportFormulas?: ReportFormulasService;
+    reportRuns?: ReportRunsService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1160,6 +1171,9 @@ export function createApp({
     homePins,
     homeLayouts,
     ask,
+    reportBuilder,
+    reportFormulas,
+    reportRuns,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -3813,6 +3827,10 @@ export function createApp({
       ),
     );
   }
+
+  if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
+  if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
 
   if (pmCompliance) {
     app.get(
