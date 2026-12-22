@@ -22,7 +22,11 @@ import {
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
-import { createHomeLayoutNames, ownsHomeLayout } from "./home-layout-names.ts";
+import {
+  createHomeLayoutNames,
+  holdHomeLayout,
+  ownsHomeLayout,
+} from "./home-layout-names.ts";
 import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
@@ -244,10 +248,7 @@ export function createHomeLayoutsService({ pool }: { pool: Pool }) {
   ): Promise<T | HomeLayoutRefusal> {
     try {
       return await withActor(pool, person, async (tx) => {
-        if (
-          layout &&
-          !(await ownsHomeLayout(tx.client, person, site, layout, "FOR SHARE"))
-        )
+        if (layout && !(await holdHomeLayout(tx, person, site, layout)))
           return NOT_FOUND;
         await tx.client.query(
           `SELECT 1 FROM home_layout
