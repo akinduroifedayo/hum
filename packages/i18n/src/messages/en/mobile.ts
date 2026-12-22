@@ -6282,4 +6282,73 @@ export const mobile = {
   "mobile.customReport.filter.failed": "Couldn’t load this list",
   "mobile.customReport.filter.failedBody": "Your filters are unchanged.",
   "mobile.customReport.filter.close": "Close",
+  "mobile.customReport.combined.title": "Combined records",
+  "mobile.customReport.combined.separate":
+    "Live figures with their own dates and filters. The report’s period and filters don’t change them.",
+  "mobile.customReport.combined.byGroup": "{measures} by {group}",
+  "mobile.customReport.combined.loading": "Working out the figures…",
+  "mobile.customReport.combined.updating": "Updating the figures…",
+  "mobile.customReport.combined.withheld":
+    "Hum can’t check your access right now, so these figures are hidden. Reconnect or refresh to see them.",
+  "mobile.customReport.combined.problem.gone":
+    "These records aren’t available to you. Ask an Admin for access.",
+  "mobile.customReport.combined.problem.period":
+    "Hum can’t use these dates. The report’s author can change them on the web.",
+  "mobile.customReport.combined.problem.field":
+    "This uses a field that isn’t available any more. The report’s author can change it on the web.",
+  "mobile.customReport.combined.problem.failed":
+    "Couldn’t work out the figures.",
+  "mobile.customReport.combined.raised": "Work orders raised {from} to {to}",
+  "mobile.customReport.combined.onlyAssets": "Assets: {activity}",
+  "mobile.customReport.combined.asOf": "Figures from {time}",
+  "mobile.customReport.combined.notRecorded": "Not recorded",
+  "mobile.customReport.combined.mixedUnits": "Different units",
+  "mobile.customReport.combined.withMissing": "{amount} ({count} not recorded)",
+  "mobile.customReport.combined.missingHours": {
+    one: "{count} work order has no time logged",
+    other: "{count} work orders have no time logged",
+  },
+  "mobile.customReport.combined.missingValues": {
+    one: "{count} record has no value",
+    other: "{count} records have no value",
+  },
+  "mobile.customReport.combined.overlap":
+    "A record can be in more than one group, so the groups can add up to more than the total for: {measures}.",
+  "mobile.customReport.combined.moreGroups": {
+    one: "{count} more group isn’t shown. The total includes it.",
+    other: "{count} more groups aren’t shown. The totals include them.",
+  },
+  "mobile.customReport.combined.leftLabour": {
+    one: "{count} labour entry on these work orders isn’t for the chosen assets, so it’s left out.",
+    other:
+      "{count} labour entries on these work orders aren’t for the chosen assets, so they’re left out.",
+  },
+  "mobile.customReport.combined.leftParts": {
+    one: "{count} parts entry on these work orders isn’t for the chosen assets, so it’s left out.",
+    other:
+      "{count} parts entries on these work orders aren’t for the chosen assets, so they’re left out.",
+  },
+  "mobile.customReport.combined.credit.by": "Work credit: {method}",
+  "mobile.customReport.combined.credit.covered":
+    "{credited} of {total} work orders credited",
+  "mobile.customReport.combined.credit.credited":
+    "Work orders credited: {credit}",
+  "mobile.customReport.combined.credit.uncredited": {
+    one: "{count} work order without credit",
+    other: "{count} work orders without credit",
+  },
+  "mobile.customReport.combined.credit.overlap":
+    "Everyone on a shared work order gets full credit, so credits can add up to more than the work orders.",
+  "mobile.customReport.combined.credit.running": {
+    one: "{count} work order still has a timer running, so its credit can change.",
+    other:
+      "{count} work orders still have a timer running, so their credit can change.",
+  },
+  "mobile.customReport.combined.records.for": "Records for {name}",
+  "mobile.customReport.combined.records.assets": "Assets",
+  "mobile.customReport.combined.records.workOrders": "Work orders",
+  "mobile.customReport.combined.records.more": {
+    one: "{count} more isn’t listed. The figures include it.",
+    other: "{count} more aren’t listed. The figures include them.",
+  },
 } as const satisfies Catalog;

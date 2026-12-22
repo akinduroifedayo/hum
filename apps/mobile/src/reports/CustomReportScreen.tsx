@@ -25,8 +25,10 @@ import {
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { HumText, useShell } from "../shell/ui";
+import { CombinedReports } from "./CombinedReports";
 import { CustomReportChart, ReportCard } from "./CustomReportChart";
 import { CustomReportControls } from "./CustomReportControls";
+import type { CombinedReportSource } from "./combined-report-api.ts";
 import {
   chartName,
   groupText,
@@ -44,6 +46,8 @@ const ALL = "all";
 
 interface ScreenProps {
   store: CustomReportStore;
+  /** Reads the report's combined records, which its runs leave out. */
+  combined?: CombinedReportSource | null;
   siteName: string;
   timeZone: string;
   online: boolean;
@@ -61,6 +65,7 @@ interface ScreenProps {
 /** A published custom report, read and filtered here and written on the web. */
 export function CustomReportScreen({
   store,
+  combined = null,
   siteName,
   timeZone,
   online,
@@ -118,9 +123,13 @@ export function CustomReportScreen({
         {open ? (
           <OpenPage
             store={store}
+            combined={combined}
             state={open}
             timeZone={timeZone}
             online={online}
+            covered={covered}
+            openable={openable}
+            onOpenOrder={onOpenOrder}
             onPinned={onPinned}
           />
         ) : (
@@ -176,16 +185,26 @@ function NotOpen({
 
 function OpenPage({
   store,
+  combined,
   state,
   timeZone,
   online,
+  covered,
+  openable,
+  onOpenOrder,
   onPinned,
-}: {
-  store: CustomReportStore;
+}: Pick<
+  ScreenProps,
+  | "store"
+  | "timeZone"
+  | "online"
+  | "covered"
+  | "openable"
+  | "onOpenOrder"
+  | "onPinned"
+> & {
+  combined: CombinedReportSource | null;
   state: OpenReport;
-  timeZone: string;
-  online: boolean;
-  onPinned: () => void;
 }) {
   const { colors } = useShell();
   const pad = usePad();
@@ -320,6 +339,17 @@ function OpenPage({
             {t("mobile.customReport.pinBasis")}
           </HumText>
         </View>
+      ) : null}
+      {combined && state.report.definition.combined ? (
+        <CombinedReports
+          source={combined}
+          items={state.report.definition.combined}
+          live={online && !state.unchecked}
+          covered={covered}
+          timeZone={timeZone}
+          openable={openable}
+          onOpenOrder={onOpenOrder}
+        />
       ) : null}
       {online && picking === "views" ? (
         <OptionSheet
