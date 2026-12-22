@@ -5,6 +5,7 @@ import {
   type Backlog,
   backlogCopy,
   dayLabel,
+  notStartedStatuses,
   type PmComplianceAnswer,
   type Role,
   readinessCheckLabels,
@@ -295,15 +296,9 @@ const words = {
   awaitingApproval: t("mobile.inbox.copy.inboxCopy.awaitingApproval"),
 };
 
-/** Work not yet started, where readiness and lateness still matter. */
-const notStarted: ReadonlySet<WorkOrderStatus> = new Set([
-  "approved",
-  "planned",
-  "scheduled",
-]);
 /** Work still to do this week. */
 const open: ReadonlySet<WorkOrderStatus> = new Set([
-  ...notStarted,
+  ...notStartedStatuses,
   "in_progress",
   "on_hold",
 ]);
@@ -652,9 +647,9 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       inWeek.has(o.scheduled_day),
   );
   const unready = (o: WorkOrder) =>
-    notStarted.has(o.status) && unmetChecks(o.readiness).length > 0;
+    notStartedStatuses.has(o.status) && unmetChecks(o.readiness).length > 0;
   const late = (o: WorkOrder) =>
-    notStarted.has(o.status) &&
+    notStartedStatuses.has(o.status) &&
     o.scheduled_day !== null &&
     o.scheduled_day < today;
   const byTime = (a: WorkOrder, b: WorkOrder) =>

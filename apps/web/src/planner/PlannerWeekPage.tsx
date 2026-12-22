@@ -150,6 +150,7 @@ export interface PlannerWeekPageProps {
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onRefused: () => void;
+  openingDay?: string | undefined;
   /** Opens on this week with its recovery plan to review, once (#1265). */
   recoveryWeek?: string | undefined;
   onRecoveryStarted?: () => void;
@@ -199,6 +200,7 @@ export function PlannerWeekPage({
   onMoveOrder,
   notify,
   onRefused,
+  openingDay,
   recoveryWeek,
   onRecoveryStarted,
 }: PlannerWeekPageProps) {
@@ -211,7 +213,10 @@ export function PlannerWeekPage({
 
   const today = useMemo(() => siteToday(new Date(), timeZone), [timeZone]);
   const [weekStart, setWeekStart] = useState<string>(
-    () => recoveryWeek ?? weekStartOf(today),
+    () => recoveryWeek ?? weekStartOf(openingDay ?? today),
+  );
+  const [narrow, setNarrow] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false,
   );
   const [roomy, setRoomy] = useState(false);
   const [crewFilter, setCrewFilter] = useState<string>("");
@@ -225,10 +230,12 @@ export function PlannerWeekPage({
   const [backlogSheetOpen, setBacklogSheetOpen] = useState(false);
   const backlogButton = useRef<HTMLButtonElement>(null);
   const backlogSheet = useRef<HTMLDialogElement>(null);
-  const [board, setBoard] = useState<"week" | "capacity" | "day">("week");
+  const [board, setBoard] = useState<"week" | "capacity" | "day">(
+    openingDay && !narrow ? "day" : "week",
+  );
   const dayView = board === "day";
   const focusShift = useRef<string | null>(null);
-  const [selectedDay, setSelectedDay] = useState<string>(today);
+  const [selectedDay, setSelectedDay] = useState<string>(openingDay ?? today);
   const [dragOrderId, setDragOrderId] = useState<string | null>(null);
   const [dropCellKey, setDropCellKey] = useState<string | null>(null);
   const [dropNotice, setDropNotice] = useState<OffShiftDropNotice | null>(null);
@@ -247,9 +254,6 @@ export function PlannerWeekPage({
   const [lockDialog, setLockDialog] = useState<"lock" | "unlock" | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
 
-  const [narrow, setNarrow] = useState<boolean>(() =>
-    typeof window !== "undefined" ? window.innerWidth < 768 : false,
-  );
   useEffect(() => {
     if (typeof window === "undefined") return;
     const mq = window.matchMedia("(max-width: 767px)");
