@@ -393,7 +393,7 @@ function changesOf(value: unknown): Changes {
     made.group =
       given.group === null ? null : oneOf(given.group, groups, "group");
   if (given.presentation !== undefined)
-    made.presentation = oneOf(
+    made.presentation = oneOf<ReportPresentation>(
       given.presentation,
       ["headline", "bar", "table"],
       "presentation",
