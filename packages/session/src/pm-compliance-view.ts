@@ -450,7 +450,10 @@ export type PmComplianceSubset =
   | { kind: "location"; location: PmComplianceLocation | null }
   | { kind: "plan"; plan: PmComplianceCycle["pm"] };
 
-export type PmComplianceGroup = { kind: "site" } | PmComplianceSubset;
+/** `part` marks everything a filtered report counts, which isn't the whole site. */
+export type PmComplianceGroup =
+  | { kind: "site"; part?: true }
+  | PmComplianceSubset;
 
 export interface PmComplianceScope {
   number: PmComplianceNumber;

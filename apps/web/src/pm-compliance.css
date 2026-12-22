@@ -949,6 +949,13 @@ details.pmc-cycles-note {
   grid-template-columns: minmax(244px, 27%) minmax(0, 1fr);
   align-items: stretch;
 }
+.pmc-brief.is-timeline {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pmc-brief.is-timeline > .pmc-history {
+  border: 0;
+  border-block-end: 1px solid var(--border-hairline);
+}
 .pmc-brief .pmc-card {
   align-content: center;
   gap: var(--space-md);

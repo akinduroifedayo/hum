@@ -1,6 +1,11 @@
-import type {
-  PmComplianceAnswer,
-  PmComplianceCyclesAnswer,
+import {
+  openingPmComplianceView,
+  type PmComplianceAnswer,
+  type PmComplianceCyclesAnswer,
+  type PmComplianceFilterField,
+  type PmCompliancePresentation,
+  type PmComplianceViewSettings,
+  pmComplianceFiltersQuery,
 } from "@hum/session";
 import {
   useCallback,
@@ -13,7 +18,13 @@ import {
 import { createPmComplianceApi } from "../pm-compliance-api.ts";
 import { pmComplianceAnnounce } from "../pm-compliance-copy.ts";
 import {
-  PM_COMPLIANCE_START,
+  noPmComplianceFilters,
+  type PmComplianceAsk,
+  pmComplianceAskKey,
+  pmComplianceFilterChoices,
+  pmComplianceFiltered,
+} from "../pm-compliance-filters.ts";
+import {
   type PmComplianceGroup,
   type PmComplianceRange,
   type PmComplianceScope,
@@ -24,16 +35,15 @@ import {
 } from "../pm-compliance-model.ts";
 import { usePmRead } from "../pms/usePms.ts";
 
-interface Shown {
+interface Shown extends PmComplianceAsk {
   site: string;
-  range: PmComplianceRange;
   value: PmComplianceAnswer;
   at: string;
 }
 
 /**
- * The report's state. It lives in the shell so the range and the numbers
- * survive a trip to a PM page and back.
+ * The report's state. It lives in the shell so the range, the filters and the
+ * numbers survive a trip to a PM page and back.
  */
 export function usePmCompliance({
   may,
@@ -50,24 +60,53 @@ export function usePmCompliance({
   onSignedOut: () => void;
 }) {
   const api = useMemo(() => createPmComplianceApi(), []);
-  const [range, setRange] = useState<PmComplianceRange>(PM_COMPLIANCE_START);
+  const [view, setView] = useState({
+    site: siteId,
+    settings: openingPmComplianceView,
+  });
+  // A filter names one site's records, so it never follows someone to another.
+  const settings = useMemo<PmComplianceViewSettings>(
+    () =>
+      view.site === siteId
+        ? view.settings
+        : { ...view.settings, filters: noPmComplianceFilters },
+    [view, siteId],
+  );
+  const { range, filters, presentation } = settings;
+  const filtered = pmComplianceFiltered(filters);
+  const askKey = pmComplianceAskKey(settings);
   const [shown, setShown] = useState<Shown | null>(null);
-  const [rangeFailed, setRangeFailed] = useState<PmComplianceRange | null>(
+  const [whole, setWhole] = useState<Pick<Shown, "site" | "value"> | null>(
     null,
   );
+  const [askFailed, setAskFailed] = useState<PmComplianceAsk | null>(null);
+  /** Goes up when the filters change other than by typing in them. */
+  const [filterResets, setFilterResets] = useState(0);
   const [announced, setAnnounced] = useState("");
   const [opened, sheetTo] = useReducer(pmComplianceSheetNext, null);
   const scope = opened?.cycles?.scope ?? null;
 
   const loadSummary = useCallback(
-    () => api.summary(siteId, range),
-    [api, siteId, range],
+    () => api.summary(siteId, range, filters),
+    [api, siteId, range, filters],
   );
   const summary = usePmRead(
-    `${siteId}/${pmComplianceRangeKey(range)}`,
+    `${siteId}/${askKey}`,
     active && may,
     online,
     loadSummary,
+    onSignedOut,
+  );
+  // A filtered answer lists only its own part, so the choices need the whole.
+  const loadWhole = useCallback(
+    () => api.summary(siteId, range),
+    [api, siteId, range],
+  );
+  const wholeRead = usePmRead(
+    `${siteId}/${pmComplianceRangeKey(range)}`,
+    active && may && filtered,
+    online,
+    loadWhole,
     onSignedOut,
   );
 
@@ -75,12 +114,28 @@ export function usePmCompliance({
   const saved = summary.saved;
   useEffect(() => {
     if (!saved) return;
-    setShown({ site: siteId, range, value: saved.value, at: saved.at });
-    const key = pmComplianceRangeKey(range);
-    if (lastAnnounced.current !== null && lastAnnounced.current !== key)
-      setAnnounced(pmComplianceAnnounce(range, saved.value.site.rate));
-    lastAnnounced.current = key;
-  }, [saved, siteId, range]);
+    setShown({
+      site: siteId,
+      range,
+      filters,
+      value: saved.value,
+      at: saved.at,
+    });
+    if (lastAnnounced.current !== null && lastAnnounced.current !== askKey)
+      setAnnounced(
+        pmComplianceAnnounce(
+          range,
+          saved.value.site.rate,
+          saved.value.scope === "subset",
+        ),
+      );
+    lastAnnounced.current = askKey;
+  }, [saved, siteId, range, filters, askKey]);
+
+  const wholeSaved = filtered ? wholeRead.saved : saved;
+  useEffect(() => {
+    if (wholeSaved) setWhole({ site: siteId, value: wholeSaved.value });
+  }, [wholeSaved, siteId]);
 
   const loadRecovery = useCallback(() => api.recovery(siteId), [api, siteId]);
   const recovery = usePmRead(
@@ -94,51 +149,68 @@ export function usePmCompliance({
   const failed = summary.failed;
   // Numbers kept from before access ended go, and the sheet over them closes.
   const refused =
-    pmComplianceRefused(failed) || pmComplianceRefused(recovery.failed);
+    pmComplianceRefused(failed) ||
+    pmComplianceRefused(wholeRead.failed) ||
+    pmComplianceRefused(recovery.failed);
   useEffect(() => {
     if (!refused) return;
     setShown(null);
-    setRangeFailed(null);
+    setWhole(null);
+    setAskFailed(null);
     sheetTo({ kind: "close" });
   }, [refused]);
 
-  // A failed change of range keeps the last range and its numbers.
+  // A failed change of range or filters keeps the last ones and their numbers.
   useEffect(() => {
     if (!failed || refused || !shown || shown.site !== siteId) return;
-    if (pmComplianceRangeKey(shown.range) === pmComplianceRangeKey(range))
-      return;
-    setRangeFailed(range);
-    setRange(shown.range);
-  }, [failed, refused, shown, siteId, range]);
+    if (pmComplianceAskKey(shown) === askKey) return;
+    setAskFailed({ range, filters });
+    setView({
+      site: siteId,
+      settings: { range: shown.range, filters: shown.filters, presentation },
+    });
+    setFilterResets((n) => n + 1);
+  }, [failed, refused, shown, siteId, askKey, range, filters, presentation]);
 
   const report = !refused && shown?.site === siteId ? shown : null;
-  // A failed refresh of the same range keeps its numbers, no longer fresh.
+  // A failed refresh of the same numbers keeps them, no longer fresh.
   const refreshFailed =
-    report &&
-    !rangeFailed &&
-    pmComplianceRangeKey(report.range) === pmComplianceRangeKey(range)
+    report && !askFailed && pmComplianceAskKey(report) === askKey
       ? failed
       : null;
-  const choose = useCallback((next: PmComplianceRange) => {
-    setRangeFailed(null);
-    setRange(next);
-  }, []);
+  const change = useCallback(
+    (next: Partial<PmComplianceViewSettings>) => {
+      setAskFailed(null);
+      setView({ site: siteId, settings: { ...settings, ...next } });
+    },
+    [siteId, settings],
+  );
   const retry = useCallback(() => {
-    if (rangeFailed) choose(rangeFailed);
-    else summary.reload();
-  }, [rangeFailed, choose, summary.reload]);
+    if (askFailed) {
+      change(askFailed);
+      setFilterResets((n) => n + 1);
+    } else summary.reload();
+  }, [askFailed, change, summary.reload]);
+
+  const choicesFrom =
+    !refused && whole?.site === siteId ? whole.value : (report?.value ?? null);
+  const choices = useMemo(
+    () => pmComplianceFilterChoices(choicesFrom, filters),
+    [choicesFrom, filters],
+  );
 
   const sheetRange = report?.range ?? range;
+  const sheetFilters = report?.filters ?? filters;
   const loadCycles = useCallback(
     () =>
       scope
-        ? api.cycles(siteId, sheetRange, scope)
+        ? api.cycles(siteId, sheetRange, scope, sheetFilters)
         : Promise.reject(new Error("no scope")),
-    [api, siteId, sheetRange, scope],
+    [api, siteId, sheetRange, sheetFilters, scope],
   );
   const cycles = usePmRead<PmComplianceCyclesAnswer>(
     scope
-      ? `${siteId}/${pmComplianceRangeKey(sheetRange)}/${pmComplianceScopeKey(scope)}`
+      ? `${siteId}/${pmComplianceRangeKey(sheetRange)}/${pmComplianceFiltersQuery(sheetFilters)}/${pmComplianceScopeKey(scope)}`
       : "",
     active && may && scope !== null,
     online,
@@ -151,14 +223,48 @@ export function usePmCompliance({
     online,
     /** The range asked for; while it loads, `report` still shows the last one. */
     range,
+    /** What a saved view keeps: the range, filters and what leads. */
+    settings,
+    filtered,
+    choices,
+    filterResets,
     report,
     recovery,
     loading: summary.busy,
     failed: report ? null : summary.failed,
-    rangeFailed,
+    askFailed,
     refreshFailed,
     announced,
-    choose,
+    choose: useCallback(
+      (next: PmComplianceRange) => change({ range: next }),
+      [change],
+    ),
+    filterBy: useCallback(
+      (field: PmComplianceFilterField, id: string | null) =>
+        change({ filters: { ...filters, [field]: id } }),
+      [change, filters],
+    ),
+    clearFilters: useCallback(() => {
+      change({ filters: noPmComplianceFilters });
+      setFilterResets((n) => n + 1);
+    }, [change]),
+    present: useCallback(
+      (next: PmCompliancePresentation) =>
+        setView({
+          site: siteId,
+          settings: { ...settings, presentation: next },
+        }),
+      [siteId, settings],
+    ),
+    /** Opens a saved view of this site. */
+    openView: useCallback(
+      (next: PmComplianceViewSettings) => {
+        change(next);
+        setFilterResets((n) => n + 1);
+        sheetTo({ kind: "close" });
+      },
+      [change],
+    ),
     retry,
     sheet: opened
       ? {
