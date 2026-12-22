@@ -531,6 +531,14 @@ describe("signing in and out", () => {
     assert.equal(status.headers.get("cache-control"), "no-store");
     assert.equal(status.headers.get("set-cookie"), null);
     assert.equal(await seen(), old);
+    const access = await s.get("/api/session/status?view=1", {
+      cookie: `hum_session=${token}`,
+    });
+    assert.equal(access.status, 200);
+    assert.equal(access.headers.get("cache-control"), "no-store");
+    assert.equal(access.headers.get("set-cookie"), null);
+    assert.equal(((await access.json()) as SessionView).person.id, personId);
+    assert.equal(await seen(), old);
     await s.get("/api/session", bearer);
     assert.ok(((await seen()) ?? 0) > (old ?? 0));
     assert.equal((await audits()).length, before);

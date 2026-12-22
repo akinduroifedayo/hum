@@ -41,6 +41,7 @@ import {
   Quiet,
   WidgetFailed,
 } from "./HomeParts.tsx";
+import { useLostAccess } from "./home-access.ts";
 import {
   type CrewPart,
   type HomeLift,
@@ -606,6 +607,7 @@ export function ShiftSections({
   useEffect(() => {
     if (id && unread) load?.(id);
   }, [id, unread, load]);
+  useLostAccess(jobs?.state === "lost");
 
   const name = t("web.home.shift.title");
   if (!works || !jobs || jobs.state === "hidden" || jobs.state === "lost")

@@ -2,6 +2,7 @@ import {
   type AuthError,
   parseAuthError,
   parseSessionView,
+  SESSION_ACCESS_PATH,
   type SessionView,
   type SetupRequest,
 } from "@hum/session";
@@ -17,6 +18,8 @@ export type SetupState = "new" | "ready";
 export interface AuthApi {
   setupState(): Promise<Result<SetupState>>;
   session(): Promise<Result<SessionView>>;
+  /** As `session`, without counting as activity, for a screen that refreshes itself. */
+  access(): Promise<Result<SessionView>>;
   setup(request: SetupRequest): Promise<Result<SessionView>>;
   signIn(request: {
     email: string;
@@ -38,6 +41,8 @@ export function createAuthApi(fetchImpl: api.Fetch = api.humFetch): AuthApi {
   return {
     setupState: () => call("/api/setup", { method: "GET" }, parseSetupState),
     session: () => call("/api/session", { method: "GET" }, parseSessionView),
+    access: () =>
+      call(SESSION_ACCESS_PATH, { method: "GET" }, parseSessionView),
     setup: (request) =>
       call("/api/setup", { method: "POST", body: request }, parseSessionView),
     signIn: (request) =>

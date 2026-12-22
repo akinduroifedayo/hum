@@ -62,6 +62,7 @@ if (!root) throw new Error("#root element missing from index.html");
 const previewRole = roleFromSearch(window.location.search, import.meta.env.DEV);
 
 const ignorePreviewSession = () => {};
+const keepPreviewAccess = async () => true;
 
 const defaults = { timeZone: "America/Chicago", currency: "USD" };
 
@@ -119,6 +120,7 @@ function Preview({ role }: { role: Role }) {
         locale: "en-US",
         defaults,
         onSitesChanged: ignorePreviewSession,
+        confirmAccess: keepPreviewAccess,
         onSwitchSite: (id) =>
           setCode(session.sites.find((s) => s.id === id)?.code ?? code),
       }}

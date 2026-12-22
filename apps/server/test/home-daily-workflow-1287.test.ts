@@ -21,8 +21,10 @@ import {
   parseHomePin,
   parseHomeStart,
   parseMonitorPinAnswer,
+  parseSessionView,
   type Role,
   roles,
+  SESSION_ACCESS_PATH,
 } from "@hum/session";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -209,6 +211,28 @@ it("opens the built-in start for every role and combined duties, and none for a 
       held.join(" and "),
     );
   }
+});
+
+it("tells an open Home which roles are left as an Admin removes them", async () => {
+  const held = async () =>
+    ok(
+      await request(desktop, "GET", SESSION_ACCESS_PATH),
+      parseSessionView,
+    ).sites.find(({ id }) => id === site)?.roles;
+  for (const roles of [
+    ["Manager", "Supervisor", "Technician"],
+    ["Supervisor", "Technician"],
+    ["Technician"],
+  ] satisfies Role[][]) {
+    await setRoles(roles);
+    assert.deepEqual([...((await held()) ?? [])].sort(), roles);
+  }
+  const out = await request(desktop, "POST", "/api/auth/sign-out");
+  assert.equal(out.status, 204);
+  assert.deepEqual(
+    await request(desktop, "GET", SESSION_ACCESS_PATH),
+    SIGNED_OUT,
+  );
 });
 
 it("carries a phone draft from the team default through sign-out to a fresh session", async () => {

@@ -8,6 +8,7 @@ import {
   hoursText,
   type Monitor,
   type MonitorState,
+  mayHere,
   movementMoney,
   type PlannerCapacityCell,
   type PlannerJob,
@@ -52,6 +53,7 @@ import {
   SlotBody,
   WidgetFailed,
 } from "./HomeParts.tsx";
+import { useLostAccess } from "./home-access.ts";
 import { homeLift } from "./home-model.ts";
 import { siteVisitKey, startSiteVisit } from "./site-visit.ts";
 import {
@@ -326,6 +328,12 @@ function SiteSectionsForScope({
   useEffect(() => {
     if (back) buttons.current.get(back)?.focus();
   }, [back]);
+  useLostAccess(
+    view?.status === "lost" ||
+      (view?.duty === "manager" &&
+        view.approvals === null &&
+        mayHere(session, "decidePurchases")),
+  );
 
   const name = t("web.home.site.title");
   if (!store || !view || view.status === "lost" || !view.duty) return null;
@@ -560,6 +568,7 @@ export function PlannerSections({
     }),
   );
   const state = useStore(store, () => store?.current() ?? null);
+  useLostAccess(state?.kind === "lost");
   const name = t("web.home.planner.title");
   if (!store || !state || state.kind === "hidden" || state.kind === "lost")
     return null;
@@ -824,6 +833,7 @@ export function ShortageSections({
     const back = view && takeShortageReturn(visit, view);
     if (back) landOnRow(back);
   }, [view, visit]);
+  useLostAccess(Boolean(state?.lost));
   const name = t("web.home.stock.title");
   if (!store || !state || state.lost) return null;
   const refresh = () => void store.refresh();

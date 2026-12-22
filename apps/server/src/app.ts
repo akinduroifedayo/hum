@@ -1533,7 +1533,10 @@ export function createApp({
   app.get(SESSION_STATUS_PATH, async (c) => {
     c.header("Cache-Control", "no-store");
     const who = await identify(c, "passive");
-    return who.ok ? c.body(null, 204) : deny(c, who.error, 401);
+    if (!who.ok) return deny(c, who.error, 401);
+    return c.req.query("view") === "1"
+      ? c.json(await auth.view(who.identity.person_id))
+      : c.body(null, 204);
   });
 
   const siteAnswer = (
