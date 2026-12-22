@@ -271,7 +271,6 @@ function setup() {
     as_of: NOW,
     answers,
   });
-  /** A thread about `scope` that has one verified answer on screen. */
   const open = async (scope: AskScope, name: string, answer: AskAnswer) => {
     talk.start(scope);
     await last().answer(ready([name]));

@@ -38,7 +38,6 @@ type Refused =
   | { error: "bad_request"; field: "ask"; problem: "not_allowed" }
   | { error: "records_changed" };
 
-/** A reply not yet delivered, with the records it shows as they were read. */
 interface Unchecked {
   reply: Extract<AskReply, { state: "ready" }>;
   shown: string[];
@@ -105,7 +104,6 @@ async function stampOf(
   return rows[0] ?? null;
 }
 
-/** Every record a reply names or cites, or that decides its scope. */
 function shownBy(
   scope: AskScope,
   job: JobRow | null,
@@ -170,7 +168,6 @@ async function jobAt(
   return rows[0] ?? null;
 }
 
-/** The scope's records by name, or null when one can't be read here now. */
 async function namesOf(
   db: PoolClient,
   site: string,

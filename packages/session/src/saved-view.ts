@@ -15,7 +15,6 @@ export interface SavedView<S> extends SaveView<S> {
   id: string;
 }
 
-/** The tables that hold saved views; each names its own refusals. */
 export type SavedViewTable = "backlog_view" | "pm_compliance_view";
 
 export type SavedViewRefusal<T extends SavedViewTable> =

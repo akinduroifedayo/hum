@@ -85,10 +85,6 @@ export function askConversation({
     changed();
   };
 
-  /**
-   * Withholds everything until this check answers. Whether it, and not a later
-   * one, verified the thread.
-   */
   async function check(current: Thread): Promise<boolean> {
     if (!reader) return false;
     generation += 1;

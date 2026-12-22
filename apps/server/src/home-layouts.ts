@@ -32,7 +32,6 @@ interface Row extends RecordFields {
   draft: HomePlacement[] | null;
 }
 
-/** One surface of a person's Home, as they may see it now. */
 interface Home {
   person: string;
   site: string;
@@ -40,7 +39,6 @@ interface Home {
   held: HeldRoles;
   pins: { id: string }[];
   own: Row | undefined;
-  /** What a phone follows until it has its own. */
   web: Row | undefined;
 }
 

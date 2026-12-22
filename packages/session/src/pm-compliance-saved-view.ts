@@ -37,7 +37,6 @@ export const pmCompliancePresentations = [
 export type PmCompliancePresentation =
   (typeof pmCompliancePresentations)[number];
 
-/** What a saved view keeps. */
 export interface PmComplianceViewSettings {
   /** As chosen: `days` ends on the site's today at every read. */
   readonly range: PmComplianceRange;
