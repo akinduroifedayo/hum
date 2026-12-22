@@ -10,6 +10,7 @@ import {
   askForHandover,
   checkReportHandover,
   currentHandoverRun,
+  parseReportReaderFilters,
   parseSavedReportHandover,
   type ReportHandoverDecision,
   type ReportHandoverDraft,
@@ -193,8 +194,12 @@ async function asReportNow(
   report: string | null,
   run: ReportHandoverRun,
 ): Promise<ReportHandoverRun> {
-  const { rows } = await db.query<{ from_home: boolean; dates: unknown }>(
-    `SELECT from_home, definition -> 'dates' AS dates
+  const { rows } = await db.query<{
+    from_home: boolean;
+    dates: unknown;
+    reader_filters: unknown;
+  }>(
+    `SELECT from_home, definition -> 'dates' AS dates, reader_filters
      FROM report_run WHERE id = $1`,
     [run.id],
   );
@@ -205,10 +210,17 @@ async function asReportNow(
         ])
       : run;
   const dates = rows[0]?.dates ?? null;
+  const filters = rows[0]?.reader_filters ?? null;
   return currentHandoverRun(
     run,
     dates === null ? null : parseReportDates(dates),
-    await currentReportDefinitions(db, person, site, report),
+    await currentReportDefinitions(
+      db,
+      person,
+      site,
+      report,
+      filters === null ? null : parseReportReaderFilters(filters),
+    ),
   );
 }
 

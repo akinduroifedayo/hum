@@ -378,6 +378,13 @@ export interface ReportViewDefinition {
   readonly charts: readonly ({ readonly id: string } & ReportChartSettings)[];
 }
 
+/** A reader's own unsaved changes to a published report. */
+export interface ReportReaderFilters {
+  readonly view: ReportViewDefinition;
+  /** Shared dates in place of the report's own; null keeps them. */
+  readonly dates: ReportDashboardDates | null;
+}
+
 interface Saved<Definition> {
   id: string;
   /** Goes up with each saved change. */
@@ -956,6 +963,16 @@ export function parseReportViewDefinition(
   };
 }
 
+export function parseReportReaderFilters(value: unknown): ReportReaderFilters {
+  const given = exactly(value, ["view", "dates"], "source");
+  const { dates } = given;
+  return {
+    view: parseReportViewDefinition(given.view),
+    dates:
+      dates === null ? null : inField("dates", () => parseReportDates(dates)),
+  };
+}
+
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {
   const given = exactly(body, ["name", "revision", "definition"], "definition");
   return {
@@ -1420,6 +1437,13 @@ export function applyReportView(
     ? viewed
     : null;
 }
+
+/** The report as its reader's changes show it; null once they no longer fit it. */
+export const applyReaderFilters = (
+  definition: ReportDefinition,
+  { view, dates }: ReportReaderFilters,
+): ReportDefinition | null =>
+  applyReportView(dates ? { ...definition, dates } : definition, view);
 
 /** Set when a result holds only its chart's first rows. */
 export interface ReportPage {
@@ -2507,16 +2531,17 @@ export interface ReportRun {
 
 /**
  * An unsaved definition to preview, the person's own Home widgets and report
- * pins by id, a draft, a past version, or a saved report and maybe one view of
- * it. Preview changes to a saved report from its draft: only then do the
- * results go when the right to edit the report does.
+ * pins by id, a draft, a past version, or a saved report, maybe with one view
+ * of it or its reader's unsaved filters. Preview changes to a saved report from
+ * its draft: only then do the results go when the right to edit the report does.
  */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
   | { kind: "home"; widgets: readonly string[] }
   | { kind: "draft"; draft_id: string }
   | { kind: "version"; report_id: string; revision: number }
-  | { kind: "report"; report_id: string; view_id: string | null };
+  | { kind: "report"; report_id: string; view_id: string | null }
+  | { kind: "filtered"; report_id: string; filters: ReportReaderFilters };
 
 export interface StartReportRun {
   id: string;
@@ -2530,6 +2555,14 @@ function runSourceOf(value: unknown): ReportRunSource {
       kind: "report",
       report_id: uuidOf(given.report_id, "source"),
       view_id: uuidOrNull(given.view_id, "source"),
+    };
+  }
+  if (isObject(value) && value.kind === "filtered") {
+    const given = exactly(value, ["kind", "report_id", "filters"], "source");
+    return {
+      kind: "filtered",
+      report_id: uuidOf(given.report_id, "source"),
+      filters: parseReportReaderFilters(given.filters),
     };
   }
   if (isObject(value) && value.kind === "draft") {

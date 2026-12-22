@@ -30,6 +30,7 @@ import { SectionLoadFailed, SkeletonLines } from "../../shell/States.tsx";
 import type { ToastAction } from "../../shell/Toast.tsx";
 import { statesCopy } from "../../states-copy.ts";
 import { chartName } from "../builder/builder-words.ts";
+import { RecordsSheet } from "../viewer/RecordsSheet.tsx";
 import { DeliveryStatus, formatName } from "./DeliveryStatus.tsx";
 import {
   createDeliverySession,
@@ -40,8 +41,12 @@ import {
   deliverableCharts,
 } from "./delivery-session.ts";
 import { createExportMemory } from "./export-memory.ts";
-import { sourceKey } from "./follow.ts";
+import { isSignedOut, sourceKey } from "./follow.ts";
 import { HandoverPanel } from "./HandoverPanel.tsx";
+import {
+  createHandoverRecords,
+  type HandoverRecordsPlace,
+} from "./handover-records.ts";
 import { createHandoverSession } from "./handover-session.ts";
 import { createReportScheduleApi } from "./report-schedule-api.ts";
 import { SchedulePanel } from "./SchedulePanel.tsx";
@@ -123,13 +128,26 @@ export function useReportDelivery({
         );
       },
     });
+    const handover = createHandoverSession({
+      site,
+      runs,
+      api: createReportHandoverApi(),
+      onSignedOut: signedOut,
+    });
     return {
       files,
-      handover: createHandoverSession({
+      handover,
+      records: createHandoverRecords({
         site,
-        runs,
-        api: createReportHandoverApi(),
-        onSignedOut: signedOut,
+        evidence: runs.evidence,
+        refused: (error) => {
+          if (isSignedOut(error)) {
+            signedOut();
+            return;
+          }
+          setView("handover");
+          void handover.again();
+        },
       }),
       schedules: createScheduleSession({
         site,
@@ -144,6 +162,7 @@ export function useReportDelivery({
     () => () => {
       sessions.files.close();
       sessions.handover.close();
+      sessions.records.reader.close();
       sessions.schedules.close();
       setView(null);
     },
@@ -165,6 +184,11 @@ export function useReportDelivery({
     close: () => {
       void sessions.handover.keep();
       setView(null);
+    },
+    /** The records behind a handover's figure, from the run that supports it. */
+    showRecords: (figure: ReportFigureRef) => {
+      const { run } = sessions.handover.current();
+      if (run) void sessions.records.open({ run: run.id, ask: figure });
     },
   };
 }
@@ -530,6 +554,35 @@ export function ReportDeliverySheet({
         />
       )}
     </WeekSheet>
+  );
+}
+
+/** A handover figure's records, on a page with no records of its own to open. */
+export function HandoverRecordsSheet({
+  delivery,
+  report,
+  onOpenOrder,
+}: {
+  delivery: ReportDeliveryControl;
+  report: DeliverableReport;
+  onOpenOrder?: (orderId: string, place: HandoverRecordsPlace) => void;
+}) {
+  const { records, timeZone } = delivery;
+  return (
+    <RecordsSheet
+      records={records.reader}
+      title={() => report.name}
+      timeZone={timeZone}
+      onOpenOrder={
+        onOpenOrder &&
+        ((orderId) => {
+          const place = records.place();
+          if (!place) return;
+          records.reader.close();
+          onOpenOrder(orderId, place);
+        })
+      }
+    />
   );
 }
 

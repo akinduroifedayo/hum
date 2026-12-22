@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  applyReaderFilters,
   changeReport,
   groupReportChart,
   newReportChart,
@@ -148,5 +149,57 @@ describe("reading drafts, grants and access", () => {
   it("runs a draft by its own id", () => {
     const start = { id: id(6), source: { kind: "draft", draft_id: id(3) } };
     assert.deepEqual(parseStartReportRun(start), start);
+  });
+
+  it("runs a saved report with its reader's own filters, and takes no content from them", () => {
+    const { measure, filters, dates, sort, columns } = chart;
+    const own = {
+      id: chart.id,
+      measure,
+      filters: { ...filters, priority: "1" },
+      dates,
+      sort,
+      columns,
+    };
+    const shared = {
+      period: { kind: "rolling", days: 7 },
+      comparison: { kind: "none" },
+    };
+    const source = {
+      kind: "filtered",
+      report_id: id(2),
+      filters: { view: { charts: [own] }, dates: shared },
+    };
+    const start = { id: id(6), source };
+    const read = parseStartReportRun(start);
+    assert.deepEqual(read, start);
+    for (const more of [{ name: "Mine" }, { definition: opened.definition }])
+      refuses(
+        () => parseStartReportRun({ ...start, source: { ...source, ...more } }),
+        "source",
+      );
+    refuses(
+      () =>
+        parseStartReportRun({
+          ...start,
+          source: { ...source, filters: { view: { charts: [own] } } },
+        }),
+      "source",
+    );
+
+    assert.ok(read.source.kind === "filtered");
+    const shown = applyReaderFilters(grouped.definition, read.source.filters);
+    const [seen] = shown?.charts ?? [];
+    assert.deepEqual(
+      [seen?.group, seen?.filters, shown?.dates],
+      ["priority", own.filters, shared],
+    );
+    assert.equal(
+      applyReaderFilters(
+        { charts: [newReportChart(id(9), "backlog_count")] },
+        read.source.filters,
+      ),
+      null,
+    );
   });
 });

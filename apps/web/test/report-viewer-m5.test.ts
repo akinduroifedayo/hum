@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  applyReaderFilters,
   type Backlog,
   type BacklogOrder,
   filterReportChart,
@@ -131,7 +132,7 @@ function setUp({ first }: { first?: number } = {}) {
   const cancelled: string[] = [];
   const evidence: unknown[] = [];
   const told: string[] = [];
-  const hold = { running: false };
+  const hold = { running: false, outdated: false };
   let clock = 0;
   let ids = 1000;
 
@@ -142,10 +143,14 @@ function setUp({ first }: { first?: number } = {}) {
     },
     start: async (_site, id, source) => {
       sources.push(source);
+      if (hold.outdated && source.kind === "filtered")
+        return refusal("view_outdated");
+      const published = resolveReportDefinition(definition);
       const shown =
-        source.kind === "definition"
-          ? source.definition
-          : resolveReportDefinition(definition);
+        source.kind === "filtered"
+          ? applyReaderFilters(published, source.filters)
+          : published;
+      assert.ok(shown);
       const run: ReportRun = {
         id,
         report_id: REPORT,
@@ -233,9 +238,17 @@ describe("a custom report on the web", () => {
     const { viewer, open, sources } = setUp();
     await viewer.open(REPORT);
     await viewer.change((chart) => filterReportChart(chart, { priority: "1" }));
-    assert.equal(sources.at(-1)?.kind, "definition");
     const current = viewerCurrent(viewer.current());
     assert.ok(current?.kind === "report");
+    assert.deepEqual(sources.at(-1), {
+      kind: "filtered",
+      report_id: REPORT,
+      filters: { view: current.view, dates: null },
+    });
+    assert.deepEqual(
+      viewerDeliverable(viewer.current())?.source,
+      sources.at(-1),
+    );
     assert.equal(current.run_id, null);
     assert.deepEqual(Object.keys(current.view?.charts[0] ?? {}).sort(), [
       "columns",
@@ -258,6 +271,33 @@ describe("a custom report on the web", () => {
       view_id: view.id,
     });
     assert.equal(open().savedView?.name, "Urgent");
+
+    await viewer.change((chart) =>
+      chart.id === TABLE ? filterReportChart(chart, { priority: "2" }) : null,
+    );
+    const both = sources.at(-1);
+    assert.ok(both?.kind === "filtered");
+    assert.deepEqual(
+      both.filters.view.charts.map(({ filters }) =>
+        "priority" in filters ? filters.priority : undefined,
+      ),
+      ["1", "2"],
+    );
+  });
+
+  it("shows the report as published once the reader's filters no longer fit", async () => {
+    const { viewer, open, sources, hold } = setUp();
+    await viewer.open(REPORT);
+    hold.outdated = true;
+    await viewer.change((chart) => filterReportChart(chart, { priority: "1" }));
+    assert.deepEqual(sources.at(-1), {
+      kind: "report",
+      report_id: REPORT,
+      view_id: null,
+    });
+    assert.equal(open().notice, "filters_outdated");
+    assert.equal(open().problem, null);
+    assert.ok(open().run);
   });
 
   it("shows the report as published when a saved view no longer fits", async () => {
@@ -340,11 +380,14 @@ describe("records and the way back", () => {
   });
 
   it("opens a linked report and comes back to the choice it left", async () => {
-    const { viewer, open } = setUp();
+    const { viewer, open, sources } = setUp();
     await viewer.open(REPORT);
     await viewer.select(CHART, { key: "1" });
     await viewer.followLink();
     assert.equal(open().report.id, OTHER);
+    const source = sources.at(-1);
+    assert.ok(source && "report_id" in source);
+    assert.equal(source.report_id, OTHER);
     assert.equal(open().back, "Sample weekly report");
     assert.deepEqual(open().arrived, { field: "priority", key: "1" });
     assert.ok(viewerCharts(open()).every(({ effect }) => effect === "filter"));

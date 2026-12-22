@@ -6856,6 +6856,8 @@ export const web = {
     "Couldn’t prepare the figures. Try again.",
   "web.report-viewer.notice.view_outdated":
     "Your saved view no longer fits this report, so it shows as published.",
+  "web.report-viewer.notice.filters_outdated":
+    "Your filters no longer fit this report, so it shows as published.",
   "web.report-viewer.notice.link_outdated":
     "This link no longer fits the report it opens. Its author can fix it.",
   "web.report-viewer.notice.link_gone":

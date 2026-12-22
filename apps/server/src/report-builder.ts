@@ -6,6 +6,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  applyReaderFilters,
   applyReportView,
   homeReportPinName,
   MAX_REPORT_NAME,
@@ -17,6 +18,7 @@ import {
   type ReportDefinition,
   type ReportGrant,
   type ReportGrantAccess,
+  type ReportReaderFilters,
   type ReportRefusal,
   type ReportRunSource,
   reportDefinitionRecords,
@@ -108,6 +110,8 @@ export interface RunPlan {
   home_report_ids?: readonly string[];
   name: string;
   definition: ReportDefinition;
+  /** The reader's unsaved changes, already in `definition`. */
+  reader_filters?: ReportReaderFilters;
   /** Whether it shows the report as published now, not a draft, a preview or a past version. */
   published: boolean;
 }
@@ -244,7 +248,7 @@ export async function planHere(
     : { error: "record_not_here" };
 }
 
-/** What a run prepares: an unsaved definition, the person's Home charts or draft, or a report open to them as one of their views shows it. */
+/** What a run prepares: an unsaved definition, the person's Home charts or draft, or a report open to them as one of their views or their unsaved filters show it. */
 export async function reportToRun(
   db: PoolClient,
   person: string,
@@ -300,6 +304,13 @@ async function planOf(
     definition: resolveReportDefinition(report.definition),
     published: true,
   };
+  if (source.kind === "filtered") {
+    const { filters } = source;
+    const definition = applyReaderFilters(run.definition, filters);
+    return definition
+      ? { ...run, definition, reader_filters: filters, published: false }
+      : { error: "view_outdated" };
+  }
   if (source.view_id === null) return run;
   const { rows } = await db.query<SavedRow>(
     `SELECT id, version, name, definition FROM report_view
@@ -314,14 +325,15 @@ async function planOf(
 
 /**
  * What a run of this report could prepare for the person now: the report as
- * published, as each of their views shows it, or as their own draft of this
- * revision changes it. None when it isn't open to them.
+ * published, as each of their views or the run's own `filters` show it, or as
+ * their own draft of this revision changes it. None when it isn't open to them.
  */
 export async function currentReportDefinitions(
   db: Db,
   person: string,
   site: string,
   id: string,
+  filters: ReportReaderFilters | null,
 ): Promise<ReportDefinition[]> {
   const report = await openReport(db, person, site, id);
   if (!report) return [];
@@ -335,6 +347,8 @@ export async function currentReportDefinitions(
     const { definition } = parseSavedReportView(fieldsOf(row));
     return applyReportView(published, definition) ?? [];
   });
+  const filtered = filters && applyReaderFilters(published, filters);
+  if (filtered) viewed.push(filtered);
   if (report.access === "viewer") return [published, ...viewed];
   const drafts = await db.query<DraftRow>(
     `SELECT id, version, name, definition, report_id, base_revision

@@ -676,6 +676,9 @@ export function createReportRuns({
             home_report_ids: plan.home_report_ids ?? [],
             editors_only: source.kind === "draft" || source.kind === "version",
             published: plan.published,
+            reader_filters: plan.reader_filters
+              ? JSON.stringify(plan.reader_filters)
+              : null,
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

@@ -8,6 +8,7 @@ import {
   type ReportDefinition,
   type ReportPages,
   type ReportPick,
+  type ReportReaderFilters,
   type ReportResult,
   type ReportRun,
   type ReportRunSource,
@@ -49,6 +50,7 @@ export type ViewerProblem =
 
 export type ViewerNotice =
   | "view_outdated"
+  | "filters_outdated"
   | "link_outdated"
   | "link_gone"
   | "link_failed"
@@ -126,34 +128,41 @@ function settingsOf(
   return settings;
 }
 
-/** The reader's own chart settings, to save as a view; null when nothing differs. */
-export function viewerChanges({
+/** What the report on show changes in the published one. */
+function readerFilters({
   report,
   definition,
-}: Pick<OpenViewer, "report" | "definition">): ReportViewDefinition | null {
+}: Pick<OpenViewer, "report" | "definition">): ReportReaderFilters {
   const base = resolveReportDefinition(report.definition);
-  if (!same(base.dates, definition.dates)) return null;
   const charts = definition.charts.map(settingsOf).filter((shown) => {
     const was = base.charts.find(({ id }) => id === shown.id);
     return !was || !same(settingsOf(was), shown);
   });
-  return charts.length > 0 ? { charts } : null;
+  return {
+    view: { charts },
+    dates: same(base.dates, definition.dates)
+      ? null
+      : (definition.dates ?? null),
+  };
 }
 
-export function viewerSource({
-  report,
-  savedView,
-  opened,
-  definition,
-  linked,
-}: OpenViewer): ReportRunSource {
-  return linked || !same(opened, definition)
-    ? { kind: "definition", name: report.name, definition }
-    : {
-        kind: "report",
-        report_id: report.id,
-        view_id: savedView?.id ?? null,
-      };
+/** The reader's own chart settings, to save as a view; null when nothing differs. */
+export function viewerChanges(
+  shown: Pick<OpenViewer, "report" | "definition">,
+): ReportViewDefinition | null {
+  const { view, dates } = readerFilters(shown);
+  return dates === null && view.charts.length > 0 ? view : null;
+}
+
+export function viewerSource(state: OpenViewer): ReportRunSource {
+  const { report, savedView, opened, definition, linked } = state;
+  const report_id = report.id;
+  if (!linked && same(opened, definition))
+    return { kind: "report", report_id, view_id: savedView?.id ?? null };
+  const filters = readerFilters(state);
+  return filters.dates === null && filters.view.charts.length === 0
+    ? { kind: "report", report_id, view_id: null }
+    : { kind: "filtered", report_id, filters };
 }
 
 export const viewerDeliverable = (
@@ -390,7 +399,8 @@ export function createReportViewer({
           continue;
         }
         if (isSignedOut(error)) onSignedOut();
-        if (isRefused(error)) await explainRefusal(mine);
+        if (isRefused(error) || error === "view_outdated")
+          await explainRefusal(mine, error);
         else
           patch({
             ...IDLE,
@@ -415,18 +425,23 @@ export function createReportViewer({
     }
   }
 
-  /** The report, or only the saved view it ran with, may be what is gone. */
-  async function explainRefusal(mine: number) {
+  /** The report, or only the view or filters it ran with, may be what is gone. */
+  async function explainRefusal(mine: number, error: string) {
     if (state.kind !== "open") return;
-    const { report, savedView } = state;
+    const { report, savedView, back } = state;
+    const filtered = viewerSource(state).kind === "filtered";
     const answer = await api.open(site, report.id);
     if (!follower.live(mine)) return;
     if (!answer.ok) {
       refuse(answer.error.error);
       return;
     }
-    if (savedView) {
-      set({ ...opening(answer.value, null, newId), notice: "view_outdated" });
+    if (error === "view_outdated" || (savedView && !filtered)) {
+      set({
+        ...opening(answer.value, null, newId),
+        notice: filtered ? "filters_outdated" : "view_outdated",
+        back,
+      });
       await run();
       return;
     }

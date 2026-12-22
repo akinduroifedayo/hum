@@ -12,9 +12,11 @@ import {
   type ReportSchedule,
   readHandoverAnswer,
   reportBacklogResult,
+  reportEvidencePage,
 } from "@hum/session";
 import ts from "typescript";
 import type { DeliveryState } from "../src/reports/delivery/delivery-session.ts";
+import { createHandoverRecords } from "../src/reports/delivery/handover-records.ts";
 import type { HandoverState } from "../src/reports/delivery/handover-session.ts";
 import type { ScheduleState } from "../src/reports/delivery/schedule-session.ts";
 
@@ -59,9 +61,8 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { DeliveryStatus } = await import(
   "../src/reports/delivery/DeliveryStatus.tsx"
 );
-const { PdfCharts, ReportExportAction, ReportFile } = await import(
-  "../src/reports/delivery/ReportDelivery.tsx"
-);
+const { PdfCharts, HandoverRecordsSheet, ReportExportAction, ReportFile } =
+  await import("../src/reports/delivery/ReportDelivery.tsx");
 const { BacklogReport } = await import("../src/reports/BacklogReport.tsx");
 const { HandoverPanel } = await import(
   "../src/reports/delivery/HandoverPanel.tsx"
@@ -439,6 +440,61 @@ describe("the handover panel", () => {
     );
     const open = buttons(html);
     assert.ok(!open.includes("Preview PDF") && !open.includes("Reject"));
+  });
+
+  it("offers a line's records only where the page can show them", () => {
+    assert.ok(!buttons(panel()).includes("Show records"));
+    const html = panel({}, { onOpenFigure: () => {} });
+    assert.ok(buttons(html).includes("Show records"));
+  });
+
+  it("lists a figure's records, each with its work order", async () => {
+    const [result] = run.results ?? [];
+    assert.ok(result);
+    const records = createHandoverRecords({
+      site: id(1),
+      evidence: async (_site, _run, _chart, asked) => ({
+        ok: true,
+        value: reportEvidencePage(result, asked),
+      }),
+      refused: () => assert.fail("not expected"),
+    });
+    await records.open({ run: run.id, ask: { chart: chart.id, group: null } });
+    const html = renderToStaticMarkup(
+      createElement(HandoverRecordsSheet, {
+        delivery: { records, timeZone: TIME_ZONE },
+        report: { ...report, name: "Backlog" },
+        onOpenOrder: () => {},
+      }),
+    );
+    assert.match(html, /wk-sheet-subtitle">Backlog</);
+    assert.match(html, /Sample work/);
+    assert.ok(buttons(html).includes("WO-1"));
+  });
+
+  it("opens records from Backlog and PM compliance, and comes back to them", () => {
+    const shell = readFileSync(new URL("shell/Shell.tsx", src), "utf8");
+    assert.match(
+      shell,
+      /: standardReport\s*\? reportDelivery\.showRecords\s*: undefined/,
+    );
+    assert.match(
+      shell,
+      /<HandoverRecordsSheet\s+delivery=\{reportDelivery\}\s+report=\{reportShown\}\s+onOpenOrder=\{openHandoverOrder\}/,
+    );
+    assert.match(
+      shell,
+      /standardReport === "backlog"\s*\? \(\{ view: "backlog" \} as const\)\s*: \(\{ view: "pm-compliance", sheet: null \} as const\)/,
+    );
+    assert.match(
+      shell,
+      /if \(reportSource\.records\)\s*void reportDelivery\.records\.open\(\s*reportSource\.records,?\s*\);/,
+    );
+    assert.match(
+      shell,
+      /: reportSource\.records\s*\? t\("web\.pm-compliance\.title"\)\s*: t\("web\.pm-recovery\.title"\)/,
+    );
+    assert.match(shell, /if \(!standardReport\) handoverRecords\.close\(\);/);
   });
 
   it("leaves commentary to write when drafting is off", () => {

@@ -203,7 +203,9 @@ import { type ReportLanding, reportLanding } from "../report-link.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
+import type { HandoverRecordsPlace } from "../reports/delivery/handover-records.ts";
 import {
+  HandoverRecordsSheet,
   ReportDeliverySheet,
   ReportDeliveryStatus,
   ReportExportAction,
@@ -530,7 +532,12 @@ export function Shell({
     id: string;
   } | null>(null);
   const [reportSource, setReportSource] = useState<
-    | ({ orderId: string; siteId: string; fromHome: boolean } & (
+    | ({
+        orderId: string;
+        siteId: string;
+        fromHome: boolean;
+        records?: HandoverRecordsPlace;
+      } & (
         | { view: "overview" }
         | { view: "backlog" }
         | { view: "custom"; place: ReportPlacePage; label: string }
@@ -1120,6 +1127,31 @@ export function Shell({
     notify,
     onSignedOut: sites.onSitesChanged,
   });
+  const standardReport =
+    settings === "reports" &&
+    pms.may.read &&
+    !reportPage &&
+    reportView !== "overview"
+      ? reportView
+      : null;
+  const { reader: handoverRecords } = reportDelivery.records;
+  useEffect(() => {
+    if (!standardReport) handoverRecords.close();
+  }, [standardReport, handoverRecords]);
+  const openHandoverOrder = workOrders
+    ? (orderId: string, records: HandoverRecordsPlace) => {
+        openWorkOrder(orderId);
+        setReportSource({
+          siteId: site.id,
+          orderId,
+          records,
+          fromHome: fromHome !== null,
+          ...(standardReport === "backlog"
+            ? ({ view: "backlog" } as const)
+            : ({ view: "pm-compliance", sheet: null } as const)),
+        });
+      }
+    : undefined;
   const openSavedReportRef = useRef<() => void>(() => {});
   const reportViewer = useReportViewer({
     site: site.id,
@@ -3063,11 +3095,13 @@ export function Shell({
                             ? backlogCopy.title
                             : reportSource.view === "overview"
                               ? t("web.reports-overview.title")
-                              : !reportSource.sheet
-                                ? t("web.pm-recovery.title")
-                                : pmComplianceSheetTitle(
+                              : reportSource.sheet
+                                ? pmComplianceSheetTitle(
                                     reportSource.sheet.scope.number,
-                                  ),
+                                  )
+                                : reportSource.records
+                                  ? t("web.pm-compliance.title")
+                                  : t("web.pm-recovery.title"),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
@@ -3090,6 +3124,10 @@ export function Shell({
                               pmCompliance.openSheet(
                                 reportSource.sheet.scope,
                                 reportSource.sheet.count,
+                              );
+                            if (reportSource.records)
+                              void reportDelivery.records.open(
+                                reportSource.records,
                               );
                           }),
                         ),
@@ -4162,9 +4200,18 @@ export function Shell({
             onOpenFigure={
               reportPage?.kind === "report"
                 ? (figure) => void viewer.openRecords(figure)
-                : undefined
+                : standardReport
+                  ? reportDelivery.showRecords
+                  : undefined
             }
           />
+          {standardReport && reportShown ? (
+            <HandoverRecordsSheet
+              delivery={reportDelivery}
+              report={reportShown}
+              onOpenOrder={openHandoverOrder}
+            />
+          ) : null}
           {libraryAt === site.id && settings === "reports" && pms.may.read ? (
             <ReportLibrary
               siteId={site.id}

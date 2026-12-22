@@ -75,6 +75,7 @@ export const hasUnsavedWords = ({
 function reportOf(source: ReportRunSource): string {
   switch (source.kind) {
     case "report":
+    case "filtered":
     case "version":
       return source.report_id;
     case "draft":

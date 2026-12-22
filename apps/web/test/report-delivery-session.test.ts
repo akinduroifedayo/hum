@@ -7,6 +7,7 @@ import {
   openingPmComplianceView,
   parseStartReportRun,
   type ReportDeliveries,
+  type ReportEvidencePage,
   type ReportExport,
   type ReportHandoverDecision,
   type ReportRun,
@@ -26,6 +27,7 @@ import {
 } from "../src/reports/delivery/delivery-session.ts";
 import { createExportMemory } from "../src/reports/delivery/export-memory.ts";
 import type { RunApi } from "../src/reports/delivery/follow.ts";
+import { createHandoverRecords } from "../src/reports/delivery/handover-records.ts";
 import {
   createHandoverSession,
   type HandoverApi,
@@ -840,6 +842,37 @@ describe("a shift handover", () => {
     assert.equal(saved?.withheld[0]?.reason, "outdated");
   });
 
+  it("stays the saved report's handover under the reader's own filters", async () => {
+    const opened: unknown[] = [];
+    const session = handovers({
+      open: async (_site, which, against) => {
+        opened.push([which, against]);
+        return ok(handover());
+      },
+      save: async (_site, which, body) => {
+        opened.push([which, body.report_id, body.run]);
+        return ok(handover({ revision: 2, commentary: body.commentary }));
+      },
+    });
+    await session.check(source, run());
+    session.type("Pump out until Friday.");
+    await session.check(
+      {
+        kind: "filtered",
+        report_id: REPORT,
+        filters: { view: { charts: [] }, dates: null },
+      },
+      run({ id: id(11) }),
+    );
+    assert.equal(session.current().words, "Pump out until Friday.");
+    assert.equal(await session.save(), true);
+    assert.deepEqual(opened, [
+      [id(50), id(10)],
+      [id(50), id(11)],
+      [id(50), REPORT, id(11)],
+    ]);
+  });
+
   it("saves commentary with no AI, then drafts only once it is saved", async () => {
     const calls: unknown[] = [];
     const session = handovers({
@@ -949,6 +982,51 @@ describe("a shift handover", () => {
     session.cancel();
     await going;
     assert.equal(session.current().phase, "cancelled");
+  });
+});
+
+describe("the records behind a handover's figure", () => {
+  const ask = { chart: CHART, group: { key: "1" } };
+  const page = { rows: [], next: null } as unknown as ReportEvidencePage;
+
+  it("reads them from the run the line was checked against, again on return", async () => {
+    const asked: unknown[] = [];
+    const records = createHandoverRecords({
+      site: SITE,
+      evidence: async (site, which, chart, { group }) => {
+        asked.push([site, which, chart, group]);
+        return ok(page);
+      },
+      refused: unused,
+    });
+    assert.equal(records.place(), null);
+    await records.open({ run: id(10), ask });
+    const place = records.place();
+    assert.deepEqual(place, { run: id(10), ask });
+    records.reader.close();
+    assert.equal(records.place(), null);
+
+    await records.open({ run: id(11), ask: { chart: CHART, group: null } });
+    assert.ok(place);
+    await records.open(place);
+    assert.deepEqual(asked, [
+      [SITE, id(10), CHART, { key: "1" }],
+      [SITE, id(11), CHART, undefined],
+      [SITE, id(10), CHART, { key: "1" }],
+    ]);
+    assert.deepEqual(records.reader.current()?.pages, [page]);
+  });
+
+  it("keeps nothing once the run has ended", async () => {
+    const told: string[] = [];
+    const records = createHandoverRecords({
+      site: SITE,
+      evidence: async () => no("not_found"),
+      refused: (error) => told.push(error),
+    });
+    await records.open({ run: id(10), ask });
+    assert.equal(records.place(), null);
+    assert.deepEqual(told, ["not_found"]);
   });
 });
 
