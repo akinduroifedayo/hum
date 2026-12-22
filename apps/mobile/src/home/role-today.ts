@@ -184,7 +184,7 @@ export type RoleSection =
       kind: "crew";
       state: SectionState;
       crews: CrewStrip[];
-      detail: CrewDetailState;
+      detailState: CrewDetailState;
       /** When the jobs were read, while they can't be refreshed. */
       staleSince: string | null;
     }
@@ -702,17 +702,17 @@ function stale(sync: RoleTodayInput["sync"]): SectionState {
 }
 
 function crewDetailOf({ crewWork, sync }: RoleTodayInput): {
-  detail: CrewDetailState;
+  detailState: CrewDetailState;
   staleSince: string | null;
 } {
-  if (!crewWork) return { detail: "none", staleSince: null };
+  if (!crewWork) return { detailState: "none", staleSince: null };
   if (crewWork.state === "ready")
     return {
-      detail: "ready",
+      detailState: "ready",
       staleSince: crewWork.stale || !sync.online ? crewWork.as_of : null,
     };
   return {
-    detail: crewWork.state === "expired" ? "failed" : crewWork.state,
+    detailState: crewWork.state === "expired" ? "failed" : crewWork.state,
     staleSince: null,
   };
 }

@@ -452,7 +452,7 @@ describe("a Supervisor's crew", () => {
         crewWork: { state: "failed", failure: "failed" },
       }),
     );
-    assert.equal(failed.crew.detail, "failed");
+    assert.equal(failed.crew.detailState, "failed");
     assert.deepEqual(failed.member.blocked, []);
     const refused = crewed(["Supervisor"], { may: () => false });
     assert.doesNotMatch(JSON.stringify(refused), /Job held|Filler|Ash/);

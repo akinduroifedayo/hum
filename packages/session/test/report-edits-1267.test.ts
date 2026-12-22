@@ -27,7 +27,7 @@ const opened: ReportContent = {
   name: "Backlog",
   definition: { charts: [chart] },
 };
-const grouped: ReportContent = {
+const grouped = {
   ...opened,
   definition: { charts: [groupReportChart(chart, "priority")] },
 };

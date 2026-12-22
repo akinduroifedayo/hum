@@ -387,7 +387,8 @@ function CrewGroup({
             ) : (
               <CrewMembers crew={crew} onOpen={actions.onOpenWorkOrder} />
             )}
-            {pending(section.state) ? null : section.detail === "failed" ? (
+            {pending(section.state) ? null : section.detailState ===
+              "failed" ? (
               <View style={styles.pending}>
                 <HumText type="body" color={colors.textSecondary}>
                   {t("mobile.home.m5.blocked.failed")}
@@ -400,7 +401,7 @@ function CrewGroup({
                   />
                 ) : null}
               </View>
-            ) : section.detail === "loading" ? (
+            ) : section.detailState === "loading" ? (
               <HumText type="meta" color={colors.textSecondary}>
                 {t("mobile.home.m5.widgets.loading")}
               </HumText>

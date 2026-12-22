@@ -92,9 +92,9 @@ export function deliverySends(pushRows: string): string {
   `;
 }
 
-const sentBySchedule = `sends.channel = 'email'
+const scheduleId = `CASE WHEN sends.channel = 'email'
   AND sends.event = 'report_schedule' AND sends.record_table = 'report_schedule'
-  AND sends.record_id`;
+  THEN sends.record_id END`;
 
 // `schedules` holds only reports the reader ($11) may open now. Rows, filters
 // and choices all go through it, so a private report reads like a missing one.
@@ -105,13 +105,13 @@ export function deliveryPageSql(sends: string): string {
     FROM report_schedule s
     JOIN report r ON r.id = s.report_id AND r.site_id = s.site_id
     WHERE s.site_id = $1
-      AND EXISTS (SELECT 1 FROM sends WHERE ${sentBySchedule} = s.id)
+      AND EXISTS (SELECT 1 FROM sends WHERE ${scheduleId} = s.id)
       AND hum_reads_site($1, $11::uuid)
       AND hum_report_access(r.id, $11::uuid) IS NOT NULL
   ), matches AS (
     SELECT sends.*, schedules.schedule_id
     FROM sends
-    LEFT JOIN schedules ON ${sentBySchedule} = schedules.schedule_id
+    LEFT JOIN schedules ON ${scheduleId} = schedules.schedule_id
     WHERE ($3::uuid IS NULL OR person_id = $3)
       AND (NOT $4::boolean OR (channel = 'email' AND person_id IS NULL))
       AND (cardinality($5::text[]) = 0 OR outcome = ANY($5))
