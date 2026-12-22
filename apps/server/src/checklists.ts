@@ -26,7 +26,9 @@ import {
   isAssignedTo,
   isLocked,
   isWorkOrderRefusal,
+  type LabourPlanField,
   type LateChecklistResult,
+  labourPlanFields,
   lateChecklistResultOf,
   MAX_TEMPLATE_STEPS,
   mayBuildChecklist,
@@ -759,7 +761,8 @@ export async function applyChecklistSignoff(
 /**
  * Who may make this work order and in which role: a Planner always; a
  * person on the work only a follow-up raised from one of its checklist
- * steps, with no priority override (WO rule 22, "raise a follow-up").
+ * steps, with no priority override (WO rule 22, "raise a follow-up") and no
+ * planned labour, which is a Planner's (#1251).
  */
 export async function workOrderCreateAction(
   tx: ActorTx,
@@ -770,13 +773,14 @@ export async function workOrderCreateAction(
     follow_up_of?: string;
     follow_up_step_id?: string;
     override?: unknown;
-  },
+  } & { [field in LabourPlanField]?: unknown },
 ): Promise<{ action: Action } | WorkOrderError> {
   if (mayDo(held, "planWorkOrders")) return { action: "planWorkOrders" };
   if (
     !input.follow_up_of ||
     !input.follow_up_step_id ||
     input.override !== undefined ||
+    labourPlanFields.some((field) => (input[field] ?? null) !== null) ||
     !mayDo(held, "startAndCompleteWork")
   )
     return { error: "role_refused" };

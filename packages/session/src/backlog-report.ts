@@ -1,13 +1,17 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
+  type BacklogMeasure,
   type BacklogOrder,
   backlogAssetText,
   backlogCopy,
   backlogCountText,
+  backlogLabourText,
   backlogLocationText,
   backlogPriorityText,
+  backlogShown,
 } from "./backlog.ts";
+import { labourEstimateText } from "./labour-estimate.ts";
 import { workOrderStatusLabels } from "./work-order-lifecycle.ts";
 import { type Priority, priorities } from "./work-order-priority.ts";
 
@@ -29,9 +33,10 @@ export type BacklogPresentation = (typeof backlogPresentations)[number];
 
 export interface BacklogView {
   readonly filters: BacklogFilters;
+  readonly measure: BacklogMeasure;
   readonly presentation: BacklogPresentation;
-  /** The priority bar opened to its records. */
-  readonly priority: Priority | null;
+  /** What the list is narrowed to: an open priority bar, or missing estimates. */
+  readonly listed: Priority | "missing" | null;
 }
 
 export interface BacklogChoice {
@@ -52,18 +57,19 @@ export interface BacklogGroup extends BacklogSelection {
   priority: Priority;
 }
 
-/** The headline, the bars and the table all count `orders`. */
+/** Both measures, the bars and the table all come from `orders`. */
 export interface BacklogReport extends BacklogSelection {
   groups: BacklogGroup[];
   open: BacklogGroup | null;
-  /** The records listed: the open bar's, else all of `orders`. */
+  /** The records listed: the open bar's, the missing estimates, else `orders`. */
   evidence: BacklogSelection;
 }
 
 export const openingBacklogView: BacklogView = {
   filters: { asset: null, location: null, priority: null, assignee: null },
+  measure: "count",
   presentation: "headline",
-  priority: null,
+  listed: null,
 };
 
 const choicesOf: Record<
@@ -102,7 +108,7 @@ export const isBacklogClear = ({ scope, orders }: BacklogSelection): boolean =>
 
 export function backlogReport(
   all: readonly BacklogOrder[],
-  { filters, presentation, priority }: BacklogView,
+  { filters, presentation, listed }: BacklogView,
 ): BacklogReport {
   const whole: BacklogSelection = {
     scope: isFiltered(filters) ? "subset" : "site",
@@ -117,10 +123,14 @@ export function backlogReport(
   );
   const open =
     presentation === "bars"
-      ? (groups.find((g) => g.priority === priority && g.orders.length > 0) ??
+      ? (groups.find((g) => g.priority === listed && g.orders.length > 0) ??
         null)
       : null;
-  return { ...whole, groups, open, evidence: open ?? whole };
+  const evidence: BacklogSelection =
+    listed === "missing"
+      ? { scope: "subset", orders: backlogShown(whole.orders, true) }
+      : (open ?? whole);
+  return { ...whole, groups, open, evidence };
 }
 
 export function backlogChoices(
@@ -149,31 +159,42 @@ export function backlogChoices(
   };
 }
 
+const withBarClosed = (view: BacklogView): BacklogView => ({
+  ...view,
+  listed: view.listed === "missing" ? "missing" : null,
+});
+
+/** Closes an open bar; a list of missing estimates narrows with the filter. */
 export const filterBacklog = (
   view: BacklogView,
   field: BacklogFilterField,
   id: string | null,
 ): BacklogView => ({
-  ...view,
+  ...withBarClosed(view),
   filters: { ...view.filters, [field]: id },
-  priority: null,
 });
 
+/** Lists every record again, in the same measure and presentation. */
 export const clearBacklogFilters = (view: BacklogView): BacklogView => ({
   ...view,
   filters: openingBacklogView.filters,
-  priority: null,
+  listed: null,
 });
+
+export const measureBacklogBy = (
+  view: BacklogView,
+  measure: BacklogMeasure,
+): BacklogView => ({ ...view, measure });
 
 export const showBacklogAs = (
   view: BacklogView,
   presentation: BacklogPresentation,
-): BacklogView => ({ ...view, presentation, priority: null });
+): BacklogView => ({ ...withBarClosed(view), presentation });
 
 export const openBacklogGroup = (
   view: BacklogView,
   priority: Priority | null,
-): BacklogView => ({ ...view, priority });
+): BacklogView => ({ ...view, listed: priority });
 
 export const backlogReportCopy = perLanguage(() => ({
   showAs: t("session.backlog.showAs"),
@@ -207,9 +228,54 @@ export const backlogReportCopy = perLanguage(() => ({
 export const backlogTargetText = (scope: BacklogSelection["scope"]): string =>
   scope === "site" ? backlogCopy.noTarget : t("session.backlog.targetSubset");
 
+export const backlogNoneMissingText = (
+  scope: BacklogSelection["scope"],
+): string =>
+  scope === "site"
+    ? backlogCopy.noneMissing
+    : t("session.backlog.noneMissingSubset");
+
 /** An open bar's heading, and each bar's spoken name: `P1 · 3 work orders`. */
 export const backlogGroupText = (group: BacklogGroup): string =>
   [backlogPriorityText(group.priority), backlogCountText(group)].join(" · ");
+
+/** Both measures of the same orders, the viewer's first. */
+export function backlogMeasureTexts(
+  selection: BacklogSelection,
+  measure: BacklogMeasure,
+): [first: string, second: string] {
+  const count = backlogCountText(selection);
+  const labour = backlogLabourText(selection.orders);
+  return measure === "count" ? [count, labour] : [labour, count];
+}
+
+/** The list's heading, and its one way to narrow or to list everything again. */
+export function backlogListHead(
+  view: BacklogView,
+  { orders, open }: BacklogReport,
+): { title: string; action: { label: string; view: BacklogView } | null } {
+  const every: BacklogView = { ...view, listed: null };
+  if (open)
+    return {
+      title: backlogGroupText(open),
+      action: { label: backlogReportCopy.showAll, view: every },
+    };
+  if (view.listed === "missing")
+    return {
+      title: backlogCopy.missingOrders,
+      action: { label: backlogCopy.showAll, view: every },
+    };
+  return {
+    title: backlogCopy.orders,
+    action:
+      backlogShown(orders, true).length > 0
+        ? {
+            label: backlogCopy.showMissing,
+            view: { ...view, listed: "missing" },
+          }
+        : null,
+  };
+}
 
 /** One choice as a single line: `AST-0001 · Filler F-1`. */
 export const backlogChoiceText = ({ code, name }: BacklogChoice): string =>
@@ -218,16 +284,18 @@ export const backlogChoiceText = ({ code, name }: BacklogChoice): string =>
 export const backlogColumns = [
   "priority",
   "status",
+  "labour",
   "asset",
   "location",
   "assignee",
 ] as const;
 export type BacklogColumn = (typeof backlogColumns)[number];
 
-export const backlogColumnText = (column: BacklogColumn): string =>
-  column === "status"
-    ? backlogReportCopy.status
-    : backlogReportCopy.fields[column];
+export function backlogColumnText(column: BacklogColumn): string {
+  if (column === "status") return backlogReportCopy.status;
+  if (column === "labour") return backlogCopy.measureHours;
+  return backlogReportCopy.fields[column];
+}
 
 /** A table row's values after its title, on web and phones alike. */
 export function backlogOrderCells(
@@ -236,6 +304,7 @@ export function backlogOrderCells(
   const text: Record<BacklogColumn, string> = {
     priority: backlogPriorityText(order.priority),
     status: workOrderStatusLabels[order.status],
+    labour: labourEstimateText(order),
     asset: order.asset
       ? backlogAssetText(order.asset)
       : t("session.backlog.noAsset"),

@@ -6,6 +6,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   backlogReport,
   filterBacklog,
+  labourTotal,
   openingBacklogView,
   parseBacklog,
 } from "@hum/session";
@@ -67,7 +68,11 @@ before(async () => {
     await make("direct only", {
       assignee_ids: JSON.stringify([id("Direct")]),
     });
-    await make("crew only", { crew_id: crew });
+    await make("crew only", {
+      crew_id: crew,
+      estimated_hours: 2,
+      planned_headcount: 3,
+    });
     await make("all three", {
       lead_id: id("Everywhere"),
       assignee_ids: JSON.stringify([id("Direct"), id("Member")]),
@@ -114,6 +119,15 @@ it("names everyone on an order once, whichever ways they are on it", async () =>
     "Sample Member",
   ]);
   assert.deepEqual(assigned("no one"), []);
+});
+
+it("answers assignment and labour together, so hours follow the filter", async () => {
+  const { orders } = await backlog();
+  const view = filterBacklog(openingBacklogView, "assignee", id("Member"));
+  assert.deepEqual(labourTotal(backlogReport(orders, view).orders), {
+    hours: 6,
+    missing: 1,
+  });
 });
 
 it("reads crew membership as of the date asked", async () => {

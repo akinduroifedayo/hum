@@ -16,6 +16,8 @@ import {
   isDay,
   isLocked,
   isShiftWorkingOn,
+  type LabourPlan,
+  labourEstimateText,
   latestEvent,
   liveCrews,
   liveShifts,
@@ -664,6 +666,8 @@ export interface PlanView {
   /** `06:00–14:00 · start time not set`; null when not scheduled. */
   hours: string | null;
   duration: string;
+  crewSize: string;
+  labour: string;
   lead: string;
   with: string;
   ownTime: string;
@@ -672,7 +676,7 @@ export interface PlanView {
 }
 
 export function planViewOf(
-  order: WorkOrderPlan & { estimated_hours: number | null; status: string },
+  order: WorkOrderPlan & LabourPlan & { status: string },
   schedule: PhoneSchedule,
   mayPlan: boolean,
 ): PlanView {
@@ -699,6 +703,8 @@ export function planViewOf(
       order.estimated_hours === null
         ? words.none
         : hoursText(order.estimated_hours),
+    crewSize: String(order.planned_headcount ?? words.none),
+    labour: labourEstimateText(order),
     lead: lead ?? words.noLead,
     with: together.length > 0 ? together.join(", ") : words.nobodyElse,
     ownTime: words.ownTime,

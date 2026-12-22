@@ -17,6 +17,9 @@ const order = (over: Partial<BacklogOrder> = {}): BacklogOrder => ({
   priority: 2,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [
     { id: "loc-1", code: "LOC-0001", name: "Packaging" },
@@ -113,6 +116,7 @@ describe("a Backlog row", () => {
     assert.deepEqual(backlogOrderFacts(order()), [
       "P2",
       "Approved",
+      "3 h",
       "AST-0001 Filler F-1",
       "Packaging › Line 3",
     ]);
@@ -121,7 +125,7 @@ describe("a Backlog row", () => {
   it("says why a Scheduled order is here", () => {
     assert.deepEqual(
       backlogOrderFacts(order({ status: "scheduled", asset: null })),
-      ["P2", "Scheduled", "Needs a day and shift", "Packaging › Line 3"],
+      ["P2", "Scheduled", "Needs a day and shift", "3 h", "Packaging › Line 3"],
     );
   });
 });

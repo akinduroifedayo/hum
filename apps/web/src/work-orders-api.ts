@@ -13,6 +13,7 @@ import {
   type HoldReasons,
   type HoldReasonsError,
   isWorkOrderRefusal,
+  labourPlanFields,
   liveTimeCategories,
   type Media,
   mediaOf,
@@ -61,6 +62,8 @@ export interface CreateWorkOrder {
   sub_type_id: string | null;
   description: string | null;
   estimated_hours: number | null;
+  planned_headcount?: number | null;
+  labour_hours_override?: number | null;
   urgency: Urgency;
   /** A Planner's override of the priority Hum gives, with its reason. */
   override?: { priority: Priority; reason: string };
@@ -343,10 +346,11 @@ const SIMPLE = new Set([
   "id_taken",
   "priority_setting_changed",
 ]);
-const FIELDS = new Set([
+const FIELDS = new Set<string>([
   "title",
   "description",
   "estimated_hours",
+  ...labourPlanFields,
   "reason",
   "note",
   // Checklist steps and templates (#171).
@@ -360,6 +364,7 @@ const PROBLEMS = new Set([
   "blank",
   "too_long",
   "not_hours",
+  "not_headcount",
   "out_of_range",
   "limits_reversed",
   "reading_only",

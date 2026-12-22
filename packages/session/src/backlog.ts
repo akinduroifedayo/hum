@@ -1,5 +1,10 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
+import {
+  labourEstimate,
+  labourEstimateText,
+  labourTotal,
+} from "./labour-estimate.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import { isBacklogOrder } from "./planner-week.ts";
 import { NEEDS_DAY_AND_SHIFT, needsDayAndShift } from "./schedule.ts";
@@ -9,7 +14,11 @@ import {
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
-import type { WorkOrder } from "./work-orders.ts";
+import {
+  headcountProblem,
+  hoursProblem,
+  type WorkOrder,
+} from "./work-orders.ts";
 
 export interface BacklogPlace {
   id: string;
@@ -32,7 +41,10 @@ export interface BacklogOrder
     | "priority"
     | "scheduled_day"
     | "scheduled_shift_id"
+    | "estimated_hours"
   > {
+  planned_headcount: number | null;
+  labour_hours_override: number | null;
   asset: BacklogPlace | null;
   /** The site's top location first, down to where the work is. */
   locations: BacklogPlace[];
@@ -46,7 +58,7 @@ interface BacklogScope {
   definition: string;
 }
 
-/** The count is `orders.length`: it has no field of its own to disagree with. */
+/** The count and hours come from `orders`: neither has a field to disagree with. */
 export interface Backlog extends BacklogScope {
   state: "available";
   orders: BacklogOrder[];
@@ -60,8 +72,22 @@ export interface BacklogUnavailable extends BacklogScope {
 
 export type BacklogAnswer = Backlog | BacklogUnavailable;
 
+/** The measure a viewer puts first; the other stays beside it. */
+export type BacklogMeasure = "count" | "hours";
+
 const strOrNull = (value: unknown, path: string) =>
   value === null ? null : str(value, path);
+
+function numberOrNull(
+  value: unknown,
+  path: string,
+  problem: (value: number) => unknown,
+): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || problem(value))
+    throw new SessionViewError(`${path} is not a usable number`);
+  return value;
+}
 
 function list(value: unknown, path: string): unknown[] {
   if (!Array.isArray(value))
@@ -104,6 +130,21 @@ function order(value: unknown): BacklogOrder {
     scheduled_shift_id: strOrNull(
       value.scheduled_shift_id,
       "order.scheduled_shift_id",
+    ),
+    estimated_hours: numberOrNull(
+      value.estimated_hours,
+      "order.estimated_hours",
+      hoursProblem,
+    ),
+    planned_headcount: numberOrNull(
+      value.planned_headcount,
+      "order.planned_headcount",
+      headcountProblem,
+    ),
+    labour_hours_override: numberOrNull(
+      value.labour_hours_override,
+      "order.labour_hours_override",
+      hoursProblem,
     ),
     asset: value.asset === null ? null : place(value.asset, "order.asset"),
     locations: list(value.locations, "order.locations").map((l) =>
@@ -150,6 +191,13 @@ export const backlogCopy = perLanguage(() => ({
   offlineNothing: t("session.backlog.offlineNothing"),
   accessTitle: t("session.backlog.accessTitle"),
   accessBody: t("session.backlog.accessBody"),
+  measure: t("session.backlog.measure"),
+  measureCount: t("session.backlog.measureCount"),
+  measureHours: t("session.backlog.measureHours"),
+  showMissing: t("session.backlog.showMissing"),
+  showAll: t("session.backlog.showAllOrders"),
+  missingOrders: t("session.backlog.missingOrders"),
+  noneMissing: t("session.backlog.noneMissing"),
 }));
 
 export const backlogCountText = ({
@@ -167,6 +215,29 @@ export const backlogAssetText = ({ code, name }: BacklogPlace): string =>
 export const backlogLocationText = (path: readonly BacklogPlace[]): string =>
   path.map((location) => location.name).join(" › ");
 
+/** The known hours; work with no estimate at all isn't zero hours. */
+export function backlogHoursText(orders: readonly BacklogOrder[]): string {
+  const { hours, missing } = labourTotal(orders);
+  return missing > 0 && missing === orders.length
+    ? t("session.backlog.hoursUnknown")
+    : t("session.backlog.hours", { hours: hours.toFixed(1) });
+}
+
+export const backlogLabourText = (orders: readonly BacklogOrder[]): string =>
+  t("session.backlog.hoursLabelled", { hours: backlogHoursText(orders) });
+
+export const backlogMissingText = (orders: readonly BacklogOrder[]): string =>
+  t("session.backlog.missing", { count: labourTotal(orders).missing });
+
+/** Every matching order, or only those left out of the hours. */
+export const backlogShown = (
+  orders: readonly BacklogOrder[],
+  missingOnly: boolean,
+): readonly BacklogOrder[] =>
+  missingOnly
+    ? orders.filter((order) => labourEstimate(order).kind === "missing")
+    : orders;
+
 export const backlogRefreshedText = (
   backlog: Backlog,
   timeZone: string,
@@ -180,6 +251,7 @@ export function backlogOrderFacts(order: BacklogOrder): string[] {
     backlogPriorityText(order.priority),
     workOrderStatusLabels[order.status],
     needsDayAndShift(order) ? NEEDS_DAY_AND_SHIFT : null,
+    labourEstimateText(order),
     order.asset ? backlogAssetText(order.asset) : null,
     backlogLocationText(order.locations),
   ].filter((part): part is string => Boolean(part));

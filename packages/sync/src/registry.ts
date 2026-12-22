@@ -6,6 +6,7 @@ import {
   conflictCommandAction,
   downtimeCommandAction,
   flagCommandAction,
+  labourPlanFields,
   planFields,
   requestCommandAction,
   workOrderCommandAction,
@@ -171,6 +172,7 @@ const REGISTRY = [
       "sub_type_id",
       "description",
       "estimated_hours",
+      ...labourPlanFields,
       // Assignment and scheduling (#157, WO rules 7 and 8): by field, so two
       // Planners' schedule edits clash in the Conflict Inbox (WO rule 19).
       ...planFields,

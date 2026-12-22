@@ -2,6 +2,7 @@ import {
   type Backlog,
   type BacklogFilterField,
   type BacklogGroup,
+  type BacklogMeasure,
   type BacklogOrder,
   type BacklogPresentation,
   backlogCellText,
@@ -11,6 +12,10 @@ import {
   backlogCountText,
   backlogFilterFields,
   backlogGroupText,
+  backlogListHead,
+  backlogMeasureTexts,
+  backlogMissingText,
+  backlogNoneMissingText,
   backlogOrderCells,
   backlogOrderFacts,
   backlogPresentations,
@@ -22,6 +27,7 @@ import {
   clearBacklogFilters,
   filterBacklog,
   isBacklogClear,
+  measureBacklogBy,
   openBacklogGroup,
   type Priority,
   showBacklogAs,
@@ -174,17 +180,35 @@ function Population({
   const { show } = store;
   const shown = backlogReport(backlog.orders, view);
   const { open, evidence } = shown;
+  const { title, action } = backlogListHead(view, shown);
+  const [first, second] = backlogMeasureTexts(shown, view.measure);
   const clear = {
     label: backlogReportCopy.clearFilters,
     onPress: () => show(clearBacklogFilters(view)),
   };
   return (
     <>
+      <View style={pad}>
+        <Segments
+          label={backlogCopy.measure}
+          choices={[
+            { value: "count", label: backlogCopy.measureCount },
+            { value: "hours", label: backlogCopy.measureHours },
+          ]}
+          value={view.measure}
+          onChange={(measure: BacklogMeasure) =>
+            show(measureBacklogBy(view, measure))
+          }
+          stackLarge
+        />
+      </View>
       <Section foot={backlog.definition}>
         <InfoRow
           plain
-          label={backlogCountText(shown)}
+          label={first}
           detail={[
+            second,
+            backlogMissingText(shown.orders),
             backlogTargetText(shown.scope),
             backlogRefreshedText(backlog, timeZone),
           ].join(" · ")}
@@ -250,16 +274,16 @@ function Population({
                 </Section>
               ) : null}
               <Section
-                title={open ? backlogGroupText(open) : backlogCopy.orders}
+                title={title}
                 action={
-                  open
-                    ? {
-                        label: backlogReportCopy.showAll,
-                        onPress: () => show(openBacklogGroup(view, null)),
-                      }
+                  action
+                    ? { label: action.label, onPress: () => show(action.view) }
                     : undefined
                 }
               >
+                {evidence.orders.length === 0 ? (
+                  <InfoRow plain label={backlogNoneMissingText(shown.scope)} />
+                ) : null}
                 {evidence.orders.map((order) => {
                   const opens = openable?.has(order.id) ?? false;
                   const facts = [

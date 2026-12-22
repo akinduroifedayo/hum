@@ -37,6 +37,7 @@ import {
 } from "../src/work-orders/model.ts";
 import {
   crewsOf,
+  editWorkOrder,
   moveWorkOrder,
   planWorkOrder,
   shiftsOf,
@@ -279,6 +280,38 @@ describe("assign and schedule on the phone (#157)", () => {
     );
   });
 
+  it("queues planned labour with no signal, and clears it back to the calculation (#1251)", () => {
+    const store = phone();
+    const shown = () => {
+      const { orders } = workOrdersOf(store, SITE, { ...ME }, []);
+      const order = orders.find((w) => w.id === ORDER);
+      assert.ok(order);
+      const view = planViewOf(
+        order,
+        { shifts: [], crews: [], people: [] },
+        true,
+      );
+      return [view.crewSize, view.labour];
+    };
+    assert.deepEqual(shown(), ["—", "Needs a crew size"]);
+    assert.ok(
+      editWorkOrder(store, ORDER, {
+        planned_headcount: 3,
+        labour_hours_override: 6,
+      }).ok,
+    );
+    assert.deepEqual(shown(), ["3", "6 h set by a planner"]);
+    assert.ok(editWorkOrder(store, ORDER, { labour_hours_override: null }).ok);
+    assert.deepEqual(shown(), ["3", "7.5 h"]);
+    const queued = store.outbox().length;
+    assert.deepEqual(editWorkOrder(store, ORDER, { planned_headcount: 0 }), {
+      ok: false,
+      field: "planned_headcount",
+      problem: "not_headcount",
+    });
+    assert.equal(store.outbox().length, queued);
+  });
+
   it("queues a plan with no signal: it shows on the work order at once, saved on the device", () => {
     const store = phone();
     const result = planWorkOrder(store, ORDER, {
@@ -314,6 +347,8 @@ describe("assign and schedule on the phone (#157)", () => {
       needsDayAndShift: false,
       hours: "06:00–14:00 · start time not set",
       duration: "2.5 h",
+      crewSize: "—",
+      labour: "Needs a crew size",
       lead: "Dana Reyes",
       with: "Marco Vélez, Crew A",
       ownTime: "Each person logs their own time",

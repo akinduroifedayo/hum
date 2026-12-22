@@ -53,6 +53,8 @@ async function ordersAt(
   const { rows } = await db.query<OrderRow>(
     `SELECT id, code, title, status, priority,
        scheduled_day::text AS scheduled_day, scheduled_shift_id,
+       estimated_hours::float8 AS estimated_hours, planned_headcount,
+       labour_hours_override::float8 AS labour_hours_override,
        asset_id, location_id, lead_id, crew_id,
        coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids
      FROM ${rowsAt("work_order")} w
@@ -189,7 +191,7 @@ export function createBacklogService({
         const scope = {
           site_id: site,
           as_of: (at ?? new Date(clock)).toISOString(),
-          definition: t("server.backlog.definition"),
+          definition: t("server.backlog.definitionWithHours"),
         };
         const first = await client.query<{ created_at: Date }>(
           "SELECT created_at FROM audit_entry WHERE site_id = $1 ORDER BY id LIMIT 1",
