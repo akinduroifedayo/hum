@@ -1,6 +1,7 @@
 import {
   type BacklogChange,
   type BacklogChangeAnswer,
+  type BacklogInsight,
   type Monitor,
   type MonitorRead,
   type MonitorSlot,
@@ -11,12 +12,51 @@ import {
 } from "@hum/session";
 import { type BacklogRange, createBacklogApi } from "../backlog-api.ts";
 
-/** A choice Hum saved, until a later reading of Backlog carries it. */
+/** Why Hum stopped offering an open observation. `off` is AI turned off, or access lost. */
+export type InsightWithdrawal = "dismissed" | "hidden" | "off";
+
+/** A dismissal is about one observation. Every other choice covers them all. */
+export type InsightChoice =
+  | { readonly kind: "dismissed"; readonly as_of: string }
+  | { readonly kind: "hidden" | "shown" | "off" };
+
+/** What a choice changes in one reading of Backlog, until a later one carries it. */
 export interface SettledInsight {
   readonly as_of: string;
-  /** Null when the person dismissed one observation. */
+  /** Null when the choice wasn't about hiding Insights. */
   readonly hidden: boolean | null;
 }
+
+/** Takes a saved choice, with the time of Home's reading of Backlog then. */
+export type KeepInsightChoice = (
+  choice: InsightChoice,
+  current: string | null,
+) => void;
+
+export function settledInsight(
+  settled: SettledInsight | null,
+  choice: InsightChoice,
+  current: string | null,
+): SettledInsight | null {
+  if (current === null) return null;
+  const kept = settled?.as_of === current ? settled : null;
+  switch (choice.kind) {
+    case "hidden":
+    case "shown":
+      return { as_of: current, hidden: choice.kind === "hidden" };
+    case "dismissed":
+      if (choice.as_of !== current) return kept;
+      return { as_of: current, hidden: kept?.hidden ?? null };
+    case "off":
+      return { as_of: current, hidden: kept?.hidden ?? null };
+  }
+}
+
+/** Whether a choice closes the jobs open on `dates`. */
+export const closesInsight = (
+  choice: InsightChoice,
+  dates: BacklogRange | null,
+): boolean => choice.kind !== "dismissed" || choice.as_of === dates?.to;
 
 export interface HomeInsightOffer {
   /** The observation to offer, or null when there is none. */
@@ -57,7 +97,12 @@ export type HomeInsightShown =
       readonly jobs: InsightSlot;
     }
   /** Hum no longer offers the open observation, or the person lost access. */
-  | { readonly kind: "withdrawn"; readonly hidden: boolean };
+  | { readonly kind: "withdrawn"; readonly why: InsightWithdrawal };
+
+const withdrawalOf = ({ ai, hidden }: BacklogInsight): InsightWithdrawal => {
+  if (!ai) return "off";
+  return hidden ? "hidden" : "dismissed";
+};
 
 const unread: InsightSlot = {
   value: null,
@@ -114,7 +159,7 @@ export function homeInsightShown({
 }): HomeInsightShown {
   if (!open)
     return offered ? { kind: "closed", change: offered } : { kind: "none" };
-  if (slot === null) return { kind: "withdrawn", hidden: false };
+  if (slot === null) return { kind: "withdrawn", why: "off" };
   if (!slot?.value)
     return {
       kind: "open",
@@ -125,25 +170,25 @@ export function homeInsightShown({
   const { insight } = monitorView(data);
   return insight
     ? { kind: "open", change: insight, jobs: slot }
-    : { kind: "withdrawn", hidden: data.insight.ai && data.insight.hidden };
+    : { kind: "withdrawn", why: withdrawalOf(data.insight) };
 }
 
 /** Saves a choice about Home's Insight. It holds even if Backlog can't be read again. */
 export async function settleHomeInsight({
   monitor,
   write,
-  hidden,
+  choice,
   keep,
 }: {
   monitor: Pick<Monitor, "current" | "reread">;
   write: () => Promise<{ ok: boolean }>;
-  hidden: SettledInsight["hidden"];
-  keep: (settled: SettledInsight | null) => void;
+  choice: InsightChoice;
+  keep: KeepInsightChoice;
 }): Promise<boolean> {
   const { ok } = await write();
   if (!ok) return false;
   const reading = monitor.current().widgets.backlog.value;
-  keep(reading && { as_of: reading.data.after.as_of, hidden });
+  keep(choice, reading?.data.after.as_of ?? null);
   await monitor.reread("backlog");
   return true;
 }

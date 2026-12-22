@@ -153,19 +153,20 @@ describe("the jobs behind an open Insight", () => {
     server.status = 404;
     server.body = { error: "not_found" };
     await store.refresh();
-    assert.deepEqual(shown(), { kind: "withdrawn", hidden: false });
+    assert.deepEqual(shown(), { kind: "withdrawn", why: "off" });
   });
 
-  for (const [why, insight, hidden] of [
-    ["dismissed", { offered: false }, false],
-    ["hidden", { offered: false, hidden: true }, true],
-    ["AI turned off", { offered: false, ai: false }, false],
+  for (const [said, insight, why] of [
+    ["dismissed", { offered: false }, "dismissed"],
+    ["hidden", { offered: false, hidden: true }, "hidden"],
+    ["AI turned off", { offered: false, ai: false }, "off"],
+    ["hidden with AI off", { offered: false, ai: false, hidden: true }, "off"],
   ] as const)
-    it(`go once a reread says ${why}, as on another device`, async (test) => {
+    it(`go once a reread says ${said}, as on another device`, async (test) => {
       const { server, store, shown } = await opened(test, answer());
       server.body = answer(DATES, undefined, insight);
       await store.refresh();
-      assert.deepEqual(shown(), { kind: "withdrawn", hidden });
+      assert.deepEqual(shown(), { kind: "withdrawn", why });
     });
 });
 

@@ -73,9 +73,12 @@ import {
 import { defaultSourceOf } from "./home-default-author.ts";
 import type { HomeEditorProblem } from "./home-editor.ts";
 import {
+  closesInsight,
   homeInsightOffer,
   homeInsightShown,
+  type KeepInsightChoice,
   type SettledInsight,
+  settledInsight,
   settleHomeInsight,
 } from "./home-insight.ts";
 import {
@@ -318,24 +321,32 @@ function Workspace({
     slot: insightJobs.slot,
     confirmed: Boolean(state?.widgets.backlog.value),
   });
-  const settleInsight = useCallback(
-    (next: SettledInsight | null) => {
-      setSettled(next);
-      showInsightJobs(null);
-    },
-    [showInsightJobs],
+  const keepInsightChoice = useCallback<KeepInsightChoice>(
+    (choice, current) =>
+      setSettled((was) => settledInsight(was, choice, current)),
+    [],
   );
-  const withdrawn = insight.kind === "withdrawn";
-  const withdrawnHidden = withdrawn && insight.hidden;
+  const settleInsight = useCallback<KeepInsightChoice>(
+    (choice, current) => {
+      keepInsightChoice(choice, current);
+      if (closesInsight(choice, visit.insight)) showInsightJobs(null);
+    },
+    [keepInsightChoice, showInsightJobs, visit],
+  );
+  const withdrawn = insight.kind === "withdrawn" ? insight.why : null;
+  const openAsOf = insightJobs.open?.dates.to ?? null;
   useEffect(() => {
-    if (!monitor || !withdrawn) return;
+    if (!monitor || !withdrawn || openAsOf === null) return;
     void settleHomeInsight({
       monitor,
       write: async () => ({ ok: true }),
-      hidden: withdrawnHidden || null,
+      choice:
+        withdrawn === "dismissed"
+          ? { kind: withdrawn, as_of: openAsOf }
+          : { kind: withdrawn },
       keep: settleInsight,
     });
-  }, [monitor, withdrawn, withdrawnHidden, settleInsight]);
+  }, [monitor, withdrawn, openAsOf, settleInsight]);
   const visitKey = siteVisitKey(session, personId);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
@@ -835,8 +846,8 @@ function Workspace({
                   void settleHomeInsight({
                     monitor,
                     write: () => createBacklogApi().setInsights(siteId, false),
-                    hidden: false,
-                    keep: setSettled,
+                    choice: { kind: "shown" },
+                    keep: keepInsightChoice,
                   })
                 }
               >

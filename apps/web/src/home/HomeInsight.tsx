@@ -22,7 +22,8 @@ import {
 } from "./HomeParts.tsx";
 import {
   type HomeInsightShown,
-  type SettledInsight,
+  type InsightChoice,
+  type KeepInsightChoice,
   settleHomeInsight,
 } from "./home-insight.ts";
 
@@ -66,7 +67,7 @@ export function HomeInsight({
   onJobs: (change: BacklogChange | null) => void;
   /** Reads the open jobs again. */
   onRefresh: () => void;
-  onSettled: (settled: SettledInsight | null) => void;
+  onSettled: KeepInsightChoice;
   onReport: ((from: MonitorContext) => void) | undefined;
   onAsk: ((from: MonitorContext) => void) | undefined;
 }) {
@@ -78,14 +79,14 @@ export function HomeInsight({
   const from = (shown: BacklogChange, view: "jobs" | "ask") =>
     monitorContext(shown, view, { section: "insight", offset: offset() });
   const settle = async (
-    hidden: SettledInsight["hidden"],
+    choice: InsightChoice,
     write: () => Promise<{ ok: boolean }>,
   ) => {
     setBusy(true);
     const saved = await settleHomeInsight({
       monitor,
       write,
-      hidden,
+      choice,
       keep: onSettled,
     });
     setFailed(!saved);
@@ -128,11 +129,12 @@ export function HomeInsight({
             type="button"
             className="home-link"
             disabled={!online || busy}
-            onClick={() =>
-              void settle(null, () =>
-                createBacklogApi().dismiss(siteId, change.after.as_of),
-              )
-            }
+            onClick={() => {
+              const { as_of } = change.after;
+              void settle({ kind: "dismissed", as_of }, () =>
+                createBacklogApi().dismiss(siteId, as_of),
+              );
+            }}
           >
             {t("web.home.insight.dismiss")}
           </button>
@@ -142,7 +144,7 @@ export function HomeInsight({
           className="home-link"
           disabled={!online || busy}
           onClick={() =>
-            void settle(true, () =>
+            void settle({ kind: "hidden" }, () =>
               createBacklogApi().setInsights(siteId, true),
             )
           }
