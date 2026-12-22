@@ -48,6 +48,8 @@ export interface HomeAccess {
   person_id: string;
   session: Session;
   destinations: HomeDestinations;
+  /** Opens a work order's full record, which checks access to it again. */
+  openJob?: ((id: string) => void) | undefined;
 }
 
 export interface HomeShortcut {
@@ -60,6 +62,8 @@ export interface HomeState {
   filters: BacklogFilters;
   follows: readonly MonitorWidget[];
   position: MonitorPosition;
+  /** The job on show, if any. */
+  job?: string;
 }
 
 function destinationOf(
@@ -99,6 +103,16 @@ export function createHomeShortcuts({ read }: { read: () => HomeAccess }) {
       if (!destination) return false;
       visit = { visitor: visitorOf(access), home };
       destination.open();
+      return true;
+    },
+    /** As `open`, for a job's full record. Home comes back with that job. */
+    openJob(job: string, home: HomeState): boolean {
+      const access = read();
+      const { session, openJob } = access;
+      if (!openJob || !(session.guest || mayHere(session, "readSiteRecords")))
+        return false;
+      visit = { visitor: visitorOf(access), home: { ...home, job } };
+      openJob(job);
       return true;
     },
     /** The Home to return to, once. Null after the person, site or access changes. */

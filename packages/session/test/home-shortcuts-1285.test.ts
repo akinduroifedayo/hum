@@ -171,6 +171,25 @@ it("returns to the same Home once", () => {
   assert.equal(shortcuts.back(), null);
 });
 
+it("opens a job's full record and returns to the same job, filters and place", () => {
+  const { access, shortcuts, opened } = home(holding("Technician"));
+  assert.equal(shortcuts.openJob("job-1", HOME), false);
+  access.openJob = (id) => opened.push(id);
+  assert.equal(shortcuts.openJob("job-1", HOME), true);
+  assert.deepEqual(opened, ["job-1"]);
+  assert.deepEqual(shortcuts.back(), { ...HOME, job: "job-1" });
+  assert.equal(shortcuts.back(), null);
+});
+
+it("opens no job record for someone who can't read site records", () => {
+  const { access, shortcuts, opened } = home(holding("Requester"));
+  access.openJob = (id) => opened.push(id);
+  assert.equal(shortcuts.openJob("job-1", HOME), false);
+  access.session = { ...holding(), guest: { ends_on: "2026-12-31" } };
+  assert.equal(shortcuts.openJob("job-1", HOME), true);
+  assert.deepEqual(opened, ["job-1"]);
+});
+
 const changes: [what: string, change: (access: HomeAccess) => void][] = [
   [
     "another person signs in",

@@ -1,9 +1,4 @@
-import {
-  mayHere,
-  type Role,
-  type Session,
-  type TodaySection,
-} from "@hum/session";
+import { openToday, type TodaySection } from "@hum/session";
 import { formatPhoneDuration } from "../work-orders/hold-model.ts";
 import type { StartOffer, TodayRow } from "../work-orders/today.ts";
 
@@ -67,11 +62,10 @@ export function homeOf({
   syncedOnce,
   frozen,
 }: HomeInput): Home {
-  const toDo = sections.up_next.filter((row) => row.order.status !== "on_hold");
-  const heldRows = [
-    ...sections.up_next.filter((row) => row.order.status === "on_hold"),
-    ...sections.carried_over,
-  ];
+  const { to_do: toDo, on_hold: heldRows } = openToday(
+    sections,
+    (row) => row.order.status,
+  );
   const shiftKey = shift ? `${shift.day}/${shift.shift.id}` : today;
   const key = `${shiftKey}/${refreshCount}/${syncedOnce}`;
   const snapshot =
@@ -288,29 +282,6 @@ export function onSpotRowShows({
 
 /** A planned duration as Today shows it: `1.5 h`. */
 const hoursText = (hours: number) => `${hours} h`;
-
-/**
- * Whether the person gets Today's personal list: a guest, or a Technician or
- * Team lead (by a site or company role) who may start work at this site.
- */
-export function hasPersonalList({
-  guest,
-  shown,
-}: {
-  /** The real session's guest, not a previewed role's. */
-  guest: boolean;
-  shown: Session;
-}): boolean {
-  const workRoles: Role[] = [
-    ...(shown.rolesAt[shown.currentSiteCode] ?? []),
-    ...(shown.companyRole ? [shown.companyRole] : []),
-  ];
-  return (
-    guest ||
-    (workRoles.some((role) => role === "Technician" || role === "Team lead") &&
-      mayHere(shown, "startAndCompleteWork"))
-  );
-}
 
 /**
  * The Now plate's hand-off (#824 A1, DESIGN.md › Phone gestures): after the

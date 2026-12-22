@@ -5,6 +5,7 @@ import {
   type Backlog,
   backlogCopy,
   dayLabel,
+  hasPersonalList,
   type PmComplianceAnswer,
   type Role,
   readinessCheckLabels,
@@ -28,7 +29,6 @@ import {
   weekdayLong,
 } from "../work-orders/model.ts";
 import type { CrewTime } from "../work-orders/store.ts";
-import { hasPersonalList } from "./home.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
 // which groups a person's Home shows, in what order, in what state, and
