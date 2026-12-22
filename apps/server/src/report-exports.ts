@@ -293,25 +293,6 @@ const withheld = (
 ) => withholdsLabour(db, person, site, labour_view);
 
 /**
- * The export to answer with; its record count alone can tell of labour. One
- * of a discarded or closed handover is gone with it.
- */
-async function shownExport(
-  db: Db,
-  job: Job,
-): Promise<ReportExport | ReportRefusal> {
-  const stored = await exportOf(db, job);
-  if (!stored) return NOT_FOUND;
-  const { handover_id } = stored.with;
-  if (
-    handover_id !== null &&
-    !(await handoverOpen(db, job.person, job.site, handover_id))
-  )
-    return NOT_FOUND;
-  return (await withheld(db, job, stored.with)) ? CHANGED : stored.made;
-}
-
-/**
  * Makes files from a person's finished report run outside the request. Access
  * is checked when an export starts, when it finishes and at every retrieval.
  * A file is kept as long as its run's results are.
@@ -406,6 +387,47 @@ export function createReportExports({
     return (await recordsHere(db, job.site, seen.results))
       ? { ...own, ...seen, charts, handover }
       : CHANGED;
+  }
+
+  /** The run a file may be handed over from now, or why it can't be. */
+  async function openFile(
+    db: Db,
+    job: Job,
+    asked: StartedWith,
+  ): Promise<OpenRun | ReportRefusal> {
+    const open = await openRun(db, job, contentsOf(asked));
+    if ("error" in open) return open;
+    return !sameHandover(open, asked) || (await withheld(db, job, asked))
+      ? CHANGED
+      : open;
+  }
+
+  /**
+   * The export to answer with; its record count alone can tell of labour. One
+   * of a discarded or closed handover is gone with it, and one is `ready` only
+   * while its file would be handed over.
+   */
+  async function shownExport(
+    db: Db,
+    job: Job,
+  ): Promise<ReportExport | ReportRefusal> {
+    if (!(await ownRun(db, job))) return NOT_FOUND;
+    const stored = await exportOf(db, job);
+    if (!stored) return NOT_FOUND;
+    const { made, with: asked } = stored;
+    const { handover_id } = asked;
+    if (
+      handover_id !== null &&
+      !(await handoverOpen(db, job.person, job.site, handover_id))
+    )
+      return NOT_FOUND;
+    if (await withheld(db, job, asked)) return CHANGED;
+    if (made.state !== "ready") return made;
+    const open = await openFile(db, job, asked);
+    if (!("error" in open)) return made;
+    return open.error === "run_not_ready"
+      ? { ...made, state: "expired" }
+      : open;
   }
 
   /** What to make the file from; null once it can't be what was asked for. */
@@ -503,13 +525,8 @@ export function createReportExports({
       const row = rows[0];
       if (!row) return;
       await client.query("SELECT set_config('hum.source', 'hum', true)");
-      const open =
-        content === null ? null : await openRun(client, job, contentsOf(row));
       const ready =
-        open !== null &&
-        !("error" in open) &&
-        sameHandover(open, row) &&
-        !(await withheld(client, job, row));
+        content !== null && !("error" in (await openFile(client, job, row)));
       await updateRecord(tx, "report_export", job.id, {
         state: ready ? "ready" : "failed",
         content: ready ? content : null,
@@ -548,20 +565,13 @@ export function createReportExports({
     running.add(work);
   }
 
-  async function read(
+  const read = (
     person: string,
     site: string,
     run: string,
     id: string,
-  ): Promise<ReportExport | ReportRefusal> {
-    const job = { id, person, site, run };
-    const own = await ownRun(pool, job);
-    if (!own) return NOT_FOUND;
-    const made = await shownExport(pool, job);
-    return !("error" in made) && made.state === "ready" && !own.kept
-      ? { ...made, state: "expired" }
-      : made;
-  }
+  ): Promise<ReportExport | ReportRefusal> =>
+    shownExport(pool, { id, person, site, run });
 
   return {
     read,
@@ -579,12 +589,12 @@ export function createReportExports({
         const started = await withActor(pool, person, async (tx) => {
           const { client } = tx;
           await holdRun(client, job);
-          const open = await openRun(client, job, asked);
-          if ("error" in open) return open;
           if (await exportOf(client, job)) {
             const known = await shownExport(client, job);
             return "error" in known ? known : { made: known, begins: false };
           }
+          const open = await openRun(client, job, asked);
+          if ("error" in open) return open;
           const active = await client.query(
             `SELECT 1 FROM report_export
              WHERE person_id = $1 AND state = 'preparing'`,
@@ -681,10 +691,8 @@ export function createReportExports({
         );
         const row = rows[0];
         if (!row) return NOT_FOUND;
-        const open = await openRun(client, job, contentsOf(row));
+        const open = await openFile(client, job, row);
         if ("error" in open) return open;
-        if (!sameHandover(open, row) || (await withheld(client, job, row)))
-          return CHANGED;
         const { format, handoff, content } = row;
         if (!content) return { error: "export_not_ready" };
         await actAs(tx, open.held, "readSiteRecords");
