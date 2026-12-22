@@ -1,5 +1,6 @@
 import {
   type ChartInsightAnswer,
+  chartInsightQuery,
   parseAssetsView,
   parseChartInsightAnswer,
   parseLocationsView,
@@ -10,6 +11,7 @@ import {
   parseSavedReportViews,
   parseScheduleSetup,
   parseStoreroomsList,
+  type ReportChartChoice,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
   type ReportFilterField,
@@ -45,8 +47,16 @@ export interface CustomReportApi {
     ask: ReportEvidenceAsk,
   ): Reply<ReportEvidencePage>;
   /** One chart of a run explained, as this person may see it now. */
-  explanation(run: string, chart: string): Reply<ChartInsightAnswer>;
-  dismissInsight(run: string, chart: string): Reply<null>;
+  explanation(
+    run: string,
+    chart: string,
+    choice: ReportChartChoice | null,
+  ): Reply<ChartInsightAnswer>;
+  dismissInsight(
+    run: string,
+    chart: string,
+    choice: ReportChartChoice | null,
+  ): Reply<null>;
   /** The records a filter can choose. */
   options(field: RecordField): Reply<RecordOption[]>;
 }
@@ -146,16 +156,20 @@ export function customReportApi(
         parseReportEvidencePage,
       );
     },
-    explanation: (run, chart) =>
+    explanation: (run, chart, choice) =>
       call(
-        `${at("report-runs", run, "explanation")}?${new URLSearchParams({ chart })}`,
+        `${at("report-runs", run, "explanation")}?${chartInsightQuery(chart, choice)}`,
         { method: "GET", ...signed },
         parseChartInsightAnswer,
       ),
-    dismissInsight: (run, chart) =>
+    dismissInsight: (run, chart, choice) =>
       call(
         at("report-runs", run, "dismissal"),
-        { method: "PUT", ...signed, body: { chart } },
+        {
+          method: "PUT",
+          ...signed,
+          body: { chart, ...(choice && { choice }) },
+        },
         () => null,
       ),
     options: (field) =>

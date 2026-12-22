@@ -32,6 +32,12 @@ export const askWholeSite = (
   ...(dates ? { from: dates.from, to: dates.to } : { from: null }),
 });
 
+/** The Backlog report's jobs as filtered, on the two dates its change shows. */
+export const askBacklogChange = (
+  { from, to }: BacklogRange,
+  filters: BacklogFilters,
+): AskScope => ({ source: "backlog", filters, from, to });
+
 /**
  * What the page on top is about: a job covers a PM, which covers a report,
  * which covers a tab. A PM is asked about as its asset.

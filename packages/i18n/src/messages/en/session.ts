@@ -1303,6 +1303,8 @@ export const session = {
   "session.chart-insight.noDates": "No date range applies to this figure.",
   "session.chart-insight.wholeSite": "Covers the whole site.",
   "session.chart-insight.filtered": "Filtered by: {fields}.",
+  "session.chart-insight.chosen": "Covers only your choice.",
+  "session.chart-insight.chosenNamed": "Covers only your choice: {choice}.",
   "session.chart-insight.asOf": "Records read {at}.",
   "session.chart-insight.filter.asset": "asset",
   "session.chart-insight.filter.assetType": "asset type",

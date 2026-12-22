@@ -10,6 +10,7 @@ import {
   type ReportDefinition,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
+  type ReportOrigin,
   type ReportPages,
   type ReportPick,
   type ReportReaderFilters,
@@ -73,6 +74,8 @@ export interface OpenViewer {
   /** Opened from another report's chart, with what that link passed. */
   readonly linked: boolean;
   readonly arrived: ReportPick | null;
+  /** The chart that link was in. */
+  readonly origin: ReportOrigin | null;
   readonly tab: string | null;
   readonly selection: ReportSelection | null;
   /** The ready run its results are from. */
@@ -259,6 +262,7 @@ function opening(
     pages,
     linked: false,
     arrived: null,
+    origin: null,
     tab: tab?.id ?? null,
     selection: null,
     run: null,
@@ -544,6 +548,7 @@ export function createReportViewer({
           patch({
             selection: null,
             arrived: null,
+            origin: null,
             notice: "selection_failed",
           });
         return;
@@ -642,7 +647,7 @@ export function createReportViewer({
       const result = state.results?.find((each) => each.chart.id === chart);
       const selection =
         group && result ? selectReportGroup(result, group.key) : null;
-      patch({ selection, arrived: null, notice: null });
+      patch({ selection, arrived: null, origin: null, notice: null });
       await complete();
     },
     async followLink() {
@@ -679,6 +684,7 @@ export function createReportViewer({
         definition: next.definition,
         linked: true,
         arrived: next.arrived,
+        origin: from.run && { chart: selection.chart, run: from.run.id },
         back: from.report.name,
       });
       await run();

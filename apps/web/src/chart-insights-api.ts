@@ -1,8 +1,10 @@
 import {
   type ChartObservation,
+  chartInsightQuery,
   type PmComplianceFilters,
   parseChartInsightAnswer,
   pmComplianceSummaryQuery,
+  type ReportChartChoice,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
@@ -16,17 +18,27 @@ export function createChartInsightsApi(fetchImpl: Fetch = humFetch) {
     `/api/sites/${encodeURIComponent(site)}/pm-compliance`;
   return {
     /** Explains one chart of the person's own run, checking access again. */
-    explainRun: (site: string, run: string, chart: string) =>
+    explainRun: (
+      site: string,
+      run: string,
+      chart: string,
+      choice: ReportChartChoice | null = null,
+    ) =>
       call(
         // i18n-ignore: an API path
-        `${runAt(site, run)}/explanation?${new URLSearchParams({ chart })}`,
+        `${runAt(site, run)}/explanation?${chartInsightQuery(chart, choice)}`,
         { method: "GET" },
         parseChartInsightAnswer,
       ),
-    dismissRun: (site: string, run: string, chart: string) =>
+    dismissRun: (
+      site: string,
+      run: string,
+      chart: string,
+      choice: ReportChartChoice | null = null,
+    ) =>
       call(
         `${runAt(site, run)}/dismissal`,
-        { method: "PUT", body: { chart } },
+        { method: "PUT", body: { chart, ...(choice && { choice }) } },
         () => undefined,
       ),
     explainPm: (

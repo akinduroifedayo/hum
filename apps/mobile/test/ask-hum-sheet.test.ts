@@ -7,9 +7,12 @@ import {
   type AskScope,
   askCopy,
   type BacklogOrder,
+  filterBacklog,
+  openingBacklogView,
   readAskQuestion,
 } from "@hum/session";
 import {
+  askBacklogChange,
   askReaderOf,
   askRestoreText,
   askSession,
@@ -152,6 +155,45 @@ describe("Ask Hum's sheet and restore strip", () => {
         askWholeSite("backlog", { ...dates, to: "2026-12-21T15:00:00.000Z" }),
       ),
     );
+  });
+
+  it("asks the Backlog change about the filters on the report, not an earlier scope", async () => {
+    const { asked, sent, session, read } = world();
+    const dates = {
+      from: "2026-12-15T15:00:00.000Z",
+      to: "2026-12-22T15:00:00.000Z",
+    };
+    const { filters } = filterBacklog(
+      filterBacklog(openingBacklogView, "asset", ASSET.id),
+      "priority",
+      "1",
+    );
+    const scope = askBacklogChange(dates, filters);
+    assert.deepEqual(scope, { source: "backlog", filters, ...dates });
+    assert.deepEqual(
+      askBacklogChange(dates, openingBacklogView.filters),
+      askWholeSite("backlog", dates),
+    );
+
+    await asked(askWholeSite("backlog", dates), "show jobs");
+    const earlier = sent.length;
+    session.start(scope);
+    await settled();
+    const fresh = read();
+    assert.ok(fresh.kind === "ready");
+    assert.deepEqual(fresh.turns, []);
+    assert.ok(session.ask("show jobs"));
+    await settled();
+    session.leave();
+    await settled();
+    session.restore();
+    await settled();
+    assert.equal(sent.length, earlier + 4);
+    for (const request of sent.slice(earlier))
+      assert.deepEqual(request.scope, scope);
+    const restored = read();
+    assert.ok(restored.kind === "ready");
+    assert.equal(restored.turns.length, 1);
   });
 
   it("leaves no strip behind when nothing was asked", async () => {

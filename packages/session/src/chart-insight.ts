@@ -28,6 +28,11 @@ import type { CalculationComparison } from "./report-calculation.ts";
 import { calculationChangeText } from "./report-calculation-text.ts";
 import { reportFormulaInputs } from "./report-chart-calculation.ts";
 import { reportChartDetails } from "./report-chart-details.ts";
+import type {
+  ExplainedChoice,
+  ReportChartChoice,
+  ReportPick,
+} from "./report-connections.ts";
 import { reportMeasureLabel } from "./report-draft.ts";
 import {
   type FormulaExpression,
@@ -51,6 +56,7 @@ import {
   oneOf,
   ReportProblem,
   uuidOf,
+  uuidOrNull,
 } from "./report-parse.ts";
 import { dayWithYear, isDay } from "./schedule.ts";
 import { sitePhotoTime } from "./sites.ts";
@@ -114,6 +120,8 @@ export interface ChartExplanation {
   /** Null when the chart is live, or its dates have no figure. */
   dates: ChartDays | null;
   filters: ChartFilters;
+  /** The reader's choice in another chart, when it narrows this one. */
+  choice?: ExplainedChoice;
   /** What the chart shows when it has a calculation; null when it has none. */
   calculation: ChartCalculation | null;
   /** The measure's definition. Null when there is no figure to define. */
@@ -380,7 +388,10 @@ function readingOf(
 }
 
 /** Reads only what the result holds, so it can't say more than the chart does. */
-export function explainReportChart(result: ReportResult): ChartExplanation {
+export function explainReportChart(
+  result: ReportResult,
+  choice: ExplainedChoice | null = null,
+): ChartExplanation {
   const { calculation: definition, total, gaps } = projectReportChart(result);
   const { measure, group, filters, calculation } = result.chart;
   return {
@@ -388,6 +399,7 @@ export function explainReportChart(result: ReportResult): ChartExplanation {
     group,
     ...readingOf(result),
     filters: filtersIn(filters),
+    ...(choice && { choice }),
     calculation: calculation
       ? {
           name: calculation.name,
@@ -641,16 +653,13 @@ export function sameChartObservation(
 
 /**
  * Tells one chart's question from another's. A new title or look keeps it;
- * another measure, filter, grouping, period or formula asks something else.
+ * another measure, filter, grouping, period, formula or choice asks something
+ * else.
  */
-export const chartInsightSubject = ({
-  id,
-  measure,
-  group,
-  filters,
-  dates,
-  calculation,
-}: ReportChart): string =>
+export const chartInsightSubject = (
+  { id, measure, group, filters, dates, calculation }: ReportChart,
+  choice: ReportPick | null = null,
+): string =>
   JSON.stringify([
     id,
     measure,
@@ -658,6 +667,7 @@ export const chartInsightSubject = ({
     filterFields.map((field) => filtersIn(filters)[field] ?? null),
     dates,
     calculation ? [calculation.formula, calculation.comparison] : null,
+    ...(choice ? [[choice.field, choice.key]] : []),
   ]);
 
 /** The same for the PM compliance page, from the dates and filters asked for. */
@@ -758,6 +768,62 @@ function parseCalculation(value: unknown): ChartCalculation | null {
 }
 
 const measures = Object.keys(REPORT_MEASURES) as ReportMeasure[];
+const reportGroups = measures.flatMap(
+  (measure): readonly ReportGroup[] => REPORT_MEASURES[measure].groups,
+);
+
+function parseExplainedChoice(value: unknown): ExplainedChoice {
+  const given = exactly(value, ["field", "key", "label"], "source");
+  const field = oneOf(given.field, reportGroups, "source");
+  const key = strOrNull(given.key, "choice.key");
+  const label = strOrNull(given.label, "choice.label");
+  return { field, key, label: label && reportGroupLabel(field, key, label) };
+}
+
+export function parseReportChartChoice(value: unknown): ReportChartChoice {
+  const { chart, run, field, key } = exactly(
+    value,
+    ["chart", "run", "field", "key"],
+    "source",
+  );
+  return {
+    chart: uuidOf(chart, "source"),
+    run: uuidOrNull(run, "source"),
+    field: oneOf(field, reportGroups, "source"),
+    key: inField("source", () => strOrNull(key, "choice.key")),
+  };
+}
+
+/** A chart to explain and what narrows it. No `key` means records without one. */
+export function chartInsightQuery(
+  chart: string,
+  choice: ReportChartChoice | null,
+): string {
+  const query = new URLSearchParams({ chart });
+  if (choice) {
+    query.set("from", choice.chart);
+    if (choice.run !== null) query.set("from_run", choice.run);
+    query.set("field", choice.field);
+    if (choice.key !== null) query.set("key", choice.key);
+  }
+  return query.toString();
+}
+
+export function parseChartChoiceQuery({
+  from,
+  from_run,
+  field,
+  key,
+}: Readonly<Record<string, string | undefined>>): ReportChartChoice | null {
+  if ([from, from_run, field, key].every((each) => each === undefined))
+    return null;
+  return parseReportChartChoice({
+    chart: from,
+    run: from_run ?? null,
+    field,
+    key: key ?? null,
+  });
+}
 
 function parseExplanation(value: unknown): ChartExplanation {
   if (!isObject(value) || !isObject(value.filters) || !isObject(value.total))
@@ -776,6 +842,9 @@ function parseExplanation(value: unknown): ChartExplanation {
         str(id, "explanation.filters"),
       ]),
     ),
+    ...(value.choice !== undefined && {
+      choice: parseExplainedChoice(value.choice),
+    }),
     calculation: parseCalculation(value.calculation),
     definition: strOrNull(value.definition, "explanation.definition"),
     currency: strOrNull(value.currency, "explanation.currency"),
@@ -805,11 +874,21 @@ export function parseChartInsightAnswer(body: unknown): ChartInsightAnswer {
   };
 }
 
-export const parseDismissReportInsight = (
-  body: unknown,
-): { chart: string } => ({
-  chart: uuidOf(exactly(body, ["chart"], "source").chart, "charts"),
-});
+export function parseDismissReportInsight(body: unknown): {
+  chart: string;
+  choice: ReportChartChoice | null;
+} {
+  if (!isObject(body) || body.choice === undefined)
+    return {
+      chart: uuidOf(exactly(body, ["chart"], "source").chart, "charts"),
+      choice: null,
+    };
+  const { chart, choice } = exactly(body, ["chart", "choice"], "source");
+  return {
+    chart: uuidOf(chart, "charts"),
+    choice: parseReportChartChoice(choice),
+  };
+}
 
 /** The observation as the person saw it, so a changed one is never dismissed. */
 export const parseDismissPmInsight = (
@@ -962,6 +1041,29 @@ function calculationFacts(
   ];
 }
 
+/** Which of the site's records the figure covers. */
+function coverageText({ filters, choice }: ChartExplanation): string[] {
+  const used = filterFields.filter((field) => filters[field] !== undefined);
+  if (used.length === 0 && !choice)
+    return [t("session.chart-insight.wholeSite")];
+  return [
+    ...(used.length === 0
+      ? []
+      : [
+          t("session.chart-insight.filtered", {
+            fields: used.map((field) => filterWords[field]).join(", "),
+          }),
+        ]),
+    ...(choice
+      ? [
+          choice.label === null
+            ? t("session.chart-insight.chosen")
+            : t("session.chart-insight.chosenNamed", { choice: choice.label }),
+        ]
+      : []),
+  ];
+}
+
 /**
  * The explanation in words, in order: a calculation's result and working come
  * before the measure's own figure. None of them gives a cause.
@@ -971,8 +1073,7 @@ export function chartExplanationFacts(
   timeZone: string,
   locale?: string,
 ): string[] {
-  const { measure, total, dates, filters, definition } = explanation;
-  const used = filterFields.filter((field) => filters[field] !== undefined);
+  const { measure, total, dates, definition } = explanation;
   return [
     ...calculationFacts(explanation, locale),
     t("session.chart-insight.figure", {
@@ -993,11 +1094,7 @@ export function chartExplanationFacts(
     dates
       ? t("session.chart-insight.dates", { dates: daysText(dates) })
       : t("session.chart-insight.noDates"),
-    used.length === 0
-      ? t("session.chart-insight.wholeSite")
-      : t("session.chart-insight.filtered", {
-          fields: used.map((field) => filterWords[field]).join(", "),
-        }),
+    ...coverageText(explanation),
     t("session.chart-insight.asOf", {
       at: sitePhotoTime(explanation.as_of, timeZone),
     }),

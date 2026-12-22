@@ -337,6 +337,30 @@ it("answers a dated scope on both its dates, whatever changed since", async () =
   assert.equal(sent, 0);
 });
 
+it("matches an asset and priority filter on both dates of a change", async () => {
+  const { site, line3, line4 } = await newSite("Example Ask 27");
+  const first = await makeOrder(site, line3.asset, 1);
+  const from = await instantBetweenWrites();
+  const second = await makeOrder(site, line3.asset, 1);
+  await makeOrder(site, line3.asset, 3);
+  await makeOrder(site, line4.asset, 1);
+  const to = await instantBetweenWrites();
+  await makeOrder(site, line3.asset, 1);
+
+  const { names, as_of, answers } = await ask(
+    "Viewer",
+    site,
+    over({ asset: line3.asset, priority: "1" }, from, to),
+    "show jobs",
+  );
+  assert.match(names.join(), /Filler on Line 3,P1$/);
+  assert.equal(as_of, to);
+  assert.deepEqual(cited(answers[0]), [first, second].sort());
+  assert.partialDeepStrictEqual(answers[0], {
+    before: { as_of: from, count: 1 },
+  });
+});
+
 it("can't answer as of a time before the site's records", async () => {
   const { site, line3 } = await newSite("Example Ask 24");
   await makeOrder(site, line3.asset);

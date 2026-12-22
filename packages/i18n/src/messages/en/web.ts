@@ -6886,6 +6886,8 @@ export const web = {
   "web.report-viewer.noGroup": "Not set",
   "web.report-viewer.filtered": "Shows only your choice.",
   "web.report-viewer.share": "Your choice is {percent}% of this.",
+  "web.report-viewer.wholeChart":
+    "The figures and explanation cover the whole chart, not only your choice.",
   "web.report-viewer.incomplete": "Reading every record for your choice",
   "web.report-viewer.clearChoice": "Clear choice",
   "web.report-viewer.openLink": "Open linked report",
