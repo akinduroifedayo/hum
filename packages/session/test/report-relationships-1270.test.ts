@@ -5,12 +5,12 @@ import {
   assetReportValues,
   type CombinedRecords,
   type CombinedReport,
+  type CombinedReportField,
+  type CombinedReportMeasure,
   combinedReportProblem,
   combineRecords,
   extraReportField,
   type ReportAnswer,
-  type ReportField,
-  type ReportMeasure,
   type ReportOrder,
   type ReportRow,
   reportChartChoices,
@@ -140,8 +140,8 @@ const records = (over: Partial<CombinedRecords> = {}): CombinedRecords => ({
 });
 
 const count = (record: "asset" | "work_order" | "labour" | "part") =>
-  ({ kind: "count", record }) as const satisfies ReportMeasure;
-const everything: ReportMeasure[] = [
+  ({ kind: "count", record }) as const satisfies CombinedReportMeasure;
+const everything: CombinedReportMeasure[] = [
   count("work_order"),
   count("labour"),
   { kind: "hours_worked" },
@@ -161,7 +161,7 @@ const report = (over: Partial<CombinedReport> = {}): CombinedReport => ({
 function answered(
   data: CombinedRecords,
   settings: CombinedReport,
-  known: readonly ReportField[] = fields,
+  known: readonly CombinedReportField[] = fields,
 ): Extract<ReportAnswer, { state: "available" }> {
   const answer = combineRecords(data, settings, known);
   assert.equal(answer.state, "available");
@@ -258,7 +258,7 @@ describe("a route that covers several assets", () => {
       part("b", "own", "p1", "6.0000"),
     ],
   });
-  const measures: ReportMeasure[] = [
+  const measures: CombinedReportMeasure[] = [
     count("work_order"),
     { kind: "hours_worked" },
     { kind: "parts_cost" },
@@ -275,7 +275,7 @@ describe("a route that covers several assets", () => {
   });
 
   it("shows No asset only for a measure with something there", () => {
-    const grouped = (data: CombinedRecords, measure: ReportMeasure) =>
+    const grouped = (data: CombinedRecords, measure: CombinedReportMeasure) =>
       byLabel(
         answered(data, report({ group: "asset.type", measures: [measure] })),
       );

@@ -525,41 +525,45 @@ test("a kept answer tells only an Admin which time had no rate", async (t) => {
   const day = dayIn(zone, clock);
   const midnight = Math.floor(clock.getTime() / HOUR) * HOUR - 12 * HOUR;
   const at = (hour: number) => new Date(midnight + hour * HOUR).toISOString();
-  const { location, asset, job } = await withActor(h.pool, h.admin, async (tx) => {
-    for (const [person, role] of [
-      [manager, "Manager"],
-      [supervisor, "Supervisor"],
-      [worker, "Technician"],
-    ])
-      await createRecord(tx, "site_member", {
+  const { location, asset, job } = await withActor(
+    h.pool,
+    h.admin,
+    async (tx) => {
+      for (const [person, role] of [
+        [manager, "Manager"],
+        [supervisor, "Supervisor"],
+        [worker, "Technician"],
+      ])
+        await createRecord(tx, "site_member", {
+          site_id: site.id,
+          person_id: person,
+          roles: [role],
+        });
+      const location = await createRecord(tx, "location", {
         site_id: site.id,
-        person_id: person,
-        roles: [role],
+        name: "Example Hall",
       });
-    const location = await createRecord(tx, "location", {
-      site_id: site.id,
-      name: "Example Hall",
-    });
-    const asset = await createRecord(tx, "asset", {
-      site_id: site.id,
-      location_id: location.id,
-      name: "Example Pump",
-    });
-    const job = await createRecord(tx, "work_order", {
-      site_id: site.id,
-      asset_id: asset.id,
-      code: "WO-1295",
-      title: "Example Seal Change",
-      status: "approved",
-      work_type: "corrective",
-      lead_id: worker,
-      urgency: "normal",
-      priority: 3,
-      target_from: at(8),
-      finish_by: at(18),
-    });
-    return { location, asset, job };
-  });
+      const asset = await createRecord(tx, "asset", {
+        site_id: site.id,
+        location_id: location.id,
+        name: "Example Pump",
+      });
+      const job = await createRecord(tx, "work_order", {
+        site_id: site.id,
+        asset_id: asset.id,
+        code: "WO-1295",
+        title: "Example Seal Change",
+        status: "approved",
+        work_type: "corrective",
+        lead_id: worker,
+        urgency: "normal",
+        priority: 3,
+        target_from: at(8),
+        finish_by: at(18),
+      });
+      return { location, asset, job };
+    },
+  );
 
   const { token } = await h.signIn(worker);
   const addTime = async (from: number, to: number) => {

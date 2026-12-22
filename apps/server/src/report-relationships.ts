@@ -4,6 +4,7 @@ import {
   assetReportValues,
   type CombinedRecords,
   type CombinedReport,
+  type CombinedReportField,
   type CreditMethod,
   combinedReportProblem,
   combineRecords,
@@ -12,7 +13,6 @@ import {
   type Priority,
   type ReportAnswer,
   type ReportCoverage,
-  type ReportField,
   type ReportFieldProblem,
   type ReportLabour,
   type ReportOrder,
@@ -228,7 +228,7 @@ export function createReportRelationshipsService({
   async function fields(
     person: string,
     site: string,
-  ): Promise<{ fields: ReportField[] } | { error: "not_found" }> {
+  ): Promise<{ fields: CombinedReportField[] } | { error: "not_found" }> {
     const found = await assetTypes.list(person, site);
     return "error" in found
       ? { error: "not_found" }
