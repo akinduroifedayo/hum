@@ -188,6 +188,9 @@ export const viewerDeliverable = (
         source: viewerSource(state),
         run: state.run,
         saved: { id: state.report.id, access: state.report.access },
+        ...(state.definition.combined && {
+          combined: state.definition.combined.length,
+        }),
       }
     : null;
 

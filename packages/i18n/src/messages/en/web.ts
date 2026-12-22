@@ -8133,9 +8133,30 @@ export const web = {
   "web.report-combined.records.credited": "Credited to {person}",
   "web.report-combined.records.assets": "Assets",
   "web.report-combined.records.workOrders": "Work orders",
-  "web.report-combined.records.more": {
-    one: "{count} more isn’t listed. The figures include it.",
-    other: "{count} more aren’t listed. The figures include them.",
+  "web.report-combined.records.showMore": "{list}: show {count} more",
+  "web.report-combined.records.notListed": {
+    one: "{count} more can’t be listed here. The figures include it. Shorter dates or more filters on this card shorten the list.",
+    other:
+      "{count} more can’t be listed here. The figures include them. Shorter dates or more filters on this card shorten the list.",
+  },
+  "web.report-combined.independent":
+    "Each card reads live records with its own dates and filters. The report’s period and filters don’t change these cards.",
+  "web.report-combined.noFilters": "No filters",
+  "web.report-combined.readAt": "Records read {time}",
+  "web.report-combined.leftOut.delivery": {
+    one: "{count} card under Combined records isn’t included here. It reads live records, so it shows only in the open report.",
+    other:
+      "{count} cards under Combined records aren’t included here. They read live records, so they show only in the open report.",
+  },
+  "web.report-combined.leftOut.snapshot": {
+    one: "A snapshot won’t include {count} card under Combined records. It reads live records, so it shows only in the open report.",
+    other:
+      "A snapshot won’t include {count} cards under Combined records. They read live records, so they show only in the open report.",
+  },
+  "web.report-combined.leftOut.template": {
+    one: "The template will leave out {count} card under Combined records, because it uses this site’s own fields.",
+    other:
+      "The template will leave out {count} cards under Combined records, because they use this site’s own fields.",
   },
   "web.pm-compliance.title": "PM compliance",
   "web.pm-compliance.filter.title": "Filter PM compliance",

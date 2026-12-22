@@ -17,6 +17,10 @@ import {
 } from "@hum/session";
 import ts from "typescript";
 import {
+  groupBy,
+  newCombination,
+} from "../src/reports/combined/combined-edits.ts";
+import {
   activityEventText,
   audienceOptions,
   copyName,
@@ -29,6 +33,7 @@ import {
   readTags,
   starterIds,
   starterReport,
+  templateLeavesOut,
   trashChoices,
   type ViewRow,
   versionChangesText,
@@ -78,6 +83,9 @@ const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ReportLibrary } = await import(
   "../src/reports/library/ReportLibrary.tsx"
+);
+const { CombinedLeftOut } = await import(
+  "../src/reports/combined/CombinedLeftOut.tsx"
 );
 const { FolderRights } = await import(
   "../src/reports/library/ReportFolders.tsx"
@@ -292,6 +300,27 @@ it("makes starter reports Hum can save and keep as templates", () => {
     assert.deepEqual(parseReportDefinition(definition), definition);
     assert.deepEqual(reportTemplateOf(definition, ids()).choose, []);
   }
+});
+
+it("counts exactly the combined cards a template leaves out", () => {
+  const { definition } = starterReport("backlog_priority", ids());
+  const kept = newCombination(uuid(1));
+  const combined = [kept, groupBy(newCombination(uuid(2)), uuid(3))];
+  const report = { ...definition, combined };
+  assert.equal(templateLeavesOut(report), 1);
+  assert.equal(
+    reportTemplateOf(report, ids()).combined?.length,
+    combined.length - templateLeavesOut(report),
+  );
+  assert.equal(templateLeavesOut(definition), 0);
+});
+
+it("warns before a snapshot or template that leaves combined cards out", () => {
+  const words = (from: string, count: number) =>
+    renderToStaticMarkup(createElement(CombinedLeftOut, { from, count }));
+  assert.match(words("snapshot", 1), /won’t include 1 card under Combined/);
+  assert.match(words("template", 2), /leave out 2 cards under Combined/);
+  assert.equal(words("snapshot", 0), "");
 });
 
 it("says what a version changed", () => {

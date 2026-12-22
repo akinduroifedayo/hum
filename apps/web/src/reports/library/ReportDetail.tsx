@@ -17,6 +17,7 @@ import { createHomePinsApi } from "../../home-pins-api.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { createReportLibraryApi } from "../../report-library-api.ts";
+import { CombinedLeftOut } from "../combined/CombinedLeftOut.tsx";
 import {
   ActionNotice,
   Choice,
@@ -36,6 +37,7 @@ import {
   isStale,
   type NewReport,
   sameName,
+  templateLeavesOut,
 } from "./report-library-model.ts";
 import { both, useLibraryAction, useRequestIds } from "./useLibrary.ts";
 
@@ -176,6 +178,7 @@ export function ReportDetail({
             {...place}
             timeZone={timeZone}
             runId={shown?.run_id ?? null}
+            combined={shown?.report.definition.combined?.length ?? 0}
             people={people}
             onOpenSnapshot={onOpenSnapshot}
           />
@@ -452,6 +455,10 @@ function ReuseReport({
               <p className="rl-help">
                 {t("web.report-library.pin.reportHelp")}
               </p>
+              <CombinedLeftOut
+                from="template"
+                count={templateLeavesOut(report.definition)}
+              />
               <NameForm
                 label={t("web.report-library.templates.saveAs")}
                 submit={t("web.report-library.templates.save")}

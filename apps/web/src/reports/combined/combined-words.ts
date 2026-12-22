@@ -12,6 +12,7 @@ import {
   uncreditedText,
   workOrderActivityText,
 } from "@hum/session";
+import { momentText } from "../../audit-model.ts";
 import { amountText } from "../builder/builder-words.ts";
 import type { Choice } from "../builder/fields.tsx";
 import type { Plot } from "../builder/plot-model.ts";
@@ -81,10 +82,11 @@ export const missingText = ({
 export const creditText = (credit: number): string =>
   credit.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-/** What the figures cover: the dates, then what narrows them. */
+/** What the figures cover: the dates, what narrows them, then when Hum read them. */
 export const scopeTexts = (
   { report }: ReportCombination,
-  { period, words }: ReportCombinationAnswer,
+  { as_of, period, words }: ReportCombinationAnswer,
+  timeZone: string,
 ): string[] => [
   t("web.report-combined.raised", {
     from: dayWithYear(period.from),
@@ -98,6 +100,10 @@ export const scopeTexts = (
         }),
       ]),
   ...words.filters,
+  ...(report.activity === "all" && words.filters.length === 0
+    ? [t("web.report-combined.noFilters")]
+    : []),
+  t("web.report-combined.readAt", { time: momentText(as_of, timeZone) }),
 ];
 
 /** What a reader must know so the figures don't mislead. */

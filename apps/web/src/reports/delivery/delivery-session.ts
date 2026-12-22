@@ -29,6 +29,8 @@ export interface DeliverableReport {
   readonly run: ReportRun | null;
   /** The published report, if there is one; only its owner schedules it. */
   readonly saved: { readonly id: string; readonly access: ReportAccess } | null;
+  /** How many combined cards the report has. No file, handover or email holds them. */
+  readonly combined?: number;
 }
 
 /** The charts a person can choose from; none while Hum hasn't said what they are. */

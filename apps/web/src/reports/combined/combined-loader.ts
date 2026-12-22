@@ -41,36 +41,40 @@ export const canRetry = (problem: CombinedProblem): boolean =>
 
 /**
  * Keeps only the answer to the last question asked. Losing the connection
- * keeps the figures already shown; losing access, or a setting Hum refuses,
- * clears them.
+ * keeps the figures already shown; losing access, a setting Hum refuses, or a
+ * question that isn't the `same` clears them.
  */
 export function createLatest<Asked, T>(
   load: (
     asked: Asked,
     signal: AbortSignal,
   ) => Promise<Result<T, CombinedError>>,
-  tell: (now: Loaded<T>) => void,
+  tell: (now: Loaded<T>, asked: Asked) => void,
+  same: (before: Asked, now: Asked) => boolean = () => true,
 ) {
   let turn = 0;
   let running: AbortController | null = null;
   let value: T | null = null;
+  let last: { asked: Asked } | null = null;
   return {
     async ask(asked: Asked): Promise<void> {
       turn += 1;
       const mine = turn;
       running?.abort();
       running = new AbortController();
-      tell({ value, loading: true, problem: null });
+      if (last && !same(last.asked, asked)) value = null;
+      last = { asked };
+      tell({ value, loading: true, problem: null }, asked);
       const result = await load(asked, running.signal);
       if (mine !== turn) return;
       if (result.ok) {
         value = result.value;
-        tell({ value, loading: false, problem: null });
+        tell({ value, loading: false, problem: null }, asked);
         return;
       }
       const problem = combinedProblemOf(result.error);
       if (!canRetry(problem)) value = null;
-      tell({ value, loading: false, problem });
+      tell({ value, loading: false, problem }, asked);
     },
     stop(): void {
       turn += 1;

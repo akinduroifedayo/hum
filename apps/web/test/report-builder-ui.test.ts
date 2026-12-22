@@ -419,6 +419,7 @@ describe("combined records in the builder", () => {
         item: { ...item, chart },
         name: "Work orders by Status",
         now,
+        timeZone: "America/Chicago",
         onRetry: () => {},
         onOpenOrder: () => {},
       }),
@@ -446,8 +447,41 @@ describe("combined records in the builder", () => {
       assert.match(html, /2 of 3 work orders credited/);
       assert.match(html, /No time logged: 1 work order without credit/);
       assert.match(html, /WO-71 Inspect belt<\/button>/);
-      assert.match(html, /2 more aren’t listed/);
+      assert.match(html, /2 more can’t be listed here/);
     }
+  });
+
+  it("names the card's own dates, filters and time beside the figures", () => {
+    const html = result({ value: answer, loading: false, problem: null });
+    assert.match(html, /Work orders raised [^<]*2026[^<]*<\/li>/);
+    assert.match(html, /<li>No filters<\/li>/);
+    assert.match(html, /<li>Records read 22 Dec 2026 · 04:00/);
+    const report = builder(undefined, {
+      name: "Open work",
+      definition: { charts: [chart], combined: [item] },
+    });
+    assert.match(report, /own dates and filters\. The report’s period/);
+  });
+
+  it("offers the rest of a long list, then says what it can't list", () => {
+    assert.ok(answer.figures.state === "available");
+    const rows = Array.from({ length: 25 }, (_, n) => ({
+      id: id(200 + n),
+      code: `WO-${200 + n}`,
+      name: "Inspect belt",
+    }));
+    const html = result({
+      value: {
+        ...answer,
+        figures: { ...answer.figures, work_orders: { count: 40, rows } },
+      },
+      loading: false,
+      problem: null,
+    });
+    assert.ok(buttonNamed(html, "Work orders: show 10 more"));
+    assert.match(html, /WO-209 /);
+    assert.doesNotMatch(html, /WO-210 /);
+    assert.match(html, /15 more can’t be listed here/);
   });
 
   it("offers another try when it helps and shows nothing once access ends", () => {

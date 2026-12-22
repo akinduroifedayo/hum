@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { ReportCombination } from "@hum/session";
+import { useCallback, useEffect, useState } from "react";
 import "../builder/report-builder.css";
 import "./combined.css";
 import { CombinedResult } from "./CombinedResult.tsx";
@@ -11,6 +12,7 @@ const ownApi = createCombinedApi();
 
 interface SectionProps {
   site: string;
+  timeZone: string;
   items: readonly ReportCombination[];
   api?: CombinedApi;
   /** Another value reads the records again. */
@@ -24,19 +26,26 @@ interface SectionProps {
 
 function CombinedCard({
   site,
+  timeZone,
   item,
   api,
   refresh,
   selected,
   disabled,
+  onGone,
   onEdit,
   onOpenOrder,
 }: Omit<SectionProps, "items" | "api" | "refresh"> & {
   item: ReportCombination;
   api: CombinedApi;
   refresh: string;
+  onGone: () => void;
 }) {
   const { retry, ...now } = useCombinedAnswer(site, item, api, refresh);
+  const gone = now.problem === "gone";
+  useEffect(() => {
+    if (gone) onGone();
+  }, [gone, onGone]);
   const name = combinationName(item, now.value?.words ?? null);
   return (
     <article
@@ -62,6 +71,7 @@ function CombinedCard({
         item={item}
         name={name}
         now={now}
+        timeZone={timeZone}
         onRetry={retry}
         onOpenOrder={onOpenOrder}
       />
@@ -69,7 +79,10 @@ function CombinedCard({
   );
 }
 
-/** A report's combined records, each read with the viewer's own access. */
+/**
+ * A report's combined records, each read with the viewer's own access. When
+ * one finds that access has ended, every other one checks again.
+ */
 export function CombinedSection({
   site,
   items,
@@ -77,6 +90,9 @@ export function CombinedSection({
   refresh = "",
   ...props
 }: SectionProps) {
+  const reading = `${site}:${refresh}`;
+  const [goneAt, setGoneAt] = useState<string | null>(null);
+  const onGone = useCallback(() => setGoneAt(reading), [reading]);
   if (items.length === 0) return null;
   return (
     <section
@@ -86,6 +102,7 @@ export function CombinedSection({
       <h2 className="hum-type-title-section">
         {t("web.report-combined.heading")}
       </h2>
+      <p className="rb-note">{t("web.report-combined.independent")}</p>
       {items.map((item) => (
         <CombinedCard
           key={`${site}:${item.id}`}
@@ -93,7 +110,8 @@ export function CombinedSection({
           site={site}
           item={item}
           api={api}
-          refresh={refresh}
+          refresh={goneAt === reading ? `${reading}:gone` : reading}
+          onGone={onGone}
         />
       ))}
     </section>

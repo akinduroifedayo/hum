@@ -70,6 +70,9 @@ export const runDeliverable = (
         source: { kind: "run", run_id: state.run.id },
         run: !state.running && state.run.state === "ready" ? state.run : null,
         saved: null,
+        ...(state.definition.combined && {
+          combined: state.definition.combined.length,
+        }),
       }
     : null;
 

@@ -29,6 +29,7 @@ import { SectionLoadFailed, SkeletonLines } from "../../shell/States.tsx";
 import type { ToastAction } from "../../shell/Toast.tsx";
 import { statesCopy } from "../../states-copy.ts";
 import { chartName } from "../builder/builder-words.ts";
+import { CombinedLeftOut } from "../combined/CombinedLeftOut.tsx";
 import { RecordsSheet } from "../viewer/RecordsSheet.tsx";
 import { DeliveryStatus, formatName } from "./DeliveryStatus.tsx";
 import {
@@ -515,6 +516,7 @@ export function ReportDeliverySheet({
           {t("web.report-delivery.scheduleTab")}
         </SegmentedControlItem>
       </SegmentedControl>
+      <CombinedLeftOut from="delivery" count={report.combined ?? 0} />
       {view === "export" ? (
         <ExportPanel delivery={delivery} report={report} file={file} />
       ) : null}

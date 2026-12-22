@@ -471,6 +471,7 @@ function OpenReport({
           />
           <CombinedSection
             site={site}
+            timeZone={timeZone}
             items={(draftDefinition ?? state.definition).combined ?? []}
             refresh={run?.id ?? ""}
             onOpenOrder={openOrder}

@@ -62,8 +62,13 @@ const { Toast, toastAtSite } = await import("../src/shell/Toast.tsx");
 const { DeliveryStatus } = await import(
   "../src/reports/delivery/DeliveryStatus.tsx"
 );
-const { PdfCharts, HandoverRecordsSheet, ReportExportAction, ReportFile } =
-  await import("../src/reports/delivery/ReportDelivery.tsx");
+const {
+  PdfCharts,
+  HandoverRecordsSheet,
+  ReportDeliverySheet,
+  ReportExportAction,
+  ReportFile,
+} = await import("../src/reports/delivery/ReportDelivery.tsx");
 const { BacklogReport } = await import("../src/reports/BacklogReport.tsx");
 const { HandoverPanel } = await import(
   "../src/reports/delivery/HandoverPanel.tsx"
@@ -613,6 +618,41 @@ const schedulePanel = (
       online: true,
     }),
   );
+
+describe("the export sheet of a report with combined records", () => {
+  const store = <T>(state: T) => ({
+    current: () => state,
+    subscribe: () => () => {},
+  });
+  const sheet = (view: string, combined?: number) =>
+    renderToStaticMarkup(
+      createElement(ReportDeliverySheet, {
+        delivery: {
+          files: {
+            ...store<DeliveryState>({ kind: "idle" }),
+            recoveryPending: () => false,
+            leftOut: () => [],
+          },
+          handover: store(handover),
+          schedules: store(scheduled),
+          view,
+          person: { person_id: id(20), name: "Sample Owner" },
+          timeZone: TIME_ZONE,
+          online: true,
+          open: () => {},
+          close: () => {},
+        },
+        report: { ...report, combined },
+      }),
+    );
+
+  it("says before a file, handover or email what it leaves out", () => {
+    for (const view of ["export", "handover", "schedule"]) {
+      assert.match(sheet(view, 2), /2 cards under Combined records aren’t/);
+      assert.doesNotMatch(sheet(view), /Combined records/);
+    }
+  });
+});
 
 describe("the schedule panel", () => {
   it("shows the next run on the site's clock", () => {

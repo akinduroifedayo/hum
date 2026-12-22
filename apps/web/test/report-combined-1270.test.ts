@@ -245,6 +245,29 @@ describe("the figures on their way", () => {
     });
   });
 
+  it("drops figures for earlier settings, and keeps them for the same ones", async () => {
+    const waiting: ((answer: Answer) => void)[] = [];
+    const told: { now: Loaded<ReportCombinationAnswer>; asked: string }[] = [];
+    const loader = createLatest<string, ReportCombinationAnswer>(
+      () => new Promise((resolve) => waiting.push(resolve)),
+      (now, asked) => told.push({ now, asked }),
+      (before, now) => before === now,
+    );
+    const first = loader.ask("last 7 days");
+    waiting[0]?.({ ok: true, value: answer });
+    await first;
+    void loader.ask("last 7 days");
+    assert.equal(told.at(-1)?.now.value, answer);
+    const changed = loader.ask("last 30 days");
+    assert.deepEqual(told.at(-1), {
+      now: { value: null, loading: true, problem: null },
+      asked: "last 30 days",
+    });
+    waiting[2]?.({ ok: false, error: { error: "no_connection" } });
+    await changed;
+    assert.equal(told.at(-1)?.now.value, null);
+  });
+
   it("asks again for a setting that changes figures, never for a title or chart type", () => {
     const item = newCombination(id(2));
     const settings = combinationSettings(item);

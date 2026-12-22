@@ -387,6 +387,7 @@ function Workspace({
           ) : null}
           <CombinedSection
             site={site}
+            timeZone={timeZone}
             items={combinations}
             selected={combination?.id ?? null}
             disabled={disabled}

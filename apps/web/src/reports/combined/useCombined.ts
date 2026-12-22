@@ -28,14 +28,21 @@ export function useCombinedAnswer(
   refresh: string,
 ): Loaded<ReportCombinationAnswer> & { retry: () => void } {
   const settings = combinationSettings(asked);
-  const [now, setNow] = useState<Loaded<ReportCombinationAnswer>>(opening);
+  const [shown, setShown] = useState<{
+    settings: string;
+    now: Loaded<ReportCombinationAnswer>;
+  }>({ settings, now: opening });
   const [attempt, setAttempt] = useState(0);
   const loader = useMemo(
     () =>
-      createLatest<Question, ReportCombinationAnswer>((question, signal) => {
-        const item: ReportCombination = JSON.parse(question.settings);
-        return api.answer(site, item, signal);
-      }, setNow),
+      createLatest<Question, ReportCombinationAnswer>(
+        (question, signal) => {
+          const item: ReportCombination = JSON.parse(question.settings);
+          return api.answer(site, item, signal);
+        },
+        (now, question) => setShown({ settings: question.settings, now }),
+        (before, now) => before.settings === now.settings,
+      ),
     [api, site],
   );
   useEffect(() => () => loader.stop(), [loader]);
@@ -46,6 +53,7 @@ export function useCombinedAnswer(
     );
     return () => clearTimeout(timer);
   }, [loader, settings, refresh, attempt]);
+  const now = shown.settings === settings ? shown.now : opening;
   return { ...now, retry: () => setAttempt((count) => count + 1) };
 }
 

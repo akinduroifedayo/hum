@@ -13,6 +13,7 @@ import { useCallback, useState } from "react";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { createReportSnapshotsApi } from "../../report-snapshots-api.ts";
+import { CombinedLeftOut } from "../combined/CombinedLeftOut.tsx";
 import {
   ActionNotice,
   AddPerson,
@@ -187,11 +188,14 @@ export function ReportSnapshots({
   online,
   onSignedOut,
   runId,
+  combined,
   people,
   onOpenSnapshot,
 }: Place & {
   /** The person's finished run of this report as published. */
   runId: string | null;
+  /** How many combined cards the report has, which a snapshot leaves out. */
+  combined: number;
   people: readonly SitePerson[];
   onOpenSnapshot: (snapshot: ReportSnapshot) => void;
 }) {
@@ -276,6 +280,7 @@ export function ReportSnapshots({
           )
         }
       </Loaded>
+      {runId ? <CombinedLeftOut from="snapshot" count={combined} /> : null}
       {runId ? (
         <NameForm
           label={t("web.report-library.snapshots.name")}

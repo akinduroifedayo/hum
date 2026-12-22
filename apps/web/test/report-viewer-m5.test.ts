@@ -20,6 +20,7 @@ import {
   resolveReportDefinition,
   type SavedReport,
 } from "@hum/session";
+import { newCombination } from "../src/reports/combined/combined-edits.ts";
 import { recordRows } from "../src/reports/viewer/record-rows.ts";
 import {
   createReportViewer,
@@ -239,6 +240,21 @@ describe("a custom report on the web", () => {
     assert.ok(current?.kind === "report");
     assert.equal(current.run_id, open().run?.id);
     assert.equal(current.view, null);
+  });
+
+  it("counts the combined cards an export or handover leaves out", async () => {
+    const { viewer, reports } = setUp();
+    await viewer.open(REPORT);
+    assert.equal(viewerDeliverable(viewer.current())?.combined, undefined);
+    reports.set(
+      REPORT,
+      saved({
+        revision: 2,
+        definition: { ...definition, combined: [newCombination(uuid(40))] },
+      }),
+    );
+    await viewer.refresh();
+    assert.equal(viewerDeliverable(viewer.current())?.combined, 1);
   });
 
   it("runs the reader's own filters, and offers them as a view, not a snapshot", async () => {

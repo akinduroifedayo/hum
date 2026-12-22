@@ -7,6 +7,7 @@ import {
   choicesCover,
   groupReportChart,
   type HomePin,
+  isPortableCombination,
   liveCrews,
   MAX_REPORT_NAME,
   MAX_REPORT_TAG,
@@ -347,6 +348,10 @@ export const copyName = (name: string): string =>
   t("web.report-library.duplicate.name", { name })
     .slice(0, MAX_REPORT_NAME)
     .trim();
+
+/** How many combined cards a template of the report can't keep. */
+export const templateLeavesOut = ({ combined }: ReportDefinition): number =>
+  (combined ?? []).filter((each) => !isPortableCombination(each)).length;
 
 /** What the owner has picked so far for something that depends on the report. */
 export interface DependentDraft {

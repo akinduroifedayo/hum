@@ -9,7 +9,7 @@ import {
   reportCoverageText,
   uncreditedText,
 } from "@hum/session";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TryAgain } from "../../shell/States.tsx";
 import { PlotView } from "../builder/ChartPreview.tsx";
 import { inOrder, SelectField } from "../builder/fields.tsx";
@@ -24,6 +24,8 @@ import {
   recordScopes,
   scopeTexts,
 } from "./combined-words.ts";
+
+const LIST_STEP = 10;
 
 type Available = Extract<CombinedAnswerFigures, { state: "available" }>;
 
@@ -186,15 +188,24 @@ function RecordList({
   records: CombinedRecordList;
   onOpen?: (id: string) => void;
 }) {
-  const more = records.count - records.rows.length;
+  const [limit, setLimit] = useState(LIST_STEP);
+  const list = useRef<HTMLUListElement>(null);
+  const shown = records.rows.slice(0, limit);
+  const next = Math.min(LIST_STEP, records.rows.length - shown.length);
+  const notListed = records.count - records.rows.length;
+  useEffect(() => {
+    if (limit === LIST_STEP) return;
+    const first = list.current?.children.item(limit - LIST_STEP);
+    if (first instanceof HTMLElement) first.focus();
+  }, [limit]);
   return (
     <section>
       <h4 className="hum-type-row-title">
         {title} ({records.count.toLocaleString()})
       </h4>
-      <ul className="rc-records">
-        {records.rows.map(({ id, code, name }) => (
-          <li key={id}>
+      <ul className="rc-records" ref={list}>
+        {shown.map(({ id, code, name }) => (
+          <li key={id} tabIndex={-1}>
             {onOpen ? (
               <button
                 type="button"
@@ -211,9 +222,21 @@ function RecordList({
           </li>
         ))}
       </ul>
-      {more > 0 ? (
+      {next > 0 ? (
+        <button
+          type="button"
+          className="rb-text-btn"
+          onClick={() => setLimit(limit + LIST_STEP)}
+        >
+          {t("web.report-combined.records.showMore", {
+            list: title,
+            count: next,
+          })}
+        </button>
+      ) : null}
+      {notListed > 0 ? (
         <p className="rb-note">
-          {t("web.report-combined.records.more", { count: more })}
+          {t("web.report-combined.records.notListed", { count: notListed })}
         </p>
       ) : null}
     </section>
@@ -249,11 +272,13 @@ function Records({
         ) : null}
         {scope.assets ? (
           <RecordList
+            key={`assets:${at}`}
             title={t("web.report-combined.records.assets")}
             records={scope.assets}
           />
         ) : null}
         <RecordList
+          key={`orders:${at}`}
           title={t("web.report-combined.records.workOrders")}
           records={scope.work_orders}
           onOpen={onOpenOrder}
@@ -267,11 +292,13 @@ function Answer({
   item,
   answer,
   name,
+  timeZone,
   onOpenOrder,
 }: {
   item: ReportCombination;
   answer: ReportCombinationAnswer;
   name: string;
+  timeZone: string;
   onOpenOrder?: (id: string) => void;
 }) {
   const { figures, words, credit } = answer;
@@ -279,9 +306,11 @@ function Answer({
   return (
     <>
       <ul className="rb-facts">
-        {inOrder(scopeTexts(item, answer)).map(({ item: text, key }) => (
-          <li key={key}>{text}</li>
-        ))}
+        {inOrder(scopeTexts(item, answer, timeZone)).map(
+          ({ item: text, key }) => (
+            <li key={key}>{text}</li>
+          ),
+        )}
       </ul>
       {coverage ? <p className="rb-notice">{coverage}</p> : null}
       {figures.state === "available" ? (
@@ -311,11 +340,13 @@ export function CombinedResult({
   item,
   name,
   now: { value, loading, problem },
+  timeZone,
   onRetry,
   onOpenOrder,
 }: {
   item: ReportCombination;
   name: string;
+  timeZone: string;
   now: Loaded<ReportCombinationAnswer>;
   onRetry: () => void;
   onOpenOrder?: (id: string) => void;
@@ -343,6 +374,7 @@ export function CombinedResult({
           item={item}
           answer={value}
           name={name}
+          timeZone={timeZone}
           onOpenOrder={onOpenOrder}
         />
       ) : null}
