@@ -182,6 +182,8 @@ export type ReportField =
   | BacklogViewField
   | "id"
   | "definition"
+  | "description"
+  | "formula"
   | "charts"
   | "group"
   | "dates"

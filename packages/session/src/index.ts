@@ -96,6 +96,7 @@ export * from "./report-calculation.ts";
 export * from "./report-calculation-text.ts";
 export * from "./report-chart-options.ts";
 export * from "./report-formula.ts";
+export * from "./report-formula-library.ts";
 export * from "./report-formula-text.ts";
 export * from "./request-suggestions.ts";
 export * from "./requests.ts";

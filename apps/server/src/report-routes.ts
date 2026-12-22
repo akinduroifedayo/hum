@@ -25,22 +25,26 @@ const STATUS = {
 const isRefusal = (result: object): result is ReportRefusal =>
   "error" in result;
 
-function answer(c: Context, result: object, status: 200 | 202 = 200): Response {
+export function answer(
+  c: Context,
+  result: object,
+  status: 200 | 202 = 200,
+): Response {
   c.header("Cache-Control", "no-store");
   return isRefusal(result)
     ? c.json({ error: result.error }, STATUS[result.error])
     : c.json(result, status);
 }
 
-const notFound = (c: Context) => answer(c, { error: "not_found" });
+export const notFound = (c: Context) => answer(c, { error: "not_found" });
 
-const idAt = (c: Context, name: "id" | "viewId"): string | null => {
+export const idAt = (c: Context, name: "id" | "viewId"): string | null => {
   const id = c.req.param(name) ?? "";
   return UUID.test(id) ? id.toLowerCase() : null;
 };
 
 /** Hands on a body that parses; anything else is a 400 naming the field. */
-async function withBody<T>(
+export async function withBody<T>(
   c: Context,
   parse: (body: unknown) => T,
   use: (input: T) => Promise<Response>,
