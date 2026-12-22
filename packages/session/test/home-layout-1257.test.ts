@@ -14,6 +14,7 @@ import {
   parseHomeLayout,
   parseHomeLayoutDraft,
   parseSaveHomeLayout,
+  plainHomeDesign,
   resizeHomePin,
 } from "../src/index.ts";
 
@@ -164,7 +165,12 @@ describe("reading a Home layout", () => {
   });
 
   it("reads the server's layout and draft, and refuses a part of one", () => {
-    const draft = { surface: "phone", ...input };
+    const draft = {
+      surface: "phone",
+      layout_id: null,
+      design: plainHomeDesign,
+      ...input,
+    };
     const layout = { ...draft, inherited: true, has_draft: false };
     assert.deepEqual(parseHomeLayoutDraft(draft), draft);
     assert.deepEqual(parseHomeLayout(layout), layout);

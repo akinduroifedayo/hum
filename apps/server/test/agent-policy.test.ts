@@ -151,6 +151,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       [
         "DELETE /api/push/device",
         "DELETE /api/sites/:siteId/backlog-views/:id",
+        "DELETE /api/sites/:siteId/home-layout-names/:id",
         "DELETE /api/sites/:siteId/home-layouts/:surface/draft",
         "DELETE /api/sites/:siteId/home-pins/:id",
         "DELETE /api/sites/:siteId/pm-compliance-views/:id",
@@ -184,9 +185,11 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/agents/:id/read-only",
         "PUT /api/notification-settings",
         "PUT /api/sites/:siteId/backlog-views/:id",
+        "PUT /api/sites/:siteId/home-layout-names/:id",
         "PUT /api/sites/:siteId/home-layouts/:surface",
         "PUT /api/sites/:siteId/home-layouts/:surface/draft",
         "PUT /api/sites/:siteId/home-pins/:id",
+        "PUT /api/sites/:siteId/home-starting-layout",
         "PUT /api/sites/:siteId/pm-compliance-views/:id",
         "PUT /api/work-orders/:id/readiness/:check",
       ],
@@ -236,6 +239,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/backlog-views": "person_only",
       "/api/sites/:siteId/home-pins": "person_only",
       "/api/sites/:siteId/pm-compliance-views": "person_only",
+      "/api/sites/:siteId/home-layout-names": "person_only",
       "/api/sites/:siteId/home-layouts/:surface": "person_only",
       "/api/sites/:siteId/home-layouts/:surface/draft": "person_only",
     });

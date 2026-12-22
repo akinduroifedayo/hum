@@ -1,4 +1,6 @@
+import { type HomeDesign, parseHomeDesign } from "./home-design.ts";
 import { bool, isObject, isUuid, SessionViewError } from "./parse.ts";
+import { SavedViewProblem } from "./saved-view.ts";
 
 const homeSurfaces = ["web", "phone"] as const;
 export type HomeSurface = (typeof homeSurfaces)[number];
@@ -12,15 +14,25 @@ export interface HomePlacement {
   size: HomePinSize;
 }
 
-/** What to save over the revision last read, in reading order. */
+export interface HomeLayoutContent {
+  /** In reading order. */
+  placements: HomePlacement[];
+  design: HomeDesign;
+}
+
+/** What to save over the revision last read. A design left out stays as it is. */
 export interface SaveHomeLayout {
   revision: number;
   placements: HomePlacement[];
+  design?: HomeDesign;
 }
 
 /** A person's unfinished changes: Home shows them only once saved. */
-export interface HomeLayoutDraft extends SaveHomeLayout {
+export interface HomeLayoutDraft extends HomeLayoutContent {
   surface: HomeSurface;
+  /** The named layout it belongs to; null is the original Home. */
+  layout_id: string | null;
+  revision: number;
 }
 
 /** Home as saved. It says a draft exists, never what is in it. */
@@ -97,23 +109,33 @@ export function parseSaveHomeLayout(
 ): SaveHomeLayout | { error: "bad_request"; field: keyof SaveHomeLayout } {
   const refuse = (field: keyof SaveHomeLayout) =>
     ({ error: "bad_request", field }) as const;
-  if (!isObject(body) || Object.keys(body).length !== 2)
-    return refuse("placements");
-  const { revision } = body;
+  if (!isObject(body)) return refuse("placements");
+  const { revision, placements: given, design, ...others } = body;
+  if (Object.keys(others).length > 0) return refuse("placements");
   if (!isHomeLayoutRevision(revision)) return refuse("revision");
-  const placements = placementsOf(body.placements);
-  return placements ? { revision, placements } : refuse("placements");
+  const placements = placementsOf(given);
+  if (!placements) return refuse("placements");
+  if (design === undefined) return { revision, placements };
+  try {
+    return { revision, placements, design: parseHomeDesign(design) };
+  } catch (err) {
+    if (!(err instanceof SavedViewProblem)) throw err;
+    return refuse("design");
+  }
 }
 
 export function parseHomeLayoutDraft(value: unknown): HomeLayoutDraft {
   if (!isObject(value)) throw new SessionViewError("layout is not an object");
   const surface = homeSurfaceOf(value.surface);
   if (!surface) throw new SessionViewError("layout.surface is not a surface");
-  const { revision, placements } = value;
+  const { layout_id, revision, placements } = value;
+  if (layout_id !== null && !isUuid(layout_id))
+    throw new SessionViewError("layout.layout_id is not an id");
   const saved = parseSaveHomeLayout({ revision, placements });
   if ("error" in saved)
     throw new SessionViewError(`layout.${saved.field} can't be read`);
-  return { surface, ...saved };
+  const design = parseHomeDesign(value.design);
+  return { surface, layout_id, ...saved, design };
 }
 
 export function parseHomeLayout(value: unknown): HomeLayout {

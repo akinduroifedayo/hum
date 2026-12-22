@@ -9,6 +9,7 @@ import {
   openingBacklogView,
   parseHomeLayout,
   parseHomeLayoutDraft,
+  plainHomeDesign,
 } from "@hum/session";
 import { createHomeLayoutsService } from "../src/home-layouts.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -132,10 +133,12 @@ async function setRoles(roles: string[]) {
 it("opens with the pins as they were added, and nothing saved", async () => {
   assert.deepEqual(await layout("web"), {
     surface: "web",
+    layout_id: null,
     revision: 0,
     inherited: false,
     has_draft: false,
     placements: opening(),
+    design: plainHomeDesign,
   });
   const none = await call(device, "GET", `${at("web")}/draft`);
   assert.deepEqual([none.status, none.body], [409, CHANGED]);
@@ -152,10 +155,12 @@ it("gives phones the web layout until they save their own, which leaves web alon
   const inherited = await layout("phone");
   assert.deepEqual(inherited, {
     surface: "phone",
+    layout_id: null,
     revision: 0,
     inherited: true,
     has_draft: false,
     placements: arranged(),
+    design: plainHomeDesign,
   });
 
   const own: HomePlacement[] = [
@@ -306,10 +311,12 @@ it("keeps a layout private to its person and site", async () => {
     const home = await call(token, "GET", at("web", on));
     assert.deepEqual(layoutIn(home), {
       surface: "web",
+      layout_id: null,
       revision: 0,
       inherited: false,
       has_draft: false,
       placements: [],
+      design: plainHomeDesign,
     });
     for (const placements of [
       arranged(),

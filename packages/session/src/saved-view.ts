@@ -56,18 +56,24 @@ export function oneOf<T extends string | number>(
   return found;
 }
 
-export function parseSaveView<S>(
-  body: unknown,
-  parseSettings: (value: unknown) => S,
-): SaveView<S> {
-  const given = exactly(body, ["name", "revision", "settings"], "settings");
-  const name = typeof given.name === "string" ? given.name.trim() : "";
+/** A name a person typed, trimmed. */
+export function savedName(value: unknown, field: string): string {
+  const name = typeof value === "string" ? value.trim() : "";
   if (
     name.length === 0 ||
     name.length > MAX_SAVED_VIEW_NAME ||
     /\p{Cc}/u.test(name)
   )
-    throw new SavedViewProblem("name");
+    throw new SavedViewProblem(field);
+  return name;
+}
+
+export function parseSaveView<S>(
+  body: unknown,
+  parseSettings: (value: unknown) => S,
+): SaveView<S> {
+  const given = exactly(body, ["name", "revision", "settings"], "settings");
+  const name = savedName(given.name, "name");
   const { revision } = given;
   if (
     typeof revision !== "number" ||
