@@ -151,13 +151,14 @@ Open **Reports** from the tab bar or **More**. It opens on the overview.
 
 ### Saved views and Home pins on the phone
 
-Save a filtered PM compliance view on web first. The phone opens, pins and deletes PM compliance views but can't save one. No view can be renamed here.
+Backlog views are saved from **Views**, and PM compliance views from the PM compliance report. No view can be renamed here.
 
 1. Filter the overview and press **Views**. The sheet is titled **Views and reports**. Under **Custom reports** are the **Backlog** and **PM compliance** views. Fill in **View name** and press **Save current Backlog view**.
-2. Clear the filters, then open the saved view from **Views**. The filters return. Open the PM compliance view. The report opens with its saved range and filters. Leave it and press **Open PM compliance**: it opens without them.
-3. Press **Actions for {name}** on each view and choose **Pin to Home**, then **Pin a copy**. Expect "Pinned to Home." and the pins under **On Home**. If this phone's Home is already arranged, a new pin waits under "New on desktop" until **Edit** adds it.
-4. On **Home**, press **Open Backlog** and **Open PM compliance** on the pins. Each opens with the pin's own filters. Back from Backlog, open **Reports**: the overview's earlier filters are back.
-5. **Remove from Home** asks first and keeps the saved view. **Delete view** on a view with a linked pin leaves "The saved view behind this widget was removed" on Home.
+2. Press **Open PM compliance**. Change the range, a filter and **Show first**, then press **Save this view**. Leave **View name** empty and press **Save view**: expect "Give the view a name." Name it and save. Expect "Saved “{name}”. Open it from Views in Reports." A name already used gives "You already have a view with this name." Offline, **Save this view** isn't offered.
+3. Clear the overview's filters, then open the saved Backlog view from **Views**. The filters return. Open the PM compliance view. The report opens with its saved range, filters and **Show first** choice. Leave it and press **Open PM compliance**: it opens without them.
+4. Press **Actions for {name}** on each view and choose **Pin to Home**, then **Pin a copy**. Expect "Pinned to Home." and the pins under **On Home**. If this phone's Home is already arranged, a new pin waits under "New on desktop" until **Edit** adds it.
+5. On **Home**, press **Open Backlog** and **Open PM compliance** on the pins. Each opens with the pin's own filters. Back from Backlog, open **Reports**: the overview's earlier filters are back.
+6. **Remove from Home** asks first and keeps the saved view. **Delete view** on a view with a linked pin leaves "The saved view behind this widget was removed" on Home.
 
 ### Custom reports on the phone
 
@@ -170,11 +171,14 @@ Publish the reports on web first. They are written there only. Use one report wi
 5. Press **Pin to Home** on a chart. Expect **Pinned to Home**. Close the report and check the chart on **Home**, adding it from "New on desktop" if Home is arranged. It shows the chart as published, without the reader's own filters. Press **Open report** on it: the same report opens, and Back returns to Home.
 6. Start a long report and press **Cancel**. Expect "Cancelled. No figures were prepared." Press **Try again**, then go back while it runs. A message says "{report} is ready", with **Open report**.
 7. Go offline with the report open. It says "Hum couldn’t check this report again. It shows as last read." Refresh Home offline: the pinned chart keeps its last figures and time, without **Open report**. Reconnect and refresh: **Open report** returns.
-8. Remove the reader's access on web, then background the app and return. The open report gives way to "Report not available". On Home the pin says "You can’t open this chart any more", with no figures and no **Open report**.
+8. Go offline again with the report open and press **View records**. Expect "Connect to Hum to load the records." and no rows, even for a chart whose figures are on screen. Reconnect and press **Try again**: the rows load.
+9. Open the report as a Viewer it is shared with, and leave it open. Remove their access on web. Without refreshing or leaving the app, press **View records**. No row shows, and the report gives way to "Report not available". Share it again and repeat on a connected chart after choosing a group.
+10. Share it again and open it. Remove the reader's access on web, then background the app and return. The open report gives way to "Report not available". On Home the pin says "You can’t open this chart any more", with no figures and no **Open report**.
+11. Open **Reports** > **Views**. Under **On Home** the pin from step 10 reads **Unavailable chart**. Share the report again and reopen **Views**: it shows the chart's title, or the report's name if it has none, and "Chart from {report}". Choose **Remove from Home**. **Cancel** keeps it. Confirm, and expect "Removed from Home." The saved views and the report are still listed. On **Home** the chart is gone without a pull to refresh. Compare with `GET /api/sites/:siteId/home-report-pins`.
 
-A custom chart pin isn't listed under **On Home** in **Views**, so remove it on web. Snapshots, handovers, schedules, sharing and custom report exports are web only.
+Snapshots, handovers, schedules, sharing and custom report exports are web only.
 
-Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOverview.tsx), [ViewsSheet.tsx](../../../../apps/mobile/src/reports/ViewsSheet.tsx), [CustomReportScreen.tsx](../../../../apps/mobile/src/reports/CustomReportScreen.tsx), [HomeWidgets.tsx](../../../../apps/mobile/src/home/HomeWidgets.tsx), [PhoneShell.tsx](../../../../apps/mobile/src/shell/PhoneShell.tsx). Retest: `custom-report-m5.test.ts`, `home-pin-open-m5.test.ts` and `reports-overview.test.ts` in `apps/mobile/test`.
+Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOverview.tsx), [ViewsSheet.tsx](../../../../apps/mobile/src/reports/ViewsSheet.tsx), [CustomReportScreen.tsx](../../../../apps/mobile/src/reports/CustomReportScreen.tsx), [HomeWidgets.tsx](../../../../apps/mobile/src/home/HomeWidgets.tsx), [PhoneShell.tsx](../../../../apps/mobile/src/shell/PhoneShell.tsx). Retest: `custom-report-m5.test.ts`, `home-pin-open-m5.test.ts`, `pm-view-save.test.ts` and `reports-overview.test.ts` in `apps/mobile/test`.
 
 ## Ask Hum
 
