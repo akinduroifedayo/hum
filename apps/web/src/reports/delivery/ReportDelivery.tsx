@@ -6,6 +6,7 @@ import type {
   ReportPerson,
 } from "@hum/session";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -46,10 +47,16 @@ import {
   createHandoverRecords,
   type HandoverRecordsPlace,
 } from "./handover-records.ts";
-import { createHandoverSession } from "./handover-session.ts";
+import {
+  createHandoverSession,
+  type HandoverSession,
+} from "./handover-session.ts";
 import { createReportScheduleApi } from "./report-schedule-api.ts";
 import { SchedulePanel } from "./SchedulePanel.tsx";
-import { createScheduleSession } from "./schedule-session.ts";
+import {
+  createScheduleSession,
+  type ScheduleSession,
+} from "./schedule-session.ts";
 import "./report-delivery.css";
 
 export type { DeliverableReport } from "./delivery-session.ts";
@@ -68,9 +75,12 @@ function useStore<T>(store: {
 /**
  * One person's report files, handover and schedules at a site. Mount it above
  * the report pages to keep a long file going while the person works elsewhere.
+ * A change of `access` starts all of it again, with only the person's own
+ * unsaved words and form.
  */
 export function useReportDelivery({
   site,
+  access,
   person,
   timeZone,
   online,
@@ -78,6 +88,8 @@ export function useReportDelivery({
   onSignedOut,
 }: {
   site: string;
+  /** The person, site and roles these answers are for (`siteVisitKey`). */
+  access: string;
   /** The person signed in, who a new schedule starts with. */
   person: ReportPerson;
   timeZone: string;
@@ -86,15 +98,34 @@ export function useReportDelivery({
     text: string,
     done?: boolean,
     action?: ToastAction,
-    siteId?: string,
+    access?: string,
   ) => void;
   onSignedOut: () => void;
 }) {
-  const latest = useRef({ site, notify, onSignedOut });
-  latest.current = { site, notify, onSignedOut };
-  const [view, setView] = useState<DeliveryView | null>(null);
+  const latest = useRef({ access, notify, onSignedOut });
+  latest.current = { access, notify, onSignedOut };
+  const { person_id } = person;
+  const [opened, setOpened] = useState<{
+    access: string;
+    view: DeliveryView;
+  } | null>(null);
+  const view = opened?.access === access ? opened.view : null;
+  const open = useCallback(
+    (next: DeliveryView) => setOpened({ access, view: next }),
+    [access],
+  );
+  const mounted = useRef<{
+    site: string;
+    person_id: string;
+    handover: HandoverSession;
+    schedules: ScheduleSession;
+  } | null>(null);
 
   const sessions = useMemo(() => {
+    const before =
+      mounted.current?.site === site && mounted.current.person_id === person_id
+        ? mounted.current
+        : null;
     const runs = createReportBuilderApi();
     const signedOut = () => latest.current.onSignedOut();
     const files: DeliverySession = createDeliverySession({
@@ -104,7 +135,7 @@ export function useReportDelivery({
       save: saveFile,
       onSignedOut: signedOut,
       announce: (outcome, ask) => {
-        if (latest.current.site !== site) return;
+        if (latest.current.access !== access) return;
         const format = formatName(ask.format);
         if (outcome === "failed") {
           latest.current.notify(t("web.report-delivery.failedToast"));
@@ -123,11 +154,11 @@ export function useReportDelivery({
               : {
                   label: t("web.report-delivery.openPreview"),
                   run: () => {
-                    setView("file");
+                    open("file");
                     void files.show();
                   },
                 },
-          site,
+          access,
         );
       },
     });
@@ -135,6 +166,7 @@ export function useReportDelivery({
       site,
       runs,
       api: createReportHandoverApi(),
+      left: before?.handover.left(),
       onSignedOut: signedOut,
     });
     return {
@@ -148,7 +180,7 @@ export function useReportDelivery({
             signedOut();
             return;
           }
-          setView("handover");
+          open("handover");
           void handover.again();
         },
       }),
@@ -156,21 +188,23 @@ export function useReportDelivery({
         site,
         api: createReportScheduleApi(),
         sharing: createReportSharingApi(),
+        left: before?.schedules.left(),
         onSignedOut: signedOut,
       }),
     };
-  }, [site]);
+  }, [site, access, person_id, open]);
 
-  useEffect(
-    () => () => {
-      sessions.files.close();
-      sessions.handover.close();
-      sessions.records.reader.close();
-      sessions.schedules.close();
-      setView(null);
-    },
-    [sessions],
-  );
+  useEffect(() => {
+    const { files, handover, records, schedules } = sessions;
+    mounted.current = { site, person_id, handover, schedules };
+    return () => {
+      files.close();
+      handover.close();
+      records.reader.close();
+      schedules.close();
+      setOpened(null);
+    };
+  }, [sessions, site, person_id]);
 
   return {
     ...sessions,
@@ -178,16 +212,16 @@ export function useReportDelivery({
     timeZone,
     online,
     view,
-    open: setView,
+    open,
     /** Opens the export a notification is about, as Hum has it now. */
     openRun: (run: string) => {
-      setView("file");
+      open("file");
       void sessions.files.recover(run);
     },
     close: () => {
       if (view === "file") sessions.files.dismissRecovery();
       void sessions.handover.keep();
-      setView(null);
+      setOpened(null);
     },
     /** The records behind a handover's figure, from the run that supports it. */
     showRecords: (figure: ReportFigureRef) => {

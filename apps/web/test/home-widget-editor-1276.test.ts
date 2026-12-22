@@ -22,9 +22,13 @@ import ts from "typescript";
 import {
   asksBeforeClosing,
   createHomeWidgetAuthor,
+  interruptedWidget,
+  keepWidgetDraft,
   newHomeWidget,
   reportFromHomeWidget,
   type WidgetAuthorApi,
+  type WidgetDraft,
+  type WidgetLeft,
   type WidgetStart,
 } from "../src/home/home-widget-author.ts";
 import {
@@ -166,12 +170,18 @@ function open(
   {
     filters = {},
     wait = async () => {},
-  }: { filters?: HomeFilters; wait?: (ms: number) => Promise<void> } = {},
+    draft,
+  }: {
+    filters?: HomeFilters;
+    wait?: (ms: number) => Promise<void>;
+    draft?: WidgetDraft;
+  } = {},
 ) {
   let runs = 100;
   const author = createHomeWidgetAuthor({
     site: "site-1",
     start,
+    draft,
     filters,
     api,
     newId: () => {
@@ -426,6 +436,56 @@ it("keeps a widget's formula when it is saved and copied to a report", async () 
   assert.partialDeepStrictEqual(report.definition.charts[0], {
     id: uuid(9),
     calculation: widget.chart.calculation,
+  });
+});
+
+describe("a role change while a widget is being edited", () => {
+  const visiting = () => ({ widget: null as WidgetLeft | null });
+
+  it("goes on with the unsaved settings, without the figures read before", async () => {
+    const desk = server();
+    const three = await pinned(desk, 1, "Line 3 cost", line3);
+    const { author, onChart } = open(desk, three);
+    await author.preview();
+    assert.ok(author.current().preview.result);
+    const visit = visiting();
+    const stop = keepWidgetDraft(author, visit, "manager", {
+      start: three,
+      filters: {},
+    });
+    assert.equal(visit.widget, null);
+    onChart((chart) =>
+      remakeChart(chart, { dates: { kind: "days", days: 90 } }),
+    );
+    assert.equal(interruptedWidget(visit, "manager"), null);
+    const ask = interruptedWidget(visit, "planner");
+    assert.ok(ask?.draft);
+    assert.deepEqual(Object.keys(ask.draft).sort(), ["chart", "home"]);
+    stop();
+    author.close();
+
+    const next = open(desk, ask.start, { draft: ask.draft }).author;
+    assert.equal(next.current().changed, true);
+    assert.equal(next.current().preview.result, null);
+    assert.ok(await next.save());
+    assert.partialDeepStrictEqual(desk.kept.get(three.id), {
+      revision: 2,
+      chart: { dates: { kind: "days", days: 90 } },
+    });
+  });
+
+  it("keeps nothing of a widget the person can't open any more", async () => {
+    const desk = server();
+    const start = newHomeWidget(uuid(1));
+    const { author, onChart } = open(desk, start);
+    const visit = visiting();
+    keepWidgetDraft(author, visit, "manager", { start, filters: null });
+    desk.world.startRefusal = "role_refused";
+    onChart((chart) => changeMeasure(chart, "backlog_hours"));
+    assert.ok(visit.widget);
+    await settle();
+    assert.equal(author.current().closed, true);
+    assert.equal(visit.widget, null);
   });
 });
 

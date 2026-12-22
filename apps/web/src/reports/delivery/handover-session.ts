@@ -50,6 +50,15 @@ export interface HandoverState {
     | null;
 }
 
+/** Words not saved yet, and what they are about; none of the report's figures. */
+export interface HandoverLeft {
+  readonly source: ReportRunSource;
+  readonly words: string;
+  /** The saved handover they belong to, if any. */
+  readonly id: string | null;
+  readonly unsavedId: string | null;
+}
+
 const CLOSED: HandoverState = {
   phase: "closed",
   source: null,
@@ -114,6 +123,7 @@ export function createHandoverSession({
   site,
   runs,
   api,
+  left = null,
   onSignedOut,
   newId = () => crypto.randomUUID(),
   wait,
@@ -121,15 +131,20 @@ export function createHandoverSession({
   site: string;
   runs: RunApi;
   api: HandoverApi;
+  /** What the person was typing when their access changed. */
+  left?: HandoverLeft | null;
   onSignedOut: () => void;
   newId?: () => string;
   wait?: Wait;
 }) {
   const follower = createFollower(wait);
   const listeners = new Set<() => void>();
-  let state = CLOSED;
+  let state: HandoverState = left
+    ? { ...CLOSED, source: left.source, words: left.words }
+    : CLOSED;
   /** Kept until it is saved, so a repeat after a lost answer makes one. */
-  let unsavedId: string | null = null;
+  let unsavedId = left?.unsavedId ?? null;
+  let leftId = left?.id ?? null;
   let given: string | null = null;
 
   function set(change: Partial<HandoverState>) {
@@ -140,6 +155,7 @@ export function createHandoverSession({
   function close() {
     follower.stop();
     unsavedId = null;
+    leftId = null;
     given = null;
     set(CLOSED);
   }
@@ -155,6 +171,7 @@ export function createHandoverSession({
       // The figures go with the access. The person's own words stay to copy.
       const { source, words } = state;
       unsavedId = null;
+      leftId = null;
       set({ ...CLOSED, source, words, phase: "problem", problem });
     } else set({ busy: null, problem });
   }
@@ -204,7 +221,7 @@ export function createHandoverSession({
     run: ReportRun | null,
   ): Promise<void> {
     const mine = follower.begin();
-    const id = state.saved?.id ?? null;
+    const id = state.saved?.id ?? leftId;
     const preparing = (progress: RunProgress | null, offline: boolean) =>
       set({ progress, offline, cancelling: follower.cancelling() });
     set({ phase: "preparing", source, run, busy: null, problem: null });
@@ -338,6 +355,7 @@ export function createHandoverSession({
       if (state.busy || state.phase !== "ready") return;
       if (hasUnsavedWords(state) && !(await save())) return;
       unsavedId = null;
+      leftId = null;
       set({
         phase: "preparing",
         saved: null,
@@ -362,6 +380,7 @@ export function createHandoverSession({
         }
       }
       unsavedId = null;
+      leftId = null;
       set({
         saved: null,
         words: "",
@@ -371,6 +390,14 @@ export function createHandoverSession({
         earlier: state.earlier.filter(({ id }) => id !== saved?.id),
       });
       return true;
+    },
+
+    /** The words a new session goes on with; null when every word is saved. */
+    left(): HandoverLeft | null {
+      const { source, words, saved } = state;
+      return source && words.trim() !== "" && hasUnsavedWords(state)
+        ? { source, words, id: saved?.id ?? leftId, unsavedId }
+        : null;
     },
 
     /** Saves words left behind when the person closes the sheet. */

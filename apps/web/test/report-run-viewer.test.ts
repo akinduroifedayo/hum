@@ -237,6 +237,35 @@ describe("access to a run", () => {
   });
 });
 
+describe("a role change at the same site", () => {
+  it("hides the run on show, even while it is prepared again, and reads it again", async () => {
+    const { viewer, open, server, cancelled, told } = setUp();
+    await viewer.open(RUN);
+    server.starts = "running";
+    const old = viewer.refresh();
+    await settled();
+    assert.equal(open().running, true);
+    assert.equal(open().run.results?.length, 1);
+
+    const reading = viewer.reauthorize();
+    assert.deepEqual(viewer.current(), { kind: "opening" });
+    assert.equal(runDeliverable(viewer.current()), null);
+    await reading;
+    await old;
+    assert.deepEqual([open().run.id, open().running], [RUN, false]);
+    assert.deepEqual(cancelled, [uuid(100)]);
+    assert.deepEqual(told, []);
+  });
+
+  it("keeps nothing of a run the new roles can't open", async () => {
+    const { viewer, server } = setUp();
+    await viewer.open(RUN);
+    server.error = "not_found";
+    await viewer.reauthorize();
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+  });
+});
+
 describe("a run still being prepared", () => {
   it("goes on while the person is away, then tells them", async () => {
     const { viewer, open, runs, server, told } = setUp("failed");

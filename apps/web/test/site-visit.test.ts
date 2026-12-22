@@ -39,6 +39,26 @@ function mount(
   return { store, leave, asked };
 }
 
+describe("whose answers a screen may keep", () => {
+  const holding = (...roles: Role[]) =>
+    siteVisitKey(
+      {
+        ...sampleSession,
+        rolesAt: {
+          ...sampleSession.rolesAt,
+          [sampleSession.currentSiteCode]: roles,
+        },
+      },
+      "person",
+    );
+
+  it("changes when a role at the same site goes, not when roles are listed in another order", () => {
+    const both = holding("Manager", "Planner");
+    assert.equal(holding("Planner", "Manager"), both);
+    assert.notEqual(holding("Planner"), both);
+  });
+});
+
 describe("the breakdown left open on Home", () => {
   it("opens again, read afresh, when Home comes back from a job", async () => {
     const visit = createHomeVisit();

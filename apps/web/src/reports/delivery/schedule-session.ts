@@ -114,6 +114,12 @@ export interface ScheduleState {
   >;
 }
 
+/** A form still being filled in, and the report it is for. */
+export interface ScheduleLeft {
+  readonly report: string;
+  readonly form: ScheduleForm;
+}
+
 const IDLE: ScheduleState = {
   load: "idle",
   schedules: [],
@@ -164,12 +170,15 @@ export function createScheduleSession({
   site,
   api,
   sharing,
+  left = null,
   onSignedOut,
   newId = () => crypto.randomUUID(),
 }: {
   site: string;
   api: ReturnType<typeof createReportScheduleApi>;
   sharing: Pick<ReturnType<typeof createReportSharingApi>, "read">;
+  /** The form the person had open when their access changed. */
+  left?: ScheduleLeft | null;
   onSignedOut: () => void;
   newId?: () => string;
 }) {
@@ -177,6 +186,7 @@ export function createScheduleSession({
   let state = IDLE;
   let about: { report: string; owner: ReportPerson } | null = null;
   let turn = 0;
+  let waiting = left;
 
   function set(change: Partial<ScheduleState>) {
     state = { ...state, ...change };
@@ -186,6 +196,7 @@ export function createScheduleSession({
   function close() {
     turn += 1;
     about = null;
+    waiting = null;
     set(IDLE);
   }
 
@@ -278,10 +289,17 @@ export function createScheduleSession({
     /** Opening the same report again keeps a form the person is filling in. */
     async open(report: string, owner: ReportPerson): Promise<void> {
       if (about?.report === report && state.load !== "idle") return;
+      const form = waiting?.report === report ? waiting.form : null;
       close();
       about = { report, owner };
+      if (form) set({ form });
       await load();
     },
+    /** The form a new session goes on with. */
+    left: (): ScheduleLeft | null =>
+      about && state.form
+        ? { report: about.report, form: state.form }
+        : waiting,
     reload: load,
 
     add() {

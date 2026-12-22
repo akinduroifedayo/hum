@@ -34,6 +34,7 @@ import { createHomeLayoutApi } from "../home-layout-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
 import { createMonitorApi } from "../monitor-api.ts";
 import { createHomeEditor, type HomeEditor } from "./home-editor.ts";
+import type { WidgetLeft } from "./home-widget-author.ts";
 
 /** What Home remembers while the person is on another page. Keep one per person and site. */
 export interface HomeVisit {
@@ -50,6 +51,8 @@ export interface HomeVisit {
   stock: ShortageVisit | null;
   /** Whether the Insight's work orders were open. */
   insightOpen: boolean;
+  /** Unsaved widget settings, for a role change that restarts Home under them. */
+  widget: WidgetLeft | null;
 }
 
 export const createHomeVisit = (): HomeVisit => ({
@@ -62,6 +65,7 @@ export const createHomeVisit = (): HomeVisit => ({
   offset: 0,
   stock: null,
   insightOpen: false,
+  widget: null,
 });
 
 /** Where to land among the shortages, once: the row left, or the nearest still there. */

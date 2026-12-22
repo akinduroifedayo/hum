@@ -30,6 +30,7 @@ import { createHandoverRecords } from "../src/reports/delivery/handover-records.
 import {
   createHandoverSession,
   type HandoverApi,
+  type HandoverLeft,
 } from "../src/reports/delivery/handover-session.ts";
 import { createReportScheduleApi } from "../src/reports/delivery/report-schedule-api.ts";
 import {
@@ -37,6 +38,7 @@ import {
   createScheduleSession,
   newScheduleForm,
   readScheduleForm,
+  type ScheduleLeft,
 } from "../src/reports/delivery/schedule-session.ts";
 import {
   backlogScreenReport,
@@ -453,6 +455,33 @@ describe("making a report file", () => {
     answer();
     await going;
     assert.deepEqual([session.current().kind, saved.length], ["idle", 0]);
+  });
+
+  it("drops an open PDF preview at once, and one still on its way", async () => {
+    let answer = () => {};
+    let held = false;
+    const { session, saved, told } = delivery({
+      files: {
+        file: async () => {
+          if (held)
+            await new Promise<void>((resolve) => {
+              answer = resolve;
+            });
+          return ok(new Blob(["private"]));
+        },
+      },
+    });
+    await session.start(ask({ format: "pdf", handoff: "preview" }));
+    const shown = session.current();
+    assert.ok(shown.kind === "ready" && shown.preview);
+    held = true;
+    const late = session.show();
+    session.close();
+    assert.deepEqual(session.current(), { kind: "idle" });
+    answer();
+    await late;
+    assert.deepEqual(session.current(), { kind: "idle" });
+    assert.deepEqual([saved, told], [[], []]);
   });
 });
 
@@ -873,9 +902,11 @@ const handover = (
 function handovers(
   over: Partial<HandoverApi> = {},
   runs: Partial<RunApi> = {},
+  left: HandoverLeft | null = null,
 ) {
   return createHandoverSession({
     site: SITE,
+    left,
     runs: { start: unused, run: unused, cancel: unused, ...runs },
     api: {
       list: async () => ok([{ id: id(50), report_id: REPORT, updated_at: AT }]),
@@ -1052,6 +1083,39 @@ describe("a shift handover", () => {
     );
   });
 
+  it("goes on with unsaved words after a role change, with none of the old figures", async () => {
+    const before = handovers();
+    await before.check(source, run());
+    assert.equal(before.left(), null);
+    before.type("Pump out until Friday.");
+    const left = before.left();
+    assert.deepEqual(left, {
+      source,
+      words: "Pump out until Friday.",
+      id: id(50),
+      unsavedId: null,
+    });
+    before.close();
+
+    const opened: unknown[] = [];
+    const after = handovers(
+      {
+        open: async (_site, which, against) => {
+          opened.push([which, against]);
+          return ok(handover());
+        },
+      },
+      {},
+      left,
+    );
+    const waiting = after.current();
+    assert.deepEqual([waiting.run, waiting.saved], [null, null]);
+    await after.check(source, run({ id: id(11) }));
+    assert.deepEqual(opened, [[id(50), id(11)]]);
+    assert.equal(after.current().words, "Pump out until Friday.");
+    assert.equal(after.current().saved?.id, id(50));
+  });
+
   it("cancels preparing figures", async () => {
     const session = createHandoverSession({
       site: SITE,
@@ -1158,9 +1222,11 @@ const preview = (
 
 function schedules(
   over: Partial<ReturnType<typeof createReportScheduleApi>> = {},
+  left: ScheduleLeft | null = null,
 ) {
   return createScheduleSession({
     site: SITE,
+    left,
     api: {
       list: async () => ok([schedule()]),
       preview: async () => ok(preview()),
@@ -1262,6 +1328,36 @@ describe("scheduling a report", () => {
     const { form, problem, preview: shown } = session.current();
     assert.deepEqual([form?.time, form?.revision], ["06:15", 4]);
     assert.deepEqual([problem?.what, shown], ["changed", null]);
+  });
+
+  it("goes on with an open form after a role change, only while the report is still theirs", async () => {
+    const before = schedules();
+    await before.open(REPORT, owner);
+    before.edit(SCHEDULE);
+    before.change({ time: "06:15" });
+    await before.preview();
+    const left = before.left();
+    before.close();
+
+    const after = schedules({}, left);
+    assert.deepEqual(
+      [after.current().form, after.current().people],
+      [null, []],
+    );
+    await after.open(REPORT, owner);
+    assert.equal(after.current().form?.time, "06:15");
+    assert.equal(after.current().preview, null);
+
+    const elsewhere = schedules({}, left);
+    await elsewhere.open(id(9), owner);
+    assert.equal(elsewhere.current().form, null);
+
+    const refused = schedules({ list: async () => no("access_refused") }, left);
+    await refused.open(REPORT, owner);
+    assert.deepEqual(
+      [refused.current().load, refused.current().form],
+      ["gone", null],
+    );
   });
 
   it("pauses, resumes and sends a failed email again", async () => {

@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import type { HomeFilters, HomeWidget } from "@hum/session";
+import type { HomeWidget } from "@hum/session";
 import {
   type RefObject,
   useCallback,
@@ -34,20 +34,14 @@ import {
 import {
   asksBeforeClosing,
   createHomeWidgetAuthor,
+  type HomeWidgetAsk,
   type HomeWidgetAuthor,
+  keepWidgetDraft,
   type WidgetAuthorState,
-  type WidgetStart,
 } from "./home-widget-author.ts";
-import { useController, useStore } from "./useHome.ts";
+import { type HomeVisit, useController, useStore } from "./useHome.ts";
 
 const makeId = () => crypto.randomUUID();
-
-/** Which widget is open for editing, and what Home was filtered by then. */
-export interface HomeWidgetAsk {
-  start: WidgetStart;
-  /** Null while Home's filters are unread, so none can be followed yet. */
-  filters: HomeFilters | null;
-}
 
 function Preview({
   author,
@@ -333,7 +327,9 @@ export function HomeWidgetEditor({
 export function HomeWidgetPanel({
   siteId,
   timeZone,
-  ask: { start, filters },
+  ask,
+  access,
+  visit,
   onClose,
   onSaved,
   onRemoved,
@@ -341,10 +337,13 @@ export function HomeWidgetPanel({
   siteId: string;
   timeZone: string;
   ask: HomeWidgetAsk;
+  access: string;
+  visit: HomeVisit;
   onClose: (stale: boolean) => void;
   onSaved: (widget: HomeWidget) => void;
   onRemoved: (name: string) => void;
 }) {
+  const { start, filters, draft } = ask;
   const author = useController(() => {
     const { save } = createHomeWidgetsApi();
     const { remove } = createHomePinsApi();
@@ -352,6 +351,7 @@ export function HomeWidgetPanel({
     const made = createHomeWidgetAuthor({
       site: siteId,
       start,
+      draft,
       filters: filters ?? {},
       api: { save, remove, start: run, run: read, cancel },
     });
@@ -359,6 +359,10 @@ export function HomeWidgetPanel({
     return made;
   });
   const now = useStore(author, () => author?.current() ?? null);
+  useEffect(
+    () => (author ? keepWidgetDraft(author, visit, access, ask) : undefined),
+    [author, visit, access, ask],
+  );
   const records = useReportRecords(siteId);
   const formulas = useFormulaLibrary(siteId);
   return author && now ? (

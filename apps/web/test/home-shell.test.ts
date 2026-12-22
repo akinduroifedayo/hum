@@ -62,6 +62,14 @@ describe("coming back to Home", () => {
 
   const screen = between("<HomeScreen", "/>");
 
+  it("starts Home again under other roles, so no chart it read before stays", () => {
+    assert.match(screen, /<HomeScreen\s+key=\{visitKey\}/);
+    assert.match(
+      shell,
+      /const visitKey = siteVisitKey\(session, assetTypes\.identity\.personId\);/,
+    );
+  });
+
   const delivery = (id: string): ShortageDelivery => ({
     id,
     kind: "allocation",

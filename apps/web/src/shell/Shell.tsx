@@ -126,6 +126,7 @@ import { pageHeading, returnTarget } from "../focus-return.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
 import type { PinReport } from "../home/home-model.ts";
+import { siteVisitKey } from "../home/site-visit.ts";
 import { createHomeVisits } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
 import { QrCard } from "../labels/QrCard.tsx";
@@ -291,7 +292,7 @@ import {
   Toast,
   type ToastAction,
   type ToastMessage,
-  toastAtSite,
+  toastFor,
 } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
@@ -441,6 +442,7 @@ export function Shell({
   const nav = useNav();
   const sheet = useSheet();
   const site = currentSite(session);
+  const visitKey = siteVisitKey(session, assetTypes.identity.personId);
   const roleMayEdit = mayHere(session, "editAssetsAndLocations");
   const mayAddAssetDocuments = documentPowersIn(session, "asset").edit;
   const mainPhoto = useMemo<MainPhotoAccess>(
@@ -636,17 +638,20 @@ export function Shell({
   const drawerId = useId();
 
   const notify = useCallback(
-    (text: string, done = false, action?: ToastAction, siteId?: string) => {
+    (text: string, done = false, action?: ToastAction, access?: string) => {
       setToast((last) => ({
         id: (last?.id ?? 0) + 1,
         text,
         done,
         action,
-        ...(siteId !== undefined && { siteId }),
+        ...(access !== undefined && { access }),
       }));
     },
     [],
   );
+  useEffect(() => {
+    setToast((current) => toastFor(current, visitKey));
+  }, [visitKey]);
   const clearToast = useCallback(() => setToast(null), []);
   const clearExportToast = useCallback((text: string) => {
     setToast((current) => (current?.text === text ? null : current));
@@ -1137,6 +1142,7 @@ export function Shell({
     : undefined;
   const reportDelivery = useReportDelivery({
     site: site.id,
+    access: visitKey,
     person: {
       person_id: assetTypes.identity.personId,
       name: session.person.name,
@@ -1174,13 +1180,19 @@ export function Shell({
   const openSavedReportRef = useRef<() => void>(() => {});
   const reportViewer = useReportViewer({
     site: site.id,
+    access: visitKey,
     files: reportDelivery.files,
     announce: (report) => {
       if (settings === "reports" && reportPage?.kind === "report") return;
-      notify(t("web.report-viewer.ready", { report }), true, {
-        label: t("web.report-viewer.open"),
-        run: () => openSavedReportRef.current(),
-      });
+      notify(
+        t("web.report-viewer.ready", { report }),
+        true,
+        {
+          label: t("web.report-viewer.open"),
+          run: () => openSavedReportRef.current(),
+        },
+        visitKey,
+      );
     },
     onSignedOut: sites.onSitesChanged,
   });
@@ -1188,13 +1200,19 @@ export function Shell({
   const showReportRunRef = useRef<() => void>(() => {});
   const reportRun = useRunViewer({
     site: site.id,
+    access: visitKey,
     files: reportDelivery.files,
     announce: (report) => {
       if (settings === "reports" && reportPage?.kind === "run") return;
-      notify(t("web.report-viewer.ready", { report }), true, {
-        label: t("web.report-viewer.open"),
-        run: () => showReportRunRef.current(),
-      });
+      notify(
+        t("web.report-viewer.ready", { report }),
+        true,
+        {
+          label: t("web.report-viewer.open"),
+          run: () => showReportRunRef.current(),
+        },
+        visitKey,
+      );
     },
     onSignedOut: sites.onSitesChanged,
   });
@@ -1761,7 +1779,6 @@ export function Shell({
   useEffect(() => {
     if (requestSiteRef.current === site.id) return;
     requestSiteRef.current = site.id;
-    setToast((current) => toastAtSite(current, site.id));
     setTransferOpening(null);
     // An email link may just have opened a report at the new site.
     setReportPlace((was) => (was?.siteId === site.id ? was : null));
@@ -3075,7 +3092,7 @@ export function Shell({
             />
           ) : settings === "home" && workOrders ? (
             <HomeScreen
-              key={`${assetTypes.identity.personId}:${site.id}`}
+              key={visitKey}
               session={session}
               personId={assetTypes.identity.personId}
               online={sites.online}
@@ -3421,7 +3438,7 @@ export function Shell({
             pms.may.read &&
             reportPage?.kind === "snapshot" ? (
             <ReportSnapshotPage
-              key={`${site.id}:${reportPage.id}`}
+              key={`${visitKey}:${reportPage.id}`}
               site={site.id}
               siteName={site.name}
               timeZone={site.time_zone}
@@ -4392,7 +4409,7 @@ export function Shell({
               }
             />
           ) : null}
-          <Toast message={toastAtSite(toast, site.id)} onDone={clearToast} />
+          <Toast message={toastFor(toast, visitKey)} onDone={clearToast} />
         </div>
       </ShellContexts>
     </AuditContext.Provider>

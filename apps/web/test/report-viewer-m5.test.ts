@@ -214,6 +214,7 @@ function setUp({ first }: { first?: number } = {}) {
     return state;
   };
   return {
+    api,
     viewer,
     open,
     reports,
@@ -515,6 +516,96 @@ describe("access that ends", () => {
       hook,
       /kind === "gone" && was !== "gone"\) void viewer\.recheck/,
     );
+  });
+});
+
+describe("a role change at the same site", () => {
+  const holding = <A extends unknown[], T>(read: (...at: A) => Promise<T>) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return {
+      read: async (...at: A) => {
+        const answer = await read(...at);
+        await held;
+        return answer;
+      },
+      release,
+    };
+  };
+
+  it("hides every figure at once, then shows what the person may see now", async () => {
+    const { viewer, open, runs, sources } = setUp();
+    await viewer.open(REPORT);
+    await viewer.change((chart) => filterReportChart(chart, { priority: "1" }));
+    await viewer.openRecords({ chart: TABLE, group: null });
+    const { run, definition: chosen } = open();
+    assert.ok(run?.results);
+    const allowed = run.results.filter((result) => result.chart.id === TABLE);
+    runs.set(run.id, { ...run, results: allowed });
+    const started = sources.length;
+
+    const reading = viewer.reauthorize();
+    assert.deepEqual(viewer.current(), { kind: "opening" });
+    assert.equal(viewer.records.current(), null);
+    assert.equal(viewerDeliverable(viewer.current()), null);
+    await reading;
+    assert.deepEqual(open().results, allowed);
+    assert.deepEqual(open().definition, chosen);
+    assert.equal(viewer.records.current()?.ask.chart, TABLE);
+    assert.equal(sources.length, started);
+  });
+
+  it("drops a run started under the old roles and says nothing of it", async () => {
+    const { viewer, open, runs, cancelled, told, hold } = setUp();
+    hold.running = true;
+    const old = viewer.open(REPORT);
+    await settled();
+    const [first] = runs.keys();
+    assert.ok(first && open().running);
+    hold.running = false;
+    await viewer.reauthorize();
+    await old;
+    assert.deepEqual(cancelled, [first]);
+    assert.notEqual(open().run?.id, first);
+    assert.deepEqual(told, []);
+  });
+
+  it("ignores a report the old roles were still opening", async () => {
+    const { api, viewer } = setUp();
+    const stale = holding(api.open);
+    api.open = stale.read;
+    const old = viewer.open(REPORT);
+    api.open = async () => refusal("access_refused");
+    await viewer.reauthorize();
+    stale.release();
+    await old;
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+  });
+
+  it("ignores the rest of a chart read under the old roles", async () => {
+    const { api, viewer, open } = setUp({ first: 1 });
+    await viewer.open(REPORT);
+    const stale = holding(api.evidence);
+    api.evidence = stale.read;
+    const old = viewer.select(CHART, { key: "1" });
+    assert.ok(
+      viewerCharts(open()).some(({ effect }) => effect === "incomplete"),
+    );
+    api.evidence = async () => refusal("server_error");
+    await viewer.reauthorize();
+    const { results } = open();
+    stale.release();
+    await old;
+    assert.equal(open().results, results);
+  });
+
+  it("opens nothing that was closed", async () => {
+    const { viewer, sources } = setUp();
+    await viewer.reauthorize();
+    assert.deepEqual(viewer.current(), { kind: "closed" });
+    assert.deepEqual(sources, []);
   });
 });
 

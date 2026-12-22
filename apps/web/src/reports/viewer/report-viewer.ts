@@ -521,8 +521,11 @@ export function createReportViewer({
   async function complete(): Promise<void> {
     if (state.kind !== "open" || !state.run) return;
     const { run: ready } = state;
+    const mine = follower.current();
     const current = () =>
-      state.kind === "open" && state.run?.id === ready.id ? state : null;
+      follower.live(mine) && state.kind === "open" && state.run?.id === ready.id
+        ? state
+        : null;
     const short = viewerCharts(state).filter(
       ({ effect }) => effect === "incomplete",
     );
@@ -555,13 +558,18 @@ export function createReportViewer({
 
   /** A run still going checks access itself, so it isn't started over. */
   async function recheck(): Promise<void> {
-    if (state.kind === "open" && !state.running)
+    if (state.kind === "open" && !state.running) await reauthorize();
+  }
+
+  async function reauthorize(): Promise<void> {
+    if (state.kind === "open")
       await load({
         id: state.report.id,
         view: state.savedView,
         held: state,
         records: records.current()?.ask ?? null,
       });
+    else if (wanted && state.kind !== "closed") await load(wanted);
   }
 
   return {
@@ -584,6 +592,8 @@ export function createReportViewer({
     },
     /** Asks again whether the person may read it, and keeps their place. */
     recheck,
+    /** The person's roles changed: hides every figure at once, even mid-run, and reads again. */
+    reauthorize,
     async retry() {
       if (state.kind === "failed" && wanted) await load(wanted);
     },

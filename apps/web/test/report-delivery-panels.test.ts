@@ -10,11 +10,15 @@ import {
   type ReportHandoverStatement,
   type ReportRun,
   type ReportSchedule,
+  type Role,
   readHandoverAnswer,
   reportBacklogResult,
   reportEvidencePage,
+  sampleSession,
+  withRole,
 } from "@hum/session";
 import ts from "typescript";
+import { siteVisitKey } from "../src/home/site-visit.ts";
 import type { DeliveryState } from "../src/reports/delivery/delivery-session.ts";
 import { createHandoverRecords } from "../src/reports/delivery/handover-records.ts";
 import type { HandoverState } from "../src/reports/delivery/handover-session.ts";
@@ -58,7 +62,7 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Toast, toastAtSite } = await import("../src/shell/Toast.tsx");
+const { Toast, toastFor } = await import("../src/shell/Toast.tsx");
 const { DeliveryStatus } = await import(
   "../src/reports/delivery/DeliveryStatus.tsx"
 );
@@ -356,16 +360,18 @@ describe("the report header", () => {
     assert.match(head, /aria-haspopup="dialog"/);
   });
 
-  it("hides the previous site's ready action without bringing it back on return", () => {
-    const from = id(1);
-    const elsewhere = id(2);
+  it("hides the ready action under another role without bringing it back on return", () => {
+    const keyOf = (role: Role) =>
+      siteVisitKey(withRole(sampleSession, role), id(20));
+    const from = keyOf("Manager");
+    const elsewhere = keyOf("Viewer");
     const action = { label: "Open preview", run: () => {} };
-    const scoped = { id: 1, text: "PDF ready", siteId: from, action };
+    const scoped = { id: 1, text: "PDF ready", access: from, action };
     const global = { id: 2, text: "Settings saved" };
-    const render = (message: Parameters<typeof toastAtSite>[0], site: string) =>
+    const render = (message: Parameters<typeof toastFor>[0], access: string) =>
       renderToStaticMarkup(
         createElement(Toast, {
-          message: toastAtSite(message, site),
+          message: toastFor(message, access),
           onDone: () => {},
         }),
       );
@@ -375,13 +381,13 @@ describe("the report header", () => {
     assert.match(ready, /<button[^>]*>Open preview<\/button>/);
     assert.match(ready, /aria-label="Dismiss"/);
     assert.doesNotMatch(render(scoped, elsewhere), /PDF ready|Open preview/);
-    const cleared = toastAtSite(scoped, elsewhere);
+    const cleared = toastFor(scoped, elsewhere);
     assert.equal(cleared, null);
     assert.doesNotMatch(render(cleared, from), /PDF ready|Open preview/);
-    assert.equal(toastAtSite(global, elsewhere), global);
+    assert.equal(toastFor(global, elsewhere), global);
   });
 
-  it("scopes the ready export toast in the parent shell and clears it on a site change", () => {
+  it("scopes report toasts and the open sheet to the person's access in the parent shell", () => {
     const shell = readFileSync(new URL("shell/Shell.tsx", src), "utf8");
     const auth = readFileSync(new URL("auth/AuthApp.tsx", src), "utf8");
     const delivery = readFileSync(
@@ -389,18 +395,33 @@ describe("the report header", () => {
       "utf8",
     );
     assert.match(auth, /<Shell\s+session=\{session\}\s+sites=\{sites\}/);
-    assert.match(delivery, /if \(latest\.current\.site !== site\) return;/);
+    assert.match(delivery, /if \(latest\.current\.access !== access\) return;/);
     assert.match(
       delivery,
-      /t\("web.report-delivery.ready", \{ format \}\)[\s\S]*?\n\s+site,\s+\);/,
+      /t\("web.report-delivery.ready", \{ format \}\)[\s\S]*?\n\s+access,\s+\);/,
+    );
+    assert.match(
+      delivery,
+      /const view = opened\?\.access === access \? opened\.view : null;/,
     );
     assert.match(
       shell,
-      /setToast\(\(current\) => toastAtSite\(current, site\.id\)\);/,
+      /setToast\(\(current\) => toastFor\(current, visitKey\)\);\s+\}, \[visitKey\]\);/,
     );
     assert.match(
       shell,
-      /<Toast message=\{toastAtSite\(toast, site\.id\)\} onDone=\{clearToast\}/,
+      /<Toast message=\{toastFor\(toast, visitKey\)\} onDone=\{clearToast\}/,
+    );
+    for (const hook of ["ReportDelivery", "ReportViewer", "RunViewer"])
+      assert.match(
+        shell,
+        new RegExp(`use${hook}\\(\\{\\s+site: site\\.id,\\s+access: visitKey,`),
+      );
+    assert.equal(
+      shell.match(
+        /t\("web\.report-viewer\.ready", \{ report \}\),\s+true,\s+\{[^}]*\},\s+visitKey,/g,
+      )?.length,
+      2,
     );
   });
 

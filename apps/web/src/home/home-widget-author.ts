@@ -44,6 +44,23 @@ export interface WidgetStart {
   readonly home: readonly HomeFilterField[];
 }
 
+/** Unsaved settings of a widget; never its figures. */
+export type WidgetDraft = Pick<WidgetStart, "chart" | "home">;
+
+/** Which widget is open for editing, and what Home was filtered by then. */
+export interface HomeWidgetAsk {
+  readonly start: WidgetStart;
+  /** Null while Home's filters are unread, so none can be followed yet. */
+  readonly filters: HomeFilters | null;
+  readonly draft?: WidgetDraft;
+}
+
+/** An edit left open, and the access it was made under. */
+export interface WidgetLeft {
+  readonly access: string;
+  readonly ask: HomeWidgetAsk;
+}
+
 export type WidgetProblem =
   /** It was saved somewhere else since it was opened here. */
   "changed" | "record_not_here" | "no_connection" | "failed";
@@ -130,6 +147,7 @@ const problemOf = (error: string): WidgetProblem =>
 export function createHomeWidgetAuthor({
   site,
   start,
+  draft = start,
   filters,
   api,
   newId = () => crypto.randomUUID(),
@@ -137,6 +155,8 @@ export function createHomeWidgetAuthor({
 }: {
   site: string;
   start: WidgetStart;
+  /** Unsaved settings to go on with. */
+  draft?: WidgetDraft;
   /** What Home is filtered by, for the filters the widget takes from it. */
   filters: HomeFilters;
   api: WidgetAuthorApi;
@@ -157,12 +177,12 @@ export function createHomeWidgetAuthor({
     JSON.stringify(settingsOf(start.chart, start.home));
 
   let state: WidgetAuthorState = {
-    content: contentOf(start.chart),
-    chart: start.chart,
-    home: start.home,
-    fields: fieldsOf(start.chart),
+    content: contentOf(draft.chart),
+    chart: draft.chart,
+    home: draft.home,
+    fields: fieldsOf(draft.chart),
     isNew: start.revision === 0,
-    changed: false,
+    changed: isChanged(draft.chart, draft.home),
     busy: false,
     problem: null,
     preview: { running: false, result: null, problem: null },
@@ -375,3 +395,28 @@ export function createHomeWidgetAuthor({
 }
 
 export type HomeWidgetAuthor = ReturnType<typeof createHomeWidgetAuthor>;
+
+/** Keeps the unsaved settings in `visit` as they change, until the returned function is called. */
+export function keepWidgetDraft(
+  author: Pick<HomeWidgetAuthor, "current" | "subscribe">,
+  visit: { widget: WidgetLeft | null },
+  access: string,
+  ask: HomeWidgetAsk,
+): () => void {
+  const keep = () => {
+    const { chart, home, changed, closed } = author.current();
+    visit.widget =
+      changed && !closed
+        ? { access, ask: { ...ask, draft: { chart, home } } }
+        : null;
+  };
+  keep();
+  return author.subscribe(keep);
+}
+
+/** The edit a change of access interrupted; null for one the person walked away from. */
+export const interruptedWidget = (
+  { widget }: { readonly widget: WidgetLeft | null },
+  access: string,
+): HomeWidgetAsk | null =>
+  widget && widget.access !== access ? widget.ask : null;

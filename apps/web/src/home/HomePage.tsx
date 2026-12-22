@@ -59,7 +59,7 @@ import {
 } from "./HomeParts.tsx";
 import { PinBoard } from "./HomePins.tsx";
 import { RequestsHome } from "./HomeRequests.tsx";
-import { type HomeWidgetAsk, HomeWidgetPanel } from "./HomeWidgetPanel.tsx";
+import { HomeWidgetPanel } from "./HomeWidgetPanel.tsx";
 import {
   CrewSections,
   GuestWork,
@@ -75,7 +75,12 @@ import {
   type PinReport,
   splitAttention,
 } from "./home-model.ts";
-import { newHomeWidget } from "./home-widget-author.ts";
+import {
+  type HomeWidgetAsk,
+  interruptedWidget,
+  newHomeWidget,
+} from "./home-widget-author.ts";
+import { siteVisitKey } from "./site-visit.ts";
 import {
   type HomeVisit,
   useHomeEditor,
@@ -205,7 +210,7 @@ function PageHead({
   );
 }
 
-/** Home for the person signed in, at the current site. Give it a key per person and site. */
+/** Home for the person signed in, at the current site. Key it with `siteVisitKey`, so a role change keeps none of its answers. */
 export function HomePage(props: HomePageProps) {
   const { session, personId, online, works, visit, onOpenOrder } = props;
   const now = useMinute();
@@ -289,7 +294,17 @@ function Workspace({
   const [asking, setAsking] = useState<{ layout: string | null } | null>(null);
   const resuming = asking !== null && asking.layout === layoutId;
   const [said, setSaid] = useState("");
-  const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(null);
+  const visitKey = siteVisitKey(session, personId);
+  const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
+    interruptedWidget(visit, visitKey),
+  );
+  useEffect(() => {
+    if (visit.widget?.access === visitKey) visit.widget = null;
+  }, [visit, visitKey]);
+  const closeWidget = () => {
+    visit.widget = null;
+    setWidgetAsk(null);
+  };
   const addWidgetButton = useRef<HTMLButtonElement>(null);
 
   const sheet = useRef<HTMLElement>(null);
@@ -821,14 +836,16 @@ function Workspace({
           siteId={siteId}
           timeZone={context.timeZone}
           ask={widgetAsk}
+          access={visitKey}
+          visit={visit}
           onClose={(stale) => {
-            setWidgetAsk(null);
+            closeWidget();
             if (stale) void rereadWidget(widgetAsk.start);
           }}
           onSaved={({ chart: { title: name } }) => {
             const { start } = widgetAsk;
             const isNew = start.revision === 0;
-            setWidgetAsk(null);
+            closeWidget();
             setSaid(
               isNew
                 ? t("web.home.widget.added", { name })
@@ -843,7 +860,7 @@ function Workspace({
             void rereadWidget(start);
           }}
           onRemoved={(name) => {
-            setWidgetAsk(null);
+            closeWidget();
             setSaid(t("web.home.widget.removed", { name }));
             void monitor?.retry("pins");
             // The card that opened the panel is going, and focus with it.

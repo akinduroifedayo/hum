@@ -6,7 +6,7 @@ import {
   type RunViewer,
   type RunViewerState,
 } from "./run-viewer.ts";
-import { useRecheckOnLoss } from "./useReportViewer.ts";
+import { useReauthorize, useRecheckOnLoss } from "./useReportViewer.ts";
 
 export interface RunViewerControl {
   viewer: RunViewer;
@@ -16,11 +16,14 @@ export interface RunViewerControl {
 /** The run a person opened from its notification. Mount it above the report pages. */
 export function useRunViewer({
   site,
+  access,
   files,
   announce,
   onSignedOut,
 }: {
   site: string;
+  /** The person, site and roles its answers are for (`siteVisitKey`). */
+  access: string;
   files: DeliverySession;
   announce: (report: string) => void;
   onSignedOut: () => void;
@@ -39,6 +42,7 @@ export function useRunViewer({
   );
   useEffect(() => () => viewer.close(), [viewer]);
   useRecheckOnLoss(files, viewer);
+  useReauthorize(access, viewer);
   const state = useSyncExternalStore(
     viewer.subscribe,
     viewer.current,

@@ -103,6 +103,8 @@ export function createRunViewer({
   const listeners = new Set<() => void>();
   let state: RunViewerState = { kind: "closed" };
   let wanted: Wanted | null = null;
+  /** A run being prepared in place of the one on show. */
+  let replacing: string | null = null;
 
   function set(next: RunViewerState) {
     state = next;
@@ -134,6 +136,7 @@ export function createRunViewer({
 
   async function load(want: Wanted): Promise<void> {
     const mine = follower.begin();
+    replacing = null;
     wanted = want;
     records.close();
     set({ kind: "opening" });
@@ -167,6 +170,7 @@ export function createRunViewer({
     const startedAt = now();
     records.close();
     patch({ ...IDLE, running: true, problem: null });
+    replacing = id === from ? null : id;
     const outcome = await followRun(follower, mine, {
       api,
       site,
@@ -177,9 +181,9 @@ export function createRunViewer({
           patch({ progress: progress ?? state.progress, offline });
       },
     });
+    if (outcome.kind === "dropped") return;
+    replacing = null;
     switch (outcome.kind) {
-      case "dropped":
-        return;
       case "cancelled":
         patch({ ...IDLE, problem: "cancelled" });
         return;
@@ -206,12 +210,18 @@ export function createRunViewer({
   }
 
   async function recheck(): Promise<void> {
-    if (state.kind === "open" && !state.running)
+    if (state.kind === "open" && !state.running) await reauthorize();
+  }
+
+  async function reauthorize(): Promise<void> {
+    if (replacing) void api.cancel(site, replacing);
+    if (state.kind === "open")
       await load({
         id: state.run.id,
         held: state,
         records: records.current()?.ask ?? null,
       });
+    else if (wanted && state.kind !== "closed") await load(wanted);
   }
 
   return {
@@ -226,6 +236,8 @@ export function createRunViewer({
     open: (id: string) => load({ id, held: null, records: null }),
     /** Asks again whether the person may see it, and keeps their place. */
     recheck,
+    /** The person's roles changed: hides every figure at once, even mid-run, and reads again. */
+    reauthorize,
     async retry() {
       if (state.kind === "failed" && wanted) await load(wanted);
     },
@@ -244,6 +256,7 @@ export function createRunViewer({
       follower.stop();
       records.close();
       wanted = null;
+      replacing = null;
       set({ kind: "closed" });
     },
   };
