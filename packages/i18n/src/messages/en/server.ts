@@ -33,6 +33,8 @@ export const server = {
   "server.audit.partKit.pickedQuantity": "Picked quantity",
   "server.audit.partKit.readyAt": "Kit marked ready at",
   "server.audit.partKit.readyBy": "Kit marked ready by",
+  "server.backlog.definition":
+    "Backlog counts Approved and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once.",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",

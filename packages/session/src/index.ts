@@ -16,6 +16,7 @@ export * from "./asset-types.ts";
 export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
+export * from "./backlog.ts";
 export * from "./checklist.ts";
 export * from "./client-cost.ts";
 export * from "./close-out.ts";

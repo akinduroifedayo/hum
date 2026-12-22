@@ -10,15 +10,16 @@ import {
 } from "./pm-compliance-model.ts";
 import type { PmError } from "./pms-api.ts";
 
+export const parseReportError = (body: unknown): PmError | null =>
+  typeof body === "object" &&
+  body !== null &&
+  "error" in body &&
+  typeof body.error === "string"
+    ? { error: body.error }
+    : null;
+
 export function createPmComplianceApi(fetchImpl: Fetch = humFetch) {
-  const call = createCaller(fetchImpl, (body): PmError | null =>
-    typeof body === "object" &&
-    body !== null &&
-    "error" in body &&
-    typeof body.error === "string"
-      ? { error: body.error }
-      : null,
-  );
+  const call = createCaller(fetchImpl, parseReportError);
   const base = (site: string) =>
     `/api/sites/${encodeURIComponent(site)}/pm-compliance`;
   return {

@@ -6569,6 +6569,7 @@ export const web = {
   "web.asset-pms.heading": "PMs",
   "web.asset-pms.none": "No PMs on this asset yet.",
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
+  "web.reports.views": "Reports",
   "web.pm-compliance.title": "PM compliance",
   "web.pm-compliance.headFacts": "{site} · {group} · {dates}",
   "web.pm-compliance.dates": "{from} to {to}",

@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AppRequestSender,
+  backlogCopy,
   can,
   countUnread,
   currentSite,
@@ -56,6 +57,8 @@ import {
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
+import { BacklogBody, BacklogScreen } from "../backlog/BacklogScreen";
+import type { BacklogStore } from "../backlog/store.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
 import {
@@ -1176,6 +1179,7 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for a Manager who reads site records (#523). */
   compliance?: ComplianceStore | null;
+  backlog?: BacklogStore | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1225,6 +1229,7 @@ function Frame({
   ownRequests,
   syncedAt = null,
   compliance = null,
+  backlog = null,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -1304,6 +1309,8 @@ function Frame({
   } | null>(null);
   const [complianceSite, setComplianceSite] = useState<string | null>(null);
   useComplianceStore(compliance);
+  const [backlogSite, setBacklogSite] = useState<string | null>(null);
+  useComplianceStore(backlog);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1407,13 +1414,18 @@ function Frame({
   }, [site.id]);
   const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
   const complianceOpen = compliance !== null && complianceSite === site.id;
+  const readsBacklog = backlog !== null;
+  const backlogOpen = readsBacklog && backlogSite === site.id;
+  useEffect(() => {
+    setBacklogSite((was) => (readsBacklog && was === site.id ? was : null));
+  }, [readsBacklog, site.id]);
+  const reportOpen = complianceOpen || backlogOpen;
+  const linksOrders = reportOpen || tab === "reports";
   const orders = workOrders?.orders;
   const reportOrders = useMemo(
     () =>
-      complianceOpen && orders
-        ? new Set(orders.map((order) => order.id))
-        : null,
-    [complianceOpen, orders],
+      linksOrders && orders ? new Set(orders.map((order) => order.id)) : null,
+    [linksOrders, orders],
   );
   const pmList = pms?.facts.nodes;
   const workData = useMemo(
@@ -1616,7 +1628,7 @@ function Frame({
     flagsOpen !== null ||
     workOrderOpen !== null ||
     pmTrail.length > 0 ||
-    complianceOpen;
+    reportOpen;
   const tipAnchored = flagTipShows({
     onAssetPage,
     slotIsFlag,
@@ -1960,6 +1972,25 @@ function Frame({
       },
     });
   }, [proposalFailures]);
+  // The same for Backlog on the Reports tab, over the numbers in hand.
+  const backlogSlot = tab === "reports" ? backlog?.read() : undefined;
+  const backlogStale =
+    status.connection === "online" &&
+    backlogSlot?.status === "failed" &&
+    backlogSlot.saved !== null;
+  useEffect(() => {
+    if (!backlogStale || ios || !backlog) return;
+    setLater({
+      text: backlogCopy.loadFailed,
+      action: {
+        label: notificationCopy.tryAgain,
+        onPress: () => {
+          setLater(null);
+          void backlog.load();
+        },
+      },
+    });
+  }, [backlogStale, ios, backlog]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -2027,7 +2058,9 @@ function Frame({
         ? workOrderCopy.workOrders
         : tab === "requests"
           ? myRequestsTitle
-          : tabLabels[tab],
+          : tab === "reports"
+            ? backlogCopy.title
+            : tabLabels[tab],
     onOpenSheet: () => setSheetOpen(true),
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
@@ -2051,6 +2084,21 @@ function Frame({
       id,
       returnLabel: assets.asset?.code ?? tabLabels.assets,
     });
+  const backlogView = backlog
+    ? {
+        store: backlog,
+        timeZone: site.time_zone,
+        online: status.connection === "online",
+        covered: pmTrail.length > 0 || workOrderOpen !== null,
+        openable: reportOrders,
+        onOpenOrder: (id: string) =>
+          setWorkOrderOpen({
+            kind: "page",
+            id,
+            returnLabel: backlogCopy.title,
+          }),
+      }
+    : null;
   const workList = workOrders ? (
     <WorkOrdersList
       data={workOrders}
@@ -2105,6 +2153,7 @@ function Frame({
                 }
               : null,
           pmCompliance: compliance?.summary(PM_COMPLIANCE_START) ?? null,
+          backlog: backlog?.read() ?? null,
         }
       : null;
   const roleToday = roleInput ? roleTodayOf(roleInput) : null;
@@ -2122,6 +2171,10 @@ function Frame({
     onOpenCompliance: () => setComplianceSite(site.id),
     onRetryCompliance: () => {
       void compliance?.loadSummary(PM_COMPLIANCE_START);
+    },
+    onOpenBacklog: () => setBacklogSite(site.id),
+    onRetryBacklog: () => {
+      void backlog?.load();
     },
   };
   const badges = tabBadges(layout, tabBadge);
@@ -2251,7 +2304,7 @@ function Frame({
   const showingTransfer = !!transferApi && transferNotice?.siteId === site.id;
   const rootCovered =
     rootHidden ||
-    complianceOpen ||
+    reportOpen ||
     pmTrail.length > 0 ||
     showingSheet ||
     choosingAction ||
@@ -2715,6 +2768,12 @@ function Frame({
                     />
                   </View>
                 )
+              ) : tab === "reports" ? (
+                backlogView ? (
+                  <View style={ios ? styles.report : styles.reportFlat}>
+                    <BacklogBody {...backlogView} />
+                  </View>
+                ) : null
               ) : inboxFetching && fetching ? (
                 <FetchingRecord
                   code={fetching.code ?? fetching.name}
@@ -2917,6 +2976,14 @@ function Frame({
               </View>
             ) : null
           }
+        />
+      ) : null}
+      {backlogView && backlogOpen ? (
+        <BacklogScreen
+          key={`backlog:${site.id}`}
+          {...backlogView}
+          siteName={site.name}
+          onClose={() => setBacklogSite(null)}
         />
       ) : null}
       {compliance && complianceOpen ? (
@@ -3325,6 +3392,8 @@ const styles = StyleSheet.create({
   railItems: { gap: spacing.md, alignItems: "stretch" },
   railTab: { flex: 0 },
   moreFlat: { marginHorizontal: -screenMargin },
+  report: { gap: spacing.lg },
+  reportFlat: { gap: spacing.md, marginHorizontal: -screenMargin },
   messages: {
     position: "absolute",
     left: screenMargin,

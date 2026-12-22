@@ -98,7 +98,9 @@ import type { ComplianceStore, Slot } from "./store.ts";
 
 const noStore = { subscribe: () => () => {}, version: () => 0 };
 
-export function useComplianceStore(store: ComplianceStore | null) {
+export function useComplianceStore(
+  store: Pick<ComplianceStore, "subscribe" | "version"> | null,
+) {
   const { subscribe, version } = store ?? noStore;
   useSyncExternalStore(subscribe, version);
 }
@@ -374,7 +376,7 @@ export function OfflineLines({
 /** What didn't load: the `Load failed` pill, what Hum kept and `Try again`.
  * With no `onRetry` there is no connection: the offline glyph and what comes
  * back, since trying again could only fail (#722). */
-function LoadFailed({
+export function LoadFailed({
   title,
   body,
   onRetry,
@@ -439,7 +441,7 @@ function LoadFailed({
 }
 
 /** Android says a refresh failed in the Snackbar, over the numbers it kept. */
-function RefreshFailed({
+export function RefreshFailed({
   title,
   body,
   onRetry,

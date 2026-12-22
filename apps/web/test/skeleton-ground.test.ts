@@ -499,6 +499,16 @@ const hosts: Record<string, Host[]> = {
       /shell-sheet/,
     ]),
   ],
+  "reports/BacklogReport.tsx": [
+    own(
+      "Backlog report, in its card on the wash",
+      [
+        paint(".wash-card", "bg-sheet"),
+        ["reports/BacklogReport.tsx", /pmc-card wash-card">\s*<SkeletonLines/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/CyclesSheet.tsx": [
     own(
       "PM compliance cycles sheet",
