@@ -206,6 +206,8 @@ import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
+import { createMonitorService } from "./monitor.ts";
+import { mountMonitorRoutes } from "./monitor-routes.ts";
 import type { NameplateService } from "./nameplate.ts";
 import type {
   NotificationsError,
@@ -1265,13 +1267,18 @@ export function createApp({
     return found;
   }
 
-  // Only these look without counting as activity: the phone's session check
-  // and a sender's look at their request's refusals.
+  // Only these look without counting as activity: the phone's session check,
+  // a sender's look at their request's refusals, and Monitor's own refresh,
+  // which would otherwise keep an unattended screen signed in for good.
   const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
     // i18n-ignore: a route
     `GET ${SESSION_STATUS_PATH}`,
     // i18n-ignore: a route
     "GET /api/public/requests/:token/refusals",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/:widget",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/pins/:id",
   ]);
   const gate = createRouteGate(app, {
     pool: access,
@@ -3804,6 +3811,11 @@ export function createApp({
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
+  if (backlog && homePins && pmCompliance)
+    mountMonitorRoutes(
+      gate.routes,
+      createMonitorService({ pool: access, backlog, homePins, pmCompliance }),
+    );
 
   if (ask) {
     app.post(

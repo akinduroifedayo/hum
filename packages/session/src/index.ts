@@ -47,6 +47,8 @@ export * from "./manage.ts";
 export * from "./media.ts";
 export * from "./meter-forecast.ts";
 export * from "./meters.ts";
+export * from "./monitor.ts";
+export * from "./monitor-controller.ts";
 export * from "./nameplate.ts";
 export * from "./nameplate-draft.ts";
 export * from "./notification-inbox.ts";
