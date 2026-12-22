@@ -111,6 +111,7 @@ import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { backlogApi } from "./backlog/api.ts";
 import { backlogChangeStore } from "./backlog/change-store.ts";
 import { backlogScope, backlogStore } from "./backlog/store.ts";
+import { backlogViewsApi } from "./backlog/views-api.ts";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
 import { AssetCostRollup } from "./cost/AssetCostRollup";
 import { costApi } from "./cost/api.ts";
@@ -207,6 +208,11 @@ import {
   withdrawSkip,
 } from "./pms/store.ts";
 import { usePushRegistration, usePushTap } from "./push/phone";
+import { phoneArrangement } from "./reports/arrangement-storage.ts";
+import { exportStore } from "./reports/export-store.ts";
+import { overviewApi } from "./reports/overview-api.ts";
+import { overviewStore } from "./reports/overview-store.ts";
+import { shareReportCsv } from "./reports/share-report-csv.ts";
 import {
   assetReportOf,
   requestSignInRequired,
@@ -888,6 +894,35 @@ export function SignedIn({
     dataChanged: humWrites.subscribe,
     openers: homeOpeners,
   });
+  const reportsOverview = useMemo(() => {
+    if (!siteId || !backlogFor) return null;
+    const api = overviewApi(server, token, siteId);
+    const lost = (error: "signed_out" | "session_ended") =>
+      callbacks.current.onLost(error);
+    return {
+      overview: overviewStore({
+        api,
+        saved: phoneArrangement({ server, personId, siteId }),
+        now: Date.now,
+        onLost: lost,
+      }),
+      exporter: exportStore({
+        api: api.runs,
+        newId: newDeviceId,
+        share: shareReportCsv,
+        onLost: lost,
+      }),
+      views: backlogViewsApi(server, token, siteId),
+      onLost: lost,
+    };
+  }, [server, token, personId, siteId, backlogFor]);
+  useEffect(
+    () => () => {
+      reportsOverview?.overview.close();
+      reportsOverview?.exporter.close();
+    },
+    [reportsOverview],
+  );
   const homeShowsReports =
     held.includes("Manager") || held.includes("Supervisor");
   useEffect(() => {
@@ -2721,6 +2756,7 @@ export function SignedIn({
             ask={askHum}
             phoneHome={phoneHome}
             homeOpeners={homeOpeners}
+            reportsOverview={reportsOverview}
             purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,

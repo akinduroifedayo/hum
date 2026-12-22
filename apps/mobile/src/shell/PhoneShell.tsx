@@ -68,7 +68,7 @@ import { askReviewStands, askScopeHere, askWholeSite } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
-import { BacklogBody, BacklogScreen } from "../backlog/BacklogScreen";
+import { BacklogScreen } from "../backlog/BacklogScreen";
 import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -133,9 +133,9 @@ import { ShortagePurchaseScreen } from "../parts/ShortagePurchaseScreen.tsx";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
+import { complianceCopy } from "../pm-compliance/copy.ts";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
-  PmComplianceEntry,
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
@@ -149,6 +149,11 @@ import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { exportEndText, overviewCopy } from "../reports/overview-copy.ts";
+import {
+  ReportsOverview,
+  type ReportsOverviewProps,
+} from "../reports/ReportsOverview";
 import { shownLinkedStatus } from "../requests/linked.ts";
 import {
   MyRequests,
@@ -209,6 +214,8 @@ import {
   openPmFrom,
   orderAtRest,
   type PmsOpen,
+  pmShownIn,
+  showPmAt,
 } from "./pm-trail.ts";
 import { IconTile, SheetRows, SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
@@ -337,6 +344,7 @@ function InboxBar({
   background,
   onBack,
   pill,
+  ask,
 }: {
   back: string;
   /** Android's bar title when the pushed screen names itself, not its parent. */
@@ -345,16 +353,18 @@ function InboxBar({
   onBack: () => void;
   /** The fetching screen's own pill in the sync pill's place (#409 rule 9). */
   pill?: SyncPill | undefined;
+  ask?: AskParts | null;
 }) {
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
   const sync = pill ?? shellSyncPill(status.sync);
+  const askTrigger = ask?.trigger(true) ?? null;
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
-    actions: false,
+    actions: !!ask,
     pillLabel: sync?.label ?? null,
   });
   // iOS: the sync pill's suffix gives way first, then the back pill steps
@@ -364,7 +374,7 @@ function InboxBar({
     title: null,
     inset: screenMargin * 2,
     sync,
-    trailing: null,
+    trailing: askTrigger,
   });
   return (
     <View
@@ -387,6 +397,7 @@ function InboxBar({
         </HumText>
       )}
       {sync ? <BarPill fit={fit.pill ?? layout.pill} pill={sync} /> : null}
+      {askTrigger}
       {fit.measure}
     </View>
   );
@@ -1221,6 +1232,11 @@ export interface PhoneShellProps {
   phoneHome?: PhoneHome | null;
   /** Where the shell puts the screens `phoneHome` opens. */
   homeOpeners?: { current: HomeOpeners };
+  /** The Reports tab's overview, for the people `backlog` is for. */
+  reportsOverview?: Pick<
+    ReportsOverviewProps,
+    "overview" | "exporter" | "views" | "onLost"
+  > | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1276,6 +1292,7 @@ function Frame({
   ask = null,
   phoneHome = null,
   homeOpeners,
+  reportsOverview = null,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -1357,6 +1374,7 @@ function Frame({
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
+  useComplianceStore(reportsOverview?.exporter ?? null);
   const backlogBefore = useBacklogBefore(phoneHome);
   const backlogAskFrom = useBacklogAskFrom(phoneHome);
   const homeScroll = useRef(0);
@@ -2078,6 +2096,20 @@ function Frame({
       },
     });
   }, [backlogStale, ios, backlog]);
+  // A report export that ends while the person is on another tab.
+  const exported = reportsOverview?.exporter.state().kind ?? "idle";
+  useEffect(() => {
+    const text = exportEndText(exported);
+    if (text === null || tab === "reports") return;
+    setLater({
+      text,
+      ms: UNDO_MS,
+      action: {
+        label: overviewCopy.exportOpen,
+        onPress: () => selectTab("reports"),
+      },
+    });
+  }, [exported]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -2138,10 +2170,20 @@ function Frame({
     workData.orders.some((order) => order.id === workOrderOpen.id)
       ? workOrderOpen.id
       : null;
+  const pmShown = pmShownIn(pmTrail);
+  const shownPm = [...(pmList ?? []), ...(pms?.routes ?? [])].find(
+    (node) => node.pm.id === pmShown,
+  )?.pm;
   const askHere = askScopeHere({
     order: openOrderId,
-    report: backlogOpen ? "backlog" : tab === "reports" ? "reports" : null,
-    filters: backlog?.view().filters,
+    pmAsset: shownPm?.asset_id,
+    report: backlogOpen
+      ? "backlog"
+      : complianceOpen || tab === "reports"
+        ? "reports"
+        : null,
+    // Backlog's filters say nothing about PM compliance.
+    filters: complianceOpen ? undefined : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   useAskPage(
@@ -2157,25 +2199,31 @@ function Frame({
       complianceOpen,
       workOrderOpen?.kind ?? null,
       pmTrail.length,
+      pmShown,
+      visibleMyRequests !== null,
       flagsOpen?.kind ?? null,
       screen ?? null,
     ]),
   );
   const orderPage =
     workOrderOpen?.kind === "page" ? orderAtRest(workOrderOpen) : null;
+  const askedFrom =
+    pmTrail.length > 0
+      ? (shownPm?.code ?? pmCopy.title)
+      : complianceOpen
+        ? complianceCopy.title
+        : backlogOpen
+          ? backlogCopy.title
+          : visibleMyRequests
+            ? myRequestsTitle
+            : ((tab === "assets" ? assets.asset?.code : null) ??
+              tabLabels[tab]);
   // Over another order, Back still goes where that order's Back went.
   const openCited = (id: string) =>
     setWorkOrderOpen(
       orderPage
         ? { ...orderPage, id }
-        : {
-            kind: "page",
-            id,
-            returnLabel: backlogOpen
-              ? backlogCopy.title
-              : ((tab === "assets" ? assets.asset?.code : null) ??
-                tabLabels[tab]),
-          },
+        : { kind: "page", id, returnLabel: askedFrom },
     );
   const askParts: AskParts | null = ask
     ? {
@@ -2218,9 +2266,7 @@ function Frame({
         ? workOrderCopy.workOrders
         : tab === "requests"
           ? myRequestsTitle
-          : tab === "reports"
-            ? backlogCopy.title
-            : tabLabels[tab],
+          : tabLabels[tab],
     onOpenSheet: () => setSheetOpen(true),
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
@@ -2270,7 +2316,7 @@ function Frame({
           setWorkOrderOpen({
             kind: "page",
             id,
-            returnLabel: backlogCopy.title,
+            returnLabel: backlogOpen ? backlogCopy.title : tabLabels.reports,
           });
         return {
           ...backlogReading,
@@ -2846,6 +2892,7 @@ function Frame({
           <MyRequests
             key={site.id}
             data={ownRequests}
+            ask={askParts}
             root={{
               bar: (
                 <View style={{ paddingTop: topInset + spacing.sm }}>
@@ -2867,19 +2914,23 @@ function Frame({
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
               {inboxPushed ? (
-                <InboxBar
-                  back={inboxBack}
-                  title={
-                    tab === "inbox" &&
-                    inboxList === "agent_proposals" &&
-                    !inboxDetail
-                      ? queueCopy.title
-                      : undefined
-                  }
-                  background={pageColor}
-                  onBack={inboxPop}
-                  pill={fetchingPill}
-                />
+                <>
+                  <InboxBar
+                    back={inboxBack}
+                    title={
+                      tab === "inbox" &&
+                      inboxList === "agent_proposals" &&
+                      !inboxDetail
+                        ? queueCopy.title
+                        : undefined
+                    }
+                    background={pageColor}
+                    onBack={inboxPop}
+                    pill={fetchingPill}
+                    ask={askParts}
+                  />
+                  {askParts?.strip}
+                </>
               ) : (
                 rootBar
               )}
@@ -2929,7 +2980,13 @@ function Frame({
               ]}
             >
               {inboxPushed || todaySource || roleFrame ? null : (
-                <View style={styles.scrolledTitle}>
+                <View
+                  style={
+                    tab === "reports"
+                      ? styles.reportTitle
+                      : styles.scrolledTitle
+                  }
+                >
                   {register ? (
                     <HumText
                       accessibilityRole="header"
@@ -2954,13 +3011,6 @@ function Frame({
               {tab === "home" && !todaySource && !roleFrame && phoneHome ? (
                 <View style={styles.homePanels}>
                   {homePanels([], editHome(true))}
-                </View>
-              ) : null}
-              {tab === "reports" && compliance ? (
-                <View style={ios ? styles.reportEntry : styles.moreFlat}>
-                  <PmComplianceEntry
-                    onOpen={() => setComplianceSite(site.id)}
-                  />
                 </View>
               ) : null}
               {roleFrame ? (
@@ -3051,9 +3101,38 @@ function Frame({
                   </View>
                 )
               ) : tab === "reports" ? (
-                backlogView ? (
+                backlogView && reportsOverview ? (
                   <View style={ios ? styles.report : styles.reportFlat}>
-                    <BacklogBody {...backlogView} />
+                    <ReportsOverview
+                      key={site.id}
+                      {...reportsOverview}
+                      backlog={backlogView.store}
+                      compliance={compliance}
+                      siteName={site.name}
+                      timeZone={backlogView.timeZone}
+                      online={backlogView.online}
+                      covered={backlogView.covered || backlogOpen}
+                      openable={backlogView.openable}
+                      change={backlogView.change}
+                      onOpenOrder={backlogView.onOpenOrder}
+                      onOpenBacklog={() => setBacklogSite(site.id)}
+                      onOpenCompliance={() => setComplianceSite(site.id)}
+                      onOpenPm={
+                        pms
+                          ? (pmId) =>
+                              setPmTrailIn({
+                                siteId: site.id,
+                                pms: [
+                                  {
+                                    pmId,
+                                    order: null,
+                                    back: tabLabels.reports,
+                                  },
+                                ],
+                              })
+                          : null
+                      }
+                    />
                   </View>
                 ) : null
               ) : inboxFetching && fetching ? (
@@ -3243,6 +3322,7 @@ function Frame({
           data={visibleMyRequests}
           initial={myRequestFrom ?? undefined}
           onClose={() => setMyRequestsSite(null)}
+          ask={askParts}
           scanFab={
             scanFromRequests ? (
               <View
@@ -3266,12 +3346,14 @@ function Frame({
           {...backlogView}
           ask={askParts}
           siteName={site.name}
+          backLabel={tabLabels[tab]}
           onClose={() => setBacklogSite(null)}
         />
       ) : null}
       {compliance && complianceOpen ? (
         <PmComplianceReport
           key={`compliance:${site.id}`}
+          ask={askParts}
           orderLinks={
             reportOrders
               ? {
@@ -3351,6 +3433,14 @@ function Frame({
             >
               <PmsScreen
                 data={pms}
+                ask={askParts}
+                onShow={(pmId) =>
+                  setPmTrailIn((was) =>
+                    was?.siteId === site.id
+                      ? { ...was, pms: showPmAt(was.pms, at, pmId) }
+                      : was,
+                  )
+                }
                 startAt={open.pmId}
                 from={open.order ? "work" : "more"}
                 back={open.back}
@@ -3721,7 +3811,7 @@ const styles = StyleSheet.create({
   railTab: { flex: 0 },
   moreFlat: { marginHorizontal: -screenMargin },
   report: { gap: spacing.lg },
-  reportEntry: { marginBottom: spacing.lg },
+  reportTitle: { marginBottom: spacing.unit },
   reportFlat: { gap: spacing.md, marginHorizontal: -screenMargin },
   messages: {
     position: "absolute",

@@ -45,6 +45,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import {
   Fab,
   fabHeight,
@@ -76,7 +77,7 @@ import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
-import { Banner, ScreenBar, Snackbar } from "../sites/ui";
+import { Banner, BarButton, ScreenBar, Snackbar } from "../sites/ui";
 import type { PmDetail, PmsApi } from "./api.ts";
 import {
   afterSaveWords,
@@ -203,6 +204,8 @@ type FormOpen = { kind: "new" } | { kind: "edit"; pmId: string };
 
 export function PmsScreen({
   data,
+  ask,
+  onShow,
   startAt,
   from,
   back,
@@ -213,6 +216,10 @@ export function PmsScreen({
   onClose,
 }: {
   data: PhonePms;
+  /** Left off the PM form, so an unsaved draft is never asked over. */
+  ask?: AskParts | null;
+  /** The PM or route now on screen, or null for the list. */
+  onShow?: (pmId: string | null) => void;
   /** Open straight on a PM's page: Back then leaves the PM screens. */
   startAt: string | null;
   from: "more" | "work";
@@ -225,6 +232,13 @@ export function PmsScreen({
   onClose: (message?: string) => void;
 }) {
   const [pmId, setPmId] = useState<string | null>(startAt);
+  const show = useRef(onShow);
+  useEffect(() => {
+    show.current = onShow;
+  });
+  useEffect(() => {
+    show.current?.(pmId);
+  }, [pmId]);
   const [form, setForm] = useState<FormOpen | null>(
     asset?.create ? { kind: "new" } : null,
   );
@@ -405,6 +419,7 @@ export function PmsScreen({
   const page = route ? (
     <RoutePage
       key={route.node.pm.id}
+      ask={ask}
       data={data}
       entry={route}
       synced={synced.has(route.node.pm.id)}
@@ -424,6 +439,7 @@ export function PmsScreen({
   ) : pmId ? (
     <PmPage
       key={pmId}
+      ask={ask}
       data={data}
       entry={entry ?? null}
       synced={synced.has(pmId)}
@@ -460,6 +476,7 @@ export function PmsScreen({
           }
         >
           <PmList
+            ask={ask}
             data={data}
             entries={entries}
             routes={routes}
@@ -480,6 +497,7 @@ export function PmsScreen({
       {stale ? (
         <Layer covered={covered}>
           <PmStaleList
+            ask={ask}
             data={data}
             synced={heldIds}
             covered={covered}
@@ -552,6 +570,7 @@ function backLabelFor(from: "more" | "work"): string {
 }
 
 function PmList({
+  ask,
   data,
   entries,
   routes,
@@ -561,6 +580,7 @@ function PmList({
   onNew,
   onStale,
 }: {
+  ask: AskParts | null | undefined;
   data: PhonePms;
   entries: readonly PmEntry[];
   routes: readonly RouteEntry[];
@@ -732,12 +752,18 @@ function PmList({
         kind="screen"
         title={ios ? null : pmCopy.title}
         back={{ label: backLabel, onPress: onBack }}
-        action={
-          ios && showNew
-            ? { label: pmCopy.newPm, align: "end", onPress: onNew }
-            : undefined
+        trailing={
+          ios && showNew ? (
+            <View style={styles.barEnd}>
+              {ask?.trigger(true)}
+              <BarButton label={pmCopy.newPm} align="end" onPress={onNew} />
+            </View>
+          ) : (
+            ask?.trigger(true)
+          )
         }
       />
+      {ask?.strip}
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
@@ -1071,6 +1097,7 @@ function SearchField({
 }
 
 function PmPage({
+  ask,
   data,
   entry,
   synced,
@@ -1084,6 +1111,7 @@ function PmPage({
   onIntervalApproved,
   onMessage,
 }: {
+  ask: AskParts | null | undefined;
   data: PhonePms;
   /** null until the phone holds the PM (a work order opened it early). */
   entry: PmEntry | null;
@@ -1162,7 +1190,9 @@ function PmPage({
           kind="screen"
           title={ios ? null : (pm?.code ?? pmCopy.title)}
           back={{ label: backLabel, onPress: onBack }}
+          trailing={ask?.trigger(true)}
         />
+        {ask?.strip}
         <ScrollView
           onScroll={data.audit?.maySee ? activity.onScroll : undefined}
           scrollEventThrottle={100}
@@ -1263,6 +1293,7 @@ function PmPage({
             <Layer key={`${page.kind}:${at}`} covered={at < pages.length - 1}>
               {page.kind === "history" ? (
                 <VersionHistoryPage
+                  ask={ask}
                   data={data}
                   pmId={pm.id}
                   back={backTo(at)}
@@ -1270,6 +1301,7 @@ function PmPage({
                 />
               ) : page.kind === "version" ? (
                 <VersionPage
+                  ask={ask}
                   data={data}
                   pmId={pm.id}
                   number={page.number}
@@ -1277,6 +1309,7 @@ function PmPage({
                 />
               ) : (
                 <ContentsPage
+                  ask={ask}
                   data={data}
                   pmId={pm.id}
                   kind={page.kind}
@@ -1745,6 +1778,7 @@ function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  barEnd: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   centre: { textAlign: "center" },
   strong: { fontWeight: "600" },
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },

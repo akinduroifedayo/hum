@@ -11,6 +11,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import { SecondaryAction, Section } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
@@ -46,8 +47,10 @@ export function PmStaleList({
   onRaised,
   onMessage,
   onBack,
+  ask,
 }: {
   data: PhonePms;
+  ask?: AskParts | null;
   synced: ReadonlySet<string>;
   covered: boolean;
   onOpenPm: (id: string) => void;
@@ -86,6 +89,8 @@ export function PmStaleList({
         title={pmStaleText.title()}
         detail={rows && rows.length > 0 ? pmStaleText.intro() : undefined}
         back={{ label: pmCopy.back, onPress: onBack }}
+        trailing={ask?.trigger(true)}
+        underBar={ask?.strip}
       >
         <RemoteState
           view={view}

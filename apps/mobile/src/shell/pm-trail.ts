@@ -10,7 +10,25 @@ export type PmsOpen = {
   asset?: { id: string; name: string; create: boolean };
   back?: string;
   reportBack?: { label: string; onPress: () => void };
+  /** The PM on screen now, null on the list; `pmId` until the screens say. */
+  showing?: string | null;
 };
+
+/** The PM or route on top of the trail, or null on the list and without one. */
+export function pmShownIn(trail: readonly PmsOpen[]): string | null {
+  const top = trail.at(-1);
+  if (!top) return null;
+  return top.showing === undefined ? top.pmId : top.showing;
+}
+
+/** The PM screens at `at` now show `pmId`, or their list. */
+export function showPmAt(
+  trail: readonly PmsOpen[],
+  at: number,
+  pmId: string | null,
+): PmsOpen[] {
+  return trail.map((open, i) => (i === at ? { ...open, showing: pmId } : open));
+}
 
 /** The page to come back to, without what it did once on opening. */
 export const orderAtRest = ({
