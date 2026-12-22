@@ -193,6 +193,29 @@ describe("reading a widget's answer", () => {
     );
   });
 
+  it("reads low stock with or without a maximum, and refuses one left out", () => {
+    const stock = (items: object[]) =>
+      parseMonitorAnswer("low_stock", sent({ items }), {
+        site: SITE,
+        filters: NONE,
+      }).data.items;
+    const item = {
+      target_id: "target-1",
+      part: { id: "part-1", code: "P-1", name: "Belt", stock_unit: "each" },
+      storeroom: { id: "room-1", name: "Main" },
+      available: 1,
+      minimum: 2,
+    };
+    const items = [
+      { ...item, maximum: 5 },
+      { ...item, target_id: "target-2", maximum: null },
+    ];
+    assert.deepEqual(stock(items), items);
+    assert.deepEqual(stock([]), []);
+    assert.throws(() => stock([item]));
+    assert.throws(() => stock([{ ...item, maximum: 5, minimum: null }]));
+  });
+
   it("shows a pinned indicator, bars or table, and an unread one as unread", () => {
     for (const presentation of ["headline", "bars", "table"] as const) {
       const pin = {

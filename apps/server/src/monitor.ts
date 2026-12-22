@@ -40,6 +40,7 @@ import { reportResultsNow } from "./report-cost.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import { crewsOf } from "./schedule.ts";
 import { recordsHere } from "./site-records.ts";
+import { stockBelowMinimum } from "./stock-below-minimum.ts";
 
 const { readablePmSite } = pmShared;
 const NOT_FOUND = { error: "not_found" } as const;
@@ -132,29 +133,21 @@ async function assignedWork(
   };
 }
 
-/** `part_stock_below_minimum` decides what is low, as it does for alerts. */
 async function lowStock(
   db: PoolClient,
   site: string,
 ): Promise<MonitorData["low_stock"]> {
   const { rows } = await db.query<MonitorStockItem>(
-    `SELECT t.id AS target_id,
+    `SELECT low.target_id,
        jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name,
          'stock_unit', p.stock_unit) AS part,
        jsonb_build_object('id', r.id, 'name', r.name) AS storeroom,
-       (SELECT sum(pb.on_hand - pb.reserved)::float8
-        FROM part_bin pb
-        JOIN storeroom_bin b ON b.id = pb.bin_id AND b.deleted_at IS NULL
-        WHERE pb.site_id = t.site_id AND pb.part_id = t.part_id
-          AND pb.storeroom_id = t.storeroom_id AND pb.deleted_at IS NULL
-       ) AS available,
-       t.minimum::float8 AS minimum, t.maximum::float8 AS maximum
-     FROM part_stock_below_minimum low
-     JOIN part_stock_target t ON t.id = low.target_id
-     JOIN part p ON p.id = t.part_id
-     JOIN storeroom r ON r.id = t.storeroom_id
-     WHERE low.site_id = $1
-     ORDER BY p.name, r.name, t.id`,
+       low.available::float8 AS available, low.minimum::float8 AS minimum,
+       low.maximum::float8 AS maximum
+     FROM (${stockBelowMinimum("$1")}) low
+     JOIN part p ON p.id = low.part_id
+     JOIN storeroom r ON r.id = low.storeroom_id
+     ORDER BY p.name, r.name, low.target_id`,
     [site],
   );
   return { items: rows };

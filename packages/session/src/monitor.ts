@@ -186,7 +186,8 @@ export interface MonitorStockItem {
   storeroom: { id: string; name: string };
   available: number;
   minimum: number;
-  maximum: number;
+  /** Null when only a minimum is set. */
+  maximum: number | null;
 }
 
 export interface MonitorActivity {
@@ -299,7 +300,8 @@ function parseStockItem(value: unknown): MonitorStockItem {
     storeroom: parseMonitorStoreroom(item.storeroom),
     available: amount(item.available, "item.available"),
     minimum: amount(item.minimum, "item.minimum"),
-    maximum: amount(item.maximum, "item.maximum"),
+    maximum:
+      item.maximum === null ? null : amount(item.maximum, "item.maximum"),
   };
 }
 

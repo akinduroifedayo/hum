@@ -11,6 +11,7 @@ import { readSnapshot } from "./backlog.ts";
 import { readSitePickList } from "./part-reservation-store.ts";
 import { pmShared } from "./pms.ts";
 import type { PurchasingService } from "./purchasing.ts";
+import { stockBelowMinimum } from "./stock-below-minimum.ts";
 
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
@@ -18,9 +19,8 @@ const ROLE_REFUSED = { error: "role_refused" } as const;
 export type ShortagesService = ReturnType<typeof createShortagesService>;
 
 /**
- * Parts below their minimum, as `part_stock_below_minimum` decides, and parts
- * a job the reader may see still lacks. A job they may not see adds no row,
- * name or count.
+ * Parts below their minimum, and parts a job the reader may see still lacks. A
+ * job they may not see adds no row, name or count.
  */
 async function readShortages(
   db: PoolClient,
@@ -55,10 +55,7 @@ async function readShortages(
        LEFT JOIN placed p ON p.work_order_id = n.work_order_id AND p.part_id = n.part_id
        GROUP BY n.work_order_id, n.part_id, n.units
        HAVING n.units > coalesce(sum(p.requested), 0)
-     ), low AS (
-       SELECT t.part_id, t.storeroom_id
-       FROM part_stock_below_minimum below JOIN part_stock_target t ON t.id = below.target_id
-       WHERE below.site_id = $1
+     ), low AS (${stockBelowMinimum("$1")}
      ), short AS (
        SELECT part_id, storeroom_id FROM needs
        UNION
