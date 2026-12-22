@@ -65,6 +65,7 @@ export * from "./plate-scenes.ts";
 export * from "./pm-ai-draft.ts";
 export * from "./pm-carries.ts";
 export * from "./pm-compliance.ts";
+export * from "./pm-compliance-comparison.ts";
 export * from "./pm-compliance-view.ts";
 export * from "./pm-contents.ts";
 export * from "./pm-draft-review.ts";

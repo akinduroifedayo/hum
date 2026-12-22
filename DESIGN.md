@@ -760,7 +760,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --signal-amber-bg: var(--hum-amber-tint);
   --signal-redline: var(--hum-redline-fill); --signal-redline-text: var(--hum-redline-text);
   --signal-redline-bg: var(--hum-redline-tint);
-  --data-series-1: var(--hum-iris-600);
+  --data-series-1: var(--hum-iris-600); --data-last-period: var(--hum-graphite-500);
 
   /* Component */
   --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
@@ -802,7 +802,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
-  --data-series-1: var(--hum-iris-300);
+  --data-series-1: var(--hum-iris-300); --data-last-period: var(--hum-graphite-600);
   --wash-page: linear-gradient(180deg, rgba(54, 88, 214, 0.22) 0px, rgba(54, 88, 214, 0.12) 150px, rgba(54, 88, 214, 0) 340px);
   --lift-bg: var(--bg-elevated);
   --lift-shadow: inset 0 1px 0 #9CB6FF, 0 0 0 1px rgba(255, 255, 255, 0.1);

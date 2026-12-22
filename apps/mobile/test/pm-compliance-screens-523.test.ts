@@ -187,6 +187,7 @@ const parts = [
   "MetaLine",
   "Note",
   "OptionSheet",
+  "PeriodComparison",
   "PrimaryButton",
   "PushedPage",
   "SecondaryAction",
@@ -542,6 +543,39 @@ describe("the PM compliance report on a phone", () => {
     assert.ok(titles.includes("By crew"));
     assert.ok(!titles.includes("By location"));
     assert.ok(!titles.includes("By PM"));
+  });
+
+  it("opens the earlier period's cycles from the comparison, which a copy saved before it leaves out", async () => {
+    const old = await opened(phone().store)();
+    assert.equal(named(old, "PeriodComparison").length, 0);
+
+    const { store, replies } = phone();
+    const period = {
+      from: "2026-10-14",
+      to: "2026-11-12",
+      due: 4,
+      on_time: 3,
+    };
+    replies.summary = {
+      kind: "ok",
+      value: session.parsePmComplianceAnswer({
+        ...report,
+        comparison: {
+          previous: { ...period, left_out: 0 },
+          recorded_from: "2025-01-01",
+          trend: { current: [], previous: [] },
+        },
+      }),
+    };
+    const show = opened(store);
+    const [compared] = named(await show(), "PeriodComparison");
+    assert.ok(compared);
+    (compared.onOpen as (opened: typeof period) => void)(period);
+    assert.deepEqual(named(await show(), "CyclesPage")[0]?.scope, {
+      number: "due",
+      group: { kind: "site" },
+      period,
+    });
   });
 
   it("says access ended on a crew's page too", async () => {

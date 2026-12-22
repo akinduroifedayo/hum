@@ -253,6 +253,61 @@ describe("location and PM breakdowns", () => {
   });
 });
 
+describe("the comparison with the period before", () => {
+  const step = { from: "2026-10-14", to: "2026-10-16", due: 4, on_time: 3 };
+  const comparison = {
+    previous: {
+      from: "2026-10-14",
+      to: "2026-11-12",
+      due: 4,
+      on_time: 3,
+      left_out: 1,
+    },
+    recorded_from: "2025-01-01",
+    trend: {
+      current: [{ ...step, from: "2026-11-13", to: "2026-11-15" }],
+      previous: [step],
+    },
+  };
+
+  it("keeps the comparison as sent, with no records as null", () => {
+    for (const recorded_from of ["2025-01-01", null]) {
+      const sent = { ...comparison, recorded_from };
+      assert.deepEqual(
+        parsePmComplianceAnswer({ ...answer, comparison: sent }).comparison,
+        sent,
+      );
+    }
+  });
+
+  it("reads a report saved before it, and refuses a malformed one", () => {
+    assert.equal("comparison" in parsePmComplianceAnswer(answer), false);
+    for (const wrong of [
+      null,
+      { ...comparison, previous: { ...comparison.previous, due: "4" } },
+      { ...comparison, recorded_from: 7 },
+      { ...comparison, trend: { current: [step] } },
+    ])
+      assert.throws(() =>
+        parsePmComplianceAnswer({ ...answer, comparison: wrong }),
+      );
+  });
+
+  it("asks for the earlier period's cycles by its own dates", () => {
+    assert.equal(
+      pmComplianceQuery(
+        { kind: "days", days: 30 },
+        {
+          number: "due",
+          group: { kind: "site" },
+          period: comparison.previous,
+        },
+      ),
+      "from=2026-10-14&to=2026-11-12",
+    );
+  });
+});
+
 describe("what a cycle's row says", () => {
   it("reads a late cycle with a done date as done, even with its order open", () => {
     for (const still_open of [false, true])

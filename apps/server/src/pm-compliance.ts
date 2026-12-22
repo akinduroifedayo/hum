@@ -8,6 +8,7 @@ import {
   PM_OUTCOMES,
   type PmAssetState,
   type PmComplianceAsset,
+  type PmComplianceComparison,
   type PmComplianceEnded,
   type PmComplianceFilter,
   type PmComplianceOrder,
@@ -20,8 +21,10 @@ import {
   type PmMode,
   type PmState,
   type PmTrigger,
+  pmComplianceComparison,
   pmComplianceCycles,
   pmCompliancePeriods,
+  pmCompliancePreviousRange,
   pmComplianceRange,
   pmComplianceReport,
   pmComplianceTargetProblem,
@@ -386,7 +389,12 @@ export function createPmComplianceService({
     person: string,
     site: string,
     query: Query,
-  ): Promise<PmComplianceReport | PmError | Bad> {
+    compares = false,
+  ): Promise<
+    | { report: PmComplianceReport; comparison: PmComplianceComparison | null }
+    | PmError
+    | Bad
+  > {
     const client = await pool.connect();
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -408,8 +416,17 @@ export function createPmComplianceService({
         today,
       );
       if ("problem" in range) return { error: "bad_request", ...range };
-      const facts = await loadFacts(client, site, at.time_zone, range);
-      return pmComplianceReport({ range, today, target: at.target, ...facts });
+      const before = compares ? pmCompliancePreviousRange(range) : null;
+      const loaded = await loadFacts(client, site, at.time_zone, {
+        from: before?.from ?? range.from,
+        to: range.to,
+      });
+      const facts = { range, today, target: at.target, ...loaded };
+      const report = pmComplianceReport(facts);
+      return {
+        report,
+        comparison: before && pmComplianceComparison(facts, before, report),
+      };
     } finally {
       await client.query("ROLLBACK");
       client.release();
@@ -427,12 +444,14 @@ export function createPmComplianceService({
 
   return {
     async summary(person: string, site: string, query: Query) {
-      const report = await reportFor(person, site, query);
-      if ("error" in report) return report;
+      const found = await reportFor(person, site, query, true);
+      if ("error" in found) return found;
+      const { report, comparison } = found;
       const { cycles, ...numbers } = report;
       return {
         ...numbers,
         periods: pmCompliancePeriods(report.range, cycles),
+        ...(comparison && { comparison }),
         assets_with_cycles: report.assets.length,
         definition: definition(report.site.target),
       };
@@ -441,8 +460,9 @@ export function createPmComplianceService({
     async cycles(person: string, site: string, query: Query) {
       const filter = filterOf(query);
       if ("error" in filter) return filter;
-      const report = await reportFor(person, site, query);
-      if ("error" in report) return report;
+      const found = await reportFor(person, site, query);
+      if ("error" in found) return found;
+      const { report } = found;
       return {
         range: report.range,
         definition: definition(
