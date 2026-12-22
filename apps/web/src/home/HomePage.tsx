@@ -54,6 +54,7 @@ import { HomeInsight, HomeWarnings } from "./HomeInsight.tsx";
 import {
   HomeCard,
   type HomeContext,
+  HomeDutyGroups,
   Quiet,
   SlotBody,
   WidgetFailed,
@@ -633,72 +634,83 @@ function Workspace({
         <div className="home-grid" inert={isEditing}>
           {monitor && state ? (
             <>
-              {has("my_shift") ? (
-                <ShiftSections
-                  session={session}
-                  personId={personId}
-                  works={works}
-                  holdReasons={words.reasons}
-                  categories={words.categories}
-                  visit={visit}
-                  context={context}
-                />
-              ) : null}
-              {has("crew") ? (
-                <CrewSections
-                  session={session}
-                  monitor={monitor}
-                  state={state}
-                  works={works}
-                  beside={pmCard}
-                  context={context}
-                />
-              ) : null}
-              {has("site") ? (
-                <SiteSections
-                  session={session}
-                  personId={personId}
-                  jobRunning={busyWithJob}
-                  visit={visit}
-                  context={context}
-                  onApproval={onApproval}
-                />
-              ) : null}
-              {has("planner") ? (
-                <PlannerSections
-                  session={session}
-                  personId={personId}
-                  visit={visit}
-                  context={context}
-                  onDay={onDay}
-                />
-              ) : null}
-              {has("shortages") ? (
-                <ShortageSections
-                  session={session}
-                  personId={personId}
-                  visit={visit}
-                  offset={offset}
-                  context={context}
-                  onPickList={onPickList}
-                  onReceipt={onReceipt}
-                />
-              ) : null}
-              {has("site_work") ? (
-                <SiteWork monitor={monitor} state={state} context={context} />
-              ) : null}
-              {summary ? <AdminSummary summary={summary} /> : null}
-              {insight ? (
-                <HomeInsight
-                  change={insight}
-                  monitor={monitor}
-                  visit={visit}
-                  offset={offset}
-                  context={context}
-                  onReport={onBacklogReport}
-                  onAsk={askHere}
-                />
-              ) : null}
+              <HomeDutyGroups
+                insight={
+                  insight ? (
+                    <HomeInsight
+                      change={insight}
+                      monitor={monitor}
+                      visit={visit}
+                      offset={offset}
+                      context={context}
+                      onReport={onBacklogReport}
+                      onAsk={askHere}
+                    />
+                  ) : null
+                }
+              >
+                {has("my_shift") ? (
+                  <ShiftSections
+                    session={session}
+                    personId={personId}
+                    works={works}
+                    holdReasons={words.reasons}
+                    categories={words.categories}
+                    visit={visit}
+                    context={context}
+                  />
+                ) : null}
+                {has("crew") ? (
+                  <CrewSections
+                    session={session}
+                    monitor={monitor}
+                    state={state}
+                    works={works}
+                    beside={pmCard}
+                    context={context}
+                  />
+                ) : null}
+                {has("site") ? (
+                  <>
+                    <SiteSections
+                      session={session}
+                      personId={personId}
+                      jobRunning={busyWithJob}
+                      visit={visit}
+                      context={context}
+                      onApproval={onApproval}
+                    />
+                    {has("site_work") ? (
+                      <SiteWork
+                        monitor={monitor}
+                        state={state}
+                        context={context}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+                {has("planner") ? (
+                  <PlannerSections
+                    session={session}
+                    personId={personId}
+                    visit={visit}
+                    context={context}
+                    onDay={onDay}
+                  />
+                ) : null}
+                {has("shortages") ? (
+                  <ShortageSections
+                    session={session}
+                    personId={personId}
+                    visit={visit}
+                    offset={offset}
+                    context={context}
+                    onPickList={onPickList}
+                    onReceipt={onReceipt}
+                  />
+                ) : null}
+                {summary ? <AdminSummary summary={summary} /> : null}
+              </HomeDutyGroups>
               {besidePm ? null : pmCard}
               {has("backlog") ? (
                 <HomeCard

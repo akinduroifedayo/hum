@@ -5,7 +5,7 @@ import {
   siteDayTime,
   type WorkOrder,
 } from "@hum/session";
-import { type ReactNode, useId } from "react";
+import { Children, type ReactNode, useId } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -19,6 +19,24 @@ export interface HomeContext {
   now: Date;
   /** Undefined where this person has no work order screen. */
   openOrder: ((id: string) => void) | undefined;
+}
+
+/** Keep the primary duty's cards together before the optional Insight. */
+export function HomeDutyGroups({
+  children,
+  insight,
+}: {
+  children: ReactNode;
+  insight: ReactNode;
+}) {
+  const [primary, ...remaining] = Children.toArray(children);
+  return (
+    <>
+      {primary}
+      {insight}
+      {remaining}
+    </>
+  );
 }
 
 export type CardSpan = "compact" | "half" | "wide" | "full";

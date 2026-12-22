@@ -52,12 +52,16 @@ registerHooks({
   },
 });
 
-const { createElement } = createRequire(import.meta.url)("react");
+const { createElement, Fragment } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Breakdown, SiteSections, SiteWork } = await import(
   "../src/home/HomeDuties.tsx"
 );
-const { HomeInsight } = await import("../src/home/HomeInsight.tsx");
+const { HomeInsight, HomeWarnings } = await import(
+  "../src/home/HomeInsight.tsx"
+);
+const { HomeDutyGroups } = await import("../src/home/HomeParts.tsx");
+const { BacklogAges } = await import("../src/home/HomeBacklog.tsx");
 const { PinCard } = await import("../src/home/HomePins.tsx");
 const { ReportNotOpen } = await import("../src/reports/viewer/ReportPage.tsx");
 
@@ -355,21 +359,76 @@ describe("the Insight's work orders", () => {
     locations: [],
     assigned: [],
   };
+  const observation = (insightOpen: boolean) =>
+    createElement(HomeInsight, {
+      change: compareBacklog(
+        backlog("2026-12-15T15:00:00.000Z", []),
+        backlog("2026-12-22T15:00:00.000Z", [joined]),
+      ),
+      monitor: { retry: async () => {} },
+      visit: { insightOpen },
+      offset: () => 0,
+      context,
+      onReport: () => {},
+      onAsk: undefined,
+    });
   const draw = (insightOpen: boolean) =>
-    renderToStaticMarkup(
-      createElement(HomeInsight, {
-        change: compareBacklog(
-          backlog("2026-12-15T15:00:00.000Z", []),
-          backlog("2026-12-22T15:00:00.000Z", [joined]),
-        ),
-        monitor: { retry: async () => {} },
-        visit: { insightOpen },
-        offset: () => 0,
-        context,
-        onReport: () => {},
-        onAsk: undefined,
-      }),
+    renderToStaticMarkup(observation(insightOpen));
+
+  const roles = (insight: ReturnType<typeof observation> | null) =>
+    createElement(
+      HomeDutyGroups,
+      { insight },
+      null,
+      createElement(
+        Fragment,
+        null,
+        createElement("h2", null, "My work"),
+        createElement("h2", null, "Crew attention"),
+      ),
+      createElement("h2", null, "Site performance"),
+      createElement("h2", null, "Stores"),
     );
+
+  it("places one Insight after the complete primary duty and before secondary duties", () => {
+    const html = renderToStaticMarkup(roles(observation(true)));
+    assert.match(
+      html,
+      /My work[\s\S]*Crew attention[\s\S]*Replace belt[\s\S]*Site performance[\s\S]*Stores/,
+    );
+    assert.equal(html.match(/Replace belt/g)?.length, 1);
+  });
+
+  it("leaves duties, required warnings and manual evidence in place without an Insight", () => {
+    const current = {
+      ...backlog("2026-12-22T15:00:00.000Z", [
+        joined,
+        { ...joined, id: "wo-2", code: "WO-0002", title: "Check seals" },
+      ]),
+      limits: { count: 1, hours: null },
+    };
+    const html = renderToStaticMarkup(
+      createElement(
+        Fragment,
+        null,
+        createElement(HomeWarnings, { backlog: current }),
+        roles(null),
+        createElement(BacklogAges, {
+          backlog: current,
+          change: null,
+          records: null,
+          context,
+          onReport: () => {},
+          onAsk: undefined,
+        }),
+      ),
+    );
+    assert.match(
+      html,
+      /home-warnings[\s\S]*My work[\s\S]*Crew attention[\s\S]*Site performance[\s\S]*Stores[\s\S]*Open in Reports[\s\S]*Replace belt/,
+    );
+    assert.doesNotMatch(html, /Hide insights|>Dismiss</);
+  });
 
   it("are open again after a return only if the person left them open", () => {
     assert.match(draw(true), /aria-expanded="true"[\s\S]*Replace belt/);
