@@ -322,6 +322,12 @@ test("a technician's offline follow-up is refused with planned labour and create
 
   const plannerPhone = await s.h.device(s.planner, "planner-read-back-phone");
   await plannerPhone.engine.syncUntilDrained();
+  const expected = createdIds.map((id) => ({
+    id,
+    step,
+    headcount: null,
+    labour: null,
+  }));
   for (const { store } of [phone, plannerPhone])
     assert.deepEqual(
       store
@@ -332,8 +338,9 @@ test("a technician's offline follow-up is refused with planned labour and create
           step: r.data.follow_up_step_id,
           headcount: r.data.planned_headcount,
           labour: r.data.labour_hours_override,
-        })),
-      createdIds.map((id) => ({ id, step, headcount: null, labour: null })),
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+      expected,
     );
 });
 

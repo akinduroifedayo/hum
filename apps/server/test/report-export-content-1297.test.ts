@@ -1077,7 +1077,7 @@ it("exports every digit of a long calculation, its periods and its change", () =
     assert.ok(digits.includes(`${shown}"`), shown);
 });
 
-const NOVEMBER_CLOSE ="2026-11-30T22:59:59.999Z";
+const NOVEMBER_CLOSE = "2026-11-30T22:59:59.999Z";
 const DECEMBER = {
   from: "2026-12-01",
   to: "2026-12-22",
