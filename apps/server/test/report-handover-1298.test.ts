@@ -872,8 +872,14 @@ it("saves nothing from an answer it can't support or a provider that fails", asy
 
 it("keeps a handover and a run from anyone else, any other site, and an ended run", async () => {
   const { id: which } = await run();
+  const readers = ["colleague", "admin"] as const;
+  const before = new Map<string, ReturnType<typeof parseReportHandovers>>();
+  for (const who of readers) {
+    const listed = await call(who, "GET", "report-handovers");
+    before.set(who, parseReportHandovers(listed.body));
+  }
   const { id } = await started({ commentary: "Mine alone" });
-  for (const who of ["colleague", "admin"] as const) {
+  for (const who of readers) {
     for (const res of [
       await open(who, id),
       await save(who, id, { commentary: "Taken over" }),
@@ -883,7 +889,7 @@ it("keeps a handover and a run from anyone else, any other site, and an ended ru
     ])
       answers(res, 404, "not_found");
     const listed = await call(who, "GET", "report-handovers");
-    assert.deepEqual(parseReportHandovers(listed.body), []);
+    assert.deepEqual(parseReportHandovers(listed.body), before.get(who));
   }
   const theirs = await started({}, "colleague");
   answers(await draft("colleague", theirs.id, which), 404, "not_found");
