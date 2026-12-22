@@ -461,9 +461,10 @@ export function PinCard({
             );
           }}
         </SlotBody>
-        {explains && card ? (
+        {explains && slot.value && card ? (
           <PinInsight
             card={card}
+            asOf={slot.value.as_of}
             name={name}
             context={context}
             onAsk={onAsk}

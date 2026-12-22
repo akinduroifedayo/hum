@@ -22,6 +22,8 @@ const RUN_AGAIN_MS = 1000;
 export interface PinExplained {
   /** Changes with the pin's settings, never with a refresh of its figures. */
   key: string;
+  /** Changes with each refresh, and with what this person may see in it. */
+  reading: string;
   from:
     | { kind: "run"; chart: string; source: ReportRunSource }
     | { kind: "pm"; view: PmComplianceViewSettings };
@@ -29,12 +31,16 @@ export interface PinExplained {
   ask: AskScope | null;
 }
 
-/** How to explain what a pin shows; null while it shows no figure. */
-export function pinExplained(card: MonitorPinCard): PinExplained | null {
+/** How to explain what a pin showed at `as_of`; null while it shows no figure. */
+export function pinExplained(
+  card: MonitorPinCard,
+  as_of: string,
+): PinExplained | null {
   if (card.state !== "shown") return null;
   if ("answer" in card)
     return {
       key: JSON.stringify([card.view.range, card.view.filters]),
+      reading: JSON.stringify([as_of, card.answer]),
       from: { kind: "pm", view: card.view },
       ask: null,
     };
@@ -42,6 +48,7 @@ export function pinExplained(card: MonitorPinCard): PinExplained | null {
   if ("figures" in card)
     return {
       key: JSON.stringify(card.chart),
+      reading: JSON.stringify([as_of, card.figures]),
       from: {
         kind: "run",
         chart: id,
@@ -56,6 +63,7 @@ export function pinExplained(card: MonitorPinCard): PinExplained | null {
   );
   return {
     key: JSON.stringify(chart),
+    reading: JSON.stringify([as_of, card.measures]),
     from: {
       kind: "run",
       chart: id,

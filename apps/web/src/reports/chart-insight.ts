@@ -56,6 +56,7 @@ export function createInsightReader({
   let state = CLOSED_INSIGHT;
   let moment: InsightMoment | null = null;
   let turn = 0;
+  let saving: Promise<unknown> | null = null;
 
   function patch(change: Partial<InsightState>) {
     state = { ...state, ...change };
@@ -71,6 +72,9 @@ export function createInsightReader({
     drop();
     const mine = turn;
     patch({ work: "reading", problem: null });
+    // Asked before a dismissal is kept, Hum would offer the same thing again.
+    if (saving) await saving;
+    if (mine !== turn) return;
     const answer = await source.explain();
     if (mine !== turn) return;
     if (answer.ok) {
@@ -101,18 +105,17 @@ export function createInsightReader({
         listeners.delete(listener);
       };
     },
-    /** Offline nothing can be checked, so nothing is kept. */
+    /**
+     * Nothing is kept from other figures, which this person may no longer see,
+     * or offline, where nothing can be checked.
+     */
     follow(next: InsightMoment) {
       if (moment?.online === next.online && moment.reading === next.reading)
         return;
       moment = next;
-      if (!next.online) {
-        drop();
-        patch({ online: false, answer: null, work: null, problem: null });
-        return;
-      }
-      patch({ online: true });
-      if (auto || state.open) void read(false);
+      drop();
+      patch({ online: next.online, answer: null, work: null, problem: null });
+      if (next.online && (auto || state.open)) void read(false);
     },
     async show() {
       if (!state.online || state.work === "dismissing") return;
@@ -120,7 +123,8 @@ export function createInsightReader({
       await read(true);
     },
     hide() {
-      if (state.work === "reading") {
+      // A chart that reads by itself still needs its observation once closed.
+      if (state.work === "reading" && !auto) {
         drop();
         patch({ work: null });
       }
@@ -134,8 +138,11 @@ export function createInsightReader({
       turn += 1;
       const mine = turn;
       patch({ work: "dismissing", problem: null });
-      const saved = await source.dismiss(seen);
-      if (mine !== turn) return false;
+      const sending = source.dismiss(seen);
+      saving = sending;
+      const saved = await sending;
+      saving = null;
+      if (mine !== turn) return saved.ok;
       if (saved.ok) {
         const insight = { ...shown.insight, observation: null };
         patch({ work: null, answer: { ...shown, insight } });

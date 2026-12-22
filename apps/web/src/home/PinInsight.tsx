@@ -12,24 +12,28 @@ const runs = createReportBuilderApi();
 /** Explain and Ask Hum on a pin. Nothing is prepared until someone asks. */
 export function PinInsight({
   card,
+  asOf,
   name,
   context: { siteId, timeZone, online },
   onAsk,
   onRefused,
 }: {
   card: MonitorPinCard;
+  /** When the server read what the card shows. */
+  asOf: string;
   name: string;
   context: HomeContext;
   /** Given only while the site's AI is on. */
   onAsk: ((scope: AskScope) => void) | undefined;
   onRefused: () => void;
 }) {
-  const explained = pinExplained(card);
+  const explained = pinExplained(card, asOf);
   if (!explained) return null;
-  const { key, from, ask } = explained;
+  const { key, reading, from, ask } = explained;
   return (
     <ChartInsight
       key={key}
+      reading={reading}
       name={name}
       timeZone={timeZone}
       online={online}

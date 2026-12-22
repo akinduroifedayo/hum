@@ -4,7 +4,7 @@ import {
   chartExplanationFacts,
   chartObservationText,
 } from "@hum/session";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { createChartInsightsApi } from "../chart-insights-api.ts";
 import { useController } from "../home/useHome.ts";
 import { TryAgain } from "../shell/States.tsx";
@@ -57,7 +57,8 @@ export function ChartInsight({
   const read = () => reader?.current() ?? CLOSED_INSIGHT;
   const state = useSyncExternalStore(reader?.subscribe ?? never, read, read);
   const { online } = shown;
-  useEffect(
+  // Before paint, so old facts never show beside new figures.
+  useLayoutEffect(
     () => reader?.follow({ online, reading }),
     [reader, online, reading],
   );

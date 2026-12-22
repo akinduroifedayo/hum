@@ -73,6 +73,11 @@ import {
 import { defaultSourceOf } from "./home-default-author.ts";
 import type { HomeEditorProblem } from "./home-editor.ts";
 import {
+  homeInsightOffer,
+  type SettledInsight,
+  settleHomeInsight,
+} from "./home-insight.ts";
+import {
   type HomeSectionId,
   homeSections,
   isRunning,
@@ -301,6 +306,7 @@ function Workspace({
   const [asking, setAsking] = useState<{ layout: string | null } | null>(null);
   const resuming = asking !== null && asking.layout === layoutId;
   const [said, setSaid] = useState("");
+  const [settled, setSettled] = useState<SettledInsight | null>(null);
   const visitKey = siteVisitKey(session, personId);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
@@ -373,7 +379,7 @@ function Workspace({
   const answer = state?.widgets.backlog.value?.data ?? null;
   const backlog = answer?.after ?? null;
   const change = state?.view.evidence ?? null;
-  const insight = state?.view.insight ?? null;
+  const offer = state && homeInsightOffer(state, settled);
   const ai = answer?.insight.ai === true;
   // Full screen shows this page alone, so the panel would open out of sight.
   const askHere = ai && !presenting ? onAsk : undefined;
@@ -640,13 +646,14 @@ function Workspace({
             <>
               <HomeDutyGroups
                 insight={
-                  insight ? (
+                  offer?.change ? (
                     <HomeInsight
-                      change={insight}
+                      change={offer.change}
                       monitor={monitor}
                       visit={visit}
                       offset={offset}
                       context={context}
+                      onSettled={setSettled}
                       onReport={onBacklogReport}
                       onAsk={askHere}
                     />
@@ -785,15 +792,18 @@ function Workspace({
               online={online}
               onChange={(next) => void filters.save(next)}
             />
-            {ai && answer?.insight.hidden && monitor ? (
+            {offer?.hidden && monitor ? (
               <button
                 type="button"
                 className="home-link"
                 disabled={!online}
                 onClick={() =>
-                  void createBacklogApi()
-                    .setInsights(siteId, false)
-                    .then(() => monitor.retry("backlog"))
+                  void settleHomeInsight({
+                    monitor,
+                    write: () => createBacklogApi().setInsights(siteId, false),
+                    hidden: false,
+                    keep: setSettled,
+                  })
                 }
               >
                 {t("web.home.insight.show")}

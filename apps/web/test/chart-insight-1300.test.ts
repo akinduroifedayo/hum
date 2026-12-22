@@ -10,6 +10,7 @@ import {
   filterReportChart,
   homeReportPinFrom,
   isReportBacklogChart,
+  isReportCostChart,
   type MonitorPin,
   monitorPinCard,
   newReportChart,
@@ -20,7 +21,13 @@ import {
   type ReportBacklogResult,
   type ReportRunSource,
   reportBacklogResult,
+  reportCostResult,
+  resolveHomeReportPin,
 } from "@hum/session";
+import {
+  type MaintenanceCost,
+  withoutLabourCost,
+} from "@hum/session/report-cost";
 import ts from "typescript";
 import { chartAskScope } from "../src/ask/ask-model.ts";
 import { createChartInsightsApi } from "../src/chart-insights-api.ts";
@@ -366,12 +373,15 @@ describe("a pin's explanation", () => {
 
   it("runs a Backlog view with the pin's filters, and keeps them for Ask Hum", () => {
     const filters = { ...openingBacklogView.filters, location: LINE_3 };
-    const explained = pinExplained({
-      state: "shown",
-      id: PIN,
-      name: "Line 3 jobs",
-      view: { ...openingBacklogView, filters, measure: "hours" },
-    } as unknown as Parameters<typeof pinExplained>[0]);
+    const explained = pinExplained(
+      {
+        state: "shown",
+        id: PIN,
+        name: "Line 3 jobs",
+        view: { ...openingBacklogView, filters, measure: "hours" },
+      } as unknown as Parameters<typeof pinExplained>[0],
+      AT,
+    );
     assert.deepEqual(explained?.from, {
       kind: "run",
       chart: PIN,
@@ -387,13 +397,16 @@ describe("a pin's explanation", () => {
   });
 
   it("reads a PM pin with its own dates and filters, without an Ask Hum scope", () => {
-    const explained = pinExplained({
-      state: "shown",
-      id: PIN,
-      name: "PMs",
-      view: openingPmComplianceView,
-      answer: {},
-    } as unknown as Parameters<typeof pinExplained>[0]);
+    const explained = pinExplained(
+      {
+        state: "shown",
+        id: PIN,
+        name: "PMs",
+        view: openingPmComplianceView,
+        answer: {},
+      } as unknown as Parameters<typeof pinExplained>[0],
+      AT,
+    );
     assert.deepEqual(explained?.from, {
       kind: "pm",
       view: openingPmComplianceView,
@@ -402,11 +415,240 @@ describe("a pin's explanation", () => {
   });
 
   it("offers nothing where the pin shows no figure", () => {
-    assert.equal(pinExplained({ state: "unavailable", id: PIN }), null);
+    assert.equal(pinExplained({ state: "unavailable", id: PIN }, AT), null);
     assert.equal(
-      pinExplained({ state: "unread", id: PIN, name: "Line 3 jobs" }),
+      pinExplained({ state: "unread", id: PIN, name: "Line 3 jobs" }, AT),
       null,
     );
+  });
+});
+
+describe("a cost pin after labour cost is closed to its reader", () => {
+  const source = newReportChart(uuid(41), "cost_total");
+  const pin = homeReportPinFrom(
+    { id: PIN, report_id: uuid(40), chart_id: source.id },
+    { name: "Line 3 cost", definition: { charts: [source] } },
+    {},
+  );
+  assert.ok(pin.state === "available");
+  const chart = resolveHomeReportPin(pin, {});
+  assert.ok(isReportCostChart(chart));
+  const cost: MaintenanceCost = {
+    site_id: "site-1",
+    as_of: AT,
+    definition: "Recorded charges.",
+    currency: "USD",
+    time_zone: "UTC",
+    range: { from: "2026-12-01", to: "2026-12-21", today: "2026-12-21" },
+    excludes_labour: false,
+    postings: [
+      {
+        id: "time-1",
+        source: "time",
+        kind: "labour",
+        at: AT,
+        amount: "55.00",
+        no_cost: false,
+        name: "Sample Technician",
+        work_order: null,
+        assets: [],
+        locations: [],
+        cost_centre: null,
+      },
+    ],
+  };
+  const widget = {
+    id: PIN,
+    revision: 1,
+    chart: { ...chart, title: "Line 3 cost" },
+    home: [],
+  };
+  const pins = {
+    "a report's chart": (seenCost: MaintenanceCost): MonitorPin => ({
+      report_pin: pin,
+      home: {},
+      result: reportCostResult(chart, seenCost),
+    }),
+    "a standalone widget": (seenCost: MaintenanceCost): MonitorPin => ({
+      widget,
+      home: {},
+      result: reportCostResult(widget.chart, seenCost),
+    }),
+  };
+  const labour: ChartObservation = {
+    kind: "share",
+    key: "labour",
+    label: "Labour",
+    value: 55,
+    total: 55,
+  };
+
+  function shownAs(data: MonitorPin, as_of = AT) {
+    const card = monitorPinCard(data);
+    assert.ok("figures" in card);
+    const explained = pinExplained(card, as_of);
+    assert.ok(explained);
+    const answer: ChartInsightAnswer = {
+      explanation: explainReportChart(card.result),
+      insight: {
+        ai: true,
+        hidden: false,
+        observation: card.figures.total.value === 55 ? labour : null,
+      },
+    };
+    return { total: card.figures.total.value, explained, answer };
+  }
+  const drawn = (state: InsightState): string =>
+    renderToStaticMarkup(
+      createElement(ChartInsightView, {
+        state,
+        name: "Line 3 cost",
+        timeZone: "UTC",
+        online: true,
+        onShow: () => {},
+        onHide: () => {},
+        onDismiss: async () => true,
+      }),
+    );
+
+  for (const [kind, pinOf] of Object.entries(pins)) {
+    const before = shownAs(pinOf(cost));
+    const after = shownAs(pinOf(withoutLabourCost(cost)));
+    const at = ({ explained: { reading } }: typeof before) => ({
+      online: true,
+      reading,
+    });
+
+    it(`tells the readings of ${kind} apart without losing its place`, () => {
+      assert.deepEqual([before.total, after.total], [55, 0]);
+      assert.equal(after.explained.key, before.explained.key);
+      assert.notEqual(after.explained.reading, before.explained.reading);
+      const refreshed = shownAs(pinOf(cost), "2026-12-21T15:01:00.000Z");
+      assert.equal(refreshed.explained.key, before.explained.key);
+      assert.notEqual(refreshed.explained.reading, before.explained.reading);
+    });
+
+    it(`withholds the old labour cost of ${kind} while it checks again`, async () => {
+      const { reader, world } = setUp();
+      world.explained = yes(before.answer);
+      reader.follow(at(before));
+      await reader.show();
+      assert.match(drawn(reader.current()), /55/);
+      assert.match(drawn(reader.current()), /Labour/);
+
+      let give = (_: Explained) => {};
+      world.hold = new Promise((resolve) => {
+        give = resolve;
+      });
+      reader.follow(at(after));
+      assert.equal(reader.current().answer, null);
+      assert.equal(reader.current().open, true);
+      assert.doesNotMatch(drawn(reader.current()), /55|Labour|<li>/);
+      give(yes(after.answer));
+      await settled();
+      assert.equal(reader.current().answer, after.answer);
+      assert.doesNotMatch(drawn(reader.current()), /55/);
+    });
+  }
+
+  const before = shownAs(pins["a report's chart"](cost));
+  const after = shownAs(pins["a report's chart"](withoutLabourCost(cost)));
+  const beforeAt = { online: true, reading: before.explained.reading };
+  const afterAt = { online: true, reading: after.explained.reading };
+
+  it("drops the old observation of a closed pin without preparing a run", async () => {
+    const { reader, world } = setUp();
+    world.explained = yes(before.answer);
+    reader.follow(beforeAt);
+    await reader.show();
+    reader.hide();
+    assert.match(drawn(reader.current()), /Labour/);
+    reader.follow(afterAt);
+    assert.doesNotMatch(drawn(reader.current()), /55|Labour/);
+    assert.equal(world.reads, 1);
+  });
+
+  it("ignores an explanation asked for before the change", async () => {
+    const { reader, world } = setUp();
+    let give = (_: Explained) => {};
+    world.hold = new Promise((resolve) => {
+      give = resolve;
+    });
+    reader.follow(beforeAt);
+    const old = reader.show();
+    world.hold = null;
+    world.explained = yes(after.answer);
+    reader.follow(afterAt);
+    await settled();
+    give(yes(before.answer));
+    await old;
+    assert.equal(reader.current().answer, after.answer);
+  });
+
+  it("shows nothing old when the check fails", async () => {
+    const { reader, world } = setUp();
+    world.explained = yes(before.answer);
+    reader.follow(beforeAt);
+    await reader.show();
+    world.explained = no("server_error");
+    reader.follow(afterAt);
+    await settled();
+    assert.equal(reader.current().answer, null);
+    assert.equal(reader.current().problem, "failed");
+  });
+});
+
+describe("a dismissal while the figures change", () => {
+  it("finishes before the new figures are explained, and brings nothing back", async () => {
+    const calls: string[] = [];
+    let save = () => {};
+    let kept = false;
+    const reader = createInsightReader({
+      auto: true,
+      refused: () => {},
+      source: {
+        explain: async () => {
+          calls.push("explain");
+          return yes(answerWith(kept ? null : seen));
+        },
+        dismiss: () => {
+          calls.push("dismiss");
+          return new Promise((resolve) => {
+            save = () => {
+              kept = true;
+              resolve(yes(undefined));
+            };
+          });
+        },
+      },
+    });
+    reader.follow(online);
+    await settled();
+    const dismissing = reader.dismiss();
+    reader.follow({ online: true, reading: "newer figures" });
+    await settled();
+    assert.equal(reader.current().answer, null);
+    assert.deepEqual(calls, ["explain", "dismiss"]);
+    save();
+    assert.equal(await dismissing, true);
+    await settled();
+    assert.deepEqual(calls, ["explain", "dismiss", "explain"]);
+    assert.equal(reader.current().answer?.insight.observation, null);
+  });
+
+  it("still reads the observation of a chart closed during its own read", async () => {
+    const { reader, world } = setUp({ auto: true });
+    let give = (_: Explained) => {};
+    world.hold = new Promise((resolve) => {
+      give = resolve;
+    });
+    reader.follow(online);
+    const reading = reader.show();
+    reader.hide();
+    give(yes(answerWith(seen)));
+    await reading;
+    assert.equal(reader.current().open, false);
+    assert.equal(reader.current().answer?.insight.observation, seen);
   });
 });
 

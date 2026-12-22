@@ -365,10 +365,11 @@ describe("the Insight's work orders", () => {
         backlog("2026-12-15T15:00:00.000Z", []),
         backlog("2026-12-22T15:00:00.000Z", [joined]),
       ),
-      monitor: { retry: async () => {} },
+      monitor: { reread: async () => {} },
       visit: { insightOpen },
       offset: () => 0,
       context,
+      onSettled: () => {},
       onReport: () => {},
       onAsk: undefined,
     });

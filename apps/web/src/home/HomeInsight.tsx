@@ -14,6 +14,7 @@ import { useState } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { HomeCard, type HomeContext, JobRow, Quiet } from "./HomeParts.tsx";
+import { type SettledInsight, settleHomeInsight } from "./home-insight.ts";
 import type { HomeVisit } from "./useHome.ts";
 
 /** The site's own limits, past which Home always says so. No layout or filter hides them. */
@@ -42,6 +43,7 @@ export function HomeInsight({
   visit,
   offset,
   context,
+  onSettled,
   onReport,
   onAsk,
 }: {
@@ -51,6 +53,7 @@ export function HomeInsight({
   /** Where the person is on Home, to come back to. */
   offset: () => number;
   context: HomeContext;
+  onSettled: (settled: SettledInsight | null) => void;
   onReport: ((from: MonitorContext) => void) | undefined;
   onAsk: ((from: MonitorContext) => void) | undefined;
 }) {
@@ -60,11 +63,18 @@ export function HomeInsight({
   const { siteId, timeZone, online, openOrder } = context;
   const from = (view: "jobs" | "ask") =>
     monitorContext(change, view, { section: "insight", offset: offset() });
-  const settle = async (write: () => Promise<{ ok: boolean }>) => {
+  const settle = async (
+    hidden: SettledInsight["hidden"],
+    write: () => Promise<{ ok: boolean }>,
+  ) => {
     setBusy(true);
-    const { ok } = await write();
-    setFailed(!ok);
-    if (ok) await monitor.retry("backlog");
+    const saved = await settleHomeInsight({
+      monitor,
+      write,
+      hidden,
+      keep: onSettled,
+    });
+    setFailed(!saved);
     setBusy(false);
   };
   const { joined } = change;
@@ -106,7 +116,7 @@ export function HomeInsight({
           className="home-link"
           disabled={!online || busy}
           onClick={() =>
-            void settle(() =>
+            void settle(null, () =>
               createBacklogApi().dismiss(siteId, change.after.as_of),
             )
           }
@@ -118,7 +128,9 @@ export function HomeInsight({
           className="home-link"
           disabled={!online || busy}
           onClick={() =>
-            void settle(() => createBacklogApi().setInsights(siteId, true))
+            void settle(true, () =>
+              createBacklogApi().setInsights(siteId, true),
+            )
           }
         >
           {t("web.home.insight.hide")}
