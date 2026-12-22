@@ -514,7 +514,7 @@ describe("the phone's Backlog filters and presentations", () => {
     assert.equal(summary(emptied)?.label, "0 work orders");
     assert.match(
       String(summary(emptied)?.detail),
-      /^Targets apply to the whole site · /,
+      /^Labour hours: 0[.]0 h · 0 missing estimates · Targets apply to the whole site · /,
     );
     assert.equal(filterRow(emptied, "Asset")?.detail, "Not in Backlog now");
     assert.equal(
@@ -534,7 +534,10 @@ describe("the phone's Backlog filters and presentations", () => {
     await refresh(backlog([]));
     const removed = await pick("");
     assert.deepEqual(clearText(removed), ["Backlog is clear"]);
-    assert.match(String(summary(removed)?.detail), /^No target set · /);
+    assert.match(
+      String(summary(removed)?.detail),
+      /^Labour hours: 0[.]0 h · 0 missing estimates · No target set · /,
+    );
     assert.equal(filterRow(removed, "Asset"), undefined);
     assert.equal(named(removed, "SearchEmpty").length, 0);
 
