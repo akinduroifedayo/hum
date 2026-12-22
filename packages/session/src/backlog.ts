@@ -29,7 +29,7 @@ export interface BacklogOrder
     | "scheduled_shift_id"
   > {
   asset: BacklogPlace | null;
-  /** The site's top location first, down to where the work is. */
+  /** The site's top location first, down to where the work is. Empty only in a comparison, when it wasn't recorded. */
   locations: BacklogPlace[];
 }
 
@@ -115,6 +115,22 @@ export function parseBacklog(body: unknown): Backlog {
     as_of,
     definition: str(body.definition, "definition"),
     orders,
+  };
+}
+
+export function parseBacklogAnswer(body: unknown): BacklogAnswer {
+  if (!isObject(body) || body.state !== "unavailable")
+    return parseBacklog(body);
+  const { reason } = body;
+  if (reason !== "before_history" && reason !== "incomplete_history")
+    throw new SessionViewError("reason is not a reason");
+  return {
+    state: "unavailable",
+    site_id: str(body.site_id, "site_id"),
+    as_of: str(body.as_of, "as_of"),
+    definition: str(body.definition, "definition"),
+    reason,
+    recorded_from: strOrNull(body.recorded_from, "recorded_from"),
   };
 }
 

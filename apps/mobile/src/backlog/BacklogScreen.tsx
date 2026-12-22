@@ -5,7 +5,7 @@ import {
   backlogOrderFacts,
   backlogRefreshedText,
 } from "@hum/session";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
 import { Note } from "../auth/ui";
@@ -28,6 +28,7 @@ interface BacklogView {
   online: boolean;
   covered: boolean;
   openable: ReadonlySet<string> | null;
+  change?: ReactNode;
   onOpenOrder: (id: string) => void;
 }
 
@@ -47,6 +48,7 @@ export function BacklogScreen({
         title={backlogCopy.title}
         detail={siteName}
         back={{ label: tabLabels.home, onPress: onClose }}
+        hasField
       >
         <BacklogBody {...view} />
       </PushedPage>
@@ -71,6 +73,7 @@ export function BacklogBody({
   online,
   covered,
   openable,
+  change,
   onOpenOrder,
 }: BacklogView) {
   useComplianceStore(store);
@@ -112,6 +115,7 @@ export function BacklogBody({
           backlog={saved.value}
           timeZone={timeZone}
           openable={openable}
+          change={change}
           onOpenOrder={onOpenOrder}
         />
       ) : !online ? (
@@ -132,11 +136,13 @@ function Population({
   backlog,
   timeZone,
   openable,
+  change,
   onOpenOrder,
 }: {
   backlog: Backlog;
   timeZone: string;
   openable: ReadonlySet<string> | null;
+  change: ReactNode;
   onOpenOrder: (id: string) => void;
 }) {
   const pad = usePad();
@@ -152,6 +158,7 @@ function Population({
           ].join(" · ")}
         />
       </Section>
+      {change}
       {backlog.orders.length === 0 ? (
         <View style={pad}>
           <QuietLine text={backlogCopy.clear} spaceAbove={0} />

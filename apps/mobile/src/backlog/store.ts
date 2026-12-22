@@ -1,13 +1,15 @@
 import { type Backlog, currentSite, mayHere, type Session } from "@hum/session";
 import { accessKey } from "../audit/memory.ts";
+import type { Answer } from "../auth/api.ts";
 import type { LoadStatus } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
 import { readStatus } from "../pms/contents.ts";
-import type { BacklogApi } from "./api.ts";
+import type { BacklogError } from "./api.ts";
 
-export interface BacklogStore {
-  read(): Slot<Backlog>;
-  load(): Promise<LoadStatus>;
+export interface BacklogStore<T = Backlog> {
+  read(): Slot<T>;
+  /** `fresh` asks again even while a read is running, and drops that read. */
+  load(fresh?: boolean): Promise<LoadStatus>;
   subscribe(listener: () => void): () => void;
   version(): number;
   close(): void;
@@ -30,29 +32,33 @@ export function backlogScope(
   ]);
 }
 
-export function backlogStore({
+export function backlogStore<T = Backlog>({
   api,
   now,
   onLost,
 }: {
-  api: BacklogApi;
+  api: { read(): Promise<Answer<T, BacklogError>> };
   now: () => number;
   onLost: (error: "signed_out" | "session_ended") => void;
-}): BacklogStore {
+}): BacklogStore<T> {
   const listeners = new Set<() => void>();
-  let slot: Slot<Backlog> = { saved: null, status: "idle" };
+  let slot: Slot<T> = { saved: null, status: "idle" };
   let running: Promise<LoadStatus> | null = null;
+  let latest = 0;
   let version = 0;
   let closed = false;
-  const set = (next: Slot<Backlog>): LoadStatus => {
+  const set = (next: Slot<T>): LoadStatus => {
     slot = next;
     version += 1;
     for (const listener of listeners) listener();
     return next.status;
   };
   const ask = async (): Promise<LoadStatus> => {
+    latest += 1;
+    const turn = latest;
     const answer = await api.read();
     if (closed) return "idle";
+    if (turn !== latest) return running ?? slot.status;
     running = null;
     if (answer.kind === "ok")
       return set({
@@ -74,8 +80,8 @@ export function backlogStore({
   };
   return {
     read: () => slot,
-    load: () => {
-      if (running) return running;
+    load: (fresh = false) => {
+      if (running && !fresh) return running;
       if (slot.status === "idle" || slot.status === "failed")
         set({ ...slot, status: "loading" });
       running = ask();
