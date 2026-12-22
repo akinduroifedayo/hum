@@ -78,6 +78,8 @@ export function PushedPage({
   detail,
   back,
   done,
+  trailing,
+  underBar,
   hasField = false,
   children,
 }: {
@@ -88,6 +90,10 @@ export function PushedPage({
   back: { label: string; onPress: () => void; disabled?: boolean };
   /** Setup pages: `Done` returns to the draft, as Back does. */
   done?: () => void;
+  /** A control at the end of the bar, where there is no `done`. */
+  trailing?: ReactNode;
+  /** Stays under the bar while the page scrolls. */
+  underBar?: ReactNode;
   children: ReactNode;
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -109,9 +115,12 @@ export function PushedPage({
         trailing={
           done ? (
             <BarButton label={pmCopy.done} strong align="end" onPress={done} />
-          ) : undefined
+          ) : (
+            trailing
+          )
         }
       />
+      {underBar}
       <ScrollView
         automaticallyAdjustKeyboardInsets={hasField}
         keyboardShouldPersistTaps="handled"

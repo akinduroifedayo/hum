@@ -12,6 +12,13 @@ export type PmsOpen = {
   reportBack?: { label: string; onPress: () => void };
 };
 
+/** The page to come back to, without what it did once on opening. */
+export const orderAtRest = ({
+  action: _action,
+  toProposals: _toProposals,
+  ...page
+}: OrderPage): OrderPage => page;
+
 /**
  * `Open PM` on a work order page: the PM goes on top of whatever the order
  * was over, also when that is the same PM's page. The order's one-time

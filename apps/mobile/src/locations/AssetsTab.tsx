@@ -45,6 +45,7 @@ import {
   RecordProposals,
   useRecordProposals,
 } from "../agent-proposals/WorkOrderProposals";
+import type { AskParts } from "../ask/AskHum";
 import {
   CritChip,
   OptionSheet,
@@ -328,6 +329,7 @@ export function AssetsTab({
   orders,
   data,
   mayEdit,
+  ask,
   rootHeader,
   rootTitle,
   top,
@@ -354,6 +356,8 @@ export function AssetsTab({
   mayEdit: boolean;
   /** Opens a record's item in the Conflict Inbox. */
   onSettle?: (itemId: string) => void;
+  /** Ask Hum on a location's or an asset's page; `rootHeader` has its own. */
+  ask?: AskParts | null;
   /** The shell's own header, shown at the site level. */
   rootHeader: ReactNode;
   rootTitle: ReactNode;
@@ -1108,18 +1112,24 @@ export function AssetsTab({
             onClose={() => assets.search(null)}
           />
         ) : asset || level.location ? (
-          <LevelBar
-            back={back}
-            onBack={goUp}
-            onSections={
-              asset && !showActivity ? () => setSectionFor(asset.id) : undefined
-            }
-            onActions={
-              asset && (canEditAsset || canMove || canRetire)
-                ? () => assets.show({ kind: "asset-actions" })
-                : undefined
-            }
-          />
+          <>
+            <LevelBar
+              back={back}
+              ask={ask?.trigger(true)}
+              onBack={goUp}
+              onSections={
+                asset && !showActivity
+                  ? () => setSectionFor(asset.id)
+                  : undefined
+              }
+              onActions={
+                asset && (canEditAsset || canMove || canRetire)
+                  ? () => assets.show({ kind: "asset-actions" })
+                  : undefined
+              }
+            />
+            {ask?.strip}
+          </>
         ) : (
           rootHeader
         )}
@@ -1601,11 +1611,13 @@ export function FlagTipNote({ title, body, onClose }: FlagTipNoteProps) {
 
 function LevelBar({
   back,
+  ask,
   onBack,
   onActions,
   onSections,
 }: {
   back: string;
+  ask?: ReactNode;
   onSections?: () => void;
   onBack: () => void;
   onActions?: () => void;
@@ -1618,13 +1630,17 @@ function LevelBar({
   const layout = iconBarLayout({
     platform,
     fontScale,
-    windowWidth: width - (onActions && onSections ? side + spacing.sm : 0),
+    windowWidth:
+      width -
+      (onActions && onSections ? side + spacing.sm : 0) -
+      (ask ? side + spacing.sm : 0),
     actions: !!(onActions || onSections),
     pillLabel: sync?.label ?? null,
   });
   const more =
-    onActions || onSections ? (
+    ask || onActions || onSections ? (
       <View style={styles.topRowEnd}>
+        {ask}
         {onSections ? (
           <Press
             label={t("mobile.assetSections.go")}

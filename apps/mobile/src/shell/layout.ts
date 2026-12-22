@@ -329,6 +329,8 @@ export function headerLayout(input: {
   windowWidth: number;
   siteCode: string;
   pillLabel: string | null;
+  /** The bar also holds the Ask Hum button, its icon alone beside a pill. */
+  ask?: boolean;
 }): { pill: PillFit } {
   const type = nativeType[input.platform];
   const chipWidth =
@@ -348,7 +350,8 @@ export function headerLayout(input: {
     humMarkTiles.rootBar.tile -
     chipWidth -
     headerGap * 3 -
-    touchTarget[input.platform].size;
+    touchTarget[input.platform].size -
+    (input.ask ? chip.height + headerGap : 0);
   return {
     pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),
   };

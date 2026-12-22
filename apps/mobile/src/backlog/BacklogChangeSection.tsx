@@ -37,6 +37,7 @@ export function BacklogChangeSection({
   covered,
   openable,
   onOpenOrder,
+  onAskHum,
 }: {
   store: BacklogChangeStore;
   timeZone: string;
@@ -44,6 +45,8 @@ export function BacklogChangeSection({
   covered: boolean;
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
+  /** Asks in the Ask Hum sheet, comparing with `from`, in place of the field here. */
+  onAskHum?: (from: string) => void;
 }) {
   useComplianceStore(store);
   const pad = usePad();
@@ -129,7 +132,14 @@ export function BacklogChangeSection({
             onPress={() => store.show("priority")}
           />
         ) : null}
-        {compared && insight.ai ? (
+        {compared && insight.ai && onAskHum ? (
+          <InfoRow
+            plain={!online}
+            label={backlogChangeCopy.askHum}
+            onPress={online ? () => onAskHum(compared.before.as_of) : undefined}
+          />
+        ) : null}
+        {compared && insight.ai && !onAskHum ? (
           <InfoRow
             label={
               view === "ask"
@@ -173,7 +183,7 @@ export function BacklogChangeSection({
           locked={locked}
         />
       ) : null}
-      {compared && insight.ai && view === "ask" ? (
+      {compared && insight.ai && view === "ask" && !onAskHum ? (
         <AskHum
           key={after.site_id}
           store={store}

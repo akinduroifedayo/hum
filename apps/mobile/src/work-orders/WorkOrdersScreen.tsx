@@ -136,6 +136,8 @@ import {
   useWorkOrderProposals,
   WorkOrderProposals,
 } from "../agent-proposals/WorkOrderProposals";
+import type { AskParts } from "../ask/AskHum";
+import { type AskReview, askOrderDraft } from "../ask/session.ts";
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner } from "../asset-types/TypeScreen";
 import {
@@ -539,6 +541,8 @@ export type WorkOrderOpen =
       kind: "new";
       source?: WorkOrderNode;
       checklistFollowUp?: ChecklistFollowUp;
+      /** A follow-up Ask Hum drafted; Cancel returns to `back`, saving nothing. */
+      fromAsk?: { review: AskReview; back: WorkOrderOpen | null };
     }
   | {
       kind: "week";
@@ -1190,6 +1194,7 @@ export function NoWorkOrders({
 export function WorkOrderScreens({
   data,
   open,
+  ask,
   pmVersion,
   renderPurchase,
   onOpen,
@@ -1199,6 +1204,8 @@ export function WorkOrderScreens({
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
+  /** Ask Hum for the order page, which is a Modal over the shell's own. */
+  ask: AskParts | null;
   pmVersion: PmVersionPage | null;
   renderPurchase?:
     | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
@@ -1232,17 +1239,23 @@ export function WorkOrderScreens({
     );
   }
   if (open.kind === "new") {
-    const source = open.source;
+    const { source, fromAsk } = open;
     return (
       <WorkOrderForm
         data={data}
         order={null}
         source={source}
         checklistFollowUp={open.checklistFollowUp}
+        askDraft={fromAsk?.review.draft}
         onCancel={
-          source ? () => onOpen({ kind: "page", id: source.id }) : onClose
+          fromAsk
+            ? () => onOpen(fromAsk.back)
+            : source
+              ? () => onOpen({ kind: "page", id: source.id })
+              : onClose
         }
         onSaved={(id) => {
+          fromAsk?.review.saved();
           onMessage(
             open.checklistFollowUp
               ? checklistCopy.followUpSaved
@@ -1260,6 +1273,7 @@ export function WorkOrderScreens({
       key={order.id}
       data={data}
       order={order}
+      ask={ask}
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
@@ -1329,6 +1343,7 @@ export function useRecordArrival(orderId: string, step: { kind: string }) {
 function WorkOrderPage({
   data,
   order,
+  ask,
   fromToday,
   fromInbox,
   fromPm,
@@ -1345,6 +1360,7 @@ function WorkOrderPage({
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
+  ask: AskParts | null;
   fromToday?: true;
   fromInbox?: true;
   fromPm?: string;
@@ -2889,7 +2905,8 @@ function WorkOrderPage({
           }
           trailing={
             step.kind !== "activity" ? (
-              <View style={styles.statusRow}>
+              <View style={styles.barControls}>
+                {ask?.trigger(true)}
                 <Press
                   label={t("mobile.assetSections.go")}
                   onPress={() => setStep({ kind: "sections" })}
@@ -2907,6 +2924,7 @@ function WorkOrderPage({
             ) : undefined
           }
         />
+        {ask?.strip}
         <PinnedBarScope bar={bar}>
           {(clearance) => {
             view.current.clear = clearance ?? 0;
@@ -3297,6 +3315,7 @@ function WorkOrderPage({
             back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
           })
         : null}
+      {ask?.panel}
     </Modal>
   );
 }
@@ -4774,8 +4793,9 @@ export function UrgencyList({
 function WorkOrderForm({
   data,
   order,
-  source,
+  source: held,
   checklistFollowUp,
+  askDraft,
   onCancel,
   onSaved,
 }: {
@@ -4783,6 +4803,7 @@ function WorkOrderForm({
   order: WorkOrderNode | null;
   source?: WorkOrderNode;
   checklistFollowUp?: ChecklistFollowUp;
+  askDraft?: AskReview["draft"];
   onCancel: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -4791,20 +4812,26 @@ function WorkOrderForm({
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const editing = order !== null;
+  // A drafted follow-up names its job itself: this phone may not hold it.
+  const source = askDraft
+    ? { ...askDraft.source, asset_id: askDraft.asset_id }
+    : held;
   const [draft, setDraft] = useState<WorkOrderDraft>(() =>
     order
       ? draftOf(order)
       : emptyDraft(
-          source && {
-            on: source.asset_id ? "asset" : "location",
-            asset_id: source.asset_id,
-            location_id: source.location_id,
-            ...(checklistFollowUp && {
-              work_type: checklistFollowUp.work_type,
-              title: checklistFollowUp.title,
-              description: checklistFollowUp.description,
-            }),
-          },
+          askDraft
+            ? askOrderDraft(askDraft, data.assets)
+            : held && {
+                on: held.asset_id ? "asset" : "location",
+                asset_id: held.asset_id,
+                location_id: held.location_id,
+                ...(checklistFollowUp && {
+                  work_type: checklistFollowUp.work_type,
+                  title: checklistFollowUp.title,
+                  description: checklistFollowUp.description,
+                }),
+              },
         ),
   );
   const [tried, setTried] = useState(false);
@@ -5884,6 +5911,11 @@ const styles = StyleSheet.create({
   body: { padding: screenMargin, gap: spacing.lg },
   titleBlock: { gap: spacing.sm },
   problem: { gap: spacing.unit, marginTop: spacing.sm },
+  barControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   indexButton: {
     width: 48,
     height: 48,

@@ -1,0 +1,306 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type AskAnswer,
+  type AskOutcome,
+  type AskRequest,
+  type AskScope,
+  askCopy,
+  type BacklogOrder,
+  readAskQuestion,
+} from "@hum/session";
+import {
+  askReaderOf,
+  askRestoreText,
+  askSession,
+  askStarters,
+  askSwitchText,
+  askTriggerCompact,
+  askWholeSite,
+  sameAskScope,
+} from "../src/ask/session.ts";
+
+const SITE = "00000000-0000-4000-8000-000000000d02";
+const OTHER_SITE = "00000000-0000-4000-8000-000000000d03";
+const PERSON = "00000000-0000-4000-8000-0000000000e1";
+const ASSET: AskScope = {
+  source: "asset",
+  id: "00000000-0000-4000-8000-0000000000a1",
+};
+const JOB: AskScope = {
+  source: "work_order",
+  id: "00000000-0000-4000-8000-0000000000c1",
+};
+const planner = askReaderOf(PERSON, SITE, ["planner"]);
+
+const order = (id: string): BacklogOrder => ({
+  id,
+  code: `WO-${id}`,
+  title: `Job ${id}`,
+  status: "approved",
+  priority: 1,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: null,
+  planned_headcount: null,
+  labour_hours_override: null,
+  asset: null,
+  locations: [],
+  assigned: [],
+});
+const jobs = (...ids: string[]): AskAnswer => ({
+  kind: "jobs",
+  levels: null,
+  orders: ids.map(order),
+  before: null,
+});
+const draftOf = (question: string): AskAnswer => ({
+  kind: "draft",
+  draft: {
+    source: { id: "1", code: "WO-0001", title: "Replace seal" },
+    title: question,
+    asset_id: ASSET.id,
+    location_id: null,
+  },
+});
+
+const settled = () => new Promise((done) => setTimeout(done, 0));
+
+/** A server that answers from `answer`, or ends with `outcome` when set. */
+function world() {
+  const sent: AskRequest[] = [];
+  const server: {
+    outcome: AskOutcome | null;
+    answer: (question: string) => AskAnswer;
+  } = { outcome: null, answer: () => jobs("7") };
+  const session = askSession({
+    async ask(_site, request) {
+      sent.push(request);
+      return (
+        server.outcome ?? {
+          state: "ready",
+          access: "stamp",
+          names: ["Line 3"],
+          as_of: "2026-12-22T15:00:00.000Z",
+          answers: request.questions.map(server.answer),
+        }
+      );
+    },
+    onSignedOut: () => {},
+  });
+  session.setReader(planner);
+  const read = () => session.readFor(planner.key);
+  return {
+    server,
+    session,
+    sent,
+    read,
+    place: () => session.placeOf(read()),
+    async asked(scope: AskScope, ...questions: string[]) {
+      session.open(scope);
+      await settled();
+      for (const question of questions) {
+        assert.ok(session.ask(question));
+        await settled();
+      }
+    },
+  };
+}
+
+describe("Ask Hum's sheet and restore strip", () => {
+  it("minimizes to its checked context and restores the thread in one tap", async () => {
+    const { asked, session, read, place } = world();
+    await asked(askWholeSite("backlog"), "show jobs");
+    assert.equal(place(), "sheet");
+    session.leave();
+    assert.equal(place(), "strip");
+    assert.doesNotMatch(askRestoreText(read()), /Line 3/);
+    await settled();
+    assert.equal(askRestoreText(read()), "Return to Line 3 · Backlog");
+    session.open(JOB);
+    await settled();
+    const state = read();
+    assert.ok(state.kind === "ready");
+    assert.equal(state.scope.source, "backlog");
+    assert.equal(state.turns.length, 1);
+    assert.equal(place(), "sheet");
+  });
+
+  it("leaves no strip behind when nothing was asked", async () => {
+    const { asked, session, place } = world();
+    await asked(ASSET);
+    session.leave();
+    assert.equal(place(), null);
+  });
+
+  it("opens a cited job only while it is still cited, and then minimizes", async () => {
+    const { asked, server, session, place } = world();
+    await asked(ASSET, "show jobs");
+    server.answer = () => jobs("8");
+    assert.equal(await session.follow("7"), false);
+    assert.equal(place(), "sheet");
+    assert.equal(await session.follow("8"), true);
+    assert.equal(place(), "strip");
+  });
+
+  it("offers the job on screen without changing the question itself", async () => {
+    const { asked, session, read } = world();
+    await asked(ASSET, "show jobs");
+    assert.equal(askSwitchText(read(), ASSET), null);
+    assert.equal(askSwitchText(read(), JOB), "Ask about this job");
+    session.start(JOB);
+    assert.equal(askSwitchText(read(), ASSET), null);
+    await settled();
+    const state = read();
+    assert.ok(state.kind === "ready");
+    assert.ok(sameAskScope(state.scope, JOB));
+    assert.deepEqual(state.turns, []);
+  });
+});
+
+describe("Ask Hum when access changes", () => {
+  it("shows another account, site or role nothing, before any effect runs", async () => {
+    const { asked, session, read } = world();
+    await asked(ASSET, "show jobs");
+    for (const other of [
+      askReaderOf(PERSON, OTHER_SITE, ["planner"]),
+      askReaderOf(PERSON, SITE, ["technician"]),
+      askReaderOf("00000000-0000-4000-8000-0000000000e2", SITE, ["planner"]),
+    ])
+      assert.deepEqual(session.readFor(other.key), {
+        kind: "closed",
+        ended: null,
+      });
+    session.setReader(askReaderOf(PERSON, SITE, ["technician"]));
+    session.setReader(planner);
+    assert.deepEqual(read(), { kind: "closed", ended: null });
+  });
+
+  it("keeps the same reader when roles only come in another order", () => {
+    assert.deepEqual(
+      askReaderOf(PERSON, SITE, ["planner", "technician"]),
+      askReaderOf(PERSON, SITE, ["technician", "planner"]),
+    );
+  });
+
+  it("says why a minimized conversation ended without opening the sheet", async () => {
+    const { asked, server, session, read, place } = world();
+    await asked(ASSET, "show jobs");
+    session.leave();
+    await settled();
+    server.outcome = { state: "changed" };
+    session.recheck();
+    await settled();
+    assert.equal(place(), "strip");
+    assert.equal(askRestoreText(read()), askCopy.ended.changed);
+    session.end();
+    assert.equal(place(), null);
+  });
+
+  it("withholds the context while access can't be verified, then recovers", async () => {
+    const { asked, server, session, read } = world();
+    await asked(ASSET, "show jobs");
+    server.outcome = { state: "unverified" };
+    session.leave();
+    await settled();
+    assert.equal(read().kind, "unverified");
+    assert.doesNotMatch(askRestoreText(read()), /Line 3/);
+    server.outcome = null;
+    session.restore();
+    await settled();
+    assert.equal(read().kind, "ready");
+  });
+});
+
+describe("Ask Hum's follow-up drafts", () => {
+  const FIRST = "Draft a follow-up: Check the seal";
+  const SECOND = "Draft a follow-up: Order a spare";
+
+  it("steps aside for the form and drops only the draft that was saved", async () => {
+    const { asked, server, session, read, place } = world();
+    server.answer = draftOf;
+    await asked(JOB, FIRST, SECOND);
+    const review = await session.review(0);
+    assert.equal(review?.draft.title, FIRST);
+    assert.equal(place(), "strip");
+    await settled();
+    review?.saved();
+    session.restore();
+    await settled();
+    const state = read();
+    assert.ok(state.kind === "ready");
+    assert.deepEqual(
+      state.turns.map(({ question }) => question),
+      [SECOND],
+    );
+  });
+
+  it("keeps a reviewed draft that wasn't saved, and rejects one in place", async () => {
+    const { asked, server, session, read } = world();
+    server.answer = draftOf;
+    await asked(JOB, FIRST);
+    assert.ok(await session.review(0));
+    session.restore();
+    await settled();
+    let state = read();
+    assert.ok(state.kind === "ready" && state.turns.length === 1);
+    session.reject(0);
+    state = read();
+    assert.ok(state.kind === "ready" && state.turns.length === 0);
+  });
+
+  it("ignores a save that arrives after another conversation started", async () => {
+    const { asked, server, session, read } = world();
+    server.answer = draftOf;
+    await asked(JOB, FIRST);
+    const review = await session.review(0);
+    session.start(JOB);
+    await settled();
+    assert.ok(session.ask(SECOND));
+    await settled();
+    review?.saved();
+    const state = read();
+    assert.ok(state.kind === "ready" && state.turns.length === 1);
+  });
+});
+
+describe("Ask Hum's words", () => {
+  it("starts only with questions Hum can read in that scope", () => {
+    for (const scope of [
+      askWholeSite("home"),
+      askWholeSite("reports"),
+      askWholeSite("backlog"),
+      ASSET,
+      JOB,
+    ])
+      for (const { question, fills } of askStarters(scope, true))
+        assert.ok(
+          readAskQuestion(
+            fills ? `${question}Check the seal` : question,
+            scope,
+          ),
+          `${scope.source}: ${question}`,
+        );
+  });
+
+  it("offers a draft on a job, and only to someone who may plan work", () => {
+    const drafts = (scope: AskScope, mayDraft: boolean) =>
+      askStarters(scope, mayDraft).some(({ fills }) => fills);
+    assert.equal(drafts(JOB, true), true);
+    assert.equal(drafts(JOB, false), false);
+    assert.equal(drafts(ASSET, true), false);
+  });
+
+  it("draws the button's icon alone where its words would crowd the bar", () => {
+    const at = {
+      platform: "ios",
+      fontScale: 1,
+      windowWidth: 390,
+      crowded: false,
+    } as const;
+    assert.equal(askTriggerCompact(at), false);
+    assert.equal(askTriggerCompact({ ...at, crowded: true }), true);
+    assert.equal(askTriggerCompact({ ...at, fontScale: 2 }), true);
+    assert.equal(askTriggerCompact({ ...at, windowWidth: 320 }), true);
+  });
+});

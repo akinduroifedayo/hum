@@ -39,6 +39,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import {
   InfoRow,
   OptionSheet,
@@ -76,9 +77,14 @@ interface BacklogProps {
 /** Backlog pushed over a Manager's Home. */
 export function BacklogScreen({
   siteName,
+  ask,
   onClose,
   ...view
-}: BacklogProps & { siteName: string; onClose: () => void }) {
+}: BacklogProps & {
+  siteName: string;
+  ask?: AskParts | null;
+  onClose: () => void;
+}) {
   const { store, online, covered } = view;
   useComplianceStore(store);
   const { platform } = useShell();
@@ -89,6 +95,8 @@ export function BacklogScreen({
         title={backlogCopy.title}
         detail={siteName}
         back={{ label: tabLabels.home, onPress: onClose }}
+        trailing={ask?.trigger(true)}
+        underBar={ask?.strip}
         hasField
       >
         <BacklogBody {...view} />
