@@ -4,6 +4,7 @@ import { after, before, beforeEach, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   copyHomeWidgetToReport,
+  duplicateHomeWidget,
   filterReportChart,
   groupReportChart,
   type HomeFilters,
@@ -244,6 +245,11 @@ async function costWidget(location: string | null, over = {}) {
   const id = randomUUID();
   return saved(await save(id, costOf(id, location), over));
 }
+const duplicate = (
+  widget: HomeWidget,
+  id: string,
+  { token = phone, of = site } = {},
+) => call(token, "PUT", widgetPath(id, of), duplicateHomeWidget(widget, id));
 
 const start = (source: object, token = laptop, of = site) =>
   call(token, "POST", at("report-runs", of), { id: randomUUID(), source });
@@ -457,6 +463,87 @@ it("answers a repeated save, and refuses one over a newer widget", async () => {
   assert.deepEqual(refusal(missing), GONE);
 });
 
+it("duplicates a widget, and changes or removes either without the other", async () => {
+  const source = await costWidget(line3, { follows: ["location"] });
+  const copy = saved(await duplicate(source, randomUUID()));
+  assert.notEqual(copy.id, source.id);
+  assert.deepEqual(await widgets(), [source, copy]);
+  assert.deepEqual(await totals([source, copy]), [25, 25]);
+  await setHome({ location: line4 });
+  assert.deepEqual(await totals([source, copy]), [5, 5]);
+
+  const own = saved(
+    await save(copy.id, costOf(copy.id, line3), { revision: 1 }),
+  );
+  assert.deepEqual(await widgets(), [source, own]);
+  assert.deepEqual(await totals([source, own]), [5, 20]);
+  const whole = saved(
+    await save(source.id, costOf(source.id, null), { revision: 1 }),
+  );
+  assert.deepEqual(await widgets(), [whole, own]);
+  assert.deepEqual(await totals([whole, own]), [25, 20]);
+
+  assert.equal((await call(phone, "DELETE", pinPath(source.id))).status, 204);
+  assert.deepEqual(await widgets(), [own]);
+  clock = START + 15 * DAY;
+  assert.deepEqual(await totals([own]), [8]);
+});
+
+it("makes one copy however often a duplicate is repeated, and never undoes a change to it", async () => {
+  const source = await costWidget(line3);
+  const id = randomUUID();
+  const copy = saved(await duplicate(source, id));
+  const changed = saved(
+    await save(source.id, costOf(source.id, line4), { revision: 1 }),
+  );
+  assert.deepEqual(saved(await duplicate(source, id)), copy);
+  assert.deepEqual(await widgets(), [changed, copy]);
+
+  const next = saved(await save(id, costOf(id, null), { revision: 1 }));
+  assert.deepEqual(refusal(await duplicate(source, id)), [
+    409,
+    { error: "changed" },
+  ]);
+  assert.deepEqual(await widgets(), [changed, next]);
+
+  assert.equal((await call(phone, "DELETE", pinPath(id))).status, 204);
+  assert.deepEqual(refusal(await duplicate(source, id)), GONE);
+  assert.deepEqual(await widgets(), [changed]);
+});
+
+it("answers a duplicate repeated before the first one lands with the same copy", async () => {
+  const source = await costWidget(line3);
+  const id = randomUUID();
+  const { chart, home } = duplicateHomeWidget(source, id);
+  const { repeated } = await withActor(h.appPool, owner, async (tx) => {
+    await createRecord(tx, "home_pin", {
+      id,
+      site_id: site,
+      person_id: owner,
+      widget: JSON.stringify({ chart, home }),
+    });
+    const { rows } = await tx.client.query<{ pid: number }>(
+      "SELECT pg_backend_pid() AS pid",
+    );
+    const repeated = duplicate(source, id);
+    let waiting = false;
+    for (let tries = 0; tries < 200 && !waiting; tries += 1) {
+      const blocked = await h.pool.query(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
+        [rows[0]?.pid],
+      );
+      waiting = blocked.rowCount !== 0;
+      if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(waiting, "the repeat waits for the first save");
+    return { repeated };
+  });
+  const copy = { id, revision: 1, chart, home };
+  assert.deepEqual(saved(await repeated), copy);
+  assert.deepEqual(await widgets(), [source, copy]);
+});
+
 it("places a widget on Home as a pin, and removes it the same way", async () => {
   const [first, second] = await twoPins();
   const widget = await costWidget(line3);
@@ -500,6 +587,11 @@ it("keeps widgets, pin filters and Home filters private to their person and site
     ])
       assert.deepEqual(refusal(res), GONE);
   }
+  assert.deepEqual(
+    refusal(await duplicate(widget, randomUUID(), { of: otherSite })),
+    [409, { error: "record_not_here" }],
+  );
+  assert.deepEqual(await widgets(phone, otherSite), []);
   assert.deepEqual(await widgets(), [widget]);
   const trail = await call(admin, "GET", at("audit"));
   assert.equal(trail.status, 200);
@@ -527,6 +619,7 @@ it("checks the person's roles on every call, and gives everything back with acce
     for (const res of [
       await call(phone, "GET", at("home-widgets")),
       await save(widget.id, widget.chart, { revision: 1 }),
+      await duplicate(widget, randomUUID()),
       await call(phone, "GET", at("home-filters")),
       await call(phone, "PATCH", at("home-filters"), {
         filters: { location: null },
