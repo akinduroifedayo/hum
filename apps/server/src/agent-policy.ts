@@ -67,7 +67,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/my-requests(?:\/|$)/,
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,
-  /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance)-views(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance|report-overview)-views(?:\/|$)/,
   /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,

@@ -22,6 +22,7 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "pms",
       "priority",
       "purchase-approval-settings",
+      "reports",
     ]);
   });
 
@@ -73,6 +74,8 @@ describe("the leave dialog names the page being left (#669)", () => {
       "mail-service":
         "Your changes to mail service at Dallas Plant 02 aren’t saved. Leaving discards them.",
       pms: "Your changes to this PM at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      reports:
+        "Your changes to the report layout at Dallas Plant 02 aren’t saved. Leaving discards them.",
       "purchase-approval-settings":
         "You have unsaved purchasing settings for Dallas Plant 02.",
     });

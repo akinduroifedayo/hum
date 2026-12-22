@@ -12,7 +12,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type SavedViewsPath =
   | "/api/sites/:siteId/backlog-views"
-  | "/api/sites/:siteId/pm-compliance-views";
+  | "/api/sites/:siteId/pm-compliance-views"
+  | "/api/sites/:siteId/report-overview-views";
+
+const ONE = {
+  "/api/sites/:siteId/backlog-views": "/api/sites/:siteId/backlog-views/:id",
+  "/api/sites/:siteId/pm-compliance-views":
+    "/api/sites/:siteId/pm-compliance-views/:id",
+  "/api/sites/:siteId/report-overview-views":
+    "/api/sites/:siteId/report-overview-views/:id",
+} as const satisfies Record<SavedViewsPath, string>;
 
 const refuse = (c: Context, error: string) =>
   c.json({ error }, error === "not_found" ? 404 : 409);
@@ -28,10 +37,7 @@ export function mountSavedViewRoutes<S, T extends SavedViewTable>(
   views: SavedViewsService<S, T>,
   parseSettings: (value: unknown) => S,
 ) {
-  const one =
-    path === "/api/sites/:siteId/backlog-views"
-      ? "/api/sites/:siteId/backlog-views/:id"
-      : "/api/sites/:siteId/pm-compliance-views/:id";
+  const one = ONE[path];
 
   gate.get(path, async (c, auth) => {
     c.header("Cache-Control", "no-store");
