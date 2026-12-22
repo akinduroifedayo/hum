@@ -34,17 +34,19 @@ export function showPmAt(
 export const orderAtRest = ({
   action: _action,
   toProposals: _toProposals,
+  toPickList: _toPickList,
   ...page
 }: OrderPage): OrderPage => page;
 
 /**
  * `Open PM` on a work order page: the PM goes on top of whatever the order
  * was over, also when that is the same PM's page. The order's one-time
- * action is dropped, so Back doesn't run it again.
+ * action and scroll to its Pick list are dropped, so Back doesn't run them
+ * again.
  */
 export function openPmFrom(
   trail: readonly PmsOpen[],
-  { action: _, ...order }: OrderPage,
+  { action: _, toPickList: _toPickList, ...order }: OrderPage,
   pmId: string,
 ): PmsOpen[] {
   return [...trail, { pmId, order }];

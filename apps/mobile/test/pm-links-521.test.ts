@@ -69,10 +69,16 @@ describe("a work order's PM version page (#521)", () => {
 });
 
 describe("Open PM on a work order, and Back (#521)", () => {
-  it("returns to an order opened from Home, without its one-time action", () => {
+  it("returns to an order opened from Home, without its one-time action or scroll", () => {
     const trail = openPmFrom(
       [],
-      { kind: "page", id: "wo", fromToday: true, action: "hold" },
+      {
+        kind: "page",
+        id: "wo",
+        fromToday: true,
+        action: "hold",
+        toPickList: true,
+      },
       "pm",
     );
     assert.deepEqual(closePmAt(trail, 0), {

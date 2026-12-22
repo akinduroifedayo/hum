@@ -384,6 +384,7 @@ describe("reviewing a drafted follow-up", () => {
         fromToday: true,
         action: "hold",
         toProposals: true,
+        toPickList: true,
       }),
       page,
     );
