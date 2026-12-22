@@ -93,6 +93,7 @@ export function createReportRuns({
 }) {
   const running = new Set<Promise<void>>();
 
+  /** The person's run, unless its report is no longer open to them. */
   async function ownRow(
     db: Pool | PoolClient,
     person: string,
@@ -102,7 +103,9 @@ export function createReportRuns({
     const { rows } = await db.query<Row>(
       `SELECT id, report_id, name, state, charts_done, charts_total,
          created_at, finished_at, expires_at, content
-       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3`,
+       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3
+         AND (report_id IS NULL
+           OR hum_report_access(report_id, $3) IS NOT NULL)`,
       [id, site, person],
     );
     const row = rows[0];
@@ -170,13 +173,10 @@ export function createReportRuns({
       const row = open.rows[0];
       if (!row) return false;
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
-      const next: Change = (await readablePmSite(
-        tx.client,
-        job.person,
-        job.site,
-      ))
-        ? change
-        : { state: "failed" };
+      const allowed =
+        (await readablePmSite(tx.client, job.person, job.site)) &&
+        (await ownRun(tx.client, job.person, job.site, job.id));
+      const next: Change = allowed ? change : { state: "failed" };
       const finished = "state" in next;
       await updateRecord(tx, "report_run", job.id, {
         ...next,
@@ -354,6 +354,7 @@ export function createReportRuns({
       return withActor(pool, person, async (tx) => {
         const held = await readablePmSite(tx.client, person, site);
         if (!held) return NOT_FOUND;
+        if (!(await ownRun(tx.client, person, site, id))) return NOT_FOUND;
         const open = await tx.client.query(
           `SELECT 1 FROM report_run
            WHERE id = $1 AND site_id = $2 AND person_id = $3

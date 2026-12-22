@@ -148,6 +148,7 @@ it("saves, reopens and runs a report on today's records with stable identities",
     revision: 1,
     name: `Report ${id}`,
     definition,
+    access: "owner",
   });
   assert.equal(parseSavedReport((await save(id, definition)).body).revision, 1);
 

@@ -163,8 +163,32 @@ interface Saved<Definition> {
 /** What to save over the revision last read; 0 makes it. */
 type Save<Definition> = Omit<Saved<Definition>, "id">;
 
-export type SavedReport = Saved<ReportDefinition>;
+const grantAccess = ["viewer", "editor"] as const;
+const reportAccess = [...grantAccess, "owner"] as const;
+/** Viewers read and run a report, editors also publish to it, its owner also shares it. */
+export type ReportAccess = (typeof reportAccess)[number];
+export type ReportGrantAccess = (typeof grantAccess)[number];
+
+/** A report as last published, and what its reader may do with it. */
+export interface SavedReport extends Saved<ReportDefinition> {
+  access: ReportAccess;
+}
 export type SaveReport = Save<ReportDefinition>;
+
+/** One person's unpublished changes to a report, private to them. */
+export interface SavedReportDraft extends Saved<ReportDefinition> {
+  report_id: string;
+  /** The report revision it changes; 0 for a report never saved. */
+  base: number;
+}
+export type SaveReportDraft = Omit<SavedReportDraft, "id">;
+
+export interface ReportGrant {
+  person_id: string;
+  name: string;
+  access: ReportGrantAccess;
+}
+
 export type SavedReportTemplate = Saved<ReportTemplateDefinition>;
 export type SaveReportTemplate = Save<ReportTemplateDefinition>;
 export type SavedReportView = Saved<ReportViewDefinition>;
@@ -178,7 +202,13 @@ export interface ReportRefusal {
     /** A filter names a record this site doesn't have. */
     | "record_not_here"
     | "view_outdated"
-    | "run_active";
+    | "run_active"
+    /** The reader sees the report but may not change this about it. */
+    | "access_refused"
+    /** A shared report changes only by publishing a draft. */
+    | "publish_draft"
+    /** Nobody else with that id can read this site. */
+    | "person_not_here";
 }
 
 export type ReportField =
@@ -189,7 +219,8 @@ export type ReportField =
   | "group"
   | "dates"
   | "choose"
-  | "source";
+  | "source"
+  | "access";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -452,18 +483,17 @@ export function parseReportViewDefinition(
   };
 }
 
+function revisionOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new ReportProblem("revision");
+  return value;
+}
+
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {
   const given = exactly(body, ["name", "revision", "definition"], "definition");
-  const { revision } = given;
-  if (
-    typeof revision !== "number" ||
-    !Number.isSafeInteger(revision) ||
-    revision < 0
-  )
-    throw new ReportProblem("revision");
   return {
     name: nameOf(given.name, "name"),
-    revision,
+    revision: revisionOf(given.revision),
     definition: read(given.definition),
   };
 }
@@ -478,7 +508,7 @@ function savedOf<D>(value: unknown, read: (value: unknown) => D): Saved<D> {
 
 function savedList<T extends { id: string }>(
   body: unknown,
-  key: "reports" | "templates" | "views",
+  key: "reports" | "templates" | "views" | "drafts",
   read: (value: unknown) => T,
 ): T[] {
   if (!isObject(body)) throw new ReportProblem("definition");
@@ -491,10 +521,71 @@ function savedList<T extends { id: string }>(
 
 export const parseSaveReport = (body: unknown): SaveReport =>
   saveOf(body, parseReportDefinition);
-export const parseSavedReport = (value: unknown): SavedReport =>
-  savedOf(value, parseReportDefinition);
+export function parseSavedReport(value: unknown): SavedReport {
+  if (!isObject(value)) throw new ReportProblem("definition");
+  const { access, ...saved } = value;
+  return {
+    ...savedOf(saved, parseReportDefinition),
+    access: oneOf(access, reportAccess, "access"),
+  };
+}
 export const parseSavedReports = (body: unknown): SavedReport[] =>
   savedList(body, "reports", parseSavedReport);
+
+export function parseSaveReportDraft(body: unknown): SaveReportDraft {
+  if (!isObject(body)) throw new ReportProblem("definition");
+  const { report_id, base, ...content } = body;
+  return {
+    ...saveOf(content, parseReportDefinition),
+    report_id: uuidOf(report_id, "id"),
+    base: revisionOf(base),
+  };
+}
+export function parseSavedReportDraft(value: unknown): SavedReportDraft {
+  if (!isObject(value)) throw new ReportProblem("definition");
+  const { report_id, base, ...saved } = value;
+  return {
+    ...savedOf(saved, parseReportDefinition),
+    report_id: uuidOf(report_id, "id"),
+    base: revisionOf(base),
+  };
+}
+export const parseSavedReportDrafts = (body: unknown): SavedReportDraft[] =>
+  savedList(body, "drafts", parseSavedReportDraft);
+
+/** The draft revision to publish, so nothing newer goes out unseen. */
+export const parsePublishReport = (body: unknown): { revision: number } => ({
+  revision: revisionOf(exactly(body, ["revision"], "revision").revision),
+});
+
+export const parseSaveReportGrant = (
+  body: unknown,
+): Pick<ReportGrant, "access"> => ({
+  access: oneOf(
+    exactly(body, ["access"], "access").access,
+    grantAccess,
+    "access",
+  ),
+});
+export function parseReportGrants(body: unknown): ReportGrant[] {
+  const { grants } = exactly(body, ["grants"], "access");
+  return unique(
+    listOf(
+      grants,
+      (each): ReportGrant => {
+        const given = exactly(each, ["person_id", "name", "access"], "access");
+        return {
+          person_id: uuidOf(given.person_id, "id"),
+          name: str(given.name, "grant.name"),
+          access: oneOf(given.access, grantAccess, "access"),
+        };
+      },
+      "access",
+    ),
+    ({ person_id }) => person_id,
+    "access",
+  );
+}
 
 export const parseSaveReportTemplate = (body: unknown): SaveReportTemplate =>
   saveOf(body, parseReportTemplateDefinition);
@@ -1247,9 +1338,14 @@ export interface ReportRun {
   results: ReportResult[] | null;
 }
 
-/** An unsaved definition to preview, or a saved report and maybe one view of it. */
+/**
+ * An unsaved definition to preview, a draft, or a saved report and maybe one
+ * view of it. Preview changes to a saved report from its draft: only then do
+ * the results go when access to the report does.
+ */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
+  | { kind: "draft"; draft_id: string }
   | { kind: "report"; report_id: string; view_id: string | null };
 
 export interface StartReportRun {
@@ -1265,6 +1361,10 @@ function runSourceOf(value: unknown): ReportRunSource {
       report_id: uuidOf(given.report_id, "source"),
       view_id: uuidOrNull(given.view_id, "source"),
     };
+  }
+  if (isObject(value) && value.kind === "draft") {
+    const { draft_id } = exactly(value, ["kind", "draft_id"], "source");
+    return { kind: "draft", draft_id: uuidOf(draft_id, "source") };
   }
   const given = exactly(value, ["kind", "name", "definition"], "source");
   return {
