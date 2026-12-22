@@ -74,6 +74,13 @@ function png(
   ]);
 }
 
+const singleEntryPalettePng = (index: number) =>
+  png(1, 1, {
+    colour: 3,
+    extra: [chunk("PLTE", Buffer.from([220, 30, 80]))],
+    pixels: Buffer.from([0, index]),
+  });
+
 interface Drawn {
   pixels: [number, number];
   left: number;
@@ -244,7 +251,8 @@ it("treats a file it can't safely print as no logo, and logs it", async (t) => {
       pixels: Buffer.alloc(5_000_000),
     }),
     interlaced: png(40, 20, { interlace: 1 }),
-    "no palette": png(40, 20, { colour: 3, pixels: Buffer.alloc(41 * 20) }),
+    "indexed colour": singleEntryPalettePng(0),
+    "a missing palette entry": singleEntryPalettePng(1),
     "an unknown row filter": png(40, 20, { pixels: Buffer.alloc(121 * 20, 9) }),
     "a wrong checksum": damaged,
   };
@@ -355,7 +363,7 @@ it("puts only the site's own company logo in its PDFs, and none in a CSV", async
   assert.ok(words.includes(mills.name), words);
 
   const logged = t.mock.method(console, "error", () => {});
-  await writeFile(millsLogo, png(600, 600, { pixels: Buffer.alloc(10) }));
+  await writeFile(millsLogo, singleEntryPalettePng(1));
   const broken = await drawnIn(await fileFor(mills));
   assert.equal(logged.mock.callCount(), 1);
   assert.deepEqual(broken.pages.flat(), []);

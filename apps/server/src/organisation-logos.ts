@@ -14,13 +14,11 @@ export type OrganisationLogos = (
 ) => Promise<Uint8Array | null>;
 
 const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const PNG_KEPT = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
-const PNG_INDEXED = 3;
+const PNG_KEPT = new Set(["IHDR", "tRNS", "IDAT", "IEND"]);
 const PNG_LAST_FILTER = 4;
 const PNG_COLOURS = new Map([
   [0, { channels: 1, depths: [1, 2, 4, 8, 16] }],
   [2, { channels: 3, depths: [8, 16] }],
-  [PNG_INDEXED, { channels: 1, depths: [1, 2, 4, 8] }],
   [4, { channels: 2, depths: [8, 16] }],
   [6, { channels: 4, depths: [8, 16] }],
 ]);
@@ -52,7 +50,6 @@ function pngLogo(file: Buffer): Uint8Array | null {
   const kept: Buffer[] = [PNG_START];
   const packed: Buffer[] = [];
   let header: Buffer | null = null;
-  let palette = false;
   let at = PNG_START.length;
   while (at + 12 <= file.length) {
     const end = at + 12 + file.readUInt32BE(at);
@@ -64,13 +61,6 @@ function pngLogo(file: Buffer): Uint8Array | null {
     const body = file.subarray(at + 8, end - 4);
     header ??= body;
     if (PNG_KEPT.has(type)) kept.push(file.subarray(at, end));
-    if (type === "PLTE") palette = body.length > 0 && body.length % 3 === 0;
-    if (
-      (type === "tRNS" || type === "IDAT") &&
-      header[9] === PNG_INDEXED &&
-      !palette
-    )
-      return null;
     if (type === "IDAT") packed.push(body);
     if (type === "IEND")
       return holdsWholePng(header, packed) ? Buffer.concat(kept) : null;
@@ -98,7 +88,7 @@ export function createOrganisationLogos(directory: string): OrganisationLogos {
           : null;
       if (!logo)
         console.error(
-          `organisation logo not used: ${file} must be a whole PNG (not interlaced), at most ${MAX_LOGO_SIDE} pixels a side and ${MAX_LOGO_BYTES} bytes`,
+          `organisation logo not used: ${file} must be a whole PNG without interlacing or indexed colour, at most ${MAX_LOGO_SIDE} pixels a side and ${MAX_LOGO_BYTES} bytes`,
         );
       return logo;
     } catch (err) {
