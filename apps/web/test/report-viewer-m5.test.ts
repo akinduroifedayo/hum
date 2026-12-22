@@ -15,6 +15,7 @@ import {
   type ReportDefinition,
   type ReportRun,
   type ReportRunSource,
+  reportBacklogResult,
   reportEvidencePage,
   resolveReportDefinition,
   type SavedReport,
@@ -117,7 +118,7 @@ function resultOf(chart: ReportChart, first?: number): ReportBacklogResult {
     orders,
     limits: { count: null, hours: null },
   } as Backlog;
-  const whole: ReportBacklogResult = { source: "backlog", chart, backlog };
+  const whole = reportBacklogResult(chart, backlog);
   return first === undefined ? whole : firstReportPage(whole, first);
 }
 
@@ -182,9 +183,11 @@ function setUp({ first }: { first?: number } = {}) {
       runs.set(id, ended);
       return { ok: true, value: ended };
     },
-    evidence: async (_site, _run, chart, ask) => {
+    evidence: async (_site, run, chart, ask) => {
       evidence.push(ask);
-      const given = definition.charts.find(({ id }) => id === chart);
+      const given = runs
+        .get(run)
+        ?.results?.find((item) => item.chart.id === chart)?.chart;
       return given && reports.has(REPORT)
         ? { ok: true, value: reportEvidencePage(resultOf(given), ask) }
         : refusal("not_found");
