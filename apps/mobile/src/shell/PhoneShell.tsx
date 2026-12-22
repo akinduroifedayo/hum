@@ -2144,7 +2144,23 @@ function Frame({
     filters: backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
-  useAskPage(ask, askHere);
+  useAskPage(
+    ask,
+    askHere,
+    JSON.stringify([
+      tab,
+      assets.level,
+      inboxId,
+      inboxList,
+      fetching?.id ?? null,
+      requestOpen,
+      complianceOpen,
+      workOrderOpen?.kind ?? null,
+      pmTrail.length,
+      flagsOpen?.kind ?? null,
+      screen ?? null,
+    ]),
+  );
   const orderPage =
     workOrderOpen?.kind === "page" ? orderAtRest(workOrderOpen) : null;
   // Over another order, Back still goes where that order's Back went.
@@ -2175,6 +2191,7 @@ function Frame({
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
             }
+            onFetchOrder={onRetrySync}
             onOpenOrder={openCited}
             onReviewDraft={(review) =>
               setWorkOrderOpen({

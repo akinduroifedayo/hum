@@ -2,7 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   type AskDraft,
   type AskFilterSource,
+  type AskOutcome,
   type AskReader,
+  type AskRequest,
   type AskScope,
   type AskState,
   type AskView,
@@ -116,8 +118,41 @@ export type AskPlace = "sheet" | "strip" | null;
 
 export type AskSession = ReturnType<typeof askSession>;
 
+/** How long a cited job may take to reach this phone before its row says so. */
+export const CITED_WAIT_MS = 12_000;
+
+/** Whether an answer now shown lists the job. */
+export const askCites = (state: AskState, orderId: string): boolean =>
+  state.kind === "ready" &&
+  state.turns.some(
+    ({ answer }) =>
+      answer.kind === "jobs" &&
+      answer.orders.some((order) => order.id === orderId),
+  );
+
 export function askSession(options: Parameters<typeof askConversation>[0]) {
-  const conversation = askConversation(options);
+  const listeners = new Set<() => void>();
+  let covered = false;
+  let covers = 0;
+  let sends = 0;
+  let access: string | null = null;
+  let primed: { request: string; outcome: AskOutcome } | null = null;
+  let probing = false;
+  let probeAgain = false;
+  const conversation = askConversation({
+    ...options,
+    async ask(siteId, request) {
+      covered = false;
+      sends += 1;
+      const mine = sends;
+      const known =
+        primed?.request === JSON.stringify(request) ? primed.outcome : null;
+      primed = null;
+      const outcome = known ?? (await options.ask(siteId, request));
+      if (mine === sends && outcome.state === "ready") access = outcome.access;
+      return outcome;
+    },
+  });
   let reader: AskReader | null = null;
   let lastView: AskView = "open";
   // Moves on whenever a draft's index could name another turn.
@@ -149,9 +184,63 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     conversation.end();
   };
 
+  const read = (): AskState => {
+    const state = conversation.read();
+    return covered && state.kind === "ready"
+      ? { kind: "checking", view: state.view }
+      : state;
+  };
+
+  /** Asks the server again behind the answers shown; only a different reply replaces them. */
+  const probe = async (): Promise<void> => {
+    const state = conversation.read();
+    if (reader === null || covered || state.kind !== "ready") return;
+    const request: AskRequest = {
+      scope: state.scope,
+      access,
+      questions: state.turns.map(({ question }) => question),
+    };
+    const mine = sends;
+    let outcome: AskOutcome;
+    try {
+      outcome = await options.ask(reader.siteId, request);
+    } catch {
+      outcome = { state: "unverified" };
+    }
+    if (mine !== sends || covered || conversation.read().kind !== "ready")
+      return;
+    const same =
+      outcome.state === "ready" &&
+      JSON.stringify([outcome.names, outcome.answers]) ===
+        JSON.stringify([state.names, state.turns.map(({ answer }) => answer)]);
+    if (same) return;
+    primed = { request: JSON.stringify(request), outcome };
+    conversation.recheck();
+  };
+
+  const settled = () =>
+    new Promise<void>((done) => {
+      if (conversation.read().kind !== "checking") {
+        done();
+        return;
+      }
+      const stop = conversation.subscribe(() => {
+        if (conversation.read().kind === "checking") return;
+        stop();
+        done();
+      });
+    });
+
   return {
-    subscribe: conversation.subscribe,
-    version: conversation.version,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      const stop = conversation.subscribe(listener);
+      return () => {
+        listeners.delete(listener);
+        stop();
+      };
+    },
+    version: () => conversation.version() + covers,
     setReader(next: AskReader | null) {
       if (reader?.key !== next?.key) epoch += 1;
       reader = next;
@@ -159,7 +248,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     /** Closed to anyone but the reader it was opened for, before any effect runs. */
     readFor: (key: string | null): AskState =>
-      key !== null && reader?.key === key ? conversation.read() : CLOSED,
+      key !== null && reader?.key === key ? read() : CLOSED,
     placeOf(state: AskState): AskPlace {
       const view =
         state.kind !== "closed"
@@ -182,6 +271,38 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     restore: conversation.restore,
     recheck: conversation.recheck,
+    /** After a sync: checks access, sources and AI settings without a flicker. */
+    synced() {
+      if (conversation.read().kind === "unverified") {
+        conversation.recheck();
+        return;
+      }
+      if (probing) {
+        probeAgain = true;
+        return;
+      }
+      probing = true;
+      void (async () => {
+        do {
+          probeAgain = false;
+          await probe();
+        } while (probeAgain);
+        probing = false;
+      })();
+    },
+    /** Hides what is shown until the next check, as the app leaves the screen. */
+    cover() {
+      if (covered || conversation.read().kind === "closed") return;
+      covered = true;
+      covers += 1;
+      for (const listener of listeners) listener();
+    },
+    /** Checks live that the job is still cited, and leaves the sheet open. */
+    async cites(orderId: string): Promise<boolean> {
+      await probe();
+      await settled();
+      return askCites(conversation.read(), orderId);
+    },
     end,
     /** Puts the sheet away: kept as the strip once something was asked. */
     leave() {

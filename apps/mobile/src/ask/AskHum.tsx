@@ -63,6 +63,7 @@ import {
   type AskReview,
   type AskSession,
   type AskStarter,
+  askCites,
   askReaderOf,
   askRestoreText,
   askSession,
@@ -70,6 +71,7 @@ import {
   askSwitchText,
   askTriggerCompact,
   askTriggerSize,
+  CITED_WAIT_MS,
 } from "./session.ts";
 
 /** One signed-in person's conversation, for the button, the strip and the sheet. */
@@ -95,6 +97,8 @@ export function useAskHum({
   siteId,
   held,
   refreshed,
+  syncedAt,
+  online,
   onSignedOut,
 }: {
   server: string;
@@ -104,6 +108,9 @@ export function useAskHum({
   held: readonly Role[];
   /** Changes when the session is read again: access is then checked again. */
   refreshed: unknown;
+  /** Changes with every successful sync, even one that reads the same session. */
+  syncedAt: number | null;
+  online: boolean;
   onSignedOut: (error: "signed_out" | "session_ended") => void;
 }): AskHum | null {
   const signedOut = useRef(onSignedOut);
@@ -132,9 +139,22 @@ export function useAskHum({
     checked.current = refreshed;
     session.recheck();
   }, [refreshed, session]);
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (wasOnline.current === online) return;
+    wasOnline.current = online;
+    session.recheck();
+  }, [online, session]);
+  const synced = useRef(syncedAt);
+  useEffect(() => {
+    if (synced.current === syncedAt) return;
+    synced.current = syncedAt;
+    session.synced();
+  }, [syncedAt, session]);
   useEffect(() => {
     const foreground = AppState.addEventListener("change", (now) => {
       if (now === "active") session.recheck();
+      else session.cover();
     });
     return () => foreground.remove();
   }, [session]);
@@ -168,16 +188,95 @@ export interface AskParts {
 
 /**
  * Puts an open sheet away when the page under it changes: a tapped push opened
- * another, or the record left this phone.
+ * another, or the record left this phone. Pages can share a scope, so `screen`
+ * names the one shown.
  */
-export function useAskPage(ask: AskHum | null, here: AskScope): void {
-  const page = JSON.stringify(here);
+export function useAskPage(
+  ask: AskHum | null,
+  here: AskScope,
+  screen: string,
+): void {
+  const page = JSON.stringify([screen, here]);
   const shown = useRef(page);
   useEffect(() => {
     if (shown.current === page) return;
     shown.current = page;
     if (ask?.place === "sheet") ask.session.leave();
   });
+}
+
+/** The cited job this phone is still getting, or that hasn't come in time. */
+export interface CitedWait {
+  id: string;
+  late: boolean;
+}
+
+/**
+ * Opens a cited job after a live check. One this phone lacks is synced first,
+ * and opens when it arrives, unless the sheet or its conversation has gone.
+ */
+export function useCitedJob({
+  session,
+  state,
+  hasOrder,
+  onFetchOrder,
+  onOpenOrder,
+}: {
+  session: Pick<AskSession, "cites" | "follow">;
+  state: AskState;
+  hasOrder: (id: string) => boolean;
+  onFetchOrder: () => void;
+  onOpenOrder: (id: string) => void;
+}): {
+  waiting: CitedWait | null;
+  open: (id: string) => Promise<void>;
+  drop: () => void;
+} {
+  const [waiting, setWaiting] = useState<CitedWait | null>(null);
+  const asked = useRef(0);
+  const follow = async (id: string) => {
+    if (await session.follow(id)) onOpenOrder(id);
+  };
+  const latest = useRef(follow);
+  useEffect(() => {
+    latest.current = follow;
+  });
+  useEffect(
+    () => () => {
+      asked.current += 1;
+    },
+    [],
+  );
+  const drop = () => {
+    asked.current += 1;
+    setWaiting(null);
+  };
+  const open = async (id: string) => {
+    drop();
+    if (hasOrder(id)) return follow(id);
+    const mine = asked.current;
+    setWaiting({ id, late: false });
+    const cited = await session.cites(id);
+    if (mine !== asked.current) return;
+    if (cited) onFetchOrder();
+    else setWaiting(null);
+  };
+
+  const wanted = waiting && !waiting.late ? waiting.id : null;
+  const arrived =
+    wanted !== null && askCites(state, wanted) && hasOrder(wanted);
+  useEffect(() => {
+    if (wanted !== null && arrived) void latest.current(wanted);
+  }, [wanted, arrived]);
+  useEffect(() => {
+    if (wanted === null) return;
+    const timer = setTimeout(
+      () => setWaiting({ id: wanted, late: true }),
+      CITED_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [wanted]);
+  return { waiting, open, drop };
 }
 
 /** The header's Ask Hum button: the icon alone where its words won't fit. */
@@ -288,6 +387,8 @@ export function AskHumPanel({
   timeZone: string;
   /** Whether this phone holds the job, so its page can open. */
   hasOrder: (id: string) => boolean;
+  /** Syncs now, to bring a cited job this phone lacks. */
+  onFetchOrder: () => void;
   onOpenOrder: (id: string) => void;
   /** Opens the normal create form, filled in; nothing is saved until then. */
   onReviewDraft: (review: AskReview) => void;
@@ -300,11 +401,19 @@ function AskSheet({
   here,
   timeZone,
   hasOrder,
+  onFetchOrder,
   onOpenOrder,
   onReviewDraft,
 }: Parameters<typeof AskHumPanel>[0]) {
   const { colors } = useShell();
   const { session, state } = ask;
+  const cited = useCitedJob({
+    session,
+    state,
+    hasOrder,
+    onFetchOrder,
+    onOpenOrder,
+  });
   const sheet = useRef<DetentSheetHandle>(null);
   const input = useRef<TextInputInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -314,24 +423,25 @@ function AskSheet({
   const switchTo = askSwitchText(state, here);
 
   const startAt = (scope: AskScope) => {
+    cited.drop();
     ask.setTyped("");
     session.start(scope);
   };
   const send = (question: string) => {
-    if (session.ask(question)) ask.setTyped("");
+    if (!session.ask(question)) return;
+    cited.drop();
+    ask.setTyped("");
   };
   const pick = (starter: AskStarter) => {
     if (!starter.fills) {
-      session.ask(starter.question);
+      if (session.ask(starter.question)) cited.drop();
       return;
     }
     ask.setTyped(starter.question);
     input.current?.focus();
   };
-  const follow = async (id: string) => {
-    if (await session.follow(id)) onOpenOrder(id);
-  };
   const review = async (index: number) => {
+    cited.drop();
     const reviewed = await session.review(index);
     if (reviewed) onReviewDraft(reviewed);
   };
@@ -431,8 +541,8 @@ function AskSheet({
                     state={ready}
                     timeZone={timeZone}
                     scroll={scroll}
-                    hasOrder={hasOrder}
-                    onOpen={(id) => void follow(id)}
+                    waiting={cited.waiting}
+                    onOpen={(id) => void cited.open(id)}
                     onReview={(index) => void review(index)}
                     onReject={session.reject}
                   />
@@ -618,7 +728,7 @@ function Thread({
   state,
   timeZone,
   scroll,
-  hasOrder,
+  waiting,
   onOpen,
   onReview,
   onReject,
@@ -626,7 +736,7 @@ function Thread({
   state: Extract<AskState, { kind: "ready" }>;
   timeZone: string;
   scroll: RefObject<ScrollViewInstance | null>;
-  hasOrder: (id: string) => boolean;
+  waiting: CitedWait | null;
   onOpen: (id: string) => void;
   onReview: (index: number) => void;
   onReject: (index: number) => void;
@@ -682,7 +792,7 @@ function Thread({
           </HumText>
           <AnswerDetail
             answer={answer}
-            hasOrder={hasOrder}
+            waiting={waiting}
             onOpen={onOpen}
             onReview={() => onReview(index)}
             onReject={() => onReject(index)}
@@ -695,13 +805,13 @@ function Thread({
 
 function AnswerDetail({
   answer,
-  hasOrder,
+  waiting,
   onOpen,
   onReview,
   onReject,
 }: {
   answer: AskAnswer;
-  hasOrder: (id: string) => boolean;
+  waiting: CitedWait | null;
   onOpen: (id: string) => void;
   onReview: () => void;
   onReject: () => void;
@@ -735,7 +845,8 @@ function AnswerDetail({
         <JobRow
           key={order.id}
           order={order}
-          onOpen={hasOrder(order.id) ? () => onOpen(order.id) : null}
+          waiting={waiting?.id === order.id ? waiting : null}
+          onOpen={() => onOpen(order.id)}
         />
       ))}
       {answer.orders.length > ASK_ROWS ? (
@@ -755,49 +866,52 @@ function AnswerDetail({
 
 function JobRow({
   order,
+  waiting,
   onOpen,
 }: {
   order: BacklogOrder;
-  onOpen: (() => void) | null;
+  waiting: CitedWait | null;
+  onOpen: () => void;
 }) {
   const { colors, platform } = useShell();
   const facts = backlogOrderFacts(order).join(" · ");
-  const row = [
-    styles.row,
-    {
-      minHeight: touchTarget[platform].size,
-      borderBottomColor: colors.hairline,
-    },
-  ];
-  const words = (
-    <View style={styles.fill}>
-      <HumText type="body-large" color={colors.textPrimary}>
-        {order.title}
-      </HumText>
-      {order.code ? (
-        <HumText type="meta" mono color={colors.focus}>
-          {order.code}
-        </HumText>
-      ) : null}
-      <HumText type="meta" color={colors.textSecondary}>
-        {facts}
-      </HumText>
-      {onOpen ? null : (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.ask.notOnPhone")}
-        </HumText>
-      )}
-    </View>
-  );
-  if (!onOpen) return <View style={row}>{words}</View>;
+  const note = waiting
+    ? t(waiting.late ? "mobile.ask.jobLate" : "mobile.ask.gettingJob")
+    : null;
+  useEffect(() => {
+    if (note) AccessibilityInfo.announceForAccessibility(spokenText(note));
+  }, [note]);
   return (
     <Press
-      label={[order.title, order.code, facts].filter(Boolean).join(" · ")}
+      label={[order.title, order.code, facts, note].filter(Boolean).join(" · ")}
       hint={t("mobile.ask.openHint")}
       onPress={onOpen}
-      style={row}
+      style={[
+        styles.row,
+        {
+          minHeight: touchTarget[platform].size,
+          borderBottomColor: colors.hairline,
+        },
+      ]}
     >
-      {words}
+      <View style={styles.fill}>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {order.title}
+        </HumText>
+        {order.code ? (
+          <HumText type="meta" mono color={colors.focus}>
+            {order.code}
+          </HumText>
+        ) : null}
+        <HumText type="meta" color={colors.textSecondary}>
+          {facts}
+        </HumText>
+        {note ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {note}
+          </HumText>
+        ) : null}
+      </View>
       <Icon name="chevron-right" size={16} color={colors.textSecondary} />
     </Press>
   );

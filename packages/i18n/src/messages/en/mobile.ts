@@ -33,7 +33,9 @@ export const mobile = {
     other: "Show all {count} jobs",
   },
   "mobile.ask.showFewer": "Show fewer",
-  "mobile.ask.notOnPhone": "This job isn’t on this phone.",
+  "mobile.ask.gettingJob": "Getting this job. It opens when it arrives.",
+  "mobile.ask.jobLate":
+    "This job hasn’t reached this phone yet. Tap to try again.",
   "mobile.ask.openHint": "Opens the job. The conversation stays minimized.",
   "mobile.ask.question": "Your question",
   "mobile.ask.placeholder": "Ask about these jobs",
