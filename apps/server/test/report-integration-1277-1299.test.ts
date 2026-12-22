@@ -5,8 +5,10 @@ import { createRecord, withActor } from "@hum/db";
 import {
   isReportBacklogChart,
   newReportChart,
+  parseHomeLayout,
   parseHomeReportPin,
   parseHomeReportPins,
+  parseHomeWidgets,
   parseReportDeletion,
   parseReportExport,
   parseReportRun,
@@ -19,6 +21,8 @@ import {
   type ReportDefinition,
   type ReportDependentChoice,
 } from "@hum/session";
+import { pinnedReports } from "../src/home-report-pins.ts";
+import { createReportTrash } from "../src/report-trash.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 let h: SyncHarness;
@@ -158,7 +162,7 @@ it("offers the owner their own pins as they delete, and never tells of another's
     [first, second].map(({ id }) => ({
       kind: "pin",
       id,
-      actions: ["leave", "remove"],
+      actions: ["leave", "copy", "remove"],
     })),
   );
 
@@ -205,6 +209,136 @@ it("removes only the pin chosen, and gives the rest back with their overrides", 
   assert.deepEqual(await pinsOf("reader", report), [theirs]);
 });
 
+const copyOf = (id: string, name = "Kept on Home") =>
+  ({ kind: "pin", id, action: "copy", name }) as const;
+const widgetsOf = async (who: Who) =>
+  parseHomeWidgets(ok(await call(who, "GET", "home-widgets")));
+const homeOf = async (who: Who) =>
+  parseHomeLayout(ok(await call(who, "GET", "home-layouts/web")));
+
+it("copies a pin into a widget in its place that deleting and restoring never touch", async () => {
+  const dates = {
+    period: { kind: "rolling", days: 7 },
+    comparison: { kind: "none" },
+  } as const;
+  const report = await make({ ...plain(), dates });
+  await share(report);
+  const left = await pin("owner", report);
+  const { id } = await onLine3("owner", (await pin("owner", report)).id);
+  const follows = { filters: { priority: { from: "home" } } };
+  ok(await call("owner", "PATCH", `home-report-pins/${id}/filters`, follows));
+  const theirs = await onLine3("reader", (await pin("reader", report)).id);
+  const before = await homeOf("owner");
+  const placements = [
+    { pin_id: id, size: "large" },
+    ...before.placements.filter(({ pin_id }) => pin_id !== id),
+  ];
+  const { revision } = before;
+  ok(await call("owner", "PUT", "home-layouts/web", { revision, placements }));
+  const placed = await homeOf("owner");
+
+  const choices = [
+    copyOf(id),
+    { kind: "pin", id: left.id, action: "leave" } as const,
+  ];
+  const gone = ok(await trash(report, choices));
+  const copied = async () =>
+    (await widgetsOf("owner")).find((widget) => widget.id === id);
+  const widget = await copied();
+  assert.ok(widget);
+  assert.equal(widget.chart.title, "Kept on Home");
+  assert.deepEqual(widget.chart.dates, { kind: "own", dates });
+  assert.partialDeepStrictEqual(widget.chart.filters, { location: line3 });
+  assert.deepEqual(widget.home, ["priority"]);
+  assert.deepEqual(await homeOf("owner"), placed);
+  const { results } = await run("owner", { kind: "home", widgets: [id] });
+  assert.equal(results?.[0]?.chart.id, id);
+
+  assert.deepEqual(ok(await trash(report, choices)), gone);
+  assert.deepEqual(await copied(), widget);
+  assert.deepEqual(
+    (await pinsOf("reader", report)).map((each) => [each.id, each.state]),
+    [[theirs.id, "unavailable"]],
+  );
+  assert.ok(!(await widgetsOf("reader")).some((each) => each.id === theirs.id));
+
+  missing(await call("reader", "POST", `report-trash/${report.id}/restore`));
+  const back = parseSavedReport(ok(await restore(report)));
+  assert.deepEqual(await pinsOf("owner", report), [left]);
+  assert.deepEqual(await pinsOf("reader", report), [theirs]);
+  ok(
+    await call("owner", "PUT", `reports/${report.id}`, {
+      name: report.name,
+      revision: back.revision,
+      definition: plain(),
+    }),
+  );
+  assert.deepEqual(await copied(), widget);
+});
+
+it("copies nothing for a choice that is refused or out of date", async () => {
+  const report = await make();
+  await share(report);
+  const mine = await pin("owner", report);
+  const second = await pin("owner", report);
+  const theirs = await pin("reader", report);
+  const leave = { kind: "pin", id: second.id, action: "leave" } as const;
+  const both = [copyOf(mine.id), leave];
+  const refused = (res: Answer, status: number, error: string) =>
+    assert.deepEqual([res.status, res.body], [status, { error }]);
+
+  refused(
+    await call("reader", "POST", `reports/${report.id}/trash`, {
+      revision: 1,
+      choices: [copyOf(theirs.id)],
+    }),
+    403,
+    "access_refused",
+  );
+  refused(await trash(report, [...both, copyOf(theirs.id)]), 409, "changed");
+  refused(await trash(report, both, 2), 409, "changed");
+  const other = await make();
+  refused(
+    await trash(report, [
+      { kind: "pin", id: mine.id, action: "replace", report: other.id },
+      leave,
+    ]),
+    403,
+    "access_refused",
+  );
+
+  const undone = createReportTrash({
+    pool: h.appPool,
+    sources: [
+      pinnedReports,
+      {
+        kind: "schedule",
+        find: async () => [
+          { id: other.id, name: "Sample schedule", actions: ["remove"] },
+        ],
+        settle: async () => ({ error: "changed" }),
+      },
+    ],
+  });
+  assert.deepEqual(
+    await undone.trash(people.owner, site, report.id, {
+      revision: 1,
+      choices: [...both, { kind: "schedule", id: other.id, action: "remove" }],
+    }),
+    { error: "changed" },
+  );
+  assert.deepEqual(await pinsOf("owner", report), [mine, second]);
+  assert.deepEqual(await pinsOf("reader", report), [theirs]);
+
+  const removed = await call("owner", "DELETE", `home-pins/${mine.id}`);
+  assert.equal(removed.status, 204);
+  refused(await trash(report, both), 409, "changed");
+  assert.deepEqual(await pinsOf("owner", report), [second]);
+  const made = [...(await widgetsOf("owner")), ...(await widgetsOf("reader"))];
+  const pins = [mine.id, second.id, theirs.id];
+  assert.ok(!made.some(({ id }) => pins.includes(id)));
+});
+
 it("still offers a pin whose chart is no longer published", async () => {
   const report = await make();
   const pinned = await pin("owner", report);
@@ -223,6 +357,11 @@ it("still offers a pin whose chart is no longer published", async () => {
       actions: ["leave", "remove"],
     },
   ]);
+  const refused = await trash(report, [copyOf(pinned.id)], 2);
+  assert.deepEqual(
+    [refused.status, refused.body],
+    [403, { error: "access_refused" }],
+  );
   const remove = { kind: "pin", id: pinned.id, action: "remove" } as const;
   ok(await trash(report, [remove], 2));
   ok(await restore(report));

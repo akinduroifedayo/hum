@@ -10,7 +10,12 @@ import {
   parseHomePinFilters,
 } from "./home-filter.ts";
 import { homePinFilters } from "./home-pin.ts";
-import { type HomeWidgetCard, homeChartCard } from "./home-widget.ts";
+import {
+  type HomeWidgetCard,
+  type HomeWidgetSettings,
+  homeChartCard,
+  parseSaveHomeWidget,
+} from "./home-widget.ts";
 import { isObject } from "./parse.ts";
 import {
   filterReportChart,
@@ -177,6 +182,36 @@ export const homeReportPinName = ({
   chart,
   report_name,
 }: AvailableHomeReportPin): string => chart.title ?? report_name;
+
+/**
+ * The pin as a widget of its own under the same id, with the filters and
+ * period it shows now. A filter that follows Home still does. Null when its
+ * chart isn't open or can't take the pin's filters.
+ */
+export function homeWidgetFromReportPin(
+  pin: HomeReportPin,
+  title: string,
+): HomeWidgetSettings | null {
+  if (pin.state === "unavailable") return null;
+  const filters = homeReportPinFilters(pin, {});
+  const own = filters.filter(({ from }) => from === "own");
+  const followed = filters.filter(({ from }) => from === "home");
+  const filtered = filterReportChart(
+    pin.chart,
+    Object.fromEntries(own.map(({ field, value }) => [field, value])),
+  );
+  try {
+    const { chart, home } = parseSaveHomeWidget(pin.id, {
+      revision: 0,
+      chart: { ...filtered, id: pin.id, title },
+      home: followed.map(({ field }) => field),
+    });
+    return { chart, home };
+  } catch (err) {
+    if (err instanceof ReportProblem) return null;
+    throw err;
+  }
+}
 
 export type HomeReportPinCard =
   | { state: "unavailable"; id: string }

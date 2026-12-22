@@ -30,7 +30,10 @@ export interface ReportDependent {
   readonly actions: readonly ReportDependentAction[];
 }
 
-/** What to do about one dependent. Links whose copies share a name share the copy. */
+/**
+ * What to do about one dependent. Links whose copies share a name share the
+ * copy. A pin's copy is a widget in its place, with the name as its title.
+ */
 export type ReportDependentChoice = Pick<ReportDependent, "kind" | "id"> &
   (
     | { readonly action: "leave" | "remove" }

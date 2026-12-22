@@ -723,4 +723,33 @@ it("has the database hold a pin to its owner, its source and an open report", as
       ),
       /home_pin_kept/,
     );
+
+  const copy = (fields: object = {}, actor = people.reader) =>
+    withActor(h.appPool, actor, (tx) =>
+      updateRecord(tx, "home_pin", id, {
+        report_id: null,
+        report_chart_id: null,
+        widget: JSON.stringify({
+          chart: { ...report.chart, id, title: "Mine" },
+          home: [],
+        }),
+        ...fields,
+      }),
+    );
+  await assert.rejects(copy({ widget: null }), /home_pin_kept/);
+  await assert.rejects(copy({}, people.owner), /home_pin_not_owner/);
+  await revoke(report);
+  await assert.rejects(copy(), /home_pin_report_not_open/);
+  await share(report);
+  await copy();
+  await assert.rejects(
+    copy({
+      report_id: report.id,
+      report_chart_id: report.chart.id,
+      widget: null,
+    }),
+    /home_pin_kept/,
+  );
+  const removed = await call("reader", "DELETE", `home-pins/${id}`);
+  assert.equal(removed.status, 204);
 });

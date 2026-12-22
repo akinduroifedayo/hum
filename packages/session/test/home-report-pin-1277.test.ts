@@ -9,6 +9,7 @@ import {
   homeReportPinCard,
   homeReportPinFilters,
   homeReportPinFrom,
+  homeWidgetFromReportPin,
   isReportBacklogChart,
   newReportChart,
   parseAddHomeReportPin,
@@ -20,6 +21,7 @@ import {
   ReportProblem,
   reportBacklogResult,
   resolveHomeReportPin,
+  resolveHomeWidget,
   startReportPages,
 } from "../src/index.ts";
 
@@ -217,6 +219,34 @@ describe("a pin linked to a published report", () => {
       state: "unread",
       name: "Line 3 backlog",
     });
+  });
+
+  it("becomes a widget that shows the same dates and filters", () => {
+    const dates = {
+      period: { kind: "to_date", unit: "month" },
+      comparison: { kind: "none" },
+    } as const;
+    const pin = pinOf(
+      count,
+      {
+        location: own(LINE_3),
+        priority: { from: "home" },
+        part: own(id(7)),
+      },
+      { dates },
+    );
+    const widget = homeWidgetFromReportPin(pin, "Mine");
+    assert.ok(widget);
+    assert.deepEqual(widget.home, ["priority"]);
+    assert.deepEqual(widget.chart.dates, { kind: "own", dates });
+    assert.ok(!Object.hasOwn(widget.chart.filters, "part"));
+    for (const home of [{}, { priority: "1", location: LINE_4 }])
+      assert.deepEqual(resolveHomeWidget(widget, home), {
+        ...resolveHomeReportPin(pin, home),
+        title: "Mine",
+      });
+    const gone = homeReportPinFrom(placed, null, pin.filters);
+    assert.equal(homeWidgetFromReportPin(gone, "Mine"), null);
   });
 
   it("reads back what the server sends, and refuses anything else", () => {
