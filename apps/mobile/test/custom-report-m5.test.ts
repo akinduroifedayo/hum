@@ -34,6 +34,7 @@ import {
 } from "@hum/session/report-cost";
 import { isCompact } from "../src/home/arrange.ts";
 import { widgetFace } from "../src/home/figures.ts";
+import type { HomePinsApi } from "../src/home/pins-api.ts";
 import { readStatus } from "../src/pms/contents.ts";
 import {
   type CustomReportApi,
@@ -137,6 +138,17 @@ const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
 const unreachable = { kind: "unreachable" } as const;
 const refused = (error: "not_found" | "signed_out" | "view_outdated") =>
   ({ kind: "refused", error: { error } }) as const;
+const homePin = (
+  id: string,
+  pin: { report_id: string; chart_id: string },
+): HomeReportPin => ({ id, ...pin, state: "unavailable" });
+function gate() {
+  let open = () => {};
+  const held = new Promise<void>((done) => {
+    open = done;
+  });
+  return { held, open: () => open() };
+}
 const settled = async () => {
   for (let turns = 0; turns < 5; turns += 1)
     await new Promise((resolve) => setImmediate(resolve));
@@ -164,7 +176,11 @@ function setUp({
   const evidence: ReportEvidenceAsk[] = [];
   const lost: string[] = [];
   const pinned: { id: string; report_id: string; chart_id: string }[] = [];
+  const listPins: HomePinsApi["reportPins"] = async () =>
+    ok([homePin(uuid(60), { report_id: REPORT, chart_id: TABLE })]);
   const net = {
+    listPins,
+    addHeld: Promise.resolve(),
     down: false,
     signedOut: false,
     running: false,
@@ -232,18 +248,14 @@ function setUp({
       return page && reports.has(REPORT) ? ok(page) : refused("not_found");
     },
   };
-  const placed = (
-    id: string,
-    pin: { report_id: string; chart_id: string },
-  ): HomeReportPin => ({ id, ...pin, state: "unavailable" });
   const store = customReportStore({
     api,
     pins: {
-      reportPins: async () =>
-        ok([placed(uuid(60), { report_id: REPORT, chart_id: TABLE })]),
+      reportPins: () => net.listPins(),
       addReportPin: async (id, pin) => {
         pinned.push({ id, ...pin });
-        return net.pinsDown ? unreachable : ok(placed(id, pin));
+        await net.addHeld;
+        return net.pinsDown ? unreachable : ok(homePin(id, pin));
       },
     },
     newId: () => uuid(ids++),
@@ -951,6 +963,135 @@ describe("pinning a published chart", () => {
     assert.deepEqual(pinned[1], pinned[0]);
     assert.equal(pinned[0]?.report_id, REPORT);
     assert.equal(pinned[0]?.chart_id, CHART);
+  });
+
+  it("stays closed when the list fails, until a refresh reads it", async () => {
+    const { store, net, pinned } = setUp();
+    const { listPins } = net;
+    await store.open(REPORT);
+    await settled();
+    assert.equal(store.pin(CHART), "off");
+
+    net.listPins = async () => unreachable;
+    await store.refresh();
+    await settled();
+    assert.equal(store.pin(CHART), "checking");
+    assert.equal(store.pin(TABLE), "checking");
+    assert.equal(await store.addPin(CHART), false);
+    assert.deepEqual(pinned, []);
+
+    net.listPins = listPins;
+    await store.refresh();
+    await settled();
+    assert.equal(store.pin(CHART), "off");
+    assert.equal(store.pin(TABLE), "on");
+    assert.equal(await store.addPin(CHART), true);
+  });
+
+  it("stays closed while the list is read again", async () => {
+    const { store, net, pinned } = setUp();
+    const { listPins } = net;
+    await store.open(REPORT);
+    await settled();
+    const list = gate();
+    net.listPins = async () => {
+      await list.held;
+      return listPins();
+    };
+    await store.recheck();
+    assert.equal(store.pin(CHART), "checking");
+    assert.equal(await store.addPin(CHART), false);
+    assert.deepEqual(pinned, []);
+    list.open();
+    await settled();
+    assert.equal(store.pin(CHART), "off");
+  });
+
+  it("never lends one report's pins to another with the same charts", async () => {
+    const { store, net, open } = setUp();
+    await store.open(REPORT);
+    await settled();
+    await store.select(CHART, { key: "1" });
+    net.listPins = async () => unreachable;
+    await store.followLink();
+    await settled();
+    assert.equal(open().report.id, OTHER);
+    assert.equal(store.pin(TABLE), "checking");
+    assert.equal(store.pin(CHART), "checking");
+
+    net.listPins = async () =>
+      ok([homePin(uuid(60), { report_id: REPORT, chart_id: TABLE })]);
+    await store.refresh();
+    await settled();
+    assert.equal(store.pin(TABLE), "off");
+  });
+
+  it("ignores a list that answers after a newer one", async () => {
+    const { store, net } = setUp();
+    const { listPins } = net;
+    const old = gate();
+    net.listPins = async () => {
+      await old.held;
+      return ok([]);
+    };
+    await store.open(REPORT);
+    net.listPins = listPins;
+    await store.refresh();
+    await settled();
+    assert.equal(store.pin(TABLE), "on");
+    old.open();
+    await settled();
+    assert.equal(store.pin(TABLE), "on");
+  });
+
+  it("keeps a saved pin when a list from before it answers last", async () => {
+    const { store, net, pinned } = setUp();
+    await store.open(REPORT);
+    await settled();
+    const add = gate();
+    const list = gate();
+    net.addHeld = add.held;
+    const adding = store.addPin(CHART);
+    assert.equal(await store.addPin(CHART), false);
+    net.listPins = async () => {
+      await list.held;
+      return ok([]);
+    };
+    await store.recheck();
+    assert.equal(store.pin(CHART), "saving");
+
+    net.listPins = async () =>
+      ok(pinned.map(({ id, ...pin }) => homePin(id, pin)));
+    add.open();
+    assert.equal(await adding, true);
+    list.open();
+    await settled();
+    assert.equal(store.pin(CHART), "on");
+    assert.equal(await store.addPin(CHART), false);
+    assert.equal(pinned.length, 1);
+  });
+
+  it("holds a save to its report while another is open", async () => {
+    const { store, net, open, pinned } = setUp();
+    await store.open(REPORT);
+    await settled();
+    await store.select(CHART, { key: "1" });
+    const add = gate();
+    net.addHeld = add.held;
+    const adding = store.addPin(CHART);
+    await store.followLink();
+    await settled();
+    assert.equal(open().report.id, OTHER);
+    assert.equal(store.pin(CHART), "off");
+    add.open();
+    assert.equal(await adding, true);
+    assert.equal(store.pin(CHART), "off");
+
+    net.listPins = async () =>
+      ok(pinned.map(({ id, ...pin }) => homePin(id, pin)));
+    await store.goBack();
+    await settled();
+    assert.equal(store.pin(CHART), "on");
   });
 });
 

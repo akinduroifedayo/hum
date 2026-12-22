@@ -189,6 +189,8 @@ const FAILED = { state: "failed" } as const;
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+const pinKey = (report: string, chart: string) => `${report}/${chart}`;
+
 const isLost = (error: string): error is Lost =>
   error === "signed_out" || error === "session_ended";
 
@@ -341,7 +343,8 @@ export function customReportStore({
   const listeners = new Set<() => void>();
   const options = new Map<RecordField, Listed<RecordOption>>();
   const pinIds = new Map<string, string>();
-  const pinStates = new Map<string, PinState>();
+  const pinSaves = new Map<string, "saving" | "failed">();
+  let onHome: { report: string; charts: Set<string> } | null = null;
   let state: ReaderState = { kind: "closed" };
   let records: RecordsState | null = null;
   let recordsTurn = 0;
@@ -402,7 +405,7 @@ export function customReportStore({
     viewsTurn += 1;
     pinsTurn += 1;
     views = LOADING;
-    pinStates.clear();
+    onHome = null;
     options.clear();
     trail = [];
     wanted = null;
@@ -804,21 +807,34 @@ export function customReportStore({
   async function loadPins(report: string): Promise<void> {
     pinsTurn += 1;
     const mine = pinsTurn;
+    onHome = null;
+    for (const [key, save] of pinSaves)
+      if (save === "failed") pinSaves.delete(key);
+    changed();
     const answer = await pins.reportPins();
     if (closed || mine !== pinsTurn) return;
     if (answer.kind === "refused" && lost(answer.error.error)) return;
-    // Without the list, pinning stays closed rather than risk a second pin.
     if (answer.kind !== "ok") return;
-    const pinned = new Set(
+    const charts = new Set(
       answer.value
         .filter(({ report_id }) => report_id === report)
         .map(({ chart_id }) => chart_id),
     );
-    if (state.kind !== "open" || state.report.id !== report) return;
-    for (const { id } of state.definition.charts)
-      if (pinStates.get(id) !== "saving")
-        pinStates.set(id, pinned.has(id) ? "on" : "off");
+    for (const chart of charts) {
+      const key = pinKey(report, chart);
+      if (pinSaves.get(key) !== "saving") pinIds.delete(key);
+    }
+    onHome = { report, charts };
     changed();
+  }
+
+  function pinOf(chart: string): PinState {
+    if (state.kind !== "open") return "checking";
+    const report = state.report.id;
+    const save = pinSaves.get(pinKey(report, chart));
+    if (save === "saving") return save;
+    if (onHome?.report !== report) return "checking";
+    return onHome.charts.has(chart) ? "on" : (save ?? "off");
   }
 
   return {
@@ -826,7 +842,7 @@ export function customReportStore({
     records: () => records,
     views: () => views,
     options: (field) => options.get(field) ?? LOADING,
-    pin: (chart) => pinStates.get(chart) ?? "checking",
+    pin: pinOf,
     ready: () => ready,
     told: () => {
       if (ready === null) return;
@@ -961,15 +977,14 @@ export function customReportStore({
     },
     addPin: async (chart) => {
       if (state.kind !== "open") return false;
-      const was = pinStates.get(chart);
+      const was = pinOf(chart);
       if (was !== "off" && was !== "failed") return false;
-      pinsTurn += 1;
       const report_id = state.report.id;
-      const key = `${report_id}/${chart}`;
+      const key = pinKey(report_id, chart);
       // The same id again, so a lost answer never pins it twice.
       const id = pinIds.get(key) ?? newId();
       pinIds.set(key, id);
-      pinStates.set(chart, "saving");
+      pinSaves.set(key, "saving");
       changed();
       const answer = await pins.addReportPin(id, {
         report_id,
@@ -977,12 +992,15 @@ export function customReportStore({
       });
       if (closed) return false;
       const done = answer.kind === "ok";
-      if (done) pinIds.delete(key);
+      if (done) {
+        pinIds.delete(key);
+        pinSaves.delete(key);
+        if (onHome?.report === report_id) onHome.charts.add(chart);
+        else if (state.kind === "open" && state.report.id === report_id)
+          void loadPins(report_id);
+      } else pinSaves.set(key, "failed");
       if (answer.kind === "refused" && lost(answer.error.error)) return false;
-      if (pinStates.get(chart) === "saving") {
-        pinStates.set(chart, done ? "on" : "failed");
-        changed();
-      }
+      changed();
       if (answer.kind === "refused" && isRefused(answer.error.error))
         void recheck();
       return done;
