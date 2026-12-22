@@ -116,7 +116,7 @@ it("prepares widgets, follows and stops the run, and reads the records behind on
     rows: [],
     next: null,
   });
-  for (const group of [undefined, { key: null }, { key: "a b" }])
+  for (const group of [undefined, { key: null }, { key: "a b+c" }])
     assert.partialDeepStrictEqual(
       await records.widgets.evidence(RUN, id, { group, from: 0, limit: 20 }),
       { kind: "ok" },
@@ -134,7 +134,7 @@ it("prepares widgets, follows and stops the run, and reads the records behind on
       ["POST", `${AT}/report-runs/${RUN}/cancel`, {}],
       ["GET", evidence, null],
       ["GET", `${evidence}&group=`, null],
-      ["GET", `${evidence}&group=a%20b`, null],
+      ["GET", `${evidence}&group=a+b%2Bc`, null],
     ],
   );
 });
