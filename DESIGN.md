@@ -4963,11 +4963,11 @@ A phone’s scan action sits beside equipment search. Keep flags, labels, search
 
 ## M5 · Reports, Home and Ask Hum
 
-Ife approved the revised Hum Blue designs on 22 December 2026. Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. Give chart marks a text equivalent and a keyboard path to the same records.
+Ife approved the revised Hum Blue designs on 22 December 2026. Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. For these M5 comparisons, the approved blue current series and neutral prior series supersede the default chart palette. Keep established status colours and contrast in both themes. Give chart marks a text equivalent and a keyboard path to the same records.
 
 ### Read a report
 
-Open on the report itself. Keep the title and date together, with Views, Export CSV and Edit report in the header when available. Put period choices and filters above a strip of four measures. Make the comparison period explicit. Show missing readings separately from zero.
+Open the Reports overview on the report itself. Keep the dedicated PM compliance and backlog detail screens and their access rules. Keep the title and date together, with Views, Export CSV and Edit report in the header when available. Put period choices and filters above a strip of up to four permitted measures. Make the comparison period explicit. Show missing readings separately from zero.
 
 Give the trend more width than the priority breakdown. Plot the current series over a light fill, dash the previous series and label the limit. Pair the bars for each priority. Show the underlying records in sortable tabs below. Selecting a mark narrows those records. Keep the active filters visible and restore the view, sort and position on return from a record.
 
