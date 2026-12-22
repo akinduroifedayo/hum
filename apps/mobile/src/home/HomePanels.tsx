@@ -9,6 +9,7 @@ import {
   openingBacklogView,
   type Session,
   siteClock,
+  spokenText,
 } from "@hum/session";
 import { type SiteApproval, siteHomeView } from "@hum/session/site-home";
 import type { SiteMeasure } from "@hum/session/site-performance";
@@ -203,7 +204,7 @@ function PanelRow({ row, first }: { row: RowData; first: boolean }) {
       {body}
     </Press>
   ) : (
-    <View accessible accessibilityLabel={label} style={look}>
+    <View accessible accessibilityLabel={spokenText(label)} style={look}>
       {body}
     </View>
   );
