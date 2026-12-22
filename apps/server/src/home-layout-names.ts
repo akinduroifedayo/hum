@@ -1,4 +1,10 @@
-import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type ActorTx,
+  createRecord,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import type {
   HomeLayoutName,
   HomeLayoutNameRefusal,
@@ -18,18 +24,33 @@ const TAKEN = { error: "home_layout_name_taken" } as const;
 const brokenConstraint = (err: unknown) =>
   err instanceof pg.DatabaseError ? err.constraint : undefined;
 
-/** Whether the layout is this person's own at the site now; `lock` keeps it so. */
+/** Whether the layout is this person's own at the site now. */
 export async function ownsHomeLayout(
   db: Pool | PoolClient,
   person: string,
   site: string,
   id: string,
-  lock: "" | "FOR SHARE" = "",
 ): Promise<boolean> {
   const { rows } = await db.query(
     `SELECT 1 FROM home_layout_name
      WHERE id = $1 AND site_id = $2 AND person_id = $3
-       AND deleted_at IS NULL ${lock}`,
+       AND deleted_at IS NULL`,
+    [id, site, person],
+  );
+  return rows.length > 0;
+}
+
+/** As `ownsHomeLayout`, and keeps it so until the transaction ends. */
+export async function holdHomeLayout(
+  { client }: ActorTx,
+  person: string,
+  site: string,
+  id: string,
+): Promise<boolean> {
+  const { rows } = await client.query(
+    `SELECT 1 FROM home_layout_name
+     WHERE id = $1 AND site_id = $2 AND person_id = $3
+       AND deleted_at IS NULL FOR SHARE`,
     [id, site, person],
   );
   return rows.length > 0;
@@ -65,10 +86,7 @@ export function createHomeLayoutNames(pool: Pool) {
       return await withActor(pool, person, async (tx) => {
         const held = await readablePmSite(tx.client, person, site);
         if (!held) return NOT_FOUND;
-        if (
-          layout &&
-          !(await ownsHomeLayout(tx.client, person, site, layout, "FOR SHARE"))
-        )
+        if (layout && !(await holdHomeLayout(tx, person, site, layout)))
           return NOT_FOUND;
         const found = await tx.client.query<{
           id: string;

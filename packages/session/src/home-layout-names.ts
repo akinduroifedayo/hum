@@ -35,10 +35,10 @@ export function homeLayoutQuery(
   layoutId: string | null,
   revision?: number,
 ): string {
-  const query = [
-    ...(revision === undefined ? [] : [`revision=${revision}`]),
-    ...(layoutId === null ? [] : [`layout=${encodeURIComponent(layoutId)}`]),
-  ].join("&");
+  const params = new URLSearchParams();
+  if (revision !== undefined) params.set("revision", String(revision));
+  if (layoutId !== null) params.set("layout", layoutId);
+  const query = params.toString();
   return query && `?${query}`;
 }
 
