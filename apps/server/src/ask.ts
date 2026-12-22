@@ -40,7 +40,6 @@ type Refused =
   | { error: "bad_request"; field: "ask"; problem: "not_allowed" }
   | { error: "records_changed" };
 
-/** The Backlog jobs a thread's answers list; null `levels` is every priority. */
 interface Listed {
   filters: BacklogFilters;
   levels: Priority[] | null;
@@ -78,12 +77,11 @@ function requestOf(body: unknown): AskRequest | null {
   }
 }
 
-function listedBy(
+function additionalMembershipBy(
   scope: AskScope,
   job: JobRow | null,
   wanted: readonly (AskQuestion | null)[],
 ): Listed | null {
-  // A work order's own row is always shown, so only its asset's jobs can join.
   const levels = wanted.flatMap((each) =>
     each?.kind === "jobs" &&
     (scope.source !== "work_order" || each.subject === "asset")
@@ -384,7 +382,7 @@ export function createAskService({
         ...naming,
         ...answers.flatMap((each) => (each.kind === "jobs" ? each.orders : [])),
       ]);
-      const listed = listedBy(scope, job, wanted);
+      const listed = additionalMembershipBy(scope, job, wanted);
       const stamp = await stampOf(client, person, site, shown, listed);
       if (!stamp) return NOT_FOUND;
       return {
