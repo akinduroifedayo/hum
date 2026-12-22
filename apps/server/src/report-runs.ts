@@ -60,9 +60,9 @@ import {
 } from "./report-period-backlog.ts";
 import {
   createReliabilityService,
-  noReliabilityTargets,
   type ReliabilityService,
 } from "./report-reliability.ts";
+import { readReliabilityTargets } from "./site-targets.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -144,7 +144,7 @@ export function createReportRuns({
   now = Date.now,
   reliability = createReliabilityService({
     pool,
-    targets: noReliabilityTargets,
+    targets: readReliabilityTargets,
     now,
   }),
   maintenanceCost = createMaintenanceCostReader({ pool, now }),

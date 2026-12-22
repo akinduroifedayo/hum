@@ -10,7 +10,8 @@
     "./report-cost": "./src/report-cost.ts",
     "./report-parts": "./src/report-parts.ts",
     "./site-home": "./src/site-home.ts",
-    "./site-performance": "./src/site-performance.ts"
+    "./site-performance": "./src/site-performance.ts",
+    "./site-targets": "./src/site-targets.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

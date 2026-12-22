@@ -419,11 +419,14 @@ export function costSiteReading({
   periods: { period, previous },
   recorded_from,
   monthlyTarget,
+  targetDefinition = null,
 }: {
   cost: MaintenanceCost;
   periods: Pick<ReliabilityAnswer, "period" | "previous">;
   recorded_from: string | null;
   monthlyTarget: string | null;
+  /** The target in words; left out wherever this reader has no target. */
+  targetDefinition?: string | null;
 }): SiteReading {
   const within = (
     { from, to }: SiteDays,
@@ -474,7 +477,10 @@ export function costSiteReading({
                 unpriced(before),
               ),
         left_out: unpriced(shown),
-        definition: [shown.calculation],
+        definition: sentences(
+          shown.calculation,
+          target === null ? null : targetDefinition,
+        ),
         money: {
           currency: shown.currency,
           excludes_labour: shown.excludes_labour,

@@ -550,6 +550,60 @@ function targetValue(value: unknown, path: string): number | null {
   return value;
 }
 
+function finite(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new SessionViewError(`${path} is not a number`);
+  return value;
+}
+
+export function parseReliabilityTargetView(
+  value: unknown,
+  measure: ReliabilityMeasure,
+): ReliabilityTargetView {
+  const given = object(value, "target");
+  switch (given.state) {
+    case "whole_site_only":
+    case "no_target_set":
+      return { state: given.state };
+    case "no_data":
+    case "on_target":
+    case "off_target": {
+      const { target: direction } = RELIABILITY_MEASURES[measure];
+      if (given.direction !== direction)
+        throw new SessionViewError("target.direction is not its measure's");
+      return {
+        state: given.state,
+        direction,
+        entered: finite(given.entered, "target.entered"),
+        applied: finite(given.applied, "target.applied"),
+        days: orNull(finite, given.days, "target.days"),
+      };
+    }
+    default:
+      throw new SessionViewError("target.state is unknown");
+  }
+}
+
+export function parseReliabilityComparison(
+  value: unknown,
+): ReliabilityComparison {
+  const given = object(value, "comparison");
+  const previous = object(given.previous, "comparison.previous");
+  const at = (key: "value" | "records" | "counted") =>
+    orNull(finite, previous[key], `comparison.previous.${key}`);
+  return {
+    from: str(given.from, "comparison.from"),
+    to: str(given.to, "comparison.to"),
+    previous: {
+      value: at("value"),
+      records: at("records"),
+      counted: at("counted"),
+    },
+    change: orNull(finite, given.change, "comparison.change"),
+    missing_history: bool(given.missing_history, "comparison.missing_history"),
+  };
+}
+
 function definitionOf(value: unknown, path: string) {
   const given = object(value, path);
   return {

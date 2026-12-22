@@ -206,22 +206,23 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
       },
     };
   }
-  if (result.source === "asset_stops" && isReportReliabilityChart(chart))
+  if (result.source === "asset_stops" && isReportReliabilityChart(chart)) {
+    const { target: _target, comparison: _wholeChartOnly, ...rest } = result;
     return {
-      ...result,
+      ...rest,
       reliability: {
         ...result.reliability,
         events: reportEvidence({ ...result, chart }, pick),
       },
     };
-  if (result.source === "maintenance_cost" && isReportCostChart(chart))
+  }
+  if (result.source === "maintenance_cost" && isReportCostChart(chart)) {
+    const { monthly_target: _target, ...cost } = result.cost;
     return {
       ...result,
-      cost: {
-        ...result.cost,
-        postings: reportEvidence({ ...result, chart }, pick),
-      },
+      cost: { ...cost, postings: reportEvidence({ ...result, chart }, pick) },
     };
+  }
   if (result.source === "part_usage" && isReportPartsChart(chart))
     return {
       ...result,
@@ -314,6 +315,9 @@ export function connectReportCharts(
     const selected: ReportProjection = {
       ...projectReportChart(part),
       scope: "subset",
+      ...(whole.shown.target && {
+        target: { state: "whole_site_only" as const },
+      }),
     };
     return effect === "highlight"
       ? { ...whole, effect, selected, share: shareOf(part, result) }
