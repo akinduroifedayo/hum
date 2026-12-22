@@ -12,6 +12,7 @@ import {
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { createAskService } from "./ask.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
@@ -337,6 +338,13 @@ const services = databaseUrl
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
+      ask: createAskService({
+        pool,
+        gateway: createAiGateway({
+          pool,
+          ...(devAi ?? { config: aiConfig }),
+        }),
+      }),
       pmCompliance: createPmComplianceService({ pool }),
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({

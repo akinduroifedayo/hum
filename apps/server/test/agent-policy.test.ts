@@ -38,6 +38,7 @@ const SERVICES = [
   "backlogViews",
   "homePins",
   "homeLayouts",
+  "ask",
   "pmCompliance",
   "pmComplianceViews",
   "pmDrafts",
@@ -195,6 +196,13 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         (code) => code === "person_only" || code === "not_yet_for_agents",
       ),
     );
+    for (const name of [
+      "POST /api/sites/:siteId/ask",
+      "POST /api/sites/:siteId/pm-compliance/recovery/review",
+      "POST /api/sites/:siteId/pm-compliance/recovery/confirm",
+      "POST /api/sites/:siteId/weeks/:weekStart/recovery-plan/confirm",
+    ])
+      assert.equal(refused[name], "not_yet_for_agents", name);
     // Deciding Hum's interval proposal edits the PM (#526).
     for (const verb of ["approve", "dismiss"])
       assert.equal(

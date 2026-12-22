@@ -231,6 +231,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/backlog/insights": read,
   "POST /api/sites/:siteId/backlog/causes": read,
   "POST /api/sites/:siteId/backlog/follow-up": read,
+  "POST /api/sites/:siteId/ask": read,
   "GET /api/sites/:siteId/backlog-views": read,
   "PUT /api/sites/:siteId/backlog-views/:id": read,
   "DELETE /api/sites/:siteId/backlog-views/:id": read,
