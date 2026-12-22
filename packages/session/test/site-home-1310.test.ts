@@ -61,7 +61,7 @@ const performance = (...misses: SiteFigureId[]): SitePerformance => ({
 const breakdown = (measure: SiteMeasure): SiteBreakdown => ({
   ...scope,
   measure,
-  figures: siteFigureIdsOf(measure).map((id) => figure(id)),
+  figures: siteFigureIdsOf(measure).map((id) => figure(id, id === "downtime")),
   groups: [],
   jobs: [{ id: "job", code: "WO-1", title: "Change seal" }],
 });
@@ -377,7 +377,7 @@ describe("the breakdown on Home", () => {
     const view = siteHomeView(home.state());
     assert.equal(view.breakdown, null);
     assert.equal(view.returnTo, "downtime");
-    assert.equal(home.state().performance, before);
+    assert.deepEqual(home.state().performance, before);
   });
 
   it("shows the measure picked last, whichever answers first", async () => {
@@ -459,6 +459,316 @@ describe("the breakdown on Home", () => {
       value: null,
     });
     assert.equal(view.status, "ready");
+  });
+});
+
+describe("a figure that changed since Home was read", () => {
+  const at = (minute: number) =>
+    `2026-12-22T12:${String(minute).padStart(2, "0")}:00.000Z`;
+  const nextDays = {
+    range: { from: "2026-11-24", to: "2026-12-23" },
+    comparison: { from: "2026-10-25", to: "2026-11-23" },
+  };
+  const backlogOf = (count: number): ReadSiteFigure => ({
+    ...figure("backlog_count"),
+    value: count,
+    target: {
+      state: count > 7 ? "off_target" : "on_target",
+      applied: 7,
+      entered: 7,
+    },
+  });
+  const summaryOf = (count: number, minute: number): SitePerformance => ({
+    ...performance(),
+    as_of: at(minute),
+    figures: SITE_FIGURE_IDS.map((id) =>
+      id === "backlog_count" ? backlogOf(count) : figure(id),
+    ),
+  });
+  const behind = (count: number, minute: number): SiteBreakdown => ({
+    ...breakdown("backlog"),
+    as_of: at(minute),
+    figures: [backlogOf(count), figure("backlog_hours")],
+    jobs: Array.from({ length: count }, (_, index) => ({
+      id: `job-${index}`,
+      code: `WO-${index}`,
+      title: "Change seal",
+    })),
+  });
+  const costOf = (value: number, labour: boolean): ReadSiteFigure => ({
+    ...figure("cost"),
+    value,
+    target: labour ? { state: "off_target", applied: 10, entered: 10 } : null,
+    money: { currency: "EUR", excludes_labour: !labour },
+  });
+  const costSummary = (labour: boolean, minute: number): SitePerformance => ({
+    ...performance(),
+    as_of: at(minute),
+    figures: SITE_FIGURE_IDS.map((id) =>
+      id === "cost" ? costOf(labour ? 20 : 5, labour) : figure(id),
+    ),
+  });
+  const costBehind = (labour: boolean, minute: number): SiteBreakdown => ({
+    ...breakdown("cost"),
+    as_of: at(minute),
+    figures: [costOf(labour ? 20 : 5, labour)],
+  });
+  const shown = (
+    home: ReturnType<typeof createSiteHome>,
+    id: SiteFigureId = "backlog_count",
+  ) => {
+    const found = home
+      .state()
+      .performance.value?.figures.find((each) => each.id === id);
+    return found?.state === "read" ? found.value : found?.state;
+  };
+  function held<T>() {
+    const answers: ((read: SiteRead<T>) => void)[] = [];
+    return {
+      answers,
+      read: () =>
+        new Promise<SiteRead<T>>((resolve) => {
+          answers.push(resolve);
+        }),
+    };
+  }
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+  it("moves the headline, target, lead and date from 7 to 8 with the jobs behind it", async () => {
+    const again = held<SitePerformance>();
+    let first = true;
+    const home = await opened("Manager", {
+      performance: () => {
+        if (!first) return again.read();
+        first = false;
+        return Promise.resolve(ok(summaryOf(7, 0)));
+      },
+      breakdown: async () => ok(behind(8, 5)),
+    });
+    assert.equal(siteHomeView(home.state()).lead, null);
+    const seen: [unknown, unknown][] = [];
+    home.subscribe(() => {
+      const jobs = home.state().breakdown?.value?.jobs.length;
+      if (jobs !== undefined) seen.push([shown(home), jobs]);
+    });
+
+    const opening = home.openBreakdown("backlog");
+    await settled();
+    const early = siteHomeView(home.state());
+    assert.equal(early.lead?.leading, "backlog_count");
+    assert.equal(early.status, "loading");
+    assert.equal(early.as_of, at(0));
+    assert.equal(early.breakdown?.value?.as_of, at(5));
+
+    again.answers[0]?.(ok(summaryOf(8, 6)));
+    await opening;
+    const view = siteHomeView(home.state());
+    assert.equal(view.status, "ready");
+    assert.equal(view.as_of, at(6));
+    assert.equal(view.breakdown?.value?.as_of, at(5));
+    assert.deepEqual(
+      view.exceptions.map(({ id }) => id),
+      ["backlog_count"],
+    );
+    assert.ok(seen.length > 0);
+    for (const pair of seen) assert.deepEqual(pair, [8, 8]);
+  });
+
+  it("reads the summary once when nothing changed", async () => {
+    let asked = 0;
+    const home = await opened("Manager", {
+      performance: async () => {
+        asked += 1;
+        return ok(summaryOf(7, 0));
+      },
+      breakdown: async () => ok(behind(7, 5)),
+    });
+    await home.openBreakdown("backlog");
+    assert.equal(asked, 1);
+    assert.equal(home.state().performance.value?.as_of, at(0));
+  });
+
+  it("keeps the newer figure after closing when the summary can't be read again", async () => {
+    let fail = false;
+    const home = await opened("Manager", {
+      performance: async () => (fail ? FAILED : ok(summaryOf(7, 0))),
+      breakdown: async () => ok(behind(8, 5)),
+    });
+    fail = true;
+    await home.openBreakdown("backlog");
+    home.closeBreakdown();
+    assert.equal(shown(home), 8);
+    const view = siteHomeView(home.state());
+    assert.equal(view.status, "failed");
+    assert.equal(view.as_of, at(0));
+    assert.deepEqual(view.lifts, ["approval"]);
+  });
+
+  it("ignores a summary asked for before the breakdown that answers after it", async () => {
+    const late = held<SitePerformance>();
+    let turn = 0;
+    const home = await opened("Manager", {
+      performance: () => {
+        turn += 1;
+        return turn === 2
+          ? late.read()
+          : Promise.resolve(ok(turn === 1 ? summaryOf(7, 0) : summaryOf(8, 6)));
+      },
+      breakdown: async () => ok(behind(8, 5)),
+    });
+    const refreshing = home.refresh();
+    await home.openBreakdown("backlog");
+    late.answers[0]?.(ok(summaryOf(7, 4)));
+    await refreshing;
+    assert.equal(shown(home), 8);
+    assert.equal(home.state().performance.value?.as_of, at(6));
+  });
+
+  it("agrees through a refresh whichever part answers first", async () => {
+    for (const summaryFirst of [true, false]) {
+      const summaries = held<SitePerformance>();
+      const parts = held<SiteBreakdown>();
+      const home = await opened("Manager", {
+        performance: async () => ok(summaryOf(7, 0)),
+        breakdown: async () => ok(behind(7, 0)),
+      });
+      await home.openBreakdown("backlog");
+      const refreshing = home.refresh({
+        ...reads(),
+        performance: summaries.read,
+        breakdown: parts.read,
+      });
+      const answers = [
+        () => summaries.answers[0]?.(ok(summaryOf(8, 5))),
+        () => parts.answers[0]?.(ok(behind(8, 5))),
+      ];
+      for (const answer of summaryFirst ? answers : answers.reverse()) {
+        answer();
+        await settled();
+        assert.equal(
+          shown(home),
+          home.state().breakdown?.value?.jobs.length,
+          `summary first: ${summaryFirst}`,
+        );
+      }
+      await refreshing;
+      assert.equal(shown(home), 8);
+    }
+  });
+
+  it("shows the newer headline beside evidence that couldn't refresh, through a retry", async () => {
+    const retry = held<SiteBreakdown>();
+    const home = await opened("Manager", {
+      performance: async () => ok(summaryOf(7, 0)),
+      breakdown: async () => ok(behind(7, 0)),
+    });
+    await home.openBreakdown("backlog");
+    const next = {
+      ...reads(),
+      performance: async () => ok(summaryOf(8, 5)),
+      breakdown: async () => FAILED,
+    };
+    await home.refresh(next);
+    assert.equal(shown(home), 8);
+    assert.equal(home.state().breakdown?.status, "failed");
+    assert.equal(home.state().breakdown?.value?.as_of, at(0));
+    const again = home.refresh({ ...next, breakdown: retry.read });
+    assert.equal(shown(home), 8);
+    retry.answers[0]?.(ok(behind(8, 6)));
+    await again;
+    assert.equal(shown(home), 8);
+    assert.equal(home.state().breakdown?.value?.jobs.length, 8);
+  });
+
+  it("never puts a new day's figure under the old day's dates", async () => {
+    const again = held<SitePerformance>();
+    let first = true;
+    const home = await opened("Manager", {
+      performance: () => {
+        if (!first) return again.read();
+        first = false;
+        return Promise.resolve(ok(summaryOf(7, 0)));
+      },
+      breakdown: async () => ok({ ...behind(8, 5), ...nextDays }),
+    });
+    const opening = home.openBreakdown("backlog");
+    await settled();
+    assert.equal(shown(home), 7);
+    assert.deepEqual(home.state().performance.value?.range, scope.range);
+    again.answers[0]?.(ok({ ...summaryOf(8, 6), ...nextDays }));
+    await opening;
+    assert.equal(shown(home), 8);
+    assert.deepEqual(home.state().performance.value?.range, nextDays.range);
+  });
+
+  it("clears everything when the second summary read is refused", async () => {
+    let lost = false;
+    const home = await opened("Manager", {
+      performance: async () => (lost ? LOST : ok(summaryOf(7, 0))),
+      breakdown: async () => ok(behind(8, 5)),
+    });
+    lost = true;
+    await home.openBreakdown("backlog");
+    const { performance: slot, breakdown: open } = home.state();
+    assert.deepEqual(slot, { value: null, status: "lost" });
+    assert.equal(open, null);
+  });
+
+  it("keeps the last scope's figure out of the next one", async () => {
+    const late = held<SiteBreakdown>();
+    const home = await opened("Manager", {
+      performance: async () => ok(summaryOf(7, 0)),
+      breakdown: late.read,
+    });
+    const opening = home.openBreakdown("backlog");
+    await home.open(
+      scopeFor("Viewer", { performance: async () => ok(summaryOf(7, 0)) }),
+    );
+    late.answers[0]?.(ok(behind(8, 5)));
+    await opening;
+    assert.equal(shown(home), 7);
+    assert.equal(home.state().breakdown, null);
+  });
+
+  it("drops the inclusive cost and its rank once a breakdown hides labour", async () => {
+    let fail = false;
+    for (const days of [{}, nextDays]) {
+      fail = false;
+      const home = await opened("Manager", {
+        performance: async () => (fail ? FAILED : ok(costSummary(true, 0))),
+        breakdown: async () => ok({ ...costBehind(false, 5), ...days }),
+      });
+      assert.equal(siteHomeView(home.state()).lead?.leading, "cost");
+      fail = true;
+      await home.openBreakdown("cost");
+      assert.notEqual(shown(home, "cost"), 20);
+      assert.equal(siteHomeView(home.state()).lead, null);
+    }
+  });
+
+  it("drops inclusive evidence once the summary hides labour, and a late copy of it", async () => {
+    const late = held<SiteBreakdown>();
+    const home = await opened("Manager", {
+      performance: async () => ok(costSummary(true, 0)),
+      breakdown: async () => ok(costBehind(true, 0)),
+    });
+    await home.openBreakdown("cost");
+    const refreshing = home.refresh({
+      ...reads(),
+      performance: async () => ok(costSummary(false, 5)),
+      breakdown: late.read,
+    });
+    await settled();
+    assert.equal(shown(home, "cost"), 5);
+    assert.equal(home.state().breakdown?.value, null);
+    late.answers[0]?.(ok(costBehind(true, 4)));
+    await refreshing;
+    assert.partialDeepStrictEqual(home.state().breakdown, {
+      value: null,
+      status: "failed",
+    });
+    assert.equal(shown(home, "cost"), 5);
+    assert.equal(siteHomeView(home.state()).lead, null);
   });
 });
 

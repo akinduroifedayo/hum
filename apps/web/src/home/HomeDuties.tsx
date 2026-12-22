@@ -391,8 +391,9 @@ function SiteSectionsForScope({
         ) : (
           <>
             <div className="home-measures">
-              {lead ? measure(lead, lift === "target") : null}
-              {view.measures.map((each) => measure(each, false))}
+              {[...(lead ? [lead] : []), ...view.measures].map((each) =>
+                measure(each, each === lead && lift === "target"),
+              )}
             </div>
             {view.breakdown ? (
               <Breakdown

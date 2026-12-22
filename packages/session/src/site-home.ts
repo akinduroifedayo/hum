@@ -181,17 +181,101 @@ const empty = (scope: SiteHomeScope | null): SiteHomeState => ({
   returnTo: null,
 });
 
+type Dated = Pick<SitePerformance, "as_of" | "range">;
+
+const newer = (a: Dated, b: Dated) => Date.parse(a.as_of) > Date.parse(b.as_of);
+const sameDays = ({ range: a }: Dated, { range: b }: Dated) =>
+  a.from === b.from && a.to === b.to;
+
+const figuresOf = ({ figures }: SitePerformance, measure: SiteMeasure) =>
+  figures.filter(({ id }) => SITE_FIGURES[id].measure === measure);
+
+/** Whether `now` withholds labour or a target that `before` showed. */
+const hidesMore = (
+  now: readonly SiteFigure[],
+  before: readonly SiteFigure[],
+): boolean =>
+  now.some((figure) => {
+    const old = before.find(({ id }) => id === figure.id);
+    if (figure.state !== "read" || old?.state !== "read") return false;
+    return (
+      (figure.target === null && old.target !== null) ||
+      (figure.money?.excludes_labour === true &&
+        old.money?.excludes_labour === false)
+    );
+  });
+
 export type SiteHome = ReturnType<typeof createSiteHome>;
 
 /** Manager and Viewer site performance on Home, for any screen to subscribe to. */
 export function createSiteHome() {
   let scope: SiteHomeScope | null = null;
   let state = empty(null);
+  /** As the server sent it; `state` shows it with any figure read since. */
+  let summary: SitePerformance | null = null;
+  const evidence = new Map<SiteMeasure, SiteBreakdown>();
+  /** The last breakdown read, until a refresh of it fails. */
+  let current: SiteBreakdown | null = null;
   const turns = { performance: 0, approvals: 0, breakdown: 0 };
   const listeners = new Set<() => void>();
 
+  /** Drops evidence showing more than a summary read since then allows. */
+  function permitted(
+    open: SiteHomeState["breakdown"],
+  ): SiteHomeState["breakdown"] {
+    if (summary)
+      for (const [measure, found] of evidence)
+        if (
+          !newer(found, summary) &&
+          hidesMore(figuresOf(summary, measure), found.figures)
+        )
+          evidence.delete(measure);
+    if (!open?.value || evidence.has(open.measure)) return open;
+    return {
+      measure: open.measure,
+      value: null,
+      status: open.status === "ready" ? "failed" : open.status,
+    };
+  }
+
+  /** An open breakdown and its headline agree; otherwise the newer read wins. */
+  function headline(open: SiteHomeState["breakdown"]): SitePerformance | null {
+    if (!summary) return null;
+    const from = summary;
+    return {
+      ...from,
+      figures: from.figures.map((figure): SiteFigure => {
+        const found = evidence.get(SITE_FIGURES[figure.id].measure);
+        const read = found?.figures.find(({ id }) => id === figure.id);
+        if (!found || !read) return figure;
+        if (!sameDays(found, from))
+          return newer(found, from) && hidesMore([read], [figure])
+            ? { id: figure.id, state: "failed" }
+            : figure;
+        const behind = found === current && open?.value === found;
+        return behind || newer(found, from) ? read : figure;
+      }),
+    };
+  }
+
+  /** Whether a newer breakdown contradicts the summary or covers other days. */
+  function outdated(measure: SiteMeasure): boolean {
+    const found = evidence.get(measure);
+    if (!summary || !found || !newer(found, summary)) return false;
+    return (
+      !sameDays(found, summary) ||
+      JSON.stringify(found.figures) !==
+        JSON.stringify(figuresOf(summary, measure))
+    );
+  }
+
   function show(next: SiteHomeState) {
-    state = next;
+    const breakdown = permitted(next.breakdown);
+    state = {
+      ...next,
+      performance: { ...next.performance, value: headline(breakdown) },
+      breakdown,
+    };
     for (const listener of listeners) listener();
   }
 
@@ -200,6 +284,9 @@ export function createSiteHome() {
     turns.performance += 1;
     turns.approvals += 1;
     turns.breakdown += 1;
+    summary = null;
+    current = null;
+    evidence.clear();
     show(next);
   }
 
@@ -212,58 +299,68 @@ export function createSiteHome() {
     });
   }
 
+  /** Resolves to whether this read's answer is now the one shown. */
   async function load<T>(
     name: keyof typeof turns,
-    last: T | null,
+    last: () => T | null,
     read: () => Promise<SiteRead<T>>,
     put: (slot: SiteSlot<T>) => void,
     lost: () => void,
-  ): Promise<void> {
+  ): Promise<boolean> {
     turns[name] += 1;
     const turn = turns[name];
-    put({ value: last, status: "loading" });
+    put({ value: last(), status: "loading" });
     let answer: SiteRead<T>;
     try {
       answer = await read();
     } catch {
       answer = { kind: "failed" };
     }
-    if (turn !== turns[name]) return;
+    if (turn !== turns[name]) return false;
     if (answer.kind === "lost") lost();
-    else if (answer.kind === "failed") put({ value: last, status: "failed" });
+    else if (answer.kind === "failed") put({ value: last(), status: "failed" });
     else put({ value: answer.value, status: "ready" });
+    return answer.kind === "ok";
   }
 
-  function loadBreakdown(
-    reads: SiteHomeReads,
-    measure: SiteMeasure,
-  ): Promise<void> {
-    const { breakdown } = state;
-    return load(
-      "breakdown",
-      breakdown?.measure === measure ? breakdown.value : null,
-      () => reads.breakdown(measure),
-      (slot) => show({ ...state, breakdown: { ...slot, measure } }),
+  const loadSummary = (reads: SiteHomeReads) =>
+    load(
+      "performance",
+      () => summary,
+      reads.performance,
+      (slot) => {
+        summary = slot.value;
+        show({ ...state, performance: slot });
+      },
       lose,
     );
-  }
+
+  const loadBreakdown = (reads: SiteHomeReads, measure: SiteMeasure) =>
+    load(
+      "breakdown",
+      () =>
+        state.breakdown?.measure === measure ? state.breakdown.value : null,
+      () => reads.breakdown(measure),
+      (slot) => {
+        if (slot.status === "ready" && slot.value) {
+          evidence.set(measure, slot.value);
+          current = slot.value;
+        } else if (slot.status === "failed") current = null;
+        show({ ...state, breakdown: { ...slot, measure } });
+      },
+      lose,
+    );
 
   async function refresh(from?: SiteHomeReads): Promise<void> {
     if (!scope || state.performance.status === "lost") return;
     const reads = from ?? scope.reads;
-    const { performance, approvals, breakdown } = state;
+    const { approvals, breakdown } = state;
     await Promise.all([
-      load(
-        "performance",
-        performance.value,
-        reads.performance,
-        (slot) => show({ ...state, performance: slot }),
-        lose,
-      ),
+      loadSummary(reads),
       approvals &&
         load(
           "approvals",
-          approvals.value,
+          () => state.approvals?.value ?? null,
           reads.approvals,
           (slot) => show({ ...state, approvals: slot }),
           () => show({ ...state, approvals: null }),
@@ -306,9 +403,12 @@ export function createSiteHome() {
     /** Reads everything shown again. A timer passes `from`, the same site's automatic reads. */
     refresh,
 
+    /** Reads the summary again too when the breakdown shows it has changed. */
     async openBreakdown(measure: SiteMeasure): Promise<void> {
-      if (scope && state.performance.status !== "lost")
-        await loadBreakdown(scope.reads, measure);
+      if (!scope || state.performance.status === "lost") return;
+      const { reads } = scope;
+      if ((await loadBreakdown(reads, measure)) && outdated(measure))
+        await loadSummary(reads);
     },
 
     closeBreakdown() {
