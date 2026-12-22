@@ -6,6 +6,7 @@ import {
   type AskReader,
   type AskScope,
   type AskState,
+  askCopy,
   type BacklogFilters,
   currentSite,
   type MonitorContext,
@@ -245,6 +246,57 @@ export function standingReview(
   const lost =
     now.kind === "closed" && now.ended !== null && now.ended !== "ai_off";
   return lost ? null : review;
+}
+
+/** A cited job, or a draft's source, that the person asked to open. */
+export interface Asked {
+  /** The conversation that checked it. */
+  talk: AskConversation;
+  orderId: string;
+  review: AskReview | null;
+}
+
+/** What holds in the shell at this moment. */
+export interface AskNow {
+  talk: AskConversation;
+  online: boolean;
+  mayDraft: boolean;
+}
+
+/** Whether `asked` could open now, before asking the server. */
+export const mayOpenAsked = (asked: Asked, now: AskNow): boolean =>
+  now.online &&
+  now.talk === asked.talk &&
+  asked.talk.read().kind !== "closed" &&
+  (asked.review === null || now.mayDraft);
+
+/**
+ * Whether what a leave prompt held back may still open. Access can go while the
+ * prompt waits, so the server is asked again before any edits are dropped.
+ */
+export async function askedStillStands(
+  asked: Asked,
+  now: () => AskNow,
+): Promise<boolean> {
+  if (!mayOpenAsked(asked, now())) return false;
+  const { orderId, review } = asked;
+  const supported = await asked.talk.confirm((answer) =>
+    review
+      ? answer.kind === "draft" && sameDraft(answer.draft, review.draft)
+      : answer.kind === "jobs" &&
+        answer.orders.some(({ id }) => id === orderId),
+  );
+  return supported && mayOpenAsked(asked, now());
+}
+
+/** Why `asked` didn't open. Null for another reader, who never asked for it. */
+export function askedRefusal(asked: Asked, now: AskNow): string | null {
+  const state = asked.talk.read();
+  if (state.kind === "closed")
+    return state.ended ? askCopy.ended[state.ended] : null;
+  if (now.talk !== asked.talk) return null;
+  if (!now.online || state.kind !== "ready") return askCopy.unverified;
+  return asked.review ? t("web.ask.draftGone") : t("web.ask.citationGone");
 }
 
 /** Closes a conversation with nothing in it, and minimizes any other. */

@@ -20,6 +20,7 @@ import {
 import { writeSignal } from "../api-call.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { codeOf } from "../work-orders-model.ts";
 import {
   HomeCard,
   type HomeContext,
@@ -82,7 +83,7 @@ function AgeBars({
             data-high={isHighPriority(order) || undefined}
             data-dim={(read && order.id !== active) || undefined}
             aria-label={t("web.home.backlog.jobBar", {
-              code: order.code,
+              code: codeOf(order),
               title: order.title,
               priority: order.priority,
               count: days,

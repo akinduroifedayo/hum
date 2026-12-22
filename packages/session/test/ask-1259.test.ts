@@ -379,6 +379,36 @@ describe("one Ask Hum conversation", () => {
     assert.partialDeepStrictEqual(talk.read(), { kind: "ready", view: "open" });
   });
 
+  it("confirms a minimized answer again without showing it", async () => {
+    const { talk, last, open, ready, shown } = setup();
+    await open(line3, "Line 3", jobs("1"));
+    talk.minimize();
+    await last().answer(ready(["Line 3"]));
+    const drawn: string[] = [];
+    talk.subscribe(() => drawn.push(shown()));
+    const lists = (id: string) =>
+      talk.confirm(
+        (answer) =>
+          answer.kind === "jobs" &&
+          answer.orders.some((each) => each.id === id),
+      );
+    for (const [id, listed] of [
+      ["1", true],
+      ["2", false],
+    ] as const) {
+      const confirmed = lists(id);
+      assert.deepEqual(last().questions, ["show jobs"]);
+      await last().answer(ready(["Line 3"], jobs("1")));
+      assert.equal(await confirmed, listed);
+    }
+    assert.doesNotMatch(drawn.join(), /WO-1/);
+    const late = lists("1");
+    const superseded = last();
+    talk.recheck();
+    await superseded.answer(ready(["Line 3"], jobs("1")));
+    assert.equal(await late, false);
+  });
+
   it("drops a citation whose conversation ended while it was checked", async () => {
     const { talk, last, open, ready } = setup();
     await open(line3, "Line 3", jobs("1"));

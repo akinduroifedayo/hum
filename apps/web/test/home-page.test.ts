@@ -30,6 +30,7 @@ import {
   pmTiles,
   splitBacklog,
 } from "../src/home/home-model.ts";
+import { codeOf } from "../src/work-orders-model.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -181,13 +182,16 @@ describe("backlog ages", () => {
     assert.equal(splitBacklog(orders, "other").length, 1);
   });
 
-  const draw = (records: unknown) => {
+  const draw = (
+    records: unknown,
+    orders: BacklogOrder[] = [order("1", 1), order("2", 3)],
+  ) => {
     const backlog: Backlog = {
       state: "available",
       site_id: "site-1",
       as_of: NOW.toISOString(),
       definition: "Definition words.",
-      orders: [order("1", 1), order("2", 3)],
+      orders,
       limits: { count: null, hours: null },
     };
     return renderToStaticMarkup(
@@ -227,6 +231,19 @@ describe("backlog ages", () => {
     assert.equal(drawn.match(/tabindex="0"/gi)?.length, 1);
     assert.equal(drawn.match(/data-high/g)?.length, 1);
     assert.match(html, /142 days open[\s\S]*1 day open/);
+  });
+
+  it("names a bar for a job still waiting for its code", () => {
+    const html = draw(
+      [began("1", "2026-12-20T15:00:00.000Z")],
+      [{ ...order("1", 1), code: null }],
+    );
+    const [, name = ""] = /<button[^>]*aria-label="([^"]*)"/.exec(html) ?? [];
+    assert.equal(
+      name,
+      `${codeOf({ code: null })}, Job 1, priority 1, open 1 day`,
+    );
+    assert.doesNotMatch(name, /null|undefined/);
   });
 
   it("draws no bar for a job whose age isn't known", () => {

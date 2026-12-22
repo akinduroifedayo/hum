@@ -8,6 +8,7 @@ import {
   type AskRequest,
   type AskScope,
   askConversation,
+  askCopy,
   type BacklogOrder,
   openingBacklogView,
   readAskQuestion,
@@ -16,7 +17,11 @@ import {
 } from "@hum/session";
 import ts from "typescript";
 import {
+  type Asked,
+  type AskNow,
   askContext,
+  askedRefusal,
+  askedStillStands,
   askGate,
   askPlace,
   askReader,
@@ -771,6 +776,146 @@ describe("a draft in the create form", () => {
   });
 });
 
+describe("a Discard prompt between a citation and its job", () => {
+  const here = {
+    session: sampleSession,
+    place: askPlace({
+      page: "request",
+      board: "work_orders",
+      reportView: "overview",
+      orderId: null,
+      assetId: null,
+    }),
+    online: true,
+  };
+  const found = (...answers: AskAnswer[]): AskOutcome => ({
+    state: "ready",
+    access: "stamp",
+    names: ["Line 3"],
+    as_of: "2026-12-22T15:00:00.000Z",
+    answers,
+  });
+
+  async function prompted() {
+    const made = setup();
+    const { talk } = made;
+    const gate = askGate(talk);
+    gate.arrive(here);
+    await made.open(line3, jobs("1"));
+    assert.equal(await talk.followCitation("1"), true);
+    const asked: Asked = { talk, orderId: "1", review: null };
+    const now: AskNow = { talk, online: true, mayDraft: true };
+    const connect = (online: boolean) => {
+      now.online = online;
+      gate.arrive({ ...here, online });
+    };
+    const discard = () => askedStillStands(asked, () => now);
+    const refusal = () => askedRefusal(asked, now);
+    return { ...made, gate, asked, now, connect, discard, refusal };
+  }
+
+  it("goes on once the server still cites the job, showing no answer", async () => {
+    const { talk, sent, discard } = await prompted();
+    const calls = sent.length;
+    assert.equal(await discard(), true);
+    assert.equal(sent.length, calls + 1);
+    assert.deepEqual(sent.at(-1)?.questions, ["show jobs"]);
+    assert.partialDeepStrictEqual(talk.read(), {
+      kind: "ready",
+      view: "minimized",
+      turns: [],
+    });
+  });
+
+  for (const state of ["changed", "ai_off", "no_access"] as const)
+    it(`stops when the prompt outlived access: ${state}`, async () => {
+      const { discard, refusal, refuse } = await prompted();
+      refuse({ state });
+      assert.equal(await discard(), false);
+      assert.equal(refusal(), askCopy.ended[state]);
+    });
+
+  it("stops offline without asking, and goes on once access is confirmed again", async () => {
+    const { sent, settle, connect, discard, refusal } = await prompted();
+    connect(false);
+    const calls = sent.length;
+    assert.equal(await discard(), false);
+    assert.equal(sent.length, calls);
+    assert.equal(refusal(), askCopy.unverified);
+    connect(true);
+    await settle();
+    assert.equal(await discard(), true);
+  });
+
+  for (const settled of [true, false])
+    it(`stops after a reconnect finds access gone, ${settled ? "once" : "before"} that check lands`, async () => {
+      const { settle, connect, discard, refusal, refuse } = await prompted();
+      connect(false);
+      refuse({ state: "no_access" });
+      connect(true);
+      if (settled) await settle();
+      assert.equal(await discard(), false);
+      assert.equal(refusal(), askCopy.ended.no_access);
+    });
+
+  it("stops when the connection drops or can't be used during the check", async () => {
+    const dropped = await prompted();
+    const waiting = dropped.discard();
+    dropped.connect(false);
+    assert.equal(await waiting, false);
+
+    const failed = await prompted();
+    failed.refuse({ state: "unverified" });
+    assert.equal(await failed.discard(), false);
+    assert.equal(failed.refusal(), askCopy.unverified);
+  });
+
+  it("stops when the connection drops and returns during the check", async () => {
+    const { connect, discard } = await prompted();
+    const waiting = discard();
+    connect(false);
+    connect(true);
+    assert.equal(await waiting, false);
+  });
+
+  it("stops when the answer no longer lists the job", async () => {
+    const { discard, refusal, refuse } = await prompted();
+    refuse(found(jobs("2")));
+    assert.equal(await discard(), false);
+    assert.match(refusal() ?? "", /no longer in this answer/);
+  });
+
+  it("stops when the person moved to another page during the check", async () => {
+    const { gate, discard } = await prompted();
+    const waiting = discard();
+    gate.arrive({ ...here, place: "elsewhere" });
+    assert.equal(await waiting, false);
+  });
+
+  it("stops for another reader, and tells them nothing", async () => {
+    const { talk, now, sent, discard, refusal } = await prompted();
+    talk.setReader(null);
+    now.talk = setup().talk;
+    const calls = sent.length;
+    assert.equal(await discard(), false);
+    assert.equal(sent.length, calls);
+    assert.equal(refusal(), null);
+  });
+
+  it("opens a draft only while it may still be made", async () => {
+    const { talk, open, refuse } = setup("WO-0001");
+    await open(jobScope, { kind: "draft", draft: followUp });
+    const review = { talk, draft: followUp, saved: () => {} };
+    const asked: Asked = { talk, orderId: JOB, review };
+    const stands = (mayDraft: boolean) =>
+      askedStillStands(asked, () => ({ talk, online: true, mayDraft }));
+    assert.equal(await stands(true), true);
+    assert.equal(await stands(false), false);
+    refuse(found({ kind: "not_allowed" }));
+    assert.equal(await stands(true), false);
+  });
+});
+
 describe("the ways into Ask Hum", () => {
   const bar = (narrow: boolean, ask: unknown) =>
     renderToStaticMarkup(
@@ -853,16 +998,39 @@ describe("the ways into Ask Hum", () => {
       shell.indexOf("const askRuns = {"),
       shell.indexOf("askRunsRef.current = askRuns;"),
     );
-    assert.equal(runs.match(/guard\(\(\) =>\s*leavePage\(/g)?.length, 2);
-    assert.equal(runs.match(/showAskedSafely\(\{ orderId/g)?.length, 2);
+    assert.equal(runs.match(/openAsked\(\{/g)?.length, 2);
     assert.match(shell, /askRunsRef\.current\.openOrder\(id\)/);
     assert.match(shell, /askRunsRef\.current\.reviewDraft\(/);
+    const open = shell.slice(
+      shell.indexOf("const openAsked = "),
+      shell.indexOf("const askRuns = {"),
+    );
+    assert.match(
+      open,
+      /if \(!mayOpenAsked\(asked, askNow\)\) \{\s+refuseAsked\(asked\);\s+return;/,
+    );
+    assert.match(
+      open,
+      /let heldByPrompt = false;\s+guard\(\(\) =>\s+leavePage\(\(\) => askRunsRef\.current\.safely\(asked, heldByPrompt\)\),\s+\);\s+heldByPrompt = true;/,
+    );
+  });
+
+  it("asks the server again after any prompt, before the page is left", () => {
+    assert.match(shell, /else if \(held\) void resumeAsked\(asked\);/);
+    const resume = shell.slice(
+      shell.indexOf("const resumeAsked = "),
+      shell.indexOf("const showAskedSafely = "),
+    );
+    assert.match(
+      resume,
+      /await askedStillStands\(asked, \(\) => askRunsRef\.current\.now\);\s+if \(stands\) askRunsRef\.current\.show\(asked\);\s+else askRunsRef\.current\.refuse\(asked\);/,
+    );
   });
 
   it("asks before a close-out or problem report being typed is replaced", () => {
     assert.match(
       shell,
-      /const draft = stays \? null : unsavedDraft\(\);\s+if \(draft\) setAskLeaving\(\{ siteId: site\.id, draft, asked \}\);\s+else showAsked\(asked\);/,
+      /const draft = stays \? null : unsavedDraft\(\);\s+if \(draft\) setAskLeaving\(\{ draft, asked \}\);/,
     );
     const at = shell.indexOf("intro={draftLeaveIntro(");
     assert.ok(at >= 0);
@@ -870,7 +1038,7 @@ describe("the ways into Ask Hum", () => {
     assert.match(dialog, /onStay=\{\(\) => setAskLeaving\(null\)\}/);
     assert.match(
       dialog,
-      /onLeave=\{\(\) => \{\s+setAskLeaving\(null\);\s+showAsked\(askLeaving\.asked\);/,
+      /onLeave=\{\(\) => \{\s+setAskLeaving\(null\);\s+void resumeAsked\(askLeaving\.asked\);/,
     );
   });
 

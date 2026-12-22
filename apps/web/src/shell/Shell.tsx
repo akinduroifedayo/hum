@@ -51,11 +51,15 @@ import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import {
+  type Asked,
   type AskReview,
   askContext,
+  askedRefusal,
+  askedStillStands,
   askPlace,
   backlogChangeScope,
   homeChangeScope,
+  mayOpenAsked,
   standingReview,
 } from "../ask/ask-model.ts";
 import { useAskHum } from "../ask/useAskHum.ts";
@@ -266,11 +270,6 @@ import { StatusBar } from "./StatusBar.tsx";
 import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
-
-interface Asked {
-  orderId: string;
-  review: AskReview | null;
-}
 
 function subscribeWidth(query: string) {
   return (onChange: () => void) => {
@@ -2222,30 +2221,60 @@ export function Shell({
     if (next) setAskReview(next);
   };
   const [askLeaving, setAskLeaving] = useState<{
-    siteId: string;
     draft: UnsavedDraft;
     asked: Asked;
   } | null>(null);
-  const showAskedSafely = (asked: Asked) => {
+  const askNow = { talk: ask.talk, online: sites.online, mayDraft };
+  if (
+    askLeaving &&
+    !mayOpenAsked(askLeaving.asked, { ...askNow, online: true })
+  )
+    setAskLeaving(null);
+  const refuseAsked = (asked: Asked) => {
+    const why = askedRefusal(asked, askNow);
+    if (why) notify(why);
+  };
+  const resumeAsked = async (asked: Asked): Promise<void> => {
+    const stands = await askedStillStands(asked, () => askRunsRef.current.now);
+    if (stands) askRunsRef.current.show(asked);
+    else askRunsRef.current.refuse(asked);
+  };
+  const showAskedSafely = (asked: Asked, held: boolean) => {
     const stays =
       asked.review === null &&
       askPage === "work-orders" &&
       orderShown === asked.orderId;
     const draft = stays ? null : unsavedDraft();
-    if (draft) setAskLeaving({ siteId: site.id, draft, asked });
+    if (draft) setAskLeaving({ draft, asked });
+    else if (held) void resumeAsked(asked);
     else showAsked(asked);
+  };
+  const openAsked = (asked: Asked): void => {
+    if (!mayOpenAsked(asked, askNow)) {
+      refuseAsked(asked);
+      return;
+    }
+    let heldByPrompt = false;
+    guard(() =>
+      leavePage(() => askRunsRef.current.safely(asked, heldByPrompt)),
+    );
+    heldByPrompt = true;
   };
   // The panel checks access again before either runs, and the page or its
   // unsaved edits can change meanwhile, so it always runs the latest.
   const askRuns = {
+    now: askNow,
+    show: showAsked,
+    safely: showAskedSafely,
+    refuse: refuseAsked,
     openOrder: (orderId: string) =>
-      guard(() => leavePage(() => showAskedSafely({ orderId, review: null }))),
+      openAsked({ talk: ask.talk, orderId, review: null }),
     reviewDraft: (next: AskReview) =>
-      guard(() =>
-        leavePage(() =>
-          showAskedSafely({ orderId: next.draft.source.id, review: next }),
-        ),
-      ),
+      openAsked({
+        talk: next.talk,
+        orderId: next.draft.source.id,
+        review: next,
+      }),
   };
   const askRunsRef = useRef(askRuns);
   askRunsRef.current = askRuns;
@@ -3827,13 +3856,13 @@ export function Shell({
               }}
             />
           ) : null}
-          {askLeaving && askLeaving.siteId === site.id && ask.enabled ? (
+          {askLeaving ? (
             <LeaveDialog
               intro={draftLeaveIntro(askLeaving.draft)}
               onStay={() => setAskLeaving(null)}
               onLeave={() => {
                 setAskLeaving(null);
-                showAsked(askLeaving.asked);
+                void resumeAsked(askLeaving.asked);
               }}
             />
           ) : null}
