@@ -58,6 +58,9 @@ services:
       HUM_PUSH_RELAY_URL: ${HUM_PUSH_RELAY_URL:-}
       HUM_PUSH_RELAY_KEY: ${HUM_PUSH_RELAY_KEY:-}
       HUM_AGENT_CALLS_PER_MINUTE: ${HUM_AGENT_CALLS_PER_MINUTE:-}
+      HUM_ORGANISATION_LOGO_DIR: ${HUM_ORGANISATION_LOGO_DIR:+/organisation-logos}
+    volumes:
+      - ${HUM_ORGANISATION_LOGO_DIR:-/dev/null}:/organisation-logos:ro
     healthcheck:
       test:
         [

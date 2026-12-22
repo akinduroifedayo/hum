@@ -85,6 +85,14 @@ test("self-host compose defines internal postgres and hum behind Caddy with runt
   );
   assert.match(hum, /HUM_TRUSTED_PROXY:\s*\$\{HUM_TRUSTED_PROXY:-1\}/);
   assert.match(hum, /http:\/\/127\.0\.0\.1:4000\/health/);
+  assert.match(
+    hum,
+    /HUM_ORGANISATION_LOGO_DIR:\s*\$\{HUM_ORGANISATION_LOGO_DIR:\+\/organisation-logos\}/,
+  );
+  assert.match(
+    hum,
+    /-\s*\$\{HUM_ORGANISATION_LOGO_DIR:-\/dev\/null\}:\/organisation-logos:ro/,
+  );
 
   assert.match(caddy, /image:\s*caddy:2-alpine/);
   assert.match(caddy, /target:\s*\/etc\/caddy\/Caddyfile/);
@@ -120,6 +128,7 @@ test("self-host .env.example, .dockerignore, and README match", async () => {
   assert.match(envExample, /^HUM_OWNER_PASSWORD=$/m);
   assert.match(envExample, /^HUM_APP_PASSWORD=$/m);
   assert.match(envExample, /^HUM_SITE_ADDRESS=:80$/m);
+  assert.match(envExample, /^HUM_ORGANISATION_LOGO_DIR=$/m);
 
   const dockerignore = await readFile(
     path.join(repoRoot, ".dockerignore"),
