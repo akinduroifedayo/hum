@@ -1,5 +1,8 @@
 import {
+  parsePublishReport,
   parseSaveReport,
+  parseSaveReportDraft,
+  parseSaveReportGrant,
   parseSaveReportTemplate,
   parseSaveReportView,
   parseStartReportRun,
@@ -20,6 +23,9 @@ const STATUS = {
   record_not_here: 409,
   view_outdated: 409,
   run_active: 409,
+  access_refused: 403,
+  publish_draft: 409,
+  person_not_here: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
 
 const isRefusal = (result: object): result is ReportRefusal =>
@@ -34,7 +40,10 @@ function answer(c: Context, result: object, status: 200 | 202 = 200): Response {
 
 const notFound = (c: Context) => answer(c, { error: "not_found" });
 
-const idAt = (c: Context, name: "id" | "viewId"): string | null => {
+const idAt = (
+  c: Context,
+  name: "id" | "viewId" | "personId",
+): string | null => {
   const id = c.req.param(name) ?? "";
   return UUID.test(id) ? id.toLowerCase() : null;
 };
@@ -94,6 +103,75 @@ export function mountReportBuilderRoutes(
       if (!id || !view) return notFound(c);
       return withBody(c, parseSaveReportView, async (input) =>
         answer(c, await reports.saveView(actor, siteId, id, view, input)),
+      );
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/reports/:id/grants",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await reports.grants(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/grants/:personId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const person = idAt(c, "personId");
+      if (!id || !person) return notFound(c);
+      return withBody(c, parseSaveReportGrant, async ({ access }) =>
+        answer(c, await reports.grant(actor, siteId, id, person, access)),
+      );
+    },
+  );
+
+  gate.delete(
+    "/api/sites/:siteId/reports/:id/grants/:personId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const person = idAt(c, "personId");
+      return id && person
+        ? answer(c, await reports.revoke(actor, siteId, id, person))
+        : notFound(c);
+    },
+  );
+
+  gate.get("/api/sites/:siteId/report-drafts", async (c, { actor, siteId }) =>
+    answer(c, await reports.drafts(actor, siteId)),
+  );
+
+  gate.put(
+    "/api/sites/:siteId/report-drafts/:id",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseSaveReportDraft, async (input) =>
+        answer(c, await reports.saveDraft(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.delete(
+    "/api/sites/:siteId/report-drafts/:id",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      const result = await reports.discardDraft(actor, siteId, id);
+      return isRefusal(result) ? answer(c, result) : c.body(null, 204);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/report-drafts/:id/publish",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parsePublishReport, async ({ revision }) =>
+        answer(c, await reports.publish(actor, siteId, id, revision)),
       );
     },
   );

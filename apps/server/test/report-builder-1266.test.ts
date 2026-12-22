@@ -146,8 +146,9 @@ it("saves, reopens and runs a report on today's records with stable identities",
     revision: 1,
     name: `Report ${id}`,
     definition,
+    access: "owner",
   });
-  assert.equal((await save(id, definition)).body.revision, 1);
+  assert.equal(parseSavedReport((await save(id, definition)).body).revision, 1);
 
   const source = { kind: "report", report_id: id, view_id: null };
   assert.deepEqual(await runNow(source), [2]);
@@ -155,7 +156,7 @@ it("saves, reopens and runs a report on today's records with stable identities",
   assert.deepEqual(await runNow(source), [3]);
 
   const renamed = await save(id, definition, { name: "Filler", revision: 1 });
-  assert.equal(renamed.body.revision, 2);
+  assert.equal(parseSavedReport(renamed.body).revision, 2);
   assert.equal(
     first(parseSavedReport(renamed.body).definition).id,
     first(definition).id,

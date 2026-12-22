@@ -6,7 +6,7 @@ import { createReportBuilderApi } from "../src/report-builder-api.ts";
 const id = "20000000-0000-4000-8000-000000000001";
 const chart = newReportChart(id, "backlog_count");
 const asked = { name: "Backlog", revision: 0, definition: { charts: [chart] } };
-const saved = { ...asked, id, revision: 1 };
+const saved = { ...asked, id, revision: 1, access: "owner" };
 const running = {
   id,
   report_id: null,
@@ -44,7 +44,7 @@ it("reaches each report route and reads its answer", async () => {
   });
   await one.reports.save("s 1", id, asked);
   const definition = reportTemplateOf(asked.definition, () => id);
-  const template = { ...saved, definition };
+  const template = { ...asked, id, revision: 1, definition };
   const templates = api(200, { templates: [template] });
   assert.deepEqual(await templates.reports.templates("s 1"), {
     ok: true,

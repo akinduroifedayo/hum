@@ -228,13 +228,21 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/backlog-views": read,
   "PUT /api/sites/:siteId/backlog-views/:id": read,
   "DELETE /api/sites/:siteId/backlog-views/:id": read,
-  // A person's own reports, views, templates and runs, held to them and the
-  // site by `report-builder.ts` and `report-runs.ts`.
+  // A person's own reports, drafts, views, templates and runs, and reports
+  // shared with them, held to them and the site by `report-builder.ts` and
+  // `report-runs.ts`. Only a report's owner reads or changes its grants.
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
   "PUT /api/sites/:siteId/reports/:id": read,
   "GET /api/sites/:siteId/reports/:id/views": read,
   "PUT /api/sites/:siteId/reports/:id/views/:viewId": read,
+  "GET /api/sites/:siteId/reports/:id/grants": read,
+  "PUT /api/sites/:siteId/reports/:id/grants/:personId": read,
+  "DELETE /api/sites/:siteId/reports/:id/grants/:personId": read,
+  "GET /api/sites/:siteId/report-drafts": read,
+  "PUT /api/sites/:siteId/report-drafts/:id": read,
+  "DELETE /api/sites/:siteId/report-drafts/:id": read,
+  "POST /api/sites/:siteId/report-drafts/:id/publish": read,
   "GET /api/sites/:siteId/report-templates": read,
   "PUT /api/sites/:siteId/report-templates/:id": read,
   "POST /api/sites/:siteId/report-runs": read,

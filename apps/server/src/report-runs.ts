@@ -106,6 +106,7 @@ export function createReportRuns({
     };
   }
 
+  /** The person's run, unless its report is no longer open to them. */
   async function ownRun(
     db: Pool | PoolClient,
     person: string,
@@ -115,7 +116,9 @@ export function createReportRuns({
     const { rows } = await db.query<Row>(
       `SELECT id, report_id, name, state, charts_done, charts_total,
          created_at, finished_at, expires_at, content
-       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3`,
+       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3
+         AND (report_id IS NULL
+           OR hum_report_access(report_id, $3) IS NOT NULL)`,
       [id, site, person],
     );
     return rows[0] ? runOf(rows[0]) : null;
@@ -132,7 +135,7 @@ export function createReportRuns({
 
   /**
    * Moves a run on only while it is still running, so a cancelled run never
-   * takes results, and fails it once its owner can't read the site.
+   * takes results, and fails it once its owner can't read the site or report.
    */
   function advance(job: Job, change: Change, before?: Date): Promise<boolean> {
     return withActor(pool, REPORTS_ACTOR, async (tx) => {
@@ -146,13 +149,10 @@ export function createReportRuns({
       const row = open.rows[0];
       if (!row) return false;
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
-      const next: Change = (await readablePmSite(
-        tx.client,
-        job.person,
-        job.site,
-      ))
-        ? change
-        : { state: "failed" };
+      const allowed =
+        (await readablePmSite(tx.client, job.person, job.site)) &&
+        (await ownRun(tx.client, job.person, job.site, job.id));
+      const next: Change = allowed ? change : { state: "failed" };
       const finished = "state" in next;
       await updateRecord(tx, "report_run", job.id, {
         ...next,
@@ -320,6 +320,7 @@ export function createReportRuns({
       return withActor(pool, person, async (tx) => {
         const held = await readablePmSite(tx.client, person, site);
         if (!held) return NOT_FOUND;
+        if (!(await ownRun(tx.client, person, site, id))) return NOT_FOUND;
         const open = await tx.client.query(
           `SELECT 1 FROM report_run
            WHERE id = $1 AND site_id = $2 AND person_id = $3

@@ -1,13 +1,18 @@
 import {
+  parseReportGrants,
   parseReportRun,
   parseSavedReport,
+  parseSavedReportDraft,
+  parseSavedReportDrafts,
   parseSavedReports,
   parseSavedReportTemplate,
   parseSavedReportTemplates,
   parseSavedReportView,
   parseSavedReportViews,
+  type ReportGrantAccess,
   type ReportRunSource,
   type SaveReport,
+  type SaveReportDraft,
   type SaveReportTemplate,
   type SaveReportView,
 } from "@hum/session";
@@ -28,6 +33,55 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
         at(site, "reports", id),
         { method: "PUT", body: report },
         parseSavedReport,
+      ),
+    /** Unpublished changes to recover, on any device. */
+    drafts: (site: string) =>
+      call(
+        at(site, "report-drafts"),
+        { method: "GET" },
+        parseSavedReportDrafts,
+      ),
+    /** Keep one id for a draft, so a repeat after a lost answer is safe. */
+    saveDraft: (site: string, id: string, draft: SaveReportDraft) =>
+      call(
+        at(site, "report-drafts", id),
+        { method: "PUT", body: draft },
+        parseSavedReportDraft,
+      ),
+    discardDraft: (site: string, id: string) =>
+      call(
+        at(site, "report-drafts", id),
+        { method: "DELETE" },
+        () => undefined,
+      ),
+    publish: (site: string, draft: string, revision: number) =>
+      call(
+        at(site, "report-drafts", draft, "publish"),
+        { method: "POST", body: { revision } },
+        parseSavedReport,
+      ),
+    grants: (site: string, report: string) =>
+      call(
+        at(site, "reports", report, "grants"),
+        { method: "GET" },
+        parseReportGrants,
+      ),
+    grant: (
+      site: string,
+      report: string,
+      person: string,
+      access: ReportGrantAccess,
+    ) =>
+      call(
+        at(site, "reports", report, "grants", person),
+        { method: "PUT", body: { access } },
+        parseReportGrants,
+      ),
+    revoke: (site: string, report: string, person: string) =>
+      call(
+        at(site, "reports", report, "grants", person),
+        { method: "DELETE" },
+        parseReportGrants,
       ),
     views: (site: string, report: string) =>
       call(
