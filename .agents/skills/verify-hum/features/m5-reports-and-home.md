@@ -206,9 +206,9 @@ Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOvervie
 ### Explain a filtered chart on web and phones
 
 1. As Priya at D02, publish two Backlog count charts side by side on web. Group the first by asset and the second by priority. Make the asset chart filter the priority chart.
-2. On each platform select Cooling Fan F-304 on the asset chart. In a fresh fixture the priority chart drops from three jobs to one P3 job. Open **Explain** on Priority and compare the count and selected asset with **View records**. Repeat with AI off.
-3. Change the asset while the first explanation is loading. Only the new selection may appear. Clear the choice and check all three jobs return. With a highlight connection, check that the explanation identifies the whole chart.
-4. Repeat via a link to a shared report. Remove the reader's source grant while the destination is open. A new explanation must withhold the protected result.
+2. On each platform note the initial count. Select Cooling Fan F-304 on the asset chart. Compare the priority chart with the jobs for that asset (one P3 job in the sample run). Open **Explain** on Priority on web or **How this is worked out** on phones and compare the count and selected asset with **View records**. Repeat with AI off.
+3. Change the asset while web Explain or a phone Insight is loading. Only the new selection may appear. Clear the choice and check the original count returns. With a highlight connection, check that the explanation identifies the whole chart.
+4. Repeat via a link to a shared report. Remove the reader's source grant while the destination is open. Retry Explain on web and the Insight on phones. Neither may return the protected result. The phone’s local calculation details may still describe the visible destination data.
 
 ## Ask Hum
 
