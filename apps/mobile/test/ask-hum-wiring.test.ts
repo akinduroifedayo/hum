@@ -121,7 +121,7 @@ describe("what Ask Hum is asked about", () => {
     );
     assert.match(
       shell,
-      /filters: complianceOpen\s*\? askPmFilters\(complianceFilters\)\s*: backlog\?\.view\(\)\.filters,/,
+      /filters: customOpen\s*\? undefined\s*: complianceOpen\s*\? askPmFilters\(complianceFilters\)\s*: backlog\?\.view\(\)\.filters,/,
     );
     assert.match(
       shell,
