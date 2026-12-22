@@ -15,6 +15,21 @@ export function str(value: unknown, path: string): string {
   return value;
 }
 
+export function unreadable(what: string): never {
+  throw new SessionViewError(`${what} is not readable`);
+}
+
+export const list = (value: unknown, path: string): unknown[] =>
+  Array.isArray(value) ? value : unreadable(path);
+export const object = (value: unknown, path: string) =>
+  isObject(value) ? value : unreadable(path);
+export const amount = (value: unknown, path: string): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? value
+    : unreadable(path);
+export const strOrNull = (value: unknown, path: string) =>
+  value === null ? null : str(value, path);
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (value: unknown): value is string =>

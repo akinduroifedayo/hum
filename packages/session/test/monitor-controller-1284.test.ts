@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { it, type TestContext } from "node:test";
+import {
+  type BacklogFilters,
+  createMonitor,
+  MONITOR_EXPIRES_MS,
+  MONITOR_READ_MS,
+  MONITOR_REFRESH_MS,
+  MONITOR_STALE_MS,
+  type MonitorData,
+  type MonitorPin,
+  type MonitorRead,
+  type MonitorReads,
+  type MonitorWidget,
+  monitorRefusal,
+  openingBacklogView,
+} from "../src/index.ts";
+
+const NONE = openingBacklogView.filters;
+const ASSET = "20000000-0000-4000-8000-000000000001";
+const AT = "2026-12-22T15:00:00.000Z";
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+const removedPin = (id: string) =>
+  ({
+    id,
+    kind: "backlog",
+    view_id: "view-1",
+    link: "linked",
+    state: "source_removed",
+  }) as const;
+
+function example(): MonitorData {
+  const backlog = {
+    state: "available",
+    site_id: "site-1",
+    as_of: AT,
+    definition: "Definition words.",
+    orders: [],
+    limits: { count: null, hours: null },
+  } as const;
+  return {
+    assigned_work: { scope: "mine", orders: [] },
+    maintenance: { today: "2026-12-22", rows: [] },
+    low_stock: { items: [] },
+    recent_activity: { events: [] },
+    backlog: {
+      before: { ...backlog, orders: [] },
+      after: { ...backlog, orders: [] },
+      insight: { ai: false, hidden: false, offered: false },
+    },
+    pins: [],
+  };
+}
+
+type Answered = MonitorRead<never> | "hang" | undefined;
+
+interface Opening {
+  follows?: MonitorWidget[];
+  pins?: string[];
+}
+
+function open(t: TestContext, { follows = [], pins = [] }: Opening = {}) {
+  t.mock.timers.enable({
+    apis: ["setInterval", "setTimeout", "Date"],
+    now: Date.parse(AT),
+  });
+  const data: MonitorData = { ...example(), pins: pins.map(removedPin) };
+  const asked: { key: string; filters: BacklogFilters }[] = [];
+  const answers = new Map<string, Answered>();
+  const held: (() => void)[] = [];
+  async function read<T>(
+    key: string,
+    filters: BacklogFilters,
+    value: T,
+  ): Promise<MonitorRead<T>> {
+    asked.push({ key, filters });
+    const given = answers.get(key);
+    if (given === "hang") await new Promise<void>((done) => held.push(done));
+    else if (given) return given;
+    const as_of = new Date().toISOString();
+    return {
+      kind: "ok",
+      value: { site_id: "site-1", as_of, filters, data: value },
+    };
+  }
+  const reads: MonitorReads = {
+    widget: (widget, filters) => read(widget, filters, data[widget]),
+    pin: (id) =>
+      read<MonitorPin>(id, NONE, {
+        pin: removedPin(id),
+        backlog: null,
+        compliance: null,
+      }),
+  };
+  let write = () => {};
+  const monitor = createMonitor({
+    reads,
+    filters: NONE,
+    follows,
+    dataChanged(listener) {
+      write = listener;
+      return () => {
+        write = () => {};
+      };
+    },
+  });
+  t.after(() => monitor.close());
+  const count = (key: string) => asked.filter((a) => a.key === key).length;
+  const slot = <W extends MonitorWidget>(widget: W) =>
+    monitor.current().widgets[widget];
+  return {
+    monitor,
+    data,
+    answers,
+    asked,
+    held,
+    count,
+    slot,
+    write: () => write(),
+  };
+}
+
+it("refreshes on its own and when data changes, and says when each widget last did", async (t) => {
+  const m = open(t);
+  assert.equal(m.slot("low_stock").refreshing, true);
+  assert.equal(m.slot("low_stock").value, null);
+  await settle();
+  assert.equal(m.slot("low_stock").value?.as_of, AT);
+  t.mock.timers.tick(MONITOR_REFRESH_MS);
+  await settle();
+  assert.equal(m.count("low_stock"), 2);
+  assert.equal(
+    m.slot("low_stock").value?.as_of,
+    new Date(Date.parse(AT) + MONITOR_REFRESH_MS).toISOString(),
+  );
+  m.write();
+  await settle();
+  assert.equal(m.count("low_stock"), 3);
+});
+
+it("reads once more when data changes during a read", async (t) => {
+  const m = open(t);
+  await settle();
+  m.answers.set("low_stock", "hang");
+  m.write();
+  m.write();
+  m.write();
+  m.answers.delete("low_stock");
+  for (const release of m.held.splice(0)) release();
+  await settle();
+  assert.equal(m.count("low_stock"), 3);
+  assert.equal(m.slot("low_stock").refreshing, false);
+});
+
+it("fails one widget with its reason, keeps its dated value, and retries it alone", async (t) => {
+  const m = open(t);
+  await settle();
+  m.answers.set("maintenance", { kind: "failed", reason: "failed" });
+  t.mock.timers.tick(MONITOR_REFRESH_MS);
+  await settle();
+  assert.partialDeepStrictEqual(m.slot("maintenance"), {
+    failure: "failed",
+    stale: true,
+    value: { as_of: AT },
+  });
+  assert.partialDeepStrictEqual(m.slot("low_stock"), {
+    failure: null,
+    stale: false,
+  });
+
+  m.answers.delete("maintenance");
+  const others = m.count("low_stock");
+  await m.monitor.retry("maintenance");
+  assert.partialDeepStrictEqual(m.slot("maintenance"), {
+    failure: null,
+    stale: false,
+  });
+  assert.equal(m.count("low_stock"), others);
+});
+
+it("turns a read that throws or never answers into a failure", async (t) => {
+  const m = open(t);
+  await settle();
+  m.answers.set("low_stock", "hang");
+  void m.monitor.retry("low_stock");
+  t.mock.timers.tick(MONITOR_READ_MS);
+  await settle();
+  assert.partialDeepStrictEqual(m.slot("low_stock"), {
+    failure: "no_connection",
+    refreshing: false,
+    stale: true,
+  });
+});
+
+it("marks an old value stale, then stops showing it once access is unconfirmed too long", async (t) => {
+  const m = open(t);
+  await settle();
+  m.answers.set("assigned_work", { kind: "failed", reason: "no_connection" });
+  t.mock.timers.tick(MONITOR_STALE_MS);
+  await settle();
+  assert.partialDeepStrictEqual(m.slot("assigned_work"), {
+    failure: "no_connection",
+    stale: true,
+    expired: false,
+    value: { as_of: AT },
+  });
+  t.mock.timers.tick(MONITOR_EXPIRES_MS);
+  await settle();
+  assert.deepEqual(m.slot("assigned_work"), {
+    value: null,
+    failure: "no_connection",
+    refreshing: false,
+    stale: false,
+    expired: true,
+  });
+});
+
+it("clears every value and stops at once when access or the session is lost", async (t) => {
+  for (const loss of ["access", "session"] as const)
+    await t.test(loss, async (t) => {
+      const m = open(t, { pins: ["pin-1"] });
+      await settle();
+      m.answers.set("recent_activity", { kind: "lost", loss });
+      t.mock.timers.tick(MONITOR_REFRESH_MS);
+      await settle();
+      const state = m.monitor.current();
+      assert.equal(state.lost, loss);
+      assert.deepEqual(state.pins, []);
+      for (const slot of Object.values(state.widgets))
+        assert.deepEqual([slot.value, slot.refreshing], [null, false]);
+      const reads = m.asked.length;
+      t.mock.timers.tick(MONITOR_REFRESH_MS * 3);
+      m.write();
+      await m.monitor.refresh();
+      assert.equal(m.asked.length, reads);
+    });
+});
+
+it("follows Home filters only where asked, and never shows an answer for other filters", async (t) => {
+  const m = open(t, { follows: ["maintenance", "low_stock"] });
+  await settle();
+  const home = { ...NONE, asset: ASSET };
+  m.answers.set("maintenance", "hang");
+  m.monitor.setFilters(home);
+  assert.equal(m.slot("maintenance").value, null);
+  assert.equal(m.asked.at(-1)?.key, "maintenance");
+  assert.deepEqual(m.asked.at(-1)?.filters, home);
+  assert.equal(m.count("assigned_work"), 1);
+  assert.equal(m.count("low_stock"), 1);
+
+  m.answers.delete("maintenance");
+  m.monitor.setFilters(NONE);
+  await settle();
+  for (const release of m.held.splice(0)) release();
+  await settle();
+  assert.deepEqual(m.slot("maintenance").value?.filters, NONE);
+
+  assert.equal(m.monitor.follow("low_stock", true), false);
+  assert.equal(m.monitor.current().following.low_stock.follows, false);
+  assert.equal(m.monitor.follow("assigned_work", true), true);
+  assert.equal(m.monitor.current().following.assigned_work.follows, true);
+});
+
+it("gives each pin its own read, in Home's order, and drops a removed one", async (t) => {
+  const m = open(t, { pins: ["pin-2", "pin-1"] });
+  await settle();
+  const ids = () => m.monitor.current().pins.map((pin) => pin.id);
+  assert.deepEqual(ids(), ["pin-2", "pin-1"]);
+  m.answers.set("pin-1", { kind: "failed", reason: "failed" });
+  await m.monitor.retryPin("pin-1");
+  assert.deepEqual(
+    m.monitor.current().pins.map(({ slot }) => slot.failure),
+    [null, "failed"],
+  );
+
+  m.answers.set("pin-2", { kind: "lost", loss: "access" });
+  m.data.pins = [removedPin("pin-1")];
+  await m.monitor.retryPin("pin-2");
+  await settle();
+  assert.equal(m.monitor.current().lost, null);
+  assert.deepEqual(ids(), ["pin-1"]);
+});
+
+it("tells listeners about each change and stops when closed", async (t) => {
+  const m = open(t);
+  let heard = 0;
+  m.monitor.subscribe(() => heard++);
+  await settle();
+  assert.ok(heard > 0);
+  const same = m.monitor.current();
+  assert.equal(m.monitor.current(), same);
+  m.monitor.close();
+  const reads = m.asked.length;
+  heard = 0;
+  t.mock.timers.tick(MONITOR_REFRESH_MS * 2);
+  m.write();
+  await settle();
+  assert.deepEqual([m.asked.length, heard], [reads, 0]);
+});
+
+it("tells a lost session from lost access and from a failure", () => {
+  for (const [code, read] of [
+    ["session_ended", { kind: "lost", loss: "session" }],
+    ["signed_out", { kind: "lost", loss: "session" }],
+    ["guest_access_ended", { kind: "lost", loss: "session" }],
+    ["not_found", { kind: "lost", loss: "access" }],
+    ["role_refused", { kind: "lost", loss: "access" }],
+    ["no_connection", { kind: "failed", reason: "no_connection" }],
+    ["server_error", { kind: "failed", reason: "failed" }],
+  ] as const)
+    assert.deepEqual(monitorRefusal(code), read, code);
+});

@@ -121,6 +121,34 @@ export function amendedUnitsSql(
   ), 0)`;
 }
 
+/** Each dispatched line and what is still due on it. Site is `$1`. */
+export const receivableLinesSql = `SELECT o.id, o.code, 'order' AS kind,
+    o.created_by AS buyer, o.created_at, o.request_id, v.name AS vendor, t.expected_date,
+    t.stock_units - COALESCE(r.accepted, 0) - COALESCE(c.units, 0) AS due
+  FROM purchase_order o
+  JOIN purchase_terms t ON t.site_id = o.site_id AND t.id = o.terms_id
+  JOIN vendor v ON v.id = t.vendor_id
+  LEFT JOIN LATERAL (
+    SELECT SUM(accepted_units) AS accepted FROM purchase_receipt
+    WHERE site_id = o.site_id AND order_id = o.id AND held_source_receipt_id IS NULL
+  ) r ON true
+  LEFT JOIN purchase_balance_closure c ON c.site_id = o.site_id AND c.order_id = o.id
+  WHERE o.site_id = $1 AND o.status = 'dispatched' AND o.deleted_at IS NULL
+  UNION ALL
+  SELECT o.id, o.code, 'allocation', o.created_by, o.created_at, a.request_id, v.name,
+    t.expected_date, t.stock_units - COALESCE(r.accepted, 0) - COALESCE(c.units, 0)
+  FROM purchase_allocated_order o
+  JOIN purchase_order_allocation a ON a.site_id = o.site_id AND a.order_id = o.id
+  JOIN purchase_terms t ON t.site_id = a.site_id AND t.id = a.terms_id
+  JOIN vendor v ON v.id = o.vendor_id
+  LEFT JOIN LATERAL (
+    SELECT SUM(accepted_units) AS accepted FROM purchase_receipt
+    WHERE site_id = a.site_id AND allocation_id = a.id AND held_source_receipt_id IS NULL
+  ) r ON true
+  LEFT JOIN purchase_balance_closure c ON c.site_id = a.site_id AND c.allocation_id = a.id
+  WHERE o.site_id = $1 AND o.status = 'dispatched'
+    AND o.deleted_at IS NULL AND a.deleted_at IS NULL`;
+
 /** The purchase_terms total_minor check, for any number of units. */
 export function lineTotalSql(terms: string, units: string) {
   return `div(2 * ${terms}.pack_price * 100 * (${units}) + ${terms}.pack_size, 2::bigint * ${terms}.pack_size)`;
