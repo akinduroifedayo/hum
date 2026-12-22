@@ -52,6 +52,7 @@ import {
   nameOf,
   oneOf,
   ReportProblem,
+  timeOf,
   unique,
   uuidOf,
   uuidOrNull,
@@ -227,6 +228,8 @@ export interface ReportRefusal {
     | "record_not_here"
     | "view_outdated"
     | "run_active"
+    /** The run holds no finished results of a saved report. */
+    | "nothing_to_capture"
     /** The reader sees the report but may not change this about it. */
     | "access_refused"
     /** A shared report changes only by publishing a draft. */
@@ -1176,13 +1179,6 @@ export function reportEvidencePage(
   }
 }
 
-function timeOf(value: unknown, path: string): string {
-  const at = str(value, path);
-  if (Number.isNaN(Date.parse(at)))
-    throw new SessionViewError(`${path} is not a time`);
-  return at;
-}
-
 function countOf(value: unknown, path: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw new SessionViewError(`${path} is not a count`);
@@ -1297,7 +1293,7 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
   }
 }
 
-function parseReportResult(value: unknown): ReportResult {
+export function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
   const chart = chartOf(value.chart);
   if (value.source === "unavailable")

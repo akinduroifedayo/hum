@@ -55,6 +55,7 @@ const everyService: Record<keyof Services, never> = {
   backlogViews: unused,
   reportBuilder: unused,
   reportRuns: unused,
+  reportSnapshots: unused,
   pmCompliance: unused,
   pmDrafts: unused,
   pmIntervalProposals: unused,

@@ -165,7 +165,7 @@ const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
 
 /** As `lockReport`, but runs of one report may start together. */
-const shareReport = (client: PoolClient, id: string) =>
+export const shareReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR SHARE", [id]);
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */

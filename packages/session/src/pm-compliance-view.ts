@@ -34,6 +34,8 @@ export type PmComplianceAnswer = Omit<PmComplianceReport, "cycles"> & {
 export interface PmComplianceCyclesAnswer {
   range: PmComplianceReport["range"];
   definition: PmComplianceDefinition;
+  /** The site's target when these were read; older cached answers lack it. */
+  target?: number | null;
   cycles: PmComplianceCycle[];
 }
 
@@ -264,6 +266,7 @@ export function parsePmComplianceCyclesAnswer(
   return {
     range: range(b.range),
     definition: definition(b.definition),
+    ...(b.target === undefined ? {} : { target: optNum(b.target, "target") }),
     cycles: list(b.cycles, "cycles").map(parsePmComplianceCycle),
   };
 }

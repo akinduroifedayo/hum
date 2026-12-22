@@ -7,6 +7,7 @@ import {
   parseSaveReportView,
   parseStartReportRun,
   REPORT_PAGE_ROWS,
+  type ReportEvidenceAsk,
   ReportProblem,
   type ReportRefusal,
 } from "@hum/session";
@@ -24,6 +25,7 @@ const STATUS = {
   record_not_here: 409,
   view_outdated: 409,
   run_active: 409,
+  nothing_to_capture: 409,
   access_refused: 403,
   publish_draft: 409,
   person_not_here: 409,
@@ -32,16 +34,20 @@ const STATUS = {
 const isRefusal = (result: object): result is ReportRefusal =>
   "error" in result;
 
-function answer(c: Context, result: object, status: 200 | 202 = 200): Response {
+export function answer(
+  c: Context,
+  result: object,
+  status: 200 | 202 = 200,
+): Response {
   c.header("Cache-Control", "no-store");
   return isRefusal(result)
     ? c.json({ error: result.error }, STATUS[result.error])
     : c.json(result, status);
 }
 
-const notFound = (c: Context) => answer(c, { error: "not_found" });
+export const notFound = (c: Context) => answer(c, { error: "not_found" });
 
-const idAt = (
+export const idAt = (
   c: Context,
   name: "id" | "viewId" | "personId",
 ): string | null => {
@@ -49,17 +55,37 @@ const idAt = (
   return UUID.test(id) ? id.toLowerCase() : null;
 };
 
-const badRequest = (c: Context, field: string) =>
+export const badRequest = (c: Context, field: string) =>
   c.json({ error: "bad_request", field }, 400);
 
-const limitAt = (c: Context): number | null => {
+export const limitAt = (c: Context): number | null => {
   const limit = c.req.query("limit") ?? String(REPORT_PAGE_ROWS);
   return /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= REPORT_PAGE_ROWS
     ? Number(limit)
     : null;
 };
 
-async function withBody<T>(
+/** Reads which of a chart's records a caller asks for, or says what is wrong. */
+export async function withEvidenceAsk(
+  c: Context,
+  use: (chart: string, ask: ReportEvidenceAsk) => Promise<Response>,
+): Promise<Response> {
+  const chart = c.req.query("chart") ?? "";
+  if (!UUID.test(chart)) return badRequest(c, "chart");
+  const from = c.req.query("from") ?? "0";
+  if (!/^\d{1,9}$/.test(from)) return badRequest(c, "from");
+  const limit = limitAt(c);
+  if (limit === null) return badRequest(c, "limit");
+  // An empty `group` asks for the records with nothing in the grouping.
+  const key = c.req.query("group");
+  return use(chart.toLowerCase(), {
+    group: key === undefined ? undefined : { key: key || null },
+    from: Number(from),
+    limit,
+  });
+}
+
+export async function withBody<T>(
   c: Context,
   parse: (body: unknown) => T,
   use: (input: T) => Promise<Response>,
@@ -228,21 +254,8 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
       if (!id) return notFound(c);
-      const chart = c.req.query("chart") ?? "";
-      if (!UUID.test(chart)) return badRequest(c, "chart");
-      const from = c.req.query("from") ?? "0";
-      if (!/^\d{1,9}$/.test(from)) return badRequest(c, "from");
-      const limit = limitAt(c);
-      if (limit === null) return badRequest(c, "limit");
-      // An empty `group` asks for the records with nothing in the grouping.
-      const key = c.req.query("group");
-      return answer(
-        c,
-        await runs.evidence(actor, siteId, id, chart.toLowerCase(), {
-          group: key === undefined ? undefined : { key: key || null },
-          from: Number(from),
-          limit,
-        }),
+      return withEvidenceAsk(c, async (chart, ask) =>
+        answer(c, await runs.evidence(actor, siteId, id, chart, ask)),
       );
     },
   );
