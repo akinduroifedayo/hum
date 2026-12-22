@@ -4960,3 +4960,25 @@ A phone’s scan action sits beside equipment search. Keep flags, labels, search
 - A reference section with several rows can fold from its heading. Start open, show the count where known, retain the contents and leave editing controls, required steps, warnings and recovery actions visible. Keep separate controls for actions that change data.
 - Use local search for long sets already in memory. Preserve the original grouping, scope, selection and order. Clearing a search restores the original list. Never filter a safety acknowledgement or imply a local result covers other pages.
 - On phones the sheet follows native safe areas. Give a field the full row for a query, stack values at large text sizes and keep account, identity, asset and site context close to actions. Use one restrained transition at the control that changed. Honour reduced motion and the existing back, focus and dismissal contracts.
+
+## M5 · Reports, Home and Ask Hum
+
+Ife approved the revised Hum Blue designs on 22 December 2026. Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. For these M5 comparisons, the approved blue current series and neutral prior series supersede the default chart palette. Keep established status colours and contrast in both themes. Give chart marks a text equivalent and a keyboard path to the same records.
+
+### Read a report
+
+Open the Reports overview on the report itself. Keep the dedicated PM compliance and backlog detail screens and their access rules. Keep the title and date together, with Views, Export CSV and Edit report in the header when available. Put period choices and filters above a strip of up to four permitted measures. Make the comparison period explicit. Show missing readings separately from zero.
+
+Give the trend more width than the priority breakdown. Plot the current series over a light fill, dash the previous series and label the limit. Pair the bars for each priority. Show the underlying records in sortable tabs below. Selecting a mark narrows those records. Keep the active filters visible and restore the view, sort and position on return from a record.
+
+Offer templates and saved views through the report controls. Show scope and ownership before saving or sharing. Edit report opens a live inspector on the right, about 288 px wide on a wide desktop. Use a drawer when space runs short. Keep the preview legible, distinguish drafts from saved changes and offer a clear way to discard edits. Show progress and cancellation for long runs. Let people keep working and announce completion with a link back to the result.
+
+### Home
+
+Lead with work the signed-in person can act on. In the supervisor view, pair jobs needing review with a tiled PM compliance count, then show age bands and the jobs behind them. Use the same scope for a count and its records. Keep each role’s permitted actions available. Customize previews moves and size changes before saving. Provide buttons alongside dragging. Discard restores the saved arrangement.
+
+### Ask Hum and phones
+
+Open Ask Hum in context from the header. Let people move and resize the desktop panel. Offer relevant questions and link each answer to supporting records. Preserve the underlying work when the panel closes. Keep Add, Scan and sync status reachable.
+
+On phones, stack report sections in reading order and open Ask Hum in an expandable sheet. Respect safe areas and larger text. Keep filters, record detail and arrangement controls usable by touch. Direct full report authoring to the web. Preserve access rules, offline status and manual paths on every surface.

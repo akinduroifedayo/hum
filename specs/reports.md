@@ -64,7 +64,7 @@ On all three platforms, open Ask Hum globally, on an asset and on a work order. 
 
 Use one Ask Hum pop-up across Home, Reports, assets and work orders. Keep direct shortcuts on charts and records. Identify the source when someone starts there. Start a question about a different asset with that asset's context only.
 
-- **Web.** A movable floating button opens a movable, expandable window in the lower right. Home stays usable in place. Keep warnings visible and let people move the control clear of work.
+- **Web.** The Ask Hum header button opens a movable, expandable window in the lower right. Home stays usable in place. Keep warnings visible and let people move the window clear of work.
 - **iOS and Android.** A compact header button opens a partial-height sheet from the bottom. Expand it for typing or long answers and shrink it again. Keep Scan available and the lower corner free for Add.
 - **Follow a citation.** Opening a linked job minimizes the conversation. Label the restore control with the original context. One tap restores the thread with its scope above the question box, for example "Line 3 · Backlog". Reading the repair does not change the question. Offer **Ask about this job** to switch explicitly.
 - **Recheck access.** Before showing even a minimized label, restoring an answer, following a link or sending a follow-up, check the original account, site, sources, fields and AI settings. On any site, account or permission change, clear prior values, counts, links, accessible names and the minimized conversation and restore label before drawing the next view, even if the old site remains readable. After access loss, clear protected text, counts, citations and cached context. Never reuse the answer in another account, site or scope. If access cannot be verified, withhold protected content.
@@ -220,7 +220,7 @@ Verify attended presentation and daily monitoring directly and through the job d
 
 Check each starting layout on web, iOS and Android. A person can find their next task or exception without setup, inspect its permitted evidence and return without losing position. Test a quiet shift, unknown crew status, a held job, mixed duties and withdrawal of a role mid-task. A hidden job contributes no label or count. Compare draft, saved and discarded layouts after reopening.
 
-Test a long site name, large text, sync warning, Scan and Add with Ask Hum present on phones. On web move the button and window clear of work and warnings. Follow a Line 3 citation, restore the original scope, then switch explicitly to the job. Repeat after revocation. Check dismissal across devices and verify the workflow manually with AI off.
+Test a long site name, large text, sync warning, Scan and Add with Ask Hum present on phones. On web move and resize the window clear of work and warnings. Follow a Line 3 citation, restore the original scope, then switch explicitly to the job. Repeat after revocation. Check dismissal across devices and verify the workflow manually with AI off.
 
 ## Report management
 
