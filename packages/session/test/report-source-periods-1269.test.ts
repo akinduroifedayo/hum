@@ -229,6 +229,62 @@ describe("stops, cost and parts beside an earlier period", () => {
     }
   });
 
+  it("leaves a stop that began after a matched period out of its evidence", () => {
+    const stop = (n: number, from: string, to: string | null) => ({
+      id: id(100 + n),
+      asset_id: FILLER.id,
+      work_order: { id: id(200 + n), code: `WO-${n}` },
+      stopped_at: `2026-11-${from}:00.000Z`,
+      restarted_at: to && `2026-11-${to}:00.000Z`,
+    });
+    const first = stop(0, "02T08:00", "02T09:30");
+    const crossing = stop(1, "15T08:00", "15T12:00");
+    const inside = stop(2, "15T08:15", "15T08:45");
+    const later = stop(3, "15T11:00", null);
+    const before = (
+      measure: "downtime" | "time_between_stops",
+      stops: ReliabilityAnswer["stops"],
+      until = end,
+    ) => {
+      const chart = newReportChart(id(9), measure);
+      assert.ok(isReportReliabilityChart(chart));
+      const result = reportReliabilityResultBefore(
+        chart,
+        { ...stopsOver(NOVEMBER), stops },
+        until,
+      );
+      const { total, gaps } = projectReportChart(result);
+      return {
+        total,
+        gaps,
+        stops: result.reliability.events.map((event) =>
+          event.stops.map((each) => each.id).sort(),
+        ),
+      };
+    };
+
+    const all = [first, crossing, inside, later];
+    const matched = before("downtime", all);
+    assert.deepEqual(matched.total, { value: 2.5, records: 2, counted: 2 });
+    assert.deepEqual(matched.gaps, []);
+    assert.deepEqual(matched.stops.flat().sort(), [
+      first.id,
+      crossing.id,
+      inside.id,
+    ]);
+    assert.deepEqual(before("time_between_stops", all).stops, [
+      [first.id, crossing.id, inside.id],
+    ]);
+
+    const whole = before("downtime", all, "2026-11-16T00:00:00.000Z");
+    assert.ok(whole.stops.flat().includes(later.id));
+    assert.deepEqual(whole.gaps, [{ kind: "ongoing", count: 1 }]);
+
+    const open = before("downtime", [{ ...crossing, restarted_at: null }]);
+    assert.deepEqual(open.stops, [[crossing.id]]);
+    assert.deepEqual(open.gaps, [{ kind: "ongoing", count: 1 }]);
+  });
+
   it("cuts both to a first page, keeps whole figures and reads back", async () => {
     for (const { whole } of cases()) {
       const first = firstReportPage(whole, 1);

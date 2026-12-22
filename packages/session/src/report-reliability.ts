@@ -275,11 +275,24 @@ const covered = (asset: ReliabilityAsset, from: number, to: number) =>
       (each.to === null || Date.parse(each.to) > from),
   );
 
+const stopsBefore = (stops: readonly ReliabilityStop[], end: number) =>
+  stops.filter(({ stopped_at }) => Date.parse(stopped_at) < end);
+
+const openAfter = ({ restarted_at }: ReliabilityStop, at: number) =>
+  restarted_at === null || Date.parse(restarted_at) > at;
+
+const stopsWithin = (
+  stops: readonly ReliabilityStop[],
+  from: number,
+  to: number,
+) => stopsBefore(stops, to).filter((stop) => openAfter(stop, from));
+
 function eventsOf(
   measure: ReliabilityMeasure,
   asset: ReliabilityAsset,
   intervals: readonly Interval[],
   period: ReliabilityPeriod,
+  asOf: number,
 ): ReliabilityEvent[] {
   const start = Date.parse(period.starts_at);
   const end = Date.parse(period.ends_at);
@@ -291,16 +304,17 @@ function eventsOf(
       case "downtime": {
         const first = Math.max(from, start);
         const last = Math.min(to ?? end, end);
-        return last > first
-          ? [
-              {
-                ...event,
-                from: iso(first),
-                to: iso(last),
-                ongoing: to === null,
-              },
-            ]
-          : [];
+        if (last <= first) return [];
+        const own = stopsWithin(stops, first, last);
+        return [
+          {
+            ...event,
+            from: iso(first),
+            to: iso(last),
+            ongoing: own.some((stop) => openAfter(stop, asOf)),
+            stops: own,
+          },
+        ];
       }
       case "time_to_repair":
         return to !== null && within(to)
@@ -315,7 +329,7 @@ function eventsOf(
             from: iso(before.to),
             to: iso(from),
             counted: covered(asset, before.to, from),
-            stops: [...before.stops, ...stops],
+            stops: [...before.stops, ...stopsBefore(stops, end)],
           },
         ];
       }
@@ -346,6 +360,7 @@ export function reliabilityEvidence(
         asset,
         intervalsOf(stops.get(asset.id) ?? [], asOf),
         answer[which],
+        asOf,
       ),
     )
     .sort(
@@ -503,11 +518,7 @@ export function downtimeReadingWithin(
           from: iso(first),
           to: iso(last),
           ongoing: event.ongoing && last === Date.parse(event.to),
-          stops: event.stops.filter(
-            ({ stopped_at, restarted_at }) =>
-              Date.parse(stopped_at) < last &&
-              (restarted_at === null || Date.parse(restarted_at) > first),
-          ),
+          stops: stopsWithin(event.stops, first, last),
         },
       ];
     }),

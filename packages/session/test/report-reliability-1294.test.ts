@@ -369,6 +369,37 @@ describe("the stops behind a number", () => {
     );
   });
 
+  it("lists a joined stop only in the dates it reaches, on either side", () => {
+    const given = answer(
+      [
+        stop("early", "12-08T20:00", "12-08T23:00"),
+        stop("into", "12-08T22:00", "12-09T02:00"),
+        stop("crossing", "12-09T17:00", "12-09T20:00"),
+        stop("later", "12-09T19:00", "12-10T01:00"),
+      ],
+      { now: "2026-12-10T18:00:00.000Z" },
+    );
+    const idsIn = (measure: ReliabilityMeasure, which: "period" | "previous") =>
+      reliabilityEvidence(given, chart(measure), undefined, which).map(
+        (event) => event.stops.map(({ id }) => id),
+      );
+    assert.equal(given.previous.ends_at, "2026-12-09T18:00:00.000Z");
+    assert.deepEqual(idsIn("downtime", "previous"), [["crossing"], ["into"]]);
+    assert.deepEqual(idsIn("downtime", "period"), [["later"]]);
+    assert.deepEqual(show(given, "downtime").comparison.previous, {
+      value: 3,
+      records: 2,
+      counted: 2,
+    });
+    assert.deepEqual(idsIn("time_to_repair", "previous"), [["early", "into"]]);
+    assert.deepEqual(idsIn("time_to_repair", "period"), [
+      ["crossing", "later"],
+    ]);
+    assert.deepEqual(idsIn("time_between_stops", "previous"), [
+      ["early", "into", "crossing"],
+    ]);
+  });
+
   it("keeps only the stops the dates need, with the one before them", () => {
     const history = [
       stop("old", "11-01T08:00", "11-01T09:00"),
