@@ -343,6 +343,8 @@ export interface WorkOrdersPageProps {
   onOpened: () => void;
   /** The work order on screen, for Going back (#768). */
   onSelected?: (id: string | null) => void;
+  /** The board on screen, for what Ask Hum is about (M5). */
+  onBoard?: (board: Board) => void;
   /** The person's choices, kept across the mounts a Back or Forward counts (#768). */
   kept: {
     ref: RefObject<KeptChoices<WorkOrderChoices> | null>;
@@ -399,6 +401,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onSelected,
+  onBoard,
   kept,
   requestsOpening = false,
   onRequestsOpened,
@@ -599,6 +602,8 @@ export function WorkOrdersPage({
   }, [opening, onOpened]);
 
   useEffect(() => onSelected?.(selected), [selected, onSelected]);
+  const boardShown = board === "requests" && !triages ? "work_orders" : board;
+  useLayoutEffect(() => onBoard?.(boardShown), [boardShown, onBoard]);
 
   useEffect(() => {
     if (!requestsOpening) return;

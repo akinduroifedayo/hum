@@ -3,7 +3,6 @@ import {
   parseBacklog,
   parseBacklogCauseAnswer,
   parseBacklogChange,
-  parseBacklogFollowUpAnswer,
   parseBacklogLimits,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
@@ -35,12 +34,6 @@ export function createBacklogApi(fetchImpl: Fetch = humFetch) {
         `${base(site)}/causes`,
         { method: "POST", body: { from, to } },
         parseBacklogCauseAnswer,
-      ),
-    followUp: (site: string, question: string) =>
-      call(
-        `${base(site)}/follow-up`,
-        { method: "POST", body: { question } },
-        parseBacklogFollowUpAnswer,
       ),
     limits: (site: string) =>
       call(limitsPath(site), { method: "GET" }, parseBacklogLimits),

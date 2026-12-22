@@ -51,6 +51,8 @@ import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import {
   type AskReview,
   askContext,
+  askPlace,
+  backlogChangeScope,
   standingReview,
 } from "../ask/ask-model.ts";
 import { useAskHum } from "../ask/useAskHum.ts";
@@ -211,6 +213,7 @@ import {
   type RequestViewOpen,
   RequestViewPage,
 } from "../requests/RequestViewPage.tsx";
+import type { Board } from "../requests/TriagePage.tsx";
 import { createRequestsApi } from "../requests-api.ts";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
@@ -231,6 +234,11 @@ import {
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
+import {
+  draftLeaveIntro,
+  type UnsavedDraft,
+  unsavedDraft,
+} from "../unsaved-draft.ts";
 import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
 import {
   type WorkOrderChoices,
@@ -248,6 +256,11 @@ import { StatusBar } from "./StatusBar.tsx";
 import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
+
+interface Asked {
+  orderId: string;
+  review: AskReview | null;
+}
 
 function subscribeWidth(query: string) {
   return (onChange: () => void) => {
@@ -828,6 +841,7 @@ export function Shell({
     [],
   );
   const [orderShown, setOrderShown] = useState<string | null>(null);
+  const [boardShown, setBoardShown] = useState<Board>("work_orders");
   const mayConfigurePurchase = mayHere(session, "configurePurchaseAuthority");
   const openPurchaseSettings = mayConfigurePurchase
     ? () => guard(() => setPage("purchase-approval-settings"))
@@ -2067,8 +2081,16 @@ export function Shell({
     personId: assetTypes.identity.personId,
     enabled: workOrders !== undefined && pms.may.read,
     online: sites.online,
+    place: askPlace({
+      page: askPage,
+      board: boardShown,
+      reportView,
+      orderId: orderShown,
+      assetId: askAssetId,
+    }),
     context: askContext({
       page: askPage,
+      board: boardShown,
       orderId: orderShown,
       assetId: askAssetId,
       backlog:
@@ -2112,17 +2134,34 @@ export function Shell({
       });
     } else openWorkOrder(orderId);
   };
+  const showAsked = ({ orderId, review: next }: Asked) => {
+    showAskedOrder(orderId);
+    if (next) setAskReview(next);
+  };
+  const [askLeaving, setAskLeaving] = useState<{
+    siteId: string;
+    draft: UnsavedDraft;
+    asked: Asked;
+  } | null>(null);
+  const showAskedSafely = (asked: Asked) => {
+    const stays =
+      asked.review === null &&
+      askPage === "work-orders" &&
+      orderShown === asked.orderId;
+    const draft = stays ? null : unsavedDraft();
+    if (draft) setAskLeaving({ siteId: site.id, draft, asked });
+    else showAsked(asked);
+  };
   // The panel checks access again before either runs, and the page or its
   // unsaved edits can change meanwhile, so it always runs the latest.
   const askRuns = {
     openOrder: (orderId: string) =>
-      guard(() => leavePage(() => showAskedOrder(orderId))),
+      guard(() => leavePage(() => showAskedSafely({ orderId, review: null }))),
     reviewDraft: (next: AskReview) =>
       guard(() =>
-        leavePage(() => {
-          showAskedOrder(next.draft.source.id);
-          setAskReview(next);
-        }),
+        leavePage(() =>
+          showAskedSafely({ orderId: next.draft.source.id, review: next }),
+        ),
       ),
   };
   const askRunsRef = useRef(askRuns);
@@ -2644,6 +2683,7 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              onBoard={setBoardShown}
               review={
                 // After the job it follows is on screen, so the form opens once.
                 review && workOrderOpening === null
@@ -2837,6 +2877,11 @@ export function Shell({
                   change={backlogChange}
                   timeZone={site.time_zone}
                   onOpenOrder={openBacklogOrder}
+                  onAsk={
+                    ask.enabled
+                      ? (from) => ask.open(backlogChangeScope(from))
+                      : undefined
+                  }
                 />
               }
               onOpenOrder={openBacklogOrder}
@@ -3651,6 +3696,16 @@ export function Shell({
                 setLeaving(null);
                 leaveStay.current = null;
                 leaving();
+              }}
+            />
+          ) : null}
+          {askLeaving && askLeaving.siteId === site.id && ask.enabled ? (
+            <LeaveDialog
+              intro={draftLeaveIntro(askLeaving.draft)}
+              onStay={() => setAskLeaving(null)}
+              onLeave={() => {
+                setAskLeaving(null);
+                showAsked(askLeaving.asked);
               }}
             />
           ) : null}

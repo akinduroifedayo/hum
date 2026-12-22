@@ -3624,6 +3624,10 @@ export const web = {
     "Your changes to the report layout at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.pms":
     "Your changes to this PM at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.draft.close-out":
+    "What you entered in this close-out isn’t saved. Leaving discards it.",
+  "web.leave-guard.draft.report":
+    "Your problem report hasn’t been sent. Leaving discards it.",
   "web.priority-copy.priorityCopy.keepEditing": "Keep editing",
   "web.priority-copy.priorityCopy.leave": "Discard",
   "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",

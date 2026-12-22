@@ -17,12 +17,16 @@ import {
 import ts from "typescript";
 import {
   askContext,
+  askGate,
+  askPlace,
   askReader,
   askStarters,
+  backlogChangeScope,
   dropDraft,
   dropSavedDraft,
   fitRect,
   movePlace,
+  openAsk,
   openingPlace,
   otherSide,
   PANEL,
@@ -434,7 +438,30 @@ describe("what the panel draws", () => {
 
 describe("what the page on screen asks about", () => {
   const at = (page: string, over: object = {}) =>
-    askContext({ page, orderId: null, assetId: null, backlog: null, ...over });
+    askContext({
+      page,
+      board: "work_orders",
+      orderId: null,
+      assetId: null,
+      backlog: null,
+      ...over,
+    });
+
+  it("leaves the last open job behind on the week and Requests boards", () => {
+    for (const board of ["week", "requests"])
+      assert.deepEqual(
+        at("work-orders", { board, orderId: JOB }),
+        wholeSiteScope("home"),
+      );
+  });
+
+  it("compares the whole-site Backlog change with its own date", () => {
+    const from = "2026-12-15T15:00:00.000Z";
+    assert.deepEqual(backlogChangeScope(from), {
+      ...wholeSiteScope("backlog"),
+      from,
+    });
+  });
 
   it("takes the open record, and only on its own page", () => {
     const open = { orderId: JOB, assetId: ASSET };
@@ -451,6 +478,145 @@ describe("what the page on screen asks about", () => {
     assert.deepEqual(at("reports", { backlog }), { ...line3, from });
     assert.deepEqual(at("reports"), wholeSiteScope("reports"));
     assert.deepEqual(at("assets", { backlog }), wholeSiteScope("home"));
+  });
+});
+
+describe("showing only what was checked for this moment", () => {
+  const place = (over: Partial<Parameters<typeof askPlace>[0]> = {}) =>
+    askPlace({
+      page: "work-orders",
+      board: "work_orders",
+      reportView: "backlog",
+      orderId: JOB,
+      assetId: null,
+      ...over,
+    });
+  const here = { session: sampleSession, place: place(), online: true };
+  const PROTECTED = /Line 3|Job 1|WO-1/;
+
+  async function verified(minimized = false) {
+    const made = setup();
+    const gate = askGate(made.talk);
+    gate.arrive(here);
+    await made.open(line3, jobs("1"));
+    if (minimized) {
+      made.talk.minimize();
+      await made.settle();
+    }
+    const panel = (now: typeof here) =>
+      made.draw({ state: gate.read(now), online: now.online }).panel;
+    assert.match(panel(here), PROTECTED);
+    return { ...made, gate, panel };
+  }
+
+  for (const minimized of [false, true])
+    it(`hides ${minimized ? "the restore label" : "the answer"} at once when the connection drops, until it is checked again`, async () => {
+      const { gate, panel, sent, settle } = await verified(minimized);
+      const offline = { ...here, online: false };
+      const calls = sent.length;
+      assert.doesNotMatch(panel(offline), PROTECTED);
+      gate.arrive(offline);
+      await settle();
+      assert.doesNotMatch(panel(offline), PROTECTED);
+      assert.equal(sent.length, calls);
+
+      assert.doesNotMatch(panel(here), PROTECTED);
+      gate.arrive(here);
+      assert.equal(sent.length, calls + 1);
+      assert.doesNotMatch(panel(here), PROTECTED);
+      await settle();
+      assert.match(panel(here), PROTECTED);
+    });
+
+  it("keeps an answer that lands after the connection dropped hidden", async () => {
+    const { gate, panel, talk, settle } = await verified();
+    talk.ask("show jobs");
+    const offline = { ...here, online: false };
+    gate.arrive(offline);
+    await settle();
+    assert.equal(talk.read().kind, "ready");
+    assert.doesNotMatch(panel(offline), PROTECTED);
+  });
+
+  it("clears instead of revealing when access went while offline", async () => {
+    const { gate, panel, settle, refuse } = await verified();
+    gate.arrive({ ...here, online: false });
+    refuse({ state: "no_access" });
+    gate.arrive(here);
+    await settle();
+    assert.doesNotMatch(panel(here), PROTECTED);
+    assert.deepEqual(gate.read(here), { kind: "closed", ended: "no_access" });
+  });
+
+  for (const [what, over] of [
+    ["page", { page: "parts" }],
+    ["board", { board: "week" }],
+    ["work order", { orderId: ASSET }],
+  ] as const)
+    it(`checks again when the ${what} changes`, async () => {
+      const { gate, panel, sent, settle } = await verified();
+      const next = { ...here, place: place(over) };
+      const calls = sent.length;
+      assert.doesNotMatch(panel(next), PROTECTED);
+      gate.arrive(next);
+      gate.arrive({ ...next });
+      assert.equal(sent.length, calls + 1);
+      await settle();
+      assert.match(panel(next), PROTECTED);
+    });
+
+  it("checks again for a refreshed session", async () => {
+    const { gate, panel, sent } = await verified();
+    const next = { ...here, session: { ...sampleSession } };
+    const calls = sent.length;
+    assert.doesNotMatch(panel(next), PROTECTED);
+    gate.arrive(next);
+    assert.equal(sent.length, calls + 1);
+  });
+
+  it("tells reports and assets apart, and ignores what isn't on screen", () => {
+    const report = (reportView: string) =>
+      place({ page: "reports", reportView });
+    assert.notEqual(report("backlog"), report("pm-compliance"));
+    const asset = (assetId: string | null) =>
+      place({ page: "assets", assetId });
+    assert.notEqual(asset(ASSET), asset(null));
+    assert.equal(
+      place({ page: "parts", orderId: JOB }),
+      place({ page: "parts", orderId: null }),
+    );
+    assert.equal(
+      place({ board: "week", orderId: JOB }),
+      place({ board: "week", orderId: null }),
+    );
+  });
+});
+
+describe("one panel behind every shortcut", () => {
+  it("brings back a thread about the same thing, even while it can't be shown", async () => {
+    const { talk, sent, settle, open, refuse } = setup();
+    await open(line3, jobs("1"));
+    refuse({ state: "unverified" });
+    talk.minimize();
+    await settle();
+    refuse(null);
+    openAsk(talk, line3, structuredClone(line3), () =>
+      assert.fail("started again"),
+    );
+    await settle();
+    assert.partialDeepStrictEqual(talk.read(), { kind: "ready", view: "open" });
+    assert.deepEqual(sent.at(-1)?.questions, ["show jobs"]);
+  });
+
+  it("starts over for another scope, or after the last one ended", async () => {
+    const { talk, open } = setup();
+    const started: AskScope[] = [];
+    const start = (scope: AskScope) => started.push(scope);
+    await open(line3, jobs("1"));
+    openAsk(talk, line3, jobScope, start);
+    talk.end();
+    openAsk(talk, line3, line3, start);
+    assert.deepEqual(started, [jobScope, line3]);
   });
 });
 
@@ -676,8 +842,35 @@ describe("the ways into Ask Hum", () => {
       shell.indexOf("askRunsRef.current = askRuns;"),
     );
     assert.equal(runs.match(/guard\(\(\) =>\s*leavePage\(/g)?.length, 2);
+    assert.equal(runs.match(/showAskedSafely\(\{ orderId/g)?.length, 2);
     assert.match(shell, /askRunsRef\.current\.openOrder\(id\)/);
     assert.match(shell, /askRunsRef\.current\.reviewDraft\(/);
+  });
+
+  it("asks before a close-out or problem report being typed is replaced", () => {
+    assert.match(
+      shell,
+      /const draft = stays \? null : unsavedDraft\(\);\s+if \(draft\) setAskLeaving\(\{ siteId: site\.id, draft, asked \}\);\s+else showAsked\(asked\);/,
+    );
+    const at = shell.indexOf("intro={draftLeaveIntro(");
+    assert.ok(at >= 0);
+    const dialog = shell.slice(at, shell.indexOf("/>", at));
+    assert.match(dialog, /onStay=\{\(\) => setAskLeaving\(null\)\}/);
+    assert.match(
+      dialog,
+      /onLeave=\{\(\) => \{\s+setAskLeaving\(null\);\s+showAsked\(askLeaving\.asked\);/,
+    );
+  });
+
+  it("knows the board on screen, and sends every Backlog shortcut to the panel", () => {
+    assert.match(shell, /onBoard=\{setBoardShown\}/);
+    assert.match(
+      read("work-orders/WorkOrdersPage.tsx"),
+      /useLayoutEffect\(\(\) => onBoard\?\.\(boardShown\), \[boardShown, onBoard\]\);/,
+    );
+    assert.match(shell, /ask\.open\(backlogChangeScope\(from\)\)/);
+    assert.match(shell, /ask\.open\(ask\.context\)/);
+    assert.equal(shell.match(/<AskHumPanel\b/g)?.length, 1);
   });
 
   it("closes the draft's form when the page changes", () => {

@@ -5,11 +5,13 @@ import {
   type AskFilterSource,
   type AskReader,
   type AskScope,
+  type AskState,
   type BacklogFilters,
   currentSite,
   openingBacklogView,
   type Session,
 } from "@hum/session";
+import type { Board } from "../requests/TriagePage.tsx";
 
 export const ASK_PANEL_ID = "ask-hum";
 
@@ -33,20 +35,89 @@ export const wholeSiteScope = (source: AskFilterSource): AskScope => ({
   from: null,
 });
 
+/** The whole-site Backlog change, compared with the date it shows. */
+export const backlogChangeScope = (from: string): AskScope => ({
+  source: "backlog",
+  filters: openingBacklogView.filters,
+  from,
+});
+
+/** What is on screen as Ask Hum tells pages, boards and records apart. */
+export function askPlace({
+  page,
+  board,
+  reportView,
+  orderId,
+  assetId,
+}: {
+  page: string;
+  board: Board;
+  reportView: string;
+  orderId: string | null;
+  assetId: string | null;
+}): string {
+  if (page === "work-orders")
+    return JSON.stringify([
+      page,
+      board,
+      board === "work_orders" ? orderId : null,
+    ]);
+  if (page === "reports") return JSON.stringify([page, reportView]);
+  return JSON.stringify([page, page === "assets" ? assetId : null]);
+}
+
+/** When an answer was checked: any change here needs another check. */
+export interface AskMoment {
+  session: Session;
+  place: string;
+  online: boolean;
+}
+
+/**
+ * Holds back what the server verified for an earlier moment. `arrive` runs
+ * before the browser paints; until it has, `read` gives nothing protected.
+ */
+export function askGate(talk: AskConversation) {
+  let checked: AskMoment | null = null;
+  const current = (now: AskMoment) =>
+    checked !== null &&
+    checked.session === now.session &&
+    checked.place === now.place &&
+    checked.online === now.online;
+  return {
+    read(now: AskMoment): AskState {
+      const state = talk.read();
+      if (state.kind === "closed") return state;
+      if (!now.online) return { kind: "unverified", view: state.view };
+      return state.kind !== "ready" || current(now)
+        ? state
+        : { kind: "checking", view: state.view };
+    },
+    arrive(now: AskMoment): void {
+      if (current(now)) return;
+      checked = now;
+      if (now.online) talk.recheck();
+    },
+  };
+}
+
 /** What the page on screen is about: its open record, else its whole list. */
 export function askContext({
   page,
+  board,
   orderId,
   assetId,
   backlog,
 }: {
   page: string;
+  /** The Work board showing: only `work_orders` shows the open work order. */
+  board: Board;
   orderId: string | null;
   assetId: string | null;
   /** The Backlog report's filters and comparison date, while it is showing. */
   backlog: { filters: BacklogFilters; from: string | null } | null;
 }): AskScope {
-  if (page === "work-orders" && orderId)
+  if (page === "work-orders" && board === "work_orders" && orderId)
     return { source: "work_order", id: orderId };
   if (page === "assets" && assetId) return { source: "asset", id: assetId };
   if (page !== "reports") return wholeSiteScope("home");
@@ -184,6 +255,22 @@ export function pressAsk(talk: AskConversation, start: () => void): void {
   if (now.kind === "closed") start();
   else if (now.view === "minimized") talk.restore();
   else putAway(talk);
+}
+
+/**
+ * A page's own shortcut. `about` is the scope the conversation started with,
+ * known even while a check withholds it, so a shortcut never drops a thread
+ * about the same thing.
+ */
+export function openAsk(
+  talk: AskConversation,
+  about: AskScope | null,
+  scope: AskScope,
+  start: (scope: AskScope) => void,
+): void {
+  const now = talk.read();
+  if (now.kind === "closed" || !about || !sameScope(about, scope)) start(scope);
+  else if (now.view === "minimized") talk.restore();
 }
 
 /** `x` and `y` are how far the panel sits from the lower right of its room. */
