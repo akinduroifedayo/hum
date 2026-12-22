@@ -1,4 +1,4 @@
-import { backlogMeasures } from "./backlog.ts";
+import { BACKLOG_MEASURES } from "./backlog-limits.ts";
 import {
   type BacklogFilterField,
   type BacklogFilters,
@@ -119,7 +119,7 @@ function settingsOf(value: unknown): BacklogViewSettings {
     "settings",
   );
   return {
-    measure: oneOf(given.measure, backlogMeasures, "measure"),
+    measure: oneOf(given.measure, BACKLOG_MEASURES, "measure"),
     presentation: oneOf(
       given.presentation,
       backlogPresentations,
