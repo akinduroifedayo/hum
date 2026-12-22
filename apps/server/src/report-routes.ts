@@ -41,7 +41,7 @@ function answer(c: Context, result: object, status: 200 | 202 = 200): Response {
 
 const notFound = (c: Context) => answer(c, { error: "not_found" });
 
-const idAt = (
+export const idAt = (
   c: Context,
   name: "id" | "viewId" | "personId",
 ): string | null => {
@@ -49,7 +49,7 @@ const idAt = (
   return UUID.test(id) ? id.toLowerCase() : null;
 };
 
-const badRequest = (c: Context, field: string) =>
+export const badRequest = (c: Context, field: string) =>
   c.json({ error: "bad_request", field }, 400);
 
 const limitAt = (c: Context): number | null => {
@@ -59,7 +59,7 @@ const limitAt = (c: Context): number | null => {
     : null;
 };
 
-async function withBody<T>(
+export async function withBody<T>(
   c: Context,
   parse: (body: unknown) => T,
   use: (input: T) => Promise<Response>,

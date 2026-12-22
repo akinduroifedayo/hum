@@ -67,6 +67,7 @@ import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createReportBuilderService } from "./report-builder.ts";
+import { createReportHandovers } from "./report-handover.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
@@ -252,6 +253,7 @@ const push =
     : undefined;
 const backlog = createBacklogService({ pool });
 const pmCompliance = createPmComplianceService({ pool });
+const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
 
 const services = databaseUrl
   ? {
@@ -331,7 +333,12 @@ const services = databaseUrl
       backlog,
       backlogViews: createBacklogViewsService({ pool }),
       reportBuilder: createReportBuilderService({ pool }),
-      reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      reportRuns,
+      reportHandovers: createReportHandovers({
+        pool,
+        runs: reportRuns,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
       pmCompliance,
       nameplate: createNameplateService({
         pool,

@@ -16,7 +16,8 @@ export type ReportField =
   | "dates"
   | "choose"
   | "source"
-  | "access";
+  | "access"
+  | "handover";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -70,6 +71,12 @@ export function uuidOf(value: unknown, field: ReportField): string {
 
 export const uuidOrNull = (value: unknown, field: ReportField) =>
   value === null ? null : uuidOf(value, field);
+
+export function revisionOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new ReportProblem("revision");
+  return value;
+}
 
 export function nameOf(value: unknown, field: ReportField): string {
   const name = typeof value === "string" ? value.trim() : "";

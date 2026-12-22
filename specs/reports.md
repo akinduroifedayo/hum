@@ -270,6 +270,8 @@ Preview selected charts and tables, company logo, title, dates and commentary in
 
 Generate a labeled report summary linked to supporting figures. Edit, discard or preview in PDF. Revalidate after filter changes. Unsupported figures never appear. Manual commentary works without AI.
 
+A saved handover is private to its author and closes to them when they lose the site or the report. Hum chooses figures and a person confirms, edits or rejects each line. The audit trail records each decision and who made it, without the figures or the words. An edited line shows the report's figure and its name in place and refuses any other number, in digits or in English words. Such a number belongs in the commentary, which is labelled as not checked against the report. A line whose figure, filters or dates changed is withheld without showing its old value.
+
 ### Schedule internal links
 
 Before saving, preview recipients, next run in site time and the optional AI summary using only data visible to the sender and recipient. Never expose a recipient’s additional rights to the sender. Support daily, weekly and monthly email delivery of internal live links, optional AI summaries, edit, pause, retry failed deliveries and audit. Recompute per recipient at send time. Skip revoked recipients, omit unsafe summaries, recheck at open and prevent duplicate sends. Extend the deletion preview to list affected schedules before confirmation. Show failed deliveries separately from successful ones. A manual download never schedules delivery. Pause for deletion or loss of owner, preserve settings through transfer and require authorized resumption.

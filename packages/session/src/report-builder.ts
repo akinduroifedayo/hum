@@ -52,6 +52,7 @@ import {
   nameOf,
   oneOf,
   ReportProblem,
+  revisionOf,
   unique,
   uuidOf,
   uuidOrNull,
@@ -432,12 +433,6 @@ export function parseReportViewDefinition(
       "charts",
     ),
   };
-}
-
-function revisionOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new ReportProblem("revision");
-  return value;
 }
 
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {

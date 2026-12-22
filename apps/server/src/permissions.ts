@@ -246,6 +246,11 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/report-runs/:id": read,
   "GET /api/sites/:siteId/report-runs/:id/evidence": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
+  "GET /api/sites/:siteId/report-handovers": read,
+  "GET /api/sites/:siteId/report-handovers/:id": read,
+  "PUT /api/sites/:siteId/report-handovers/:id": read,
+  "DELETE /api/sites/:siteId/report-handovers/:id": read,
+  "POST /api/sites/:siteId/report-handovers/:id/summary": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {

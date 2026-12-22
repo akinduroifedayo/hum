@@ -353,6 +353,9 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
   - Shorter needs at least 2 bad results among what it cites (failed checks, readings outside their limits, Breakdown work orders) and cites nothing without one. Shorter on a PM with both triggers must bring more visits a year when the meter has a usable average. Longer cites a check or a reading answered on every cycle sent and no work orders, needs no failed step, reading outside its limits or Breakdown work order in the cycles, and must save at least one visit a year.
 
   Hum refuses any other shape, an unknown key or ref, or a choice its records don't support, and keeps nothing. Write no words: Hum words the proposal and builds its evidence from the cited records. If the AI can't be reached or answers 429 or 5xx, Hum tries again after an hour, at most 3 more times. A person with the PM build row approves, which saves a new PM version in their name, or dismisses with a reason.
+- **Handover summary** (`"feature": "ask_hum"`) is sent when someone asks Hum to draft a report's handover. It sends `data.question`, what to choose and how to answer, and `data.sources`, one JSON text per figure, `{ "ref", "name", "figure" }`: up to 60 figures from the report as that person sees it, whole charts before their groups. A name can hold a chart's title or the name of an asset, location, crew or PM. No work orders are sent. Answer 2xx with exactly `{ "figures": ["<ref>"] }`, most important first, each ref once and at most 8, or `[]` when none matter.
+
+  Hum refuses any other shape or an unknown ref. Write no words: Hum words each line and takes its number from the person's own results. It saves the chosen figures as undecided lines in that person's private handover and never sends its commentary. The audit trail records who confirmed, edited or rejected each line, with the figures and words redacted.
 
 ### Connect an outside agent
 

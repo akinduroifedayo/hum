@@ -5,6 +5,7 @@ import {
   NO_CREW,
   nameOf,
   oneOf,
+  type ReportField,
   ReportProblem,
   unique,
   uuidOf,
@@ -116,14 +117,15 @@ function sizeOf(value: unknown): ReportBlockSize {
   };
 }
 
-function textOf(value: unknown): string {
+/** Text a person writes in a report, line breaks kept. */
+export function reportTextOf(value: unknown, field: ReportField): string {
   const text = typeof value === "string" ? value.trim() : "";
   if (
     text.length === 0 ||
     text.length > MAX_REPORT_TEXT ||
     /[\p{Cc}\p{Cs}]/u.test(text.replaceAll("\n", ""))
   )
-    throw new ReportProblem("pages");
+    throw new ReportProblem(field);
   return text;
 }
 
@@ -141,7 +143,10 @@ function blockOf(value: unknown): ReportBlock {
   return {
     kind,
     id: uuidOf(given.id, "pages"),
-    text: kind === "heading" ? nameOf(given.text, "pages") : textOf(given.text),
+    text:
+      kind === "heading"
+        ? nameOf(given.text, "pages")
+        : reportTextOf(given.text, "pages"),
     size: sizeOf(given.size),
   };
 }
