@@ -12,6 +12,7 @@ import {
   backlogTargetText,
   type PmComplianceAnswer,
   type Priority,
+  spokenText,
 } from "@hum/session";
 import { nativeLift, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
@@ -73,9 +74,9 @@ export function HomeCard({
           type="title-section"
           color={colors.textPrimary}
           accessibilityRole="header"
-          accessibilityLabel={
-            count === undefined ? undefined : `${title}, ${count}`
-          }
+          accessibilityLabel={spokenText(
+            count === undefined ? undefined : `${title}, ${count}`,
+          )}
           style={styles.shrink}
         >
           {title}
@@ -159,7 +160,7 @@ function Reading({ value, text }: { value: string; text: string }) {
   return (
     <View
       accessible
-      accessibilityLabel={`${value} ${text}`}
+      accessibilityLabel={spokenText(`${value} ${text}`)}
       style={styles.reading}
     >
       <HumText
@@ -591,7 +592,7 @@ function AgeBars({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        accessibilityLabel={t("mobile.home.m5.backlog.chart")}
+        accessibilityLabel={spokenText(t("mobile.home.m5.backlog.chart"))}
         contentContainerStyle={styles.bars}
       >
         {bars.map((job) => {

@@ -9,6 +9,7 @@ import {
   openHomeLayout,
   plainHomeDesign,
   siteClock,
+  spokenText,
 } from "@hum/session";
 import { disabledOpacity, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
@@ -298,9 +299,9 @@ export function HomeWidgets({
                 </HumText>
                 <TextButton
                   label={t("mobile.home.m5.edit.add")}
-                  accessibilityLabel={t("mobile.home.m5.edit.addNamed", {
-                    name,
-                  })}
+                  accessibilityLabel={spokenText(
+                    t("mobile.home.m5.edit.addNamed", { name }),
+                  )}
                   disabled={changing.busy}
                   onPress={() => {
                     if (arrange.add(pin.id))
@@ -558,7 +559,7 @@ export function WidgetCard({
             <View
               key={bar.key}
               accessible
-              accessibilityLabel={`${bar.label}, ${bar.value}`}
+              accessibilityLabel={spokenText(`${bar.label}, ${bar.value}`)}
               style={styles.bar}
             >
               <View style={styles.barText}>
