@@ -1,9 +1,11 @@
 import {
   changeReport,
   fitReportPages,
+  isUnresolvedReportChart,
   MAX_DRAFT_TURNS,
   MAX_REPORT_CHARTS,
   parseReportCalculation,
+  placedReportChart,
   type ReportChart,
   type ReportContent,
   type ReportDraftAsk,
@@ -42,7 +44,7 @@ type Question = Extract<ReportDraftReply, { kind: "ask" }>;
 
 export interface ReportDraftState {
   readonly edits: ReportEdits;
-  /** The chart the next words refine; null starts a new one. */
+  /** The chart the next words refine; null, or one Hum can't read, starts a new one. */
   readonly selected: string | null;
   readonly asking: boolean;
   readonly question: (Question & { readonly ask: ReportDraftAsk }) | null;
@@ -84,8 +86,13 @@ const problemOf = (error: string): ReportDraftProblem =>
     ? error
     : "server_error";
 
-const chartIn = ({ definition }: ReportContent, id: string | null) =>
-  definition.charts.find((chart) => chart.id === id) ?? null;
+function chartIn(
+  { definition }: ReportContent,
+  id: string | null,
+): ReportChart | null {
+  const chart = definition.charts.find((each) => each.id === id);
+  return chart && !isUnresolvedReportChart(chart) ? chart : null;
+}
 
 /** A chart as it stands, with the shared period it follows. */
 const standing = (chart: ReportChart, { definition }: ReportContent) =>
@@ -102,7 +109,7 @@ function withChart(
   chart: ReportChart,
 ): ReportContent | null {
   const { charts, pages } = content.definition;
-  const next = chartIn(content, chart.id)
+  const next = charts.some(({ id }) => id === chart.id)
     ? charts.map((each) => (each.id === chart.id ? chart : each))
     : [...charts, chart];
   if (next.length > MAX_REPORT_CHARTS) return null;
@@ -112,7 +119,9 @@ function withChart(
       definition: {
         ...content.definition,
         charts: next,
-        ...(pages && { pages: fitReportPages(pages, next) }),
+        ...(pages && {
+          pages: fitReportPages(pages, next.map(placedReportChart)),
+        }),
       },
     };
   } catch (err) {
@@ -323,6 +332,7 @@ export function createReportDraftSession({
       const edits = changeReport(state.edits, next);
       if (edits === state.edits) return;
       for (const chart of next.definition.charts) {
+        if (isUnresolvedReportChart(chart)) continue;
         const before = chartIn(state.edits.present, chart.id);
         const { turns } = toldOf(before);
         const at = standing(chart, next);
@@ -364,21 +374,19 @@ export function createReportDraftSession({
       const chart = proposedChart();
       const { proposal } = state;
       if (!chart || !proposal || state.previewing) return;
-      const content = withChart(state.edits.present, chart);
-      const shown =
-        content &&
-        resolveReportDefinition(content.definition).charts.find(
-          ({ id }) => id === chart.id,
-        );
-      if (!shown) return;
-      const { dates } = content.definition;
+      const { definition } = state.edits.present;
+      const { charts } = resolveReportDefinition({
+        ...definition,
+        charts: [chart],
+      });
+      const { dates } = definition;
       previewed += 1;
       const mine = previewed;
       set({ previewing: true, preview: null, problem: null });
       let answer = await api.start(site, newId(), {
         kind: "definition",
         name: proposal.calculation.name,
-        definition: { charts: [shown], ...(dates && { dates }) },
+        definition: { charts, ...(dates && { dates }) },
       });
       while (mine === previewed && answer.ok) {
         const run = answer.value;

@@ -641,6 +641,21 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "raiser" },
     what: "session.notifications.what.reportFailed",
   },
+  /** #1297: a large file its owner asked for from that run is ready, or couldn't be made. */
+  report_export_ready: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportExportReady",
+  },
+  report_export_failed: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportExportFailed",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;

@@ -1,0 +1,117 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/server";
+import {
+  movementMoney,
+  type PmComplianceCycle,
+  type ReportChartUnit,
+  type ReportFigure,
+  type ReportGroup,
+  type ReportMeasure,
+} from "@hum/session";
+
+export const reportExportWords = perLanguage(() => ({
+  measures: {
+    backlog_count: t("server.report-export.measure.backlog_count"),
+    backlog_hours: t("server.report-export.measure.backlog_hours"),
+    pm_compliance: t("server.report-export.measure.pm_compliance"),
+    downtime: t("server.report-export.measure.downtime"),
+    time_to_repair: t("server.report-export.measure.time_to_repair"),
+    time_between_stops: t("server.report-export.measure.time_between_stops"),
+    cost_total: t("server.report-export.measure.cost_total"),
+    cost_labour: t("server.report-export.measure.cost_labour"),
+    cost_parts: t("server.report-export.measure.cost_parts"),
+    cost_services: t("server.report-export.measure.cost_services"),
+    cost_other: t("server.report-export.measure.cost_other"),
+    parts_issued: t("server.report-export.measure.parts_issued"),
+    parts_returned: t("server.report-export.measure.parts_returned"),
+    parts_net_used: t("server.report-export.measure.parts_net_used"),
+  } satisfies Record<ReportMeasure, string>,
+  groups: {
+    priority: t("server.report-export.group.priority"),
+    status: t("server.report-export.group.status"),
+    asset: t("server.report-export.group.asset"),
+    location: t("server.report-export.group.location"),
+    crew: t("server.report-export.group.crew"),
+    plan: t("server.report-export.group.plan"),
+    kind: t("server.report-export.group.kind"),
+    cost_centre: t("server.report-export.group.cost_centre"),
+    month: t("server.report-export.group.month"),
+    part: t("server.report-export.group.part"),
+    storeroom: t("server.report-export.group.storeroom"),
+    part_storeroom: t("server.report-export.group.part_storeroom"),
+  } satisfies Record<ReportGroup, string>,
+  units: {
+    work_orders: t("server.report-export.unit.work_orders"),
+    hours: t("server.report-export.unit.hours"),
+    percent: t("server.report-export.unit.percent"),
+    money: t("server.report-export.unit.money"),
+    stock_units: t("server.report-export.unit.stock_units"),
+    cycles: t("server.report-export.unit.cycles"),
+    share: t("server.report-export.unit.share"),
+  } satisfies Record<ReportChartUnit, string>,
+  outcomes: {
+    on_time: t("server.pm.on_time"),
+    early: t("server.pm.early"),
+    late: t("server.pm.late"),
+    overdue: t("server.pm.overdue"),
+    skipped: t("server.pm.skipped"),
+    paused: t("server.pm.paused"),
+    switched_off: t("server.pm.switched_off"),
+  } satisfies Record<PmComplianceCycle["outcome"], string>,
+}));
+
+/** A group's own label, or what having nothing in this grouping is called. */
+export function reportGroupText(
+  group: ReportGroup | null,
+  { label }: { label: string | null },
+): string {
+  if (label !== null) return label;
+  switch (group) {
+    case "crew":
+      return t("server.report-export.noCrew");
+    case "location":
+      return t("server.report-export.noLocation");
+    case "cost_centre":
+      return t("server.report-export.noCostCentre");
+    default:
+      return t("server.report-export.noAsset");
+  }
+}
+
+/** An amount in its unit. `currency` is null for anything but money. */
+export function reportAmountText(
+  unit: ReportChartUnit,
+  { value, stock_unit }: Pick<ReportFigure, "value" | "stock_unit">,
+  currency: string | null = null,
+): string {
+  if (value === null)
+    return stock_unit === null
+      ? t("server.report-export.mixedUnits")
+      : t("server.report-export.noData");
+  switch (unit) {
+    case "work_orders":
+      return t("server.report-export.workOrders", { count: value });
+    case "cycles":
+      return t("server.report-export.cycles", { count: value });
+    case "hours":
+      return t("server.report-export.hours", { hours: value.toFixed(1) });
+    case "percent":
+    case "share":
+      return t("server.pm.share_percent", { value });
+    case "money":
+      return currency === null ? String(value) : movementMoney(currency, value);
+    case "stock_units":
+      return stock_unit
+        ? t("server.report-export.quantity", { value, unit: stock_unit })
+        : String(value);
+  }
+}
+
+/** The unit a CSV names beside a bare number. */
+export const reportUnitText = (
+  unit: ReportChartUnit,
+  { stock_unit }: Pick<ReportFigure, "stock_unit"> = {},
+  currency: string | null = null,
+): string =>
+  (unit === "money" ? currency : unit === "stock_units" ? stock_unit : null) ??
+  reportExportWords.units[unit];

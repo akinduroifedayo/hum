@@ -10,6 +10,9 @@ export const session = {
   "session.report-cost.kind.other": "Other",
   "session.report-parts.definition":
     "Issued is the quantity taken out of a storeroom, returned is the quantity brought back, and net used is issued less returned. Each counts on the day it was made. A transfer counts as neither. Quantities in different stock units are never added together.",
+  "session.report-schedule.daily": "Every day at {time}",
+  "session.report-schedule.weekly": "Every {weekday} at {time}",
+  "session.report-schedule.monthly": "Monthly on day {day} at {time}",
   "session.parts.count.find": "Search part, code or bin",
   "session.parts.count.rooms": "Storeroom",
   "session.parts.count.all": "All storerooms",
@@ -2371,6 +2374,9 @@ export const session = {
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
   "session.notifications.what.reportReady": "Your report is ready",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
+  "session.notifications.what.reportExportReady": "Your report file is ready",
+  "session.notifications.what.reportExportFailed":
+    "Your report file couldn't be made",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

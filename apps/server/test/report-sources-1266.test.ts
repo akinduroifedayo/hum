@@ -1,14 +1,23 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  type Site,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import {
   dayIn,
   filterReportChart,
   groupReportChart,
   newReportChart,
   parseReportEvidencePage,
+  parseReportExport,
   parseReportRun,
+  parseReportSnapshot,
   parseSavedReportTemplates,
   projectReportChart,
   type ReportChart,
@@ -22,6 +31,7 @@ import {
   reportTemplateOf,
 } from "@hum/session";
 import { createLabourService } from "../src/labour.ts";
+import { createReportExports } from "../src/report-exports.ts";
 import {
   noCloseOutRequired,
   noonZone,
@@ -42,6 +52,7 @@ let supervisorMember = "";
 let asManager = "";
 let asSupervisor = "";
 let filler = "";
+let orderCode = "";
 let northPart = "";
 let northRoom = "";
 let southPart = "";
@@ -132,19 +143,23 @@ before(async () => {
       location_id: line.id,
       name: "Example Filler",
     });
-    const order = await createRecord(tx, "work_order", {
-      site_id: north,
-      asset_id: asset.id,
-      code: "WO-1266",
-      title: "Example Seal Change",
-      status: "approved",
-      work_type: "corrective",
-      lead_id: worker,
-      urgency: "normal",
-      priority: 3,
-      target_from: at(8),
-      finish_by: at(18),
-    });
+    const order = await createRecord<RecordFields & { code: string }>(
+      tx,
+      "work_order",
+      {
+        site_id: north,
+        asset_id: asset.id,
+        code: "WO-1266",
+        title: "Example Seal Change",
+        status: "approved",
+        work_type: "corrective",
+        lead_id: worker,
+        urgency: "normal",
+        priority: 3,
+        target_from: at(8),
+        finish_by: at(18),
+      },
+    );
     for (const [from, to] of [
       [2, 4],
       [6, 7],
@@ -161,10 +176,12 @@ before(async () => {
       line: line.id,
       asset: asset.id,
       order: order.id,
+      orderCode: order.code,
     };
   });
   supervisorMember = made.supervisor;
   filler = made.asset;
+  orderCode = made.orderCode;
 
   const rated = await createLabourService({ pool: h.appPool }).setRate(
     h.admin,
@@ -426,6 +443,262 @@ it("takes labour out of a finished run once the site closes it", async () => {
     `${path}/evidence?chart=${chart.id}&group=labour`,
   );
   assert.doesNotMatch(JSON.stringify(labour.body), /Source Worker/);
+});
+
+const EXPORT_CHANGED = [409, { error: "changed" }];
+const exportOf = (charts: readonly ReportChart[], over: object = {}) => ({
+  id: randomUUID(),
+  format: "detail_csv" as const,
+  handoff: "download" as const,
+  charts: charts.map(({ id }) => id),
+  ...over,
+});
+/** Makes one file of a finished run and answers with the export's path. */
+async function exported(
+  token: string,
+  run: string,
+  charts: readonly ReportChart[],
+  over: object = {},
+): Promise<string> {
+  const asked = exportOf(charts, over);
+  const all = `sites/${north}/report-runs/${run}/exports`;
+  const begun = await call(token, "POST", all, asked);
+  assert.equal(begun.status, 202, JSON.stringify(begun.body));
+  const path = `${all}/${asked.id}`;
+  for (let tries = 0; tries < 200; tries += 1) {
+    const { state } = parseReportExport((await call(token, "GET", path)).body);
+    if (state === "ready") return path;
+    assert.equal(state, "preparing");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the export never finished");
+}
+async function fileText(token: string, path: string): Promise<string> {
+  const res = await h.app.request(`/api/${path}/file`, {
+    headers: h.bearer(token),
+  });
+  const text = await res.text();
+  assert.equal(res.status, 200, text);
+  return text;
+}
+
+it("exports each source with its own site's records", async () => {
+  const charts = [
+    chartOf("downtime"),
+    chartOf("cost_total"),
+    chartOf("parts_issued", null, { storeroom: northRoom }),
+  ];
+  const run = await runNow(asManager, preview(charts));
+  const records = await fileText(
+    asManager,
+    await exported(asManager, run.id, charts),
+  );
+  for (const each of [orderCode, WORKER, "Example Seal Kit", "Example Filler"])
+    assert.ok(records.includes(each), each);
+  const summary = await fileText(
+    asManager,
+    await exported(asManager, run.id, charts, { format: "summary_csv" }),
+  );
+  assert.match(summary, /"3","Hours"/);
+  assert.match(summary, /"70","EUR"/);
+  assert.match(summary, /"3","each"/);
+  assert.match(summary, /"Storeroom: Example Stores"/);
+});
+
+it("takes back a file with labour in it once the site closes labour", async () => {
+  await openLabour(true);
+  const charts = [chartOf("cost_total")];
+  const run = await runNow(asSupervisor, preview(charts));
+  const path = await exported(asSupervisor, run.id, charts);
+  assert.ok((await fileText(asSupervisor, path)).includes(WORKER));
+
+  await openLabour(false);
+  for (const [method, to] of [
+    ["GET", path],
+    ["GET", `${path}/file`],
+    ["POST", `${path}/cancel`],
+  ] as const)
+    assert.deepEqual(
+      answered(await call(asSupervisor, method, to)),
+      EXPORT_CHANGED,
+    );
+  const again = await exported(asSupervisor, run.id, charts);
+  const shown = parseReportExport(
+    (await call(asSupervisor, "GET", again)).body,
+  );
+  assert.equal(shown.record_count, 3);
+  assert.ok(!(await fileText(asSupervisor, again)).includes(WORKER));
+});
+
+it("fails a file whose labour is closed while it is made", async () => {
+  await openLabour(true);
+  const charts = [chartOf("cost_total")];
+  const run = await runNow(asSupervisor, preview(charts));
+  const exports = createReportExports({
+    pool: h.appPool,
+    fonts: async () => {
+      await openLabour(false);
+      return nodeLabelFonts();
+    },
+  });
+  const asked = { ...exportOf(charts), format: "pdf" as const };
+  const begun = await exports.start(supervisor, north, run.id, asked);
+  assert.ok(!("error" in begun));
+  await exports.idle();
+  const stored = await h.pool.query<{ state: string; content: unknown }>(
+    "SELECT state, content FROM report_export WHERE id = $1",
+    [asked.id],
+  );
+  assert.deepEqual(stored.rows, [{ state: "failed", content: null }]);
+  assert.deepEqual(await exports.file(supervisor, north, run.id, asked.id), {
+    error: "changed",
+  });
+});
+
+it("holds a past version's cost preview to its reader's labour access and editing rights now", async () => {
+  const id = randomUUID();
+  const chart = chartOf("cost_total", "kind");
+  for (const [revision, charts] of [
+    [chart],
+    [groupReportChart(chart, null)],
+  ].entries()) {
+    const kept = await call(asManager, "PUT", `sites/${north}/reports/${id}`, {
+      name: "Example past cost",
+      revision,
+      definition: { charts },
+    });
+    assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  }
+  const share = async (access: "viewer" | "editor") => {
+    const to = `sites/${north}/reports/${id}/grants/${supervisor}`;
+    const res = await call(asManager, "PUT", to, { access });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  await share("editor");
+  await openLabour(true);
+  const run = await runNow(asSupervisor, {
+    kind: "version",
+    report_id: id,
+    revision: 1,
+  });
+  assert.equal(run.results[0]?.chart.group, "kind");
+  assert.deepEqual(totalsOf(run.results), [70]);
+  const file = `${await exported(asSupervisor, run.id, [chart])}/file`;
+
+  await openLabour(false);
+  assert.deepEqual(
+    answered(await call(asSupervisor, "GET", file)),
+    EXPORT_CHANGED,
+  );
+  const path = `sites/${north}/report-runs/${run.id}`;
+  const evidence = `${path}/evidence?chart=${chart.id}`;
+  const seen = await call(asSupervisor, "GET", path);
+  assert.deepEqual(totalsOf(parseReportRun(seen.body).results ?? []), [20]);
+  for (const res of [seen, await call(asSupervisor, "GET", evidence)]) {
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.doesNotMatch(JSON.stringify(res.body), /"labour"|Source Worker/);
+  }
+
+  await share("viewer");
+  for (const to of [path, evidence, file])
+    assert.deepEqual(answered(await call(asSupervisor, "GET", to)), NOT_FOUND);
+  await share("editor");
+  assert.deepEqual(answered(await call(asSupervisor, "GET", file)), [
+    409,
+    { error: "run_not_ready" },
+  ]);
+  const { state, results } = parseReportRun(
+    (await call(asSupervisor, "GET", path)).body,
+  );
+  assert.deepEqual([state, results], ["expired", null]);
+  assert.deepEqual(
+    answered(await call(asSupervisor, "GET", evidence)),
+    NOT_FOUND,
+  );
+});
+
+/** A cost report of the manager's that the supervisor may view. */
+async function sharedCost(): Promise<string> {
+  const id = randomUUID();
+  const report = `sites/${north}/reports/${id}`;
+  const made = await call(asManager, "PUT", report, {
+    name: `Example kept cost ${id}`,
+    revision: 0,
+    definition: {
+      charts: [chartOf("cost_total", "kind"), chartOf("cost_labour")],
+    },
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const granted = await call(
+    asManager,
+    "PUT",
+    `${report}/grants/${supervisor}`,
+    { access: "viewer" },
+  );
+  assert.equal(granted.status, 200, JSON.stringify(granted.body));
+  return id;
+}
+/** Keeps a finished run and answers with the snapshot's path. */
+async function captured(token: string, run_id: string): Promise<string> {
+  const path = `sites/${north}/report-snapshots/${randomUUID()}`;
+  const made = await call(token, "PUT", path, { name: "Example kept", run_id });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  return path;
+}
+async function snapshotTotals(token: string, path: string) {
+  const res = await call(token, "GET", path);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return totalsOf(parseReportSnapshot(res.body).content?.results ?? []);
+}
+
+it("shows a snapshot's labour only to readers who may see labour now", async () => {
+  const run = await runNow(asManager, saved(await sharedCost()));
+  const path = await captured(asManager, run.id);
+  const named = await call(asManager, "PUT", `${path}/readers/${supervisor}`);
+  assert.equal(named.status, 200, JSON.stringify(named.body));
+  const evidence = `${path}/evidence?chart=${run.results[0]?.chart.id}`;
+  for (const open of [true, false]) {
+    await openLabour(open);
+    assert.deepEqual(await snapshotTotals(asManager, path), [70, 50]);
+    assert.deepEqual(
+      await snapshotTotals(asSupervisor, path),
+      open ? [70, 50] : [20, null],
+    );
+    for (const to of [
+      path,
+      `${path}?limit=1`,
+      evidence,
+      `${evidence}&group=labour`,
+    ]) {
+      const res = await call(asSupervisor, "GET", to);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(
+        /"labour"|Source Worker/.test(JSON.stringify(res.body)),
+        open,
+        to,
+      );
+    }
+  }
+});
+
+it("captures no labour its captor may not see, and opening labour later adds none", async () => {
+  const report = await sharedCost();
+  await openLabour(true);
+  const run = await runNow(asSupervisor, saved(report));
+  assert.deepEqual(totalsOf(run.results), [70, 50]);
+
+  await openLabour(false);
+  const path = await captured(asSupervisor, run.id);
+  const before = await call(asSupervisor, "GET", path);
+  await openLabour(true);
+  const after = await call(asSupervisor, "GET", path);
+  await openLabour(false);
+  assert.deepEqual(after, before);
+  assert.deepEqual(
+    totalsOf(parseReportSnapshot(after.body).content?.results ?? []),
+    [20, null],
+  );
+  assert.ok(!JSON.stringify(after.body).includes(WORKER));
 });
 
 it("refuses another site's part or storeroom the way it refuses an unknown one", async () => {

@@ -14,6 +14,7 @@ import {
   parseSavedReports,
   parseSavedReportViews,
   type ReportDefinition,
+  type ReportRunSource,
 } from "@hum/session";
 import { createBacklogService } from "../src/backlog.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
@@ -536,10 +537,12 @@ it("ends a reader's runs for good when their grant is lost and restored before a
     view_id: null,
   });
   const draft = await drafted("reader", report);
-  const ended = [
-    await finishedRun("reader", sourceOf(report)),
-    await finishedRun("reader", { kind: "draft", draft_id: draft.id }),
-  ];
+  const live = await finishedRun("reader", sourceOf(report));
+  const preview = await finishedRun("reader", {
+    kind: "draft",
+    draft_id: draft.id,
+  });
+  const ended = [live, preview];
   const kept = [
     ["reader", await finishedRun("reader", sourceOf(other))],
     ["owner", await finishedRun("owner", sourceOf(report))],
@@ -570,11 +573,11 @@ it("ends a reader's runs for good when their grant is lost and restored before a
   assert.ok(!("error" in started));
 
   await share(report.id, "viewer");
-  for (const run of ended)
-    assert.equal((await evidence("reader", run)).status, 200);
+  assert.equal((await evidence("reader", live)).status, 200);
+  answers(await evidence("reader", preview), 404, "not_found");
 
   await revoke(report.id);
-  await share(report.id, "viewer");
+  await share(report.id, "editor");
   for (const run of ended) {
     answers(await evidence("reader", run), 404, "not_found");
     const res = await call("reader", "GET", `report-runs/${run.id}`);
@@ -595,7 +598,7 @@ it("ends a reader's runs for good when their grant is lost and restored before a
 
 it("starts no run on a grant that is being taken away", async () => {
   const report = await newReport();
-  await share(report.id, "viewer");
+  await share(report.id, "editor");
   const runs = createReportRuns({
     pool: h.appPool,
     backlog: createBacklogService({ pool: h.appPool }),
@@ -622,16 +625,17 @@ it("starts no run on a grant that is being taken away", async () => {
     await gate;
   });
   await changed;
-  const id = randomUUID();
-  const starting = runs.start(people.reader, north, id, {
-    kind: "report",
-    report_id: report.id,
-    view_id: null,
-  });
+  const start = (source: ReportRunSource) =>
+    runs.start(people.reader, north, randomUUID(), source);
+  const starting = Promise.all([
+    start({ kind: "report", report_id: report.id, view_id: null }),
+    start({ kind: "version", report_id: report.id, revision: 1 }),
+  ]);
   await sleep(200);
   commit();
   await change;
-  assert.deepEqual(await starting, { error: "not_found" });
+  const refused = { error: "not_found" };
+  assert.deepEqual(await starting, [refused, refused]);
   await runs.idle();
 });
 

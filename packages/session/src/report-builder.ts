@@ -78,13 +78,18 @@ import {
   countOf,
   countOrNull,
   exactly,
+  grantAccess,
+  grantAccessOf,
   inField,
   listOf,
   NO_CREW,
   nameOf,
   numberOrNull,
   oneOf,
+  type ReportGrantAccess,
   ReportProblem,
+  revisionOf,
+  timeOf,
   unique,
   uuidOf,
   uuidOrNull,
@@ -133,7 +138,13 @@ import {
 } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
 
-export { MAX_REPORT_NAME, ReportProblem } from "./report-parse.ts";
+export {
+  MAX_REPORT_NAME,
+  NO_CREW,
+  type ReportField,
+  type ReportGrantAccess,
+  ReportProblem,
+} from "./report-parse.ts";
 
 export const MAX_REPORT_CHARTS = 20;
 /** The most evidence rows one answer holds for a chart. */
@@ -299,6 +310,28 @@ export interface ReportDefinition {
   readonly dates?: ReportDashboardDates;
 }
 
+/**
+ * A chart Hum can't read any more, such as one of a retired measure. Its
+ * settings stay as they were until a person replaces or removes it, and
+ * nothing runs or publishes it.
+ */
+export interface UnresolvedReportChart {
+  readonly id: string;
+  readonly title: string | null;
+  readonly unresolved: {
+    readonly measure: string;
+    readonly [setting: string]: unknown;
+  };
+}
+export type ReportDraftChart = ReportChart | UnresolvedReportChart;
+
+/** What a draft or a past version holds. */
+export interface ReportDraftDefinition {
+  readonly charts: readonly ReportDraftChart[];
+  readonly pages?: ReportPages;
+  readonly dates?: ReportDashboardDates;
+}
+
 /** A record the template's reader picks at their own site. */
 export interface ReportTemplateChoice {
   readonly chart: string;
@@ -324,11 +357,9 @@ interface Saved<Definition> {
 /** What to save over the revision last read; 0 makes it. */
 type Save<Definition> = Omit<Saved<Definition>, "id">;
 
-const grantAccess = ["viewer", "editor"] as const;
 const reportAccess = [...grantAccess, "owner"] as const;
 /** Viewers read and run a report, editors also publish to it, its owner also shares it. */
 export type ReportAccess = (typeof reportAccess)[number];
-export type ReportGrantAccess = (typeof grantAccess)[number];
 
 /** A report as last published, and what its reader may do with it. */
 export interface SavedReport extends Saved<ReportDefinition> {
@@ -337,12 +368,21 @@ export interface SavedReport extends Saved<ReportDefinition> {
 export type SaveReport = Save<ReportDefinition>;
 
 /** One person's unpublished changes to a report, private to them. */
-export interface SavedReportDraft extends Saved<ReportDefinition> {
+export interface SavedReportDraft extends Saved<ReportDraftDefinition> {
   report_id: string;
   /** The report revision it changes; 0 for a report never saved. */
   base: number;
 }
 export type SaveReportDraft = Omit<SavedReportDraft, "id">;
+
+/** Where a past version goes: a new draft, or over a revision of the person's own. */
+export interface RestoreReport {
+  draft_id: string;
+  /** The published revision the person is looking at. */
+  base: number;
+  /** The draft revision to replace; 0 makes the draft. */
+  revision: number;
+}
 
 export interface ReportGrant {
   person_id: string;
@@ -364,12 +404,30 @@ export interface ReportRefusal {
     | "record_not_here"
     | "view_outdated"
     | "run_active"
+    /** Only a finished run whose results are still kept can be exported. */
+    | "run_not_ready"
+    /** One export at a time: wait for the other, or cancel it. */
+    | "export_active"
+    | "export_not_ready"
+    /** The run holds no finished results of a report as published. */
+    | "nothing_to_capture"
     /** The reader sees the report but may not change this about it. */
     | "access_refused"
     /** A shared report changes only by publishing a draft. */
     | "publish_draft"
+    /** A chart needs a replacement, or removing, first. */
+    | "chart_unresolved"
     /** Nobody else with that id can read this site. */
-    | "person_not_here";
+    | "person_not_here"
+    | "person_blocked"
+    | "owner_active"
+    /** The site has no such crew in use, or the role can't read it. */
+    | "audience_not_here"
+    /** The person can't open the replacement, or it can't take the link. */
+    | "replacement_refused"
+    | "schedule_paused"
+    /** The delivery didn't fail, or its email may have arrived. */
+    | "not_retryable";
 }
 
 function datesOf(value: unknown): ReportChartDates {
@@ -545,6 +603,9 @@ const groupOf = <T extends ReportGroup>(
   groups: readonly T[],
 ): T | null => (value === null ? null : oneOf(value, groups, "group"));
 
+const titleOf = (value: unknown): string | null =>
+  value === null ? null : nameOf(value, "charts");
+
 const detailKeys = ["options", "pivot", "calculation"] as const;
 
 const optionsFit = (chart: ReportChart): boolean =>
@@ -595,7 +656,7 @@ export function parseReportChart(value: unknown): ReportChart {
   const settings = settingsOf(given);
   const head = {
     id: uuidOf(given.id, "charts"),
-    title: given.title === null ? null : nameOf(given.title, "charts"),
+    title: titleOf(given.title),
   };
   const headBy = <T extends ReportGroup>(groups: readonly T[]) => {
     const group = groupOf(given.group, groups);
@@ -659,9 +720,37 @@ export function parseStandaloneReportChart(value: unknown): ReportChart {
   return chart;
 }
 
-function chartsOf(value: unknown): ReportChart[] {
+function draftChartOf(value: unknown): ReportDraftChart {
+  if (!isObject(value) || !Object.hasOwn(value, "unresolved"))
+    return parseReportChart(value);
+  const given = exactly(value, ["id", "title", "unresolved"], "charts");
+  const { unresolved } = given;
+  if (!isObject(unresolved)) throw new ReportProblem("charts");
+  const { measure } = unresolved;
+  if (typeof measure !== "string") throw new ReportProblem("measure");
+  return {
+    id: uuidOf(given.id, "charts"),
+    title: titleOf(given.title),
+    unresolved: { ...unresolved, measure },
+  };
+}
+
+function pastChartOf(value: unknown): ReportDraftChart {
+  try {
+    return parseReportChart(value);
+  } catch (err) {
+    if (!(err instanceof ReportProblem) || !isObject(value)) throw err;
+    const { id, title, ...unresolved } = value;
+    return draftChartOf({ id, title, unresolved });
+  }
+}
+
+function chartsOf<T extends { readonly id: string }>(
+  value: unknown,
+  read: (each: unknown) => T,
+): T[] {
   const charts = unique(
-    listOf(value, parseReportChart, "charts"),
+    listOf(value, read, "charts"),
     ({ id }) => id,
     "charts",
   );
@@ -670,10 +759,35 @@ function chartsOf(value: unknown): ReportChart[] {
   return charts;
 }
 
-const lacksDates = ({ charts, dates }: ReportDefinition): boolean =>
-  !dates && charts.some((chart) => chart.dates?.kind === "inherit");
+export const isUnresolvedReportChart = (
+  chart: ReportDraftChart,
+): chart is UnresolvedReportChart => "unresolved" in chart;
 
-export function parseReportDefinition(value: unknown): ReportDefinition {
+/** What pages need to know of a chart; an unresolved one keeps its old dates and filters. */
+export function placedReportChart(chart: ReportDraftChart) {
+  if (!isUnresolvedReportChart(chart)) return chart;
+  const { dates, filters } = chart.unresolved;
+  return {
+    id: chart.id,
+    dates:
+      isObject(dates) && typeof dates.kind === "string"
+        ? { kind: dates.kind }
+        : null,
+    filters: isObject(filters) ? filters : {},
+  };
+}
+
+const lacksDates = ({ charts, dates }: ReportDraftDefinition): boolean =>
+  !dates &&
+  charts.some(
+    (chart) =>
+      !isUnresolvedReportChart(chart) && chart.dates?.kind === "inherit",
+  );
+
+function definitionOf<T extends ReportDraftChart>(
+  value: unknown,
+  read: (each: unknown) => T,
+): { charts: T[]; pages?: ReportPages; dates?: ReportDashboardDates } {
   const has = (key: "pages" | "dates") =>
     isObject(value) && Object.hasOwn(value, key);
   const given = exactly(
@@ -681,16 +795,48 @@ export function parseReportDefinition(value: unknown): ReportDefinition {
     ["charts", ...(["pages", "dates"] as const).filter(has)],
     "definition",
   );
-  const charts = chartsOf(given.charts);
-  const definition: ReportDefinition = {
+  const charts = chartsOf(given.charts, read);
+  const definition = {
     charts,
-    ...(has("pages") && { pages: parseReportPages(given.pages, charts) }),
+    ...(has("pages") && {
+      pages: parseReportPages(given.pages, charts.map(placedReportChart)),
+    }),
     ...(has("dates") && {
       dates: inField("dates", () => parseReportDates(given.dates)),
     }),
   };
   if (lacksDates(definition)) throw new ReportProblem("dates");
   return definition;
+}
+
+export const parseReportDefinition = (value: unknown): ReportDefinition =>
+  definitionOf(value, parseReportChart);
+
+export const parseReportDraftDefinition = (
+  value: unknown,
+): ReportDraftDefinition => definitionOf(value, draftChartOf);
+
+/** A definition as an earlier Hum published it: what no longer reads is unresolved. */
+export const parsePastReportDefinition = (
+  value: unknown,
+): ReportDraftDefinition => definitionOf(value, pastChartOf);
+
+/** The definition to run or publish; null while a chart is unresolved. */
+export function resolvedReportDefinition({
+  charts,
+  pages,
+  dates,
+}: ReportDraftDefinition): ReportDefinition | null {
+  const resolved = charts.flatMap((chart) =>
+    isUnresolvedReportChart(chart) ? [] : [chart],
+  );
+  return resolved.length === charts.length
+    ? {
+        charts: resolved,
+        ...(pages && { pages }),
+        ...(dates && { dates }),
+      }
+    : null;
 }
 
 /** The chart without the author's title, notes, axis words or references. */
@@ -762,12 +908,6 @@ export function parseReportViewDefinition(
   };
 }
 
-function revisionOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new ReportProblem("revision");
-  return value;
-}
-
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {
   const given = exactly(body, ["name", "revision", "definition"], "definition");
   return {
@@ -815,7 +955,7 @@ export function parseSaveReportDraft(body: unknown): SaveReportDraft {
   if (!isObject(body)) throw new ReportProblem("definition");
   const { report_id, base, ...content } = body;
   return {
-    ...saveOf(content, parseReportDefinition),
+    ...saveOf(content, parseReportDraftDefinition),
     report_id: uuidOf(report_id, "id"),
     base: revisionOf(base),
   };
@@ -824,7 +964,7 @@ export function parseSavedReportDraft(value: unknown): SavedReportDraft {
   if (!isObject(value)) throw new ReportProblem("definition");
   const { report_id, base, ...saved } = value;
   return {
-    ...savedOf(saved, parseReportDefinition),
+    ...savedOf(saved, parseReportDraftDefinition),
     report_id: uuidOf(report_id, "id"),
     base: revisionOf(base),
   };
@@ -837,14 +977,19 @@ export const parsePublishReport = (body: unknown): { revision: number } => ({
   revision: revisionOf(exactly(body, ["revision"], "revision").revision),
 });
 
+export function parseRestoreReport(body: unknown): RestoreReport {
+  const given = exactly(body, ["draft_id", "base", "revision"], "revision");
+  return {
+    draft_id: uuidOf(given.draft_id, "id"),
+    base: revisionOf(given.base),
+    revision: revisionOf(given.revision),
+  };
+}
+
 export const parseSaveReportGrant = (
   body: unknown,
 ): Pick<ReportGrant, "access"> => ({
-  access: oneOf(
-    exactly(body, ["access"], "access").access,
-    grantAccess,
-    "access",
-  ),
+  access: grantAccessOf(exactly(body, ["access"], "access").access),
 });
 export function parseReportGrants(body: unknown): ReportGrant[] {
   const { grants } = exactly(body, ["grants"], "access");
@@ -856,7 +1001,7 @@ export function parseReportGrants(body: unknown): ReportGrant[] {
         return {
           person_id: uuidOf(given.person_id, "id"),
           name: str(given.name, "grant.name"),
-          access: oneOf(given.access, grantAccess, "access"),
+          access: grantAccessOf(given.access),
         };
       },
       "access",
@@ -1340,6 +1485,15 @@ function compareNullsLast(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
   );
 }
 
+/** The answer for a part of the site: its target is the whole site's alone. */
+export function withoutSiteTarget({
+  target: _,
+  definition,
+  ...rest
+}: PmComplianceCyclesAnswer): PmComplianceCyclesAnswer {
+  return { ...rest, definition: { ...definition, target: null } };
+}
+
 export function reportComplianceResult(
   chart: ReportComplianceChart,
   at: string,
@@ -1351,12 +1505,13 @@ export function reportComplianceResult(
   if (crew !== null) filter.crew = crew === NO_CREW ? null : crew;
   const key = cycleKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
+  const wholeSite = asset === null && crew === null;
   return {
     source: "pm_compliance",
     chart,
     as_of: at,
     compliance: {
-      ...compliance,
+      ...(wholeSite ? compliance : withoutSiteTarget(compliance)),
       cycles: pmComplianceCycles(compliance, filter).sort((a, b) =>
         compareNullsLast(key(a), key(b), sign),
       ),
@@ -1863,13 +2018,6 @@ export function reportEvidencePage(
   }
 }
 
-function timeOf(value: unknown, path: string): string {
-  const at = str(value, path);
-  if (Number.isNaN(Date.parse(at)))
-    throw new SessionViewError(`${path} is not a time`);
-  return at;
-}
-
 const figureOf = (given: Record<string, unknown>): ReportFigure => ({
   value: numberOrNull(given.value, "figure.value"),
   records: countOrNull(given.records, "figure.records"),
@@ -2066,7 +2214,7 @@ function resultPeriodOf(
   return { period: { dates, previous } };
 }
 
-function parseReportResult(value: unknown): ReportResult {
+export function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
   const chart = parseReportChart(value.chart);
   if (value.source === "unavailable")
@@ -2162,13 +2310,15 @@ export interface ReportRun {
 
 /**
  * An unsaved definition to preview, the person's own Home widgets and report
- * pins by id, a draft, or a saved report and maybe one view of it. Preview changes to a saved report
- * from its draft: only then do the results go when access to the report does.
+ * pins by id, a draft, a past version, or a saved report and maybe one view of
+ * it. Preview changes to a saved report from its draft: only then do the
+ * results go when the right to edit the report does.
  */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
   | { kind: "home"; widgets: readonly string[] }
   | { kind: "draft"; draft_id: string }
+  | { kind: "version"; report_id: string; revision: number }
   | { kind: "report"; report_id: string; view_id: string | null };
 
 export interface StartReportRun {
@@ -2199,6 +2349,14 @@ function runSourceOf(value: unknown): ReportRunSource {
     if (widgets.length === 0 || widgets.length > MAX_REPORT_CHARTS)
       throw new ReportProblem("source");
     return { kind: "home", widgets };
+  }
+  if (isObject(value) && value.kind === "version") {
+    const given = exactly(value, ["kind", "report_id", "revision"], "source");
+    return {
+      kind: "version",
+      report_id: uuidOf(given.report_id, "source"),
+      revision: revisionOf(given.revision),
+    };
   }
   const given = exactly(value, ["kind", "name", "definition"], "source");
   return {

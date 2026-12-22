@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   filterReportChart,
+  isUnresolvedReportChart,
   newReportChart,
   type ReportChart,
-  type ReportDefinition,
   type ReportDraftAsk,
+  type ReportDraftChart,
+  type ReportDraftDefinition,
   type ReportDraftReply,
   type ReportRun,
   type ReportRunSource,
@@ -63,8 +65,8 @@ const failed = (error: string): Answer => ({ ok: false, error: { error } });
 
 function open(
   answers: (Answer | Promise<Answer>)[],
-  charts: ReportChart[] = [],
-  dates?: ReportDefinition["dates"],
+  charts: ReportDraftChart[] = [],
+  dates?: ReportDraftDefinition["dates"],
 ) {
   const asks: ReportDraftAsk[] = [];
   const runs: ReportRunSource[] = [];
@@ -97,7 +99,12 @@ function open(
     asks,
     runs,
     signals,
-    charts: () => session.current().edits.present.definition.charts,
+    charts: () => {
+      const { definition } = session.current().edits.present;
+      return definition.charts.flatMap((chart) =>
+        isUnresolvedReportChart(chart) ? [] : [chart],
+      );
+    },
     endAccess: () => {
       access = false;
     },
@@ -284,6 +291,29 @@ describe("a proposed formula", () => {
     assert.deepEqual(charts(), [compliance]);
     session.editFormula(proposal.calculation);
     assert.equal(session.current().preview, null);
+  });
+
+  it("previews beside a chart Hum can't read, and keeps that chart (#1291)", async () => {
+    const retired: ReportDraftChart = {
+      id: id(12),
+      title: "Old measure",
+      unresolved: { measure: "retired_measure" },
+    };
+    const { session, runs } = open([ok(proposal)], [retired, compliance]);
+    session.select(compliance.id);
+    await session.ask("Count the cycles");
+    await session.previewFormula();
+    const [source] = runs;
+    assert.ok(source?.kind === "definition");
+    assert.deepEqual(
+      source.definition.charts.map((chart) => chart.id),
+      [compliance.id],
+    );
+    session.acceptFormula();
+    const [kept, changed] = session.current().edits.present.definition.charts;
+    assert.deepEqual(kept, retired);
+    assert.ok(changed && !isUnresolvedReportChart(changed));
+    assert.equal(changed.calculation?.name, "Cycles");
   });
 
   it("leaves nothing behind when rejected or when access ends", async () => {

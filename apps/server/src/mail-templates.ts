@@ -180,6 +180,46 @@ export function accountEmail(mail: AccountEmail): Required<MailMessage> {
   return { subject, text, html };
 }
 
+export interface ReportEmail {
+  organisationName: string;
+  siteName: string;
+  reportName: string;
+  senderName: string;
+  reportUrl: string;
+  aiSummary: string | null;
+}
+
+/** A scheduled link to a live report (#1299). Text only: its look isn't approved yet. */
+export function reportEmail(mail: ReportEmail): MailMessage {
+  const report = oneLine(mail.reportName);
+  const text = [
+    t("server.mail.notification.place", {
+      site: oneLine(mail.siteName),
+      organisation: oneLine(mail.organisationName),
+    }),
+    "",
+    report,
+    t("server.mail.report.line", { who: oneLine(mail.senderName) }),
+    "",
+    ...(mail.aiSummary === null
+      ? []
+      : [
+          t("server.mail.report.aiSummary"),
+          oneLine(mail.aiSummary),
+          t("server.mail.report.aiCheck"),
+          "",
+        ]),
+    `${t("server.mail.notification.open")}: ${webLink(mail.reportUrl)}`,
+    "",
+    t("server.mail.report.signIn"),
+    "",
+  ].join("\n");
+  return {
+    subject: clip(t("server.mail.report.subject", { report }), SUBJECT_MAX),
+    text,
+  };
+}
+
 export type RequesterEmailState = "sent" | "approved" | "merged" | "rejected";
 
 export interface RequesterEmailPlace {

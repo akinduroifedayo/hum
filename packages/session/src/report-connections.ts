@@ -27,9 +27,10 @@ import {
   reportEvidence,
   resolveReportDefinition,
   type SavedReport,
+  withoutSiteTarget,
 } from "./report-builder.ts";
 import { maintenanceCostPostingId } from "./report-cost.ts";
-import type { ReportPages } from "./report-pages.ts";
+import type { ReportLink, ReportPages } from "./report-pages.ts";
 import { type ReportDates, widgetDatesIn } from "./report-period.ts";
 import { reliabilityEventId } from "./report-reliability.ts";
 
@@ -201,7 +202,7 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
     return {
       ...rest,
       compliance: {
-        ...result.compliance,
+        ...withoutSiteTarget(result.compliance),
         cycles: reportEvidence({ ...result, chart }, pick),
       },
     };
@@ -392,6 +393,58 @@ function onPassedDates(
   };
 }
 
+/** Null when the link passes dates its chart no longer has. */
+function passedBy(
+  chart: ReportChart,
+  { pass }: ReportLink,
+  shared: ReportDates | undefined,
+) {
+  const dates = pass.dates ? datesToPass(chart, shared) : null;
+  if (pass.dates && !dates) return null;
+  return {
+    dates,
+    filters: Object.entries(chart.filters).filter(
+      ([name, value]) =>
+        value !== null && pass.filters.some((each) => each === name),
+    ),
+  };
+}
+
+/** Whether a report has a chart for everything passed; a null field passes no selection. */
+function takes(
+  { charts, dates: own }: ReportDefinition,
+  field: ReportGroup | null,
+  { dates, filters }: NonNullable<ReturnType<typeof passedBy>>,
+): boolean {
+  const takesDates = (each: ReportChart) =>
+    !isReportBacklogChart(each) ||
+    (dates?.shared !== undefined &&
+      widgetDatesIn(each.dates, own ?? null) === own);
+  return (
+    (field === null || charts.some((each) => groupsBy(each, field))) &&
+    (dates === null || charts.some(takesDates)) &&
+    filters.every(([name]) =>
+      charts.some((each) => Object.hasOwn(each.filters, name)),
+    )
+  );
+}
+
+/** Whether the destination could take every link the source has to `to`. */
+export function reportLinksFit(
+  source: ReportDefinition,
+  to: string,
+  destination: ReportDefinition,
+): boolean {
+  const { charts } = resolveReportDefinition(source);
+  return (source.pages?.links ?? [])
+    .filter(({ report }) => report === to)
+    .every((link) => {
+      const chart = charts.find(({ id }) => id === link.from);
+      const passed = chart && passedBy(chart, link, source.dates);
+      return passed && takes(destination, chart.group, passed);
+    });
+}
+
 /**
  * Follows a chart's link. `open` reads the destination with the reader's
  * access at that moment, and its refusal is all that comes back. `source` is
@@ -408,28 +461,14 @@ export async function openLinkedReport<E extends string>(
   const chart = resolveReportDefinition(source).charts.find(
     ({ id }) => id === from,
   );
-  if (!link || !chart) return outdated;
-  const passed = link.pass.dates ? datesToPass(chart, source.dates) : null;
-  if (link.pass.dates && !passed) return outdated;
+  const passed = link && chart && passedBy(chart, link, source.dates);
+  if (!link || !passed) return outdated;
   const report = await open(link.report);
   if ("error" in report) return report;
 
   const saved = resolveReportDefinition(report.definition);
-  const takesDates = (each: ReportChart) =>
-    !isReportBacklogChart(each) ||
-    (passed?.shared !== undefined &&
-      widgetDatesIn(each.dates, saved.dates ?? null) === saved.dates);
-  const filters = Object.entries(chart.filters).filter(
-    ([name, value]) =>
-      value !== null && link.pass.filters.some((each) => each === name),
-  );
-  const fits =
-    saved.charts.some((each) => groupsBy(each, field)) &&
-    (!passed || saved.charts.some(takesDates)) &&
-    filters.every(([name]) =>
-      saved.charts.some((each) => Object.hasOwn(each.filters, name)),
-    );
-  if (!fits) return outdated;
+  if (!takes(saved, field, passed)) return outdated;
+  const { dates, filters } = passed;
   const definition: ReportDefinition = {
     ...saved,
     charts: saved.charts.map((each) =>
@@ -438,7 +477,7 @@ export async function openLinkedReport<E extends string>(
   };
   return {
     report,
-    definition: passed ? onPassedDates(definition, passed) : definition,
+    definition: dates ? onPassedDates(definition, dates) : definition,
     arrived: { field, key },
   };
 }

@@ -62,15 +62,42 @@ LANGUAGE sql STABLE AS $$
       AND hum_report_access(source.id, reader) IS NULL)
 $$;
 
--- As in 0136, now for every report behind a run, and when one is taken down.
+-- 0135's rule, now for every report behind a run.
+CREATE OR REPLACE FUNCTION hum_report_run_open(wanted uuid, reader uuid) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT r.person_id = reader
+    AND hum_reports_open(r.home_report_ids, reader)
+    AND (r.report_id IS NULL
+      OR CASE WHEN r.editors_only
+           THEN coalesce(hum_report_access(r.report_id, reader)
+                         IN ('owner', 'editor'), false)
+           ELSE hum_report_access(r.report_id, reader) IS NOT NULL
+         END)
+  FROM report_run r
+  WHERE r.id = wanted
+$$;
+
+-- 0139's rule, now for every report behind a run.
 CREATE OR REPLACE FUNCTION hum_end_unreadable_report_runs() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
   changed jsonb := to_jsonb(NEW);
-  who text := coalesce(changed ->> 'person_id', changed ->> 'id');
+  transferred boolean := TG_TABLE_NAME = 'report';
+  shared uuid := (CASE WHEN TG_TABLE_NAME = 'report' THEN changed ->> 'id'
+                       ELSE changed ->> 'report_id' END)::uuid;
+  who text[] := ARRAY[coalesce(changed ->> 'person_id', changed ->> 'id')];
   keys text[] := ARRAY['hum.actor', 'hum.source', 'hum.actor_role', 'hum.actor_company_role'];
   saved text[] := ARRAY(SELECT coalesce(current_setting(k, true), '') FROM unnest(keys) k);
 BEGIN
+  -- A starting run holds its person, then its reports. A change to a report's
+  -- sharing already holds the report, so it must not wait for the person too.
+  IF shared IS NULL THEN
+    IF TG_TABLE_NAME = 'site_crew' THEN
+      who := ARRAY(SELECT jsonb_array_elements_text(to_jsonb(OLD) -> 'member_ids'));
+    END IF;
+    PERFORM 1 FROM person p WHERE p.id::text = ANY (who)
+    ORDER BY p.id FOR NO KEY UPDATE;
+  END IF;
   PERFORM set_config('hum.actor', 'system:reports', true),
           set_config('hum.source', 'hum', true),
           set_config('hum.actor_role', '', true),
@@ -80,12 +107,14 @@ BEGIN
       finished_at = coalesce(r.finished_at, clock_timestamp()),
       content = NULL
   WHERE r.state IN ('running', 'ready')
-    AND CASE WHEN TG_TABLE_NAME = 'report'
-      THEN (changed ->> 'id')::uuid = ANY (array_append(r.home_report_ids, r.report_id))
-      ELSE r.person_id::text = who END
-    AND (NOT hum_reads_site(r.site_id, r.person_id)
-      OR NOT hum_reports_open(
-        array_append(r.home_report_ids, r.report_id), r.person_id));
+    AND CASE WHEN shared IS NULL
+             THEN r.person_id::text = ANY (who)
+               OR r.report_id IN (SELECT owned.id FROM report owned
+                                  WHERE owned.person_id::text = ANY (who))
+             ELSE shared = ANY (array_append(r.home_report_ids, r.report_id)) END
+    AND ((transferred AND r.editors_only)
+      OR NOT (hum_reads_site(r.site_id, r.person_id)
+        AND hum_report_run_open(r.id, r.person_id)));
   FOR i IN 1 .. cardinality(keys) LOOP
     PERFORM set_config(keys[i], saved[i], true);
   END LOOP;
@@ -93,7 +122,26 @@ BEGIN
 END;
 $$;
 
-CREATE CONSTRAINT TRIGGER hum_z_end_report_runs
-  AFTER UPDATE OF deleted_at ON report
-  DEFERRABLE INITIALLY DEFERRED
-  FOR EACH ROW EXECUTE FUNCTION hum_end_unreadable_report_runs();
+-- 0140's rule, now for every report behind a run.
+CREATE OR REPLACE FUNCTION hum_end_trashed_report_runs() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  keys text[] := ARRAY['hum.actor', 'hum.source', 'hum.actor_role', 'hum.actor_company_role'];
+  saved text[] := ARRAY(SELECT coalesce(current_setting(k, true), '') FROM unnest(keys) k);
+BEGIN
+  PERFORM set_config('hum.actor', 'system:reports', true),
+          set_config('hum.source', 'hum', true),
+          set_config('hum.actor_role', '', true),
+          set_config('hum.actor_company_role', '', true);
+  UPDATE report_run
+  SET state = CASE state WHEN 'ready' THEN 'expired' ELSE 'failed' END,
+      finished_at = coalesce(finished_at, clock_timestamp()),
+      content = NULL
+  WHERE NEW.id = ANY (array_append(home_report_ids, report_id))
+    AND state IN ('running', 'ready');
+  FOR i IN 1 .. cardinality(keys) LOOP
+    PERFORM set_config(keys[i], saved[i], true);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;

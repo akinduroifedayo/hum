@@ -1,4 +1,4 @@
-import { isObject, SessionViewError } from "./parse.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
 import type { SavedViewField } from "./saved-view.ts";
 
 export const MAX_REPORT_NAME = 80;
@@ -22,7 +22,23 @@ export type ReportField =
   | "choose"
   | "source"
   | "access"
-  | "request";
+  | "request"
+  | "audience"
+  | "favorite"
+  | "tags"
+  | "folder"
+  | "opened"
+  | "report"
+  | "actor"
+  | "event"
+  | "cursor"
+  | "format"
+  | "handoff"
+  | "choices"
+  | "cadence"
+  | "time"
+  | "recipients"
+  | "summary";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -105,6 +121,12 @@ export function uuidOf(value: unknown, field: ReportField): string {
 export const uuidOrNull = (value: unknown, field: ReportField) =>
   value === null ? null : uuidOf(value, field);
 
+export function revisionOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new ReportProblem("revision");
+  return value;
+}
+
 export function nameOf(value: unknown, field: ReportField): string {
   const name = typeof value === "string" ? value.trim() : "";
   if (
@@ -116,6 +138,13 @@ export function nameOf(value: unknown, field: ReportField): string {
   return name;
 }
 
+export function timeOf(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
+}
+
 export function unique<T>(
   values: T[],
   key: (value: T) => unknown,
@@ -125,3 +154,9 @@ export function unique<T>(
     throw new ReportProblem(field);
   return values;
 }
+
+export const grantAccess = ["viewer", "editor"] as const;
+export type ReportGrantAccess = (typeof grantAccess)[number];
+
+export const grantAccessOf = (value: unknown): ReportGrantAccess =>
+  oneOf(value, grantAccess, "access");

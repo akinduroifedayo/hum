@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./pdf": "./src/pdf.ts",
+    "./report-pdf": "./src/report-pdf.ts",
     "./node-fonts": "./src/node-fonts.ts",
     "./fonts/*": "./fonts/*"
   },

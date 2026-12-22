@@ -33,6 +33,7 @@ import {
   reportEvidence,
   reportEvidencePage,
   reportFromTemplate,
+  reportLinksFit,
   reportTemplateOf,
   resizeReportBlock,
   resolveReportDefinition,
@@ -721,6 +722,42 @@ describe("opening a linked report", () => {
     assert.deepEqual(
       parseReportDefinition(opened.definition),
       opened.definition,
+    );
+  });
+
+  it("fits a replacement by the shared period the link passes (#1269, #1293)", () => {
+    const shared = {
+      period: { kind: "rolling", days: 7 },
+      comparison: { kind: "none" },
+    } as const;
+    const following = pmChart(PM, {
+      group: "asset",
+      presentation: "bar",
+      dates: { kind: "inherit" },
+    });
+    const source: ReportDefinition = {
+      charts: [following],
+      dates: shared,
+      pages: pagesOf([following], {
+        links: [
+          { from: PM, report: TARGET, pass: { dates: true, filters: [] } },
+        ],
+      }),
+    };
+    const only = (over: Partial<ReportBacklogChart>): ReportDefinition => ({
+      charts: [backlogChart(id(7), over)],
+    });
+    assert.equal(reportLinksFit(source, TARGET, target.definition), true);
+    assert.equal(
+      reportLinksFit(source, TARGET, only({ dates: { kind: "live" } })),
+      false,
+    );
+    assert.equal(
+      reportLinksFit(source, TARGET, {
+        ...only({ dates: { kind: "inherit" } }),
+        dates: shared,
+      }),
+      true,
     );
   });
 

@@ -143,6 +143,8 @@ const eventLabels: Record<NotificationKind, string> = {
   work_parts_kit_ready: t("session.notifications.what.workPartsKitReady"),
   report_ready: t("session.notifications.what.reportReady"),
   report_failed: t("session.notifications.what.reportFailed"),
+  report_export_ready: t("session.notifications.what.reportExportReady"),
+  report_export_failed: t("session.notifications.what.reportExportFailed"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

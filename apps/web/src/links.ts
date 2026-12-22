@@ -46,6 +46,7 @@ export function linkUrl(origin: string, link: IssuedLink): string {
  * row does, and `?page=notification-settings` opens the person's settings.
  * A request's link adds `record=request` and, for a mention, `comment=<id>`
  * (#706), so the read-only request page opens and lands on that comment.
+ * `?report=<id>&site=<id>` is a scheduled report's link (`reportLink`, #1299).
  */
 export type EmailLink =
   | {
@@ -53,23 +54,32 @@ export type EmailLink =
       id: string;
       request?: { commentId: string | null };
     }
+  | { kind: "report"; id: string; siteId: string }
   | { kind: "notification-settings" };
 
-const NOTIFICATION_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function emailLink(search: string): EmailLink | null {
   const query = new URLSearchParams(search);
   const id = query.get("notification");
   if (id !== null) {
-    if (!NOTIFICATION_ID.test(id)) return null;
+    if (!UUID.test(id)) return null;
     if (query.get("record") !== "request") return { kind: "notification", id };
     const comment = query.get("comment");
     const commentId =
-      comment !== null && NOTIFICATION_ID.test(comment)
-        ? comment.toLowerCase()
-        : null;
+      comment !== null && UUID.test(comment) ? comment.toLowerCase() : null;
     return { kind: "notification", id, request: { commentId } };
+  }
+  const report = query.get("report");
+  if (report !== null) {
+    const site = query.get("site") ?? "";
+    return UUID.test(report) && UUID.test(site)
+      ? {
+          kind: "report",
+          id: report.toLowerCase(),
+          siteId: site.toLowerCase(),
+        }
+      : null;
   }
   return query.get("page") === "notification-settings"
     ? { kind: "notification-settings" }

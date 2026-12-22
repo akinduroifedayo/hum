@@ -139,10 +139,20 @@ describe("schema contract", () => {
         "push_device",
         "push_wake",
         "report",
+        "report_audience",
+        "report_block",
+        "report_delivery",
         "report_draft",
+        "report_export",
+        "report_folder",
+        "report_folder_share",
         "report_formula",
         "report_grant",
+        "report_library_entry",
         "report_run",
+        "report_schedule",
+        "report_snapshot",
+        "report_snapshot_reader",
         "report_template",
         "report_view",
         "request",
@@ -212,6 +222,7 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
     assert.deepEqual(await redacted("report_run"), ["content"]);
     assert.deepEqual(await redacted("report_draft"), ["name", "definition"]);
+    assert.deepEqual(await redacted("report_export"), ["content"]);
   });
 
   describe("a new table", () => {

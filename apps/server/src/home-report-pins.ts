@@ -1,4 +1,4 @@
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AddHomeReportPin,
   changeHomeReportPinFilters,
@@ -6,8 +6,10 @@ import {
   type HomeReportPin,
   homeFilterRecords,
   homeReportPinFrom,
+  homeReportPinName,
   ownHomeFilters,
   parseHomePinFilters,
+  type ReportDependent,
   type ReportRefusal,
   type SavedReport,
 } from "@hum/session";
@@ -15,6 +17,7 @@ import pg, { type Pool, type PoolClient } from "pg";
 import { actAs } from "./access.ts";
 import { pmShared } from "./pms.ts";
 import { openReport, openReports, shareReports } from "./report-access.ts";
+import type { ReportDependentSource } from "./report-trash.ts";
 import type { SettingsRefusal } from "./saved-views.ts";
 import { recordsHere } from "./site-records.ts";
 
@@ -59,6 +62,38 @@ export async function homeReportPinsOf(
 }
 
 /**
+ * The person's own pins of a report. One left alone keeps its overrides and
+ * shows again once the report is restored, as other people's do unmentioned.
+ */
+export const pinnedReports: ReportDependentSource = {
+  kind: "pin",
+  find: async (db, { person, site, report }) =>
+    (await homeReportPinsOf(db, person, site))
+      .filter(({ report_id }) => report_id === report.id)
+      .map(
+        (pin): Omit<ReportDependent, "kind"> => ({
+          id: pin.id,
+          name:
+            pin.state === "available" ? homeReportPinName(pin) : report.name,
+          actions: ["leave", "remove"],
+        }),
+      ),
+  async settle(tx, { person, site, report }, choices) {
+    for (const { id } of choices) {
+      const pin = await tx.client.query(
+        `SELECT 1 FROM home_pin
+         WHERE id = $1 AND site_id = $2 AND person_id = $3 AND report_id = $4
+           AND deleted_at IS NULL FOR UPDATE`,
+        [id, site, person, report.id],
+      );
+      if (!pin.rowCount) return CHANGED;
+      await removeRecord(tx, "home_pin", id);
+    }
+    return null;
+  },
+};
+
+/**
  * A person's own pins linked to published reports; every call checks they may
  * read the site, and the report, now. `home-pins.ts` removes one and a layout
  * places it, like any other pin.
@@ -85,6 +120,7 @@ export function createHomeReportPinsService({ pool }: { pool: Pool }) {
           const { client } = tx;
           const held = await readablePmSite(client, person, site);
           if (!held) return NOT_FOUND;
+          await shareReports(client, [report_id]);
           const { rows } = await client.query<Row & { mine: boolean }>(
             `${SELECT_PIN},
                site_id = $2 AND person_id = $3 AND deleted_at IS NULL
@@ -96,7 +132,6 @@ export function createHomeReportPinsService({ pool }: { pool: Pool }) {
           if (row && !row.mine) return NOT_FOUND;
           if (row && (row.report_id !== report_id || row.chart_id !== chart_id))
             return CHANGED;
-          await shareReports(client, [report_id]);
           const pin = pinOf(
             row ?? { id, report_id, chart_id, filters: {} },
             await openReport(client, person, site, report_id),

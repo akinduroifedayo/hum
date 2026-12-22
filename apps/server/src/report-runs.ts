@@ -49,6 +49,7 @@ import { brokenConstraint, reportToRun } from "./report-builder.ts";
 import {
   createMaintenanceCostReader,
   type MaintenanceCostReader,
+  reportResultsNow,
 } from "./report-cost.ts";
 import {
   createPartUsageReportService,
@@ -63,6 +64,7 @@ import {
   noReliabilityTargets,
   type ReliabilityService,
 } from "./report-reliability.ts";
+import { reportVersionToRun } from "./report-versions.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -156,7 +158,7 @@ export function createReportRuns({
   backlog: BacklogReader;
   pmCompliance: Pick<PmComplianceService, "cycles">;
   reliability?: Pick<ReliabilityService, "read">;
-  maintenanceCost?: Pick<MaintenanceCostReader, "read" | "viewNow">;
+  maintenanceCost?: Pick<MaintenanceCostReader, "read">;
   partUsage?: Pick<PartUsageReportService, "read">;
   /** Above this many records the owner is told when the run finishes. */
   backgroundAbove?: number;
@@ -169,27 +171,7 @@ export function createReportRuns({
 }) {
   const running = new Set<Promise<void>>();
 
-  /** Kept results as the person may see them now; null once they can't read the site. */
-  async function seenNow(
-    db: Pool | PoolClient,
-    person: string,
-    site: string,
-    content: ReportResult[],
-  ): Promise<ReportResult[] | null> {
-    if (!content.some(({ source }) => source === "maintenance_cost"))
-      return content;
-    const seen = await maintenanceCost.viewNow(db, person, site);
-    return (
-      seen &&
-      content.map((result) =>
-        result.source === "maintenance_cost"
-          ? { ...result, cost: seen(result.cost) }
-          : result,
-      )
-    );
-  }
-
-  /** The person's run, unless a report behind it is no longer open to them. */
+  /** The person's run, while they may still open every report it was prepared from. */
   async function ownRow(
     db: Pool | PoolClient,
     person: string,
@@ -199,8 +181,8 @@ export function createReportRuns({
     const { rows } = await db.query<Row>(
       `SELECT id, report_id, name, state, charts_done, charts_total,
          created_at, finished_at, expires_at, content
-       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3
-         AND hum_reports_open(array_append(home_report_ids, report_id), $3)`,
+       FROM report_run
+       WHERE id = $1 AND site_id = $2 AND hum_report_run_open(id, $3)`,
       [id, site, person],
     );
     const row = rows[0];
@@ -211,8 +193,8 @@ export function createReportRuns({
       row.expires_at.getTime() <= now();
     if (expired) return { ...row, state: "expired", content: null };
     if (row.content === null) return row;
-    const content = await seenNow(db, person, site, row.content);
-    return content && { ...row, content };
+    const seen = await reportResultsNow(db, person, site, row.content);
+    return seen && { ...row, content: seen.results };
   }
 
   async function ownRun(
@@ -295,7 +277,7 @@ export function createReportRuns({
   }
 
   function chartReader(
-    { person, site }: Job,
+    { person, site }: Omit<Job, "id">,
     definition: Pick<ReportDefinition, "dates">,
   ) {
     const dashboard = definition.dates ?? null;
@@ -496,6 +478,22 @@ export function createReportRuns({
   return {
     read,
 
+    /** What the definition shows this person now, kept nowhere; null when they can't read it. */
+    async live(
+      person: string,
+      site: string,
+      definition: ReportDefinition,
+    ): Promise<ReportResult[] | null> {
+      const readChart = chartReader({ person, site }, definition);
+      const results: ReportResult[] = [];
+      for (const chart of definition.charts) {
+        const result = await readChart(chart);
+        if (!result) return null;
+        results.push(result);
+      }
+      return results;
+    },
+
     async evidence(
       person: string,
       site: string,
@@ -528,7 +526,10 @@ export function createReportRuns({
           if (!held) return NOT_FOUND;
           const known = await ownRun(client, person, site, id);
           if (known) return { run: known, definition: null };
-          const plan = await reportToRun(client, person, site, source);
+          const plan =
+            source.kind === "version"
+              ? await reportVersionToRun(client, person, site, source)
+              : await reportToRun(client, person, site, source);
           if ("error" in plan) return plan;
           const active = await client.query(
             "SELECT 1 FROM report_run WHERE person_id = $1 AND state = 'running'",
@@ -542,6 +543,8 @@ export function createReportRuns({
             person_id: person,
             report_id: plan.report_id,
             home_report_ids: plan.home_report_ids ?? [],
+            editors_only: source.kind === "draft" || source.kind === "version",
+            published: plan.published,
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

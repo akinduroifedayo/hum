@@ -35,6 +35,7 @@ import {
 } from "./notifications.ts";
 import { wakeText } from "./push.ts";
 import { emailRecipients } from "./push-rules.ts";
+import { reportMailLive } from "./report-schedules.ts";
 import { requestTokenOf } from "./requests.ts";
 
 /**
@@ -350,6 +351,7 @@ export async function mayEmail(
 ): Promise<boolean> {
   if (mail.event === "invite" || mail.event === "password_reset")
     return accountLinkLive(db, mail);
+  if (mail.event === "report_schedule") return reportMailLive(db, mail);
   if (isRequesterMail(mail)) return requesterMayEmail(db, mail);
   const person = mail.recipient_person_id;
   if (

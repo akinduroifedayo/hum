@@ -1,18 +1,28 @@
 import {
   parsePublishReport,
+  parseReportScheduleSettings,
+  parseRestoreReport,
   parseSaveReport,
+  parseSaveReportAudience,
   parseSaveReportDraft,
   parseSaveReportGrant,
+  parseSaveReportSchedule,
   parseSaveReportTemplate,
   parseSaveReportView,
   parseStartReportRun,
+  parseTrashReport,
   REPORT_PAGE_ROWS,
+  type ReportEvidenceAsk,
   ReportProblem,
   type ReportRefusal,
 } from "@hum/session";
 import type { Context } from "hono";
 import type { ReportBuilderService } from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
+import type { ReportSchedulesService } from "./report-schedules.ts";
+import type { ReportSharingService } from "./report-sharing.ts";
+import type { ReportTrashService } from "./report-trash.ts";
+import type { ReportVersionsService } from "./report-versions.ts";
 import type { RouteGate } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,12 +34,23 @@ const STATUS = {
   record_not_here: 409,
   view_outdated: 409,
   run_active: 409,
+  run_not_ready: 409,
+  export_active: 409,
+  export_not_ready: 409,
+  nothing_to_capture: 409,
   access_refused: 403,
   publish_draft: 409,
+  chart_unresolved: 409,
   person_not_here: 409,
+  person_blocked: 409,
+  owner_active: 409,
+  audience_not_here: 409,
+  replacement_refused: 409,
+  schedule_paused: 409,
+  not_retryable: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
 
-const isRefusal = (result: object): result is ReportRefusal =>
+export const isRefusal = (result: object): result is ReportRefusal =>
   "error" in result;
 
 export function answer(
@@ -47,21 +68,52 @@ export const notFound = (c: Context) => answer(c, { error: "not_found" });
 
 export const idAt = (
   c: Context,
-  name: "id" | "viewId" | "personId",
+  name:
+    | "id"
+    | "viewId"
+    | "personId"
+    | "reportId"
+    | "exportId"
+    | "scheduleId"
+    | "deliveryId",
 ): string | null => {
   const id = c.req.param(name) ?? "";
   return UUID.test(id) ? id.toLowerCase() : null;
 };
 
-const badRequest = (c: Context, field: string) =>
+export const badRequest = (c: Context, field: string) =>
   c.json({ error: "bad_request", field }, 400);
 
-const limitAt = (c: Context): number | null => {
+export const limitAt = (c: Context): number | null => {
   const limit = c.req.query("limit") ?? String(REPORT_PAGE_ROWS);
   return /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= REPORT_PAGE_ROWS
     ? Number(limit)
     : null;
 };
+
+/** Reads which of a chart's records a caller asks for, or says what is wrong. */
+export async function withEvidenceAsk(
+  c: Context,
+  use: (chart: string, ask: ReportEvidenceAsk) => Promise<Response>,
+): Promise<Response> {
+  const chart = c.req.query("chart") ?? "";
+  if (!UUID.test(chart)) return badRequest(c, "chart");
+  const from = c.req.query("from") ?? "0";
+  if (!/^\d{1,9}$/.test(from)) return badRequest(c, "from");
+  const limit = limitAt(c);
+  if (limit === null) return badRequest(c, "limit");
+  const period = c.req.query("period");
+  if (period !== undefined && period !== "previous")
+    return badRequest(c, "period");
+  // An empty `group` asks for the records with nothing in the grouping.
+  const key = c.req.query("group");
+  return use(chart.toLowerCase(), {
+    period,
+    group: key === undefined ? undefined : { key: key || null },
+    from: Number(from),
+    limit,
+  });
+}
 
 /** Hands on a body that parses; anything else is a 400 naming the field. */
 export async function withBody<T>(
@@ -69,9 +121,18 @@ export async function withBody<T>(
   parse: (body: unknown) => T,
   use: (input: T) => Promise<Response>,
 ): Promise<Response> {
+  const body: unknown = await c.req.json().catch(() => null);
+  return withParsed(c, () => parse(body), use);
+}
+
+export async function withParsed<T>(
+  c: Context,
+  parse: () => T,
+  use: (input: T) => Promise<Response>,
+): Promise<Response> {
   let input: T;
   try {
-    input = parse(await c.req.json().catch(() => null));
+    input = parse();
   } catch (err) {
     if (!(err instanceof ReportProblem)) throw err;
     return badRequest(c, err.field);
@@ -209,6 +270,224 @@ export function mountReportBuilderRoutes(
   );
 }
 
+export function mountReportScheduleRoutes(
+  gate: RouteGate,
+  schedules: ReportSchedulesService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/schedules",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await schedules.list(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/preview",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseReportScheduleSettings, async (input) =>
+        answer(c, await schedules.preview(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      if (!id || !schedule) return notFound(c);
+      return withBody(c, parseSaveReportSchedule, async (input) =>
+        answer(c, await schedules.save(actor, siteId, id, schedule, input)),
+      );
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/pause",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      return id && schedule
+        ? answer(c, await schedules.pause(actor, siteId, id, schedule))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/resume",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      return id && schedule
+        ? answer(c, await schedules.resume(actor, siteId, id, schedule))
+        : notFound(c);
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      return id && schedule
+        ? answer(c, await schedules.deliveries(actor, siteId, id, schedule))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries/:deliveryId/retry",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      const delivery = idAt(c, "deliveryId");
+      return id && schedule && delivery
+        ? answer(
+            c,
+            await schedules.retry(actor, siteId, id, schedule, delivery),
+          )
+        : notFound(c);
+    },
+  );
+}
+
+export function mountReportSharingRoutes(
+  gate: RouteGate,
+  sharing: ReportSharingService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/sharing",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await sharing.read(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/audiences",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseSaveReportAudience, async (input) =>
+        answer(c, await sharing.setAudience(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/blocks/:personId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const person = idAt(c, "personId");
+      return id && person
+        ? answer(c, await sharing.block(actor, siteId, id, person))
+        : notFound(c);
+    },
+  );
+
+  gate.delete(
+    "/api/sites/:siteId/reports/:id/blocks/:personId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const person = idAt(c, "personId");
+      return id && person
+        ? answer(c, await sharing.unblock(actor, siteId, id, person))
+        : notFound(c);
+    },
+  );
+}
+
+const revisionFrom = (text: string | undefined): number | null =>
+  text !== undefined && /^[1-9][0-9]{0,8}$/.test(text) ? Number(text) : null;
+
+export function mountReportVersionRoutes(
+  gate: RouteGate,
+  versions: ReportVersionsService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/versions",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      const asked = c.req.query("before");
+      const before = revisionFrom(asked);
+      if (asked !== undefined && before === null)
+        return badRequest(c, "revision");
+      return answer(c, await versions.list(actor, siteId, id, before));
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/reports/:id/versions/:revision",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const revision = revisionFrom(c.req.param("revision"));
+      return id && revision
+        ? answer(c, await versions.open(actor, siteId, id, revision))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/versions/:revision/restore",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const revision = revisionFrom(c.req.param("revision"));
+      if (!id || !revision) return notFound(c);
+      return withBody(c, parseRestoreReport, async (input) =>
+        answer(c, await versions.restore(actor, siteId, id, revision, input)),
+      );
+    },
+  );
+}
+
+export function mountReportTrashRoutes(
+  gate: RouteGate,
+  trash: ReportTrashService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/dependents",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await trash.preview(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/trash",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseTrashReport, async (input) =>
+        answer(c, await trash.trash(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.get("/api/sites/:siteId/report-trash", async (c, { actor, siteId }) =>
+    answer(c, await trash.list(actor, siteId)),
+  );
+
+  gate.post(
+    "/api/sites/:siteId/report-trash/:id/restore",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await trash.restore(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+}
+
 export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
   gate.post("/api/sites/:siteId/report-runs", (c, { actor, siteId }) =>
     withBody(c, parseStartReportRun, async ({ id, source }) =>
@@ -233,25 +512,8 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
       if (!id) return notFound(c);
-      const chart = c.req.query("chart") ?? "";
-      if (!UUID.test(chart)) return badRequest(c, "chart");
-      const from = c.req.query("from") ?? "0";
-      if (!/^\d{1,9}$/.test(from)) return badRequest(c, "from");
-      const limit = limitAt(c);
-      if (limit === null) return badRequest(c, "limit");
-      const period = c.req.query("period");
-      if (period !== undefined && period !== "previous")
-        return badRequest(c, "period");
-      // An empty `group` asks for the records with nothing in the grouping.
-      const key = c.req.query("group");
-      return answer(
-        c,
-        await runs.evidence(actor, siteId, id, chart.toLowerCase(), {
-          period,
-          group: key === undefined ? undefined : { key: key || null },
-          from: Number(from),
-          limit,
-        }),
+      return withEvidenceAsk(c, async (chart, ask) =>
+        answer(c, await runs.evidence(actor, siteId, id, chart, ask)),
       );
     },
   );
