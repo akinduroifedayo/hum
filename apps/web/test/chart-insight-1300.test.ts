@@ -240,6 +240,25 @@ describe("one chart's explanation", () => {
     assert.ok(reader.current().answer);
   });
 
+  it("withholds the last observation while Explain checks the same chart again", async () => {
+    const { reader, world } = setUp();
+    world.explained = yes(answerWith(seen));
+    reader.follow(online);
+    await reader.show();
+    assert.ok(reader.current().answer?.insight.observation);
+    let refuse = (_: Explained) => {};
+    world.hold = new Promise((resolve) => {
+      refuse = resolve;
+    });
+    const pending = reader.show();
+    assert.equal(reader.current().work, "reading");
+    assert.equal(reader.current().answer, null);
+    refuse(no("access_refused"));
+    await pending;
+    assert.equal(reader.current().answer, null);
+    assert.equal(reader.current().problem, "gone");
+  });
+
   it("ignores an answer that comes after Explain was closed", async () => {
     const { reader, world } = setUp();
     let give = (_: Explained) => {};

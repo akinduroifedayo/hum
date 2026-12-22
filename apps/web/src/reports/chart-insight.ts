@@ -71,7 +71,7 @@ export function createInsightReader({
   async function read(asked: boolean) {
     drop();
     const mine = turn;
-    patch({ work: "reading", problem: null });
+    patch({ answer: null, work: "reading", problem: null });
     // Asked before a dismissal is kept, Hum would offer the same thing again.
     if (saving) await saving;
     if (mine !== turn) return;
