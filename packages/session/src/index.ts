@@ -93,6 +93,7 @@ export * from "./push-payload.ts";
 export * from "./region-currency.ts";
 export * from "./report-builder.ts";
 export * from "./report-edits.ts";
+export * from "./report-library.ts";
 export * from "./report-sharing.ts";
 export * from "./request-suggestions.ts";
 export * from "./requests.ts";
