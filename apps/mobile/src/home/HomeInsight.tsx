@@ -11,6 +11,7 @@ import { spacing } from "@hum/tokens";
 import { useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
+import type { BacklogRange } from "../backlog/api.ts";
 import { HumText, useShell } from "../shell/ui";
 import { HomeCard, HomeLink } from "./HomeCards";
 import { Line } from "./HomeWidgets";
@@ -20,7 +21,8 @@ import type { PhoneHome } from "./phone-home.ts";
 export interface HomeInsightActions {
   /** Opens the jobs behind the change, which compares with `from`. */
   onOpenJobs: (from: string) => void;
-  onOpenReport?: (() => void) | undefined;
+  /** Opens Backlog in Reports on the dates observed. */
+  onOpenReport?: ((dates: BacklogRange) => void) | undefined;
   /** Null asks without a date, while the change is out of date. */
   onAsk?: ((from: string | null) => void) | undefined;
 }
@@ -96,7 +98,7 @@ export function HomeInsight({
         {onOpenReport ? (
           <HomeLink
             label={t("mobile.home.m5.insight.report")}
-            onPress={onOpenReport}
+            onPress={() => onOpenReport({ from, to: change.after.as_of })}
           />
         ) : null}
         {onAsk ? (

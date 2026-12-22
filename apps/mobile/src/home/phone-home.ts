@@ -56,11 +56,13 @@ export function openPhoneHome({
   reads,
   access,
   onLost,
+  onInsightSaved,
   dataChanged,
 }: {
   reads: PhoneHomeReads;
   access: () => PhoneHomeAccess;
   onLost: (error: ArrangeLoss) => void;
+  onInsightSaved?: (hidden: boolean | null) => void;
   /** Announces a change made on this phone. */
   dataChanged?: (listener: () => void) => () => void;
 }) {
@@ -81,6 +83,7 @@ export function openPhoneHome({
     api: reads.insight,
     monitor,
     onLost: lose,
+    onSaved: onInsightSaved,
   });
   const arrange = createHomeArrange({ api: reads.layout, onLost: lose });
   const scope = siteHomeScope(session, person_id, reads.site);

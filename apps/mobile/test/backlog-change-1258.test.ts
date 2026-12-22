@@ -62,9 +62,14 @@ function phone(first: Reply = ok(answer())) {
       BacklogError
     >,
     asked: [] as unknown[],
+    ranges: [] as unknown[],
+    saved: [] as (boolean | null)[],
   };
   const api: BacklogChangeApi = {
-    change: async () => server.next,
+    change: async (range) => {
+      server.ranges.push(range);
+      return server.next;
+    },
     dismiss: async (as_of) => {
       server.asked.push(["dismiss", as_of]);
       return server.write;
@@ -89,6 +94,7 @@ function phone(first: Reply = ok(answer())) {
     api,
     now: () => 1,
     onLost: () => assert.fail("no session ends here"),
+    onSaved: (hidden) => server.saved.push(hidden),
   });
   const offered = () => store.read().saved?.value.insight.offered;
   return { store, server, offered };
@@ -121,6 +127,52 @@ describe("the phone's Backlog change copy", () => {
     await running;
     assert.equal(offered(), false);
     assert.match(store.read().saved?.value.after.as_of ?? "", /15:02/);
+  });
+
+  it("takes a choice saved on Home, even if the refresh fails", async () => {
+    const { store, server, offered } = phone();
+    await store.settle(null);
+    assert.deepEqual(server.ranges, []);
+    await store.load();
+    server.next = unreachable;
+    await store.settle(null);
+    assert.equal(offered(), false);
+    assert.deepEqual([server.asked, server.saved], [[], []]);
+    await store.settle(true);
+    assert.equal(store.read().saved?.value.insight.hidden, true);
+  });
+
+  it("passes on its own choice only once Hum saved it", async () => {
+    const { store, server } = phone();
+    await store.load();
+    server.write = unreachable;
+    await store.dismiss();
+    assert.deepEqual(server.saved, []);
+    server.write = ok(null);
+    await store.dismiss();
+    await store.setHidden(true);
+    assert.deepEqual(server.saved, [null, true]);
+  });
+
+  it("compares the dates asked for, never showing others, until it compares now", async () => {
+    const { store, server } = phone();
+    const shown = () => store.read().saved?.value.after.as_of;
+    await store.load();
+    const range = {
+      from: "2026-12-15T15:05:00.000Z",
+      to: "2026-12-22T15:05:00.000Z",
+    };
+    server.next = ok(answer({}, "05"));
+    store.compare(range, "jobs");
+    assert.equal(shown(), undefined);
+    assert.equal(store.panel().view, "jobs");
+    await store.load();
+    assert.equal(shown(), range.to);
+    server.next = ok(answer({}, "09"));
+    store.compareNow();
+    await store.load();
+    assert.equal(shown(), "2026-12-22T15:09:00.000Z");
+    assert.deepEqual(server.ranges, [null, range, null]);
   });
 
   it("keeps the observation and says so when a dismissal fails", async () => {

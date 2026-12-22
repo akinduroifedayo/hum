@@ -8,7 +8,7 @@ import {
   hasSameBacklogOrderRecords,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
-import type { BacklogChangeApi, BacklogError } from "./api.ts";
+import type { BacklogChangeApi, BacklogError, BacklogRange } from "./api.ts";
 import { type BacklogCopyStore, backlogCopyStore } from "./store.ts";
 
 export interface BacklogChangeStore
@@ -21,8 +21,14 @@ export interface BacklogChangeStore
     followUp: BacklogFollowUp | null;
   };
   show(view: BacklogChangeView | null): void;
+  /** Opens `view` on exactly these dates until `compareNow`. */
+  compare(dates: BacklogRange, view: BacklogChangeView): void;
+  /** Goes back to comparing with today. */
+  compareNow(): void;
   dismiss(): Promise<void>;
   setHidden(hidden: boolean): Promise<void>;
+  /** Takes a choice Hum saved from Home's Insight. Null means dismissed. */
+  settle(hidden: boolean | null): Promise<void>;
   findCauses(): Promise<void>;
   askFollowUp(question: string): Promise<void>;
 }
@@ -34,13 +40,17 @@ export function backlogChangeStore({
   api,
   now,
   onLost,
+  onSaved,
 }: {
   api: BacklogChangeApi;
   now: () => number;
   onLost: (error: "signed_out" | "session_ended") => void;
+  /** Tells Home's Insight. Null means dismissed. */
+  onSaved?: (hidden: boolean | null) => void;
 }): BacklogChangeStore {
+  let range: BacklogRange | null = null;
   const { changed: touch, ...base } = backlogCopyStore<BacklogChangeAnswer>({
-    api: { read: api.change },
+    api: { read: () => api.change(range) },
     now,
     onLost,
   });
@@ -52,11 +62,16 @@ export function backlogChangeStore({
   let followed: BacklogFollowUp | null = null;
   const read = () => {
     const slot = base.read();
-    if (!slot.saved || saved?.dates !== datesOf(slot.saved.value)) return slot;
+    if (!slot.saved) return slot;
     const { value } = slot.saved;
+    const dates = datesOf(value);
+    if (range && dates !== `${range.from}/${range.to}`)
+      return { ...slot, saved: null };
+    if (saved?.dates !== dates) return slot;
     const insight = { ...value.insight, ...saved.insight };
     return { ...slot, saved: { ...slot.saved, value: { ...value, insight } } };
   };
+  const current = () => read().saved?.value;
   const run = async <T>(ask: () => Promise<Answer<T, BacklogError>>) => {
     work = "busy";
     touch();
@@ -67,15 +82,23 @@ export function backlogChangeStore({
     if (answer.kind === "refused") void base.load(true);
     return answer.kind === "ok" ? answer : null;
   };
-  const save = async (
-    shown: BacklogChangeAnswer,
-    ask: () => Promise<Answer<null, BacklogError>>,
-    insight: Partial<BacklogInsight>,
-  ) => {
-    if (!(await run(ask))) return;
-    saved = { dates: datesOf(base.read().saved?.value ?? shown), insight };
+  const settle = async (hidden: boolean | null) => {
+    const { saved: copy, status } = base.read();
+    if (closed || status === "idle") return;
+    saved = copy && {
+      dates: datesOf(copy.value),
+      insight: { offered: false, ...(hidden === null ? {} : { hidden }) },
+    };
     touch();
     await base.load(true);
+  };
+  const save = async (
+    ask: () => Promise<Answer<null, BacklogError>>,
+    hidden: boolean | null,
+  ) => {
+    if (!(await run(ask))) return;
+    onSaved?.(hidden);
+    await settle(hidden);
   };
   return {
     ...base,
@@ -85,7 +108,7 @@ export function backlogChangeStore({
       base.close();
     },
     panel: () => {
-      const shown = base.read().saved?.value;
+      const shown = current();
       return {
         view,
         work,
@@ -100,23 +123,28 @@ export function backlogChangeStore({
       view = next;
       touch();
     },
+    compare: (dates, next) => {
+      range = dates;
+      view = next;
+      touch();
+      void base.load(true);
+    },
+    compareNow: () => {
+      if (!range) return;
+      range = null;
+      touch();
+      void base.load(true);
+    },
     dismiss: async () => {
-      const shown = base.read().saved?.value;
-      if (shown)
-        await save(shown, () => api.dismiss(shown.after.as_of), {
-          offered: false,
-        });
+      const shown = current();
+      if (shown) await save(() => api.dismiss(shown.after.as_of), null);
     },
     setHidden: async (hidden) => {
-      const shown = base.read().saved?.value;
-      if (shown)
-        await save(shown, () => api.setInsights(hidden), {
-          hidden,
-          offered: false,
-        });
+      if (current()) await save(() => api.setInsights(hidden), hidden);
     },
+    settle,
     findCauses: async () => {
-      const shown = base.read().saved?.value;
+      const shown = current();
       if (!shown) return;
       const answer = await run(() =>
         api.causes(shown.before.as_of, shown.after.as_of),
@@ -126,7 +154,7 @@ export function backlogChangeStore({
       touch();
     },
     askFollowUp: async (question) => {
-      const shown = base.read().saved?.value;
+      const shown = current();
       if (shown?.before.state !== "available") return;
       const about = compareBacklog(shown.before, shown.after);
       followed = null;

@@ -30,6 +30,8 @@ export interface PhoneHomeOptions {
   session: Session | null;
   online: boolean;
   onLost: (error: ArrangeLoss) => void;
+  /** A choice about Insights that Hum saved from Home. Null means dismissed. */
+  onInsightSaved: (hidden: boolean | null) => void;
   /** Announces a change made on this phone. It must keep its identity. */
   dataChanged?: (listener: () => void) => () => void;
 }
@@ -114,6 +116,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
         ...latest.current.openers.current,
       }),
       onLost: (error) => latest.current.onLost(error),
+      onInsightSaved: (hidden) => latest.current.onInsightSaved(hidden),
       ...(dataChanged ? { dataChanged } : {}),
     });
     setOpened({ key, home: made });

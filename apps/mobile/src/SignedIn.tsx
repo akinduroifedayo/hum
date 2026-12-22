@@ -138,6 +138,7 @@ import {
   raiseFlag,
 } from "./flags/store.ts";
 import { phoneFlagTip } from "./flags/tip-storage.ts";
+import type { PhoneHome } from "./home/phone-home.ts";
 import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
 import {
@@ -858,6 +859,7 @@ export function SignedIn({
     [server, token, siteId, backlogFor],
   );
   useEffect(() => () => backlog?.close(), [backlog]);
+  const homeInsight = useRef<PhoneHome["insight"] | null>(null);
   const backlogChange = useMemo(
     () =>
       siteId && backlogFor
@@ -865,6 +867,7 @@ export function SignedIn({
             api: backlogApi(server, token, siteId),
             now: Date.now,
             onLost: (error) => callbacks.current.onLost(error),
+            onSaved: (hidden) => void homeInsight.current?.settle(hidden),
           })
         : null,
     [server, token, siteId, backlogFor],
@@ -896,9 +899,11 @@ export function SignedIn({
     session: __DEV__ && role && session ? previewAs(role, session) : session,
     online: connection === "online" && !networkDown,
     onLost: (error) => callbacks.current.onLost(error),
+    onInsightSaved: (hidden) => void backlogChange?.settle(hidden),
     dataChanged: humWrites.subscribe,
     openers: homeOpeners,
   });
+  homeInsight.current = phoneHome?.insight ?? null;
   const reportsOverview = useMemo(() => {
     if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);

@@ -1591,8 +1591,10 @@ function Frame({
     setBacklogSite((was) => (readsBacklog && was === site.id ? was : null));
   }, [readsBacklog, site.id]);
   useEffect(() => {
-    if (!backlogOpen) backlog?.leave();
-  }, [backlogOpen, backlog]);
+    if (backlogOpen) return;
+    backlog?.leave();
+    backlogChange?.compareNow();
+  }, [backlogOpen, backlog, backlogChange]);
   const reportOpen = complianceOpen || backlogOpen || customOpen;
   const linksOrders = reportOpen || insightJobs !== null || tab === "reports";
   const orders = workOrders?.orders;
@@ -2643,9 +2645,11 @@ function Frame({
           onOpenJobs: (from) => setInsightIn({ home: phoneHome, from }),
           onOpenReport:
             backlog && backlogChange
-              ? () => {
+              ? (dates) => {
                   backlog.visit(openingBacklogView);
-                  backlogChange.show("jobs");
+                  if (status.connection === "online")
+                    backlogChange.compare(dates, "jobs");
+                  else backlogChange.show("jobs");
                   setBacklogSite(site.id);
                 }
               : undefined,

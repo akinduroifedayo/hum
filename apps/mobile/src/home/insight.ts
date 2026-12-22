@@ -41,10 +41,13 @@ export function createHomeInsight({
   api,
   monitor,
   onLost,
+  onSaved,
 }: {
   api: HomeInsightApi;
-  monitor: Pick<Monitor, "current" | "retry">;
+  monitor: Pick<Monitor, "current" | "reread">;
   onLost: (error: ArrangeLoss) => void;
+  /** Tells the phone's other copy of the Insight. Null means dismissed. */
+  onSaved?: ((hidden: boolean | null) => void) | undefined;
 }) {
   let state: HomeInsightState = { work: null, settled: null };
   let closed = false;
@@ -53,6 +56,13 @@ export function createHomeInsight({
   function show(next: Partial<HomeInsightState>) {
     state = { ...state, ...next };
     for (const listener of listeners) listener();
+  }
+
+  async function settle(hidden: boolean | null): Promise<void> {
+    if (closed) return;
+    const reading = monitor.current().widgets.backlog.value;
+    show({ settled: reading && { as_of: reading.data.after.as_of, hidden } });
+    await monitor.reread("backlog");
   }
 
   async function save(
@@ -64,25 +74,26 @@ export function createHomeInsight({
     const answer = await ask();
     if (closed) return;
     if (answer.kind === "ok") {
-      const reading = monitor.current().widgets.backlog.value;
-      show({
-        work: null,
-        settled: reading && { as_of: reading.data.after.as_of, hidden },
-      });
-    } else {
-      show({ work: "failed" });
-      if (answer.kind === "unreachable") return;
-      const { error } = answer.error;
-      if (error === "signed_out" || error === "session_ended") {
-        onLost(error);
-        return;
-      }
+      const settling = settle(hidden);
+      show({ work: null });
+      onSaved?.(hidden);
+      await settling;
+      return;
     }
-    await monitor.retry("backlog");
+    show({ work: "failed" });
+    if (answer.kind === "unreachable") return;
+    const { error } = answer.error;
+    if (error === "signed_out" || error === "session_ended") {
+      onLost(error);
+      return;
+    }
+    await monitor.reread("backlog");
   }
 
   return {
     state: () => state,
+    /** Takes a choice Hum saved from the phone's other copy of the Insight. */
+    settle,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {

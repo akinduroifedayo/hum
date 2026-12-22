@@ -212,6 +212,25 @@ it("reads once more when data changes during a read", async (t) => {
   assert.equal(m.slot("low_stock").refreshing, false);
 });
 
+it("drops an answer asked for before a reread, however the reread ends", async (t) => {
+  const m = open(t);
+  await settle();
+  m.answers.set("backlog", "hang");
+  const before = m.monitor.retry("backlog");
+  t.mock.timers.setTime(Date.parse(AT) + 1000);
+  m.answers.set("backlog", { kind: "failed", reason: "no_connection" });
+  await m.monitor.reread("backlog");
+  for (const release of m.held.splice(0)) release();
+  await before;
+  await settle();
+  assert.equal(m.count("backlog"), 3);
+  assert.partialDeepStrictEqual(m.slot("backlog"), {
+    failure: "no_connection",
+    refreshing: false,
+    value: { as_of: AT },
+  });
+});
+
 it("fails one widget with its reason, keeps its dated value, and retries it alone", async (t) => {
   const m = open(t);
   await settle();

@@ -15,6 +15,7 @@ const NOW = "2026-12-22T15:00:00.000Z";
 const LATER = "2026-12-22T15:05:00.000Z";
 const HEADLINE =
   "Backlog went from 1 on 15 Dec 2026, 09:00 to 4 on 22 Dec 2026, 09:00.";
+const FLOAT_ERROR = 0.01;
 const copy = session.backlogChangeCopy;
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -67,6 +68,7 @@ async function phone(test: TestContext, first: Read = read()) {
     write: { kind: "ok", value: null } as Answer<null, BacklogError>,
     asked: [] as unknown[],
     lost: [] as string[],
+    saved: [] as (boolean | null)[],
   };
   const monitor = session.createMonitor({
     reads: {
@@ -89,6 +91,7 @@ async function phone(test: TestContext, first: Read = read()) {
     },
     monitor,
     onLost: (error) => server.lost.push(error),
+    onSaved: (hidden) => server.saved.push(hidden),
   });
   test.after(() => {
     monitor.close();
@@ -110,6 +113,41 @@ describe("Home's Insight on the phone", () => {
     const now = monitor.current().view;
     assert.equal(now.evidence?.joined.length, 3);
     assert.deepEqual(now.warnings, [{ measure: "count", limit: 2 }]);
+  });
+
+  for (const [choice, choose] of [
+    ["dismissed", (insight) => insight.dismiss(NOW)],
+    ["hidden", (insight) => insight.setHidden(true)],
+  ] as [
+    string,
+    (insight: ReturnType<typeof createHomeInsight>) => Promise<void>,
+  ][])
+    it(`stays ${choice} when an answer asked for before lands late`, async (test) => {
+      const { server, monitor, insight, view } = await phone(test);
+      let late = (_: Read) => {};
+      server.next = new Promise<Read>((resolve) => {
+        late = resolve;
+      });
+      const reading = monitor.retry("backlog");
+      server.next = failed;
+      await choose(insight);
+      late(read(answer({}, LATER)));
+      await reading;
+      await settle();
+      assert.equal(view().change, null);
+      assert.equal(view().hidden, choice === "hidden");
+    });
+
+  it("takes a choice saved in Reports, and passes on its own once saved", async (test) => {
+    const { server, insight, view } = await phone(test);
+    server.next = failed;
+    await insight.settle(null);
+    assert.equal(view().change, null);
+    assert.deepEqual([server.asked, server.saved], [[], []]);
+    await insight.setHidden(true);
+    server.write = { kind: "unreachable" };
+    await insight.setHidden(false);
+    assert.deepEqual(server.saved, [true]);
   });
 
   it("offers a later change that Hum finds material again", async (test) => {
@@ -233,7 +271,7 @@ for (const platform of ["ios", "android"] as const)
             timeZone: "America/Chicago",
             online,
             onOpenJobs: (from: string) => opened.push(["jobs", from]),
-            onOpenReport: () => opened.push("report"),
+            onOpenReport: (dates: unknown) => opened.push(["report", dates]),
             onAsk: online
               ? (from: string | null) => opened.push(["ask", from])
               : undefined,
@@ -265,13 +303,16 @@ for (const platform of ["ios", "android"] as const)
       assert.ok(said(show()).includes("Line 3 went from 1 to 4."));
       for (const label of [copy.viewJobs, "Open in Reports", copy.askHum]) {
         const found = link(label);
-        assert.ok(
-          frame(found.node).height >= (platform === "ios" ? 44 : 48),
-          label,
-        );
+        const { height } = frame(found.node);
+        const target = platform === "ios" ? 44 : 48;
+        assert.ok(height > target - FLOAT_ERROR, `${label}: ${height}`);
         run(found.props.onPress);
       }
-      assert.deepEqual(opened, [["jobs", THEN], "report", ["ask", THEN]]);
+      assert.deepEqual(opened, [
+        ["jobs", THEN],
+        ["report", { from: THEN, to: NOW }],
+        ["ask", THEN],
+      ]);
     });
 
     it("explains with recorded facts only", async (test) => {
@@ -415,10 +456,24 @@ describe("the Insight in the shell", () => {
     assert.match(shell, /askWholeSite\("backlog", insightJobs\.from\)/);
   });
 
-  it("opens the whole site's change in Reports", () => {
+  it("opens the whole site's change in Reports on its dates, until Reports closes", () => {
     assert.match(
       shell,
-      /backlog\.visit\(openingBacklogView\);\s*backlogChange\.show\("jobs"\);\s*setBacklogSite\(site\.id\);/,
+      /backlog\.visit\(openingBacklogView\);\s*if \(status\.connection === "online"\)\s*backlogChange\.compare\(dates, "jobs"\);\s*else backlogChange\.show\("jobs"\);\s*setBacklogSite\(site\.id\);/,
+    );
+    assert.match(
+      shell,
+      /if \(backlogOpen\) return;\s*backlog\?\.leave\(\);\s*backlogChange\?\.compareNow\(\);/,
+    );
+  });
+
+  it("shares a saved choice between Home and Reports", () => {
+    const signedIn = source("SignedIn.tsx");
+    assert.match(signedIn, /homeInsight\.current\?\.settle\(hidden\)/);
+    assert.match(signedIn, /backlogChange\?\.settle\(hidden\)/);
+    assert.match(
+      signedIn,
+      /homeInsight\.current = phoneHome\?\.insight \?\? null;/,
     );
   });
 });

@@ -162,6 +162,13 @@ export function createMonitorSlot<T>({
 
   return {
     refresh,
+    async reread(): Promise<void> {
+      const request = inFlight;
+      inFlight = null;
+      queued = false;
+      request?.abort();
+      await refresh();
+    },
     clear() {
       const request = inFlight;
       inFlight = null;
@@ -366,6 +373,10 @@ export function createMonitor({
     refresh,
     async retry(widget: MonitorWidget): Promise<void> {
       await slots[widget].refresh();
+    },
+    /** Reads it again after a write, and drops an answer asked for before. */
+    async reread(widget: MonitorWidget): Promise<void> {
+      await slots[widget].reread();
     },
     async retryPin(id: string): Promise<void> {
       await pins.get(id)?.refresh();
