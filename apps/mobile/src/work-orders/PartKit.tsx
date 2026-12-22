@@ -32,14 +32,22 @@ import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
+import type { PickListTarget } from "./pick-list-arrival.ts";
 import { Input } from "./WorkOrdersScreen";
 
-export function PartKit({ host }: { host: ReservationHost }) {
+export function PartKit({
+  host,
+  pickList,
+}: {
+  host: ReservationHost;
+  pickList?: PickListTarget | undefined;
+}) {
   const [editor, setEditor] = useState<PartKitEditor | null>(null);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [writeBlocked, setWriteBlocked] = useState(false);
-  const heading = useRef<HostInstance>(null);
+  const ownHeading = useRef<HostInstance>(null);
+  const heading = pickList?.ref ?? ownHeading;
   const opener = useRef<HostInstance | null>(null);
   const { colors } = useShell();
   const service = host.source.kit;
@@ -99,7 +107,7 @@ export function PartKit({ host }: { host: ReservationHost }) {
   };
 
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View style={{ gap: spacing.sm }} onLayout={pickList?.onLayout}>
       <HumText
         ref={heading}
         accessibilityRole="header"

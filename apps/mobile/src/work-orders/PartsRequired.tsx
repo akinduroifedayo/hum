@@ -29,6 +29,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
 import { PartKit } from "./PartKit";
+import type { PickListTarget } from "./pick-list-arrival.ts";
 import { Choice, Input } from "./WorkOrdersScreen";
 
 export function PartsRequired(
@@ -36,6 +37,7 @@ export function PartsRequired(
     renderPurchase?:
       | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
       | undefined;
+    pickList?: PickListTarget | undefined;
   },
 ) {
   const [purchase, setPurchase] = useState<ShortagePurchase | null>(null);
@@ -203,7 +205,7 @@ export function PartsRequired(
             </View>
           ))
         ))}
-      {host.source.kit && <PartKit host={host} />}
+      {host.source.kit && <PartKit host={host} pickList={host.pickList} />}
       {access.reserve && (
         <TextButton
           align="start"

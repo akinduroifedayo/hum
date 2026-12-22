@@ -304,6 +304,7 @@ import {
 } from "./model.ts";
 import { PartsRequired, useLiveReservations } from "./PartsRequired";
 import { PlannerWeekScreen } from "./PlannerWeekScreen";
+import { usePickListArrival } from "./pick-list-arrival.ts";
 import {
   CheckpointScreen,
   CheckpointsScreen,
@@ -536,6 +537,8 @@ export type WorkOrderOpen =
       action?: "hold" | { checklistStep: string };
       /** From the Agent proposals list: scrolled to the proposal blocks (#572). */
       toProposals?: true;
+      /** From a kit or shortage on Home: scrolled to the Pick list once it loads. */
+      toPickList?: true;
     }
   | {
       kind: "new";
@@ -1286,6 +1289,7 @@ export function WorkOrderScreens({
         typeof open.action === "object" ? open.action.checklistStep : null
       }
       toProposals={open.toProposals === true}
+      toPickList={open.toPickList === true}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -1354,6 +1358,7 @@ function WorkOrderPage({
   openHold,
   initialStep,
   toProposals,
+  toPickList,
   onOpen,
   onClose,
   onMessage,
@@ -1373,6 +1378,7 @@ function WorkOrderPage({
   openHold: boolean;
   initialStep: string | null;
   toProposals: boolean;
+  toPickList: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -1435,8 +1441,10 @@ function WorkOrderPage({
   };
   const scroll = useRef<ScrollViewInstance>(null);
   const stops = useWorkIndex();
+  const pickList = usePickListArrival(toPickList, step.kind === "page", scroll);
   const readinessTitle = useRef<ComponentRef<typeof HumText>>(null);
   const showSection = (name: WorkStop) => {
+    pickList.stop();
     const target = stops.index.get(name);
     if (!target) return;
     scroll.current?.scrollTo({
@@ -1564,6 +1572,7 @@ function WorkOrderPage({
   );
   const canCloseOut = availableRows.some((row) => row.kind === "complete");
   const goToChecklist = (stepId?: string, number?: number, remaining = 0) => {
+    pickList.stop();
     const target = checklist?.state.sections
       .flatMap((section) => section.steps)
       .find((row) => row.step.id === stepId);
@@ -2596,6 +2605,7 @@ function WorkOrderPage({
                 data.may("readSiteRecords"),
               ].join("-")}
               source={reservations}
+              pickList={pickList.target}
               renderPurchase={renderPurchase}
               order={order}
               may={data.may}
@@ -2943,6 +2953,8 @@ function WorkOrderPage({
                 keyboardShouldPersistTaps="handled"
                 automaticallyAdjustKeyboardInsets={ios}
                 scrollEventThrottle={64}
+                onTouchStart={pickList.stop}
+                onContentSizeChange={pickList.follow}
                 onLayout={(e) => {
                   view.current.height = e.nativeEvent.layout.height;
                 }}

@@ -2596,6 +2596,8 @@ function Frame({
   const openHeldOrder = (open: WorkOrderPageOpen) => jobWait.ask(open, tab);
   const openHomeOrder = (id: string) =>
     openHeldOrder({ kind: "page", id, fromToday: true });
+  const openPickList = (id: string) =>
+    openHeldOrder({ kind: "page", id, fromToday: true, toPickList: true });
   const showPurchase =
     orderScope && purchaseOrder
       ? (target: PurchaseTarget | null) =>
@@ -2608,7 +2610,7 @@ function Frame({
   useEffect(() => {
     if (!homeOpeners) return;
     homeOpeners.current = {
-      openPickList: workOrders && openHomeOrder,
+      openPickList: workOrders && openPickList,
       openReceipt:
         showPurchase &&
         ((id, allocated) =>

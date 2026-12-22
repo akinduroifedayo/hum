@@ -477,7 +477,12 @@ describe("Home in the shell", () => {
       shell,
       /openHomeOrder = \(id: string\) =>\s*openHeldOrder\(\{ kind: "page", id, fromToday: true \}\)/,
     );
-    assert.match(shell, /openPickList: workOrders && openHomeOrder/);
+    assert.match(
+      shell,
+      /openPickList = \(id: string\) =>\s*openHeldOrder\(\{ kind: "page", id, fromToday: true, toPickList: true \}\)/,
+    );
+    assert.match(shell, /openPickList: workOrders && openPickList/);
+    assert.equal(shell.match(/toPickList: true/g)?.length, 1);
     assert.match(shell, /closePurchase\(\);\s*openHeldOrder\(/);
   });
 
