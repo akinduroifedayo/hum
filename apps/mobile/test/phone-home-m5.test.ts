@@ -530,6 +530,126 @@ describe("a Supervisor's crew", () => {
     assert.deepEqual(kinds(false), ["backlog", "site", "blocked", "existing"]);
   });
 
+  describe("with a Viewer's site group", () => {
+    const pmCompliance = (state: string) => ({
+      status: "ok" as const,
+      saved: {
+        savedAt: NOW.getTime(),
+        value: { site: { state } } as PmComplianceAnswer,
+      },
+    });
+    const kinds = (roles: Role[], over: Partial<RoleTodayInput> = {}) =>
+      crewed(roles, over).sections.map(({ kind }) => kind);
+
+    it("puts every measure before an idle Supervisor's crew and reviews", () => {
+      const over = { pmCompliance: pmCompliance("on_target") };
+      for (const roles of [
+        ["Viewer", "Supervisor"],
+        ["Viewer", "Supervisor", "Technician"],
+      ] as Role[][])
+        assert.deepEqual(
+          kinds(roles, over),
+          ["pmCompliance", "backlog", "site", "crew", "review"],
+          roles.join(),
+        );
+      assert.deepEqual(
+        kinds(["Viewer", "Supervisor", "Technician"], {
+          ...over,
+          plateInProgress: true,
+        }),
+        ["crew", "pmCompliance", "backlog", "site", "review"],
+      );
+    });
+
+    it("gives the lift to a miss, then to a waiting review", () => {
+      for (const [state, lift, lifted] of [
+        ["below_target", "offTarget", "pmCompliance"],
+        ["on_target", "approval", "review"],
+      ] as const) {
+        const today = crewed(["Viewer", "Supervisor"], {
+          pmCompliance: pmCompliance(state),
+        });
+        assert.equal(today.lift, lift);
+        assert.deepEqual(
+          today.sections.flatMap((each) =>
+            "lifted" in each && each.lifted ? [each.kind] : [],
+          ),
+          [lifted],
+        );
+      }
+    });
+
+    it("comes before an Admin's reviews, with the Insight after the site", () => {
+      const today = crewed(["Viewer", "Admin"]);
+      assert.equal(today.frame, "existing");
+      assert.deepEqual(
+        today.sections.map(({ kind }) => kind),
+        ["site", "review"],
+      );
+      assert.deepEqual(mainWork(today), ["site"]);
+      assert.equal(today.lift, "approval");
+      assert.deepEqual(kinds(["Viewer", "Admin", "Technician"]), [
+        "site",
+        "review",
+      ]);
+    });
+
+    it("comes before a Team lead's blocked jobs only while they're idle", () => {
+      for (const [roles, rest] of [
+        [["Viewer", "Team lead"], []],
+        [["Viewer", "Team lead", "Admin"], ["review"]],
+        [["Viewer", "Team lead", "Planner"], ["week"]],
+      ] as [Role[], string[]][]) {
+        assert.deepEqual(kinds(roles), ["site", "blocked", ...rest]);
+        assert.deepEqual(kinds(roles, { plateInProgress: true }), [
+          "blocked",
+          "site",
+          ...rest,
+        ]);
+      }
+    });
+
+    it("counts a company-wide Viewer role like one held at the site", () => {
+      const { shown } = input(["Supervisor", "Viewer"]);
+      assert.deepEqual(
+        kinds(["Supervisor", "Viewer"], {
+          shown: { ...shown, companyRole: "Viewer" },
+        }),
+        ["backlog", "site", "crew", "review"],
+      );
+    });
+
+    it("withholds a measure whose own read was refused", () => {
+      const gone = { status: "gone", saved: null } as const;
+      const today = crewed(["Viewer", "Supervisor"], {
+        pmCompliance: gone,
+        backlog: gone,
+      });
+      assert.partialDeepStrictEqual(
+        today.sections.find(({ kind }) => kind === "site"),
+        { above: ["pm_compliance", "backlog"] },
+      );
+    });
+
+    it("goes for a guest or without the site's records", () => {
+      for (const roles of [
+        ["Viewer", "Admin"],
+        ["Viewer", "Team lead"],
+        ["Viewer", "Supervisor", "Technician"],
+      ] as Role[][]) {
+        assert.deepEqual(kinds(roles, { guest: true }), []);
+        assert.deepEqual(kinds(roles, { may: () => false }), []);
+      }
+    });
+  });
+
+  it("puts a Team lead's blocked jobs before an Admin's reviews", () => {
+    assert.deepEqual(
+      crewed(["Team lead", "Admin"]).sections.map(({ kind }) => kind),
+      ["blocked", "review"],
+    );
+  });
+
   it("says how long, where, what's stuck and what's next, each job once", () => {
     const { member, crew } = ash(crewed(["Supervisor"]));
     assert.equal(member.startedAt, NOW.getTime() - 45 * 60_000);

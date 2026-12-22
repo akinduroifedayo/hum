@@ -441,17 +441,37 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     !guest && work && (held.includes("Supervisor") || held.includes("Admin"))
       ? reviewSectionOf(work, input)
       : null;
+  const showsSite =
+    !guest && reads && (held.includes("Manager") || held.includes("Viewer"));
+  const showsBlocked =
+    !guest &&
+    reads &&
+    held.includes("Team lead") &&
+    !held.includes("Supervisor");
+  // A refusal from a dedicated reader takes precedence over the last site read.
+  const withheld: SiteMeasure[] = [];
+  if (showsSite && input.pmCompliance?.status === "gone")
+    withheld.push("pm_compliance");
+  if (showsSite && input.backlog?.status === "gone") withheld.push("backlog");
   if (mine.length === 0) {
     const lift = liftOf([
       ...personal,
       ...(review?.state === "ready" ? (["approval"] as const) : []),
     ]);
+    const groups: RoleSection[] = [];
+    if (showsSite) groups.push({ kind: "site", above: withheld });
+    if (showsBlocked)
+      groups.splice(personal.length > 0 ? 0 : groups.length, 0, {
+        kind: "blocked",
+      });
+    if (review) groups.push({ ...review, lifted: lift === "approval" });
+    const panelsDrawIt = groups.length === 1 && !review;
     return {
       key,
       frame: plate ? "plate" : "existing",
       facts: [],
       entry: true,
-      sections: review ? [{ ...review, lifted: lift === "approval" }] : [],
+      sections: panelsDrawIt ? [] : groups,
       lift,
     };
   }
@@ -460,8 +480,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   const sections: RoleSection[] = [];
   let shift: string | null = null;
 
-  if (reads && held.includes("Team lead") && !mine.includes("Supervisor"))
-    sections.push({ kind: "blocked" });
+  if (showsBlocked) sections.push({ kind: "blocked" });
   if (mine.includes("Supervisor") && work) {
     const crews = crewsOf(input, work);
     if (crews.length > 0) {
@@ -495,7 +514,6 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   const requests =
     mine.includes("Requester") && input.requests?.opens ? input.requests : null;
   if (requests) sections.push(requestsOf(requests, input, today, state));
-  if (review) sections.push(review);
   const measured =
     reads && (mine.includes("Manager") || mine.includes("Supervisor"));
   const slot =
@@ -515,13 +533,6 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       "whole_site",
     ).lead !== null;
   const site = measured && mine.includes("Manager") ? input.site : undefined;
-  // A refusal from a dedicated reader takes precedence over the last site read.
-  const withheld: SiteMeasure[] = [];
-  if (site && input.pmCompliance?.status === "gone")
-    withheld.push("pm_compliance");
-  if (site && input.backlog?.status === "gone") withheld.push("backlog");
-  if (mine.includes("Manager") || mine.includes("Storekeeper"))
-    sections.push({ kind: "existing" });
   const led: SiteMeasure | null =
     site?.lead ??
     (compliance?.tone === "amber"
@@ -544,19 +555,29 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   const offTarget = site
     ? site.lifts && input.sync.online && leadIsCurrent
     : compliance?.lifted === true;
-  // A Supervisor's jobs to review come before the measures (M5).
-  const reviewLeads =
+  const reviewMayLift =
     !mine.includes("Manager") &&
     review !== null &&
     (compliance !== null || backlogSlot !== null);
-  const reviewLifts = reviewLeads && review.rows.length > 0;
+  // A Supervisor's jobs to review come before the measures (M5), unless the
+  // site group is here to come first.
+  const reviewLeads = reviewMayLift && !showsSite;
+  const reviewLifts = reviewMayLift && review.rows.length > 0;
   const lift = liftOf([
     ...personal,
-    ...(offTarget && !reviewLifts ? (["offTarget"] as const) : []),
+    ...(offTarget && !(reviewLeads && reviewLifts)
+      ? (["offTarget"] as const)
+      : []),
     ...(reviewLifts ? (["approval"] as const) : []),
   ]);
+  const reviews: RoleSection[] = review
+    ? [{ ...review, lifted: lift === "approval" }]
+    : [];
+  if (!reviewLeads) sections.push(...reviews);
+  if (mine.includes("Manager") || mine.includes("Storekeeper"))
+    sections.push({ kind: "existing" });
   const dated =
-    planner || sections.some((s) => s.kind === "crew" || s.kind === "review");
+    planner || review !== null || sections.some((s) => s.kind === "crew");
   const period = rangeText(PM_COMPLIANCE_START);
   const measures: RoleSection[] = [];
   if (siteLead)
@@ -589,19 +610,18 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     if (site?.lead === "backlog") measures.unshift(backlog);
     else measures.push(backlog);
   }
-  if (reads && (mine.includes("Manager") || held.includes("Viewer")))
+  if (showsSite)
     measures.push({
       kind: "site",
       above: [...withheld, ...measures.flatMap(measureOf)],
     });
-  if (reviewLeads) sections.splice(sections.indexOf(review), 1);
   const underCrew =
     (sections[0]?.kind === "crew" || sections[0]?.kind === "blocked") &&
-    (personal.length > 0 || !mine.includes("Manager"));
+    (personal.length > 0 || !showsSite);
   sections.splice(
     underCrew ? 1 : 0,
     0,
-    ...(reviewLeads ? [{ ...review, lifted: lift === "approval" }] : []),
+    ...(reviewLeads ? reviews : []),
     ...measures,
   );
 
