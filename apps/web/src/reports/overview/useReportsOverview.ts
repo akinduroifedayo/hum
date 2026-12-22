@@ -8,15 +8,13 @@ import {
 } from "../../pm-compliance-model.ts";
 import { usePmRead } from "../../pms/usePms.ts";
 import {
-  createWorkOrdersApi,
-  type WorkOrdersApi,
-} from "../../work-orders-api.ts";
-import {
   createOverviewHistoryApi,
+  keepOverviewHistory,
+  type OverviewHistory,
+  overviewHistoryOf,
   readOverviewHistory,
 } from "./overview-history-api.ts";
 import {
-  type OverviewReadings,
   type OverviewView,
   openingOverviewView,
   overviewInstants,
@@ -26,7 +24,6 @@ import {
 import { useOverviewLayout } from "./useOverviewLayout.ts";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
-const NO_READINGS: OverviewReadings = new Map();
 const DUE: PmComplianceScope = { number: "due", group: { kind: "site" } };
 
 export interface OverviewPlace {
@@ -43,8 +40,6 @@ interface Reading {
   active: boolean;
   online: boolean;
   onSignedOut: () => void;
-  /** Where the opened dates come from; the shell's own, if it has one. */
-  workOrders?: Pick<WorkOrdersApi, "list">;
 }
 
 /**
@@ -58,7 +53,6 @@ export function useReportsOverview({
   active,
   online,
   onSignedOut,
-  workOrders,
 }: Reading) {
   const [chosen, setChosen] = useState({ siteId, view: openingOverviewView });
   const view = chosen.siteId === siteId ? chosen.view : openingOverviewView;
@@ -84,22 +78,9 @@ export function useReportsOverview({
     onSignedOut,
   });
 
-  const ordersApi = useMemo(
-    () => workOrders ?? createWorkOrdersApi(),
-    [workOrders],
-  );
-  const loadOrders = useCallback(
-    () => ordersApi.list(siteId),
-    [ordersApi, siteId],
-  );
-  const dated = usePmRead(siteId, reading, online, loadOrders, onSignedOut);
-  const workOrderRows = dated.saved?.value.work_orders ?? null;
   const opened = useMemo(
-    () =>
-      workOrderRows && backlog
-        ? overviewOpened(workOrderRows, backlog.orders, timeZone)
-        : null,
-    [backlog, timeZone, workOrderRows],
+    () => overviewOpened(backlog?.orders ?? [], timeZone),
+    [backlog, timeZone],
   );
 
   const [kept, setKept] = useState<{
@@ -169,14 +150,12 @@ export function useReportsOverview({
   const reloadHistory = history.reload;
   const reloadPm = pm.reload;
   const reloadCycles = cycles.reload;
-  const reloadOpened = dated.reload;
   const retry = useCallback(() => {
     reloadCurrent();
-    reloadOpened();
     reloadHistory();
     reloadPm();
     reloadCycles();
-  }, [reloadCurrent, reloadOpened, reloadHistory, reloadPm, reloadCycles]);
+  }, [reloadCurrent, reloadHistory, reloadPm, reloadCycles]);
 
   return {
     may:
@@ -193,12 +172,7 @@ export function useReportsOverview({
     anchor,
     history,
     layout,
-    opened: {
-      dates: opened,
-      failed: dated.failed,
-      busy: dated.busy,
-      reload: dated.reload,
-    },
+    opened,
     range,
     pm: { value: pm.saved?.value ?? null, failed: pm.failed, busy: pm.busy },
     cycles: {
@@ -220,18 +194,17 @@ function useOverviewHistory({
   active,
   online,
   onSignedOut,
-}: Omit<Reading, "timeZone" | "may" | "workOrders"> & {
+}: Omit<Reading, "timeZone" | "may"> & {
   instants: readonly string[];
 }) {
   const api = useMemo(() => createOverviewHistoryApi(), []);
-  const [saved, setSaved] = useState({ siteId, readings: NO_READINGS });
-  const [failure, setFailure] = useState<{
-    siteId: string;
-    error: string;
-  } | null>(null);
+  const [kept, setKept] = useState<OverviewHistory | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const readings = saved.siteId === siteId ? saved.readings : NO_READINGS;
-  const failed = failure?.siteId === siteId ? failure.error : null;
+  const { readings, error: failed } = overviewHistoryOf(kept, siteId);
+  const forgetFailure = useCallback(
+    () => setKept((was) => (was?.error ? { ...was, error: null } : was)),
+    [],
+  );
   const refused = pmComplianceRefused(failed);
   const missing = useMemo(
     () => instants.filter((at) => !readings.has(at)),
@@ -239,34 +212,16 @@ function useOverviewHistory({
   );
 
   useEffect(() => {
-    if (!active) setFailure(null);
-  }, [active]);
+    if (!active) forgetFailure();
+  }, [active, forgetFailure]);
 
   useEffect(() => {
     void attempt;
     if (!active || !online || refused || missing.length === 0) return;
-    const stop = new AbortController();
-    void readOverviewHistory(missing, (at) =>
-      api.at(siteId, at, stop.signal),
-    ).then((answer) => {
-      if (stop.signal.aborted) return;
-      const { error } = answer;
-      setFailure(error === null ? null : { siteId, error });
-      if (error !== null && SIGNED_OUT.includes(error)) onSignedOut();
-      if (pmComplianceRefused(error)) {
-        setSaved({ siteId, readings: NO_READINGS });
-        return;
-      }
-      if (answer.readings.size === 0) return;
-      setSaved((was) => ({
-        siteId,
-        readings: new Map([
-          ...(was.siteId === siteId ? was.readings : NO_READINGS),
-          ...answer.readings,
-        ]),
-      }));
+    return readOverviewHistory(api, siteId, missing, (result) => {
+      if (!result.ok && SIGNED_OUT.includes(result.error.error)) onSignedOut();
+      setKept((was) => keepOverviewHistory(was, siteId, result));
     });
-    return () => stop.abort();
   }, [active, api, attempt, missing, online, onSignedOut, refused, siteId]);
 
   return {
@@ -274,8 +229,8 @@ function useOverviewHistory({
     failed,
     busy: active && online && failed === null && missing.length > 0,
     reload: useCallback(() => {
-      setFailure(null);
+      forgetFailure();
       setAttempt((n) => n + 1);
-    }, []),
+    }, [forgetFailure]),
   };
 }

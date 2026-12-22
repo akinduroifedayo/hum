@@ -22,7 +22,6 @@ import {
   type ReportOverviewBreakdown,
   type ReportOverviewSettings,
   siteToday,
-  type WorkOrder,
 } from "@hum/session";
 
 export const overviewWeeks = [4, 8, 12] as const;
@@ -71,7 +70,7 @@ export const openingOverviewView: OverviewView = {
   pmSort: { field: "result", direction: "desc" },
 };
 
-/** When each open work order was opened, from its own record. */
+/** When each open work order was last opened; those with no date are left out. */
 export type OverviewOpened = ReadonlyMap<string, { at: number; day: string }>;
 
 export interface OverviewOpenedOn {
@@ -85,8 +84,7 @@ export type OverviewExport =
   | {
       records: "open";
       orders: readonly BacklogOrder[];
-      /** Null while the opened dates aren't loaded, and the column isn't shown. */
-      openedOn: OverviewOpenedLookup | null;
+      openedOn: OverviewOpenedLookup;
       day: string;
     }
   | {
@@ -119,8 +117,7 @@ export interface OverviewSource {
   /** The instant the weekly readings count back from. */
   anchor: string;
   readings: OverviewReadings;
-  /** Null until the work orders' own dates are in. */
-  opened: OverviewOpened | null;
+  opened: OverviewOpened;
   view: OverviewView;
   timeZone: string;
 }
@@ -210,29 +207,24 @@ export function overviewGap(
   return gap ? { recordedFrom: null } : null;
 }
 
-/** `target_from` is when the work order was made, offline ones included. */
 export function overviewOpened(
-  workOrders: readonly Pick<WorkOrder, "id" | "target_from">[],
-  open: readonly Pick<BacklogOrder, "id">[],
+  orders: readonly Pick<BacklogOrder, "id" | "opened_at">[],
   timeZone: string,
 ): OverviewOpened {
-  const ids = new Set(open.map(({ id }) => id));
-  return new Map(
-    workOrders
-      .filter(({ id }) => ids.has(id))
-      .map(({ id, target_from }) => {
-        const at = Date.parse(target_from);
-        return [id, { at, day: siteToday(new Date(at), timeZone) }];
-      }),
-  );
+  const opened = new Map<string, { at: number; day: string }>();
+  for (const { id, opened_at } of orders) {
+    if (!opened_at) continue;
+    const at = new Date(opened_at);
+    opened.set(id, { at: at.getTime(), day: siteToday(at, timeZone) });
+  }
+  return opened;
 }
 
 export function overviewOpenedOn({
   opened,
   backlog,
   timeZone,
-}: OverviewSource): OverviewOpenedLookup | null {
-  if (!opened) return null;
+}: OverviewSource): OverviewOpenedLookup {
   const today = siteToday(new Date(backlog.as_of), timeZone);
   return (id) => {
     const day = opened.get(id)?.day;
@@ -251,11 +243,9 @@ export function overviewAgeOf(opened: OverviewOpenedOn | null): OverviewAge {
 }
 
 /** Whether anything narrows the open work listed. */
-export const overviewNarrowed = ({
-  opened,
-  view,
-}: Pick<OverviewSource, "opened" | "view">): boolean =>
-  (opened !== null && (view.openedBy !== null || view.age !== null)) ||
+export const overviewNarrowed = (view: OverviewView): boolean =>
+  view.openedBy !== null ||
+  view.age !== null ||
   Object.values(view.backlog.filters).some((id) => id !== null);
 
 export interface OverviewOpenRecords {
@@ -271,7 +261,6 @@ export function overviewOpenRecords(
   const { backlog, opened, view } = source;
   const { orders } = backlogReport(backlog.orders, view.backlog);
   const openedOn = overviewOpenedOn(source);
-  if (!opened || !openedOn) return { orders, undated: 0 };
   const aged =
     view.age === null
       ? orders
@@ -315,7 +304,6 @@ export function overviewGroups(
   const { backlog, anchor, readings, view } = source;
   if (by === "age") {
     const openedOn = overviewOpenedOn(source);
-    if (!openedOn) return [];
     const { orders } = backlogReport(backlog.orders, view.backlog);
     return overviewAges
       .map(({ id }) => ({
@@ -414,14 +402,11 @@ export function overviewCycles(
   );
 }
 
-/** The column the list is in order of; the opened date only once it is in. */
-export const overviewSort = ({
-  opened,
-  view,
-}: Pick<OverviewSource, "opened" | "view">): OverviewSort =>
-  opened && view.openedSort !== null
-    ? { field: "opened", direction: view.openedSort }
-    : view.backlog.sort;
+/** The column the list is in order of. */
+export const overviewSort = (view: OverviewView): OverviewSort =>
+  view.openedSort === null
+    ? view.backlog.sort
+    : { field: "opened", direction: view.openedSort };
 
 /** Turns the column round, or opens it with the most useful end first. */
 export function sortOverview(

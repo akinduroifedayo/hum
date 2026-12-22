@@ -186,7 +186,7 @@ export function ReportsOverview({
         backlog,
         anchor: report.anchor ?? backlog.as_of,
         readings: report.history.readings,
-        opened: report.opened.dates,
+        opened: report.opened,
         view,
         timeZone,
       }
@@ -626,9 +626,6 @@ function TrendCard({
   const first = points[0]?.current.day ?? "";
   const last = points.at(-1)?.current.day ?? "";
   const dates = { from: pmDayText(first), to: pmDayText(last) };
-  const select = source.opened
-    ? (ago: number) => report.show(chooseOverviewOpenedBy(view, ago))
-    : undefined;
   return (
     <section className="rov-card wash-card" aria-labelledby={title}>
       <header className="rov-card-head">
@@ -670,8 +667,8 @@ function TrendCard({
             points={points}
             settings={settings}
             limit={limit}
-            selected={select ? view.openedBy : null}
-            onSelect={select}
+            selected={view.openedBy}
+            onSelect={(ago) => report.show(chooseOverviewOpenedBy(view, ago))}
           />
         </Suspense>
       </div>
@@ -800,9 +797,6 @@ function BreakdownCard({
           </p>
         </div>
       </header>
-      {by === "age" && !source.opened ? (
-        <p className="rov-note">{t("web.reports-overview.ageMissing")}</p>
-      ) : null}
       <div className="rov-plot is-small">
         <Suspense fallback={null}>
           <BreakdownPlot
@@ -880,8 +874,8 @@ function Ledger({
   const { view } = source;
   const { show, range } = report;
   const { orders, undated } = overviewOpenRecords(source);
-  const filtered = overviewNarrowed(source);
-  const sort = overviewSort(source);
+  const filtered = overviewNarrowed(view);
+  const sort = overviewSort(view);
   const due = report.pm.value?.site.due;
   const open = view.records === "open";
   const past = points.filter(({ ago }) => ago > 0).reverse();
@@ -916,31 +910,28 @@ function Ledger({
                 {backlogReportCopy.clearFilters}
               </button>
             ) : null}
-            {source.opened ? (
-              <Choice
-                label={t("web.reports-overview.opened")}
-                value={view.openedBy === null ? "" : String(view.openedBy)}
-                onChange={(ago) =>
-                  show({ ...view, openedBy: ago === "" ? null : Number(ago) })
-                }
-              >
-                <option value="">{t("web.reports-overview.openedAny")}</option>
-                {past.map(({ ago, current }) => (
-                  <option key={ago} value={ago}>
-                    {t("web.reports-overview.openedBy", {
-                      date: pmDayText(current.day),
-                    })}
-                  </option>
-                ))}
-              </Choice>
-            ) : null}
+            <Choice
+              label={t("web.reports-overview.opened")}
+              value={view.openedBy === null ? "" : String(view.openedBy)}
+              onChange={(ago) =>
+                show({ ...view, openedBy: ago === "" ? null : Number(ago) })
+              }
+            >
+              <option value="">{t("web.reports-overview.openedAny")}</option>
+              {past.map(({ ago, current }) => (
+                <option key={ago} value={ago}>
+                  {t("web.reports-overview.openedBy", {
+                    date: pmDayText(current.day),
+                  })}
+                </option>
+              ))}
+            </Choice>
           </div>
         ) : null}
       </div>
       {open ? (
         <>
           <RecordsNote source={source} undated={undated} />
-          {source.opened ? null : <OpenedNote report={report} />}
           {orders.length > 0 ? (
             <>
               <OrdersTable
@@ -1016,19 +1007,19 @@ function RecordsNote({
   source: OverviewSource;
   undated: number;
 }) {
-  const { view, backlog, opened } = source;
+  const { view, backlog } = source;
   const { assignee } = view.backlog.filters;
   const person = backlog.orders
     .flatMap((order) => order.assigned)
     .find(({ id }) => id === assignee);
   const notes = [
-    opened && view.openedBy !== null
+    view.openedBy !== null
       ? t("web.reports-overview.openedNote", {
           date: pmDayText(overviewDay(source, view.openedBy).day),
         })
       : null,
     undated > 0 ? t("web.reports-overview.undated", { count: undated }) : null,
-    opened && view.age !== null
+    view.age !== null
       ? t("web.reports-overview.ageNote", { age: overviewAgeText(view.age) })
       : null,
     person
@@ -1038,27 +1029,6 @@ function RecordsNote({
   return (
     <p className="rov-note is-ledger" role="status">
       {notes.join(" ")}
-    </p>
-  );
-}
-
-function OpenedNote({
-  report: { online, opened },
-}: {
-  report: ReportsOverviewRead;
-}) {
-  if (online && opened.failed)
-    return (
-      <div className="rov-notice is-ledger" role="alert">
-        <p>{t("web.reports-overview.openedFailed")}</p>
-        <TryAgain onClick={opened.reload} busy={opened.busy} />
-      </div>
-    );
-  return (
-    <p className="rov-note is-ledger">
-      {online
-        ? t("web.reports-overview.openedLoading")
-        : t("web.reports-overview.openedOffline")}
     </p>
   );
 }
@@ -1136,8 +1106,7 @@ export function OrdersTable({
   onOpen,
 }: {
   orders: readonly BacklogOrder[];
-  /** Null while the opened dates aren't loaded, and the column isn't shown. */
-  openedOn: OverviewOpenedLookup | null;
+  openedOn: OverviewOpenedLookup;
   sort: OverviewSort;
   onSort: (field: OverviewSort["field"]) => void;
   onOpen: OpenRecord;
@@ -1171,14 +1140,12 @@ export function OrdersTable({
             label={backlogReportCopy.status}
             className="rov-wide"
           />
-          {openedOn ? (
-            <SortHead
-              {...head}
-              field="opened"
-              label={t("web.reports-overview.opened")}
-              className="rov-wide"
-            />
-          ) : null}
+          <SortHead
+            {...head}
+            field="opened"
+            label={t("web.reports-overview.opened")}
+            className="rov-wide"
+          />
           <SortHead
             {...head}
             field="labour"
@@ -1194,7 +1161,7 @@ export function OrdersTable({
             "assignee",
             "status",
           ]).map(({ text }) => text);
-          const opened = openedOn?.(order.id) ?? null;
+          const opened = openedOn(order.id);
           const daysOpen = opened ? overviewDaysOpenText(opened) : null;
           return (
             <tr
@@ -1228,14 +1195,10 @@ export function OrdersTable({
               <td className="rov-wide">{priority}</td>
               <td className="rov-wide">{assignee}</td>
               <td className="rov-wide">{status}</td>
-              {openedOn ? (
-                <td className="rov-wide">
-                  {overviewOpenedDayText(opened)}
-                  {daysOpen ? (
-                    <span className="rov-sub">{daysOpen}</span>
-                  ) : null}
-                </td>
-              ) : null}
+              <td className="rov-wide">
+                {overviewOpenedDayText(opened)}
+                {daysOpen ? <span className="rov-sub">{daysOpen}</span> : null}
+              </td>
               <td className="rov-num">{labourEstimateText(order)}</td>
             </tr>
           );

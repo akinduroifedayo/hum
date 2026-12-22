@@ -546,6 +546,29 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "ask/AskHum.tsx": [
+    own(
+      "Ask Hum checks access in the panel",
+      [
+        ["ask/ask.css", /\.ask-panel\s*\{[^}]*background: var\(--bg-sheet\)/],
+        ["ask/AskHum.tsx", /<SkeletonLines rows=\{3\}/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/library/pieces.tsx": [
+    own(
+      "Report library loads in its dialog",
+      [
+        [
+          "reports/library/report-library.css",
+          /\.rl-dialog\s*\{[^}]*background: var\(--bg-sheet\)/,
+        ],
+        ["reports/library/pieces.tsx", /<SkeletonLines label=/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "reports/overview/ReportsOverview.tsx": [
     own(
       "Reports overview, in its card on the wash",

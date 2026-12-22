@@ -13,9 +13,12 @@ import {
   type SavedReportOverviewView,
 } from "@hum/session";
 import ts from "typescript";
+import { observeWrites, writeSignal } from "../src/api-call.ts";
 import { createReportOverviewViewsApi } from "../src/report-overview-views-api.ts";
 import {
   createOverviewHistoryApi,
+  keepOverviewHistory,
+  overviewHistoryOf,
   readOverviewHistory,
 } from "../src/reports/overview/overview-history-api.ts";
 import {
@@ -132,12 +135,17 @@ const unavailable: BacklogAnswer = {
   reason: "before_history",
   recorded_from: "2026-12-10T15:00:00.000Z",
 };
+/** Belt opened 20 days ago late in the site's evening, guard 3 days ago, seal never dated. */
 const belt = order("1", "Inspect belt", {
   priority: 1,
   assigned: [{ id: "p-1", name: "Dana Reyes" }],
+  opened_at: "2026-12-02T03:00:00.000Z",
 });
-const guard = order("2", "Fix guard");
-const gone = order("3", "Replace seal");
+const guard = order("2", "Fix guard", {
+  opened_at: "2026-12-18T15:00:00.000Z",
+});
+const gone = order("3", "Replace seal", { opened_at: null });
+const opened = overviewOpened([belt, guard, gone], "America/Chicago");
 const readings = (byWeek: Record<number, BacklogAnswer>) =>
   new Map(
     Object.entries(byWeek).map(([ago, answer]) => [
@@ -150,21 +158,11 @@ const source = (over: Partial<OverviewSource> = {}): OverviewSource => ({
   backlog: backlog([belt, guard]),
   anchor: AS_OF,
   readings: new Map(),
-  opened: null,
+  opened,
   view: four,
   timeZone: "America/Chicago",
   ...over,
 });
-/** Belt opened 20 days ago late in the site's evening, guard 3 days ago, seal never dated. */
-const opened = overviewOpened(
-  [
-    { id: "1", target_from: "2026-12-02T03:00:00.000Z" },
-    { id: "2", target_from: "2026-12-18T15:00:00.000Z" },
-    { id: "closed", target_from: "2026-01-01T00:00:00.000Z" },
-  ],
-  [belt, guard, gone],
-  "America/Chicago",
-);
 const ids = (orders: readonly { id: string }[]) => orders.map(({ id }) => id);
 const pmAnswer = (rate: number, target: number | null) =>
   ({
@@ -221,18 +219,18 @@ describe("the overview's numbers", () => {
   });
 
   it("takes the opened date from the work order, on the site's own day", () => {
-    assert.deepEqual([...opened.keys()], ["1", "2"]);
-    const on = overviewOpenedOn(source({ opened }));
-    assert.deepEqual(on?.("1"), { day: "2026-12-01", days: 20 });
-    assert.deepEqual(on?.("2"), { day: "2026-12-18", days: 3 });
-    assert.equal(on?.("3"), null);
-    assert.equal(overviewOpenedOn(source()), null);
+    const on = overviewOpenedOn(source());
+    assert.deepEqual(on("1"), { day: "2026-12-01", days: 20 });
+    assert.deepEqual(on("2"), { day: "2026-12-18", days: 3 });
+    assert.equal(on("3"), null);
+    const absent = overviewOpened([order("4", "Grease chain")], "UTC");
+    assert.equal(overviewOpenedOn(source({ opened: absent }))("4"), null);
   });
 
   it("lists work opened on or before a date, and counts what has no date", () => {
     const view = chooseOverviewOpenedBy(four, 1);
-    const all = { backlog: backlog([belt, guard, gone]), view };
-    const picked = overviewOpenRecords(source({ ...all, opened }));
+    const all = { backlog: backlog([belt, guard, gone]) };
+    const picked = overviewOpenRecords(source({ ...all, view }));
     assert.deepEqual(ids(picked.orders), ["1"]);
     assert.equal(picked.undated, 1);
     assert.equal(overviewOpenRecords(source(all)).orders.length, 3);
@@ -240,7 +238,7 @@ describe("the overview's numbers", () => {
   });
 
   it("groups by age, narrows to one age and puts the oldest first", () => {
-    const all = { backlog: backlog([gone, guard, belt]), opened };
+    const all = { backlog: backlog([gone, guard, belt]) };
     assert.deepEqual(
       overviewGroups(source(all), "age").map(({ id, orders }) => [
         id,
@@ -254,7 +252,6 @@ describe("the overview's numbers", () => {
         ["unknown", ["3"]],
       ],
     );
-    assert.deepEqual(overviewGroups(source(), "age"), []);
     const month = toggleOverviewFilter(four, "age", "month");
     assert.deepEqual(
       ids(overviewOpenRecords(source({ ...all, view: month })).orders),
@@ -263,7 +260,7 @@ describe("the overview's numbers", () => {
     const sorted = sortOverview(four, four.backlog.sort, "opened");
     const listed = source({ ...all, view: sorted });
     assert.deepEqual(ids(overviewOpenRecords(listed).orders), ["1", "2", "3"]);
-    const turned = sortOverview(sorted, overviewSort(listed), "opened");
+    const turned = sortOverview(sorted, overviewSort(sorted), "opened");
     assert.deepEqual(
       ids(overviewOpenRecords(source({ ...all, view: turned })).orders),
       ["2", "1", "3"],
@@ -352,52 +349,117 @@ describe("the overview's numbers", () => {
 });
 
 describe("the earlier readings", () => {
-  it("asks for Backlog on that date", async () => {
-    const asked: string[] = [];
-    const answer = await createOverviewHistoryApi(async (path) => {
-      asked.push(String(path));
-      return new Response(JSON.stringify(unavailable), { status: 200 });
-    }).at("site-1", AS_OF);
+  const instants = overviewInstants(AS_OF, 12);
+  const answers = (site_id: string, asked: readonly string[] = instants) =>
+    asked.map((as_of) => backlog([belt], { as_of, site_id }));
+  const refusal = (error: string) => ({ ok: false, error: { error } }) as const;
+  const loaded = (site: string) =>
+    keepOverviewHistory(null, site, {
+      ok: true,
+      value: new Map([[AS_OF, backlog([belt], { site_id: site })]]),
+    });
+
+  it("asks for every date in one request, without counting as a write", async () => {
+    const asked: { path: string; method?: string; body: unknown }[] = [];
+    const before = writeSignal.current();
+    const answer = await createOverviewHistoryApi(
+      observeWrites(async (path, init) => {
+        asked.push({
+          path: String(path),
+          method: init?.method,
+          body: JSON.parse(String(init?.body)),
+        });
+        return Response.json({ readings: answers("site-1") });
+      }),
+    ).read("site-1", instants);
+    assert.equal(instants.length, 23);
     assert.deepEqual(asked, [
-      "/api/sites/site-1/backlog?at=2026-12-21T15%3A00%3A00.000Z",
+      {
+        path: "/api/sites/site-1/backlog/history",
+        method: "POST",
+        body: { instants },
+      },
     ]);
-    assert.deepEqual(answer, { ok: true, value: unavailable });
+    assert.ok(answer.ok);
+    assert.deepEqual([...answer.value.keys()], instants);
+    assert.equal(writeSignal.current(), before);
   });
 
-  it("keeps the dates that load when one fails, a few at a time", async () => {
-    let running = 0;
-    let most = 0;
-    const answer = await readOverviewHistory(
-      overviewInstants(AS_OF, 12),
-      async (at) => {
-        running += 1;
-        most = Math.max(most, running);
-        await new Promise((done) => setImmediate(done));
-        running -= 1;
-        return at === overviewInstant(AS_OF, 3)
-          ? { ok: false, error: { error: "server_error" } }
-          : { ok: true, value: backlog([]) };
-      },
-    );
-    assert.equal(answer.readings.size, 22);
-    assert.equal(answer.error, "server_error");
-    assert.equal(most, 4);
+  it("refuses an answer of another site or for other dates", async () => {
+    const read = (readings: BacklogAnswer[]) =>
+      createOverviewHistoryApi(async () => Response.json({ readings })).read(
+        "site-1",
+        instants,
+      );
+    assert.equal((await read(answers("site-2"))).ok, false);
+    assert.equal((await read(answers("site-1").slice(1))).ok, false);
+    assert.equal((await read(answers("site-1").reverse())).ok, false);
   });
 
-  it("stops and keeps nothing once access ends", async () => {
-    let asked = 0;
-    const answer = await readOverviewHistory(
-      overviewInstants(AS_OF, 12),
-      async () => {
-        asked += 1;
-        return asked === 1
-          ? { ok: true, value: backlog([belt]) }
-          : { ok: false, error: { error: "not_found" } };
-      },
+  it("drops an answer that lands after the site changed", async () => {
+    const waiting = new Map<string, () => void>();
+    const api = createOverviewHistoryApi(async (path) => {
+      const site = String(path).split("/")[3] ?? "";
+      await new Promise<void>((done) => waiting.set(site, done));
+      return Response.json({ readings: answers(site) });
+    });
+    const taken: string[] = [];
+    const stop = readOverviewHistory(api, "site-1", instants, () =>
+      taken.push("site-1"),
     );
-    assert.equal(answer.error, "not_found");
-    assert.equal(answer.readings.size, 0);
-    assert.ok(asked < 23);
+    stop();
+    const second = new Promise<void>((done) => {
+      readOverviewHistory(api, "site-2", instants, () => {
+        taken.push("site-2");
+        done();
+      });
+    });
+    waiting.get("site-1")?.();
+    await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual(taken, []);
+    waiting.get("site-2")?.();
+    await second;
+    assert.deepEqual(taken, ["site-2"]);
+  });
+
+  it("never shows or keeps one site's readings under another", () => {
+    const first = loaded("site-1");
+    assert.equal(overviewHistoryOf(first, "site-1").readings.size, 1);
+    assert.equal(overviewHistoryOf(first, "site-2").readings.size, 0);
+    const failed = keepOverviewHistory(
+      first,
+      "site-2",
+      refusal("server_error"),
+    );
+    assert.equal(failed.siteId, "site-2");
+    assert.equal(failed.readings.size, 0);
+    assert.equal(overviewHistoryOf(failed, "site-1").error, null);
+  });
+
+  it("adds dates to its own site, and keeps them through a failed read", () => {
+    const earlier = overviewInstant(AS_OF, 1);
+    const more = keepOverviewHistory(loaded("site-1"), "site-1", {
+      ok: true,
+      value: new Map([[earlier, backlog([], { as_of: earlier })]]),
+    });
+    assert.deepEqual([...more.readings.keys()], [AS_OF, earlier]);
+    const failed = keepOverviewHistory(more, "site-1", refusal("server_error"));
+    assert.equal(failed.error, "server_error");
+    assert.equal(failed.readings.size, 2);
+  });
+
+  it("clears the readings once access is refused", async () => {
+    for (const [status, error] of [
+      [403, "role_refused"],
+      [404, "not_found"],
+    ] as const) {
+      const result = await createOverviewHistoryApi(async () =>
+        Response.json({ error }, { status }),
+      ).read("site-1", instants);
+      const after = keepOverviewHistory(loaded("site-1"), "site-1", result);
+      assert.equal(after.error, error);
+      assert.equal(after.readings.size, 0);
+    }
   });
 });
 
@@ -412,7 +474,6 @@ describe("the CSV file", () => {
   it("holds the rows on screen in their order, with the same words", async () => {
     const shown = source({
       backlog: backlog([guard, belt, gone]),
-      opened,
       view: { ...four, openedSort: "asc" },
     });
     const file = overviewFile(
@@ -434,14 +495,6 @@ describe("the CSV file", () => {
     );
     assert.match(lines[2] ?? "", /"Fix guard"/);
     assert.match(lines[3] ?? "", /"Replace seal",.*"Not available","",/);
-  });
-
-  it("leaves the opened columns out while the screen does", async () => {
-    const file = overviewFile(
-      { records: "open", orders: [belt], openedOn: null, day: "2026-12-21" },
-      "America/Chicago",
-    );
-    assert.doesNotMatch(await file.blob.text(), /Opened|Days open/);
   });
 });
 
@@ -539,7 +592,7 @@ const layout = {
 };
 const report = (over: Record<string, unknown> = {}) => ({
   layout,
-  opened: { dates: opened, failed: null, busy: false, reload: noop },
+  opened,
   may: true,
   online: true,
   view: four,
@@ -664,21 +717,14 @@ describe("the Reports overview", () => {
     assert.doesNotMatch(none, /Backlog is clear/);
   });
 
-  it("shows days open from real dates, and says when they didn't load", () => {
+  it("shows days open from real dates, and says when there is none", () => {
     const html = draw();
     assert.match(html, /1 Dec 2026<span class="rov-sub">20 days open<\/span>/);
     assert.match(html, /Opened on or before 14 Dec/);
     assert.doesNotMatch(html, /[Oo]pen since|Still open/);
-    const without = draw({
-      opened: {
-        dates: null,
-        failed: "server_error",
-        busy: false,
-        reload: noop,
-      },
-    });
-    assert.match(without, /Opened dates didn’t load/);
-    assert.doesNotMatch(without, /days open<|Opened on or before/);
+    const without = draw({ backlog: backlog([gone]) });
+    assert.match(without, /Replace seal[\s\S]*Not available/);
+    assert.doesNotMatch(without, /days? open/);
   });
 
   it("never shows the standard layout as a saved one it couldn't read", () => {
@@ -719,7 +765,7 @@ describe("the Reports overview", () => {
     const opened: string[] = [];
     const table = OrdersTable({
       orders: [guard],
-      openedOn: null,
+      openedOn: () => null,
       sort: four.backlog.sort,
       onSort: noop,
       onOpen: (record: string, id: string) => opened.push(record, id),

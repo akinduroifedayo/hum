@@ -1041,7 +1041,6 @@ export function Shell({
     active: settings === "reports" && reportView === "overview",
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
-    ...(workOrders ? { workOrders: workOrders.api } : {}),
   });
   const reportViews = (
     <ReportViews

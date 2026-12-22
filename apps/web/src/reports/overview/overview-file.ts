@@ -25,7 +25,7 @@ export const overviewCsv = (rows: readonly (readonly string[])[]): string =>
 
 function orderRows(
   orders: readonly BacklogOrder[],
-  openedOn: OverviewOpenedLookup | null,
+  openedOn: OverviewOpenedLookup,
 ): string[][] {
   const head = [
     t("web.reports-overview.fileCode"),
@@ -34,16 +34,12 @@ function orderRows(
     backlogReportCopy.fields.priority,
     backlogReportCopy.fields.assignee,
     backlogReportCopy.status,
-    ...(openedOn
-      ? [
-          t("web.reports-overview.opened"),
-          t("web.reports-overview.fileDaysOpen"),
-        ]
-      : []),
+    t("web.reports-overview.opened"),
+    t("web.reports-overview.fileDaysOpen"),
     t("web.reports-overview.labourColumn"),
   ];
   const rows = orders.map((order) => {
-    const opened = openedOn?.(order.id) ?? null;
+    const opened = openedOn(order.id);
     return [
       codeOf(order),
       order.title,
@@ -51,9 +47,8 @@ function orderRows(
       ...backlogOrderCells(order, ["priority", "assignee", "status"]).map(
         ({ text }) => text,
       ),
-      ...(openedOn
-        ? [overviewOpenedDayText(opened), opened ? String(opened.days) : ""]
-        : []),
+      overviewOpenedDayText(opened),
+      opened ? String(opened.days) : "",
       labourEstimateText(order),
     ];
   });

@@ -163,6 +163,21 @@ describe("the write signal (api-call.ts)", () => {
     assert.equal(await post(`/api/sites/${SITE}/work-orders`), 1);
   });
 
+  it("stays put for Backlog history, and moves for Backlog's own writes", async () => {
+    const send = (path: string, method: "POST" | "PUT" = "POST") =>
+      moved(() =>
+        createCaller(observeWrites(answering(200)), () => null)(
+          `/api/sites/${SITE}/backlog/${path}`,
+          { method },
+          () => null,
+        ),
+      );
+    assert.equal(await send("history"), 0);
+    assert.equal(await send("history", "PUT"), 1);
+    assert.equal(await send("history/x"), 1);
+    assert.equal(await send("follow-up"), 1);
+  });
+
   it("is what every API reaches Hum with when none is given", async () => {
     globalThis.fetch = answering(409, { error: "roles_changed" });
     assert.equal(
