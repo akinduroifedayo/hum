@@ -15,6 +15,7 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import { WideButton } from "../asset-types/ui";
 import { noSite } from "../auth/copy.ts";
 import { TextButton } from "../auth/ui";
@@ -180,8 +181,10 @@ export function MyRequests({
   onClose,
   scanFab,
   root,
+  ask,
 }: {
   data: PhoneMyRequests;
+  ask?: AskParts | null;
   /** The request a Today row opened the page on (#861): Back from it leaves. */
   initial?: string;
   /** Leaves the page; a tab root has nothing to leave to. */
@@ -227,25 +230,29 @@ export function MyRequests({
       {root && !active ? (
         root.bar
       ) : (
-        <ScreenBar
-          kind="screen"
-          title={
-            titleInBody
-              ? null
-              : active
-                ? (active.place?.name ?? words.thisLabel)
-                : words.title
-          }
-          back={{
-            label:
-              active && !leaves
-                ? words.title
-                : siteId === null
-                  ? noSite.title
-                  : tabLabels.home,
-            onPress: back,
-          }}
-        />
+        <>
+          <ScreenBar
+            kind="screen"
+            title={
+              titleInBody
+                ? null
+                : active
+                  ? (active.place?.name ?? words.thisLabel)
+                  : words.title
+            }
+            back={{
+              label:
+                active && !leaves
+                  ? words.title
+                  : siteId === null
+                    ? noSite.title
+                    : tabLabels.home,
+              onPress: back,
+            }}
+            trailing={ask?.trigger(true)}
+          />
+          {ask?.strip}
+        </>
       )}
       <ScrollView
         keyboardShouldPersistTaps="handled"

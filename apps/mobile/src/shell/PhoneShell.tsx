@@ -56,10 +56,19 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
+import {
+  type AskHum,
+  AskHumPanel,
+  AskHumRestore,
+  AskHumTrigger,
+  type AskParts,
+  useAskPage,
+} from "../ask/AskHum";
+import { askReviewStands, askScopeHere, askWholeSite } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
-import { BacklogBody, BacklogScreen } from "../backlog/BacklogScreen";
+import { BacklogScreen } from "../backlog/BacklogScreen";
 import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -76,8 +85,22 @@ import {
   type LeadReport,
   leadOn,
 } from "../flags/tip.ts";
+import { HomePanels } from "../home/HomePanels";
+import { HomeEditButton } from "../home/HomeWidgets";
+import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
+import type { PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
-import { type RoleTodayInput, roleTodayOf } from "../home/role-today.ts";
+import {
+  type RoleSection,
+  type RoleTodayInput,
+  roleTodayOf,
+} from "../home/role-today.ts";
+import { phoneHomeDestinations } from "../home/shortcuts.ts";
+import {
+  type HomeOpeners,
+  useBacklogAskFrom,
+  useBacklogBefore,
+} from "../home/usePhoneHome.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox, RecordRef } from "../inbox/model.ts";
@@ -110,9 +133,9 @@ import { ShortagePurchaseScreen } from "../parts/ShortagePurchaseScreen.tsx";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
+import { complianceCopy } from "../pm-compliance/copy.ts";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
-  PmComplianceEntry,
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
@@ -126,6 +149,11 @@ import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { exportEndText, overviewCopy } from "../reports/overview-copy.ts";
+import {
+  ReportsOverview,
+  type ReportsOverviewProps,
+} from "../reports/ReportsOverview";
 import { shownLinkedStatus } from "../requests/linked.ts";
 import {
   MyRequests,
@@ -136,7 +164,11 @@ import {
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
-import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
+import {
+  cancelReasonOf,
+  noWorkOrdersOf,
+  placeOf,
+} from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
 import {
@@ -177,7 +209,14 @@ import {
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
 import { useKeyboardShown } from "./pinned-bar";
-import { closePmAt, openPmFrom, type PmsOpen } from "./pm-trail.ts";
+import {
+  closePmAt,
+  openPmFrom,
+  orderAtRest,
+  type PmsOpen,
+  pmShownIn,
+  showPmAt,
+} from "./pm-trail.ts";
 import { IconTile, SheetRows, SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay, ScreenId } from "./sheet.ts";
@@ -305,6 +344,7 @@ function InboxBar({
   background,
   onBack,
   pill,
+  ask,
 }: {
   back: string;
   /** Android's bar title when the pushed screen names itself, not its parent. */
@@ -313,16 +353,18 @@ function InboxBar({
   onBack: () => void;
   /** The fetching screen's own pill in the sync pill's place (#409 rule 9). */
   pill?: SyncPill | undefined;
+  ask?: AskParts | null;
 }) {
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
   const sync = pill ?? shellSyncPill(status.sync);
+  const askTrigger = ask?.trigger(true) ?? null;
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
-    actions: false,
+    actions: !!ask,
     pillLabel: sync?.label ?? null,
   });
   // iOS: the sync pill's suffix gives way first, then the back pill steps
@@ -332,7 +374,7 @@ function InboxBar({
     title: null,
     inset: screenMargin * 2,
     sync,
-    trailing: null,
+    trailing: askTrigger,
   });
   return (
     <View
@@ -355,6 +397,7 @@ function InboxBar({
         </HumText>
       )}
       {sync ? <BarPill fit={fit.pill ?? layout.pill} pill={sync} /> : null}
+      {askTrigger}
       {fit.measure}
     </View>
   );
@@ -367,15 +410,7 @@ interface HeaderProps {
   onOpenSheet: () => void;
   onReview?: () => void;
   onScan: (() => void) | undefined;
-}
-
-function Header(props: HeaderProps) {
-  return (
-    <View style={styles.header}>
-      <HeaderBar {...props} />
-      <HeaderTitle {...props} />
-    </View>
-  );
+  ask?: AskParts | null;
 }
 
 /** The Hum mark, the site chip, the sync pill when it has one and Scan: the row that stays pinned. */
@@ -385,6 +420,7 @@ function HeaderBar({
   onOpenSheet,
   onReview,
   onScan,
+  ask,
 }: Omit<HeaderProps, "title">) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -397,6 +433,7 @@ function HeaderBar({
     windowWidth: width,
     siteCode: site.code,
     pillLabel: sync?.label ?? null,
+    ask: !!ask,
   });
   const target = touchTarget[platform];
   const dark = scheme === "dark";
@@ -446,6 +483,7 @@ function HeaderBar({
         {sync ? (
           <BarPill fit={layout.pill} pill={sync} onReview={onReview} />
         ) : null}
+        {ask?.trigger(sync !== null || !!registerAdd)}
         {onScan ? (
           <Press
             label={header.scan}
@@ -1188,6 +1226,17 @@ export interface PhoneShellProps {
   recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
   backlogChange?: BacklogChangeStore | null;
+  /** Ask Hum, for anyone but a guest who reads the site's records. */
+  ask?: AskHum | null;
+  /** What Home reads live; null for a guest or without the site's records. */
+  phoneHome?: PhoneHome | null;
+  /** Where the shell puts the screens `phoneHome` opens. */
+  homeOpeners?: { current: HomeOpeners };
+  /** The Reports tab's overview, for the people `backlog` is for. */
+  reportsOverview?: Pick<
+    ReportsOverviewProps,
+    "overview" | "exporter" | "views" | "onLost"
+  > | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1240,6 +1289,10 @@ function Frame({
   recoveryPlan = null,
   backlog = null,
   backlogChange = null,
+  ask = null,
+  phoneHome = null,
+  homeOpeners,
+  reportsOverview = null,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -1321,6 +1374,11 @@ function Frame({
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
+  useComplianceStore(reportsOverview?.exporter ?? null);
+  const backlogBefore = useBacklogBefore(phoneHome);
+  const backlogAskFrom = useBacklogAskFrom(phoneHome);
+  const homeScroll = useRef(0);
+  const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1349,6 +1407,8 @@ function Frame({
   // A request open on the Requests tab is the open site's.
   useEffect(() => {
     setRequestOpen(null);
+    setHomeLeft(null);
+    homeScroll.current = 0;
   }, [site.id]);
   const plans = held.some((r) => can(r, "planWorkOrders"));
   // Session refresh can change the site before the cleanup effect runs.
@@ -1408,12 +1468,26 @@ function Frame({
     return () => clearTimeout(timer);
   }, [refreshing, refreshingSince]);
   const refreshToday = () => {
-    if (status.connection === "online") setRefreshingSince(Date.now());
+    if (status.connection === "online") {
+      setRefreshingSince(Date.now());
+      void phoneHome?.refresh();
+    }
     onRetrySync();
   };
   const assets = useAssets(locations, site);
+  // A draft reviewed from Ask Hum closes with the access it was made under.
+  const reviewed =
+    workOrderOpenIn?.open.kind === "new"
+      ? workOrderOpenIn.open.fromAsk?.review
+      : undefined;
+  const reviewLost = reviewed !== undefined && !askReviewStands(reviewed, ask);
+  useEffect(() => {
+    if (reviewLost) setWorkOrderOpenIn(null);
+  }, [reviewLost]);
   const workOrderOpen =
-    workOrderOpenIn !== null && workOrderOpenIn.siteId === site.id
+    workOrderOpenIn !== null &&
+    workOrderOpenIn.siteId === site.id &&
+    !reviewLost
       ? workOrderOpenIn.open
       : null;
   const weekOpen = workOrders !== undefined && workOrderOpen?.kind === "week";
@@ -1712,12 +1786,26 @@ function Frame({
     if (id === tab) setScrollTopAsked((n) => n + 1);
     if (id !== "inbox" || tab === "inbox") setInboxNav(null);
     if (id !== "requests" || tab === "requests") setRequestOpen(null);
+    if (id !== tab) {
+      homeScroll.current =
+        id === "home" ? (homeOffset(homeLeft, site.id)?.y ?? 0) : 0;
+      if (id !== "home") setHomeLeft(null);
+    }
     setTab(id);
     setListScrolled(false);
     setLater(null);
   };
-  // A tab opened from `More` goes back to it.
-  useBack(() => selectTab("more"), layout.more.includes(tab));
+  const leaveHome = (id: TabId) => {
+    const offset = { x: 0, y: homeScroll.current };
+    selectTab(id);
+    if (reaches(layout, id)) setHomeLeft({ siteId: site.id, tab: id, offset });
+  };
+  // A tab opened from `More` or a link on Home goes back to it.
+  const fromHome = backToHome(homeLeft, site.id, tab);
+  useBack(
+    () => selectTab(fromHome ? "home" : "more"),
+    fromHome || layout.more.includes(tab),
+  );
 
   const inboxDetail =
     (tab === "inbox" &&
@@ -1945,12 +2033,13 @@ function Frame({
           ),
         }
       : undefined;
+  // The feed is the open site's (and rows with no site), as Hum sent it.
+  const inboxUnread = countUnread(
+    withNotificationsRead(feed?.state.saved?.rows ?? [], swipeRead.held),
+  );
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
-    // The feed is the open site's (and rows with no site), as Hum sent it.
-    unread: countUnread(
-      withNotificationsRead(feed?.state.saved?.rows ?? [], swipeRead.held),
-    ),
+    unread: inboxUnread,
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
     agentProposals: proposals
       ? (proposalsWaiting(proposals.queue.state)?.count ?? 0)
@@ -2007,6 +2096,20 @@ function Frame({
       },
     });
   }, [backlogStale, ios, backlog]);
+  // A report export that ends while the person is on another tab.
+  const exported = reportsOverview?.exporter.state().kind ?? "idle";
+  useEffect(() => {
+    const text = exportEndText(exported);
+    if (text === null || tab === "reports") return;
+    setLater({
+      text,
+      ms: UNDO_MS,
+      action: {
+        label: overviewCopy.exportOpen,
+        onPress: () => selectTab("reports"),
+      },
+    });
+  }, [exported]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -2060,7 +2163,96 @@ function Frame({
       requests: undefined,
       now: Date.now(),
     }).some((row) => row.id === "conflicts" && row.count > 0);
+  // The order page is a Modal: Ask Hum shows in it, not behind it.
+  const openOrderId =
+    workData &&
+    workOrderOpen?.kind === "page" &&
+    workData.orders.some((order) => order.id === workOrderOpen.id)
+      ? workOrderOpen.id
+      : null;
+  const pmShown = pmShownIn(pmTrail);
+  const shownPm = [...(pmList ?? []), ...(pms?.routes ?? [])].find(
+    (node) => node.pm.id === pmShown,
+  )?.pm;
+  const askHere = askScopeHere({
+    order: openOrderId,
+    pmAsset: shownPm?.asset_id,
+    report: backlogOpen
+      ? "backlog"
+      : complianceOpen || tab === "reports"
+        ? "reports"
+        : null,
+    // Backlog's filters say nothing about PM compliance.
+    filters: complianceOpen ? undefined : backlog?.view().filters,
+    asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
+  });
+  useAskPage(
+    ask,
+    askHere,
+    JSON.stringify([
+      tab,
+      assets.level,
+      inboxId,
+      inboxList,
+      fetching?.id ?? null,
+      requestOpen,
+      complianceOpen,
+      workOrderOpen?.kind ?? null,
+      pmTrail.length,
+      pmShown,
+      visibleMyRequests !== null,
+      flagsOpen?.kind ?? null,
+      screen ?? null,
+    ]),
+  );
+  const orderPage =
+    workOrderOpen?.kind === "page" ? orderAtRest(workOrderOpen) : null;
+  const askedFrom =
+    pmTrail.length > 0
+      ? (shownPm?.code ?? pmCopy.title)
+      : complianceOpen
+        ? complianceCopy.title
+        : backlogOpen
+          ? backlogCopy.title
+          : visibleMyRequests
+            ? myRequestsTitle
+            : ((tab === "assets" ? assets.asset?.code : null) ??
+              tabLabels[tab]);
+  // Over another order, Back still goes where that order's Back went.
+  const openCited = (id: string) =>
+    setWorkOrderOpen(
+      orderPage
+        ? { ...orderPage, id }
+        : { kind: "page", id, returnLabel: askedFrom },
+    );
+  const askParts: AskParts | null = ask
+    ? {
+        trigger: (crowded) => (
+          <AskHumTrigger ask={ask} here={askHere} crowded={crowded} />
+        ),
+        strip: <AskHumRestore ask={ask} />,
+        panel: (
+          <AskHumPanel
+            ask={ask}
+            here={askHere}
+            timeZone={site.time_zone}
+            hasOrder={(id) =>
+              workOrders?.orders.some((order) => order.id === id) ?? false
+            }
+            onFetchOrder={onRetrySync}
+            onOpenOrder={openCited}
+            onReviewDraft={(review) =>
+              setWorkOrderOpen({
+                kind: "new",
+                fromAsk: { review, back: orderPage },
+              })
+            }
+          />
+        ),
+      }
+    : null;
   const headerProps: HeaderProps = {
+    ask: askParts,
     registerAdd: register ? add : null,
     onReview: canOpenReview
       ? () => {
@@ -2074,24 +2266,36 @@ function Frame({
         ? workOrderCopy.workOrders
         : tab === "requests"
           ? myRequestsTitle
-          : tab === "reports"
-            ? backlogCopy.title
-            : tabLabels[tab],
+          : tabLabels[tab],
     onOpenSheet: () => setSheetOpen(true),
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
   };
-  const header = <Header {...headerProps} />;
+  const rootBar = (
+    <>
+      <View style={styles.header}>
+        <HeaderBar {...headerProps} />
+      </View>
+      {askParts?.strip}
+    </>
+  );
+  const openMyRequests = () => {
+    if (hasRequestsTab) leaveHome("requests");
+    else {
+      setMyRequestFrom(null);
+      setMyRequestsSite(site.id);
+    }
+  };
+  const askBacklog = ask
+    ? (from: string | null) => {
+        ask.setTyped("");
+        ask.session.start(askWholeSite("backlog", from));
+      }
+    : undefined;
   const myRequests = ownRequests ? (
     <MyRequestsEntry
       unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
-      onOpen={() => {
-        if (hasRequestsTab) selectTab("requests");
-        else {
-          setMyRequestFrom(null);
-          setMyRequestsSite(site.id);
-        }
-      }}
+      onOpen={openMyRequests}
     />
   ) : null;
   const openAssetOrder = (id: string) =>
@@ -2112,7 +2316,7 @@ function Frame({
           setWorkOrderOpen({
             kind: "page",
             id,
-            returnLabel: backlogCopy.title,
+            returnLabel: backlogOpen ? backlogCopy.title : tabLabels.reports,
           });
         return {
           ...backlogReading,
@@ -2123,6 +2327,7 @@ function Frame({
               {...backlogReading}
               store={backlogChange}
               onOpenOrder={onOpenOrder}
+              onAskHum={askBacklog}
             />
           ) : null,
         };
@@ -2156,6 +2361,8 @@ function Frame({
                 orders: workOrders.orders,
                 schedule: workOrders.schedule,
                 crewTime: workOrders.crewTime ?? null,
+                placeName: (order) =>
+                  placeOf(order, workOrders.assets, workOrders.places),
                 flagged: (id) => {
                   if (workOrders.review("work_order", id)) return "review";
                   const late = workOrders.late("work_order", id);
@@ -2188,10 +2395,43 @@ function Frame({
       : null;
   const roleToday = roleInput ? roleTodayOf(roleInput) : null;
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
+  // Hum can list a job before its record reaches this phone.
+  const openHeldOrder = (open: Extract<WorkOrderOpen, { kind: "page" }>) => {
+    if (workOrders?.orders.some((order) => order.id === open.id))
+      setWorkOrderOpen(open);
+    else showMessage(t("mobile.home.m5.jobNotHere"));
+  };
+  const openHomeOrder = (id: string) =>
+    openHeldOrder({ kind: "page", id, fromToday: true });
+  const showPurchase =
+    orderScope && purchaseOrder
+      ? (target: PurchaseTarget | null) =>
+          setPurchaseNotice({ target, scope: orderScope, api: purchaseOrder })
+      : undefined;
+  const closePurchase = () => {
+    setPurchaseNotice(null);
+    void phoneHome?.site?.refresh();
+  };
+  useEffect(() => {
+    if (!homeOpeners) return;
+    homeOpeners.current = {
+      openPickList: workOrders && openHomeOrder,
+      openReceipt:
+        showPurchase &&
+        ((id, allocated) =>
+          showPurchase({ id, kind: allocated ? "allocation" : "order" })),
+    };
+  });
   const roleActions = {
+    backlogBefore,
+    onAskBacklog:
+      askBacklog &&
+      backlogAskFrom !== undefined &&
+      status.connection === "online"
+        ? () => askBacklog(backlogAskFrom)
+        : undefined,
     onOpenWeek: () => setWorkOrderOpen({ kind: "week", fromToday: true }),
-    onOpenWorkOrder: (id: string) =>
-      setWorkOrderOpen({ kind: "page", id, fromToday: true }),
+    onOpenWorkOrder: openHomeOrder,
     onOpenRequest: (id: string) => {
       if (ownRequests?.siteId != null) ownRequests.onRead(id);
       setMyRequestFrom(id);
@@ -2217,6 +2457,52 @@ function Frame({
       onOpenScreen(id);
     }
   };
+  const editHome = (alone: boolean) =>
+    phoneHome ? (
+      <HomeEditButton
+        home={phoneHome}
+        online={status.connection === "online"}
+        alone={alone}
+      />
+    ) : null;
+  const homePanels = (sections: readonly RoleSection[], edit?: ReactNode) =>
+    phoneHome ? (
+      <HomePanels
+        home={phoneHome}
+        session={session}
+        personId={workOrders?.personId ?? ""}
+        timeZone={site.time_zone}
+        sections={sections}
+        edit={edit}
+        onOpenWorkOrder={openHomeOrder}
+        onOpenBacklog={roleActions.onOpenBacklog}
+        onOpenCompliance={roleActions.onOpenCompliance}
+        onOpenApproval={
+          showPurchase && (({ kind, id }) => showPurchase({ kind, id }))
+        }
+        destinations={phoneHomeDestinations({
+          session,
+          ready,
+          runAdd,
+          selectTab: leaveHome,
+          openWeek: workOrders && roleActions.onOpenWeek,
+          openInboxList: (list) => {
+            leaveHome("inbox");
+            setInboxNav({ siteId: site.id, list });
+          },
+          openScreen,
+          openPurchases: showPurchase && (() => showPurchase(null)),
+          openMyRequests: ownRequests ? openMyRequests : undefined,
+          unread: {
+            inbox: inboxUnread,
+            requests:
+              ownRequests && ownRequests.siteId !== null
+                ? ownRequests.unread.size
+                : 0,
+          },
+        })}
+      />
+    ) : null;
   // `More`: the tabs that overflowed the bar, `Inbox` first (#857).
   const harness = useContext(PurchaseHarness);
   const purchaseScope =
@@ -2392,11 +2678,7 @@ function Frame({
                 ? safeBottom + spacing.md
                 : messagesBottom + spacing.md
             }
-            rootBar={
-              <View style={styles.header}>
-                <HeaderBar {...headerProps} />
-              </View>
-            }
+            rootBar={rootBar}
             rootTitle={
               <HeaderTitle {...headerProps} title={purchaseCopy.title} />
             }
@@ -2438,6 +2720,7 @@ function Frame({
             }}
             showAddPart={showAddPart}
             quickAdd={stockRoot ? add : null}
+            ask={askParts}
           />
         ) : tab === "assets" ? (
           <AssetsTab
@@ -2491,11 +2774,8 @@ function Frame({
             onLeadFrame={setLeadReport}
             proposals={inboxProposals}
             mayEdit={mayEdit}
-            rootHeader={
-              <View style={styles.header}>
-                <HeaderBar {...headerProps} />
-              </View>
-            }
+            ask={askParts}
+            rootHeader={rootBar}
             rootTitle={
               <View style={styles.equipmentTitle}>
                 <View
@@ -2612,12 +2892,11 @@ function Frame({
           <MyRequests
             key={site.id}
             data={ownRequests}
+            ask={askParts}
             root={{
               bar: (
-                <View
-                  style={[styles.header, { paddingTop: topInset + spacing.sm }]}
-                >
-                  <HeaderBar {...headerProps} />
+                <View style={{ paddingTop: topInset + spacing.sm }}>
+                  {rootBar}
                 </View>
               ),
               title: (
@@ -2635,23 +2914,25 @@ function Frame({
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
               {inboxPushed ? (
-                <InboxBar
-                  back={inboxBack}
-                  title={
-                    tab === "inbox" &&
-                    inboxList === "agent_proposals" &&
-                    !inboxDetail
-                      ? queueCopy.title
-                      : undefined
-                  }
-                  background={pageColor}
-                  onBack={inboxPop}
-                  pill={fetchingPill}
-                />
+                <>
+                  <InboxBar
+                    back={inboxBack}
+                    title={
+                      tab === "inbox" &&
+                      inboxList === "agent_proposals" &&
+                      !inboxDetail
+                        ? queueCopy.title
+                        : undefined
+                    }
+                    background={pageColor}
+                    onBack={inboxPop}
+                    pill={fetchingPill}
+                    ask={askParts}
+                  />
+                  {askParts?.strip}
+                </>
               ) : (
-                <View style={styles.header}>
-                  <HeaderBar {...headerProps} />
-                </View>
+                rootBar
               )}
             </View>
             <ScrollView
@@ -2678,9 +2959,14 @@ function Frame({
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets={tab === "reports"}
-              onScroll={(e) =>
-                setListScrolled(e.nativeEvent.contentOffset.y > 0)
+              contentOffset={
+                tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
+              onScroll={(e) => {
+                const { y } = e.nativeEvent.contentOffset;
+                if (tab === "home") homeScroll.current = y;
+                setListScrolled(y > 0);
+              }}
               scrollEventThrottle={16}
               style={[styles.fill, { marginBottom: scrollEndInset }]}
               contentContainerStyle={[
@@ -2694,7 +2980,13 @@ function Frame({
               ]}
             >
               {inboxPushed || todaySource || roleFrame ? null : (
-                <View style={styles.scrolledTitle}>
+                <View
+                  style={
+                    tab === "reports"
+                      ? styles.reportTitle
+                      : styles.scrolledTitle
+                  }
+                >
                   {register ? (
                     <HumText
                       accessibilityRole="header"
@@ -2716,11 +3008,9 @@ function Frame({
               )}
               {/* Home draws its own title, and this under it (#821). */}
               {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
-              {tab === "reports" && compliance ? (
-                <View style={ios ? styles.reportEntry : styles.moreFlat}>
-                  <PmComplianceEntry
-                    onOpen={() => setComplianceSite(site.id)}
-                  />
+              {tab === "home" && !todaySource && !roleFrame && phoneHome ? (
+                <View style={styles.homePanels}>
+                  {homePanels([], editHome(true))}
                 </View>
               ) : null}
               {roleFrame ? (
@@ -2730,6 +3020,8 @@ function Frame({
                   syncedAt={syncedAt}
                   timeZone={site.time_zone}
                   entry={myRequests}
+                  edit={editHome(false)}
+                  panels={homePanels(roleFrame.sections)}
                   existing={
                     workOrders ? (
                       workList
@@ -2748,12 +3040,14 @@ function Frame({
                         const under = roleInput
                           ? roleTodayOf({ ...roleInput, plateInProgress })
                           : null;
-                        return under && under.sections.length > 0 ? (
+                        return under &&
+                          (under.sections.length > 0 || phoneHome) ? (
                           <RoleSections
                             key={under.key}
                             sections={under.sections}
                             timeZone={site.time_zone}
                             existing={null}
+                            panels={homePanels(under.sections, editHome(true))}
                             {...roleActions}
                           />
                         ) : null;
@@ -2807,9 +3101,38 @@ function Frame({
                   </View>
                 )
               ) : tab === "reports" ? (
-                backlogView ? (
+                backlogView && reportsOverview ? (
                   <View style={ios ? styles.report : styles.reportFlat}>
-                    <BacklogBody {...backlogView} />
+                    <ReportsOverview
+                      key={site.id}
+                      {...reportsOverview}
+                      backlog={backlogView.store}
+                      compliance={compliance}
+                      siteName={site.name}
+                      timeZone={backlogView.timeZone}
+                      online={backlogView.online}
+                      covered={backlogView.covered || backlogOpen}
+                      openable={backlogView.openable}
+                      change={backlogView.change}
+                      onOpenOrder={backlogView.onOpenOrder}
+                      onOpenBacklog={() => setBacklogSite(site.id)}
+                      onOpenCompliance={() => setComplianceSite(site.id)}
+                      onOpenPm={
+                        pms
+                          ? (pmId) =>
+                              setPmTrailIn({
+                                siteId: site.id,
+                                pms: [
+                                  {
+                                    pmId,
+                                    order: null,
+                                    back: tabLabels.reports,
+                                  },
+                                ],
+                              })
+                          : null
+                      }
+                    />
                   </View>
                 ) : null
               ) : inboxFetching && fetching ? (
@@ -2999,6 +3322,7 @@ function Frame({
           data={visibleMyRequests}
           initial={myRequestFrom ?? undefined}
           onClose={() => setMyRequestsSite(null)}
+          ask={askParts}
           scanFab={
             scanFromRequests ? (
               <View
@@ -3020,13 +3344,16 @@ function Frame({
         <BacklogScreen
           key={`backlog:${site.id}`}
           {...backlogView}
+          ask={askParts}
           siteName={site.name}
+          backLabel={tabLabels[tab]}
           onClose={() => setBacklogSite(null)}
         />
       ) : null}
       {compliance && complianceOpen ? (
         <PmComplianceReport
           key={`compliance:${site.id}`}
+          ask={askParts}
           orderLinks={
             reportOrders
               ? {
@@ -3106,6 +3433,14 @@ function Frame({
             >
               <PmsScreen
                 data={pms}
+                ask={askParts}
+                onShow={(pmId) =>
+                  setPmTrailIn((was) =>
+                    was?.siteId === site.id
+                      ? { ...was, pms: showPmAt(was.pms, at, pmId) }
+                      : was,
+                  )
+                }
                 startAt={open.pmId}
                 from={open.order ? "work" : "more"}
                 back={open.back}
@@ -3130,6 +3465,7 @@ function Frame({
           key={`work:${site.id}`}
           data={workData}
           open={workOrderOpen}
+          ask={askParts}
           renderPurchase={
             parts && purchaseOrder
               ? (shortage, close) => (
@@ -3238,10 +3574,10 @@ function Frame({
             </View>
           )}
           online={status.connection === "online"}
-          onClose={() => setPurchaseNotice(null)}
+          onClose={closePurchase}
           onOpenJob={(id) => {
-            setPurchaseNotice(null);
-            setWorkOrderOpen({ kind: "page", id, returnLabel: tabLabels[tab] });
+            closePurchase();
+            openHeldOrder({ kind: "page", id, returnLabel: tabLabels[tab] });
           }}
         />
       ) : null}
@@ -3258,6 +3594,7 @@ function Frame({
         onSignOut={onSignOut}
         footer={sheetFooter}
       />
+      {openOrderId === null ? askParts?.panel : null}
     </View>
   );
   const openPurchase =
@@ -3321,6 +3658,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { gap: spacing.unit },
   scrolledTitle: { marginBottom: spacing.lg },
+  homePanels: { marginBottom: spacing.lg },
   inboxNavigation: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -3473,7 +3811,7 @@ const styles = StyleSheet.create({
   railTab: { flex: 0 },
   moreFlat: { marginHorizontal: -screenMargin },
   report: { gap: spacing.lg },
-  reportEntry: { marginBottom: spacing.lg },
+  reportTitle: { marginBottom: spacing.unit },
   reportFlat: { gap: spacing.md, marginHorizontal: -screenMargin },
   messages: {
     position: "absolute",

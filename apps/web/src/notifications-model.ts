@@ -286,6 +286,8 @@ export type RecordTarget =
       siteId: string | null;
       commentId: string | null;
     }
+  /** The newest export of this run, asked for again when it opens (#1297). */
+  | { kind: "report_export"; run: string; siteId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -344,7 +346,11 @@ const RECORD_TARGETS: {
       ? { kind: "part_transfer_site", id: row.record_id, siteId: row.site_id }
       : { kind: "notifications" },
   vendor: () => ({ kind: "notifications" }),
-  report_run: () => ({ kind: "notifications" }),
+  report_run: (row) =>
+    row.site_id &&
+    (row.kind === "report_export_ready" || row.kind === "report_export_failed")
+      ? { kind: "report_export", run: row.record_id, siteId: row.site_id }
+      : { kind: "notifications" },
 };
 
 /**

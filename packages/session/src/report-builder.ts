@@ -30,6 +30,7 @@ import {
   pmComplianceCycleId,
   pmComplianceCycles,
   pmComplianceTotals,
+  pmComplianceWholeSite,
 } from "./pm-compliance.ts";
 import {
   type PmComplianceCyclesAnswer,
@@ -200,8 +201,15 @@ export type ReportGroup =
   (typeof REPORT_MEASURES)[ReportMeasure]["groups"][number];
 /** What a pivot may group by: downtime also splits by day, shift and cause. */
 export type ReportPivotField = ReportGroup | DowntimeField;
+const complianceOwnFilters = ["location", "plan"] as const;
+type ComplianceOwnFilter = (typeof complianceOwnFilters)[number];
+/**
+ * A record a chart's filter can name. A PM compliance chart has `location` and
+ * `plan` only when it was made with them, so a shared filter reaches no other.
+ */
 export type ReportRecordField =
-  (typeof REPORT_MEASURES)[ReportMeasure]["records"][number];
+  | (typeof REPORT_MEASURES)[ReportMeasure]["records"][number]
+  | ComplianceOwnFilter;
 export type ReportPresentation = "headline" | "bar" | "table";
 
 type BacklogMeasures = keyof typeof BACKLOG_MEASURES;
@@ -254,7 +262,7 @@ interface BacklogChartSettings {
 
 interface DatedChartSettings<M extends DatedMeasure> {
   readonly measure: M;
-  /** Record ids; `crew` may also be `none`, for cycles with no crew. */
+  /** Record ids; a PM chart's `crew` and `location` may also be `none`, for cycles without one. */
   readonly filters: {
     readonly [Field in Capability<M>["filters"][number]]: string | null;
   };
@@ -265,7 +273,9 @@ interface DatedChartSettings<M extends DatedMeasure> {
   };
   readonly columns: readonly Capability<M>["columns"][number][];
 }
-type ComplianceChartSettings = DatedChartSettings<"pm_compliance">;
+type ComplianceChartSettings = DatedChartSettings<"pm_compliance"> & {
+  readonly filters: { readonly [Field in ComplianceOwnFilter]?: string | null };
+};
 type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure> &
   Pick<ReliabilityChart, "filters">;
 type CostChartSettings = DatedChartSettings<MaintenanceCostMeasure>;
@@ -533,15 +543,25 @@ function datedParts<Sort extends string, Column extends string>(
 function complianceSettings(
   given: Record<string, unknown>,
 ): ComplianceChartSettings {
-  const filters = exactly(given.filters, ["asset", "crew"], "filters");
+  const own = complianceOwnFilters.filter(
+    (field) => isObject(given.filters) && Object.hasOwn(given.filters, field),
+  );
+  const filters = exactly<"asset" | "crew" | ComplianceOwnFilter>(
+    given.filters,
+    ["asset", "crew", ...own],
+    "filters",
+  );
+  const idOrNone = (value: unknown) =>
+    value === NO_CREW ? NO_CREW : uuidOrNull(value, "filters");
   return {
     measure: "pm_compliance",
     filters: {
       asset: uuidOrNull(filters.asset, "filters"),
-      crew:
-        filters.crew === NO_CREW
-          ? NO_CREW
-          : uuidOrNull(filters.crew, "filters"),
+      crew: idOrNone(filters.crew),
+      ...(own.includes("location") && { location: idOrNone(filters.location) }),
+      ...(own.includes("plan") && {
+        plan: uuidOrNull(filters.plan, "filters"),
+      }),
     },
     ...datedParts(given, REPORT_MEASURES.pm_compliance),
   };
@@ -1176,15 +1196,23 @@ type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
 
 const recordFields = ({
   measure,
-}: Pick<Filtered, "measure">): readonly ReportRecordField[] =>
-  REPORT_MEASURES[measure].records;
+  filters,
+}: Filtered): readonly ReportRecordField[] =>
+  measure === "pm_compliance"
+    ? [
+        ...REPORT_MEASURES.pm_compliance.records,
+        ...complianceOwnFilters.filter((field) =>
+          Object.hasOwn(filters, field),
+        ),
+      ]
+    : REPORT_MEASURES[measure].records;
 
 function filterAt(chart: Filtered, field: ReportRecordField): string | null {
   const filters: ChartFilters = chart.filters;
   return filters[field] ?? null;
 }
 
-/** The records a chart's filters name; `No crew` names none. */
+/** The records a chart's filters name; `No crew` and `No location` name none. */
 export const reportRecordFilters = (
   chart: Filtered,
 ): { field: ReportRecordField; id: string }[] =>
@@ -1544,13 +1572,16 @@ export function reportComplianceResult(
   at: string,
   compliance: PmComplianceCyclesAnswer,
 ): ReportComplianceResult {
-  const { asset, crew } = chart.filters;
+  const { asset, crew, location = null, plan = null } = chart.filters;
   const filter: PmComplianceFilter = {};
   if (asset !== null) filter.asset = asset;
   if (crew !== null) filter.crew = crew === NO_CREW ? null : crew;
+  if (location !== null)
+    filter.location = location === NO_CREW ? null : location;
+  if (plan !== null) filter.plan = plan;
   const key = cycleKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
-  const wholeSite = asset === null && crew === null;
+  const wholeSite = pmComplianceWholeSite(filter);
   return {
     source: "pm_compliance",
     chart,

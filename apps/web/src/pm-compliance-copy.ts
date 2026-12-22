@@ -6,6 +6,7 @@ import {
   type PmComplianceNumber,
   type PmComplianceOffPeriod,
   type PmCompliancePerson,
+  type PmCompliancePresentation,
   type PmComplianceState,
   type PmComplianceSwitchedOff,
   type PmCycleOutcome,
@@ -42,19 +43,37 @@ export function pmComplianceRangeText(range: PmComplianceRange) {
 }
 
 /** The card's eyebrow names the range the way the button does, in lower case. */
-export function pmComplianceEyebrow(range: PmComplianceRange) {
-  return range.kind === "days"
-    ? t("web.pm-compliance.eyebrowDays", { count: range.days })
-    : t("web.pm-compliance.eyebrowDates", {
-        dates: pmComplianceDatesText(range.from, range.to),
-      });
+export function pmComplianceEyebrow(range: PmComplianceRange, part = false) {
+  if (range.kind === "days")
+    return part
+      ? t("web.pm-compliance.part.eyebrowDays", { count: range.days })
+      : t("web.pm-compliance.eyebrowDays", { count: range.days });
+  const dates = pmComplianceDatesText(range.from, range.to);
+  return part
+    ? t("web.pm-compliance.part.eyebrowDates", { dates })
+    : t("web.pm-compliance.eyebrowDates", { dates });
+}
+
+export function pmCompliancePresentationText(
+  presentation: PmCompliancePresentation,
+) {
+  switch (presentation) {
+    case "headline":
+      return t("web.report-library.pm.headline");
+    case "timeline":
+      return t("web.report-library.pm.timeline");
+    case "comparison":
+      return t("web.report-library.pm.comparison");
+  }
 }
 
 /** Whose numbers, as the head and a sheet name them. */
 export function pmComplianceGroupText(group: PmComplianceGroup) {
   switch (group.kind) {
     case "site":
-      return t("web.pm-compliance.wholeSite");
+      return group.part
+        ? t("web.pm-compliance.part.name")
+        : t("web.pm-compliance.wholeSite");
     case "crew":
       return group.crew?.name ?? t("web.pm-compliance.noCrew");
     case "asset":
@@ -68,7 +87,10 @@ export function pmComplianceGroupText(group: PmComplianceGroup) {
 
 /** The same, inside a sentence: `whole site` in lower case. */
 export function pmComplianceGroupInline(group: PmComplianceGroup) {
-  if (group.kind === "site") return t("web.pm-compliance.wholeSiteInline");
+  if (group.kind === "site")
+    return group.part
+      ? t("web.pm-compliance.part.inline")
+      : t("web.pm-compliance.wholeSiteInline");
   const code = pmComplianceGroupCode(group);
   const name = pmComplianceGroupText(group);
   return code ? `${name} · ${code}` : name;
@@ -550,8 +572,11 @@ export function pmComplianceErrorBody(range: PmComplianceRange) {
 export function pmComplianceAnnounce(
   range: PmComplianceRange,
   rate: number | null,
+  part = false,
 ) {
-  const said = pmComplianceRangeText(range);
+  const said = part
+    ? t("web.pm-compliance.part.range", { range: pmComplianceRangeText(range) })
+    : pmComplianceRangeText(range);
   return rate === null
     ? t("web.pm-compliance.announceNothing", { range: said })
     : t("web.pm-compliance.announce", { range: said, rate });

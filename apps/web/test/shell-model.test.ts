@@ -54,10 +54,11 @@ function onScreenStrings(): string[] {
 }
 
 describe("dock modules", () => {
-  it("keeps the design's order with Work orders, PMs, Assets, Parts and Reports built", () => {
+  it("puts Home first, then the design's order, all built", () => {
     assert.deepEqual(
       modules.map((m) => [m.label, m.built]),
       [
+        ["Home", true],
         ["Work orders", true],
         ["PMs", true],
         ["Assets", true],
@@ -201,10 +202,10 @@ describe("navigation", () => {
     assert.match(labour, /narrow=\{sheet\}/);
   });
 
-  it("puts Work orders, PMs and Assets on the bar and the rest in More, in the sidebar's order", () => {
+  it("puts Home, Work orders, PMs and Assets on the bar and the rest in More, in the sidebar's order", () => {
     assert.deepEqual(
       barModules.map((m) => m.label),
-      ["Work orders", "PMs", "Assets"],
+      ["Home", "Work orders", "PMs", "Assets"],
     );
     assert.deepEqual(
       [...barModules, ...moreModules].map((m) => m.id),

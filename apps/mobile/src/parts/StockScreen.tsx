@@ -24,6 +24,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import { Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
@@ -63,6 +64,7 @@ export function StockScreen({
   onRecordOpenChange,
   showAddPart,
   quickAdd,
+  ask,
 }: {
   siteId: string;
   siteName: string;
@@ -79,6 +81,8 @@ export function StockScreen({
   onRecordOpenChange?: (open: boolean) => void;
   showAddPart?: boolean;
   quickAdd?: { label: string; onPress: () => void } | null;
+  /** Ask Hum for the Stock list, which draws its own header. */
+  ask?: AskParts | null;
 }) {
   const { colors, scheme, reduceMotion, platform } = useShell();
   const [searchFocused, setSearchFocused] = useState(false);
@@ -442,6 +446,7 @@ export function StockScreen({
         />
       )}
       <Screen style={styles.fill}>
+        {ask?.strip}
         <ScrollView
           keyboardShouldPersistTaps="handled"
           accessibilityElementsHidden={!!countTarget}
@@ -478,6 +483,7 @@ export function StockScreen({
               {showCounts ? words.counts : words.title}
             </HumText>
 
+            {showCounts ? null : ask?.trigger(true)}
             {perms.mayRead && !showCounts ? (
               <Press
                 label={words.counts}

@@ -186,7 +186,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `bf9684a534a49964553d659212dc45c535d9e476`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
+Sync commit: `d6f478591b322e3b81ff7fff83dcca390c75c65d`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |

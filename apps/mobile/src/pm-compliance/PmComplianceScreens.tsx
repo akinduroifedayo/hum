@@ -32,6 +32,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import {
   FormSheet,
   InfoRow,
@@ -505,6 +506,7 @@ export interface ComplianceReportProps {
   /** The suggested plan, under the work needing attention (#1265), given how many changes were made there by hand. */
   recoveryPlan?: ((changes: number) => ReactNode) | undefined;
   store: ComplianceStore;
+  ask?: AskParts | null;
   siteName: string;
   timeZone: string;
   online: boolean;
@@ -518,16 +520,9 @@ export interface ComplianceReportProps {
     | null;
 }
 
-export function PmComplianceEntry({ onOpen }: { onOpen: () => void }) {
-  return (
-    <Section bare>
-      <InfoRow label={complianceCopy.title} onPress={onOpen} />
-    </Section>
-  );
-}
-
 export function PmComplianceReport({
   store,
+  ask,
   siteName,
   timeZone,
   online,
@@ -579,6 +574,7 @@ export function PmComplianceReport({
     <>
       <Layer covered={covered || trail.length > 0}>
         <ReportPage
+          ask={ask}
           store={store}
           siteName={siteName}
           pick={pick}
@@ -601,6 +597,7 @@ export function PmComplianceReport({
           >
             {page.kind === "list" ? (
               <ListPage
+                ask={ask}
                 group={page.group}
                 slot={summary}
                 timeZone={timeZone}
@@ -610,6 +607,7 @@ export function PmComplianceReport({
               />
             ) : page.kind === "recovery" ? (
               <RecoveryPage
+                ask={ask}
                 planning={planning}
                 orderLinks={orderLinks}
                 plan={recoveryPlan}
@@ -622,6 +620,7 @@ export function PmComplianceReport({
               />
             ) : (
               <CyclesPage
+                ask={ask}
                 orderLinks={orderLinks}
                 store={store}
                 range={pick.shown}
@@ -668,6 +667,7 @@ function AccessEnded() {
 }
 
 function ReportPage({
+  ask,
   store,
   siteName,
   pick,
@@ -677,6 +677,7 @@ function ReportPage({
   back,
   onOpen,
 }: {
+  ask: ComplianceReportProps["ask"];
   store: ComplianceStore;
   siteName: string;
   pick: typeof startPick;
@@ -712,6 +713,8 @@ function ReportPage({
         title={complianceCopy.title}
         detail={siteText(siteName)}
         back={back}
+        trailing={ask?.trigger(true)}
+        underBar={ask?.strip}
       >
         {slot.status === "gone" ? null : (
           <Section>
@@ -1339,6 +1342,7 @@ function SwitchedOffRow({
 }
 
 function ListPage({
+  ask,
   group,
   slot,
   timeZone,
@@ -1346,6 +1350,7 @@ function ListPage({
   back,
   onOpen,
 }: {
+  ask: ComplianceReportProps["ask"];
   group: PmComplianceSubset;
   slot: Slot<PmComplianceAnswer>;
   timeZone: string;
@@ -1361,6 +1366,8 @@ function ListPage({
       title={copy ? groupName(group) : complianceCopy.title}
       detail={totals ? groupDetail(group, totals) : undefined}
       back={back}
+      trailing={ask?.trigger(true)}
+      underBar={ask?.strip}
     >
       {!online && copy ? (
         <View style={pad}>
@@ -1401,6 +1408,7 @@ function groupDetail(
 }
 
 function CyclesPage({
+  ask,
   orderLinks,
   store,
   range,
@@ -1411,6 +1419,7 @@ function CyclesPage({
   back,
   onOpenPm,
 }: {
+  ask: ComplianceReportProps["ask"];
   store: ComplianceStore;
   range: PmComplianceRange;
   scope: PmComplianceScope;
@@ -1443,6 +1452,8 @@ function CyclesPage({
             : undefined
         }
         back={back}
+        trailing={ask?.trigger(true)}
+        underBar={ask?.strip}
       >
         <View style={pad}>
           {scope.number === "due" || scope.number === "late" ? (
@@ -1637,6 +1648,7 @@ function CycleRow({
 }
 
 function RecoveryPage({
+  ask,
   planning,
   orderLinks,
   plan,
@@ -1647,6 +1659,7 @@ function RecoveryPage({
   back,
   onOpenPm,
 }: {
+  ask: ComplianceReportProps["ask"];
   planning: RecoveryPlanning | null;
   orderLinks: ComplianceReportProps["orderLinks"];
   plan: ComplianceReportProps["recoveryPlan"];
@@ -1680,6 +1693,8 @@ function RecoveryPage({
         title={recoveryCopy.title}
         detail={recoveryCopy.note}
         back={back}
+        trailing={ask?.trigger(true)}
+        underBar={ask?.strip}
       >
         {!online && rows ? (
           <View style={pad}>

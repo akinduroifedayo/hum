@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type Backlog,
   type BacklogGroup,
@@ -75,14 +76,19 @@ export function BacklogReport({
   timeZone,
   narrow,
   views,
+  exportAction,
   change,
   onOpenOrder,
+  onAsk,
 }: {
+  /** Asks Hum about the backlog as filtered here (M5). */
+  onAsk?: () => void;
   report: BacklogRead;
   siteName: string;
   timeZone: string;
   narrow: boolean;
   views: ReactNode;
+  exportAction?: ReactNode;
   change?: ReactNode;
   onOpenOrder: OpenOrder;
 }) {
@@ -116,6 +122,7 @@ export function BacklogReport({
           <p className="pmc-facts">{siteName}</p>
           {views}
         </div>
+        {exportAction}
         {backlog && online && !report.failed ? (
           <TryAgain
             label={backlogCopy.refresh}
@@ -146,6 +153,7 @@ export function BacklogReport({
               pageHeading={heading}
               change={change}
               onOpenOrder={onOpenOrder}
+              onAsk={onAsk}
             />
           </>
         ) : report.failed || !online ? (
@@ -178,7 +186,9 @@ function Population({
   pageHeading,
   change,
   onOpenOrder,
+  onAsk,
 }: {
+  onAsk: (() => void) | undefined;
   backlog: Backlog;
   view: BacklogView;
   show: (view: BacklogView) => void;
@@ -292,6 +302,7 @@ function Population({
                   groups={shown.groups}
                   open={open}
                   onOpen={(priority) => show(openBacklogGroup(view, priority))}
+                  onAsk={onAsk}
                 />
               ) : null}
               <section className="pmc-plate wash-card">
@@ -361,10 +372,12 @@ function PriorityBars({
   groups,
   open,
   onOpen,
+  onAsk,
 }: {
   groups: BacklogGroup[];
   open: BacklogGroup | null;
   onOpen: OpenGroup;
+  onAsk: (() => void) | undefined;
 }) {
   const maxOrderCount = Math.max(...groups.map((group) => group.orders.length));
   return (
@@ -393,6 +406,12 @@ function PriorityBars({
           <Plot groups={groups} maxOrderCount={maxOrderCount} />
         </Suspense>
       </div>
+      {onAsk ? (
+        <button type="button" className="blg-ask" onClick={onAsk}>
+          <Icon id="comment" size={16} />
+          {t("web.ask.backlog")}
+        </button>
+      ) : null}
     </section>
   );
 }

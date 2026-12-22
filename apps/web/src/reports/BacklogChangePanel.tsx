@@ -8,15 +8,13 @@ import {
   backlogChangeSections,
   backlogChangeText,
   backlogCopy,
-  backlogFollowUpReply,
   backlogGapText,
   backlogOrderChangeText,
   backlogPlaceText,
   compareBacklog,
-  MAX_BACKLOG_QUESTION_LENGTH,
   supportsBacklogCause,
 } from "@hum/session";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { LoadFailed, SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { BacklogRow } from "./BacklogReport.tsx";
 import type { BacklogChangeRead } from "./useBacklogChange.ts";
@@ -27,10 +25,13 @@ export function BacklogChangePanel({
   change,
   timeZone,
   onOpenOrder,
+  onAsk,
 }: {
   change: BacklogChangeRead;
   timeZone: string;
   onOpenOrder: OpenOrder;
+  /** Asks in the shell's Ask Hum panel, comparing with `from`. */
+  onAsk?: ((from: string) => void) | undefined;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { answer, online, work } = change;
@@ -117,12 +118,15 @@ export function BacklogChangePanel({
                 view="priority"
                 label={backlogChangeCopy.byPriority}
               />
-              {insight.ai ? (
-                <ViewButton
-                  change={change}
-                  view="ask"
-                  label={backlogChangeCopy.askHum}
-                />
+              {insight.ai && onAsk ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!online}
+                  onClick={() => onAsk(compared.before.as_of)}
+                >
+                  {backlogChangeCopy.askHum}
+                </button>
               ) : null}
               {insight.offered ? (
                 <button
@@ -147,15 +151,6 @@ export function BacklogChangePanel({
           ai={insight.ai}
           locked={locked}
           timeZone={timeZone}
-        />
-      ) : null}
-      {compared && insight.ai && change.view === "ask" ? (
-        <AskHum
-          key={after.site_id}
-          change={change}
-          locked={locked}
-          timeZone={timeZone}
-          onOpenOrder={onOpenOrder}
         />
       ) : null}
       {compared && (change.view === "jobs" || change.view === "priority") ? (
@@ -198,74 +193,6 @@ function Jobs({
           </ul>
         </section>
       ))}
-    </>
-  );
-}
-
-function AskHum({
-  change,
-  locked,
-  timeZone,
-  onOpenOrder,
-}: {
-  change: BacklogChangeRead;
-  locked: boolean;
-  timeZone: string;
-  onOpenOrder: OpenOrder;
-}) {
-  const { followUp, online, work } = change;
-  const field = useRef<HTMLInputElement>(null);
-  const [question, setQuestion] = useState("");
-  const [fresh] = useState(followUp === null);
-  useEffect(() => {
-    if (fresh) field.current?.focus();
-  }, [fresh]);
-  const reply = followUp ? backlogFollowUpReply(followUp, timeZone) : null;
-  return (
-    <>
-      <form
-        className="pmc-change"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!locked && question.trim()) void change.askFollowUp(question);
-        }}
-      >
-        <label className="hum-label" htmlFor="backlog-question">
-          {backlogChangeCopy.question}
-        </label>
-        <div className="pmc-change-actions">
-          <input
-            id="backlog-question"
-            ref={field}
-            type="text"
-            className="hum-input"
-            autoComplete="off"
-            maxLength={MAX_BACKLOG_QUESTION_LENGTH}
-            aria-describedby="backlog-question-help"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="hum-btn hum-btn--secondary"
-            disabled={!online}
-            aria-busy={work === "busy" || undefined}
-          >
-            {backlogChangeCopy.ask}
-          </button>
-        </div>
-        <p id="backlog-question-help" className="pmc-note">
-          {backlogChangeCopy.questionHelp}
-        </p>
-        <p role="status">{reply?.text}</p>
-      </form>
-      {followUp && reply ? (
-        <Jobs
-          compared={followUp.about}
-          sections={reply.sections}
-          onOpenOrder={onOpenOrder}
-        />
-      ) : null}
     </>
   );
 }

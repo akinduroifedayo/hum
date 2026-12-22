@@ -288,6 +288,8 @@ import type { ReportHandoversService } from "./report-handover.ts";
 import { mountReportHandoverRoutes } from "./report-handover-routes.ts";
 import type { ReportLibraryService } from "./report-library.ts";
 import { mountReportLibraryRoutes } from "./report-library-routes.ts";
+import { mountReportOverviewViewRoutes } from "./report-overview-view-routes.ts";
+import type { ReportOverviewViewsService } from "./report-overview-views.ts";
 import type { ReportOwnershipService } from "./report-ownership.ts";
 import { mountReportOwnershipRoutes } from "./report-ownership-routes.ts";
 import {
@@ -1144,6 +1146,7 @@ export function createApp({
     reportDraftAsks?: ReportDraftAsks;
     reportFormulas?: ReportFormulasService;
     reportLibrary?: ReportLibraryService;
+    reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
@@ -1240,6 +1243,7 @@ export function createApp({
     reportDraftAsks,
     reportFormulas,
     reportLibrary,
+    reportOverviewViews,
     reportOwnership,
     reportRuns,
     chartInsights,
@@ -3855,6 +3859,12 @@ export function createApp({
         backlog.read(person, site, c.req.query("at")),
       ),
     );
+    app.post(
+      "/api/sites/:siteId/backlog/history",
+      reportRoute(async (person, site, c) =>
+        backlog.history(person, site, await readBody(c)),
+      ),
+    );
     app.get(
       "/api/sites/:siteId/backlog-limits",
       reportRoute((person, site) => backlog.limits(person, site)),
@@ -3900,6 +3910,8 @@ export function createApp({
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
+  if (reportOverviewViews)
+    mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
   if (homeReportPins) mountHomeReportPinRoutes(gate.routes, homeReportPins);
   if (homeFilters) mountHomeFilterRoutes(gate.routes, homeFilters);

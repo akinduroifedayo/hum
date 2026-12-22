@@ -51,6 +51,7 @@ import type { PhoneProposals } from "./agent-proposals/phone.ts";
 import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
+import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
@@ -110,6 +111,7 @@ import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { backlogApi } from "./backlog/api.ts";
 import { backlogChangeStore } from "./backlog/change-store.ts";
 import { backlogScope, backlogStore } from "./backlog/store.ts";
+import { backlogViewsApi } from "./backlog/views-api.ts";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
 import { AssetCostRollup } from "./cost/AssetCostRollup";
 import { costApi } from "./cost/api.ts";
@@ -136,6 +138,7 @@ import {
   raiseFlag,
 } from "./flags/store.ts";
 import { phoneFlagTip } from "./flags/tip-storage.ts";
+import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
 import {
   clashesOf,
   decisionFields,
@@ -205,6 +208,11 @@ import {
   withdrawSkip,
 } from "./pms/store.ts";
 import { usePushRegistration, usePushTap } from "./push/phone";
+import { phoneArrangement } from "./reports/arrangement-storage.ts";
+import { exportStore } from "./reports/export-store.ts";
+import { overviewApi } from "./reports/overview-api.ts";
+import { overviewStore } from "./reports/overview-store.ts";
+import { shareReportCsv } from "./reports/share-report-csv.ts";
 import {
   assetReportOf,
   requestSignInRequired,
@@ -857,7 +865,66 @@ export function SignedIn({
     [server, token, siteId, backlogFor],
   );
   useEffect(() => () => backlogChange?.close(), [backlogChange]);
-  const homeShowsReports = held.includes("Manager");
+  // Every sync reads the session again; only a different one hides Ask Hum's
+  // answers while they are checked.
+  const sessionRead = useMemo(
+    () => JSON.stringify(profile.view),
+    [profile.view],
+  );
+  const askHum = useAskHum({
+    server,
+    token,
+    personId,
+    siteId: backlogFor ? siteId : null,
+    held,
+    refreshed: sessionRead,
+    syncedAt: profile.syncedAt,
+    online: connection === "online" && !networkDown,
+    onSignedOut: (error) => callbacks.current.onLost(error),
+  });
+  const homeOpeners = useRef<HomeOpeners>({});
+  const phoneHome = usePhoneHome({
+    server,
+    token,
+    personId,
+    siteId,
+    session: __DEV__ && role && session ? previewAs(role, session) : session,
+    online: connection === "online" && !networkDown,
+    onLost: (error) => callbacks.current.onLost(error),
+    dataChanged: humWrites.subscribe,
+    openers: homeOpeners,
+  });
+  const reportsOverview = useMemo(() => {
+    if (!siteId || !backlogFor) return null;
+    const api = overviewApi(server, token, siteId);
+    const lost = (error: "signed_out" | "session_ended") =>
+      callbacks.current.onLost(error);
+    return {
+      overview: overviewStore({
+        api,
+        saved: phoneArrangement({ server, personId, siteId }),
+        now: Date.now,
+        onLost: lost,
+      }),
+      exporter: exportStore({
+        api: api.runs,
+        newId: newDeviceId,
+        share: shareReportCsv,
+        onLost: lost,
+      }),
+      views: backlogViewsApi(server, token, siteId),
+      onLost: lost,
+    };
+  }, [server, token, personId, siteId, backlogFor]);
+  useEffect(
+    () => () => {
+      reportsOverview?.overview.close();
+      reportsOverview?.exporter.close();
+    },
+    [reportsOverview],
+  );
+  const homeShowsReports =
+    held.includes("Manager") || held.includes("Supervisor");
   useEffect(() => {
     if (!homeShowsReports || !compliance) return;
     if (connection !== "online" || networkDown) return;
@@ -2686,6 +2753,10 @@ export function SignedIn({
             recoveryPlan={recoveryPlan}
             backlog={backlog}
             backlogChange={backlogChange}
+            ask={askHum}
+            phoneHome={phoneHome}
+            homeOpeners={homeOpeners}
+            reportsOverview={reportsOverview}
             purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,

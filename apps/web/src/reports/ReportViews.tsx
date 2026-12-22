@@ -5,29 +5,46 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { onChoice } from "../segments.ts";
+import { Icon } from "../shell/Icon.tsx";
 
-export type ReportView = "pm-compliance" | "backlog";
+export type ReportView = "overview" | "pm-compliance" | "backlog";
 
 export function ReportViews({
   view,
   onView,
+  onHome,
 }: {
   view: ReportView;
   onView: (view: ReportView) => void;
+  /** Only when Reports was opened from Home. */
+  onHome?: (() => void) | undefined;
 }) {
   return (
-    <SegmentedControl
-      className="pmc-views"
-      aria-label={t("web.reports.views")}
-      selectedKeys={[view]}
-      onSelectionChange={onChoice(onView)}
-    >
-      <SegmentedControlItem id="pm-compliance" fitLabel>
-        {t("web.pm-compliance.title")}
-      </SegmentedControlItem>
-      <SegmentedControlItem id="backlog" fitLabel>
-        {backlogCopy.title}
-      </SegmentedControlItem>
-    </SegmentedControl>
+    <>
+      {onHome ? (
+        <div>
+          <button type="button" className="pmc-back" onClick={onHome}>
+            <Icon id="chevron-right" size={16} />
+            {t("web.home.back")}
+          </button>
+        </div>
+      ) : null}
+      <SegmentedControl
+        className="pmc-views"
+        aria-label={t("web.reports.views")}
+        selectedKeys={[view]}
+        onSelectionChange={onChoice(onView)}
+      >
+        <SegmentedControlItem id="overview" fitLabel>
+          {t("web.reports-overview.tab")}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="pm-compliance" fitLabel>
+          {t("web.pm-compliance.title")}
+        </SegmentedControlItem>
+        <SegmentedControlItem id="backlog" fitLabel>
+          {backlogCopy.title}
+        </SegmentedControlItem>
+      </SegmentedControl>
+    </>
   );
 }

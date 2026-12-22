@@ -91,6 +91,9 @@ export const limitAt = (c: Context): number | null => {
     : null;
 };
 
+const revisionFrom = (text: string | undefined): number | null =>
+  text !== undefined && /^[1-9][0-9]{0,8}$/.test(text) ? Number(text) : null;
+
 /** Reads which of a chart's records a caller asks for, or says what is wrong. */
 export async function withEvidenceAsk(
   c: Context,
@@ -236,7 +239,9 @@ export function mountReportBuilderRoutes(
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
       if (!id) return notFound(c);
-      const result = await reports.discardDraft(actor, siteId, id);
+      const revision = revisionFrom(c.req.query("revision"));
+      if (revision === null) return badRequest(c, "revision");
+      const result = await reports.discardDraft(actor, siteId, id, revision);
       return isRefusal(result) ? answer(c, result) : c.body(null, 204);
     },
   );
@@ -403,9 +408,6 @@ export function mountReportSharingRoutes(
     },
   );
 }
-
-const revisionFrom = (text: string | undefined): number | null =>
-  text !== undefined && /^[1-9][0-9]{0,8}$/.test(text) ? Number(text) : null;
 
 export function mountReportVersionRoutes(
   gate: RouteGate,

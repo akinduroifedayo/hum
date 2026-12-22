@@ -1,4 +1,5 @@
 import type {
+  AskDraft,
   ReservationClient,
   ReservationSource,
   ShortagePurchase,
@@ -342,6 +343,8 @@ export interface WorkOrdersPageProps {
   onOpened: () => void;
   /** The work order on screen, for Going back (#768). */
   onSelected?: (id: string | null) => void;
+  /** The board on screen, for what Ask Hum is about (M5). */
+  onBoard?: (board: Board) => void;
   /** The person's choices, kept across the mounts a Back or Forward counts (#768). */
   kept: {
     ref: RefObject<KeptChoices<WorkOrderChoices> | null>;
@@ -370,6 +373,10 @@ export interface WorkOrdersPageProps {
   /** Outside agents' waiting proposals, shown on the record (#572). */
   proposals?: AgentProposalsApi;
   onProposalCountsChanged?: () => void;
+  /** Ask Hum's checked draft, open in the create form until closed or saved (M5). */
+  review?: { draft: AskDraft; saved: () => void; onClose: () => void };
+  /** Asks Hum about the open work order. */
+  onAsk?: (orderId: string) => void;
 }
 
 export function WorkOrdersPage({
@@ -394,6 +401,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onSelected,
+  onBoard,
   kept,
   requestsOpening = false,
   onRequestsOpened,
@@ -408,6 +416,8 @@ export function WorkOrdersPage({
   documents,
   proposals,
   onProposalCountsChanged,
+  review,
+  onAsk,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -592,6 +602,8 @@ export function WorkOrdersPage({
   }, [opening, onOpened]);
 
   useEffect(() => onSelected?.(selected), [selected, onSelected]);
+  const boardShown = board === "requests" && !triages ? "work_orders" : board;
+  useLayoutEffect(() => onBoard?.(boardShown), [boardShown, onBoard]);
 
   useEffect(() => {
     if (!requestsOpening) return;
@@ -1232,9 +1244,10 @@ export function WorkOrdersPage({
   };
 
   const mayCreate = may("planWorkOrders");
+  const reviewing = dialog === null && mayCreate ? review : undefined;
   const dialogs = (
     <WorkOrderDialogs
-      dialog={dialog}
+      dialog={reviewing ? { kind: "new", draft: reviewing.draft } : dialog}
       detail={detail}
       subTypes={subTypes}
       assets={assets}
@@ -1248,10 +1261,11 @@ export function WorkOrdersPage({
       works={works}
       online={online}
       notify={notify}
-      onClose={closeDialog}
+      onClose={reviewing ? reviewing.onClose : closeDialog}
       onNext={(next) => setDialog(next)}
       onRefused={refused}
       onCreated={(id) => {
+        reviewing?.saved();
         setShown("open");
         setQuery("");
         setOpenedFrom("elsewhere");
@@ -2022,7 +2036,8 @@ export function WorkOrdersPage({
               {mayChangePriority(order, may) ||
               planning ||
               menuEdit ||
-              menuFollowUp ? (
+              menuFollowUp ||
+              onAsk ? (
                 <MoreMenu
                   isOpen={more}
                   onOpenChange={setMore}
@@ -2039,6 +2054,7 @@ export function WorkOrdersPage({
                       ? () => openDialog({ kind: "priority", id: order.id })
                       : undefined
                   }
+                  onAsk={onAsk ? () => onAsk(order.id) : undefined}
                 />
               ) : null}
               {pinned ? null : resumeAction}

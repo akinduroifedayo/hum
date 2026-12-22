@@ -47,7 +47,7 @@ describe("the leave dialog's footer (#721)", () => {
   it("fills Discard with the destructive colour, never the primary", () => {
     assert.match(
       leaveDialog,
-      /<button type="submit" className="hum-btn is-destructive">\s*\{words\.leave\}/,
+      /<button\s+type="submit"\s+className="hum-btn is-destructive"[^>]*>\s*\{words\.leave\}/,
     );
     assert.doesNotMatch(leaveDialog, /hum-btn--primary/);
   });

@@ -8,11 +8,11 @@ Create, search and edit orders; plan, schedule, start or complete work; close, r
 
 ## How to get to it (user POV)
 
-Web: Priya opens `Work orders` from the sidebar or narrow navigation. iPhone and Pixel: open the `Today` tab, then the add control labelled `New work order`. Existing orders on an asset also appear in its `Open work` or `Work history` section.
+Web: Priya opens `Work orders` from the sidebar or narrow navigation. iPhone and Pixel: open `Work` (under `More` if it is outside the tab bar). Use the shell’s add control and choose `Work order` if the `Add` sheet opens. Existing orders on an asset also appear in its `Open work` or `Work history` section.
 
 ## Driving it with the browser and native controls
 
-Preconditions: Priya holds Planner at D02. The fixture seeds the motor and sub-types, but creates no work orders.
+Preconditions: Priya holds Planner at D02. The base fixture seeds the motor, sub-types and existing work orders. Use a unique title and record the code issued to the order you create.
 
 1. Select `New work order`. Choose the asset `Drive Motor M-304`, work type Breakdown, sub-type `Electrical fault`, and enter the title `Inspect motor terminal box`. Choose `Create work order` on web or `Create` on phone. Wait for a WO code; reopen by that code and verify Approved, title and asset.
 2. As Priya choose `Change status` → `Planned`. Check the new status and the dated Approved and Planned steps. Open the motor's `Open work` section and select the same order by its code. Cross-check it in `GET /api/assets/:id/work-orders` and inspect its Activity for the transition.

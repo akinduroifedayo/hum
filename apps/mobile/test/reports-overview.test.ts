@@ -1,0 +1,1206 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import * as session from "@hum/session";
+import type { Answer } from "../src/auth/api.ts";
+import type { BacklogError } from "../src/backlog/api.ts";
+import { backlogStore } from "../src/backlog/store.ts";
+import * as complianceText from "../src/pm-compliance/copy.ts";
+import type { ComplianceStore } from "../src/pm-compliance/store.ts";
+import { readStatus } from "../src/pms/contents.ts";
+import * as exporting from "../src/reports/export-report.ts";
+import * as exportStores from "../src/reports/export-store.ts";
+import {
+  overviewApi,
+  type ReportRunsApi,
+} from "../src/reports/overview-api.ts";
+import * as copy from "../src/reports/overview-copy.ts";
+import * as model from "../src/reports/overview-model.ts";
+import * as stores from "../src/reports/overview-store.ts";
+import { codeOf } from "../src/work-orders/model.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
+
+const NOW = Date.parse("2026-12-22T15:00:00.000Z");
+const ZONE = "America/Chicago";
+const ASSET = "10000000-0000-4000-8000-000000000001";
+
+const order = (
+  id: string,
+  over: Partial<session.BacklogOrder> = {},
+): session.BacklogOrder => ({
+  id,
+  code: `WO-${id}`,
+  title: `Job ${id}`,
+  status: "approved",
+  priority: 2,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: 2,
+  planned_headcount: 1,
+  labour_hours_override: null,
+  asset: null,
+  locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
+  assigned: [],
+  ...over,
+});
+const backlog = (
+  orders: session.BacklogOrder[],
+  limits: session.BacklogLimits = { count: null, hours: null },
+): session.Backlog => ({
+  state: "available",
+  site_id: "s1",
+  as_of: new Date(NOW).toISOString(),
+  definition: "Definition words.",
+  orders,
+  limits,
+});
+const unavailable: session.BacklogAnswer = {
+  state: "unavailable",
+  site_id: "s1",
+  as_of: new Date(NOW).toISOString(),
+  definition: "Definition words.",
+  reason: "before_history",
+  recorded_from: null,
+};
+type Reply = Answer<session.BacklogAnswer, BacklogError>;
+const settle = () => new Promise((done) => setImmediate(done));
+
+describe("the overview's period", () => {
+  it("lines up equal periods a week apart and ends on the live reading", () => {
+    const period = model.overviewPeriod("4", new Date(NOW), ZONE);
+    assert.deepEqual(
+      period.current.map(({ day }) => day),
+      ["2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22"],
+    );
+    assert.equal(period.current.at(-1)?.at, null);
+    assert.equal(period.current[0]?.at, "2026-11-24T06:00:00.000Z");
+    assert.deepEqual(period.previous.at(-1), period.current[0]);
+    assert.deepEqual([period.from, period.to], ["2026-11-25", "2026-12-22"]);
+  });
+
+  it("asks for each reading once, the period's start first", () => {
+    const period = model.overviewPeriod("12", new Date(NOW), ZONE);
+    const both = model.readingsFor(period, true);
+    assert.equal(both.length, 24);
+    assert.equal(both[0], period.current[0]?.at);
+    assert.equal(model.readingsFor(period, false).length, 12);
+  });
+
+  it("asks only for the start while the trend is hidden", () => {
+    const period = model.overviewPeriod("12", new Date(NOW), ZONE);
+    assert.deepEqual(model.readingsShown(period, true, false), [
+      period.current[0]?.at,
+    ]);
+    assert.deepEqual(model.readingsShown(period, false, false), []);
+    assert.equal(model.readingsShown(period, true, true).length, 24);
+  });
+});
+
+describe("the overview's numbers", () => {
+  it("keeps a missing reading a gap, never zero", () => {
+    const reading = model.readingOf(
+      { saved: { value: unavailable, savedAt: 1 }, status: "ok" },
+      true,
+    );
+    const [missing, empty] = model.trendPoints(
+      [
+        { day: "2026-12-01", at: "a" },
+        { day: "2026-12-08", at: "b" },
+      ],
+      ({ at }) => (at === "a" ? reading : { state: "known", orders: [] }),
+      (orders) => model.measuredValue(orders, "count"),
+    );
+    assert.partialDeepStrictEqual(missing, { state: "missing", value: null });
+    assert.partialDeepStrictEqual(empty, { state: "known", value: 0 });
+  });
+
+  it("doesn't call unestimated work zero hours", () => {
+    const none = [order("1", { estimated_hours: null })];
+    assert.equal(model.measuredValue(none, "hours"), null);
+    assert.equal(model.measuredValue([], "hours"), 0);
+    assert.equal(model.measuredValue([...none, order("2")], "hours"), 2);
+  });
+
+  it("never fills across a gap", () => {
+    const dots = [0, 1, 3, 4].map((at) => ({ at, x: at, y: 1 }));
+    assert.equal(model.areaPath(dots, 9), "M0 9L0 1L1 1L1 9ZM3 9L3 1L4 1L4 9Z");
+  });
+
+  it("draws whole gridlines past every value and limit", () => {
+    assert.deepEqual(model.axisTicks([null, 14, 18]), [20, 15, 10, 5, 0]);
+    assert.deepEqual(model.axisTicks([110, null]), [120, 90, 60, 30, 0]);
+    assert.deepEqual(model.axisTicks([]), [4, 3, 2, 1, 0]);
+  });
+
+  it("says the change and its base, or why there is none", () => {
+    const three = [order("1"), order("2"), order("3")];
+    const change = (start: model.Reading) =>
+      copy.changeText(three, start, "count");
+    assert.equal(change({ state: "known", orders: [order("1")] }), "Up from 1");
+    assert.equal(change({ state: "known", orders: three }), "No change");
+    assert.equal(change({ state: "missing" }), "No earlier reading");
+    assert.equal(change({ state: "failed" }), "Not loaded");
+  });
+
+  it("narrows records by a bar and by a trend date together", () => {
+    const orders = [
+      order("1", { priority: 1 }),
+      order("2", { priority: 1 }),
+      order("3"),
+    ];
+    const ids = (rows: readonly session.BacklogOrder[]) =>
+      rows.map(({ id }) => id);
+    assert.deepEqual(ids(model.narrowRecords(orders, 1, null)), ["1", "2"]);
+    assert.deepEqual(
+      ids(model.narrowRecords(orders, 1, [order("2"), order("3")])),
+      ["2"],
+    );
+  });
+});
+
+describe("the overview's arrangement", () => {
+  it("moves and hides sections, and keeps the last one", () => {
+    const moved = model.moveSection(model.openingArrangement, "trend", -1);
+    assert.deepEqual(moved.order.slice(0, 2), ["trend", "measures"]);
+    assert.equal(model.moveSection(moved, "trend", -1), moved);
+    let next = moved;
+    for (const section of model.overviewSections)
+      next = model.toggleSection(next, section);
+    assert.equal(next.hidden.length, model.overviewSections.length - 1);
+  });
+
+  it("reads back what it saved and ignores anything else", () => {
+    const moved = model.moveSection(model.openingArrangement, "records", -1);
+    assert.deepEqual(model.parseArrangement(JSON.stringify(moved)), moved);
+    for (const saved of [null, "{", "[]", '{"order":1}'])
+      assert.deepEqual(model.parseArrangement(saved), model.openingArrangement);
+    assert.deepEqual(
+      model.parseArrangement('{"order":["records","old"],"hidden":["old"]}'),
+      { order: ["records", "measures", "trend", "priority"], hidden: [] },
+    );
+  });
+});
+
+/** Answers every instant of a request alike. */
+function readings(answer: () => Reply | Promise<Reply>) {
+  const asked: string[][] = [];
+  const lost: string[] = [];
+  const kept: string[] = [];
+  const stopped: string[][] = [];
+  const store = stores.overviewStore({
+    api: {
+      history: async (instants, signal) => {
+        asked.push([...instants]);
+        signal.addEventListener("abort", () => stopped.push([...instants]));
+        const reply = await answer();
+        return reply.kind === "ok"
+          ? {
+              kind: "ok",
+              value: { readings: instants.map(() => reply.value) },
+            }
+          : reply;
+      },
+    },
+    saved: { get: () => null, set: (value) => kept.push(value) },
+    now: () => NOW,
+    onLost: (error) => lost.push(error),
+  });
+  return { store, asked, lost, kept, stopped };
+}
+const known = (orders: session.BacklogOrder[]): Reply => ({
+  kind: "ok",
+  value: backlog(orders),
+});
+
+describe("the dated Backlog readings", () => {
+  it("asks for the missing ones together and never again for one it has", async () => {
+    const { store, asked } = readings(() => known([]));
+    store.want(["a", "b", "a"]);
+    await settle();
+    assert.deepEqual(asked, [["a", "b"]]);
+    store.want(["b", "a"]);
+    assert.equal(asked.length, 1);
+    store.want(["a", "b", "c", "d"]);
+    await settle();
+    assert.deepEqual(asked, [
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    assert.equal(store.reading("a").status, "ok");
+    assert.equal(store.reading("d").status, "ok");
+  });
+
+  it("keeps each reading under the instant it was asked for", async () => {
+    const store = stores.overviewStore({
+      api: {
+        history: async () => ({
+          kind: "ok",
+          value: { readings: [unavailable, backlog([order("1")])] },
+        }),
+      },
+      saved: { get: () => null, set: () => {} },
+      now: () => NOW,
+      onLost: () => assert.fail("no session ends here"),
+    });
+    store.want(["a", "b"]);
+    await settle();
+    assert.equal(store.reading("a").saved?.value.state, "unavailable");
+    assert.equal(store.reading("b").saved?.value.state, "available");
+  });
+
+  it("waits for a request that brings all it wants, and replaces any other", async () => {
+    const held: ((reply: Reply) => void)[] = [];
+    const { store, asked, stopped } = readings(
+      () => new Promise((done) => held.push(done)),
+    );
+    store.want(["a", "b", "c"]);
+    store.want(["b"]);
+    assert.equal(asked.length, 1);
+    assert.deepEqual(stopped, []);
+
+    store.want(["b", "d"]);
+    assert.deepEqual(stopped, [["a", "b", "c"]]);
+    assert.deepEqual(asked[1], ["b", "d"]);
+    held[0]?.(known([order("1")]));
+    await settle();
+    assert.equal(store.reading("a").status, "idle");
+    assert.equal(store.reading("b").status, "loading");
+
+    store.want([]);
+    assert.deepEqual(stopped[1], ["b", "d"]);
+    assert.equal(store.reading("b").status, "idle");
+    assert.equal(asked.length, 2);
+  });
+
+  it("stops when the session's stores close, and asks nothing after", async () => {
+    const held: ((reply: Reply) => void)[] = [];
+    const { store, asked, stopped } = readings(
+      () => new Promise((done) => held.push(done)),
+    );
+    store.want(["a", "b"]);
+    store.close();
+    assert.deepEqual(stopped, [["a", "b"]]);
+    held[0]?.(known([order("1")]));
+    await settle();
+    assert.equal(store.reading("a").saved, null);
+    store.want(["a"]);
+    assert.equal(asked.length, 1);
+  });
+
+  it("marks them all failed when Hum can't be reached, and retries on request", async () => {
+    let reply: Reply = { kind: "unreachable" };
+    const { store, asked } = readings(() => reply);
+    const ats = ["a", "b", "c", "d", "e"];
+    store.want(ats);
+    await settle();
+    assert.equal(asked.length, 1);
+    assert.ok(ats.every((at) => store.reading(at).status === "failed"));
+    reply = known([]);
+    store.want(ats);
+    await settle();
+    assert.deepEqual(asked, [ats, ats]);
+    assert.ok(ats.every((at) => store.reading(at).status === "ok"));
+  });
+
+  it("forgets readings, late answers and the view, then can ask again", async () => {
+    const held: ((reply: Reply) => void)[] = [];
+    const { store, asked } = readings(
+      () => new Promise((done) => held.push(done)),
+    );
+    store.want(["a"]);
+    held[0]?.(known([order("1")]));
+    await settle();
+    assert.equal(store.reading("a").status, "ok");
+    store.want(["a", "b"]);
+    store.show({ weeks: "4" });
+    store.forget();
+    held[1]?.(known([order("2")]));
+    await settle();
+    assert.equal(store.reading("a").saved, null);
+    assert.equal(store.reading("b").saved, null);
+    assert.equal(store.view().weeks, "12");
+    store.want(["a"]);
+    held[2]?.(known([]));
+    await settle();
+    assert.deepEqual(asked, [["a"], ["b"], ["a"]]);
+    assert.equal(store.reading("a").status, "ok");
+  });
+
+  it("drops every reading and the view when Hum refuses one", async () => {
+    let reply = known([order("1")]);
+    const { store } = readings(() => reply);
+    store.want(["a"]);
+    await settle();
+    store.show({ since: "a" });
+    reply = { kind: "refused", error: { error: "not_found" } };
+    store.want(["b"]);
+    await settle();
+    assert.equal(store.gone(), true);
+    assert.equal(store.reading("a").saved, null);
+    assert.equal(store.view().since, null);
+  });
+
+  it("reports an ended session once", async () => {
+    const { store, lost } = readings(() => ({
+      kind: "refused",
+      error: { error: "session_ended" },
+    }));
+    store.want(["a", "b", "c", "d"]);
+    await settle();
+    assert.deepEqual(lost, ["session_ended"]);
+  });
+});
+
+describe("the overview's API", () => {
+  const at = "2026-12-01T06:00:00.000Z";
+  const site = "https://hum.example.test/api/sites/s%201";
+
+  it("posts the instants together and reads a CSV as text", async () => {
+    const sent: unknown[] = [];
+    const reading = { ...unavailable, as_of: at };
+    const api = overviewApi("https://hum.example.test", "token", "s 1", {
+      fetch: async (url, init) => {
+        sent.push([
+          init.method,
+          url,
+          typeof init.body === "string" ? JSON.parse(init.body) : null,
+        ]);
+        assert.equal(
+          new Headers(init.headers).get("authorization"),
+          "Bearer token",
+        );
+        return url.endsWith("/file")
+          ? new Response("a,b\r\n", {
+              headers: { "content-type": "text/csv; charset=utf-8" },
+            })
+          : new Response(JSON.stringify({ readings: [reading] }));
+      },
+    });
+    assert.deepEqual(await api.history([at]), {
+      kind: "ok",
+      value: { readings: [reading] },
+    });
+    assert.deepEqual(await api.runs.csv("r", "e"), {
+      kind: "ok",
+      value: "a,b\r\n",
+    });
+    assert.deepEqual(sent, [
+      ["POST", `${site}/backlog/history`, { instants: [at] }],
+      ["GET", `${site}/report-runs/r/exports/e/file`, null],
+    ]);
+  });
+
+  it("never takes a reading of another instant for the one asked", async () => {
+    const api = overviewApi("https://hum.example.test", "token", "s 1", {
+      fetch: async () =>
+        new Response(JSON.stringify({ readings: [unavailable] })),
+    });
+    assert.deepEqual(await api.history([at]), { kind: "unreachable" });
+  });
+});
+
+const ids = () => {
+  let next = 0;
+  return () => {
+    next += 1;
+    return `20000000-0000-4000-8000-${String(next).padStart(12, "0")}`;
+  };
+};
+const noFilters = session.openingBacklogView.filters;
+const reportOf = (filters: session.BacklogFilters) =>
+  exporting.overviewReport({
+    name: "Maintenance overview",
+    filters,
+    period: { from: "2026-09-30", to: "2026-12-22" },
+    pms: true,
+    newId: ids(),
+  });
+const run = (state: session.ReportRunState): session.ReportRun => ({
+  id: "r",
+  report_id: null,
+  name: "Maintenance overview",
+  state,
+  progress: { done: 1, total: 3 },
+  started_at: new Date(NOW).toISOString(),
+  finished_at: state === "running" ? null : new Date(NOW).toISOString(),
+  results: state === "ready" ? [] : null,
+});
+const file = (state: session.ReportExportState): session.ReportExport => ({
+  id: "e",
+  run_id: "r",
+  format: "summary_csv",
+  handoff: "download",
+  state,
+  record_count: 0,
+  started_at: new Date(NOW).toISOString(),
+  finished_at: state === "preparing" ? null : new Date(NOW).toISOString(),
+});
+const ok = <T>(value: T) => ({ kind: "ok" as const, value });
+
+function runsWith(over: Partial<ReportRunsApi>) {
+  const calls: string[] = [];
+  const log =
+    <A extends unknown[], T>(name: string, reply: (...args: A) => T) =>
+    (...args: A) => {
+      calls.push(name);
+      return reply(...args);
+    };
+  const api: ReportRunsApi = {
+    start: async () => ok(run("running")),
+    read: async () => ok(run("ready")),
+    cancel: async () => ok(run("cancelled")),
+    startExport: async () => ok(file("preparing")),
+    readExport: async () => ok(file("ready")),
+    cancelExport: async () => ok(file("cancelled")),
+    csv: async () => ok("a,b\r\n"),
+    ...over,
+  };
+  const runs: ReportRunsApi = {
+    start: log("start", api.start),
+    read: log("read", api.read),
+    cancel: log("cancel", api.cancel),
+    startExport: log("startExport", api.startExport),
+    readExport: log("readExport", api.readExport),
+    cancelExport: log("cancelExport", api.cancelExport),
+    csv: log("csv", api.csv),
+  };
+  return { runs, calls };
+}
+
+function exportWith(over: Partial<ReportRunsApi>, signal?: AbortSignal) {
+  const { runs, calls } = runsWith(over);
+  const steps: string[] = [];
+  const end = exporting.exportReport({
+    api: runs,
+    report: reportOf(noFilters),
+    format: "summary_csv",
+    newId: ids(),
+    wait: async () => {},
+    signal: signal ?? new AbortController().signal,
+    onStep: (step) => steps.push(copy.stepText(step)),
+  });
+  return { end, calls, steps };
+}
+
+describe("exporting the overview", () => {
+  it("builds a report Hum accepts, and leaves out PMs its filters can't follow", () => {
+    const all = reportOf(noFilters);
+    const { source } = all;
+    assert.ok(source.kind === "definition");
+    assert.deepEqual(
+      session
+        .parseReportDefinition(source.definition)
+        .charts.map(({ measure }) => measure),
+      ["backlog_count", "backlog_hours", "pm_compliance"],
+    );
+    assert.equal(all.charts.length, 3);
+    assert.equal(reportOf({ ...noFilters, asset: ASSET }).charts.length, 3);
+    assert.equal(reportOf({ ...noFilters, priority: "1" }).charts.length, 2);
+  });
+
+  it("follows the run, then the file, then reads it", async () => {
+    const { end, calls, steps } = exportWith({});
+    assert.deepEqual(await end, { kind: "ready", csv: "a,b\r\n" });
+    assert.deepEqual(calls, [
+      "start",
+      "read",
+      "startExport",
+      "readExport",
+      "csv",
+    ]);
+    assert.ok(steps.includes("Preparing report: 1 of 3"));
+  });
+
+  it("repeats a lost start with the same id", async () => {
+    const started: string[] = [];
+    const { end } = exportWith({
+      start: async ({ id }) => {
+        started.push(id);
+        return started.length === 1
+          ? { kind: "unreachable" }
+          : ok(run("running"));
+      },
+    });
+    assert.equal((await end).kind, "ready");
+    assert.equal(started.length, 2);
+    assert.equal(new Set(started).size, 1);
+  });
+
+  it("cancels in Hum when the person cancels", async () => {
+    const control = new AbortController();
+    const { end, calls } = exportWith(
+      {
+        start: async () => {
+          control.abort();
+          return ok(run("running"));
+        },
+      },
+      control.signal,
+    );
+    assert.deepEqual(await end, { kind: "cancelled" });
+    assert.deepEqual(calls, ["start", "cancel"]);
+  });
+
+  it("tells busy, refused and failed apart", async () => {
+    const refused = (error: string) =>
+      exportWith({
+        start: async () => ({ kind: "refused", error: { error } }),
+      }).end;
+    assert.deepEqual(await refused("run_active"), { kind: "busy" });
+    assert.deepEqual(await refused("not_found"), { kind: "gone" });
+    assert.deepEqual(await refused("session_ended"), {
+      kind: "signed_out",
+      error: "session_ended",
+    });
+    assert.deepEqual(
+      await exportWith({ read: async () => ok(run("failed")) }).end,
+      { kind: "failed" },
+    );
+  });
+});
+
+function exporterWith(over: Partial<ReportRunsApi> = {}) {
+  const { runs, calls } = runsWith(over);
+  const shared: string[] = [];
+  const lost: string[] = [];
+  const store = exportStores.exportStore({
+    api: runs,
+    newId: ids(),
+    share: async (csv, name) => {
+      shared.push(`${name}: ${csv}`);
+    },
+    onLost: (error) => lost.push(error),
+    wait: async () => {},
+  });
+  const start = (name = "report.csv") =>
+    store.start(reportOf(noFilters), "summary_csv", name);
+  return { store, start, calls, shared, lost };
+}
+
+describe("an export that outlives the Reports tab", () => {
+  it("keeps the finished file until someone shares it, once", async () => {
+    const { store, start, shared } = exporterWith();
+    await start();
+    assert.equal(store.state().kind, "ready");
+    assert.deepEqual(shared, []);
+    await Promise.all([store.share(), store.share()]);
+    assert.deepEqual(shared, ["report.csv: a,b\r\n"]);
+    assert.equal(store.state().kind, "idle");
+  });
+
+  it("starts the next one only after Hum has stopped the cancelled one", async () => {
+    let release = () => {};
+    let starts = 0;
+    const { store, start, calls } = exporterWith({
+      start: async () => {
+        starts += 1;
+        if (starts === 1)
+          await new Promise<void>((done) => {
+            release = done;
+          });
+        return ok(run("running"));
+      },
+    });
+    const first = start("first.csv");
+    await settle();
+    store.cancel();
+    assert.equal(store.state().kind, "idle");
+    const second = start("second.csv");
+    await settle();
+    assert.deepEqual(calls, ["start"]);
+    release();
+    await Promise.all([first, second]);
+    assert.deepEqual(calls.slice(0, 3), ["start", "cancel", "start"]);
+    assert.partialDeepStrictEqual(store.state(), {
+      kind: "ready",
+      name: "second.csv",
+    });
+  });
+
+  it("tries a lost cancel again", async () => {
+    let cancels = 0;
+    let cancel = () => {};
+    const { store, start } = exporterWith({
+      read: async () => {
+        cancel();
+        return ok(run("running"));
+      },
+      cancel: async () => {
+        cancels += 1;
+        return cancels < 3 ? { kind: "unreachable" } : ok(run("cancelled"));
+      },
+    });
+    cancel = store.cancel;
+    await start();
+    assert.equal(cancels, 3);
+    assert.equal(store.state().kind, "idle");
+  });
+
+  it("shares nothing after the session closes, and reports a lost one", async () => {
+    const closing = exporterWith();
+    const done = closing.start();
+    closing.store.close();
+    await done;
+    await closing.store.share();
+    assert.deepEqual(closing.shared, []);
+
+    const ended = exporterWith({
+      start: async () => ({
+        kind: "refused",
+        error: { error: "session_ended" },
+      }),
+    });
+    await ended.start();
+    assert.deepEqual(ended.lost, ["session_ended"]);
+    assert.equal(ended.store.state().kind, "idle");
+  });
+});
+
+const stub = (name: string) =>
+  ({
+    [name]: (props: Record<string, unknown>) =>
+      h("View", { children: props.children ?? [] }),
+  })[name];
+const world: World = {
+  platform: "ios",
+  fontScale: 1,
+  width: 390,
+  sync: { kind: "synced" } as never,
+};
+const named = (drawn: Drawn, name: string) =>
+  drawn.parts
+    .filter((p) => typeof p.type === "function" && p.type.name === name)
+    .map((p) => p.props);
+const call = (handler: unknown, ...given: unknown[]) => {
+  assert.ok(typeof handler === "function");
+  handler(...given);
+};
+
+function screen({
+  live,
+  past = known([order("1")]),
+  fontScale = 1,
+  read = () => ok(live),
+  overview = readings(() => past).store,
+  exporter = exporterWith().store,
+  compliance = null,
+}: {
+  live: session.Backlog;
+  past?: Reply;
+  fontScale?: number;
+  read?: () => Answer<session.Backlog, BacklogError>;
+  overview?: stores.OverviewStore;
+  exporter?: exportStores.ExportStore;
+  compliance?: Partial<ComplianceStore> | null;
+}) {
+  const store = backlogStore({
+    api: { read: async () => read() },
+    now: () => NOW,
+    onLost: () => assert.fail("no session ends here"),
+  });
+  const opened: string[] = [];
+  const m = mount(
+    { ...world, fontScale },
+    "reports/ReportsOverview.tsx",
+    "ReportsOverview",
+    {
+      ...session,
+      ...complianceText,
+      ...exporting,
+      ...copy,
+      ...model,
+      ...stores,
+      codeOf,
+      newDeviceId: ids(),
+      buttonLook: () => ({
+        backgroundColor: "#000",
+        borderColor: "#000",
+        color: "#000",
+      }),
+      usePad: () => null,
+      useComplianceStore: () => {},
+      Fragment: "Fragment",
+      ...Object.fromEntries(
+        [
+          "ArrangeSheet",
+          "InfoRow",
+          "LoadFailed",
+          "Note",
+          "OfflineLines",
+          "OptionSheet",
+          "QuietLine",
+          "SearchEmpty",
+          "Section",
+          "Segments",
+          "SkeletonRows",
+          "TextAction",
+          "TrendChart",
+          "ViewsSheet",
+        ].map((name) => [name, stub(name)]),
+      ),
+    },
+  );
+  const props = {
+    overview,
+    backlog: store,
+    compliance,
+    views: {},
+    exporter,
+    siteName: "Example Bottling",
+    timeZone: ZONE,
+    online: true,
+    covered: false,
+    openable: new Set(["2"]),
+    onOpenOrder: (id: string) => opened.push(id),
+    onOpenBacklog: () => opened.push("backlog"),
+    onOpenCompliance: () => {},
+    onOpenPm: null,
+    onLost: () => {},
+  };
+  return {
+    overview,
+    store,
+    opened,
+    async show(change: { online?: boolean; covered?: boolean } = {}) {
+      Object.assign(props, change);
+      m.show(() => props);
+      await settle();
+      await settle();
+      const drawn = m.show(() => props).at(-1);
+      assert.ok(drawn);
+      return drawn;
+    },
+  };
+}
+const rowTitles = (drawn: Drawn) =>
+  named(drawn, "InfoRow")
+    .filter((row) => row.spoken !== undefined)
+    .map((row) => row.label);
+const measure = (drawn: Drawn, label: string) =>
+  named(drawn, "Measure").find((each) => each.label === label);
+
+describe("the overview on the phone", () => {
+  const live = backlog([order("1", { priority: 1 }), order("2"), order("3")], {
+    count: 2,
+    hours: 5,
+  });
+
+  it("shows real measures, their change and one amber emphasis", async () => {
+    const page = screen({ live });
+    await page.show();
+    const drawn = await page.show();
+    const open = measure(drawn, "Open backlog");
+    assert.equal(open?.value, "3");
+    assert.equal(open?.note, "Up from 1");
+    const amber = named(drawn, "Measure").filter(
+      (each) => (each.state as { amber: boolean } | undefined)?.amber,
+    );
+    assert.equal(amber.length, 1);
+    assert.equal(measure(drawn, "PM compliance"), undefined);
+    call(open?.onPress);
+    assert.deepEqual(page.opened, ["backlog"]);
+  });
+
+  it("drops the site's targets and limit from a filtered view", async () => {
+    const page = screen({ live });
+    page.store.show(
+      session.filterBacklog(session.openingBacklogView, "priority", "2"),
+    );
+    const drawn = await page.show();
+    assert.deepEqual(measure(drawn, "Open backlog")?.state, {
+      text: "Targets apply to the whole site",
+      amber: false,
+    });
+    assert.equal(named(drawn, "TrendChart")[0]?.limit, null);
+  });
+
+  it("narrows only the records from a bar and a trend date", async () => {
+    const page = screen({ live, past: known([order("1"), order("2")]) });
+    await page.show();
+    const bar = named(await page.show(), "PriorityRow").find(
+      (row) => (row.pair as model.PriorityPair).priority === 2,
+    );
+    call(bar?.onToggle);
+    assert.deepEqual(rowTitles(await page.show()), ["Job 2", "Job 3"]);
+
+    call(named(await page.show(), "TrendChart")[0]?.onPick, 0);
+    const then = named(await page.show(), "TextAction").find(
+      (action) => action.label === "Show those still open",
+    );
+    call(then?.onPress);
+    const both = await page.show();
+    assert.deepEqual(rowTitles(both), ["Job 2"]);
+    assert.equal(measure(both, "Open backlog")?.value, "3");
+    call(named(both, "InfoRow").find((r) => r.label === "Job 2")?.onPress);
+    assert.deepEqual(page.opened, ["2"]);
+  });
+
+  it("follows the saved arrangement", async () => {
+    const page = screen({ live });
+    page.overview.arrange(
+      model.toggleSection(model.openingArrangement, "trend"),
+    );
+    assert.equal(named(await page.show(), "TrendChart").length, 0);
+  });
+
+  it("gives each measure a full row at large text", async () => {
+    const drawn = await screen({ live, fontScale: 2.5 }).show();
+    const cells = drawn.parts.filter(
+      (part) => typeof part.type === "function" && part.type.name === "Measure",
+    );
+    assert.equal(cells.length, 3);
+    for (const { node } of cells)
+      assert.ok(node.getComputedLayout().width > 300);
+  });
+
+  it("reads the trend once an earlier Backlog refusal lifts", async () => {
+    let reply: Answer<session.Backlog, BacklogError> = {
+      kind: "refused",
+      error: { error: "not_found" },
+    };
+    const page = screen({ live, read: () => reply });
+    await page.store.load();
+    assert.equal(page.store.read().status, "gone");
+    reply = ok(live);
+    await page.show();
+    const drawn = await page.show();
+    assert.equal(measure(drawn, "Open backlog")?.note, "Up from 1");
+  });
+
+  it("says how long work has been open, when Hum knows", async () => {
+    const drawn = await screen({
+      live: backlog([
+        order("1", { opened_at: "2026-12-12T03:00:00.000Z" }),
+        order("2", { opened_at: new Date(NOW).toISOString() }),
+        order("3", { opened_at: null }),
+        order("4"),
+      ]),
+    }).show();
+    const facts = named(drawn, "InfoRow")
+      .filter((row) => row.spoken !== undefined)
+      .map((row) => String(row.detail).split(" · ")[1]);
+    assert.deepEqual(facts, ["Open 11 days", "Opened today", "P2", "P2"]);
+  });
+
+  it("reads all 24 dates in one request, which stops under another page", async () => {
+    const asked: { url: string; instants: string[] }[] = [];
+    let stopped = 0;
+    const api = overviewApi("https://hum.example.test", "token", "s1", {
+      fetch: (url, init) => {
+        const { instants } = JSON.parse(String(init.body)) as {
+          instants: string[];
+        };
+        asked.push({ url, instants });
+        if (asked.length > 1)
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                readings: instants.map((as_of) => ({
+                  ...backlog([order("1")]),
+                  as_of,
+                })),
+              }),
+            ),
+          );
+        return new Promise((_, fail) => {
+          init.signal?.addEventListener("abort", () => {
+            stopped += 1;
+            fail(new Error("aborted"));
+          });
+        });
+      },
+    });
+    const overview = stores.overviewStore({
+      api,
+      saved: { get: () => null, set: () => {} },
+      now: () => NOW,
+      onLost: () => assert.fail("no session ends here"),
+    });
+    const page = screen({ live, overview });
+    await page.show();
+    const waiting = await page.show();
+    assert.equal(measure(waiting, "Open backlog")?.note, "Loading");
+    const period = model.overviewPeriod("12", new Date(NOW), ZONE);
+    const request = {
+      url: "https://hum.example.test/api/sites/s1/backlog/history",
+      instants: model.readingsFor(period, true),
+    };
+    assert.deepEqual(asked, [request]);
+    assert.equal(new Set(request.instants).size, 24);
+    assert.equal(session.MAX_BACKLOG_HISTORY_INSTANTS, 24);
+
+    await page.show({ covered: true });
+    assert.equal(stopped, 1);
+    assert.equal(asked.length, 1);
+
+    await page.show({ covered: false });
+    const drawn = await page.show();
+    assert.deepEqual(asked, [request, request]);
+    assert.equal(measure(drawn, "Open backlog")?.note, "Up from 1");
+  });
+
+  it("shares a watched export by itself, once the page is on top", async () => {
+    const { store: exporter, start, shared } = exporterWith();
+    const page = screen({ live, exporter });
+    await page.show();
+    const done = start();
+    await page.show({ covered: true });
+    await done;
+    await page.show();
+    assert.deepEqual(shared, []);
+    await page.show({ covered: false });
+    assert.equal(shared.length, 1);
+    assert.equal(exporter.state().kind, "idle");
+  });
+
+  it("offers the file of an export that ended on another tab", async () => {
+    const { store: exporter, start, shared } = exporterWith();
+    await start();
+    const page = screen({ live, exporter });
+    await page.show();
+    const share = named(await page.show(), "TextAction").find(
+      (action) => action.label === "Share CSV",
+    );
+    assert.deepEqual(shared, []);
+    call(share?.onPress);
+    await settle();
+    assert.equal(shared.length, 1);
+  });
+
+  it("leaves PMs out when Hum refuses them, and server actions out offline", async () => {
+    const page = screen({
+      live,
+      compliance: {
+        summary: () => ({ saved: null, status: "gone" }),
+        loadSummary: async () => "gone",
+      },
+    });
+    await page.show();
+    const drawn = await page.show();
+    const actions = (from: Drawn) =>
+      named(from, "Action").map((action) => action.label);
+    assert.equal(named(drawn, "Measure").length, 3);
+    assert.ok(!named(drawn, "Segments").some((s) => s.label === "Records"));
+    assert.deepEqual(actions(drawn), ["Views", "Export CSV", "Edit report"]);
+    assert.deepEqual(actions(await page.show({ online: false })), [
+      "Edit report",
+    ]);
+  });
+
+  const openSheet = async (page: ReturnType<typeof screen>, label: string) => {
+    await page.show();
+    const action = named(await page.show(), "Action").find(
+      (each) => each.label === label,
+    );
+    call(action?.onPress);
+    return { drawn: await page.show(), press: action?.onPress };
+  };
+
+  it("closes the export sheet offline, and a late choice sends nothing", async () => {
+    const { store: exporter, calls } = exporterWith();
+    const page = screen({ live, exporter });
+    const { drawn } = await openSheet(page, "Export CSV");
+    const pick = named(drawn, "OptionSheet")[0]?.onPick;
+    const offline = await page.show({ online: false });
+    assert.equal(named(offline, "OptionSheet").length, 0);
+    call(pick, "summary_csv");
+    await settle();
+    assert.deepEqual(calls, []);
+    assert.equal(exporter.state().kind, "idle");
+
+    const back = await page.show({ online: true });
+    assert.equal(named(back, "OptionSheet").length, 0);
+    const again = await openSheet(page, "Export CSV");
+    call(named(again.drawn, "OptionSheet")[0]?.onPick, "summary_csv");
+    await settle();
+    assert.equal(calls[0], "start");
+  });
+
+  it("closes Views offline, and a late press opens no sheet on reconnect", async () => {
+    const page = screen({ live });
+    const { drawn, press } = await openSheet(page, "Views");
+    const exportPress = named(drawn, "Action").find(
+      (each) => each.label === "Export CSV",
+    )?.onPress;
+    assert.equal(named(drawn, "ViewsSheet").length, 1);
+    const offline = await page.show({ online: false });
+    assert.equal(named(offline, "ViewsSheet").length, 0);
+    for (const late of [press, exportPress]) {
+      call(late);
+      await page.show();
+      const back = await page.show({ online: true });
+      assert.equal(named(back, "ViewsSheet").length, 0);
+      assert.equal(named(back, "OptionSheet").length, 0);
+      await page.show({ online: false });
+    }
+  });
+
+  it("sends no export once Hum refuses Backlog under the open sheet", async () => {
+    let reply: Answer<session.Backlog, BacklogError> = ok(live);
+    const { store: exporter, calls } = exporterWith();
+    const page = screen({ live, exporter, read: () => reply });
+    const { drawn } = await openSheet(page, "Export CSV");
+    const pick = named(drawn, "OptionSheet")[0]?.onPick;
+    reply = { kind: "refused", error: { error: "not_found" } };
+    await page.store.load(true);
+    call(pick, "summary_csv");
+    const refused = await page.show();
+    assert.equal(named(refused, "OptionSheet").length, 0);
+    call(pick, "detail_csv");
+    await settle();
+    assert.deepEqual(calls, []);
+  });
+
+  it("leaves PMs out of a late choice once Hum refuses them", async () => {
+    let status: "loading" | "gone" = "loading";
+    const measures: string[][] = [];
+    const { store: exporter } = exporterWith({
+      start: async ({ source }) => {
+        assert.ok(source.kind === "definition");
+        measures.push(
+          session
+            .parseReportDefinition(source.definition)
+            .charts.map((chart) => chart.measure),
+        );
+        return ok(run("failed"));
+      },
+    });
+    const page = screen({
+      live,
+      exporter,
+      compliance: {
+        summary: () => ({ saved: null, status }),
+        loadSummary: async () => status,
+      },
+    });
+    const { drawn } = await openSheet(page, "Export CSV");
+    const pick = named(drawn, "OptionSheet")[0]?.onPick;
+    status = "gone";
+    await page.show();
+    call(pick, "summary_csv");
+    await settle();
+    assert.deepEqual(measures, [["backlog_count", "backlog_hours"]]);
+  });
+
+  it("sends no saved view change confirmed after Views closes", async () => {
+    const calls: string[] = [];
+    const confirms: (() => void)[] = [];
+    const saved: session.SavedBacklogView = {
+      id: ASSET,
+      revision: 1,
+      name: "Line 3",
+      settings: session.backlogViewSettings(session.openingBacklogView),
+    };
+    const m = mount(world, "reports/ViewsSheet.tsx", "ViewsSheet", {
+      ...session,
+      ...copy,
+      readStatus,
+      newDeviceId: ids(),
+      Alert: {
+        alert: (
+          _title: string,
+          _body: string,
+          buttons: { style: string; onPress?: () => void }[],
+        ) => {
+          const confirm = buttons.find((b) => b.style === "destructive");
+          if (confirm?.onPress) confirms.push(confirm.onPress);
+        },
+      },
+      ...Object.fromEntries(
+        [
+          "Field",
+          "FieldGroup",
+          "FormSheet",
+          "InfoRow",
+          "LoadFailed",
+          "Note",
+          "Section",
+          "SkeletonRows",
+          "WideButton",
+        ].map((name) => [name, stub(name)]),
+      ),
+    });
+    const props = {
+      api: {
+        list: async () => {
+          calls.push("list");
+          return ok([saved]);
+        },
+        save: async () => {
+          calls.push("save");
+          return ok(saved);
+        },
+        remove: async () => {
+          calls.push("remove");
+          return ok(undefined);
+        },
+      },
+      view: session.openingBacklogView,
+      onOpen: () => {},
+      onClose: () => {},
+      onLost: () => {},
+    };
+    const draw = () => {
+      const drawn = m.show(() => props).at(-1);
+      assert.ok(drawn);
+      return drawn;
+    };
+    draw();
+    await settle();
+    call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
+    const drawn = draw();
+    const save = named(drawn, "WideButton")[0]?.onPress;
+    const { menu } = named(drawn, "InfoRow")[0] as {
+      menu: { onPress: () => void };
+    };
+    menu.onPress();
+    assert.equal(confirms.length, 1);
+    m.unmount();
+    confirms[0]?.();
+    call(save);
+    await settle();
+    assert.deepEqual(calls, ["list"]);
+  });
+
+  it("clears the report when Hum refuses a reading", async () => {
+    const page = screen({
+      live,
+      past: { kind: "refused", error: { error: "not_found" } },
+    });
+    const drawn = await page.show();
+    assert.equal(named(drawn, "Measure").length, 0);
+    assert.equal(
+      named(drawn, "Note")[0]?.title,
+      "You can’t see Backlog at this site",
+    );
+  });
+});
+
+describe("the overview in the signed-in app", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+  it("is the Reports tab, and rests while Backlog covers it", () => {
+    const shell = source("shell/PhoneShell.tsx");
+    assert.match(
+      shell,
+      /tab === "reports" \? \(\s*backlogView && reportsOverview \? \([\s\S]{0,200}<ReportsOverview\s/,
+    );
+    assert.match(shell, /covered=\{backlogView\.covered \|\| backlogOpen\}/);
+    assert.match(
+      shell,
+      /<ReportsOverview\s[\s\S]*?setPmTrailIn\(\{[\s\S]*?back: tabLabels\.reports,/,
+    );
+  });
+
+  it("belongs to one person, site and access, and stops with them", () => {
+    const signedIn = source("SignedIn.tsx");
+    assert.match(
+      signedIn,
+      /const reportsOverview = useMemo\(\(\) => \{\s*if \(!siteId \|\| !backlogFor\) return null;[\s\S]*?\}, \[server, token, personId, siteId, backlogFor\]\);/,
+    );
+    assert.match(signedIn, /reportsOverview\?\.overview\.close\(\);/);
+    assert.match(signedIn, /reportsOverview\?\.exporter\.close\(\);/);
+    assert.match(signedIn, /reportsOverview=\{reportsOverview\}/);
+  });
+});

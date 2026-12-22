@@ -32,6 +32,7 @@ import {
   weekdayLong,
 } from "../work-orders/model.ts";
 import type { CrewTime } from "../work-orders/store.ts";
+import { type BacklogAges, backlogAges } from "./backlog-ages.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
 // which groups a person's Home shows, in what order, in what state, and
@@ -153,6 +154,12 @@ export interface ReviewRow {
   title: string;
   reason: string;
   label: string;
+  /** Where the work is, when the shell names it. */
+  place: string | null;
+  /** Who leads it, or the crew it went to. */
+  owner: string | null;
+  priority: WorkOrder["priority"];
+  estimatedHours: number | null;
 }
 
 export type RoleSection =
@@ -173,6 +180,7 @@ export type RoleSection =
       title: string;
       rows: ReviewRow[];
       quiet: string | null;
+      lifted: boolean;
     }
   | {
       kind: "pmCompliance";
@@ -190,6 +198,8 @@ export type RoleSection =
       answer: Backlog | null;
       savedAt: number | null;
       note: "offline" | "failed" | null;
+      /** Null when this phone can't date the jobs, so no chart is drawn. */
+      ages: BacklogAges | null;
     }
   | { kind: "existing" };
 
@@ -249,6 +259,8 @@ export interface RoleTodayInput {
     crewTime: ((nowIso: string) => CrewTime) | null;
     /** Whether a work order carries a review marker or a late entry. */
     flagged: (workOrderId: string) => "review" | "late" | "approval" | null;
+    /** The asset or location a work order is at, as the shell names it. */
+    placeName?: (order: WorkOrder) => string | null;
   } | null;
   requests: {
     list: readonly SiteRequest[];
@@ -387,6 +399,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   ) {
     const rows = reviewOf(work, may);
     sections.push({
+      lifted: false,
       kind: "review",
       state: state ?? (rows.length === 0 ? "quiet" : stale(input.sync)),
       title: words.yourTurn,
@@ -399,14 +412,29 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   if (mine.includes("Manager") || mine.includes("Storekeeper"))
     sections.push({ kind: "existing" });
 
+  const measured =
+    reads && (mine.includes("Manager") || mine.includes("Supervisor"));
   const slot =
-    mine.includes("Manager") && reads && input.pmCompliance?.status !== "gone"
+    measured && input.pmCompliance?.status !== "gone"
       ? (input.pmCompliance ?? null)
       : null;
   const compliance = slot ? complianceOf(slot, input.sync.online) : null;
-  const lift = liftOf(
-    compliance?.lifted ? [...personal, "offTarget"] : personal,
-  );
+  const backlogSlot =
+    measured && input.backlog?.status !== "gone"
+      ? (input.backlog ?? null)
+      : null;
+  // A Supervisor's Home leads with the jobs to review, then the measures (M5).
+  const review = sections.find((section) => section.kind === "review");
+  const reviewLeads =
+    !mine.includes("Manager") &&
+    review !== undefined &&
+    (compliance !== null || backlogSlot !== null);
+  const reviewLifts = reviewLeads && review.rows.length > 0;
+  const lift = liftOf([
+    ...personal,
+    ...(compliance?.lifted && !reviewLifts ? (["offTarget"] as const) : []),
+    ...(reviewLifts ? (["approval"] as const) : []),
+  ]);
   const dated =
     planner || sections.some((s) => s.kind === "crew" || s.kind === "review");
   const period = rangeText(PM_COMPLIANCE_START);
@@ -418,18 +446,23 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       tone: lift === "personalWork" ? null : compliance.tone,
       period: dated ? period : null,
     });
-  if (
-    mine.includes("Manager") &&
-    reads &&
-    input.backlog &&
-    input.backlog.status !== "gone"
-  )
-    measures.push(backlogOf(input.backlog, input.sync.online));
-  sections.splice(
-    plate && sections[0]?.kind === "crew" ? 1 : 0,
-    0,
-    ...measures,
-  );
+  if (backlogSlot)
+    measures.push(
+      backlogOf(backlogSlot, input.sync.online, (answer) =>
+        work && input.sync.syncedAt !== null
+          ? backlogAges(answer.orders, work.orders, today, input.timeZone)
+          : null,
+      ),
+    );
+  if (reviewLeads) {
+    sections.splice(sections.indexOf(review), 1);
+    sections.unshift({ ...review, lifted: lift === "approval" }, ...measures);
+  } else
+    sections.splice(
+      plate && sections[0]?.kind === "crew" ? 1 : 0,
+      0,
+      ...measures,
+    );
 
   const facts = [
     input.siteName,
@@ -487,6 +520,7 @@ function complianceOf(
 function backlogOf(
   { saved, status }: Slot<Backlog>,
   online: boolean,
+  agesOf: (answer: Backlog) => BacklogAges | null,
 ): Extract<RoleSection, { kind: "backlog" }> {
   const failed = status === "failed";
   if (!saved)
@@ -496,6 +530,7 @@ function backlogOf(
       answer: null,
       savedAt: null,
       note: null,
+      ages: null,
     };
   return {
     kind: "backlog",
@@ -503,6 +538,7 @@ function backlogOf(
     answer: saved.value,
     savedAt: saved.savedAt,
     note: !online ? "offline" : failed ? "failed" : null,
+    ages: agesOf(saved.value),
   };
 }
 
@@ -902,6 +938,15 @@ function reviewOf(
             title: order.title,
             reason,
             label: [code, order.title, reason].join(", "),
+            place: work.placeName?.(order) ?? null,
+            owner:
+              work.schedule.people.find(({ id }) => id === order.lead_id)
+                ?.name ??
+              work.schedule.crews.find(({ id }) => id === order.crew_id)
+                ?.name ??
+              null,
+            priority: order.priority,
+            estimatedHours: order.estimated_hours,
           },
         },
       ];

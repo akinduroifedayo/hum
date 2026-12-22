@@ -228,6 +228,7 @@ export const ROUTE_RULES = {
     action: "editSites",
   },
   "GET /api/sites/:siteId/backlog": read,
+  "POST /api/sites/:siteId/backlog/history": read,
   "GET /api/sites/:siteId/backlog-limits": read,
   "PATCH /api/sites/:siteId/backlog-limits": siteSettings,
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
@@ -245,6 +246,9 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance-views": read,
   "PUT /api/sites/:siteId/pm-compliance-views/:id": read,
   "DELETE /api/sites/:siteId/pm-compliance-views/:id": read,
+  "GET /api/sites/:siteId/report-overview-views": read,
+  "PUT /api/sites/:siteId/report-overview-views/:id": read,
+  "DELETE /api/sites/:siteId/report-overview-views/:id": read,
   "GET /api/sites/:siteId/home-pins": read,
   "PUT /api/sites/:siteId/home-pins/:id": read,
   "DELETE /api/sites/:siteId/home-pins/:id": read,

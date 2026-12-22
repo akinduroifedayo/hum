@@ -17,10 +17,12 @@ import {
   type LabelKind,
   type LabelRecord,
   mayHere,
+  openingPmComplianceView,
   type ProposalTarget,
   type Session,
   type Site,
 } from "@hum/session";
+import type { SiteApproval } from "@hum/session/site-home";
 import {
   type ContextType,
   type KeyboardEvent,
@@ -47,6 +49,21 @@ import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
+import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
+import { type AskLeaving, askLeave } from "../ask/ask-leave.ts";
+import {
+  type Asked,
+  type AskReview,
+  askContext,
+  askedRefusal,
+  askedStillStands,
+  askPlace,
+  backlogChangeScope,
+  homeChangeScope,
+  mayOpenAsked,
+  standingReview,
+} from "../ask/ask-model.ts";
+import { useAskHum } from "../ask/useAskHum.ts";
 import { assetLeadOf } from "../asset-report-model.ts";
 import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
@@ -82,7 +99,11 @@ import { AssetCostSection } from "../cost/AssetCostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
 import { DeliveryLogPage } from "../delivery-log/DeliveryLogPage.tsx";
 import type { DeliveryRecordTarget } from "../delivery-log-api.ts";
-import { deviceId, type KeyValueStore } from "../device.ts";
+import {
+  deviceId,
+  type KeyValueStore,
+  webRequestReadMarks,
+} from "../device.ts";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
@@ -103,6 +124,9 @@ import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { pageHeading, returnTarget } from "../focus-return.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
+import { HomeScreen } from "../home/HomeScreen.tsx";
+import { createHomeVisits } from "../home/useHome.ts";
+import { webHomeDestinations } from "../home-shortcuts.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
@@ -178,12 +202,40 @@ import { createReportBuilderApi } from "../report-builder-api.ts";
 import { type ReportLanding, reportLanding } from "../report-link.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
+import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
+import {
+  ReportDeliverySheet,
+  ReportDeliveryStatus,
+  ReportExportAction,
+  useReportDelivery,
+} from "../reports/delivery/ReportDelivery.tsx";
+import {
+  backlogScreenReport,
+  complianceReport,
+} from "../reports/delivery/standard-report.ts";
+import { ReportLibrary } from "../reports/library/ReportLibrary.tsx";
+import type { CurrentReport } from "../reports/library/report-library-model.ts";
+import { ReportsOverviewPage } from "../reports/overview/ReportsOverviewPage.tsx";
+import { useReportsOverview } from "../reports/overview/useReportsOverview.ts";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
 import { RecoveryPlanPlate } from "../reports/RecoveryPlanPlate.tsx";
 import { type ReportView, ReportViews } from "../reports/ReportViews.tsx";
 import { useBacklog } from "../reports/useBacklog.ts";
 import { useBacklogChange } from "../reports/useBacklogChange.ts";
 import { usePmCompliance } from "../reports/usePmCompliance.ts";
+import {
+  type AuthoringTarget,
+  blankReport,
+  type ReportPlacePage,
+} from "../reports/viewer/authoring-model.ts";
+import { ReportAuthoringPage } from "../reports/viewer/ReportAuthoringPage.tsx";
+import { ReportPage } from "../reports/viewer/ReportPage.tsx";
+import { ReportSnapshotPage } from "../reports/viewer/ReportSnapshotPage.tsx";
+import {
+  viewerCurrent,
+  viewerDeliverable,
+} from "../reports/viewer/report-viewer.ts";
+import { useReportViewer } from "../reports/viewer/useReportViewer.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
@@ -193,6 +245,7 @@ import {
   type RequestViewOpen,
   RequestViewPage,
 } from "../requests/RequestViewPage.tsx";
+import type { Board } from "../requests/TriagePage.tsx";
 import { createRequestsApi } from "../requests-api.ts";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
@@ -213,6 +266,7 @@ import {
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
+import { draftLeaveIntro, unsavedDraft } from "../unsaved-draft.ts";
 import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
 import {
   type WorkOrderChoices,
@@ -394,7 +448,9 @@ export function Shell({
     }),
     [assetsApi, documents, mayAddAssetDocuments],
   );
-  const [page, setPageState] = useState<ShellPage>("assets");
+  // The role preview has no work orders, so it has no Home to open.
+  const firstPage: ShellPage = workOrders ? "home" : "assets";
+  const [page, setPageState] = useState<ShellPage>(firstPage);
   const mayPurchase = mayHere(session, "readPurchases");
   const [purchaseInitial, setPurchaseInitial] = useState<{
     siteId: string;
@@ -454,10 +510,30 @@ export function Shell({
   >(null);
   const fromAsset =
     assetWorkSource?.siteId === site.id ? assetWorkSource : null;
-  const [reportView, setReportView] = useState<ReportView>("pm-compliance");
+  const [reportView, setReportView] = useState<ReportView>("overview");
+  /** What Home opened, by the name the tab's history gives it. */
+  const [homeSource, setHomeSource] = useState<{
+    siteId: string;
+    opened: string;
+    stamped: boolean;
+    pickList?: boolean;
+  } | null>(null);
+  const fromHome = homeSource?.siteId === site.id ? homeSource : null;
+  const [homeVisitOf] = useState(createHomeVisits);
+  // A custom report, its builder or a snapshot, over the standard reports.
+  const [reportPlace, setReportPlace] = useState<ReportPlacePage | null>(null);
+  const reportPage = reportPlace?.siteId === site.id ? reportPlace : null;
+  const reportScroll = useRef<number | null>(null);
+  const [libraryAt, setLibraryAt] = useState<string | null>(null);
+  const [pendingReport, setPendingReport] = useState<{
+    siteId: string;
+    id: string;
+  } | null>(null);
   const [reportSource, setReportSource] = useState<
-    | ({ orderId: string; siteId: string } & (
+    | ({ orderId: string; siteId: string; fromHome: boolean } & (
+        | { view: "overview" }
         | { view: "backlog" }
+        | { view: "custom"; place: ReportPlacePage; label: string }
         | {
             view: "pm-compliance";
             sheet: { scope: PmComplianceScope; count: number } | null;
@@ -475,21 +551,32 @@ export function Shell({
   } | null>(null);
   const activePartActivitySource =
     partActivitySource?.siteId === site.id ? partActivitySource : null;
-  const setPage = useCallback((next: ShellPage) => {
-    setAssetWorkSource(null);
-    setReportSource(null);
-    setPartActivitySource(null);
-    setTrayOpen(false);
-    setOpenType(null);
-    setOpenDefaults(false);
-    setOpenPerson(null);
-    setPeopleKind("people");
-    setRequestView(null);
-    setPurchaseOrder(null);
-    setTransferOpening(null);
-    setPurchaseInitial(null);
-    setPageState(next);
-  }, []);
+  const [askReview, setAskReview] = useState<AskReview | null>(null);
+  const [askLeaving, setAskLeaving] = useState<AskLeaving | null>(null);
+  const [askPrompt] = useState(() => askLeave(setAskLeaving));
+  const setPage = useCallback(
+    (next: ShellPage) => {
+      setAskReview(null);
+      askPrompt.cancel();
+      setAssetWorkSource(null);
+      setHomeSource(null);
+      setReportSource(null);
+      setReportPlace(null);
+      setLibraryAt(null);
+      setPartActivitySource(null);
+      setTrayOpen(false);
+      setOpenType(null);
+      setOpenDefaults(false);
+      setOpenPerson(null);
+      setPeopleKind("people");
+      setRequestView(null);
+      setPurchaseOrder(null);
+      setTransferOpening(null);
+      setPurchaseInitial(null);
+      setPageState(next);
+    },
+    [askPrompt],
+  );
   function openCostPurchaseOrder(id: string, allocated: boolean) {
     if (!mayPurchase) return;
     if (allocated) {
@@ -520,6 +607,8 @@ export function Shell({
   const requestLinksLeaveGuard = useRef<
     ((leave: () => void, stay?: () => void) => () => void) | null
   >(null);
+  /** A report being edited saves before anything leaves it, and asks when it can't. */
+  const reportLeaveGuard = useRef<ReportLeaveGuard["current"]>(null);
   /** Returns what closes Request links' own dialog unanswered, if it asked. */
   const leavePage = (leave: () => void, stay?: () => void) => {
     if (requestLinksLeaveGuard.current)
@@ -620,22 +709,19 @@ export function Shell({
     proposalCount !== null;
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
+  const commandGates = useMemo(
+    () => ({
+      workOrders: workOrders !== undefined,
+      triage: workOrders?.triage !== undefined,
+      notifications: notifications.inbox,
+      conflictInbox: mayInbox,
+      notificationSettings: mayNotificationSettings,
+    }),
+    [workOrders, notifications.inbox, mayInbox, mayNotificationSettings],
+  );
   const commands = useMemo(
-    () =>
-      commandsFor(session, {
-        workOrders: workOrders !== undefined,
-        triage: workOrders?.triage !== undefined,
-        notifications: notifications.inbox,
-        conflictInbox: mayInbox,
-        notificationSettings: mayNotificationSettings,
-      }),
-    [
-      session,
-      workOrders,
-      notifications.inbox,
-      mayInbox,
-      mayNotificationSettings,
-    ],
+    () => commandsFor(session, commandGates),
+    [session, commandGates],
   );
   const mayNotificationDefaults =
     notificationsProp !== undefined &&
@@ -732,9 +818,18 @@ export function Shell({
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   /** What the open leave dialog's cancel tells a browser move (#768). */
   const leaveStay = useRef<(() => void) | null>(null);
-  /** A settings page with unsaved edits asks before anything leaves it (#669). */
+  /**
+   * A settings page with unsaved edits asks before anything leaves it (#669).
+   * Returns what calls off a report's own check, if it holds the move.
+   */
   const guard = useCallback(
     (go: () => void, stay?: () => void) => {
+      if (reportLeaveGuard.current)
+        return reportLeaveGuard.current(() => {
+          go();
+          // The control that had focus may have gone with the report.
+          setLanding(document.body);
+        }, stay);
       if (asksBeforeLeaving(page, dirtyPages)) {
         leaveStay.current = stay ?? null;
         setLeaving(() => go);
@@ -746,6 +841,15 @@ export function Shell({
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
   const costApi = useMemo(() => createCostApi(), []);
   const requestsApi = useMemo(() => createRequestsApi(), []);
+  const requestMarks = useMemo(
+    () =>
+      webRequestReadMarks(
+        assetTypes.store,
+        window.location.origin,
+        assetTypes.identity.personId,
+      ),
+    [assetTypes.store, assetTypes.identity.personId],
+  );
   const mayRequestLinks = mayHere(session, "editSites");
   const lostRequestLinks = page === "request-links" && !mayRequestLinks;
   const requestLinksSiteWas = useRef(site.id);
@@ -807,6 +911,7 @@ export function Shell({
     [],
   );
   const [orderShown, setOrderShown] = useState<string | null>(null);
+  const [boardShown, setBoardShown] = useState<Board>("work_orders");
   const mayConfigurePurchase = mayHere(session, "configurePurchaseAuthority");
   const openPurchaseSettings = mayConfigurePurchase
     ? () => guard(() => setPage("purchase-approval-settings"))
@@ -840,7 +945,7 @@ export function Shell({
     ? ("request" as const)
     : page === "purchases" && !mayPurchase
       ? "parts"
-      : page === "work-orders" && !workOrders
+      : (page === "home" || page === "work-orders") && !workOrders
         ? "assets"
         : page === "people" && !mayPeople
           ? "sites"
@@ -967,14 +1072,15 @@ export function Shell({
   const pmCompliance = usePmCompliance({
     may: pms.may.read,
     siteId: site.id,
-    active: settings === "reports" && reportView === "pm-compliance",
+    active:
+      settings === "reports" && !reportPage && reportView === "pm-compliance",
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
   const backlogReading = {
     may: pms.may.read,
     siteId: site.id,
-    active: settings === "reports" && reportView === "backlog",
+    active: settings === "reports" && !reportPage && reportView === "backlog",
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   };
@@ -987,10 +1093,143 @@ export function Shell({
           siteId: site.id,
           orderId,
           view: "backlog",
+          fromHome: fromHome !== null,
         });
       }
     : undefined;
-  const reportViews = <ReportViews view={reportView} onView={setReportView} />;
+  const openOverviewOrder = workOrders
+    ? (orderId: string) => {
+        openWorkOrder(orderId);
+        setReportSource({
+          siteId: site.id,
+          orderId,
+          view: "overview",
+          fromHome: fromHome !== null,
+        });
+      }
+    : undefined;
+  const reportDelivery = useReportDelivery({
+    site: site.id,
+    person: {
+      person_id: assetTypes.identity.personId,
+      name: session.person.name,
+    },
+    store: assetTypes.store,
+    timeZone: site.time_zone,
+    online: sites.online,
+    notify,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const openSavedReportRef = useRef<() => void>(() => {});
+  const reportViewer = useReportViewer({
+    site: site.id,
+    files: reportDelivery.files,
+    announce: (report) => {
+      if (settings === "reports" && reportPage?.kind === "report") return;
+      notify(t("web.report-viewer.ready", { report }), true, {
+        label: t("web.report-viewer.open"),
+        run: () => openSavedReportRef.current(),
+      });
+    },
+    onSignedOut: sites.onSitesChanged,
+  });
+  const { viewer, state: openReport } = reportViewer;
+  const showSavedReport = (
+    id: string,
+    view: Parameters<typeof viewer.open>[1] = null,
+  ) => {
+    reportScroll.current = null;
+    void viewer.open(id, view);
+    setReportPlace({ kind: "report", siteId: site.id });
+  };
+  const showReportPlace = (place: ReportPlacePage) => {
+    setPage("reports");
+    setReportPlace(place);
+    if (place.kind === "report") void viewer.recheck();
+  };
+  openSavedReportRef.current = () => {
+    if (settings === "reports" && reportPage?.kind === "report") return;
+    guard(() =>
+      leavePage(() => showReportPlace({ kind: "report", siteId: site.id })),
+    );
+  };
+  const reportUnsaved = () => notify(t("web.report-viewer.unsaved"));
+  const showBuilder = (target: AuthoringTarget, fromReport = false) =>
+    setReportPlace({ kind: "builder", siteId: site.id, target, fromReport });
+  useEffect(() => {
+    if (pendingReport?.siteId !== site.id) return;
+    setPendingReport(null);
+    reportScroll.current = null;
+    void viewer.open(pendingReport.id);
+    setReportPlace({ kind: "report", siteId: site.id });
+  }, [pendingReport, site.id, viewer]);
+  const openPlaceOrder = (orderId: string, place: ReportPlacePage) => {
+    openWorkOrder(orderId);
+    setReportSource({
+      siteId: site.id,
+      orderId,
+      view: "custom",
+      place,
+      label:
+        place.kind === "report" && openReport.kind === "open"
+          ? openReport.report.name
+          : t("web.report-viewer.snapshot.kind"),
+      fromHome: fromHome !== null,
+    });
+  };
+  const reportCurrent: CurrentReport | null = reportPage
+    ? reportPage.kind === "report"
+      ? viewerCurrent(openReport)
+      : null
+    : reportView === "backlog"
+      ? { kind: "backlog", view: backlog.view }
+      : reportView === "pm-compliance"
+        ? { kind: "pm_compliance", settings: pmCompliance.settings }
+        : null;
+  const openLibrary = pms.may.read ? () => setLibraryAt(site.id) : undefined;
+  const { range: reportRange, filters: reportFilters } =
+    pmCompliance.report ?? pmCompliance.settings;
+  const reportShown = useMemo(
+    () =>
+      reportPage
+        ? reportPage.kind === "report"
+          ? viewerDeliverable(openReport)
+          : null
+        : reportView === "backlog"
+          ? backlogScreenReport(backlog.view)
+          : complianceReport({ range: reportRange, filters: reportFilters }),
+    [
+      reportPage,
+      openReport,
+      reportView,
+      backlog.view,
+      reportRange,
+      reportFilters,
+    ],
+  );
+  const reportExport = (
+    <div className="rvw-actions">
+      {openLibrary ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-haspopup="dialog"
+          onClick={openLibrary}
+        >
+          {t("web.report-viewer.views")}
+        </button>
+      ) : null}
+      <ReportExportAction delivery={reportDelivery} report={reportShown} />
+    </div>
+  );
+  const reportsOverview = useReportsOverview({
+    may: pms.may.read,
+    siteId: site.id,
+    timeZone: site.time_zone,
+    active: settings === "reports" && !reportPage && reportView === "overview",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
   const openPmVersion = (
     id: string,
     number: number,
@@ -1036,9 +1275,9 @@ export function Shell({
   };
   // Notifications (#413): the sidebar bell, its panel and the full list.
   const [notificationsBack, setNotificationsBack] =
-    useState<ShellPage>("assets");
+    useState<ShellPage>(firstPage);
   const [notificationSettingsBack, setNotificationSettingsBack] =
-    useState<ShellPage>("assets");
+    useState<ShellPage>(firstPage);
   const bellRef = useRef<HTMLButtonElement>(null);
   const [openDocument, setOpenDocument] = useState<string | null>(null);
   const [requestsOpening, setRequestsOpening] = useState<boolean | string>(
@@ -1207,6 +1446,14 @@ export function Shell({
         });
         showNotifications();
         return;
+      case "report_export":
+        if (target.siteId !== site.id) {
+          showNotifications();
+          return;
+        }
+        setPage("reports");
+        reportDelivery.openRun(target.run);
+        return;
       case "conflicts":
         openInbox(null);
         return;
@@ -1229,16 +1476,18 @@ export function Shell({
     siteId: site.id,
     guarded: () =>
       asksBeforeLeaving(page, dirtyPages) ||
-      requestLinksLeaveGuard.current !== null,
+      requestLinksLeaveGuard.current !== null ||
+      reportLeaveGuard.current !== null,
     ask: (go, stay) => {
       let closePage: (() => void) | undefined;
-      guard(() => {
+      const closeReport = guard(() => {
         closePage = leavePage(go, stay);
       }, stay);
       // The tab came back to the page: the draft stays, nothing is asked.
       return () => {
         setLeaving(null);
         leaveStay.current = null;
+        closeReport?.();
         closePage?.();
       };
     },
@@ -1275,6 +1524,8 @@ export function Shell({
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
       )
         setAssetWorkSource(fromAsset);
+      if (fromHome && (shows === "home" || shows === fromHome.opened))
+        setHomeSource(fromHome);
     },
     showRequest: (requestId, source, arrival) =>
       setRequestView({
@@ -1302,6 +1553,57 @@ export function Shell({
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
   });
   const { opened: openedFromActivity } = activityHistory;
+  /** Opens a record or Reports from Home, so its Back and the browser's both return. */
+  const openFromHome = (opened: string, open: () => void, pickList = false) => {
+    const stamped = activityHistory.openedScreens("home", opened);
+    open();
+    setHomeSource({ siteId: site.id, opened, stamped, pickList });
+  };
+  const openHomeOrder = (id: string) =>
+    openFromHome(`work_order:${id}`, () => openWorkOrder(id));
+  const mayOpenHomePickList =
+    partsApi?.reservations !== undefined &&
+    mayHere(session, "kitPartReservations");
+  useEffect(() => {
+    if (
+      !fromHome?.pickList ||
+      !mayOpenHomePickList ||
+      settings !== "work-orders" ||
+      workOrderOpening !== null ||
+      fromHome.opened !== `work_order:${orderShown}`
+    )
+      return;
+
+    const focus = () => {
+      const heading = document.getElementById("wo-pick-list");
+      if (!heading) return false;
+      heading.tabIndex = -1;
+      heading.focus();
+      return true;
+    };
+    if (focus()) return;
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [fromHome, mayOpenHomePickList, orderShown, settings, workOrderOpening]);
+  const openHomeReport = (view: ReportView) =>
+    openFromHome("reports", () => {
+      setPage("reports");
+      setReportView(view);
+    });
+  const returnHome = () => {
+    if (fromHome?.stamped) history.back();
+    else guard(() => leavePage(() => setPage("home")));
+  };
+  const reportViews = (
+    <ReportViews
+      view={reportView}
+      onView={(view) => guard(() => setReportView(view))}
+      onHome={fromHome?.opened === "reports" ? returnHome : undefined}
+    />
+  );
   const openAssetRef = useRef(assets.openAsset);
   openAssetRef.current = assets.openAsset;
   const reopenedRef = useRef(assets.reopened);
@@ -1349,6 +1651,9 @@ export function Shell({
     if (requestSiteRef.current === site.id) return;
     requestSiteRef.current = site.id;
     setTransferOpening(null);
+    // An email link may just have opened a report at the new site.
+    setReportPlace((was) => (was?.siteId === site.id ? was : null));
+    setLibraryAt(null);
     setRequestView(null);
     setPurchaseOrder(null);
   }, [site.id]);
@@ -1468,6 +1773,23 @@ export function Shell({
     "conflict-inbox": () => guard(() => leavePage(() => openInbox(null))),
     "notification-settings": openNotificationSettings,
   };
+  const homeDestinations = webHomeDestinations({
+    session,
+    online: sites.online,
+    gates: commandGates,
+    runs: commandRuns,
+    openBoard,
+    settings: settingsLinks,
+    unread: notifications.unread,
+  });
+  const openHomeApproval = ({ kind, id, request_id }: SiteApproval) => {
+    if (kind === "allocation") {
+      openCostPurchaseOrder(id, true);
+      return;
+    }
+    setPage("purchases");
+    setPurchaseInitial({ siteId: site.id, id: request_id ?? id });
+  };
   const closeCommandMenu = () => {
     const opener = commandMenu?.opener ?? null;
     setCommandMenu(null);
@@ -1524,9 +1846,8 @@ export function Shell({
     guard(() =>
       leavePage(() => {
         setPage("reports");
-        setReportView(landing.view);
+        setPendingReport({ siteId: landing.siteId, id: landing.id });
         if (landing.siteId !== site.id) sites.onSwitchSite(landing.siteId);
-        notify(landing.message);
       }),
     );
   };
@@ -1988,6 +2309,168 @@ export function Shell({
   const treeDrawer = compact || assetRecord;
   const drawerOpen = treeDrawer && trayOpen;
 
+  // Ask Hum (M5): one conversation for the shell, about the page on screen.
+  // The development preview has no work orders, so it never asks.
+  const askPage = purchaseOrder?.siteId === site.id ? "purchases" : settings;
+  const askAssetId =
+    askPage === "assets" && assetRecord
+      ? (assets.activeAsset?.id ?? null)
+      : null;
+  const mayDraft =
+    workOrders !== undefined && mayHere(session, "planWorkOrders");
+  const ask = useAskHum({
+    session,
+    personId: assetTypes.identity.personId,
+    enabled: workOrders !== undefined && pms.may.read,
+    online: sites.online,
+    place: askPlace({
+      page: askPage,
+      board: boardShown,
+      reportView: reportPage
+        ? JSON.stringify([
+            reportPage.kind,
+            reportPage.kind === "snapshot"
+              ? reportPage.id
+              : reportPage.kind === "report" && openReport.kind === "open"
+                ? openReport.report.id
+                : null,
+          ])
+        : reportView,
+      orderId: orderShown,
+      assetId: askAssetId,
+    }),
+    context: askContext({
+      page: askPage,
+      board: boardShown,
+      orderId: orderShown,
+      assetId: askAssetId,
+      backlog:
+        reportView === "backlog" && !reportPage
+          ? {
+              filters: backlog.view.filters,
+              from:
+                backlogChange.answer?.before.state === "available"
+                  ? backlogChange.answer.before.as_of
+                  : null,
+            }
+          : null,
+    }),
+    onSignedOut: sites.onSitesChanged,
+  });
+  const review = standingReview(askReview, ask.talk, mayDraft);
+  if (askReview && !review) setAskReview(null);
+  /** Opens a job from the panel, with the way back the page's own rows give. */
+  const showAskedOrder = (orderId: string) => {
+    if (askPage === "work-orders" && orderShown === orderId)
+      setWorkOrderOpening(orderId);
+    else if (askPage === "home") openHomeOrder(orderId);
+    else if (
+      askPage === "reports" &&
+      !reportPage &&
+      reportView === "overview" &&
+      openOverviewOrder
+    )
+      openOverviewOrder(orderId);
+    else if (
+      askPage === "reports" &&
+      reportPage &&
+      reportPage.kind !== "builder"
+    )
+      openPlaceOrder(orderId, reportPage);
+    else if (
+      askPage === "reports" &&
+      !reportPage &&
+      reportView === "backlog" &&
+      openBacklogOrder
+    )
+      openBacklogOrder(orderId);
+    else if (askAssetId) {
+      const stamped = activityHistory.openedScreens(
+        `asset:${askAssetId}`,
+        `work_order:${orderId}`,
+      );
+      openWorkOrder(orderId);
+      setAssetWorkSource({
+        assetId: askAssetId,
+        orderId,
+        direct: false,
+        offset: 0,
+        siteId: site.id,
+        stamped,
+      });
+    } else openWorkOrder(orderId);
+  };
+  const showAsked = ({ orderId, review: next }: Asked) => {
+    showAskedOrder(orderId);
+    if (next) setAskReview(next);
+  };
+  const askNow = { talk: ask.talk, online: sites.online, mayDraft };
+  if (
+    askLeaving &&
+    !mayOpenAsked(askLeaving.asked, { ...askNow, online: true })
+  )
+    setAskLeaving(null);
+  const refuseAsked = (asked: Asked) => {
+    const why = askedRefusal(asked, askNow);
+    if (why) notify(why);
+  };
+  const resumeAsked = (intro: string, asked: Asked) =>
+    askPrompt.leave(intro, asked, () => askRunsRef.current);
+  /** The report already saved or asked, so only access is checked again. */
+  const showAskedAfterReport = async (asked: Asked) => {
+    const stands = await askedStillStands(asked, () => askRunsRef.current.now);
+    if (!reportLeaveGuard.current) return;
+    if (stands) askRunsRef.current.show(asked);
+    else askRunsRef.current.refuse(asked);
+  };
+  const showAskedSafely = (asked: Asked, held: boolean) => {
+    const stays =
+      asked.review === null &&
+      askPage === "work-orders" &&
+      orderShown === asked.orderId;
+    const draft = stays ? null : unsavedDraft();
+    if (draft)
+      setAskLeaving({ intro: draftLeaveIntro(draft), asked, checking: false });
+    else if (held && reportLeaveGuard.current) void showAskedAfterReport(asked);
+    else if (held)
+      void resumeAsked(
+        isLeaveGuarded(page)
+          ? leaveIntro(page, site.name)
+          : requestLinksCopy.leaveBody,
+        asked,
+      );
+    else showAsked(asked);
+  };
+  const openAsked = (asked: Asked): void => {
+    if (!mayOpenAsked(asked, askNow)) {
+      refuseAsked(asked);
+      return;
+    }
+    let heldByPrompt = false;
+    guard(() =>
+      leavePage(() => askRunsRef.current.safely(asked, heldByPrompt)),
+    );
+    heldByPrompt = true;
+  };
+  // The panel checks access again before either runs, and the page or its
+  // unsaved edits can change meanwhile, so it always runs the latest.
+  const askRuns = {
+    now: askNow,
+    show: showAsked,
+    safely: showAskedSafely,
+    refuse: refuseAsked,
+    openOrder: (orderId: string) =>
+      openAsked({ talk: ask.talk, orderId, review: null }),
+    reviewDraft: (next: AskReview) =>
+      openAsked({
+        talk: next.talk,
+        orderId: next.draft.source.id,
+        review: next,
+      }),
+  };
+  const askRunsRef = useRef(askRuns);
+  askRunsRef.current = askRuns;
+
   const closeTray = useCallback(() => {
     setTrayOpen(false);
     triggerRef.current?.focus();
@@ -2222,6 +2705,7 @@ export function Shell({
           trigger: commandRef.current,
         })
       }
+      ask={<AskHumTrigger ask={ask} />}
     />
   );
 
@@ -2467,6 +2951,54 @@ export function Shell({
               onOpenMySite={() => setPage("assets")}
               onOpenOrder={openWorkOrder}
             />
+          ) : settings === "home" && workOrders ? (
+            <HomeScreen
+              key={`${assetTypes.identity.personId}:${site.id}`}
+              session={session}
+              personId={assetTypes.identity.personId}
+              online={sites.online}
+              api={workOrders.api}
+              requestsApi={requestsApi}
+              marks={requestMarks}
+              visit={homeVisitOf(assetTypes.identity.personId, site.id)}
+              destinations={homeDestinations}
+              onOpenOrder={openHomeOrder}
+              onReports={() => openHomeReport(reportView)}
+              onBacklogReport={(from) => {
+                if (from)
+                  backlog.show({
+                    ...backlog.view,
+                    filters: from.filters,
+                    listed: null,
+                  });
+                openHomeReport("backlog");
+              }}
+              onPmReport={() => {
+                pmCompliance.openView({
+                  ...openingPmComplianceView,
+                  presentation: pmCompliance.settings.presentation,
+                });
+                openHomeReport("pm-compliance");
+              }}
+              onApproval={mayPurchase ? openHomeApproval : undefined}
+              onPickList={
+                mayOpenHomePickList
+                  ? (id) =>
+                      openFromHome(
+                        `work_order:${id}`,
+                        () => openWorkOrder(id),
+                        true,
+                      )
+                  : undefined
+              }
+              onReceipt={mayPurchase ? openCostPurchaseOrder : undefined}
+              onDay={(weekDay) => openBoard({ weekDay })}
+              onAsk={
+                ask.enabled
+                  ? (from) => ask.open(homeChangeScope(from))
+                  : undefined
+              }
+            />
           ) : settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
               key={workOrdersKey(site.id, workOrderReplays)}
@@ -2503,23 +3035,53 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              onBoard={setBoardShown}
+              review={
+                // After the job it follows is on screen, so the form opens once.
+                review && workOrderOpening === null
+                  ? {
+                      draft: review.draft,
+                      saved: review.saved,
+                      onClose: () => setAskReview(null),
+                    }
+                  : undefined
+              }
+              onAsk={
+                ask.enabled
+                  ? (id) => ask.open({ source: "work_order", id })
+                  : undefined
+              }
               sourceBack={
                 pms.may.read && reportSource?.siteId === site.id
                   ? {
                       orderId: reportSource.orderId,
                       label:
-                        reportSource.view === "backlog"
-                          ? backlogCopy.title
-                          : !reportSource.sheet
-                            ? t("web.pm-recovery.title")
-                            : pmComplianceSheetTitle(
-                                reportSource.sheet.scope.number,
-                              ),
+                        reportSource.view === "custom"
+                          ? reportSource.label
+                          : reportSource.view === "backlog"
+                            ? backlogCopy.title
+                            : reportSource.view === "overview"
+                              ? t("web.reports-overview.title")
+                              : !reportSource.sheet
+                                ? t("web.pm-recovery.title")
+                                : pmComplianceSheetTitle(
+                                    reportSource.sheet.scope.number,
+                                  ),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
-                            setPage("reports");
-                            setReportView(reportSource.view);
+                            if (reportSource.view === "custom") {
+                              showReportPlace(reportSource.place);
+                            } else {
+                              setPage("reports");
+                              setReportView(reportSource.view);
+                            }
+                            if (reportSource.fromHome)
+                              setHomeSource({
+                                siteId: site.id,
+                                opened: "reports",
+                                stamped: false,
+                              });
                             if (
                               reportSource.view === "pm-compliance" &&
                               reportSource.sheet
@@ -2555,15 +3117,23 @@ export function Shell({
                               );
                           },
                         }
-                      : pms.may.read &&
-                          pms.intervalEvidenceReturn?.siteId === site.id
+                      : fromHome?.opened.startsWith("work_order:")
                         ? {
-                            orderId: pms.intervalEvidenceReturn.orderId,
-                            label: t("web.pms.backToProposal"),
-                            onBack: () =>
-                              guard(() => leavePage(() => setPage("pms"))),
+                            orderId: fromHome.opened.slice(
+                              "work_order:".length,
+                            ),
+                            label: t("web.home.back"),
+                            onBack: returnHome,
                           }
-                        : undefined
+                        : pms.may.read &&
+                            pms.intervalEvidenceReturn?.siteId === site.id
+                          ? {
+                              orderId: pms.intervalEvidenceReturn.orderId,
+                              label: t("web.pms.backToProposal"),
+                              onBack: () =>
+                                guard(() => leavePage(() => setPage("pms"))),
+                            }
+                          : undefined
               }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
@@ -2659,7 +3229,74 @@ export function Shell({
               }}
             />
           ) : settings === "parts" && partsApi ? null : settings ===
-              "reports" && reportView === "backlog" ? (
+              "reports" &&
+            pms.may.read &&
+            reportPage?.kind === "report" ? (
+            <ReportPage
+              key={site.id}
+              control={reportViewer}
+              site={site.id}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              online={sites.online}
+              headerActions={reportExport}
+              fileStatus={
+                <ReportDeliveryStatus
+                  delivery={reportDelivery}
+                  report={reportShown}
+                />
+              }
+              scroll={reportScroll}
+              leaveGuard={reportLeaveGuard}
+              onUnsaved={reportUnsaved}
+              onBack={() => guard(() => setReportPlace(null))}
+              onOpenBuilder={(id) => showBuilder({ kind: "report", id }, true)}
+              onOpenOrder={
+                workOrders
+                  ? (orderId) =>
+                      guard(() => openPlaceOrder(orderId, reportPage))
+                  : undefined
+              }
+            />
+          ) : settings === "reports" &&
+            pms.may.read &&
+            reportPage?.kind === "builder" ? (
+            <ReportAuthoringPage
+              key={`${site.id}:${JSON.stringify(reportPage.target)}`}
+              site={site.id}
+              timeZone={site.time_zone}
+              target={reportPage.target}
+              leaveGuard={reportLeaveGuard}
+              onUnsaved={reportUnsaved}
+              onClose={() => {
+                if (reportPage.fromReport) {
+                  setReportPlace({ kind: "report", siteId: site.id });
+                  void viewer.recheck();
+                } else setReportPlace(null);
+              }}
+              onOpenReport={(report) => showSavedReport(report.id)}
+            />
+          ) : settings === "reports" &&
+            pms.may.read &&
+            reportPage?.kind === "snapshot" ? (
+            <ReportSnapshotPage
+              key={`${site.id}:${reportPage.id}`}
+              site={site.id}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              id={reportPage.id}
+              place={reportPage}
+              online={sites.online}
+              onSignedOut={sites.onSitesChanged}
+              onBack={() => setReportPlace(null)}
+              onOpenOrder={
+                workOrders
+                  ? (orderId, place) =>
+                      openPlaceOrder(orderId, { ...reportPage, ...place })
+                  : undefined
+              }
+            />
+          ) : settings === "reports" && reportView === "backlog" ? (
             <BacklogReport
               key={site.id}
               report={{
@@ -2673,14 +3310,52 @@ export function Shell({
               timeZone={site.time_zone}
               narrow={nav === "bar"}
               views={reportViews}
+              exportAction={reportExport}
               change={
                 <BacklogChangePanel
                   change={backlogChange}
                   timeZone={site.time_zone}
                   onOpenOrder={openBacklogOrder}
+                  onAsk={
+                    ask.enabled
+                      ? (from) => ask.open(backlogChangeScope(from))
+                      : undefined
+                  }
                 />
               }
               onOpenOrder={openBacklogOrder}
+              onAsk={ask.enabled ? () => ask.open(ask.context) : undefined}
+            />
+          ) : settings === "reports" && reportView === "overview" ? (
+            <ReportsOverviewPage
+              key={site.id}
+              report={reportsOverview}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              views={reportViews}
+              notify={notify}
+              onDirty={dirtyFor.reports}
+              onOpenViews={openLibrary}
+              onOpenCustomReport={() =>
+                guard(() => showBuilder({ kind: "new", ...blankReport }))
+              }
+              onOpenBacklog={(view) =>
+                guard(() => {
+                  backlog.show(view);
+                  setReportView("backlog");
+                })
+              }
+              onOpenPmCompliance={(range) =>
+                guard(() => {
+                  pmCompliance.choose(range);
+                  setReportView("pm-compliance");
+                })
+              }
+              onOpenOrder={
+                openOverviewOrder
+                  ? (orderId) => guard(() => openOverviewOrder(orderId))
+                  : undefined
+              }
             />
           ) : settings === "reports" ? (
             <PmComplianceReport
@@ -2696,6 +3371,7 @@ export function Shell({
                   : undefined
               }
               views={reportViews}
+              exportAction={reportExport}
               recoveryPlan={(changes) =>
                 workOrders ? (
                   <RecoveryPlanPlate
@@ -2723,6 +3399,7 @@ export function Shell({
                         sheet: from
                           ? { scope: from.scope, count: from.count }
                           : null,
+                        fromHome: fromHome !== null,
                       });
                     }
                   : undefined
@@ -3295,6 +3972,11 @@ export function Shell({
                     )
                   : undefined
               }
+              onAskAsset={
+                ask.enabled
+                  ? (id) => ask.open({ source: "asset", id })
+                  : undefined
+              }
               mainPhoto={mainPhoto}
               meters={meters}
               report={{
@@ -3385,6 +4067,24 @@ export function Shell({
               onOpenSettings={openNotificationSettings}
             />
           ) : null}
+          <AskHumPanel
+            ask={ask}
+            siteName={site.name}
+            timeZone={site.time_zone}
+            sheet={sheet}
+            mayDraft={mayDraft}
+            onOpenOrder={(id) => askRunsRef.current.openOrder(id)}
+            onReviewDraft={
+              mayDraft
+                ? (draft, saved) =>
+                    askRunsRef.current.reviewDraft({
+                      talk: ask.talk,
+                      draft,
+                      saved,
+                    })
+                : undefined
+            }
+          />
           {openDocument && documents ? (
             <DocumentDialog
               api={documents.api}
@@ -3435,6 +4135,16 @@ export function Shell({
               }}
             />
           ) : null}
+          {askLeaving ? (
+            <LeaveDialog
+              intro={askLeaving.intro}
+              checking={askLeaving.checking ? t("web.ask.checking") : undefined}
+              onStay={askPrompt.cancel}
+              onLeave={() =>
+                void resumeAsked(askLeaving.intro, askLeaving.asked)
+              }
+            />
+          ) : null}
           {commandMenu ? (
             <CommandMenu
               commands={commands}
@@ -3443,6 +4153,67 @@ export function Shell({
               trigger={commandMenu.trigger}
               onRun={runCommand}
               onClose={closeCommandMenu}
+            />
+          ) : null}
+          <ReportDeliverySheet
+            delivery={reportDelivery}
+            report={settings === "reports" && pms.may.read ? reportShown : null}
+            onOpenFigure={
+              reportPage?.kind === "report"
+                ? (figure) => void viewer.openRecords(figure)
+                : undefined
+            }
+          />
+          {libraryAt === site.id && settings === "reports" && pms.may.read ? (
+            <ReportLibrary
+              siteId={site.id}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              personId={assetTypes.identity.personId}
+              admin={mayHere(session, "editSites")}
+              online={sites.online}
+              onSignedOut={sites.onSitesChanged}
+              onClose={() => {
+                setLibraryAt(null);
+                // Sharing, a deletion or a restore there may change this report.
+                if (reportPage?.kind === "report") void viewer.recheck();
+              }}
+              current={reportCurrent}
+              tab={reportPage ? "reports" : "views"}
+              onOpenBacklogView={(view) =>
+                guard(() => {
+                  setReportPlace(null);
+                  backlog.show(view);
+                  setReportView("backlog");
+                })
+              }
+              onOpenPmView={(view) =>
+                guard(() => {
+                  setReportPlace(null);
+                  pmCompliance.openView(view);
+                  setReportView("pm-compliance");
+                })
+              }
+              onOpenReport={(id, view) =>
+                guard(() => showSavedReport(id, view))
+              }
+              onStartReport={(report) =>
+                guard(() => showBuilder({ kind: "new", ...report }))
+              }
+              onOpenDraft={({ id }) =>
+                guard(() => showBuilder({ kind: "draft", id }))
+              }
+              onOpenSnapshot={({ id }) =>
+                guard(() =>
+                  setReportPlace({
+                    kind: "snapshot",
+                    siteId: site.id,
+                    id,
+                    tab: null,
+                    records: null,
+                  }),
+                )
+              }
             />
           ) : null}
           <Toast message={toast} onDone={clearToast} />

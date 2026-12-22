@@ -154,7 +154,10 @@ export function WorkSheet({
   mainPhoto,
   meters,
   report,
+  onAskAsset,
 }: {
+  /** Asks Hum about the open asset (M5). */
+  onAskAsset?: (id: string) => void;
   siteName: string;
   siteCode: string;
   locations: Locations;
@@ -379,6 +382,15 @@ export function WorkSheet({
             : undefined
         }
         moved={[
+          ...(onAskAsset
+            ? [
+                {
+                  label: t("web.ask.switchAsset"),
+                  icon: "sparkles" as const,
+                  run: () => onAskAsset(asset.id),
+                },
+              ]
+            : []),
           ...(printLabels && record && inMenu.includes("printLabels")
             ? [
                 {

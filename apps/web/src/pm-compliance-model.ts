@@ -20,10 +20,6 @@ export {
   pmComplianceScopeKey,
 } from "@hum/session";
 
-export const PM_COMPLIANCE_START: PmComplianceRange = {
-  kind: "days",
-  days: 30,
-};
 export const PM_COMPLIANCE_MENU = [7, 30, 90] as const;
 
 /** Every outcome's mark, all in neutral ink (DESIGN.md › PM compliance). */

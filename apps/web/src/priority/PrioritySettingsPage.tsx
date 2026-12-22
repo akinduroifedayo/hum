@@ -597,11 +597,14 @@ function TargetsPage({
 /** Asked before leaving Priority with unsaved changes. */
 export function LeaveDialog({
   intro,
+  checking,
   onStay,
   onLeave,
 }: {
   /** Names the page being left and its site (leave-guard.ts `leaveIntro`). */
   intro: string;
+  /** What Hum is checking before it leaves. Keep editing still cancels. */
+  checking?: string;
   onStay: () => void;
   onLeave: () => void;
 }) {
@@ -618,7 +621,7 @@ export function LeaveDialog({
         onLeave();
       }}
       body={null}
-      note=""
+      note={checking ?? ""}
       actions={
         <>
           <button
@@ -630,7 +633,12 @@ export function LeaveDialog({
           >
             {words.keepEditing}
           </button>
-          <button type="submit" className="hum-btn is-destructive">
+          <button
+            type="submit"
+            className="hum-btn is-destructive"
+            aria-busy={checking !== undefined || undefined}
+            aria-disabled={checking !== undefined || undefined}
+          >
             {words.leave}
           </button>
         </>

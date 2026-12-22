@@ -1,5 +1,5 @@
 import { localClock, type ScheduleSetup } from "@hum/session";
-import { type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { commandKeycap } from "../command-menu-model.ts";
 import type { ScheduleApi } from "../schedule-api.ts";
 import {
@@ -24,7 +24,10 @@ export function StatusBar({
   commandRef,
   onCommand,
   onReview,
+  ask,
 }: {
+  /** The Ask Hum button, for a person who may ask here (M5). */
+  ask?: ReactNode;
   /**
    * Opens the command menu (#871). A guest has none, as they have no search
    * (#152): without it there is no button and no key hint.
@@ -103,6 +106,7 @@ export function StatusBar({
           </button>
         ) : null}
         {status}
+        {ask}
       </div>
     );
   }
@@ -136,6 +140,7 @@ export function StatusBar({
           <kbd className="status-key">{commandKeycap(navigator.platform)}</kbd>
         </button>
       ) : null}
+      {ask}
     </div>
   );
 }

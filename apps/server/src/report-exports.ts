@@ -234,6 +234,8 @@ async function filterNames(
        WHERE site_id = $1 AND id = ANY($2::uuid[])
      UNION ALL SELECT id::text, name FROM site_crew
        WHERE site_id = $1 AND id = ANY($2::uuid[])
+     UNION ALL SELECT id::text, concat_ws(' ', code, title) FROM pm
+       WHERE site_id = $1 AND id = ANY($2::uuid[])
      UNION ALL SELECT id::text, name FROM storeroom
        WHERE site_id = $1 AND id = ANY($2::uuid[])
      UNION ALL SELECT p.id::text, concat_ws(' ', p.code, p.name) FROM part p
