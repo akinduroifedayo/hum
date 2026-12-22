@@ -1,6 +1,10 @@
 import type { BacklogOrder } from "./backlog.ts";
 import { labourEstimate, labourSum, labourTotal } from "./labour-estimate.ts";
-import { type PmComplianceCycle, pmComplianceTotals } from "./pm-compliance.ts";
+import {
+  type PmComplianceCycle,
+  pmComplianceCycleId,
+  pmComplianceTotals,
+} from "./pm-compliance.ts";
 import {
   groupReportChart,
   projectReportChart,
@@ -386,10 +390,7 @@ export function pivotBacklog(
   );
 }
 
-/**
- * Refuses first rows as `pivotBacklog` does. A cycle's evidence id is its
- * plan, cycle and asset: a route has one per stop.
- */
+/** Refuses first rows as `pivotBacklog` does. */
 export function pivotCompliance(
   result: ReportComplianceResult,
   settings: PivotSettings<ReportGroup, keyof typeof complianceMeasures>,
@@ -398,7 +399,7 @@ export function pivotCompliance(
   return pivotTable(
     {
       rows: result.compliance.cycles,
-      evidence: ({ pm, cycle, asset }) => `${pm.id}:${cycle}:${asset.id}`,
+      evidence: pmComplianceCycleId,
       place: (field: ReportGroup) => {
         const chart = groupReportChart(result.chart, field);
         if (chart.measure !== "pm_compliance")

@@ -30,6 +30,7 @@ import {
   PM_OUTCOMES,
   type PmComplianceCycle,
   type PmComplianceFilter,
+  pmComplianceCycleId,
   pmComplianceCycles,
   pmComplianceTotals,
 } from "./pm-compliance.ts";
@@ -1283,13 +1284,21 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
     case "backlog":
       return {
         source,
-        rows: listOf(body.rows, parseBacklogOrder, "source"),
+        rows: unique(
+          listOf(body.rows, parseBacklogOrder, "source"),
+          ({ id }) => id,
+          "source",
+        ),
         next,
       };
     case "pm_compliance":
       return {
         source,
-        rows: listOf(body.rows, parsePmComplianceCycle, "source"),
+        rows: unique(
+          listOf(body.rows, parsePmComplianceCycle, "source"),
+          pmComplianceCycleId,
+          "source",
+        ),
         next,
       };
     case "unavailable":
@@ -1313,20 +1322,22 @@ function parseReportResult(value: unknown): ReportResult {
     };
   if (value.source !== REPORT_MEASURES[chart.measure].source)
     throw new SessionViewError("result is not from its chart's source");
-  return chart.measure === "pm_compliance"
-    ? {
-        source: "pm_compliance",
-        chart,
-        as_of: timeOf(value.as_of, "result.as_of"),
-        compliance: parsePmComplianceCyclesAnswer(value.compliance),
-        ...pageOf(value.page, chart),
-      }
-    : {
-        source: "backlog",
-        chart,
-        backlog: parseBacklog(value.backlog),
-        ...pageOf(value.page, chart),
-      };
+  if (chart.measure !== "pm_compliance")
+    return {
+      source: "backlog",
+      chart,
+      backlog: parseBacklog(value.backlog),
+      ...pageOf(value.page, chart),
+    };
+  const compliance = parsePmComplianceCyclesAnswer(value.compliance);
+  unique(compliance.cycles, pmComplianceCycleId, "source");
+  return {
+    source: "pm_compliance",
+    chart,
+    as_of: timeOf(value.as_of, "result.as_of"),
+    compliance,
+    ...pageOf(value.page, chart),
+  };
 }
 
 const runStates = [

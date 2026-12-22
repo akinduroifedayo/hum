@@ -4,6 +4,7 @@ import { labourTotal } from "./labour-estimate.ts";
 import { SessionViewError } from "./parse.ts";
 import {
   type PmComplianceCycle,
+  pmComplianceCycleId,
   pmComplianceShare,
   pmComplianceTotals,
 } from "./pm-compliance.ts";
@@ -73,9 +74,18 @@ function groupsBy({ measure }: ReportChart, field: ReportGroup): boolean {
   return groups.includes(field);
 }
 
+function recordIds(
+  result: Exclude<ReportResult, { source: "unavailable" }>,
+): string[] {
+  return result.source === "backlog"
+    ? result.backlog.orders.map(({ id }) => id)
+    : result.compliance.cycles.map(pmComplianceCycleId);
+}
+
 /**
  * The result with every row, read from its run page by page. A refusal, such
- * as access withdrawn between pages, is all that comes back.
+ * as access withdrawn between pages, is all that comes back. Throws when the
+ * pages repeat a record or don't add up to the chart.
  */
 export async function completeReportResult<E extends string>(
   result: ReportResult,
@@ -102,7 +112,10 @@ export async function completeReportResult<E extends string>(
   }
   const { records } = result.page.figures.total;
   const whole = withRows(result, orders, cycles);
-  if (reportEvidence(whole).length !== records)
+  const ids = recordIds(whole);
+  if (new Set(ids).size !== ids.length)
+    throw new SessionViewError("pages repeat a record");
+  if (ids.length !== records)
     throw new SessionViewError("pages do not add up to their chart");
   return whole;
 }
@@ -111,7 +124,7 @@ function withRows(
   result: Exclude<ReportResult, { source: "unavailable" }>,
   orders: readonly BacklogOrder[],
   cycles: readonly PmComplianceCycle[],
-): ReportResult {
+): Exclude<ReportResult, { source: "unavailable" }> {
   if (result.source === "backlog") {
     const { page: _, backlog, ...rest } = result;
     return {
