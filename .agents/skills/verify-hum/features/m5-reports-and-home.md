@@ -7,7 +7,7 @@ Launch a scratch checkout, wait for `HUM_VERIFY_READY` and pass `doctor` as [SKI
 | Manager, Requester | Base fixture: `mei.tanaka@example.test`, `owen.clarke@example.test` |
 | Viewer, seeded PMs | Start the launcher with `HUM_FIXTURE=pms`. It adds `hana.kowalczyk@example.test` ([dev-fixture-pms.mjs](../../../../scripts/dev-fixture-pms.mjs)). |
 | Dated Backlog history | A fresh fixture has one observed date. Check the missing-history state there, and earlier periods in the [server tests](#local-server-checks). |
-| Ask Hum answers, AI drafts | A site with a working AI provider. `HUM_DEV_FAKE_AI=1` doesn't cover them. Otherwise check only the AI-off states. |
+| Ask Hum, AI drafts | For record questions and linked follow-up proposals, see [Ask Hum](#ask-hum). Builder and formula drafts need a working provider. Without one check their AI-off states. |
 | Report email | A test mail service. Never send to a real address. |
 
 ## Who sees what
@@ -203,7 +203,17 @@ Snapshots, handovers, schedules, sharing and custom report exports are web only.
 
 Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOverview.tsx), [ViewsSheet.tsx](../../../../apps/mobile/src/reports/ViewsSheet.tsx), [CustomReportScreen.tsx](../../../../apps/mobile/src/reports/CustomReportScreen.tsx), [HomeWidgets.tsx](../../../../apps/mobile/src/home/HomeWidgets.tsx), [PhoneShell.tsx](../../../../apps/mobile/src/shell/PhoneShell.tsx). Retest: `custom-report-m5.test.ts`, `home-pin-open-m5.test.ts`, `pm-view-save.test.ts` and `reports-overview.test.ts` in `apps/mobile/test`.
 
+### Explain a filtered chart on web and phones
+
+1. As Priya at D02, publish two Backlog count charts side by side on web. Group the first by asset and the second by priority. Make the asset chart filter the priority chart.
+2. On each platform select Cooling Fan F-304 on the asset chart. In a fresh fixture the priority chart drops from three jobs to one P3 job. Open **Explain** on Priority and compare the count and selected asset with **View records**. Repeat with AI off.
+3. Change the asset while the first explanation is loading. Only the new selection may appear. Clear the choice and check all three jobs return. With a highlight connection, check that the explanation identifies the whole chart.
+4. Repeat via a link to a shared report. Remove the reader's source grant while the destination is open. A new explanation must withhold the protected result.
+
 ## Ask Hum
+
+- **Local record questions.** For a separate disposable run, prefix the launch command with `env -u HUM_AI_CONFIG -u HUM_AI_MANAGED_KEY -u HUM_AI_SECRET_KEY HUM_DEV_FAKE_AI=1`. Run doctor. As Priya open Palletizer PZ-1 and ask "Which backlog jobs concern this asset?" Follow the guard inspection citation, restore the asset conversation and select **Ask about this job**. Ask "Draft a follow-up: Check the guard fasteners". Review and discard it. Compare the job list before and after. This checks real permission-filtered fixture records with local AI readiness. It does not test an external model or builder generation.
+- **Backlog observation.** Choose an asset and priority with dated history. Ask from the observation and compare both dates and the matching jobs against the filtered list. Follow a citation, restore the thread and confirm that the same filters remain. Switch to another asset and start a new question. The old answer must disappear.
 
 - **AI off, web and phone.** The header's **Ask Hum** may still show. Asking gives "Ask Hum is off at this site. Your records are still here." In the report builder's **Ask Hum** panel, expect "AI is off at this site. Every setting still works by hand."
 - **AI on.** Ask "Which jobs are in the backlog?" from Backlog. Check the cited orders against the Backlog readback. Open one: the conversation minimizes and can be restored with its original scope. As Priya, ask for a follow-up. **Reject draft** creates nothing, and **Review draft** creates nothing until it is saved. Dana gets no draft.
