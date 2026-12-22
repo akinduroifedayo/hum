@@ -38,7 +38,7 @@ function filterOf(field: BacklogFilterField, value: unknown): string | null {
   return value.toLowerCase();
 }
 
-function filtersOf(value: unknown): BacklogFilters {
+export function parseBacklogFilters(value: unknown): BacklogFilters {
   const given = exactly(value, backlogFilterFields, "filters");
   return {
     asset: filterOf("asset", given.asset),
@@ -77,7 +77,7 @@ export function parseBacklogViewSettings(value: unknown): BacklogViewSettings {
       backlogPresentations,
       "presentation",
     ),
-    filters: filtersOf(given.filters),
+    filters: parseBacklogFilters(given.filters),
     sort: sortOf(given.sort),
     columns: columnsOf(given.columns),
   };

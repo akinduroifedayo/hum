@@ -117,7 +117,7 @@ function person(value: unknown): BacklogPerson {
   };
 }
 
-function order(value: unknown): BacklogOrder {
+export function parseBacklogOrder(value: unknown): BacklogOrder {
   if (!isObject(value)) throw new SessionViewError("order is not an object");
   const { status, priority } = value;
   if (!isWorkOrderStatus(status))
@@ -170,7 +170,7 @@ export function parseBacklog(body: unknown): Backlog {
   const as_of = str(body.as_of, "as_of");
   if (Number.isNaN(Date.parse(as_of)))
     throw new SessionViewError("as_of is not a time");
-  const orders = list(body.orders, "orders").map(order);
+  const orders = list(body.orders, "orders").map(parseBacklogOrder);
   if (new Set(orders.map((o) => o.id)).size !== orders.length)
     throw new SessionViewError("orders lists a work order twice");
   return {
