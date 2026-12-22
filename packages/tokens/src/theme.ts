@@ -55,6 +55,7 @@ export const themeKeyToCssToken = {
   inverseBg: "bg-inverse",
   navHairline: "nav-hairline",
   dataSeries1: "data-series-1",
+  dataLastPeriod: "data-last-period",
 } as const satisfies Record<string, ColorTokenName>;
 
 export type ThemeKey = keyof typeof themeKeyToCssToken;

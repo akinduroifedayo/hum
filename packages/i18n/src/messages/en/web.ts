@@ -48,6 +48,32 @@ export const web = {
   "web.pmHistory.open": "Open {date}, {summary}",
   "web.pmHistory.controls": "Due cycles by date",
   "web.pmHistory.noDue": "No cycles due",
+  "web.pmCompare.title": "Compared with the period before",
+  "web.pmCompare.current": "This period",
+  "web.pmCompare.previous": "Previous period",
+  "web.pmCompare.trend": "Trend by date",
+  "web.pmCompare.basis":
+    "Each rate is on-time cycles over all due cycles in its period, not an average of percentages.",
+  "web.pmCompare.up": {
+    one: "Up {count} percentage point",
+    other: "Up {count} percentage points",
+  },
+  "web.pmCompare.down": {
+    one: "Down {count} percentage point",
+    other: "Down {count} percentage points",
+  },
+  "web.pmCompare.same": "No change",
+  "web.pmCompare.noRecords": "No PM records",
+  "web.pmCompare.noHistory":
+    "Hum has no PM records before {date}, so there is no change to show.",
+  "web.pmCompare.noHistoryYet":
+    "Hum has no PM records yet, so there is no change to show.",
+  "web.pmCompare.partialHistory":
+    "PM records start on {date}, partway through the previous period, so there is no change to show.",
+  "web.pmCompare.nothingDueNow":
+    "No PM cycles fell due in this period, so there is no change to show.",
+  "web.pmCompare.nothingDueBefore":
+    "No PM cycles fell due in the previous period, so there is no change to show.",
   "web.workQueue.layout": "Table layout",
   "web.workQueue.columns": "Columns",
   "web.workQueue.group": "Group by",

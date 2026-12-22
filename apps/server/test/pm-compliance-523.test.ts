@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import type { Role } from "@hum/session";
+import { pmComplianceChange, type Role } from "@hum/session";
 import type { Receipt } from "@hum/sync";
 import { columnName } from "../src/audit-columns.ts";
 import { runPmSweep } from "../src/pms.ts";
@@ -737,6 +737,70 @@ it("#1261: traces a route's early, late, skipped and overdue checkpoints by loca
   await move(order, "complete", "in_progress", "Technician");
   assert.deepEqual(await evidence(), expected, "completing it keeps each stop");
   await checked();
+});
+
+it("#1260: compares a range with the same number of site days before it, from the same cycles, and says how far back records go", async () => {
+  await newSite("Example Bottling 12");
+  clock = date(6);
+  await makePm(await makeAsset("Filler F-12"), { mode: "fixed" });
+  const capped = await makePm(await makeAsset("Capper C-12"));
+  await complete(await orderOf(capped), 10);
+  await sweep(31);
+
+  const range = { from: on(16), to: on(25) };
+  const s = await checked(range);
+  const { previous, trend, recorded_from } = s.comparison;
+  assert.deepEqual(previous, {
+    from: on(6),
+    to: on(15),
+    due: 2,
+    on_time: 1,
+    left_out: 0,
+  });
+  assert.equal(recorded_from, on(6));
+  const earlier = await checked({ from: previous.from, to: previous.to });
+  assert.deepEqual(
+    [earlier.site.due, earlier.site.counts.on_time, earlier.site.left_out],
+    [previous.due, previous.on_time, previous.left_out],
+  );
+  assert.ok(s.site.due > 0);
+  assert.deepEqual(pmComplianceChange(s.site, s.comparison), {
+    kind: "points",
+    points: s.site.rate - 50,
+  });
+
+  for (const [steps, totals] of [
+    [trend.current, s.site],
+    [trend.previous, earlier.site],
+  ]) {
+    assert.equal(steps.length, 10);
+    assert.equal(
+      steps.reduce((sum: number, step: Answer) => sum + step.due, 0),
+      totals.due,
+    );
+    for (const step of steps.filter((row: Answer) => row.due > 0))
+      assert.equal(
+        (await checked({ from: step.from, to: step.to })).site.due,
+        step.due,
+      );
+  }
+
+  const changeOver = async (from: number, to: number) => {
+    const answer = await summary({ from: on(from), to: on(to) });
+    return pmComplianceChange(answer.site, answer.comparison);
+  };
+  assert.deepEqual(await changeOver(10, 15), {
+    kind: "partial_history",
+    recorded_from: on(6),
+  });
+  assert.deepEqual(await changeOver(6, 9), {
+    kind: "no_history",
+    recorded_from: on(6),
+  });
+  assert.equal(
+    (await summary({ from: "0101-01-01", to: on(31) })).comparison,
+    undefined,
+  );
 });
 
 it("rule 4: early and late are apart from on time, skipped and overdue are missed, paused is left out; crews lowest rate first, No crew a row, nothing due last; the target", async () => {

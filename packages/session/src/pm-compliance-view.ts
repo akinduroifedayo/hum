@@ -13,6 +13,7 @@ import {
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
 } from "./pm-compliance.ts";
+import type { PmComplianceComparison } from "./pm-compliance-comparison.ts";
 import type { PmCycleOutcome } from "./pm-schedule.ts";
 
 /** The API's own sentences for `How this is counted`, shown as they come. */
@@ -29,8 +30,9 @@ export type PmComplianceAnswer = Omit<
   "cycles" | "locations" | "plans"
 > & {
   assets_with_cycles: number;
-  /** Older cached reports predate the optional timeline and breakdowns. */
+  /** Older cached reports predate the optional timeline, breakdowns and comparison. */
   periods?: PmCompliancePeriod[];
+  comparison?: PmComplianceComparison;
   locations?: PmComplianceReport["locations"];
   plans?: PmComplianceReport["plans"];
   definition: PmComplianceDefinition;
@@ -225,6 +227,34 @@ function switchedOff(value: unknown): PmComplianceSwitchedOff {
   };
 }
 
+function scoredPeriod(value: unknown): PmCompliancePeriod {
+  // i18n-ignore: a field path in a parse error for developers
+  const p = obj(value, "periods[]");
+  return {
+    from: str(p.from, "period.from"),
+    to: str(p.to, "period.to"),
+    due: num(p.due, "period.due"),
+    on_time: num(p.on_time, "period.on_time"),
+  };
+}
+
+function comparison(value: unknown): PmComplianceComparison {
+  const c = obj(value, "comparison");
+  const previous = obj(c.previous, "comparison.previous");
+  const trend = obj(c.trend, "comparison.trend");
+  return {
+    previous: {
+      ...scoredPeriod(previous),
+      left_out: num(previous.left_out, "comparison.left_out"),
+    },
+    recorded_from: optStr(c.recorded_from, "comparison.recorded_from"),
+    trend: {
+      current: list(trend.current, "trend.current").map(scoredPeriod),
+      previous: list(trend.previous, "trend.previous").map(scoredPeriod),
+    },
+  };
+}
+
 /** `GET /pm-compliance`, checked once where it arrives. Throws on any other shape. */
 export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
   const b = obj(body, "answer");
@@ -234,18 +264,10 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
     range: range(b.range),
     ...(b.periods === undefined
       ? {}
-      : {
-          periods: list(b.periods, "periods").map((item) => {
-            // i18n-ignore: a field path in a parse error for developers
-            const p = obj(item, "periods[]");
-            return {
-              from: str(p.from, "period.from"),
-              to: str(p.to, "period.to"),
-              due: num(p.due, "period.due"),
-              on_time: num(p.on_time, "period.on_time"),
-            };
-          }),
-        }),
+      : { periods: list(b.periods, "periods").map(scoredPeriod) }),
+    ...(b.comparison === undefined
+      ? {}
+      : { comparison: comparison(b.comparison) }),
     site: {
       ...totals(site),
       target: optNum(site.target, "site.target"),
