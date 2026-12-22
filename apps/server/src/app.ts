@@ -165,6 +165,8 @@ import {
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { BacklogService } from "./backlog.ts";
+import { mountBacklogViewRoutes } from "./backlog-view-routes.ts";
+import type { BacklogViewsService } from "./backlog-views.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import {
@@ -1070,6 +1072,7 @@ export function createApp({
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
+    backlogViews?: BacklogViewsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1142,6 +1145,7 @@ export function createApp({
     weekDrafts,
     weekPms,
     backlog,
+    backlogViews,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3779,6 +3783,8 @@ export function createApp({
       ),
     );
   }
+
+  if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
 
   if (pmCompliance) {
     app.get(
