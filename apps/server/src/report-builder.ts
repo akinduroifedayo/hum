@@ -18,7 +18,9 @@ import {
   type ReportRecordField,
   type ReportRefusal,
   type ReportRunSource,
+  reportDefinitionRecords,
   reportRecordFilters,
+  resolveReportDefinition,
   type SavedReport,
   type SavedReportDraft,
   type SavedReportTemplate,
@@ -117,10 +119,10 @@ const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
 async function recordsHere(
   db: Db,
   site: string,
-  charts: readonly Parameters<typeof reportRecordFilters>[0][],
+  records: ReturnType<typeof reportRecordFilters>,
 ): Promise<boolean> {
   const wanted = new Map<ReportRecordField, Set<string>>();
-  for (const { field, id } of charts.flatMap((c) => reportRecordFilters(c)))
+  for (const { field, id } of records)
     wanted.set(field, (wanted.get(field) ?? new Set<string>()).add(id));
   for (const [field, ids] of wanted) {
     const found = await db.query(SITE_RECORDS_INCLUDING_REMOVED[field], [
@@ -184,7 +186,8 @@ export async function reportToRun(
 ): Promise<RunPlan | ReportRefusal> {
   const plan = await planOf(db, person, site, source);
   if ("error" in plan) return plan;
-  return (await recordsHere(db, site, plan.definition.charts))
+  const records = reportDefinitionRecords(plan.definition);
+  return (await recordsHere(db, site, records))
     ? plan
     : { error: "record_not_here" };
 }
@@ -199,7 +202,7 @@ async function planOf(
     return {
       report_id: null,
       name: source.name,
-      definition: source.definition,
+      definition: resolveReportDefinition(source.definition),
     };
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
@@ -216,7 +219,7 @@ async function planOf(
     return {
       report_id: target.report?.id ?? null,
       name: draft.name,
-      definition: draft.definition,
+      definition: resolveReportDefinition(draft.definition),
     };
   }
   const report = await openReport(db, person, site, source.report_id);
@@ -224,7 +227,7 @@ async function planOf(
   const run = {
     report_id: report.id,
     name: report.name,
-    definition: report.definition,
+    definition: resolveReportDefinition(report.definition),
   };
   if (source.view_id === null) return run;
   const { rows } = await db.query<Row>(
@@ -234,7 +237,7 @@ async function planOf(
   );
   if (!rows[0]) return NOT_FOUND;
   const view = parseSavedReportView(fieldsOf(rows[0]));
-  const definition = applyReportView(report.definition, view.definition);
+  const definition = applyReportView(run.definition, view.definition);
   return definition ? { ...run, definition } : { error: "view_outdated" };
 }
 
@@ -416,7 +419,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         problem: async ({ client }) => {
           if ((await grantsOf(client, id)).length > 0)
             return { error: "publish_draft" };
-          return (await recordsHere(client, site, input.definition.charts))
+          return (await recordsHere(
+            client,
+            site,
+            reportDefinitionRecords(input.definition),
+          ))
             ? null
             : { error: "record_not_here" };
         },
@@ -545,7 +552,8 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const { name, definition } = draft;
           if (report?.access === "editor" && name !== report.name)
             return ACCESS_REFUSED;
-          if (!(await recordsHere(client, site, definition.charts)))
+          const records = reportDefinitionRecords(definition);
+          if (!(await recordsHere(client, site, records)))
             return { error: "record_not_here" };
           await actAs(tx, held, "readSiteRecords");
           const fields = { name, definition: JSON.stringify(definition) };
@@ -629,7 +637,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
             !applyReportView(original.definition, input.definition)
           )
             return { error: "view_outdated" };
-          return (await recordsHere(client, site, input.definition.charts))
+          return (await recordsHere(
+            client,
+            site,
+            input.definition.charts.flatMap((c) => reportRecordFilters(c)),
+          ))
             ? null
             : { error: "record_not_here" };
         },

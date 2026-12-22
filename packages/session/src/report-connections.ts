@@ -1,0 +1,309 @@
+import type { BacklogOrder } from "./backlog.ts";
+import { backlogBarSize } from "./backlog-report.ts";
+import { labourTotal } from "./labour-estimate.ts";
+import { SessionViewError } from "./parse.ts";
+import {
+  type PmComplianceCycle,
+  pmComplianceShare,
+  pmComplianceTotals,
+} from "./pm-compliance.ts";
+import {
+  filterReportChart,
+  groupReportChart,
+  projectReportChart,
+  REPORT_MEASURES,
+  REPORT_PAGE_ROWS,
+  type ReportChart,
+  type ReportDefinition,
+  type ReportEvidenceAsk,
+  type ReportEvidencePage,
+  type ReportGroup,
+  type ReportProjection,
+  type ReportResult,
+  reportEvidence,
+  resolveReportDefinition,
+  type SavedReport,
+} from "./report-builder.ts";
+import type { ReportPages } from "./report-pages.ts";
+
+/** One group's value, null for records with nothing in that grouping. */
+export interface ReportPick {
+  readonly field: ReportGroup;
+  readonly key: string | null;
+}
+
+/** A temporary choice in one chart. It is never saved with the report. */
+export interface ReportSelection extends ReportPick {
+  readonly chart: string;
+}
+
+/** Where a reader is in a report, to come back to. */
+export interface ReportPlace {
+  readonly report: string;
+  readonly tab: string | null;
+  readonly selection: ReportSelection | null;
+}
+
+/** The selection's part of a total; a percent is of whole records or hours. */
+export interface ReportShare {
+  part: number;
+  whole: number;
+  percent: number;
+}
+
+interface Shown {
+  result: ReportResult;
+  shown: ReportProjection;
+}
+/**
+ * `incomplete` is a chart the selection reaches while only its first rows are
+ * here: it shows as saved until `completeReportResult` has read the rest.
+ */
+export type ConnectedReportChart =
+  | (Shown & { effect: "none" | "filter" | "incomplete" })
+  | (Shown & {
+      effect: "highlight";
+      selected: ReportProjection;
+      /** Null when the whole is zero or not fully known. */
+      share: ReportShare | null;
+    });
+
+function groupsBy({ measure }: ReportChart, field: ReportGroup): boolean {
+  const groups: readonly ReportGroup[] = REPORT_MEASURES[measure].groups;
+  return groups.includes(field);
+}
+
+/**
+ * The result with every row, read from its run page by page. A refusal, such
+ * as access withdrawn between pages, is all that comes back.
+ */
+export async function completeReportResult<E extends string>(
+  result: ReportResult,
+  read: (ask: ReportEvidenceAsk) => Promise<ReportEvidencePage | { error: E }>,
+): Promise<ReportResult | { error: E }> {
+  if (result.source === "unavailable" || !result.page) return result;
+  const orders: BacklogOrder[] = [];
+  const cycles: PmComplianceCycle[] = [];
+  let from: number | null = result.page.next;
+  while (from !== null) {
+    const sent: ReportEvidencePage | { error: E } = await read({
+      from,
+      limit: REPORT_PAGE_ROWS,
+    });
+    if ("error" in sent) return sent;
+    if (
+      sent.source !== result.source ||
+      (sent.next !== null && sent.next <= from)
+    )
+      throw new SessionViewError("page does not continue its chart");
+    if (sent.source === "backlog") orders.push(...sent.rows);
+    if (sent.source === "pm_compliance") cycles.push(...sent.rows);
+    from = sent.next;
+  }
+  const { records } = result.page.figures.total;
+  const whole = withRows(result, orders, cycles);
+  if (reportEvidence(whole).length !== records)
+    throw new SessionViewError("pages do not add up to their chart");
+  return whole;
+}
+
+function withRows(
+  result: Exclude<ReportResult, { source: "unavailable" }>,
+  orders: readonly BacklogOrder[],
+  cycles: readonly PmComplianceCycle[],
+): ReportResult {
+  if (result.source === "backlog") {
+    const { page: _, backlog, ...rest } = result;
+    return {
+      ...rest,
+      backlog: { ...backlog, orders: [...backlog.orders, ...orders] },
+    };
+  }
+  const { page: _, compliance, ...rest } = result;
+  return {
+    ...rest,
+    compliance: { ...compliance, cycles: [...compliance.cycles, ...cycles] },
+  };
+}
+
+/** The result's own rows in the pick; null when it can't be picked from. */
+function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
+  if (!groupsBy(result.chart, pick.field)) return null;
+  const chart = groupReportChart(result.chart, pick.field);
+  if (result.source === "backlog" && chart.measure !== "pm_compliance")
+    return {
+      ...result,
+      backlog: {
+        ...result.backlog,
+        orders: reportEvidence({ ...result, chart }, pick),
+      },
+    };
+  if (result.source === "pm_compliance" && chart.measure === "pm_compliance")
+    return {
+      ...result,
+      compliance: {
+        ...result.compliance,
+        cycles: reportEvidence({ ...result, chart }, pick),
+      },
+    };
+  return null;
+}
+
+/** What a share is counted in; null while part of it is unknown. */
+function sizeOf(result: ReportResult): number | null {
+  if (result.source === "unavailable") return null;
+  if (result.source === "pm_compliance")
+    return pmComplianceTotals(result.compliance.cycles).due;
+  const { orders } = result.backlog;
+  if (result.chart.measure === "backlog_count") return orders.length;
+  return labourTotal(orders).missing > 0
+    ? null
+    : backlogBarSize({ scope: "subset", orders }, "hours");
+}
+
+function shareOf(part: ReportResult, whole: ReportResult): ReportShare | null {
+  const some = sizeOf(part);
+  const all = sizeOf(whole);
+  if (some === null || all === null) return null;
+  const percent = pmComplianceShare(some, all);
+  return percent === null ? null : { part: some, whole: all, percent };
+}
+
+/** Selects one of a chart's groups; null when the chart doesn't show it. */
+export function selectReportGroup(
+  result: ReportResult,
+  key: string | null,
+): ReportSelection | null {
+  const { id, group } = result.chart;
+  return group !== null &&
+    projectReportChart(result).groups.some((each) => each.key === key)
+    ? { chart: id, field: group, key }
+    : null;
+}
+
+/** The pick, unless its own chart no longer shows it to this reader. */
+function currentPick(
+  results: readonly ReportResult[],
+  pick: ReportPick | ReportSelection | null,
+): ReportPick | ReportSelection | null {
+  if (pick === null || !("chart" in pick)) return pick;
+  const source = results.find(({ chart }) => chart.id === pick.chart);
+  return source?.chart.group === pick.field &&
+    selectReportGroup(source, pick.key)
+    ? pick
+    : null;
+}
+
+/**
+ * Each chart as the selection leaves it. A selection that arrived from another
+ * report has no chart here, so it filters every chart that has its field.
+ * Everything comes from `results`, so without a selection the saved view is back.
+ */
+export function connectReportCharts(
+  { connections }: Pick<ReportPages, "connections">,
+  results: readonly ReportResult[],
+  selection: ReportPick | ReportSelection | null,
+): ConnectedReportChart[] {
+  const pick = currentPick(results, selection);
+  const effectOn = (chart: string): ConnectedReportChart["effect"] => {
+    if (!pick) return "none";
+    if (!("chart" in pick)) return "filter";
+    return (
+      connections.find(({ from, to }) => from === pick.chart && to === chart)
+        ?.effect ?? "none"
+    );
+  };
+  return results.map((result): ConnectedReportChart => {
+    const whole = { result, shown: projectReportChart(result) };
+    const effect = effectOn(result.chart.id);
+    const part = pick && effect !== "none" ? narrowed(result, pick) : null;
+    if (!part) return { ...whole, effect: "none" };
+    if (result.source !== "unavailable" && result.page)
+      return { ...whole, effect: "incomplete" };
+    const selected: ReportProjection = {
+      ...projectReportChart(part),
+      scope: "subset",
+    };
+    return effect === "highlight"
+      ? { ...whole, effect, selected, share: shareOf(part, result) }
+      : { result: part, shown: selected, effect: "filter" };
+  });
+}
+
+export const clearReportSelection = (place: ReportPlace): ReportPlace => ({
+  ...place,
+  selection: null,
+});
+
+/** The place to come back to, from the report as it can be read now. */
+export function returnToReport(
+  { tab, selection }: ReportPlace,
+  { id, definition }: SavedReport,
+): ReportPlace {
+  const tabs = definition.pages?.tabs ?? [];
+  const source = definition.charts.find(
+    (chart) => chart.id === selection?.chart,
+  );
+  return {
+    report: id,
+    tab: (tabs.find((each) => each.id === tab) ?? tabs[0])?.id ?? null,
+    selection:
+      selection && source?.group === selection.field ? selection : null,
+  };
+}
+
+export interface OpenedReport {
+  /** The report as saved. */
+  report: SavedReport;
+  /** What to run: as saved, but for the dates and filters the link maps. */
+  definition: ReportDefinition;
+  arrived: ReportPick;
+}
+
+/**
+ * Follows a chart's link. `open` reads the destination with the reader's
+ * access at that moment, and its refusal is all that comes back. `source` is
+ * the definition on show. Anything the destination can't take is refused, so
+ * it never opens wider than the reader asked.
+ */
+export async function openLinkedReport<E extends string>(
+  source: ReportDefinition,
+  { chart: from, field, key }: ReportSelection,
+  open: (report: string) => Promise<SavedReport | { error: E }>,
+): Promise<OpenedReport | { error: E | "link_outdated" }> {
+  const outdated = { error: "link_outdated" } as const;
+  const link = source.pages?.links.find((each) => each.from === from);
+  const chart = resolveReportDefinition(source).charts.find(
+    ({ id }) => id === from,
+  );
+  if (!link || !chart) return outdated;
+  const report = await open(link.report);
+  if ("error" in report) return report;
+
+  const saved = resolveReportDefinition(report.definition);
+  const dates = link.pass.dates ? chart.dates : null;
+  const filters = Object.entries(chart.filters).filter(
+    ([name, value]) =>
+      value !== null && link.pass.filters.some((each) => each === name),
+  );
+  const fits =
+    saved.charts.some((each) => groupsBy(each, field)) &&
+    (dates === null || saved.charts.some((each) => each.dates !== null)) &&
+    filters.every(([name]) =>
+      saved.charts.some((each) => Object.hasOwn(each.filters, name)),
+    );
+  if (!fits) return outdated;
+  return {
+    report,
+    definition: {
+      ...saved,
+      charts: saved.charts.map((each) => {
+        const mapped = filterReportChart(each, Object.fromEntries(filters));
+        return dates !== null && mapped.measure === "pm_compliance"
+          ? { ...mapped, dates }
+          : mapped;
+      }),
+    },
+    arrived: { field, key },
+  };
+}
