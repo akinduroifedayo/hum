@@ -228,6 +228,7 @@ describe("the answer a reader gets", () => {
       ],
       assets: [],
       work_orders: orders,
+      time: { work_orders: orders, labour: [] },
       left_out: { labour: 0, parts: 0 },
     },
     credit: {

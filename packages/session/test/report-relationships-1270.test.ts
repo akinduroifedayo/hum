@@ -9,6 +9,8 @@ import {
   type CombinedReportMeasure,
   combinedReportProblem,
   combineRecords,
+  creditMethods,
+  creditReport,
   extraReportField,
   type ReportAnswer,
   type ReportOrder,
@@ -329,6 +331,73 @@ describe("a route that covers several assets", () => {
     );
     assert.deepEqual(values(answer.totals), [1, 0, 400]);
     assert.deepEqual(answer.left_out, { labour: 1, parts: 0 });
+  });
+
+  const creditsFor = (data: CombinedRecords, types: string[]) => {
+    const answer = answered(
+      data,
+      report({
+        filters: types.length > 0 ? [{ field: "asset.type", is: types }] : [],
+        measures: [{ kind: "hours_worked" }],
+      }),
+    );
+    return {
+      worked: answer.totals[0]?.value,
+      credits: Object.fromEntries(
+        creditMethods.map((method) => {
+          const credit = creditReport(answer, method);
+          return [
+            method,
+            [credit.credited, credit.work_orders, credit.uncredited],
+          ];
+        }),
+      ),
+    };
+  };
+  const led = records({
+    ...route,
+    orders: route.orders.map((each) => ({
+      ...each,
+      lead_id: "marco",
+      assigned_ids: ["marco"],
+    })),
+  });
+
+  it("credits time on the work orders its hours cover, and leads on them all", () => {
+    assert.deepEqual(creditsFor(led, []), {
+      worked: 3,
+      credits: {
+        lead: [2, 2, []],
+        assigned: [2, 2, []],
+        logged: [2, 2, []],
+        hours: [2, 2, []],
+      },
+    });
+    assert.deepEqual(creditsFor(led, ["type-pump"]), {
+      worked: 1,
+      credits: {
+        lead: [2, 2, []],
+        assigned: [2, 2, []],
+        logged: [1, 1, []],
+        hours: [1, 1, []],
+      },
+    });
+    assert.deepEqual(creditsFor(led, ["type-filler"]), {
+      worked: 0,
+      credits: {
+        lead: [1, 1, []],
+        assigned: [1, 1, []],
+        logged: [0, 0, []],
+        hours: [0, 0, []],
+      },
+    });
+  });
+
+  it("still holds an asset's own unlogged work apart beside a logged route", () => {
+    const unlogged = records({ ...led, labour: [time("route", 2)] });
+    const { credits } = creditsFor(unlogged, ["type-pump"]);
+    assert.deepEqual(credits.logged, [0, 1, ["own"]]);
+    assert.deepEqual(credits.hours, [0, 1, ["own"]]);
   });
 });
 

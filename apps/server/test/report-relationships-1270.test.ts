@@ -17,6 +17,7 @@ import {
   type ReportDefinition,
   type Role,
 } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
 import { createAssetTypesService } from "../src/asset-types.ts";
 import {
   type CombinedReportAnswer,
@@ -41,6 +42,8 @@ let site = "";
 let elsewhere = "";
 let power = "";
 let pressType = "";
+let conveyorType = "";
+let conveyor = "";
 let shared = "";
 let unlogged = "";
 let viewerMembership = "";
@@ -56,17 +59,19 @@ const staff: Record<string, Role[]> = {
   Requester: ["Requester"],
 };
 
-const logTime = (who: string, order: string, hours: number) =>
-  withActor(h.appPool, id(who), (tx) =>
+const logTime = (who: string, order: string, hours: number) => {
+  const ended = Date.now();
+  return withActor(h.appPool, id(who), (tx) =>
     createRecord(tx, "work_order_time", {
       site_id: site,
       work_order_id: order,
       person_id: id(who),
       kind: "manual",
-      started_at: new Date(Date.now() - hours * HOUR).toISOString(),
-      ended_at: new Date().toISOString(),
+      started_at: new Date(ended - hours * HOUR).toISOString(),
+      ended_at: new Date(ended).toISOString(),
     }),
   );
+};
 
 before(async () => {
   h = await startSyncHarness();
@@ -94,6 +99,12 @@ before(async () => {
   assert.ok("type" in changed, JSON.stringify(changed));
   pressType = changed.type.id;
   power = changed.type.fields[0]?.id ?? "";
+  const second = await types.create(h.admin, site, {
+    name: "Sample conveyor",
+    drawing: null,
+  });
+  assert.ok("type" in second, JSON.stringify(second));
+  conveyorType = second.type.id;
 
   const { line, assets } = await withActor(h.appPool, h.admin, async (tx) => {
     for (const [name, roles] of Object.entries(staff)) {
@@ -122,6 +133,7 @@ before(async () => {
                   field_values: JSON.stringify({ [power]: n === 0 ? 10 : 5 }),
                 }
               : {}),
+            ...(n === 68 ? { asset_type_id: conveyorType } : {}),
           })
         ).id,
       );
@@ -154,6 +166,7 @@ before(async () => {
     return { line: line.id, assets };
   });
 
+  conveyor = assets[68] ?? "";
   const route = await h.app.request(`/api/sites/${site}/routes`, {
     method: "POST",
     headers: {
@@ -542,12 +555,115 @@ it("holds unlogged work apart, then credits it once time and lead are corrected"
   });
 });
 
+it("credits a route's time only where the report counts its hours", async () => {
+  const { rows } = await h.pool.query<{ work_order_id: string }>(
+    "SELECT work_order_id FROM work_order_checkpoint WHERE asset_id = $1",
+    [conveyor],
+  );
+  const route = rows[0]?.work_order_id ?? "";
+  await logTime("Marco", route, 2);
+
+  const settings = report({
+    filters: [{ field: "asset.type", is: [conveyorType] }],
+    measures: [
+      { kind: "count", record: "work_order" },
+      { kind: "hours_worked" },
+    ],
+  });
+  for (const credit of ["logged", "hours"] as const) {
+    const answer = await answered(settings, { credit });
+    assert.deepEqual(
+      answer.report.totals.map((figure) => figure.value),
+      [1, 0],
+    );
+    assert.deepEqual(answer.report.left_out, { labour: 1, parts: 0 });
+    assert.deepEqual(answer.credit?.people, []);
+    assert.deepEqual(answer.credit?.uncredited, []);
+    assert.deepEqual(answer.people, []);
+  }
+
+  const lead = await answered(settings, { credit: "lead" });
+  assert.deepEqual(lead.credit?.uncredited, [route]);
+
+  const whole = await answered(
+    report({ measures: [{ kind: "hours_worked" }] }),
+    { credit: "hours" },
+  );
+  assert.ok(
+    whole.credit?.people.some(
+      (person) =>
+        person.person_id === id("Marco") && person.work_orders.includes(route),
+    ),
+  );
+});
+
+const viewerRoles = (roles: Role[]) =>
+  withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", viewerMembership, { roles }),
+  );
+
+/** The app's pool, running `change` once, right after a query containing `text`. */
+function changedAfter(text: string, change: () => Promise<unknown>): Pool {
+  let waiting = true;
+  const watch = <T extends Pool | PoolClient>(db: T): T =>
+    new Proxy(db, {
+      get(target, key) {
+        if (key === "query")
+          return async (sql: string, values?: unknown[]) => {
+            const result = await target.query(sql, values);
+            if (waiting && sql.includes(text)) {
+              waiting = false;
+              await change();
+            }
+            return result;
+          };
+        if (key === "connect")
+          return async () => watch(await (target as Pool).connect());
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  return watch(h.appPool);
+}
+
+it("gives nothing when the reader's role is taken away during the read", async () => {
+  const period = { from: today(), to: today() };
+  const reading: [
+    text: string,
+    read: (service: ReportRelationshipsService) => Promise<object>,
+  ][] = [
+    ["FROM asset_type t", (service) => service.fields(id("Viewer"), site)],
+    [
+      "FROM work_order w",
+      (service) =>
+        service.combine(id("Viewer"), site, {
+          period,
+          report: pressReport(),
+          credit: "hours",
+        }),
+    ],
+    [
+      "FROM work_order w",
+      (service) => service.answer(id("Viewer"), site, combination()),
+    ],
+  ];
+  for (const [text, read] of reading) {
+    let revoked = false;
+    const service = createReportRelationshipsService({
+      pool: changedAfter(text, async () => {
+        await viewerRoles(["Requester"]);
+        revoked = true;
+      }),
+    });
+    const found = await read(service);
+    assert.ok(revoked, "the role was taken away during the read");
+    assert.deepEqual(found, { error: "not_found" });
+    await viewerRoles(["Viewer"]);
+  }
+});
+
 it("stops answering as soon as the reader's role is taken away", async () => {
   assert.ok("report" in (await ask(report())));
-  await withActor(h.appPool, h.admin, (tx) =>
-    updateRecord(tx, "site_member", viewerMembership, {
-      roles: ["Requester"],
-    }),
-  );
+  await viewerRoles(["Requester"]);
   assert.deepEqual(await ask(report()), { error: "not_found" });
 });

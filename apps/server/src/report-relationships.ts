@@ -8,7 +8,7 @@ import {
   type CreditMethod,
   combinedReportProblem,
   combineRecords,
-  creditWork,
+  creditReport,
   dayIn,
   type Priority,
   type ReportAnswer,
@@ -218,7 +218,8 @@ export type ReportRelationshipsService = ReturnType<
 
 /**
  * Combined records and shared credit for someone who reads the site's records.
- * Access is checked on every read, in the snapshot the records come from.
+ * Access is checked on every read, in the snapshot the records come from, and
+ * again once they are read, so nobody gets records after losing access.
  */
 export function createReportRelationshipsService({
   pool,
@@ -229,6 +230,14 @@ export function createReportRelationshipsService({
 }) {
   const assetTypes = createAssetTypesService({ pool });
 
+  /** What was read, unless access ended meanwhile. Call it outside the read's snapshot. */
+  const stillReadable = async <T extends object>(
+    person: string,
+    site: string,
+    found: T,
+  ): Promise<T | { error: "not_found" }> =>
+    (await readablePmSite(pool, person, site)) ? found : { error: "not_found" };
+
   async function fields(
     person: string,
     site: string,
@@ -236,7 +245,69 @@ export function createReportRelationshipsService({
     const found = await assetTypes.list(person, site);
     return "error" in found
       ? { error: "not_found" }
-      : { fields: reportFields(found.types) };
+      : stillReadable(person, site, { fields: reportFields(found.types) });
+  }
+
+  async function combined(
+    person: string,
+    site: string,
+    asked: {
+      period: CostPeriod;
+      report: CombinedReport;
+      credit?: CreditMethod;
+    },
+    known: readonly CombinedReportField[],
+  ): Promise<CombinedReportAnswer | Refused> {
+    const { period } = asked;
+    const as_of = new Date(now());
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      if (!(await readablePmSite(client, person, site)))
+        return { error: "not_found" };
+      const found = await client.query<{
+        currency: string;
+        time_zone: string;
+      }>("SELECT currency, time_zone FROM site WHERE id = $1", [site]);
+      const place = found.rows[0];
+      if (!place) return { error: "not_found" };
+      if (period.from > dayIn(place.time_zone, as_of))
+        return { error: "bad_request", field: "period" };
+
+      const orders = await ordersOf(client, site, place.time_zone, period);
+      const records: CombinedRecords = {
+        coverage: await coverageOf(client, site, place.time_zone, period),
+        currency: place.currency,
+        assets: await assetsOf(client, site),
+        orders,
+        labour: await labourOf(
+          client,
+          orders.map((order) => order.id),
+          as_of.toISOString(),
+        ),
+        parts: await partsOf(client, orders),
+      };
+      const report = combineRecords(records, asked.report, known);
+      const credit =
+        asked.credit !== undefined && report.state === "available"
+          ? creditReport(report, asked.credit)
+          : null;
+      const people = await client.query<{ id: string; name: string }>(
+        "SELECT id, name FROM person WHERE id = ANY($1::uuid[]) ORDER BY name, id",
+        [credit?.people.map((share) => share.person_id) ?? []],
+      );
+      return {
+        site_id: site,
+        as_of: as_of.toISOString(),
+        period,
+        report,
+        credit,
+        people: people.rows,
+      };
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
   }
 
   const reads = {
@@ -257,56 +328,11 @@ export function createReportRelationshipsService({
       if (!period) return { error: "bad_request", field: "period" };
       const problem = combinedReportProblem(asked.report, known.fields);
       if (problem) return { error: "bad_request", ...problem };
-
-      const as_of = new Date(now());
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        if (!(await readablePmSite(client, person, site)))
-          return { error: "not_found" };
-        const found = await client.query<{
-          currency: string;
-          time_zone: string;
-        }>("SELECT currency, time_zone FROM site WHERE id = $1", [site]);
-        const place = found.rows[0];
-        if (!place) return { error: "not_found" };
-        if (period.from > dayIn(place.time_zone, as_of))
-          return { error: "bad_request", field: "period" };
-
-        const orders = await ordersOf(client, site, place.time_zone, period);
-        const records: CombinedRecords = {
-          coverage: await coverageOf(client, site, place.time_zone, period),
-          currency: place.currency,
-          assets: await assetsOf(client, site),
-          orders,
-          labour: await labourOf(
-            client,
-            orders.map((order) => order.id),
-            as_of.toISOString(),
-          ),
-          parts: await partsOf(client, orders),
-        };
-        const report = combineRecords(records, asked.report, known.fields);
-        const credit =
-          asked.credit !== undefined && report.state === "available"
-            ? creditWork(report.work_orders, records.labour, asked.credit)
-            : null;
-        const people = await client.query<{ id: string; name: string }>(
-          "SELECT id, name FROM person WHERE id = ANY($1::uuid[]) ORDER BY name, id",
-          [credit?.people.map((share) => share.person_id) ?? []],
-        );
-        return {
-          site_id: site,
-          as_of: as_of.toISOString(),
-          period,
-          report,
-          credit,
-          people: people.rows,
-        };
-      } finally {
-        await client.query("ROLLBACK");
-        client.release();
-      }
+      return stillReadable(
+        person,
+        site,
+        await combined(person, site, { ...asked, period }, known.fields),
+      );
     },
   };
 

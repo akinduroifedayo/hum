@@ -422,6 +422,8 @@ export type ReportAnswer =
       groups: CombinedReportGroup[];
       assets: ReportRow[];
       work_orders: ReportOrder[];
+      /** The labour behind the hours, and the work orders it can belong to. */
+      time: { work_orders: ReportOrder[]; labour: ReportLabour[] };
       /** Entries on these work orders that belong to none of the chosen assets. */
       left_out: { labour: number; parts: number };
     };
@@ -740,6 +742,7 @@ export function combineRecords(
     groups,
     assets,
     work_orders: selection.orders,
+    time: { work_orders: selection.timed, labour: selection.labour },
     left_out: {
       labour: labour.length - selection.labour.length,
       parts: parts.length - selection.parts.length,
