@@ -625,7 +625,10 @@ const eventOrders = ({ stops }: ReliabilityEvent) =>
     ),
   ].join(", ");
 
-const stopEvents = (event: ReliabilityEvent): ReliabilityEvent[] =>
+const stopEvents = (
+  event: ReliabilityEvent,
+  asOf: string,
+): ReliabilityEvent[] =>
   event.stops.flatMap((stop) => {
     const { stopped_at, restarted_at } = stop;
     const end = Date.parse(event.to);
@@ -638,7 +641,9 @@ const stopEvents = (event: ReliabilityEvent): ReliabilityEvent[] =>
             ...event,
             from: new Date(from).toISOString(),
             to: new Date(to).toISOString(),
-            ongoing: restarted_at === null,
+            ongoing:
+              restarted_at === null ||
+              Date.parse(restarted_at) > Date.parse(asOf),
             stops: [stop],
           },
         ]
@@ -686,7 +691,7 @@ function eventRows(
     options?.view === "pareto" ||
     options?.view === "heatmap";
   const shown = reportEvidence(result).flatMap((event) => {
-    const own = byStop ? stopEvents(event) : [event];
+    const own = byStop ? stopEvents(event, result.reliability.as_of) : [event];
     return own.map((each) => ({
       event: each,
       overlaps: own.some((other) => other !== each && shareTime(other, each)),
