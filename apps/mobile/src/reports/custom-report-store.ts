@@ -462,7 +462,11 @@ export function customReportStore({
     }
   }
 
-  async function load(want: Wanted): Promise<void> {
+  /** `read`: the report as a check just read it, so what changed goes at once. */
+  async function load(
+    want: Wanted,
+    read: { kind: "ok"; value: SavedReport } | null = null,
+  ): Promise<void> {
     if (closed) return;
     const mine = follower.begin();
     wanted = want;
@@ -471,7 +475,7 @@ export function customReportStore({
     const stays =
       state.kind === "open" && state.report.id === want.held?.report.id;
     if (!stays) set({ kind: "opening" });
-    const answer = await api.open(want.id);
+    const answer = read ?? (await api.open(want.id));
     if (!follower.live(mine)) return;
     if (answer.kind === "unreachable") {
       if (stays) return patch({ ...IDLE, unchecked: true });
@@ -703,7 +707,10 @@ export function customReportStore({
     const shown: ReaderState = state;
     if (shown.kind !== "open") return;
     if (answer.value.revision !== held.report.revision)
-      return load({ id: held.report.id, view: held.savedView, held: shown });
+      return load(
+        { id: held.report.id, view: held.savedView, held: shown },
+        answer,
+      );
     patch({ report: answer.value });
     void loadPins(held.report.id);
     if (!held.run) return patch({ unchecked: false });

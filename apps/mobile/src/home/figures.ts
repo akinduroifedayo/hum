@@ -461,6 +461,8 @@ export interface AskableChart {
   name: string;
   /** The report it is published in; null for a widget made on Home. */
   report: string | null;
+  /** The published chart the pin shows; null for a widget made on Home. */
+  source: { report: string; chart: string } | null;
   result: ReportResult;
 }
 
@@ -474,12 +476,14 @@ export function askableChart(
   if (!data || slot.stale || "pin" in data || !data.result) return null;
   const { name, state } = widgetFace(id, slot, title);
   if (state !== "shown") return null;
+  const pin =
+    "report_pin" in data && data.report_pin.state === "available"
+      ? data.report_pin
+      : null;
   return {
     name,
-    report:
-      "report_pin" in data && data.report_pin.state === "available"
-        ? data.report_pin.report_name
-        : null,
+    report: pin ? pin.report_name : null,
+    source: pin ? { report: pin.report_id, chart: pin.chart_id } : null,
     result: data.result,
   };
 }

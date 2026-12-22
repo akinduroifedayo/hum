@@ -112,6 +112,7 @@ import {
   type HomeOpeners,
   useBacklogAskFrom,
   useBacklogBefore,
+  useHomeLayout,
   useHomeMonitor,
   useSiteRank,
 } from "../home/usePhoneHome.ts";
@@ -1429,6 +1430,7 @@ function Frame({
   const backlogBefore = useBacklogBefore(phoneHome);
   const backlogAskFrom = useBacklogAskFrom(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
+  const homeLayout = useHomeLayout(phoneHome);
   const homeSiteRank = useSiteRank(phoneHome);
   const homeScroll = useRef(0);
   const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
@@ -2386,12 +2388,12 @@ function Frame({
                 : null
             }
             chartNote={askedChartNote(askedChart, ask.state, {
-              report:
-                customState?.kind === "open" ? customState.report.id : null,
+              report: customState?.kind === "open" ? customState : null,
               pins:
                 homeMonitor && homeMonitor.lost === null
                   ? homeMonitor.pins
                   : [],
+              layout: homeLayout,
             })}
             timeZone={site.time_zone}
             hasOrder={(id) =>

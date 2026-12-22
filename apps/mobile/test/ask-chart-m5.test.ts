@@ -7,10 +7,12 @@ import {
   type AskedChart,
   askAboutChart,
   askedChartNote,
+  askOpenChart,
 } from "../src/ask/chart-scope.ts";
 import { askReaderOf, askSession } from "../src/ask/session.ts";
 import { isCompact } from "../src/home/arrange.ts";
 import { askableChart, widgetFace } from "../src/home/figures.ts";
+import { customReportStore } from "../src/reports/custom-report-store.ts";
 import { mount } from "./render-bar.ts";
 
 const uuid = (n: number) =>
@@ -18,28 +20,146 @@ const uuid = (n: number) =>
 const SITE = uuid(1);
 const REPORT = uuid(2);
 const CHART = uuid(10);
+const OTHER_CHART = uuid(11);
 const ASSET = uuid(20);
 const LINE = uuid(21);
 const PIN = uuid(30);
 const AT = "2026-12-20T10:00:00.000Z";
 const none = session.openingBacklogView.filters;
-const fromReport = { kind: "report", report: REPORT } as const;
+const fromReport = { kind: "report", report: REPORT, chart: CHART } as const;
 
-const backlogResult = (filters: Record<string, string>) => {
-  const chart = session.filterReportChart(
-    session.newReportChart(CHART, "backlog_count"),
-    filters,
-  );
+const job: session.BacklogOrder = {
+  id: uuid(100),
+  code: "WO-1",
+  title: "Inspect belt",
+  status: "approved",
+  priority: 1,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: null,
+  planned_headcount: null,
+  labour_hours_override: null,
+  asset: null,
+  locations: [],
+  assigned: [],
+};
+const resultOf = (chart: session.ReportChart, as_of = AT) => {
   assert.ok(chart.measure === "backlog_count");
   return session.reportBacklogResult(chart, {
     state: "available",
     site_id: SITE,
-    as_of: AT,
+    as_of,
     definition: "Open work orders.",
-    orders: [],
+    orders: [job],
     limits: { count: null, hours: null },
   });
 };
+const backlogResult = (filters: Record<string, string>) =>
+  resultOf(
+    session.filterReportChart(
+      session.newReportChart(CHART, "backlog_count"),
+      filters,
+    ),
+  );
+const readyState = ({ scope }: AskedChart): session.AskState => ({
+  kind: "ready",
+  view: "open",
+  scope,
+  names: [],
+  as_of: AT,
+  turns: [],
+});
+const settled = async () => {
+  for (let turns = 0; turns < 5; turns += 1)
+    await new Promise((done) => setImmediate(done));
+};
+
+/** A report open on this phone, which can be published again under it. */
+async function openReport(charts: readonly session.ReportChart[]) {
+  const unreachable = { kind: "unreachable" } as const;
+  const missing = { kind: "refused", error: { error: "not_found" } } as const;
+  let report: session.SavedReport | null = {
+    id: REPORT,
+    name: "Sample weekly report",
+    revision: 1,
+    access: "viewer",
+    definition: { charts },
+  };
+  const runs = new Map<string, session.ReportRun>();
+  const net = { down: false, opens: 0, held: Promise.resolve() };
+  let ids = 1000;
+  const store = customReportStore({
+    api: {
+      open: async () => {
+        net.opens += 1;
+        if (net.down) return unreachable;
+        return report ? { kind: "ok", value: report } : missing;
+      },
+      views: async () => ({ kind: "ok", value: [] }),
+      options: async () => unreachable,
+      start: async ({ id, source }) => {
+        await net.held;
+        if (!report) return missing;
+        const { definition } = report;
+        const shown =
+          source.kind === "filtered"
+            ? session.applyReaderFilters(definition, source.filters)
+            : definition;
+        assert.ok(shown);
+        const run: session.ReportRun = {
+          id,
+          report_id: REPORT,
+          name: report.name,
+          state: "ready",
+          progress: { done: 1, total: 1 },
+          started_at: AT,
+          finished_at: AT,
+          results: shown.charts.map((chart) => resultOf(chart)),
+        };
+        runs.set(id, run);
+        return { kind: "ok", value: run };
+      },
+      run: async (id) => {
+        const run = runs.get(id);
+        return run ? { kind: "ok", value: run } : missing;
+      },
+      cancel: async () => missing,
+      evidence: async () => unreachable,
+      explanation: async () => unreachable,
+      dismissInsight: async () => unreachable,
+    },
+    pins: {
+      reportPins: async () => ({ kind: "ok", value: [] }),
+      addReportPin: async () => unreachable,
+    },
+    newId: () => uuid(ids++),
+    onLost: () => assert.fail("signed out"),
+    wait: settled,
+  });
+  await store.open(REPORT);
+  const open = () => {
+    const state = store.state();
+    return state.kind === "open" ? state : null;
+  };
+  return {
+    store,
+    net,
+    shown: () => ({ report: open(), pins: [], layout: null }),
+    ask(chart: string): AskedChart {
+      const now = open();
+      const asked = now && askOpenChart(now, chart);
+      assert.ok(asked);
+      return asked;
+    },
+    publish(change: Partial<session.SavedReport>) {
+      assert.ok(report);
+      report = { ...report, ...change, revision: report.revision + 1 };
+    },
+    withdraw() {
+      report = null;
+    },
+  };
+}
 const used = (filters: string) => t("mobile.ask.chart.used", { filters });
 const unused = (filters: string) => t("mobile.ask.pmUnused", { filters });
 
@@ -101,9 +221,6 @@ describe("asking about one chart", () => {
 });
 
 describe("a second chart", () => {
-  const settled = () => new Promise((done) => setImmediate(done));
-  const shown = { report: REPORT, pins: [] };
-
   it("starts over, even with the same filters, and has its own note", async () => {
     const sent: session.AskRequest[] = [];
     const talk = askSession({
@@ -124,14 +241,20 @@ describe("a second chart", () => {
     const reader = askReaderOf(uuid(50), SITE, ["Planner"]);
     talk.setReader(reader);
     const read = () => talk.readFor(reader.key);
-    const about = (name: string) =>
-      askAboutChart(fromReport, {
-        result: backlogResult({ priority: "1" }),
-        name,
-        report: null,
-      });
-    const first = about("First");
-    const second = about("Second");
+    const urgent = (id: string, title: string) => ({
+      ...session.filterReportChart(
+        session.newReportChart(id, "backlog_count"),
+        { priority: "1" },
+      ),
+      title,
+    });
+    const page = await openReport([
+      urgent(CHART, "First"),
+      urgent(OTHER_CHART, "Second"),
+    ]);
+    const shown = page.shown();
+    const first = page.ask(CHART);
+    const second = page.ask(OTHER_CHART);
     talk.start(first.scope);
     await settled();
     assert.ok(talk.ask("show jobs"));
@@ -148,10 +271,107 @@ describe("a second chart", () => {
     assert.equal(askedChartNote(first, state, shown), null);
     assert.equal(askedChartNote(second, state, shown), second.note);
     assert.equal(
-      askedChartNote(second, state, { report: null, pins: [] }),
+      askedChartNote(second, state, { ...shown, report: null }),
       null,
       "the report closed or its access ended",
     );
+  });
+});
+
+describe("a chart asked about, then its report changes", () => {
+  const plain = session.newReportChart(CHART, "backlog_count");
+  const other = session.newReportChart(OTHER_CHART, "backlog_count");
+  const asking = async (chart: session.ReportChart = plain) => {
+    const page = await openReport([chart, other]);
+    const asked = page.ask(CHART);
+    const note = () => askedChartNote(asked, readyState(asked), page.shown());
+    assert.equal(note(), asked.note);
+    return { ...page, asked, note };
+  };
+  const publications: Record<string, Partial<session.SavedReport>> = {
+    "the chart removed": { definition: { charts: [other] } },
+    "the chart renamed": {
+      definition: { charts: [{ ...plain, title: "Sample title" }, other] },
+    },
+    "another filter": {
+      definition: {
+        charts: [session.filterReportChart(plain, { priority: "1" }), other],
+      },
+    },
+    "another report name": { name: "Sample monthly report" },
+  };
+  for (const [change, publication] of Object.entries(publications))
+    it(`drops the note on the read that finds ${change}`, async () => {
+      const { store, net, note, publish, shown } = await asking();
+      publish(publication);
+      let figures = () => {};
+      net.held = new Promise<void>((done) => {
+        figures = done;
+      });
+      const checking = store.recheck();
+      await settled();
+      assert.equal(net.opens, 2, "one to open it, one to check it");
+      assert.equal(shown().report?.report.revision, 2);
+      assert.equal(note(), null, "before the new figures arrive");
+      figures();
+      await checking;
+      assert.equal(note(), null);
+    });
+
+  it("drops a note whose filter now has another value", async () => {
+    const urgent = session.filterReportChart(plain, { priority: "1" });
+    const { store, note, publish } = await asking(urgent);
+    publish({
+      definition: {
+        charts: [session.filterReportChart(plain, { priority: "2" }), other],
+      },
+    });
+    await store.recheck();
+    assert.equal(note(), null);
+  });
+
+  it("keeps it over a publication that leaves the chart alone", async () => {
+    const { store, asked, note, publish } = await asking();
+    publish({ definition: { charts: [plain] } });
+    await store.recheck();
+    assert.equal(note(), asked.note);
+  });
+
+  it("hides it while the report can't be checked", async () => {
+    const { store, net, asked, note } = await asking();
+    net.down = true;
+    await store.recheck();
+    assert.equal(note(), null);
+    net.down = false;
+    await store.recheck();
+    assert.equal(note(), asked.note);
+  });
+
+  it("drops it once access to the report ends", async () => {
+    const { store, note, withdraw } = await asking();
+    withdraw();
+    await store.recheck();
+    assert.equal(note(), null);
+  });
+
+  it("goes with the reader's own filters and choice", async () => {
+    const page = await openReport([
+      session.groupReportChart(plain, "priority"),
+    ]);
+    await page.store.select(CHART, { key: "1" });
+    const asked = page.ask(CHART);
+    const note = () => askedChartNote(asked, readyState(asked), page.shown());
+    assert.ok("filters" in asked.scope);
+    assert.equal(asked.scope.filters.priority, "1");
+    assert.equal(note(), asked.note);
+    await page.store.select(CHART, null);
+    assert.equal(note(), null);
+    await page.store.select(CHART, { key: "1" });
+    assert.equal(note(), asked.note);
+    await page.store.change((chart) =>
+      session.filterReportChart(chart, { asset: ASSET }),
+    );
+    assert.equal(note(), null);
   });
 });
 
@@ -309,26 +529,74 @@ describe("asking from a pinned chart on Home", () => {
     assert.deepEqual(retried, [PIN]);
   });
 
-  it("takes its note away when the pin's report closes to the person", () => {
-    const asked = askAboutChart(
-      { kind: "pin", pin: PIN },
-      { result: backlogResult({}), report: "Sample weekly report" },
-    );
-    const state: session.AskState = {
-      kind: "ready",
-      view: "open",
-      scope: asked.scope,
-      names: [],
-      as_of: AT,
-      turns: [],
-    };
-    const note = (now: typeof slot) =>
-      askedChartNote(asked, state, {
+  const pinSlot = (
+    pin: Partial<session.AvailableHomeReportPin> = {},
+    filters: session.HomeFilters = home,
+    as_of = AT,
+  ) => {
+    const now = { ...report_pin, ...pin };
+    return slotOf({
+      report_pin: now,
+      home: filters,
+      result: resultOf(session.resolveHomeReportPin(now, filters), as_of),
+    });
+  };
+  const titled = (
+    title: string | null,
+  ): Pick<session.HomeLayout, "design"> => ({
+    design: {
+      ...session.plainHomeDesign,
+      widgets: [{ pin_id: PIN, title, color: "iris", section_id: null }],
+    },
+  });
+  const askedAs = (title: string | null) => {
+    const chart = askableChart(PIN, pinSlot(), title);
+    assert.ok(chart);
+    const asked = askAboutChart({ kind: "pin", pin: PIN }, chart);
+    const note = (now: typeof slot | null, name = title) =>
+      askedChartNote(asked, readyState(asked), {
         report: null,
-        pins: [{ id: PIN, slot: now }],
+        pins: now ? [{ id: PIN, slot: now }] : [],
+        layout: titled(name),
       });
-    assert.equal(note(slot), asked.note);
+    return { asked, note };
+  };
+
+  it("takes its note away when the pin's report closes to the person", () => {
+    const { asked, note } = askedAs(null);
+    assert.equal(note(pinSlot()), asked.note);
     assert.equal(note(gone), null);
+    assert.equal(note({ ...pinSlot(), stale: true }), null);
+    assert.equal(note(null), null);
+  });
+
+  it("keeps its note over new figures for the same chart", () => {
+    const { asked, note } = askedAs(null);
+    const later = pinSlot({}, home, "2026-12-20T11:00:00.000Z");
+    assert.equal(note(later), asked.note);
+  });
+
+  it("takes its note away when the pin shows something else", () => {
+    const { note } = askedAs(null);
+    const replaced = {
+      "another chart that looks the same": pinSlot({ chart_id: OTHER_CHART }),
+      "the same chart id in another report": pinSlot({ report_id: uuid(3) }),
+      "a renamed report": pinSlot({ report_name: "Sample monthly report" }),
+      "a changed chart": pinSlot({
+        chart: session.filterReportChart(report_pin.chart, { priority: "1" }),
+      }),
+      "another Home filter": pinSlot({}, { location: uuid(22) }),
+    };
+    for (const [what, now] of Object.entries(replaced))
+      assert.equal(note(now), null, what);
+  });
+
+  it("follows the title the person gave the widget", () => {
+    const { asked, note } = askedAs("Sample title");
+    assert.match(asked.note, /Sample title/);
+    assert.equal(note(pinSlot()), asked.note);
+    assert.equal(note(pinSlot(), "Sample new title"), null);
+    assert.equal(note(pinSlot(), null), null);
   });
 });
 

@@ -1,4 +1,9 @@
-import type { MonitorState, Session, ShortageAccess } from "@hum/session";
+import type {
+  HomeLayout,
+  MonitorState,
+  Session,
+  ShortageAccess,
+} from "@hum/session";
 import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -52,6 +57,15 @@ export function useHomeMonitor(home: PhoneHome | null): MonitorState | null {
   return useSyncExternalStore<MonitorState | null>(
     monitor?.subscribe ?? nothing.subscribe,
     monitor?.current ?? nothing.state,
+  );
+}
+
+/** Home's layout as saved, with the titles the person gave its widgets. */
+export function useHomeLayout(home: PhoneHome | null): HomeLayout | null {
+  const arrange = home?.arrange;
+  return useSyncExternalStore<HomeLayout | null>(
+    arrange?.subscribe ?? nothing.subscribe,
+    arrange ? () => arrange.state().saved : nothing.state,
   );
 }
 

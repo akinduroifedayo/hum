@@ -9,7 +9,7 @@ import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import type { AskParts } from "../ask/AskHum";
-import { type AskedChart, askAboutChart } from "../ask/chart-scope.ts";
+import { type AskedChart, askOpenChart } from "../ask/chart-scope.ts";
 import {
   FormSheet,
   InfoRow,
@@ -481,16 +481,15 @@ function OpenChart({
   live: boolean;
   children: ReactNode;
 }) {
-  const { result, effect } = chart;
+  const { result } = chart;
   const { id } = result.chart;
-  const { run, report, selection, arrived } = state;
+  const { run } = state;
   useEffect(() => {
     if (live && run) void store.loadInsight(id);
   }, [store, id, run, live]);
   const read = store.insight(id);
   const insight = shownInsight(chart, read, live);
   const name = chartName(result.chart);
-  const narrowed = effect === "filter" || selection?.chart === id;
   return (
     <CustomReportChart
       chart={chart}
@@ -512,18 +511,10 @@ function OpenChart({
         <TextAction
           label={t("mobile.ask.chart.ask")}
           spoken={t("mobile.ask.chart.askNamed", { chart: name })}
-          onPress={() =>
-            onAskChart(
-              askAboutChart(
-                { kind: "report", report: report.id },
-                {
-                  result,
-                  report: report.name,
-                  choice: narrowed ? (selection ?? arrived) : null,
-                },
-              ),
-            )
-          }
+          onPress={() => {
+            const asked = askOpenChart(state, id);
+            if (asked) onAskChart(asked);
+          }}
         />
       ) : null}
     </CustomReportChart>
