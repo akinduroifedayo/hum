@@ -572,7 +572,11 @@ it("sends no retry to a revoked person, and lets only an Admin search what was s
   );
   assert.equal(failed.length, 1);
   await p.unshare(reader);
-  await ok(await p.call(owner, "POST", `${path}/${failed[0]?.id}/retry`));
+  await refused(
+    await p.call(owner, "POST", `${path}/${failed[0]?.id}/retry`),
+    409,
+    "not_retryable",
+  );
   assert.deepEqual(await p.dispatch(), []);
   assert.deepEqual(await p.deliveries(), {
     delivered: [second],

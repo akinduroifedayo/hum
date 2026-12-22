@@ -72,6 +72,7 @@ export function eventText(entry: DeliveryEntry): string {
   if (event === null) return words.noEvent();
   if (event === "invite") return words.invite();
   if (event === "password_reset") return words.passwordReset();
+  if (event === "report_schedule") return words.scheduledReport();
   if (
     entry.channel === "email" &&
     entry.recipient.id === null &&
@@ -211,7 +212,11 @@ export function outcomeView(entry: DeliveryEntry): OutcomeView {
     sealed: entry.channel === "push" && entry.sealed,
   };
   if (entry.outcome === "not_sent")
-    return { ...base, detail: words.mailOff(), mono: [] };
+    return {
+      ...base,
+      detail: entry.stopped ? null : words.mailOff(),
+      mono: [],
+    };
   if (entry.channel === "push") {
     if (entry.outcome === "delivered" && entry.sealed_key_missing === true)
       return { ...base, detail: words.noSealedKey(), mono: [] };
