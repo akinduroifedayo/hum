@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
 import type {
   PmComplianceCyclesAnswer,
@@ -202,7 +203,6 @@ const extra = {
   LEFT_OUT: ["paused", "switched_off"],
   noStore: {},
   nativeLift: () => ({}),
-  tabLabels: { home: "Home" },
   usePad: () => ({}),
   useSyncExternalStore: (_: unknown, version: () => number) => version(),
   ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
@@ -253,6 +253,7 @@ function opened(
   onOpenPm: ComplianceReportProps["onOpenPm"] = () => {},
   orderLinks: ComplianceReportProps["orderLinks"] = null,
   planning: ComplianceReportProps["planning"] = null,
+  back = { label: "Home", onPress: () => {} },
 ) {
   const m = mount(
     { ...world, platform },
@@ -266,7 +267,8 @@ function opened(
     timeZone: "America/Chicago",
     online,
     covered: false,
-    onClose: () => {},
+    backLabel: back.label,
+    onClose: back.onPress,
     onOpenPm,
     orderLinks,
     planning,
@@ -604,6 +606,73 @@ const openRecovery = (drawn: Drawn) => {
   (row.onPress as () => void)();
 };
 
+describe("PM compliance from the Reports tab (#1263)", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+  it("opens from its row, and Back names the tab it returns to", async () => {
+    const onOpen = mock.fn();
+    const entry = mount(
+      world,
+      "pm-compliance/PmComplianceScreens.tsx",
+      "PmComplianceEntry",
+      extra,
+    )
+      .show(() => ({ onOpen }))
+      .at(-1);
+    assert.ok(entry);
+    const [row] = named(entry, "InfoRow");
+    assert.ok(row);
+    assert.equal(row.label, "PM compliance");
+    assert.ok(typeof row.onPress === "function");
+    row.onPress();
+    assert.equal(onOpen.mock.callCount(), 1);
+
+    const onPress = mock.fn();
+    const back = { label: "Reports", onPress };
+    const show = opened(phone().store, true, "ios", {}, null, null, null, back);
+    const page = named(await show(), "PushedPage")[0]?.back as typeof back;
+    assert.equal(page.label, "Reports");
+    page.onPress();
+    assert.equal(onPress.mock.callCount(), 1);
+  });
+
+  it("sits above Backlog, which rests while the report covers it", () => {
+    const shell = source("shell/PhoneShell.tsx");
+    const entry = shell.search(
+      /\{tab === "reports" && compliance \? \([\s\S]{0,120}<PmComplianceEntry\s+onOpen=\{\(\) => setComplianceSite\(site\.id\)\}/,
+    );
+    assert.ok(entry > 0);
+    assert.ok(entry < shell.indexOf("<BacklogBody {...backlogView} />"));
+    assert.match(
+      shell,
+      /const backlogView = [\s\S]*?covered:\s*complianceOpen \|\|/,
+    );
+    assert.match(
+      shell,
+      /<PmComplianceReport[\s\S]*?backLabel=\{tabLabels\[tab\]\}/,
+    );
+    assert.match(
+      shell,
+      /setComplianceSite\(\(was\) =>\s*readsCompliance && was === site\.id \? was : null,?\s*\)/,
+    );
+  });
+
+  it("is held for every site reader but loads unopened only for a Manager", () => {
+    const signedIn = source("SignedIn.tsx");
+    assert.match(
+      signedIn,
+      /const compliance = useMemo\(\s*\(\) =>\s*siteId && backlogFor\s*\? complianceStore\(/,
+    );
+    assert.match(signedIn, /access: backlogFor,/);
+    assert.match(
+      signedIn,
+      /homeShowsReports = held\.includes\("Manager"\);\s*useEffect\(\(\) => \{\s*if \(!homeShowsReports \|\| !compliance\) return;/,
+    );
+    assert.equal(signedIn.match(/\.loadSummary\(/g)?.length, 1);
+  });
+});
+
 describe("PM work needing attention on a phone (#1263)", () => {
   it("lists the open work with its state, due point and missing reading", async () => {
     const show = opened(phone().store);
@@ -683,7 +752,8 @@ describe("PM work needing attention on a phone (#1263)", () => {
     (second.props.onPress as () => void)();
     const button = await change();
     assert.equal(button?.label, session.pmRecoverySelectedText(1));
-    (button?.onPress as () => void)();
+    assert.ok(typeof button?.onPress === "function");
+    button.onPress();
     assert.deepEqual(named(await show(), "RecoveryPlanSheet")[0]?.ids, ["b"]);
     assert.equal(boxes(await show(false)).length, 0);
   });
