@@ -74,6 +74,7 @@ import { defaultSourceOf } from "./home-default-author.ts";
 import type { HomeEditorProblem } from "./home-editor.ts";
 import {
   homeInsightOffer,
+  homeInsightShown,
   type SettledInsight,
   settleHomeInsight,
 } from "./home-insight.ts";
@@ -97,6 +98,7 @@ import {
   useHomeLayouts,
   useHomeMonitor,
   useMinute,
+  useOpenInsight,
   useStore,
 } from "./useHome.ts";
 import "./home.css";
@@ -307,6 +309,33 @@ function Workspace({
   const resuming = asking !== null && asking.layout === layoutId;
   const [said, setSaid] = useState("");
   const [settled, setSettled] = useState<SettledInsight | null>(null);
+  const offer = state && homeInsightOffer(state, settled);
+  const insightJobs = useOpenInsight(siteId, visit);
+  const { show: showInsightJobs } = insightJobs;
+  const insight = homeInsightShown({
+    offered: offer?.change ?? null,
+    open: insightJobs.open,
+    slot: insightJobs.slot,
+    confirmed: Boolean(state?.widgets.backlog.value),
+  });
+  const settleInsight = useCallback(
+    (next: SettledInsight | null) => {
+      setSettled(next);
+      showInsightJobs(null);
+    },
+    [showInsightJobs],
+  );
+  const withdrawn = insight.kind === "withdrawn";
+  const withdrawnHidden = withdrawn && insight.hidden;
+  useEffect(() => {
+    if (!monitor || !withdrawn) return;
+    void settleHomeInsight({
+      monitor,
+      write: async () => ({ ok: true }),
+      hidden: withdrawnHidden || null,
+      keep: settleInsight,
+    });
+  }, [monitor, withdrawn, withdrawnHidden, settleInsight]);
   const visitKey = siteVisitKey(session, personId);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
@@ -338,12 +367,17 @@ function Workspace({
 
   const ready =
     shown !== null && state !== null && state.widgets.pins.value !== null;
+  const jobsLoading =
+    insight.kind === "open" &&
+    !insight.jobs.value &&
+    !insight.jobs.failure &&
+    !insight.jobs.expired;
   const restored = useRef(false);
   useEffect(() => {
-    if (!ready || restored.current) return;
+    if (!ready || jobsLoading || restored.current) return;
     restored.current = true;
     if (sheet.current) sheet.current.scrollTop = visit.offset;
-  }, [ready, visit]);
+  }, [ready, jobsLoading, visit]);
   const offset = useCallback(() => sheet.current?.scrollTop ?? 0, []);
 
   const homeState = () => ({
@@ -379,7 +413,6 @@ function Workspace({
   const answer = state?.widgets.backlog.value?.data ?? null;
   const backlog = answer?.after ?? null;
   const change = state?.view.evidence ?? null;
-  const offer = state && homeInsightOffer(state, settled);
   const ai = answer?.insight.ai === true;
   // Full screen shows this page alone, so the panel would open out of sight.
   const askHere = ai && !presenting ? onAsk : undefined;
@@ -646,14 +679,15 @@ function Workspace({
             <>
               <HomeDutyGroups
                 insight={
-                  offer?.change ? (
+                  insight.kind === "open" || insight.kind === "closed" ? (
                     <HomeInsight
-                      change={offer.change}
+                      insight={insight}
                       monitor={monitor}
-                      visit={visit}
                       offset={offset}
                       context={context}
-                      onSettled={setSettled}
+                      onJobs={showInsightJobs}
+                      onRefresh={insightJobs.refresh}
+                      onSettled={settleInsight}
                       onReport={onBacklogReport}
                       onAsk={askHere}
                     />

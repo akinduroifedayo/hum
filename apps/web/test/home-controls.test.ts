@@ -8,12 +8,14 @@ import {
   compareBacklog,
   homeReportPinFrom,
   newReportChart,
+  openingBacklogView,
   type Session,
   sampleSession,
   siteDayTime,
   withRole,
 } from "@hum/session";
 import ts from "typescript";
+import type { HomeInsightShown } from "../src/home/home-insight.ts";
 import { createHomeVisit } from "../src/home/useHome.ts";
 
 const src = new URL("../src/", import.meta.url);
@@ -359,22 +361,39 @@ describe("the Insight's work orders", () => {
     locations: [],
     assigned: [],
   };
-  const observation = (insightOpen: boolean) =>
+  const before = backlog("2026-12-15T15:00:00.000Z", []);
+  const after = backlog("2026-12-22T15:00:00.000Z", [joined]);
+  const change = compareBacklog(before, after);
+  const read = {
+    ...slot,
+    value: {
+      site_id: "site-1",
+      as_of: "2026-12-22T15:20:00.000Z",
+      filters: openingBacklogView.filters,
+      data: {
+        before,
+        after,
+        insight: { ai: true, hidden: false, offered: true },
+      },
+    },
+  };
+  const card = (insight: HomeInsightShown) =>
     createElement(HomeInsight, {
-      change: compareBacklog(
-        backlog("2026-12-15T15:00:00.000Z", []),
-        backlog("2026-12-22T15:00:00.000Z", [joined]),
-      ),
+      insight,
       monitor: { reread: async () => {} },
-      visit: { insightOpen },
       offset: () => 0,
       context,
+      onJobs: () => {},
+      onRefresh: () => {},
       onSettled: () => {},
       onReport: () => {},
       onAsk: undefined,
     });
-  const draw = (insightOpen: boolean) =>
-    renderToStaticMarkup(observation(insightOpen));
+  const observation = (open: boolean) =>
+    card(
+      open ? { kind: "open", change, jobs: read } : { kind: "closed", change },
+    );
+  const draw = (open: boolean) => renderToStaticMarkup(observation(open));
 
   const roles = (insight: ReturnType<typeof observation> | null) =>
     createElement(
@@ -431,11 +450,35 @@ describe("the Insight's work orders", () => {
     assert.doesNotMatch(html, /Hide insights|>Dismiss</);
   });
 
-  it("are open again after a return only if the person left them open", () => {
-    assert.match(draw(true), /aria-expanded="true"[\s\S]*Replace belt/);
+  it("show only while open, with when they were last read", () => {
+    const shown = draw(true);
+    assert.match(shown, /aria-expanded="true"[\s\S]*Replace belt/);
+    assert.ok(
+      shown.includes(
+        `Updated ${siteDayTime("2026-12-22T15:20:00.000Z", context.timeZone)}`,
+      ),
+    );
     const shut = draw(false);
     assert.match(shut, /aria-expanded="false"/);
     assert.doesNotMatch(shut, /Replace belt/);
+  });
+
+  it("wait for this person's access to be checked, and say when that fails", () => {
+    const waiting = renderToStaticMarkup(
+      card({ kind: "open", change, jobs: { ...slot, refreshing: true } }),
+    );
+    assert.match(waiting, /Loading Backlog changed/);
+    assert.doesNotMatch(waiting, /Replace belt/);
+    const failed = renderToStaticMarkup(
+      card({
+        kind: "open",
+        change: null,
+        jobs: { ...slot, failure: "failed" },
+      }),
+    );
+    assert.match(failed, /This didn’t load[\s\S]*Try again/);
+    assert.match(failed, /Hide jobs/);
+    assert.doesNotMatch(failed, /Replace belt|Open in Reports|Dismiss/);
   });
 });
 

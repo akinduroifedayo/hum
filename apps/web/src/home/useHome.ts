@@ -1,4 +1,6 @@
 import {
+  type BacklogChange,
+  type BacklogChangeAnswer,
   type BacklogFilters,
   backlogFilterFields,
   createMonitor,
@@ -29,11 +31,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { writeSignal } from "../api-call.ts";
+import type { BacklogRange } from "../backlog-api.ts";
 import { createHomeDefaultsApi } from "../home-defaults-api.ts";
 import { createHomeLayoutApi } from "../home-layout-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
 import { createMonitorApi } from "../monitor-api.ts";
 import { createHomeEditor, type HomeEditor } from "./home-editor.ts";
+import { createInsightRead, type OpenInsight } from "./home-insight.ts";
+import { createHomeRead } from "./home-read.ts";
 import type { WidgetLeft } from "./home-widget-author.ts";
 
 /** What Home remembers while the person is on another page. Keep one per person and site. */
@@ -49,8 +54,8 @@ export interface HomeVisit {
   offset: number;
   /** The stock, kit or delivery row the person left from. */
   stock: ShortageVisit | null;
-  /** Whether the Insight's work orders were open. */
-  insightOpen: boolean;
+  /** The dates of the Insight whose work orders were open. */
+  insight: BacklogRange | null;
   /** Unsaved widget settings, for a role change that restarts Home under them. */
   widget: WidgetLeft | null;
 }
@@ -64,7 +69,7 @@ export const createHomeVisit = (): HomeVisit => ({
   breakdown: null,
   offset: 0,
   stock: null,
-  insightOpen: false,
+  insight: null,
   widget: null,
 });
 
@@ -325,6 +330,41 @@ export function useHomeMonitor(
     };
   }, [siteId, visit, quiet]);
   return monitor;
+}
+
+/** The Insight whose jobs are open, read again on its own dates while it is. */
+export function useOpenInsight(
+  siteId: string,
+  visit: Pick<HomeVisit, "insight">,
+) {
+  const [open, setOpen] = useState<OpenInsight | null>(
+    () => visit.insight && { dates: visit.insight, seen: null },
+  );
+  const [reading, setReading] = useState<{
+    dates: BacklogRange;
+    store: ReturnType<typeof createHomeRead<BacklogChangeAnswer>>;
+  } | null>(null);
+  const dates = open?.dates ?? null;
+  useEffect(() => {
+    if (!dates) return;
+    const store = createHomeRead({
+      read: createInsightRead(siteId, dates),
+      dataChanged: writeSignal.subscribe,
+    });
+    setReading({ dates, store });
+    return () => store.close();
+  }, [siteId, dates]);
+  const store = reading && reading.dates === dates ? reading.store : null;
+  const slot = useStore(store, () => (store ? store.current() : undefined));
+  const show = useCallback(
+    (seen: BacklogChange | null) => {
+      const next = seen && { from: seen.before.as_of, to: seen.after.as_of };
+      visit.insight = next;
+      setOpen(next && { dates: next, seen });
+    },
+    [visit],
+  );
+  return { open, slot, show, refresh: () => void store?.refresh() };
 }
 
 export function useHomeEditor(
