@@ -42,10 +42,13 @@ export function LayoutMenu({
   layouts,
   online,
   onSay,
+  onPublish,
 }: {
   layouts: HomeLayouts;
   online: boolean;
   onSay: (words: string) => void;
+  /** Opens the site's published layouts. Left out for anyone but an Admin. */
+  onPublish?: (() => void) | undefined;
 }) {
   const { opened, shown } = layouts;
   const [naming, setNaming] = useState<"new" | "rename" | null>(null);
@@ -242,6 +245,16 @@ export function LayoutMenu({
                   {t("web.home.layouts.remove")}
                 </button>
               </>
+            ) : null}
+            {onPublish ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online || busy}
+                onClick={onPublish}
+              >
+                {t("web.home.publish.open")}
+              </button>
             ) : null}
           </div>
         )}

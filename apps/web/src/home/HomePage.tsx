@@ -42,6 +42,7 @@ import {
   PublishedHome,
   Shortcuts,
 } from "./HomeBar.tsx";
+import { HomeDefaultsPanel } from "./HomeDefaultsPanel.tsx";
 import {
   AdminSummary,
   PlannerSections,
@@ -67,6 +68,7 @@ import {
   recordsOf,
   ShiftSections,
 } from "./HomeWork.tsx";
+import { defaultSourceOf } from "./home-default-author.ts";
 import type { HomeEditorProblem } from "./home-editor.ts";
 import {
   type HomeSectionId,
@@ -313,7 +315,9 @@ function Workspace({
   const saveButton = useRef<HTMLButtonElement>(null);
   const editing = edit?.editing ?? null;
   const isEditing = editing !== null;
-  quiet.current = isEditing || widgetAsk !== null;
+  const mayPublish = mayHere(session, "editSites");
+  const [publishing, setPublishing] = useState(false);
+  quiet.current = isEditing || widgetAsk !== null || publishing;
   const wasEditing = useRef(false);
   useEffect(() => {
     if (isEditing) saveButton.current?.focus();
@@ -407,6 +411,21 @@ function Workspace({
     await monitor?.retry("pins");
     if (revision > 0) await monitor?.retryPin(id);
   };
+  const publishSource = () =>
+    shown?.kind === "own" &&
+    edit?.layout &&
+    edit.layout.layout_id === layoutId &&
+    state?.widgets.pins.value
+      ? defaultSourceOf(
+          opened?.names.layouts.find(({ id }) => id === layoutId)?.name ?? "",
+          pins,
+          edit.layout,
+        )
+      : null;
+  const shownRevision =
+    shown?.kind === "default"
+      ? opened?.start.defaults.find(({ id }) => id === shown.id)?.revision
+      : undefined;
   const summary = has("admin") && state ? homeSummary(session, state) : null;
   const besidePm = has("crew") && has("pm");
   const pmCard = has("pm") ? (
@@ -479,7 +498,16 @@ function Workspace({
               </>
             ) : (
               <>
-                <LayoutMenu layouts={layouts} online={online} onSay={setSaid} />
+                <LayoutMenu
+                  layouts={layouts}
+                  online={online}
+                  onSay={setSaid}
+                  onPublish={
+                    mayPublish && !presenting
+                      ? () => setPublishing(true)
+                      : undefined
+                  }
+                />
                 {document.fullscreenEnabled ? (
                   <button
                     type="button"
@@ -790,7 +818,7 @@ function Workspace({
         ) : null}
         {shown?.kind === "default" ? (
           <PublishedHome
-            key={shown.id}
+            key={`${shown.id}:${shownRevision}`}
             id={shown.id}
             backlog={backlog}
             context={context}
@@ -830,6 +858,15 @@ function Workspace({
           ) : null
         ) : null}
       </div>
+      {publishing && mayPublish ? (
+        <HomeDefaultsPanel
+          siteId={siteId}
+          source={publishSource()}
+          online={online}
+          onChanged={(withdrawn) => void layouts.publishedChanged(withdrawn)}
+          onClose={() => setPublishing(false)}
+        />
+      ) : null}
       {widgetAsk ? (
         <HomeWidgetPanel
           key={widgetAsk.start.id}

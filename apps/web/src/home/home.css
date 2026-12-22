@@ -649,6 +649,15 @@ button.home-row:disabled {
 .home-choice > div {
   flex: 1 1 200px;
 }
+.home-defaults,
+.home-defaults p {
+  margin: 0;
+}
+.home-defaults {
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
 
 .home-board {
   display: grid;

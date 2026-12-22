@@ -150,6 +150,14 @@ const shownOf = ({ start, names }: Opened, left: HomeView | null) => {
   }
 };
 
+/** Whether a change to the site's layouts moves the person: theirs was withdrawn, or a tie may be settled. */
+export const reopensHome = (
+  shown: HomeShown | null,
+  withdrawn: string | null,
+): boolean =>
+  shown?.kind === "choose" ||
+  (shown?.kind === "default" && shown.id === withdrawn);
+
 /** Which layout Home shows, and the ones the person can switch to. */
 export function useHomeLayouts(siteId: string, visit: HomeVisit) {
   const api = useMemo(
@@ -207,6 +215,12 @@ export function useHomeLayouts(siteId: string, visit: HomeVisit) {
     if (live.current && start.ok && names.ok)
       setOpened({ start: start.value, names: names.value });
   }, [api, siteId]);
+
+  const publishedChanged = useCallback(
+    (withdrawn: string | null) =>
+      reopensHome(shown, withdrawn) ? load() : reread(),
+    [load, reread, shown],
+  );
 
   /** Opens a published layout now and each time from here on. */
   const pickDefault = useCallback(
@@ -276,6 +290,7 @@ export function useHomeLayouts(siteId: string, visit: HomeVisit) {
     show,
     openFirst,
     pickDefault,
+    publishedChanged,
     nameLayout,
     removeLayout,
   };
