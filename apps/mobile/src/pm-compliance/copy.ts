@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  NO_CREW,
   type PmComplianceAnswer,
   type PmComplianceBreakdownKind,
   type PmComplianceCycle,
@@ -152,8 +153,8 @@ export function filterChoices(
   if (!answer) return [];
   if (field === "crew")
     return answer.crews.map(({ crew }) => ({
-      id: crew?.id ?? "none",
-      label: groupName({ kind: "crew", crew }),
+      id: crew?.id ?? NO_CREW,
+      label: groupName({ kind: field, crew }),
     }));
   return pmComplianceBreakdown(answer, field).map(({ id, code, group }) => ({
     id,
