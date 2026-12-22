@@ -11,7 +11,6 @@ import {
   ReportDatesProblem,
   type ReportEffectivePeriod,
   type ReportPeriod,
-  reportPeriodClose,
   resolveReportDates,
   resolveWidgetDates,
 } from "../src/index.ts";
@@ -93,15 +92,15 @@ describe("comparing 1–15 December", () => {
     for (const period of [MONTH, fixed("2026-12-01", "2026-12-15")]) {
       const { previous } = dated(period, FULL);
       assert.deepEqual(days(previous), ["2026-11-01", "2026-11-30"]);
-      assert.ok(previous);
-      assert.equal(reportPeriodClose(previous), "2026-12-01T05:59:59.999Z");
+      assert.equal(previous?.end, "2026-12-01T06:00:00.000Z");
+      assert.equal(previous?.ended, true);
     }
   });
 
   it("covers only the elapsed days of a fixed month in progress", () => {
     const { current, previous } = dated(fixed("2026-12-01", "2026-12-31"));
     assert.deepEqual(days(current), ["2026-12-01", "2026-12-15"]);
-    assert.equal(reportPeriodClose(current), null);
+    assert.equal(current.ended, false);
     assert.deepEqual(days(previous), ["2026-11-01", "2026-11-15"]);
   });
 });
@@ -203,6 +202,30 @@ describe("clock changes", () => {
     const { previous } = dated(MONTH, MATCHED, "2026-11-02T05:30:00.000Z");
     assert.deepEqual(days(previous), ["2026-10-01", "2026-10-01"]);
     assert.equal(previous?.end, "2026-10-02T05:00:00.000Z");
+  });
+
+  it("matches nothing elapsed with an empty period, not the day before", () => {
+    const midnight = "2026-12-01T06:00:00.000Z";
+    const { current, previous } = dated(MONTH, MATCHED, midnight);
+    assert.deepEqual([current.start, current.end], [midnight, midnight]);
+    assert.deepEqual(previous, {
+      from: "2026-11-01",
+      to: "2026-11-01",
+      start: "2026-11-01T05:00:00.000Z",
+      end: "2026-11-01T05:00:00.000Z",
+      ended: true,
+    });
+  });
+
+  it("leaves a day the site skipped empty", () => {
+    const { current } = dated(
+      fixed("2011-12-30", "2011-12-30"),
+      { kind: "none" },
+      NOW,
+      "Pacific/Apia",
+    );
+    assert.equal(current.start, "2011-12-30T10:00:00.000Z");
+    assert.equal(current.end, current.start);
   });
 
   it("starts a day whose midnight is skipped at its first instant", () => {

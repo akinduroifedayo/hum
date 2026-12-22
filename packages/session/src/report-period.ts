@@ -221,12 +221,6 @@ export function resolveWidgetDates(
   );
 }
 
-export const reportPeriodClose = ({
-  end,
-  ended,
-}: ReportEffectivePeriod): string | null =>
-  ended ? new Date(Date.parse(end) - 1).toISOString() : null;
-
 export type ReportDatesField = "dates" | "period" | "comparison";
 
 export class ReportDatesProblem extends SessionViewError {

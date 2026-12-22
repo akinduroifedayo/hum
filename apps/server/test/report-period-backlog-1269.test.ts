@@ -9,7 +9,7 @@ import {
   resolveReportDates,
   resolveWidgetDates,
 } from "@hum/session";
-import { createBacklogService } from "../src/backlog.ts";
+import { createBacklogService, type EmptyPeriod } from "../src/backlog.ts";
 import { readReportBacklog } from "../src/report-period-backlog.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -32,8 +32,8 @@ after(() => h?.close());
 const service = () =>
   createBacklogService({ pool: h.appPool, now: () => NOW.getTime() });
 
-function datesFor(comparison: ReportComparison, period = MONTH) {
-  const dates = resolveReportDates({ period, comparison }, CLOCK);
+function datesFor(comparison: ReportComparison, period = MONTH, clock = CLOCK) {
+  const dates = resolveReportDates({ period, comparison }, clock);
   assert.ok(dates.state === "dated");
   return dates;
 }
@@ -106,17 +106,21 @@ async function dateRecords(site: string, after: string, at: string) {
   }
 }
 
-async function siteRecordedFrom(name: string, first: string) {
+async function siteRecordedFrom(
+  name: string,
+  first: string,
+  second = "2026-12-05T15:00:00.000Z",
+) {
   const made = await newSite(name);
   await makeOrder(made.site, made.asset, "Inspect belt");
   await dateRecords(made.site, "0", first);
   const recorded = await lastEntry(made.site);
   await makeOrder(made.site, made.asset, "Replace seal");
-  await dateRecords(made.site, recorded, "2026-12-05T15:00:00.000Z");
+  await dateRecords(made.site, recorded, second);
   return made;
 }
 
-const titles = (answer: BacklogAnswer | null) => {
+const titles = (answer: BacklogAnswer | EmptyPeriod | null) => {
   assert.ok(answer?.state === "available");
   return answer.orders.map((order) => order.title).sort();
 };
@@ -134,9 +138,88 @@ it("compares Backlog now with the recorded close of 30 November", async () => {
   );
   assert.ok(!("error" in read));
   assert.deepEqual(titles(read.current), ["Inspect belt", "Replace seal"]);
-  assert.equal(read.current.as_of, NOW.toISOString());
+  assert.partialDeepStrictEqual(read.current, { as_of: NOW.toISOString() });
   assert.deepEqual(titles(read.previous), ["Inspect belt"]);
-  assert.equal(read.previous?.as_of, NOVEMBER_CLOSE);
+  assert.partialDeepStrictEqual(read.previous, { as_of: NOVEMBER_CLOSE });
+});
+
+it("keeps records from November's last microseconds and leaves out December's first", async () => {
+  const december = "2026-12-01T06:00:00.000Z";
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 6",
+    "2026-12-01T05:59:59.999500Z",
+    december,
+  );
+  const read = await readReportBacklog(
+    service(),
+    viewer,
+    site,
+    datesFor({ kind: "full_previous" }),
+  );
+  assert.ok(!("error" in read));
+  assert.deepEqual(titles(read.previous), ["Inspect belt"]);
+
+  const inclusive = await service().read(viewer, site, december);
+  assert.ok(!("error" in inclusive));
+  assert.equal(inclusive.as_of, december);
+  assert.deepEqual(titles(inclusive), ["Inspect belt", "Replace seal"]);
+});
+
+it("says November is missing when records begin as December does", async () => {
+  const december = "2026-12-01T06:00:00.000Z";
+  const { site } = await siteRecordedFrom("Example Bottling 7", december);
+  const read = await readReportBacklog(
+    service(),
+    viewer,
+    site,
+    datesFor({ kind: "full_previous" }),
+  );
+  assert.ok(!("error" in read));
+  assert.partialDeepStrictEqual(read.previous, {
+    state: "unavailable",
+    reason: "before_history",
+    recorded_from: december,
+  });
+});
+
+it("reads nothing from October when no time has elapsed in the month", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 8",
+    "2026-10-20T15:00:00.000Z",
+  );
+  const read = await readReportBacklog(
+    service(),
+    viewer,
+    site,
+    datesFor({ kind: "matched_elapsed" }, MONTH, {
+      ...CLOCK,
+      now: new Date("2026-12-01T06:00:00.000Z"),
+    }),
+  );
+  assert.ok(!("error" in read));
+  assert.equal(titles(read.current).length, 2);
+  assert.deepEqual(read.previous, { state: "empty_period" });
+});
+
+it("checks access before answering for a day the site skipped", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 9",
+    "2011-12-01T00:00:00.000Z",
+  );
+  const skipped = datesFor(
+    { kind: "none" },
+    { kind: "fixed", from: "2011-12-30", to: "2011-12-30" },
+    { ...CLOCK, time_zone: "Pacific/Apia" },
+  );
+  assert.deepEqual(await readReportBacklog(service(), viewer, site, skipped), {
+    current: { state: "empty_period" },
+    previous: null,
+  });
+  const outsider = await h.person("Sample Outsider");
+  assert.deepEqual(
+    await readReportBacklog(service(), outsider, site, skipped),
+    { error: "not_found" },
+  );
 });
 
 it("discloses that 30 November is missing, and keeps the current figure", async () => {
@@ -175,7 +258,7 @@ it("reads November's own close when November is the period", async () => {
   );
   assert.ok(!("error" in read));
   assert.deepEqual(titles(read.current), ["Inspect belt"]);
-  assert.equal(read.current.as_of, NOVEMBER_CLOSE);
+  assert.partialDeepStrictEqual(read.current, { as_of: NOVEMBER_CLOSE });
   assert.equal(read.previous, null);
 });
 
@@ -204,6 +287,7 @@ it("withholds both figures when access ends between the two reads", async () => 
   const backlog = service();
   const read = await readReportBacklog(
     {
+      readClose: backlog.readClose,
       read: async (...asked) => {
         const answer = await backlog.read(...asked);
         await withActor(h.appPool, h.admin, (tx) =>
