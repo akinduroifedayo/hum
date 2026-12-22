@@ -1999,8 +1999,8 @@ export interface ReportRun {
 }
 
 /**
- * An unsaved definition to preview, the person's own Home widgets, a draft, or
- * a saved report and maybe one view of it. Preview changes to a saved report
+ * An unsaved definition to preview, the person's own Home widgets and report
+ * pins by id, a draft, or a saved report and maybe one view of it. Preview changes to a saved report
  * from its draft: only then do the results go when access to the report does.
  */
 export type ReportRunSource =

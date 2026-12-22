@@ -242,6 +242,10 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/home-pins/:id": read,
   "DELETE /api/sites/:siteId/home-pins/:id": read,
   "PATCH /api/sites/:siteId/home-pins/:id/filters": read,
+  // Held to the person and the report's readers by `home-report-pins.ts`.
+  "GET /api/sites/:siteId/home-report-pins": read,
+  "PUT /api/sites/:siteId/home-report-pins/:id": read,
+  "PATCH /api/sites/:siteId/home-report-pins/:id/filters": read,
   "GET /api/sites/:siteId/home-filters": read,
   "PATCH /api/sites/:siteId/home-filters": read,
   "GET /api/sites/:siteId/home-widgets": read,

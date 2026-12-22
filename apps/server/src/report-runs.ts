@@ -181,7 +181,7 @@ export function createReportRuns({
     );
   }
 
-  /** The person's run, unless its report is no longer open to them. */
+  /** The person's run, unless a report behind it is no longer open to them. */
   async function ownRow(
     db: Pool | PoolClient,
     person: string,
@@ -192,8 +192,7 @@ export function createReportRuns({
       `SELECT id, report_id, name, state, charts_done, charts_total,
          created_at, finished_at, expires_at, content
        FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3
-         AND (report_id IS NULL
-           OR hum_report_access(report_id, $3) IS NOT NULL)`,
+         AND hum_reports_open(array_append(home_report_ids, report_id), $3)`,
       [id, site, person],
     );
     const row = rows[0];
@@ -482,6 +481,7 @@ export function createReportRuns({
             site_id: site,
             person_id: person,
             report_id: plan.report_id,
+            home_report_ids: plan.home_report_ids ?? [],
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

@@ -39,6 +39,7 @@ export * from "./guests.ts";
 export * from "./home-filter.ts";
 export * from "./home-layout.ts";
 export * from "./home-pin.ts";
+export * from "./home-report-pin.ts";
 export * from "./home-widget.ts";
 export * from "./hum-mark.ts";
 export * from "./labels.ts";

@@ -194,6 +194,8 @@ import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
 import type { HomeLayoutsService } from "./home-layouts.ts";
 import { mountHomePinRoutes } from "./home-pin-routes.ts";
 import type { HomePinsService } from "./home-pins.ts";
+import { mountHomeReportPinRoutes } from "./home-report-pin-routes.ts";
+import type { HomeReportPinsService } from "./home-report-pins.ts";
 import {
   mountHomeFilterRoutes,
   mountHomeWidgetRoutes,
@@ -1095,6 +1097,7 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     homePins?: HomePinsService;
+    homeReportPins?: HomeReportPinsService;
     homeFilters?: HomeFiltersService;
     homeWidgets?: HomeWidgetsService;
     homeLayouts?: HomeLayoutsService;
@@ -1177,6 +1180,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    homeReportPins,
     homeFilters,
     homeWidgets,
     homeLayouts,
@@ -3827,6 +3831,7 @@ export function createApp({
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
+  if (homeReportPins) mountHomeReportPinRoutes(gate.routes, homeReportPins);
   if (homeFilters) mountHomeFilterRoutes(gate.routes, homeFilters);
   if (homeWidgets) mountHomeWidgetRoutes(gate.routes, homeWidgets);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);

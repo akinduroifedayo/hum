@@ -4,11 +4,10 @@ import {
   changeHomePinFilters,
   type HomePin,
   type HomePinFilterChanges,
-  type HomePinFilterRule,
   type HomePinKind,
   type HomePinRefusal,
-  homeFilterEntries,
   homeFilterRecords,
+  ownHomeFilters,
   parseHomePin,
   parsePmComplianceViewSettings,
   type SavedViewTable,
@@ -75,7 +74,7 @@ export function createHomePinsService({
       const { rows } = await pool.query<Row>(
         `SELECT ${PIN} FROM ${PINS}
          WHERE p.site_id = $1 AND p.person_id = $2 AND p.deleted_at IS NULL
-           AND p.widget IS NULL
+           AND p.widget IS NULL AND p.report_id IS NULL
          ORDER BY p.created_at, p.id`,
         [site, person],
       );
@@ -168,7 +167,8 @@ export function createHomePinsService({
         const { rows } = await tx.client.query<Row>(
           `SELECT ${PIN} FROM ${PINS}
            WHERE p.id = $1 AND p.site_id = $2 AND p.person_id = $3
-             AND p.deleted_at IS NULL AND p.widget IS NULL FOR UPDATE OF p`,
+             AND p.deleted_at IS NULL AND p.widget IS NULL
+             AND p.report_id IS NULL FOR UPDATE OF p`,
           [id, site, person],
         );
         const pin = rows[0] ? parseHomePin(rows[0]) : null;
@@ -180,13 +180,8 @@ export function createHomePinsService({
             field: "filters",
             problem: "not_compatible",
           };
-        const own = Object.fromEntries(
-          homeFilterEntries<HomePinFilterRule>(changes).flatMap(
-            ([field, rule]) =>
-              rule.from === "own" ? [[field, rule.value]] : [],
-          ),
-        );
-        if (!(await recordsHere(tx.client, site, homeFilterRecords(own))))
+        const records = homeFilterRecords(ownHomeFilters(changes));
+        if (!(await recordsHere(tx.client, site, records)))
           return { error: "record_not_here" };
         await actAs(tx, held, "readSiteRecords");
         await updateRecord(tx, "home_pin", id, {
@@ -196,7 +191,7 @@ export function createHomePinsService({
       });
     },
 
-    /** Takes a pin or a standalone widget off Home. */
+    /** Takes a pin of any kind or a standalone widget off Home. */
     async remove(
       person: string,
       site: string,

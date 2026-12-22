@@ -7,12 +7,12 @@ import {
 } from "@hum/db";
 import {
   applyReportView,
+  homeReportPinName,
   MAX_REPORT_NAME,
   parseSavedReport,
   parseSavedReportDraft,
   parseSavedReportTemplate,
   parseSavedReportView,
-  type ReportAccess,
   type ReportDefinition,
   type ReportGrant,
   type ReportGrantAccess,
@@ -20,6 +20,7 @@ import {
   type ReportRunSource,
   reportDefinitionRecords,
   reportRecordFilters,
+  resolveHomeReportPin,
   resolveHomeWidget,
   resolveReportDefinition,
   type SavedReport,
@@ -35,8 +36,17 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
 import { homeFiltersOf } from "./home-filters.ts";
+import { homeReportPinsOf } from "./home-report-pins.ts";
 import { homeWidgetsOf } from "./home-widgets.ts";
 import { pmShared } from "./pms.ts";
+import {
+  fieldsOf,
+  openReport,
+  type ReportRow,
+  reportOf,
+  type SavedRow,
+  shareReports,
+} from "./report-access.ts";
 import { recordsHere } from "./site-records.ts";
 
 const { readablePmSite } = pmShared;
@@ -56,27 +66,7 @@ export type ReportBuilderService = ReturnType<
   typeof createReportBuilderService
 >;
 
-interface Row {
-  id: string;
-  version: number;
-  name: string;
-  definition: unknown;
-}
-
-const fieldsOf = ({ id, version, name, definition }: Row) => ({
-  id,
-  revision: version,
-  name,
-  definition,
-});
-
-interface ReportRow extends Row {
-  access: ReportAccess;
-}
-const reportOf = (row: ReportRow): SavedReport =>
-  parseSavedReport({ ...fieldsOf(row), access: row.access });
-
-interface DraftRow extends Row {
+interface DraftRow extends SavedRow {
   report_id: string;
   base_revision: number;
 }
@@ -104,39 +94,17 @@ function refusalOf(err: unknown, table: string): ReportRefusal {
   throw err;
 }
 
-/** The report as published, if it is the person's own or shared with them now. */
-async function openReport(
-  db: Db,
-  person: string,
-  site: string,
-  id: string,
-): Promise<SavedReport | null> {
-  const { rows } = await db.query<ReportRow>(
-    `SELECT r.id, r.version, r.name, r.definition, may.access
-     FROM report r, hum_report_access(r.id, $3) AS may(access)
-     WHERE r.id = $1 AND r.site_id = $2 AND may.access IS NOT NULL`,
-    [id, site, person],
-  );
-  return rows[0] ? reportOf(rows[0]) : null;
-}
-
 interface RunPlan {
   report_id: string | null;
+  /** The published reports a Home run's linked pins follow. */
+  home_report_ids?: readonly string[];
   name: string;
   definition: ReportDefinition;
 }
 
-/**
- * Holds off other publications and changes of access until this transaction
- * ends. Read the person's access after it: a read in the same statement
- * could miss a revocation it waited for.
- */
+/** As `shareReports`, but for one change of the report at a time. */
 const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
-
-/** As `lockReport`, but runs of one report may start together. */
-const shareReport = (client: PoolClient, id: string) =>
-  client.query("SELECT 1 FROM report WHERE id = $1 FOR SHARE", [id]);
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */
 async function editable(
@@ -151,32 +119,60 @@ async function editable(
   return taken.rowCount ? NOT_FOUND : { report: null };
 }
 
-/** The widgets as Home shows them now, named after as many as fit in a run's name. */
+/** The widgets and report pins as Home shows them now, named after as many as fit in a run's name. */
 async function homePlan(
   db: PoolClient,
   person: string,
   site: string,
   ids: readonly string[],
 ): Promise<RunPlan | ReportRefusal> {
-  const mine = await homeWidgetsOf(db, person, site);
-  const widgets = ids.flatMap((id) => mine.filter((each) => each.id === id));
-  if (widgets.length !== ids.length) return NOT_FOUND;
+  const linked = await db.query<{ report_id: string }>(
+    `SELECT DISTINCT report_id FROM home_pin
+     WHERE id = ANY($1::uuid[]) AND site_id = $2 AND person_id = $3
+       AND deleted_at IS NULL AND report_id IS NOT NULL`,
+    [ids, site, person],
+  );
+  const home_report_ids = linked.rows.map(({ report_id }) => report_id);
+  await shareReports(db, home_report_ids);
   const home = await homeFiltersOf(db, person, site);
+  const shown = new Map([
+    ...(await homeWidgetsOf(db, person, site)).map(
+      (widget) =>
+        [
+          widget.id,
+          { name: widget.chart.title, chart: resolveHomeWidget(widget, home) },
+        ] as const,
+    ),
+    ...(await homeReportPinsOf(db, person, site)).flatMap((pin) =>
+      pin.state === "available"
+        ? [
+            [
+              pin.id,
+              {
+                name: homeReportPinName(pin),
+                chart: resolveHomeReportPin(pin, home),
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  ]);
+  const asked = ids.flatMap((id) => shown.get(id) ?? []);
+  if (asked.length !== ids.length) return NOT_FOUND;
   return {
     report_id: null,
-    name: widgets
-      .map(({ chart }) => chart.title)
+    home_report_ids,
+    name: asked
+      .map(({ name }) => name)
       .reduce((name, title) => {
         const longer = `${name}, ${title}`;
         return longer.length <= MAX_REPORT_NAME ? longer : name;
       }),
-    definition: {
-      charts: widgets.map((widget) => resolveHomeWidget(widget, home)),
-    },
+    definition: { charts: asked.map(({ chart }) => chart) },
   };
 }
 
-/** What a run prepares: an unsaved definition, the person's Home widgets or draft, or a report open to them as one of their views shows it. */
+/** What a run prepares: an unsaved definition, the person's Home charts or draft, or a report open to them as one of their views shows it. */
 export async function reportToRun(
   db: PoolClient,
   person: string,
@@ -214,7 +210,7 @@ async function planOf(
     );
     if (!rows[0]) return NOT_FOUND;
     const draft = draftOf(rows[0]);
-    await shareReport(db, draft.report_id);
+    await shareReports(db, [draft.report_id]);
     const target = await editable(db, person, site, draft.report_id);
     if ("error" in target) return target;
     return {
@@ -223,7 +219,7 @@ async function planOf(
       definition: resolveReportDefinition(draft.definition),
     };
   }
-  await shareReport(db, source.report_id);
+  await shareReports(db, [source.report_id]);
   const report = await openReport(db, person, site, source.report_id);
   if (!report) return NOT_FOUND;
   const run = {
@@ -232,7 +228,7 @@ async function planOf(
     definition: resolveReportDefinition(report.definition),
   };
   if (source.view_id === null) return run;
-  const { rows } = await db.query<Row>(
+  const { rows } = await db.query<SavedRow>(
     `SELECT id, version, name, definition FROM report_view
      WHERE id = $1 AND report_id = $2 AND person_id = $3 AND deleted_at IS NULL`,
     [source.view_id, report.id, person],
@@ -291,7 +287,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         if ("error" in within) return within;
         const fixed = { ...within.fixed, person_id: person };
         const found = await tx.client.query<
-          Row & { mine: boolean; same: boolean }
+          SavedRow & { mine: boolean; same: boolean }
         >(
           `SELECT id, version, name, definition,
              to_jsonb(r) @> $2::jsonb AND deleted_at IS NULL AS mine,
@@ -609,7 +605,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         !(await openReport(pool, person, site, report))
       )
         return NOT_FOUND;
-      const { rows } = await pool.query<Row>(
+      const { rows } = await pool.query<SavedRow>(
         `SELECT id, version, name, definition FROM report_view
          WHERE report_id = $1 AND person_id = $2 AND deleted_at IS NULL
          ORDER BY lower(name), id`,
@@ -654,7 +650,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
       site: string,
     ): Promise<{ templates: SavedReportTemplate[] } | ReportRefusal> {
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
-      const { rows } = await pool.query<Row>(
+      const { rows } = await pool.query<SavedRow>(
         `SELECT t.id, t.version, t.name, t.definition FROM report_template t
          JOIN site s ON s.organisation_id = t.organisation_id
          WHERE s.id = $1 AND t.person_id = $2 AND t.deleted_at IS NULL

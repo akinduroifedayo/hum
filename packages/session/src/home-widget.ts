@@ -133,19 +133,31 @@ export type HomeWidgetCard =
 const sameChart = (a: ReportChart, b: ReportChart) =>
   JSON.stringify(parseReportChart(a)) === JSON.stringify(parseReportChart(b));
 
-/** A widget over a run's results; one prepared for older settings or filters never shows. */
-export function homeWidgetCard(
-  widget: HomeWidget,
-  home: HomeFilters,
+/** A chart on Home over a run's results; one prepared for older settings or filters never shows. */
+export function homeChartCard(
+  id: string,
+  name: string,
+  chart: ReportChart,
   results: readonly ReportResult[] | null,
 ): HomeWidgetCard {
-  const chart = resolveHomeWidget(widget, home);
-  const head = { id: widget.id, name: widget.chart.title, chart };
+  const head = { id, name, chart };
   const result = results?.find((each) => sameChart(each.chart, chart));
   return result
     ? { state: "shown", ...head, result, figures: projectReportChart(result) }
     : { state: "unread", ...head };
 }
+
+export const homeWidgetCard = (
+  widget: HomeWidget,
+  home: HomeFilters,
+  results: readonly ReportResult[] | null,
+): HomeWidgetCard =>
+  homeChartCard(
+    widget.id,
+    widget.chart.title,
+    resolveHomeWidget(widget, home),
+    results,
+  );
 
 /**
  * A copy of a report's chart, with the filters the report shows it with, to

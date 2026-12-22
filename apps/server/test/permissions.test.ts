@@ -54,6 +54,7 @@ const everyService: Record<keyof Services, never> = {
   backlog: unused,
   backlogViews: unused,
   homePins: unused,
+  homeReportPins: unused,
   homeFilters: unused,
   homeWidgets: unused,
   homeLayouts: unused,

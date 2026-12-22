@@ -28,7 +28,7 @@ export interface HomeWidgetsApi {
   setFilters(
     filters: HomeFilterChanges,
   ): Promise<Answer<HomeFilters, HomeWidgetError>>;
-  /** Prepares the widgets' results. Repeat it with the same id after a lost answer. */
+  /** Prepares results for widgets and report pins, by id. Repeat it with the same id after a lost answer. */
   start(
     run: string,
     widgets: readonly string[],

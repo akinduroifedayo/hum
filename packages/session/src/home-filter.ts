@@ -49,6 +49,17 @@ export const changeHomeFilters = (
 ): HomeFilters =>
   Object.fromEntries(homeFilterEntries<string>({ ...filters, ...changes }));
 
+/** The values some rules set themselves, by field. */
+export const ownHomeFilters = (
+  rules: HomePinFilterChanges,
+): HomeFilterChanges =>
+  Object.fromEntries(
+    homeFilterEntries<HomePinFilterRule>(rules).flatMap(
+      ([field, rule]): [HomeFilterField, string | null][] =>
+        rule.from === "own" ? [[field, rule.value]] : [],
+    ),
+  );
+
 /** The records some filters name; a priority, or `none`, names none. */
 export const homeFilterRecords = (
   filters: HomeFilterChanges,

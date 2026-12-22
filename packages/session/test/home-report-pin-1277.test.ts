@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type AvailableHomeReportPin,
+  type Backlog,
+  changeHomeReportPinFilters,
+  groupReportChart,
+  type HomePinFilters,
+  homeReportPinCard,
+  homeReportPinFilters,
+  homeReportPinFrom,
+  isReportBacklogChart,
+  newReportChart,
+  parseAddHomeReportPin,
+  parseHomePinFilterChanges,
+  parseHomeReportPin,
+  parseHomeReportPins,
+  type ReportChart,
+  type ReportDefinition,
+  ReportProblem,
+  reportBacklogResult,
+  resolveHomeReportPin,
+  startReportPages,
+} from "../src/index.ts";
+
+const id = (n: number) =>
+  `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const LINE_3 = id(3);
+const LINE_4 = id(4);
+const CHART = id(40);
+const placed = { id: id(1), report_id: id(20), chart_id: CHART };
+
+const count = newReportChart(CHART, "backlog_count");
+const parts = newReportChart(CHART, "parts_issued");
+const own = (value: string | null) => ({ from: "own", value }) as const;
+
+function pinOf(
+  chart: ReportChart = count,
+  filters: HomePinFilters = {},
+  over: Partial<ReportDefinition> = {},
+): AvailableHomeReportPin {
+  const definition = { charts: [chart], ...over };
+  const pin = homeReportPinFrom(
+    placed,
+    { name: "Shift report", definition },
+    filters,
+  );
+  assert.ok(pin.state === "available");
+  return pin;
+}
+const change = (pin: AvailableHomeReportPin, filters: object) =>
+  changeHomeReportPinFilters(pin, parseHomePinFilterChanges({ filters }));
+
+const backlog: Backlog = {
+  state: "available",
+  site_id: id(2),
+  as_of: "2026-12-22T08:00:00.000Z",
+  definition: "How Backlog is counted",
+  orders: [],
+  limits: { count: null, hours: null },
+};
+function run(chart: ReportChart) {
+  assert.ok(isReportBacklogChart(chart));
+  return reportBacklogResult(chart, backlog);
+}
+
+describe("a pin linked to a published report", () => {
+  it("shows the chart as published, with the report's shared filters", () => {
+    let next = 60;
+    const pages = {
+      ...startReportPages([count], () => id(next++)),
+      filters: [{ field: "location", value: LINE_3, except: [] }] as const,
+    };
+    const pin = pinOf(count, {}, { pages });
+    assert.equal(pin.report_name, "Shift report");
+    assert.deepEqual(
+      homeReportPinFilters(pin, { location: LINE_4 }).find(
+        ({ field }) => field === "location",
+      ),
+      { field: "location", from: "source", value: LINE_3 },
+    );
+  });
+
+  it("carries nothing of a report or chart that isn't open now", () => {
+    const gone = { ...placed, state: "unavailable" };
+    const other = { charts: [newReportChart(id(41), "backlog_count")] };
+    const filters = { location: own(LINE_3) };
+    assert.deepEqual(homeReportPinFrom(placed, null, filters), gone);
+    assert.deepEqual(
+      homeReportPinFrom(placed, { name: "Secret", definition: other }, filters),
+      gone,
+    );
+    const stale = { ...pinOf(), state: "unavailable" };
+    const read = parseHomeReportPin(stale);
+    assert.deepEqual(read, gone);
+    const results = [run(resolveHomeReportPin(pinOf(), {}))];
+    assert.deepEqual(homeReportPinCard(read, {}, results), {
+      state: "unavailable",
+      id: placed.id,
+    });
+  });
+
+  it("keeps overrides through a new publication", () => {
+    const pin = change(pinOf(), {
+      location: own(LINE_3),
+      priority: { from: "home" },
+    });
+    assert.ok(pin);
+    const next = pinOf(groupReportChart(count, "priority"), pin.filters);
+    const chart = resolveHomeReportPin(next, { priority: "1" });
+    assert.equal(chart.group, "priority");
+    assert.partialDeepStrictEqual(chart.filters, {
+      location: LINE_3,
+      priority: "1",
+    });
+  });
+
+  it("holds an override the published chart has no field for until it has one", () => {
+    const filters = { location: own(LINE_3) };
+    const without = pinOf(parts, filters);
+    assert.deepEqual(resolveHomeReportPin(without, {}).filters, parts.filters);
+    const changed = change(without, { part: own(id(7)) });
+    assert.deepEqual(changed?.filters, { ...filters, part: own(id(7)) });
+    assert.ok(changed);
+    assert.partialDeepStrictEqual(
+      resolveHomeReportPin(pinOf(count, changed.filters), {}).filters,
+      { location: LINE_3 },
+    );
+  });
+
+  it("goes back to the report with null, and refuses what the chart can't take", () => {
+    const pin = pinOf(count, { location: own(LINE_3) });
+    assert.deepEqual(change(pin, { location: null }), pinOf());
+    for (const filters of [
+      { part: own(id(7)) },
+      { crew: { from: "home" } },
+      { location: own("none") },
+      { priority: own("9") },
+    ])
+      assert.equal(change(pin, filters), null, JSON.stringify(filters));
+  });
+
+  it("shows only results for the publication and filters it has now", () => {
+    const pin = pinOf(count, { location: { from: "home" } });
+    const home = { location: LINE_3 };
+    const results = [run(resolveHomeReportPin(pin, home))];
+    const card = homeReportPinCard(pin, home, results);
+    assert.ok(card.state === "shown");
+    assert.deepEqual([card.id, card.name], [placed.id, "Shift report"]);
+    const published = pinOf(groupReportChart(count, "priority"), pin.filters);
+    for (const [each, at] of [
+      [pin, { location: LINE_4 }],
+      [published, home],
+    ] as const)
+      assert.equal(homeReportPinCard(each, at, results).state, "unread");
+    const titled = pinOf({ ...count, title: "Line 3 backlog" });
+    assert.partialDeepStrictEqual(homeReportPinCard(titled, {}, null), {
+      state: "unread",
+      name: "Line 3 backlog",
+    });
+  });
+
+  it("reads back what the server sends, and refuses anything else", () => {
+    const pin = pinOf(count, { location: own(LINE_3) });
+    assert.deepEqual(parseHomeReportPins({ pins: [pin] }), [pin]);
+    for (const bad of [
+      { pins: [pin, pin] },
+      { pins: [{ ...pin, state: "draft" }] },
+      { pins: [{ ...pin, chart_id: id(41) }] },
+      { pins: [{ ...pin, report_name: "" }] },
+      {},
+    ])
+      assert.throws(() => parseHomeReportPins(bad), ReportProblem);
+    const { report_id, chart_id } = placed;
+    assert.deepEqual(parseAddHomeReportPin({ report_id, chart_id }), {
+      report_id,
+      chart_id,
+    });
+    for (const bad of [null, { report_id }, { report_id, chart_id: "x" }])
+      assert.throws(() => parseAddHomeReportPin(bad), ReportProblem);
+  });
+});
