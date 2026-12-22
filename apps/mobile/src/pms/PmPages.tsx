@@ -17,6 +17,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
 import type { Answer } from "../auth/api.ts";
 import { Note, TextButton, useBackground } from "../auth/ui";
@@ -503,6 +504,7 @@ export function ContentsPage({
   steps,
   parts,
   back,
+  ask,
 }: {
   data: PhonePms;
   pmId: string;
@@ -510,13 +512,16 @@ export function ContentsPage({
   steps: readonly ChecklistStepFields[];
   parts: readonly PlannedPart[];
   back: { label: string; onPress: () => void };
+  ask?: AskParts | null;
 }) {
   if (kind === "instructions")
-    return <IssuedPage data={data} pmId={pmId} back={back} />;
+    return <IssuedPage data={data} pmId={pmId} back={back} ask={ask} />;
   return (
     <PushedPage
       title={kind === "checklist" ? pmCopy.checklist : pmCopy.parts}
       back={back}
+      trailing={ask?.trigger(true)}
+      underBar={ask?.strip}
     >
       {kind === "checklist" ? (
         <ChecklistRows steps={steps} />
@@ -531,17 +536,24 @@ function IssuedPage({
   data,
   pmId,
   back,
+  ask,
 }: {
   data: PhonePms;
   pmId: string;
   back: { label: string; onPress: () => void };
+  ask: AskParts | null | undefined;
 }) {
   const { view, retry } = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
     data.api.detail(pmId),
   );
   const detail = shown(view);
   return (
-    <PushedPage title={pmCopy.instructions} back={back}>
+    <PushedPage
+      title={pmCopy.instructions}
+      back={back}
+      trailing={ask?.trigger(true)}
+      underBar={ask?.strip}
+    >
       <RemoteState
         view={view}
         subject="instructions"
@@ -563,11 +575,13 @@ export function VersionHistoryPage({
   data,
   pmId,
   back,
+  ask,
   onOpen,
 }: {
   data: PhonePms;
   pmId: string;
   back: { label: string; onPress: () => void };
+  ask?: AskParts | null;
   onOpen: (number: number) => void;
 }) {
   const { view, retry } = useRemote<PmVersionEntry[]>(
@@ -578,7 +592,12 @@ export function VersionHistoryPage({
   const versions = shown(view);
   const newest = versions?.[0]?.number;
   return (
-    <PushedPage title={pmCopy.versionHistory} back={back}>
+    <PushedPage
+      title={pmCopy.versionHistory}
+      back={back}
+      trailing={ask?.trigger(true)}
+      underBar={ask?.strip}
+    >
       <RemoteState
         view={view}
         subject="history"
@@ -621,6 +640,7 @@ export function VersionPage({
   pmId,
   number,
   back,
+  ask,
 }: {
   data: Pick<
     PhonePms,
@@ -636,6 +656,7 @@ export function VersionPage({
   pmId: string;
   number: number;
   back: { label: string; onPress: () => void };
+  ask?: AskParts | null;
 }) {
   const { view, retry } = useRemote<PmVersion>(
     data,
@@ -648,6 +669,8 @@ export function VersionPage({
       title={pmCopy.version(number)}
       detail={version ? versionByLine(version, data.timeZone) : undefined}
       back={back}
+      trailing={ask?.trigger(true)}
+      underBar={ask?.strip}
     >
       <RemoteState
         view={view}

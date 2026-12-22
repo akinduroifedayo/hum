@@ -32,6 +32,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -102,7 +103,9 @@ export function WeekBar({
   onClose,
   onOptions,
   menu,
+  ask,
 }: {
+  ask?: AskParts | null;
   fromToday?: boolean | undefined;
   /** The page Back returns to, when it isn't Today or Work orders. */
   returnLabel?: string | undefined;
@@ -111,6 +114,13 @@ export function WeekBar({
   /** The options for iOS's pull-down; Android's More opens the sheet instead. */
   menu?: Omit<WeekOptionsMenuProps, "label">;
 }) {
+  const more = onOptions ? (
+    WeekOptionsMenu && menu ? (
+      <WeekOptionsMenu label={weekCopy.options} {...menu} />
+    ) : (
+      <MoreControl label={weekCopy.options} onPress={onOptions} />
+    )
+  ) : undefined;
   return (
     <ScreenBar
       kind="screen"
@@ -126,13 +136,14 @@ export function WeekBar({
         onPress: onClose,
       }}
       trailing={
-        onOptions ? (
-          WeekOptionsMenu && menu ? (
-            <WeekOptionsMenu label={weekCopy.options} {...menu} />
-          ) : (
-            <MoreControl label={weekCopy.options} onPress={onOptions} />
-          )
-        ) : undefined
+        ask ? (
+          <View style={styles.barEnd}>
+            {ask.trigger(true)}
+            {more}
+          </View>
+        ) : (
+          more
+        )
       }
     />
   );
@@ -140,6 +151,7 @@ export function WeekBar({
 
 export interface PlannerWeekScreenProps {
   data: PhoneWorkOrders;
+  ask?: AskParts | null;
   fromToday?: boolean | undefined;
   returnLabel?: string | undefined;
   /** Opens on this week with its recovery plan to review, once (#1265). */
@@ -165,6 +177,7 @@ type Placed = { ok: true } | { ok: false; error: string };
 
 export function PlannerWeekScreen({
   data,
+  ask,
   fromToday,
   returnLabel,
   recoveryWeek,
@@ -692,7 +705,9 @@ export function PlannerWeekScreen({
         // one (design lead, #717 issuecomment-7561665155).
         onOptions={options.length > 0 ? openOptions : null}
         menu={{ options, note: optionsNote, onPick: pickOption }}
+        ask={ask}
       />
+      {ask?.strip}
 
       {/* The Backlog, pinned at the foot (#533). */}
       <PinnedBarScope
@@ -1565,6 +1580,7 @@ function notSaved(count: number): string {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  barEnd: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   body: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

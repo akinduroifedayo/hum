@@ -30,20 +30,27 @@ export const askWholeSite = (
   from,
 });
 
-/** What the page on top is about: a job covers a report, which covers a tab. */
+/**
+ * What the page on top is about: a job covers a PM, which covers a report,
+ * which covers a tab. A PM is asked about as its asset.
+ */
 export function askScopeHere({
   order,
+  pmAsset = null,
   report,
   filters,
   asset,
 }: {
   order: string | null;
+  /** The asset of the PM on screen; a route has none. */
+  pmAsset?: string | null;
   report: "backlog" | "reports" | null;
   /** The report's own filters, once it has any. */
   filters: BacklogFilters | undefined;
   asset: string | null;
 }): AskScope {
   if (order !== null) return { source: "work_order", id: order };
+  if (pmAsset !== null) return { source: "asset", id: pmAsset };
   if (report !== null) {
     return filters
       ? { source: report, filters, from: null }

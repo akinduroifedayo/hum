@@ -1219,6 +1219,7 @@ export function WorkOrderScreens({
     return (
       <PlannerWeekScreen
         data={data}
+        ask={ask}
         fromToday={open.fromToday}
         returnLabel={open.returnLabel}
         recoveryWeek={open.recoveryWeek}

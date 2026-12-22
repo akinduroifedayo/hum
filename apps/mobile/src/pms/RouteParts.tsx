@@ -8,6 +8,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import type { AskParts } from "../ask/AskHum";
 import { InfoRow, SecondaryAction, Section } from "../asset-types/ui";
 import {
   ActivityPanel,
@@ -182,7 +183,9 @@ export function RoutePage({
   onOpenWorkOrder,
   onUndo,
   onMessage,
+  ask,
 }: {
+  ask?: AskParts | null;
   data: Pick<PhonePms, "audit" | "timeZone" | "today" | "skip" | "online"> & {
     discard: PhonePms["discard"];
     may: Pick<PmCapabilities, "skip">;
@@ -256,7 +259,9 @@ export function RoutePage({
             onPress: onBackPress ?? onBack,
             showLabelOnAndroid: onBackPress !== undefined,
           }}
+          trailing={ask?.trigger(true)}
         />
+        {ask?.strip}
         <PinnedBarScope bar={bar}>
           {(clearance) => (
             <ScrollView
@@ -305,6 +310,8 @@ export function RoutePage({
               label: pm.code ?? pmCopy.pmBack,
               onPress: () => setReading(false),
             }}
+            trailing={ask?.trigger(true)}
+            underBar={ask?.strip}
           >
             <View style={ios ? styles.bleed : null}>
               <ActivityPanel

@@ -74,15 +74,18 @@ interface BacklogProps {
   onOpenOrder: (id: string) => void;
 }
 
-/** Backlog pushed over a Manager's Home. */
+/** Backlog pushed over a Manager's Home or the Reports overview. */
 export function BacklogScreen({
   siteName,
   ask,
+  backLabel = tabLabels.home,
   onClose,
   ...view
 }: BacklogProps & {
   siteName: string;
   ask?: AskParts | null;
+  /** The tab it opened over, which Back returns to. */
+  backLabel?: string;
   onClose: () => void;
 }) {
   const { store, online, covered } = view;
@@ -94,7 +97,7 @@ export function BacklogScreen({
       <PushedPage
         title={backlogCopy.title}
         detail={siteName}
-        back={{ label: tabLabels.home, onPress: onClose }}
+        back={{ label: backLabel, onPress: onClose }}
         trailing={ask?.trigger(true)}
         underBar={ask?.strip}
         hasField
@@ -113,7 +116,7 @@ export function BacklogScreen({
 }
 
 /**
- * Backlog under its title, on the pushed page or the Reports tab. It loads
+ * Backlog under its title on the pushed page. It loads
  * only while it shows. Android's host says a failed refresh in its Snackbar.
  */
 export function BacklogBody({
