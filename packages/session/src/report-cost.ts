@@ -106,6 +106,16 @@ export const withoutLabourCost = (cost: MaintenanceCost): MaintenanceCost => ({
   postings: cost.postings.filter(({ kind }) => kind !== "labour"),
 });
 
+/** The same cost for someone who sees labour but not which time had no rate. */
+export const withoutMissingRates = (
+  cost: MaintenanceCost,
+): MaintenanceCost => ({
+  ...cost,
+  postings: cost.postings.map((posting) =>
+    posting.kind === "labour" ? { ...posting, no_cost: false } : posting,
+  ),
+});
+
 const under = (path: readonly BacklogPlace[], id: string | null) =>
   id === null || path.some((place) => place.id === id);
 

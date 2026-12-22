@@ -17,6 +17,7 @@ import {
   type MaintenanceCost,
   type MaintenanceCostPosting,
   withoutLabourCost,
+  withoutMissingRates,
 } from "@hum/session/report-cost";
 import type { Pool, PoolClient } from "pg";
 import { heldList } from "./access.ts";
@@ -354,7 +355,7 @@ export function createMaintenanceCostReader({
         };
       }),
 
-    /** A kept answer as this person may see it now; labour never comes back. */
+    /** A kept answer as this person may see it now; nothing withheld comes back. */
     recheck: (
       person: string,
       siteId: string,
@@ -362,9 +363,9 @@ export function createMaintenanceCostReader({
     ): Promise<MaintenanceCost | typeof NOT_FOUND> =>
       reading(person, siteId, async ({ access }) => {
         if (kept.site_id !== siteId) return NOT_FOUND;
-        return access.cost
-          ? kept
-          : { ...withoutLabourCost(kept), definition: definition(false) };
+        if (!access.cost)
+          return { ...withoutLabourCost(kept), definition: definition(false) };
+        return access.no_rate ? kept : withoutMissingRates(kept);
       }),
   };
 }

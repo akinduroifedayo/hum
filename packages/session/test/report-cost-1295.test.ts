@@ -8,6 +8,7 @@ import {
   parseMaintenanceCost,
   projectMaintenanceCost,
   withoutLabourCost,
+  withoutMissingRates,
 } from "../src/report-cost.ts";
 
 const HALL = { id: "hall", code: "LOC-1", name: "Hall" };
@@ -241,6 +242,39 @@ describe("hiding labour", () => {
     assert.equal(total({}, leaking), 56.01);
     assert.equal(maintenanceCostEvidence(leaking, chart()).length, 7);
     assert.throws(() => parseMaintenanceCost(leaking), /labour/);
+  });
+});
+
+describe("hiding which time had no rate", () => {
+  const answer = (noRate: boolean) =>
+    cost({
+      postings: [
+        posting("time", "0.00", {
+          source: "time",
+          kind: "labour",
+          no_cost: noRate,
+        }),
+        posting("free", "0.0000", { no_cost: true }),
+      ],
+    });
+
+  it("reads the same as a zero rate, and still flags unpriced parts", () => {
+    const hidden = withoutMissingRates(answer(true));
+    assert.deepEqual(hidden, answer(false));
+    const shown = projectMaintenanceCost(
+      hidden,
+      chart({ group: "kind" }),
+      null,
+    );
+    assert.deepEqual(shown.total, { value: 0, records: 2, counted: 1 });
+    assert.deepEqual(
+      shown.groups.map(({ key, counted }) => [key, counted]),
+      [
+        ["labour", 1],
+        ["parts", 0],
+      ],
+    );
+    assert.deepEqual(shown.gaps, [{ kind: "no_cost", count: 1 }]);
   });
 });
 

@@ -506,6 +506,171 @@ test("a site's cost counts each charge once where it belongs, and shows labour o
   });
 });
 
+test("a kept answer tells only an Admin which time had no rate", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const admin = await h.person("Example Rate Admin");
+  const manager = await h.person("Example Rate Manager");
+  const supervisor = await h.person("Example Rate Supervisor");
+  const worker = await h.person("Example Rate Worker");
+  const zone = noonZone();
+  const site = await h.createSite(
+    "Example Rate Site",
+    [admin],
+    ["Admin"],
+    zone,
+  );
+  await noCloseOutRequired(h.pool, site.id);
+  const clock = new Date();
+  const day = dayIn(zone, clock);
+  const midnight = Math.floor(clock.getTime() / HOUR) * HOUR - 12 * HOUR;
+  const at = (hour: number) => new Date(midnight + hour * HOUR).toISOString();
+  const { location, asset, job } = await withActor(h.pool, h.admin, async (tx) => {
+    for (const [person, role] of [
+      [manager, "Manager"],
+      [supervisor, "Supervisor"],
+      [worker, "Technician"],
+    ])
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: person,
+        roles: [role],
+      });
+    const location = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Example Hall",
+    });
+    const asset = await createRecord(tx, "asset", {
+      site_id: site.id,
+      location_id: location.id,
+      name: "Example Pump",
+    });
+    const job = await createRecord(tx, "work_order", {
+      site_id: site.id,
+      asset_id: asset.id,
+      code: "WO-1295",
+      title: "Example Seal Change",
+      status: "approved",
+      work_type: "corrective",
+      lead_id: worker,
+      urgency: "normal",
+      priority: 3,
+      target_from: at(8),
+      finish_by: at(18),
+    });
+    return { location, asset, job };
+  });
+
+  const { token } = await h.signIn(worker);
+  const addTime = async (from: number, to: number) => {
+    const reply = await h.app.request(`/api/work-orders/${job.id}/time`, {
+      method: "POST",
+      headers: {
+        ...h.bearer(token),
+        "content-type": "application/json",
+        origin: "https://hum.example.test",
+      },
+      body: JSON.stringify({
+        kind: "manual",
+        started_at: at(from),
+        ended_at: at(to),
+      }),
+    });
+    assert.equal(reply.status, 201, await reply.text());
+  };
+  const labour = createLabourService({ pool: h.appPool });
+  await addTime(2, 3);
+  const rated = await labour.setRate(admin, site.id, {
+    target: { kind: "site_default" },
+    rate: "0.00",
+    from: day,
+  });
+  assert.ok("rates" in rated, JSON.stringify(rated));
+  await addTime(4, 5);
+  const move = await stockAt(h, site);
+  const unpriced = await move(worker, "0.0000", at(6), {
+    asset_id: asset.id,
+    location_id: location.id,
+    unit_cost: "0.0000",
+    no_cost: true,
+    reason: "Bench swap",
+  });
+
+  const reader = createMaintenanceCostReader({ pool: h.appPool });
+  const read = async (person: string) =>
+    answered(await reader.read(person, site.id, fixed(day, day)));
+  const recheck = async (person: string, kept: MaintenanceCost) =>
+    answered(await reader.recheck(person, site.id, kept));
+  const labourOf = (cost: MaintenanceCost) =>
+    cost.postings
+      .filter(({ kind }) => kind === "labour")
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+      .map(({ amount, no_cost }) => ({ amount, no_cost }));
+  const alike = [
+    { amount: "0.00", no_cost: false },
+    { amount: "0.00", no_cost: false },
+  ];
+
+  const kept = await read(admin);
+  assert.deepEqual(labourOf(kept), [
+    { amount: "0.00", no_cost: true },
+    { amount: "0.00", no_cost: false },
+  ]);
+  assert.deepEqual(shown(kept).gaps, [{ kind: "no_cost", count: 2 }]);
+  assert.deepEqual(await recheck(admin, kept), kept);
+
+  const matchesFreshRead = async (person: string) => {
+    const now = await read(person);
+    const rechecked = await recheck(person, kept);
+    assert.deepEqual(rechecked, { ...now, as_of: kept.as_of });
+    for (const group of [
+      null,
+      "kind",
+      "asset",
+      "location",
+      "cost_centre",
+      "month",
+    ] as const) {
+      const chart = { measure: "cost_total", group } as const;
+      assert.deepEqual(shown(rechecked, chart), shown(now, chart));
+    }
+    return rechecked;
+  };
+
+  await t.test("a Manager can't tell a zero rate from no rate", async () => {
+    const rechecked = await matchesFreshRead(manager);
+    assert.deepEqual(labourOf(rechecked), alike);
+    const own = shown(rechecked, { measure: "cost_labour" });
+    assert.deepEqual(own.total, { value: 0, records: 2, counted: 2 });
+    assert.deepEqual(own.gaps, []);
+    assert.deepEqual(shown(rechecked).gaps, [{ kind: "no_cost", count: 1 }]);
+    assert.deepEqual(
+      rechecked.postings.filter(({ no_cost }) => no_cost).map(({ id }) => id),
+      [unpriced.id],
+    );
+    assert.deepEqual(await recheck(manager, rechecked), rechecked);
+    assert.deepEqual(labourOf(await recheck(admin, rechecked)), alike);
+  });
+
+  await t.test("nor can a reader the site opened labour cost to", async () => {
+    assert.deepEqual(labourOf(await matchesFreshRead(supervisor)), []);
+    const setting = await labour.categories(admin, site.id);
+    assert.ok("version" in setting, JSON.stringify(setting));
+    const saved = await labour.saveSetting(admin, site.id, {
+      version: setting.version,
+      labour_cost_open: true,
+      categories: setting.categories.map((category) => ({
+        key: category.key,
+        name: category.name,
+        multiplier: category.multiplier,
+        retired: category.retired_at !== null,
+      })),
+    });
+    assert.ok("setting" in saved, JSON.stringify(saved));
+    assert.deepEqual(labourOf(await matchesFreshRead(supervisor)), alike);
+  });
+});
+
 test("months and currencies follow each site's own calendar and money", async (t) => {
   const h = await startSyncHarness();
   t.after(() => h.close());
