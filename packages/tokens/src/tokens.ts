@@ -143,6 +143,7 @@ const light = {
   "capacity-over-a": p("crimson-200"),
   "capacity-over-b": p("crimson-100"),
   "data-series-1": p("iris-600"),
+  "data-last-period": p("graphite-500"),
 } as const satisfies Record<string, TokenValue>;
 
 export type ColorTokenName = keyof typeof light;
@@ -186,6 +187,7 @@ const darkOverrides = {
   "capacity-over-a": p("crimson-900"),
   "capacity-over-b": p("crimson-950"),
   "data-series-1": p("iris-300"),
+  "data-last-period": p("graphite-600"),
 } as const satisfies Partial<Record<ColorTokenName, TokenValue>>;
 
 export type Scheme = "light" | "dark";

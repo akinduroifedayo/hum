@@ -368,9 +368,22 @@ export function pmCompliancePeriods(
   const days = last - first + 1;
   const weekly = days > 31 && days <= 182;
   const width = days <= 31 ? 1 : weekly ? 7 : Math.ceil(days / 24);
-  const anchor = weekly ? first - ((((first + 3) % 7) + 7) % 7) : first;
+  const start = weekly ? first - ((((first + 3) % 7) + 7) % 7) : first;
+  return pmComplianceBuckets(
+    { from: first, to: last },
+    { start, width },
+    cycles,
+  );
+}
+
+/** Due and on-time cycles in steps of `width` days from `start`, clipped to the range. */
+export function pmComplianceBuckets(
+  { from: first, to: last }: PmComplianceFacts["range"],
+  { start, width }: { start: number; width: number },
+  cycles: readonly Pick<PmComplianceCycle, "on" | "outcome">[],
+): PmCompliancePeriod[] {
   const periods: PmCompliancePeriod[] = [];
-  for (let at = anchor; at <= last; at += width) {
+  for (let at = start; at <= last; at += width) {
     periods.push({
       from: pmIsoDay(Math.max(first, at)),
       to: pmIsoDay(Math.min(last, at + width - 1)),
@@ -382,7 +395,7 @@ export function pmCompliancePeriods(
     if (leftOut(cycle.outcome)) continue;
     const on = pmDay(cycle.on);
     if (on < first || on > last) continue;
-    const period = periods[Math.floor((on - anchor) / width)];
+    const period = periods[Math.floor((on - start) / width)];
     if (!period) continue;
     period.due++;
     if (cycle.outcome === "on_time") period.on_time++;

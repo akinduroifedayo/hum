@@ -13,6 +13,33 @@ export const mobile = {
   "mobile.pmHistory.previous": "Previous period",
   "mobile.pmHistory.next": "Next period",
   "mobile.pmHistory.noDue": "No cycles due",
+  "mobile.pmCompare.title": "Compared with the period before",
+  "mobile.pmCompare.current": "This period",
+  "mobile.pmCompare.previous": "Previous period",
+  "mobile.pmCompare.currentByDate": "This period by date",
+  "mobile.pmCompare.previousByDate": "Previous period by date",
+  "mobile.pmCompare.basis":
+    "Each rate is on-time cycles over all due cycles in its period, not an average of percentages.",
+  "mobile.pmCompare.up": {
+    one: "Up {count} percentage point",
+    other: "Up {count} percentage points",
+  },
+  "mobile.pmCompare.down": {
+    one: "Down {count} percentage point",
+    other: "Down {count} percentage points",
+  },
+  "mobile.pmCompare.same": "No change",
+  "mobile.pmCompare.noRecords": "No PM records",
+  "mobile.pmCompare.noHistory":
+    "Hum has no PM records before {date}, so there is no change to show.",
+  "mobile.pmCompare.noHistoryYet":
+    "Hum has no PM records yet, so there is no change to show.",
+  "mobile.pmCompare.partialHistory":
+    "PM records start on {date}, partway through the previous period, so there is no change to show.",
+  "mobile.pmCompare.nothingDueNow":
+    "No PM cycles fell due in this period, so there is no change to show.",
+  "mobile.pmCompare.nothingDueBefore":
+    "No PM cycles fell due in the previous period, so there is no change to show.",
   "mobile.pms.copiedPm": "Copied from {type} defaults",
   "mobile.planning.metrics": "Week summary",
   "mobile.register.showPlan": "Show plan and readiness",

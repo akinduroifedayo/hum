@@ -67,6 +67,7 @@ import { ChooseDates } from "./ChooseDates.tsx";
 import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
+import { PmComparison } from "./PmComparison.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
@@ -386,6 +387,13 @@ function Report({
     ) : (
       card
     );
+  const compared = value.comparison ? (
+    <PmComparison
+      value={value}
+      comparison={value.comparison}
+      open={(period) => open("due", SITE, period.due, period)}
+    />
+  ) : null;
   const how = <HowCounted value={value} narrow={narrow} />;
   const list = (
     <CountedList
@@ -428,6 +436,7 @@ function Report({
           {how}
           {off}
         </div>
+        {compared}
         {crews}
         {breakdowns}
       </div>
@@ -437,6 +446,7 @@ function Report({
       {brief}
       {list}
       {how}
+      {compared}
       {crews}
       {breakdowns}
       {off}

@@ -105,6 +105,7 @@ import {
   recoveryIcons,
   startPick,
 } from "./model.ts";
+import { PeriodComparison } from "./PeriodComparison";
 import type { ComplianceStore, Slot } from "./store.ts";
 
 const noStore = { subscribe: () => () => {}, version: () => 0 };
@@ -1047,6 +1048,15 @@ function ReportBody({
         </NumberCard>
       </View>
       <GroupNumbers totals={site} group={siteGroup} onOpen={onOpenCycles} />
+      {copy.comparison ? (
+        <PeriodComparison
+          value={copy}
+          comparison={copy.comparison}
+          onOpen={(period) =>
+            onOpenCycles({ number: "due", group: siteGroup, period })
+          }
+        />
+      ) : null}
       {copy.crews.length > 0 ? (
         <Section
           foldable
