@@ -8839,6 +8839,8 @@ export const web = {
   "web.home.member.unknown": "Status unavailable",
   "web.home.member.next": "{count} next",
   "web.home.member.blocked": "{count} blocked",
+  "web.home.member.upcomingJobs": "Upcoming jobs",
+  "web.home.member.blockedJobs": "Blocked jobs",
   "web.home.myWork.title": "My work",
   "web.home.myWork.idle": "You have no active job.",
   "web.home.myWork.next": "Up next",

@@ -5,9 +5,13 @@ import { describe, it } from "node:test";
 import {
   type Backlog,
   type BacklogOrder,
+  type CrewOrder,
+  createMonitor,
+  currentSite,
   type HomeLayout,
   type HomeLayoutContent,
   type HomeLayoutDraft,
+  openingBacklogView,
   plainHomeDesign,
   type Role,
   type SaveHomeLayout,
@@ -71,6 +75,7 @@ registerHooks({
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { BacklogAges } = await import("../src/home/HomeBacklog.tsx");
+const { CrewSections } = await import("../src/home/HomeWork.tsx");
 const { ReportViews } = await import("../src/reports/ReportViews.tsx");
 
 const NOW = new Date("2026-12-21T15:00:00.000Z");
@@ -130,6 +135,173 @@ describe("the sections a role gets", () => {
 
   it("gives nothing to someone with no role at the site", () => {
     assert.deepEqual(homeSections(holding()), []);
+  });
+});
+
+describe("personal requests on Home", () => {
+  it("preserves the dedicated Requester Home and adds one history to mixed Home", () => {
+    assert.deepEqual(homeSections(holding("Requester")), ["requests"]);
+    assert.deepEqual(homeSections(holding("Viewer", "Requester")), [
+      "site",
+      "site_work",
+      "requests",
+    ]);
+    assert.deepEqual(homeSections(holding("Admin", "Requester")), [
+      "admin",
+      "requests",
+    ]);
+
+    const home = readFileSync(new URL("home/HomePage.tsx", src), "utf8");
+    assert.match(home, /first === "requests" \? \(\s*<RequestsHome/);
+    assert.match(
+      home,
+      /has\("requests"\) \? \(\s*<RequestsHome\s+api=\{requestsApi\}\s+marks=\{marks\}/,
+    );
+  });
+
+  it("excludes guests and a Requester role held only at another site", () => {
+    const viewer = holding("Viewer");
+    assert.deepEqual(
+      homeSections({
+        ...viewer,
+        rolesAt: { ...viewer.rolesAt, T01: ["Requester"] },
+      }),
+      ["site", "site_work"],
+    );
+    assert.deepEqual(
+      homeSections({
+        ...holding("Requester"),
+        guest: { ends_on: "2026-12-31" },
+      }),
+      ["guest"],
+    );
+  });
+});
+
+describe("Supervisor crew evidence", () => {
+  const job = (id: string, over: Partial<CrewOrder> = {}): CrewOrder => ({
+    id,
+    code: `WO-${id}`,
+    title: `Job ${id}`,
+    status: "scheduled",
+    priority: 3,
+    finish_by: NOW.toISOString(),
+    scheduled_day: "2026-12-21",
+    scheduled_start_time: null,
+    asset: "Fixture device",
+    location: "Fixture line",
+    hold: null,
+    unmet: [],
+    ...over,
+  });
+
+  const render = (session: Session) => {
+    const filters = openingBacklogView.filters;
+    const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
+    const monitor = createMonitor({
+      reads: { widget: noRead, pin: noRead },
+      filters,
+    });
+    const initial = monitor.current();
+    monitor.close();
+    const siteId = currentSite(session).id;
+    return renderToStaticMarkup(
+      createElement(CrewSections, {
+        session,
+        monitor,
+        works: null,
+        beside: null,
+        context: {
+          siteId,
+          timeZone: ZONE,
+          online: true,
+          now: NOW,
+          openOrder: () => {},
+        },
+        state: {
+          ...initial,
+          widgets: {
+            ...initial.widgets,
+            crew: {
+              ...initial.widgets.crew,
+              value: {
+                site_id: siteId,
+                as_of: NOW.toISOString(),
+                filters,
+                data: {
+                  today: "2026-12-21",
+                  mine: null,
+                  led: [],
+                  attention: [],
+                  supervised: [
+                    {
+                      id: "crew",
+                      name: "Fixture crew",
+                      members: [
+                        {
+                          person_id: "member",
+                          name: "Sample worker",
+                          status: {
+                            kind: "working",
+                            order_id: "active",
+                            since: "2026-12-21T14:15:00.000Z",
+                          },
+                          upcoming: ["upcoming", "hidden"],
+                          blocked: ["blocked", "hidden"],
+                        },
+                        {
+                          person_id: "unknown",
+                          name: "Sample unknown",
+                          status: { kind: "unknown" },
+                          upcoming: [],
+                          blocked: [],
+                        },
+                      ],
+                    },
+                  ],
+                  orders: [
+                    job("active", { status: "in_progress" }),
+                    job("upcoming"),
+                    job("blocked", {
+                      status: "on_hold",
+                      hold: {
+                        reason: "Waiting for a fitting",
+                        since: "2026-12-21T14:15:00.000Z",
+                      },
+                    }),
+                  ],
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+  };
+
+  it("expands permitted evidence for Supervisor alone or alongside another role", () => {
+    for (const session of [
+      holding("Supervisor"),
+      holding("Supervisor", "Requester"),
+    ]) {
+      const html = render(session);
+      const evidence = html.match(/<details><summary>(.*?)<\/details>/)?.[1];
+      assert.ok(evidence);
+      assert.match(evidence, /Sample worker.*Job active.*45 min/);
+      assert.match(evidence, /1 next.*1 blocked/);
+      assert.match(evidence, /Fixture line.*Upcoming jobs.*Job upcoming/);
+      assert.match(
+        evidence,
+        /Blocked jobs.*Job blocked.*Waiting for a fitting/,
+      );
+      assert.doesNotMatch(evidence, /WO-hidden|Sample unknown/);
+      assert.match(html, /Sample unknown.*Status unavailable/);
+    }
+  });
+
+  it("withholds supervisor evidence when the current roles have no Supervisor", () => {
+    const html = render(holding("Team lead", "Requester"));
+    assert.doesNotMatch(html, /Sample worker|Fixture line|Job active/);
   });
 });
 

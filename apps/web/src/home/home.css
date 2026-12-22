@@ -482,12 +482,19 @@ button.home-row:disabled {
 .home-members > li + li {
   border-block-start: 1px solid var(--border-hairline);
 }
-.home-members > li > div {
-  display: flex;
+.home-members summary {
+  cursor: pointer;
+}
+.home-member-summary {
+  display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
   gap: 4px var(--space-md);
+}
+.home-member-evidence {
+  display: grid;
+  gap: var(--space-md);
+  margin-block-start: var(--space-md);
 }
 .home-members [data-status="unknown"] {
   color: var(--text-secondary);

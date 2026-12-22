@@ -253,6 +253,8 @@ function Workspace({
   online,
   works,
   workOrdersApi,
+  requestsApi,
+  marks,
   visit,
   destinations,
   onOpenOrder,
@@ -701,6 +703,14 @@ function Workspace({
               label={t("web.home.loading", { name: t("web.home.title") })}
             />
           )}
+          {has("requests") ? (
+            <RequestsHome
+              api={requestsApi}
+              marks={marks}
+              visit={visit}
+              context={context}
+            />
+          ) : null}
         </div>
 
         {isEditing ? null : (

@@ -132,33 +132,71 @@ function Members({
   members: readonly CrewMemberRow[];
   context: HomeContext;
 }) {
+  const { openOrder } = context;
   return (
     <ul className="home-members">
       {members.map((member) => {
-        const { status } = member;
-        const { openOrder } = context;
-        return (
-          <li key={member.person_id}>
-            <div>
-              <strong>{member.name}</strong>
-              {status.kind === "working" && openOrder ? (
-                <button
-                  type="button"
-                  className="home-link"
-                  onClick={() => openOrder(status.order.id)}
-                >
-                  {memberStatus(member)}
-                </button>
-              ) : (
-                <span data-status={status.kind}>{memberStatus(member)}</span>
-              )}
-            </div>
+        const { status, upcoming, blocked } = member;
+        const summary = (
+          <span className="home-member-summary">
+            <strong>{member.name}</strong>
+            <span data-status={status.kind}>{memberStatus(member)}</span>
             <span className="home-sub">
-              {t("web.home.member.next", { count: member.upcoming.length })}
-              {member.blocked.length > 0
-                ? ` · ${t("web.home.member.blocked", { count: member.blocked.length })}`
+              {t("web.home.member.next", { count: upcoming.length })}
+              {blocked.length > 0
+                ? ` · ${t("web.home.member.blocked", { count: blocked.length })}`
                 : ""}
             </span>
+          </span>
+        );
+        return (
+          <li key={member.person_id}>
+            {status.kind === "working" || upcoming.length || blocked.length ? (
+              <details>
+                <summary>{summary}</summary>
+                <div className="home-member-evidence">
+                  {status.kind === "working" ? (
+                    <ul className="home-rows">
+                      <JobRow
+                        order={status.order}
+                        facts={[
+                          status.order.location,
+                          formatDuration(status.elapsed_ms),
+                        ]}
+                        onOpen={openOrder && (() => openOrder(status.order.id))}
+                      />
+                    </ul>
+                  ) : null}
+                  {upcoming.length > 0 ? (
+                    <div className="home-list">
+                      <h3>{t("web.home.member.upcomingJobs")}</h3>
+                      <ul className="home-rows">
+                        {upcoming.map((order) => (
+                          <JobRow
+                            key={order.id}
+                            order={order}
+                            facts={[order.location ?? order.asset]}
+                            onOpen={openOrder && (() => openOrder(order.id))}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {blocked.length > 0 ? (
+                    <div className="home-list">
+                      <h3>{t("web.home.member.blockedJobs")}</h3>
+                      <CrewRows
+                        rows={blocked}
+                        context={context}
+                        empty={t("web.home.blocked.none")}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+            ) : (
+              summary
+            )}
           </li>
         );
       })}

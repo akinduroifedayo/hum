@@ -55,11 +55,17 @@ export function homeSections(session: Session): HomeSectionId[] {
   if (plans) duties.push("planner");
   if (mayReadShortages(session)) duties.push("shortages");
   if (site) duties.push("site");
-  if (held.every((role) => role === "Viewer")) duties.push("site_work");
+  if (
+    held.includes("Viewer") &&
+    held.every((role) => role === "Viewer" || role === "Requester")
+  )
+    duties.push("site_work");
   // Site performance already shows both, so neither appears twice.
   if (!site && (plans || held.includes("Supervisor")))
     duties.push("pm", "backlog");
-  return duties.length > 0 ? duties : ["admin"];
+  if (duties.length === 0) duties.push("admin");
+  if (held.includes("Requester")) duties.push("requests");
+  return duties;
 }
 
 export interface AgedOrder {

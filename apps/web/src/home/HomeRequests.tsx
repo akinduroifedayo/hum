@@ -270,7 +270,7 @@ function RequestDetail({
   );
 }
 
-/** A Requester's whole Home: their own requests beside the one they are reading. */
+/** Personal request history beside the selected conversation. */
 export function RequestsHome({
   api,
   marks,
