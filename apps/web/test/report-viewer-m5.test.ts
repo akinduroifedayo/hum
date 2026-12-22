@@ -1,0 +1,479 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import {
+  type Backlog,
+  type BacklogOrder,
+  filterReportChart,
+  firstReportPage,
+  groupReportChart,
+  newReportChart,
+  type ReportBacklogResult,
+  type ReportChart,
+  type ReportDefinition,
+  type ReportRun,
+  type ReportRunSource,
+  reportEvidencePage,
+  resolveReportDefinition,
+  type SavedReport,
+} from "@hum/session";
+import { hasUnsavedWork } from "../src/reports/viewer/authoring-model.ts";
+import { recordRows } from "../src/reports/viewer/record-rows.ts";
+import {
+  createReportViewer,
+  type OpenViewer,
+  type ViewerApi,
+  viewerCharts,
+  viewerCurrent,
+  viewerDeliverable,
+} from "../src/reports/viewer/report-viewer.ts";
+
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const SITE = uuid(1);
+const REPORT = uuid(2);
+const OTHER = uuid(3);
+const CHART = uuid(10);
+const TABLE = uuid(11);
+const AT = "2026-12-20T10:00:00.000Z";
+
+const order = (n: number, priority: 1 | 2): BacklogOrder => ({
+  id: uuid(100 + n),
+  code: `WO-${n}`,
+  title: `Inspect belt ${n}`,
+  status: "approved",
+  priority,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: null,
+  planned_headcount: null,
+  labour_hours_override: null,
+  asset: null,
+  locations: [],
+  assigned: [],
+});
+const orders = [order(1, 1), order(2, 1), order(3, 2)];
+
+const byPriority = groupReportChart(
+  newReportChart(CHART, "backlog_count"),
+  "priority",
+);
+const definition: ReportDefinition = {
+  charts: [byPriority, newReportChart(TABLE, "backlog_count")],
+  pages: {
+    tabs: [
+      {
+        id: uuid(20),
+        title: "First",
+        groups: [
+          {
+            id: uuid(30),
+            title: null,
+            blocks: [
+              { kind: "chart", chart: CHART, size: { columns: 6, rows: 4 } },
+            ],
+          },
+        ],
+      },
+      {
+        id: uuid(21),
+        title: "Second",
+        groups: [
+          {
+            id: uuid(31),
+            title: null,
+            blocks: [
+              { kind: "chart", chart: TABLE, size: { columns: 6, rows: 4 } },
+            ],
+          },
+        ],
+      },
+    ],
+    filters: [],
+    connections: [{ from: CHART, to: TABLE, effect: "filter" }],
+    links: [
+      { from: CHART, report: OTHER, pass: { dates: false, filters: [] } },
+    ],
+  },
+};
+const saved = (over: Partial<SavedReport> = {}): SavedReport => ({
+  id: REPORT,
+  name: "Sample weekly report",
+  revision: 1,
+  access: "owner",
+  definition,
+  ...over,
+});
+
+function resultOf(chart: ReportChart, first?: number): ReportBacklogResult {
+  assert.ok(chart.measure === "backlog_count");
+  const backlog: Backlog = {
+    state: "available",
+    site_id: SITE,
+    as_of: AT,
+    definition: "Open work orders.",
+    orders,
+    limits: { count: null, hours: null },
+  } as Backlog;
+  const whole: ReportBacklogResult = { source: "backlog", chart, backlog };
+  return first === undefined ? whole : firstReportPage(whole, first);
+}
+
+const refusal = (error: string) => ({ ok: false, error: { error } }) as const;
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+function setUp({ first }: { first?: number } = {}) {
+  const reports = new Map([
+    [REPORT, saved()],
+    [OTHER, saved({ id: OTHER, name: "Sample linked report" })],
+  ]);
+  const runs = new Map<string, ReportRun>();
+  const sources: ReportRunSource[] = [];
+  const cancelled: string[] = [];
+  const evidence: unknown[] = [];
+  const told: string[] = [];
+  const hold = { running: false };
+  let clock = 0;
+  let ids = 1000;
+
+  const api: ViewerApi = {
+    open: async (_site, id) => {
+      const report = reports.get(id);
+      return report ? { ok: true, value: report } : refusal("not_found");
+    },
+    start: async (_site, id, source) => {
+      sources.push(source);
+      const shown =
+        source.kind === "definition"
+          ? source.definition
+          : resolveReportDefinition(definition);
+      const run: ReportRun = {
+        id,
+        report_id: REPORT,
+        name: "Sample weekly report",
+        state: hold.running ? "running" : "ready",
+        progress: { done: 0, total: 2 },
+        started_at: AT,
+        finished_at: hold.running ? null : AT,
+        results: hold.running
+          ? null
+          : shown.charts.map((chart) => resultOf(chart, first)),
+      };
+      runs.set(id, run);
+      return { ok: true, value: run };
+    },
+    run: async (_site, id) => {
+      const run = runs.get(id);
+      return run && reports.has(REPORT)
+        ? { ok: true, value: run }
+        : refusal("not_found");
+    },
+    cancel: async (_site, id) => {
+      cancelled.push(id);
+      const run = runs.get(id);
+      if (!run) return refusal("not_found");
+      const ended: ReportRun = { ...run, state: "cancelled", results: null };
+      runs.set(id, ended);
+      return { ok: true, value: ended };
+    },
+    evidence: async (_site, _run, chart, ask) => {
+      evidence.push(ask);
+      const given = definition.charts.find(({ id }) => id === chart);
+      return given && reports.has(REPORT)
+        ? { ok: true, value: reportEvidencePage(resultOf(given), ask) }
+        : refusal("not_found");
+    },
+  };
+  const viewer = createReportViewer({
+    site: SITE,
+    api,
+    onSignedOut: () => told.push("signed out"),
+    announce: (report) => told.push(report),
+    newId: () => uuid(ids++),
+    now: () => clock,
+    wait: async () => {
+      clock += 5000;
+      await settled();
+    },
+  });
+  const open = (): OpenViewer => {
+    const state = viewer.current();
+    assert.ok(state.kind === "open", state.kind);
+    return state;
+  };
+  return {
+    viewer,
+    open,
+    reports,
+    runs,
+    sources,
+    cancelled,
+    evidence,
+    told,
+    hold,
+  };
+}
+
+describe("a custom report on the web", () => {
+  it("opens the published report and offers its own run to export and keep", async () => {
+    const { viewer, open, sources } = setUp();
+    await viewer.open(REPORT);
+    assert.deepEqual(sources, [
+      { kind: "report", report_id: REPORT, view_id: null },
+    ]);
+    const deliverable = viewerDeliverable(viewer.current());
+    assert.equal(deliverable?.run?.id, open().run?.id);
+    assert.deepEqual(deliverable?.saved, { id: REPORT, access: "owner" });
+    const current = viewerCurrent(viewer.current());
+    assert.ok(current?.kind === "report");
+    assert.equal(current.run_id, open().run?.id);
+    assert.equal(current.view, null);
+  });
+
+  it("runs the reader's own filters, and offers them as a view, not a snapshot", async () => {
+    const { viewer, open, sources } = setUp();
+    await viewer.open(REPORT);
+    await viewer.change((chart) => filterReportChart(chart, { priority: "1" }));
+    assert.equal(sources.at(-1)?.kind, "definition");
+    const current = viewerCurrent(viewer.current());
+    assert.ok(current?.kind === "report");
+    assert.equal(current.run_id, null);
+    assert.deepEqual(Object.keys(current.view?.charts[0] ?? {}).sort(), [
+      "columns",
+      "dates",
+      "filters",
+      "id",
+      "measure",
+      "sort",
+    ]);
+    const kept = current.view;
+    assert.ok(kept);
+
+    await viewer.clearChanges();
+    assert.equal(sources.at(-1)?.kind, "report");
+    const view = { id: uuid(5), name: "Urgent", revision: 1, definition: kept };
+    await viewer.open(REPORT, view);
+    assert.deepEqual(sources.at(-1), {
+      kind: "report",
+      report_id: REPORT,
+      view_id: view.id,
+    });
+    assert.equal(open().savedView?.name, "Urgent");
+  });
+
+  it("shows the report as published when a saved view no longer fits", async () => {
+    const { viewer, open } = setUp();
+    const gone = newReportChart(uuid(99), "backlog_count");
+    const { title: _t, presentation: _p, group: _g, ...settings } = gone;
+    assert.ok(settings.measure === "backlog_count");
+    await viewer.open(REPORT, {
+      id: uuid(5),
+      name: "Old",
+      revision: 1,
+      definition: { charts: [settings] },
+    });
+    assert.equal(open().savedView, null);
+    assert.equal(open().notice, "view_outdated");
+  });
+});
+
+describe("access that ends", () => {
+  it("keeps nothing of the report when a check on return is refused", async () => {
+    const { viewer, reports } = setUp();
+    await viewer.open(REPORT);
+    await viewer.openRecords({ chart: CHART, group: null });
+    reports.delete(REPORT);
+    await viewer.recheck();
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+    assert.equal(viewer.records.current(), null);
+    assert.equal(viewerDeliverable(viewer.current()), null);
+    assert.equal(viewerCurrent(viewer.current()), null);
+  });
+
+  it("closes the report when a page of its records is refused", async () => {
+    const { viewer, reports } = setUp({ first: 1 });
+    await viewer.open(REPORT);
+    reports.delete(REPORT);
+    await viewer.openRecords({ chart: CHART, group: null });
+    await settled();
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+  });
+
+  it("closes its report when a download from it is refused", () => {
+    const hook = readFileSync(
+      new URL("../src/reports/viewer/useReportViewer.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      hook,
+      /kind === "gone" && was !== "gone"\) void viewer\.recheck/,
+    );
+  });
+});
+
+describe("records and the way back", () => {
+  it("returns to the same page, choice and records without a new run", async () => {
+    const { viewer, open, sources } = setUp();
+    await viewer.open(REPORT);
+    await viewer.select(CHART, { key: "1" });
+    await viewer.openRecords({ chart: TABLE, group: null });
+    const run = open().run?.id;
+    assert.equal(open().tab, uuid(21));
+    await viewer.recheck();
+    assert.equal(open().run?.id, run);
+    assert.equal(sources.length, 1);
+    assert.equal(open().tab, uuid(21));
+    assert.equal(open().selection?.key, "1");
+    assert.equal(viewer.records.current()?.ask.chart, TABLE);
+  });
+
+  it("shows only the chosen group's records in a connected chart", async () => {
+    const { viewer } = setUp({ first: 1 });
+    await viewer.open(REPORT);
+    await viewer.select(CHART, { key: "1" });
+    await viewer.openRecords({ chart: TABLE, group: null });
+    const [page] = viewer.records.current()?.pages ?? [];
+    assert.ok(page);
+    assert.deepEqual(
+      recordRows(page, "UTC").map(({ orders: [first] }) => first?.code),
+      ["WO-1", "WO-2"],
+    );
+  });
+
+  it("opens a linked report and comes back to the choice it left", async () => {
+    const { viewer, open } = setUp();
+    await viewer.open(REPORT);
+    await viewer.select(CHART, { key: "1" });
+    await viewer.followLink();
+    assert.equal(open().report.id, OTHER);
+    assert.equal(open().back, "Sample weekly report");
+    assert.deepEqual(open().arrived, { field: "priority", key: "1" });
+    assert.ok(viewerCharts(open()).every(({ effect }) => effect === "filter"));
+    await viewer.goBack();
+    assert.equal(open().report.id, REPORT);
+    assert.equal(open().selection?.key, "1");
+  });
+
+  it("stays put when the linked report isn't open to the reader", async () => {
+    const { viewer, open, reports } = setUp();
+    await viewer.open(REPORT);
+    await viewer.select(CHART, { key: "1" });
+    reports.delete(OTHER);
+    await viewer.followLink();
+    assert.equal(open().report.id, REPORT);
+    assert.equal(open().notice, "link_gone");
+  });
+});
+
+describe("a long run", () => {
+  it("goes on while the person is away, then tells them", async () => {
+    const { viewer, open, runs, hold, told, sources } = setUp();
+    hold.running = true;
+    const opening = viewer.open(REPORT);
+    await settled();
+    assert.equal(open().running, true);
+    await viewer.recheck();
+    assert.equal(sources.length, 1);
+    for (const [id, run] of runs)
+      runs.set(id, {
+        ...run,
+        state: "ready",
+        finished_at: AT,
+        results: definition.charts.map((chart) => resultOf(chart)),
+      });
+    await opening;
+    assert.equal(open().running, false);
+    assert.deepEqual(told, ["Sample weekly report"]);
+  });
+
+  it("cancels on the server and says so", async () => {
+    const { viewer, open, hold, cancelled } = setUp();
+    hold.running = true;
+    const opening = viewer.open(REPORT);
+    await settled();
+    viewer.cancel();
+    await opening;
+    assert.equal(cancelled.length, 1);
+    assert.equal(open().problem, "cancelled");
+    assert.equal(open().results, null);
+  });
+});
+
+it("asks before leaving the builder only when the draft couldn't be saved", () => {
+  const now = {
+    saved: false,
+    closed: false,
+    problem: null,
+    incomplete: null,
+    draft: { edits: { past: [{}] } },
+  };
+  assert.equal(hasUnsavedWork(now), false);
+  assert.equal(hasUnsavedWork({ ...now, problem: "no_connection" }), true);
+  assert.equal(hasUnsavedWork({ ...now, incomplete: "needs_name" }), true);
+  assert.equal(
+    hasUnsavedWork({ ...now, problem: "changed", saved: true }),
+    false,
+  );
+  assert.equal(
+    hasUnsavedWork({ ...now, problem: "changed", closed: true }),
+    false,
+  );
+});
+
+describe("the Shell", () => {
+  const shell = readFileSync(
+    new URL("../src/shell/Shell.tsx", import.meta.url),
+    "utf8",
+  );
+  const between = (start: string, end: string) => {
+    const from = shell.indexOf(start);
+    assert.ok(from >= 0, start);
+    return shell.slice(from, shell.indexOf(end, from));
+  };
+
+  it("mounts the library, viewer, builder and snapshot once each", () => {
+    for (const part of [
+      "ReportLibrary",
+      "ReportPage",
+      "ReportAuthoringPage",
+      "ReportSnapshotPage",
+    ])
+      assert.equal(
+        shell.match(new RegExp(`<${part}\\b`, "g"))?.length,
+        1,
+        part,
+      );
+  });
+
+  it("asks about unsaved edits before the library opens anything", () => {
+    const library = between("<ReportLibrary", "<Toast");
+    for (const way of [
+      "onOpenBacklogView",
+      "onOpenPmView",
+      "onOpenReport",
+      "onStartReport",
+      "onOpenDraft",
+      "onOpenSnapshot",
+    ])
+      assert.match(library, new RegExp(`${way}=\\{[^=]*=>\\s*guard\\(`), way);
+  });
+
+  it("checks access again on the way back from a record", () => {
+    assert.match(
+      shell,
+      /if \(place\.kind === "report"\) void viewer\.recheck\(\);/,
+    );
+    assert.match(
+      shell,
+      /if \(reportSource\.view === "custom"\) \{\s*showReportPlace\(reportSource\.place\);/,
+    );
+  });
+
+  it("opens an emailed report only at its own site", () => {
+    assert.match(shell, /if \(pendingReport\?\.siteId !== site\.id\) return;/);
+  });
+
+  it("leaves Ask's backlog question to the Backlog report", () => {
+    assert.match(shell, /reportView === "backlog" && !reportPage\s*\?/);
+  });
+});

@@ -52,19 +52,11 @@ it("refuses a report link without two whole ids", () => {
     assert.equal(emailLink(search), null, search);
 });
 
-it("asks Hum again, then lands on the site's nearest standard report", async () => {
-  for (const [measure, view] of [
-    ["backlog_count", "backlog"],
-    ["pm_compliance", "pm-compliance"],
-  ] as const) {
+it("asks Hum again, then lands on the report itself", async () => {
+  for (const measure of ["backlog_count", "pm_compliance"] as const) {
     const { landing, asked } = await land(200, saved(measure));
     assert.deepEqual(asked, [`/api/sites/${SITE}/reports/${REPORT}`]);
-    assert.partialDeepStrictEqual(landing, {
-      kind: "reports",
-      siteId: SITE,
-      view,
-    });
-    assert.match(landing.message, /Sample weekly report/);
+    assert.deepEqual(landing, { kind: "report", siteId: SITE, id: REPORT });
   }
 });
 
@@ -80,5 +72,5 @@ it("doesn't call a report gone when Hum couldn't check it", async () => {
   const gone = await land(404, { error: "not_found" });
   const failed = await land(500, {});
   assert.equal(failed.landing.kind, "stay");
-  assert.notEqual(failed.landing.message, gone.landing.message);
+  assert.notDeepEqual(failed.landing, gone.landing);
 });

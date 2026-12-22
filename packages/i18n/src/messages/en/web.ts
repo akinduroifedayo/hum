@@ -6800,11 +6800,95 @@ export const web = {
   },
   "web.reports-overview.cyclesLoading": "Loading PM cycles",
   "web.reports.views": "Reports",
-  "web.reports.link.standard":
-    "“{report}” can’t be shown on the web yet. These are the site’s standard reports.",
   "web.reports.link.gone": "This report isn’t available to you.",
   "web.reports.link.failed":
     "Couldn’t check this report. Open the link in the email again.",
+  "web.report-viewer.overview": "Reports overview",
+  "web.report-viewer.backTo": "Back to {report}",
+  "web.report-viewer.opening": "Opening the report",
+  "web.report-viewer.failed": "Couldn’t open this report",
+  "web.report-viewer.failedBody": "Something went wrong at our end. Try again.",
+  "web.report-viewer.failedOffline":
+    "Connect to Hum to open this report. It opens by itself when you’re back online.",
+  "web.report-viewer.gone": "Report not available",
+  "web.report-viewer.goneBody":
+    "It was deleted, or it isn’t shared with you any more.",
+  "web.report-viewer.facts": "{site} · Figures from {time}",
+  "web.report-viewer.view": "View: {view}",
+  "web.report-viewer.views": "Views",
+  "web.report-viewer.edit": "Edit report",
+  "web.report-viewer.refresh": "Refresh",
+  "web.report-viewer.editFailed":
+    "Couldn’t open this report to edit. Try again.",
+  "web.report-viewer.editRefused": "You can’t edit this report any more.",
+  "web.report-viewer.editOpening": "Opening the report’s settings",
+  "web.report-viewer.editChart": "Edit {chart}",
+  "web.report-viewer.preparing": "Preparing the figures",
+  "web.report-viewer.progress": "{done} of {total} charts",
+  "web.report-viewer.keepWorking":
+    "You can keep working. Hum tells you when it’s ready.",
+  "web.report-viewer.offline":
+    "No connection. Hum goes on checking when you’re back online.",
+  "web.report-viewer.cancel": "Cancel",
+  "web.report-viewer.cancelling": "Cancelling",
+  "web.report-viewer.ready": "{report} is ready",
+  "web.report-viewer.open": "Open report",
+  "web.report-viewer.problem.busy":
+    "Hum is still preparing another report for you. Try again when it’s done.",
+  "web.report-viewer.problem.cancelled": "Cancelled. No figures were prepared.",
+  "web.report-viewer.problem.expired":
+    "These figures are too old to show. Prepare them again.",
+  "web.report-viewer.problem.failed":
+    "Hum couldn’t prepare this. Try again, or choose fewer records.",
+  "web.report-viewer.problem.server_error":
+    "Couldn’t prepare the figures. Try again.",
+  "web.report-viewer.notice.view_outdated":
+    "Your saved view no longer fits this report, so it shows as published.",
+  "web.report-viewer.notice.link_outdated":
+    "This link no longer fits the report it opens. Its author can fix it.",
+  "web.report-viewer.notice.link_gone":
+    "The linked report isn’t available to you.",
+  "web.report-viewer.notice.link_failed":
+    "Couldn’t open the linked report. Try again.",
+  "web.report-viewer.notice.selection_failed":
+    "Couldn’t read every record for that choice, so the whole report shows.",
+  "web.report-viewer.filters": "Period and filters",
+  "web.report-viewer.clearChanges": "Undo my changes",
+  "web.report-viewer.ownChanges":
+    "Only you see these changes. Save them as a view from Views.",
+  "web.report-viewer.pages": "Pages",
+  "web.report-viewer.noFigures": "No figures for this chart yet.",
+  "web.report-viewer.pick": "Focus on a group in {chart}",
+  "web.report-viewer.pickAll": "All groups",
+  "web.report-viewer.noGroup": "Not set",
+  "web.report-viewer.filtered": "Shows only your choice.",
+  "web.report-viewer.share": "Your choice is {percent}% of this.",
+  "web.report-viewer.incomplete": "Reading every record for your choice",
+  "web.report-viewer.clearChoice": "Clear choice",
+  "web.report-viewer.openLink": "Open linked report",
+  "web.report-viewer.records.show": "View records",
+  "web.report-viewer.records.showFor": "View records behind {chart}",
+  "web.report-viewer.records.title": "Records",
+  "web.report-viewer.records.loading": "Loading records",
+  "web.report-viewer.records.none": "No records behind this figure.",
+  "web.report-viewer.records.failed": "Couldn’t load the records. Try again.",
+  "web.report-viewer.records.failedOffline":
+    "Connect to Hum to load the records.",
+  "web.report-viewer.records.more": "Show more",
+  "web.report-viewer.records.openOrder": "Open {code}",
+  "web.report-viewer.records.ongoing": "Still stopped",
+  "web.report-viewer.records.until": "Until {time}",
+  "web.report-viewer.snapshot.kind": "Snapshot",
+  "web.report-viewer.snapshot.facts":
+    "{site} · Figures from {time} · Kept by {name}",
+  "web.report-viewer.snapshot.note":
+    "This is the report as it was then. It doesn’t change.",
+  "web.report-viewer.snapshot.withheld": "Hum can’t show this snapshot now",
+  "web.report-viewer.snapshot.withheldBody":
+    "You may no longer see some of what it holds.",
+  "web.report-viewer.snapshot.gone": "Snapshot not available",
+  "web.report-viewer.snapshot.failed": "Couldn’t open this snapshot",
+  "web.report-viewer.snapshot.opening": "Opening the snapshot",
   "web.report-library.title": "Views and reports",
   "web.report-library.close": "Close views and reports",
   "web.report-library.back": "Views and reports",
