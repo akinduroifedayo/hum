@@ -1,11 +1,14 @@
 import {
   backlogReportCopy,
   judgePmCompliance,
+  openingPmComplianceView,
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
   type PmComplianceBreakdownKind,
   type PmComplianceCycle,
+  type PmComplianceFilterField,
   type PmComplianceFilters,
+  type PmCompliancePresentation,
   type PmComplianceState,
   type PmComplianceSubset,
   type PmComplianceSwitchedOff,
@@ -15,8 +18,11 @@ import {
   type PmRecoveryRow,
   pmComplianceBreakdown,
   pmComplianceCycleLine,
+  pmComplianceFilterFields,
   pmComplianceGroupCode,
   pmComplianceGroupTotals,
+  pmComplianceLead,
+  pmCompliancePresentations,
   pmComplianceScopeCycles,
   pmRecoveryChooseText,
   pmRecoveryPlanCopy,
@@ -43,6 +49,7 @@ import {
   OptionSheet,
   SecondaryAction,
   Section,
+  Segments,
   SkeletonRows,
 } from "../asset-types/ui";
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
@@ -67,6 +74,8 @@ import {
   datesText,
   dayText,
   doneOnTimeText,
+  filterChoices,
+  filterFieldText,
   filterLines,
   floatsText,
   groupName,
@@ -79,6 +88,7 @@ import {
   offNote,
   offPeriodText,
   outcomeText,
+  presentationText,
   quoteText,
   rangeText,
   rateText,
@@ -120,6 +130,7 @@ import {
 } from "./model.ts";
 import { PeriodComparison } from "./PeriodComparison";
 import { type RecoveryPlanning, RecoveryPlanSheet } from "./RecoveryPlanSheet";
+import { SaveViewSheet, type SaveViewSheetProps } from "./SaveViewSheet";
 import type { ComplianceStore, Slot } from "./store.ts";
 
 const noStore = { subscribe: () => () => {}, version: () => 0 };
@@ -169,6 +180,7 @@ export function NumberCard({
   site,
   part = false,
   history,
+  historyFirst = false,
   onOpenOutcome,
   tone,
   lifted,
@@ -180,6 +192,8 @@ export function NumberCard({
   /** Filtered to part of the site, which no target judges. */
   part?: boolean;
   history?: ReactNode;
+  /** Draws the history above the number. */
+  historyFirst?: boolean;
   onOpenOutcome?: (outcome: PmCycleOutcome) => void;
   tone: "amber" | "clear" | null;
   lifted: boolean;
@@ -207,6 +221,7 @@ export function NumberCard({
             },
       ]}
     >
+      {historyFirst ? history : null}
       <View
         style={{
           flexDirection: "row",
@@ -285,7 +300,7 @@ export function NumberCard({
       {!history && site.due > 0 ? (
         <OutcomeBar totals={site} onOpen={onOpenOutcome} />
       ) : null}
-      {history}
+      {historyFirst ? null : history}
       {onOpenOutcome ? children : null}
     </View>
   );
@@ -524,8 +539,12 @@ export interface ComplianceReportProps {
   /** The suggested plan, under the work needing attention (#1265), given how many changes were made there by hand. */
   recoveryPlan?: ((changes: number) => ReactNode) | undefined;
   store: ComplianceStore;
-  /** A saved view's range and filters to open with. */
-  opening?: Pick<PmComplianceViewSettings, "range" | "filters"> | null;
+  /** The view to open with, saved or carried over from Reports. */
+  opening?: PmComplianceViewSettings | null;
+  /** Where the person's own views are saved. */
+  views?: SaveViewSheetProps["views"] | null;
+  /** Told the filters in use, on opening and at each change. */
+  onFilters?: (filters: PmComplianceFilters) => void;
   ask?: AskParts | null;
   siteName: string;
   timeZone: string;
@@ -543,6 +562,8 @@ export interface ComplianceReportProps {
 export function PmComplianceReport({
   store,
   opening = null,
+  views = null,
+  onFilters,
   ask,
   siteName,
   timeZone,
@@ -558,6 +579,9 @@ export function PmComplianceReport({
   useComplianceStore(store);
   const [pick, setPick] = useState(() => pickFrom(opening?.range));
   const [filters, setFilters] = useState(opening?.filters ?? wholeSiteFilters);
+  const [presentation, setPresentation] = useState(
+    opening?.presentation ?? openingPmComplianceView.presentation,
+  );
   const [trail, setTrail] = useState<CompliancePage[]>([]);
   const shown = useRef(pick.shown);
   shown.current = pick.shown;
@@ -567,6 +591,9 @@ export function PmComplianceReport({
   useEffect(() => {
     if (online) void store.loadSummary(shown.current, filters);
   }, [store, online, filters]);
+  useEffect(() => {
+    onFilters?.(filters);
+  }, [onFilters, filters]);
 
   const choose = (range: PmComplianceRange) => {
     const next = pickRange(pick, range);
@@ -582,8 +609,8 @@ export function PmComplianceReport({
       );
     });
   };
-  const clearFilters = () => {
-    setFilters(wholeSiteFilters);
+  const showFilters = (next: PmComplianceFilters) => {
+    setFilters(next);
     setPick((was) => ({ ...was, asked: null, failed: null }));
   };
 
@@ -608,7 +635,10 @@ export function PmComplianceReport({
           siteName={siteName}
           pick={pick}
           filters={filters}
-          onClearFilters={clearFilters}
+          onFilters={showFilters}
+          presentation={presentation}
+          onPresentation={setPresentation}
+          views={views}
           timeZone={timeZone}
           online={online}
           onChoose={choose}
@@ -704,7 +734,10 @@ function ReportPage({
   siteName,
   pick,
   filters,
-  onClearFilters,
+  onFilters,
+  presentation,
+  onPresentation,
+  views,
   timeZone,
   online,
   onChoose,
@@ -716,17 +749,20 @@ function ReportPage({
   siteName: string;
   pick: RangePick;
   filters: PmComplianceFilters;
-  onClearFilters: () => void;
+  onFilters: (filters: PmComplianceFilters) => void;
+  presentation: PmCompliancePresentation;
+  onPresentation: (presentation: PmCompliancePresentation) => void;
+  views: SaveViewSheetProps["views"] | null;
   timeZone: string;
   online: boolean;
   onChoose: (range: PmComplianceRange) => void;
   back: { label: string; onPress: () => void };
   onOpen: (page: CompliancePage) => void;
 }) {
-  const { platform } = useShell();
+  const { colors, platform } = useShell();
   const pad = usePad();
-  const [sheet, setSheet] = useState<"menu" | "dates" | null>(null);
-  // The range can't change without a connection, so its sheet closes too.
+  const [sheet, setSheet] = useState<"menu" | "dates" | "save" | null>(null);
+  // None of these work without a connection, so an open sheet closes too.
   useEffect(() => {
     if (!online) setSheet(null);
   }, [online]);
@@ -771,19 +807,38 @@ function ReportPage({
             onPress={() => setSheet("menu")}
           />
         ) : null}
-        {part && slot.status !== "gone" ? (
-          <Section
-            title={complianceCopy.filters}
-            action={{
-              label: backlogReportCopy.clearFilters,
-              onPress: onClearFilters,
-            }}
-            foot={complianceCopy.filtersNote}
-          >
-            {filterLines(filters, copy).map(({ field, label, value }) => (
-              <InfoRow key={field} plain label={label} detail={value} />
-            ))}
-          </Section>
+        {(online || part) && slot.status !== "gone" ? (
+          <ReportFilters
+            store={store}
+            range={pick.shown}
+            filters={filters}
+            copy={copy}
+            online={online}
+            onChange={onFilters}
+          />
+        ) : null}
+        {copy && slot.status !== "gone" ? (
+          <View style={[pad, styles.section]}>
+            <HumText type="body" color={colors.textSecondary}>
+              {complianceCopy.showFirst}
+            </HumText>
+            <Segments
+              label={complianceCopy.showFirst}
+              choices={pmCompliancePresentations.map((value) => ({
+                value,
+                label: presentationText(value),
+              }))}
+              value={presentation}
+              onChange={onPresentation}
+              stackLarge
+            />
+            {online && views ? (
+              <SecondaryAction
+                label={complianceCopy.saveView}
+                onPress={() => setSheet("save")}
+              />
+            ) : null}
+          </View>
         ) : null}
         {!online && copy ? (
           <View style={pad}>
@@ -820,6 +875,7 @@ function ReportPage({
         ) : (
           <ReportBody
             copy={copy}
+            presentation={presentation}
             fresh={fresh}
             online={online}
             timeZone={timeZone}
@@ -869,12 +925,104 @@ function ReportPage({
             }}
           />
         ) : null}
+        {sheet === "save" && views && copy ? (
+          <SaveViewSheet
+            views={views}
+            settings={{ range: pick.shown, filters, presentation }}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
       </PushedPage>
       {failed && online && snackbar ? (
         <RefreshFailed
           title={complianceCopy.loadFailed}
           body={complianceCopy.errorBody(rangeText(pick.shown))}
           onRetry={retry}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ReportFilters({
+  store,
+  range,
+  filters,
+  copy,
+  online,
+  onChange,
+}: {
+  store: ComplianceStore;
+  range: PmComplianceRange;
+  filters: PmComplianceFilters;
+  copy: PmComplianceAnswer | null;
+  online: boolean;
+  onChange: (filters: PmComplianceFilters) => void;
+}) {
+  const every = "";
+  const [picking, setPicking] = useState<PmComplianceFilterField | null>(null);
+  useEffect(() => {
+    if (!online) setPicking(null);
+  }, [online]);
+  // A filtered report lists only its own groups, so choices come from the site.
+  const site = store.summary(range);
+  const lines = filterLines(filters, copy ?? site.saved?.value ?? null);
+  const fields = online
+    ? pmComplianceFilterFields
+    : lines.map(({ field }) => field);
+  const lineOf = (field: PmComplianceFilterField) =>
+    lines.find((line) => line.field === field);
+  const pick = (field: PmComplianceFilterField) => {
+    if (site.status !== "ok") void store.loadSummary(range);
+    setPicking(field);
+  };
+  const optionsOf = (field: PmComplianceFilterField) => {
+    const choices = filterChoices(field, site.saved?.value ?? copy);
+    const id = filters[field];
+    const line = lineOf(field);
+    return [
+      { id: every, label: filterFieldText(field).all },
+      ...choices,
+      ...(id !== null && line && !choices.some((choice) => choice.id === id)
+        ? [{ id, label: line.value }]
+        : []),
+    ];
+  };
+  const part = partOfSite(filters);
+  return (
+    <>
+      <Section
+        title={complianceCopy.filters}
+        action={
+          part
+            ? {
+                label: backlogReportCopy.clearFilters,
+                onPress: () => onChange(wholeSiteFilters),
+              }
+            : undefined
+        }
+        foot={part ? complianceCopy.filtersNote : undefined}
+      >
+        {fields.map((field) => (
+          <InfoRow
+            key={field}
+            plain={!online}
+            label={filterFieldText(field).label}
+            detail={lineOf(field)?.value ?? filterFieldText(field).all}
+            onPress={online ? () => pick(field) : undefined}
+          />
+        ))}
+      </Section>
+      {picking ? (
+        <OptionSheet
+          title={filterFieldText(picking).label}
+          selected={filters[picking] ?? every}
+          options={optionsOf(picking)}
+          onPick={(id) => {
+            setPicking(null);
+            onChange({ ...filters, [picking]: id === every ? null : id });
+          }}
+          onClose={() => setPicking(null)}
         />
       ) : null}
     </>
@@ -1015,6 +1163,7 @@ function DatesSheet({
 
 function ReportBody({
   copy,
+  presentation,
   fresh,
   online,
   timeZone,
@@ -1023,6 +1172,7 @@ function ReportBody({
   onOpenGroup,
 }: {
   copy: PmComplianceAnswer;
+  presentation: PmCompliancePresentation;
   fresh: boolean;
   online: boolean;
   timeZone: string;
@@ -1040,12 +1190,24 @@ function ReportBody({
   const siteGroup: PmComplianceGroup = part
     ? { kind: "site", part: true }
     : { kind: "site" };
+  const lead = pmComplianceLead(presentation, copy);
+  const comparison = copy.comparison ? (
+    <PeriodComparison
+      value={copy}
+      comparison={copy.comparison}
+      onOpen={(period) =>
+        onOpenCycles({ number: "due", group: siteGroup, period })
+      }
+    />
+  ) : null;
   return (
     <>
+      {lead === "comparison" ? comparison : null}
       <View style={pad}>
         <NumberCard
           site={site}
           part={part}
+          historyFirst={lead === "timeline"}
           history={
             copy.periods?.length && site.due > 0 ? (
               <CycleTimeline
@@ -1116,15 +1278,7 @@ function ReportBody({
         </NumberCard>
       </View>
       <GroupNumbers totals={site} group={siteGroup} onOpen={onOpenCycles} />
-      {copy.comparison ? (
-        <PeriodComparison
-          value={copy}
-          comparison={copy.comparison}
-          onOpen={(period) =>
-            onOpenCycles({ number: "due", group: siteGroup, period })
-          }
-        />
-      ) : null}
+      {lead === "comparison" ? null : comparison}
       {copy.crews.length > 0 ? (
         <Section
           foldable

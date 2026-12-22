@@ -66,6 +66,7 @@ import {
   type AskParts,
   useAskPage,
 } from "../ask/AskHum";
+import { askPmFilters, askPmNote } from "../ask/pm-scope.ts";
 import {
   askReviewStands,
   askScopeHere,
@@ -143,7 +144,10 @@ import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { complianceCopy } from "../pm-compliance/copy.ts";
-import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
+import {
+  PM_COMPLIANCE_START,
+  wholeSiteFilters,
+} from "../pm-compliance/model.ts";
 import {
   PmComplianceReport,
   useComplianceStore,
@@ -1402,6 +1406,7 @@ function Frame({
   const [complianceSite, setComplianceSite] = useState<string | null>(null);
   const [complianceView, setComplianceView] =
     useState<PmComplianceViewSettings | null>(null);
+  const [complianceFilters, setComplianceFilters] = useState(wholeSiteFilters);
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
@@ -1563,6 +1568,7 @@ function Frame({
   // The next open starts fresh, not with the last saved view.
   useEffect(() => {
     if (!complianceOpen) setComplianceView(null);
+    if (!complianceOpen) setComplianceFilters(wholeSiteFilters);
   }, [complianceOpen]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
@@ -2275,8 +2281,11 @@ function Frame({
       : reportOpen || tab === "reports"
         ? "reports"
         : null,
-    // Backlog's filters say nothing about PM compliance or a custom report.
-    filters: complianceOpen || customOpen ? undefined : backlog?.view().filters,
+    filters: customOpen
+      ? undefined
+      : complianceOpen
+        ? askPmFilters(complianceFilters)
+        : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   useAskPage(
@@ -2336,6 +2345,11 @@ function Frame({
           <AskHumPanel
             ask={ask}
             here={askHere}
+            note={
+              complianceOpen && askHere.source === "reports"
+                ? askPmNote(complianceFilters)
+                : null
+            }
             timeZone={site.time_zone}
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
@@ -3583,6 +3597,17 @@ function Frame({
           }
           store={compliance}
           opening={complianceView}
+          onFilters={setComplianceFilters}
+          views={
+            reportsOverview
+              ? {
+                  api: reportsOverview.pmViews,
+                  onSaved: (name) =>
+                    showMessage(complianceCopy.viewSaved(name)),
+                  onLost: reportsOverview.onLost,
+                }
+              : null
+          }
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}

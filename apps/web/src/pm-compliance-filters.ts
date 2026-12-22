@@ -4,7 +4,6 @@ import {
   type PmComplianceAnswer,
   type PmComplianceFilterField,
   type PmComplianceFilters,
-  type PmCompliancePresentation,
   type PmComplianceRange,
   type PmComplianceScope,
   pmComplianceFilterFields,
@@ -12,6 +11,8 @@ import {
   pmComplianceQuery,
   pmComplianceSummaryQuery,
 } from "@hum/session";
+
+export { pmComplianceLead } from "@hum/session";
 
 /** What one set of numbers was asked for. */
 export interface PmComplianceAsk {
@@ -105,21 +106,4 @@ export function pmComplianceFilterChoices(
     location: of("location"),
     plan: of("plan"),
   };
-}
-
-/** What the report opens with. A part with nothing to draw gives way to the headline. */
-export function pmComplianceLead(
-  presentation: PmCompliancePresentation,
-  value: Pick<PmComplianceAnswer, "site" | "periods" | "comparison">,
-): PmCompliancePresentation {
-  switch (presentation) {
-    case "timeline":
-      return value.periods?.length && value.site.due > 0
-        ? "timeline"
-        : "headline";
-    case "comparison":
-      return value.comparison ? "comparison" : "headline";
-    case "headline":
-      return "headline";
-  }
 }

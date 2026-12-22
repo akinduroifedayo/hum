@@ -384,6 +384,8 @@ export function AskHumPanel({
   ask: AskHum;
   /** What the page shown is about. */
   here: AskScope;
+  /** What a conversation about this page leaves out, when it covers less. */
+  note?: string | null;
   timeZone: string;
   /** Whether this phone holds the job, so its page can open. */
   hasOrder: (id: string) => boolean;
@@ -399,6 +401,7 @@ export function AskHumPanel({
 function AskSheet({
   ask,
   here,
+  note = null,
   timeZone,
   hasOrder,
   onFetchOrder,
@@ -525,6 +528,11 @@ function AskSheet({
                     }
                     onPress={() => startAt(here)}
                   />
+                ) : null}
+                {note && ready && switchTo === null ? (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {note}
+                  </HumText>
                 ) : null}
                 {switchTo ? (
                   <TextButton

@@ -192,6 +192,7 @@ const parts = [
   "PushedPage",
   "SecondaryAction",
   "Section",
+  "Segments",
   "SkeletonBars",
   "SkeletonRows",
 ];
@@ -258,6 +259,7 @@ function opened(
   recoveryPlan: ComplianceReportProps["recoveryPlan"] = undefined,
   ask: ComplianceReportProps["ask"] = null,
   opening: ComplianceReportProps["opening"] = null,
+  over: Partial<ComplianceReportProps> = {},
 ) {
   const m = mount(
     { ...world, platform },
@@ -279,6 +281,7 @@ function opened(
     recoveryPlan,
     ask,
     opening,
+    ...over,
   };
   return async (now = online) => {
     props.online = now;
@@ -685,8 +688,12 @@ describe("a saved PM compliance view reopened on a phone", () => {
       crew: "c1",
       asset: "gone",
     },
+    presentation: "timeline",
   } as const;
-  function filtered() {
+  function filtered(
+    over: Partial<ComplianceReportProps> = {},
+    more: Record<string, unknown> = {},
+  ) {
     const asked: [string, model.PmComplianceRange, unknown][] = [];
     const store = complianceStore({
       api: {
@@ -714,7 +721,7 @@ describe("a saved PM compliance view reopened on a phone", () => {
       store,
       true,
       "ios",
-      {},
+      more,
       undefined,
       null,
       null,
@@ -722,6 +729,7 @@ describe("a saved PM compliance view reopened on a phone", () => {
       undefined,
       null,
       opening,
+      over,
     );
     return { asked, show };
   }
@@ -766,6 +774,150 @@ describe("a saved PM compliance view reopened on a phone", () => {
     ]);
     assert.equal(title(drawn), "Dallas Plant 02 · Whole site");
     assert.ok(said(drawn).includes("No target set"));
+  });
+
+  it("shows first the part the view was saved with", async () => {
+    const { store, replies } = phone();
+    const due = { from: "2026-11-13", to: "2026-12-12", due: 3, on_time: 2 };
+    const before = { from: "2026-10-14", to: "2026-11-12", due: 4, on_time: 3 };
+    replies.summary = {
+      kind: "ok",
+      value: session.parsePmComplianceAnswer({
+        ...report,
+        periods: [due],
+        comparison: {
+          previous: { ...before, left_out: 0 },
+          recorded_from: "2025-01-01",
+          trend: { current: [], previous: [] },
+        },
+      }),
+    };
+    const order = async (presentation: session.PmCompliancePresentation) => {
+      const drawn = await opened(
+        store,
+        true,
+        "ios",
+        { CycleTimeline: stub("CycleTimeline") },
+        undefined,
+        null,
+        null,
+        undefined,
+        undefined,
+        null,
+        { ...session.openingPmComplianceView, presentation },
+      )();
+      assert.equal(named(drawn, "Segments")[0]?.value, presentation);
+      const drawnAs = (name: string) =>
+        drawn.parts.findIndex(
+          (p) => typeof p.type === "function" && p.type.name === name,
+        );
+      const places: [string, number][] = [
+        [
+          "rate",
+          drawn.parts.findIndex(
+            (p) => p.type === "HumText" && p.props.children === "67%",
+          ),
+        ],
+        ["timeline", drawnAs("CycleTimeline")],
+        ["comparison", drawnAs("PeriodComparison")],
+      ];
+      assert.ok(places.every(([, at]) => at >= 0));
+      return places.sort((a, b) => a[1] - b[1]).map(([name]) => name);
+    };
+    assert.deepEqual(await order("headline"), [
+      "rate",
+      "timeline",
+      "comparison",
+    ]);
+    assert.deepEqual(await order("timeline"), [
+      "timeline",
+      "rate",
+      "comparison",
+    ]);
+    assert.equal((await order("comparison"))[0], "comparison");
+  });
+
+  const pressRow = (drawn: Drawn, label: string) => {
+    const row = named(drawn, "InfoRow").find((part) => part.label === label);
+    assert.ok(typeof row?.onPress === "function", label);
+    row.onPress();
+  };
+
+  it("offers the whole site's groups, keeps one that is gone, and tells the shell", async () => {
+    const heard: session.PmComplianceFilters[] = [];
+    const { asked, show } = filtered({
+      onFilters: (filters) => heard.push(filters),
+    });
+    const ids = async () => {
+      const sheet = named(await show(), "OptionSheet")[0];
+      assert.ok(sheet);
+      return (sheet.options as { id: string }[]).map(({ id }) => id);
+    };
+    pressRow(await show(), "Asset");
+    assert.deepEqual(await ids(), ["", "gone"]);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(asked[1], ["summary", opening.range, undefined]);
+    const assets = named(await show(), "OptionSheet")[0];
+    assert.ok(typeof assets?.onClose === "function");
+    assets.onClose();
+
+    pressRow(await show(), "Crew");
+    assert.deepEqual(await ids(), ["", "c1"]);
+    const crews = named(await show(), "OptionSheet")[0];
+    assert.ok(typeof crews?.onPick === "function");
+    crews.onPick("");
+    const drawn = await show();
+    const next = { ...opening.filters, crew: null };
+    assert.deepEqual(asked.at(-1), ["summary", opening.range, next]);
+    assert.deepEqual(heard, [opening.filters, next]);
+    assert.equal(named(drawn, "OptionSheet").length, 0);
+    assert.equal(
+      named(drawn, "InfoRow").find((row) => row.label === "Crew")?.detail,
+      "All crews",
+    );
+  });
+
+  it("saves the range, filters and part on screen, only with a connection", async () => {
+    const views = {
+      api: { save: async () => assert.fail("the sheet saves, not the page") },
+      onSaved: () => {},
+      onLost: () => {},
+    };
+    const { show } = filtered(
+      { views },
+      { SaveViewSheet: stub("SaveViewSheet") },
+    );
+    const segments = named(await show(), "Segments")[0];
+    assert.ok(typeof segments?.onChange === "function");
+    segments.onChange("comparison");
+    const button = named(await show(), "SecondaryAction").find(
+      (part) => part.label === copy.complianceCopy.saveView,
+    );
+    assert.ok(typeof button?.onPress === "function");
+    button.onPress();
+    assert.deepEqual(named(await show(), "SaveViewSheet")[0]?.settings, {
+      ...opening,
+      presentation: "comparison",
+    });
+
+    await show(false);
+    const offline = await show(false);
+    assert.equal(named(offline, "SaveViewSheet").length, 0);
+    assert.ok(
+      named(offline, "SecondaryAction").every(
+        (part) => part.label !== copy.complianceCopy.saveView,
+      ),
+    );
+    const rows = named(offline, "InfoRow").filter((row) =>
+      ["Crew", "Asset", "Location", "PM"].includes(String(row.label)),
+    );
+    assert.deepEqual(
+      rows.map(({ label, plain }) => [label, plain]),
+      [
+        ["Crew", true],
+        ["Asset", true],
+      ],
+    );
   });
 });
 

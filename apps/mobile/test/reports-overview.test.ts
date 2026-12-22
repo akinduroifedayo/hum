@@ -708,6 +708,7 @@ function screen({
     onLost: () => assert.fail("no session ends here"),
   });
   const opened: string[] = [];
+  const carried: session.PmComplianceViewSettings[] = [];
   const m = mount(
     { ...world, fontScale },
     "reports/ReportsOverview.tsx",
@@ -764,6 +765,8 @@ function screen({
     onOpenOrder: (id: string) => opened.push(id),
     onOpenBacklog: () => opened.push("backlog"),
     onOpenCompliance: () => {},
+    onOpenComplianceView: (settings: session.PmComplianceViewSettings) =>
+      carried.push(settings),
     onOpenPm: null,
     onLost: () => {},
   };
@@ -771,6 +774,7 @@ function screen({
     overview,
     store,
     opened,
+    carried,
     async show(
       change: {
         online?: boolean;
@@ -831,6 +835,32 @@ describe("the overview on the phone", () => {
       amber: false,
     });
     assert.equal(named(drawn, "TrendChart")[0]?.limit, null);
+  });
+
+  it("opens PM compliance on the dates and place its number covers", async () => {
+    const page = screen({
+      live,
+      compliance: {
+        summary: () => ({ saved: null, status: "ok" }),
+        loadSummary: async () => "ok",
+      },
+    });
+    const { from, to } = model.overviewPeriod(
+      page.overview.view().weeks,
+      new Date(page.overview.now()),
+      ZONE,
+    );
+    const range = { kind: "dates", from, to };
+    call(measure(await page.show(), "PM compliance")?.onPress);
+    page.store.show(
+      session.filterBacklog(session.openingBacklogView, "asset", ASSET),
+    );
+    call(measure(await page.show(), "PM compliance")?.onPress);
+    const whole = { ...session.openingPmComplianceView, range };
+    assert.deepEqual(page.carried, [
+      whole,
+      { ...whole, filters: { ...whole.filters, asset: ASSET } },
+    ]);
   });
 
   it("narrows only the records from a bar and a trend date", async () => {
@@ -1879,6 +1909,10 @@ describe("the overview in the signed-in app", () => {
     assert.match(
       shell,
       /<PmComplianceReport[\s\S]*?opening=\{complianceView\}/,
+    );
+    assert.match(
+      shell,
+      /<PmComplianceReport[\s\S]*?api: reportsOverview\.pmViews,/,
     );
     assert.match(shell, /if \(!complianceOpen\) setComplianceView\(null\);/);
     assert.match(

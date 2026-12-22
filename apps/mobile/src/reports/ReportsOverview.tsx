@@ -25,6 +25,7 @@ import {
   judgeBacklogSelection,
   judgePmCompliance,
   measureBacklogBy,
+  openingPmComplianceView,
   type PmComplianceAnswer,
   pmComplianceCycleId,
   pmComplianceCycleLine,
@@ -413,7 +414,13 @@ function Report({
           pmPartial={pmIgnores(filters)}
           online={online}
           onOpenBacklog={onOpenBacklog}
-          onOpenCompliance={onOpenCompliance}
+          onOpenCompliance={() =>
+            onOpenComplianceView({
+              ...openingPmComplianceView,
+              range: { kind: "dates", from: period.from, to: period.to },
+              filters: pmFiltersOf(filters) ?? openingPmComplianceView.filters,
+            })
+          }
         />
         {shown.compare && start ? (
           <HumText type="meta" color={colors.textSecondary}>

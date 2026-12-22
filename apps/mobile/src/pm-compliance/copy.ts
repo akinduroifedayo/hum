@@ -9,12 +9,14 @@ import {
   type PmComplianceNumber,
   type PmComplianceOffPeriod,
   type PmCompliancePerson,
+  type PmCompliancePresentation,
   type PmComplianceState,
   type PmComplianceSubset,
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
   type PmRecoveryRow,
+  pmComplianceBreakdown,
   pmComplianceCycleLine,
   pmComplianceFilterFields,
   pmComplianceGroupCode,
@@ -114,12 +116,64 @@ export function siteText(site: string, part = false): string {
     : t("mobile.pm-compliance.siteScope", { site });
 }
 
-const filterNames: Record<PmComplianceFilterField, string> = {
-  crew: t("mobile.pm-compliance.filters.crew"),
-  asset: t("mobile.pm-compliance.filters.asset"),
-  location: t("mobile.pm-compliance.filters.location"),
-  plan: t("mobile.pm-compliance.filters.plan"),
-};
+export function filterFieldText(field: PmComplianceFilterField): {
+  label: string;
+  all: string;
+} {
+  switch (field) {
+    case "crew":
+      return {
+        label: t("mobile.pm-compliance.filters.crew"),
+        all: t("mobile.pm-compliance.filters.allCrews"),
+      };
+    case "asset":
+      return {
+        label: t("mobile.pm-compliance.filters.asset"),
+        all: t("mobile.pm-compliance.filters.allAssets"),
+      };
+    case "location":
+      return {
+        label: t("mobile.pm-compliance.filters.location"),
+        all: t("mobile.pm-compliance.filters.allLocations"),
+      };
+    case "plan":
+      return {
+        label: t("mobile.pm-compliance.filters.plan"),
+        all: t("mobile.pm-compliance.filters.allPlans"),
+      };
+  }
+}
+
+/** What a filter can pick: only what the report already shows this person. */
+export function filterChoices(
+  field: PmComplianceFilterField,
+  answer: PmComplianceAnswer | null,
+): { id: string; label: string; detail?: string }[] {
+  if (!answer) return [];
+  if (field === "crew")
+    return answer.crews.map(({ crew }) => ({
+      id: crew?.id ?? "none",
+      label: groupName({ kind: "crew", crew }),
+    }));
+  return pmComplianceBreakdown(answer, field).map(({ id, code, group }) => ({
+    id,
+    label: groupName(group),
+    ...(code ? { detail: code } : {}),
+  }));
+}
+
+export function presentationText(
+  presentation: PmCompliancePresentation,
+): string {
+  switch (presentation) {
+    case "headline":
+      return t("mobile.pm-compliance.showFirst.headline");
+    case "timeline":
+      return t("mobile.pm-compliance.showFirst.timeline");
+    case "comparison":
+      return t("mobile.pm-compliance.showFirst.comparison");
+  }
+}
 
 /** Each filter in use, named from the report it was read with. */
 export function filterLines(
@@ -147,7 +201,13 @@ export function filterLines(
     const id = filters[field];
     return id === null
       ? []
-      : [{ field, label: filterNames[field], value: nameOf(field, id) }];
+      : [
+          {
+            field,
+            label: filterFieldText(field).label,
+            value: nameOf(field, id),
+          },
+        ];
   });
 }
 
@@ -526,4 +586,9 @@ export const complianceCopy = {
   openReport: t("mobile.pm-compliance.home.openReport"),
   filters: t("mobile.pm-compliance.filters.title"),
   filtersNote: t("mobile.pm-compliance.filters.note"),
+  showFirst: t("mobile.pm-compliance.showFirst"),
+  saveView: t("mobile.pm-compliance.views.open"),
+  save: t("mobile.pm-compliance.views.save"),
+  saves: t("mobile.pm-compliance.views.saves"),
+  viewSaved: (name: string) => t("mobile.pm-compliance.views.saved", { name }),
 };

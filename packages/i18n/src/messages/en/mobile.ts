@@ -40,6 +40,9 @@ export const mobile = {
   "mobile.ask.question": "Your question",
   "mobile.ask.placeholder": "Ask about these jobs",
   "mobile.ask.send": "Send question",
+  "mobile.ask.pmScope":
+    "Ask Hum answers about Backlog jobs now, not PM compliance or this report’s dates.",
+  "mobile.ask.pmUnused": "It doesn’t use these filters: {filters}.",
   "mobile.sites.one": "1 person",
   "mobile.sites.people": "{count} people",
   "mobile.pmHistory.chart": "Due cycles by date",
@@ -5324,6 +5327,20 @@ export const mobile = {
   "mobile.pm-compliance.filters.unread": "Name not loaded",
   "mobile.pm-compliance.filters.note":
     "PM work needing attention still covers the whole site.",
+  "mobile.pm-compliance.filters.allCrews": "All crews",
+  "mobile.pm-compliance.filters.allAssets": "All assets",
+  "mobile.pm-compliance.filters.allLocations": "All locations",
+  "mobile.pm-compliance.filters.allPlans": "All PMs",
+  "mobile.pm-compliance.showFirst": "Show first",
+  "mobile.pm-compliance.showFirst.headline": "Headline",
+  "mobile.pm-compliance.showFirst.timeline": "Timeline",
+  "mobile.pm-compliance.showFirst.comparison": "Comparison",
+  "mobile.pm-compliance.views.open": "Save this view",
+  "mobile.pm-compliance.views.save": "Save view",
+  "mobile.pm-compliance.views.saves":
+    "Saves the range, the filters and what shows first. Last 7, 30 or 90 days moves with today. Dates you chose stay as they are.",
+  "mobile.pm-compliance.views.saved":
+    "Saved “{name}”. Open it from Views in Reports.",
   "mobile.pm-compliance.noCrew": "No crew",
   "mobile.pm-compliance.targetAtLeast": "target at least {target}%",
   "mobile.pm-compliance.belowTarget": "Below target",

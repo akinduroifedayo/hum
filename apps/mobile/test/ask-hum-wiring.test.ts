@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import * as session from "@hum/session";
+import { askPmFilters, askPmNote } from "../src/ask/pm-scope.ts";
 import {
   type AskReview,
   askOrderDraft,
@@ -83,6 +84,57 @@ describe("what Ask Hum is asked about", () => {
       filters,
       from: null,
     });
+  });
+
+  it("takes a PM view's asset and location, and names what it leaves out", () => {
+    const none = session.openingPmComplianceView.filters;
+    const both = { ...none, asset: "as-1", location: "loc-1" };
+    assert.deepEqual(askPmFilters(both), {
+      ...session.openingBacklogView.filters,
+      asset: "as-1",
+      location: "loc-1",
+    });
+    const scope =
+      "Ask Hum answers about Backlog jobs now, not PM compliance or this report’s dates.";
+    assert.equal(askPmNote(none), scope);
+    assert.equal(askPmNote(both), scope);
+    assert.equal(
+      askPmNote({ ...both, crew: "none", plan: "pm-1" }),
+      `${scope} It doesn’t use these filters: Crew, PM.`,
+    );
+
+    const unplaced = { ...none, location: "none" };
+    assert.deepEqual(
+      askPmFilters(unplaced),
+      session.openingBacklogView.filters,
+    );
+    assert.equal(
+      askPmNote(unplaced),
+      `${scope} It doesn’t use these filters: Location.`,
+    );
+  });
+
+  it("follows the PM report's filters while it is open", () => {
+    const shell = readFileSync(
+      new URL("../src/shell/PhoneShell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      shell,
+      /filters: complianceOpen\s*\? askPmFilters\(complianceFilters\)\s*: backlog\?\.view\(\)\.filters,/,
+    );
+    assert.match(
+      shell,
+      /<PmComplianceReport[\s\S]*?onFilters=\{setComplianceFilters\}/,
+    );
+    assert.match(
+      shell,
+      /if \(!complianceOpen\) setComplianceFilters\(wholeSiteFilters\);/,
+    );
+    assert.match(
+      shell,
+      /<AskHumPanel[\s\S]*?note=\{\s*complianceOpen && askHere\.source === "reports"\s*\? askPmNote\(complianceFilters\)/,
+    );
   });
 });
 
