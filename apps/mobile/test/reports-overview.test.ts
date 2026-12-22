@@ -7,6 +7,7 @@ import type { BacklogError } from "../src/backlog/api.ts";
 import { backlogStore } from "../src/backlog/store.ts";
 import * as complianceText from "../src/pm-compliance/copy.ts";
 import type { ComplianceStore } from "../src/pm-compliance/store.ts";
+import { readStatus } from "../src/pms/contents.ts";
 import * as exporting from "../src/reports/export-report.ts";
 import * as exportStores from "../src/reports/export-store.ts";
 import {
@@ -984,6 +985,181 @@ describe("the overview on the phone", () => {
     assert.deepEqual(actions(await page.show({ online: false })), [
       "Edit report",
     ]);
+  });
+
+  const openSheet = async (page: ReturnType<typeof screen>, label: string) => {
+    await page.show();
+    const action = named(await page.show(), "Action").find(
+      (each) => each.label === label,
+    );
+    call(action?.onPress);
+    return { drawn: await page.show(), press: action?.onPress };
+  };
+
+  it("closes the export sheet offline, and a late choice sends nothing", async () => {
+    const { store: exporter, calls } = exporterWith();
+    const page = screen({ live, exporter });
+    const { drawn } = await openSheet(page, "Export CSV");
+    const pick = named(drawn, "OptionSheet")[0]?.onPick;
+    const offline = await page.show({ online: false });
+    assert.equal(named(offline, "OptionSheet").length, 0);
+    call(pick, "summary_csv");
+    await settle();
+    assert.deepEqual(calls, []);
+    assert.equal(exporter.state().kind, "idle");
+
+    const back = await page.show({ online: true });
+    assert.equal(named(back, "OptionSheet").length, 0);
+    const again = await openSheet(page, "Export CSV");
+    call(named(again.drawn, "OptionSheet")[0]?.onPick, "summary_csv");
+    await settle();
+    assert.equal(calls[0], "start");
+  });
+
+  it("closes Views offline, and a late press opens no sheet on reconnect", async () => {
+    const page = screen({ live });
+    const { drawn, press } = await openSheet(page, "Views");
+    const exportPress = named(drawn, "Action").find(
+      (each) => each.label === "Export CSV",
+    )?.onPress;
+    assert.equal(named(drawn, "ViewsSheet").length, 1);
+    const offline = await page.show({ online: false });
+    assert.equal(named(offline, "ViewsSheet").length, 0);
+    for (const late of [press, exportPress]) {
+      call(late);
+      await page.show();
+      const back = await page.show({ online: true });
+      assert.equal(named(back, "ViewsSheet").length, 0);
+      assert.equal(named(back, "OptionSheet").length, 0);
+      await page.show({ online: false });
+    }
+  });
+
+  it("sends no export once Hum refuses Backlog under the open sheet", async () => {
+    let reply: Answer<session.Backlog, BacklogError> = ok(live);
+    const { store: exporter, calls } = exporterWith();
+    const page = screen({ live, exporter, read: () => reply });
+    const { drawn } = await openSheet(page, "Export CSV");
+    const pick = named(drawn, "OptionSheet")[0]?.onPick;
+    reply = { kind: "refused", error: { error: "not_found" } };
+    await page.store.load(true);
+    call(pick, "summary_csv");
+    const refused = await page.show();
+    assert.equal(named(refused, "OptionSheet").length, 0);
+    call(pick, "detail_csv");
+    await settle();
+    assert.deepEqual(calls, []);
+  });
+
+  it("leaves PMs out of a late choice once Hum refuses them", async () => {
+    let status: "loading" | "gone" = "loading";
+    const measures: string[][] = [];
+    const { store: exporter } = exporterWith({
+      start: async ({ source }) => {
+        assert.ok(source.kind === "definition");
+        measures.push(
+          session
+            .parseReportDefinition(source.definition)
+            .charts.map((chart) => chart.measure),
+        );
+        return ok(run("failed"));
+      },
+    });
+    const page = screen({
+      live,
+      exporter,
+      compliance: {
+        summary: () => ({ saved: null, status }),
+        loadSummary: async () => status,
+      },
+    });
+    const { drawn } = await openSheet(page, "Export CSV");
+    const pick = named(drawn, "OptionSheet")[0]?.onPick;
+    status = "gone";
+    await page.show();
+    call(pick, "summary_csv");
+    await settle();
+    assert.deepEqual(measures, [["backlog_count", "backlog_hours"]]);
+  });
+
+  it("sends no saved view change confirmed after Views closes", async () => {
+    const calls: string[] = [];
+    const confirms: (() => void)[] = [];
+    const saved: session.SavedBacklogView = {
+      id: ASSET,
+      revision: 1,
+      name: "Line 3",
+      settings: session.backlogViewSettings(session.openingBacklogView),
+    };
+    const m = mount(world, "reports/ViewsSheet.tsx", "ViewsSheet", {
+      ...session,
+      ...copy,
+      readStatus,
+      newDeviceId: ids(),
+      Alert: {
+        alert: (
+          _title: string,
+          _body: string,
+          buttons: { style: string; onPress?: () => void }[],
+        ) => {
+          const confirm = buttons.find((b) => b.style === "destructive");
+          if (confirm?.onPress) confirms.push(confirm.onPress);
+        },
+      },
+      ...Object.fromEntries(
+        [
+          "Field",
+          "FieldGroup",
+          "FormSheet",
+          "InfoRow",
+          "LoadFailed",
+          "Note",
+          "Section",
+          "SkeletonRows",
+          "WideButton",
+        ].map((name) => [name, stub(name)]),
+      ),
+    });
+    const props = {
+      api: {
+        list: async () => {
+          calls.push("list");
+          return ok([saved]);
+        },
+        save: async () => {
+          calls.push("save");
+          return ok(saved);
+        },
+        remove: async () => {
+          calls.push("remove");
+          return ok(undefined);
+        },
+      },
+      view: session.openingBacklogView,
+      onOpen: () => {},
+      onClose: () => {},
+      onLost: () => {},
+    };
+    const draw = () => {
+      const drawn = m.show(() => props).at(-1);
+      assert.ok(drawn);
+      return drawn;
+    };
+    draw();
+    await settle();
+    call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
+    const drawn = draw();
+    const save = named(drawn, "WideButton")[0]?.onPress;
+    const { menu } = named(drawn, "InfoRow")[0] as {
+      menu: { onPress: () => void };
+    };
+    menu.onPress();
+    assert.equal(confirms.length, 1);
+    m.unmount();
+    confirms[0]?.();
+    call(save);
+    await settle();
+    assert.deepEqual(calls, ["list"]);
   });
 
   it("clears the report when Hum refuses a reading", async () => {

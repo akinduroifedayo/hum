@@ -58,6 +58,7 @@ export function ViewsSheet({
     return true;
   }, []);
   const load = useCallback(async () => {
+    if (!shown.current) return;
     setFailed(false);
     const answer = await api.list();
     if (!shown.current || ended(answer)) return;
@@ -73,6 +74,7 @@ export function ViewsSheet({
   }, [load]);
 
   const save = async () => {
+    if (!shown.current) return;
     const typed = name.trim();
     if (typed === "") {
       setNameError(viewsCopy.nameNeeded);
@@ -103,6 +105,7 @@ export function ViewsSheet({
   };
 
   const remove = async ({ id }: SavedBacklogView) => {
+    if (!shown.current) return;
     setProblem(null);
     const answer = await api.remove(id);
     if (!shown.current || ended(answer)) return;

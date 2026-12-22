@@ -348,6 +348,23 @@ function Report({
   const orders = matchingOrders(live.orders, view);
   const limit = filtered ? null : live.limits[measure];
   const withPms = compliance !== null && exportsPms(filters);
+  const mounted = useRef(true);
+  const access = useRef({ online, withPms });
+  access.current = { online, withPms };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!online && (sheet === "views" || sheet === "export")) setSheet(null);
+  }, [online, sheet]);
+  const mayExport = () =>
+    mounted.current &&
+    access.current.online &&
+    backlog.read().status !== "gone" &&
+    !overview.gone();
 
   const readAt = ({ at }: TrendMoment): Reading => {
     const reading: Reading =
@@ -707,19 +724,20 @@ function Report({
           onClose={() => setSheet(null)}
         />
       ) : null}
-      {sheet === "export" ? (
+      {online && sheet === "export" ? (
         <OptionSheet
           title={overviewCopy.exportTitle}
           options={exportOptions(withPms)}
           onPick={(id) => {
             const format = id === "detail_csv" ? "detail_csv" : "summary_csv";
             setSheet(null);
+            if (!mayExport()) return;
             void exporter.start(
               overviewReport({
                 name: overviewCopy.name,
                 filters,
                 period,
-                pms: withPms,
+                pms: access.current.withPms,
                 newId: newDeviceId,
               }),
               format,
@@ -739,7 +757,7 @@ function Report({
           onClose={() => setSheet(null)}
         />
       ) : null}
-      {sheet === "views" ? (
+      {online && sheet === "views" ? (
         <ViewsSheet
           api={views}
           view={view}
