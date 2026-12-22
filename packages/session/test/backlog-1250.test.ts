@@ -25,6 +25,7 @@ const order = (over: Partial<BacklogOrder> = {}): BacklogOrder => ({
     { id: "loc-1", code: "LOC-0001", name: "Packaging" },
     { id: "loc-2", code: "LOC-0002", name: "Line 3" },
   ],
+  assigned: [],
   ...over,
 });
 

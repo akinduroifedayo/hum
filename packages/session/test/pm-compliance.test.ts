@@ -351,6 +351,91 @@ describe("PM compliance (#523)", () => {
       );
     });
 
+    it("groups checkpoint outcomes by asset location and PM identity", () => {
+      const line = { id: "line-1", name: "Line 1" };
+      const routeFacts = facts(route().tick(40), {
+        open_more: {
+          stops: [
+            {
+              asset_id: "pump-1",
+              status: "done",
+              day: day(31),
+              reason: null,
+              by: null,
+              at: null,
+            },
+          ],
+        },
+      });
+      const r = report(
+        [
+          routeFacts,
+          recorded("pm-0300", "pump-1", [[30, "skipped"]], {
+            name: routeFacts.name,
+          }),
+          recorded("pm-0400", "missing-asset", [[30, "paused"]]),
+        ],
+        40,
+        {
+          assets: ASSETS.map((asset) => ({
+            ...asset,
+            location: asset.id === "pump-3" ? null : line,
+          })),
+        },
+      );
+
+      assert.deepEqual(
+        r.locations.map(({ location, due, left_out, rate }) => [
+          location,
+          due,
+          left_out,
+          rate,
+        ]),
+        [
+          [null, 1, 1, 0],
+          [line, 3, 0, 33],
+        ],
+      );
+      assert.deepEqual(
+        r.plans.map(({ plan, due, left_out, rate }) => [
+          plan.id,
+          due,
+          left_out,
+          rate,
+        ]),
+        [
+          ["pm-0300", 1, 0, 0],
+          ["pm-0200", 3, 0, 33],
+          ["pm-0400", 0, 1, null],
+        ],
+      );
+      assert.equal(r.site.due, 4);
+      assert.equal(r.site.rate, 25);
+      assert.equal(r.site.state, "below_target");
+      for (const row of [...r.locations, ...r.plans]) {
+        assert.equal("target" in row, false);
+        assert.equal("state" in row, false);
+      }
+      assert.deepEqual(
+        pmComplianceCycles(r, { location: null }).map(({ asset }) => asset.id),
+        ["pump-3", "missing-asset"],
+      );
+      assert.deepEqual(
+        pmComplianceCycles(r, {
+          location: line.id,
+          plan: routeFacts.id,
+          crew: "crew-day",
+          asset: "pump-2",
+          outcome: "late",
+        }).map(({ asset }) => asset.id),
+        ["pump-2"],
+      );
+      assert.deepEqual(
+        pmComplianceCycles(r, { plan: routeFacts.id, outcome: "skipped" }),
+        [],
+      );
+    });
+
     it("a left-out stop is late only if it was left out after the window passed, else paused", () => {
       const pm = route();
       pm.step({

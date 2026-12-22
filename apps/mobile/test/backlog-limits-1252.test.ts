@@ -34,6 +34,7 @@ const order = (id: string, hours: number | null): session.BacklogOrder => ({
   labour_hours_override: hours,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
+  assigned: [],
 });
 const backlog = (
   hours: (number | null)[],
@@ -63,10 +64,18 @@ const named = (drawn: Drawn, name: string) =>
     .filter((p) => typeof p.type === "function" && p.type.name === name)
     .map((p) => p.props);
 
-function page(value: session.Backlog, status: "ok" | "failed" = "ok") {
+function page(
+  value: session.Backlog,
+  status: "ok" | "failed" = "ok",
+  view = session.openingBacklogView,
+) {
   const store = {
     read: () => ({ saved: { value, savedAt: 1 }, status }),
     load: async () => status,
+    view: () => view,
+    show: (next: session.BacklogView) => {
+      view = next;
+    },
     subscribe: () => () => {},
     version: () => 0,
     close: () => {},
@@ -83,6 +92,7 @@ function page(value: session.Backlog, status: "ok" | "failed" = "ok") {
         "Note",
         "OfflineLines",
         "QuietLine",
+        "SearchEmpty",
         "Section",
         "Segments",
         "SkeletonRows",
@@ -124,6 +134,148 @@ describe("both Backlog limits on the phone's report", () => {
     const second = show();
     assert.equal(named(second, "InfoRow")[0]?.label, "Labour hours: 31.0 h");
     assert.deepEqual(targets(second), both);
+  });
+
+  it("puts the count first when both overruns are equal, whichever measure leads", () => {
+    const tied = backlog([10, 10], { count: 1, hours: 10 });
+    for (const measure of ["count", "hours"] as const) {
+      const view = session.measureBacklogBy(
+        session.openingBacklogView,
+        measure,
+      );
+      assert.deepEqual(
+        targets(page(tied, "ok", view)()),
+        [
+          ["Work orders", "target at most 1 · Over target"],
+          ["Labour hours", "target at most 10.0 h · Over target"],
+        ],
+        measure,
+      );
+    }
+  });
+
+  const judged = /target at most|Target: at most|Over target|On target|No data/;
+  const said = (drawn: Drawn) =>
+    JSON.stringify([
+      ...named(drawn, "InfoRow").map((row) => [row.label, row.detail]),
+      ...named(drawn, "Section").map((section) => section.foot),
+    ]);
+  const mixed: session.Backlog = {
+    ...backlog([], { count: 1, hours: 10 }),
+    orders: [
+      order("1", 30),
+      { ...order("2", 12), priority: 1 },
+      { ...order("3", null), priority: 1 },
+    ],
+  };
+
+  it("measures filtered orders without a target, state or defined limit", () => {
+    const p1 = session.filterBacklog(
+      session.openingBacklogView,
+      "priority",
+      "1",
+    );
+    for (const as of session.backlogPresentations) {
+      const view = session.showBacklogAs(p1, as);
+      for (const [measure, first, detail] of [
+        [
+          "count",
+          "2 work orders",
+          /^Labour hours: 12\.0 h · 1 missing estimate · Targets apply to the whole site · /,
+        ],
+        [
+          "hours",
+          "Labour hours: 12.0 h",
+          /^2 work orders · 1 missing estimate · Targets apply to the whole site · /,
+        ],
+      ] as const) {
+        const shown = session.measureBacklogBy(view, measure);
+        const drawn = page(mixed, "ok", shown)();
+        const [total] = named(drawn, "InfoRow");
+        assert.equal(total?.label, first, as);
+        assert.match(String(total?.detail), detail, as);
+        assert.equal(named(drawn, "Section")[0]?.foot, "Definition words.", as);
+        assert.doesNotMatch(said(drawn), judged, as);
+      }
+    }
+  });
+
+  it("never judges an empty filtered view, and judges the empty site once cleared", () => {
+    const empty = backlog([], { count: 1, hours: 10 });
+    const filtered = session.filterBacklog(
+      session.openingBacklogView,
+      "asset",
+      "as-1",
+    );
+    for (const as of session.backlogPresentations)
+      for (const measure of ["count", "hours"] as const) {
+        const show = page(
+          empty,
+          "ok",
+          session.measureBacklogBy(
+            session.showBacklogAs(filtered, as),
+            measure,
+          ),
+        );
+        const drawn = show();
+        assert.match(
+          String(named(drawn, "InfoRow")[0]?.detail),
+          / · 0 missing estimates · Targets apply to the whole site · /,
+          as,
+        );
+        assert.equal(named(drawn, "Section")[0]?.foot, "Definition words.", as);
+        assert.doesNotMatch(said(drawn), judged, as);
+        assert.doesNotMatch(said(drawn), /No target set/, as);
+        assert.equal(named(drawn, "QuietLine").length, 0, as);
+        const asset = named(drawn, "InfoRow").find(
+          (row) => row.label === "Asset",
+        );
+        assert.equal(asset?.detail, "Not in Backlog now", as);
+
+        const reset = named(drawn, "SearchEmpty")[0]?.reset as
+          | { label: string; onPress: () => void }
+          | undefined;
+        assert.equal(reset?.label, "Clear filters", as);
+        reset?.onPress();
+        const cleared = show();
+        assert.deepEqual(
+          targets(cleared),
+          [
+            ["Work orders", "target at most 1 · On target"],
+            ["Labour hours", "target at most 10.0 h · On target"],
+          ],
+          as,
+        );
+        assert.equal(
+          named(cleared, "QuietLine")[0]?.text,
+          "Backlog is clear",
+          as,
+        );
+        assert.equal(
+          named(cleared, "Section")[0]?.foot,
+          "Definition words. Target: at most 1 work order. Target: at most 10.0 labour hours.",
+          as,
+        );
+      }
+  });
+
+  it("judges the whole site, never the open priority group", () => {
+    const bars = session.showBacklogAs(session.openingBacklogView, "bars");
+    const drawn = page(mixed, "ok", session.openBacklogGroup(bars, 1))();
+    assert.deepEqual(targets(drawn), [
+      ["Labour hours", "target at most 10.0 h · Over target"],
+      ["Work orders", "target at most 1 · Over target"],
+    ]);
+    const group = named(drawn, "Section").find(
+      (section) => section.title === "By priority",
+    );
+    assert.equal(group?.foot, "Targets apply to the whole site");
+    const rows = named(drawn, "InfoRow").filter((row) => row.spoken);
+    assert.deepEqual(
+      rows.map((row) => row.label),
+      ["Job 2", "Job 3"],
+    );
+    for (const row of rows) assert.doesNotMatch(String(row.detail), judged);
   });
 
   it("judges the count, not incomplete hours, and still shows what is known", () => {
@@ -271,6 +423,24 @@ describe("the phone's Backlog copy when a limit saves", () => {
       assert.equal(await loading, "ok");
       assert.deepEqual(store.read().saved?.value, after);
     }
+  });
+
+  it("keeps the filters while the new limits load", async () => {
+    const { store, answers } = held();
+    const loading = store.load();
+    answers[0]?.(before);
+    await loading;
+    const view = session.filterBacklog(
+      session.openingBacklogView,
+      "priority",
+      "2",
+    );
+    store.show(view);
+    store.settingSaved();
+    answers[1]?.(after);
+    assert.equal(await store.load(), "ok");
+    assert.deepEqual(store.view(), view);
+    assert.deepEqual(store.read().saved?.value, after);
   });
 
   it("asks again for a copy already read, but not for one never opened", async () => {

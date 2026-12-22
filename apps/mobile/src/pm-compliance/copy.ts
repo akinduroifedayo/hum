@@ -1,17 +1,22 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type PmComplianceBreakdownKind,
   type PmComplianceCycle,
   type PmComplianceCycleStatus,
   type PmComplianceNumber,
   type PmComplianceOffPeriod,
   type PmCompliancePerson,
   type PmComplianceState,
+  type PmComplianceSubset,
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  type PmRecoveryRow,
   pmComplianceCycleLine,
+  pmComplianceGroupCode,
   sitePhotoTime,
 } from "@hum/session";
+import { numberText, readingText } from "../meters/copy.ts";
 import { pmCopy } from "../pms/copy.ts";
 import type { PmComplianceGroup, PmComplianceRange } from "./model.ts";
 
@@ -46,18 +51,54 @@ export function rangeText(range: PmComplianceRange): string {
     : datesText(range.from, range.to);
 }
 
-export function groupName(
-  group: Exclude<PmComplianceGroup, { kind: "site" }>,
-): string {
-  return group.kind === "crew"
-    ? (group.crew?.name ?? t("mobile.pm-compliance.noCrew"))
-    : group.asset.name;
+export function groupName(group: PmComplianceSubset): string {
+  switch (group.kind) {
+    case "crew":
+      return group.crew?.name ?? t("mobile.pm-compliance.noCrew");
+    case "asset":
+      return group.asset.name;
+    case "location":
+      return group.location?.name ?? t("mobile.pm-compliance.noLocation");
+    case "plan":
+      return group.plan.name;
+  }
 }
 
 function groupInline(group: PmComplianceGroup): string {
-  return group.kind === "site"
-    ? t("mobile.pm-compliance.wholeSite")
-    : groupName(group);
+  if (group.kind === "site") return t("mobile.pm-compliance.wholeSite");
+  const code = pmComplianceGroupCode(group);
+  const name = groupName(group);
+  return code ? `${name} · ${code}` : name;
+}
+
+export function breakdownText(
+  kind: PmComplianceBreakdownKind,
+  shown: number,
+  total: number,
+) {
+  switch (kind) {
+    case "asset":
+      return {
+        title: t("mobile.pm-compliance.byAsset"),
+        find: t("mobile.pm-compliance.findAsset"),
+        note: t("mobile.pm-compliance.assetNote", { shown, total }),
+        showAll: t("mobile.pm-compliance.showAll", { total }),
+      };
+    case "location":
+      return {
+        title: t("mobile.pm-compliance.byLocation"),
+        find: t("mobile.pm-compliance.findLocation"),
+        note: t("mobile.pm-compliance.locationNote", { shown, total }),
+        showAll: t("mobile.pm-compliance.showAllLocations", { total }),
+      };
+    case "plan":
+      return {
+        title: t("mobile.pm-compliance.byPm"),
+        find: t("mobile.pm-compliance.findPm"),
+        note: t("mobile.pm-compliance.pmNote", { shown, total }),
+        showAll: t("mobile.pm-compliance.showAllPms", { total }),
+      };
+  }
 }
 
 export function siteText(site: string): string {
@@ -336,6 +377,63 @@ export function offPeriodText(
     .join(" · ");
 }
 
+const readingIn = (unit: string | null) => (value: number) =>
+  unit ? readingText(value, unit) : numberText(value);
+
+export function recoveryStatusText({ status, window: w }: PmRecoveryRow) {
+  if (w.kind === "time") {
+    const through = { date: dayText(w.through) };
+    if (status === "late") return t("mobile.pm-recovery.late", through);
+    if (status === "upcoming")
+      return t("mobile.pm-recovery.upcoming", { date: dayText(w.from) });
+    return t("mobile.pm-recovery.atRisk", through);
+  }
+  const reading = readingIn(w.unit);
+  switch (status) {
+    case "late":
+      return t("mobile.pm-recovery.lateAt", { reading: reading(w.through) });
+    case "at_risk":
+      return t("mobile.pm-recovery.atRiskAt", { reading: reading(w.through) });
+    case "upcoming":
+      return t("mobile.pm-recovery.upcomingAt", { reading: reading(w.from) });
+    case null:
+      return t("mobile.pm-recovery.readingNeeded", {
+        from: numberText(w.from),
+        through: reading(w.through),
+      });
+  }
+}
+
+export function recoveryMeta({ pm, window: w }: PmRecoveryRow): string[] {
+  const reading = readingIn(w.kind === "meter" ? w.unit : null);
+  return [
+    pm.number,
+    w.kind === "time"
+      ? t("mobile.pm-compliance.dueOn", { date: dayText(w.due_on) })
+      : t("mobile.pm-recovery.dueAt", { reading: reading(w.due) }),
+    w.kind === "meter" && w.reading !== null
+      ? t("mobile.pm-recovery.lastConfirmed", { reading: reading(w.reading) })
+      : null,
+  ].filter((part): part is string => part !== null);
+}
+
+export function recoveryMissingText(row: PmRecoveryRow): string | null {
+  if (!row.missing_reading) return null;
+  return row.window.kind === "meter"
+    ? t("mobile.pm-recovery.missingReading")
+    : t("mobile.pm-recovery.missingReadingDated");
+}
+
+export const recoveryCopy = {
+  title: t("mobile.pm-recovery.title"),
+  note: t("mobile.pm-recovery.note"),
+  noneTitle: t("mobile.pm-recovery.noneTitle"),
+  none: t("mobile.pm-recovery.none"),
+  failed: t("mobile.pm-recovery.failed"),
+  failedBody: t("mobile.pm-recovery.failedBody"),
+  offlineBody: t("mobile.pm-recovery.offlineBody"),
+};
+
 export const complianceCopy = {
   title: t("mobile.pm-compliance.title"),
   chooseDates: t("mobile.pm-compliance.chooseDates"),
@@ -350,11 +448,6 @@ export const complianceCopy = {
   leftOut: t("mobile.pm-compliance.leftOut"),
   byCrew: t("mobile.pm-compliance.byCrew"),
   crewNote: t("mobile.pm-compliance.crewNote"),
-  byAsset: t("mobile.pm-compliance.byAsset"),
-  assetNote: (shown: number, total: number) =>
-    t("mobile.pm-compliance.assetNote", { shown, total }),
-  findAsset: t("mobile.pm-compliance.findAsset"),
-  showAll: (total: number) => t("mobile.pm-compliance.showAll", { total }),
   offTitle: t("mobile.pm-compliance.off.title"),
   cyclesFailed: t("mobile.pm-compliance.cyclesFailed"),
   cyclesFailedBody: t("mobile.pm-compliance.cyclesFailedBody"),

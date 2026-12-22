@@ -1,27 +1,50 @@
 import {
   type Backlog,
+  type BacklogGroup,
   type BacklogMeasure,
   type BacklogOrder,
+  type BacklogPresentation,
+  type BacklogView,
+  backlogChoices,
+  backlogColumns,
+  backlogColumnText,
   backlogCopy,
-  backlogCountText,
-  backlogDefinitionText,
-  backlogHoursText,
-  backlogJudgement,
-  backlogLabourText,
-  backlogMissingText,
+  backlogFilterFields,
+  backlogGroupText,
+  backlogListHead,
+  backlogNoneMissingText,
+  backlogOrderCells,
   backlogOrderFacts,
-  backlogRefreshedText,
-  backlogShown,
-  backlogTargetLines,
+  backlogPresentations,
+  backlogPriorityText,
+  backlogReport,
+  backlogReportCopy,
+  backlogSelectionDefinition,
+  clearBacklogFilters,
+  filterBacklog,
+  isBacklogClear,
+  measureBacklogBy,
+  openBacklogGroup,
+  type Priority,
+  showBacklogAs,
 } from "@hum/session";
-import { type ReactNode, useEffect, useRef } from "react";
+import {
+  lazy,
+  memo,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import { pmComplianceOfflineText } from "../pm-compliance-copy.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { RecordPicker } from "../shell/RecordPicker.tsx";
 import {
   EmptyView,
   LoadFailed,
@@ -31,10 +54,21 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import { codeOf } from "../work-orders-model.ts";
+import { BacklogSummary } from "./BacklogSummary.tsx";
 import type { BacklogRead } from "./useBacklog.ts";
 import "../pm-compliance.css";
+import "../backlog-report.css";
 
 type OpenOrder = ((id: string) => void) | undefined;
+
+export interface BarsProps {
+  groups: BacklogGroup[];
+  maxOrderCount: number;
+}
+
+const Plot = memo(
+  lazy(() => import("./BacklogPlot.tsx").catch(() => ({ default: PlainBars }))),
+);
 
 export function BacklogReport({
   report,
@@ -101,10 +135,14 @@ export function BacklogReport({
               </div>
             ) : null}
             <Population
-              report={report}
               backlog={backlog}
+              view={report.view}
+              show={report.show}
+              online={online}
+              fresh={online && !report.failed}
               timeZone={timeZone}
               narrow={narrow}
+              pageHeading={heading}
               onOpenOrder={onOpenOrder}
             />
           </>
@@ -128,124 +166,312 @@ export function BacklogReport({
 }
 
 function Population({
-  report,
   backlog,
+  view,
+  show,
+  online,
+  fresh,
   timeZone,
   narrow,
+  pageHeading,
   onOpenOrder,
 }: {
-  report: BacklogRead;
   backlog: Backlog;
+  view: BacklogView;
+  show: (view: BacklogView) => void;
+  online: boolean;
+  fresh: boolean;
   timeZone: string;
   narrow: boolean;
+  pageHeading: RefObject<HTMLHeadingElement | null>;
   onOpenOrder: OpenOrder;
 }) {
-  const { measure, missingOnly } = report;
-  const { orders } = backlog;
-  const shown = backlogShown(orders, missingOnly);
-  const inspectable = missingOnly || backlogShown(orders, true).length > 0;
-  const count = backlogCountText(backlog);
-  const labour = backlogLabourText(orders);
-  const [first, second] =
-    measure === "count" ? [count, labour] : [labour, count];
-  const judgement = backlogJudgement(orders, backlog.limits, "whole_site");
-  const fresh = report.online && !report.failed;
-  const lifted = fresh && judgement.lead !== null;
+  const controls = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLHeadingElement>(null);
+  const [cleared, setCleared] = useState(0);
+  const shown = backlogReport(backlog.orders, view);
+  const { open, evidence } = shown;
+  const { title, action } = backlogListHead(view, shown);
+  const choices = backlogChoices(backlog.orders, view.filters);
+  const measureBy = (measure: BacklogMeasure) =>
+    show(measureBacklogBy(view, measure));
+  const present = (as: BacklogPresentation) => show(showBacklogAs(view, as));
+  const refilter = (next: BacklogView) => {
+    show(next);
+    if (isBacklogClear(backlogReport(backlog.orders, next)))
+      pageHeading.current?.focus({ preventScroll: true });
+  };
+  const clear = () => {
+    setCleared(cleared + 1);
+    controls.current?.focus({ preventScroll: true });
+    refilter(clearBacklogFilters(view));
+  };
+  const clearButton = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={clear}
+    >
+      {backlogReportCopy.clearFilters}
+    </button>
+  );
   return (
     <div className="pmc-grid">
-      <section
-        className={`pmc-card wash-card${lifted ? " lift is-lifted" : ""}`}
-      >
-        <SegmentedControl
-          className="pmc-measure"
-          aria-label={backlogCopy.measure}
-          selectedKeys={[measure]}
-          onSelectionChange={onChoice<BacklogMeasure>(report.setMeasure)}
-        >
-          <SegmentedControlItem id="count" fitLabel>
-            {backlogCopy.measureCount}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="hours" fitLabel>
-            {backlogCopy.measureHours}
-          </SegmentedControlItem>
-        </SegmentedControl>
-        {report.online ? null : (
-          <p className="pmc-offline" role="status">
-            <Icon id="wifi-off" size={14} />
-            <span>{pmComplianceOfflineText(backlog.as_of, timeZone)}</span>
-          </p>
-        )}
-        <p className="sr-only">{first}</p>
-        <div className="pmc-card-main">
-          <span className="pmc-number" aria-hidden="true">
-            {measure === "count" ? orders.length : backlogHoursText(orders)}
-          </span>
-        </div>
-        <ul className="pmc-limits">
-          {backlogTargetLines(judgement).map((line) => (
-            <li key={line.measure}>
-              <span>{line.label}</span>
-              {line.target ? (
-                <span className="pmc-target">{line.target}</span>
-              ) : null}
-              <span
-                className={`pmc-state${line.tone ? ` is-${line.tone}` : ""}`}
-              >
-                {line.tone ? (
-                  <Icon
-                    id={line.tone === "amber" ? "warning" : "check-circle"}
-                    size={14}
-                  />
-                ) : null}
-                {line.state}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="pmc-card-foot">
-          <p>{[second, backlogMissingText(orders)].join(" · ")}</p>
-          <p>{backlogRefreshedText(backlog, timeZone)}</p>
-        </div>
-      </section>
+      <BacklogSummary
+        backlog={backlog}
+        shown={shown}
+        measure={view.measure}
+        onMeasure={measureBy}
+        online={online}
+        fresh={fresh}
+        timeZone={timeZone}
+      />
       <details className={`pmc-how${narrow ? "" : " wash-card"}`}>
         <summary
           className={narrow ? "pmc-how-label" : "hum-type-title-section"}
         >
           {backlogCopy.howCounted}
         </summary>
-        <p>{backlogDefinitionText(backlog)}</p>
+        <p>{backlogSelectionDefinition(backlog, shown.scope)}</p>
       </details>
-      {orders.length === 0 ? (
+      {isBacklogClear(shown) ? (
         <QuietLine text={backlogCopy.clear} />
       ) : (
-        <section className="pmc-plate wash-card">
-          <header className="pmc-plate-head">
-            <h2 className="hum-type-title-section">
-              {missingOnly ? backlogCopy.missingOrders : backlogCopy.orders}
+        <>
+          <section className="blg-controls wash-card">
+            <h2 className="hum-type-title-section" tabIndex={-1} ref={controls}>
+              {backlogReportCopy.filters}
             </h2>
-            {inspectable ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => report.setMissingOnly(!missingOnly)}
-              >
-                {missingOnly ? backlogCopy.showAll : backlogCopy.showMissing}
-              </button>
-            ) : null}
-          </header>
-          {shown.length === 0 ? (
-            <QuietLine text={backlogCopy.noneMissing} />
-          ) : (
-            <ul className="pmc-rows">
-              {shown.map((order) => (
-                <li key={order.id}>
-                  <BacklogRow order={order} onOpen={onOpenOrder} />
-                </li>
+            <div className="blg-filters">
+              {backlogFilterFields.map((field) => (
+                <RecordPicker
+                  key={`${field}:${cleared}`}
+                  label={backlogReportCopy.fields[field]}
+                  placeholder={backlogReportCopy.all[field]}
+                  disabled={false}
+                  options={choices[field]}
+                  value={view.filters[field]}
+                  onChange={(id) => refilter(filterBacklog(view, field, id))}
+                />
               ))}
-            </ul>
+            </div>
+            <div className="blg-controls-foot">
+              <SegmentedControl
+                aria-label={backlogReportCopy.showAs}
+                selectedKeys={[view.presentation]}
+                onSelectionChange={onChoice(present)}
+              >
+                {backlogPresentations.map((as) => (
+                  <SegmentedControlItem key={as} id={as} fitLabel>
+                    {backlogReportCopy.presentations[as]}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+              {shown.scope === "subset" && shown.orders.length > 0
+                ? clearButton
+                : null}
+            </div>
+          </section>
+          {shown.orders.length === 0 ? (
+            <section className="pmc-card wash-card">
+              <EmptyView
+                title={backlogReportCopy.noMatches}
+                body={backlogReportCopy.noMatchesBody}
+                actions={clearButton}
+              />
+            </section>
+          ) : (
+            <>
+              {view.presentation === "bars" ? (
+                <PriorityBars
+                  groups={shown.groups}
+                  open={open}
+                  onOpen={(priority) => show(openBacklogGroup(view, priority))}
+                />
+              ) : null}
+              <section className="pmc-plate wash-card">
+                <header className="pmc-plate-head">
+                  <h2
+                    className="hum-type-title-section"
+                    tabIndex={-1}
+                    ref={list}
+                  >
+                    {title}
+                  </h2>
+                  {action ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => {
+                        show(action.view);
+                        list.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      {action.label}
+                    </button>
+                  ) : null}
+                </header>
+                {evidence.orders.length === 0 ? (
+                  <QuietLine text={backlogNoneMissingText(shown.scope)} />
+                ) : view.presentation === "table" ? (
+                  <BacklogTable orders={evidence.orders} onOpen={onOpenOrder} />
+                ) : (
+                  <ul className="pmc-rows">
+                    {evidence.orders.map((order) => (
+                      <li key={order.id}>
+                        <BacklogRow order={order} onOpen={onOpenOrder} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
           )}
-        </section>
+        </>
       )}
+    </div>
+  );
+}
+
+function PlainBars({ groups, maxOrderCount }: BarsProps) {
+  return (
+    <div className="blg-plain" aria-hidden="true">
+      {groups.map(({ priority, orders }) => (
+        <span
+          key={priority}
+          style={{ width: `${(100 * orders.length) / maxOrderCount}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+type OpenGroup = (priority: Priority | null) => void;
+
+function PriorityBars({
+  groups,
+  open,
+  onOpen,
+}: {
+  groups: BacklogGroup[];
+  open: BacklogGroup | null;
+  onOpen: OpenGroup;
+}) {
+  const maxOrderCount = Math.max(...groups.map((group) => group.orders.length));
+  return (
+    <section className="pmc-plate wash-card">
+      <header className="pmc-plate-head">
+        <h2 className="hum-type-title-section">
+          {backlogReportCopy.byPriority}
+        </h2>
+        <p className="pmc-note">{backlogReportCopy.targetSubset}</p>
+      </header>
+      <div className="blg-plot">
+        <ul className="blg-rows">
+          {groups.map((group) => (
+            <li key={group.priority}>
+              <PriorityBar
+                group={group}
+                open={group.priority === open?.priority}
+                onOpen={onOpen}
+              />
+            </li>
+          ))}
+        </ul>
+        <Suspense
+          fallback={<PlainBars groups={groups} maxOrderCount={maxOrderCount} />}
+        >
+          <Plot groups={groups} maxOrderCount={maxOrderCount} />
+        </Suspense>
+      </div>
+    </section>
+  );
+}
+
+export function PriorityBar({
+  group,
+  open,
+  onOpen,
+}: {
+  group: BacklogGroup;
+  open: boolean;
+  onOpen: OpenGroup;
+}) {
+  const body = (
+    <>
+      <span>{backlogPriorityText(group.priority)}</span>
+      <span>{group.orders.length}</span>
+    </>
+  );
+  return group.orders.length > 0 ? (
+    <button
+      type="button"
+      className="blg-row"
+      aria-label={backlogGroupText(group)}
+      aria-pressed={open}
+      onClick={() => onOpen(open ? null : group.priority)}
+    >
+      {body}
+    </button>
+  ) : (
+    <div className="blg-row">{body}</div>
+  );
+}
+
+function BacklogTable({
+  orders,
+  onOpen,
+}: {
+  orders: readonly BacklogOrder[];
+  onOpen: OpenOrder;
+}) {
+  return (
+    <div className="pmc-table-wrap">
+      <table className="pmc-table blg-table">
+        <caption className="sr-only">{backlogCopy.orders}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="pmc-name">
+              {backlogReportCopy.workOrder}
+            </th>
+            {backlogColumns.map((column) => (
+              <th key={column} scope="col">
+                {backlogColumnText(column)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((order) => {
+            const name = (
+              <>
+                {order.title}
+                <span className="blg-code">{codeOf(order)}</span>
+              </>
+            );
+            return (
+              <tr key={order.id}>
+                <th scope="row" className="pmc-name">
+                  {onOpen ? (
+                    <button
+                      type="button"
+                      className="blg-open"
+                      onClick={() => onOpen(order.id)}
+                    >
+                      {name}
+                    </button>
+                  ) : (
+                    name
+                  )}
+                </th>
+                {backlogOrderCells(order).map(({ column, text }) => (
+                  <td key={column}>{text}</td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

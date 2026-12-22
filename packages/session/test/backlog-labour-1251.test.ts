@@ -49,6 +49,7 @@ const order = (
   labour_hours_override: labour.labour_hours_override ?? null,
   asset: null,
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
+  assigned: [],
   ...over,
 });
 

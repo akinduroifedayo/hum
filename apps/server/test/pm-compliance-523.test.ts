@@ -170,6 +170,23 @@ async function checked(params: Record<string, string | number> = {}) {
       tally(await cyclesOf({ ...params, asset: row.asset.id })),
       row.counts,
     );
+  for (const row of s.locations)
+    assert.deepEqual(
+      tally(
+        await cyclesOf({ ...params, location: row.location?.id ?? "none" }),
+      ),
+      row.counts,
+    );
+  for (const row of s.plans)
+    assert.deepEqual(
+      tally(await cyclesOf({ ...params, plan: row.plan.id })),
+      row.counts,
+    );
+  for (const rows of [s.locations, s.plans])
+    assert.equal(
+      rows.reduce((sum: number, row: Answer) => sum + row.due, 0),
+      s.site.due,
+    );
   assert.equal(s.assets_with_cycles, s.assets.length);
   return s;
 }
@@ -191,12 +208,12 @@ async function newSite(name: string, zone = ZONE) {
   return site;
 }
 
-const makeAsset = (name: string) =>
+const makeAsset = (name: string, location = line) =>
   withActor(
     h.appPool,
     h.admin,
     async (tx): Promise<Answer> =>
-      createRecord(tx, "asset", { site_id: site, location_id: line, name }),
+      createRecord(tx, "asset", { site_id: site, location_id: location, name }),
   );
 
 const makeCrew = (name: string) =>
@@ -285,7 +302,12 @@ async function complete(order: string, day: number) {
   await move(order, "complete", "in_progress", "Technician");
 }
 
-async function stopDone(order: string, asset: Answer, day: number) {
+async function decideStop(
+  order: string,
+  asset: Answer,
+  day: number,
+  skipped?: string,
+) {
   const { checkpoints } = await api(
     "Viewer",
     "GET",
@@ -305,7 +327,8 @@ async function stopDone(order: string, asset: Answer, day: number) {
         fields: {
           work_order_id: order,
           checkpoint_id: checkpoint.id,
-          status: "done",
+          status: skipped ? "skipped" : "done",
+          ...(skipped && { reason: skipped }),
           recorded_at: date(day).toISOString(),
         },
       },
@@ -490,9 +513,9 @@ it("rule 3: route checkpoints count on their own asset by the day done, with the
   await setState(fan, "in_service", "out_of_service", 8);
   clock = date(8);
   await started(lineOrder);
-  await stopDone(lineOrder, pump, 9);
+  await decideStop(lineOrder, pump, 9);
   await complete(await orderOf(grease), 10);
-  await stopDone(lineOrder, gearbox, 13);
+  await decideStop(lineOrder, gearbox, 13);
   clock = date(13);
   await move(lineOrder, "complete", "in_progress", "Technician");
   await setState(valve, "in_service", "out_of_service", 13);
@@ -533,8 +556,10 @@ it("rule 3: route checkpoints count on their own asset by the day done, with the
     [2, 3, 1, 40],
   );
   const pumpRow = s.assets.find((a: Answer) => a.asset.id === pump.id);
+  const { location: pumpLocation, ...pumpAsset } = pumpRow.asset;
+  assert.deepEqual([pumpLocation.id, pumpLocation.name], [line, "Line 3"]);
   assert.deepEqual(
-    [pumpRow.asset, pumpRow.due, pumpRow.counts.on_time],
+    [pumpAsset, pumpRow.due, pumpRow.counts.on_time],
     [{ id: pump.id, name: "Feed pump", code: pump.code }, 2, 2],
   );
   assert.deepEqual(
@@ -604,6 +629,114 @@ it("rule 3: route checkpoints count on their own asset by the day done, with the
     [after.site.counts.late, after.site.left_out],
     [s.site.counts.late - 2, s.site.left_out + 2],
   );
+});
+
+it("#1261: traces a route's early, late, skipped and overdue checkpoints by location and PM, with the target only on the whole site", async () => {
+  await newSite("Example Bottling 11");
+  const bay = await withActor(
+    h.appPool,
+    h.admin,
+    async (tx): Promise<Answer> =>
+      createRecord(tx, "location", {
+        site_id: site,
+        parent_id: line,
+        name: "Filler bay",
+      }),
+  );
+  await api("Admin", "PUT", target(), { target_percent: 90 });
+  const fan = await makeAsset("Cooling fan");
+  const pump = await makeAsset("Feed pump");
+  const motor = await makeAsset("Drive motor", bay.id);
+  clock = date(6);
+  const route = await makeRoute([pump, fan, motor], { mode: "fixed" });
+  const grease = await makePm(pump, {
+    title: "Grease bearings",
+    mode: "floating",
+  });
+  const order = await orderOf(route);
+  clock = date(7);
+  await started(order);
+  await decideStop(order, pump, 7);
+  await decideStop(order, fan, 8, "Guard locked");
+  await decideStop(order, motor, 13);
+  await sweep(21);
+
+  const evidence = async () =>
+    (await cyclesOf({ plan: route })).map((c) => [
+      c.asset.name,
+      c.asset.location.name,
+      c.due_on,
+      c.outcome,
+      c.done_on,
+      c.reason,
+      c.by?.name ?? null,
+    ]);
+  const expected = [
+    ["Cooling fan", "Line 3", on(20), "overdue", null, null, null],
+    ["Drive motor", "Filler bay", on(20), "overdue", null, null, null],
+    ["Feed pump", "Line 3", on(20), "overdue", null, null, null],
+    [
+      "Cooling fan",
+      "Line 3",
+      on(10),
+      "skipped",
+      null,
+      "Guard locked",
+      "Sample Technician",
+    ],
+    ["Drive motor", "Filler bay", on(10), "late", on(13), null, null],
+    ["Feed pump", "Line 3", on(10), "early", on(7), null, null],
+  ];
+  assert.deepEqual(await evidence(), expected);
+
+  const s = await checked();
+  assert.deepEqual([s.site.target, s.site.state], [90, "below_target"]);
+  assert.deepEqual(
+    s.locations.map((r: Answer) => [r.location.id, r.location.name, r.due]),
+    [
+      [bay.id, "Filler bay", 2],
+      [line, "Line 3", 5],
+    ],
+  );
+  assert.deepEqual(
+    s.plans.map((r: Answer) => [r.plan.id, r.plan.name, r.due]),
+    [
+      [grease, "Grease bearings", 1],
+      [route, "Line 3 round", 6],
+    ],
+  );
+  for (const row of [...s.locations, ...s.plans])
+    assert.deepEqual(["target" in row, "state" in row], [false, false]);
+
+  const late = await oneCycle({
+    location: bay.id,
+    plan: route,
+    outcome: "late",
+  });
+  assert.deepEqual([late.asset.id, late.pm.kind], [motor.id, "route"]);
+  assert.deepEqual(await cyclesOf({ location: bay.id, plan: grease }), []);
+
+  const targetSaid = async (params: Record<string, string>) =>
+    (
+      await api(
+        "Viewer",
+        "GET",
+        `/api/sites/${site}/pm-compliance/cycles${query(params)}`,
+      )
+    ).definition.target;
+  assert.equal(await targetSaid({}), "Target: at least 90%.");
+  const subsets: Record<string, string>[] = [
+    { asset: pump.id },
+    { crew: "none" },
+    { location: bay.id },
+    { plan: route },
+  ];
+  for (const params of subsets) assert.equal(await targetSaid(params), null);
+
+  clock = date(22);
+  await move(order, "complete", "in_progress", "Technician");
+  assert.deepEqual(await evidence(), expected, "completing it keeps each stop");
+  await checked();
 });
 
 it("rule 4: early and late are apart from on time, skipped and overdue are missed, paused is left out; crews lowest rate first, No crew a row, nothing due last; the target", async () => {
@@ -932,6 +1065,8 @@ it("the range: the last 30 days by default on the site calendar, both ends inclu
     [{ outcome: "fine" }, "outcome"],
     [{ crew: "day" }, "crew"],
     [{ asset: "F-8" }, "asset"],
+    [{ location: "Line 3" }, "location"],
+    [{ plan: "none" }, "plan"],
   ] as const) {
     const refused = await api(
       "Viewer",

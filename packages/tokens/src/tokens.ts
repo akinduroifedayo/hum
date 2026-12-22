@@ -78,6 +78,8 @@ export const primitives = {
   "crimson-900": "#4A1A1D",
   "crimson-200": "#FBD5D0",
   "crimson-100": "#FDECEA",
+  "iris-600": "#5B45C2",
+  "iris-300": "#9C88F2",
 } as const;
 
 export type PrimitiveName = keyof typeof primitives;
@@ -140,6 +142,7 @@ const light = {
   "interlock-blocked-border": "rgba(152, 87, 4, 0.35)",
   "capacity-over-a": p("crimson-200"),
   "capacity-over-b": p("crimson-100"),
+  "data-series-1": p("iris-600"),
 } as const satisfies Record<string, TokenValue>;
 
 export type ColorTokenName = keyof typeof light;
@@ -182,6 +185,7 @@ const darkOverrides = {
   "interlock-blocked-border": "rgba(254, 182, 116, 0.42)",
   "capacity-over-a": p("crimson-900"),
   "capacity-over-b": p("crimson-950"),
+  "data-series-1": p("iris-300"),
 } as const satisfies Partial<Record<ColorTokenName, TokenValue>>;
 
 export type Scheme = "light" | "dark";

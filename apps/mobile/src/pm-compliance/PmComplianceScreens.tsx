@@ -1,12 +1,18 @@
 import {
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
+  type PmComplianceBreakdownKind,
   type PmComplianceCycle,
   type PmComplianceState,
+  type PmComplianceSubset,
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  type PmRecoveryRow,
+  pmComplianceBreakdown,
   pmComplianceCycleLine,
+  pmComplianceGroupCode,
+  pmComplianceGroupTotals,
   pmComplianceScopeCycles,
   siteToday,
   spokenText,
@@ -33,7 +39,6 @@ import {
 } from "../asset-types/ui";
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
-import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
@@ -43,6 +48,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import { CycleTimeline } from "./CycleTimeline";
 import {
+  breakdownText,
   complianceCopy,
   countedNote,
   cycleMeta,
@@ -67,6 +73,10 @@ import {
   quoteText,
   rangeText,
   rateText,
+  recoveryCopy,
+  recoveryMeta,
+  recoveryMissingText,
+  recoveryStatusText,
   routeText,
   siteText,
   spokenNumber,
@@ -92,6 +102,7 @@ import {
   pickRange,
   rangeAnswered,
   rangeKey,
+  recoveryIcons,
   startPick,
 } from "./model.ts";
 import type { ComplianceStore, Slot } from "./store.ts";
@@ -496,10 +507,19 @@ export interface ComplianceReportProps {
   timeZone: string;
   online: boolean;
   covered: boolean;
+  backLabel: string;
   onClose: () => void;
   onOpenPm:
     | ((pmId: string, back: string, reportBack?: PmsOpen["reportBack"]) => void)
     | null;
+}
+
+export function PmComplianceEntry({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Section bare>
+      <InfoRow label={complianceCopy.title} onPress={onOpen} />
+    </Section>
+  );
 }
 
 export function PmComplianceReport({
@@ -508,6 +528,7 @@ export function PmComplianceReport({
   timeZone,
   online,
   covered,
+  backLabel,
   onClose,
   onOpenPm,
   orderLinks,
@@ -542,9 +563,11 @@ export function PmComplianceReport({
   const titleOf = (page: CompliancePage | null) =>
     page?.kind === "cycles"
       ? cyclesTitle(page.scope.number)
-      : page?.kind === "list" && copy
-        ? groupName(page.group)
-        : complianceCopy.title;
+      : page?.kind === "recovery"
+        ? recoveryCopy.title
+        : page?.kind === "list" && copy
+          ? groupName(page.group)
+          : complianceCopy.title;
 
   return (
     <>
@@ -556,7 +579,7 @@ export function PmComplianceReport({
           timeZone={timeZone}
           online={online}
           onChoose={choose}
-          onBack={onClose}
+          back={{ label: backLabel, onPress: onClose }}
           onOpen={open}
         />
       </Layer>
@@ -578,6 +601,16 @@ export function PmComplianceReport({
                 online={online}
                 back={back}
                 onOpen={open}
+              />
+            ) : page.kind === "recovery" ? (
+              <RecoveryPage
+                orderLinks={orderLinks}
+                store={store}
+                timeZone={timeZone}
+                online={online}
+                covered={covered}
+                back={back}
+                onOpenPm={onOpenPm && ((id) => onOpenPm(id, titleOf(page)))}
               />
             ) : (
               <CyclesPage
@@ -633,7 +666,7 @@ function ReportPage({
   timeZone,
   online,
   onChoose,
-  onBack,
+  back,
   onOpen,
 }: {
   store: ComplianceStore;
@@ -642,7 +675,7 @@ function ReportPage({
   timeZone: string;
   online: boolean;
   onChoose: (range: PmComplianceRange) => void;
-  onBack: () => void;
+  back: { label: string; onPress: () => void };
   onOpen: (page: CompliancePage) => void;
 }) {
   const { platform } = useShell();
@@ -652,7 +685,6 @@ function ReportPage({
   useEffect(() => {
     if (!online) setSheet(null);
   }, [online]);
-  const [allAssets, setAllAssets] = useState(false);
   const slot = store.summary(pick.shown);
   const copy = slot.saved?.value ?? null;
   const fresh = online && slot.status === "ok";
@@ -671,8 +703,17 @@ function ReportPage({
       <PushedPage
         title={complianceCopy.title}
         detail={siteText(siteName)}
-        back={{ label: tabLabels.home, onPress: onBack }}
+        back={back}
       >
+        {slot.status === "gone" ? null : (
+          <Section>
+            <InfoRow
+              label={recoveryCopy.title}
+              detail={recoveryCopy.note}
+              onPress={() => onOpen({ kind: "recovery" })}
+            />
+          </Section>
+        )}
         {online && slot.status !== "gone" ? (
           <RangeButton
             range={pick.shown}
@@ -718,8 +759,6 @@ function ReportPage({
             fresh={fresh}
             online={online}
             timeZone={timeZone}
-            allAssets={allAssets}
-            onShowAll={() => setAllAssets(true)}
             onChangeRange={() => setSheet("menu")}
             onOpenCycles={openCycles}
             onOpenGroup={(group) => onOpen({ kind: "list", group })}
@@ -915,8 +954,6 @@ function ReportBody({
   fresh,
   online,
   timeZone,
-  allAssets,
-  onShowAll,
   onChangeRange,
   onOpenCycles,
   onOpenGroup,
@@ -925,19 +962,15 @@ function ReportBody({
   fresh: boolean;
   online: boolean;
   timeZone: string;
-  allAssets: boolean;
-  onShowAll: () => void;
   onChangeRange: () => void;
   onOpenCycles: (scope: PmComplianceScope) => void;
-  onOpenGroup: (group: Exclude<PmComplianceGroup, { kind: "site" }>) => void;
+  onOpenGroup: (group: PmComplianceSubset) => void;
 }) {
   const { colors, platform } = useShell();
   const pad = usePad();
   const [explaining, setExplaining] = useState(false);
-  const [findingAsset, setFindingAsset] = useState(false);
   const { site, definition } = copy;
   const shows = look(site.state, fresh);
-  const assets = assetRows(copy.assets, allAssets);
   const siteGroup: PmComplianceGroup = { kind: "site" };
   return (
     <>
@@ -1023,63 +1056,21 @@ function ReportBody({
           {copy.crews.map((row) => (
             <GroupRow
               key={row.crew?.id ?? "none"}
-              name={groupName({ kind: "crew", crew: row.crew })}
+              group={{ kind: "crew", crew: row.crew }}
               totals={row}
-              onPress={() => onOpenGroup({ kind: "crew", crew: row.crew })}
+              onOpen={onOpenGroup}
             />
           ))}
         </Section>
-      ) : null}
-      {copy.assets.length > 7 ? (
-        <View style={pad}>
-          <SecondaryAction
-            label={complianceCopy.findAsset}
-            onPress={() => setFindingAsset(true)}
-          />
-          {findingAsset ? (
-            <OptionSheet
-              title={complianceCopy.byAsset}
-              options={copy.assets.map(({ asset }) => ({
-                id: asset.id,
-                label: asset.name,
-                ...(asset.code ? { detail: asset.code } : {}),
-              }))}
-              onClose={() => setFindingAsset(false)}
-              onPick={(id) => {
-                setFindingAsset(false);
-                const found = copy.assets.find((row) => row.asset.id === id);
-                if (found) onOpenGroup({ kind: "asset", asset: found.asset });
-              }}
-            />
-          ) : null}
-        </View>
       ) : null}
       {copy.assets.length > 0 ? (
-        <Section
-          foldable
-          title={complianceCopy.byAsset}
-          foot={complianceCopy.assetNote(
-            assets.length,
-            copy.assets_with_cycles,
-          )}
-        >
-          {assets.map((row) => (
-            <GroupRow
-              key={row.asset.id}
-              name={row.asset.name}
-              totals={row}
-              onPress={() => onOpenGroup({ kind: "asset", asset: row.asset })}
-            />
-          ))}
-        </Section>
+        <Breakdown kind="asset" copy={copy} onOpen={onOpenGroup} />
       ) : null}
-      {!allAssets && copy.assets.length > PHONE_ASSETS_SHOWN ? (
-        <View style={pad}>
-          <SecondaryAction
-            label={complianceCopy.showAll(copy.assets_with_cycles)}
-            onPress={onShowAll}
-          />
-        </View>
+      {copy.locations?.length ? (
+        <Breakdown kind="location" copy={copy} onOpen={onOpenGroup} />
+      ) : null}
+      {copy.plans?.length ? (
+        <Breakdown kind="plan" copy={copy} onOpen={onOpenGroup} />
       ) : null}
       {copy.switched_off.list.length > 0 ? (
         <Section
@@ -1095,23 +1086,85 @@ function ReportBody({
   );
 }
 
-function GroupRow({
-  name,
-  totals,
-  onPress,
+function Breakdown({
+  kind,
+  copy,
+  onOpen,
 }: {
-  name: string;
-  totals: PmComplianceTotals;
-  onPress: () => void;
+  kind: PmComplianceBreakdownKind;
+  copy: PmComplianceAnswer;
+  onOpen: (group: PmComplianceSubset) => void;
 }) {
+  const pad = usePad();
+  const [all, setAll] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const every = pmComplianceBreakdown(copy, kind);
+  const rows = assetRows(every, all);
+  const words = breakdownText(kind, rows.length, every.length);
+  return (
+    <>
+      {every.length > 7 ? (
+        <View style={pad}>
+          <SecondaryAction
+            label={words.find}
+            onPress={() => setFinding(true)}
+          />
+          {finding ? (
+            <OptionSheet
+              title={words.title}
+              options={every.map((row) => ({
+                id: row.id,
+                label: groupName(row.group),
+                ...(row.code ? { detail: row.code } : {}),
+              }))}
+              onClose={() => setFinding(false)}
+              onPick={(id) => {
+                setFinding(false);
+                const found = every.find((row) => row.id === id);
+                if (found) onOpen(found.group);
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      <Section foldable title={words.title} foot={words.note}>
+        {rows.map((row) => (
+          <GroupRow
+            key={row.id}
+            group={row.group}
+            totals={row}
+            onOpen={onOpen}
+          />
+        ))}
+      </Section>
+      {!all && every.length > PHONE_ASSETS_SHOWN ? (
+        <View style={pad}>
+          <SecondaryAction label={words.showAll} onPress={() => setAll(true)} />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function GroupRow({
+  group,
+  totals,
+  onOpen,
+}: {
+  group: PmComplianceSubset;
+  totals: PmComplianceTotals;
+  onOpen: (group: PmComplianceSubset) => void;
+}) {
+  const detail = [
+    pmComplianceGroupCode(group),
+    totals.rate === null ? complianceCopy.nothingDue : groupRowText(totals),
+  ].filter((part): part is string => part !== null);
   return (
     <InfoRow
-      label={name}
-      detail={
-        totals.rate === null ? complianceCopy.nothingDue : groupRowText(totals)
-      }
+      label={groupName(group)}
+      detail={detail.join(" · ")}
       value={totals.rate === null ? undefined : rateText(totals.rate)}
-      onPress={onPress}
+      onPress={() => onOpen(group)}
     />
   );
 }
@@ -1276,7 +1329,7 @@ function ListPage({
   back,
   onOpen,
 }: {
-  group: Exclude<PmComplianceGroup, { kind: "site" }>;
+  group: PmComplianceSubset;
   slot: Slot<PmComplianceAnswer>;
   timeZone: string;
   online: boolean;
@@ -1285,18 +1338,11 @@ function ListPage({
 }) {
   const pad = usePad();
   const copy = slot.saved?.value ?? null;
-  const totals =
-    copy === null
-      ? null
-      : group.kind === "crew"
-        ? (copy.crews.find(
-            (row) => (row.crew?.id ?? null) === (group.crew?.id ?? null),
-          ) ?? null)
-        : (copy.assets.find((row) => row.asset.id === group.asset.id) ?? null);
+  const totals = copy && pmComplianceGroupTotals(copy, group);
   return (
     <PushedPage
       title={copy ? groupName(group) : complianceCopy.title}
-      detail={totals ? groupDetail(totals) : undefined}
+      detail={totals ? groupDetail(group, totals) : undefined}
       back={back}
     >
       {!online && copy ? (
@@ -1325,10 +1371,16 @@ function ListPage({
   );
 }
 
-function groupDetail(totals: PmComplianceTotals): string {
-  return totals.rate === null
-    ? complianceCopy.nothingDue
-    : `${groupRowText(totals)} · ${rateText(totals.rate)}`;
+function groupDetail(
+  group: PmComplianceSubset,
+  totals: PmComplianceTotals,
+): string {
+  const line =
+    totals.rate === null
+      ? complianceCopy.nothingDue
+      : `${groupRowText(totals)} · ${rateText(totals.rate)}`;
+  const code = pmComplianceGroupCode(group);
+  return code ? `${code} · ${line}` : line;
 }
 
 function CyclesPage({
@@ -1552,6 +1604,180 @@ function CycleRow({
   return (
     <View>
       {pm}
+      <Press
+        label={complianceCopy.openOrder(order.number)}
+        onPress={() => onOrder(order.id)}
+        style={[styles.inline, styles.orderLink]}
+      >
+        <Icon name="work" size={16} color={colors.textSecondary} />
+        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          {order.number}
+        </HumText>
+        <Icon name="chevron-right" size={15} color={colors.textSecondary} />
+      </Press>
+    </View>
+  );
+}
+
+function RecoveryPage({
+  orderLinks,
+  store,
+  timeZone,
+  online,
+  covered,
+  back,
+  onOpenPm,
+}: {
+  orderLinks: ComplianceReportProps["orderLinks"];
+  store: ComplianceStore;
+  timeZone: string;
+  online: boolean;
+  covered: boolean;
+  back: { label: string; onPress: () => void };
+  onOpenPm: ((id: string) => void) | null;
+}) {
+  const { platform } = useShell();
+  const pad = usePad();
+  useEffect(() => {
+    if (online && !covered) void store.loadRecovery();
+  }, [store, online, covered]);
+  const slot = store.recovery();
+  const rows = slot.saved?.value.rows ?? null;
+  const retry = () => void store.loadRecovery();
+  const failed = online && slot.status === "failed";
+  const snackbar = platform === "android" && rows !== null;
+  return (
+    <>
+      <PushedPage
+        title={recoveryCopy.title}
+        detail={recoveryCopy.note}
+        back={back}
+      >
+        {!online && rows ? (
+          <View style={pad}>
+            <OfflineLines
+              savedAt={slot.saved?.savedAt ?? null}
+              timeZone={timeZone}
+            />
+          </View>
+        ) : null}
+        {failed && !snackbar ? (
+          <View style={pad}>
+            <LoadFailed
+              title={recoveryCopy.failed}
+              body={recoveryCopy.failedBody}
+              onRetry={retry}
+            />
+          </View>
+        ) : null}
+        {slot.status === "gone" ? (
+          <AccessEnded />
+        ) : rows === null ? (
+          online ? (
+            failed ? null : (
+              <SkeletonRows rows={4} />
+            )
+          ) : (
+            <View style={pad}>
+              <LoadFailed
+                title={recoveryCopy.failed}
+                body={recoveryCopy.offlineBody}
+              />
+            </View>
+          )
+        ) : rows.length === 0 ? (
+          <EmptyBlock title={recoveryCopy.noneTitle} body={recoveryCopy.none} />
+        ) : (
+          <Section>
+            {rows.map((row) => (
+              <RecoveryRow
+                key={row.work_order.id}
+                row={row}
+                onOpen={onOpenPm ? () => onOpenPm(row.pm.id) : null}
+                onOrder={
+                  orderLinks?.visible.has(row.work_order.id)
+                    ? (id) => orderLinks.open(id, recoveryCopy.title)
+                    : null
+                }
+              />
+            ))}
+          </Section>
+        )}
+      </PushedPage>
+      {failed && snackbar ? (
+        <RefreshFailed
+          title={recoveryCopy.failed}
+          body={recoveryCopy.failedBody}
+          onRetry={retry}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function RecoveryRow({
+  row,
+  onOpen,
+  onOrder,
+}: {
+  row: PmRecoveryRow;
+  onOpen: (() => void) | null;
+  onOrder: ((id: string) => void) | null;
+}) {
+  const { colors } = useShell();
+  const { pm, work_order: order } = row;
+  const name = pm.name ?? pm.number ?? recoveryCopy.title;
+  const meta = recoveryMeta(row);
+  const status = recoveryStatusText(row);
+  const missing = recoveryMissingText(row);
+  const body = (
+    <>
+      <View style={[styles.fill, styles.lines]}>
+        <HumText type="row-title" color={colors.textPrimary}>
+          {name}
+        </HumText>
+        <MetaLine parts={meta} type="meta" color={colors.textSecondary} />
+        <View style={styles.inline}>
+          <Icon
+            name={recoveryIcons[row.status ?? "unknown"]}
+            size={16}
+            color={colors.textPrimary}
+          />
+          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+            {status}
+          </HumText>
+        </View>
+        {missing ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {missing}
+          </HumText>
+        ) : null}
+      </View>
+      {onOpen ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </>
+  );
+  const spoken = [name, ...meta, status, ...(missing ? [missing] : [])].join(
+    ", ",
+  );
+  const record = onOpen ? (
+    <Press label={spoken} onPress={onOpen} style={styles.cycle}>
+      {body}
+    </Press>
+  ) : (
+    <View
+      accessible
+      accessibilityLabel={spokenText(spoken)}
+      style={styles.cycle}
+    >
+      {body}
+    </View>
+  );
+  if (!onOrder || order.number === null) return record;
+  return (
+    <View>
+      {record}
       <Press
         label={complianceCopy.openOrder(order.number)}
         onPress={() => onOrder(order.id)}

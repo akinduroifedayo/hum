@@ -1,21 +1,52 @@
 import {
   type Backlog,
+  type BacklogFilterField,
+  type BacklogGroup,
   type BacklogMeasure,
+  type BacklogOrder,
+  type BacklogPresentation,
+  backlogCellText,
+  backlogChoices,
+  backlogChoiceText,
   backlogCopy,
   backlogCountText,
-  backlogDefinitionText,
-  backlogJudgement,
-  backlogLabourText,
+  backlogFilterFields,
+  backlogGroupText,
+  backlogListHead,
+  backlogMeasureTexts,
   backlogMissingText,
+  backlogNoneMissingText,
+  backlogOrderCells,
   backlogOrderFacts,
+  backlogPresentations,
+  backlogPriorityText,
   backlogRefreshedText,
-  backlogShown,
+  backlogReport,
+  backlogReportCopy,
+  backlogSelectionDefinition,
   backlogTargetLines,
   backlogTargetText,
+  clearBacklogFilters,
+  filterBacklog,
+  isBacklogClear,
+  judgeBacklogSelection,
+  measureBacklogBy,
+  openBacklogGroup,
+  type Priority,
+  showBacklogAs,
+  spokenText,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { InfoRow, Section, Segments, SkeletonRows } from "../asset-types/ui";
+import { StyleSheet, View } from "react-native";
+import {
+  InfoRow,
+  OptionSheet,
+  SearchEmpty,
+  Section,
+  Segments,
+  SkeletonRows,
+} from "../asset-types/ui";
 import { Note } from "../auth/ui";
 import {
   LoadFailed,
@@ -26,12 +57,13 @@ import {
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
 import { Icon } from "../shell/icons";
+import { touchTarget } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
-import { useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
 import { codeOf } from "../work-orders/model.ts";
 import type { BacklogStore } from "./store.ts";
 
-interface BacklogView {
+interface BacklogProps {
   store: BacklogStore;
   timeZone: string;
   online: boolean;
@@ -45,7 +77,7 @@ export function BacklogScreen({
   siteName,
   onClose,
   ...view
-}: BacklogView & { siteName: string; onClose: () => void }) {
+}: BacklogProps & { siteName: string; onClose: () => void }) {
   const { store, online, covered } = view;
   useComplianceStore(store);
   const { platform } = useShell();
@@ -81,12 +113,10 @@ export function BacklogBody({
   covered,
   openable,
   onOpenOrder,
-}: BacklogView) {
+}: BacklogProps) {
   useComplianceStore(store);
   const { platform } = useShell();
   const pad = usePad();
-  const [measure, setMeasure] = useState<BacklogMeasure>("count");
-  const [missingOnly, setMissingOnly] = useState(false);
   useEffect(() => {
     if (online && !covered) void store.load();
   }, [store, online, covered]);
@@ -120,11 +150,8 @@ export function BacklogBody({
         </View>
       ) : saved ? (
         <Population
+          store={store}
           backlog={saved.value}
-          measure={measure}
-          onMeasure={setMeasure}
-          missingOnly={missingOnly}
-          onMissingOnly={setMissingOnly}
           timeZone={timeZone}
           openable={openable}
           onOpenOrder={onOpenOrder}
@@ -144,33 +171,27 @@ export function BacklogBody({
 }
 
 function Population({
+  store,
   backlog,
-  measure,
-  onMeasure,
-  missingOnly,
-  onMissingOnly,
   timeZone,
   openable,
   onOpenOrder,
-}: {
+}: Pick<BacklogProps, "store" | "timeZone" | "openable" | "onOpenOrder"> & {
   backlog: Backlog;
-  measure: BacklogMeasure;
-  onMeasure: (measure: BacklogMeasure) => void;
-  missingOnly: boolean;
-  onMissingOnly: (missingOnly: boolean) => void;
-  timeZone: string;
-  openable: ReadonlySet<string> | null;
-  onOpenOrder: (id: string) => void;
 }) {
   const { colors } = useShell();
   const pad = usePad();
-  const { orders } = backlog;
-  const shown = backlogShown(orders, missingOnly);
-  const inspectable = missingOnly || backlogShown(orders, true).length > 0;
-  const count = backlogCountText(backlog);
-  const labour = backlogLabourText(orders);
-  const [first, second] =
-    measure === "count" ? [count, labour] : [labour, count];
+  const view = store.view();
+  const { show } = store;
+  const shown = backlogReport(backlog.orders, view);
+  const { open, evidence } = shown;
+  const { title, action } = backlogListHead(view, shown);
+  const [first, second] = backlogMeasureTexts(shown, view.measure);
+  const judgement = judgeBacklogSelection(shown, backlog.limits);
+  const clear = {
+    label: backlogReportCopy.clearFilters,
+    onPress: () => show(clearBacklogFilters(view)),
+  };
   return (
     <>
       <View style={pad}>
@@ -180,24 +201,25 @@ function Population({
             { value: "count", label: backlogCopy.measureCount },
             { value: "hours", label: backlogCopy.measureHours },
           ]}
-          value={measure}
-          onChange={onMeasure}
+          value={view.measure}
+          onChange={(measure: BacklogMeasure) =>
+            show(measureBacklogBy(view, measure))
+          }
           stackLarge
         />
       </View>
-      <Section foot={backlogDefinitionText(backlog)}>
+      <Section foot={backlogSelectionDefinition(backlog, shown.scope)}>
         <InfoRow
           plain
           label={first}
           detail={[
             second,
-            backlogMissingText(orders),
+            backlogMissingText(shown.orders),
+            ...(judgement ? [] : [backlogReportCopy.targetSubset]),
             backlogRefreshedText(backlog, timeZone),
           ].join(" · ")}
         />
-        {backlogTargetLines(
-          backlogJudgement(orders, backlog.limits, "whole_site"),
-        ).map((line) => (
+        {(judgement ? backlogTargetLines(judgement) : []).map((line) => (
           <InfoRow
             key={line.measure}
             plain
@@ -217,43 +239,235 @@ function Population({
           />
         ))}
       </Section>
-      {orders.length === 0 ? (
+      {isBacklogClear(shown) ? (
         <View style={pad}>
           <QuietLine text={backlogCopy.clear} spaceAbove={0} />
         </View>
       ) : (
-        <Section
-          title={missingOnly ? backlogCopy.missingOrders : backlogCopy.orders}
-          action={
-            inspectable
-              ? {
-                  label: missingOnly
-                    ? backlogCopy.showAll
-                    : backlogCopy.showMissing,
-                  onPress: () => onMissingOnly(!missingOnly),
-                }
-              : undefined
-          }
-        >
-          {shown.length === 0 ? (
-            <InfoRow plain label={backlogCopy.noneMissing} />
-          ) : null}
-          {shown.map((order) => {
-            const opens = openable?.has(order.id) ?? false;
-            return (
-              <InfoRow
-                key={order.id}
-                plain={!opens}
-                label={order.title}
-                detail={[codeOf(order), ...backlogOrderFacts(order)].join(
-                  " · ",
-                )}
-                onPress={opens ? () => onOpenOrder(order.id) : undefined}
+        <>
+          <Filters
+            store={store}
+            orders={backlog.orders}
+            action={
+              shown.scope === "subset" && shown.orders.length > 0
+                ? clear
+                : undefined
+            }
+          />
+          <View style={pad}>
+            <Segments
+              label={backlogReportCopy.showAs}
+              choices={backlogPresentations.map((value) => ({
+                value,
+                label: backlogReportCopy.presentations[value],
+              }))}
+              value={view.presentation}
+              onChange={(as: BacklogPresentation) =>
+                show(showBacklogAs(view, as))
+              }
+              stackLarge
+            />
+          </View>
+          {shown.orders.length === 0 ? (
+            <View style={pad}>
+              <SearchEmpty
+                title={backlogReportCopy.noMatches}
+                body={backlogReportCopy.noMatchesBody}
+                reset={clear}
               />
-            );
-          })}
-        </Section>
+            </View>
+          ) : (
+            <>
+              {view.presentation === "bars" ? (
+                <Section
+                  title={backlogReportCopy.byPriority}
+                  foot={backlogReportCopy.targetSubset}
+                >
+                  {shown.groups.map((group) => (
+                    <PriorityBar
+                      key={group.priority}
+                      group={group}
+                      maxOrderCount={Math.max(
+                        ...shown.groups.map((each) => each.orders.length),
+                      )}
+                      open={group.priority === open?.priority}
+                      onOpen={(priority) =>
+                        show(openBacklogGroup(view, priority))
+                      }
+                    />
+                  ))}
+                </Section>
+              ) : null}
+              <Section
+                title={title}
+                action={
+                  action
+                    ? { label: action.label, onPress: () => show(action.view) }
+                    : undefined
+                }
+              >
+                {evidence.orders.length === 0 ? (
+                  <InfoRow plain label={backlogNoneMissingText(shown.scope)} />
+                ) : null}
+                {evidence.orders.map((order) => {
+                  const opens = openable?.has(order.id) ?? false;
+                  const facts = [
+                    codeOf(order),
+                    ...(view.presentation === "table"
+                      ? backlogOrderCells(order).map(backlogCellText)
+                      : backlogOrderFacts(order)),
+                  ];
+                  return (
+                    <InfoRow
+                      key={order.id}
+                      plain={!opens}
+                      label={order.title}
+                      detail={facts.join(
+                        view.presentation === "table" ? "\n" : " · ",
+                      )}
+                      spoken={[order.title, ...facts].join(", ")}
+                      onPress={opens ? () => onOpenOrder(order.id) : undefined}
+                    />
+                  );
+                })}
+              </Section>
+            </>
+          )}
+        </>
       )}
     </>
   );
 }
+
+function Filters({
+  store,
+  orders,
+  action,
+}: {
+  store: BacklogStore;
+  orders: readonly BacklogOrder[];
+  action?: { label: string; onPress: () => void };
+}) {
+  const every = "";
+  const [picking, setPicking] = useState<BacklogFilterField | null>(null);
+  const view = store.view();
+  const choices = backlogChoices(orders, view.filters);
+  const chosen = (field: BacklogFilterField) =>
+    choices[field].find((choice) => choice.id === view.filters[field]);
+  return (
+    <>
+      <Section title={backlogReportCopy.filters} action={action}>
+        {backlogFilterFields.map((field) => {
+          const choice = chosen(field);
+          return (
+            <InfoRow
+              key={field}
+              label={backlogReportCopy.fields[field]}
+              detail={
+                choice
+                  ? backlogChoiceText(choice)
+                  : backlogReportCopy.all[field]
+              }
+              onPress={() => setPicking(field)}
+            />
+          );
+        })}
+      </Section>
+      {picking ? (
+        <OptionSheet
+          title={backlogReportCopy.fields[picking]}
+          selected={view.filters[picking] ?? every}
+          options={[
+            { id: every, label: backlogReportCopy.all[picking] },
+            ...choices[picking].map((choice) => ({
+              id: choice.id,
+              label: backlogChoiceText(choice),
+              detail: choice.detail,
+            })),
+          ]}
+          onPick={(id) => {
+            store.show(filterBacklog(view, picking, id === every ? null : id));
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function PriorityBar({
+  group,
+  maxOrderCount,
+  open,
+  onOpen,
+}: {
+  group: BacklogGroup;
+  maxOrderCount: number;
+  open: boolean;
+  onOpen: (priority: Priority | null) => void;
+}) {
+  const { colors, platform } = useShell();
+  const count = group.orders.length;
+  const color = count > 0 ? colors.textPrimary : colors.textMuted;
+  const row = [styles.bar, { minHeight: touchTarget[platform].size }];
+  const body = (
+    <>
+      <View style={styles.barText}>
+        <HumText type="body-large" color={color}>
+          {backlogPriorityText(group.priority)}
+        </HumText>
+        <HumText type="body" color={color}>
+          {backlogCountText(group)}
+        </HumText>
+      </View>
+      {count > 0 ? (
+        <View
+          style={[
+            styles.mark,
+            {
+              width: `${Math.max(1, Math.round((100 * count) / maxOrderCount))}%`,
+              backgroundColor: colors.dataSeries1,
+            },
+          ]}
+        />
+      ) : null}
+    </>
+  );
+  return count > 0 ? (
+    <Press
+      label={backlogGroupText(group)}
+      state={{ selected: open }}
+      onPress={() => onOpen(open ? null : group.priority)}
+      style={[row, open && { backgroundColor: colors.tabCurrentBg }]}
+      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+    >
+      {body}
+    </Press>
+  ) : (
+    <View
+      accessible
+      accessibilityLabel={spokenText(backlogGroupText(group))}
+      accessibilityRole="text"
+      style={row}
+    >
+      {body}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  barText: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  mark: { height: 8 },
+});

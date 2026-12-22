@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
-import type { Backlog, BacklogLimits, BacklogOrder } from "@hum/session";
+import {
+  type Backlog,
+  type BacklogLimits,
+  type BacklogOrder,
+  type BacklogView,
+  backlogPresentations,
+  clearBacklogFilters,
+  filterBacklog,
+  measureBacklogBy,
+  openBacklogGroup,
+  openingBacklogView,
+  showBacklogAs,
+} from "@hum/session";
 import ts from "typescript";
 import { createBacklogApi } from "../src/backlog-api.ts";
 
@@ -60,6 +72,7 @@ const order = (id: string, hours: number | null): BacklogOrder => ({
   labour_hours_override: hours,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
+  assigned: [],
 });
 const backlog = (hours: (number | null)[], limits: BacklogLimits): Backlog => ({
   state: "available",
@@ -80,10 +93,8 @@ const draw = (value: Backlog, over: Record<string, unknown> = {}): string =>
         loading: false,
         failed: null,
         retry: () => {},
-        measure: "count",
-        setMeasure: () => {},
-        missingOnly: false,
-        setMissingOnly: () => {},
+        view: openingBacklogView,
+        show: () => {},
         ...over,
       },
       siteName: "Example Bottling",
@@ -113,19 +124,119 @@ describe("both Backlog limits on the web report", () => {
   ];
 
   it("keeps both states when the measure changes, the larger overrun first", () => {
-    for (const measure of ["count", "hours"]) {
-      const html = draw(over, { measure });
+    for (const measure of ["count", "hours"] as const) {
+      const html = draw(over, {
+        view: measureBacklogBy(openingBacklogView, measure),
+      });
       assert.deepEqual(targets(html), both, measure);
       assert.ok(lifted(html), measure);
     }
   });
 
+  it("puts the count first when both overruns are equal, whichever measure leads", () => {
+    const tied = backlog([10, 10], { count: 1, hours: 10 });
+    for (const measure of ["count", "hours"] as const) {
+      const html = draw(tied, {
+        view: measureBacklogBy(openingBacklogView, measure),
+      });
+      assert.deepEqual(
+        targets(html),
+        [
+          ["Work orders", "target at most 1", "Over target"],
+          ["Labour hours", "target at most 10.0 h", "Over target"],
+        ],
+        measure,
+      );
+    }
+  });
+
+  it("measures filtered orders without a target, state, lift or defined limit", () => {
+    const mixed: Backlog = {
+      ...over,
+      orders: [
+        order("1", 30),
+        { ...order("2", 12), priority: 1 },
+        { ...order("3", null), priority: 1 },
+      ],
+    };
+    const p1 = filterBacklog(openingBacklogView, "priority", "1");
+    for (const as of backlogPresentations) {
+      const view: BacklogView = showBacklogAs(p1, as);
+      const count = draw(mixed, { view });
+      assert.match(count, /<span class="pmc-number"[^>]*>2<\/span>/, as);
+      assert.match(count, /Labour hours: 12\.0 h · 1 missing estimate</, as);
+      const hours = draw(mixed, { view: measureBacklogBy(view, "hours") });
+      assert.match(hours, /<span class="pmc-number"[^>]*>12\.0 h<\/span>/, as);
+      assert.match(hours, /2 work orders · 1 missing estimate</, as);
+      for (const html of [count, hours]) {
+        assert.match(html, /Targets apply to the whole site/, as);
+        assert.doesNotMatch(
+          html,
+          /pmc-limits|target at most|Target: at most|Over target|On target|No data|No target set/,
+          as,
+        );
+        assert.equal(lifted(html), false, as);
+      }
+    }
+  });
+
+  it("never judges an empty filtered view, and judges the empty site once cleared", () => {
+    const empty = backlog([], { count: 1, hours: 10 });
+    const filtered = filterBacklog(openingBacklogView, "asset", "as-1");
+    for (const as of backlogPresentations)
+      for (const measure of ["count", "hours"] as const) {
+        const view = measureBacklogBy(showBacklogAs(filtered, as), measure);
+        const html = draw(empty, { view });
+        assert.match(html, /Targets apply to the whole site/, as);
+        assert.match(html, /value="Not in Backlog now"/, as);
+        assert.match(html, /No work orders match these filters/, as);
+        assert.equal(html.match(/Clear filters/g)?.length, 1, as);
+        assert.doesNotMatch(
+          html,
+          /pmc-limits|target at most|Target: at most|Over target|On target|No data|No target set|Backlog is clear/,
+          as,
+        );
+        assert.equal(lifted(html), false, as);
+
+        const cleared = draw(empty, { view: clearBacklogFilters(view) });
+        assert.deepEqual(
+          targets(cleared),
+          [
+            ["Work orders", "target at most 1", "On target"],
+            ["Labour hours", "target at most 10.0 h", "On target"],
+          ],
+          as,
+        );
+        assert.match(cleared, /Backlog is clear/, as);
+        assert.match(cleared, /Target: at most 1 work order\./, as);
+        assert.doesNotMatch(
+          cleared,
+          /Targets apply to the whole site|Clear filters/,
+          as,
+        );
+      }
+  });
+
+  it("judges the whole site, never the open priority group", () => {
+    const value: Backlog = {
+      ...over,
+      orders: [order("1", 30), { ...order("2", 1), priority: 1 }],
+    };
+    const bars = showBacklogAs(openingBacklogView, "bars");
+    const html = draw(value, { view: openBacklogGroup(bars, 1) });
+    assert.deepEqual(targets(html), both);
+    const [, plates = ""] = html.split("By priority");
+    assert.match(plates, /Targets apply to the whole site/);
+    assert.match(plates, /Job 2/);
+    assert.doesNotMatch(plates, /Job 1|target at most|Over target/);
+  });
+
   it("judges the whole site while the list shows only missing estimates", () => {
     const value = backlog([30, null], { count: 1, hours: 10 });
-    assert.deepEqual(
-      targets(draw(value, { missingOnly: true })),
-      targets(draw(value)),
-    );
+    const view: BacklogView = { ...openingBacklogView, listed: "missing" };
+    const missing = draw(value, { view });
+    assert.doesNotMatch(missing, /Job 1/);
+    assert.deepEqual(targets(missing), targets(draw(value)));
   });
 
   it("judges the count, not incomplete hours, and still shows what is known", () => {
