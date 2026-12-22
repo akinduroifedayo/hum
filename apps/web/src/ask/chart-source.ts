@@ -45,8 +45,10 @@ function pinNames(data: MonitorPin, title: string | null): Source {
   const card = monitorPinCard(data);
   if (!("name" in card)) return GONE;
   const name = title ?? card.name;
-  if (!("report_pin" in data) || data.report_pin.state !== "available")
-    return named(name);
+  if ("widget" in data)
+    return countsJobs(data.widget.chart) ? named(name) : GONE;
+  if ("pin" in data) return data.pin.kind === "backlog" ? named(name) : GONE;
+  if (data.report_pin.state !== "available") return GONE;
   const { chart, report_name } = data.report_pin;
   return countsJobs(chart) ? named(report_name, name) : GONE;
 }

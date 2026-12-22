@@ -33,6 +33,7 @@ export interface AskedChart {
   origin: ChartOrigin;
   /** A chart published again with another measure is no longer this one. */
   measure: ReportChart["measure"];
+  calculation: ReportChart["calculation"];
   scope: AskScope;
   /** The chart, its dates and which of its filters the answers use. */
   note: string;
@@ -108,6 +109,7 @@ export function askAboutChart(
   return {
     origin,
     measure: result.chart.measure,
+    calculation: result.chart.calculation,
     scope: {
       source: origin.kind === "pin" ? "home" : "reports",
       filters,

@@ -6,6 +6,7 @@ import {
   type AskRequest,
   type AskScope,
   askCopy,
+  type FormulaExpression,
   type HomeReportPin,
   homeReportPinFrom,
   type MonitorPin,
@@ -47,15 +48,17 @@ const saved: SavedReport = {
     charts: [chart(FIRST, "First chart"), chart(SECOND, "Second chart")],
   },
 };
-type Asked = Pick<AskedChart, "origin" | "measure" | "scope">;
+type Asked = Pick<AskedChart, "origin" | "measure" | "calculation" | "scope">;
 const fromReport = (id: string): Asked => ({
   origin: { kind: "report", report: REPORT, chart: id },
   measure: "backlog_count",
+  calculation: undefined,
   scope: askWholeSite("reports"),
 });
 const fromPin: Asked = {
   origin: { kind: "pin", pin: PIN },
   measure: "backlog_count",
+  calculation: undefined,
   scope: askWholeSite("home"),
 };
 const answer: AskAnswer = {
@@ -368,6 +371,93 @@ describe("a conversation about a chart pinned to Home", () => {
       await settled();
       assert.deepEqual(read(), GONE, change);
     }
+  });
+
+  const widgetReading = (
+    title: string,
+    settings: ReportChart = newReportChart(PIN, "backlog_count"),
+  ): MonitorRead<MonitorPin> => ({
+    kind: "ok",
+    value: {
+      site_id: SITE,
+      as_of: AT,
+      filters: openingBacklogView.filters,
+      data: {
+        widget: {
+          id: PIN,
+          revision: 1,
+          chart: { ...settings, title },
+          home: [],
+        },
+        home: {},
+        result: null,
+      },
+    },
+  });
+  const calculated = (
+    name: string,
+    expression: FormulaExpression,
+  ): ReportChart => ({
+    ...newReportChart(PIN, "backlog_count"),
+    calculation: {
+      name,
+      description: null,
+      formula: { expression, classes: null, formats: [] },
+      comparison: { kind: "none" },
+    },
+  });
+  const counted: FormulaExpression = { kind: "count", where: null };
+  const hours: FormulaExpression = {
+    kind: "sum",
+    of: { kind: "field", field: "labour_hours" },
+    where: null,
+  };
+
+  it("restores a standalone widget that still shows the same figure", async () => {
+    const plain = newReportChart(PIN, "backlog_count");
+    for (const [before, after] of [
+      [plain, plain],
+      [calculated("Sample count", counted), calculated("Jobs", counted)],
+    ] as const) {
+      const { world, talk, read, shown, asked, minimize } = setup();
+      world.pin = widgetReading("Sample backlog", before);
+      await asked({ ...fromPin, calculation: before.calculation });
+      await minimize();
+      world.pin = widgetReading("Sample jobs", after);
+      talk.restore();
+      await settled();
+      const state = read();
+      assert.ok(state.kind === "ready");
+      assert.deepEqual(state.names, ["Sample jobs", "Line 3"]);
+      assert.match(shown(), /WO-1/);
+    }
+  });
+
+  it("ends once the same standalone widget shows another figure", async () => {
+    const plain = newReportChart(PIN, "backlog_count");
+    const count = calculated("Sample count", counted);
+    for (const [before, after] of [
+      [plain, newReportChart(PIN, "cost_total")],
+      [plain, count],
+      [count, plain],
+      [count, calculated("Sample count", hours)],
+    ] as const)
+      for (const title of [null, "My jobs"]) {
+        const { world, talk, read, shown, asked, minimize } = setup();
+        world.pin = widgetReading("Sample backlog", before);
+        await asked({ ...fromPin, calculation: before.calculation }, title);
+        await minimize();
+        world.pin = widgetReading("Maintenance costs", after);
+        const drawn: string[] = [];
+        talk.subscribe(() => drawn.push(shown()));
+        talk.restore();
+        await settled();
+        assert.deepEqual(read(), GONE);
+        assert.doesNotMatch(
+          drawn.join(),
+          /Maintenance costs|My jobs|Sample|WO-1/,
+        );
+      }
   });
 
   it("hides while the pin can't be read", async () => {

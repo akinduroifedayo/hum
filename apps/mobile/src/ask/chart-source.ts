@@ -15,7 +15,8 @@ export type ChartReads = Pick<CustomReportApi, "open"> &
   Pick<MonitorReads, "pin">;
 
 type Source = Awaited<ReturnType<AskSource>>;
-type Asked = Pick<AskedChart, "origin" | "measure">;
+type Figure = Pick<AskedChart, "measure" | "calculation">;
+type Asked = Pick<AskedChart, "origin"> & Figure;
 
 const GONE = { state: "no_access" } as const;
 
@@ -24,27 +25,36 @@ const named = (...names: string[]): Source => ({
   names: [...new Set(names)],
 });
 
+const sameFigure = (now: Figure, asked: Figure): boolean =>
+  now.measure === asked.measure &&
+  JSON.stringify(now.calculation?.formula) ===
+    JSON.stringify(asked.calculation?.formula);
+
 function chartIn(
   { name, definition }: SavedReport,
   id: string,
-  measure: Asked["measure"],
+  asked: Figure,
 ): Source {
   const chart = definition.charts.find((each) => each.id === id);
-  return chart?.measure === measure ? named(name, chartName(chart)) : GONE;
+  return chart && sameFigure(chart, asked)
+    ? named(name, chartName(chart))
+    : GONE;
 }
 
 function pinNames(
   data: MonitorPin,
   title: string | null,
-  measure: Asked["measure"],
+  asked: Figure,
 ): Source {
   const card = monitorPinCard(data);
   if (!("name" in card)) return GONE;
   const name = title ?? card.name;
+  if ("widget" in data)
+    return sameFigure(data.widget.chart, asked) ? named(name) : GONE;
   if (!("report_pin" in data) || data.report_pin.state !== "available")
-    return named(name);
+    return GONE;
   const { chart, report_name } = data.report_pin;
-  return chart.measure === measure ? named(report_name, name) : GONE;
+  return sameFigure(chart, asked) ? named(report_name, name) : GONE;
 }
 
 /**
@@ -53,19 +63,19 @@ function pinNames(
  */
 export function chartSource(
   reads: ChartReads,
-  { origin, measure }: Asked,
+  { origin, ...asked }: Asked,
   title: string | null = null,
 ): AskSource {
   return async () => {
     if (origin.kind === "report") {
       const read = await reads.open(origin.report);
-      if (read.kind === "ok") return chartIn(read.value, origin.chart, measure);
+      if (read.kind === "ok") return chartIn(read.value, origin.chart, asked);
       if (read.kind === "unreachable") return { state: "unverified" };
       const { error } = read.error;
       return isRefused(error) ? GONE : askFailure(error);
     }
     const read = await reads.pin(origin.pin, new AbortController().signal);
-    if (read.kind === "ok") return pinNames(read.value.data, title, measure);
+    if (read.kind === "ok") return pinNames(read.value.data, title, asked);
     if (read.kind === "failed") return { state: "unverified" };
     return read.loss === "access"
       ? GONE

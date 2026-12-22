@@ -402,6 +402,81 @@ describe("a chart pinned to Home", () => {
   });
 });
 
+describe("a widget made on Home", () => {
+  const widgetReading = (
+    title: string,
+    settings: ReportChart = newReportChart(PIN, "backlog_count"),
+  ): MonitorRead<MonitorPin> => ({
+    kind: "ok",
+    value: {
+      site_id: SITE,
+      as_of: TO,
+      filters: openingBacklogView.filters,
+      data: {
+        widget: {
+          id: PIN,
+          revision: 1,
+          chart: { ...settings, title },
+          home: [],
+        },
+        home: {},
+        result: null,
+      },
+    },
+  });
+  const minimized = async (title: string | null = null) => {
+    const made = setup();
+    made.world.pin = widgetReading("Sample backlog");
+    await made.press({
+      origin: { kind: "pin", pin: PIN, title },
+      scope: { ...scope, source: "home" },
+    });
+    await made.ask();
+    made.talk.minimize();
+    await settled();
+    return made;
+  };
+
+  it("restores its answer under its current name", async () => {
+    const { world, talk, label, shown } = await minimized();
+    world.pin = widgetReading("Sample jobs");
+    talk.restore();
+    await settled();
+    assert.equal(label(), "Sample jobs · Line 3 · Home");
+    assert.match(shown(), /WO-1/);
+  });
+
+  it("clears once the same widget stops counting jobs", async () => {
+    const calculated: ReportChart = {
+      ...newReportChart(PIN, "backlog_count"),
+      calculation: {
+        name: "Sample count",
+        description: null,
+        formula: {
+          expression: { kind: "count", where: null },
+          classes: null,
+          formats: [],
+        },
+        comparison: { kind: "none" },
+      },
+    };
+    for (const settings of [newReportChart(PIN, "cost_total"), calculated])
+      for (const title of [null, "My jobs"]) {
+        const { world, talk, shown } = await minimized(title);
+        world.pin = widgetReading("Maintenance costs", settings);
+        const drawn: string[] = [];
+        talk.subscribe(() => drawn.push(shown()));
+        talk.restore();
+        await settled();
+        assert.deepEqual(talk.read(), { kind: "closed", ended: "no_access" });
+        assert.doesNotMatch(
+          drawn.join(),
+          /Maintenance costs|My jobs|Sample|WO-1/,
+        );
+      }
+  });
+});
+
 describe("following a chart's citation", () => {
   it("minimizes under the chart's name and restores its answer", async () => {
     const { talk, press, ask, label, shown } = setup();
