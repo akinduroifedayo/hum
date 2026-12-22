@@ -82,7 +82,7 @@ const compare = (
   from: CalculationSource,
   dates = monthSoFar(),
 ) => dated(compareCalculation(value, dates, from));
-const valueOf = (period: { figure: { state: string } } | null) =>
+const figureValue = (period: { figure: { state: string } } | null) =>
   period && "value" in period.figure ? period.figure.value : null;
 const unread = (): never => assert.fail("read the records");
 
@@ -93,7 +93,10 @@ describe("comparing one calculation across matched periods", () => {
       record(NOV, { cost: "100", hours: "2" }),
     ]);
     const { current, previous, change } = compare(costPerHour, from);
-    assert.deepEqual([valueOf(current), valueOf(previous)], ["75", "50"]);
+    assert.deepEqual(
+      [figureValue(current), figureValue(previous)],
+      ["75", "50"],
+    );
     assert.deepEqual(change, {
       value: "25",
       unit: { kind: "rate", over: USD, per: "hours" },
@@ -139,7 +142,10 @@ describe("comparing one calculation across matched periods", () => {
         record(NOW, { cost: "200" }),
       ]),
     );
-    assert.deepEqual([valueOf(current), valueOf(previous)], ["20", "10"]);
+    assert.deepEqual(
+      [figureValue(current), figureValue(previous)],
+      ["20", "10"],
+    );
   });
 
   it("compares percentages in points and falls in words", () => {
@@ -171,7 +177,7 @@ describe("comparing one calculation across matched periods", () => {
       source([record(DEC, { cost: "5" })]),
       monthSoFar(NOW, { kind: "none" }),
     );
-    assert.equal(valueOf(current), "5");
+    assert.equal(figureValue(current), "5");
     assert.equal(previous, null);
     assert.equal(change, null);
   });
@@ -180,7 +186,7 @@ describe("comparing one calculation across matched periods", () => {
 describe("zero and everything that isn't zero", () => {
   it("keeps a true zero, and no change between two", () => {
     const { current, previous, change } = compare(totalCost, source([]));
-    assert.deepEqual([valueOf(current), valueOf(previous)], ["0", "0"]);
+    assert.deepEqual([figureValue(current), figureValue(previous)], ["0", "0"]);
     assert.equal(calculationChangeText(change, "en-US"), "No change");
   });
 
@@ -190,7 +196,7 @@ describe("zero and everything that isn't zero", () => {
       record(NOV, { cost: null }),
     ]);
     const { current, previous, change } = compare(totalCost, from);
-    assert.equal(valueOf(current), "40");
+    assert.equal(figureValue(current), "40");
     assert.ok(previous?.figure.state === "missing");
     assert.equal(change, null);
     assert.equal(calculationChangeText(change, "en-US"), "Can’t compare");
@@ -241,7 +247,7 @@ describe("zero and everything that isn't zero", () => {
         totalCost,
         source([], { recorded_from }),
       );
-      assert.equal(valueOf(current), "0");
+      assert.equal(figureValue(current), "0");
       assert.ok(previous);
       assert.equal(previous.figure.state, state);
       if (reason !== null) {
@@ -296,8 +302,9 @@ describe("refusing before any record is read", () => {
   });
 
   it("refuses an input with dates of its own", () => {
+    const datedInput = { ...sum("cost"), dates: monthSoFar() };
     const comparison = compareCalculation(
-      formula({ ...sum("cost"), dates: monthSoFar() } as FormulaExpression),
+      formula(datedInput),
       monthSoFar(),
       source([], { records: unread }),
     );

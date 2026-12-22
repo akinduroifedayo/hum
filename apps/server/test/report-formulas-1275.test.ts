@@ -96,7 +96,7 @@ it("saves a described formula once and reopens it at any of its owner's sites", 
     mine,
     south,
   );
-  assert.equal(undescribed.body.revision, 2);
+  assert.equal(parseSavedReportFormula(undescribed.body).revision, 2);
   assert.equal((await found(id))?.description, null);
 });
 
@@ -109,7 +109,7 @@ it("keeps a newer change, and one name for each of a person's formulas", async (
     formula: total("hours"),
     revision: 1,
   });
-  assert.equal(next.body.revision, 2);
+  assert.equal(parseSavedReportFormula(next.body).revision, 2);
   const stale = await save(id, { ...first, name: "Older", revision: 1 });
   assert.deepEqual([stale.status, stale.body], [409, { error: "changed" }]);
   assert.deepEqual(await found(id), next.body);
