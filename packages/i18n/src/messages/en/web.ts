@@ -6570,6 +6570,11 @@ export const web = {
   "web.asset-pms.none": "No PMs on this asset yet.",
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
   "web.reports.views": "Reports",
+  "web.reports.link.standard":
+    "“{report}” can’t be shown on the web yet. These are the site’s standard reports.",
+  "web.reports.link.gone": "This report isn’t available to you.",
+  "web.reports.link.failed":
+    "Couldn’t check this report. Open the link in the email again.",
   "web.pm-compliance.title": "PM compliance",
   "web.pm-compliance.headFacts": "{site} · {group} · {dates}",
   "web.pm-compliance.dates": "{from} to {to}",

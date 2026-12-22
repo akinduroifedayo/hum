@@ -69,6 +69,7 @@ import { siteHasMail } from "./push-rules.ts";
 import { createReportBuilderService } from "./report-builder.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createReportSchedules } from "./report-schedules.ts";
+import { createReportSummariser } from "./report-summary.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
@@ -341,6 +342,9 @@ const services = databaseUrl
           mailSecretKey && mailLinkBase
             ? { secretKey: mailSecretKey, publicUrl: mailLinkBase }
             : null,
+        summarise: createReportSummariser(
+          createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+        ),
       }),
       pmCompliance,
       nameplate: createNameplateService({
