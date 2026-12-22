@@ -15,9 +15,13 @@ import {
   parseSaveBacklogView,
   parseSaveReportDraft,
   projectReportChartOptions,
+  type ReportBacklogResult,
+  type ReportCalculation,
+  type ReportComplianceResult,
   ReportProblem,
   type ReportResult,
   reportBacklogResult,
+  reportChartDetails,
   reportChartViews,
   reportComplianceResult,
   reportEvidencePage,
@@ -240,6 +244,87 @@ describe("reports beside saved Backlog views and PM compliance", () => {
     };
     const read = parseReportRun(JSON.parse(JSON.stringify(run)));
     assert.deepEqual(read.results, results);
+  });
+
+  it("keeps limits and locations on a first page with a pivot and calculation", () => {
+    const line = { id: id(3), name: "Line 3", code: "LOC-3" };
+    const totalOf = (field: string): ReportCalculation => ({
+      name: "Sample total",
+      description: null,
+      formula: {
+        expression: {
+          kind: "sum",
+          of: { kind: "field", field },
+          where: null,
+        },
+        classes: null,
+        formats: [],
+      },
+      comparison: { kind: "none" },
+    });
+    const byAsset = {
+      rows: ["asset"],
+      columns: [],
+      sort: null,
+      limit: null,
+    } as const;
+    const orders = backlog();
+    const wholeBacklog: ReportBacklogResult = {
+      ...orders,
+      chart: {
+        ...orders.chart,
+        pivot: { ...byAsset, measures: ["backlog_count"] },
+        calculation: totalOf("labour_hours"),
+      },
+    };
+    const pm = compliance();
+    const wholeCompliance: ReportComplianceResult = {
+      ...pm,
+      chart: {
+        ...pm.chart,
+        pivot: { ...byAsset, measures: ["pm_compliance"] },
+        calculation: totalOf("on_time"),
+      },
+      compliance: {
+        ...pm.compliance,
+        cycles: pm.compliance.cycles.map((each) => ({
+          ...each,
+          asset: { ...each.asset, location: line },
+        })),
+      },
+    };
+    const wholes: ReportResult[] = [wholeBacklog, wholeCompliance];
+    const run = {
+      id: id(71),
+      report_id: null,
+      name: "Sample report",
+      state: "ready",
+      progress: { done: 2, total: 2 },
+      started_at: AT,
+      finished_at: AT,
+      results: wholes.map((whole) => firstReportPage(whole, 1)),
+    };
+    const sent = parseReportRun(JSON.parse(JSON.stringify(run))).results ?? [];
+    assert.deepEqual(
+      sent.map(reportChartDetails),
+      wholes.map(reportChartDetails),
+    );
+    const [work, cycles] = sent;
+    assert.ok(work?.source === "backlog");
+    assert.equal(work.backlog.orders.length, 1);
+    assert.deepEqual(work.backlog.limits, { count: 2, hours: 7.5 });
+    assert.ok(cycles?.source === "pm_compliance");
+    assert.deepEqual(
+      cycles.compliance.cycles.map(({ asset }) => asset.location),
+      [line],
+    );
+    assert.deepEqual(
+      sent.map((result) => {
+        const total = reportChartDetails(result).calculation?.total;
+        return total?.state === "known" && total.value;
+      }),
+      ["6", "2"],
+    );
   });
 });
 

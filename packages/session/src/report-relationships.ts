@@ -39,7 +39,7 @@ export const reportRelationships = {
   Record<ReportSubject, "one" | "many">
 >;
 
-export interface ReportField
+export interface CombinedReportField
   extends Pick<AssetTypeField, "id" | "kind" | "unit" | "options"> {
   record: ReportSubject;
   source: "hum" | "asset_type" | "custom";
@@ -52,7 +52,7 @@ const choices = <T extends string | number>(
 ): AssetTypeOption[] =>
   ids.map((id) => ({ id: String(id), label: label(id), removed: false }));
 
-const ownFields = (types: readonly AssetType[]): ReportField[] => [
+const ownFields = (types: readonly AssetType[]): CombinedReportField[] => [
   {
     id: "asset.type",
     record: "asset",
@@ -127,7 +127,7 @@ export const extraReportField = (
   record: ReportSubject,
   field: Pick<AssetTypeField, "id" | "name" | "kind" | "unit" | "options">,
   owner?: string,
-): ReportField => ({
+): CombinedReportField => ({
   id: field.id,
   record,
   source,
@@ -138,7 +138,9 @@ export const extraReportField = (
 });
 
 /** Every field a report can use at Launch 1. */
-export const reportFields = (types: readonly AssetType[]): ReportField[] => [
+export const reportFields = (
+  types: readonly AssetType[],
+): CombinedReportField[] => [
   ...ownFields(types),
   ...types.flatMap((type) =>
     type.fields.map((field) =>
@@ -154,10 +156,11 @@ export type ReportFieldProblem =
   | "needs_ranges"
   | "not_a_number";
 
+const categoricalUses = ["filter", "group"] as const;
 const usesOf: Record<FieldKind, readonly ReportFieldUse[]> = {
-  text: ["filter", "group"],
-  choice: ["filter", "group"],
-  boolean: ["filter", "group"],
+  text: categoricalUses,
+  choice: categoricalUses,
+  boolean: categoricalUses,
   date: ["filter", "range", "group"],
   number: ["filter", "range", "calculate"],
 };
@@ -171,7 +174,7 @@ const refusalOf: Record<
 };
 
 const fieldProblem = (
-  field: ReportField | undefined,
+  field: CombinedReportField | undefined,
   use: ReportFieldUse,
 ): ReportFieldProblem | null => {
   if (!field) return "unknown_field";
@@ -182,9 +185,9 @@ const fieldProblem = (
 
 /** Every field with what stops it from this use, so an author sees why. */
 export const reportFieldChoices = (
-  fields: readonly ReportField[],
+  fields: readonly CombinedReportField[],
   use: ReportFieldUse,
-): { field: ReportField; problem: ReportFieldProblem | null }[] =>
+): { field: CombinedReportField; problem: ReportFieldProblem | null }[] =>
   fields.map((field) => ({ field, problem: fieldProblem(field, use) }));
 
 export const reportFieldProblemText = (problem: ReportFieldProblem): string =>
@@ -214,7 +217,7 @@ export type ReportFilter =
   /** Both ends included; null leaves that end open. */
   | { field: string; from: string | number | null; to: string | number | null };
 
-export type CombinedMeasure =
+export type CombinedReportMeasure =
   | { kind: "count"; record: ReportRecord }
   | { kind: "hours_worked" | "parts_cost" | "parts_quantity" }
   | { kind: "sum" | "average"; field: string };
@@ -225,13 +228,13 @@ export interface CombinedReport {
   /** Every filter must match. */
   filters: readonly ReportFilter[];
   group: string | null;
-  measures: readonly CombinedMeasure[];
+  measures: readonly CombinedReportMeasure[];
 }
 
 /** The first field the report can't use as it asks, or null. */
 export function combinedReportProblem(
   report: CombinedReport,
-  fields: readonly ReportField[],
+  fields: readonly CombinedReportField[],
 ): { field: string; problem: ReportFieldProblem } | null {
   const uses: [field: string, use: ReportFieldUse][] = [
     ...report.filters.map((filter): [string, ReportFieldUse] => [
@@ -255,13 +258,13 @@ export function combinedReportProblem(
   return null;
 }
 
-export type CombinedChart = "bar" | "table" | "headline";
+export type CombinedReportChart = "bar" | "table" | "headline";
 
 /** The basic builder's charts, the best fit first. */
 export const reportChartChoices = ({
   group,
 }: Pick<CombinedReport, "group">): {
-  chart: CombinedChart;
+  chart: CombinedReportChart;
   problem: "needs_group" | null;
 }[] =>
   group === null
@@ -276,15 +279,18 @@ export const reportChartChoices = ({
         { chart: "headline", problem: null },
       ];
 
-function fieldOf(fields: readonly ReportField[], id: string): ReportField {
+function fieldOf(
+  fields: readonly CombinedReportField[],
+  id: string,
+): CombinedReportField {
   const field = fields.find((known) => known.id === id);
   if (!field) throw new Error(`report field ${id} is not known`);
   return field;
 }
 
 function measuredRecord(
-  measure: CombinedMeasure,
-  fields: readonly ReportField[],
+  measure: CombinedReportMeasure,
+  fields: readonly CombinedReportField[],
 ): ReportRecord {
   switch (measure.kind) {
     case "count":
@@ -301,9 +307,9 @@ function measuredRecord(
 
 /** Whether groups can add up to more than the total, so parts of a whole mislead. */
 export const reportGroupsOverlap = (
-  measure: CombinedMeasure,
-  group: ReportField,
-  fields: readonly ReportField[],
+  measure: CombinedReportMeasure,
+  group: CombinedReportField,
+  fields: readonly CombinedReportField[],
 ): boolean =>
   reportRelationships[measuredRecord(measure, fields)][group.record] === "many";
 
@@ -372,33 +378,33 @@ export interface CombinedRecords {
   parts: readonly ReportPart[];
 }
 
-export type CombinedUnit =
+export type CombinedReportUnit =
   | { kind: "count" | "hours" }
   | { kind: "money"; currency: string }
   /** Null when there are no parts, or their units differ. */
   | { kind: "quantity"; unit: string | null };
 
-export interface CombinedFigure {
+export interface CombinedReportFigure {
   /**
    * Hours to one decimal and money in minor units, each rounded once. Null
    * when nothing recorded can answer, which is not zero.
    */
   value: number | null;
-  unit: CombinedUnit;
+  unit: CombinedReportUnit;
   /** Records left out for want of a value: for hours, orders with none logged. */
   missing: number;
 }
 
-export type CombinedGroupKey =
+export type ReportGroupKey =
   | { state: "value"; value: AssetFieldValue }
   | { state: "not_recorded" }
   | { state: "no_record" };
 
-export interface CombinedGroup {
-  key: CombinedGroupKey;
+export interface CombinedReportGroup {
+  key: ReportGroupKey;
   label: string;
   /** In the order of the report's measures. */
-  figures: CombinedFigure[];
+  figures: CombinedReportFigure[];
   assets: ReportRow[];
   work_orders: ReportOrder[];
 }
@@ -412,8 +418,8 @@ export type ReportAnswer =
       state: "available";
       coverage: ReportCoverage;
       /** Each record once, so groups that overlap add up to more. */
-      totals: CombinedFigure[];
-      groups: CombinedGroup[];
+      totals: CombinedReportFigure[];
+      groups: CombinedReportGroup[];
       assets: ReportRow[];
       work_orders: ReportOrder[];
       /** Entries on these work orders that belong to none of the chosen assets. */
@@ -447,7 +453,7 @@ const TENTH_HOUR_MS = 360_000;
 const tenthsOfHours = (ms: number) =>
   Math.floor((ms + TENTH_HOUR_MS / 2) / TENTH_HOUR_MS) / 10;
 
-function hoursFigure({ labour, timed }: Selection): CombinedFigure {
+function hoursFigure({ labour, timed }: Selection): CombinedReportFigure {
   const logged = loggedTime(labour);
   const missing = timed.filter((order) => !logged.has(order.id)).length;
   const ms = [...logged.values()]
@@ -460,7 +466,7 @@ function hoursFigure({ labour, timed }: Selection): CombinedFigure {
   };
 }
 
-function quantityFigure({ parts }: Selection): CombinedFigure {
+function quantityFigure({ parts }: Selection): CombinedReportFigure {
   const units = new Set(parts.map((part) => part.unit));
   const thousandths = parts.reduce(
     (sum, part) => sum + Math.round(part.quantity * 1000),
@@ -479,8 +485,8 @@ function quantityFigure({ parts }: Selection): CombinedFigure {
 function fieldFigure(
   { assets, orders }: Selection,
   kind: "sum" | "average",
-  field: ReportField,
-): CombinedFigure {
+  field: CombinedReportField,
+): CombinedReportFigure {
   const rows: readonly ReportRow[] = field.record === "asset" ? assets : orders;
   const known = rows
     .map((row) => row.values[field.id])
@@ -496,10 +502,10 @@ function fieldFigure(
 
 function figureOf(
   selection: Selection,
-  measure: CombinedMeasure,
-  fields: readonly ReportField[],
+  measure: CombinedReportMeasure,
+  fields: readonly CombinedReportField[],
   currency: string,
-): CombinedFigure {
+): CombinedReportFigure {
   switch (measure.kind) {
     case "count": {
       const counted = {
@@ -556,9 +562,9 @@ function passes(row: ReportRow, filter: ReportFilter): boolean {
 }
 
 function keysOf(
-  field: ReportField,
+  field: CombinedReportField,
   subjects: readonly ReportRow[],
-): CombinedGroupKey[] {
+): ReportGroupKey[] {
   if (subjects.length === 0) return [{ state: "no_record" }];
   const values = new Set(subjects.map((row) => row.values[field.id]));
   return [...values].map((value) =>
@@ -566,7 +572,7 @@ function keysOf(
   );
 }
 
-function groupLabel(field: ReportField, key: CombinedGroupKey): string {
+function groupLabel(field: CombinedReportField, key: ReportGroupKey): string {
   if (key.state === "value") return formatAssetValue(field, key.value);
   if (key.state === "not_recorded") return t("session.report.notRecorded");
   return field.record === "asset"
@@ -577,7 +583,7 @@ function groupLabel(field: ReportField, key: CombinedGroupKey): string {
 const LAST = Number.MAX_SAFE_INTEGER;
 
 /** Recorded values first, choices in their own order, then the gaps. */
-function groupRank(field: ReportField, key: CombinedGroupKey): number {
+function groupRank(field: CombinedReportField, key: ReportGroupKey): number {
   if (key.state === "no_record") return LAST;
   if (key.state === "not_recorded") return LAST - 1;
   if (key.value === true) return -1;
@@ -587,11 +593,11 @@ function groupRank(field: ReportField, key: CombinedGroupKey): number {
 
 function groupSelection(
   selection: Selection,
-  field: ReportField,
-): { key: CombinedGroupKey; selection: Selection }[] {
+  field: CombinedReportField,
+): { key: ReportGroupKey; selection: Selection }[] {
   const groups = new Map<
     string,
-    { key: CombinedGroupKey; selection: Selection }
+    { key: ReportGroupKey; selection: Selection }
   >();
   const into = (subjects: readonly ReportRow[]): Selection[] =>
     keysOf(field, subjects).map((key) => {
@@ -649,7 +655,7 @@ function groupSelection(
 export function combineRecords(
   records: CombinedRecords,
   report: CombinedReport,
-  fields: readonly ReportField[],
+  fields: readonly CombinedReportField[],
 ): ReportAnswer {
   const { coverage, currency } = records;
   if (report.activity === "without_work_orders" && !coverage.complete)

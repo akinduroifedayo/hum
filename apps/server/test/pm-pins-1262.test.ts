@@ -166,7 +166,12 @@ async function saved(view: PmComplianceViewSettings, name?: string) {
 }
 const add = (
   view_id: string,
-  { id = randomUUID(), link = "linked", token = phone, at = site } = {},
+  {
+    id = randomUUID(),
+    link = "linked",
+    token = phone,
+    at = site,
+  }: { id?: string; link?: string; token?: string; at?: string } = {},
 ) =>
   call(token, "PUT", pinPath(id, at), { kind: "pm_compliance", view_id, link });
 

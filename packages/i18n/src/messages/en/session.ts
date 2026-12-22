@@ -1184,6 +1184,15 @@ export const session = {
   "session.report-calculation.periodNotStarted": "These dates start on {day}.",
   "session.report-calculation.comparisonNotStarted":
     "The comparison dates start on {day}.",
+  "session.report-calculation.input.estimatedHours": "Estimated hours",
+  "session.report-calculation.input.due": "Due PM cycles",
+  "session.report-calculation.input.onTime": "On-time PM cycles",
+  "session.report-calculation.input.early": "Early PM cycles",
+  "session.report-calculation.input.late": "Late PM cycles",
+  "session.report-calculation.input.overdue": "Overdue PM cycles",
+  "session.report-calculation.input.skipped": "Skipped PM cycles",
+  "session.report-calculation.input.paused": "Paused PM cycles",
+  "session.report-calculation.input.switchedOff": "Switched-off PM cycles",
   "session.labour.crewSize": "Planned crew size",
   "session.labour.crewSizeHelp": "People needed, whoever is assigned",
   "session.labour.crewSizeProblem":
