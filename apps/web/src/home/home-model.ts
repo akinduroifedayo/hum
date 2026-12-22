@@ -4,7 +4,9 @@ import {
   type CrewHomeGroup,
   type CrewRow,
   daysBetween,
+  duplicateHomeWidget,
   type HomeLayoutContent,
+  type HomeWidget,
   hasCrewDuty,
   hasPersonalList,
   homePinSettings,
@@ -21,7 +23,9 @@ import {
   siteToday,
   type WorkOrder,
 } from "@hum/session";
+import { copyName } from "../reports/library/report-library-model.ts";
 import type { PinnedChart } from "../reports/viewer/report-viewer.ts";
+import type { WidgetStart } from "./home-widget-author.ts";
 
 export type HomeSectionId =
   | "guest"
@@ -229,6 +233,17 @@ export function pinReport(shown: MonitorPin): PinReport | null {
         view: openSavedBacklogView({ settings: homePinSettings(pin, home) }),
       }
     : { kind: "pm_compliance", settings: homePinSettings(pin, home) };
+}
+
+/** An unsaved copy of a widget, to open in the widget panel under its own id. */
+export function homeWidgetCopy(widget: HomeWidget, id: string): WidgetStart {
+  const { revision, chart, home } = duplicateHomeWidget(widget, id);
+  return {
+    id,
+    revision,
+    chart: { ...chart, title: copyName(chart.title) },
+    home,
+  };
 }
 
 /** Drops one widget where another is, in that one's section. */

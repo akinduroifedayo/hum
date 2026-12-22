@@ -9217,6 +9217,8 @@ export const web = {
   "web.home.widget.new": "New widget",
   "web.home.widget.edit": "Edit widget",
   "web.home.widget.editName": "Edit widget: {name}",
+  "web.home.widget.duplicate": "Duplicate widget",
+  "web.home.widget.duplicateName": "Duplicate widget: {name}",
   "web.home.widget.copy": "Copy to a report",
   "web.home.widget.copyName": "Copy to a report: {name}",
   "web.home.widget.preview": "Preview",

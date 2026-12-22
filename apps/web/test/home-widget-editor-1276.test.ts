@@ -19,6 +19,7 @@ import {
   type SaveHomeWidget,
 } from "@hum/session";
 import ts from "typescript";
+import { homeWidgetCopy } from "../src/home/home-model.ts";
 import {
   asksBeforeClosing,
   createHomeWidgetAuthor,
@@ -489,6 +490,64 @@ describe("a role change while a widget is being edited", () => {
   });
 });
 
+describe("duplicating a widget", () => {
+  const source = (desk: Server) =>
+    saved(desk, {
+      ...newHomeWidget(uuid(1)),
+      chart: costOf(uuid(1), "Line cost", line3),
+      home: ["location"],
+    });
+
+  it("saves a second widget with the same settings, and links neither to the other", async () => {
+    const desk = server();
+    const widget = await source(desk);
+    const { author, onChart } = open(desk, homeWidgetCopy(widget, uuid(2)));
+    assert.equal(author.current().isNew, true);
+    assert.equal(desk.kept.size, 1);
+
+    const copy = await author.save();
+    assert.deepEqual(copy, {
+      id: uuid(2),
+      revision: 1,
+      chart: { ...widget.chart, id: uuid(2), title: "Copy of Line cost" },
+      home: ["location"],
+    });
+    assert.deepEqual(desk.kept.get(widget.id), widget);
+
+    onChart((chart) => changeMeasure(chart, "downtime"));
+    assert.ok(await author.save());
+    assert.deepEqual(desk.kept.get(widget.id), widget);
+    const changed = desk.kept.get(uuid(2));
+    assert.equal(await open(desk, widget).author.remove(), true);
+    assert.deepEqual([...desk.kept.values()], [changed]);
+  });
+
+  it("makes one copy when the first answer was lost", async () => {
+    const desk = server();
+    const widget = await source(desk);
+    desk.saveRefusals.push("lost");
+    const { author } = open(desk, homeWidgetCopy(widget, uuid(2)));
+    assert.equal(await author.save(), null);
+    assert.equal(author.stale(), true);
+    assert.partialDeepStrictEqual(await author.save(), { revision: 1 });
+    assert.deepEqual([...desk.kept.keys()], [widget.id, uuid(2)]);
+  });
+
+  it("adds nothing and clears the figures once the person loses access", async () => {
+    const desk = server();
+    const widget = await source(desk);
+    const { author } = open(desk, homeWidgetCopy(widget, uuid(2)));
+    await author.preview();
+    assert.ok(author.current().preview.result);
+    desk.saveRefusals.push("not_found");
+    assert.equal(await author.save(), null);
+    assert.equal(author.current().closed, true);
+    assert.equal(author.current().preview.result, null);
+    assert.equal(author.stale(), true);
+    assert.deepEqual([...desk.kept.values()], [widget]);
+  });
+});
+
 describe("closing the widget panel", () => {
   it("asks only while something would be lost", () => {
     const { author, onChart } = open(server(), {
@@ -720,13 +779,14 @@ describe("a standalone widget's card", () => {
     const count = (words: string) => html.split(words).length - 1;
     assert.equal(count("Open in Reports"), 1);
     assert.equal(count('aria-label="Edit widget: '), 1);
+    assert.equal(count('aria-label="Duplicate widget: '), 1);
     assert.equal(count('aria-label="Copy to a report: '), 1);
   });
 
   it("can't be edited or copied while the layout is being arranged", () => {
     const html = board(true);
     assert.match(html, /Mine/);
-    assert.doesNotMatch(html, /Edit widget|Copy to a report/);
+    assert.doesNotMatch(html, /Edit widget|Duplicate widget|Copy to a report/);
   });
 
   it("draws the chart as the report builder does", () => {
@@ -735,19 +795,24 @@ describe("a standalone widget's card", () => {
     assert.match(html, /How this is worked out/);
   });
 
-  it("offers Edit and Copy by name, and locks both while offline", () => {
+  it("offers Edit, Duplicate and Copy by name, and locks them while offline", () => {
     for (const online of [true, false]) {
       const html = card(online, both);
-      assert.match(html, /aria-label="Edit widget: Mine"/);
-      assert.match(html, /aria-label="Copy to a report: Mine"/);
-      for (const words of ["Edit widget", "Copy to a report"])
+      for (const words of [
+        "Edit widget",
+        "Duplicate widget",
+        "Copy to a report",
+      ]) {
+        assert.ok(html.includes(`aria-label="${words}: Mine"`));
         assert.equal(isOff(buttonNamed(html, words)), !online);
+      }
     }
   });
 
   it("offers no copy to someone who can't open the builder", () => {
     const html = card(true, { onEditWidget: () => {} });
     assert.ok(buttonNamed(html, "Edit widget"));
+    assert.ok(buttonNamed(html, "Duplicate widget"));
     assert.equal(buttonNamed(html, "Copy to a report"), "");
   });
 });

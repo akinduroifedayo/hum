@@ -13,7 +13,6 @@ import {
   type HomeScreenWidget,
   type HomeSection,
   type HomeView,
-  type HomeWidget,
   homeChartColors,
   homeDensities,
   homeFilterFields,
@@ -75,9 +74,17 @@ import {
   SlotBody,
 } from "./HomeParts.tsx";
 import type { HomeEditor } from "./home-editor.ts";
-import { dropOnHome, type PinReport, pinReport } from "./home-model.ts";
+import {
+  dropOnHome,
+  homeWidgetCopy,
+  type PinReport,
+  pinReport,
+} from "./home-model.ts";
 import { createHomeRead, createPmRead } from "./home-read.ts";
-import { reportFromHomeWidget } from "./home-widget-author.ts";
+import {
+  reportFromHomeWidget,
+  type WidgetStart,
+} from "./home-widget-author.ts";
 import { useController, useStore } from "./useHome.ts";
 
 export interface MonitorPinSlot {
@@ -347,7 +354,7 @@ export function PinCard({
   monitor: Monitor;
   context: HomeContext;
   onOpenReport?: ((report: PinReport) => void) | undefined;
-  onEditWidget?: ((widget: HomeWidget, home: HomeFilters) => void) | undefined;
+  onEditWidget?: ((start: WidgetStart, home: HomeFilters) => void) | undefined;
   onStartReport?: ((report: NewReport) => void) | undefined;
 }) {
   const { pin, size, title, color } = widget;
@@ -393,6 +400,22 @@ export function PinCard({
                   onClick={() => onEditWidget(own.widget, own.home)}
                 >
                   {t("web.home.widget.edit")}
+                </button>
+              ) : null}
+              {own && onEditWidget ? (
+                <button
+                  type="button"
+                  className="home-link"
+                  aria-label={t("web.home.widget.duplicateName", { name })}
+                  disabled={!context.online}
+                  onClick={() =>
+                    onEditWidget(
+                      homeWidgetCopy(own.widget, crypto.randomUUID()),
+                      own.home,
+                    )
+                  }
+                >
+                  {t("web.home.widget.duplicate")}
                 </button>
               ) : null}
               {own && onStartReport ? (
@@ -840,7 +863,8 @@ export function PinBoard({
   context: HomeContext;
   onReports: (() => void) | undefined;
   onOpenReport: ((report: PinReport) => void) | undefined;
-  onEditWidget: ((widget: HomeWidget, home: HomeFilters) => void) | undefined;
+  /** Opens the widget panel on a widget, or on an unsaved copy of one. */
+  onEditWidget: ((start: WidgetStart, home: HomeFilters) => void) | undefined;
   /** Opens a copy of a standalone widget as a new report. */
   onStartReport: ((report: NewReport) => void) | undefined;
 }) {
