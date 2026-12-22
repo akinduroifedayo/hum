@@ -139,6 +139,7 @@ export * from "./report-library.ts";
 export * from "./report-ownership.ts";
 export * from "./report-pages.ts";
 export * from "./report-pivot.ts";
+export * from "./report-pivot-downtime.ts";
 export * from "./report-relationships.ts";
 export * from "./report-schedule.ts";
 export * from "./report-sharing.ts";

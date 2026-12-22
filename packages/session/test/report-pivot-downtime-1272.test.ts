@@ -10,8 +10,8 @@ import {
   pivotDowntime,
 } from "../src/report-pivot-downtime.ts";
 
-const FILLER = { id: "filler", name: "Filler" };
-const CAPPER = { id: "capper", name: "Capper" };
+const FILLER = { id: "filler", code: null, name: "Filler" };
+const CAPPER = { id: "capper", code: null, name: "Capper" };
 const JAM = { key: "jam", text: "Jam" };
 const WEAR = { key: "wear", text: "Wear" };
 const HOUR = 3_600_000;
@@ -66,6 +66,7 @@ const facts: DowntimeFacts = {
   shift_runs,
   period: { from: "2026-12-21", to: "2026-12-22", time_zone: "UTC" },
   now: new Date("2026-12-22T10:00:00Z"),
+  recorded_from: new Date("2026-01-01T00:00:00Z"),
 };
 const records = downtimeRecords(facts);
 
@@ -195,6 +196,28 @@ describe("downtime by day and shift", () => {
     assert.equal(quiet.total.value, 0);
   });
 
+  it("never shows time from before the site's records as zero", () => {
+    const late = downtimeHeatmap(
+      downtimeRecords({
+        ...facts,
+        stops: [],
+        recorded_from: new Date("2026-12-21T20:00:00Z"),
+      }),
+    );
+    const state = (shift: string) =>
+      late.cells.find(
+        (cell) => cell.day === "2026-12-21" && cell.shift === shift,
+      )?.state;
+    assert.equal(state("day"), "not_recorded");
+    assert.equal(state("evening"), "measured");
+    assert.equal(late.total.value, 0);
+
+    const never = downtimePareto(
+      downtimeRecords({ ...facts, stops: [], recorded_from: null }),
+    );
+    assert.equal(never.total.value, null);
+  });
+
   it("keeps time outside every shift, on its site day", () => {
     const offShift = downtimeRecords({
       ...facts,
@@ -239,6 +262,7 @@ describe("stop records in a period", () => {
         time_zone: "America/New_York",
       },
       now: new Date("2026-12-22T10:00:00Z"),
+      recorded_from: new Date("2026-01-01T00:00:00Z"),
     });
     assert.equal(downtimePareto(long).total.value, 25);
     assert.deepEqual(long.ongoing, []);

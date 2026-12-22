@@ -117,6 +117,11 @@ import {
 } from "./report-period.ts";
 import { type PivotSettings, parsePivotSettings } from "./report-pivot.ts";
 import {
+  DOWNTIME_FIELDS,
+  type DowntimeField,
+  downtimeCauseText,
+} from "./report-pivot-downtime.ts";
+import {
   parseReliabilityEvent,
   parseReliabilityReading,
   projectReliabilityReading,
@@ -130,7 +135,7 @@ import {
   reliabilityReading,
 } from "./report-reliability.ts";
 import { SavedViewProblem } from "./saved-view.ts";
-import { isDay } from "./schedule.ts";
+import { dayLabel, isDay } from "./schedule.ts";
 import {
   isWorkOrderStatus,
   workOrderStatuses,
@@ -186,6 +191,8 @@ export type ReportMeasure = keyof typeof REPORT_MEASURES;
 export type ReportUnit = (typeof REPORT_MEASURES)[ReportMeasure]["unit"];
 export type ReportGroup =
   (typeof REPORT_MEASURES)[ReportMeasure]["groups"][number];
+/** What a pivot may group by: downtime also splits by day, shift and cause. */
+export type ReportPivotField = ReportGroup | DowntimeField;
 export type ReportRecordField =
   (typeof REPORT_MEASURES)[ReportMeasure]["records"][number];
 export type ReportPresentation = "headline" | "bar" | "table";
@@ -264,14 +271,18 @@ type ReportChartSettings =
   | CostChartSettings
   | PartsChartSettings;
 
-interface ChartHead<Group extends ReportGroup, Measure extends ReportMeasure> {
+interface ChartHead<
+  Group extends ReportGroup,
+  Measure extends ReportMeasure,
+  Field extends ReportPivotField = Group,
+> {
   readonly id: string;
   readonly title: string | null;
   readonly presentation: ReportPresentation;
   readonly group: Group | null;
   /** Each of these is left out until the author chooses it. */
   readonly options?: ReportChartOptions;
-  readonly pivot?: PivotSettings<Group, Measure>;
+  readonly pivot?: PivotSettings<Field, Measure>;
   readonly calculation?: ReportCalculation;
 }
 
@@ -281,7 +292,8 @@ export type ReportComplianceChart = ChartHead<PmGroupField, "pm_compliance"> &
   ComplianceChartSettings;
 export type ReportReliabilityChart = ChartHead<
   Capability<ReliabilityMeasure>["groups"][number],
-  never
+  "downtime",
+  DowntimeField
 > &
   ReliabilityChartSettings;
 export type ReportCostChart = ChartHead<
@@ -671,9 +683,16 @@ export function parseReportChart(value: unknown): ReportChart {
     };
   };
   if (isReportReliabilityChart(settings)) {
-    const { groups } = RELIABILITY_MEASURES.downtime;
     return withDetails(
-      { ...headBy(groups), ...settings, ...pivotOf(given, groups, []) },
+      {
+        ...headBy(RELIABILITY_MEASURES.downtime.groups),
+        ...settings,
+        ...pivotOf<DowntimeField, "downtime">(
+          given,
+          DOWNTIME_FIELDS,
+          settings.measure === "downtime" ? ["downtime"] : [],
+        ),
+      },
       given,
     );
   }
@@ -1535,6 +1554,10 @@ export function reportReliabilityResult(
   answer: ReliabilityAnswer,
 ): ReportReliabilityResult {
   const reading = reliabilityReading(answer, chart);
+  const { calendar } = answer;
+  const split =
+    chart.measure === "downtime" &&
+    (chart.options !== undefined || chart.pivot !== undefined);
   const key = eventKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
   return {
@@ -1542,6 +1565,7 @@ export function reportReliabilityResult(
     chart,
     reliability: {
       ...reading,
+      ...(split && calendar && { calendar }),
       events: reading.events.sort((a, b) =>
         compareNullsLast(key(a), key(b), sign),
       ),
@@ -2081,10 +2105,13 @@ export const parseReportFigure = (
 
 /** Hum's own words come in the reader's language, not the server's. */
 export function reportGroupLabel(
-  group: ReportGroup | null,
+  group: ReportPivotField | null,
   key: string | null,
   sent: string | null,
 ): string | null {
+  if (group === "day" && key !== null && isDay(key)) return dayLabel(key);
+  if (group === "cause" && key !== null && sent !== null)
+    return downtimeCauseText({ key, text: sent });
   const level = Number(key);
   if (group === "priority" && isPriority(level))
     return backlogPriorityText(level);

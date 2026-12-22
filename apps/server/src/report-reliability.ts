@@ -1,5 +1,7 @@
 import { t } from "@hum/i18n/server";
 import {
+  addDays,
+  type PickValue,
   type PmComplianceRangeError,
   pmComplianceRange,
   pmDay,
@@ -8,6 +10,8 @@ import {
 import {
   type ReliabilityAnswer,
   type ReliabilityAsset,
+  type ReliabilityCalendar,
+  type ReliabilityPeriod,
   type ReliabilityStop,
   type ReliabilityTargets,
   reliabilityPeriods,
@@ -15,6 +19,8 @@ import {
 } from "@hum/session/report-reliability";
 import type { Pool, PoolClient } from "pg";
 import { pmShared } from "./pms.ts";
+import { shiftsOf } from "./schedule.ts";
+import { shiftRun } from "./shift-instants.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -57,6 +63,7 @@ interface StopRow {
   restarted_at: Date | null;
   work_order_id: string;
   work_order_code: string | null;
+  cause: PickValue | null;
 }
 
 async function stopsAt(
@@ -68,8 +75,9 @@ async function stopsAt(
 ): Promise<ReliabilityStop[]> {
   const { rows } = await db.query<StopRow>(
     `SELECT d.id, d.asset_id, d.stopped_at, d.restarted_at, d.work_order_id,
-       w.code AS work_order_code
+       w.code AS work_order_code, c.cause
      FROM asset_downtime d JOIN work_order w ON w.id = d.work_order_id
+       LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
      WHERE d.site_id = $1 AND d.deleted_at IS NULL AND d.stopped_at < $3
        AND ($4::uuid IS NULL OR EXISTS (
          SELECT 1 FROM asset a
@@ -88,7 +96,40 @@ async function stopsAt(
     work_order: { id: row.work_order_id, code: row.work_order_code },
     stopped_at: row.stopped_at.toISOString(),
     restarted_at: row.restarted_at?.toISOString() ?? null,
+    cause: row.cause && { key: row.cause.key, text: row.cause.text },
   }));
+}
+
+/** The shift runs in a period, with an archived shift's from before it was archived. */
+async function calendarOf(
+  db: PoolClient,
+  site: string,
+  { from, to, starts_at }: ReliabilityPeriod,
+  time_zone: string,
+): Promise<ReliabilityCalendar> {
+  const shifts = await shiftsOf(db, site);
+  const start = Date.parse(starts_at);
+  const shift_runs: ReliabilityCalendar["shift_runs"] = [];
+  for (const { id, name, archived_at, ...hours } of shifts) {
+    const until =
+      archived_at === null ? Number.POSITIVE_INFINITY : Date.parse(archived_at);
+    for (let day = addDays(from, -1); day <= to; day = addDays(day, 1)) {
+      const run = shiftRun(hours, day, time_zone);
+      if (
+        run &&
+        run.to > run.from &&
+        run.to.getTime() > start &&
+        run.from.getTime() < until
+      )
+        shift_runs.push({
+          shift: { id, name },
+          day,
+          from: run.from.toISOString(),
+          to: run.to.toISOString(),
+        });
+    }
+  }
+  return { time_zone, shift_runs };
 }
 
 async function assetsOf(
@@ -221,6 +262,12 @@ export function createReliabilityService({
             ...new Set(stops.map((stop) => stop.asset_id)),
           ]),
           stops,
+          calendar: await calendarOf(
+            client,
+            site,
+            periods.period,
+            at.time_zone,
+          ),
         };
       } finally {
         await client.query("ROLLBACK");
