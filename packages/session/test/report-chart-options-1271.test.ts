@@ -328,10 +328,9 @@ describe("choosing a view", () => {
 describe("drawing a trend", () => {
   const pm = chartOf("pm_compliance");
   const result = pmResult(pm, weeks);
-  const line = {
-    ...newReportChartOptions(pm, "line"),
-    interval: "week" as const,
-  };
+  const opening = newReportChartOptions(pm, "line");
+  assert.ok(opening.view === "line");
+  const line = { ...opening, interval: "week" as const };
 
   it("sums each period before its rate and leaves a gap with nothing due", () => {
     const chart = drawn(result, line, {});
