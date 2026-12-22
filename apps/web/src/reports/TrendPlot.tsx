@@ -8,11 +8,11 @@ export default function TrendPlot({ rows }: TrendPlotProps) {
   const config = {
     current: {
       label: t("web.pmCompare.current"),
-      color: "var(--chart-series-1)",
+      color: "var(--data-series-1)",
     },
     previous: {
       label: t("web.pmCompare.previous"),
-      color: "var(--chart-last-period)",
+      color: "var(--data-last-period)",
     },
   };
   const line = {

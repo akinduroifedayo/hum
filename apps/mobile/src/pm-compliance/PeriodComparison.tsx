@@ -116,12 +116,12 @@ function TrendLines({ rows }: { rows: PmComplianceTrendRow[] }) {
   const series = [
     {
       name: "previous",
-      color: colors.chartLastPeriod,
+      color: colors.dataLastPeriod,
       dash: "5 4",
     },
     {
       name: "current",
-      color: colors.chartSeries1,
+      color: colors.dataSeries1,
       dash: undefined,
     },
   ] as const;
