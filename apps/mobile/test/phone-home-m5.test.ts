@@ -190,16 +190,20 @@ it("puts Home's Insight after each role's main work", () => {
   for (const [roles, after] of [
     [["Planner"], ["week"]],
     [["Planner", "Storekeeper"], ["week"]],
-    [["Planner", "Manager"], ["backlog"]],
+    [
+      ["Planner", "Manager"],
+      ["backlog", "site"],
+    ],
     [["Supervisor"], ["review"]],
     [["Technician", "Planner"], []],
     [["Technician", "Manager"], []],
+    [["Team lead", "Storekeeper"], ["blocked"]],
+    [["Manager"], ["backlog", "site"]],
+    [["Storekeeper"], ["stores"]],
+    [["Admin"], ["review"]],
     [["Technician"], null],
     [["Team lead"], null],
-    [["Manager"], null],
-    [["Storekeeper"], null],
     [["Viewer"], null],
-    [["Admin"], null],
   ] as [Role[], string[] | null][])
     assert.deepEqual(mainWork(roleTodayOf(input(roles))), after, roles.join());
 });
@@ -479,9 +483,51 @@ describe("a Supervisor's crew", () => {
     const roles: Role[] = ["Technician", "Supervisor", "Manager"];
     const kinds = (plateInProgress: boolean) =>
       crewed(roles, { plateInProgress }).sections.map(({ kind }) => kind);
-    assert.deepEqual(kinds(true), ["crew", "backlog", "review", "existing"]);
-    assert.deepEqual(kinds(false), ["backlog", "crew", "review", "existing"]);
+    assert.deepEqual(kinds(true), [
+      "crew",
+      "backlog",
+      "site",
+      "review",
+      "existing",
+    ]);
+    assert.deepEqual(kinds(false), [
+      "backlog",
+      "site",
+      "crew",
+      "review",
+      "existing",
+    ]);
     assert.deepEqual(mainWork(crewed(roles)), []);
+  });
+
+  it("keeps all six measures before an idle crew when none misses", () => {
+    const today = crewed(["Technician", "Supervisor", "Manager"], {
+      pmCompliance: {
+        status: "ok",
+        saved: {
+          savedAt: NOW.getTime(),
+          value: { site: { state: "on_target" } } as PmComplianceAnswer,
+        },
+      },
+      site: { lead: null, lifts: false },
+    });
+    assert.deepEqual(
+      today.sections.map(({ kind }) => kind),
+      ["pmCompliance", "backlog", "site", "crew", "review", "existing"],
+    );
+    assert.partialDeepStrictEqual(today.sections[2], {
+      above: ["pm_compliance", "backlog"],
+    });
+    assert.equal(today.lift, null);
+  });
+
+  it("gives a Team lead's blocked jobs the crew's place", () => {
+    const kinds = (plateInProgress: boolean) =>
+      crewed(["Team lead", "Manager"], { plateInProgress }).sections.map(
+        ({ kind }) => kind,
+      );
+    assert.deepEqual(kinds(true), ["blocked", "backlog", "site", "existing"]);
+    assert.deepEqual(kinds(false), ["backlog", "site", "blocked", "existing"]);
   });
 
   it("says how long, where, what's stuck and what's next, each job once", () => {
@@ -645,13 +691,8 @@ describe("a Manager's one ranking", () => {
     ] as const) {
       const today = ranked(measure, missing);
       assert.ok(!today.sections.some(({ kind }) => kind === "siteLead"));
-      assert.deepEqual(
-        today.sections.find(({ kind }) => kind === "existing"),
-        {
-          kind: "existing",
-          withheld: [measure],
-        },
-      );
+      const site = today.sections.find(({ kind }) => kind === "site");
+      assert.ok(site?.kind === "site" && site.above.includes(measure));
       assert.deepEqual(lifted(today), []);
       assert.deepEqual(amber(today), []);
     }

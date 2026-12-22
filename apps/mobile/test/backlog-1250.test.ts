@@ -225,7 +225,7 @@ describe("Backlog on a Manager's Home", () => {
     });
     assert.deepEqual(
       today.sections.map((s) => s.kind),
-      ["pmCompliance", "backlog", "existing"],
+      ["pmCompliance", "backlog", "site", "existing"],
     );
     assert.equal(today.lift, null);
   });

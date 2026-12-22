@@ -230,14 +230,28 @@ export type RoleSection =
       /** A miss keeps its words but not its amber: something else leads. */
       neutral: boolean;
     }
-  | { kind: "existing"; withheld?: readonly SiteMeasure[] };
+  /** The site's measures not in `above` (drawn there, or refused), then approvals. */
+  | { kind: "site"; above: readonly SiteMeasure[] }
+  /** A Team lead's blocked jobs, in the crew's place. */
+  | { kind: "blocked" }
+  | { kind: "stores" }
+  | { kind: "existing" };
 
 export type RoleSectionKind = RoleSection["kind"];
 
+/** The groups `RolePanel` draws from Home's own reads. */
+export type PanelSection = Extract<
+  RoleSection,
+  { kind: "site" | "blocked" | "stores" }
+>;
+
+/** The groups with a load state of their own. */
+export type PendingKind = Extract<RoleSection, { state: SectionState }>["kind"];
+
 /**
  * How many leading groups are the person's main work, for Home's Insight to
- * follow. 0: the plate alone is. Null: the main work is or ends in
- * `HomePanels`, which then places the Insight itself.
+ * follow. 0: the plate alone is. Null: the main work is in `HomePanels`,
+ * which then places the Insight itself.
  */
 export function insightPlace(
   sections: readonly Pick<RoleSection, "kind">[],
@@ -248,15 +262,14 @@ export function insightPlace(
     return end === -1 ? sections.length : end;
   };
   if (sections.length === 0) return null;
-  const crew = leading("crew", "review");
+  const crew = leading("crew", "blocked", "review");
   if (crew > 0 || plate) return crew;
-  const week = leading("week");
-  if (week > 0) return week;
-  const measures = leading("siteLead", "pmCompliance", "backlog");
-  // A Manager's remaining measures and approvals follow in the panels.
-  return measures > 0 && sections[measures]?.kind !== "existing"
-    ? measures
-    : null;
+  return (
+    leading("siteLead", "pmCompliance", "backlog", "site") ||
+    leading("week") ||
+    leading("stores") ||
+    null
+  );
 }
 
 /**
@@ -421,23 +434,34 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   const mine = guest ? [] : duties.filter((duty) => held.includes(duty));
   const personal: LiftKind[] =
     plate && input.plateInProgress ? ["personalWork"] : [];
-  if (mine.length === 0)
+  const state = stateOf(input.sync);
+  const reads = may("readSiteRecords");
+  const work = reads ? input.workOrders : null;
+  const review =
+    !guest && work && (held.includes("Supervisor") || held.includes("Admin"))
+      ? reviewSectionOf(work, input)
+      : null;
+  if (mine.length === 0) {
+    const lift = liftOf([
+      ...personal,
+      ...(review?.state === "ready" ? (["approval"] as const) : []),
+    ]);
     return {
       key,
       frame: plate ? "plate" : "existing",
       facts: [],
       entry: true,
-      sections: [],
-      lift: liftOf(personal),
+      sections: review ? [{ ...review, lifted: lift === "approval" }] : [],
+      lift,
     };
+  }
 
   const today = siteToday(input.now, input.timeZone);
-  const state = stateOf(input.sync);
-  const reads = may("readSiteRecords");
-  const work = reads ? input.workOrders : null;
   const sections: RoleSection[] = [];
   let shift: string | null = null;
 
+  if (reads && held.includes("Team lead") && !mine.includes("Supervisor"))
+    sections.push({ kind: "blocked" });
   if (mine.includes("Supervisor") && work) {
     const crews = crewsOf(input, work);
     if (crews.length > 0) {
@@ -467,24 +491,11 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       week: state ? null : week,
     });
   }
+  if (reads && mine.includes("Storekeeper")) sections.push({ kind: "stores" });
   const requests =
     mine.includes("Requester") && input.requests?.opens ? input.requests : null;
   if (requests) sections.push(requestsOf(requests, input, today, state));
-  if (
-    mine.includes("Supervisor") &&
-    work &&
-    (may("closeWorkOrders") || may("settleAnyConflict"))
-  ) {
-    const rows = reviewOf(work, may);
-    sections.push({
-      lifted: false,
-      kind: "review",
-      state: state ?? (rows.length === 0 ? "quiet" : stale(input.sync)),
-      title: words.yourTurn,
-      rows: state ? [] : rows,
-      quiet: !state && rows.length === 0 ? words.noReview : null,
-    });
-  }
+  if (review) sections.push(review);
   const measured =
     reads && (mine.includes("Manager") || mine.includes("Supervisor"));
   const slot =
@@ -510,10 +521,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     withheld.push("pm_compliance");
   if (site && input.backlog?.status === "gone") withheld.push("backlog");
   if (mine.includes("Manager") || mine.includes("Storekeeper"))
-    sections.push({
-      kind: "existing",
-      ...(withheld.length > 0 ? { withheld } : {}),
-    });
+    sections.push({ kind: "existing" });
   const led: SiteMeasure | null =
     site?.lead ??
     (compliance?.tone === "amber"
@@ -537,10 +545,9 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     ? site.lifts && input.sync.online && leadIsCurrent
     : compliance?.lifted === true;
   // A Supervisor's jobs to review come before the measures (M5).
-  const review = sections.find((section) => section.kind === "review");
   const reviewLeads =
     !mine.includes("Manager") &&
-    review !== undefined &&
+    review !== null &&
     (compliance !== null || backlogSlot !== null);
   const reviewLifts = reviewLeads && review.rows.length > 0;
   const lift = liftOf([
@@ -582,9 +589,14 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     if (site?.lead === "backlog") measures.unshift(backlog);
     else measures.push(backlog);
   }
+  if (reads && (mine.includes("Manager") || held.includes("Viewer")))
+    measures.push({
+      kind: "site",
+      above: [...withheld, ...measures.flatMap(measureOf)],
+    });
   if (reviewLeads) sections.splice(sections.indexOf(review), 1);
   const underCrew =
-    sections[0]?.kind === "crew" &&
+    (sections[0]?.kind === "crew" || sections[0]?.kind === "blocked") &&
     (personal.length > 0 || !mine.includes("Manager"));
   sections.splice(
     underCrew ? 1 : 0,
@@ -613,6 +625,20 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     sections,
     lift,
   };
+}
+
+/** The site measure a group already draws. */
+function measureOf(section: RoleSection): SiteMeasure[] {
+  switch (section.kind) {
+    case "siteLead":
+      return [section.measure];
+    case "pmCompliance":
+      return ["pm_compliance"];
+    case "backlog":
+      return ["backlog"];
+    default:
+      return [];
+  }
 }
 
 function complianceOf(
@@ -725,7 +751,7 @@ export interface PendingText {
  * `Connect to Hum to load {thing}.` Null in any other state.
  */
 export function pendingText(
-  kind: Exclude<RoleSectionKind, "existing" | "siteLead">,
+  kind: PendingKind,
   state: SectionState,
 ): PendingText | null {
   const thing =
@@ -1096,6 +1122,25 @@ function requestsOf(
     unread: list.filter((r) => unread.has(r.id)).length,
     quiet: list.length > 0 && !waiting ? words.noneWaiting : null,
     firstUse: list.length === 0 ? words.firstUse : null,
+  };
+}
+
+/** Work this person may close or settle, or null where they may do neither. */
+function reviewSectionOf(
+  work: NonNullable<RoleTodayInput["workOrders"]>,
+  { may, sync }: Pick<RoleTodayInput, "may" | "sync">,
+): Extract<RoleSection, { kind: "review" }> | null {
+  if (!may("closeWorkOrders") && !may("settleAnyConflict")) return null;
+  const state = stateOf(sync);
+  const rows = state ? [] : reviewOf(work, may);
+  const quiet = !state && rows.length === 0;
+  return {
+    kind: "review",
+    state: state ?? (quiet ? "quiet" : stale(sync)),
+    title: words.yourTurn,
+    rows,
+    quiet: quiet ? words.noReview : null,
+    lifted: false,
   };
 }
 
