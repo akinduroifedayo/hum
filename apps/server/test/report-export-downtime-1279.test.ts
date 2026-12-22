@@ -330,6 +330,30 @@ it("keeps one detail row for each spell of downtime in an undivided chart", () =
   );
 });
 
+it("says a stop was still open when it restarted after the report's time", () => {
+  const jam = { key: "jam", text: "Jam" };
+  const answer = {
+    stops: [
+      stop(1, jam, "08T07:00", "08T08:00"),
+      stop(2, jam, "08T09:00", "08T14:00"),
+      stop(3, null, "08T11:00", "08T12:00", CAPPER.id),
+    ],
+  };
+  for (const over of [{ options: pareto }, {}])
+    assert.deepEqual(
+      exported(over, answer).detail.map((row) => [
+        row["Work order"],
+        row["Length (hours)"],
+        row.Note,
+      ]),
+      [
+        ["WO-3", "1", ""],
+        ["WO-2", "3", "Still stopped"],
+        ["WO-1", "1", ""],
+      ],
+    );
+});
+
 it("keeps the whole total when a Pareto shows only its top causes", () => {
   const { summary, text, table } = exported({
     options: { ...pareto, limit: { keep: "top", count: 1 } },
@@ -432,6 +456,7 @@ it("says how far a pivot's causes, shifts and days add up past their totals", ()
   const past = (groups: string, cause: string, hours: string) =>
     `Some ${cause} overlap, so the ${groups} add up to ${hours} h more than the totals they are part of`;
   const top = { keep: "top", count: 1, measure: "downtime" } as const;
+  const bottom = { ...top, keep: "bottom" } as const;
   const cases: [
     Partial<NonNullable<ReportReliabilityChart["pivot"]>>,
     typeof shift_runs,
@@ -440,6 +465,12 @@ it("says how far a pivot's causes, shifts and days add up past their totals", ()
     [{ rows: ["asset"], columns: ["shift"] }, [], []],
     [{ rows: ["cause"] }, [], [past("causes", "stops", "1")]],
     [{ rows: ["cause"], limit: top }, [], [past("causes", "stops", "1")]],
+    [{ rows: ["cause"], limit: bottom }, [], [past("causes", "stops", "1")]],
+    [
+      { rows: ["shift"], limit: bottom },
+      [relief],
+      [past("shifts", "shifts", "3")],
+    ],
     [
       { rows: ["cause"], columns: ["shift"] },
       [relief],

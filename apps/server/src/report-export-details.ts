@@ -12,6 +12,7 @@ import {
   formulaOutcomeText,
   formulaUnitText,
   type PivotHeader,
+  pivotDowntime,
   pivotPathId,
   REPORT_MEASURES,
   REPORT_PAGE_ROWS,
@@ -32,6 +33,7 @@ import {
   type ReportResult,
   reportChartDetails,
   reportChartProblemText,
+  reportDowntimeRecords,
   reportFormulaInputs,
   reportReferenceText,
 } from "@hum/session";
@@ -295,7 +297,7 @@ const pivotOverlapText: Partial<
 function overlapTexts(
   fields: readonly ReportPivotField[],
   groups: readonly { path: PivotHeader["path"]; ms: number }[],
-  omittedMs = 0,
+  outerMs: number | null = null,
 ): string[] {
   const msAt = (depth: number) =>
     groups.reduce(
@@ -303,16 +305,34 @@ function overlapTexts(
       0,
     );
   return fields.flatMap((field, depth) => {
-    const left = depth === 0 ? omittedMs : 0;
-    const hours = overlapHours(msAt(depth + 1) + left - msAt(depth));
+    const inside = (depth === 0 ? outerMs : null) ?? msAt(depth + 1);
+    const hours = overlapHours(inside - msAt(depth));
     const text = hours && pivotOverlapText[field]?.(hours);
     return text ? [text] : [];
   });
 }
 
+function limitedOuterMs(result: ReportResult): number | null {
+  if (result.source !== "asset_stops") return null;
+  const { pivot } = result.chart;
+  const outer = pivot?.rows[0];
+  if (!pivot?.limit || !outer) return null;
+  const { rows } = pivotDowntime(reportDowntimeRecords(result), {
+    rows: [outer],
+    columns: [],
+    measures: ["downtime"],
+    sort: null,
+    limit: null,
+  });
+  return rows
+    .slice(1)
+    .reduce((sum, { cells }) => sum + (cells[0]?.[0]?.numerator ?? 0), 0);
+}
+
 function pivotOverlaps(
-  { rows, columns, omitted }: Extract<ReportPivot, { state: "ready" }>,
+  { rows, columns }: Extract<ReportPivot, { state: "ready" }>,
   settings: NonNullable<ReportChart["pivot"]>,
+  result: ReportResult,
 ): string[] {
   const msOf = (figures: readonly ReportPivotFigure[] | undefined) =>
     figures?.[0]?.numerator ?? 0;
@@ -320,7 +340,7 @@ function pivotOverlaps(
     ...overlapTexts(
       settings.rows,
       rows.map(({ path, cells }) => ({ path, ms: msOf(cells[0]) })),
-      msOf(omitted?.figures),
+      limitedOuterMs(result),
     ),
     ...overlapTexts(
       settings.columns,
@@ -332,6 +352,7 @@ function pivotOverlaps(
 function pivotDetails(
   pivot: ReportPivot,
   settings: NonNullable<ReportChart["pivot"]>,
+  result: ReportResult,
 ): Details {
   const title = t("server.report-export.pivot");
   if (pivot.state === "too_large") {
@@ -344,7 +365,7 @@ function pivotDetails(
   const measures: readonly ReportMeasure[] = settings.measures;
   const rowTexts = headerTexts(pivot.rows, settings.rows);
   const columnTexts = headerTexts(pivot.columns, settings.columns);
-  const overlaps = pivotOverlaps(pivot, settings);
+  const overlaps = pivotOverlaps(pivot, settings, result);
   const { omitted } = pivot;
   const omittedText =
     omitted &&
@@ -694,7 +715,9 @@ export function reportExportDetails(result: ReportResult): Details {
     options && details.drawing
       ? drawingDetails(details.drawing, chart, options)
       : NOTHING,
-    pivot && details.pivot ? pivotDetails(details.pivot, pivot) : NOTHING,
+    pivot && details.pivot
+      ? pivotDetails(details.pivot, pivot, result)
+      : NOTHING,
     calculation && details.calculation
       ? calculationDetails(
           calculation,
