@@ -34,9 +34,20 @@ import {
   type HomePin,
   type PmPinCard,
   parseHomePin,
-  parseHomePins,
   pmPinCard,
 } from "./home-pin.ts";
+import {
+  type HomeReportPin,
+  type HomeReportPinCard,
+  homeReportPinCard,
+  parseHomeReportPin,
+} from "./home-report-pin.ts";
+import {
+  type HomeWidget,
+  type HomeWidgetCard,
+  homeWidgetCard,
+  parseHomeWidget,
+} from "./home-widget.ts";
 import {
   amount,
   unreadable as fail,
@@ -50,6 +61,7 @@ import {
   parsePmComplianceAnswer,
 } from "./pm-compliance-view.ts";
 import { type PmRecoveryAnswer, parsePmRecoveryAnswer } from "./pm-recovery.ts";
+import { parseReportResult, type ReportResult } from "./report-builder.ts";
 import { SavedViewProblem } from "./saved-view.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
@@ -182,24 +194,51 @@ export interface MonitorActivity {
   order: { code: string | null; title: string };
 }
 
+/**
+ * A standalone widget or a published chart, listed by id alone. Its own read
+ * says what it shows, so one that can't be read leaves the list working.
+ */
+export interface MonitorChartPin {
+  id: string;
+  kind: "widget" | "report";
+}
+export type MonitorListedPin = HomePin | MonitorChartPin;
+
 export interface MonitorData {
   assigned_work: MonitorWork;
   maintenance: PmRecoveryAnswer;
   low_stock: { items: MonitorStockItem[] };
   recent_activity: { events: MonitorActivity[] };
   backlog: BacklogChangeAnswer;
-  pins: HomePin[];
+  pins: MonitorListedPin[];
   crew: CrewHomeData;
 }
 
-/** A pin with the report it shows; both are null when neither could be read. */
-export interface MonitorPin {
-  pin: HomePin;
+interface ReadWithHome {
   /** The person's Home filters it was read with, for a pin told to follow them. */
   home: HomeFilters;
+}
+
+/** A saved view's pin with the report it shows; both are null when neither could be read. */
+export interface MonitorViewPin extends ReadWithHome {
+  pin: HomePin;
   backlog: Backlog | null;
   compliance: PmComplianceAnswer | null;
 }
+
+/** A standalone widget with its chart's result; null when none fits it as it is now. */
+export interface MonitorWidgetPin extends ReadWithHome {
+  widget: HomeWidget;
+  result: ReportResult | null;
+}
+
+/** A published chart with its result; one no longer open to the person never has any. */
+export interface MonitorReportPin extends ReadWithHome {
+  report_pin: HomeReportPin;
+  result: ReportResult | null;
+}
+
+export type MonitorPin = MonitorViewPin | MonitorWidgetPin | MonitorReportPin;
 
 export interface MonitorReading<T> {
   site_id: string;
@@ -375,6 +414,20 @@ function parseCrewHome(value: unknown): CrewHomeData {
   };
 }
 
+function parseListedPin(value: unknown): MonitorListedPin {
+  const pin = object(value, "pin");
+  return pin.kind === "widget" || pin.kind === "report"
+    ? { id: str(pin.id, "pin.id"), kind: pin.kind }
+    : parseHomePin(pin);
+}
+
+function parseListedPins(value: unknown): MonitorListedPin[] {
+  const pins = list(object(value, "pins").pins, "pins").map(parseListedPin);
+  return new Set(pins.map(({ id }) => id)).size === pins.length
+    ? pins
+    : fail("pins");
+}
+
 const parsers: { [W in MonitorWidget]: (data: unknown) => MonitorData[W] } = {
   assigned_work: parseWork,
   maintenance: parsePmRecoveryAnswer,
@@ -385,7 +438,7 @@ const parsers: { [W in MonitorWidget]: (data: unknown) => MonitorData[W] } = {
     events: list(object(data, "activity").events, "events").map(parseActivity),
   }),
   backlog: parseBacklogChange,
-  pins: parseHomePins,
+  pins: parseListedPins,
   crew: parseCrewHome,
 };
 
@@ -413,6 +466,35 @@ export const parseMonitorAnswer = <W extends MonitorWidget>(
 ): MonitorReading<MonitorData[W]> =>
   parseMonitorReading(body, asked, parsers[widget]);
 
+function parseMonitorPin(data: unknown): MonitorPin {
+  const given = object(data, "pin");
+  const home = parseHomeFilters({ filters: given.home });
+  const result = () =>
+    given.result === null ? null : parseReportResult(given.result);
+  if (given.widget !== undefined)
+    return { widget: parseHomeWidget(given.widget), home, result: result() };
+  if (given.report_pin !== undefined) {
+    const report_pin = parseHomeReportPin(given.report_pin);
+    if (report_pin.state === "unavailable" && given.result !== null)
+      return fail("pin.result");
+    return { report_pin, home, result: result() };
+  }
+  return {
+    pin: parseHomePin(given.pin),
+    home,
+    backlog: given.backlog === null ? null : parseBacklog(given.backlog),
+    compliance:
+      given.compliance === null
+        ? null
+        : parsePmComplianceAnswer(given.compliance),
+  };
+}
+
+const placedPin = (shown: MonitorPin) => {
+  if ("widget" in shown) return shown.widget;
+  return "report_pin" in shown ? shown.report_pin : shown.pin;
+};
+
 export const parseMonitorPinAnswer = (
   body: unknown,
   { site, id }: { site: string; id: string },
@@ -420,35 +502,43 @@ export const parseMonitorPinAnswer = (
   parseMonitorReading(
     body,
     { site, filters: openingBacklogView.filters },
-    (data): MonitorPin => {
-      const given = object(data, "pin");
-      const pin = parseHomePin(given.pin);
-      if (pin.id !== id) return fail("pin.id");
-      return {
-        pin,
-        home: parseHomeFilters({ filters: given.home }),
-        backlog: given.backlog === null ? null : parseBacklog(given.backlog),
-        compliance:
-          given.compliance === null
-            ? null
-            : parsePmComplianceAnswer(given.compliance),
-      };
+    (data) => {
+      const shown = parseMonitorPin(data);
+      return placedPin(shown).id === id ? shown : fail("pin.id");
     },
   );
 
-export const monitorPinCard = ({
-  pin,
-  home,
-  backlog,
-  compliance,
-}: MonitorPin): BacklogPinCard | PmPinCard =>
-  pin.kind === "backlog"
+export type MonitorPinCard =
+  | BacklogPinCard
+  | PmPinCard
+  | HomeWidgetCard
+  | HomeReportPinCard;
+
+/** The card Home shows for the same pin and figures. */
+export function monitorPinCard(shown: MonitorPin): MonitorPinCard {
+  const { home } = shown;
+  if ("widget" in shown)
+    return homeWidgetCard(shown.widget, home, shown.result && [shown.result]);
+  if ("report_pin" in shown)
+    return homeReportPinCard(
+      shown.report_pin,
+      home,
+      shown.result && [shown.result],
+    );
+  const { pin, backlog, compliance } = shown;
+  return pin.kind === "backlog"
     ? backlogPinCard(pin, backlog, home)
     : pmPinCard(pin, () => compliance, home);
+}
 
-export const monitorPinFollowsHome = ({ pin }: MonitorPin): boolean =>
-  pin.state === "available" &&
-  Object.values(pin.filters ?? {}).some((rule) => rule?.from === "home");
+export function monitorPinFollowsHome(shown: MonitorPin): boolean {
+  if ("widget" in shown) return shown.widget.home.length > 0;
+  const pin = "report_pin" in shown ? shown.report_pin : shown.pin;
+  return (
+    pin.state === "available" &&
+    Object.values(pin.filters ?? {}).some((rule) => rule?.from === "home")
+  );
+}
 
 export type MonitorSection = "warnings" | "insight" | MonitorWidget;
 

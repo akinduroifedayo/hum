@@ -5,6 +5,8 @@ import {
   type BacklogChangeAnswer,
   type BacklogInsight,
   type BacklogOrder,
+  groupReportChart,
+  isReportBacklogChart,
   mayFollowHome,
   monitorCauses,
   monitorContext,
@@ -13,11 +15,14 @@ import {
   monitorPinCard,
   monitorView,
   monitorWidgets,
+  newReportChart,
   openingBacklogView,
   parseMonitorAnswer,
   parseMonitorFilters,
   parseMonitorPinAnswer,
+  reportBacklogResult,
   SavedViewProblem,
+  showReportChartAs,
 } from "../src/index.ts";
 
 const SITE = "10000000-0000-4000-8000-000000000001";
@@ -218,6 +223,64 @@ describe("reading a widget's answer", () => {
       assert.equal(shown.report.orders.length, 6);
       assert.equal(card(null).state, "unread");
     }
+  });
+
+  const readPin = (data: object, id = PIN) =>
+    parseMonitorPinAnswer(JSON.parse(JSON.stringify(sent(data))), {
+      site: SITE,
+      id,
+    }).data;
+
+  it("shows a standalone widget's headline, bars or table, and never figures for other settings", () => {
+    const blank = newReportChart(PIN, "backlog_count");
+    for (const chart of [
+      showReportChartAs(blank, "headline"),
+      showReportChartAs(blank, "table"),
+      showReportChartAs(groupReportChart(blank, "priority"), "bar"),
+    ]) {
+      assert.ok(isReportBacklogChart(chart));
+      const named = { ...chart, title: "Shift start" };
+      const widget = { id: PIN, revision: 1, chart: named, home: ["asset"] };
+      const result = reportBacklogResult(named, backlog(AFTER, 6));
+      const card = monitorPinCard(readPin({ widget, home: {}, result }));
+      assert.ok(card.state === "shown" && "figures" in card);
+      assert.equal(card.chart.presentation, chart.presentation);
+      assert.equal(card.figures.total.value, 6);
+      for (const other of [
+        { widget, home: { asset: ASSET }, result },
+        { widget, home: {}, result: null },
+      ])
+        assert.equal(monitorPinCard(readPin(other)).state, "unread");
+      assert.throws(() => readPin({ widget, home: {}, result }, PERSON));
+    }
+  });
+
+  it("refuses figures beside a published pin that is no longer open", () => {
+    const report_pin = {
+      id: PIN,
+      report_id: ASSET,
+      chart_id: PERSON,
+      state: "unavailable",
+    };
+    const closed = readPin({ report_pin, home: {}, result: null });
+    assert.deepEqual(monitorPinCard(closed), { state: "unavailable", id: PIN });
+    const chart = newReportChart(PIN, "backlog_count");
+    assert.ok(isReportBacklogChart(chart));
+    const result = reportBacklogResult(chart, backlog(AFTER, 6));
+    assert.throws(() => readPin({ report_pin, home: {}, result }));
+  });
+
+  it("lists widgets and published pins by id, and refuses one listed twice", () => {
+    const listed = (pins: object[]) =>
+      parseMonitorAnswer("pins", sent({ pins }), { site: SITE, filters: NONE })
+        .data;
+    const pins = [
+      { id: PIN, kind: "widget" },
+      { id: ASSET, kind: "report" },
+    ];
+    assert.deepEqual(listed(pins), pins);
+    assert.throws(() => listed([...pins, { id: PIN, kind: "report" }]));
+    assert.throws(() => listed([{ id: PIN, kind: "weather" }]));
   });
 });
 

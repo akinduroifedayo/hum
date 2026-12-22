@@ -3867,10 +3867,16 @@ export function createApp({
       gate.routes,
       createShortagesService({ pool: access, purchasing }),
     );
-  if (backlog && homePins && pmCompliance)
+  if (backlog && homePins && pmCompliance && reportRuns)
     mountMonitorRoutes(
       gate.routes,
-      createMonitorService({ pool: access, backlog, homePins, pmCompliance }),
+      createMonitorService({
+        pool: access,
+        backlog,
+        homePins,
+        pmCompliance,
+        reportRuns,
+      }),
     );
 
   if (ask) {

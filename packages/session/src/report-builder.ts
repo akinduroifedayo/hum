@@ -2066,7 +2066,7 @@ function resultPeriodOf(
   return { period: { dates, previous } };
 }
 
-function parseReportResult(value: unknown): ReportResult {
+export function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
   const chart = parseReportChart(value.chart);
   if (value.source === "unavailable")

@@ -6,22 +6,29 @@ import {
   groupReportChart,
   type HomeReportPin,
   homeReportPinCard,
+  monitorPinCard,
   newReportChart,
   parseHomeLayout,
   parseHomePins,
   parseHomeReportPin,
   parseHomeReportPins,
+  parseMonitorPinAnswer,
   parseReportRun,
   parseSavedReport,
   parseSavedReportDraft,
   type ReportChart,
 } from "@hum/session";
 import { createBacklogService } from "../src/backlog.ts";
+import { createMonitorService } from "../src/monitor.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
 import { createReportRuns } from "../src/report-runs.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 let h: SyncHarness;
 let site = "";
@@ -246,6 +253,111 @@ it("keeps a person's overrides through publications, and out of the report", asy
   );
   const removed = await call("owner", "DELETE", `home-pins/${theirs.id}`);
   assert.equal(removed.status, 204);
+});
+
+const onMonitor = (id: string) => call("reader", "GET", `monitor/pins/${id}`);
+const monitored = async (id: string) =>
+  parseMonitorPinAnswer(ok(await onMonitor(id)), { site, id }).data;
+
+it("shows a published pin on Monitor as published, with the person's own filters", async () => {
+  const report = await newReport(chartOf({ title: "Old title" }));
+  await share(report);
+  const [pin, plain] = [await pinned(report), await pinned(report)];
+  ok(await setFilters(pin.id, own(line3)));
+  const shown = async (id: string) => {
+    const card = monitorPinCard(await monitored(id));
+    assert.ok(card.state === "shown" && "figures" in card);
+    const { filters } = card.chart;
+    return [
+      card.name,
+      card.chart.group,
+      "location" in filters && filters.location,
+      card.figures.total.value,
+    ];
+  };
+  assert.deepEqual(await shown(pin.id), ["Old title", null, line3, 0]);
+  assert.deepEqual(await shown(plain.id), ["Old title", null, null, 0]);
+
+  const edited = {
+    ...groupReportChart(report.chart, "priority"),
+    title: "New title",
+  };
+  const { id, revision } = await draft(report, [edited], report.name);
+  assert.deepEqual(await shown(pin.id), ["Old title", null, line3, 0]);
+  ok(await call("owner", "POST", `report-drafts/${id}/publish`, { revision }));
+  assert.deepEqual(await shown(pin.id), ["New title", "priority", line3, 0]);
+});
+
+it("clears a revoked pin on Monitor, title and figures, and leaves the others", async () => {
+  const title = "Withdrawn title";
+  const report = await newReport(chartOf({ title }));
+  const other = await newReport();
+  await share(report);
+  await share(other);
+  const pin = await pinned(report);
+  const kept = await pinned(other);
+  assert.equal(monitorPinCard(await monitored(pin.id)).state, "shown");
+
+  await revoke(report);
+  const res = await onMonitor(pin.id);
+  assert.doesNotMatch(JSON.stringify(res.body), new RegExp(title));
+  assert.deepEqual(await monitored(pin.id), {
+    report_pin: gone(pin),
+    home: {},
+    result: null,
+  });
+  assert.equal(monitorPinCard(await monitored(kept.id)).state, "shown");
+
+  await share(report);
+  assert.equal(monitorPinCard(await monitored(pin.id)).state, "shown");
+});
+
+it("withholds Monitor figures when access or the publication changes while they are read", async () => {
+  const report = await newReport();
+  await share(report);
+  const pin = await pinned(report);
+  const { backlog, homePins, pmCompliance, reportRuns } = services(h.appPool);
+  const readWhile = async (
+    meanwhile: () => Promise<unknown>,
+    fails = false,
+  ) => {
+    const monitor = createMonitorService({
+      pool: h.appPool,
+      backlog,
+      homePins,
+      pmCompliance,
+      reportRuns: {
+        async chart(...asked) {
+          const result = await reportRuns.chart(...asked);
+          assert.ok(result);
+          await meanwhile();
+          return fails ? null : result;
+        },
+      },
+    });
+    const answer = await monitor.pin(people.reader, site, pin.id);
+    if ("error" in answer) return answer;
+    const body: unknown = JSON.parse(JSON.stringify(answer));
+    const { data } = parseMonitorPinAnswer(body, { site, id: pin.id });
+    assert.ok("result" in data);
+    return [monitorPinCard(data).state, data.result];
+  };
+
+  assert.deepEqual(await readWhile(async () => {}, true), {
+    error: "read_failed",
+  });
+  const bars = groupReportChart(report.chart, "priority");
+  assert.deepEqual(await readWhile(() => publish(report, [bars])), [
+    "unread",
+    null,
+  ]);
+  assert.deepEqual(await readWhile(() => revoke(report)), [
+    "unavailable",
+    null,
+  ]);
+  await share(report);
+  const remove = () => call("reader", "DELETE", `home-pins/${pin.id}`);
+  assert.deepEqual(await readWhile(remove), { error: "not_found" });
 });
 
 it("runs two pins of one chart apart, with their own filters", async () => {

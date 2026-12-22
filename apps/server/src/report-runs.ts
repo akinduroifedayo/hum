@@ -295,7 +295,7 @@ export function createReportRuns({
   }
 
   function chartReader(
-    { person, site }: Job,
+    { person, site }: Omit<Job, "id">,
     definition: Pick<ReportDefinition, "dates">,
   ) {
     const dashboard = definition.dates ?? null;
@@ -495,6 +495,21 @@ export function createReportRuns({
 
   return {
     read,
+
+    /**
+     * One standalone chart as the person may see it now, read as a run reads
+     * it but without keeping one. The caller checks the chart is theirs to
+     * see. Null when it can't be read.
+     */
+    async chart(
+      person: string,
+      site: string,
+      chart: ReportChart,
+    ): Promise<ReportResult | null> {
+      const result = await chartReader({ person, site }, {})(chart);
+      const seen = result && (await seenNow(pool, person, site, [result]));
+      return seen?.[0] ? firstReportPage(seen[0], REPORT_PAGE_ROWS) : null;
+    },
 
     async evidence(
       person: string,

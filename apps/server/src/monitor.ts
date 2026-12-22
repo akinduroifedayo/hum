@@ -1,15 +1,27 @@
 import {
   type BacklogFilters,
+  type HomeWidgetSettings,
   hasAssignment,
   homePinSettings,
+  homeReportPinFrom,
   isAssignedTo,
   type MonitorActivity,
+  type MonitorChartPin,
   type MonitorData,
+  type MonitorListedPin,
   type MonitorOrder,
+  type MonitorReportPin,
   type MonitorStockItem,
   type MonitorWidget,
+  type MonitorWidgetPin,
   openingBacklogView,
+  parseHomePinFilters,
+  parseHomeWidget,
   pmComplianceSummaryQuery,
+  type ReportChart,
+  reportRecordFilters,
+  resolveHomeReportPin,
+  resolveHomeWidget,
   type WorkOrderPlan,
   workOrderEventOf,
 } from "@hum/session";
@@ -21,10 +33,15 @@ import { homeFiltersOf } from "./home-filters.ts";
 import type { HomePinsService } from "./home-pins.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
+import { openReport } from "./report-access.ts";
+import type { ReportRunsService } from "./report-runs.ts";
 import { crewsOf } from "./schedule.ts";
+import { recordsHere } from "./site-records.ts";
 
 const { readablePmSite } = pmShared;
 const NOT_FOUND = { error: "not_found" } as const;
+const RECORD_NOT_HERE = { error: "record_not_here" } as const;
+const READ_FAILED = { error: "read_failed" } as const;
 const RECENT_EVENTS = 20;
 
 export type MonitorService = ReturnType<typeof createMonitorService>;
@@ -164,18 +181,77 @@ async function recentActivity(
   };
 }
 
+type ChartPinRow = { version: number; filters: unknown } & (
+  | { widget: HomeWidgetSettings }
+  | { widget: null; report_id: string; chart_id: string }
+);
+
+interface ChartPinNow {
+  shown: Omit<MonitorWidgetPin, "result"> | Omit<MonitorReportPin, "result">;
+  /** With the pin's own filters and Home's; null when its report isn't open to the person. */
+  chart: ReportChart | null;
+}
+
+/** The person's standalone widget or published pin as it is now. */
+async function chartPinNow(
+  db: PoolClient,
+  person: string,
+  site: string,
+  id: string,
+): Promise<ChartPinNow | typeof NOT_FOUND | typeof RECORD_NOT_HERE> {
+  const { rows } = await db.query<ChartPinRow>(
+    `SELECT version, widget, report_id, report_chart_id AS chart_id, filters
+     FROM home_pin
+     WHERE id = $1 AND site_id = $2 AND person_id = $3 AND deleted_at IS NULL
+       AND (widget IS NOT NULL OR report_id IS NOT NULL)`,
+    [id, site, person],
+  );
+  const row = rows[0];
+  if (!row) return NOT_FOUND;
+  const home = await homeFiltersOf(db, person, site);
+  let now: ChartPinNow;
+  if (row.widget) {
+    const widget = parseHomeWidget({
+      id,
+      revision: row.version,
+      ...row.widget,
+    });
+    now = { shown: { widget, home }, chart: resolveHomeWidget(widget, home) };
+  } else {
+    const { report_id, chart_id, filters } = row;
+    const report_pin = homeReportPinFrom(
+      { id, report_id, chart_id },
+      await openReport(db, person, site, report_id),
+      parseHomePinFilters(filters ?? {}),
+    );
+    now = {
+      shown: { report_pin, home },
+      chart:
+        report_pin.state === "available"
+          ? resolveHomeReportPin(report_pin, home)
+          : null,
+    };
+  }
+  const { chart } = now;
+  return !chart || (await recordsHere(db, site, reportRecordFilters(chart)))
+    ? now
+    : RECORD_NOT_HERE;
+}
+
 /** One widget or pin per call, each checking the reader's access as it reads. */
 export function createMonitorService({
   pool,
   backlog,
   homePins,
   pmCompliance,
+  reportRuns,
   crewLeads = async () => [],
 }: {
   pool: Pool;
   backlog: BacklogService;
   homePins: HomePinsService;
   pmCompliance: PmComplianceService;
+  reportRuns: Pick<ReportRunsService, "chart">;
   /** Hum stores no designation yet. Without one, nobody leads a crew. */
   crewLeads?: ReadCrewLeads;
 }) {
@@ -209,6 +285,35 @@ export function createMonitorService({
     };
   }
 
+  /** Every pin on the person's Home, in the order they were added. */
+  async function pinList(person: string, site: string) {
+    const views = await homePins.list(person, site);
+    if ("error" in views) return views;
+    const placed = await reading(person, site, async (db) => {
+      const { rows } = await db.query<{
+        id: string;
+        kind: MonitorChartPin["kind"] | null;
+      }>(
+        `SELECT id, CASE WHEN widget IS NOT NULL THEN 'widget'
+           WHEN report_id IS NOT NULL THEN 'report' END AS kind
+         FROM home_pin
+         WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL
+         ORDER BY created_at, id`,
+        [site, person],
+      );
+      return { rows };
+    });
+    if ("error" in placed) return placed;
+    const viewOf = new Map(views.pins.map((pin) => [pin.id, pin]));
+    return {
+      pins: placed.rows.flatMap(({ id, kind }): MonitorListedPin[] => {
+        if (kind) return [{ id, kind }];
+        const view = viewOf.get(id);
+        return view ? [view] : [];
+      }),
+    };
+  }
+
   function dataOf(
     widget: MonitorWidget,
     person: string,
@@ -229,7 +334,7 @@ export function createMonitorService({
       case "backlog":
         return backlog.change(person, site, undefined);
       case "pins":
-        return homePins.list(person, site);
+        return pinList(person, site);
       case "crew":
         return reading(person, site, (db, held) =>
           crewHome(db, site, person, held, crewLeads),
@@ -237,7 +342,28 @@ export function createMonitorService({
     }
   }
 
+  /**
+   * Checks the pin again once its figures are read, so access withdrawn or a
+   * publication made meanwhile never goes out with the earlier figures.
+   */
+  async function chartPin(person: string, site: string, id: string) {
+    const pinNow = () =>
+      reading(person, site, (db) => chartPinNow(db, person, site, id));
+    const asked = await pinNow();
+    if ("error" in asked) return asked;
+    if (!asked.chart) return { ...asked.shown, result: null };
+    const result = await reportRuns.chart(person, site, asked.chart);
+    const now = await pinNow();
+    if ("error" in now) return now;
+    if (!now.chart) return { ...now.shown, result: null };
+    if (!result) return READ_FAILED;
+    const same = JSON.stringify(now.chart) === JSON.stringify(asked.chart);
+    return { ...now.shown, result: same ? result : null };
+  }
+
   async function pinData(person: string, site: string, id: string) {
+    const chart = await chartPin(person, site, id);
+    if (!("error" in chart) || chart.error !== "not_found") return chart;
     const listed = await homePins.list(person, site);
     if ("error" in listed) return listed;
     const pin = listed.pins.find((each) => each.id === id);

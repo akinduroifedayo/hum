@@ -13,9 +13,11 @@ import {
   homeReportPinCard,
   homeWidgetCard,
   homeWidgetFromReport,
+  monitorPath,
   monitorPinCard,
   monitorPinPath,
   newReportChart,
+  openingBacklogView,
   openingPmComplianceView,
   type PmComplianceViewSettings,
   parseHomeFilters,
@@ -25,6 +27,7 @@ import {
   parseHomeReportPin,
   parseHomeWidget,
   parseHomeWidgets,
+  parseMonitorAnswer,
   parseMonitorPinAnswer,
   parsePmComplianceAnswer,
   parseReportEvidencePage,
@@ -37,6 +40,10 @@ import {
   projectReportChart,
   type ReportChart,
   type ReportDefinition,
+  type ReportGroup,
+  type ReportMeasure,
+  type ReportPresentation,
+  showReportChartAs,
   siteToday,
 } from "@hum/session";
 import {
@@ -356,6 +363,146 @@ it("reads a pin on Monitor with the filters it has on Home", async () => {
   await setHome({ location: null });
   assert.deepEqual(await due(three), [line3, 2]);
   assert.deepEqual(await due(follows), [null, 3]);
+});
+
+/** A standalone widget's card on Monitor, which must have figures. */
+async function monitorCard(id: string) {
+  const body = ok(await call(laptop, "GET", monitorPinPath(site, id)));
+  const card = monitorPinCard(parseMonitorPinAnswer(body, { site, id }).data);
+  assert.ok(card.state === "shown" && "figures" in card);
+  return card;
+}
+const monitorPins = async () => {
+  const { filters } = openingBacklogView;
+  const body = ok(
+    await call(laptop, "GET", monitorPath(site, "pins", filters)),
+  );
+  return parseMonitorAnswer("pins", body, { site, filters }).data;
+};
+
+it("reads standalone widgets on Monitor with Home's figures, in every shape, without keeping runs", async () => {
+  const kinds: [ReportMeasure, ReportGroup | null, ReportPresentation][] = [
+    ["cost_total", "asset", "bar"],
+    ["parts_issued", "part", "table"],
+    ["downtime", null, "headline"],
+    ["backlog_count", "priority", "bar"],
+    ["pm_compliance", null, "table"],
+  ];
+  const made: HomeWidget[] = [];
+  for (const [measure, group, presentation] of kinds) {
+    const id = randomUUID();
+    const chart = groupReportChart(newReportChart(id, measure), group);
+    made.push(
+      saved(
+        await save(id, showReportChartAs(chart, presentation), {
+          title: measure,
+        }),
+      ),
+    );
+  }
+  const { results } = await runWidgets(made);
+  const runs = async () =>
+    (await h.pool.query("SELECT id FROM report_run")).rowCount;
+  const kept = await runs();
+  const cards = await Promise.all(made.map(({ id }) => monitorCard(id)));
+  const onHome = made.map((widget) => {
+    const card = homeWidgetCard(widget, {}, results);
+    assert.ok(card.state === "shown");
+    return card;
+  });
+  assert.deepEqual(
+    cards.map(({ name, chart, figures }) => ({ name, chart, figures })),
+    onHome.map(({ name, chart, figures }) => ({ name, chart, figures })),
+  );
+  assert.equal(cards[0]?.figures.total.value, 25);
+  assert.equal(cards[1]?.figures.total.value, 3);
+  assert.equal(await runs(), kept);
+});
+
+it("lists every kind of pin on Monitor in Home's order, and follows Home only where a widget asks", async () => {
+  const [first, second] = await twoPins();
+  const follows = await costWidget(null, { follows: ["location"] });
+  const own = await costWidget(line3);
+  assert.deepEqual(
+    (await monitorPins()).map(({ id, kind }) => [id, kind]),
+    [
+      [first, "pm_compliance"],
+      [second, "pm_compliance"],
+      [follows.id, "widget"],
+      [own.id, "widget"],
+    ],
+  );
+  const values = async () => [
+    (await monitorCard(follows.id)).figures.total.value,
+    (await monitorCard(own.id)).figures.total.value,
+  ];
+  assert.deepEqual(await values(), [25, 20]);
+  await setHome({ location: line4 });
+  assert.deepEqual(await values(), [5, 20]);
+  clock = START + 15 * DAY;
+  assert.deepEqual(await values(), [5, 8]);
+});
+
+it("fails an unreadable widget on Monitor alone, leaving the list and other pins working", async () => {
+  const [pin] = await twoPins();
+  const good = await costWidget(line3);
+  const broken = await costWidget(line4);
+  const { chart } = broken;
+  await withActor(h.appPool, owner, (tx) =>
+    updateRecord(tx, "home_pin", broken.id, {
+      widget: JSON.stringify({
+        chart: { ...chart, measure: "retired" },
+        home: [],
+      }),
+    }),
+  );
+  try {
+    const path = monitorPinPath(site, broken.id);
+    const res = await h.app.request(path, { headers: h.bearer(laptop) });
+    assert.equal(res.status, 500);
+    assert.ok((await monitorPins()).some(({ id }) => id === broken.id));
+    assert.equal((await monitorCard(good.id)).figures.total.value, 20);
+    ok(await call(laptop, "GET", monitorPinPath(site, pin)));
+  } finally {
+    const removed = await call(phone, "DELETE", pinPath(broken.id));
+    assert.equal(removed.status, 204);
+  }
+});
+
+it("reads a widget on Monitor only for its owner, while they may read the site", async () => {
+  const widget = await costWidget(line3, { title: "Only mine" });
+  for (const [token, of] of [
+    [colleague, site],
+    [admin, site],
+    [phone, otherSite],
+  ] as const)
+    assert.deepEqual(
+      refusal(await call(token, "GET", monitorPinPath(of, widget.id))),
+      GONE,
+    );
+  const member = await h.pool.query<{ id: string }>(
+    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+    [site, owner],
+  );
+  const setRoles = (roles: string[]) =>
+    withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site_member", member.rows[0]?.id ?? "", { roles }),
+    );
+  await setRoles(["Requester"]);
+  try {
+    assert.deepEqual(
+      refusal(await call(laptop, "GET", monitorPinPath(site, widget.id))),
+      GONE,
+    );
+  } finally {
+    await setRoles(["Viewer"]);
+  }
+  await monitorCard(widget.id);
+  assert.equal((await call(phone, "DELETE", pinPath(widget.id))).status, 204);
+  assert.deepEqual(
+    refusal(await call(laptop, "GET", monitorPinPath(site, widget.id))),
+    GONE,
+  );
 });
 
 it("keeps changes to different Home filters from two devices", async () => {
