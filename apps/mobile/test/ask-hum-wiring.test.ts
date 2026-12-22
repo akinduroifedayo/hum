@@ -97,15 +97,20 @@ describe("an open sheet when the page under it changes", () => {
       {},
       ["ask/AskHum.tsx"],
     );
-    const show = (here: session.AskScope) => probe.show(() => ({ ask, here }));
+    const show = (here: session.AskScope, screen = "assets") =>
+      probe.show(() => ({ ask, here, screen }));
     show({ source: "asset", id: "as-1" });
     show({ source: "asset", id: "as-1" });
     assert.equal(left, 0);
     show({ source: "work_order", id: "wo-1" });
     assert.equal(left, 1);
+    show(askWholeSite("home"), "home");
+    assert.equal(left, 2);
+    show(askWholeSite("home"), "inbox");
+    assert.equal(left, 3, "another tab with the same scope");
     ask.place = "strip";
     show({ source: "asset", id: "as-1" });
-    assert.equal(left, 1);
+    assert.equal(left, 3);
   });
 });
 

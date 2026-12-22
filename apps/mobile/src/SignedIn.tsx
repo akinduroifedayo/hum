@@ -858,7 +858,8 @@ export function SignedIn({
     [server, token, siteId, backlogFor],
   );
   useEffect(() => () => backlogChange?.close(), [backlogChange]);
-  // Every sync reads the session again; only a different one checks Ask Hum.
+  // Every sync reads the session again; only a different one hides Ask Hum's
+  // answers while they are checked.
   const sessionRead = useMemo(
     () => JSON.stringify(profile.view),
     [profile.view],
@@ -870,6 +871,8 @@ export function SignedIn({
     siteId: backlogFor ? siteId : null,
     held,
     refreshed: sessionRead,
+    syncedAt: profile.syncedAt,
+    online: connection === "online" && !networkDown,
     onSignedOut: (error) => callbacks.current.onLost(error),
   });
   const homeShowsReports = held.includes("Manager");
