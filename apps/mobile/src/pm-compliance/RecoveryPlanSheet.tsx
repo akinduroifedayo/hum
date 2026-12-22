@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   createPmRecoveryPlanner,
   liveCrews,
@@ -107,7 +108,11 @@ export function RecoveryPlanSheet({
   const again = !form && review === null;
   return (
     <FormSheet
-      title={pmRecoveryTitle(state.ids.length)}
+      title={
+        form
+          ? t("mobile.pm-recovery-plan.edit")
+          : t("mobile.pm-recovery-plan.reviewTitle")
+      }
       confirm={
         form
           ? {
@@ -133,6 +138,9 @@ export function RecoveryPlanSheet({
       dismiss={form || !online ? undefined : { label: words.back, back: true }}
       onClose={close}
     >
+      <HumText type="row-title" color={colors.textPrimary}>
+        {pmRecoveryTitle(state.ids.length)}
+      </HumText>
       <HumText type="body" color={colors.textSecondary}>
         {form ? words.formNote : words.scoreNote}
       </HumText>

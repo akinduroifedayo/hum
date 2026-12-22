@@ -320,7 +320,6 @@ it("suggests on-time slots without writing, and explains what it holds", async (
 
 const THU = "2026-12-17";
 
-/** The site's only shift becomes Thursday night, 22:00 to 06:00 on Friday. */
 const onlyThursdayNight = () =>
   api("Planner", "PATCH", `/api/sites/${site}/shifts/${shift}`, {
     version: 1,
