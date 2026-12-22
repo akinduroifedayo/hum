@@ -528,7 +528,7 @@ function QueuedRequestPage({
   );
 }
 
-function UnreadDot() {
+export function UnreadDot() {
   const { colors } = useShell();
   return (
     <View

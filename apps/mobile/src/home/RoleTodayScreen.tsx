@@ -28,6 +28,7 @@ import {
   OfflineLines,
   StateLine,
 } from "../pm-compliance/PmComplianceScreens";
+import { UnreadDot } from "../requests/MyRequests";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
@@ -854,6 +855,7 @@ function RequestItem({
           </HumText>
         ) : null}
       </View>
+      {row.unread ? <UnreadDot /> : null}
       <Icon name="chevron-right" size={14} color={colors.textSecondary} />
     </Press>
   );
