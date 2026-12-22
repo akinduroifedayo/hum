@@ -180,6 +180,37 @@ describe("drafting in a conversation", () => {
     assert.deepEqual(typing.asks[1]?.earlier, ["Worst pumps"]);
   });
 
+  it("says which words still wait on a question about a chart it refines", async () => {
+    const question = ok({
+      kind: "ask",
+      about: "measure",
+      choices: ["downtime"],
+    });
+    const { session, asks } = open([
+      ok(drafted(pumps)),
+      question,
+      question,
+      ok({ kind: "none", reason: "unavailable" }),
+      ok(drafted(showReportChartAs(pumps, "table"))),
+      ok(drafted(pumps)),
+    ]);
+    await session.ask("Pumps by downtime");
+    await session.ask("Show Line 4");
+    await session.ask("The worst");
+    await session.pick({ measure: "downtime" });
+    await session.ask("By downtime");
+    await session.ask("As bars");
+    assert.deepEqual(
+      asks.map(({ pending }) => pending),
+      [undefined, undefined, 1, 1, 2, undefined],
+    );
+    assert.deepEqual(asks[4]?.earlier, [
+      "Pumps by downtime",
+      "Show Line 4",
+      "The worst",
+    ]);
+  });
+
   it("keeps the question and earlier picks when an answer fails", async () => {
     const { session, asks } = open([
       ok({ kind: "ask", about: "measure", choices: ["downtime"] }),

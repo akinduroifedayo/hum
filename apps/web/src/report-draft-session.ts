@@ -174,9 +174,16 @@ export function createReportDraftSession({
   const selectedChart = () => chartIn(state.edits.present, state.selected);
   const askNow = (
     words: Pick<ReportDraftAsk, "request" | "earlier" | "picked">,
+    pending: number,
   ): ReportDraftAsk => {
     const { dates } = state.edits.present.definition;
-    return { ...words, chart: selectedChart(), ...(dates && { dates }) };
+    const chart = selectedChart();
+    return {
+      ...words,
+      chart,
+      ...(chart && pending > 0 && { pending }),
+      ...(dates && { dates }),
+    };
   };
 
   function stop() {
@@ -304,12 +311,16 @@ export function createReportDraftSession({
       const earlier = question
         ? [...question.ask.earlier, question.ask.request]
         : toldOf(selectedChart()).turns;
+      const pending = question ? (question.ask.pending ?? 0) + 1 : 0;
       await send(
-        askNow({
-          request: words,
-          earlier: earlier.slice(-MAX_DRAFT_TURNS),
-          picked: withoutRefusedPick(question),
-        }),
+        askNow(
+          {
+            request: words,
+            earlier: earlier.slice(-MAX_DRAFT_TURNS),
+            picked: withoutRefusedPick(question),
+          },
+          Math.min(pending, MAX_DRAFT_TURNS),
+        ),
       );
     },
 
@@ -317,9 +328,9 @@ export function createReportDraftSession({
     async pick(choice: Partial<ReportDraftPick>): Promise<void> {
       const { question } = state;
       if (!question) return;
-      const { request, earlier, picked } = question.ask;
+      const { request, earlier, picked, pending = 0 } = question.ask;
       await send(
-        askNow({ request, earlier, picked: { ...picked, ...choice } }),
+        askNow({ request, earlier, picked: { ...picked, ...choice } }, pending),
       );
     },
 

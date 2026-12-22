@@ -59,6 +59,8 @@ let h: SyncHarness;
 let app: ReturnType<typeof createApp>;
 let clock = START;
 let changes: object = {};
+let sent: object[] = [];
+let whileAnswering = async () => {};
 let site = "";
 let rateSite = "";
 let line3 = "";
@@ -73,11 +75,11 @@ type Who = keyof typeof tokens;
 /** Stands in for the outside provider alone; Hum reads its answer as usual. */
 const gateway: AiGateway = {
   ready: async () => true,
-  send: async () => ({
-    sent: true,
-    status: 200,
-    body: { kind: "draft", changes },
-  }),
+  send: async (_site, _feature, input) => {
+    sent.push(input);
+    await whileAnswering();
+    return { sent: true, status: 200, body: { kind: "draft", changes } };
+  },
 };
 
 before(async () => {
@@ -143,6 +145,8 @@ before(async () => {
 after(() => h?.close());
 beforeEach(() => {
   clock = START;
+  sent = [];
+  whileAnswering = async () => {};
 });
 
 const at = (rest: string, of = site) => `sites/${of}/${rest}`;
@@ -395,46 +399,61 @@ it("takes a template to a Line 3 report, and keeps linked and copied charts true
   }
 });
 
-it("refines a Line 3 chart in words, undoes and redoes it, then publishes and pins it", async () => {
-  const ask = async (
-    request: string,
-    chart: ReportChart,
-    earlier: string[],
-  ) => {
-    const picked = { measure: null, asset_type: null };
-    const body = { request, earlier, chart, picked };
-    const reply = parseReportDraftReply(
-      ok(await call("author", "POST", at("report-drafts/ask"), body)),
-    );
-    assert.ok(reply.kind === "draft", JSON.stringify(reply));
-    return reply.chart;
-  };
-  const line = filterReportChart(
-    newReportChart(randomUUID(), "backlog_count"),
-    { location: line3 },
+const askFor = (
+  request: string,
+  chart: ReportChart | null = null,
+  earlier: string[] = [],
+) =>
+  call("author", "POST", at("report-drafts/ask"), {
+    request,
+    earlier,
+    chart,
+    picked: { measure: null, asset_type: null },
+  });
+async function drafted(...asked: Parameters<typeof askFor>) {
+  const reply = parseReportDraftReply(ok(await askFor(...asked)));
+  assert.ok(reply.kind === "draft", JSON.stringify(reply));
+  return reply;
+}
+const LINE_3_REQUEST = "Show Line 3 backlog by priority";
+const COUNT_BY_PRIORITY = { measure: "backlog_count", group: "priority" };
+
+it("drafts a Line 3 chart from a blank report, refines, undoes and redoes it, then publishes and pins it", async () => {
+  changes = COUNT_BY_PRIORITY;
+  const { chart: counted, assumptions } = await drafted(LINE_3_REQUEST);
+  assert.partialDeepStrictEqual(counted, {
+    ...COUNT_BY_PRIORITY,
+    filters: { location: line3 },
+  });
+  assert.deepEqual(
+    assumptions.filter(({ kind }) => kind === "location"),
+    [{ kind: "location", name: "Line 3" }],
   );
-  const byPriority = "Show open work by priority";
-  changes = { group: "priority" };
-  const counted = await ask(byPriority, line, []);
   changes = { measure: "backlog_hours" };
-  const hours = await ask("Use backlog hours", counted, [byPriority]);
+  const { chart: hours } = await drafted("Use backlog hours", counted, [
+    LINE_3_REQUEST,
+  ]);
   assert.partialDeepStrictEqual(hours, {
-    id: line.id,
+    id: counted.id,
     measure: "backlog_hours",
     group: "priority",
     filters: { location: line3 },
   });
+  assert.equal(sent.length, 2);
+  for (const hidden of [line3, line4, "Line 4"])
+    assert.ok(!JSON.stringify(sent).includes(hidden), hidden);
 
   const name = "Line 3 hours";
-  const content = (chart: ReportChart) => ({
+  const content = (...charts: ReportChart[]) => ({
     name,
-    definition: { charts: [chart] },
+    definition: { charts },
   });
   const edits = changeReport(
-    startReportEdits(content(counted)),
+    changeReport(startReportEdits(content()), content(counted)),
     content(hours),
   );
   const undone = undoReport(edits);
+  assert.deepEqual(undoReport(undone).present.definition.charts, []);
   const preview = async (definition: ReportDefinition) => {
     const source = { kind: "definition", name, definition };
     const { results } = await run("author", source);
@@ -450,11 +469,77 @@ it("refines a Line 3 chart in words, undoes and redoes it, then publishes and pi
 
   const report = { id: randomUUID(), ...present, definition };
   await publish(await saveDraft(report, 0));
-  const pin = await addPin("author", report.id, line.id);
+  const pin = await addPin("author", report.id, counted.id);
   const { results } = await run("author", { kind: "home", widgets: [pin.id] });
   const card = homeReportPinCard(pin, {}, results);
   assert.ok(card.state === "shown");
   assert.deepEqual(figures(card.result), LINE_3_HOURS);
+});
+
+it("never answers for the whole site when the location asked for is missing, unclear or the provider's", async () => {
+  const place = (name: string, parent_id: string) =>
+    withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: site, name, parent_id }),
+    );
+  const dock3 = await place("Example Dock", line3);
+  await place("Example Dock", line4);
+  const bay = await place("Bay 5", line4);
+  const notHere = [409, { error: "record_not_here" }];
+  const unclear = [200, { kind: "none", reason: "unavailable" }];
+  const answered = async (...asked: Parameters<typeof askFor>) => {
+    const { status, body } = await askFor(...asked);
+    return [status, body];
+  };
+
+  changes = COUNT_BY_PRIORITY;
+  // Line 9 is at the author's other site; Line 7 is nowhere.
+  for (const line of ["Line 7", "Line 9"])
+    assert.deepEqual(
+      await answered(`Show ${line} backlog by priority`),
+      notHere,
+      line,
+    );
+  for (const words of [
+    "Show Example Dock backlog by priority",
+    "Show Line 3 and Line 4 backlog by priority",
+    "Show backlog by priority except Line 3",
+    "Show backlog by priority in location Missing Dock",
+    "Show backlog by priority for Room Blue",
+    "Show backlog by priority for Line CC",
+    "Show backlog by priority in Warehouse East",
+    "Show backlog in Line 4 or Bay 5",
+    "Show backlog in Line 3, excluding its child locations",
+  ])
+    assert.deepEqual(await answered(words), unclear, words);
+  const onLine3 = filterReportChart(
+    newReportChart(randomUUID(), "backlog_count"),
+    { location: line3 },
+  );
+  for (const words of [
+    "Show all locations instead",
+    "Remove location filter",
+    "Use backlog hours without any location filter",
+  ])
+    assert.deepEqual(await answered(words, onLine3), unclear, words);
+  assert.equal(sent.length, 0);
+
+  const inside = await drafted("Show Line 3 Example Dock backlog by priority");
+  assert.partialDeepStrictEqual(inside.chart.filters, { location: dock3.id });
+
+  changes = { ...COUNT_BY_PRIORITY, location: line4 };
+  assert.deepEqual(await answered(LINE_3_REQUEST), unclear);
+
+  changes = COUNT_BY_PRIORITY;
+  whileAnswering = async () => {
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "location", bay.id, { name: "Bay 6" }),
+    );
+  };
+  assert.deepEqual(
+    await answered("Show Bay 5 backlog by priority"),
+    notHere,
+    "renamed while the AI was answering",
+  );
 });
 
 /** Due on day 4 and missed; due on day 7, one done that day and one missed. */

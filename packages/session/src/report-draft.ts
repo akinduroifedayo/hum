@@ -1,7 +1,7 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { bool, isObject, str } from "./parse.ts";
-import { quoteStands } from "./pm-ai-draft.ts";
+import { plainQuoteText, quoteStands } from "./pm-ai-draft.ts";
 import { PM_COMPLIANCE_DAYS } from "./pm-compliance.ts";
 import {
   filterReportChart,
@@ -24,6 +24,7 @@ import {
   type ReportCalculation,
   reportFormulaInputs,
 } from "./report-chart-calculation.ts";
+import { type DraftLocation, placeNamedIn } from "./report-draft-place.ts";
 import { formulaExpressionText } from "./report-formula-text.ts";
 import {
   exactly,
@@ -64,6 +65,11 @@ export interface ReportDraftAsk {
   /** The chart to refine, as it stands; null for a new one. */
   readonly chart: ReportChart | null;
   readonly picked: ReportDraftPick;
+  /**
+   * How many of the last earlier words still wait on Hum's question about this
+   * chart, so the chart doesn't hold what they named. Left out when none do.
+   */
+  readonly pending?: number;
   /** The period the report's charts share; left out when it has none. */
   readonly dates?: ReportDashboardDates;
 }
@@ -88,6 +94,7 @@ export type ReportDraftAssumption =
   | { readonly kind: "equipment"; readonly name: string }
   /** The chart no longer keeps to the equipment type it had. */
   | { readonly kind: "all_equipment" }
+  | { readonly kind: "location"; readonly name: string }
   | { readonly kind: "order"; readonly most_first: boolean }
   | { readonly kind: "dropped" };
 
@@ -207,6 +214,21 @@ const namesMeasure = (measure: ReportMeasure, said: readonly string[]) =>
 const namesEquipment = ({ name }: ReportEquipmentType, text: string) =>
   quoteStands(name, text) || quoteStands(`${name}s`, text);
 
+/** Reads each text once, and checks whole words only for a name it holds. */
+function equipmentNamedIn(
+  texts: readonly string[],
+  equipment: readonly ReportEquipmentType[],
+): ReportEquipmentType[] {
+  const plain = (text: string) => plainQuoteText(text).toLowerCase();
+  const read = texts.map((text) => ({ text, within: plain(text) }));
+  return equipment.filter((each) => {
+    const name = plain(each.name);
+    return read.some(
+      ({ text, within }) => within.includes(name) && namesEquipment(each, text),
+    );
+  });
+}
+
 const sameName = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -238,13 +260,17 @@ const measureOrNull = (value: unknown) =>
 
 export function parseReportDraftAsk(body: unknown): ReportDraftAsk {
   const dated = isObject(body) && Object.hasOwn(body, "dates");
-  const given = exactly<"request" | "earlier" | "chart" | "picked" | "dates">(
+  const waiting = isObject(body) && Object.hasOwn(body, "pending");
+  const given = exactly<
+    "request" | "earlier" | "chart" | "picked" | "pending" | "dates"
+  >(
     body,
     [
       "request",
       "earlier",
       "chart",
       "picked",
+      ...(waiting ? (["pending"] as const) : []),
       ...(dated ? (["dates"] as const) : []),
     ],
     "request",
@@ -255,6 +281,13 @@ export function parseReportDraftAsk(body: unknown): ReportDraftAsk {
   const picked = exactly(given.picked, ["measure", "asset_type"], "request");
   const earlier = listOf(given.earlier, wordsOf, "request");
   if (earlier.length > MAX_DRAFT_TURNS) throw new ReportProblem("request");
+  const pending = waiting
+    ? oneOf(
+        given.pending,
+        earlier.map((_, i) => i + 1),
+        "request",
+      )
+    : undefined;
   return {
     request: wordsOf(given.request),
     earlier,
@@ -263,15 +296,59 @@ export function parseReportDraftAsk(body: unknown): ReportDraftAsk {
       measure: measureOrNull(picked.measure),
       asset_type: uuidOrNull(picked.asset_type, "request"),
     },
+    ...(pending !== undefined && { pending }),
     ...(dates && { dates }),
   };
 }
 
-const equipmentOf = (chart: ReportChart | null): string | null =>
+/** The words no chart holds yet, newest first. */
+function openWords({
+  request,
+  earlier,
+  chart,
+  pending = 0,
+}: ReportDraftAsk): string[] {
+  const from = chart ? earlier.length - pending : 0;
+  return [request, ...earlier.slice(from).toReversed()];
+}
+
+const recordOf = (
+  chart: ReportChart | null,
+  wanted: "asset_type" | "location",
+): string | null =>
   (chart &&
-    reportRecordFilters(chart).find(({ field }) => field === "asset_type")
-      ?.id) ??
+    reportRecordFilters(chart).find(({ field }) => field === wanted)?.id) ??
   null;
+const equipmentOf = (chart: ReportChart | null) =>
+  recordOf(chart, "asset_type");
+const locationOf = (chart: ReportChart | null) => recordOf(chart, "location");
+
+/**
+ * The location a draft must keep to: the one the author's words name, or else
+ * the chart's own. It is worked out from the site's own list, never from the
+ * provider's answer. Earlier words count too until a chart holds them. Words
+ * can move a chart to another location but not take its location away.
+ */
+export function reportDraftPlace(
+  ask: ReportDraftAsk,
+  {
+    places,
+    equipment,
+  }: {
+    places: readonly DraftLocation[];
+    equipment: readonly ReportEquipmentType[];
+  },
+): { readonly place: DraftLocation | null } | "missing" | "unclear" {
+  const named = placeNamedIn(openWords(ask), places, [
+    ...measures.flatMap((measure) => measureWords[measure].words.split(",")),
+    ...equipment.flatMap(({ name }) => [name, `${name}s`]),
+  ]);
+  if (named === "missing" || named === "unclear") return named;
+  const current = locationOf(ask.chart);
+  if (named === "everywhere")
+    return current === null ? { place: null } : "unclear";
+  return { place: named ?? places.find(({ id }) => id === current) ?? null };
+}
 
 /**
  * What the provider reads: the author's words, the chart's settings and the
@@ -568,6 +645,7 @@ function assumptionsOf(
   before: ReportChart | null,
   dates: ReportDraftAssumption,
   equipment: ReportEquipmentType | null,
+  place: DraftLocation | null,
 ): ReportDraftAssumption[] {
   const { sort, group } = chart;
   const list: ReportDraftAssumption[] = [
@@ -576,6 +654,7 @@ function assumptionsOf(
   ];
   if (equipment) list.push({ kind: "equipment", name: equipment.name });
   else if (equipmentOf(before) !== null) list.push({ kind: "all_equipment" });
+  if (place) list.push({ kind: "location", name: place.name });
   if (group !== null && sort.field === "hours")
     list.push({ kind: "order", most_first: sort.direction === "desc" });
   if (
@@ -587,32 +666,24 @@ function assumptionsOf(
   return list;
 }
 
+interface ReplyContext {
+  readonly equipment: readonly ReportEquipmentType[];
+  /** From `reportDraftPlace`. */
+  readonly place: DraftLocation | null;
+  readonly clock: ReportClock;
+  readonly newId: () => string;
+}
+
 function draftOf(
-  {
-    request,
-    earlier,
-    chart: before,
-    picked,
-    dates: reportDates,
-  }: ReportDraftAsk,
+  ask: ReportDraftAsk,
   changes: Changes,
   about: "measure" | "equipment" | null,
-  {
-    equipment,
-    clock,
-    newId,
-  }: {
-    equipment: readonly ReportEquipmentType[];
-    clock: ReportClock;
-    newId: () => string;
-  },
+  { equipment, place, clock, newId }: ReplyContext,
 ): ReportDraftReply {
+  const { request, earlier, chart: before, picked, dates: reportDates } = ask;
   const said = [...earlier, request];
-  // Before there is a chart, no filter holds what earlier words named.
-  const open = before ? [request] : said;
-  const named = equipment.filter((each) =>
-    open.some((text) => namesEquipment(each, text)),
-  );
+  const open = openWords(ask);
+  const named = equipmentNamedIn(open, equipment);
   const current = equipmentOf(before);
   const wanted = changes.equipment_type;
   const type =
@@ -636,6 +707,7 @@ function draftOf(
       value === null || field === "asset_type" ? [] : [field],
     ),
     ...(type || (type === undefined && named.length > 0) ? ["asset_type"] : []),
+    ...(place ? ["location"] : []),
   ];
   const measure = picked.measure ?? changes.measure ?? before?.measure;
   if (
@@ -678,6 +750,8 @@ function draftOf(
     chart = showReportChartAs(chart, changes.presentation);
   if ((type?.id ?? null) !== equipmentOf(chart))
     chart = filterReportChart(chart, { asset_type: type?.id ?? null });
+  if (place && place.id !== locationOf(chart))
+    chart = filterReportChart(chart, { location: place.id });
   const shared = reportDates ?? null;
   const compared =
     before && isReportBacklogChart(before)
@@ -705,6 +779,7 @@ function draftOf(
       before,
       datesAssumed(made, shared, clock, chosen),
       type,
+      place,
     ),
   };
 }
@@ -713,9 +788,13 @@ function formulaOf(
   { chart }: ReportDraftAsk,
   name: unknown,
   formula: unknown,
+  place: DraftLocation | null,
 ): ReportDraftReply {
   if (!chart || !reportFormulaInputs(chart.measure))
     return { kind: "none", reason: "no_formula" };
+  // A formula leaves the chart's filters alone, so it can't move to a place.
+  if (place && place.id !== locationOf(chart))
+    return { kind: "none", reason: "unavailable" };
   return {
     kind: "formula",
     chart: chart.id,
@@ -740,11 +819,7 @@ function formulaOf(
 export function reportDraftReply(
   ask: ReportDraftAsk,
   answer: unknown,
-  context: {
-    equipment: readonly ReportEquipmentType[];
-    clock: ReportClock;
-    newId: () => string;
-  },
+  context: ReplyContext,
 ): ReportDraftReply {
   const read = providerAnswerOf(answer);
   switch (read.kind) {
@@ -753,7 +828,7 @@ export function reportDraftReply(
     case "draft":
       return draftOf(ask, read.changes, null, context);
     case "formula":
-      return formulaOf(ask, read.name, read.formula);
+      return formulaOf(ask, read.name, read.formula, context.place);
   }
 }
 
@@ -775,6 +850,7 @@ function assumptionOf(value: unknown): ReportDraftAssumption {
       "now",
       "equipment",
       "all_equipment",
+      "location",
       "order",
       "dropped",
     ],
@@ -799,7 +875,8 @@ function assumptionOf(value: unknown): ReportDraftAssumption {
         chosen: bool(given.chosen, "assumption.chosen"),
       };
     }
-    case "equipment": {
+    case "equipment":
+    case "location": {
       const { name } = exactly(value, ["kind", "name"], "definition");
       return { kind, name: str(name, "assumption.name") };
     }
@@ -929,6 +1006,10 @@ export function reportDraftAssumptionText(
       return t("session.report-draft.assumed.now");
     case "equipment":
       return t("session.report-draft.assumed.equipment", {
+        name: assumption.name,
+      });
+    case "location":
+      return t("session.report-draft.assumed.location", {
         name: assumption.name,
       });
     case "order":
