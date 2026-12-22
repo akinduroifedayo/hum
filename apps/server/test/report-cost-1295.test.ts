@@ -466,13 +466,43 @@ test("a site's cost counts each charge once where it belongs, and shows labour o
     });
   });
 
-  await t.test("a removed work order takes its own charges only", async () => {
+  await t.test("a work order can't be removed, so its cost stays", async () => {
+    const before = await read(manager);
+    await assert.rejects(
+      withActor(h.pool, h.admin, (tx) =>
+        removeRecord(tx, "work_order", made.job.id),
+      ),
+      /work_order_kept/,
+    );
+    assert.deepEqual((await read(manager)).postings, before.postings);
+  });
+
+  await t.test("a removed asset keeps its cost to itself", async () => {
+    const before = await read(manager);
     await withActor(h.pool, h.admin, (tx) =>
-      removeRecord(tx, "work_order", made.job.id),
+      removeRecord(tx, "asset", made.pump.id),
     );
     const cost = await read(manager);
-    assert.equal(total(cost), 197.5);
-    assert.ok(cost.postings.some(({ id }) => id === moved.id));
+    assert.equal(total(cost), 297.5);
+    assert.deepEqual(groups(cost, "asset"), groups(before, "asset"));
+    assert.deepEqual(
+      cost.postings.map(({ id }) => id),
+      before.postings.map(({ id }) => id),
+    );
+    assert.equal(total(cost, { asset: made.pump.id }), 100);
+    assert.equal(total(cost, { asset: made.motor.id }), 82);
+    assert.equal(total(before, { asset: made.filler.id }), 100);
+    assert.equal(total(cost, { asset: made.filler.id }), 0);
+    assert.equal(total(cost, { location: made.line.id }), 182);
+    assert.equal(total(cost, { location: made.hall.id }), 282);
+
+    const period = { from: day, to: day };
+    const parent = await labour.assetCost(manager, made.filler.id, period);
+    assert.ok("total" in parent, JSON.stringify(parent));
+    assert.equal(Number(parent.total), 0);
+    const hall = await labour.locationCost(manager, made.hall.id, period);
+    assert.ok("total" in hall, JSON.stringify(hall));
+    assert.equal(Number(hall.total), 282);
   });
 });
 

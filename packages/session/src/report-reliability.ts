@@ -268,6 +268,8 @@ function eventsOf(
           },
         ];
       }
+      default:
+        return measure satisfies never;
     }
   });
 }
