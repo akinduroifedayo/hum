@@ -160,8 +160,7 @@ export function homeInsightShown({
   /** Whether Home knows the person lost this site or their session. An unread Home isn't lost. */
   lost: boolean;
 }): HomeInsightShown {
-  if (lost)
-    return open ? { kind: "withdrawn", hidden: false } : { kind: "none" };
+  if (lost) return open ? { kind: "withdrawn", why: "off" } : { kind: "none" };
   if (!open)
     return offered ? { kind: "closed", change: offered } : { kind: "none" };
   if (slot === null) return { kind: "withdrawn", why: "off" };

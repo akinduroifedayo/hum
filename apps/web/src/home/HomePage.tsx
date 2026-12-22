@@ -315,12 +315,13 @@ function Workspace({
   const offer = state && homeInsightOffer(state, settled);
   const insightJobs = useOpenInsight(siteId, visit);
   const { show: showInsightJobs } = insightJobs;
+  const accessLost = Boolean(state?.lost || (edit?.lost && layoutId === null));
   const insight = homeInsightShown({
     offered: offer?.change ?? null,
     open: insightJobs.open,
     slot: insightJobs.slot,
     confirmed: Boolean(state?.widgets.backlog.value),
-    lost: Boolean(state?.lost),
+    lost: accessLost,
   });
   const keepInsightChoice = useCallback<KeepInsightChoice>(
     (choice, current) =>
@@ -337,6 +338,10 @@ function Workspace({
   const withdrawn = insight.kind === "withdrawn" ? insight.why : null;
   const openAsOf = insightJobs.open?.dates.to ?? null;
   useEffect(() => {
+    if (accessLost) {
+      if (openAsOf !== null) showInsightJobs(null);
+      return;
+    }
     if (!monitor || !withdrawn || openAsOf === null) return;
     void settleHomeInsight({
       monitor,
@@ -347,7 +352,14 @@ function Workspace({
           : { kind: withdrawn },
       keep: settleInsight,
     });
-  }, [monitor, withdrawn, openAsOf, settleInsight]);
+  }, [
+    accessLost,
+    monitor,
+    withdrawn,
+    openAsOf,
+    settleInsight,
+    showInsightJobs,
+  ]);
   const visitKey = siteVisitKey(session, personId);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
@@ -411,7 +423,7 @@ function Workspace({
 
   // A named layout the person removed elsewhere also reads as lost; the site isn't.
   const layoutGone = edit?.lost === true && layoutId !== null;
-  if ((state && state.lost !== null) || (edit?.lost && !layoutGone))
+  if (accessLost)
     return (
       <main ref={sheet} className="shell-sheet is-washed home-sheet">
         <div className="home-body">

@@ -229,13 +229,13 @@ describe("open jobs beside Home's own readings", () => {
       home.next = { kind: "lost", loss };
       await monitor.retry("backlog");
       assert.ok(store.current()?.value);
-      assert.deepEqual(shown(), { kind: "withdrawn", hidden: false });
+      assert.deepEqual(shown(), { kind: "withdrawn", why: "off" });
       assert.deepEqual(shown(null), { kind: "none" });
 
       land(answer());
       await refreshing;
       assert.ok(store.current()?.value);
-      assert.deepEqual(shown(), { kind: "withdrawn", hidden: false });
+      assert.deepEqual(shown(), { kind: "withdrawn", why: "off" });
 
       const kept: (SettledInsight | null)[] = [];
       const { asked } = home;
