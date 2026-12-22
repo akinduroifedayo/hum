@@ -1,15 +1,18 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type PmComplianceBreakdownKind,
   type PmComplianceCycle,
   type PmComplianceCycleStatus,
   type PmComplianceNumber,
   type PmComplianceOffPeriod,
   type PmCompliancePerson,
   type PmComplianceState,
+  type PmComplianceSubset,
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
   pmComplianceCycleLine,
+  pmComplianceGroupCode,
   sitePhotoTime,
 } from "@hum/session";
 import { pmCopy } from "../pms/copy.ts";
@@ -46,18 +49,54 @@ export function rangeText(range: PmComplianceRange): string {
     : datesText(range.from, range.to);
 }
 
-export function groupName(
-  group: Exclude<PmComplianceGroup, { kind: "site" }>,
-): string {
-  return group.kind === "crew"
-    ? (group.crew?.name ?? t("mobile.pm-compliance.noCrew"))
-    : group.asset.name;
+export function groupName(group: PmComplianceSubset): string {
+  switch (group.kind) {
+    case "crew":
+      return group.crew?.name ?? t("mobile.pm-compliance.noCrew");
+    case "asset":
+      return group.asset.name;
+    case "location":
+      return group.location?.name ?? t("mobile.pm-compliance.noLocation");
+    case "plan":
+      return group.plan.name;
+  }
 }
 
 function groupInline(group: PmComplianceGroup): string {
-  return group.kind === "site"
-    ? t("mobile.pm-compliance.wholeSite")
-    : groupName(group);
+  if (group.kind === "site") return t("mobile.pm-compliance.wholeSite");
+  const code = pmComplianceGroupCode(group);
+  const name = groupName(group);
+  return code ? `${name} · ${code}` : name;
+}
+
+export function breakdownText(
+  kind: PmComplianceBreakdownKind,
+  shown: number,
+  total: number,
+) {
+  switch (kind) {
+    case "asset":
+      return {
+        title: t("mobile.pm-compliance.byAsset"),
+        find: t("mobile.pm-compliance.findAsset"),
+        note: t("mobile.pm-compliance.assetNote", { shown, total }),
+        showAll: t("mobile.pm-compliance.showAll", { total }),
+      };
+    case "location":
+      return {
+        title: t("mobile.pm-compliance.byLocation"),
+        find: t("mobile.pm-compliance.findLocation"),
+        note: t("mobile.pm-compliance.locationNote", { shown, total }),
+        showAll: t("mobile.pm-compliance.showAllLocations", { total }),
+      };
+    case "plan":
+      return {
+        title: t("mobile.pm-compliance.byPm"),
+        find: t("mobile.pm-compliance.findPm"),
+        note: t("mobile.pm-compliance.pmNote", { shown, total }),
+        showAll: t("mobile.pm-compliance.showAllPms", { total }),
+      };
+  }
 }
 
 export function siteText(site: string): string {
@@ -350,11 +389,6 @@ export const complianceCopy = {
   leftOut: t("mobile.pm-compliance.leftOut"),
   byCrew: t("mobile.pm-compliance.byCrew"),
   crewNote: t("mobile.pm-compliance.crewNote"),
-  byAsset: t("mobile.pm-compliance.byAsset"),
-  assetNote: (shown: number, total: number) =>
-    t("mobile.pm-compliance.assetNote", { shown, total }),
-  findAsset: t("mobile.pm-compliance.findAsset"),
-  showAll: (total: number) => t("mobile.pm-compliance.showAll", { total }),
   offTitle: t("mobile.pm-compliance.off.title"),
   cyclesFailed: t("mobile.pm-compliance.cyclesFailed"),
   cyclesFailedBody: t("mobile.pm-compliance.cyclesFailedBody"),
