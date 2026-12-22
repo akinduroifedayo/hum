@@ -2,12 +2,15 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   compareReportCalculation,
   firstReportPage,
+  isReportBacklogChart,
   isReportCostChart,
   isReportPartsChart,
   isReportReliabilityChart,
   type PmComplianceCycle,
+  previousReportResult,
   REPORT_PAGE_ROWS,
   type ReportChart,
+  type ReportChartDates,
   type ReportComplianceResult,
   type ReportDates,
   type ReportDefinition,
@@ -18,7 +21,6 @@ import {
   type ReportRun,
   type ReportRunSource,
   type ReportRunState,
-  reportBacklogResult,
   reportCalculationDates,
   reportComplianceResult,
   reportCostResult,
@@ -27,7 +29,11 @@ import {
   reportPartsResult,
   reportReliabilityResult,
 } from "@hum/session";
-import type { ReportEffectivePeriod } from "@hum/session/report-period";
+import {
+  type ReportClock,
+  type ReportEffectivePeriod,
+  resolveReportDates,
+} from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs } from "./access.ts";
 import {
@@ -35,7 +41,6 @@ import {
   EXPORT_LIFE_MS,
   STALE_EXPORT_MS,
 } from "./audit.ts";
-import type { BacklogService } from "./backlog.ts";
 import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
@@ -48,6 +53,10 @@ import {
   createPartUsageReportService,
   type PartUsageReportService,
 } from "./report-parts.ts";
+import {
+  type BacklogReader,
+  readBacklogChart,
+} from "./report-period-backlog.ts";
 import {
   createReliabilityService,
   type ReliabilityService,
@@ -145,7 +154,7 @@ export function createReportRuns({
   step,
 }: {
   pool: Pool;
-  backlog: Pick<BacklogService, "read">;
+  backlog: BacklogReader;
   pmCompliance: Pick<PmComplianceService, "cycles">;
   reliability?: Pick<ReliabilityService, "read">;
   maintenanceCost?: Pick<MaintenanceCostReader, "read" | "viewNow">;
@@ -287,7 +296,10 @@ export function createReportRuns({
     });
   }
 
-  function chartReader({ person, site }: Job) {
+  function chartReader(
+    { person, site }: Job,
+    { dates: dashboard = null }: Pick<ReportDefinition, "dates">,
+  ) {
     const perDates = <T>(load: (dates: ReportDates) => Promise<T>) =>
       remembered(load, now);
     const cyclesIn = perDates((dates) =>
@@ -304,6 +316,16 @@ export function createReportRuns({
       (_: null) => backlog.read(person, site, undefined),
       now,
     );
+    const closes = remembered(
+      (period: Pick<ReportEffectivePeriod, "start" | "end">) =>
+        backlog.readClose(person, site, period),
+      now,
+    );
+    const sharedBacklog: BacklogReader = {
+      read: async () => (await orders(null)).answer,
+      readClose: async (_person, _site, { start, end }) =>
+        (await closes({ start, end })).answer,
+    };
     const siteHistory = remembered(async (_: null) => {
       const { rows } = await pool.query<{
         time_zone: string;
@@ -316,6 +338,30 @@ export function createReportRuns({
       );
       return rows[0] ?? null;
     }, now);
+    /** One instant for the whole run, so its charts agree on what today is. */
+    const siteClock = async (): Promise<ReportClock | null> => {
+      const { as_of, answer } = await siteHistory(null);
+      return answer && { time_zone: answer.time_zone, now: new Date(as_of) };
+    };
+
+    /** The days to read; ones still ahead are left for the reader to refuse. */
+    async function daysOf(
+      dates: ReportChartDates,
+    ): Promise<ReportDates | null> {
+      if (dates.kind !== "inherit") return dates;
+      const clock = await siteClock();
+      if (!clock || !dashboard) return null;
+      const { period } = dashboard;
+      const resolved = resolveReportDates(
+        { period, comparison: { kind: "none" } },
+        clock,
+      );
+      const { from, to } =
+        resolved.state === "dated"
+          ? resolved.current
+          : { from: resolved.from, to: resolved.from };
+      return { kind: "fixed", from, to };
+    }
 
     /** Adds the comparison, read with the same access and filters as the chart. */
     async function compared(
@@ -326,10 +372,11 @@ export function createReportRuns({
       if (!calculation || calculation.comparison.kind === "none") return result;
       const { answer: history } = await siteHistory(null);
       if (!history) return null;
-      const dates = reportCalculationDates(chart, {
-        time_zone: history.time_zone,
-        now: new Date(as_of),
-      });
+      const dates = reportCalculationDates(
+        chart,
+        { time_zone: history.time_zone, now: new Date(as_of) },
+        dashboard,
+      );
       if (!dates) return result;
       const cycles = new Map<ReportEffectivePeriod, PmComplianceCycle[]>();
       const periods =
@@ -359,45 +406,49 @@ export function createReportRuns({
     }
 
     return async (chart: ReportChart): Promise<ReportResult | null> => {
+      if (isReportBacklogChart(chart)) {
+        const clock = await siteClock();
+        if (!clock) return null;
+        const read = await readBacklogChart(
+          sharedBacklog,
+          person,
+          site,
+          chart,
+          dashboard,
+          clock,
+        );
+        return "error" in read ? null : read;
+      }
+      const dates = await daysOf(chart.dates);
+      if (!dates) return null;
       if (isReportReliabilityChart(chart)) {
-        const { as_of, answer } = await stops(chart.dates);
+        const { as_of, answer } = await stops(dates);
         return "error" in answer
           ? refusedChart(chart, as_of, answer)
           : reportReliabilityResult(chart, answer);
       }
       if (isReportCostChart(chart)) {
-        const { as_of, answer } = await costs(chart.dates);
+        const { as_of, answer } = await costs(dates);
         return "error" in answer
           ? refusedChart(chart, as_of, answer)
           : reportCostResult(chart, answer);
       }
       if (isReportPartsChart(chart)) {
-        const { as_of, answer } = await usage(chart.dates);
+        const { as_of, answer } = await usage(dates);
         return "error" in answer
           ? refusedChart(chart, as_of, answer)
           : reportPartsResult(chart, answer);
       }
-      if (chart.measure === "pm_compliance") {
-        const { as_of, answer } = await cyclesIn(chart.dates);
-        return "error" in answer
-          ? refusedChart(chart, as_of, answer)
-          : compared(reportComplianceResult(chart, as_of, answer));
-      }
-      const { answer } = await orders(null);
-      if ("error" in answer) return null;
-      return answer.state === "available"
-        ? reportBacklogResult(chart, answer)
-        : {
-            source: "unavailable",
-            chart,
-            as_of: answer.as_of,
-            reason: answer.reason,
-          };
+      const { as_of, answer } = await cyclesIn(dates);
+      return "error" in answer
+        ? refusedChart(chart, as_of, answer)
+        : compared(reportComplianceResult(chart, as_of, answer));
     };
   }
 
-  async function prepare(job: Job, { charts }: ReportDefinition) {
-    const readChart = chartReader(job);
+  async function prepare(job: Job, definition: ReportDefinition) {
+    const { charts } = definition;
+    const readChart = chartReader(job, definition);
     const results: ReportResult[] = [];
     let records = 0;
     for (const chart of charts) {
@@ -413,7 +464,9 @@ export function createReportRuns({
         return;
       }
       results.push(result);
+      const previous = previousReportResult(result);
       records += reportEvidence(result).length;
+      if (previous) records += reportEvidence(previous).length;
     }
     await advance(job, {
       state: "ready",
@@ -448,7 +501,9 @@ export function createReportRuns({
     ): Promise<ReportEvidencePage | ReportRefusal> {
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
       const row = await ownRow(pool, person, site, id);
-      const result = row?.content?.find((each) => each.chart.id === chart);
+      const kept = row?.content?.find((each) => each.chart.id === chart);
+      const result =
+        kept && ask.period === "previous" ? previousReportResult(kept) : kept;
       return result ? reportEvidencePage(result, ask) : NOT_FOUND;
     },
 

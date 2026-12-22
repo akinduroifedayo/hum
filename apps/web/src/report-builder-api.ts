@@ -127,13 +127,14 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       site: string,
       id: string,
       chart: string,
-      { group, from, limit }: ReportEvidenceAsk,
+      { period, group, from, limit }: ReportEvidenceAsk,
     ) => {
       const query = new URLSearchParams({
         chart,
         from: String(from),
         limit: String(limit),
       });
+      if (period) query.set("period", period);
       if (group) query.set("group", group.key ?? "");
       return call(
         `${at(site, "report-runs", id, "evidence")}?${query}`,

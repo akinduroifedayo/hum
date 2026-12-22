@@ -239,11 +239,15 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
       if (!/^\d{1,9}$/.test(from)) return badRequest(c, "from");
       const limit = limitAt(c);
       if (limit === null) return badRequest(c, "limit");
+      const period = c.req.query("period");
+      if (period !== undefined && period !== "previous")
+        return badRequest(c, "period");
       // An empty `group` asks for the records with nothing in the grouping.
       const key = c.req.query("group");
       return answer(
         c,
         await runs.evidence(actor, siteId, id, chart.toLowerCase(), {
+          period,
           group: key === undefined ? undefined : { key: key || null },
           from: Number(from),
           limit,

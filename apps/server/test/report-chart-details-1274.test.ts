@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { updateRecord, withActor } from "@hum/db";
 import {
+  isReportBacklogChart,
   newReportChart,
   newReportChartOptions,
   type PmComplianceCycle,
@@ -182,7 +183,7 @@ it("keeps the site's Backlog limits beside a chart's pivot and calculation", asy
     }),
   );
   const chart = newReportChart(randomUUID(), "backlog_hours");
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   const hours: ReportBacklogChart = {
     ...chart,
     pivot: {

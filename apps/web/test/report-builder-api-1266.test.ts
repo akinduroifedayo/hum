@@ -85,6 +85,12 @@ it("asks for one page of a chart's records, or of one group's", async () => {
       from: 20,
       limit: 20,
     });
+  await reports.evidence("s1", id, id, {
+    period: "previous",
+    group: { key: "3" },
+    from: 0,
+    limit: 20,
+  });
   const at = `report-runs/${id}/evidence?chart=${id}`;
   assert.deepEqual(
     calls.map(([, path]) => path),
@@ -92,6 +98,7 @@ it("asks for one page of a chart's records, or of one group's", async () => {
       `/api/sites/s%201/${at}&from=0&limit=20`,
       `/api/sites/s1/${at}&from=20&limit=20&group=in_progress`,
       `/api/sites/s1/${at}&from=20&limit=20&group=`,
+      `/api/sites/s1/${at}&from=0&limit=20&period=previous&group=3`,
     ],
   );
 });

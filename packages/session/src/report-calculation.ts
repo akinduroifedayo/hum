@@ -10,10 +10,11 @@ import {
   parseFormulaOutcome,
   previewFormula,
 } from "./report-formula.ts";
-import { exactly, oneOf, ReportProblem } from "./report-parse.ts";
-import type {
-  ReportEffectiveDates,
-  ReportEffectivePeriod,
+import { exactly, inField, oneOf, ReportProblem } from "./report-parse.ts";
+import {
+  parseEffectivePeriod,
+  type ReportEffectiveDates,
+  type ReportEffectivePeriod,
 } from "./report-period.ts";
 import { isDay } from "./schedule.ts";
 
@@ -38,7 +39,10 @@ export type CalculationFigure =
   | { state: "no_time" }
   | {
       state: "unavailable";
-      reason: Exclude<ReportUnavailableReason, "dates_not_reached">;
+      reason: Exclude<
+        ReportUnavailableReason,
+        "dates_not_reached" | "empty_period"
+      >;
     };
 
 export interface CalculationPeriod {
@@ -91,24 +95,8 @@ function figureOf(
 
 function periodFrom(value: unknown): CalculationPeriod {
   const { dates, figure } = exactly(value, ["dates", "figure"], "calculation");
-  const given = exactly(
-    dates,
-    ["from", "to", "start", "end", "ended"],
-    "calculation",
-  );
-  if (typeof given.ended !== "boolean") throw new ReportProblem("calculation");
-  const start = str(given.start, "period.start");
-  const end = str(given.end, "period.end");
-  instant(start);
-  instant(end);
   return {
-    dates: {
-      from: dayOf(given.from),
-      to: dayOf(given.to),
-      start,
-      end,
-      ended: given.ended,
-    },
+    dates: inField("calculation", () => parseEffectivePeriod(dates)),
     figure: figureFrom(figure),
   };
 }
