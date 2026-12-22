@@ -1,4 +1,11 @@
-import { type Backlog, currentSite, mayHere, type Session } from "@hum/session";
+import {
+  type Backlog,
+  type BacklogView,
+  currentSite,
+  mayHere,
+  openingBacklogView,
+  type Session,
+} from "@hum/session";
 import { accessKey } from "../audit/memory.ts";
 import type { LoadStatus } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
@@ -8,6 +15,8 @@ import type { BacklogApi } from "./api.ts";
 export interface BacklogStore {
   read(): Slot<Backlog>;
   load(): Promise<LoadStatus>;
+  view(): BacklogView;
+  show(view: BacklogView): void;
   subscribe(listener: () => void): () => void;
   version(): number;
   close(): void;
@@ -41,13 +50,18 @@ export function backlogStore({
 }): BacklogStore {
   const listeners = new Set<() => void>();
   let slot: Slot<Backlog> = { saved: null, status: "idle" };
+  let view = openingBacklogView;
   let running: Promise<LoadStatus> | null = null;
   let version = 0;
   let closed = false;
-  const set = (next: Slot<Backlog>): LoadStatus => {
-    slot = next;
+  const changed = () => {
     version += 1;
     for (const listener of listeners) listener();
+  };
+  const set = (next: Slot<Backlog>): LoadStatus => {
+    slot = next;
+    if (next.status === "gone") view = openingBacklogView;
+    changed();
     return next.status;
   };
   const ask = async (): Promise<LoadStatus> => {
@@ -80,6 +94,11 @@ export function backlogStore({
         set({ ...slot, status: "loading" });
       running = ask();
       return running;
+    },
+    view: () => view,
+    show: (next) => {
+      view = next;
+      changed();
     },
     subscribe: (listener) => {
       listeners.add(listener);

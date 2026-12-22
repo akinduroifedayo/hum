@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
-import type { Backlog, BacklogOrder } from "@hum/session";
+import {
+  type Backlog,
+  type BacklogOrder,
+  backlogReport,
+  filterBacklog,
+  openBacklogGroup,
+  openingBacklogView,
+  showBacklogAs,
+} from "@hum/session";
 import ts from "typescript";
 import { createBacklogApi } from "../src/backlog-api.ts";
 
@@ -44,11 +52,15 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { BacklogReport, BacklogRow } = await import(
+const { BacklogReport, BacklogRow, PriorityBar } = await import(
   "../src/reports/BacklogReport.tsx"
 );
 
-const order = (id: string, title: string): BacklogOrder => ({
+const order = (
+  id: string,
+  title: string,
+  over: Partial<BacklogOrder> = {},
+): BacklogOrder => ({
   id,
   code: `WO-${id}`,
   title,
@@ -58,6 +70,8 @@ const order = (id: string, title: string): BacklogOrder => ({
   scheduled_shift_id: null,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
+  assigned: [],
+  ...over,
 });
 const backlog = (orders: BacklogOrder[]): Backlog => ({
   state: "available",
@@ -77,6 +91,8 @@ const draw = (over: Record<string, unknown> = {}) =>
         loading: false,
         failed: null,
         retry: () => {},
+        view: openingBacklogView,
+        show: () => {},
         ...over,
       },
       siteName: "Example Bottling",
@@ -159,6 +175,132 @@ describe("the Backlog report", () => {
       shell,
       /setPage\("reports"\);\s*setReportView\(reportSource\.view\);/,
     );
+  });
+});
+
+describe("the Backlog report's filters and presentations", () => {
+  const mixed = backlog([
+    order("1", "Inspect belt", {
+      priority: 1,
+      assigned: [{ id: "p-1", name: "Dana Reyes" }],
+    }),
+    order("2", "Fix guard"),
+  ]);
+  const count = (html: string) =>
+    /<span class="pmc-number"[^>]*>(\d+)<\/span>/.exec(html)?.[1];
+
+  it("shows only matches, and never judges them against a site target", () => {
+    const view = filterBacklog(openingBacklogView, "assignee", "p-1");
+    const html = draw({ backlog: mixed, view });
+    assert.equal(count(html), "1");
+    assert.match(html, /Inspect belt/);
+    assert.doesNotMatch(html, /Fix guard|No target set/);
+    assert.match(html, /Targets apply to the whole site/);
+    assert.match(html, /Clear filters/);
+    assert.doesNotMatch(draw({ backlog: mixed }), /Clear filters/);
+  });
+
+  it("offers a clear when nothing matches, not an all-clear", () => {
+    const view = filterBacklog(openingBacklogView, "priority", "4");
+    const html = draw({ backlog: mixed, view });
+    assert.equal(count(html), "0");
+    assert.match(html, /No work orders match these filters/);
+    assert.match(html, /Clear filters/);
+    assert.doesNotMatch(html, /Backlog is clear/);
+  });
+
+  it("keeps the same count as a headline, bars and a table", () => {
+    for (const as of ["headline", "bars", "table"] as const) {
+      const html = draw({
+        backlog: mixed,
+        view: showBacklogAs(openingBacklogView, as),
+      });
+      assert.equal(count(html), "2", as);
+      assert.match(html, /Inspect belt[\s\S]*Fix guard/, as);
+    }
+  });
+
+  it("lists an open bar's own records", () => {
+    const bars = showBacklogAs(openingBacklogView, "bars");
+    const html = draw({ backlog: mixed, view: openBacklogGroup(bars, 1) });
+    assert.equal(count(html), "2");
+    assert.match(
+      html,
+      /<h2[^>]*><span aria-hidden="true">P1 · 1 work order<\/span><span class="sr-only sr-spoken"> P1, 1 work order <\/span><\/h2>/,
+    );
+    assert.match(html, /Inspect belt/);
+    assert.doesNotMatch(html, /Fix guard/);
+    assert.match(html, /Targets apply to the whole site/);
+  });
+
+  it("opens and closes a bar from its button, and leaves an empty one plain", () => {
+    const { groups } = backlogReport(mixed.orders, openingBacklogView);
+    const asked: (number | null)[] = [];
+    const bar = (index: number, open: boolean) => {
+      const group = groups[index];
+      assert.ok(group);
+      return PriorityBar({
+        group,
+        open,
+        onOpen: (priority: number | null) => asked.push(priority),
+      });
+    };
+    bar(0, false).props.onClick();
+    bar(0, true).props.onClick();
+    assert.deepEqual(asked, [1, null]);
+    assert.equal(bar(0, true).props["aria-pressed"], true);
+    assert.equal(bar(3, false).type, "div");
+  });
+
+  it("names every column and value in the table", () => {
+    const html = draw({
+      backlog: mixed,
+      view: showBacklogAs(openingBacklogView, "table"),
+    });
+    for (const column of [
+      "Work order",
+      "Priority",
+      "Status",
+      "Asset",
+      "Location",
+      "Assigned to",
+    ])
+      assert.match(html, new RegExp(`<th scope="col"[^>]*>${column}</th>`));
+    assert.match(html, /<td>Dana Reyes<\/td>/);
+    assert.match(html, /<td>No one assigned<\/td>/);
+  });
+
+  it("hides the controls for an unfiltered Backlog that is clear", () => {
+    for (const as of ["headline", "bars", "table"] as const) {
+      const html = draw({
+        backlog: backlog([]),
+        view: showBacklogAs(openingBacklogView, as),
+      });
+      assert.match(html, /Backlog is clear/, as);
+      assert.match(html, /No target set/, as);
+      assert.doesNotMatch(
+        html,
+        /Filter Backlog|Clear filters|Priority bars/,
+        as,
+      );
+    }
+  });
+
+  it("keeps a chosen filter and its clear when every order leaves Backlog", () => {
+    for (const as of ["headline", "bars", "table"] as const) {
+      const view = showBacklogAs(
+        filterBacklog(openingBacklogView, "asset", "as-1"),
+        as,
+      );
+      const html = draw({ backlog: backlog([]), view });
+      assert.equal(count(html), "0", as);
+      assert.match(html, /Filter Backlog/, as);
+      assert.match(html, /value="Not in Backlog now"/, as);
+      assert.match(html, /Targets apply to the whole site/, as);
+      assert.match(html, /No work orders match these filters/, as);
+      assert.equal(html.match(/Clear filters/g)?.length, 1, as);
+      assert.doesNotMatch(html, /Backlog is clear|No target set/, as);
+    }
   });
 });
 
