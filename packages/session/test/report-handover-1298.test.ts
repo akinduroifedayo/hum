@@ -10,6 +10,8 @@ import {
   discardHandoverSummary,
   firstReportPage,
   groupReportChart,
+  isReportBacklogChart,
+  isReportCostChart,
   newReportChart,
   type PmComplianceCycle,
   parseHandoverDraft,
@@ -25,6 +27,7 @@ import {
   readHandoverAnswer,
   reportBacklogResult,
   reportComplianceResult,
+  reportCostResult,
 } from "../src/index.ts";
 
 const id = (n: number) =>
@@ -77,7 +80,7 @@ function backlogResult(
   } = {},
 ): ReportResult {
   const made = groupReportChart(newReportChart(chart, measure), "priority");
-  assert.ok(made.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(made));
   const backlog: Backlog = {
     state: "available",
     site_id: id(9),
@@ -231,6 +234,27 @@ describe("generating a summary", () => {
     assert.deepEqual(linesOf(picked(empty, 1), empty), [
       "Backlog: 0 work orders",
     ]);
+  });
+
+  it("offers no maintenance cost, beside the figures it can cite", () => {
+    const chart = newReportChart(PM, "cost_total");
+    assert.ok(isReportCostChart(chart));
+    const cost = reportCostResult(chart, {
+      site_id: id(9),
+      as_of: "2026-12-22T08:00:00.000Z",
+      definition: "What maintenance cost",
+      currency: "EUR",
+      time_zone: "Europe/Berlin",
+      range: { from: "2026-11-23", to: "2026-12-22", today: "2026-12-22" },
+      excludes_labour: false,
+      postings: [],
+    });
+    assert.equal(askForHandover([cost]), null);
+    const backlog = backlogResult(COUNT, "backlog_count");
+    assert.deepEqual(
+      askForHandover([cost, backlog]),
+      askForHandover([backlog]),
+    );
   });
 
   it("refuses an answer with a word, a number or a reference of its own", () => {

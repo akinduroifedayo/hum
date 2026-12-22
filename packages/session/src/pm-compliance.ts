@@ -279,6 +279,14 @@ export interface PmComplianceCycle extends PmComplianceAct {
   days_after_window: number | null;
 }
 
+/** What makes a cycle's row one record: a route's cycle has a row per stop. */
+export const pmComplianceCycleId = ({
+  pm,
+  cycle,
+  asset,
+}: Pick<PmComplianceCycle, "pm" | "cycle" | "asset">): string =>
+  `${pm.id}:${cycle}:${asset.id}`;
+
 export interface PmComplianceTotals {
   due: number;
   left_out: number;
@@ -627,7 +635,11 @@ export function pmComplianceTotals(
   };
 }
 
-function stateOf(t: PmComplianceTotals, target: number | null) {
+/** How the whole site's rate stands against its target (Metric target rule 5). */
+export function pmComplianceState(
+  t: Pick<PmComplianceTotals, "rate">,
+  target: number | null,
+): PmComplianceState {
   if (target === null) return "no_target_set";
   if (t.rate === null) return "no_data";
   return t.rate >= target ? "on_target" : "below_target";
@@ -702,7 +714,7 @@ export function pmComplianceReport(
     );
 
   const site = pmComplianceTotals(cycles);
-  const state = stateOf(site, target);
+  const state = pmComplianceState(site, target);
 
   const crewRows = byRate(
     [...groups(cycles, (c) => c.crew?.id ?? null).values()].map((rows) => ({

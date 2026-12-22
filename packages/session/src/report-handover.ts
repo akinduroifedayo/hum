@@ -3,13 +3,14 @@ import { isObject } from "./parse.ts";
 import { intervalDay } from "./pm-interval-proposal.ts";
 import {
   projectReportChart,
+  REPORT_MEASURES,
+  type ReportBacklogChart,
   type ReportChart,
+  type ReportComplianceChart,
   type ReportDefinition,
   type ReportFigure,
-  type ReportMeasure,
   type ReportResult,
   type ReportRun,
-  type ReportUnit,
 } from "./report-builder.ts";
 import { reportTextOf } from "./report-pages.ts";
 import {
@@ -26,6 +27,10 @@ import {
 export const MAX_HANDOVER_STATEMENTS = 8;
 /** The most figures one draft chooses from, whole charts before their groups. */
 export const MAX_HANDOVER_FIGURES = 60;
+
+/** The measures a handover may cite. Hum has no line for any other yet. */
+type HandoverMeasure = (ReportBacklogChart | ReportComplianceChart)["measure"];
+type HandoverUnit = (typeof REPORT_MEASURES)[HandoverMeasure]["unit"];
 
 /** A run as evidence: which report it prepared, and what it found. */
 export type ReportHandoverRun = Pick<ReportRun, "id" | "report_id" | "results">;
@@ -130,7 +135,7 @@ export interface ReportCheckedText {
   source: "report";
   text: string;
   name: string;
-  unit: ReportUnit;
+  unit: HandoverUnit;
   figure: ReportFigureEvidence["figure"];
   as_of: string;
 }
@@ -162,12 +167,12 @@ interface SupportedFigure extends ReportFigureRef {
   evidence: ReportFigureEvidence;
   title: string | null;
   name: string;
-  unit: ReportUnit;
+  unit: HandoverUnit;
   shown: string;
   as_of: string;
 }
 
-function measureName(measure: ReportMeasure): string {
+function measureName(measure: HandoverMeasure): string {
   switch (measure) {
     case "backlog_count":
       return t("session.report-handover.backlogCount");
@@ -179,7 +184,7 @@ function measureName(measure: ReportMeasure): string {
 }
 
 function figureText(
-  unit: ReportUnit,
+  unit: HandoverUnit,
   { value, records, counted }: ReportFigureEvidence["figure"],
 ): string {
   switch (unit) {
@@ -204,9 +209,11 @@ function figureText(
 }
 
 function figuresOf(result: ReportResult): SupportedFigure[] {
-  if (result.source === "unavailable") return [];
+  if (result.source !== "backlog" && result.source !== "pm_compliance")
+    return [];
   const { chart } = result;
-  const { unit, scope, total, groups } = projectReportChart(result);
+  const { unit } = REPORT_MEASURES[chart.measure];
+  const { scope, total, groups } = projectReportChart(result);
   const range =
     result.source === "pm_compliance" ? result.compliance.range : null;
   const as_of =

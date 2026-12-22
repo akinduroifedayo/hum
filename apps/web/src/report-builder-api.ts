@@ -1,7 +1,10 @@
 import {
+  parseReportDeletion,
   parseReportEvidencePage,
   parseReportGrants,
   parseReportRun,
+  parseReportVersion,
+  parseReportVersions,
   parseSavedReport,
   parseSavedReportDraft,
   parseSavedReportDrafts,
@@ -10,13 +13,17 @@ import {
   parseSavedReportTemplates,
   parseSavedReportView,
   parseSavedReportViews,
+  parseTrashedReport,
+  parseTrashedReports,
   type ReportEvidenceAsk,
   type ReportGrantAccess,
   type ReportRunSource,
+  type RestoreReport,
   type SaveReport,
   type SaveReportDraft,
   type SaveReportTemplate,
   type SaveReportView,
+  type TrashReport,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
@@ -34,6 +41,28 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       call(
         at(site, "reports", id),
         { method: "PUT", body: report },
+        parseSavedReport,
+      ),
+    /** What deleting the report affects, to show before `trash`. */
+    dependents: (site: string, id: string) =>
+      call(
+        at(site, "reports", id, "dependents"),
+        { method: "GET" },
+        parseReportDeletion,
+      ),
+    /** Needs a choice for every dependent; `changed` means show them again. */
+    trash: (site: string, id: string, confirmed: TrashReport) =>
+      call(
+        at(site, "reports", id, "trash"),
+        { method: "POST", body: confirmed },
+        parseTrashedReport,
+      ),
+    trashed: (site: string) =>
+      call(at(site, "report-trash"), { method: "GET" }, parseTrashedReports),
+    restoreTrashed: (site: string, id: string) =>
+      call(
+        at(site, "report-trash", id, "restore"),
+        { method: "POST" },
         parseSavedReport,
       ),
     /** Unpublished changes to recover, on any device. */
@@ -61,6 +90,34 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
         at(site, "report-drafts", draft, "publish"),
         { method: "POST", body: { revision } },
         parseSavedReport,
+      ),
+    /** A page of versions, the newest first; `before` is the last page's `next`. */
+    versions: (site: string, report: string, before?: number) => {
+      const all = at(site, "reports", report, "versions");
+      return call(
+        // i18n-ignore: an API path
+        before === undefined ? all : `${all}?before=${before}`,
+        { method: "GET" },
+        parseReportVersions,
+      );
+    },
+    version: (site: string, report: string, revision: number) =>
+      call(
+        at(site, "reports", report, "versions", String(revision)),
+        { method: "GET" },
+        parseReportVersion,
+      ),
+    /** Puts a past version in the person's draft; `publish` makes it live. */
+    restore: (
+      site: string,
+      report: string,
+      revision: number,
+      into: RestoreReport,
+    ) =>
+      call(
+        at(site, "reports", report, "versions", String(revision), "restore"),
+        { method: "POST", body: into },
+        parseSavedReportDraft,
       ),
     grants: (site: string, report: string) =>
       call(

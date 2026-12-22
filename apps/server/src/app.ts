@@ -252,13 +252,29 @@ import {
   pushLogStatuses,
 } from "./push.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportExportRoutes } from "./report-export-routes.ts";
+import type { ReportExportsService } from "./report-exports.ts";
+import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
+import type { ReportFormulasService } from "./report-formulas.ts";
 import type { ReportHandoversService } from "./report-handover.ts";
 import { mountReportHandoverRoutes } from "./report-handover-routes.ts";
+import type { ReportLibraryService } from "./report-library.ts";
+import { mountReportLibraryRoutes } from "./report-library-routes.ts";
+import type { ReportOwnershipService } from "./report-ownership.ts";
+import { mountReportOwnershipRoutes } from "./report-ownership-routes.ts";
 import {
   mountReportBuilderRoutes,
   mountReportRunRoutes,
+  mountReportSharingRoutes,
+  mountReportTrashRoutes,
+  mountReportVersionRoutes,
 } from "./report-routes.ts";
 import type { ReportRunsService } from "./report-runs.ts";
+import type { ReportSharingService } from "./report-sharing.ts";
+import { mountReportSnapshotRoutes } from "./report-snapshot-routes.ts";
+import type { ReportSnapshotsService } from "./report-snapshots.ts";
+import type { ReportTrashService } from "./report-trash.ts";
+import type { ReportVersionsService } from "./report-versions.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -1081,8 +1097,16 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     reportBuilder?: ReportBuilderService;
+    reportFormulas?: ReportFormulasService;
+    reportLibrary?: ReportLibraryService;
+    reportOwnership?: ReportOwnershipService;
     reportRuns?: ReportRunsService;
     reportHandovers?: ReportHandoversService;
+    reportExports?: ReportExportsService;
+    reportSharing?: ReportSharingService;
+    reportSnapshots?: ReportSnapshotsService;
+    reportTrash?: ReportTrashService;
+    reportVersions?: ReportVersionsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1157,8 +1181,16 @@ export function createApp({
     backlog,
     backlogViews,
     reportBuilder,
+    reportFormulas,
+    reportLibrary,
+    reportOwnership,
     reportRuns,
     reportHandovers,
+    reportExports,
+    reportSharing,
+    reportSnapshots,
+    reportTrash,
+    reportVersions,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3756,8 +3788,16 @@ export function createApp({
 
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
+  if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
+  if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
+  if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
+  if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
+  if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);
+  if (reportTrash) mountReportTrashRoutes(gate.routes, reportTrash);
+  if (reportVersions) mountReportVersionRoutes(gate.routes, reportVersions);
 
   if (pmCompliance) {
     app.get(

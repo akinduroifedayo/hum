@@ -20,6 +20,7 @@ import {
   type ReportRunSource,
   reportDefinitionRecords,
   reportRecordFilters,
+  resolvedReportDefinition,
   resolveReportDefinition,
   type SavedReport,
   type SavedReportDraft,
@@ -37,16 +38,17 @@ import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
 
-type Db = Pool | PoolClient;
+export type Db = Pool | PoolClient;
 type Saved =
   | SavedReport
   | SavedReportDraft
   | SavedReportTemplate
   | SavedReportView;
 
-const NOT_FOUND: ReportRefusal = { error: "not_found" };
-const CHANGED: ReportRefusal = { error: "changed" };
-const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
+export const NOT_FOUND: ReportRefusal = { error: "not_found" };
+export const CHANGED: ReportRefusal = { error: "changed" };
+export const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
+const CHART_UNRESOLVED: ReportRefusal = { error: "chart_unresolved" };
 
 export type ReportBuilderService = ReturnType<
   typeof createReportBuilderService
@@ -66,10 +68,10 @@ const fieldsOf = ({ id, version, name, definition }: Row) => ({
   definition,
 });
 
-interface ReportRow extends Row {
+export interface ReportRow extends Row {
   access: ReportAccess;
 }
-const reportOf = (row: ReportRow): SavedReport =>
+export const reportOf = (row: ReportRow): SavedReport =>
   parseSavedReport({ ...fieldsOf(row), access: row.access });
 
 interface DraftRow extends Row {
@@ -89,7 +91,10 @@ export const brokenConstraint = (err: unknown) =>
     : undefined;
 
 /** What a save that lost a race or took a name is told; any other error is thrown on. */
-function refusalOf(err: unknown, table: string): ReportRefusal {
+export function refusalOf(err: unknown, table: string): ReportRefusal {
+  // An editor left the crew or role that let them publish, or the owner left, after it was checked.
+  if (err instanceof pg.DatabaseError && err.message === "report_not_owner")
+    return ACCESS_REFUSED;
   switch (brokenConstraint(err)) {
     case `${table}_name_once`:
       return { error: "name_taken" };
@@ -105,6 +110,11 @@ const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
   location:
     "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
   crew: "SELECT id FROM site_crew WHERE id = ANY($1::uuid[]) AND site_id = $2",
+  storeroom:
+    "SELECT id FROM storeroom WHERE id = ANY($1::uuid[]) AND site_id = $2",
+  part: `SELECT p.id FROM part p JOIN site s ON s.id = $2
+     WHERE p.id = ANY($1::uuid[]) AND p.organisation_id = s.organisation_id
+       AND (p.site_id IS NULL OR p.site_id = s.id)`,
   assignee: `SELECT p.id FROM person p JOIN site s ON s.id = $2
      WHERE p.id = ANY($1::uuid[]) AND p.organisation_id = s.organisation_id
        AND (p.company_role IS NOT NULL
@@ -135,7 +145,7 @@ async function recordsHere(
 }
 
 /** The report as published, if it is the person's own or shared with them now. */
-async function openReport(
+export async function openReport(
   db: Db,
   person: string,
   site: string,
@@ -150,26 +160,52 @@ async function openReport(
   return rows[0] ? reportOf(rows[0]) : null;
 }
 
-interface RunPlan {
+export interface RunPlan {
   report_id: string | null;
   name: string;
   definition: ReportDefinition;
+  /** Whether it shows the report as published now, not a draft, a preview or a past version. */
+  published: boolean;
 }
 
 /**
- * Holds off other publications and changes of access until this transaction
- * ends. Read the person's access after it: a read in the same statement
- * could miss a revocation it waited for.
+ * Holds off other publications, transfers and changes of access until this
+ * transaction ends, and changes to the account of the owner and of `people`
+ * (`lockPerson`). Read the person's access after it: a read in the same
+ * statement could miss a revocation it waited for.
  */
-const lockReport = (client: PoolClient, id: string) =>
-  client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
+export async function lockReport(
+  client: PoolClient,
+  id: string,
+  people: readonly string[] = [],
+): Promise<void> {
+  await client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
+  await client.query(
+    `SELECT 1 FROM person
+     WHERE id = (SELECT person_id FROM report WHERE id = $1)
+       OR id = ANY($2::uuid[])
+     ORDER BY id FOR SHARE`,
+    [id, people],
+  );
+}
+
+/** The report's revision when its name or content last changed: deleting and restoring it change neither. */
+async function contentRevision(db: Db, id: string): Promise<number> {
+  const { rows } = await db.query<{ revision: number }>(
+    `SELECT greatest(1, (field_versions ->> 'name')::int,
+       (field_versions ->> 'definition')::int) AS revision
+     FROM report WHERE id = $1`,
+    [id],
+  );
+  return rows[0]?.revision ?? 0;
+}
 
 /** As `lockReport`, but runs of one report may start together. */
 export const shareReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR SHARE", [id]);
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */
-async function editable(
+export async function editable(
   db: Db,
   person: string,
   site: string,
@@ -181,32 +217,43 @@ async function editable(
   return taken.rowCount ? NOT_FOUND : { report: null };
 }
 
-/** What a run prepares: an unsaved definition, the person's draft, or a report open to them as one of their views shows it. */
-export async function reportToRun(
-  db: PoolClient,
-  person: string,
+type PlannedSource = Exclude<ReportRunSource, { kind: "version" }>;
+
+/** The plan, unless it names a record this site doesn't have. */
+export async function planHere(
+  db: Db,
   site: string,
-  source: ReportRunSource,
+  plan: RunPlan,
 ): Promise<RunPlan | ReportRefusal> {
-  const plan = await planOf(db, person, site, source);
-  if ("error" in plan) return plan;
   const records = reportDefinitionRecords(plan.definition);
   return (await recordsHere(db, site, records))
     ? plan
     : { error: "record_not_here" };
 }
 
+/** What a run prepares: an unsaved definition, the person's draft, or a report open to them as one of their views shows it. */
+export async function reportToRun(
+  db: PoolClient,
+  person: string,
+  site: string,
+  source: PlannedSource,
+): Promise<RunPlan | ReportRefusal> {
+  const plan = await planOf(db, person, site, source);
+  return "error" in plan ? plan : planHere(db, site, plan);
+}
+
 async function planOf(
   db: PoolClient,
   person: string,
   site: string,
-  source: ReportRunSource,
+  source: PlannedSource,
 ): Promise<RunPlan | ReportRefusal> {
   if (source.kind === "definition")
     return {
       report_id: null,
       name: source.name,
       definition: resolveReportDefinition(source.definition),
+      published: false,
     };
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
@@ -221,10 +268,13 @@ async function planOf(
     await shareReport(db, draft.report_id);
     const target = await editable(db, person, site, draft.report_id);
     if ("error" in target) return target;
+    const definition = resolvedReportDefinition(draft.definition);
+    if (!definition) return CHART_UNRESOLVED;
     return {
       report_id: target.report?.id ?? null,
       name: draft.name,
-      definition: resolveReportDefinition(draft.definition),
+      definition: resolveReportDefinition(definition),
+      published: false,
     };
   }
   await shareReport(db, source.report_id);
@@ -234,6 +284,7 @@ async function planOf(
     report_id: report.id,
     name: report.name,
     definition: resolveReportDefinition(report.definition),
+    published: true,
   };
   if (source.view_id === null) return run;
   const { rows } = await db.query<Row>(
@@ -274,13 +325,14 @@ export async function currentReportDefinitions(
   const drafts = await db.query<DraftRow>(
     `SELECT id, version, name, definition, report_id, base_revision
      FROM report_draft
-     WHERE report_id = $1 AND person_id = $2 AND base_revision = $3
+     WHERE report_id = $1 AND person_id = $2 AND base_revision >= $3
        AND deleted_at IS NULL`,
-    [id, person, report.revision],
+    [id, person, await contentRevision(db, id)],
   );
-  const drafted = drafts.rows.map((row) =>
-    resolveReportDefinition(draftOf(row).definition),
-  );
+  const drafted = drafts.rows.flatMap((row) => {
+    const definition = resolvedReportDefinition(draftOf(row).definition);
+    return definition ? resolveReportDefinition(definition) : [];
+  });
   return [published, ...viewed, ...drafted];
 }
 
@@ -297,6 +349,54 @@ async function grantsOf(db: Db, report: string): Promise<ReportGrant[]> {
     [report],
   );
   return rows;
+}
+
+/** Reads or changes who a report is shared with, holding it, for its owner only. */
+export function asReportOwner<T extends object>(
+  pool: Pool,
+  person: string,
+  site: string,
+  id: string,
+  use: (tx: ActorTx, held: HeldRoles) => Promise<T | ReportRefusal>,
+): Promise<T | ReportRefusal> {
+  return withActor(pool, person, async (tx) => {
+    await lockReport(tx.client, id);
+    const held = await readablePmSite(tx.client, person, site);
+    if (!held) return NOT_FOUND;
+    const report = await openReport(tx.client, person, site, id);
+    if (!report) return NOT_FOUND;
+    return report.access === "owner" ? use(tx, held) : ACCESS_REFUSED;
+  });
+}
+
+/** Whether `other` is a person besides the owner who can read the site now. */
+export async function otherReader(
+  client: PoolClient,
+  owner: string,
+  other: string,
+  site: string,
+): Promise<boolean> {
+  if (other === owner) return false;
+  const agent = await client.query("SELECT 1 FROM agent WHERE id = $1", [
+    other,
+  ]);
+  return !agent.rowCount && !!(await readablePmSite(client, other, site));
+}
+
+/** Makes, changes or removes one grant; one already as asked stays as it is. */
+export async function settleGrant(
+  tx: ActorTx,
+  held: HeldRoles,
+  table: "report_grant" | "report_audience",
+  grant: { id: string; access: ReportGrantAccess } | undefined,
+  access: ReportGrantAccess | null,
+  fixed: Record<string, string | null>,
+): Promise<void> {
+  if ((grant?.access ?? null) === access) return;
+  await actAs(tx, held, "readSiteRecords");
+  if (!grant) await createRecord(tx, table, { ...fixed, access });
+  else if (access === null) await removeRecord(tx, table, grant.id);
+  else await updateRecord(tx, table, grant.id, { access });
 }
 
 /** A person's own reports and those shared with them; every call checks they may read the site, and the report, now. */
@@ -365,22 +465,34 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     }
   }
 
-  /** Reads or changes who a report is shared with, holding it, for its owner only. */
-  function asOwner(
+  /** Keeps a person's draft of a report they may edit, if its base passes. */
+  const keepDraft = (
     person: string,
     site: string,
     id: string,
-    use: (tx: ActorTx, held: HeldRoles) => Promise<Grants | ReportRefusal>,
-  ): Promise<Grants | ReportRefusal> {
-    return withActor(pool, person, async (tx) => {
-      const held = await readablePmSite(tx.client, person, site);
-      if (!held) return NOT_FOUND;
-      await lockReport(tx.client, id);
-      const report = await openReport(tx.client, person, site, id);
-      if (!report) return NOT_FOUND;
-      return report.access === "owner" ? use(tx, held) : ACCESS_REFUSED;
+    input: SaveReportDraft,
+    baseFits: (base: number, published: number) => boolean,
+  ) =>
+    keep(person, site, id, input, {
+      table: "report_draft",
+      read: (value) =>
+        parseSavedReportDraft({
+          ...value,
+          report_id: input.report_id,
+          base: input.base,
+        }),
+      scope: async ({ client }) => {
+        const target = await editable(client, person, site, input.report_id);
+        return "error" in target
+          ? target
+          : { fixed: { site_id: site, report_id: input.report_id } };
+      },
+      also: { base_revision: input.base },
+      problem: async ({ client }) => {
+        const report = await openReport(client, person, site, input.report_id);
+        return baseFits(input.base, report?.revision ?? 0) ? null : CHANGED;
+      },
     });
-  }
 
   /** Gives one person this access, or takes theirs away with null. */
   const setGrant = (
@@ -390,19 +502,13 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     grantee: string,
     access: ReportGrantAccess | null,
   ) =>
-    asOwner(person, site, report, async (tx, held) => {
+    asReportOwner<Grants>(pool, person, site, report, async (tx, held) => {
       const { client } = tx;
-      if (access !== null) {
-        const agent = await client.query("SELECT 1 FROM agent WHERE id = $1", [
-          grantee,
-        ]);
-        if (
-          grantee === person ||
-          agent.rowCount ||
-          !(await readablePmSite(client, grantee, site))
-        )
-          return { error: "person_not_here" };
-      }
+      if (
+        access !== null &&
+        !(await otherReader(client, person, grantee, site))
+      )
+        return { error: "person_not_here" };
       const { rows } = await client.query<{
         id: string;
         access: ReportGrantAccess;
@@ -411,20 +517,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
          WHERE report_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
         [report, grantee],
       );
-      const grant = rows[0];
-      if ((grant?.access ?? null) !== access) {
-        await actAs(tx, held, "readSiteRecords");
-        if (!grant)
-          await createRecord(tx, "report_grant", {
-            site_id: site,
-            report_id: report,
-            person_id: grantee,
-            access,
-          });
-        else if (access === null)
-          await removeRecord(tx, "report_grant", grant.id);
-        else await updateRecord(tx, "report_grant", grant.id, { access });
-      }
+      await settleGrant(tx, held, "report_grant", rows[0], access, {
+        site_id: site,
+        report_id: report,
+        person_id: grantee,
+      });
       return { grants: await grantsOf(client, report) };
     });
 
@@ -460,8 +557,15 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         read: (value) => parseSavedReport({ ...value, access: "owner" }),
         scope: async () => ({ fixed: { site_id: site } }),
         problem: async ({ client }) => {
-          if ((await grantsOf(client, id)).length > 0)
-            return { error: "publish_draft" };
+          const shared = await client.query(
+            `SELECT 1 FROM report_grant
+             WHERE report_id = $1 AND deleted_at IS NULL
+             UNION ALL
+             SELECT 1 FROM report_audience
+             WHERE report_id = $1 AND deleted_at IS NULL`,
+            [id],
+          );
+          if (shared.rowCount) return { error: "publish_draft" };
           return (await recordsHere(
             client,
             site,
@@ -498,31 +602,28 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
       id: string,
       input: SaveReportDraft,
     ) =>
-      keep(person, site, id, input, {
-        table: "report_draft",
-        read: (value) =>
-          parseSavedReportDraft({
-            ...value,
-            report_id: input.report_id,
-            base: input.base,
-          }),
-        scope: async ({ client }) => {
-          const target = await editable(client, person, site, input.report_id);
-          return "error" in target
-            ? target
-            : { fixed: { site_id: site, report_id: input.report_id } };
-        },
-        also: { base_revision: input.base },
-        problem: async ({ client }) => {
-          const report = await openReport(
-            client,
-            person,
-            site,
-            input.report_id,
-          );
-          return input.base > (report?.revision ?? 0) ? CHANGED : null;
-        },
-      }),
+      keepDraft(
+        person,
+        site,
+        id,
+        input,
+        (base, published) => base <= published,
+      ),
+
+    /** Keeps a past version as a draft of the report as it is published now. */
+    restoreDraft: (
+      person: string,
+      site: string,
+      id: string,
+      input: SaveReportDraft,
+    ) =>
+      keepDraft(
+        person,
+        site,
+        id,
+        input,
+        (base, published) => base === published,
+      ),
 
     discardDraft: (
       person: string,
@@ -589,10 +690,12 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const draft = draftOf(row);
           if (
             draft.revision !== revision ||
-            draft.base !== (report?.revision ?? 0)
+            draft.base < (await contentRevision(client, draft.report_id))
           )
             return CHANGED;
-          const { name, definition } = draft;
+          const { name } = draft;
+          const definition = resolvedReportDefinition(draft.definition);
+          if (!definition) return CHART_UNRESOLVED;
           if (report?.access === "editor" && name !== report.name)
             return ACCESS_REFUSED;
           const records = reportDefinitionRecords(definition);
@@ -625,7 +728,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     },
 
     grants: (person: string, site: string, report: string) =>
-      asOwner(person, site, report, async ({ client }) => ({
+      asReportOwner<Grants>(pool, person, site, report, async ({ client }) => ({
         grants: await grantsOf(client, report),
       })),
 

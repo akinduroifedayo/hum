@@ -6,7 +6,9 @@ import {
   newReportChart,
   openLinkedReport,
   parseReportRun,
+  parseReportVersions,
   parseSavedReport,
+  parseSavedReportDraft,
   parseSavedReportTemplates,
   projectReportChart,
   type ReportDefinition,
@@ -241,6 +243,57 @@ it("refuses a draft whose shared filter names another site's record", async () =
     source: { kind: "draft", draft_id: draft },
   });
   assert.deepEqual([preview.status, preview.body], refused);
+});
+
+it("previews and restores a past version with its pages and shared filters", async () => {
+  const id = randomUUID();
+  const definition = shared(conveyor);
+  assert.equal((await save(id, definition)).status, 200);
+  const plain = await call("PUT", `reports/${id}`, {
+    name: `R ${id}`,
+    revision: 1,
+    definition: { charts: definition.charts },
+  });
+  assert.equal(plain.status, 200, JSON.stringify(plain.body));
+  const live = { kind: "report", report_id: id, view_id: null };
+  assert.deepEqual(await totals(live), [3, 3]);
+  const past = (revision: number) => ({
+    kind: "version",
+    report_id: id,
+    revision,
+  });
+  assert.deepEqual(await totals(past(1)), [2, 3]);
+
+  const listed = await call("GET", `reports/${id}/versions`);
+  assert.deepEqual(parseReportVersions(listed.body).versions[0]?.changes, {
+    renamed_from: null,
+    rearranged: false,
+    charts: [],
+    pages_changed: true,
+  });
+  const restored = await call("POST", `reports/${id}/versions/1/restore`, {
+    draft_id: randomUUID(),
+    base: 2,
+    revision: 0,
+  });
+  assert.equal(restored.status, 200, JSON.stringify(restored.body));
+  const draft = parseSavedReportDraft(restored.body);
+  assert.deepEqual(draft.definition, definition);
+  assert.deepEqual(await totals({ kind: "draft", draft_id: draft.id }), [2, 3]);
+
+  await withActor(h.appPool, owner, (tx) =>
+    updateRecord(tx, "report", id, {
+      definition: JSON.stringify(shared(elsewhere)),
+    }),
+  );
+  const foreign = await call("POST", "report-runs", {
+    id: randomUUID(),
+    source: past(3),
+  });
+  assert.deepEqual(
+    [foreign.status, foreign.body],
+    [409, { error: "record_not_here" }],
+  );
 });
 
 it("reuses a stored template with its connections on the new report's charts", async () => {

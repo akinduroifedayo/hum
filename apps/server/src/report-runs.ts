@@ -1,8 +1,15 @@
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  compareReportCalculation,
   firstReportPage,
+  isReportCostChart,
+  isReportPartsChart,
+  isReportReliabilityChart,
+  type PmComplianceCycle,
   REPORT_PAGE_ROWS,
   type ReportChart,
+  type ReportComplianceResult,
+  type ReportDates,
   type ReportDefinition,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
@@ -12,10 +19,15 @@ import {
   type ReportRunSource,
   type ReportRunState,
   reportBacklogResult,
+  reportCalculationDates,
   reportComplianceResult,
+  reportCostResult,
   reportEvidence,
   reportEvidencePage,
+  reportPartsResult,
+  reportReliabilityResult,
 } from "@hum/session";
+import type { ReportEffectivePeriod } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs } from "./access.ts";
 import {
@@ -28,8 +40,60 @@ import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
 import { brokenConstraint, reportToRun } from "./report-builder.ts";
+import {
+  createMaintenanceCostReader,
+  type MaintenanceCostReader,
+  reportResultsNow,
+} from "./report-cost.ts";
+import {
+  createPartUsageReportService,
+  type PartUsageReportService,
+} from "./report-parts.ts";
+import {
+  createReliabilityService,
+  type ReliabilityService,
+} from "./report-reliability.ts";
+import { reportVersionToRun } from "./report-versions.ts";
 
 const { readablePmSite } = pmShared;
+
+/** Hum keeps no reliability targets for a site yet. */
+const noTargets = async () => ({
+  downtime: null,
+  time_to_repair: null,
+  time_between_stops: null,
+});
+
+const daysAsked = (dates: ReportDates) =>
+  dates.kind === "days"
+    ? { days: String(dates.days) }
+    : { from: dates.from, to: dates.to };
+
+/** Loads each key once, so charts over the same dates share one answer. */
+function remembered<K, T>(load: (key: K) => Promise<T>, now: () => number) {
+  const reads = new Map<string, { as_of: string; answer: T }>();
+  return async (key: K) => {
+    const at = JSON.stringify(key);
+    const seen = reads.get(at);
+    if (seen) return seen;
+    const made = {
+      as_of: new Date(now()).toISOString(),
+      answer: await load(key),
+    };
+    reads.set(at, made);
+    return made;
+  };
+}
+
+/** Dates still ahead are the chart's answer; any other refusal fails the run. */
+const refusedChart = (
+  chart: ReportChart,
+  as_of: string,
+  { problem }: { error: string; problem?: string },
+): ReportResult | null =>
+  problem === "after_today"
+    ? { source: "unavailable", chart, as_of, reason: "dates_not_reached" }
+    : null;
 
 const REPORTS_ACTOR = "system:reports";
 const NOT_FOUND: ReportRefusal = { error: "not_found" };
@@ -76,12 +140,18 @@ export function createReportRuns({
   staleAfterMs = STALE_EXPORT_MS,
   lifeMs = EXPORT_LIFE_MS,
   now = Date.now,
+  reliability = createReliabilityService({ pool, targets: noTargets, now }),
+  maintenanceCost = createMaintenanceCostReader({ pool, now }),
+  partUsage = createPartUsageReportService({ pool, now }),
   schedule = (job) => setImmediate(job),
   step,
 }: {
   pool: Pool;
   backlog: Pick<BacklogService, "read">;
   pmCompliance: Pick<PmComplianceService, "cycles">;
+  reliability?: Pick<ReliabilityService, "read">;
+  maintenanceCost?: Pick<MaintenanceCostReader, "read">;
+  partUsage?: Pick<PartUsageReportService, "read">;
   /** Above this many records the owner is told when the run finishes. */
   backgroundAbove?: number;
   staleAfterMs?: number;
@@ -93,7 +163,7 @@ export function createReportRuns({
 }) {
   const running = new Set<Promise<void>>();
 
-  /** The person's run, unless its report is no longer open to them. */
+  /** The person's run, while they may still open what it was prepared from. */
   async function ownRow(
     db: Pool | PoolClient,
     person: string,
@@ -103,9 +173,8 @@ export function createReportRuns({
     const { rows } = await db.query<Row>(
       `SELECT id, report_id, name, state, charts_done, charts_total,
          created_at, finished_at, expires_at, content
-       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3
-         AND (report_id IS NULL
-           OR hum_report_access(report_id, $3) IS NOT NULL)`,
+       FROM report_run
+       WHERE id = $1 AND site_id = $2 AND hum_report_run_open(id, $3)`,
       [id, site, person],
     );
     const row = rows[0];
@@ -114,7 +183,10 @@ export function createReportRuns({
       row.state === "ready" &&
       row.expires_at !== null &&
       row.expires_at.getTime() <= now();
-    return expired ? { ...row, state: "expired", content: null } : row;
+    if (expired) return { ...row, state: "expired", content: null };
+    if (row.content === null) return row;
+    const seen = await reportResultsNow(db, person, site, row.content);
+    return seen && { ...row, content: seen.results };
   }
 
   async function ownRun(
@@ -197,38 +269,102 @@ export function createReportRuns({
   }
 
   function chartReader({ person, site }: Job) {
-    const reads = new Map<string, { as_of: string; answer: unknown }>();
-    async function once<T>(key: string, load: () => Promise<T>) {
-      const seen = reads.get(key) as { as_of: string; answer: T } | undefined;
-      if (seen) return seen;
-      const made = {
-        as_of: new Date(now()).toISOString(),
-        answer: await load(),
-      };
-      reads.set(key, made);
-      return made;
-    }
-    return async (chart: ReportChart): Promise<ReportResult | null> => {
-      if (chart.measure === "pm_compliance") {
-        const { dates } = chart;
-        const { as_of, answer } = await once(JSON.stringify(dates), () =>
-          pmCompliance.cycles(
-            person,
-            site,
-            dates.kind === "days"
-              ? { days: String(dates.days) }
-              : { from: dates.from, to: dates.to },
-          ),
-        );
-        if (!("error" in answer))
-          return reportComplianceResult(chart, as_of, answer);
-        return answer.problem === "after_today"
-          ? { source: "unavailable", chart, as_of, reason: "dates_not_reached" }
-          : null;
-      }
-      const { answer } = await once("backlog", () =>
-        backlog.read(person, site, undefined),
+    const perDates = <T>(load: (dates: ReportDates) => Promise<T>) =>
+      remembered(load, now);
+    const cyclesIn = perDates((dates) =>
+      pmCompliance.cycles(person, site, daysAsked(dates)),
+    );
+    const stops = perDates((dates) =>
+      reliability.read(person, site, daysAsked(dates)),
+    );
+    const costs = perDates((dates) =>
+      maintenanceCost.read(person, site, dates),
+    );
+    const usage = perDates((dates) => partUsage.read(person, site, dates));
+    const orders = remembered(
+      (_: null) => backlog.read(person, site, undefined),
+      now,
+    );
+    const siteHistory = remembered(async (_: null) => {
+      const { rows } = await pool.query<{
+        time_zone: string;
+        recorded_from: Date | null;
+      }>(
+        `SELECT time_zone, (SELECT created_at FROM audit_entry
+           WHERE site_id = $1 ORDER BY id LIMIT 1) AS recorded_from
+         FROM site WHERE id = $1 AND deleted_at IS NULL`,
+        [site],
       );
+      return rows[0] ?? null;
+    }, now);
+
+    /** Adds the comparison, read with the same access and filters as the chart. */
+    async function compared(
+      result: ReportComplianceResult,
+    ): Promise<ReportResult | null> {
+      const { chart, as_of } = result;
+      const { calculation } = chart;
+      if (!calculation || calculation.comparison.kind === "none") return result;
+      const { answer: history } = await siteHistory(null);
+      if (!history) return null;
+      const dates = reportCalculationDates(chart, {
+        time_zone: history.time_zone,
+        now: new Date(as_of),
+      });
+      if (!dates) return result;
+      const cycles = new Map<ReportEffectivePeriod, PmComplianceCycle[]>();
+      const periods =
+        dates.state === "dated" ? [dates.current, dates.previous] : [];
+      for (const period of periods) {
+        if (!period) continue;
+        const { from, to } = period;
+        const { range } = result.compliance;
+        if (range.from === from && range.to === to) {
+          cycles.set(period, result.compliance.cycles);
+          continue;
+        }
+        const { answer } = await cyclesIn({ kind: "fixed", from, to });
+        if ("error" in answer) return null;
+        cycles.set(
+          period,
+          reportComplianceResult(chart, as_of, answer).compliance.cycles,
+        );
+      }
+      return {
+        ...result,
+        comparison: compareReportCalculation(calculation, dates, {
+          recorded_from: history.recorded_from?.toISOString() ?? null,
+          cycles: (period) => cycles.get(period) ?? [],
+        }),
+      };
+    }
+
+    return async (chart: ReportChart): Promise<ReportResult | null> => {
+      if (isReportReliabilityChart(chart)) {
+        const { as_of, answer } = await stops(chart.dates);
+        return "error" in answer
+          ? refusedChart(chart, as_of, answer)
+          : reportReliabilityResult(chart, answer);
+      }
+      if (isReportCostChart(chart)) {
+        const { as_of, answer } = await costs(chart.dates);
+        return "error" in answer
+          ? refusedChart(chart, as_of, answer)
+          : reportCostResult(chart, answer);
+      }
+      if (isReportPartsChart(chart)) {
+        const { as_of, answer } = await usage(chart.dates);
+        return "error" in answer
+          ? refusedChart(chart, as_of, answer)
+          : reportPartsResult(chart, answer);
+      }
+      if (chart.measure === "pm_compliance") {
+        const { as_of, answer } = await cyclesIn(chart.dates);
+        return "error" in answer
+          ? refusedChart(chart, as_of, answer)
+          : compared(reportComplianceResult(chart, as_of, answer));
+      }
+      const { answer } = await orders(null);
       if ("error" in answer) return null;
       return answer.state === "available"
         ? reportBacklogResult(chart, answer)
@@ -314,7 +450,10 @@ export function createReportRuns({
           if (!held) return NOT_FOUND;
           const known = await ownRun(client, person, site, id);
           if (known) return { run: known, definition: null };
-          const plan = await reportToRun(client, person, site, source);
+          const plan =
+            source.kind === "version"
+              ? await reportVersionToRun(client, person, site, source)
+              : await reportToRun(client, person, site, source);
           if ("error" in plan) return plan;
           const active = await client.query(
             "SELECT 1 FROM report_run WHERE person_id = $1 AND state = 'running'",
@@ -327,6 +466,8 @@ export function createReportRuns({
             site_id: site,
             person_id: person,
             report_id: plan.report_id,
+            editors_only: source.kind === "draft" || source.kind === "version",
+            published: plan.published,
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

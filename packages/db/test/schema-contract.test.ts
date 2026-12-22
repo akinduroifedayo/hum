@@ -129,11 +129,20 @@ describe("schema contract", () => {
         "push_device",
         "push_wake",
         "report",
+        "report_audience",
+        "report_block",
         "report_draft",
+        "report_export",
+        "report_folder",
+        "report_folder_share",
+        "report_formula",
         "report_grant",
         "report_handover",
         "report_handover_line",
+        "report_library_entry",
         "report_run",
+        "report_snapshot",
+        "report_snapshot_reader",
         "report_template",
         "report_view",
         "request",
@@ -207,6 +216,10 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("report_handover_line"), [
       "figure",
       "note",
+    ]);
+    assert.deepEqual(await redacted("report_export"), [
+      "content",
+      "handover_digest",
     ]);
   });
 

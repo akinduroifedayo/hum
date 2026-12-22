@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type BacklogOrder,
+  completeReportResult,
+  firstReportPage,
+  groupReportChart,
+  isReportBacklogChart,
+  newReportChart,
+  newReportChartOptions,
+  type PmComplianceCycle,
+  parseReportDefinition,
+  parseSaveReportDraft,
+  projectReportChartOptions,
+  ReportProblem,
+  type ReportResult,
+  reportBacklogResult,
+  reportChartViews,
+  reportComplianceResult,
+  reportEvidencePage,
+} from "../src/index.ts";
+import { pivotBacklog, pivotCompliance } from "../src/report-pivot.ts";
+
+const id = (n: number) =>
+  `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const AT = "2026-12-22T08:00:00.000Z";
+const FILLER = { id: id(31), name: "Filler", code: "AST-1" };
+const CAPPER = { id: id(32), name: "Capper", code: "AST-2" };
+
+const cycle = (
+  n: number,
+  outcome: PmComplianceCycle["outcome"],
+): PmComplianceCycle => ({
+  pm: {
+    id: id(200),
+    number: "PM-1",
+    name: "Sample plan",
+    kind: "asset",
+    mode: "fixed",
+  },
+  asset: FILLER,
+  crew: null,
+  cycle: n,
+  due_on: "2026-12-10",
+  due_reading: null,
+  on: "2026-12-10",
+  outcome,
+  still_open: false,
+  work_order: null,
+  done_on: null,
+  window_closed_on: null,
+  days_after_window: null,
+  reason: null,
+  by: null,
+  at: null,
+});
+
+const order = (n: number, asset: BacklogOrder["asset"]): BacklogOrder => ({
+  id: id(100 + n),
+  code: `WO-${n}`,
+  title: `Sample work ${n}`,
+  status: "approved",
+  priority: 3,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: 2,
+  planned_headcount: 1,
+  labour_hours_override: null,
+  asset,
+  locations: [],
+  assigned: [],
+});
+
+function compliance() {
+  const chart = newReportChart(id(9), "pm_compliance");
+  assert.ok(chart.measure === "pm_compliance");
+  return reportComplianceResult(chart, AT, {
+    range: { from: "2026-11-23", to: "2026-12-22", today: "2026-12-22" },
+    definition: { metric: "On time over due", target: null, route: "Per stop" },
+    cycles: [cycle(1, "on_time"), cycle(2, "late"), cycle(3, "on_time")],
+  });
+}
+
+function backlog() {
+  const chart = groupReportChart(
+    newReportChart(id(8), "backlog_count"),
+    "priority",
+  );
+  assert.ok(isReportBacklogChart(chart));
+  return reportBacklogResult(chart, {
+    state: "available",
+    site_id: id(1),
+    as_of: AT,
+    definition: "How Backlog is counted",
+    orders: [order(1, FILLER), order(2, CAPPER), order(3, FILLER)],
+  });
+}
+
+async function completed(sent: ReportResult, whole: ReportResult) {
+  const full = await completeReportResult<never>(sent, async (ask) =>
+    reportEvidencePage(whole, ask),
+  );
+  assert.ok(!("error" in full));
+  return full;
+}
+
+describe("a run's first rows in charts and pivots", () => {
+  it("draws nothing until every row is here, then the same chart", async () => {
+    const whole = compliance();
+    const sent = firstReportPage(whole, 1);
+    const full = await completed(sent, whole);
+    const targets = { pm_compliance: 95 };
+    for (const view of reportChartViews) {
+      const options = newReportChartOptions(whole.chart, view);
+      const drawn = projectReportChartOptions(whole, options, targets);
+      assert.ok(drawn.state === "drawn", view);
+      assert.deepEqual(
+        projectReportChartOptions(sent, options, targets),
+        { state: "incomplete", target: drawn.target },
+        view,
+      );
+      assert.deepEqual(
+        projectReportChartOptions(full, options, targets),
+        drawn,
+        view,
+      );
+    }
+  });
+
+  it("pivots PM cycles only from every row", async () => {
+    const whole = compliance();
+    const settings = {
+      rows: ["asset"],
+      columns: [],
+      measures: ["pm_compliance"],
+      sort: null,
+      limit: null,
+    } as const;
+    const sent = firstReportPage(whole, 1);
+    assert.ok(sent.source === "pm_compliance");
+    assert.throws(
+      () => pivotCompliance(sent, settings),
+      (err) => err instanceof ReportProblem && err.field === "source",
+    );
+    const full = await completed(sent, whole);
+    assert.ok(full.source === "pm_compliance");
+    const table = pivotCompliance(full, settings);
+    assert.deepEqual(table, pivotCompliance(whole, settings));
+    assert.equal(table.rows[0]?.cells[0]?.[0]?.value, 66.7);
+  });
+
+  it("pivots Backlog only from every row", async () => {
+    const whole = backlog();
+    const settings = {
+      rows: ["asset"],
+      columns: [],
+      measures: ["backlog_count"],
+      sort: null,
+      limit: null,
+    } as const;
+    const sent = firstReportPage(whole, 1);
+    assert.ok(sent.source === "backlog");
+    assert.throws(
+      () => pivotBacklog(sent, settings),
+      (err) => err instanceof ReportProblem && err.field === "source",
+    );
+    const full = await completed(sent, whole);
+    assert.ok(full.source === "backlog");
+    assert.deepEqual(
+      pivotBacklog(full, settings).rows.map(({ path, cells }) => [
+        path,
+        cells[0]?.[0]?.value,
+      ]),
+      [
+        [[], 3],
+        [[CAPPER.id], 1],
+        [[FILLER.id], 2],
+      ],
+    );
+  });
+});
+
+describe("private formulas and saved reports", () => {
+  it("refuses a report or draft that points at a saved formula", () => {
+    const chart = newReportChart(id(9), "backlog_count");
+    const definition = { charts: [{ ...chart, formula_id: id(500) }] };
+    const refused = (err: unknown) =>
+      err instanceof ReportProblem && err.field === "charts";
+    assert.throws(() => parseReportDefinition(definition), refused);
+    assert.throws(
+      () =>
+        parseSaveReportDraft({
+          name: "Sample report",
+          revision: 0,
+          report_id: id(2),
+          base: 0,
+          definition,
+        }),
+      refused,
+    );
+  });
+});

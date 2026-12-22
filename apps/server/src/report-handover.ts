@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type ActorTx,
   createRecord,
@@ -176,6 +177,46 @@ const asReportNow = async (
         run,
         await currentReportDefinitions(db, person, site, report),
       );
+
+/** Whether the person's handover, and its report, are open to them now. */
+export async function handoverOpen(
+  db: Db,
+  person: string,
+  site: string,
+  id: string,
+): Promise<boolean> {
+  const row = await ownRow(db, person, site, id);
+  return row !== null && !row.removed;
+}
+
+export interface CheckedHandover {
+  handover: SavedReportHandover;
+  /** The run without the charts its report no longer asks for. */
+  run: ReportHandoverRun;
+  /** Differs once a line, a decision, the words or what a line may show does. */
+  digest: string;
+}
+
+/**
+ * The person's handover as this run of its report supports it now; null when
+ * it isn't open to them. The caller checks they may read the site and the run.
+ */
+export async function checkedHandover(
+  db: Db,
+  person: string,
+  site: string,
+  id: string,
+  found: ReportHandoverRun,
+): Promise<CheckedHandover | null> {
+  const row = await ownRow(db, person, site, id);
+  if (!row || row.removed || row.report_id !== found.report_id) return null;
+  const run = await asReportNow(db, person, site, row.report_id, found);
+  const handover = savedOf(row, await linesOf(db, id), run);
+  const digest = createHash("sha256")
+    .update(JSON.stringify(handover))
+    .digest("hex");
+  return { handover, run, digest };
+}
 
 /** Holds the person's run as it is until this transaction ends, if its results are still theirs to use. */
 async function holdRun(

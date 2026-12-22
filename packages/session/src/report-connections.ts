@@ -1,15 +1,18 @@
-import type { BacklogOrder } from "./backlog.ts";
 import { backlogBarSize } from "./backlog-report.ts";
 import { labourTotal } from "./labour-estimate.ts";
 import { SessionViewError } from "./parse.ts";
 import {
-  type PmComplianceCycle,
+  pmComplianceCycleId,
   pmComplianceShare,
   pmComplianceTotals,
 } from "./pm-compliance.ts";
 import {
   filterReportChart,
   groupReportChart,
+  isReportBacklogChart,
+  isReportCostChart,
+  isReportPartsChart,
+  isReportReliabilityChart,
   projectReportChart,
   REPORT_MEASURES,
   REPORT_PAGE_ROWS,
@@ -23,8 +26,11 @@ import {
   reportEvidence,
   resolveReportDefinition,
   type SavedReport,
+  withoutSiteTarget,
 } from "./report-builder.ts";
-import type { ReportPages } from "./report-pages.ts";
+import { maintenanceCostPostingId } from "./report-cost.ts";
+import type { ReportLink, ReportPages } from "./report-pages.ts";
+import { reliabilityEventId } from "./report-reliability.ts";
 
 /** One group's value, null for records with nothing in that grouping. */
 export interface ReportPick {
@@ -44,7 +50,7 @@ export interface ReportPlace {
   readonly selection: ReportSelection | null;
 }
 
-/** The selection's part of a total; a percent is of whole records or hours. */
+/** The selection's part of a total, in the measure's own amounts. */
 export interface ReportShare {
   part: number;
   whole: number;
@@ -64,7 +70,7 @@ export type ConnectedReportChart =
   | (Shown & {
       effect: "highlight";
       selected: ReportProjection;
-      /** Null when the whole is zero or not fully known. */
+      /** Null when it is no part of a known whole, such as an average's. */
       share: ReportShare | null;
     });
 
@@ -73,17 +79,34 @@ function groupsBy({ measure }: ReportChart, field: ReportGroup): boolean {
   return groups.includes(field);
 }
 
+type ReadableResult = Exclude<ReportResult, { source: "unavailable" }>;
+
+function recordIds(result: ReadableResult): string[] {
+  switch (result.source) {
+    case "backlog":
+      return reportEvidence(result).map(({ id }) => id);
+    case "pm_compliance":
+      return reportEvidence(result).map(pmComplianceCycleId);
+    case "asset_stops":
+      return reportEvidence(result).map(reliabilityEventId);
+    case "maintenance_cost":
+      return reportEvidence(result).map(maintenanceCostPostingId);
+    case "part_usage":
+      return reportEvidence(result).map(({ id }) => id);
+  }
+}
+
 /**
  * The result with every row, read from its run page by page. A refusal, such
- * as access withdrawn between pages, is all that comes back.
+ * as access withdrawn between pages, is all that comes back. Throws when the
+ * pages repeat a record or don't add up to the chart.
  */
 export async function completeReportResult<E extends string>(
   result: ReportResult,
   read: (ask: ReportEvidenceAsk) => Promise<ReportEvidencePage | { error: E }>,
 ): Promise<ReportResult | { error: E }> {
   if (result.source === "unavailable" || !result.page) return result;
-  const orders: BacklogOrder[] = [];
-  const cycles: PmComplianceCycle[] = [];
+  const pages: ReportEvidencePage[] = [];
   let from: number | null = result.page.next;
   while (from !== null) {
     const sent: ReportEvidencePage | { error: E } = await read({
@@ -96,41 +119,72 @@ export async function completeReportResult<E extends string>(
       (sent.next !== null && sent.next <= from)
     )
       throw new SessionViewError("page does not continue its chart");
-    if (sent.source === "backlog") orders.push(...sent.rows);
-    if (sent.source === "pm_compliance") cycles.push(...sent.rows);
+    pages.push(sent);
     from = sent.next;
   }
   const { records } = result.page.figures.total;
-  const whole = withRows(result, orders, cycles);
-  if (reportEvidence(whole).length !== records)
+  const whole = withRows(result, pages);
+  const ids = recordIds(whole);
+  if (new Set(ids).size !== ids.length)
+    throw new SessionViewError("pages repeat a record");
+  if (ids.length !== records)
     throw new SessionViewError("pages do not add up to their chart");
   return whole;
 }
 
 function withRows(
-  result: Exclude<ReportResult, { source: "unavailable" }>,
-  orders: readonly BacklogOrder[],
-  cycles: readonly PmComplianceCycle[],
-): ReportResult {
-  if (result.source === "backlog") {
-    const { page: _, backlog, ...rest } = result;
-    return {
-      ...rest,
-      backlog: { ...backlog, orders: [...backlog.orders, ...orders] },
-    };
+  result: ReadableResult,
+  pages: readonly ReportEvidencePage[],
+): ReadableResult {
+  switch (result.source) {
+    case "backlog": {
+      const { page: _, backlog, ...rest } = result;
+      const more = pages.flatMap((each) =>
+        each.source === "backlog" ? each.rows : [],
+      );
+      const orders = [...backlog.orders, ...more];
+      return { ...rest, backlog: { ...backlog, orders } };
+    }
+    case "pm_compliance": {
+      const { page: _, compliance, ...rest } = result;
+      const more = pages.flatMap((each) =>
+        each.source === "pm_compliance" ? each.rows : [],
+      );
+      const cycles = [...compliance.cycles, ...more];
+      return { ...rest, compliance: { ...compliance, cycles } };
+    }
+    case "asset_stops": {
+      const { page: _, reliability, ...rest } = result;
+      const more = pages.flatMap((each) =>
+        each.source === "asset_stops" ? each.rows : [],
+      );
+      const events = [...reliability.events, ...more];
+      return { ...rest, reliability: { ...reliability, events } };
+    }
+    case "maintenance_cost": {
+      const { page: _, cost, ...rest } = result;
+      const more = pages.flatMap((each) =>
+        each.source === "maintenance_cost" ? each.rows : [],
+      );
+      const postings = [...cost.postings, ...more];
+      return { ...rest, cost: { ...cost, postings } };
+    }
+    case "part_usage": {
+      const { page: _, usage, ...rest } = result;
+      const more = pages.flatMap((each) =>
+        each.source === "part_usage" ? each.rows : [],
+      );
+      const movements = [...usage.movements, ...more];
+      return { ...rest, usage: { ...usage, movements } };
+    }
   }
-  const { page: _, compliance, ...rest } = result;
-  return {
-    ...rest,
-    compliance: { ...compliance, cycles: [...compliance.cycles, ...cycles] },
-  };
 }
 
 /** The result's own rows in the pick; null when it can't be picked from. */
 function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
   if (!groupsBy(result.chart, pick.field)) return null;
   const chart = groupReportChart(result.chart, pick.field);
-  if (result.source === "backlog" && chart.measure !== "pm_compliance")
+  if (result.source === "backlog" && isReportBacklogChart(chart))
     return {
       ...result,
       backlog: {
@@ -138,12 +192,38 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
         orders: reportEvidence({ ...result, chart }, pick),
       },
     };
-  if (result.source === "pm_compliance" && chart.measure === "pm_compliance")
+  if (result.source === "pm_compliance" && chart.measure === "pm_compliance") {
+    const { comparison: _wholeChartOnly, ...rest } = result;
+    return {
+      ...rest,
+      compliance: {
+        ...withoutSiteTarget(result.compliance),
+        cycles: reportEvidence({ ...result, chart }, pick),
+      },
+    };
+  }
+  if (result.source === "asset_stops" && isReportReliabilityChart(chart))
     return {
       ...result,
-      compliance: {
-        ...result.compliance,
-        cycles: reportEvidence({ ...result, chart }, pick),
+      reliability: {
+        ...result.reliability,
+        events: reportEvidence({ ...result, chart }, pick),
+      },
+    };
+  if (result.source === "maintenance_cost" && isReportCostChart(chart))
+    return {
+      ...result,
+      cost: {
+        ...result.cost,
+        postings: reportEvidence({ ...result, chart }, pick),
+      },
+    };
+  if (result.source === "part_usage" && isReportPartsChart(chart))
+    return {
+      ...result,
+      usage: {
+        ...result.usage,
+        movements: reportEvidence({ ...result, chart }, pick),
       },
     };
   return null;
@@ -154,6 +234,13 @@ function sizeOf(result: ReportResult): number | null {
   if (result.source === "unavailable") return null;
   if (result.source === "pm_compliance")
     return pmComplianceTotals(result.compliance.cycles).due;
+  if (result.source !== "backlog") {
+    const { measure } = result.chart;
+    if (measure === "time_to_repair" || measure === "time_between_stops")
+      return null;
+    const { value, records, counted } = projectReportChart(result).total;
+    return value !== null && value >= 0 && counted === records ? value : null;
+  }
   const { orders } = result.backlog;
   if (result.chart.measure === "backlog_count") return orders.length;
   return labourTotal(orders).missing > 0
@@ -164,7 +251,7 @@ function sizeOf(result: ReportResult): number | null {
 function shareOf(part: ReportResult, whole: ReportResult): ReportShare | null {
   const some = sizeOf(part);
   const all = sizeOf(whole);
-  if (some === null || all === null) return null;
+  if (some === null || all === null || some > all) return null;
   const percent = pmComplianceShare(some, all);
   return percent === null ? null : { part: some, whole: all, percent };
 }
@@ -260,6 +347,41 @@ export interface OpenedReport {
   arrived: ReportPick;
 }
 
+const passedBy = (chart: ReportChart, { pass }: ReportLink) => ({
+  dates: pass.dates ? chart.dates : null,
+  filters: Object.entries(chart.filters).filter(
+    ([name, value]) =>
+      value !== null && pass.filters.some((each) => each === name),
+  ),
+});
+
+/** Whether a report has a chart for everything passed; a null field passes no selection. */
+const takes = (
+  { charts }: ReportDefinition,
+  field: ReportGroup | null,
+  { dates, filters }: ReturnType<typeof passedBy>,
+): boolean =>
+  (field === null || charts.some((each) => groupsBy(each, field))) &&
+  (dates === null || charts.some((each) => each.dates !== null)) &&
+  filters.every(([name]) =>
+    charts.some((each) => Object.hasOwn(each.filters, name)),
+  );
+
+/** Whether the destination could take every link the source has to `to`. */
+export function reportLinksFit(
+  source: ReportDefinition,
+  to: string,
+  destination: ReportDefinition,
+): boolean {
+  const { charts } = resolveReportDefinition(source);
+  return (source.pages?.links ?? [])
+    .filter(({ report }) => report === to)
+    .every((link) => {
+      const chart = charts.find(({ id }) => id === link.from);
+      return chart && takes(destination, chart.group, passedBy(chart, link));
+    });
+}
+
 /**
  * Follows a chart's link. `open` reads the destination with the reader's
  * access at that moment, and its refusal is all that comes back. `source` is
@@ -281,25 +403,16 @@ export async function openLinkedReport<E extends string>(
   if ("error" in report) return report;
 
   const saved = resolveReportDefinition(report.definition);
-  const dates = link.pass.dates ? chart.dates : null;
-  const filters = Object.entries(chart.filters).filter(
-    ([name, value]) =>
-      value !== null && link.pass.filters.some((each) => each === name),
-  );
-  const fits =
-    saved.charts.some((each) => groupsBy(each, field)) &&
-    (dates === null || saved.charts.some((each) => each.dates !== null)) &&
-    filters.every(([name]) =>
-      saved.charts.some((each) => Object.hasOwn(each.filters, name)),
-    );
-  if (!fits) return outdated;
+  const passed = passedBy(chart, link);
+  if (!takes(saved, field, passed)) return outdated;
+  const { dates, filters } = passed;
   return {
     report,
     definition: {
       ...saved,
       charts: saved.charts.map((each) => {
         const mapped = filterReportChart(each, Object.fromEntries(filters));
-        return dates !== null && mapped.measure === "pm_compliance"
+        return dates !== null && !isReportBacklogChart(mapped)
           ? { ...mapped, dates }
           : mapped;
       }),

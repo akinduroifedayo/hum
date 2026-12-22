@@ -1,5 +1,5 @@
 import type { BacklogViewField } from "./backlog-view.ts";
-import { isObject, SessionViewError } from "./parse.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
 
 export const MAX_REPORT_NAME = 80;
 
@@ -10,14 +10,31 @@ export type ReportField =
   | BacklogViewField
   | "id"
   | "definition"
+  | "description"
+  | "formula"
   | "charts"
   | "pages"
   | "group"
   | "dates"
+  | "options"
+  | "pivot"
+  | "calculation"
   | "choose"
   | "source"
   | "access"
-  | "handover";
+  | "handover"
+  | "audience"
+  | "favorite"
+  | "tags"
+  | "folder"
+  | "opened"
+  | "report"
+  | "actor"
+  | "event"
+  | "cursor"
+  | "format"
+  | "handoff"
+  | "choices";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -27,6 +44,34 @@ export class ReportProblem extends SessionViewError {
     this.field = field;
   }
 }
+
+/** Names the report field for a problem a narrower parser found inside it. */
+export function inField<T>(field: ReportField, read: () => T): T {
+  try {
+    return read();
+  } catch (err) {
+    if (err instanceof SessionViewError) throw new ReportProblem(field);
+    throw err;
+  }
+}
+
+export function countOf(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
+}
+
+export const countOrNull = (value: unknown, path: string) =>
+  value === null ? null : countOf(value, path);
+
+export function numberOf(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new SessionViewError(`${path} is not a number`);
+  return value;
+}
+
+export const numberOrNull = (value: unknown, path: string) =>
+  value === null ? null : numberOf(value, path);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -89,6 +134,13 @@ export function nameOf(value: unknown, field: ReportField): string {
   return name;
 }
 
+export function timeOf(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
+}
+
 export function unique<T>(
   values: T[],
   key: (value: T) => unknown,
@@ -98,3 +150,9 @@ export function unique<T>(
     throw new ReportProblem(field);
   return values;
 }
+
+export const grantAccess = ["viewer", "editor"] as const;
+export type ReportGrantAccess = (typeof grantAccess)[number];
+
+export const grantAccessOf = (value: unknown): ReportGrantAccess =>
+  oneOf(value, grantAccess, "access");

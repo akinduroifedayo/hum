@@ -60,7 +60,15 @@ import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
+import { createReportExports } from "../src/report-exports.ts";
+import { createReportFormulasService } from "../src/report-formulas.ts";
+import { createReportLibraryService } from "../src/report-library.ts";
+import { createReportOwnershipService } from "../src/report-ownership.ts";
 import { createReportRuns } from "../src/report-runs.ts";
+import { createReportSharingService } from "../src/report-sharing.ts";
+import { createReportSnapshotsService } from "../src/report-snapshots.ts";
+import { createReportTrash } from "../src/report-trash.ts";
+import { createReportVersionsService } from "../src/report-versions.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
 import { createSitesService } from "../src/sites.ts";
@@ -144,6 +152,7 @@ export function services(
   const push = createPushService({ pool, notifications, relay });
   const backlog = createBacklogService({ pool, now });
   const pmCompliance = createPmComplianceService({ pool, now });
+  const reportBuilder = createReportBuilderService({ pool });
   return {
     access: pool,
     closeOutDrafts,
@@ -206,8 +215,19 @@ export function services(
     weekPms: createWeekPmsService({ pool, now }),
     backlog,
     backlogViews: createBacklogViewsService({ pool }),
-    reportBuilder: createReportBuilderService({ pool }),
+    reportBuilder,
+    reportFormulas: createReportFormulasService({ pool }),
+    reportLibrary: createReportLibraryService({ pool }),
+    reportOwnership: createReportOwnershipService({ pool }),
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
+    reportExports: createReportExports({ pool, fonts: nodeLabelFonts, now }),
+    reportSharing: createReportSharingService({ pool }),
+    reportSnapshots: createReportSnapshotsService({ pool, now }),
+    reportTrash: createReportTrash({ pool, now }),
+    reportVersions: createReportVersionsService({
+      pool,
+      reports: reportBuilder,
+    }),
     pmCompliance,
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
