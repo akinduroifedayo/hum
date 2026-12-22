@@ -13,7 +13,7 @@ import {
 import type { createReportBuilderApi } from "../report-builder-api.ts";
 import { chartName } from "../reports/builder/builder-words.ts";
 import { isRefused } from "../reports/viewer/records-reader.ts";
-import type { ChartOrigin } from "./ask-model.ts";
+import { type ChartOrigin, linkedChart } from "./ask-model.ts";
 
 export type ChartSourceApi = Pick<
   ReturnType<typeof createReportBuilderApi>,
@@ -41,7 +41,13 @@ function chartIn(name: string, { charts }: ReportDefinition, id: string) {
   return chart && countsJobs(chart) ? named(name, chartName(chart)) : GONE;
 }
 
-function pinNames(data: MonitorPin, title: string | null): Source {
+function pinNames(
+  data: MonitorPin,
+  { title, source }: Extract<ChartOrigin, { kind: "pin" }>,
+): Source {
+  const now = linkedChart(data);
+  if (now?.report !== source?.report || now?.chart !== source?.chart)
+    return GONE;
   const card = monitorPinCard(data);
   if (!("name" in card)) return GONE;
   const name = title ?? card.name;
@@ -78,7 +84,7 @@ export function chartSource(
           origin.pin,
           AbortSignal.timeout(MONITOR_READ_MS),
         );
-        if (read.kind === "ok") return pinNames(read.value.data, origin.title);
+        if (read.kind === "ok") return pinNames(read.value.data, origin);
         if (read.kind === "failed") return { state: "unverified" };
         return read.loss === "access"
           ? GONE

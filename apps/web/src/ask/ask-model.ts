@@ -14,6 +14,7 @@ import {
   type BacklogFilters,
   currentSite,
   type MonitorContext,
+  type MonitorPin,
   openingBacklogView,
   type ReportPick,
   type ReportResult,
@@ -107,8 +108,31 @@ export function chartAskScope(
 export type ChartOrigin =
   | { kind: "report"; report: string; chart: string }
   | { kind: "run"; run: string; chart: string }
-  /** `title` is the person's own name for the pin, when they gave it one. */
-  | { kind: "pin"; pin: string; title: string | null };
+  | {
+      kind: "pin";
+      pin: string;
+      /** The person's own name for the pin, when they gave it one. */
+      title: string | null;
+      /** The published chart it showed. The same pin can be given another. */
+      source: LinkedChart | null;
+    };
+
+export interface LinkedChart {
+  report: string;
+  chart: string;
+}
+
+/** The published chart a pin shows; null for a widget or a saved view. */
+export const linkedChart = (shown: MonitorPin): LinkedChart | null =>
+  "report_pin" in shown
+    ? { report: shown.report_pin.report_id, chart: shown.report_pin.chart_id }
+    : null;
+
+export const pinOrigin = (
+  pin: string,
+  shown: MonitorPin,
+  title: string | null,
+): ChartOrigin => ({ kind: "pin", pin, title, source: linkedChart(shown) });
 
 /** What a conversation started from: one chart, or a page or record without. */
 export interface AskStart {

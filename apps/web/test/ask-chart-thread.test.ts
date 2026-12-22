@@ -22,6 +22,7 @@ import {
   type AskStart,
   type ChartOrigin,
   openAsk,
+  pinOrigin,
 } from "../src/ask/ask-model.ts";
 import { type ChartSourceApi, chartSource } from "../src/ask/chart-source.ts";
 
@@ -221,7 +222,12 @@ describe("two charts with the same filters and dates", () => {
       { kind: "report", report: REPORT, chart: FIRST },
       null,
       { kind: "run", run: RUN, chart: FIRST },
-      { kind: "pin", pin: PIN, title: null },
+      {
+        kind: "pin",
+        pin: PIN,
+        title: null,
+        source: { report: REPORT, chart: FIRST },
+      },
     ];
     for (const origin of origins) {
       await press({ origin, scope });
@@ -341,8 +347,114 @@ describe("a chart pinned to Home", () => {
     kind: "pin",
     pin: PIN,
     title,
+    source: { report: REPORT, chart: FIRST },
   });
   const home: AskScope = { ...scope, source: "home" };
+  const showing = (report: SavedReport, chart_id: string): MonitorPin => ({
+    report_pin: homeReportPinFrom(
+      { id: PIN, report_id: report.id, chart_id },
+      report,
+      {},
+    ),
+    home: {},
+    result: null,
+  });
+  const readingOf = (data: MonitorPin): MonitorRead<MonitorPin> => ({
+    kind: "ok",
+    value: {
+      site_id: SITE,
+      as_of: TO,
+      filters: openingBacklogView.filters,
+      data,
+    },
+  });
+  const other: SavedReport = { ...saved, id: uuid(5), name: "Sample other" };
+  const copy: MonitorPin = {
+    widget: {
+      id: PIN,
+      revision: 1,
+      chart: chart(PIN, "Sample copy"),
+      home: [],
+    },
+    home: {},
+    result: null,
+  };
+
+  it("remembers which report and chart the pin showed", () => {
+    assert.deepEqual(
+      pinOrigin(PIN, showing(saved, FIRST), "My jobs"),
+      origin("My jobs"),
+    );
+    assert.deepEqual(pinOrigin(PIN, copy, null), {
+      kind: "pin",
+      pin: PIN,
+      title: null,
+      source: null,
+    });
+  });
+
+  it("restores under the current names while the pin keeps its chart", async () => {
+    const { world, talk, press, ask, label, shown } = setup();
+    await press({ origin: origin(), scope: home });
+    await ask();
+    talk.minimize();
+    await settled();
+    const renamed: SavedReport = {
+      ...saved,
+      name: "Sample monthly report",
+      definition: { charts: [chart(FIRST, "Renamed chart")] },
+    };
+    world.pin = readingOf(showing(renamed, FIRST));
+    talk.restore();
+    await settled();
+    assert.equal(
+      label(),
+      "Sample monthly report · Renamed chart · Line 3 · Home",
+    );
+    assert.match(shown(), /WO-1/);
+  });
+
+  it("clears once the same pin shows another source of the same measure", async () => {
+    const replaced = {
+      "another report": showing(other, FIRST),
+      "another chart": showing(saved, SECOND),
+      "a standalone widget": copy,
+    };
+    for (const [change, data] of Object.entries(replaced))
+      for (const title of [null, "My jobs"]) {
+        const { world, talk, press, ask, shown } = setup();
+        await press({ origin: origin(title), scope: home });
+        await ask();
+        talk.minimize();
+        await settled();
+        world.pin = readingOf(data);
+        const drawn: string[] = [];
+        talk.subscribe(() => drawn.push(shown()));
+        talk.restore();
+        await settled();
+        assert.deepEqual(
+          talk.read(),
+          { kind: "closed", ended: "no_access" },
+          change,
+        );
+        assert.doesNotMatch(drawn.join(), PROTECTED);
+        assert.doesNotMatch(drawn.join(), /My jobs/);
+      }
+  });
+
+  it("starts over when asked from the pin's new chart", async () => {
+    const { world, press, ask, label, shown } = setup();
+    await press({ origin: origin(), scope: home });
+    await ask();
+    const data = showing(saved, SECOND);
+    world.pin = readingOf(data);
+    await press({ origin: pinOrigin(PIN, data, null), scope: home });
+    assert.equal(
+      label(),
+      "Sample weekly report · Second chart · Line 3 · Home",
+    );
+    assert.doesNotMatch(shown(), /WO-1/);
+  });
 
   it("names its report and the title the person gave it", async () => {
     const { press, label } = setup();
@@ -428,7 +540,7 @@ describe("a widget made on Home", () => {
     const made = setup();
     made.world.pin = widgetReading("Sample backlog");
     await made.press({
-      origin: { kind: "pin", pin: PIN, title },
+      origin: { kind: "pin", pin: PIN, title, source: null },
       scope: { ...scope, source: "home" },
     });
     await made.ask();

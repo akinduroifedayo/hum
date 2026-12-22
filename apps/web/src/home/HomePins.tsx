@@ -58,7 +58,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import type { AskedChart } from "../ask/ask-model.ts";
+import { type AskedChart, pinOrigin } from "../ask/ask-model.ts";
 import { createHomePinsApi } from "../home-pins-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
 import { ChartPreview } from "../reports/builder/ChartPreview.tsx";
@@ -507,7 +507,7 @@ export function PinCard({
             card={card}
             asOf={slot.value.as_of}
             name={name}
-            title={title}
+            origin={pinOrigin(id, slot.value.data, title)}
             context={context}
             onAsk={onAsk}
             onRefused={() => void monitor.retryPin(id)}

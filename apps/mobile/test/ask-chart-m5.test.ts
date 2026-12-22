@@ -542,6 +542,7 @@ describe("asking from a pinned chart on Home", () => {
     const [first] = asked;
     assert.ok(first);
     assert.deepEqual(first.origin, { kind: "pin", pin: PIN });
+    assert.deepEqual(first.source, { report: REPORT, chart: CHART });
     assert.deepEqual(first.scope, {
       source: "home",
       filters: { ...none, location: LINE },

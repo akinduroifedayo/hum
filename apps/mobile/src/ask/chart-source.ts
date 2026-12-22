@@ -16,7 +16,7 @@ export type ChartReads = Pick<CustomReportApi, "open"> &
 
 type Source = Awaited<ReturnType<AskSource>>;
 type Figure = Pick<AskedChart, "measure" | "calculation">;
-type Asked = Pick<AskedChart, "origin"> & Figure;
+type Asked = Pick<AskedChart, "origin" | "source"> & Figure;
 
 const GONE = { state: "no_access" } as const;
 
@@ -44,17 +44,23 @@ function chartIn(
 function pinNames(
   data: MonitorPin,
   title: string | null,
-  asked: Figure,
+  asked: Omit<Asked, "origin">,
 ): Source {
   const card = monitorPinCard(data);
   if (!("name" in card)) return GONE;
   const name = title ?? card.name;
   if ("widget" in data)
-    return sameFigure(data.widget.chart, asked) ? named(name) : GONE;
+    return asked.source === null && sameFigure(data.widget.chart, asked)
+      ? named(name)
+      : GONE;
   if (!("report_pin" in data) || data.report_pin.state !== "available")
     return GONE;
-  const { chart, report_name } = data.report_pin;
-  return sameFigure(chart, asked) ? named(report_name, name) : GONE;
+  const { report_id, chart_id, chart, report_name } = data.report_pin;
+  return asked.source?.report === report_id &&
+    asked.source.chart === chart_id &&
+    sameFigure(chart, asked)
+    ? named(report_name, name)
+    : GONE;
 }
 
 /**

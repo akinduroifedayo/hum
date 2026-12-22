@@ -31,6 +31,8 @@ export type ChartOrigin =
 
 export interface AskedChart {
   origin: ChartOrigin;
+  /** The published chart a pin showed. The same pin can be given another. */
+  source: AskableChart["source"];
   /** A chart published again with another measure is no longer this one. */
   measure: ReportChart["measure"];
   calculation: ReportChart["calculation"];
@@ -108,6 +110,7 @@ export function askAboutChart(
   );
   return {
     origin,
+    source,
     measure: result.chart.measure,
     calculation: result.chart.calculation,
     scope: {

@@ -48,19 +48,25 @@ const saved: SavedReport = {
     charts: [chart(FIRST, "First chart"), chart(SECOND, "Second chart")],
   },
 };
-type Asked = Pick<AskedChart, "origin" | "measure" | "calculation" | "scope">;
+type Asked = Pick<
+  AskedChart,
+  "origin" | "source" | "measure" | "calculation" | "scope"
+>;
 const fromReport = (id: string): Asked => ({
   origin: { kind: "report", report: REPORT, chart: id },
+  source: null,
   measure: "backlog_count",
   calculation: undefined,
   scope: askWholeSite("reports"),
 });
 const fromPin: Asked = {
   origin: { kind: "pin", pin: PIN },
+  source: { report: REPORT, chart: FIRST },
   measure: "backlog_count",
   calculation: undefined,
   scope: askWholeSite("home"),
 };
+const fromWidget: Asked = { ...fromPin, source: null };
 const answer: AskAnswer = {
   kind: "jobs",
   levels: null,
@@ -97,13 +103,9 @@ const pinReading = (report_pin: HomeReportPin): MonitorRead<MonitorPin> => ({
     data: { report_pin, home: {}, result: null },
   },
 });
-const pinOf = (report: SavedReport) =>
+const pinOf = (report: SavedReport, chart_id = FIRST) =>
   pinReading(
-    homeReportPinFrom(
-      { id: PIN, report_id: REPORT, chart_id: FIRST },
-      report,
-      {},
-    ),
+    homeReportPinFrom({ id: PIN, report_id: report.id, chart_id }, report, {}),
   );
 
 function setup() {
@@ -421,7 +423,7 @@ describe("a conversation about a chart pinned to Home", () => {
     ] as const) {
       const { world, talk, read, shown, asked, minimize } = setup();
       world.pin = widgetReading("Sample backlog", before);
-      await asked({ ...fromPin, calculation: before.calculation });
+      await asked({ ...fromWidget, calculation: before.calculation });
       await minimize();
       world.pin = widgetReading("Sample jobs", after);
       talk.restore();
@@ -445,7 +447,7 @@ describe("a conversation about a chart pinned to Home", () => {
       for (const title of [null, "My jobs"]) {
         const { world, talk, read, shown, asked, minimize } = setup();
         world.pin = widgetReading("Sample backlog", before);
-        await asked({ ...fromPin, calculation: before.calculation }, title);
+        await asked({ ...fromWidget, calculation: before.calculation }, title);
         await minimize();
         world.pin = widgetReading("Maintenance costs", after);
         const drawn: string[] = [];
@@ -458,6 +460,61 @@ describe("a conversation about a chart pinned to Home", () => {
           /Maintenance costs|My jobs|Sample|WO-1/,
         );
       }
+  });
+
+  it("restores under the current names while the pin keeps its chart", async () => {
+    const { world, talk, read, shown, asked, minimize } = setup();
+    await asked(fromPin);
+    await minimize();
+    world.pin = pinOf({
+      ...saved,
+      name: "Sample monthly report",
+      revision: 2,
+      definition: { charts: [chart(FIRST, "Renamed chart")] },
+    });
+    talk.restore();
+    await settled();
+    const state = read();
+    assert.ok(state.kind === "ready");
+    assert.deepEqual(state.names, [
+      "Sample monthly report",
+      "Renamed chart",
+      "Line 3",
+    ]);
+    assert.match(shown(), /WO-1/);
+  });
+
+  it("ends once the same pin shows another source of the same measure", async () => {
+    const replaced = {
+      "another report": pinOf({ ...saved, id: uuid(3), name: "Sample other" }),
+      "another chart": pinOf(saved, SECOND),
+      "a standalone widget": widgetReading("Sample copy"),
+    };
+    for (const [change, pin] of Object.entries(replaced))
+      for (const title of [null, "My jobs"]) {
+        const { world, talk, read, shown, asked, minimize } = setup();
+        await asked(fromPin, title);
+        await minimize();
+        world.pin = pin;
+        const drawn: string[] = [];
+        talk.subscribe(() => drawn.push(shown()));
+        talk.restore();
+        await settled();
+        assert.deepEqual(read(), GONE, change);
+        assert.doesNotMatch(drawn.join(), PROTECTED);
+        assert.doesNotMatch(drawn.join(), /My jobs/);
+      }
+  });
+
+  it("ends once a standalone widget's pin shows a report's chart", async () => {
+    const { world, talk, read, asked, minimize } = setup();
+    world.pin = widgetReading("Sample backlog");
+    await asked(fromWidget);
+    await minimize();
+    world.pin = pinOf(saved);
+    talk.restore();
+    await settled();
+    assert.deepEqual(read(), GONE);
   });
 
   it("hides while the pin can't be read", async () => {
