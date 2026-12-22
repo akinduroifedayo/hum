@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import { createChartInsightsApi } from "../chart-insights-api.ts";
 import {
   pmComplianceBreakdownText,
   pmComplianceDatesText,
@@ -69,10 +70,12 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
+import { ChartInsight } from "./ChartInsight.tsx";
 import { ChooseDates } from "./ChooseDates.tsx";
 import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
+import { pmInsight } from "./chart-insight.ts";
 import { PmComparison } from "./PmComparison.tsx";
 import { PmComplianceControls } from "./PmComplianceControls.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
@@ -81,6 +84,7 @@ import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
 
+const insights = createChartInsightsApi();
 const COLUMNS = [...PM_COUNTED_OUTCOMES, ...PM_COMPLIANCE_LEFT_OUT];
 const SITE: PmComplianceGroup = { kind: "site" };
 const PART: PmComplianceGroup = { kind: "site", part: true };
@@ -231,6 +235,17 @@ export function PmComplianceReport({
                 </RangeMenu>
               ) : null
             }
+            insight={
+              <ChartInsight
+                auto
+                name={t("web.pm-compliance.title")}
+                timeZone={timeZone}
+                online={pmc.online}
+                reading={shown.at}
+                source={() => pmInsight(insights, shown.site, shown)}
+                onRefused={pmc.retry}
+              />
+            }
           />
         ) : pmc.failed ? (
           <LoadFailed
@@ -379,8 +394,11 @@ function Report({
   open,
   openList,
   changeRange,
+  insight,
 }: {
   value: PmComplianceAnswer;
+  /** Explain and the observation, at the end of the headline's card. */
+  insight: ReactNode;
   presentation: PmCompliancePresentation;
   range: PmComplianceRange;
   /** Set when offline. */
@@ -407,6 +425,7 @@ function Report({
       narrow={narrow}
       timeZone={timeZone}
       changeRange={changeRange}
+      insight={insight}
     />
   );
   const all = allOf(value);
@@ -512,8 +531,10 @@ function Card({
   narrow,
   timeZone,
   changeRange,
+  insight,
 }: {
   value: PmComplianceAnswer;
+  insight: ReactNode;
   range: PmComplianceRange;
   loadedAt: string | null;
   fresh: boolean;
@@ -574,6 +595,7 @@ function Card({
         {changeRange ? (
           <div className="pmc-card-actions">{changeRange}</div>
         ) : null}
+        {insight}
       </section>
     );
   const state = judgement.state;
@@ -657,6 +679,7 @@ function Card({
           <p>{pmComplianceMoreText(site.more_on_time_needed)}</p>
         ) : null}
       </div>
+      {insight}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type AskScope,
   createHomeShortcuts,
   crewHomeView,
   currentSite,
@@ -124,6 +125,8 @@ export interface HomePageProps {
   onReceipt?: ((orderId: string, allocated: boolean) => void) | undefined;
   onDay?: ((day: string) => void) | undefined;
   onAsk?: ((from: MonitorContext | null) => void) | undefined;
+  /** Opens Ask Hum on the jobs behind one pin. */
+  onAskPin?: ((scope: AskScope) => void) | undefined;
 }
 
 function useJobWords(
@@ -276,6 +279,7 @@ function Workspace({
   onReceipt,
   onDay,
   onAsk,
+  onAskPin,
   context,
   sections,
 }: HomePageProps & {
@@ -859,6 +863,7 @@ function Workspace({
                       })
               }
               onStartReport={presenting ? undefined : onStartReport}
+              onAsk={ai && !presenting ? onAskPin : undefined}
             />
           ) : state.widgets.pins.failure || state.widgets.pins.expired ? (
             <WidgetFailed

@@ -6915,6 +6915,18 @@ export const web = {
   "web.report-viewer.snapshot.gone": "Snapshot not available",
   "web.report-viewer.snapshot.failed": "Couldn’t open this snapshot",
   "web.report-viewer.snapshot.opening": "Opening the snapshot",
+  "web.chart-insight.explain": "Explain {chart}",
+  "web.chart-insight.ask": "Ask Hum about {chart}",
+  "web.chart-insight.dismiss": "Dismiss the observation on {chart}",
+  "web.chart-insight.facts": "How {chart} was worked out",
+  "web.chart-insight.reading": "Working out the explanation",
+  "web.chart-insight.offline":
+    "The explanation comes back when you’re connected.",
+  "web.chart-insight.busy":
+    "Another report of yours is still running. Try again when it finishes.",
+  "web.chart-insight.gone":
+    "Hum can’t show this explanation now. The chart may have changed, or you may no longer see its records.",
+  "web.chart-insight.failed": "Couldn’t explain this chart.",
   "web.report-library.title": "Views and reports",
   "web.report-library.close": "Close views and reports",
   "web.report-library.back": "Views and reports",

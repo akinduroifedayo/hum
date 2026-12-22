@@ -1,8 +1,14 @@
 import { t } from "@hum/i18n/web";
-import { connectReportCharts, projectReportChart } from "@hum/session";
+import {
+  type AskScope,
+  connectReportCharts,
+  projectReportChart,
+} from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
+import { chartAskScope } from "../../ask/ask-model.ts";
 import { momentText } from "../../audit-model.ts";
 import { chartName } from "../builder/builder-words.ts";
+import { RunChartInsight } from "../ChartInsight.tsx";
 import { RecordsSheet } from "./RecordsSheet.tsx";
 import { ReportBody } from "./ReportBody.tsx";
 import { BackButton, ReportNotOpen, RunStatus } from "./ReportPage.tsx";
@@ -10,6 +16,7 @@ import type { OpenRun, RunViewer } from "./run-viewer.ts";
 import type { RunViewerControl } from "./useRunViewer.ts";
 
 interface PageProps {
+  site: string;
   siteName: string;
   timeZone: string;
   online: boolean;
@@ -19,6 +26,8 @@ interface PageProps {
   fileStatus: ReactNode;
   onBack: () => void;
   onOpenOrder?: (id: string) => void;
+  /** Asks in the shell's Ask Hum panel about one chart's jobs. */
+  onAsk?: ((scope: AskScope) => void) | undefined;
 }
 
 /** The exact figures a notification is about, or a way to prepare them again. */
@@ -39,6 +48,7 @@ export function ReportRunPage({
 }
 
 function OpenRunPage({
+  site,
   siteName,
   timeZone,
   online,
@@ -46,6 +56,7 @@ function OpenRunPage({
   fileStatus,
   onBack,
   onOpenOrder,
+  onAsk,
   viewer,
   state,
 }: PageProps & { viewer: RunViewer; state: OpenRun }) {
@@ -91,25 +102,40 @@ function OpenRunPage({
             timeZone={timeZone}
             waiting={running}
             onTab={viewer.showTab}
-            actions={({ result }, name) =>
-              projectReportChart(result).total.records ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary rvw-start"
-                  aria-label={t("web.report-viewer.records.showFor", {
-                    chart: name,
-                  })}
-                  onClick={() =>
-                    void viewer.records.open({
-                      chart: result.chart.id,
-                      group: null,
-                    })
-                  }
-                >
-                  {t("web.report-viewer.records.show")}
-                </button>
-              ) : null
-            }
+            actions={({ result }, name) => {
+              const scope = chartAskScope("reports", result);
+              return (
+                <>
+                  {projectReportChart(result).total.records ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary rvw-start"
+                      aria-label={t("web.report-viewer.records.showFor", {
+                        chart: name,
+                      })}
+                      onClick={() =>
+                        void viewer.records.open({
+                          chart: result.chart.id,
+                          group: null,
+                        })
+                      }
+                    >
+                      {t("web.report-viewer.records.show")}
+                    </button>
+                  ) : null}
+                  <RunChartInsight
+                    site={site}
+                    run={run.id}
+                    chart={result.chart.id}
+                    name={name}
+                    timeZone={timeZone}
+                    online={online}
+                    onAsk={onAsk && scope ? () => onAsk(scope) : undefined}
+                    onRefused={() => void viewer.recheck()}
+                  />
+                </>
+              );
+            }}
           />
         </div>
       </div>

@@ -3149,6 +3149,7 @@ export function Shell({
                   ? (from) => ask.open(homeChangeScope(from))
                   : undefined
               }
+              onAskPin={ask.enabled ? ask.open : undefined}
             />
           ) : settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
@@ -3416,6 +3417,7 @@ export function Shell({
                       guard(() => openPlaceOrder(orderId, reportPage))
                   : undefined
               }
+              onAsk={ask.enabled ? ask.open : undefined}
             />
           ) : settings === "reports" &&
             pms.may.read &&
@@ -3461,6 +3463,7 @@ export function Shell({
             <ReportRunPage
               key={site.id}
               control={reportRun}
+              site={site.id}
               siteName={site.name}
               timeZone={site.time_zone}
               online={sites.online}
@@ -3477,6 +3480,7 @@ export function Shell({
                   ? (orderId) => openPlaceOrder(orderId, reportPage)
                   : undefined
               }
+              onAsk={ask.enabled ? ask.open : undefined}
             />
           ) : settings === "reports" && reportView === "backlog" ? (
             <BacklogReport
