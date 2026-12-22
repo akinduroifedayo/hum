@@ -62,10 +62,11 @@ async function storedTargets(
   site: string,
   lock = false,
 ): Promise<Stored | null> {
+  const fields = `currency, ${COLUMNS.cost}::text AS cost, ${HOURS}`;
   const { rows } = await db.query<Stored>(
-    `SELECT currency, ${COLUMNS.cost}::text AS cost, ${HOURS}
-     FROM site WHERE id = $1 AND deleted_at IS NULL
-     ${lock ? "FOR NO KEY UPDATE" : ""}`,
+    lock
+      ? `SELECT ${fields} FROM site WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`
+      : `SELECT ${fields} FROM site WHERE id = $1 AND deleted_at IS NULL`,
     [site],
   );
   return rows[0] ?? null;
