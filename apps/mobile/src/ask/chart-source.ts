@@ -15,7 +15,10 @@ export type ChartReads = Pick<CustomReportApi, "open"> &
   Pick<MonitorReads, "pin">;
 
 type Source = Awaited<ReturnType<AskSource>>;
-type Figure = Pick<AskedChart, "measure" | "calculation">;
+type Figure = {
+  measure: AskedChart["measure"];
+  calculation?: AskedChart["calculation"];
+};
 type Asked = Pick<AskedChart, "origin" | "source"> & Figure;
 
 const GONE = { state: "no_access" } as const;
