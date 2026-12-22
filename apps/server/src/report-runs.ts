@@ -494,6 +494,21 @@ export function createReportRuns({
       return results;
     },
 
+    /**
+     * One standalone chart as the person may see it now, read as a run reads
+     * it but without keeping one. The caller checks the chart is theirs to
+     * see. Null when it can't be read.
+     */
+    async chart(
+      person: string,
+      site: string,
+      chart: ReportChart,
+    ): Promise<ReportResult | null> {
+      const result = await chartReader({ person, site }, {})(chart);
+      const seen = result && (await reportResultsNow(pool, person, site, [result]));
+      return seen?.results[0] ? firstReportPage(seen.results[0], REPORT_PAGE_ROWS) : null;
+    },
+
     async evidence(
       person: string,
       site: string,

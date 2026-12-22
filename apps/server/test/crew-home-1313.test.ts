@@ -68,12 +68,13 @@ async function read(who: Who): Promise<CrewHomeData> {
 
 /** The same read once crews have designated leads. */
 async function readLed(who: Who, leads: CrewLeads[]): Promise<CrewHomeData> {
-  const { backlog, homePins, pmCompliance } = services(h.appPool);
+  const { backlog, homePins, pmCompliance, reportRuns } = services(h.appPool);
   const monitor = createMonitorService({
     pool: h.appPool,
     backlog,
     homePins,
     pmCompliance,
+    reportRuns,
     crewLeads: async () => leads,
   });
   const answer = await monitor.read("crew", id(who), site, NONE);

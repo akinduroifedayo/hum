@@ -16,6 +16,7 @@ import {
   type MonitorReads,
   type MonitorWidget,
   monitorRefusal,
+  newReportChart,
   openingBacklogView,
   sampleSession,
   withRole,
@@ -45,6 +46,34 @@ const followingPin = (id: string): HomePin => ({
   settings: backlogViewSettings(openingBacklogView),
   filters: { asset: { from: "home" } },
 });
+
+const widgetPin = (id: string, home: "location"[] = []): MonitorPin => ({
+  widget: {
+    id,
+    revision: 1,
+    chart: { ...newReportChart(id, "cost_total"), title: "Cost" },
+    home,
+  },
+  home: {},
+  result: null,
+});
+
+const reportPin = (id: string, open: boolean): MonitorPin => {
+  const placed = { id, report_id: "report-1", chart_id: "chart-1" };
+  return {
+    report_pin: open
+      ? {
+          ...placed,
+          state: "available",
+          report_name: "Published cost",
+          chart: newReportChart("chart-1", "cost_total"),
+          filters: { location: { from: "home" } },
+        }
+      : { ...placed, state: "unavailable" },
+    home: {},
+    result: null,
+  };
+};
 
 function example(): MonitorData {
   const backlog = {
@@ -108,15 +137,19 @@ function open(t: TestContext, { follows = [], pins = [] }: Opening = {}) {
       value: { site_id: "site-1", as_of, filters, data: value },
     };
   }
+  const chartPins = new Map<string, MonitorPin>();
+  const viewPin = (id: string): MonitorPin => {
+    const listed = data.pins.find((pin) => pin.id === id);
+    return {
+      pin: listed && "view_id" in listed ? listed : removedPin(id),
+      home: {},
+      backlog: null,
+      compliance: null,
+    };
+  };
   const reads: MonitorReads = {
     widget: (widget, filters) => read(widget, filters, data[widget]),
-    pin: (id) =>
-      read<MonitorPin>(id, NONE, {
-        pin: data.pins.find((pin) => pin.id === id) ?? removedPin(id),
-        home: {},
-        backlog: null,
-        compliance: null,
-      }),
+    pin: (id) => read(id, NONE, chartPins.get(id) ?? viewPin(id)),
   };
   let write = () => {};
   const monitor = createMonitor({
@@ -137,6 +170,7 @@ function open(t: TestContext, { follows = [], pins = [] }: Opening = {}) {
   return {
     monitor,
     data,
+    chartPins,
     answers,
     asked,
     held,
@@ -479,6 +513,43 @@ it("reads a pin that follows Home again when Home's filters change, and no other
     [m.count("pin-1"), m.count("pin-2")],
     [before[0] + 1, before[1]],
   );
+});
+
+it("reads widgets and published pins apart, rereads those that follow Home, and clears a revoked one", async (t) => {
+  const m = open(t);
+  await settle();
+  m.data.pins = [
+    { id: "own", kind: "widget" },
+    { id: "follows", kind: "widget" },
+    { id: "report", kind: "report" },
+  ];
+  m.chartPins.set("own", widgetPin("own"));
+  m.chartPins.set("follows", widgetPin("follows", ["location"]));
+  m.chartPins.set("report", reportPin("report", true));
+  await m.monitor.refresh();
+  await settle();
+  const counts = () => ["own", "follows", "report"].map(m.count);
+  const slots = () => m.monitor.current().pins.map(({ slot }) => slot);
+  assert.deepEqual(counts(), [1, 1, 1]);
+
+  m.monitor.setFilters({ ...NONE, location: ASSET });
+  await settle();
+  assert.deepEqual(counts(), [1, 2, 2]);
+
+  m.answers.set("own", { kind: "failed", reason: "failed" });
+  m.chartPins.set("report", reportPin("report", false));
+  t.mock.timers.tick(MONITOR_REFRESH_MS);
+  await settle();
+  assert.deepEqual(
+    slots().map(({ failure }) => failure),
+    ["failed", null, null],
+  );
+  assert.partialDeepStrictEqual(slots()[0], {
+    stale: true,
+    value: { as_of: AT },
+  });
+  assert.deepEqual(slots()[2]?.value?.data, reportPin("report", false));
+  assert.equal(m.monitor.current().lost, null);
 });
 
 it("gives each pin its own read, in Home's order, and drops a removed one", async (t) => {
