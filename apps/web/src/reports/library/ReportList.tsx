@@ -293,7 +293,7 @@ function ReportDrafts({
               <h3>{t("web.report-library.drafts.title")}</h3>
               <ul className="rl-list">
                 {drafts.map((draft) => (
-                  <li key={draft.id} className="rl-line">
+                  <li key={`${draft.id}:${draft.revision}`} className="rl-line">
                     <span className="hum-type-row-title">{draft.name}</span>
                     <div className="rl-actions">
                       <button
@@ -310,7 +310,12 @@ function ReportDrafts({
                         disabled={!online || action.busy}
                         onConfirm={() =>
                           void action.run(
-                            () => reports.discardDraft(siteId, draft.id),
+                            () =>
+                              reports.discardDraft(
+                                siteId,
+                                draft.id,
+                                draft.revision,
+                              ),
                             () => {
                               read.reload();
                               return t("web.report-library.drafts.discarded");
