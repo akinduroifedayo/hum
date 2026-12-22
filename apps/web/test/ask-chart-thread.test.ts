@@ -37,7 +37,7 @@ const SECOND = uuid(11);
 const FROM = "2026-12-14T15:00:00.000Z";
 const TO = "2026-12-21T15:00:00.000Z";
 
-const chart = (id: string, title: string): ReportChart => ({
+const chart = (id: string, title: string) => ({
   ...newReportChart(id, "backlog_count"),
   title,
 });
