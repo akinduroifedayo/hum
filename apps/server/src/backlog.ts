@@ -24,6 +24,7 @@ import {
   compareBacklog,
   isBacklogChangeMaterial,
   isBacklogOrder,
+  isDay,
   MAX_BACKLOG_HISTORY_INSTANTS,
   readBacklogQuestion,
   type SiteCrew,
@@ -431,6 +432,7 @@ function isOffered(
 export function instantOf(asked: unknown, clock: number): Date | null {
   return typeof asked === "string" &&
     INSTANT.test(asked) &&
+    isDay(asked.slice(0, 10)) &&
     Date.parse(asked) <= clock
     ? new Date(asked)
     : null;
@@ -535,18 +537,23 @@ export function createBacklogService({
       body: unknown,
     ): Promise<BacklogHistory | Refused> {
       const clock = now();
+      const asked = historyInstantsOf(fieldsOf(body).instants, clock)?.map(
+        (at) => at.toISOString(),
+      );
+      const distinct = [...new Set(asked)].map((at) => new Date(at));
       return reading<BacklogHistory | Refused>(async (client) => {
         const limits = await readableLimits(client, person, site);
         if (!limits) return NOT_FOUND;
-        const instants = historyInstantsOf(fieldsOf(body).instants, clock);
-        if (instants === null) return bad("instants");
-        return {
-          readings: await answersAt(
-            client,
-            { site, limits, clock, history: "required" },
-            instants,
-          ),
-        };
+        if (!asked) return bad("instants");
+        const answers = await answersAt(
+          client,
+          { site, limits, clock, history: "required" },
+          distinct,
+        );
+        const byInstant = new Map(
+          answers.map((answer) => [answer.as_of, answer]),
+        );
+        return { readings: asked.flatMap((at) => byInstant.get(at) ?? []) };
       });
     },
 

@@ -301,6 +301,7 @@ it("takes 1 to 24 past UTC instants and refuses anything else", async () => {
     [at, "2026-12-21T10:00:00"],
     [at, "2026-12-21T10:00:00+00:00"],
     [at, "2026-13-01T00:00:00Z"],
+    [at, "2025-02-29T12:00:00Z"],
     [at, "2999-01-01T00:00:00Z"],
   ])
     assert.deepEqual(
@@ -319,14 +320,49 @@ it("takes 1 to 24 past UTC instants and refuses anything else", async () => {
   assert.equal((await ask("Viewer", site, [at])).status, 400);
 });
 
-it("runs no more queries for 24 instants than for one", async () => {
+it("refuses days that don't exist, and keeps leap days and offsets", async () => {
+  const { site } = await newSite("Example History 9");
+  for (const at of [
+    "2025-02-29T12:00:00Z",
+    "2025-02-29T12:00:00+02:00",
+    "1900-02-29T12:00:00Z",
+    "2026-04-31T12:00:00Z",
+  ]) {
+    const res = await call(
+      "Viewer",
+      "GET",
+      `${pathOf(site)}?at=${encodeURIComponent(at)}`,
+    );
+    assert.deepEqual(
+      res,
+      {
+        status: 400,
+        data: { error: "bad_request", field: "at", problem: "not_allowed" },
+      },
+      at,
+    );
+  }
+  for (const [at, as_of] of [
+    ["2024-02-29T12:00:00Z", "2024-02-29T12:00:00.000Z"],
+    ["2024-03-01T01:00:00+02:00", "2024-02-29T23:00:00.000Z"],
+    ["2024-02-29T23:30:00-02:00", "2024-03-01T01:30:00.000Z"],
+  ] as const)
+    assert.partialDeepStrictEqual(await dated(site, at), { as_of });
+  assert.partialDeepStrictEqual(await history(site, ["2024-02-29T12:00:00Z"]), [
+    { as_of: "2024-02-29T12:00:00.000Z" },
+  ]);
+});
+
+it("queries once per table however many instants, and scans each distinct one once", async () => {
   const { site, line3 } = await newSite("Example History 6");
   await makeOrder(site, line3.asset, "Inspect belt");
   const at = await instantBetweenWrites();
-  const queriesFor = async (instants: string[]) => {
+  const start = Date.parse(at);
+  const queriesFor = async (instants: string[], scanned: string[]) => {
     let queries = 0;
     let connections = 0;
     const counted = createBacklogService({
+      now: () => start + 60_000,
       pool: {
         connect: async () => {
           connections += 1;
@@ -334,6 +370,8 @@ it("runs no more queries for 24 instants than for one", async () => {
           return {
             query: (sql: string, params?: unknown[]) => {
               queries += 1;
+              if (sql.includes("WITH ORDINALITY"))
+                assert.deepEqual(params?.[1], scanned);
               return client.query(sql, params);
             },
             release: () => client.release(),
@@ -343,13 +381,23 @@ it("runs no more queries for 24 instants than for one", async () => {
     });
     const answer = await counted.history(person("Viewer"), site, { instants });
     assert.ok("readings" in answer);
-    assert.equal(answer.readings.length, instants.length);
+    assert.deepEqual(
+      answer.readings.map(({ as_of }) => Date.parse(as_of)),
+      instants.map((instant) => Date.parse(instant)),
+    );
     assert.equal(connections, 1);
     return queries;
   };
+  const distinct = Array.from({ length: 24 }, (_, n) =>
+    new Date(start + n).toISOString(),
+  );
+  const later = new Date(start + 1).toISOString();
+  const respelled = at.replace("Z", "000Z");
+  const one = await queriesFor([at], [at]);
+  assert.equal(await queriesFor(distinct, distinct), one);
   assert.equal(
-    await queriesFor(Array.from({ length: 24 }, () => at)),
-    await queriesFor([at]),
+    await queriesFor([later, at, respelled, later], [later, at]),
+    one,
   );
 });
 
