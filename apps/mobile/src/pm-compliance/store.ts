@@ -10,10 +10,10 @@ import { readStatus } from "../pms/contents.ts";
 import type { ComplianceApi, ComplianceError } from "./api.ts";
 import type { ComplianceCache } from "./cache.ts";
 import {
+  cyclesFilters,
   type LoadStatus,
   type PmComplianceRange,
   type PmComplianceScope,
-  rangeKey,
   scopeKey,
   summaryKey,
 } from "./model.ts";
@@ -31,6 +31,7 @@ export interface ComplianceStore {
   cycles(
     range: PmComplianceRange,
     scope: PmComplianceScope,
+    filters?: PmComplianceFilters,
   ): Slot<PmComplianceCyclesAnswer>;
   loadSummary(
     range: PmComplianceRange,
@@ -39,6 +40,7 @@ export interface ComplianceStore {
   loadCycles(
     range: PmComplianceRange,
     scope: PmComplianceScope,
+    filters?: PmComplianceFilters,
   ): Promise<LoadStatus>;
   recovery(): Slot<PmRecoveryAnswer>;
   loadRecovery(): Promise<LoadStatus>;
@@ -125,16 +127,25 @@ export function complianceStore({
     running.set(key, done);
     return done;
   };
-  const cyclesKey = (range: PmComplianceRange, scope: PmComplianceScope) =>
-    `cycles:${rangeKey(range)}:${scopeKey(scope)}`;
+  const cyclesRange = (
+    range: PmComplianceRange,
+    scope: PmComplianceScope,
+    filters?: PmComplianceFilters,
+  ) => summaryKey(range, cyclesFilters(scope, filters));
   const summary = (range: PmComplianceRange, filters?: PmComplianceFilters) => {
     const key = summaryKey(range, filters);
     return slot(`summary:${key}`, () => cache.summary(key));
   };
-  const cycles = (range: PmComplianceRange, scope: PmComplianceScope) =>
-    slot(cyclesKey(range, scope), () =>
-      cache.cycles(rangeKey(range), scopeKey(scope)),
+  const cycles = (
+    range: PmComplianceRange,
+    scope: PmComplianceScope,
+    filters?: PmComplianceFilters,
+  ) => {
+    const within = cyclesRange(range, scope, filters);
+    return slot(`cycles:${within}:${scopeKey(scope)}`, () =>
+      cache.cycles(within, scopeKey(scope)),
     );
+  };
   const recovery = () => slot<PmRecoveryAnswer>("recovery", () => null);
   return {
     summary,
@@ -156,14 +167,15 @@ export function complianceStore({
         (value, at) => cache.saveSummary(key, value, at),
       );
     },
-    loadCycles: (range, scope) =>
-      load(
-        cyclesKey(range, scope),
-        () => cycles(range, scope),
-        () => api.cycles(range, scope),
-        (value, at) =>
-          cache.saveCycles(rangeKey(range), scopeKey(scope), value, at),
-      ),
+    loadCycles: (range, scope, filters) => {
+      const within = cyclesRange(range, scope, filters);
+      return load(
+        `cycles:${within}:${scopeKey(scope)}`,
+        () => cycles(range, scope, filters),
+        () => api.cycles(range, scope, filters),
+        (value, at) => cache.saveCycles(within, scopeKey(scope), value, at),
+      );
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

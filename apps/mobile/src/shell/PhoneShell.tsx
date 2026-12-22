@@ -10,6 +10,7 @@ import {
   humMarkTiles,
   type LabelRecord,
   mayHere,
+  type PmComplianceViewSettings,
   type PmRecoveryPlanApi,
   purchaseCopy,
   type Session,
@@ -1250,7 +1251,7 @@ export interface PhoneShellProps {
   /** The Reports tab's overview, for the people `backlog` is for. */
   reportsOverview?: Pick<
     ReportsOverviewProps,
-    "overview" | "exporter" | "views" | "onLost"
+    "overview" | "exporter" | "views" | "pmViews" | "pins" | "onLost"
   > | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
@@ -1386,6 +1387,8 @@ function Frame({
     pms: PmsOpen[];
   } | null>(null);
   const [complianceSite, setComplianceSite] = useState<string | null>(null);
+  const [complianceView, setComplianceView] =
+    useState<PmComplianceViewSettings | null>(null);
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
@@ -1539,6 +1542,10 @@ function Frame({
       readsCompliance && was === site.id ? was : null,
     );
   }, [readsCompliance, site.id]);
+  // The next open starts fresh, not with the last saved view.
+  useEffect(() => {
+    if (!complianceOpen) setComplianceView(null);
+  }, [complianceOpen]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
   useEffect(() => {
@@ -3208,6 +3215,11 @@ function Frame({
                       onOpenOrder={backlogView.onOpenOrder}
                       onOpenBacklog={() => setBacklogSite(site.id)}
                       onOpenCompliance={() => setComplianceSite(site.id)}
+                      onOpenComplianceView={(settings) => {
+                        setComplianceView(settings);
+                        setComplianceSite(site.id);
+                      }}
+                      onHomeChanged={() => void phoneHome?.arrange.load()}
                       onOpenPm={
                         pms
                           ? (pmId) =>
@@ -3497,6 +3509,7 @@ function Frame({
               : null
           }
           store={compliance}
+          opening={complianceView}
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}

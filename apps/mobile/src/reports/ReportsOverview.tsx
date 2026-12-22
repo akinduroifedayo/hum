@@ -63,6 +63,7 @@ import {
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
 import type { ComplianceStore, Slot } from "../pm-compliance/store.ts";
+import type { ComplianceViewsApi } from "../pm-compliance/views-api.ts";
 import { usePad } from "../pms/PmPages";
 import { buttonLook } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
@@ -123,7 +124,7 @@ import {
 } from "./overview-model.ts";
 import { type OverviewStore, openingOverviewView } from "./overview-store.ts";
 import { TrendChart } from "./TrendChart";
-import { ViewsSheet } from "./ViewsSheet";
+import { ViewsSheet, type ViewsSheetProps } from "./ViewsSheet";
 
 export interface ReportsOverviewProps {
   overview: OverviewStore;
@@ -131,6 +132,8 @@ export interface ReportsOverviewProps {
   /** Null when the person can't read PM compliance here. */
   compliance: ComplianceStore | null;
   views: BacklogViewsApi;
+  pmViews: ComplianceViewsApi;
+  pins: ViewsSheetProps["pins"];
   exporter: ExportStore;
   siteName: string;
   timeZone: string;
@@ -143,6 +146,8 @@ export interface ReportsOverviewProps {
   onOpenOrder: (id: string) => void;
   onOpenBacklog: () => void;
   onOpenCompliance: () => void;
+  onOpenComplianceView: ViewsSheetProps["onOpenCompliance"];
+  onHomeChanged: () => void;
   onOpenPm: ((id: string) => void) | null;
   onLost: (error: "signed_out" | "session_ended") => void;
 }
@@ -318,6 +323,8 @@ function Report({
   backlog,
   compliance: complianceStore,
   views,
+  pmViews,
+  pins,
   exporter,
   timeZone,
   online,
@@ -327,6 +334,8 @@ function Report({
   onOpenOrder,
   onOpenBacklog,
   onOpenCompliance,
+  onOpenComplianceView,
+  onHomeChanged,
   onOpenPm,
   onLost,
   live,
@@ -766,8 +775,12 @@ function Report({
       {online && sheet === "views" ? (
         <ViewsSheet
           api={views}
+          pmViews={compliance ? pmViews : null}
+          pins={pins}
           view={view}
           onOpen={show}
+          onOpenCompliance={onOpenComplianceView}
+          onHomeChanged={onHomeChanged}
           onClose={() => setSheet(null)}
           onLost={onLost}
         />

@@ -5311,6 +5311,19 @@ export const mobile = {
   "mobile.pm-compliance.rangeTitle": "Range",
   "mobile.pm-compliance.wholeSite": "whole site",
   "mobile.pm-compliance.siteScope": "{site} · Whole site",
+  "mobile.pm-compliance.partOfSite": "part of the site",
+  "mobile.pm-compliance.partScope": "{site} · Part of the site",
+  "mobile.pm-compliance.spokenPart":
+    "PM compliance for part of the site is {rate}%. Targets apply to the whole site.",
+  "mobile.pm-compliance.filters.title": "Filters",
+  "mobile.pm-compliance.filters.crew": "Crew",
+  "mobile.pm-compliance.filters.asset": "Asset",
+  "mobile.pm-compliance.filters.location": "Location",
+  "mobile.pm-compliance.filters.plan": "PM",
+  "mobile.pm-compliance.filters.gone": "Not in these dates",
+  "mobile.pm-compliance.filters.unread": "Name not loaded",
+  "mobile.pm-compliance.filters.note":
+    "PM work needing attention still covers the whole site.",
   "mobile.pm-compliance.noCrew": "No crew",
   "mobile.pm-compliance.targetAtLeast": "target at least {target}%",
   "mobile.pm-compliance.belowTarget": "Below target",
@@ -5996,7 +6009,46 @@ export const mobile = {
   "mobile.reportsOverview.arrange.show": "Show {section}",
   "mobile.reportsOverview.arrange.note":
     "This order stays on this phone. Create and edit full reports in Hum on the web.",
-  "mobile.reportsOverview.views.title": "Backlog views",
+  "mobile.reportsOverview.views.saved": "Saved views",
+  "mobile.reportsOverview.views.filters": {
+    one: "{count} filter",
+    other: "{count} filters",
+  },
+  "mobile.reportsOverview.views.onHome": "On Home",
+  "mobile.reportsOverview.views.actions": "Actions for {name}",
+  "mobile.reportsOverview.views.pin": "Pin to Home",
+  "mobile.reportsOverview.views.pinDetail":
+    "Follows changes you make to this view",
+  "mobile.reportsOverview.views.pinCopy": "Pin a copy",
+  "mobile.reportsOverview.views.pinCopyDetail":
+    "Keeps the settings this view has now",
+  "mobile.reportsOverview.views.unpin": "Remove from Home",
+  "mobile.reportsOverview.views.linked": "Follows its view",
+  "mobile.reportsOverview.views.copied": "Copy",
+  "mobile.reportsOverview.views.sourceDeleted": "Deleted view",
+  "mobile.reportsOverview.views.sourceDeletedDetail":
+    "Its saved view was deleted, so this pin shows no numbers.",
+  "mobile.reportsOverview.views.homeScope":
+    "Backlog and PM compliance views you pinned. Removing one keeps your saved views.",
+  "mobile.reportsOverview.views.unpinTitle": "Remove “{name}” from Home?",
+  "mobile.reportsOverview.views.unpinLinked":
+    "Your saved view stays. Filters set on this pin go.",
+  "mobile.reportsOverview.views.unpinCopy":
+    "This copy’s settings go. Your saved views stay.",
+  "mobile.reportsOverview.views.pinned": "Pinned to Home.",
+  "mobile.reportsOverview.views.unpinned": "Removed from Home.",
+  "mobile.reportsOverview.views.pinFailed":
+    "Hum didn’t confirm the pin. Check On Home, then try again.",
+  "mobile.reportsOverview.views.unpinFailed":
+    "Hum didn’t confirm the pin was removed. Check On Home, then try again.",
+  "mobile.reportsOverview.views.pmsFailed":
+    "Your PM compliance views didn’t load",
+  "mobile.reportsOverview.views.pinsFailed": "Your Home pins didn’t load",
+  "mobile.reportsOverview.views.retry": "Try again",
+  "mobile.reportsOverview.views.deletePinnedBody":
+    "This removes the saved view. Its linked pin on Home stops showing numbers. Copies stay.",
+  "mobile.reportsOverview.views.deletePmBody":
+    "This removes the saved view. PM records aren’t affected.",
   "mobile.reportsOverview.views.close": "Close",
   "mobile.reportsOverview.views.scope":
     "Your own views at this site. Only you see them.",
@@ -6004,7 +6056,7 @@ export const mobile = {
   "mobile.reportsOverview.views.failed": "Your views didn’t load",
   "mobile.reportsOverview.views.failedBody":
     "Hum couldn’t get your saved views. Your current filters are unchanged.",
-  "mobile.reportsOverview.views.save": "Save current view",
+  "mobile.reportsOverview.views.saveBacklog": "Save current Backlog view",
   "mobile.reportsOverview.views.name": "View name",
   "mobile.reportsOverview.views.saves":
     "Saves the filters, sort and measure. The period and arrangement aren’t part of a view.",
@@ -6013,7 +6065,6 @@ export const mobile = {
     "You already have a view with this name.",
   "mobile.reportsOverview.views.saveFailed":
     "Hum didn’t save the view. Try again.",
-  "mobile.reportsOverview.views.delete": "Delete {name}",
   "mobile.reportsOverview.views.deleteTitle": "Delete “{name}”?",
   "mobile.reportsOverview.views.deleteBody":
     "This removes the saved view. Work orders aren’t affected.",

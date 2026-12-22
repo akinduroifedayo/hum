@@ -257,6 +257,7 @@ function opened(
   back = { label: "Home", onPress: () => {} },
   recoveryPlan: ComplianceReportProps["recoveryPlan"] = undefined,
   ask: ComplianceReportProps["ask"] = null,
+  opening: ComplianceReportProps["opening"] = null,
 ) {
   const m = mount(
     { ...world, platform },
@@ -277,6 +278,7 @@ function opened(
     planning,
     recoveryPlan,
     ask,
+    opening,
   };
   return async (now = online) => {
     props.online = now;
@@ -674,6 +676,98 @@ const openRecovery = (drawn: Drawn) => {
   assert.ok(row);
   (row.onPress as () => void)();
 };
+
+describe("a saved PM compliance view reopened on a phone", () => {
+  const opening = {
+    range: { kind: "days", days: 90 },
+    filters: {
+      ...session.openingPmComplianceView.filters,
+      crew: "c1",
+      asset: "gone",
+    },
+  } as const;
+  function filtered() {
+    const asked: [string, model.PmComplianceRange, unknown][] = [];
+    const store = complianceStore({
+      api: {
+        summary: async (range, filters) => {
+          asked.push(["summary", range, filters]);
+          return {
+            kind: "ok",
+            value: filters?.crew ? { ...report, scope: "subset" } : report,
+          };
+        },
+        cycles: async (range, _scope, filters) => {
+          asked.push(["cycles", range, filters]);
+          return { kind: "ok", value: everyCycle };
+        },
+        recovery: async () => ({ kind: "ok", value: recovery }),
+      },
+      cache: complianceCache(
+        { get: () => null, set: () => {}, clear: () => {} },
+        { server: "https://hum.example.test", personId: "p1", siteId: "s1" },
+      ),
+      now: () => 1,
+      onLost: () => assert.fail("no session ends here"),
+    });
+    const show = opened(
+      store,
+      true,
+      "ios",
+      {},
+      undefined,
+      null,
+      null,
+      undefined,
+      undefined,
+      null,
+      opening,
+    );
+    return { asked, show };
+  }
+  const title = (drawn: Drawn) => named(drawn, "PushedPage")[0]?.detail;
+
+  it("asks with the view's range and filters, shows them, and judges no target", async () => {
+    const { asked, show } = filtered();
+    const drawn = await show();
+    assert.deepEqual(asked, [["summary", opening.range, opening.filters]]);
+    assert.equal(title(drawn), "Dallas Plant 02 · Part of the site");
+    assert.deepEqual(
+      named(drawn, "InfoRow")
+        .filter((row) => ["Crew", "Asset"].includes(String(row.label)))
+        .map((row) => row.detail),
+      ["Packaging crew", "Not in these dates"],
+    );
+    const words = said(within(drawn, "NumberCard"));
+    assert.ok(words.includes("Targets apply to the whole site"));
+    assert.ok(!words.includes("No target set"));
+  });
+
+  it("opens the cycles behind its number inside the same filters", async () => {
+    const { asked, show } = filtered();
+    openDue(await show());
+    const page = named(await show(), "PushedPage").at(-1);
+    assert.deepEqual(asked.at(-1), ["cycles", opening.range, opening.filters]);
+    assert.match(String(page?.detail), /part of the site/);
+  });
+
+  it("shows the whole site once its filters are cleared, in the same range", async () => {
+    const { asked, show } = filtered();
+    const section = named(await show(), "Section").find(
+      (part) => part.title === copy.complianceCopy.filters,
+    );
+    assert.ok(section);
+    (section.action as { onPress: () => void }).onPress();
+    const drawn = await show();
+    assert.deepEqual(asked.at(-1), [
+      "summary",
+      opening.range,
+      model.wholeSiteFilters,
+    ]);
+    assert.equal(title(drawn), "Dallas Plant 02 · Whole site");
+    assert.ok(said(drawn).includes("No target set"));
+  });
+});
 
 describe("PM compliance from the Reports tab (#1263)", () => {
   const source = (file: string) =>

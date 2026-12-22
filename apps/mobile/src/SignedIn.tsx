@@ -138,6 +138,7 @@ import {
   raiseFlag,
 } from "./flags/store.ts";
 import { phoneFlagTip } from "./flags/tip-storage.ts";
+import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
 import {
   clashesOf,
@@ -191,6 +192,7 @@ import { PM_COMPLIANCE_START } from "./pm-compliance/model.ts";
 import { recoveryPlanApi } from "./pm-compliance/recovery-plan-api.ts";
 import { phoneCompliance } from "./pm-compliance/storage.ts";
 import { complianceStore } from "./pm-compliance/store.ts";
+import { complianceViewsApi } from "./pm-compliance/views-api.ts";
 import { pmsApi } from "./pms/api.ts";
 import { pmReadCache } from "./pms/contents.ts";
 import { pmDraftsApi } from "./pms/drafts/api.ts";
@@ -913,6 +915,8 @@ export function SignedIn({
         onLost: lost,
       }),
       views: backlogViewsApi(server, token, siteId),
+      pmViews: complianceViewsApi(server, token, siteId),
+      pins: homePinsApi(server, token, siteId),
       onLost: lost,
     };
   }, [server, token, personId, siteId, backlogFor]);

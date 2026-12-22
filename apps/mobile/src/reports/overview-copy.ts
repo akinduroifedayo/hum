@@ -4,12 +4,14 @@ import {
   type BacklogOrder,
   type BacklogSort,
   backlogColumnText,
+  backlogCopy,
   backlogReportCopy,
+  type HomePin,
   labourTotal,
   type PmComplianceAnswer,
   pmComplianceChange,
 } from "@hum/session";
-import { dayText } from "../pm-compliance/copy.ts";
+import { dayText, rangeText } from "../pm-compliance/copy.ts";
 import type { ExportStep } from "./export-report.ts";
 import type { ExportState } from "./export-store.ts";
 import {
@@ -19,6 +21,7 @@ import {
   type Reading,
   type TrendPoint,
 } from "./overview-model.ts";
+import type { ViewRow } from "./views-model.ts";
 
 export const overviewCopy = {
   name: t("mobile.reportsOverview.name"),
@@ -270,23 +273,85 @@ export const arrangeCopy = {
 };
 
 export const viewsCopy = {
-  title: t("mobile.reportsOverview.views.title"),
+  title: t("mobile.reportsOverview.views.saved"),
+  pms: t("mobile.pm-compliance.title"),
+  onHome: t("mobile.reportsOverview.views.onHome"),
+  actions: (name: string) =>
+    t("mobile.reportsOverview.views.actions", { name }),
+  pin: t("mobile.reportsOverview.views.pin"),
+  pinDetail: t("mobile.reportsOverview.views.pinDetail"),
+  pinCopy: t("mobile.reportsOverview.views.pinCopy"),
+  pinCopyDetail: t("mobile.reportsOverview.views.pinCopyDetail"),
+  unpin: t("mobile.reportsOverview.views.unpin"),
+  homeScope: t("mobile.reportsOverview.views.homeScope"),
+  unpinTitle: (name: string) =>
+    t("mobile.reportsOverview.views.unpinTitle", { name }),
+  pinned: t("mobile.reportsOverview.views.pinned"),
+  unpinned: t("mobile.reportsOverview.views.unpinned"),
+  pinFailed: t("mobile.reportsOverview.views.pinFailed"),
+  unpinFailed: t("mobile.reportsOverview.views.unpinFailed"),
+  pmsFailed: t("mobile.reportsOverview.views.pmsFailed"),
+  pinsFailed: t("mobile.reportsOverview.views.pinsFailed"),
+  retry: t("mobile.reportsOverview.views.retry"),
   close: t("mobile.reportsOverview.views.close"),
   scope: t("mobile.reportsOverview.views.scope"),
   none: t("mobile.reportsOverview.views.none"),
   failed: t("mobile.reportsOverview.views.failed"),
   failedBody: t("mobile.reportsOverview.views.failedBody"),
-  save: t("mobile.reportsOverview.views.save"),
+  save: t("mobile.reportsOverview.views.saveBacklog"),
   name: t("mobile.reportsOverview.views.name"),
   saves: t("mobile.reportsOverview.views.saves"),
   nameNeeded: t("mobile.reportsOverview.views.nameNeeded"),
   nameTaken: t("mobile.reportsOverview.views.nameTaken"),
   saveFailed: t("mobile.reportsOverview.views.saveFailed"),
-  delete: (name: string) => t("mobile.reportsOverview.views.delete", { name }),
   deleteTitle: (name: string) =>
     t("mobile.reportsOverview.views.deleteTitle", { name }),
-  deleteBody: t("mobile.reportsOverview.views.deleteBody"),
   deleteConfirm: t("mobile.reportsOverview.views.deleteConfirm"),
   cancel: t("mobile.reportsOverview.views.cancel"),
   deleteFailed: t("mobile.reportsOverview.views.deleteFailed"),
 };
+
+export const deleteViewText = (kind: ViewRow["kind"], pinned: boolean) =>
+  pinned
+    ? t("mobile.reportsOverview.views.deletePinnedBody")
+    : kind === "backlog"
+      ? t("mobile.reportsOverview.views.deleteBody")
+      : t("mobile.reportsOverview.views.deletePmBody");
+
+/** What a view opens with, and whether a pin on Home follows it. */
+export function viewDetail(row: ViewRow, pinned: boolean): string | undefined {
+  const { filters } = row.view.settings;
+  const count = Object.values(filters).filter((id) => id !== null).length;
+  const parts = [
+    ...(row.kind === "pm_compliance"
+      ? [rangeText(row.view.settings.range)]
+      : []),
+    ...(count > 0
+      ? [t("mobile.reportsOverview.views.filters", { count })]
+      : []),
+    ...(pinned ? [viewsCopy.onHome] : []),
+  ];
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+export const pinName = (pin: HomePin): string =>
+  pin.state === "available"
+    ? pin.name
+    : t("mobile.reportsOverview.views.sourceDeleted");
+
+export const pinDetail = (pin: HomePin): string =>
+  [
+    pin.kind === "backlog" ? backlogCopy.title : viewsCopy.pms,
+    pin.state === "source_removed"
+      ? t("mobile.reportsOverview.views.sourceDeletedDetail")
+      : pin.link === "linked"
+        ? t("mobile.reportsOverview.views.linked")
+        : t("mobile.reportsOverview.views.copied"),
+  ].join(" · ");
+
+export const unpinText = (pin: HomePin): string =>
+  pin.state === "source_removed"
+    ? t("mobile.reportsOverview.views.sourceDeletedDetail")
+    : pin.link === "linked"
+      ? t("mobile.reportsOverview.views.unpinLinked")
+      : t("mobile.reportsOverview.views.unpinCopy");

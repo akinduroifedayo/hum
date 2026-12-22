@@ -1,8 +1,11 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type PmComplianceAnswer,
   type PmComplianceBreakdownKind,
   type PmComplianceCycle,
   type PmComplianceCycleStatus,
+  type PmComplianceFilterField,
+  type PmComplianceFilters,
   type PmComplianceNumber,
   type PmComplianceOffPeriod,
   type PmCompliancePerson,
@@ -13,6 +16,7 @@ import {
   type PmCycleOutcome,
   type PmRecoveryRow,
   pmComplianceCycleLine,
+  pmComplianceFilterFields,
   pmComplianceGroupCode,
   sitePhotoTime,
 } from "@hum/session";
@@ -65,7 +69,10 @@ export function groupName(group: PmComplianceSubset): string {
 }
 
 function groupInline(group: PmComplianceGroup): string {
-  if (group.kind === "site") return t("mobile.pm-compliance.wholeSite");
+  if (group.kind === "site")
+    return group.part
+      ? t("mobile.pm-compliance.partOfSite")
+      : t("mobile.pm-compliance.wholeSite");
   const code = pmComplianceGroupCode(group);
   const name = groupName(group);
   return code ? `${name} · ${code}` : name;
@@ -101,8 +108,47 @@ export function breakdownText(
   }
 }
 
-export function siteText(site: string): string {
-  return t("mobile.pm-compliance.siteScope", { site });
+export function siteText(site: string, part = false): string {
+  return part
+    ? t("mobile.pm-compliance.partScope", { site })
+    : t("mobile.pm-compliance.siteScope", { site });
+}
+
+const filterNames: Record<PmComplianceFilterField, string> = {
+  crew: t("mobile.pm-compliance.filters.crew"),
+  asset: t("mobile.pm-compliance.filters.asset"),
+  location: t("mobile.pm-compliance.filters.location"),
+  plan: t("mobile.pm-compliance.filters.plan"),
+};
+
+/** Each filter in use, named from the report it was read with. */
+export function filterLines(
+  filters: PmComplianceFilters,
+  answer: PmComplianceAnswer | null,
+): { field: PmComplianceFilterField; label: string; value: string }[] {
+  const nameOf = (field: PmComplianceFilterField, id: string) => {
+    if (id === "none")
+      return field === "crew"
+        ? t("mobile.pm-compliance.noCrew")
+        : t("mobile.pm-compliance.noLocation");
+    if (!answer) return t("mobile.pm-compliance.filters.unread");
+    const found =
+      field === "crew"
+        ? answer.crews.find(({ crew }) => crew?.id === id)?.crew
+        : field === "asset"
+          ? answer.assets.find(({ asset }) => asset.id === id)?.asset
+          : field === "location"
+            ? answer.locations?.find(({ location }) => location?.id === id)
+                ?.location
+            : answer.plans?.find(({ plan }) => plan.id === id)?.plan;
+    return found?.name ?? t("mobile.pm-compliance.filters.gone");
+  };
+  return pmComplianceFilterFields.flatMap((field) => {
+    const id = filters[field];
+    return id === null
+      ? []
+      : [{ field, label: filterNames[field], value: nameOf(field, id) }];
+  });
 }
 
 export function cyclesText(count: number): string {
@@ -134,7 +180,9 @@ export function spokenNumber(
   rate: number,
   target: number | null,
   state: PmComplianceState,
+  part = false,
 ): string {
+  if (part) return t("mobile.pm-compliance.spokenPart", { rate });
   const words = stateText(state);
   return target === null || words === null
     ? t("mobile.pm-compliance.spokenNoTarget", { rate })
@@ -476,4 +524,6 @@ export const complianceCopy = {
   },
   openOrder: (code: string) => t("mobile.pmHistory.openOrder", { code }),
   openReport: t("mobile.pm-compliance.home.openReport"),
+  filters: t("mobile.pm-compliance.filters.title"),
+  filtersNote: t("mobile.pm-compliance.filters.note"),
 };

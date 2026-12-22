@@ -23,6 +23,8 @@ import {
 import * as copy from "../src/reports/overview-copy.ts";
 import * as model from "../src/reports/overview-model.ts";
 import * as stores from "../src/reports/overview-store.ts";
+import type { ViewsSheetProps } from "../src/reports/ViewsSheet";
+import * as views from "../src/reports/views-model.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
@@ -1100,19 +1102,31 @@ describe("the overview on the phone", () => {
     name,
     settings: session.backlogViewSettings(session.openingBacklogView),
   });
-  const viewsSheet = (api: BacklogViewsApi) => {
+  type Menu = { onPress: () => void };
+  const noPins: ViewsSheetProps["pins"] = {
+    list: async () => ok([]),
+    add: async () => assert.fail("nothing is pinned here"),
+    remove: async () => assert.fail("nothing is unpinned here"),
+  };
+  const viewsSheet = (
+    api: BacklogViewsApi,
+    more: Partial<ViewsSheetProps> = {},
+  ) => {
     const confirms: (() => void)[] = [];
+    const asked: string[] = [];
     const m = mount(world, "reports/ViewsSheet.tsx", "ViewsSheet", {
       ...session,
       ...copy,
+      ...views,
       readStatus,
       newDeviceId: ids(),
       Alert: {
         alert: (
           _title: string,
-          _body: string,
+          body: string,
           buttons: { style: string; onPress?: () => void }[],
         ) => {
+          asked.push(body);
           const confirm = buttons.find((b) => b.style === "destructive");
           if (confirm?.onPress) confirms.push(confirm.onPress);
         },
@@ -1125,25 +1139,63 @@ describe("the overview on the phone", () => {
           "InfoRow",
           "LoadFailed",
           "Note",
+          "OptionSheet",
           "Section",
           "SkeletonRows",
           "WideButton",
         ].map((name) => [name, stub(name)]),
       ),
     });
-    const props = {
+    const props: ViewsSheetProps = {
       api,
+      pmViews: null,
+      pins: noPins,
       view: session.openingBacklogView,
       onOpen: () => {},
+      onOpenCompliance: () => {},
+      onHomeChanged: () => {},
       onClose: () => {},
       onLost: () => {},
+      ...more,
     };
     const draw = () => {
-      const drawn = m.show(() => props).at(-1);
+      const drawn = m.show(() => ({ ...props })).at(-1);
       assert.ok(drawn);
       return drawn;
     };
-    return { draw, confirms, unmount: m.unmount };
+    const row = (label: string) =>
+      named(draw(), "InfoRow").find((r) => r.label === label) as
+        | { detail?: string; onPress: () => void; menu: Menu }
+        | undefined;
+    /** Opens a row's actions and picks one. */
+    const pick = async (label: string, option: string) => {
+      const found = row(label);
+      assert.ok(found, label);
+      found.menu.onPress();
+      call(named(draw(), "OptionSheet")[0]?.onPick, option);
+      await settle();
+    };
+    const offered = (label: string) => {
+      row(label)?.menu.onPress();
+      const sheet = named(draw(), "OptionSheet")[0];
+      call(sheet?.onClose);
+      assert.ok(sheet);
+      return (sheet.options as { id: string }[]).map(({ id }) => id);
+    };
+    const confirm = async () => {
+      confirms.pop()?.();
+      await settle();
+    };
+    return {
+      draw,
+      confirms,
+      asked,
+      row,
+      pick,
+      offered,
+      confirm,
+      unmount: m.unmount,
+    };
   };
 
   it("shows a view once when its save is retried after a lost answer", async () => {
@@ -1193,7 +1245,7 @@ describe("the overview on the phone", () => {
   it("sends no saved view change confirmed after Views closes", async () => {
     const calls: string[] = [];
     const saved = savedView(ASSET, "Line 3");
-    const { draw, confirms, unmount } = viewsSheet({
+    const { draw, confirms, pick, unmount } = viewsSheet({
       list: async () => {
         calls.push("list");
         return ok([saved]);
@@ -1212,16 +1264,268 @@ describe("the overview on the phone", () => {
     call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
     const drawn = draw();
     const save = named(drawn, "WideButton")[0]?.onPress;
-    const { menu } = named(drawn, "InfoRow")[0] as {
-      menu: { onPress: () => void };
-    };
-    menu.onPress();
+    await pick("Line 3", "delete");
     assert.equal(confirms.length, 1);
     unmount();
     confirms[0]?.();
     call(save);
     await settle();
     assert.deepEqual(calls, ["list"]);
+  });
+
+  const PM_VIEW = "10000000-0000-4000-8000-000000000003";
+  const pmSaved: session.SavedPmComplianceView = {
+    id: PM_VIEW,
+    revision: 1,
+    name: "Day crew",
+    settings: {
+      range: { kind: "days", days: 90 },
+      filters: {
+        ...session.openingPmComplianceView.filters,
+        crew: "10000000-0000-4000-8000-000000000004",
+      },
+      presentation: "headline",
+    },
+  };
+  /** Hum as it holds one person's views and pins. */
+  function hum(pinned: session.HomePin[] = []) {
+    const kept = {
+      backlog: [savedView(ASSET, "Line 3")],
+      pms: [pmSaved],
+      pins: pinned,
+    };
+    const added: [string, session.AddHomePin][] = [];
+    const events: string[] = [];
+    let lose = 0;
+    const api: BacklogViewsApi = {
+      list: async () => ok(kept.backlog),
+      save: async () => assert.fail("nothing is saved here"),
+      remove: async (id) => {
+        kept.backlog = kept.backlog.filter((view) => view.id !== id);
+        kept.pins = kept.pins.map((pin) =>
+          pin.view_id === id && pin.link === "linked"
+            ? {
+                id: pin.id,
+                kind: pin.kind,
+                view_id: id,
+                link: "linked",
+                state: "source_removed",
+              }
+            : pin,
+        );
+        events.push("view removed");
+        return ok(undefined);
+      },
+    };
+    const more = {
+      pmViews: {
+        list: async () => ok(kept.pms),
+        save: async () => assert.fail("nothing is saved here"),
+        remove: async () => assert.fail("no PM view is deleted here"),
+      },
+      pins: {
+        list: async () => ok(kept.pins),
+        add: async (id: string, pin: session.AddHomePin) => {
+          added.push([id, pin]);
+          const had = kept.pins.find((each) => each.id === id);
+          const made = had ?? pinOf(id, pin.kind, pin.link);
+          if (!had) kept.pins = [...kept.pins, made];
+          if (lose > 0) {
+            lose -= 1;
+            return { kind: "unreachable" as const };
+          }
+          return ok(made);
+        },
+        remove: async (id: string) => {
+          kept.pins = kept.pins.filter((pin) => pin.id !== id);
+          events.push("pin removed");
+          return ok(undefined);
+        },
+      },
+      onHomeChanged: () => events.push("home"),
+      onOpen: () => events.push("backlog opened"),
+      onOpenCompliance: (settings: session.PmComplianceViewSettings) => {
+        assert.deepEqual(settings, pmSaved.settings);
+        events.push("pms opened");
+      },
+      onClose: () => events.push("closed"),
+    } satisfies Partial<ViewsSheetProps>;
+    return {
+      api,
+      more,
+      kept,
+      added,
+      events,
+      loseNext: () => {
+        lose = 1;
+      },
+    };
+  }
+  const pinOf = (
+    id: string,
+    kind: session.HomePinKind,
+    link: session.HomePinLink,
+  ): session.HomePin => {
+    const placed = { id, link, state: "available" } as const;
+    if (kind === "backlog") {
+      const { name, settings } = savedView(ASSET, "Line 3");
+      return { ...placed, kind, view_id: ASSET, name, settings };
+    }
+    const { name, settings } = pmSaved;
+    return { ...placed, kind, view_id: PM_VIEW, name, settings };
+  };
+
+  it("reopens a saved Backlog or PM compliance view and closes", async () => {
+    const { api, more, events } = hum();
+    const { draw, row } = viewsSheet(api, more);
+    draw();
+    await settle();
+    assert.equal(row("Day crew")?.detail, "Last 90 days · 1 filter");
+    row("Line 3")?.onPress();
+    row("Day crew")?.onPress();
+    assert.deepEqual(events, [
+      "backlog opened",
+      "closed",
+      "pms opened",
+      "closed",
+    ]);
+  });
+
+  it("pins a view linked or as a copy, and refreshes Home", async () => {
+    const { api, more, added, events } = hum();
+    const { draw, row, pick, offered } = viewsSheet(api, more);
+    draw();
+    await settle();
+    await pick("Day crew", "pin");
+    assert.equal(row("Day crew")?.detail, "Last 90 days · 1 filter · On Home");
+    assert.deepEqual(offered("Day crew"), ["unpin", "copy", "delete"]);
+    await pick("Line 3", "copy");
+    assert.deepEqual(offered("Line 3"), ["pin", "copy", "delete"]);
+    assert.deepEqual(
+      added.map(([, pin]) => pin),
+      [
+        { kind: "pm_compliance", view_id: PM_VIEW, link: "linked" },
+        { kind: "backlog", view_id: ASSET, link: "copy" },
+      ],
+    );
+    assert.deepEqual(events, ["home", "home"]);
+  });
+
+  it("adds one copy when its lost answer is tried again, and a second after", async () => {
+    const { api, more, kept, added, loseNext } = hum();
+    const { draw, pick } = viewsSheet(api, more);
+    draw();
+    await settle();
+    loseNext();
+    await pick("Line 3", "copy");
+    assert.equal(named(draw(), "Note")[0]?.tone, "redline");
+    await pick("Line 3", "copy");
+    assert.equal(added[1]?.[0], added[0]?.[0]);
+    assert.equal(kept.pins.length, 1);
+    await pick("Line 3", "copy");
+    assert.notEqual(added[2]?.[0], added[0]?.[0]);
+    assert.equal(kept.pins.length, 2);
+  });
+
+  it("takes a pin off Home only once confirmed, and keeps its view", async () => {
+    const { api, more, kept, events } = hum([
+      pinOf("pin-1", "backlog", "linked"),
+    ]);
+    const { draw, row, pick, confirm } = viewsSheet(api, more);
+    draw();
+    await settle();
+    await pick("Line 3", "unpin");
+    assert.deepEqual(events, []);
+    await confirm();
+    assert.deepEqual(events, ["pin removed", "home"]);
+    assert.equal(kept.backlog.length, 1);
+    assert.equal(row("Line 3")?.detail, undefined);
+  });
+
+  it("warns that a linked pin loses its numbers, then lets the leftover pins go", async () => {
+    const { api, more, kept, events } = hum([
+      pinOf("pin-1", "backlog", "linked"),
+      pinOf("pin-2", "backlog", "copy"),
+    ]);
+    const { draw, asked, row, pick, confirm } = viewsSheet(api, more);
+    draw();
+    await settle();
+    await pick("Line 3", "delete");
+    assert.match(String(asked[0]), /linked pin on Home stops showing numbers/);
+    await confirm();
+    assert.deepEqual(events, ["view removed", "home"]);
+    assert.match(String(row("Line 3")?.detail), /Copy$/);
+    await pick("Deleted view", "unpin");
+    await confirm();
+    await pick("Line 3", "unpin");
+    await confirm();
+    assert.deepEqual(kept.pins, []);
+  });
+
+  it("drops views and pins that Hum now refuses", async () => {
+    const { api, more } = hum([pinOf("pin-1", "pm_compliance", "linked")]);
+    let refused = false;
+    const gone = { kind: "refused", error: { error: "not_found" } } as const;
+    const { draw, pick } = viewsSheet(
+      { ...api, list: async () => (refused ? gone : api.list()) },
+      {
+        ...more,
+        pmViews: {
+          ...more.pmViews,
+          list: async () => (refused ? gone : more.pmViews.list()),
+        },
+        pins: {
+          ...more.pins,
+          list: async () => (refused ? gone : more.pins.list()),
+          add: async () => gone,
+        },
+      },
+    );
+    draw();
+    await settle();
+    refused = true;
+    await pick("Line 3", "copy");
+    const drawn = draw();
+    assert.equal(named(drawn, "InfoRow").length, 0);
+    assert.equal(named(drawn, "OptionSheet").length, 0);
+    assert.equal(named(drawn, "LoadFailed").length, 1);
+  });
+
+  it("keeps views usable while pins don't load, without offering to pin", async () => {
+    const { api, more } = hum();
+    const { draw, row, offered } = viewsSheet(api, {
+      ...more,
+      pins: { ...more.pins, list: async () => ({ kind: "unreachable" }) },
+    });
+    draw();
+    await settle();
+    assert.deepEqual(offered("Line 3"), ["delete"]);
+    assert.equal(row("Your Home pins didn’t load")?.detail, "Try again");
+  });
+
+  it("refreshes Home for a pin whose answer comes after Views closes", async () => {
+    const { api, more, events } = hum();
+    let answer = () => {};
+    const waits = new Promise<void>((done) => {
+      answer = done;
+    });
+    const { draw, pick, unmount } = viewsSheet(api, {
+      ...more,
+      pins: {
+        ...more.pins,
+        add: async (id, pin) => {
+          await waits;
+          return more.pins.add(id, pin);
+        },
+      },
+    });
+    draw();
+    await settle();
+    await pick("Line 3", "pin");
+    unmount();
+    answer();
+    await settle();
+    assert.deepEqual(events, ["home"]);
   });
 
   it("clears the report when Hum refuses a reading", async () => {
@@ -1524,5 +1828,22 @@ describe("the overview in the signed-in app", () => {
     assert.match(signedIn, /reportsOverview\?\.overview\.close\(\);/);
     assert.match(signedIn, /reportsOverview\?\.exporter\.close\(\);/);
     assert.match(signedIn, /reportsOverview=\{reportsOverview\}/);
+  });
+
+  it("opens a saved PM compliance view as saved, then forgets it", () => {
+    const shell = source("shell/PhoneShell.tsx");
+    assert.match(
+      shell,
+      /onOpenComplianceView=\{\(settings\) => \{\s*setComplianceView\(settings\);\s*setComplianceSite\(site\.id\);/,
+    );
+    assert.match(
+      shell,
+      /<PmComplianceReport[\s\S]*?opening=\{complianceView\}/,
+    );
+    assert.match(shell, /if \(!complianceOpen\) setComplianceView\(null\);/);
+    assert.match(
+      shell,
+      /onHomeChanged=\{\(\) => void phoneHome\?\.arrange\.load\(\)\}/,
+    );
   });
 });
