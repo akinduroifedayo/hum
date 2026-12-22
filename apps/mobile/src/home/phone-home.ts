@@ -21,10 +21,12 @@ import {
 } from "@hum/session/site-home";
 import type { SiteMeasure } from "@hum/session/site-performance";
 import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
+import { createHomeInsight, type HomeInsightApi } from "./insight.ts";
 import type { HomeLayoutApi } from "./layout-api.ts";
 
 export interface PhoneHomeReads {
   monitor: MonitorReads;
+  insight: HomeInsightApi;
   layout: HomeLayoutApi;
   site: SiteHomeReads;
   shortages: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
@@ -75,6 +77,11 @@ export function openPhoneHome({
     filters: openingBacklogView.filters,
     ...changes,
   });
+  const insight = createHomeInsight({
+    api: reads.insight,
+    monitor,
+    onLost: lose,
+  });
   const arrange = createHomeArrange({ api: reads.layout, onLost: lose });
   const scope = siteHomeScope(session, person_id, reads.site);
   const site = scope && createSiteHome();
@@ -92,6 +99,7 @@ export function openPhoneHome({
   if (site) void site.open(scope);
   return {
     monitor,
+    insight,
     arrange,
     site,
     shortages,
@@ -108,6 +116,7 @@ export function openPhoneHome({
       ended = true;
       for (const stop of unwatch) stop?.();
       monitor.close();
+      insight.close();
       arrange.close();
       if (site) void site.open(null);
       shortages?.close();

@@ -4236,6 +4236,8 @@ export const mobile = {
   "mobile.home.m5.backlog.normal": "P3 and P4",
   "mobile.home.m5.backlog.barsShown":
     "Chart shows the {shown} oldest of {total}",
+  "mobile.home.m5.insight.title": "Backlog changed",
+  "mobile.home.m5.insight.report": "Open in Reports",
   "mobile.home.m5.target.atLeast": "Target at least {value}",
   "mobile.home.m5.target.atMost": "Target at most {value}",
   "mobile.home.m5.target.on": "On target",

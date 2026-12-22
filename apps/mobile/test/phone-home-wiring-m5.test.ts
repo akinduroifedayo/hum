@@ -119,6 +119,7 @@ it("offers a Storekeeper's pick list only while the shell can open it", async ()
   const home = openPhoneHome({
     reads: {
       monitor: { widget: failed, pin: failed },
+      insight: { dismiss: refused, setInsights: refused },
       layout: {
         names: refused,
         saveName: refused,

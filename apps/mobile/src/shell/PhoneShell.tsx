@@ -10,6 +10,7 @@ import {
   humMarkTiles,
   type LabelRecord,
   mayHere,
+  openingBacklogView,
   type PmComplianceViewSettings,
   type PmRecoveryPlanApi,
   purchaseCopy,
@@ -95,6 +96,7 @@ import {
 } from "../flags/tip.ts";
 import { HomePanels, SiteLeadCard } from "../home/HomePanels";
 import { HomeEditButton } from "../home/HomeWidgets";
+import { InsightJobs } from "../home/InsightJobs";
 import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
 import type { PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
@@ -1425,6 +1427,11 @@ function Frame({
   const homeSiteRank = useSiteRank(phoneHome);
   const homeScroll = useRef(0);
   const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
+  // Held by its Home, so another site, role or sign-in closes the page.
+  const [insightIn, setInsightIn] = useState<{
+    home: PhoneHome;
+    from: string;
+  } | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1448,6 +1455,11 @@ function Frame({
   useEffect(() => {
     if (tab !== chosen) setTab(tab);
   }, [tab, chosen]);
+  const insightJobs =
+    tab === "home" && insightIn?.home === phoneHome ? insightIn : null;
+  useEffect(() => {
+    if (tab !== "home") setInsightIn(null);
+  }, [tab]);
   const inboxShown = reaches(layout, "inbox");
   const hasRequestsTab = reaches(layout, "requests");
   // A request open on the Requests tab is the open site's.
@@ -1582,7 +1594,7 @@ function Frame({
     if (!backlogOpen) backlog?.leave();
   }, [backlogOpen, backlog]);
   const reportOpen = complianceOpen || backlogOpen || customOpen;
-  const linksOrders = reportOpen || tab === "reports";
+  const linksOrders = reportOpen || insightJobs !== null || tab === "reports";
   const orders = workOrders?.orders;
   const reportOrders = useMemo(
     () =>
@@ -2282,7 +2294,7 @@ function Frame({
   const shownPm = [...(pmList ?? []), ...(pms?.routes ?? [])].find(
     (node) => node.pm.id === pmShown,
   )?.pm;
-  const askHere = askScopeHere({
+  const pageScope = askScopeHere({
     order: openOrderId,
     pmAsset: shownPm?.asset_id,
     report: backlogOpen
@@ -2297,6 +2309,10 @@ function Frame({
         : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
+  const askHere =
+    insightJobs && pageScope.source === "home"
+      ? askWholeSite("backlog", insightJobs.from)
+      : pageScope;
   useAskPage(
     ask,
     askHere,
@@ -2313,6 +2329,7 @@ function Frame({
       pmTrail.length,
       pmShown,
       visibleMyRequests !== null,
+      insightJobs !== null,
       flagsOpen?.kind ?? null,
       screen ?? null,
     ]),
@@ -2333,10 +2350,12 @@ function Frame({
           ? complianceCopy.title
           : backlogOpen
             ? backlogCopy.title
-            : visibleMyRequests
-              ? myRequestsTitle
-              : ((tab === "assets" ? assets.asset?.code : null) ??
-                tabLabels[tab]);
+            : insightJobs
+              ? t("mobile.home.m5.insight.title")
+              : visibleMyRequests
+                ? myRequestsTitle
+                : ((tab === "assets" ? assets.asset?.code : null) ??
+                  tabLabels[tab]);
   // Over another order, Back still goes where that order's Back went.
   const openCited = (id: string) =>
     setWorkOrderOpen(
@@ -2619,6 +2638,19 @@ function Frame({
         session={session}
         personId={workOrders?.personId ?? ""}
         timeZone={site.time_zone}
+        online={status.connection === "online"}
+        insight={{
+          onOpenJobs: (from) => setInsightIn({ home: phoneHome, from }),
+          onOpenReport:
+            backlog && backlogChange
+              ? () => {
+                  backlog.visit(openingBacklogView);
+                  backlogChange.show("jobs");
+                  setBacklogSite(site.id);
+                }
+              : undefined,
+          onAsk: status.connection === "online" ? askBacklog : undefined,
+        }}
         sections={sections}
         edit={edit}
         onOpenWorkOrder={openHomeOrder}
@@ -2777,6 +2809,7 @@ function Frame({
   const rootCovered =
     rootHidden ||
     reportOpen ||
+    insightJobs !== null ||
     pmTrail.length > 0 ||
     showingSheet ||
     choosingAction ||
@@ -3538,6 +3571,26 @@ function Frame({
               </View>
             ) : null
           }
+        />
+      ) : null}
+      {insightJobs ? (
+        <InsightJobs
+          key={`insight:${site.id}`}
+          monitor={insightJobs.home.monitor}
+          ask={askParts}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          online={status.connection === "online"}
+          covered={reportOpen || pmTrail.length > 0 || workOrderOpen !== null}
+          openable={reportOrders}
+          onOpenOrder={(id) =>
+            setWorkOrderOpen({
+              kind: "page",
+              id,
+              returnLabel: t("mobile.home.m5.insight.title"),
+            })
+          }
+          onClose={() => setInsightIn(null)}
         />
       ) : null}
       {backlogView && backlogOpen ? (

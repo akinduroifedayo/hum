@@ -36,6 +36,7 @@ import {
   measureRows,
 } from "./figures.ts";
 import { CodeTag, HomeCard, HomeLink } from "./HomeCards";
+import { HomeInsight, type HomeInsightActions } from "./HomeInsight";
 import { HomeWidgets, Line } from "./HomeWidgets";
 import { type AdminLink, adminLinks, type PhoneHome } from "./phone-home.ts";
 import type { RoleSection } from "./role-today.ts";
@@ -48,6 +49,9 @@ export interface HomePanelsProps {
   session: Session;
   personId: string;
   timeZone: string;
+  online: boolean;
+  /** Where Home's Insight leads. */
+  insight: HomeInsightActions;
   /** What Home already draws, so no measure shows twice. */
   sections: readonly RoleSection[];
   onOpenWorkOrder: (id: string) => void;
@@ -69,6 +73,8 @@ export function HomePanels({
   session,
   personId,
   timeZone,
+  online,
+  insight,
   sections,
   onOpenWorkOrder,
   onOpenBacklog,
@@ -130,6 +136,12 @@ export function HomePanels({
           />
         </>
       ) : null}
+      <HomeInsight
+        home={home}
+        timeZone={timeZone}
+        online={online}
+        {...insight}
+      />
       <HomeWidgets
         home={home}
         timeZone={timeZone}

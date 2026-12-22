@@ -2,6 +2,7 @@ import type { MonitorState, Session, ShortageAccess } from "@hum/session";
 import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+import { backlogApi } from "../backlog/api.ts";
 import type { ArrangeLoss } from "./arrange.ts";
 import { homeLayoutApi } from "./layout-api.ts";
 import { monitorApi, shortagesRead } from "./monitor-api.ts";
@@ -102,6 +103,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
     const made = openPhoneHome({
       reads: {
         monitor: monitorApi(server, token, siteId),
+        insight: backlogApi(server, token, siteId),
         layout: homeLayoutApi(server, token, siteId),
         site: siteHomeReads(server, token, siteId),
         shortages: shortagesRead(server, token, siteId),
