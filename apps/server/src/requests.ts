@@ -18,6 +18,8 @@ import {
   labelToken,
   type MediaError,
   type MediaParts,
+  type MyRequestDecision,
+  type MyRequests,
   type NewRequest,
   type PublicAssetPicture,
   type PublicLabel,
@@ -53,7 +55,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { agentDecisionsOf, agentWaitingOf } from "./agent-fields.ts";
-import { requesterMessages } from "./comments.ts";
+import { requesterMessages, requesterMessagesOf } from "./comments.ts";
 import { emitEvent } from "./events.ts";
 import { dropWaitingMail, lockSiteMail } from "./mail-delivery.ts";
 import {
@@ -197,6 +199,13 @@ export interface RequestsService {
     personId: string,
     siteId: string,
   ): Promise<SiteRequest[] | RequestsError>;
+  /** A Requester's own requests at the site as they read them (#1309). */
+  mine(personId: string, siteId: string): Promise<MyRequests | RequestsError>;
+  /** The labels a Requester may report from now: not paused, not retired. */
+  myLabels(
+    personId: string,
+    siteId: string,
+  ): Promise<RequestCode[] | RequestsError>;
   emailAddress(
     personId: string,
     siteId: string,
@@ -1364,10 +1373,9 @@ export function createRequestsService({
         location_id: r.location_id,
         description: r.description,
         state: r.state,
-        work_order_id: r.work_order_id,
+        work_order_id: all ? r.work_order_id : null,
         reject_reason: r.reject_reason,
         decided_at: r.decided_at?.toISOString() ?? null,
-        // A Requester sees the state, not who decided (Q9).
         decided_by: all ? r.decided_by : null,
         decided_by_name: all ? r.decided_by_name : null,
         created_at: r.created_at.toISOString(),
@@ -1385,6 +1393,69 @@ export function createRequestsService({
       }));
     },
 
+    async mine(personId, siteId) {
+      const access = await requesterAt(pool, personId, siteId);
+      if (!access) return { error: "not_found" };
+      const { rows } = await pool.query<
+        RequestRow & {
+          place_name: string;
+          place_code: string;
+          work_order_status: WorkOrderStatus | null;
+          photos: { id: string; verified: boolean }[];
+        }
+      >(
+        `SELECT ${REQUEST_COLUMNS},
+                coalesce(a.name, hum_location_name(l, $3)) AS place_name,
+                coalesce(a.code, l.code) AS place_code, w.status AS work_order_status,
+                coalesce((SELECT json_agg(json_build_object('id', m.id, 'verified', m.verified_at IS NOT NULL)
+                                          ORDER BY m.created_at, m.id)
+                          FROM media m WHERE m.request_id = r.id
+                            AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS photos
+         FROM request r JOIN location l ON l.id = r.location_id
+         LEFT JOIN asset a ON a.id = r.asset_id
+         LEFT JOIN work_order w ON w.id = r.work_order_id
+           AND w.site_id = r.site_id AND w.deleted_at IS NULL
+         WHERE r.site_id = $1::uuid AND r.created_by = $2 AND r.deleted_at IS NULL
+         ORDER BY r.created_at DESC, r.id`,
+        [siteId, personId, sessionText("session.records.unplacedAssets")],
+      );
+      const messages = await requesterMessagesOf(
+        pool,
+        rows.map((r) => r.id),
+      );
+      return {
+        site_id: siteId,
+        may_report: access.mayReport,
+        requests: rows.map((r) => {
+          const read = messages.filter((m) => m.request_id === r.id);
+          const ref: LabelRef = r.asset_id
+            ? { kind: "asset", id: r.asset_id }
+            : { kind: "location", id: r.location_id };
+          return {
+            id: r.id,
+            place: { kind: ref.kind, name: r.place_name, code: r.place_code },
+            label: labelToken(ref),
+            description: r.description,
+            sent_at: r.created_at.toISOString(),
+            photos: r.photos,
+            messages: read.map((m) => m.message),
+            decision: myDecisionOf(r),
+            updates: [
+              ...(r.decided_at ? [r.decided_at.toISOString()] : []),
+              ...read.map((m) => m.version_id),
+            ],
+          };
+        }),
+      };
+    },
+
+    async myLabels(personId, siteId) {
+      const access = await requesterAt(pool, personId, siteId);
+      if (!access) return { error: "not_found" };
+      if (!access.mayReport) return { error: "not_allowed" };
+      return codesAt(pool, siteId, "open");
+    },
+
     async emailAddress(personId, siteId, requestId) {
       const held = await adminAt(pool, personId, siteId);
       if ("error" in held) return held;
@@ -1399,16 +1470,7 @@ export function createRequestsService({
     async codes(personId, siteId) {
       const held = await adminAt(pool, personId, siteId);
       if ("error" in held) return held;
-      const res = await pool.query<RequestCode>(
-        `SELECT 'asset' AS kind, id::text, name, code, requests_paused AS paused
-         FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL
-         UNION ALL
-         SELECT 'location', id::text, hum_location_name(location,$2), code, requests_paused
-         FROM location WHERE site_id = $1::uuid AND deleted_at IS NULL
-         ORDER BY code, id`,
-        [siteId, sessionText("session.records.unplacedAssets")],
-      );
-      return res.rows;
+      return codesAt(pool, siteId, "every");
     },
 
     decide: (personId, requestId, decision) =>
@@ -1434,6 +1496,43 @@ export function createRequestsService({
       });
     },
   };
+}
+
+async function codesAt(
+  db: Db,
+  siteId: string,
+  which: "every" | "open",
+): Promise<RequestCode[]> {
+  const res = await db.query<RequestCode>(
+    `SELECT 'asset' AS kind, id::text, name, code, requests_paused AS paused
+     FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL
+       AND ($3::boolean OR (NOT requests_paused AND state <> 'retired'))
+     UNION ALL
+     SELECT 'location', id::text, hum_location_name(location,$2), code, requests_paused
+     FROM location WHERE site_id = $1::uuid AND deleted_at IS NULL
+       AND ($3::boolean OR NOT requests_paused)
+     ORDER BY code, id`,
+    [siteId, sessionText("session.records.unplacedAssets"), which === "every"],
+  );
+  return res.rows;
+}
+
+async function requesterAt(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<{ mayReport: boolean } | null> {
+  const found = await db.query<{ request_sign_in_required: boolean }>(
+    `SELECT s.request_sign_in_required FROM site s
+     WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  const site = found.rows[0];
+  if (!site) return null;
+  const held = heldList(await rolesAt(db, personId, siteId));
+  if (!held.includes("Requester")) return null;
+  const sender = appRequestSender(held, site.request_sign_in_required);
+  return { mayReport: sender !== null };
 }
 
 /** An Admin of the site: who may change its request settings and pause its labels. */
@@ -1467,4 +1566,13 @@ function decisionOf(
     decided_at: r.decided_at.toISOString(),
     work_order_status: r.work_order_status ?? "approved",
   };
+}
+
+function myDecisionOf(
+  r: RequestRow & { work_order_status: WorkOrderStatus | null },
+): MyRequestDecision {
+  const decision = decisionOf(r);
+  return "work_order_status" in decision
+    ? { ...decision, work_order_status: r.work_order_status }
+    : decision;
 }

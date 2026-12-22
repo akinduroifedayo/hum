@@ -37,29 +37,3 @@ export function requestUpdates(
   }
   return updates;
 }
-
-export function requestReadMarks(
-  storage: {
-    get(key: string): string | null;
-    set(key: string, value: string): void;
-  },
-  server: string,
-  personId: string,
-) {
-  const key = (requestId: string) =>
-    `request-read:${JSON.stringify([server, personId, requestId])}`;
-  return {
-    unread(requestId: string, updates: readonly string[]): boolean {
-      if (!updates.length) return false;
-      try {
-        const seen: unknown = JSON.parse(storage.get(key(requestId)) ?? "[]");
-        return !Array.isArray(seen) || updates.some((id) => !seen.includes(id));
-      } catch {
-        return true;
-      }
-    },
-    markRead(requestId: string, updates: readonly string[]): void {
-      if (updates.length) storage.set(key(requestId), JSON.stringify(updates));
-    },
-  };
-}
