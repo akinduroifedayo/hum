@@ -2068,7 +2068,7 @@ describe("the overview in the signed-in app", () => {
     assert.match(shell, /if \(!complianceOpen\) setComplianceView\(null\);/);
     assert.match(
       shell,
-      /onHomeChanged=\{\(\) => void phoneHome\?\.arrange\.load\(\)\}/,
+      /onHomeChanged=\{\(\) => void phoneHome\?\.layoutChanged\(\)\}/,
     );
   });
 });

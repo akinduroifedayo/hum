@@ -4396,6 +4396,37 @@ export const mobile = {
   "mobile.home.m5.edit.draftFailed":
     "Couldn’t keep a draft. Save before you leave Home.",
   "mobile.home.m5.edit.offline": "Connect to Hum to edit Home.",
+  "mobile.home.m5.start.own": "My Home",
+  "mobile.home.m5.start.spoken": "Home layout, {name}",
+  "mobile.home.m5.start.notChosen": "No layout chosen yet",
+  "mobile.home.m5.start.phoneTitle": "This phone opens with",
+  "mobile.home.m5.start.shared": "Same as your other devices",
+  "mobile.home.m5.start.siteTitle": "Layouts from your site",
+  "mobile.home.m5.start.siteScope":
+    "Using one of these changes Home on all your devices. Your own layouts stay.",
+  "mobile.home.m5.start.chooseTitle": "Choose how Home opens",
+  "mobile.home.m5.start.current": "Home opens with this layout",
+  "mobile.home.m5.start.preview": "Preview",
+  "mobile.home.m5.start.previewNamed": "Preview {name}",
+  "mobile.home.m5.start.previewClose": "Close preview",
+  "mobile.home.m5.start.previewCloseNamed": "Close preview of {name}",
+  "mobile.home.m5.start.previewTitle": "Preview of {name}",
+  "mobile.home.m5.start.use": "Use this",
+  "mobile.home.m5.start.useNamed": "Use {name}",
+  "mobile.home.m5.start.useOwn": "Use my own layout on all devices",
+  "mobile.home.m5.start.saved": "This phone now opens with {name}",
+  "mobile.home.m5.start.savedShared":
+    "This phone now opens the same layout as your other devices",
+  "mobile.home.m5.start.adopted": "Home now opens with {name}",
+  "mobile.home.m5.start.failed": "That didn’t save. Try again.",
+  "mobile.home.m5.start.gone": "That layout is no longer available.",
+  "mobile.home.m5.start.changed":
+    "This layout was updated. Check it, then choose again.",
+  "mobile.home.m5.start.phoneKept":
+    "Your other devices changed, but this phone didn’t. Try again.",
+  "mobile.home.m5.start.loadFailed": "Couldn’t load your Home layouts",
+  "mobile.home.m5.start.layoutFailed": "Couldn’t load this layout",
+  "mobile.home.m5.start.offline": "Connect to Hum to change how Home opens.",
   "mobile.pms.previewAfterOpenOrder":
     "Applies after the open work order, due {date}",
   "mobile.work-orders.otherCost.open": "Add other cost",

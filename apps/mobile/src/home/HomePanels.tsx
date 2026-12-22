@@ -38,9 +38,11 @@ import {
 } from "./figures.ts";
 import { CodeTag, HomeCard, HomeLink } from "./HomeCards";
 import { HomeInsight, type HomeInsightActions } from "./HomeInsight";
+import { HomeStart, PublishedWidgets } from "./HomeStart";
 import { HomeWidgets, Line } from "./HomeWidgets";
 import { type AdminLink, adminLinks, type PhoneHome } from "./phone-home.ts";
 import type { RoleSection } from "./role-today.ts";
+import { showsOwnHome } from "./start.ts";
 import { blockedText, storeGroups } from "./stores.ts";
 
 const ROWS_SHOWN = 5;
@@ -70,7 +72,7 @@ export interface HomePanelsProps {
   edit?: ReactNode;
 }
 
-/** Each role's own cards, then the widgets this person pinned. */
+/** Each role's own cards, then this person's widgets or the published layout Home opens with. */
 export function HomePanels({
   home,
   session,
@@ -92,6 +94,11 @@ export function HomePanels({
     home.monitor.subscribe,
     home.monitor.current,
   );
+  const start = useSyncExternalStore(home.start.subscribe, home.start.state);
+  const { editing } = useSyncExternalStore(
+    home.arrange.subscribe,
+    home.arrange.state,
+  );
   const held = session.rolesAt[session.currentSiteCode] ?? [];
   const above = sections.flatMap((section): SiteMeasure[] => {
     switch (section.kind) {
@@ -110,6 +117,7 @@ export function HomePanels({
   return (
     <View style={styles.stack}>
       {edit}
+      <HomeStart home={home} online={online} timeZone={timeZone} />
       <BlockedCards
         session={session}
         monitor={monitor}
@@ -146,14 +154,25 @@ export function HomePanels({
         online={online}
         {...insight}
       />
-      <HomeWidgets
-        home={home}
-        timeZone={timeZone}
-        onOpenBacklog={onOpenBacklog}
-        onOpenCompliance={onOpenCompliance}
-        onOpenReport={onOpenReport}
-        onAskChart={onAskChart}
-      />
+      {start.board && !editing ? (
+        <PublishedWidgets
+          key={start.board.id}
+          board={start.board}
+          monitor={home.monitor}
+          timeZone={timeZone}
+          onOpen={{ backlog: onOpenBacklog, compliance: onOpenCompliance }}
+        />
+      ) : null}
+      {editing || showsOwnHome(start) ? (
+        <HomeWidgets
+          home={home}
+          timeZone={timeZone}
+          onOpenBacklog={onOpenBacklog}
+          onOpenCompliance={onOpenCompliance}
+          onOpenReport={onOpenReport}
+          onAskChart={onAskChart}
+        />
+      ) : null}
     </View>
   );
 }

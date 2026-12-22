@@ -6,8 +6,9 @@ import * as session from "@hum/session";
 import { backToHome, homeOffset } from "../src/home/leaving.ts";
 import { adminLinks, openPhoneHome } from "../src/home/phone-home.ts";
 import { phoneHomeDestinations } from "../src/home/shortcuts.ts";
+import { showsOwnHome } from "../src/home/start.ts";
 import type { HomeOpeners } from "../src/home/usePhoneHome.ts";
-import { mount, type World } from "./render-bar.ts";
+import { h, mount, type World } from "./render-bar.ts";
 
 const source = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
@@ -132,6 +133,8 @@ it("offers a Storekeeper's pick list only while the shell can open it", async ()
         save: refused,
         discardDraft: refused,
       },
+      defaults: { start: refused, choose: refused, preview: refused },
+      summary: refused,
       site: { performance: unread, breakdown: unread, approvals: unread },
       shortages: async () => ({
         kind: "ok",
@@ -170,6 +173,103 @@ it("offers a Storekeeper's pick list only while the shell can open it", async ()
   } finally {
     home.close();
   }
+});
+
+describe("Home's Insight and chart questions beside the layout it opens with", () => {
+  const cards = [
+    "HomeStart",
+    "BlockedCards",
+    "HomeInsight",
+    "PublishedWidgets",
+    "HomeWidgets",
+  ];
+  const own = { status: "ready", shown: { kind: "own" }, board: null };
+  const published = {
+    status: "ready",
+    shown: { kind: "default" },
+    board: { id: "published-1" },
+  };
+  const onAskChart = () => {};
+  const onAsk = () => {};
+
+  function draw(start: unknown, editing: unknown = null) {
+    const held = (value: unknown) => ({
+      subscribe: () => () => {},
+      state: () => value,
+      current: () => value,
+    });
+    const drawn = mount(
+      {
+        platform: "ios",
+        fontScale: 1,
+        width: 360,
+        sync: { kind: "synced" } as never,
+      },
+      "home/HomePanels.tsx",
+      "HomePanels",
+      {
+        showsOwnHome,
+        useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
+        ...Object.fromEntries(
+          cards.map((name) => [name, { [name]: () => h("View") }[name]]),
+        ),
+      },
+    )
+      .show(() => ({
+        home: {
+          monitor: held({}),
+          start: held(start),
+          arrange: held({ editing }),
+          site: null,
+          shortages: null,
+        },
+        session: session.withRole(session.sampleSession, "Storekeeper"),
+        personId: "person-1",
+        timeZone: "UTC",
+        online: true,
+        insight: { onOpenJobs: () => {}, onAsk },
+        sections: [],
+        onAskChart,
+      }))
+      .at(-1);
+    assert.ok(drawn);
+    return drawn.parts.flatMap(({ type, props }) =>
+      typeof type === "function" && cards.includes(type.name)
+        ? [{ name: type.name, props }]
+        : [],
+    );
+  }
+  const names = (shown: ReturnType<typeof draw>) =>
+    shown.map(({ name }) => name);
+
+  it("keeps both on the person's own layout", () => {
+    const shown = draw(own);
+    assert.deepEqual(names(shown), [
+      "HomeStart",
+      "BlockedCards",
+      "HomeInsight",
+      "HomeWidgets",
+    ]);
+    const propsOf = (name: string) =>
+      shown.find((each) => each.name === name)?.props;
+    assert.equal(propsOf("HomeInsight")?.onAsk, onAsk);
+    assert.equal(propsOf("HomeWidgets")?.onAskChart, onAskChart);
+  });
+
+  it("keeps the Insight over a published layout, which gives way to editing", () => {
+    assert.deepEqual(names(draw(published)), [
+      "HomeStart",
+      "BlockedCards",
+      "HomeInsight",
+      "PublishedWidgets",
+    ]);
+    assert.deepEqual(names(draw(published, { phase: "editing" })), [
+      "HomeStart",
+      "BlockedCards",
+      "HomeInsight",
+      "HomeWidgets",
+    ]);
+  });
 });
 
 describe("Home in the shell", () => {
@@ -239,6 +339,23 @@ describe("Home in the shell", () => {
       /onAskBacklog:\s*askBacklog &&\s*backlogAskFrom !== undefined &&\s*status\.connection === "online"\s*\? \(\) => askBacklog\(backlogAskFrom\)\s*: undefined,/,
     );
     assert.match(source("SignedIn.tsx"), /ask=\{askHum\}/);
+  });
+
+  it("shows a published layout in place of the person's widgets, never while they edit", () => {
+    const panels = source("home/HomePanels.tsx");
+    assert.match(panels, /<HomeStart home=\{home\} online=\{online\}/);
+    assert.match(
+      panels,
+      /\{start\.board && !editing \? \(\s*<PublishedWidgets/,
+    );
+    assert.match(
+      panels,
+      /\{editing \|\| showsOwnHome\(start\) \? \(\s*<HomeWidgets/,
+    );
+    assert.match(
+      shell,
+      /<HomePanels\s[\s\S]*?online=\{status\.connection === "online"\}\s*sections=/,
+    );
   });
 
   it("gives the shell the openers its reads use", () => {

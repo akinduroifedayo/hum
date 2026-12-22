@@ -3,7 +3,9 @@ import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { backlogApi } from "../backlog/api.ts";
+import { complianceApi } from "../pm-compliance/api.ts";
 import type { ArrangeLoss } from "./arrange.ts";
+import { homeDefaultsApi } from "./defaults-api.ts";
 import { homeLayoutApi } from "./layout-api.ts";
 import { monitorApi, shortagesRead } from "./monitor-api.ts";
 import { siteHomeReads } from "./performance-api.ts";
@@ -107,6 +109,8 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
         monitor: monitorApi(server, token, siteId),
         insight: backlogApi(server, token, siteId),
         layout: homeLayoutApi(server, token, siteId),
+        defaults: homeDefaultsApi(server, token, siteId),
+        summary: complianceApi(server, token, siteId).summary,
         site: siteHomeReads(server, token, siteId),
         shortages: shortagesRead(server, token, siteId),
       },

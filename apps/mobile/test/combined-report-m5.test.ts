@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import type { ReportCombination, ReportCombinationAnswer } from "@hum/session";
@@ -455,6 +456,152 @@ describe("the open report's combined section", () => {
     assert.equal(
       page({ report: { ...report, definition: { charts: [] } } }).length,
       0,
+    );
+  });
+});
+
+describe("combined records in the signed-in app", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+  function screen() {
+    const lost: string[] = [];
+    const hum = {
+      asked: 0,
+      reply: async (): Promise<Response> => Response.json(answer),
+    };
+    const combined = combinedReportSource(
+      "https://hum.example.test",
+      "token",
+      "s1",
+      (error) => lost.push(error),
+      {
+        fetch: () => {
+          hum.asked += 1;
+          return hum.reply();
+        },
+      },
+    );
+    const state = {
+      kind: "open",
+      report: {
+        id: uuid(2),
+        name: "Sample weekly report",
+        definition: { charts: [], combined: [item] },
+      },
+      definition: { charts: [] },
+      pages: { tabs: [] },
+      running: false,
+      unchecked: false,
+      back: null,
+    };
+    const store = {
+      state: () => state,
+      ready: () => null,
+      recheck: async () => {},
+      views: () => ({ state: "loading" }),
+    };
+    const mounted = mount(
+      world,
+      "reports/CustomReportScreen.tsx",
+      "CustomReportScreen",
+      {
+        ...session,
+        ...model,
+        t,
+        usePad: () => null,
+        useComplianceStore: () => {},
+        shownCharts: () => [],
+        spokenText: (text: unknown) => text,
+        AppState: { addEventListener: () => ({ remove: () => {} }) },
+        ...stubs(
+          "CustomReportControls",
+          "FormSheet",
+          "InfoRow",
+          "Layer",
+          "Note",
+          "PushedPage",
+          "RecordsSheet",
+          "ReportCard",
+          "RunStatus",
+          "Section",
+          "TextAction",
+        ),
+      },
+      ["reports/CombinedReports.tsx"],
+    );
+    const draw = (online = true) =>
+      last(
+        mounted.show(() => ({
+          store,
+          combined,
+          siteName: "Sample site",
+          timeZone: "UTC",
+          online,
+          covered: false,
+          backLabel: "Reports",
+          openable: new Set([HELD]),
+          onOpenOrder: () => {},
+          onPinned: () => {},
+          onClose: () => {},
+        })),
+      );
+    const arrive = async () => {
+      for (let turn = 0; turn < 10; turn++) await settled();
+    };
+    return { hum, lost, draw, arrive, close: mounted.unmount };
+  }
+
+  it("reads them online, hides them offline and asks again on return", async () => {
+    const { hum, lost, draw, arrive } = screen();
+    draw();
+    await arrive();
+    assert.equal(shows(draw()), true);
+    assert.equal(hum.asked, 1);
+    assert.equal(shows(draw(false)), false);
+    assert.equal(hum.asked, 1);
+    assert.equal(shows(draw()), false);
+    assert.equal(hum.asked, 2);
+    await arrive();
+    assert.equal(shows(draw()), true);
+    assert.deepEqual(lost, []);
+  });
+
+  it("asks nothing while the report opens offline", async () => {
+    const { hum, draw, arrive } = screen();
+    draw(false);
+    await arrive();
+    assert.equal(shows(draw(false)), false);
+    assert.equal(hum.asked, 0);
+  });
+
+  it("passes on an ended session, and nothing after the page closes", async () => {
+    const ended = async () =>
+      Response.json({ error: "session_ended" }, { status: 401 });
+    const open = screen();
+    open.hum.reply = ended;
+    open.draw();
+    await open.arrive();
+    assert.equal(shows(open.draw()), false);
+    assert.deepEqual(open.lost, ["session_ended"]);
+
+    const closed = screen();
+    closed.hum.reply = ended;
+    closed.draw();
+    closed.close();
+    await closed.arrive();
+    assert.equal(closed.hum.asked, 1);
+    assert.deepEqual(closed.lost, []);
+  });
+
+  it("belong to the same person, site and access as the open report", () => {
+    assert.match(
+      source("SignedIn.tsx"),
+      /const reportsOverview = useMemo\(\(\) => \{\s*if \(!siteId \|\| !backlogFor\) return null;[\s\S]*?combined: combinedReportSource\(server, token, siteId, lost\),[\s\S]*?\}, \[server, token, personId, siteId, backlogFor\]\);/,
+    );
+    assert.match(
+      source("shell/PhoneShell.tsx"),
+      /<CustomReportScreen\s+store=\{reader\}\s+combined=\{reportsOverview\?\.combined \?\? null\}/,
     );
   });
 });

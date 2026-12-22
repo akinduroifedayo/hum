@@ -1,6 +1,7 @@
 import {
   createMonitor,
   createShortageBoard,
+  currentSite,
   type HomeDestinations,
   type MonitorRead,
   type MonitorReads,
@@ -23,8 +24,10 @@ import type { SiteMeasure } from "@hum/session/site-performance";
 import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
 import { createHomeInsight, type HomeInsightApi } from "./insight.ts";
 import type { HomeLayoutApi } from "./layout-api.ts";
+import { createPhoneStart, type PhoneStartApi } from "./start.ts";
 
-export interface PhoneHomeReads {
+export interface PhoneHomeReads
+  extends Pick<PhoneStartApi, "defaults" | "summary"> {
   monitor: MonitorReads;
   insight: HomeInsightApi;
   layout: HomeLayoutApi;
@@ -86,6 +89,22 @@ export function openPhoneHome({
     onSaved: onInsightSaved,
   });
   const arrange = createHomeArrange({ api: reads.layout, onLost: lose });
+  const start = createPhoneStart({
+    siteId: currentSite(session).id,
+    api: {
+      defaults: reads.defaults,
+      layouts: reads.layout,
+      summary: reads.summary,
+    },
+    may: () => {
+      const now = access().session;
+      return (
+        mayOpenPhoneHome(now) && now.currentSiteCode === session.currentSiteCode
+      );
+    },
+    onLost: lose,
+    onChanged: () => void arrange.load(),
+  });
   const scope = siteHomeScope(session, person_id, reads.site);
   const site = scope && createSiteHome();
   const shortages = mayReadShortages(session)
@@ -99,18 +118,25 @@ export function openPhoneHome({
     shortages?.subscribe(watch(shortages.current)),
   ];
   void arrange.load();
+  void start.load();
   if (site) void site.open(scope);
   return {
     monitor,
     insight,
     arrange,
+    start,
     site,
     shortages,
+    /** After a pin or layout change made elsewhere on this phone; a first pin can change how Home opens. */
+    async layoutChanged(): Promise<void> {
+      await Promise.all([arrange.load(), start.load()]);
+    },
     /** As when a person pulls down or the app comes back. */
     async refresh(): Promise<void> {
       await Promise.all([
         monitor.refresh(),
         arrange.load(),
+        start.refresh(),
         site?.refresh(),
         shortages?.refresh(),
       ]);
@@ -121,6 +147,7 @@ export function openPhoneHome({
       monitor.close();
       insight.close();
       arrange.close();
+      start.close();
       if (site) void site.open(null);
       shortages?.close();
     },

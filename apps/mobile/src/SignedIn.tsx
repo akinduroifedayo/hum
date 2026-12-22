@@ -212,6 +212,7 @@ import {
 } from "./pms/store.ts";
 import { usePushRegistration, usePushTap } from "./push/phone";
 import { phoneArrangement } from "./reports/arrangement-storage.ts";
+import { combinedReportSource } from "./reports/combined-report-api.ts";
 import { customReportApi } from "./reports/custom-report-api.ts";
 import { customReportStore } from "./reports/custom-report-store.ts";
 import { exportStore } from "./reports/export-store.ts";
@@ -933,6 +934,7 @@ export function SignedIn({
         newId: newDeviceId,
         onLost: lost,
       }),
+      combined: combinedReportSource(server, token, siteId, lost),
       onLost: lost,
     };
   }, [server, token, personId, siteId, backlogFor]);

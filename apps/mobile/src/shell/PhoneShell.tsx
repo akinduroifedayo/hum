@@ -166,6 +166,7 @@ import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
 import { CustomReportScreen } from "../reports/CustomReportScreen";
+import type { CombinedReportSource } from "../reports/combined-report-api.ts";
 import type {
   CustomReportStore,
   PinnedChart,
@@ -1274,6 +1275,7 @@ export interface PhoneShellProps {
       > & {
         /** The published custom report the person has open. */
         reader: CustomReportStore;
+        combined: CombinedReportSource;
       })
     | null;
   purchaseOrder?: PhonePurchases;
@@ -2659,6 +2661,8 @@ function Frame({
         personId={workOrders?.personId ?? ""}
         timeZone={site.time_zone}
         online={status.connection === "online"}
+        sections={sections}
+        edit={edit}
         insight={{
           onOpenJobs: (from) => setInsightIn({ home: phoneHome, from }),
           onOpenReport:
@@ -2673,8 +2677,6 @@ function Frame({
               : undefined,
           onAsk: status.connection === "online" ? askBacklog : undefined,
         }}
-        sections={sections}
-        edit={edit}
         onOpenWorkOrder={openHomeOrder}
         onOpenBacklog={(view) => {
           if (!backlog) return;
@@ -3374,7 +3376,7 @@ function Frame({
                         setComplianceView(settings);
                         setComplianceSite(site.id);
                       }}
-                      onHomeChanged={() => void phoneHome?.arrange.load()}
+                      onHomeChanged={() => void phoneHome?.layoutChanged()}
                       onOpenReport={openCustomReport}
                       onOpenPm={
                         pms
@@ -3720,6 +3722,7 @@ function Frame({
       {customOpen ? (
         <CustomReportScreen
           store={reader}
+          combined={reportsOverview?.combined ?? null}
           ask={askParts}
           onAskChart={askChart}
           siteName={site.name}
@@ -3731,7 +3734,7 @@ function Frame({
           onOpenOrder={(id) =>
             setWorkOrderOpen({ kind: "page", id, returnLabel: customName })
           }
-          onPinned={() => void phoneHome?.arrange.load()}
+          onPinned={() => void phoneHome?.layoutChanged()}
           onClose={() => {
             reader.leave();
             setCustomIn(null);

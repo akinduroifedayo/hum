@@ -37,6 +37,7 @@ import {
 } from "./figures.ts";
 import { HomeCard, HomeLink } from "./HomeCards";
 import type { PhoneHome } from "./phone-home.ts";
+import { showsOwnHome } from "./start.ts";
 
 const PLAIN_LAYOUT: Pick<
   HomeLayoutDraft,
@@ -45,13 +46,13 @@ const PLAIN_LAYOUT: Pick<
 
 type Arranging = Pick<PhoneHome, "monitor" | "arrange">;
 
-/** `Edit` beside Home's title. It arranges pinned widgets, so none means no button. */
+/** `Edit` beside Home's title. It arranges pinned widgets, so none on show means no button. */
 export function HomeEditButton({
-  home: { monitor, arrange },
+  home: { monitor, arrange, start },
   online,
   alone = false,
 }: {
-  home: Arranging;
+  home: Arranging & Pick<PhoneHome, "start">;
   online: boolean;
   /** On its own line, where the title can't hold it. */
   alone?: boolean;
@@ -62,7 +63,8 @@ export function HomeEditButton({
     arrange.subscribe,
     arrange.state,
   );
-  if (pins.length === 0 || status !== "ready" || editing) return null;
+  const own = showsOwnHome(useSyncExternalStore(start.subscribe, start.state));
+  if (!own || pins.length === 0 || status !== "ready" || editing) return null;
   return (
     <Press
       label={t("mobile.home.m5.edit.openSpoken")}
@@ -351,7 +353,7 @@ export function HomeWidgets({
   );
 }
 
-function openingText(kind: PinOpening["kind"]): string {
+export function openingText(kind: PinOpening["kind"]): string {
   switch (kind) {
     case "backlog":
       return t("mobile.home.m5.backlog.report");

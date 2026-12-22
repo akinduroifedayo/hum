@@ -1666,7 +1666,7 @@ describe("custom reports in the signed-in app", () => {
   it("read Home's layout again after a chart is pinned", () => {
     assert.match(
       shell,
-      /<CustomReportScreen\s[\s\S]*?onPinned=\{\(\) => void phoneHome\?\.arrange\.load\(\)\}/,
+      /<CustomReportScreen\s[\s\S]*?onPinned=\{\(\) => void phoneHome\?\.layoutChanged\(\)\}/,
     );
   });
 
