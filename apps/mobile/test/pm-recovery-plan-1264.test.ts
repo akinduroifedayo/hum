@@ -166,7 +166,7 @@ describe("changing PM work from the phone's recovery list (#1264)", () => {
     assert.deepEqual(asked, [
       { work_order_ids: ["a"], change: { kind: "edit", crew_id: CREW } },
     ]);
-    assert.deepEqual(confirmed, []);
+    assert.equal(confirmed.length, 0);
     const text = said(reviewed);
     assert.ok(text.includes("Crew: No crew → Crew A"));
     assert.ok(text.includes(words.afterWindow));
