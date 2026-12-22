@@ -231,6 +231,9 @@ it("makes each file from one run at this site and logs it", async () => {
   const definition = twoCharts();
   const run = await ready("owner", preview(definition));
   const [backlog = "", compliance = ""] = chartIds(definition);
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site", north, { backlog_count_limit: 1 }),
+  );
 
   const summary = await fileOf("owner", run, [backlog, compliance]);
   assert.equal(summary.status, 200);
@@ -241,6 +244,7 @@ it("makes each file from one run at this site and logs it", async () => {
   );
   const figures = await summary.text();
   assert.match(figures, /"Backlog work orders".*"2","Work orders"/);
+  assert.match(figures, /"At most 1","Over target"/);
   assert.match(figures, /"At least 90%","No data"/);
 
   const path = await made("owner", run, [backlog], { format: "detail_csv" });

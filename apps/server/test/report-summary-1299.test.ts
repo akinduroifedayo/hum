@@ -62,6 +62,7 @@ const results: ReportResult[] = [
         assigned: [{ id: randomUUID(), name: "Sample Technician" }],
       },
     ],
+    limits: { count: null, hours: null },
   }),
 ];
 

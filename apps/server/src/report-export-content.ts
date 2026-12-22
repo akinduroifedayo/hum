@@ -2,16 +2,22 @@ import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import type { ReportPdfBlock, ReportPdfInput } from "@hum/labels/report-pdf";
 import {
+  type BacklogLimits,
+  type BacklogMeasure,
   type BacklogOrder,
+  type BacklogTarget,
   backlogAssetText,
   backlogColumnText,
+  backlogJudgement,
+  backlogLimitText,
   backlogLocationText,
   backlogOrderCells,
   backlogPriorityText,
   backlogReportCopy,
-  backlogTargetText,
+  backlogTargetLine,
   dayIn,
   isPriority,
+  isReportBacklogChart,
   isReportCostChart,
   isReportPartsChart,
   labourEstimate,
@@ -69,6 +75,8 @@ export interface ReportExportInput {
   timeZone: string;
   /** The site's PM compliance target now. */
   target: number | null;
+  /** The site's Backlog limits now, which may differ from the run's. */
+  backlogLimits: BacklogLimits;
   name: string;
   pages: ReportDefinition["pages"];
   results: readonly ReportResult[];
@@ -199,6 +207,32 @@ function filterText(
   });
 }
 
+interface TargetText {
+  target: string | null;
+  state: string | null;
+}
+
+function backlogTargetOf(
+  result: ReportResult,
+  measure: BacklogMeasure,
+  limits: BacklogLimits,
+): TargetText {
+  const limit = limits[measure];
+  if (limit === null)
+    return { target: backlogLimitText(measure, null), state: null };
+  const judged: BacklogTarget =
+    result.source === "backlog"
+      ? backlogJudgement(result.backlog.orders, limits, "whole_site")[measure]
+      : { state: "no_data", limit };
+  return {
+    target:
+      measure === "count"
+        ? t("server.backlog.countLimitValue", { value: limit })
+        : t("server.backlog.hoursLimitValue", { value: limit.toFixed(1) }),
+    state: backlogTargetLine(measure, judged).state,
+  };
+}
+
 /**
  * A target belongs to an official measure of the whole site, and so does its
  * state. Null where the measure, or what its reader may see of it, has none.
@@ -206,8 +240,8 @@ function filterText(
 function targetOf(
   result: ReportResult,
   { scope, total }: ReportProjection,
-  target: number | null,
-): { target: string | null; state: string | null } {
+  { target, backlogLimits }: ReportExportInput,
+): TargetText {
   const { chart } = result;
   if (
     isReportPartsChart(chart) ||
@@ -215,12 +249,16 @@ function targetOf(
     (result.source === "maintenance_cost" && result.cost.excludes_labour)
   )
     return { target: null, state: null };
-  if (
-    scope === "subset" ||
-    chart.measure !== "pm_compliance" ||
-    target === null
-  )
-    return { target: backlogTargetText(scope), state: null };
+  if (scope === "subset")
+    return { target: backlogReportCopy.targetSubset, state: null };
+  if (isReportBacklogChart(chart))
+    return backlogTargetOf(
+      result,
+      chart.measure === "backlog_count" ? "count" : "hours",
+      backlogLimits,
+    );
+  if (chart.measure !== "pm_compliance" || target === null)
+    return { target: backlogLimitText("count", null), state: null };
   const state = pmComplianceState({ rate: total.value }, target);
   return {
     target: t("server.pm.compliance_target_value", { value: target }),
@@ -264,10 +302,8 @@ function asOf(result: ReportResult): string {
   }
 }
 
-function chartFacts(
-  { names, target, timeZone }: ReportExportInput,
-  result: ReportResult,
-) {
+function chartFacts(input: ReportExportInput, result: ReportResult) {
+  const { names, timeZone } = input;
   const { chart } = result;
   const figures = projectReportChart(result);
   const official = reportExportWords.measures[chart.measure];
@@ -307,7 +343,7 @@ function chartFacts(
     /** Labour's own chart, for someone who may not see labour cost. */
     withheld: withoutLabour && chart.measure === "cost_labour",
     gaps: figures.gaps.map((gap) => gapText(gap, result.source, timeZone)),
-    ...targetOf(result, figures, target),
+    ...targetOf(result, figures, input),
   };
 }
 
@@ -388,7 +424,7 @@ export function reportSummaryCsv(input: ReportExportInput): string {
       ]),
       ...figures.groups.map((group) =>
         row(reportGroupText(result.chart.group, group), group, [
-          facts.target === null ? "" : backlogTargetText("subset"),
+          facts.target === null ? "" : backlogReportCopy.targetSubset,
           "",
           "",
         ]),

@@ -96,6 +96,7 @@ function ofBacklog(chart: ReportChart, orders: BacklogOrder[]): ReportResult {
     as_of: AS_OF,
     definition: "How Backlog is counted",
     orders,
+    limits: { count: null, hours: null },
   });
 }
 function ofCycles(
@@ -122,6 +123,7 @@ const input = (
   site: "Example Bottling 1",
   timeZone: "Europe/Berlin",
   target: null,
+  backlogLimits: { count: null, hours: null },
   name: "Weekly review",
   pages: undefined,
   results,
@@ -274,6 +276,90 @@ it("judges only a whole-site official measure against the current target", () =>
   const words = pdfText(input([ofCycles(blank, cycles)], { target: 51 }));
   assert.match(words, /Target: At least 51% · Below target/);
   assert.doesNotMatch(words, /at least 5%/);
+});
+
+it("judges whole-site Backlog against each current limit, and never a part of it", () => {
+  const count = newReportChart(id(8), "backlog_count");
+  const hours = newReportChart(id(9), "backlog_hours");
+  const unestimated = order(3, { estimated_hours: null });
+  const exported = (
+    result: ReportResult,
+    backlogLimits: ReportExportInput["backlogLimits"],
+  ) => input([result], { backlogLimits });
+  const judged = (from: ReportExportInput) =>
+    rowsOf(reportSummaryCsv(from)).map((row) => [
+      row.Target,
+      row["Target state"],
+    ]);
+  const two = [order(1), order(2)];
+  const none = ["No target set", ""];
+  const subset = ["Targets apply to the whole site", ""];
+
+  const cases: [
+    ReportChart,
+    BacklogOrder[],
+    ReportExportInput["backlogLimits"],
+    (string | undefined)[],
+  ][] = [
+    [count, two, { count: 2, hours: 1 }, ["At most 2", "On target"]],
+    [count, two, { count: 1, hours: 9 }, ["At most 1", "Over target"]],
+    [count, [], { count: 1, hours: null }, ["At most 1", "On target"]],
+    [count, two, { count: null, hours: 1 }, none],
+    [hours, two, { count: 1, hours: 4 }, ["At most 4.0 h", "On target"]],
+    [hours, two, { count: 9, hours: 3.9 }, ["At most 3.9 h", "Over target"]],
+    [
+      hours,
+      [...two, unestimated],
+      { count: null, hours: 4 },
+      ["At most 4.0 h", "No data"],
+    ],
+    [hours, two, { count: 1, hours: null }, none],
+  ];
+  for (const [chart, orders, limits, expected] of cases)
+    assert.deepEqual(judged(exported(ofBacklog(chart, orders), limits)), [
+      expected,
+    ]);
+
+  const tight = { count: 1, hours: 1 };
+  const filtered = filterReportChart(count, { asset: FILLER.id });
+  assert.deepEqual(judged(exported(ofBacklog(filtered, two), tight)), [subset]);
+  assert.deepEqual(
+    judged(exported(ofBacklog(groupReportChart(count, "asset"), two), tight)),
+    [["At most 1", "Over target"], subset],
+  );
+  const missing: ReportResult = {
+    source: "unavailable",
+    chart: count,
+    as_of: AS_OF,
+    reason: "incomplete_history",
+  };
+  assert.deepEqual(judged(exported(missing, tight)), [
+    ["At most 1", "No data"],
+  ]);
+  assert.match(
+    pdfText(exported(ofBacklog(count, two), tight)),
+    /Target: At most 1 · Over target/,
+  );
+});
+
+it("puts the same Backlog orders in the detail CSV and the PDF table", () => {
+  const chart = showReportChartAs(
+    newReportChart(id(9), "backlog_count"),
+    "table",
+  );
+  const from = input([ofBacklog(chart, [order(1), order(2)])]);
+  assert.deepEqual(
+    rowsOf(reportDetailCsv(from))
+      .map((row) => [row["Work order"], row.Title].join(" "))
+      .sort(),
+    ["WO-1 Sample work 1", "WO-2 Sample work 2"],
+  );
+  const table = reportPdfContent(from).blocks.find((b) => b.kind === "table");
+  assert.ok(table?.kind === "table");
+  assert.deepEqual(table.rows.map(([work]) => work).sort(), [
+    "WO-1 Sample work 1",
+    "WO-2 Sample work 2",
+  ]);
 });
 
 it("arranges the chosen charts with the author's words, and leaves out the rest", () => {
