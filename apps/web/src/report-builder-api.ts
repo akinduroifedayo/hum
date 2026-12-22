@@ -1,6 +1,8 @@
 import {
   parseReportGrants,
   parseReportRun,
+  parseReportVersion,
+  parseReportVersions,
   parseSavedReport,
   parseSavedReportDraft,
   parseSavedReportDrafts,
@@ -11,6 +13,7 @@ import {
   parseSavedReportViews,
   type ReportGrantAccess,
   type ReportRunSource,
+  type RestoreReport,
   type SaveReport,
   type SaveReportDraft,
   type SaveReportTemplate,
@@ -59,6 +62,34 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
         at(site, "report-drafts", draft, "publish"),
         { method: "POST", body: { revision } },
         parseSavedReport,
+      ),
+    /** A page of versions, the newest first; `before` is the last page's `next`. */
+    versions: (site: string, report: string, before?: number) => {
+      const all = at(site, "reports", report, "versions");
+      return call(
+        // i18n-ignore: an API path
+        before === undefined ? all : `${all}?before=${before}`,
+        { method: "GET" },
+        parseReportVersions,
+      );
+    },
+    version: (site: string, report: string, revision: number) =>
+      call(
+        at(site, "reports", report, "versions", String(revision)),
+        { method: "GET" },
+        parseReportVersion,
+      ),
+    /** Puts a past version in the person's draft; `publish` makes it live. */
+    restore: (
+      site: string,
+      report: string,
+      revision: number,
+      into: RestoreReport,
+    ) =>
+      call(
+        at(site, "reports", report, "versions", String(revision), "restore"),
+        { method: "POST", body: into },
+        parseSavedReportDraft,
       ),
     grants: (site: string, report: string) =>
       call(

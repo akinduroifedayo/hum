@@ -70,6 +70,7 @@ import { createReportBuilderService } from "./report-builder.ts";
 import { createReportLibraryService } from "./report-library.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createReportSharingService } from "./report-sharing.ts";
+import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
@@ -254,6 +255,7 @@ const push =
     : undefined;
 const backlog = createBacklogService({ pool });
 const pmCompliance = createPmComplianceService({ pool });
+const reportBuilder = createReportBuilderService({ pool });
 
 const services = databaseUrl
   ? {
@@ -332,10 +334,14 @@ const services = databaseUrl
       weekPms: createWeekPmsService({ pool }),
       backlog,
       backlogViews: createBacklogViewsService({ pool }),
-      reportBuilder: createReportBuilderService({ pool }),
+      reportBuilder,
       reportLibrary: createReportLibraryService({ pool }),
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
       reportSharing: createReportSharingService({ pool }),
+      reportVersions: createReportVersionsService({
+        pool,
+        reports: reportBuilder,
+      }),
       pmCompliance,
       nameplate: createNameplateService({
         pool,

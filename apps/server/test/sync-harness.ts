@@ -63,6 +63,7 @@ import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportLibraryService } from "../src/report-library.ts";
 import { createReportRuns } from "../src/report-runs.ts";
 import { createReportSharingService } from "../src/report-sharing.ts";
+import { createReportVersionsService } from "../src/report-versions.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
 import { createSitesService } from "../src/sites.ts";
@@ -146,6 +147,7 @@ export function services(
   const push = createPushService({ pool, notifications, relay });
   const backlog = createBacklogService({ pool, now });
   const pmCompliance = createPmComplianceService({ pool, now });
+  const reportBuilder = createReportBuilderService({ pool });
   return {
     access: pool,
     closeOutDrafts,
@@ -208,10 +210,14 @@ export function services(
     weekPms: createWeekPmsService({ pool, now }),
     backlog,
     backlogViews: createBacklogViewsService({ pool }),
-    reportBuilder: createReportBuilderService({ pool }),
+    reportBuilder,
     reportLibrary: createReportLibraryService({ pool }),
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
     reportSharing: createReportSharingService({ pool }),
+    reportVersions: createReportVersionsService({
+      pool,
+      reports: reportBuilder,
+    }),
     pmCompliance,
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),

@@ -1,5 +1,6 @@
 import {
   parsePublishReport,
+  parseRestoreReport,
   parseSaveReport,
   parseSaveReportAudience,
   parseSaveReportDraft,
@@ -14,6 +15,7 @@ import type { Context } from "hono";
 import type { ReportBuilderService } from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import type { ReportSharingService } from "./report-sharing.ts";
+import type { ReportVersionsService } from "./report-versions.ts";
 import type { RouteGate } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +29,7 @@ const STATUS = {
   run_active: 409,
   access_refused: 403,
   publish_draft: 409,
+  chart_unresolved: 409,
   person_not_here: 409,
   audience_not_here: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
@@ -245,6 +248,50 @@ export function mountReportSharingRoutes(
       return id && person
         ? answer(c, await sharing.unblock(actor, siteId, id, person))
         : notFound(c);
+    },
+  );
+}
+
+const revisionFrom = (text: string | undefined): number | null =>
+  text !== undefined && /^[1-9][0-9]{0,8}$/.test(text) ? Number(text) : null;
+
+export function mountReportVersionRoutes(
+  gate: RouteGate,
+  versions: ReportVersionsService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/versions",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      const asked = c.req.query("before");
+      const before = revisionFrom(asked);
+      if (asked !== undefined && before === null)
+        return c.json({ error: "bad_request", field: "revision" }, 400);
+      return answer(c, await versions.list(actor, siteId, id, before));
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/reports/:id/versions/:revision",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const revision = revisionFrom(c.req.param("revision"));
+      return id && revision
+        ? answer(c, await versions.open(actor, siteId, id, revision))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/versions/:revision/restore",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const revision = revisionFrom(c.req.param("revision"));
+      if (!id || !revision) return notFound(c);
+      return withBody(c, parseRestoreReport, async (input) =>
+        answer(c, await versions.restore(actor, siteId, id, revision, input)),
+      );
     },
   );
 }

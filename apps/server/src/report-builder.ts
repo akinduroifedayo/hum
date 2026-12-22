@@ -19,6 +19,7 @@ import {
   type ReportRefusal,
   type ReportRunSource,
   reportRecordFilters,
+  resolvedReportDefinition,
   type SavedReport,
   type SavedReportDraft,
   type SavedReportTemplate,
@@ -45,6 +46,7 @@ type Saved =
 const NOT_FOUND: ReportRefusal = { error: "not_found" };
 const CHANGED: ReportRefusal = { error: "changed" };
 const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
+const CHART_UNRESOLVED: ReportRefusal = { error: "chart_unresolved" };
 
 export type ReportBuilderService = ReturnType<
   typeof createReportBuilderService
@@ -159,7 +161,7 @@ const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */
-async function editable(
+export async function editable(
   db: Db,
   person: string,
   site: string,
@@ -176,7 +178,7 @@ export async function reportToRun(
   db: Db,
   person: string,
   site: string,
-  source: ReportRunSource,
+  source: Exclude<ReportRunSource, { kind: "version" }>,
 ): Promise<
   | { report_id: string | null; name: string; definition: ReportDefinition }
   | ReportRefusal
@@ -199,10 +201,12 @@ export async function reportToRun(
     const draft = draftOf(rows[0]);
     const target = await editable(db, person, site, draft.report_id);
     if ("error" in target) return target;
+    const definition = resolvedReportDefinition(draft.definition);
+    if (!definition) return CHART_UNRESOLVED;
     return {
       report_id: target.report?.id ?? null,
       name: draft.name,
-      definition: draft.definition,
+      definition,
     };
   }
   const report = await openReport(db, person, site, source.report_id);
@@ -354,6 +358,35 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     }
   }
 
+  /** Keeps a person's draft of a report they may edit, if its base passes. */
+  const keepDraft = (
+    person: string,
+    site: string,
+    id: string,
+    input: SaveReportDraft,
+    baseFits: (base: number, published: number) => boolean,
+  ) =>
+    keep(person, site, id, input, {
+      table: "report_draft",
+      read: (value) =>
+        parseSavedReportDraft({
+          ...value,
+          report_id: input.report_id,
+          base: input.base,
+        }),
+      scope: async ({ client }) => {
+        const target = await editable(client, person, site, input.report_id);
+        return "error" in target
+          ? target
+          : { fixed: { site_id: site, report_id: input.report_id } };
+      },
+      also: { base_revision: input.base },
+      problem: async ({ client }) => {
+        const report = await openReport(client, person, site, input.report_id);
+        return baseFits(input.base, report?.revision ?? 0) ? null : CHANGED;
+      },
+    });
+
   /** Gives one person this access, or takes theirs away with null. */
   const setGrant = (
     person: string,
@@ -458,31 +491,28 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
       id: string,
       input: SaveReportDraft,
     ) =>
-      keep(person, site, id, input, {
-        table: "report_draft",
-        read: (value) =>
-          parseSavedReportDraft({
-            ...value,
-            report_id: input.report_id,
-            base: input.base,
-          }),
-        scope: async ({ client }) => {
-          const target = await editable(client, person, site, input.report_id);
-          return "error" in target
-            ? target
-            : { fixed: { site_id: site, report_id: input.report_id } };
-        },
-        also: { base_revision: input.base },
-        problem: async ({ client }) => {
-          const report = await openReport(
-            client,
-            person,
-            site,
-            input.report_id,
-          );
-          return input.base > (report?.revision ?? 0) ? CHANGED : null;
-        },
-      }),
+      keepDraft(
+        person,
+        site,
+        id,
+        input,
+        (base, published) => base <= published,
+      ),
+
+    /** Keeps a past version as a draft of the report as it is published now. */
+    restoreDraft: (
+      person: string,
+      site: string,
+      id: string,
+      input: SaveReportDraft,
+    ) =>
+      keepDraft(
+        person,
+        site,
+        id,
+        input,
+        (base, published) => base === published,
+      ),
 
     discardDraft: (
       person: string,
@@ -552,7 +582,9 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
             draft.base !== (report?.revision ?? 0)
           )
             return CHANGED;
-          const { name, definition } = draft;
+          const { name } = draft;
+          const definition = resolvedReportDefinition(draft.definition);
+          if (!definition) return CHART_UNRESOLVED;
           if (report?.access === "editor" && name !== report.name)
             return ACCESS_REFUSED;
           if (!(await recordsHere(client, site, definition.charts)))

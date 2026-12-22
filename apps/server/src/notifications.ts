@@ -356,9 +356,8 @@ export async function canRead(
     case "report_run": {
       const res = await db.query<{ site_id: string }>(
         `SELECT r.site_id FROM report_run r JOIN site s ON s.id = r.site_id
-         WHERE r.id = $1 AND r.person_id = $2 AND s.deleted_at IS NULL
-           AND (r.report_id IS NULL
-             OR hum_report_access(r.report_id, $2) IS NOT NULL)`,
+         WHERE r.id = $1 AND s.deleted_at IS NULL
+           AND hum_report_run_open(r.id, $2)`,
         [recordId, personId],
       );
       const run = res.rows[0];

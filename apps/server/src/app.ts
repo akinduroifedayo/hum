@@ -258,9 +258,11 @@ import {
   mountReportBuilderRoutes,
   mountReportRunRoutes,
   mountReportSharingRoutes,
+  mountReportVersionRoutes,
 } from "./report-routes.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import type { ReportSharingService } from "./report-sharing.ts";
+import type { ReportVersionsService } from "./report-versions.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -1086,6 +1088,7 @@ export function createApp({
     reportLibrary?: ReportLibraryService;
     reportRuns?: ReportRunsService;
     reportSharing?: ReportSharingService;
+    reportVersions?: ReportVersionsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1163,6 +1166,7 @@ export function createApp({
     reportLibrary,
     reportRuns,
     reportSharing,
+    reportVersions,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3763,6 +3767,7 @@ export function createApp({
   if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
+  if (reportVersions) mountReportVersionRoutes(gate.routes, reportVersions);
 
   if (pmCompliance) {
     app.get(

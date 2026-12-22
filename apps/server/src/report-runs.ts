@@ -23,6 +23,7 @@ import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
 import { brokenConstraint, reportToRun } from "./report-builder.ts";
+import { reportVersionToRun } from "./report-versions.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -106,7 +107,7 @@ export function createReportRuns({
     };
   }
 
-  /** The person's run, unless its report is no longer open to them. */
+  /** The person's run, while they may still open what it was prepared from. */
   async function ownRun(
     db: Pool | PoolClient,
     person: string,
@@ -116,9 +117,8 @@ export function createReportRuns({
     const { rows } = await db.query<Row>(
       `SELECT id, report_id, name, state, charts_done, charts_total,
          created_at, finished_at, expires_at, content
-       FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3
-         AND (report_id IS NULL
-           OR hum_report_access(report_id, $3) IS NOT NULL)`,
+       FROM report_run
+       WHERE id = $1 AND site_id = $2 AND hum_report_run_open(id, $3)`,
       [id, site, person],
     );
     return rows[0] ? runOf(rows[0]) : null;
@@ -135,7 +135,7 @@ export function createReportRuns({
 
   /**
    * Moves a run on only while it is still running, so a cancelled run never
-   * takes results, and fails it once its owner can't read the site or report.
+   * takes results, and fails it once its owner can't read the site or the run.
    */
   function advance(job: Job, change: Change, before?: Date): Promise<boolean> {
     return withActor(pool, REPORTS_ACTOR, async (tx) => {
@@ -277,7 +277,10 @@ export function createReportRuns({
           if (!held) return NOT_FOUND;
           const known = await ownRun(client, person, site, id);
           if (known) return { run: known, definition: null };
-          const plan = await reportToRun(client, person, site, source);
+          const plan =
+            source.kind === "version"
+              ? await reportVersionToRun(client, person, site, source)
+              : await reportToRun(client, person, site, source);
           if ("error" in plan) return plan;
           const active = await client.query(
             "SELECT 1 FROM report_run WHERE person_id = $1 AND state = 'running'",
@@ -290,6 +293,7 @@ export function createReportRuns({
             site_id: site,
             person_id: person,
             report_id: plan.report_id,
+            editors_only: source.kind === "draft" || source.kind === "version",
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,
