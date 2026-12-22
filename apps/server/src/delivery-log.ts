@@ -1,5 +1,10 @@
 import { recordText } from "@hum/i18n/session";
-import { isNotificationKind, type NotificationKind } from "@hum/session";
+import {
+  isNotificationKind,
+  type NotificationKind,
+  parseReportCadence,
+  type ReportCadence,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import {
@@ -64,11 +69,22 @@ export interface EmailDeliveryEntry extends DeliverySend {
   recipient: { id: string | null; name: string | null; address: string | null };
   /** Hum's check before the first attempt stopped it, not the mail service being off. */
   stopped: boolean;
+  /** One of the page's `schedules`; null when the reader can't open its report. */
+  schedule_id: string | null;
   failure: {
     reason: string;
     code: number | null;
     server: string | null;
   } | null;
+}
+
+/** A report schedule with emails in the log, for a report the reader can open. */
+export interface DeliverySchedule {
+  id: string;
+  report_id: string;
+  report_name: string;
+  cadence: ReportCadence;
+  time: string;
 }
 
 type DeliveryEntry = PushDeliveryEntry | EmailDeliveryEntry;
@@ -80,6 +96,8 @@ export interface DeliveryLogPage<
   matched: number;
   next: string | null;
   email_available: boolean;
+  /** Whatever the filters, so they can offer every choice. */
+  schedules: DeliverySchedule[];
 }
 
 interface SendRow {
@@ -112,6 +130,7 @@ interface EmailRow extends SendRow {
   failure_host: string | null;
   failure_port: number | null;
   stopped: boolean;
+  schedule_id: string | null;
 }
 
 // Match the notification's actual site (null means no proven sending site).
@@ -247,6 +266,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         matched: number;
         rows: (PushRow | EmailRow)[];
         email_available: boolean;
+        schedules: (Omit<DeliverySchedule, "cadence"> & { cadence: unknown })[];
       }>(pageSql, [
         siteId,
         site.organisation_id,
@@ -258,12 +278,16 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         query.before?.id ?? null,
         query.before?.channel ?? null,
         query.limit + 1,
+        personId,
+        query.reportId,
+        query.scheduleId,
       ]);
       const {
         total = 0,
         matched = 0,
         rows = [],
         email_available = false,
+        schedules = [],
       } = result.rows[0] ?? {};
       const page = rows.slice(0, query.limit);
       const last = page.at(-1);
@@ -294,6 +318,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
               outcome: row.outcome,
               failure: mailFailure(row),
               stopped: row.stopped,
+              schedule_id: row.schedule_id,
             };
           }
           return {
@@ -313,6 +338,10 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         total,
         matched,
         email_available,
+        schedules: schedules.map((schedule) => ({
+          ...schedule,
+          cadence: parseReportCadence(schedule.cadence),
+        })),
         next:
           rows.length > query.limit && last
             ? encodeDeliveryCursor(last.created_at, last.id, last.channel)

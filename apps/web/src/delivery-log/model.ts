@@ -1,4 +1,4 @@
-import { notificationEventLabel } from "@hum/session";
+import { notificationEventLabel, reportScheduleText } from "@hum/session";
 import { clockText, dayLabel, siteDate } from "../audit-model.ts";
 import {
   type DeliveryChannel,
@@ -10,6 +10,7 @@ import {
   type DeliveryRecord,
   type DeliveryRecordKind,
   type DeliveryRecordTarget,
+  type DeliverySchedule,
   deliveryOutcomes,
   type EmailFailure,
   NO_DELIVERY_FILTERS,
@@ -128,6 +129,32 @@ export function recordView(record: DeliveryRecord | null): RecordView | null {
     title: record.title,
     label,
     target: record.target,
+  };
+}
+
+export function scheduleText(schedule: DeliverySchedule): string {
+  return words.reportSchedule(
+    schedule.report_name,
+    reportScheduleText(schedule),
+  );
+}
+
+/** The row's record, or the report and schedule that sent it. */
+export function entryRecordView(
+  entry: DeliveryEntry,
+  schedules: readonly DeliverySchedule[],
+): RecordView | null {
+  if (entry.channel === "push" || entry.schedule_id === null)
+    return recordView(entry.record);
+  const schedule = schedules.find((s) => s.id === entry.schedule_id);
+  if (!schedule) return null;
+  const label = scheduleText(schedule);
+  return {
+    icon: "reports",
+    code: null,
+    title: label,
+    label,
+    target: { kind: "report", id: schedule.report_id },
   };
 }
 
@@ -286,7 +313,9 @@ export function activeFilterCount(filters: DeliveryFilters): number {
   return (
     (filters.channel ? 1 : 0) +
     (filters.outcomes.length > 0 ? 1 : 0) +
-    (filters.recipient ? 1 : 0)
+    (filters.recipient ? 1 : 0) +
+    (filters.reportId ? 1 : 0) +
+    (filters.scheduleId ? 1 : 0)
   );
 }
 
@@ -304,6 +333,8 @@ export function sameFilters(a: DeliveryFilters, b: DeliveryFilters): boolean {
     a.channel === b.channel &&
     a.outcomes.length === b.outcomes.length &&
     a.outcomes.every((o) => b.outcomes.includes(o)) &&
+    a.reportId === b.reportId &&
+    a.scheduleId === b.scheduleId &&
     sameRecipient(a.recipient, b.recipient)
   );
 }
@@ -337,6 +368,73 @@ export function personChipLabel(recipient: DeliveryRecipient | null): string {
   );
 }
 
+export function reportChoices(
+  schedules: readonly DeliverySchedule[],
+): { id: string; name: string }[] {
+  const names = new Map(schedules.map((s) => [s.report_id, s.report_name]));
+  return [...names].map(([id, name]) => ({ id, name }));
+}
+
+/** The picked report's schedules, or every schedule with no report picked. */
+export function scheduleChoices(
+  schedules: readonly DeliverySchedule[],
+  reportId: string | null,
+): DeliverySchedule[] {
+  return schedules.filter((s) => reportId === null || s.report_id === reportId);
+}
+
+/** Picking a report drops a picked schedule of another report. */
+export function pickReport(
+  filters: DeliveryFilters,
+  schedules: readonly DeliverySchedule[],
+  reportId: string | null,
+): Pick<DeliveryFilters, "reportId" | "scheduleId"> {
+  const kept = scheduleChoices(schedules, reportId).some(
+    (s) => s.id === filters.scheduleId,
+  );
+  return { reportId, scheduleId: kept ? filters.scheduleId : null };
+}
+
+export function reportChipLabel(
+  reportId: string | null,
+  schedules: readonly DeliverySchedule[],
+): string {
+  const report = schedules.find((s) => s.report_id === reportId);
+  return words.filter.chip(
+    words.filter.report(),
+    reportId === null
+      ? words.filter.all()
+      : (report?.report_name ?? words.filter.unavailable()),
+  );
+}
+
+export function scheduleChipLabel(
+  scheduleId: string | null,
+  schedules: readonly DeliverySchedule[],
+): string {
+  const schedule = schedules.find((s) => s.id === scheduleId);
+  return words.filter.chip(
+    words.filter.schedule(),
+    scheduleId === null
+      ? words.filter.all()
+      : schedule
+        ? scheduleText(schedule)
+        : words.filter.unavailable(),
+  );
+}
+
+/** The Report and Schedule chips show once there is one to pick, or one picked. */
+export function showsReportFilters(
+  filters: DeliveryFilters,
+  schedules: readonly DeliverySchedule[],
+): boolean {
+  return (
+    schedules.length > 0 ||
+    filters.reportId !== null ||
+    filters.scheduleId !== null
+  );
+}
+
 /**
  * The Channel chip shows once email is set up at the site, and stays while
  * the log is filtered to Email or shows email rows kept after the mail
@@ -365,6 +463,8 @@ export interface LogState {
   total: number;
   matched: number;
   emailAvailable: boolean | null;
+  /** From the latest answer, so a report the Admin lost loses its name. */
+  schedules: DeliverySchedule[];
   next: string | null;
   more: "idle" | "loading" | "failed";
   /** When the shown rows were loaded, for the offline note. */
@@ -375,7 +475,7 @@ export type LogAction =
   | { type: "filters"; filters: DeliveryFilters }
   /** `Refresh` and `Try again`. */
   | { type: "reload" }
-  /** The site switcher moved: a person picked at the old site doesn't apply. */
+  /** The site switcher moved: a person or report picked at the old site doesn't apply. */
   | { type: "site" }
   | { type: "loaded"; seq: number; page: DeliveryLogPage; at: string }
   | { type: "failed"; seq: number }
@@ -399,6 +499,7 @@ export function initialLog(
     total: 0,
     matched: 0,
     emailAvailable: null,
+    schedules: [],
     next: null,
     more: "idle",
     loadedAt: null,
@@ -427,8 +528,13 @@ export function logReducer(state: LogState, action: LogAction): LogState {
       return load(state, state.filters);
     case "site":
       return load(
-        { ...state, emailAvailable: null },
-        { ...state.filters, recipient: null },
+        { ...state, emailAvailable: null, schedules: [] },
+        {
+          ...state.filters,
+          recipient: null,
+          reportId: null,
+          scheduleId: null,
+        },
       );
     case "loaded":
       if (action.seq !== state.seq) return state;
@@ -439,6 +545,7 @@ export function logReducer(state: LogState, action: LogAction): LogState {
         total: action.page.total,
         matched: action.page.matched,
         emailAvailable: action.page.email_available ?? state.emailAvailable,
+        schedules: action.page.schedules,
         next: action.page.next,
         more: "idle",
         loadedAt: action.at,
@@ -469,6 +576,7 @@ export function logReducer(state: LogState, action: LogAction): LogState {
         total: action.page.total,
         matched: action.page.matched,
         emailAvailable: action.page.email_available ?? state.emailAvailable,
+        schedules: action.page.schedules,
         next: action.page.next,
         more: "idle",
       };

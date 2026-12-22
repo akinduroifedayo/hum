@@ -1988,6 +1988,7 @@ export function Shell({
   };
   const openDeliveryLogRecord = ({ kind, id }: DeliveryRecordTarget) => {
     if (kind === "equipment_flag") openFlagById(id, null);
+    else if (kind === "report") landReport({ kind, siteId: site.id, id });
     else if (kind !== "request") openTarget({ kind, id });
     else if (workOrders?.triage && mayHere(session, "triageRequests"))
       openTarget({ kind, id });

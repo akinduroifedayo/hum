@@ -35,6 +35,8 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
   const recipient = query.recipient ?? null;
   const selected = query.outcome?.split(",") ?? [];
   const channel = query.channel ?? null;
+  const reportId = query.report_id ?? null;
+  const scheduleId = query.schedule_id ?? null;
   if (
     (query.before !== undefined && !before) ||
     !/^\d{1,2}$/.test(limit) ||
@@ -43,7 +45,9 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
     (personId !== null && !UUID_TEXT.test(personId)) ||
     (recipient !== null && (recipient !== "outside" || personId !== null)) ||
     selected.some((value) => !outcomes.some((outcome) => outcome === value)) ||
-    (channel !== null && !isChannel(channel))
+    (channel !== null && !isChannel(channel)) ||
+    (reportId !== null && !UUID_TEXT.test(reportId)) ||
+    (scheduleId !== null && !UUID_TEXT.test(scheduleId))
   ) {
     return null;
   }
@@ -54,6 +58,8 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
     outside: recipient === "outside",
     outcomes: selected,
     channel,
+    reportId,
+    scheduleId,
   };
 }
 
@@ -86,13 +92,32 @@ export function deliverySends(pushRows: string): string {
   `;
 }
 
+const sentBySchedule = `sends.channel = 'email'
+  AND sends.event = 'report_schedule' AND sends.record_table = 'report_schedule'
+  AND sends.record_id`;
+
+// `schedules` holds only reports the reader ($11) may open now. Rows, filters
+// and choices all go through it, so a private report reads like a missing one.
 export function deliveryPageSql(sends: string): string {
-  return `WITH sends AS (${sends}), matches AS (
-    SELECT * FROM sends
+  return `WITH sends AS (${sends}), schedules AS (
+    SELECT s.id AS schedule_id, r.id AS report_id, r.name AS report_name,
+           s.cadence, s.run_time
+    FROM report_schedule s
+    JOIN report r ON r.id = s.report_id AND r.site_id = s.site_id
+    WHERE s.site_id = $1
+      AND EXISTS (SELECT 1 FROM sends WHERE ${sentBySchedule} = s.id)
+      AND hum_reads_site($1, $11::uuid)
+      AND hum_report_access(r.id, $11::uuid) IS NOT NULL
+  ), matches AS (
+    SELECT sends.*, schedules.schedule_id
+    FROM sends
+    LEFT JOIN schedules ON ${sentBySchedule} = schedules.schedule_id
     WHERE ($3::uuid IS NULL OR person_id = $3)
       AND (NOT $4::boolean OR (channel = 'email' AND person_id IS NULL))
       AND (cardinality($5::text[]) = 0 OR outcome = ANY($5))
       AND ($6::text IS NULL OR channel = $6)
+      AND ($12::uuid IS NULL OR schedules.report_id = $12)
+      AND ($13::uuid IS NULL OR schedules.schedule_id = $13)
   ), page AS (
     SELECT * FROM matches
     WHERE ($7::timestamptz IS NULL
@@ -104,6 +129,15 @@ export function deliveryPageSql(sends: string): string {
          (SELECT count(*)::integer FROM matches) AS matched,
          (EXISTS (SELECT 1 FROM site_mail_setting WHERE site_id = $1)
           OR EXISTS (SELECT 1 FROM sends WHERE channel = 'email')) AS email_available,
+         coalesce((
+           SELECT jsonb_agg(
+             jsonb_build_object(
+               'id', schedule_id, 'report_id', report_id,
+               'report_name', report_name, 'cadence', cadence, 'time', run_time
+             )
+             ORDER BY lower(report_name), report_id, schedule_id
+           ) FROM schedules
+         ), '[]'::jsonb) AS schedules,
          coalesce((
            SELECT jsonb_agg(
              to_jsonb(page) || jsonb_build_object(

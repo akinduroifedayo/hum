@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   deliveryDays,
+  entryRecordView,
   eventText,
   initialLog,
   logFooter,
@@ -10,16 +11,23 @@ import {
   monoSegments,
   outcomeView,
   personChipLabel,
+  pickReport,
   recipientView,
   recordView,
+  reportChipLabel,
+  reportChoices,
   sameRecipient,
+  scheduleChipLabel,
+  scheduleChoices,
   showsChannelFilter,
+  showsReportFilters,
   toggleOutcome,
 } from "../src/delivery-log/model.ts";
 import {
   createDeliveryLogApi,
   type DeliveryEntry,
   type DeliveryLogPage,
+  type DeliverySchedule,
   deliveryLogQuery,
   type EmailDeliveryEntry,
   NO_DELIVERY_FILTERS,
@@ -60,14 +68,36 @@ function email(over: Partial<EmailDeliveryEntry> = {}): EmailDeliveryEntry {
     outcome: "delivered",
     failure: null,
     stopped: false,
+    schedule_id: null,
     attempt_count: 1,
     record: null,
     ...over,
   };
 }
 
-function page(entries: DeliveryEntry[], next: string | null = null) {
-  return { entries, total: 40, matched: 12, next } satisfies DeliveryLogPage;
+function schedule(over: Partial<DeliverySchedule> = {}): DeliverySchedule {
+  return {
+    id: "s1",
+    report_id: "r1",
+    report_name: "Line 3 backlog",
+    cadence: { kind: "daily" },
+    time: "07:30",
+    ...over,
+  };
+}
+
+function page(
+  entries: DeliveryEntry[],
+  next: string | null = null,
+  schedules: DeliverySchedule[] = [],
+) {
+  return {
+    entries,
+    total: 40,
+    matched: 12,
+    next,
+    schedules,
+  } satisfies DeliveryLogPage;
 }
 
 describe("delivery log query", () => {
@@ -78,6 +108,8 @@ describe("delivery log query", () => {
         channel: "email",
         outcomes: ["not_sent", "failed"],
         recipient: { kind: "person", id: PERSON, name: "Dana", address: null },
+        reportId: "r1",
+        scheduleId: "s1",
       },
       "cursor-1",
     );
@@ -85,6 +117,8 @@ describe("delivery log query", () => {
     assert.equal(query.get("outcome"), "failed,not_sent");
     assert.equal(query.get("person_id"), PERSON);
     assert.equal(query.get("recipient"), null);
+    assert.equal(query.get("report_id"), "r1");
+    assert.equal(query.get("schedule_id"), "s1");
     assert.equal(query.get("before"), "cursor-1");
   });
 
@@ -467,7 +501,7 @@ describe("delivery log state", () => {
       logReducer(initialLog(), {
         type: "loaded",
         seq: 0,
-        page: { entries: [], total, matched: 0, next: null },
+        page: { entries: [], total, matched: 0, next: null, schedules: [] },
         at: NOW.toISOString(),
       });
     assert.equal(logView(loaded(0), true), "empty");
@@ -475,17 +509,126 @@ describe("delivery log state", () => {
     assert.equal(logView(initialLog(), false), "offline");
   });
 
-  it("drops a person picked at another site", () => {
-    const state = logReducer(
+  it("drops a person, report and schedule picked at another site", () => {
+    const loaded = logReducer(
       initialLog({
         channel: "email",
         outcomes: [],
         recipient: { kind: "outside" },
+        reportId: "r1",
+        scheduleId: "s1",
       }),
-      { type: "site" },
+      {
+        type: "loaded",
+        seq: 0,
+        page: page([], null, [schedule()]),
+        at: NOW.toISOString(),
+      },
     );
-    assert.equal(state.filters.recipient, null);
-    assert.equal(state.filters.channel, "email");
+    const state = logReducer(loaded, { type: "site" });
+    assert.deepEqual(state.filters, {
+      ...NO_DELIVERY_FILTERS,
+      channel: "email",
+    });
+    assert.deepEqual(state.schedules, []);
     assert.equal(state.seq, 1);
+  });
+});
+
+describe("scheduled reports in the delivery log", () => {
+  const weekly = schedule({
+    id: "s2",
+    cadence: { kind: "weekly", weekday: 1 },
+    time: "06:00",
+  });
+  const other = schedule({
+    id: "s3",
+    report_id: "r2",
+    report_name: "PM compliance",
+  });
+  const schedules = [schedule(), weekly, other];
+  const sent = email({ event: "report_schedule", schedule_id: "s2" });
+
+  it("names a row's report and schedule from the page, and links the report", () => {
+    const parsed = parseDeliveryLogPage(
+      JSON.parse(JSON.stringify(page([sent], null, schedules))),
+    );
+    assert.deepEqual(parsed.schedules, schedules);
+    const [row] = parsed.entries;
+    assert.ok(row);
+    const view = entryRecordView(row, parsed.schedules);
+    assert.equal(view?.label, "Line 3 backlog · Every Monday at 06:00");
+    assert.deepEqual(view?.target, { kind: "report", id: "r1" });
+    assert.equal(
+      entryRecordView(email({ event: "report_schedule" }), schedules),
+      null,
+      "a report the Admin can't open stays unnamed",
+    );
+  });
+
+  it("offers each report once, and only the picked report's schedules", () => {
+    assert.deepEqual(reportChoices(schedules), [
+      { id: "r1", name: "Line 3 backlog" },
+      { id: "r2", name: "PM compliance" },
+    ]);
+    const ids = (report: string | null) =>
+      scheduleChoices(schedules, report).map(({ id }) => id);
+    assert.deepEqual(ids(null), ["s1", "s2", "s3"]);
+    assert.deepEqual(ids("r1"), ["s1", "s2"]);
+  });
+
+  it("drops a picked schedule only when the new report isn't its own", () => {
+    const filters = { ...NO_DELIVERY_FILTERS, scheduleId: "s2" };
+    assert.deepEqual(pickReport(filters, schedules, "r1"), {
+      reportId: "r1",
+      scheduleId: "s2",
+    });
+    assert.deepEqual(pickReport(filters, schedules, "r2"), {
+      reportId: "r2",
+      scheduleId: null,
+    });
+  });
+
+  it("shows the chips only when there is a schedule to pick, or one picked", () => {
+    assert.equal(showsReportFilters(NO_DELIVERY_FILTERS, []), false);
+    assert.equal(showsReportFilters(NO_DELIVERY_FILTERS, schedules), true);
+    assert.equal(
+      showsReportFilters({ ...NO_DELIVERY_FILTERS, reportId: "r1" }, []),
+      true,
+    );
+  });
+
+  it("forgets a report's name everywhere once an older page no longer lists it", () => {
+    let state = logReducer(
+      initialLog({ ...NO_DELIVERY_FILTERS, reportId: "r1", scheduleId: "s2" }),
+      {
+        type: "loaded",
+        seq: 0,
+        page: page([sent], "c1", schedules),
+        at: NOW.toISOString(),
+      },
+    );
+    const shown = () => [
+      reportChipLabel(state.filters.reportId, state.schedules),
+      scheduleChipLabel(state.filters.scheduleId, state.schedules),
+      state.entries.map((e) => entryRecordView(e, state.schedules)?.label),
+    ];
+    assert.deepEqual(shown(), [
+      "Report: Line 3 backlog",
+      "Schedule: Line 3 backlog · Every Monday at 06:00",
+      ["Line 3 backlog · Every Monday at 06:00"],
+    ]);
+    state = logReducer(state, { type: "more" });
+    state = logReducer(state, {
+      type: "moreLoaded",
+      seq: 0,
+      before: "c1",
+      page: page([], null, [other]),
+    });
+    assert.deepEqual(shown(), [
+      "Report: Not available",
+      "Schedule: Not available",
+      [undefined],
+    ]);
   });
 });

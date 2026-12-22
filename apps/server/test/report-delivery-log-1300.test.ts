@@ -108,9 +108,13 @@ async function plant() {
     recipient_ids: [people.reader],
     ai_summary: false,
   };
-  const save = async (recipient_ids: string[], revision: number) =>
+  const save = async (
+    recipient_ids: string[],
+    revision: number,
+    id = schedule,
+  ) =>
     ok(
-      await schedules.save(...at, schedule, {
+      await schedules.save(...at, id, {
         ...settings,
         recipient_ids,
         revision,
@@ -130,6 +134,7 @@ async function plant() {
     site,
     name,
     report,
+    schedule,
     state,
     sent,
     share,
@@ -193,6 +198,70 @@ it("names a scheduled report's email in the Admin log without naming the report"
   );
   const shown = JSON.stringify(entries);
   for (const hidden of [p.name, p.report]) assert.ok(!shown.includes(hidden));
+});
+
+it("traces an email to its report and schedule only while the Admin can open the report", async () => {
+  const p = await plant();
+  const second = randomUUID();
+  await p.save([people.second], 0, second);
+  await p.comeDue();
+  await p.dispatch();
+  const byReport = `&report_id=${p.report}`;
+  const bySchedule = `&schedule_id=${p.schedule}`;
+  const unknown = await p.adminLog(`&report_id=${randomUUID()}`);
+  assert.deepEqual([unknown.total, unknown.matched], [2, 0]);
+
+  const assertHidden = async () => {
+    const all = await p.adminLog();
+    assert.deepEqual(
+      all.entries.map(({ schedule_id }) => schedule_id),
+      [null, null],
+    );
+    for (const filter of [byReport, bySchedule])
+      assert.deepEqual(
+        await p.adminLog(filter),
+        unknown,
+        "a private report's filter answers as an unknown one does",
+      );
+    const shown = JSON.stringify(all);
+    for (const hidden of [p.name, p.report, p.schedule, second])
+      assert.ok(!shown.includes(hidden), hidden);
+  };
+  await assertHidden();
+
+  await p.share(h.admin);
+  const { matched, schedules } = await p.adminLog(byReport);
+  assert.equal(matched, 2);
+  assert.deepEqual(
+    schedules,
+    [p.schedule, second].sort().map((id) => ({
+      id,
+      report_id: p.report,
+      report_name: p.name,
+      cadence: { kind: "daily" },
+      time: "07:30",
+    })),
+  );
+  for (const [id, person] of [
+    [p.schedule, people.reader],
+    [second, people.second],
+  ] as const) {
+    const found = await p.adminLog(`${byReport}&schedule_id=${id}`);
+    assert.deepEqual(
+      found.entries.map((entry) => [entry.schedule_id, entry.recipient.id]),
+      [[id, person]],
+    );
+    assert.deepEqual(found.schedules, schedules, "a filter hides no choice");
+  }
+  const elsewhere = await plant();
+  await elsewhere.comeDue();
+  await elsewhere.dispatch();
+  const other = await elsewhere.adminLog(byReport);
+  assert.deepEqual([other.total, other.matched], [1, 0]);
+  assert.deepEqual(other.schedules, []);
+
+  await p.unshare(h.admin);
+  await assertHidden();
 });
 
 it("keeps an email stopped before its first attempt in the Admin log", async () => {

@@ -31,6 +31,16 @@ test("delivery pagination preserves database precision and accepts legacy push c
   }
 });
 
+test("the report and schedule filters take an id each, and refuse anything else", () => {
+  const query = parseDeliveryLogQuery({ report_id: id, schedule_id: id });
+  assert.deepEqual([query?.reportId, query?.scheduleId], [id, id]);
+  const none = parseDeliveryLogQuery({});
+  assert.deepEqual([none?.reportId, none?.scheduleId], [null, null]);
+  for (const key of ["report_id", "schedule_id"])
+    for (const value of ["", "weekly", `${id},${id}`])
+      assert.equal(parseDeliveryLogQuery({ [key]: value }), null, key);
+});
+
 test("the recipient filter takes a person, or every requester outside Hum but never an address (#288)", () => {
   assert.equal(parseDeliveryLogQuery({ person_id: id })?.personId, id);
   assert.equal(parseDeliveryLogQuery({ recipient: "outside" })?.outside, true);
