@@ -117,6 +117,19 @@
 .pmc-state.is-clear {
   color: var(--signal-clear-text);
 }
+.pmc-limits {
+  display: grid;
+  gap: var(--space-unit);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pmc-limits > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-unit) var(--space-md);
+}
 .pmc-outcomes {
   display: flex;
   gap: 2px;

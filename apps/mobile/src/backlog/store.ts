@@ -17,6 +17,11 @@ export interface BacklogStore {
   load(): Promise<LoadStatus>;
   view(): BacklogView;
   show(view: BacklogView): void;
+  /**
+   * A site setting saved, so an answer to a read sent before it no longer
+   * counts. Asks again, unless nothing has asked for Backlog yet.
+   */
+  settingSaved(): void;
   subscribe(listener: () => void): () => void;
   version(): number;
   close(): void;
@@ -64,36 +69,39 @@ export function backlogStore({
     changed();
     return next.status;
   };
-  const ask = async (): Promise<LoadStatus> => {
-    const answer = await api.read();
-    if (closed) return "idle";
-    running = null;
-    if (answer.kind === "ok")
-      return set({
-        saved: { value: answer.value, savedAt: now() },
-        status: "ok",
-      });
-    const status = readStatus(answer);
-    if (status === "signed_out")
-      onLost(
-        answer.kind === "refused" && answer.error.error === "session_ended"
-          ? "session_ended"
-          : "signed_out",
+  const ask = (): Promise<LoadStatus> => {
+    if (slot.status === "idle" || slot.status === "failed")
+      set({ ...slot, status: "loading" });
+    const asked: Promise<LoadStatus> = api.read().then((answer) => {
+      if (closed) return "idle";
+      if (running !== asked) return running ?? slot.status;
+      running = null;
+      if (answer.kind === "ok")
+        return set({
+          saved: { value: answer.value, savedAt: now() },
+          status: "ok",
+        });
+      const status = readStatus(answer);
+      if (status === "signed_out")
+        onLost(
+          answer.kind === "refused" && answer.error.error === "session_ended"
+            ? "session_ended"
+            : "signed_out",
+        );
+      return set(
+        status === "gone"
+          ? { saved: null, status: "gone" }
+          : { saved: slot.saved, status: "failed" },
       );
-    return set(
-      status === "gone"
-        ? { saved: null, status: "gone" }
-        : { saved: slot.saved, status: "failed" },
-    );
+    });
+    running = asked;
+    return asked;
   };
   return {
     read: () => slot,
-    load: () => {
-      if (running) return running;
-      if (slot.status === "idle" || slot.status === "failed")
-        set({ ...slot, status: "loading" });
-      running = ask();
-      return running;
+    load: () => running ?? ask(),
+    settingSaved: () => {
+      if (slot.status !== "idle") void ask();
     },
     view: () => view,
     show: (next) => {

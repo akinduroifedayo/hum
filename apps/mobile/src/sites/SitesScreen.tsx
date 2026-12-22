@@ -16,6 +16,7 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
+import { backlogLimitsApi } from "../backlog/api.ts";
 import { pmsApi } from "../pms/api.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -71,6 +72,10 @@ export function SitesScreen({
   const formSite = form?.id ?? null;
   const tolerance = useMemo(
     () => (formSite ? pmsApi(server, token, formSite) : undefined),
+    [server, token, formSite],
+  );
+  const backlogLimits = useMemo(
+    () => (formSite ? backlogLimitsApi(server, token, formSite) : undefined),
     [server, token, formSite],
   );
   const { connected, notice } = sitesStatus(reach, connection);
@@ -283,7 +288,8 @@ export function SitesScreen({
           onLost={onLost}
           onClose={() => setForm(null)}
           tolerance={tolerance}
-          onToleranceSaved={() => onChanged(null)}
+          backlogLimits={backlogLimits}
+          onSettingSaved={() => onChanged(null)}
         />
       ) : null}
     </View>

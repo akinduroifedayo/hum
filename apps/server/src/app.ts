@@ -3728,13 +3728,24 @@ export function createApp({
       return c.json(result);
     };
 
-  if (backlog)
+  if (backlog) {
     app.get(
       "/api/sites/:siteId/backlog",
       reportRoute((person, site, c) =>
         backlog.read(person, site, c.req.query("at")),
       ),
     );
+    app.get(
+      "/api/sites/:siteId/backlog-limits",
+      reportRoute((person, site) => backlog.limits(person, site)),
+    );
+    app.patch(
+      "/api/sites/:siteId/backlog-limits",
+      reportRoute(async (person, site, c) =>
+        backlog.saveLimits(person, site, await readBody(c)),
+      ),
+    );
+  }
 
   if (pmCompliance) {
     app.get(

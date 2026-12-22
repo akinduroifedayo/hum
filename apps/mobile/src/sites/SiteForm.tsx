@@ -30,6 +30,8 @@ import {
   Note,
   useBackground,
 } from "../auth/ui";
+import type { BacklogLimitsApi } from "../backlog/api.ts";
+import { SiteLimits, useSiteLimits } from "../backlog/SiteLimits";
 import type { PmsApi } from "../pms/api.ts";
 import { siteSaveSteps } from "../pms/model.ts";
 import { SiteTolerance, useSiteTolerance } from "../pms/SiteTolerance";
@@ -58,7 +60,8 @@ export function SiteForm({
   onLost,
   onClose,
   tolerance,
-  onToleranceSaved,
+  backlogLimits,
+  onSettingSaved,
 }: {
   start: SiteFormState;
   api: SitesApi;
@@ -72,7 +75,9 @@ export function SiteForm({
   onClose: () => void;
   /** The site's PM tolerance, for an existing site. */
   tolerance?: PmsApi;
-  onToleranceSaved?: () => void;
+  backlogLimits?: BacklogLimitsApi;
+  /** The tolerance or the limits saved, before the site's details do. */
+  onSettingSaved?: () => void;
 }) {
   const { platform } = useShell();
   const bottomInset = useBottomInset();
@@ -80,6 +85,8 @@ export function SiteForm({
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceSiteForm, start);
   const [picking, setPicking] = useState<"time_zone" | "currency" | null>(null);
+  /** The tolerance or the limits saved while this form stayed open. */
+  const [settingsSaved, setSettingsSaved] = useState(false);
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
@@ -87,7 +94,12 @@ export function SiteForm({
     isNew ? undefined : tolerance,
     connected,
   );
-  const saving = status.kind === "saving" || siteTolerance.busy;
+  const siteLimits = useSiteLimits(
+    isNew ? undefined : backlogLimits,
+    connected,
+  );
+  const saving =
+    status.kind === "saving" || siteTolerance.busy || siteLimits.busy;
 
   const timeZones = useMemo(
     () => choices("timeZone", values.time_zone),
@@ -135,20 +147,23 @@ export function SiteForm({
 
   const action = closeAction(state);
   const discardMessage = discard.body(isNew ? null : state.initial.name);
-  const toleranceDirty = siteTolerance.dirty;
+  const settingsDirty = siteTolerance.dirty || siteLimits.dirty;
+  const partlySaved =
+    settingsSaved && !saving && (action === "ask" || settingsDirty);
   const close = useCallback(() => {
     if (action === "wait" || saving) return;
-    if (action === "close" && !toleranceDirty) return onClose();
+    if (action === "close" && !settingsDirty) return onClose();
     Keyboard.dismiss();
     showDiscardSheet(discardMessage, onClose);
-  }, [action, saving, toleranceDirty, discardMessage, onClose]);
+  }, [action, saving, settingsDirty, discardMessage, onClose]);
   useBack(close);
   const save = async () => {
     if (saving) return;
     const siteValid = siteProblem(values) === null;
     const steps = siteSaveSteps(siteValid, siteTolerance.edit);
-    if (steps.kind === "invalid") {
+    if (steps.kind === "invalid" || !siteLimits.valid) {
       siteTolerance.attempt();
+      siteLimits.attempt();
       if (!siteValid) dispatch({ type: "save" });
       return;
     }
@@ -156,7 +171,15 @@ export function SiteForm({
       const result = await siteTolerance.save(steps.share);
       if (result === "failed") return;
       if (result !== "saved") return onLost(result);
-      onToleranceSaved?.();
+      setSettingsSaved(true);
+      onSettingSaved?.();
+    }
+    if (siteLimits.dirty) {
+      const result = await siteLimits.save();
+      if (result === "failed") return;
+      if (result !== "saved") return onLost(result);
+      setSettingsSaved(true);
+      onSettingSaved?.();
     }
     dispatch({ type: "save" });
   };
@@ -241,6 +264,9 @@ export function SiteForm({
             {status.kind === "failed" ? (
               <Note tone="redline" icon="alert" body={siteForm.failed} />
             ) : null}
+            {partlySaved ? (
+              <Note tone="neutral" icon="info" body={siteForm.partlySaved} />
+            ) : null}
             {ios ? (
               <>
                 <FieldGroup>{nameField}</FieldGroup>
@@ -276,6 +302,7 @@ export function SiteForm({
             </FieldGroup>
             {isNew ? <Footnote>{siteForm.adminNote}</Footnote> : null}
             <SiteTolerance tolerance={siteTolerance} />
+            <SiteLimits limits={siteLimits} />
           </ScrollView>
         </BusyForm>
       </KeyboardAvoidingView>
