@@ -73,12 +73,18 @@ interface BacklogProps {
   onOpenOrder: (id: string) => void;
 }
 
-/** Backlog pushed over a Manager's Home. */
+/** Backlog pushed over a Manager's Home or the Reports overview. */
 export function BacklogScreen({
   siteName,
+  backLabel = tabLabels.home,
   onClose,
   ...view
-}: BacklogProps & { siteName: string; onClose: () => void }) {
+}: BacklogProps & {
+  siteName: string;
+  /** The tab it opened over, which Back returns to. */
+  backLabel?: string;
+  onClose: () => void;
+}) {
   const { store, online, covered } = view;
   useComplianceStore(store);
   const { platform } = useShell();
@@ -88,7 +94,7 @@ export function BacklogScreen({
       <PushedPage
         title={backlogCopy.title}
         detail={siteName}
-        back={{ label: tabLabels.home, onPress: onClose }}
+        back={{ label: backLabel, onPress: onClose }}
         hasField
       >
         <BacklogBody {...view} />
@@ -105,7 +111,7 @@ export function BacklogScreen({
 }
 
 /**
- * Backlog under its title, on the pushed page or the Reports tab. It loads
+ * Backlog under its title on the pushed page. It loads
  * only while it shows. Android's host says a failed refresh in its Snackbar.
  */
 export function BacklogBody({

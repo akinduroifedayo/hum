@@ -646,24 +646,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
   const source = (file: string) =>
     readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
-  it("opens from its row, and Back names the tab it returns to", async () => {
-    const onOpen = mock.fn();
-    const entry = mount(
-      world,
-      "pm-compliance/PmComplianceScreens.tsx",
-      "PmComplianceEntry",
-      extra,
-    )
-      .show(() => ({ onOpen }))
-      .at(-1);
-    assert.ok(entry);
-    const [row] = named(entry, "InfoRow");
-    assert.ok(row);
-    assert.equal(row.label, "PM compliance");
-    assert.ok(typeof row.onPress === "function");
-    row.onPress();
-    assert.equal(onOpen.mock.callCount(), 1);
-
+  it("names on Back the tab it returns to", async () => {
     const onPress = mock.fn();
     const back = { label: "Reports", onPress };
     const show = opened(phone().store, true, "ios", {}, null, null, null, back);
@@ -673,13 +656,12 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     assert.equal(onPress.mock.callCount(), 1);
   });
 
-  it("sits above Backlog, which rests while the report covers it", () => {
+  it("opens over the overview, which rests while the report covers it", () => {
     const shell = source("shell/PhoneShell.tsx");
-    const entry = shell.search(
-      /\{tab === "reports" && compliance \? \([\s\S]{0,120}<PmComplianceEntry\s+onOpen=\{\(\) => setComplianceSite\(site\.id\)\}/,
+    assert.match(
+      shell,
+      /<ReportsOverview\s[\s\S]*?onOpenCompliance=\{\(\) => setComplianceSite\(site\.id\)\}/,
     );
-    assert.ok(entry > 0);
-    assert.ok(entry < shell.indexOf("<BacklogBody {...backlogView} />"));
     assert.match(
       shell,
       /const backlogReading = \{[^}]*covered:\s*complianceOpen \|\|/,

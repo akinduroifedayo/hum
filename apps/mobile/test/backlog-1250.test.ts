@@ -271,8 +271,17 @@ function screen(
   });
   return {
     opened,
-    async show({ online = true, covered = false } = {}) {
+    async show({
+      online = true,
+      covered = false,
+      backLabel,
+    }: {
+      online?: boolean;
+      covered?: boolean;
+      backLabel?: string;
+    } = {}) {
       const props = {
+        backLabel,
         store,
         siteName: "Example Bottling",
         timeZone: "America/Chicago",
@@ -395,19 +404,30 @@ describe("the phone's Backlog page", () => {
     );
   });
 
-  it("labels the work order's way back Backlog, from Home's page and the Reports tab", () => {
+  it("names the tab it opened over on its own way back", async () => {
+    const page = screen(phone().store);
+    const label = async (backLabel?: string) =>
+      (
+        named(await page.show({ backLabel }), "PushedPage")[0]?.back as {
+          label: string;
+        }
+      ).label;
+    assert.equal(await label(), "Home");
+    assert.equal(await label("Reports"), "Reports");
+  });
+
+  it("labels the work order's way back Backlog, or Reports from the overview", () => {
     const shell = readFileSync(
       new URL("../src/shell/PhoneShell.tsx", import.meta.url),
       "utf8",
     );
     assert.match(
       shell,
-      /const backlogView = [\s\S]*?setWorkOrderOpen\(\{\s*kind: "page",\s*id,\s*returnLabel: backlogCopy\.title,\s*\}\)/,
+      /const backlogView = [\s\S]*?setWorkOrderOpen\(\{\s*kind: "page",\s*id,\s*returnLabel: backlogOpen \? backlogCopy\.title : tabLabels\.reports,\s*\}\)/,
     );
-    assert.match(shell, /<BacklogScreen[^>]*\{\.\.\.backlogView\}/);
     assert.match(
       shell,
-      /tab === "reports" \? \(\s*backlogView \? \([\s\S]{0,120}<BacklogBody \{\.\.\.backlogView\} \/>/,
+      /<BacklogScreen[^>]*\{\.\.\.backlogView\}[^>]*backLabel=\{tabLabels\[tab\]\}/,
     );
   });
 });

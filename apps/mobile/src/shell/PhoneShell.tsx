@@ -59,7 +59,7 @@ import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
-import { BacklogBody, BacklogScreen } from "../backlog/BacklogScreen";
+import { BacklogScreen } from "../backlog/BacklogScreen";
 import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -112,7 +112,6 @@ import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
-  PmComplianceEntry,
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
@@ -126,6 +125,11 @@ import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { exportEndText, overviewCopy } from "../reports/overview-copy.ts";
+import {
+  ReportsOverview,
+  type ReportsOverviewProps,
+} from "../reports/ReportsOverview";
 import { shownLinkedStatus } from "../requests/linked.ts";
 import {
   MyRequests,
@@ -1188,6 +1192,11 @@ export interface PhoneShellProps {
   recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
   backlogChange?: BacklogChangeStore | null;
+  /** The Reports tab's overview, for the people `backlog` is for. */
+  reportsOverview?: Pick<
+    ReportsOverviewProps,
+    "overview" | "exporter" | "views" | "onLost"
+  > | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1240,6 +1249,7 @@ function Frame({
   recoveryPlan = null,
   backlog = null,
   backlogChange = null,
+  reportsOverview = null,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -1321,6 +1331,7 @@ function Frame({
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
+  useComplianceStore(reportsOverview?.exporter ?? null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -2007,6 +2018,20 @@ function Frame({
       },
     });
   }, [backlogStale, ios, backlog]);
+  // A report export that ends while the person is on another tab.
+  const exported = reportsOverview?.exporter.state().kind ?? "idle";
+  useEffect(() => {
+    const text = exportEndText(exported);
+    if (text === null || tab === "reports") return;
+    setLater({
+      text,
+      ms: UNDO_MS,
+      action: {
+        label: overviewCopy.exportOpen,
+        onPress: () => selectTab("reports"),
+      },
+    });
+  }, [exported]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -2074,9 +2099,7 @@ function Frame({
         ? workOrderCopy.workOrders
         : tab === "requests"
           ? myRequestsTitle
-          : tab === "reports"
-            ? backlogCopy.title
-            : tabLabels[tab],
+          : tabLabels[tab],
     onOpenSheet: () => setSheetOpen(true),
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
@@ -2112,7 +2135,7 @@ function Frame({
           setWorkOrderOpen({
             kind: "page",
             id,
-            returnLabel: backlogCopy.title,
+            returnLabel: backlogOpen ? backlogCopy.title : tabLabels.reports,
           });
         return {
           ...backlogReading,
@@ -2694,7 +2717,13 @@ function Frame({
               ]}
             >
               {inboxPushed || todaySource || roleFrame ? null : (
-                <View style={styles.scrolledTitle}>
+                <View
+                  style={
+                    tab === "reports"
+                      ? styles.reportTitle
+                      : styles.scrolledTitle
+                  }
+                >
                   {register ? (
                     <HumText
                       accessibilityRole="header"
@@ -2716,13 +2745,6 @@ function Frame({
               )}
               {/* Home draws its own title, and this under it (#821). */}
               {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
-              {tab === "reports" && compliance ? (
-                <View style={ios ? styles.reportEntry : styles.moreFlat}>
-                  <PmComplianceEntry
-                    onOpen={() => setComplianceSite(site.id)}
-                  />
-                </View>
-              ) : null}
               {roleFrame ? (
                 <RoleTodayScreen
                   key={roleFrame.key}
@@ -2807,9 +2829,38 @@ function Frame({
                   </View>
                 )
               ) : tab === "reports" ? (
-                backlogView ? (
+                backlogView && reportsOverview ? (
                   <View style={ios ? styles.report : styles.reportFlat}>
-                    <BacklogBody {...backlogView} />
+                    <ReportsOverview
+                      key={site.id}
+                      {...reportsOverview}
+                      backlog={backlogView.store}
+                      compliance={compliance}
+                      siteName={site.name}
+                      timeZone={backlogView.timeZone}
+                      online={backlogView.online}
+                      covered={backlogView.covered || backlogOpen}
+                      openable={backlogView.openable}
+                      change={backlogView.change}
+                      onOpenOrder={backlogView.onOpenOrder}
+                      onOpenBacklog={() => setBacklogSite(site.id)}
+                      onOpenCompliance={() => setComplianceSite(site.id)}
+                      onOpenPm={
+                        pms
+                          ? (pmId) =>
+                              setPmTrailIn({
+                                siteId: site.id,
+                                pms: [
+                                  {
+                                    pmId,
+                                    order: null,
+                                    back: tabLabels.reports,
+                                  },
+                                ],
+                              })
+                          : null
+                      }
+                    />
                   </View>
                 ) : null
               ) : inboxFetching && fetching ? (
@@ -3021,6 +3072,7 @@ function Frame({
           key={`backlog:${site.id}`}
           {...backlogView}
           siteName={site.name}
+          backLabel={tabLabels[tab]}
           onClose={() => setBacklogSite(null)}
         />
       ) : null}
@@ -3473,7 +3525,7 @@ const styles = StyleSheet.create({
   railTab: { flex: 0 },
   moreFlat: { marginHorizontal: -screenMargin },
   report: { gap: spacing.lg },
-  reportEntry: { marginBottom: spacing.lg },
+  reportTitle: { marginBottom: spacing.unit },
   reportFlat: { gap: spacing.md, marginHorizontal: -screenMargin },
   messages: {
     position: "absolute",

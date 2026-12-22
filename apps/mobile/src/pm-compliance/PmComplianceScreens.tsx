@@ -518,14 +518,6 @@ export interface ComplianceReportProps {
     | null;
 }
 
-export function PmComplianceEntry({ onOpen }: { onOpen: () => void }) {
-  return (
-    <Section bare>
-      <InfoRow label={complianceCopy.title} onPress={onOpen} />
-    </Section>
-  );
-}
-
 export function PmComplianceReport({
   store,
   siteName,
