@@ -10,16 +10,20 @@ import {
   homeWidgetFromReportPin,
   ownHomeFilters,
   parseHomePinFilters,
+  type ReportChart,
   type ReportDependent,
+  type ReportPinChange,
   type ReportRefusal,
+  replaceHomeReportPin,
   reportRecordFilters,
+  resolveHomeReportPin,
   type SavedReport,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs } from "./access.ts";
 import { pmShared } from "./pms.ts";
 import { openReport, openReports, shareReports } from "./report-access.ts";
-import type { ReportDependentSource } from "./report-trash.ts";
+import type { ReportDependentSource, ReportUse } from "./report-trash.ts";
 import type { SettingsRefusal } from "./saved-views.ts";
 import { recordsHere } from "./site-records.ts";
 
@@ -27,6 +31,7 @@ const { readablePmSite } = pmShared;
 
 const NOT_FOUND: ReportRefusal = { error: "not_found" };
 const CHANGED: ReportRefusal = { error: "changed" };
+const REPLACEMENT_REFUSED: ReportRefusal = { error: "replacement_refused" };
 
 export type HomeReportPinsService = ReturnType<
   typeof createHomeReportPinsService
@@ -63,52 +68,101 @@ export async function homeReportPinsOf(
   return rows.map((row) => pinOf(row, reports.get(row.report_id) ?? null));
 }
 
+interface VersionedRow extends Row {
+  version: number;
+}
+
+/** What a copied or replaced pin is stored as, and the chart it then shows. */
+async function changedPin(
+  db: PoolClient,
+  { person, site, report }: ReportUse,
+  pin: HomeReportPin,
+  choice: ReportPinChange,
+): Promise<
+  { chart: ReportChart; fields: Record<string, unknown> } | ReportRefusal
+> {
+  if (choice.action === "copy") {
+    const widget = homeWidgetFromReportPin(pin, choice.name);
+    if (!widget) return CHANGED;
+    return {
+      chart: widget.chart,
+      fields: {
+        report_id: null,
+        report_chart_id: null,
+        filters: null,
+        widget: JSON.stringify(widget),
+      },
+    };
+  }
+  const next =
+    choice.report === report.id
+      ? null
+      : await openReport(db, person, site, choice.report);
+  const moved = next && replaceHomeReportPin(pin, next, choice.chart);
+  if (!moved) return REPLACEMENT_REFUSED;
+  return {
+    chart: resolveHomeReportPin(moved, {}),
+    fields: {
+      report_id: moved.report_id,
+      report_chart_id: moved.chart_id,
+      filters: JSON.stringify(moved.filters),
+    },
+  };
+}
+
 /**
  * The person's own pins of a report. One left alone keeps its overrides and
  * shows again once the report is restored, as other people's do unmentioned.
- * A copied one is a widget from then on, and restoring doesn't link it again.
+ * Restoring never links a copied or replaced one again.
  */
 export const pinnedReports: ReportDependentSource = {
   kind: "pin",
-  find: async (db, { person, site, report }) =>
-    (await homeReportPinsOf(db, person, site))
-      .filter(({ report_id }) => report_id === report.id)
-      .map((pin): Omit<ReportDependent, "kind"> => {
-        const name =
-          pin.state === "available" ? homeReportPinName(pin) : report.name;
-        return {
-          id: pin.id,
-          name,
-          actions: homeWidgetFromReportPin(pin, name)
-            ? ["leave", "copy", "remove"]
-            : ["leave", "remove"],
-        };
-      }),
-  async settle(tx, { person, site, report }, choices) {
+  async find(db, { person, site, report }) {
+    const { rows } = await db.query<VersionedRow>(
+      `${SELECT_PIN}, version FROM home_pin
+       WHERE site_id = $1 AND person_id = $2 AND report_id = $3
+         AND deleted_at IS NULL
+       ORDER BY created_at, id`,
+      [site, person, report.id],
+    );
+    return rows.map((row): Omit<ReportDependent, "kind"> => {
+      const pin = pinOf(row, report);
+      const name =
+        pin.state === "available" ? homeReportPinName(pin) : report.name;
+      return {
+        id: pin.id,
+        name,
+        revision: row.version,
+        actions: homeWidgetFromReportPin(pin, name)
+          ? ["leave", "replace", "copy", "remove"]
+          : ["leave", "remove"],
+      };
+    });
+  },
+  async settle(tx, use, choices) {
+    const { person, site, report } = use;
     for (const choice of choices) {
-      const { rows } = await tx.client.query<Row>(
-        `${SELECT_PIN} FROM home_pin
+      if (choice.kind !== "pin") continue;
+      const { rows } = await tx.client.query<VersionedRow>(
+        `${SELECT_PIN}, version FROM home_pin
          WHERE id = $1 AND site_id = $2 AND person_id = $3 AND report_id = $4
            AND deleted_at IS NULL FOR UPDATE`,
         [choice.id, site, person, report.id],
       );
       const row = rows[0];
       if (!row) return CHANGED;
-      if (choice.action !== "copy") {
+      if (choice.action !== "copy" && choice.action !== "replace") {
         await removeRecord(tx, "home_pin", row.id);
         continue;
       }
-      const widget = homeWidgetFromReportPin(pinOf(row, report), choice.name);
-      if (!widget) return CHANGED;
-      const records = reportRecordFilters(widget.chart);
+      if (row.version !== choice.revision) return CHANGED;
+      const pin = pinOf(row, report);
+      const changed = await changedPin(tx.client, use, pin, choice);
+      if ("error" in changed) return changed;
+      const records = reportRecordFilters(changed.chart);
       if (!(await recordsHere(tx.client, site, records)))
         return { error: "record_not_here" };
-      await updateRecord(tx, "home_pin", row.id, {
-        report_id: null,
-        report_chart_id: null,
-        filters: null,
-        widget: JSON.stringify(widget),
-      });
+      await updateRecord(tx, "home_pin", row.id, changed.fields);
     }
     return null;
   },

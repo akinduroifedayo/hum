@@ -213,6 +213,43 @@ export function homeWidgetFromReportPin(
   }
 }
 
+/**
+ * The pin over another report's chart, with the filters it shows now that
+ * aren't its old report's. Null when that chart isn't there or can't take
+ * them all, or when one would lift a limit the old chart didn't have.
+ */
+export function replaceHomeReportPin(
+  pin: HomeReportPin,
+  report: Pick<SavedReport, "id" | "name" | "definition">,
+  chart_id: string,
+): AvailableHomeReportPin | null {
+  if (pin.state === "unavailable") return null;
+  const target = homeReportPinFrom(
+    { id: pin.id, report_id: report.id, chart_id },
+    report,
+    {},
+  );
+  if (target.state === "unavailable") return null;
+  type Limits = Readonly<Partial<Record<HomeFilterField, string | null>>>;
+  const before: Limits = pin.chart.filters;
+  const after: Limits = target.chart.filters;
+  const carried = homeFilterEntries<HomePinFilterRule>(pin.filters).filter(
+    ([field, rule]) =>
+      Object.hasOwn(before, field) &&
+      (Object.hasOwn(after, field) ||
+        rule.from === "home" ||
+        rule.value !== null),
+  );
+  const widens = carried.some(([field, rule]) => {
+    const limit = after[field] ?? null;
+    const lifts = rule.from === "home" || rule.value === null;
+    return lifts && limit !== null && limit !== before[field];
+  });
+  return widens
+    ? null
+    : changeHomeReportPinFilters(target, Object.fromEntries(carried));
+}
+
 export type HomeReportPinCard =
   | { state: "unavailable"; id: string }
   | HomeWidgetCard;

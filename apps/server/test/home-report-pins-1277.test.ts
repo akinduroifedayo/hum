@@ -713,16 +713,23 @@ it("has the database hold a pin to its owner, its source and an open report", as
   );
   await assert.rejects(insert({ site_id: otherSite }), /home_pin_report_at/);
   const { id } = await insert();
-  for (const fields of [
-    { report_id: other.id },
-    { report_chart_id: randomUUID() },
-  ])
-    await assert.rejects(
-      withActor(h.appPool, people.reader, (tx) =>
-        updateRecord(tx, "home_pin", id, fields),
-      ),
-      /home_pin_kept/,
+  const change = (pin: string, fields: object) =>
+    withActor(h.appPool, people.reader, (tx) =>
+      updateRecord(tx, "home_pin", pin, { ...fields }),
     );
+  await assert.rejects(
+    change(id, { report_chart_id: randomUUID() }),
+    /home_pin_kept/,
+  );
+
+  const { id: moving } = await insert();
+  const to = ({ id: report_id, chart }: Report) =>
+    change(moving, { report_id, report_chart_id: chart.id });
+  await assert.rejects(to(other), /home_pin_report_not_open/);
+  await share(other);
+  await to(other);
+  await revoke(other);
+  await assert.rejects(to(report), /home_pin_report_not_open/);
 
   const copy = (fields: object = {}, actor = people.reader) =>
     withActor(h.appPool, actor, (tx) =>

@@ -26,20 +26,43 @@ export interface ReportDependent {
   readonly kind: ReportDependentKind;
   readonly id: string;
   readonly name: string;
+  /** A pin's own revision, to send back when copying or replacing it. */
+  readonly revision?: number;
   /** What this person may do about it now. */
   readonly actions: readonly ReportDependentAction[];
 }
 
+interface ChoiceOf<K extends ReportDependentKind> {
+  readonly kind: K;
+  readonly id: string;
+}
+type Unpinned = Exclude<ReportDependentKind, "pin">;
+
+interface PinChoice extends ChoiceOf<"pin"> {
+  readonly revision: number;
+}
+
 /**
- * What to do about one dependent. Links whose copies share a name share the
- * copy. A pin's copy is a widget in its place, with the name as its title.
+ * Changes a pin in its place on Home, only if it is still as the preview
+ * showed it. A copy is a widget with the name as its title.
  */
-export type ReportDependentChoice = Pick<ReportDependent, "kind" | "id"> &
-  (
-    | { readonly action: "leave" | "remove" }
-    | { readonly action: "replace"; readonly report: string }
-    | { readonly action: "copy"; readonly name: string }
-  );
+export type ReportPinChange =
+  | (PinChoice & {
+      readonly action: "replace";
+      readonly report: string;
+      readonly chart: string;
+    })
+  | (PinChoice & { readonly action: "copy"; readonly name: string });
+
+/** What to do about one dependent. Links whose copies share a name share the copy. */
+export type ReportDependentChoice =
+  | (ChoiceOf<ReportDependentKind> & { readonly action: "leave" | "remove" })
+  | (ChoiceOf<Unpinned> & {
+      readonly action: "replace";
+      readonly report: string;
+    })
+  | (ChoiceOf<Unpinned> & { readonly action: "copy"; readonly name: string })
+  | ReportPinChange;
 
 /** What deleting this revision affects, of what the person may see. */
 export interface ReportDeletion {
@@ -109,31 +132,58 @@ export function redirectReportLinks(
 
 function choiceOf(value: unknown): ReportDependentChoice {
   if (!isObject(value)) throw new ReportProblem("choices");
-  const about = {
-    kind: oneOf(value.kind, dependentKinds, "choices"),
-    id: uuidOf(value.id, "choices"),
-  };
+  const kind = oneOf(value.kind, dependentKinds, "choices");
+  const id = uuidOf(value.id, "choices");
   const action = oneOf(value.action, dependentActions, "choices");
   switch (action) {
     case "replace": {
+      if (kind === "pin") {
+        const given = exactly(
+          value,
+          ["kind", "id", "action", "revision", "report", "chart"],
+          "choices",
+        );
+        return {
+          kind,
+          id,
+          action,
+          revision: revisionOf(given.revision),
+          report: uuidOf(given.report, "choices"),
+          chart: uuidOf(given.chart, "choices"),
+        };
+      }
       const { report } = exactly(
         value,
         ["kind", "id", "action", "report"],
         "choices",
       );
-      return { ...about, action, report: uuidOf(report, "choices") };
+      return { kind, id, action, report: uuidOf(report, "choices") };
     }
     case "copy": {
+      if (kind === "pin") {
+        const given = exactly(
+          value,
+          ["kind", "id", "action", "revision", "name"],
+          "choices",
+        );
+        return {
+          kind,
+          id,
+          action,
+          revision: revisionOf(given.revision),
+          name: nameOf(given.name, "name"),
+        };
+      }
       const { name } = exactly(
         value,
         ["kind", "id", "action", "name"],
         "choices",
       );
-      return { ...about, action, name: nameOf(name, "name") };
+      return { kind, id, action, name: nameOf(name, "name") };
     }
     default:
       exactly(value, ["kind", "id", "action"], "choices");
-      return { ...about, action };
+      return { kind, id, action };
   }
 }
 
@@ -157,15 +207,23 @@ export function parseReportDeletion(body: unknown): ReportDeletion {
       listOf(
         given.dependents,
         (each): ReportDependent => {
+          const pinned = isObject(each) && each.kind === "pin";
           const dependent = exactly(
             each,
-            ["kind", "id", "name", "actions"],
+            [
+              "kind",
+              "id",
+              "name",
+              "actions",
+              ...(pinned ? (["revision"] as const) : []),
+            ],
             "choices",
           );
           return {
             kind: oneOf(dependent.kind, dependentKinds, "choices"),
             id: uuidOf(dependent.id, "id"),
             name: nameOf(dependent.name, "name"),
+            ...(pinned && { revision: revisionOf(dependent.revision) }),
             actions: listOf(
               dependent.actions,
               (action) => oneOf(action, dependentActions, "choices"),

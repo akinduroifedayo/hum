@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  filterReportChart,
   isReportBacklogChart,
   newReportChart,
   parseHomeLayout,
@@ -71,11 +72,11 @@ const missing = (res: Answer) =>
 const plain = (): ReportDefinition => ({
   charts: [newReportChart(randomUUID(), "backlog_count")],
 });
-async function make(definition = plain()) {
+async function make(definition = plain(), who: Who = "owner") {
   const id = randomUUID();
   return parseSavedReport(
     ok(
-      await call("owner", "PUT", `reports/${id}`, {
+      await call(who, "PUT", `reports/${id}`, {
         name: `Report ${id}`,
         revision: 0,
         definition,
@@ -162,7 +163,7 @@ it("offers the owner their own pins as they delete, and never tells of another's
     [first, second].map(({ id }) => ({
       kind: "pin",
       id,
-      actions: ["leave", "copy", "remove"],
+      actions: ["leave", "replace", "copy", "remove"],
     })),
   );
 
@@ -209,8 +210,36 @@ it("removes only the pin chosen, and gives the rest back with their overrides", 
   assert.deepEqual(await pinsOf("reader", report), [theirs]);
 });
 
-const copyOf = (id: string, name = "Kept on Home") =>
-  ({ kind: "pin", id, action: "copy", name }) as const;
+const copyOf = (id: string, revision = 1) =>
+  ({
+    kind: "pin",
+    id,
+    action: "copy",
+    revision,
+    name: "Kept on Home",
+  }) as const;
+const replaceWith = (id: string, revision: number, to: Report, chart = 0) =>
+  ({
+    kind: "pin",
+    id,
+    action: "replace",
+    revision,
+    report: to.id,
+    chart: to.definition.charts[chart]?.id ?? "",
+  }) as const;
+async function revisionOf(report: Report, id: string) {
+  const shown = (await dependents(report)).find((each) => each.id === id);
+  assert.ok(shown?.revision);
+  return shown.revision;
+}
+const followHome = async (id: string, field: string) =>
+  ok(
+    await call("owner", "PATCH", `home-report-pins/${id}/filters`, {
+      filters: { [field]: { from: "home" } },
+    }),
+  );
+const refused = (res: Answer, status: number, error: string) =>
+  assert.deepEqual([res.status, res.body], [status, { error }]);
 const widgetsOf = async (who: Who) =>
   parseHomeWidgets(ok(await call(who, "GET", "home-widgets")));
 const homeOf = async (who: Who) =>
@@ -225,8 +254,7 @@ it("copies a pin into a widget in its place that deleting and restoring never to
   await share(report);
   const left = await pin("owner", report);
   const { id } = await onLine3("owner", (await pin("owner", report)).id);
-  const follows = { filters: { priority: { from: "home" } } };
-  ok(await call("owner", "PATCH", `home-report-pins/${id}/filters`, follows));
+  await followHome(id, "priority");
   const theirs = await onLine3("reader", (await pin("reader", report)).id);
   const before = await homeOf("owner");
   const placements = [
@@ -238,7 +266,7 @@ it("copies a pin into a widget in its place that deleting and restoring never to
   const placed = await homeOf("owner");
 
   const choices = [
-    copyOf(id),
+    copyOf(id, await revisionOf(report, id)),
     { kind: "pin", id: left.id, action: "leave" } as const,
   ];
   const gone = ok(await trash(report, choices));
@@ -266,13 +294,25 @@ it("copies a pin into a widget in its place that deleting and restoring never to
   const back = parseSavedReport(ok(await restore(report)));
   assert.deepEqual(await pinsOf("owner", report), [left]);
   assert.deepEqual(await pinsOf("reader", report), [theirs]);
+  const draft = randomUUID();
+  const replacement = plain();
   ok(
-    await call("owner", "PUT", `reports/${report.id}`, {
+    await call("owner", "PUT", `report-drafts/${draft}`, {
+      report_id: report.id,
+      base: back.revision,
+      revision: 0,
       name: report.name,
-      revision: back.revision,
-      definition: plain(),
+      definition: replacement,
     }),
   );
+  const published = parseSavedReport(
+    ok(
+      await call("owner", "POST", `report-drafts/${draft}/publish`, {
+        revision: 1,
+      }),
+    ),
+  );
+  assert.deepEqual(published.definition, replacement);
   assert.deepEqual(await copied(), widget);
 });
 
@@ -284,8 +324,6 @@ it("copies nothing for a choice that is refused or out of date", async () => {
   const theirs = await pin("reader", report);
   const leave = { kind: "pin", id: second.id, action: "leave" } as const;
   const both = [copyOf(mine.id), leave];
-  const refused = (res: Answer, status: number, error: string) =>
-    assert.deepEqual([res.status, res.body], [status, { error }]);
 
   refused(
     await call("reader", "POST", `reports/${report.id}/trash`, {
@@ -298,14 +336,6 @@ it("copies nothing for a choice that is refused or out of date", async () => {
   refused(await trash(report, [...both, copyOf(theirs.id)]), 409, "changed");
   refused(await trash(report, both, 2), 409, "changed");
   const other = await make();
-  refused(
-    await trash(report, [
-      { kind: "pin", id: mine.id, action: "replace", report: other.id },
-      leave,
-    ]),
-    403,
-    "access_refused",
-  );
 
   const undone = createReportTrash({
     pool: h.appPool,
@@ -339,6 +369,121 @@ it("copies nothing for a choice that is refused or out of date", async () => {
   assert.ok(!made.some(({ id }) => pins.includes(id)));
 });
 
+it("moves a pin to the chart chosen in its place, and restoring leaves it there", async () => {
+  const report = await make();
+  await share(report);
+  const { id } = await onLine3("owner", (await pin("owner", report)).id);
+  await followHome(id, "priority");
+  const theirs = await onLine3("reader", (await pin("reader", report)).id);
+  const charts = [...plain().charts, ...plain().charts];
+  const next = await make({ charts }, "reader");
+  const grant = `reports/${next.id}/grants/${people.owner}`;
+  ok(await call("reader", "PUT", grant, { access: "viewer" }));
+  const placed = await homeOf("owner");
+
+  const choices = [replaceWith(id, await revisionOf(report, id), next, 1)];
+  const gone = ok(await trash(report, choices));
+  const moved = await pinsOf("owner", next);
+  assert.deepEqual(moved, [
+    {
+      id,
+      report_id: next.id,
+      chart_id: charts[1]?.id,
+      state: "available",
+      report_name: next.name,
+      chart: charts[1],
+      filters: {
+        location: { from: "own", value: line3 },
+        priority: { from: "home" },
+      },
+    },
+  ]);
+  assert.deepEqual(await homeOf("owner"), placed);
+  assert.deepEqual(
+    (await pinsOf("reader", report)).map((each) => [each.id, each.state]),
+    [[theirs.id, "unavailable"]],
+  );
+  assert.deepEqual(ok(await trash(report, choices)), gone);
+
+  ok(await restore(report));
+  assert.deepEqual(await pinsOf("owner", report), []);
+  assert.deepEqual(await pinsOf("owner", next), moved);
+  assert.deepEqual(await pinsOf("reader", report), [theirs]);
+});
+
+it("refuses a replacement that isn't open, isn't there or would show more", async () => {
+  const report = await make();
+  const { id } = await onLine3("owner", (await pin("owner", report)).id);
+  const tried = async (to: Report) => {
+    const choice = replaceWith(id, await revisionOf(report, id), to);
+    refused(await trash(report, [choice]), 409, "replacement_refused");
+  };
+  const hidden = await make(plain(), "reader");
+  const deleted = await make();
+  ok(await trash(deleted, []));
+  const open = await make();
+  const parts = await make({
+    charts: [newReportChart(randomUUID(), "parts_issued")],
+  });
+  for (const to of [
+    report,
+    hidden,
+    deleted,
+    { ...open, definition: plain() },
+    parts,
+  ])
+    await tried(to);
+
+  await followHome(id, "location");
+  const chart = newReportChart(randomUUID(), "backlog_count");
+  const limited = filterReportChart(chart, { location: line3 });
+  await tried(await make({ charts: [limited] }));
+
+  const [kept] = await pinsOf("owner", report);
+  assert.ok(kept?.state === "available");
+  assert.deepEqual(kept.filters, { location: { from: "home" } });
+  const choice = replaceWith(id, await revisionOf(report, id), open);
+  ok(await trash(report, [choice]));
+});
+
+it("refuses to copy or move a pin changed since the preview", async () => {
+  const report = await make();
+  const next = await make();
+  const { id } = await pin("owner", report);
+  const seen = await revisionOf(report, id);
+  const changed = await onLine3("owner", id);
+  const now = await revisionOf(report, id);
+  assert.notEqual(now, seen);
+  for (const choice of [copyOf(id, seen), replaceWith(id, seen, next)])
+    refused(await trash(report, [choice]), 409, "changed");
+  assert.deepEqual(await pinsOf("owner", report), [changed]);
+
+  const { pending } = await withActor(h.appPool, people.owner, async (tx) => {
+    await updateRecord(tx, "home_pin", id, { filters: "{}" });
+    const { rows } = await tx.client.query<{ pid: number }>(
+      "SELECT pg_backend_pid() AS pid",
+    );
+    const pending = trash(report, [copyOf(id, now)]);
+    let waiting = false;
+    for (let tries = 0; tries < 200 && !waiting; tries += 1) {
+      const blocked = await h.pool.query(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
+        [rows[0]?.pid],
+      );
+      waiting = blocked.rowCount !== 0;
+      if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(waiting, "the deletion waits for the change to the pin");
+    return { pending };
+  });
+  refused(await pending, 409, "changed");
+  const [kept] = await pinsOf("owner", report);
+  assert.ok(kept?.state === "available");
+  assert.deepEqual(kept.filters, {});
+  assert.ok(!(await widgetsOf("owner")).some((widget) => widget.id === id));
+});
+
 it("still offers a pin whose chart is no longer published", async () => {
   const report = await make();
   const pinned = await pin("owner", report);
@@ -354,14 +499,13 @@ it("still offers a pin whose chart is no longer published", async () => {
       kind: "pin",
       id: pinned.id,
       name: report.name,
+      revision: 1,
       actions: ["leave", "remove"],
     },
   ]);
-  const refused = await trash(report, [copyOf(pinned.id)], 2);
-  assert.deepEqual(
-    [refused.status, refused.body],
-    [403, { error: "access_refused" }],
-  );
+  const other = await make();
+  for (const choice of [copyOf(pinned.id), replaceWith(pinned.id, 1, other)])
+    refused(await trash(report, [choice], 2), 403, "access_refused");
   const remove = { kind: "pin", id: pinned.id, action: "remove" } as const;
   ok(await trash(report, [remove], 2));
   ok(await restore(report));

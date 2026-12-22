@@ -1,6 +1,7 @@
--- 0149's rule, except that a report pin may become a standalone widget (#1293)
--- while its report is open to its person. It keeps its id, so every layout that
--- places it still does. Nothing else a pin is made of can change.
+-- 0149's rule, except that a report pin (#1293) may become a standalone widget
+-- or follow another report, while every report involved is open to its person.
+-- It keeps its id, so every layout that places it still does. Nothing else a
+-- pin is made of can change.
 CREATE OR REPLACE FUNCTION hum_home_pin_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -16,11 +17,14 @@ BEGIN
     END IF;
     IF (NEW.report_id, NEW.report_chart_id)
        IS DISTINCT FROM (OLD.report_id, OLD.report_chart_id) THEN
-      IF NEW.report_id IS NOT NULL OR NEW.widget IS NULL
-         OR OLD.deleted_at IS NOT NULL THEN
+      IF OLD.report_id IS NULL OR OLD.deleted_at IS NOT NULL
+         OR NEW.report_id IS NOT DISTINCT FROM OLD.report_id
+         OR (NEW.report_id IS NULL AND NEW.widget IS NULL) THEN
         RAISE EXCEPTION 'home_pin_kept';
       END IF;
-      IF hum_report_access(OLD.report_id, OLD.person_id) IS NULL THEN
+      IF hum_report_access(OLD.report_id, OLD.person_id) IS NULL
+         OR (NEW.report_id IS NOT NULL
+           AND hum_report_access(NEW.report_id, NEW.person_id) IS NULL) THEN
         RAISE EXCEPTION 'home_pin_report_not_open';
       END IF;
     END IF;
