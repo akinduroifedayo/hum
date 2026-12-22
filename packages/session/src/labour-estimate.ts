@@ -43,9 +43,9 @@ export function labourEstimate(plan: LabourPlan): LabourEstimate {
     : { kind: "override", hundredths: hundredthsOf(override) };
 }
 
-/** Known hours, rounded half up once to one decimal, and the orders left out. */
-export function labourTotal(plans: readonly LabourPlan[]): {
-  hours: number;
+/** Known hours in exact hundredths, and the orders left out. */
+export function labourSum(plans: readonly LabourPlan[]): {
+  hundredths: number;
   missing: number;
 } {
   let hundredths = 0;
@@ -55,6 +55,15 @@ export function labourTotal(plans: readonly LabourPlan[]): {
     if (estimate.kind === "missing") missing += 1;
     else hundredths += estimate.hundredths;
   }
+  return { hundredths, missing };
+}
+
+/** Known hours, rounded half up once to one decimal, and the orders left out. */
+export function labourTotal(plans: readonly LabourPlan[]): {
+  hours: number;
+  missing: number;
+} {
+  const { hundredths, missing } = labourSum(plans);
   return { hours: Math.floor((hundredths + 5) / 10) / 10, missing };
 }
 

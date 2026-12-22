@@ -1,7 +1,9 @@
 import {
+  type PmComplianceFilters,
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
   parsePmRecoveryAnswer,
+  pmComplianceSummaryQuery,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import {
@@ -24,9 +26,13 @@ export function createPmComplianceApi(fetchImpl: Fetch = humFetch) {
   const base = (site: string) =>
     `/api/sites/${encodeURIComponent(site)}/pm-compliance`;
   return {
-    summary: (site: string, range: PmComplianceRange) =>
+    summary: (
+      site: string,
+      range: PmComplianceRange,
+      filters?: PmComplianceFilters,
+    ) =>
       call(
-        `${base(site)}?${pmComplianceQuery(range)}`,
+        `${base(site)}?${pmComplianceSummaryQuery(range, filters)}`,
         { method: "GET" },
         parsePmComplianceAnswer,
       ),

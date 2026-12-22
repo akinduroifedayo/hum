@@ -1,6 +1,7 @@
 import type {
   PmComplianceAnswer,
   PmComplianceCyclesAnswer,
+  PmComplianceFilters,
   PmRecoveryAnswer,
 } from "@hum/session";
 import type { Saved } from "../asset-types/cache.ts";
@@ -14,6 +15,7 @@ import {
   type PmComplianceScope,
   rangeKey,
   scopeKey,
+  summaryKey,
 } from "./model.ts";
 
 export interface Slot<T> {
@@ -22,12 +24,18 @@ export interface Slot<T> {
 }
 
 export interface ComplianceStore {
-  summary(range: PmComplianceRange): Slot<PmComplianceAnswer>;
+  summary(
+    range: PmComplianceRange,
+    filters?: PmComplianceFilters,
+  ): Slot<PmComplianceAnswer>;
   cycles(
     range: PmComplianceRange,
     scope: PmComplianceScope,
   ): Slot<PmComplianceCyclesAnswer>;
-  loadSummary(range: PmComplianceRange): Promise<LoadStatus>;
+  loadSummary(
+    range: PmComplianceRange,
+    filters?: PmComplianceFilters,
+  ): Promise<LoadStatus>;
   loadCycles(
     range: PmComplianceRange,
     scope: PmComplianceScope,
@@ -117,11 +125,12 @@ export function complianceStore({
     running.set(key, done);
     return done;
   };
-  const summaryKey = (range: PmComplianceRange) => `summary:${rangeKey(range)}`;
   const cyclesKey = (range: PmComplianceRange, scope: PmComplianceScope) =>
     `cycles:${rangeKey(range)}:${scopeKey(scope)}`;
-  const summary = (range: PmComplianceRange) =>
-    slot(summaryKey(range), () => cache.summary(rangeKey(range)));
+  const summary = (range: PmComplianceRange, filters?: PmComplianceFilters) => {
+    const key = summaryKey(range, filters);
+    return slot(`summary:${key}`, () => cache.summary(key));
+  };
   const cycles = (range: PmComplianceRange, scope: PmComplianceScope) =>
     slot(cyclesKey(range, scope), () =>
       cache.cycles(rangeKey(range), scopeKey(scope)),
@@ -138,13 +147,15 @@ export function complianceStore({
         () => api.recovery(),
         () => {},
       ),
-    loadSummary: (range) =>
-      load(
-        summaryKey(range),
-        () => summary(range),
-        () => api.summary(range),
-        (value, at) => cache.saveSummary(rangeKey(range), value, at),
-      ),
+    loadSummary: (range, filters) => {
+      const key = summaryKey(range, filters);
+      return load(
+        `summary:${key}`,
+        () => summary(range, filters),
+        () => api.summary(range, filters),
+        (value, at) => cache.saveSummary(key, value, at),
+      );
+    },
     loadCycles: (range, scope) =>
       load(
         cyclesKey(range, scope),

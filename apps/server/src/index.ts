@@ -17,6 +17,7 @@ import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
 import { createBacklogService } from "./backlog.ts";
+import { createBacklogViewsService } from "./backlog-views.ts";
 import { createCloseOutDrafts } from "./close-out-draft.ts";
 import { createCommentsService } from "./comments.ts";
 import { createConflictsService } from "./conflicts.ts";
@@ -30,6 +31,8 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeLayoutsService } from "./home-layouts.ts";
+import { createHomePinsService } from "./home-pins.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
@@ -57,6 +60,7 @@ import { createPartsService } from "./parts.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { createPmComplianceService } from "./pm-compliance.ts";
+import { createPmComplianceViewsService } from "./pm-compliance-views.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
@@ -330,7 +334,11 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
+      backlogViews: createBacklogViewsService({ pool }),
+      homePins: createHomePinsService({ pool }),
+      homeLayouts: createHomeLayoutsService({ pool }),
       pmCompliance: createPmComplianceService({ pool }),
+      pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

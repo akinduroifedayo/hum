@@ -1,10 +1,12 @@
-import type {
-  PmComplianceRange,
-  PmComplianceScope,
-  PmComplianceState,
-  PmComplianceSubset,
-  PmCycleOutcome,
-  PmRecoveryStatus,
+import {
+  type PmComplianceFilters,
+  type PmComplianceRange,
+  type PmComplianceScope,
+  type PmComplianceState,
+  type PmComplianceSubset,
+  type PmCycleOutcome,
+  type PmRecoveryStatus,
+  pmComplianceFiltersQuery,
 } from "@hum/session";
 import type { IconName } from "../shell/icons";
 
@@ -41,6 +43,15 @@ export const recoveryIcons: Record<PmRecoveryStatus | "unknown", IconName> = {
 
 export function rangeKey(range: PmComplianceRange): string {
   return range.kind === "days" ? `d${range.days}` : `${range.from}/${range.to}`;
+}
+
+/** The whole site keeps its range's own key, so a pin and Reports share a copy. */
+export function summaryKey(
+  range: PmComplianceRange,
+  filters?: PmComplianceFilters,
+): string {
+  const part = filters ? pmComplianceFiltersQuery(filters) : "";
+  return part ? `${rangeKey(range)}?${part}` : rangeKey(range);
 }
 
 export function opens(count: number): boolean {
