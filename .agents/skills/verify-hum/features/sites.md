@@ -17,6 +17,8 @@ Preconditions: Ada’s company Admin account, online, with only Dallas Plant 02 
 1. On web select `+ New site`, or on phone `New site`. Enter `Verification Annex`, short code `VA`, Chicago time zone and USD. Choose `Create site` on web or `Save` on phone.
 2. Reopen Sites and inspect the new site's details. Verify its name, code, zone and currency against the row in `GET /api/sites`. Switch via the site badge or phone site sheet, verify the new current site, and switch back to D02.
 
+3. On the existing site, open the Backlog limits fields as Ada. Set a positive order limit and a positive labour limit independently. Try zero and a negative value and verify the saved limits remain. Clear one limit, check that the other remains, and compare `GET /api/sites/:siteId/backlog-limits` with the whole-site Backlog report. Restore the starting values.
+
 ## Gotchas
 
 Only a company Admin creates sites. Use a fresh fixture per independent creation test, since short codes must be unique. Changing sites initially needs a connection on a phone that has never opened the site.

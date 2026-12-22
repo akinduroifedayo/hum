@@ -8,7 +8,7 @@ Open a field edit, read its before/after values, filter the ledger by record or 
 
 ## How to get to it (user POV)
 
-Web: open a record → `Activity`, or use Ada's `Settings` → `Audit trail`. iPhone and Pixel: open the record’s `Activity`, or Ada's site sheet → `Manage` → `Audit trail`.
+Web: open a record → `Activity`, or use Ada's `Manage` → `Audit trail`. iPhone and Pixel: open the record’s `Activity`, or Ada's site sheet → `Manage` → `Audit trail`.
 
 ## Driving it with the browser and native controls
 
