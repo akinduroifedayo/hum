@@ -514,6 +514,32 @@ describe("confirming a draft week (#175)", () => {
     assert.deepEqual([late.status, late.body], [400, { error: "bad_request" }]);
   });
 
+  it("asks for no reason of its own when the week was locked meanwhile, unlike a recovery plan (#1265)", async () => {
+    const site = await freshSite();
+    const belt = await workOrder(site, "Replace belt", 5);
+    const week = `/api/sites/${site.id}/weeks/${WEEK}`;
+    const locked = await call("planner", "POST", `${week}/lock`, {});
+    assert.equal(locked.status, 200, JSON.stringify(locked.body));
+    const res = await call("planner", "POST", `${site.draft}/confirm`, {
+      placements: [
+        {
+          work_order_id: belt.id,
+          version: belt.version,
+          day: WED,
+          shift_id: site.day,
+          crew_id: site.crewA,
+        },
+      ],
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal((await read(belt.id)).status, "scheduled");
+    const { changes } = (await call("planner", "GET", week)).body;
+    assert.deepEqual(
+      changes.map((c: Body) => [c.work_order_id, c.to_day, c.reason]),
+      [[belt.id, WED, null]],
+    );
+  });
+
   it("takes a Planner's own placements with AI off", async () => {
     const site = await freshSite();
     const belt = await workOrder(site, "Replace belt", 5);

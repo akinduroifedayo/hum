@@ -310,6 +310,9 @@ export interface WorkOrderChoices {
   scroll: { list: number; queue: number };
 }
 
+/** The board to open once: the queue, the week, or the week with its recovery plan (#1265). */
+export type WorkOrdersOpening = boolean | "week" | { recoveryWeek: string };
+
 export interface WorkOrdersPageProps {
   reservationClient?: ReservationClient;
   purchaseParts?: PartsApi | undefined;
@@ -342,7 +345,7 @@ export interface WorkOrdersPageProps {
   /** Open the Requests board, or one request on it, once. */
   requestsOpening?: boolean | string;
   onRequestsOpened?: () => void;
-  workOrdersOpening?: boolean | "week";
+  workOrdersOpening?: WorkOrdersOpening;
   onWorkOrdersOpened?: () => void;
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
@@ -413,6 +416,10 @@ export function WorkOrdersPage({
   );
   const [board, setBoard] = useState<Board>(restored?.board ?? "work_orders");
   const [requestOpening, setRequestOpening] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<{
+    week: string;
+    started: boolean;
+  } | null>(null);
   const works = useWorkOrders({
     api,
     siteId: site.id,
@@ -593,7 +600,12 @@ export function WorkOrdersPage({
     if (!workOrdersOpening) return;
     setRequestOpening(null);
     setSelected(null);
-    setBoard(workOrdersOpening === "week" ? "week" : "work_orders");
+    const week =
+      typeof workOrdersOpening === "object"
+        ? workOrdersOpening.recoveryWeek
+        : null;
+    setRecovery(week === null ? null : { week, started: false });
+    setBoard(workOrdersOpening === true ? "work_orders" : "week");
     onWorkOrdersOpened?.();
   }, [workOrdersOpening, onWorkOrdersOpened]);
 
@@ -1292,6 +1304,11 @@ export function WorkOrdersPage({
       <>
         {boardBar}
         <PlannerWeekPage
+          key={recovery?.week ?? "week"}
+          recoveryWeek={recovery?.started ? undefined : recovery?.week}
+          onRecoveryStarted={() =>
+            setRecovery((was) => was && { ...was, started: true })
+          }
           siteId={site.id}
           siteName={site.name}
           timeZone={site.time_zone}

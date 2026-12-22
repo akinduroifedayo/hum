@@ -176,6 +176,7 @@ import {
 } from "../priority/PrioritySettingsPage.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
+import { RecoveryPlanPlate } from "../reports/RecoveryPlanPlate.tsx";
 import { type ReportView, ReportViews } from "../reports/ReportViews.tsx";
 import { useBacklog } from "../reports/useBacklog.ts";
 import { usePmCompliance } from "../reports/usePmCompliance.ts";
@@ -211,6 +212,7 @@ import type { TriageApi } from "../triage-api.ts";
 import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
 import {
   type WorkOrderChoices,
+  type WorkOrdersOpening,
   WorkOrdersPage,
 } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -1417,14 +1419,13 @@ export function Shell({
     )
       guard(() => leavePage(() => setPage(next)));
   };
-  const [workOrdersOpening, setWorkOrdersOpening] = useState<boolean | "week">(
-    false,
-  );
+  const [workOrdersOpening, setWorkOrdersOpening] =
+    useState<WorkOrdersOpening>(false);
   const clearWorkOrdersOpening = useCallback(
     () => setWorkOrdersOpening(false),
     [],
   );
-  const openBoard = (board: true | "week") =>
+  const openBoard = (board: Exclude<WorkOrdersOpening, false>) =>
     guard(() =>
       leavePage(() => {
         setWorkOrdersOpening(board);
@@ -2636,7 +2637,31 @@ export function Shell({
           ) : settings === "reports" ? (
             <PmComplianceReport
               pmc={pmCompliance}
+              planning={
+                workOrders?.schedule && mayHere(session, "planWorkOrders")
+                  ? {
+                      siteId: site.id,
+                      schedule: workOrders.schedule,
+                      onSaved: (text) => notify(text, true),
+                      onRefused: sites.onSitesChanged,
+                    }
+                  : undefined
+              }
               views={reportViews}
+              recoveryPlan={(changes) =>
+                workOrders ? (
+                  <RecoveryPlanPlate
+                    key={`${site.id}:${mayHere(session, "planWorkOrders")}`}
+                    siteId={site.id}
+                    changes={changes}
+                    online={sites.online}
+                    timeZone={site.time_zone}
+                    onReview={(recoveryWeek) => openBoard({ recoveryWeek })}
+                    onOpenPlanner={() => openBoard("week")}
+                    onSignedOut={sites.onSitesChanged}
+                  />
+                ) : null
+              }
               onOpenOrder={
                 workOrders
                   ? (orderId) => {

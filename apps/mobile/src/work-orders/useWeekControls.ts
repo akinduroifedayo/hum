@@ -1,4 +1,11 @@
-import { proposeWeekDraft, type WorkOrder } from "@hum/session";
+import { t } from "@hum/i18n/mobile";
+import {
+  proposeWeekDraft,
+  recoveryDraftContext,
+  recoveryDraftOf,
+  recoveryNeedsReason,
+  type WorkOrder,
+} from "@hum/session";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import type { Answer } from "../auth/api.ts";
@@ -15,6 +22,7 @@ import type { WeekOption } from "./WeekParts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 import type { WeekError } from "./week-api.ts";
 import {
+  moveReasonMessage,
   type WeekAnswer,
   weekActionsOf,
   weekBandOf,
@@ -59,6 +67,10 @@ export function useWeekControls({
     draftRequest.current = null;
     dispatch({ type: "stop" });
   };
+  const [recovery, setRecovery] = useState<ReturnType<
+    typeof recoveryDraftOf
+  > | null>(null);
+  const recovering = useRef(false);
   const [draftAvailable, setDraftAvailable] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -89,12 +101,13 @@ export function useWeekControls({
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const draftCtx = {
+  const weekCtx = {
     weekStart,
     orders: data.orders,
     shifts: data.schedule.shifts,
     crews: data.schedule.crews,
   };
+  const draftCtx = recovery ? recoveryDraftContext(weekCtx, recovery) : weekCtx;
 
   const weekCall = async (
     call: () => Promise<Answer<WeekAnswer, WeekError>>,
@@ -114,6 +127,7 @@ export function useWeekControls({
 
   const startDraft = async () => {
     if (!api) return;
+    recovering.current = false;
     dispatch({ type: "start" });
     if (!hasDraftableWork(backlog)) {
       dispatch({ type: "nothing" });
@@ -133,15 +147,55 @@ export function useWeekControls({
       dispatch({ type: "stop" });
       return;
     }
+    setRecovery(null);
     dispatch({
       type: "received",
       proposal: proposeWeekDraft({
-        ...draftCtx,
+        ...weekCtx,
         placements: res.value.placements,
       }),
       held: res.value.held,
     });
   };
+
+  const startRecovery = async () => {
+    if (!api) return;
+    recovering.current = true;
+    dispatch({ type: "start" });
+    const request = api.recoveryPlan(weekStart);
+    draftRequest.current = request;
+    const res = await request;
+    if (request !== draftRequest.current) return;
+    draftRequest.current = null;
+    if (res.kind !== "ok" || !res.value.can_apply) {
+      dispatch({ type: "failed" });
+      return;
+    }
+    const plan = recoveryDraftOf(res.value);
+    if (plan.placements.length === 0) {
+      dispatch({ type: "nothing" });
+      return;
+    }
+    setRecovery(plan);
+    dispatch({
+      type: "received",
+      proposal: proposeWeekDraft({
+        ...recoveryDraftContext(weekCtx, plan),
+        placements: plan.placements,
+      }),
+      held: plan.held,
+    });
+  };
+  const retryDraft = () =>
+    recovering.current ? startRecovery() : startDraft();
+
+  /** The recovery plan changes a locked week, so Confirm asks why. */
+  const needsReason =
+    recovery !== null &&
+    draft.kind === "open" &&
+    draft.proposal.rows.some((row) =>
+      recoveryNeedsReason(recovery.locked_weeks, row.order, row),
+    );
 
   const confirmDraft = async () => {
     if (draft.kind !== "open") return;
@@ -154,12 +208,32 @@ export function useWeekControls({
       dispatch({ type: "refused", rows: plan.rows });
       return;
     }
+    const problem = needsReason ? moveReasonMessage(draft.reason) : null;
+    if (problem) {
+      dispatch({ type: "reasonRefused", problem });
+      return;
+    }
+    const reason = needsReason ? draft.reason.trim() : null;
     dispatch({ type: "confirming" });
-    const res = await api.confirm(weekStart, plan.placements);
+    const res = await (recovery
+      ? api.confirmRecovery(weekStart, plan.placements, reason)
+      : api.confirm(weekStart, plan.placements));
     if (res.kind === "ok") {
       dispatch({ type: "confirmed" });
       data.week?.refresh();
       setToast(confirmedText(res.value.scheduled, res.value.left_in_backlog));
+      return;
+    }
+    if (res.kind === "refused" && res.error.error === "recovery_taken") {
+      dispatch({ type: "stop" });
+      data.week?.refresh();
+      setToast(t("mobile.pm-recovery-plan.taken"));
+      return;
+    }
+    if (res.kind === "refused" && res.error.error === "reason_required") {
+      dispatch({ type: "stop" });
+      data.week?.refresh();
+      setToast(t("mobile.pm-recovery-plan.locked"));
       return;
     }
     if (res.kind === "refused" && "rows" in res.error) {
@@ -251,7 +325,9 @@ export function useWeekControls({
     draft,
     dispatch,
     draftCtx,
-    startDraft,
+    needsReason,
+    startRecovery,
+    retryDraft,
     stopDraft,
     confirmDraft,
     toast,

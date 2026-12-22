@@ -726,6 +726,27 @@ details.pmc-cycles-note {
     min-height: 44px;
   }
 }
+.pmc-recovery-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-xl);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pmc-recovery-note {
+  margin: 0;
+}
+@container (width < 460px) {
+  .pmc-cycle-rows.is-choosing .pmc-cycle-record {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  .pmc-cycle-rows.is-choosing .hum-item-actions {
+    flex-basis: 100%;
+  }
+}
 .pmc-cycle-status {
   display: flex;
   align-items: center;

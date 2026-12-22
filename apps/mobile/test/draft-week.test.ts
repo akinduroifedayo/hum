@@ -408,6 +408,26 @@ describe("confirming a Draft week", () => {
     assert.equal(fixed.kind === "open" && Object.keys(fixed.flags).length, 0);
   });
 
+  it("keeps the Planner's own reason through a failed confirm, and asks before discarding it (#1265)", () => {
+    assert.deepEqual([open().reason, open().reasonProblem], ["", null]);
+    const refused = draftReducer(open(), {
+      type: "reasonRefused",
+      problem: "Add a reason",
+    });
+    assert.equal(
+      refused.kind === "open" && refused.reasonProblem,
+      "Add a reason",
+    );
+    const typed = draftReducer(refused, { type: "reason", text: "Late parts" });
+    assert.equal(typed.kind === "open" && typed.reasonProblem, null);
+    const failed = draftReducer(draftReducer(typed, { type: "confirming" }), {
+      type: "confirmFailed",
+    });
+    assert.equal(failed.kind === "open" && failed.reason, "Late parts");
+    const asking = draftReducer(failed, { type: "cancel" });
+    assert.equal(asking.kind === "open" && asking.askDiscard, true);
+  });
+
   it("keeps the draft when the confirm doesn't reach Hum, and closes it once confirmed", () => {
     const failed = draftReducer(draftReducer(open(), { type: "confirming" }), {
       type: "confirmFailed",

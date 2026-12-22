@@ -98,11 +98,14 @@ import {
  */
 export function WeekBar({
   fromToday,
+  returnLabel,
   onClose,
   onOptions,
   menu,
 }: {
   fromToday?: boolean | undefined;
+  /** The page Back returns to, when it isn't Today or Work orders. */
+  returnLabel?: string | undefined;
   onClose: () => void;
   onOptions: (() => void) | null;
   /** The options for iOS's pull-down; Android's More opens the sheet instead. */
@@ -113,11 +116,13 @@ export function WeekBar({
       kind="screen"
       title={null}
       back={{
-        label: fromToday
-          ? t("mobile.shell.copy.tabLabels.home")
-          : t(
-              "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
-            ),
+        label:
+          returnLabel ??
+          (fromToday
+            ? t("mobile.shell.copy.tabLabels.home")
+            : t(
+                "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
+              )),
         onPress: onClose,
       }}
       trailing={
@@ -136,6 +141,10 @@ export function WeekBar({
 export interface PlannerWeekScreenProps {
   data: PhoneWorkOrders;
   fromToday?: boolean | undefined;
+  returnLabel?: string | undefined;
+  /** Opens on this week with its recovery plan to review, once (#1265). */
+  recoveryWeek?: string | undefined;
+  onRecoveryStarted?: () => void;
   onClose: () => void;
   onOpenOrder: (id: string) => void;
   onMessage: (text: string) => void;
@@ -157,6 +166,9 @@ type Placed = { ok: true } | { ok: false; error: string };
 export function PlannerWeekScreen({
   data,
   fromToday,
+  returnLabel,
+  recoveryWeek,
+  onRecoveryStarted,
   onClose,
   onOpenOrder,
   onMessage,
@@ -172,7 +184,9 @@ export function PlannerWeekScreen({
     () => siteToday(new Date(), data.timeZone),
     [data.timeZone],
   );
-  const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(today));
+  const [weekStart, setWeekStart] = useState<string>(
+    () => recoveryWeek ?? weekStartOf(today),
+  );
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [metrics, setMetrics] = useState(false);
   const summaryFade = useDisclosure(metrics);
@@ -253,7 +267,9 @@ export function PlannerWeekScreen({
     draft,
     dispatch,
     draftCtx,
-    startDraft,
+    needsReason,
+    startRecovery,
+    retryDraft,
     stopDraft,
     confirmDraft,
     toast,
@@ -267,6 +283,12 @@ export function PlannerWeekScreen({
     weekStart,
     backlog: week.backlogAll.map((c) => c.order),
   });
+  const mayRecover = canSchedule && api !== null;
+  useEffect(() => {
+    if (!recoveryWeek || !mayRecover) return;
+    onRecoveryStarted?.();
+    void startRecovery();
+  }, [recoveryWeek, mayRecover]);
 
   useEffect(() => {
     if (!week.days.some((d) => d.day === selectedDay)) {
@@ -664,6 +686,7 @@ export function PlannerWeekScreen({
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <WeekBar
         fromToday={fromToday}
+        returnLabel={returnLabel}
         onClose={onClose}
         // More only with an action to pick: the offline note alone isn't
         // one (design lead, #717 issuecomment-7561665155).
@@ -758,7 +781,7 @@ export function PlannerWeekScreen({
                 state={draft.kind}
                 weekStart={weekStart}
                 onStop={stopDraft}
-                onRetry={() => void startDraft()}
+                onRetry={() => void retryDraft()}
                 onDismiss={() => dispatch({ type: "dismiss" })}
               />
             ) : null}
@@ -1509,6 +1532,7 @@ export function PlannerWeekScreen({
             short: `${d.shortWeekday} ${d.dayNumber}`,
           }))}
           crews={activeCrews}
+          needsReason={needsReason}
           dispatch={dispatch}
           onConfirm={() => void confirmDraft()}
         />

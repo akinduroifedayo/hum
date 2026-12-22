@@ -236,6 +236,7 @@ import {
 import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
+import { readRecoveryConfirm } from "./pm-recovery-suggestion.ts";
 import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
 import type { PurchasingService } from "./purchasing.ts";
@@ -3723,7 +3724,9 @@ export function createApp({
             ? 403
             : result.error === "not_found"
               ? 404
-              : 400,
+              : "review" in result
+                ? 409
+                : 400,
         );
       return c.json(result);
     };
@@ -3752,6 +3755,45 @@ export function createApp({
     app.get(
       "/api/sites/:siteId/pm-compliance/recovery",
       reportRoute((person, site) => pmCompliance.recovery(person, site)),
+    );
+    const planPath = "/api/sites/:siteId/weeks/:weekStart/recovery-plan";
+    app.get(planPath, async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await pmCompliance.recoveryPlan(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+      );
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+    app.post(`${planPath}/confirm`, async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const confirm = readRecoveryConfirm(await readBody(c));
+      if (!confirm) return c.json({ error: "bad_request" }, 400);
+      const result = await pmCompliance.confirmRecoveryPlan(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+        confirm,
+      );
+      if (!("error" in result)) return c.json(result);
+      if ("rows" in result || result.error === "reason_required")
+        return c.json(result, 409);
+      return c.json(result, result.error === "role_refused" ? 403 : 404);
+    });
+    app.post(
+      "/api/sites/:siteId/pm-compliance/recovery/review",
+      reportRoute(async (person, site, c) =>
+        pmCompliance.reviewRecovery(person, site, await readBody(c)),
+      ),
+    );
+    app.post(
+      "/api/sites/:siteId/pm-compliance/recovery/confirm",
+      reportRoute(async (person, site, c) =>
+        pmCompliance.confirmRecovery(person, site, await readBody(c)),
+      ),
     );
     app.put(
       "/api/sites/:siteId/pm-compliance-target",

@@ -306,6 +306,22 @@ describe("confirming", () => {
     );
   });
 
+  it("keeps the Planner's own reason through a failed confirm, and asks before discarding it (#1265)", () => {
+    const open = opened([at(BELT, "2026-12-08")]);
+    assert.deepEqual([open.reason, open.reasonMissing], ["", false]);
+    const missing = draftReducer(open, { type: "reasonMissing" });
+    const blank = draftReducer(missing, { type: "reason", text: "  " });
+    assert.equal(blank.kind === "open" && blank.reasonMissing, true);
+    const typed = draftReducer(blank, { type: "reason", text: "Late parts" });
+    assert.equal(typed.kind === "open" && typed.reasonMissing, false);
+    const failed = draftReducer(draftReducer(typed, { type: "confirming" }), {
+      type: "confirmFailed",
+    });
+    assert.equal(failed.kind === "open" && failed.reason, "Late parts");
+    const asking = draftReducer(failed, { type: "cancel" });
+    assert.equal(asking.kind === "open" && asking.askingDiscard, true);
+  });
+
   it("keeps the draft open when the confirm fails", () => {
     const open = opened([at(BELT, "2026-12-08")]);
     const failed = draftReducer(draftReducer(open, { type: "confirming" }), {

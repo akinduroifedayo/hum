@@ -35,8 +35,10 @@ import {
   draftViewOf,
   editPreviewOf,
 } from "./draft-week.ts";
+import { ReasonField } from "./WeekLockSheets";
 import { ProposalMarker, WeekTaskModal } from "./WeekParts";
 import { PmReading } from "./WeekPmParts";
+import { weekCopy } from "./week-lock.ts";
 
 type OpenDraft = Extract<DraftState, { kind: "open" }>;
 
@@ -51,6 +53,7 @@ export function DraftWeekSheet({
   people,
   days,
   crews,
+  needsReason,
   dispatch,
   onConfirm,
   draftPms = null,
@@ -60,6 +63,8 @@ export function DraftWeekSheet({
   people: readonly SitePerson[];
   days: readonly { day: string; label: string; short: string }[];
   crews: readonly SiteCrew[];
+  /** A recovery plan that changes a locked week asks why, as placing by hand does. */
+  needsReason: boolean;
   dispatch: (action: DraftAction) => void;
   onConfirm: () => void;
   /** The week's PM answer: readings, groups and the inside-window count (#533). */
@@ -85,6 +90,11 @@ export function DraftWeekSheet({
     const target = flaggedRef.current;
     if (target) AccessibilityInfo.sendAccessibilityEvent(target, "focus");
   }, [view.flagged, state.flags, state.proposal]);
+
+  useEffect(() => {
+    if (state.reasonProblem)
+      scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [state.reasonProblem]);
 
   useEffect(() => {
     if (!state.askDiscard) return;
@@ -250,6 +260,15 @@ export function DraftWeekSheet({
                       </HumText>
                     ) : null}
                   </View>
+                  {needsReason ? (
+                    <ReasonField
+                      label={weekCopy.moveReason}
+                      helper={weekCopy.moveHelper}
+                      value={state.reason}
+                      onChange={(text) => dispatch({ type: "reason", text })}
+                      message={state.reasonProblem}
+                    />
+                  ) : null}
                   {impact.overloads.map((cell) => (
                     <View style={styles.problem} key={cell.key}>
                       <Icon name="warning" size={16} color={colors.amberText} />

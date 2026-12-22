@@ -9,6 +9,7 @@ import {
   humMarkTiles,
   type LabelRecord,
   mayHere,
+  type PmRecoveryPlanApi,
   purchaseCopy,
   type Session,
   siteToday,
@@ -113,6 +114,7 @@ import {
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
+import { RecoveryPlanSection } from "../pm-compliance/RecoveryPlanSection";
 import type { ComplianceStore } from "../pm-compliance/store.ts";
 import { AssetPmsSection } from "../pms/AssetPmsSection";
 import { pmCopy } from "../pms/copy.ts";
@@ -1180,6 +1182,8 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for anyone but a guest who reads its records (#523, #1263). */
   compliance?: ComplianceStore | null;
+  /** Reviews and saves changes to the recovery list's work, for a Planner. */
+  recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
@@ -1230,6 +1234,7 @@ function Frame({
   ownRequests,
   syncedAt = null,
   compliance = null,
+  recoveryPlan = null,
   backlog = null,
   parts = null,
   purchaseOrder,
@@ -3009,6 +3014,47 @@ function Frame({
                   visible: reportOrders,
                   open: (id, source) =>
                     setWorkOrderOpen({ kind: "page", id, returnLabel: source }),
+                }
+              : null
+          }
+          recoveryPlan={(changes) =>
+            workData?.week ? (
+              <RecoveryPlanSection
+                key={plans ? "planner" : "reader"}
+                api={workData.week.api}
+                changes={changes}
+                online={status.connection === "online"}
+                covered={pmTrail.length > 0 || workOrderOpen !== null}
+                timeZone={site.time_zone}
+                onReview={(recoveryWeek) =>
+                  setWorkOrderOpen({
+                    kind: "week",
+                    recoveryWeek,
+                    returnLabel: t("mobile.pm-recovery.title"),
+                  })
+                }
+                onOpenPlanner={() =>
+                  setWorkOrderOpen({
+                    kind: "week",
+                    returnLabel: t("mobile.pm-recovery.title"),
+                  })
+                }
+              />
+            ) : null
+          }
+          planning={
+            recoveryPlan && workOrders && plans
+              ? {
+                  api: recoveryPlan,
+                  schedule: workOrders.schedule,
+                  onSaved: (text) => {
+                    showMessage(text);
+                    workOrders.week?.refresh();
+                  },
+                  onRefused: () => {
+                    showMessage(purchaseCopy.denied);
+                    workOrders.week?.refresh();
+                  },
                 }
               : null
           }
