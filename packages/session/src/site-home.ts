@@ -181,25 +181,214 @@ const empty = (scope: SiteHomeScope | null): SiteHomeState => ({
   returnTo: null,
 });
 
+type Dated = Pick<SitePerformance, "as_of" | "range">;
+
+const newer = (a: Dated, b: Dated) => Date.parse(a.as_of) > Date.parse(b.as_of);
+const sameDays = ({ range: a }: Dated, { range: b }: Dated) =>
+  a.from === b.from && a.to === b.to;
+
+const figuresOf = ({ figures }: SitePerformance, measure: SiteMeasure) =>
+  figures.filter(({ id }) => SITE_FIGURES[id].measure === measure);
+
+type Fact = `${SiteFigureId}:${"target" | "labour"}`;
+
+/** The targets and labour these figures withhold, or the ones they show. */
+const factsOf = (
+  figures: readonly SiteFigure[],
+  which: "hidden" | "shown",
+): Fact[] =>
+  figures.flatMap((figure) => {
+    if (figure.state !== "read") return [];
+    const { id, target, money } = figure;
+    const hidden = which === "hidden";
+    const facts: Fact[] = [];
+    if ((target === null) === hidden) facts.push(`${id}:target`);
+    if (money?.excludes_labour === hidden) facts.push(`${id}:labour`);
+    return facts;
+  });
+
+/** Whether `now` withholds labour or a target that `before` showed. */
+function hidesMore(
+  now: readonly SiteFigure[],
+  before: readonly SiteFigure[],
+): boolean {
+  const shown = new Set(factsOf(before, "shown"));
+  return factsOf(now, "hidden").some((fact) => shown.has(fact));
+}
+
 export type SiteHome = ReturnType<typeof createSiteHome>;
 
 /** Manager and Viewer site performance on Home, for any screen to subscribe to. */
 export function createSiteHome() {
   let scope: SiteHomeScope | null = null;
   let state = empty(null);
+  /** As sent, less any `withheld` figure; `state` adds figures read since. */
+  let summary: SitePerformance | null = null;
+  const evidence = new Map<SiteMeasure, SiteBreakdown>();
+  /** The last breakdown read, until a refresh of it fails. */
+  let current: SiteBreakdown | null = null;
+  /** The open breakdown as read; `state` withholds it while its days differ. */
+  let opened: SiteHomeState["breakdown"] = null;
   const turns = { performance: 0, approvals: 0, breakdown: 0 };
   const listeners = new Set<() => void>();
+  /** Changes whenever everything is cleared, so no earlier answer counts after. */
+  let generation = 0;
+  let arrivals = 0;
+  /** The arrival that last hid each fact; only a read asked for since may show it. */
+  const hiddenAt = new Map<Fact, number>();
+  const withheld = new Set<SiteMeasure>();
+
+  function dropEvidence(measure: SiteMeasure) {
+    if (current?.measure === measure) current = null;
+    evidence.delete(measure);
+  }
+
+  function recordHidden(figures: readonly SiteFigure[]) {
+    arrivals += 1;
+    for (const fact of factsOf(figures, "hidden")) hiddenAt.set(fact, arrivals);
+  }
+
+  const showsHidden = (figures: readonly SiteFigure[], asked: number) =>
+    factsOf(figures, "shown").some((fact) => asked < (hiddenAt.get(fact) ?? 0));
+
+  function withholdSummary(from: SitePerformance, measure: SiteMeasure) {
+    withheld.add(measure);
+    return {
+      ...from,
+      figures: from.figures.map(
+        (figure): SiteFigure =>
+          SITE_FIGURES[figure.id].measure === measure
+            ? { id: figure.id, state: "failed" }
+            : figure,
+      ),
+    };
+  }
+
+  function acceptSummary(answer: SitePerformance, asked: number) {
+    recordHidden(answer.figures);
+    withheld.clear();
+    summary = answer;
+    for (const measure of SITE_MEASURES) {
+      const figures = figuresOf(answer, measure);
+      const found = evidence.get(measure);
+      if (found && hidesMore(figures, found.figures)) dropEvidence(measure);
+      if (showsHidden(figures, asked))
+        summary = withholdSummary(summary, measure);
+    }
+  }
+
+  function acceptBreakdown(answer: SiteBreakdown, asked: number) {
+    const { measure, figures } = answer;
+    recordHidden(figures);
+    if (summary && hidesMore(figures, figuresOf(summary, measure)))
+      summary = withholdSummary(summary, measure);
+    if (showsHidden(figures, asked)) {
+      dropEvidence(measure);
+      return;
+    }
+    evidence.set(measure, answer);
+    current = answer;
+  }
+
+  /** A replaced read's answer is never shown, but what it hides stays hidden. */
+  function heedReplaced(figures: readonly SiteFigure[]) {
+    if (factsOf(figures, "hidden").length === 0) return;
+    recordHidden(figures);
+    for (const measure of SITE_MEASURES) {
+      const found = evidence.get(measure);
+      const hides =
+        summary !== null && hidesMore(figures, figuresOf(summary, measure));
+      if (summary && hides) summary = withholdSummary(summary, measure);
+      if (
+        found &&
+        (hidesMore(figures, found.figures) ||
+          (hides && opened?.value !== found))
+      )
+        dropEvidence(measure);
+    }
+    update({});
+  }
+
+  function permitted(
+    open: SiteHomeState["breakdown"],
+  ): SiteHomeState["breakdown"] {
+    if (!open?.value || evidence.has(open.measure)) return open;
+    return {
+      measure: open.measure,
+      value: null,
+      status: open.status === "ready" ? "failed" : open.status,
+    };
+  }
+
+  /** An open breakdown and its headline agree; otherwise the newer read wins. */
+  function headline(open: SiteHomeState["breakdown"]): SitePerformance | null {
+    if (!summary) return null;
+    const from = summary;
+    return {
+      ...from,
+      figures: from.figures.map((figure): SiteFigure => {
+        const { measure } = SITE_FIGURES[figure.id];
+        const found = evidence.get(measure);
+        const read = found?.figures.find(({ id }) => id === figure.id);
+        if (!found || !read || !sameDays(found, from)) return figure;
+        const behind = found === current && open?.value === found;
+        return behind || withheld.has(measure) || newer(found, from)
+          ? read
+          : figure;
+      }),
+    };
+  }
+
+  /** Whether a breakdown withholds the summary's figure, or a newer one differs. */
+  function outdated(measure: SiteMeasure): boolean {
+    if (withheld.has(measure)) return true;
+    const found = evidence.get(measure);
+    if (!summary || !found || !newer(found, summary)) return false;
+    return (
+      !sameDays(found, summary) ||
+      JSON.stringify(found.figures) !==
+        JSON.stringify(figuresOf(summary, measure))
+    );
+  }
+
+  /** Withholds evidence for other days than the summary's, until both agree. */
+  function matching(
+    summaryStatus: SiteHomeState["performance"]["status"],
+  ): SiteHomeState["breakdown"] {
+    if (!opened?.value || !summary || sameDays(opened.value, summary))
+      return opened;
+    const loading = opened.status === "loading" || summaryStatus === "loading";
+    return {
+      measure: opened.measure,
+      value: null,
+      status: loading ? "loading" : "failed",
+    };
+  }
 
   function show(next: SiteHomeState) {
-    state = next;
+    opened = permitted(next.breakdown);
+    state = {
+      ...next,
+      performance: { ...next.performance, value: headline(opened) },
+      breakdown: matching(next.performance.status),
+    };
     for (const listener of listeners) listener();
   }
+
+  const update = (change: Partial<SiteHomeState>) =>
+    show({ ...state, breakdown: opened, ...change });
 
   /** Stops every answer still on its way, then drops what was shown. */
   function clear(next: SiteHomeState) {
     turns.performance += 1;
     turns.approvals += 1;
     turns.breakdown += 1;
+    generation += 1;
+    summary = null;
+    current = null;
+    evidence.clear();
+    hiddenAt.clear();
+    withheld.clear();
     show(next);
   }
 
@@ -212,61 +401,85 @@ export function createSiteHome() {
     });
   }
 
+  /**
+   * Resolves to whether this read's answer is now the one shown. A read
+   * replaced by a later one can still lose access, or hide through `replaced`.
+   */
   async function load<T>(
     name: keyof typeof turns,
-    last: T | null,
+    last: () => T | null,
     read: () => Promise<SiteRead<T>>,
-    put: (slot: SiteSlot<T>) => void,
+    put: (slot: SiteSlot<T>, asked: number) => void,
     lost: () => void,
-  ): Promise<void> {
+    replaced?: (value: T) => void,
+  ): Promise<boolean> {
     turns[name] += 1;
     const turn = turns[name];
-    put({ value: last, status: "loading" });
+    const started = generation;
+    const asked = arrivals;
+    put({ value: last(), status: "loading" }, asked);
     let answer: SiteRead<T>;
     try {
       answer = await read();
     } catch {
       answer = { kind: "failed" };
     }
-    if (turn !== turns[name]) return;
+    if (started !== generation) return false;
     if (answer.kind === "lost") lost();
-    else if (answer.kind === "failed") put({ value: last, status: "failed" });
-    else put({ value: answer.value, status: "ready" });
+    else if (turn !== turns[name]) {
+      if (answer.kind === "ok") replaced?.(answer.value);
+      return false;
+    } else if (answer.kind === "failed")
+      put({ value: last(), status: "failed" }, asked);
+    else put({ value: answer.value, status: "ready" }, asked);
+    return answer.kind === "ok";
   }
 
-  function loadBreakdown(
-    reads: SiteHomeReads,
-    measure: SiteMeasure,
-  ): Promise<void> {
-    const { breakdown } = state;
-    return load(
-      "breakdown",
-      breakdown?.measure === measure ? breakdown.value : null,
-      () => reads.breakdown(measure),
-      (slot) => show({ ...state, breakdown: { ...slot, measure } }),
+  const loadSummary = (reads: SiteHomeReads) =>
+    load(
+      "performance",
+      () => summary,
+      reads.performance,
+      (slot, asked) => {
+        if (slot.status === "ready" && slot.value)
+          acceptSummary(slot.value, asked);
+        update({ performance: slot });
+      },
       lose,
+      ({ figures }) => heedReplaced(figures),
     );
-  }
+
+  const loadBreakdown = (reads: SiteHomeReads, measure: SiteMeasure) =>
+    load(
+      "breakdown",
+      () => (opened?.measure === measure ? opened.value : null),
+      () => reads.breakdown(measure),
+      (slot, asked) => {
+        if (slot.status === "ready" && slot.value)
+          acceptBreakdown(slot.value, asked);
+        else if (slot.status === "failed") current = null;
+        update({ breakdown: { ...slot, measure } });
+      },
+      lose,
+      ({ figures }) => heedReplaced(figures),
+    );
 
   async function refresh(from?: SiteHomeReads): Promise<void> {
     if (!scope || state.performance.status === "lost") return;
     const reads = from ?? scope.reads;
-    const { performance, approvals, breakdown } = state;
+    const { approvals, breakdown } = state;
     await Promise.all([
-      load(
-        "performance",
-        performance.value,
-        reads.performance,
-        (slot) => show({ ...state, performance: slot }),
-        lose,
-      ),
+      loadSummary(reads),
       approvals &&
         load(
           "approvals",
-          approvals.value,
+          () => state.approvals?.value ?? null,
           reads.approvals,
-          (slot) => show({ ...state, approvals: slot }),
-          () => show({ ...state, approvals: null }),
+          (slot) => update({ approvals: slot }),
+          () => {
+            turns.approvals += 1;
+            update({ approvals: null });
+          },
         ),
       breakdown && loadBreakdown(reads, breakdown.measure),
     ]);
@@ -306,15 +519,18 @@ export function createSiteHome() {
     /** Reads everything shown again. A timer passes `from`, the same site's automatic reads. */
     refresh,
 
+    /** Reads the summary again too when the breakdown shows it has changed. */
     async openBreakdown(measure: SiteMeasure): Promise<void> {
-      if (scope && state.performance.status !== "lost")
-        await loadBreakdown(scope.reads, measure);
+      if (!scope || state.performance.status === "lost") return;
+      const { reads } = scope;
+      if ((await loadBreakdown(reads, measure)) && outdated(measure))
+        await loadSummary(reads);
     },
 
     closeBreakdown() {
       if (!state.breakdown) return;
       turns.breakdown += 1;
-      show({ ...state, breakdown: null, returnTo: state.breakdown.measure });
+      update({ breakdown: null, returnTo: state.breakdown.measure });
     },
   };
 }

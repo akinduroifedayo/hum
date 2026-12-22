@@ -179,6 +179,9 @@ export function Breakdown({
 }) {
   const { value, status } = view;
   const { openOrder } = context;
+  const definition = [
+    ...new Set(value?.figures.flatMap((figure) => figure.definition)),
+  ].join(" ");
   return (
     <div className="home-breakdown">
       <div className="home-card-head">
@@ -203,11 +206,7 @@ export function Breakdown({
         )
       ) : (
         <>
-          {value.figures.map((figure) => (
-            <p key={figure.id} className="home-sub">
-              {figure.definition.join(" ")}
-            </p>
-          ))}
+          {definition ? <p className="home-sub">{definition}</p> : null}
           {value.groups.length > 0 ? (
             <div className="home-scroll">
               <table className="hum-data-table home-table">
@@ -391,8 +390,9 @@ function SiteSectionsForScope({
         ) : (
           <>
             <div className="home-measures">
-              {lead ? measure(lead, lift === "target") : null}
-              {view.measures.map((each) => measure(each, false))}
+              {[...(lead ? [lead] : []), ...view.measures].map((each) =>
+                measure(each, each === lead && lift === "target"),
+              )}
             </div>
             {view.breakdown ? (
               <Breakdown

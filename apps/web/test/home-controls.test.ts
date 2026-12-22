@@ -553,6 +553,52 @@ describe("site performance on Home", () => {
     assert.ok(old.includes(`Couldn’t refresh. Last updated ${at}`));
     assert.match(old, /<button[^>]*aria-label="Refresh [^"]+"/);
   });
+
+  it("says each sentence behind the backlog figures once", () => {
+    const shared = "Backlog is approved work that hasn’t started.";
+    const figure = (id: string, definition: string[]) => ({
+      id,
+      state: "read",
+      value: 5,
+      target: { state: "no_target_set" },
+      change: { state: "no_data" },
+      left_out: 0,
+      definition,
+      money: null,
+    });
+    const draw = (count: string[], hours: string[]) =>
+      renderToStaticMarkup(
+        createElement(Breakdown, {
+          view: {
+            measure: "backlog",
+            status: "ready",
+            value: {
+              site_id: "site-1",
+              as_of: "2026-12-21T14:00:00.000Z",
+              range: { from: "2026-11-22", to: "2026-12-21" },
+              comparison: { from: "2026-10-23", to: "2026-11-21" },
+              measure: "backlog",
+              figures: [
+                figure("backlog_count", count),
+                figure("backlog_hours", hours),
+              ],
+              groups: [],
+              jobs: [],
+            },
+          },
+          context,
+          onClose: () => {},
+          onRetry: () => {},
+        }),
+      );
+    assert.equal(draw([shared], [shared]).split(shared).length - 1, 1);
+    const both = draw(
+      [shared, "At most 10 jobs."],
+      [shared, "At most 40 hours."],
+    );
+    const words = `${shared} At most 10 jobs. At most 40 hours.`;
+    assert.ok(both.includes(`<p class="home-sub">${words}</p>`));
+  });
 });
 
 describe("refreshing a card by hand", () => {
