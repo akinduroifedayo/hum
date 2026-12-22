@@ -37,6 +37,7 @@ const families: readonly [comment: string, test: RegExp][] = [
     /^cobalt-/,
   ],
   ["Capacity hatching (pattern fills, not state colour)", /^crimson-/],
+  ["Chart marks only: data, never state", /^iris-/],
 ];
 
 function cssValue(value: TokenValue): string {
