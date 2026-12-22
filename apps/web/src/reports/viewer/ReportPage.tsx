@@ -57,6 +57,8 @@ interface PageProps {
   leaveGuard: ReportLeaveGuard;
   /** The page went away before its last change could be saved. */
   onUnsaved: () => void;
+  /** Only when Reports was opened from Home. */
+  onHome?: (() => void) | undefined;
   onBack: () => void;
   /** Runs once leaving is settled, so it asks nothing more. */
   onOpenBuilder: (reportId: string) => void;
@@ -94,6 +96,7 @@ export function ReportPage({
     <ReportNotOpen
       state={state}
       online={props.online}
+      onHome={props.onHome}
       onBack={props.onBack}
       onRetry={() => void viewer.retry()}
     />
@@ -104,22 +107,35 @@ export function ReportPage({
 export function ReportNotOpen({
   state,
   online,
+  onHome,
   onBack,
   onRetry,
 }: {
   state: Exclude<ViewerState, OpenViewer>;
   online: boolean;
+  onHome?: (() => void) | undefined;
   onBack: () => void;
   onRetry: () => void;
 }) {
   const back = (
-    <button
-      type="button"
-      className="hum-btn hum-btn--secondary"
-      onClick={onBack}
-    >
-      {t("web.report-viewer.overview")}
-    </button>
+    <>
+      {onHome ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onHome}
+        >
+          {t("web.home.back")}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onBack}
+      >
+        {t("web.report-viewer.overview")}
+      </button>
+    </>
   );
   return (
     <main
@@ -197,6 +213,7 @@ function OpenReport({
   scroll,
   leaveGuard,
   onUnsaved,
+  onHome,
   onBack,
   onOpenBuilder,
   onOpenOrder,
@@ -329,6 +346,9 @@ function OpenReport({
     >
       <header className="pmc-head rvw-head">
         <div className="pmc-head-titles">
+          {onHome ? (
+            <BackButton label={t("web.home.back")} onClick={onHome} />
+          ) : null}
           {state.back === null ? (
             <BackButton
               label={t("web.report-viewer.overview")}

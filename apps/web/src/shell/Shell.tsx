@@ -125,6 +125,7 @@ import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { pageHeading, returnTarget } from "../focus-return.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
+import type { PinReport } from "../home/home-model.ts";
 import { createHomeVisits } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
 import { QrCard } from "../labels/QrCard.tsx";
@@ -1196,9 +1197,10 @@ export function Shell({
   const showSavedReport = (
     id: string,
     view: Parameters<typeof viewer.open>[1] = null,
+    pinned: Parameters<typeof viewer.open>[2] = null,
   ) => {
     reportScroll.current = null;
-    void viewer.open(id, view);
+    void viewer.open(id, view, pinned);
     setReportPlace({ kind: "report", siteId: site.id });
   };
   const showReportPlace = (place: ReportPlacePage) => {
@@ -1673,6 +1675,23 @@ export function Shell({
       setPage("reports");
       setReportView(view);
     });
+  const openPinReport = (report: PinReport) => {
+    switch (report.kind) {
+      case "backlog":
+        backlog.show(report.view);
+        openHomeReport("backlog");
+        return;
+      case "pm_compliance":
+        pmCompliance.openView(report.settings);
+        openHomeReport("pm-compliance");
+        return;
+      case "report":
+        openFromHome("reports", () => {
+          setPage("reports");
+          showSavedReport(report.report_id, null, report.pinned);
+        });
+    }
+  };
   const returnHome = () => {
     if (fromHome?.stamped) history.back();
     else guard(() => leavePage(() => setPage("home")));
@@ -3064,6 +3083,7 @@ export function Shell({
                 });
                 openHomeReport("pm-compliance");
               }}
+              onPinReport={pms.may.read ? openPinReport : undefined}
               onApproval={mayPurchase ? openHomeApproval : undefined}
               onPickList={
                 mayOpenHomePickList
@@ -3339,6 +3359,7 @@ export function Shell({
               scroll={reportScroll}
               leaveGuard={reportLeaveGuard}
               onUnsaved={reportUnsaved}
+              onHome={fromHome?.opened === "reports" ? returnHome : undefined}
               onBack={() => guard(() => setReportPlace(null))}
               onOpenBuilder={(id) => showBuilder({ kind: "report", id }, true)}
               onOpenOrder={

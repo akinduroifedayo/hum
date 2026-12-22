@@ -9,6 +9,7 @@ import {
   firstReportPage,
   groupReportChart,
   newReportChart,
+  projectReportChart,
   type ReportBacklogResult,
   type ReportChart,
   type ReportDefinition,
@@ -26,6 +27,7 @@ import {
   viewerCharts,
   viewerCurrent,
   viewerDeliverable,
+  viewerSource,
 } from "../src/reports/viewer/report-viewer.ts";
 
 const uuid = (n: number) =>
@@ -313,6 +315,63 @@ describe("a custom report on the web", () => {
     });
     assert.equal(open().savedView, null);
     assert.equal(open().notice, "view_outdated");
+  });
+});
+
+describe("a report opened from its pin on Home", () => {
+  const pinned = { chart: TABLE, filters: { priority: "1" } };
+
+  it("shows the pinned chart's page with the pin's filters on that chart", async () => {
+    const { viewer, open, sources } = setUp();
+    await viewer.open(REPORT, null, pinned);
+    assert.equal(open().tab, uuid(21));
+    const source = sources.at(-1);
+    assert.ok(source?.kind === "filtered");
+    assert.deepEqual(
+      source.filters.view.charts.map(({ id }) => id),
+      [TABLE],
+    );
+    const totals = new Map(
+      open().results?.map((result) => [
+        result.chart.id,
+        projectReportChart(result).total.value,
+      ]),
+    );
+    assert.equal(totals.get(TABLE), 2);
+    assert.equal(totals.get(CHART), 3);
+    await viewer.openRecords({ chart: TABLE, group: null });
+    assert.equal(viewer.records.current()?.ask.chart, TABLE);
+
+    await viewer.recheck();
+    assert.equal(sources.length, 1);
+    assert.deepEqual(viewerSource(open()), source);
+
+    await viewer.clearChanges();
+    assert.equal(sources.at(-1)?.kind, "report");
+  });
+
+  it("runs the published report when the pin changes nothing", async () => {
+    const { viewer, sources } = setUp();
+    await viewer.open(REPORT, null, { chart: TABLE, filters: {} });
+    assert.deepEqual(sources, [
+      { kind: "report", report_id: REPORT, view_id: null },
+    ]);
+  });
+
+  it("says so when the published report no longer has the chart", async () => {
+    const { viewer, open, sources } = setUp();
+    await viewer.open(REPORT, null, { ...pinned, chart: uuid(99) });
+    assert.equal(open().notice, "filters_outdated");
+    assert.equal(open().tab, uuid(20));
+    assert.equal(sources.at(-1)?.kind, "report");
+  });
+
+  it("shows and runs nothing once access has ended", async () => {
+    const { viewer, reports, sources } = setUp();
+    reports.delete(REPORT);
+    await viewer.open(REPORT, null, pinned);
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+    assert.deepEqual(sources, []);
   });
 });
 

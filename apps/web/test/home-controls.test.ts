@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
-import { newReportChart } from "@hum/session";
+import { homeReportPinFrom, newReportChart } from "@hum/session";
 import ts from "typescript";
 
 const src = new URL("../src/", import.meta.url);
@@ -45,6 +45,7 @@ const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SiteWork } = await import("../src/home/HomeDuties.tsx");
 const { PinCard } = await import("../src/home/HomePins.tsx");
+const { ReportNotOpen } = await import("../src/reports/viewer/ReportPage.tsx");
 
 const context = {
   siteId: "site-1",
@@ -161,6 +162,86 @@ describe("Follow Home filters on a pinned chart", () => {
           checked: follows,
           disabled: !online,
         });
+  });
+});
+
+describe("the way from a pin to its report", () => {
+  const id = "30000000-0000-4000-8000-000000000001";
+  const chart = newReportChart(
+    "30000000-0000-4000-8000-000000000002",
+    "backlog_count",
+  );
+  const placed = {
+    id,
+    report_id: "30000000-0000-4000-8000-000000000003",
+    chart_id: chart.id,
+  };
+  const draw = (available: boolean, opens: boolean) =>
+    renderToStaticMarkup(
+      createElement(PinCard, {
+        widget: {
+          pin: {
+            id,
+            slot: {
+              ...slot,
+              value: {
+                site_id: "site-1",
+                as_of: "2026-12-21T15:00:00.000Z",
+                filters: {},
+                data: {
+                  report_pin: homeReportPinFrom(
+                    placed,
+                    available
+                      ? {
+                          name: "Shift backlog",
+                          definition: { charts: [chart] },
+                        }
+                      : null,
+                    {},
+                  ),
+                  home: {},
+                  result: null,
+                },
+              },
+            },
+          },
+          size: "small",
+          title: null,
+          color: "iris",
+        },
+        monitor: { retry: async () => {}, retryPin: async () => {} },
+        context,
+        onOpenReport: opens ? () => {} : undefined,
+      }),
+    );
+
+  it("shows only for a report open to this person, where Reports is", () => {
+    assert.match(draw(true, true), /Open in Reports/);
+    assert.doesNotMatch(draw(false, true), /Open in Reports/);
+    assert.doesNotMatch(draw(true, false), /Open in Reports/);
+  });
+});
+
+describe("Back to Home on a report", () => {
+  const draw = (kind: "gone" | "failed", onHome?: () => void) =>
+    renderToStaticMarkup(
+      createElement(ReportNotOpen, {
+        state: kind === "gone" ? { kind } : { kind, offline: false },
+        online: true,
+        onHome,
+        onBack: () => {},
+        onRetry: () => {},
+      }),
+    );
+
+  it("stays when the report is gone or didn't load, only from Home", () => {
+    for (const kind of ["gone", "failed"] as const) {
+      assert.match(
+        draw(kind, () => {}),
+        /Back to Home/,
+      );
+      assert.doesNotMatch(draw(kind), /Back to Home/);
+    }
   });
 });
 

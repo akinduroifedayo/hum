@@ -1,20 +1,27 @@
 import {
   type BacklogOrder,
+  type BacklogView,
   type CrewHomeGroup,
   type CrewRow,
   daysBetween,
   type HomeLayoutContent,
   hasCrewDuty,
   hasPersonalList,
+  homePinSettings,
+  homeReportPinFilters,
+  type MonitorPin,
   mayHere,
   mayReadShortages,
   moveHomePin,
+  openSavedBacklogView,
+  type PmComplianceViewSettings,
   requesterOnly,
   type Session,
   setHomeWidget,
   siteToday,
   type WorkOrder,
 } from "@hum/session";
+import type { PinnedChart } from "../reports/viewer/report-viewer.ts";
 
 export type HomeSectionId =
   | "guest"
@@ -178,6 +185,45 @@ export const isRunning = (groups: readonly CrewHomeGroup[]): boolean =>
   groups.some(
     (group) => group.kind === "my_work" && group.work.kind === "active",
   );
+
+export type PinReport =
+  | { kind: "backlog"; view: BacklogView }
+  | { kind: "pm_compliance"; settings: PmComplianceViewSettings }
+  | { kind: "report"; report_id: string; pinned: PinnedChart };
+
+/**
+ * The report behind a pin, with the filters its figures were read with. Null
+ * when it isn't open to the person, or for a widget, which has no report.
+ */
+export function pinReport(shown: MonitorPin): PinReport | null {
+  if ("widget" in shown) return null;
+  const { home } = shown;
+  if ("report_pin" in shown) {
+    const { report_pin: pin } = shown;
+    if (pin.state !== "available") return null;
+    const changed = homeReportPinFilters(pin, home).filter(
+      ({ from }) => from !== "source",
+    );
+    return {
+      kind: "report",
+      report_id: pin.report_id,
+      pinned: {
+        chart: pin.chart_id,
+        filters: Object.fromEntries(
+          changed.map(({ field, value }) => [field, value]),
+        ),
+      },
+    };
+  }
+  const { pin } = shown;
+  if (pin.state !== "available") return null;
+  return pin.kind === "backlog"
+    ? {
+        kind: "backlog",
+        view: openSavedBacklogView({ settings: homePinSettings(pin, home) }),
+      }
+    : { kind: "pm_compliance", settings: homePinSettings(pin, home) };
+}
 
 /** Drops one widget where another is, in that one's section. */
 export function dropOnHome<C extends HomeLayoutContent>(

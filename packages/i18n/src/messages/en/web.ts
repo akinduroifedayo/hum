@@ -9030,6 +9030,7 @@ export const web = {
     one: "{count} more group in the report",
     other: "{count} more groups in the report",
   },
+  "web.home.pins.report": "Open in Reports",
   "web.home.pins.remove": "Remove from Home",
   "web.home.pins.changeFailed": "That didn’t save. Try again.",
   "web.home.edit.customize": "Customize",

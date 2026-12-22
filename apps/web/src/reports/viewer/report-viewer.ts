@@ -3,6 +3,8 @@ import {
   type ConnectedReportChart,
   completeReportResult,
   connectReportCharts,
+  filterReportChart,
+  type HomeFilterChanges,
   openLinkedReport,
   type ReportChart,
   type ReportDefinition,
@@ -91,9 +93,16 @@ export type ViewerState =
   | { readonly kind: "gone" }
   | OpenViewer;
 
+/** A chart on Home, with the filters its pin sets over the published ones. */
+export interface PinnedChart {
+  readonly chart: string;
+  readonly filters: HomeFilterChanges;
+}
+
 interface Wanted {
   id: string;
   view: SavedReportView | null;
+  pinned?: PinnedChart | null;
   /** What was on show, to come back to. */
   held: OpenViewer | null;
   records: RecordsAsk | null;
@@ -201,31 +210,59 @@ export const viewerCharts = ({
 >): ConnectedReportChart[] =>
   connectReportCharts(pages, results ?? [], selection ?? arrived);
 
+const tabOf = ({ tabs }: ReportPages, chart: string) =>
+  tabs.find(({ groups }) =>
+    groups.some(({ blocks }) =>
+      blocks.some((block) => block.kind === "chart" && block.chart === chart),
+    ),
+  );
+
 function opening(
   report: SavedReport,
   view: SavedReportView | null,
   newId: () => string,
+  pinned: PinnedChart | null = null,
 ): OpenViewer {
   const base = resolveReportDefinition(report.definition);
   const viewed = view && applyReportView(base, view.definition);
-  const definition = viewed ?? base;
-  const pages = definition.pages ?? startReportPages(definition.charts, newId);
+  const opened = viewed ?? base;
+  const pages = opened.pages ?? startReportPages(opened.charts, newId);
+  const pin =
+    pinned && opened.charts.some(({ id }) => id === pinned.chart)
+      ? pinned
+      : null;
+  const definition = pin
+    ? {
+        ...opened,
+        charts: opened.charts.map((chart) =>
+          chart.id === pin.chart
+            ? filterReportChart(chart, pin.filters)
+            : chart,
+        ),
+      }
+    : opened;
+  const tab = (pin && tabOf(pages, pin.chart)) ?? pages.tabs[0];
   return {
     kind: "open",
     report,
     savedView: viewed ? view : null,
-    opened: definition,
+    opened,
     definition,
     pages,
     linked: false,
     arrived: null,
-    tab: pages.tabs[0]?.id ?? null,
+    tab: tab?.id ?? null,
     selection: null,
     run: null,
     results: null,
     ...IDLE,
     problem: null,
-    notice: view && !viewed ? "view_outdated" : null,
+    notice:
+      view && !viewed
+        ? "view_outdated"
+        : pinned && !pin
+          ? "filters_outdated"
+          : null,
     back: null,
   };
 }
@@ -328,7 +365,7 @@ export function createReportViewer({
         problem: null,
       });
     else {
-      const fresh = opening(report, want.view, newId);
+      const fresh = opening(report, want.view, newId, want.pinned);
       const place =
         held &&
         returnToReport(
@@ -505,9 +542,13 @@ export function createReportViewer({
     },
     records,
 
-    open(id: string, view: SavedReportView | null = null) {
+    open(
+      id: string,
+      view: SavedReportView | null = null,
+      pinned: PinnedChart | null = null,
+    ) {
       trail = [];
-      return load({ id, view, held: null, records: null });
+      return load({ id, view, pinned, held: null, records: null });
     },
     /** Asks again whether the person may read it, and keeps their place. */
     recheck,
@@ -548,13 +589,7 @@ export function createReportViewer({
     /** Opens the records behind a chart's figure, on the page that shows it. */
     async openRecords(ask: RecordsAsk) {
       if (state.kind !== "open" || !state.run) return;
-      const tab = state.pages.tabs.find(({ groups }) =>
-        groups.some(({ blocks }) =>
-          blocks.some(
-            (block) => block.kind === "chart" && block.chart === ask.chart,
-          ),
-        ),
-      );
+      const tab = tabOf(state.pages, ask.chart);
       if (!tab) return;
       patch({ tab: tab.id });
       await records.open(ask);

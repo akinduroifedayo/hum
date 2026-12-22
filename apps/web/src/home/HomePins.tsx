@@ -65,11 +65,12 @@ import {
   HomeCard,
   type HomeContext,
   JobRow,
+  LinkButton,
   Quiet,
   SlotBody,
 } from "./HomeParts.tsx";
 import type { HomeEditor } from "./home-editor.ts";
-import { dropOnHome } from "./home-model.ts";
+import { dropOnHome, type PinReport, pinReport } from "./home-model.ts";
 import { createHomeRead, createPmRead } from "./home-read.ts";
 import { useController, useStore } from "./useHome.ts";
 
@@ -312,10 +313,12 @@ export function PinCard({
   widget,
   monitor,
   context,
+  onOpenReport,
 }: {
   widget: HomeScreenWidget<MonitorPinSlot>;
   monitor: Monitor;
   context: HomeContext;
+  onOpenReport?: ((report: PinReport) => void) | undefined;
 }) {
   const { pin, size, title, color } = widget;
   const { id, slot } = pin;
@@ -323,6 +326,7 @@ export function PinCard({
   const name = title ?? nameOf(slot);
   const follow = followOf(pin, context.siteId);
   const card = slot.value && monitorPinCard(slot.value.data);
+  const report = slot.value && pinReport(slot.value.data);
   const gone =
     card?.state === "source_removed" || card?.state === "unavailable";
   const change = async (run: () => Promise<{ ok: boolean }>) => {
@@ -362,6 +366,11 @@ export function PinCard({
             />
           )}
         </SlotBody>
+        {report && onOpenReport ? (
+          <LinkButton onClick={() => onOpenReport(report)}>
+            {t("web.home.pins.report")}
+          </LinkButton>
+        ) : null}
         {gone ? (
           <button
             type="button"
@@ -752,6 +761,7 @@ export function PinBoard({
   pins,
   context,
   onReports,
+  onOpenReport,
 }: {
   editor: HomeEditor;
   layout: HomeLayout;
@@ -762,6 +772,7 @@ export function PinBoard({
   pins: readonly MonitorPinSlot[];
   context: HomeContext;
   onReports: (() => void) | undefined;
+  onOpenReport: ((report: PinReport) => void) | undefined;
 }) {
   const [said, setSaid] = useState("");
   const [dragged, setDragged] = useState<string | null>(null);
@@ -792,7 +803,12 @@ export function PinBoard({
   const cardOf = (widget: HomeScreenWidget<MonitorPinSlot>): ReactNode => {
     const { id } = widget.pin;
     const card = (
-      <PinCard widget={widget} monitor={monitor} context={context} />
+      <PinCard
+        widget={widget}
+        monitor={monitor}
+        context={context}
+        onOpenReport={onOpenReport}
+      />
     );
     if (!editing)
       return (

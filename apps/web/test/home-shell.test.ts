@@ -113,6 +113,30 @@ describe("coming back to Home", () => {
     );
   });
 
+  it("opens a pin's report from Home, with the way back on the report", () => {
+    assert.match(
+      screen,
+      /onPinReport=\{pms\.may\.read \? openPinReport : undefined\}/,
+    );
+    const open = between("const openPinReport = ", "\n  };");
+    assert.match(
+      open,
+      /backlog\.show\(report\.view\);\s+openHomeReport\("backlog"\);/,
+    );
+    assert.match(
+      open,
+      /pmCompliance\.openView\(report\.settings\);\s+openHomeReport\("pm-compliance"\);/,
+    );
+    assert.match(
+      open,
+      /openFromHome\("reports", \(\) => \{\s+setPage\("reports"\);\s+showSavedReport\(report\.report_id, null, report\.pinned\);/,
+    );
+    assert.match(
+      between("<ReportPage", "<ReportAuthoringPage"),
+      /onHome=\{fromHome\?\.opened === "reports" \? returnHome : undefined\}/,
+    );
+  });
+
   it("asks in the shell's one conversation, about the change on show", () => {
     assert.match(
       screen,

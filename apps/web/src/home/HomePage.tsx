@@ -70,6 +70,7 @@ import {
   type HomeSectionId,
   homeSections,
   isRunning,
+  type PinReport,
   splitAttention,
 } from "./home-model.ts";
 import {
@@ -103,6 +104,8 @@ export interface HomePageProps {
     | ((from: Pick<MonitorContext, "filters">) => void)
     | undefined;
   onPmReport?: (() => void) | undefined;
+  /** Opens the report behind a pin, with the filters the pin shows. */
+  onPinReport?: ((report: PinReport) => void) | undefined;
   onApproval?: ((approval: SiteApproval) => void) | undefined;
   onPickList?: ((workOrderId: string) => void) | undefined;
   onReceipt?: ((orderId: string, allocated: boolean) => void) | undefined;
@@ -251,6 +254,7 @@ function Workspace({
   onReports,
   onBacklogReport,
   onPmReport,
+  onPinReport,
   onApproval,
   onPickList,
   onReceipt,
@@ -746,6 +750,7 @@ function Workspace({
               pins={pins}
               context={context}
               onReports={onReports}
+              onOpenReport={onPinReport}
             />
           ) : state.widgets.pins.failure || state.widgets.pins.expired ? (
             <WidgetFailed
