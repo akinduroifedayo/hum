@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
 import type { backlogSortDirections } from "./backlog-sort.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
@@ -24,6 +25,10 @@ export const PART_USAGE_MEASURES = {
 
 export type PartUsageMeasure = keyof typeof PART_USAGE_MEASURES;
 export type PartUsageGrouping = (typeof capability)["groups"][number];
+
+/** How the three quantities are counted, in the reader's language. */
+export const partUsageDefinition = (): string =>
+  t("session.report-parts.definition");
 
 const usageKinds = [
   "issue",
@@ -272,7 +277,9 @@ const orNull = <T>(
   path: string,
 ): T | null => (value === null ? null : read(value, path));
 
-function readMovement(value: unknown): PartUsageReportMovement {
+export function parsePartUsageMovement(
+  value: unknown,
+): PartUsageReportMovement {
   const row = objectAt(value, "movement");
   const kind = usageKinds.find((each) => each === row.kind);
   if (!kind) throw new SessionViewError("movement.kind is not usage");
@@ -329,7 +336,7 @@ export function parsePartUsageReport(value: unknown): PartUsageReportAnswer {
   const range = objectAt(answer.range, "range");
   if (!Array.isArray(answer.movements))
     throw new SessionViewError("movements is not a list");
-  const movements = answer.movements.map(readMovement);
+  const movements = answer.movements.map(parsePartUsageMovement);
   if (new Set(movements.map(({ id }) => id)).size !== movements.length)
     throw new SessionViewError("movements repeats a record");
   return {

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { BacklogOrder } from "../src/backlog.ts";
 import type { PmComplianceCycle } from "../src/pm-compliance.ts";
 import {
+  isReportBacklogChart,
   newReportChart,
   ReportProblem,
   reportBacklogResult,
@@ -85,7 +86,7 @@ const order = (n: number, over: Partial<BacklogOrder> = {}): BacklogOrder => ({
 
 function backlogResult(orders: BacklogOrder[]) {
   const chart = newReportChart(id(9), "backlog_count");
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return reportBacklogResult(chart, {
     state: "available",
     site_id: id(1),

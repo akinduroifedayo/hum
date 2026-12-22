@@ -10,6 +10,7 @@ import {
   type FormulaExpression,
   firstReportPage,
   groupReportChart,
+  isReportBacklogChart,
   newReportChart,
   newReportChartOptions,
   type PmComplianceCycle,
@@ -112,7 +113,7 @@ const cycle = (
 
 function backlogChart(over: Partial<ReportBacklogChart> = {}) {
   const chart = newReportChart(id(8), "backlog_count");
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return { ...chart, ...over };
 }
 function pmChart(over: Partial<ReportComplianceChart> = {}) {

@@ -17,7 +17,12 @@ export const MAX_REPORT_TABS = 20;
 export const MAX_REPORT_BLOCKS = 100;
 export const MAX_REPORT_TEXT = 2000;
 
-export const reportFilterFields = [...backlogFilterFields, "crew"] as const;
+export const reportFilterFields = [
+  ...backlogFilterFields,
+  "crew",
+  "part",
+  "storeroom",
+] as const;
 export type ReportFilterField = (typeof reportFilterFields)[number];
 
 export interface ReportBlockSize {

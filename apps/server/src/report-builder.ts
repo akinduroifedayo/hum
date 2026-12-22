@@ -105,6 +105,11 @@ const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
   location:
     "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
   crew: "SELECT id FROM site_crew WHERE id = ANY($1::uuid[]) AND site_id = $2",
+  storeroom:
+    "SELECT id FROM storeroom WHERE id = ANY($1::uuid[]) AND site_id = $2",
+  part: `SELECT p.id FROM part p JOIN site s ON s.id = $2
+     WHERE p.id = ANY($1::uuid[]) AND p.organisation_id = s.organisation_id
+       AND (p.site_id IS NULL OR p.site_id = s.id)`,
   assignee: `SELECT p.id FROM person p JOIN site s ON s.id = $2
      WHERE p.id = ANY($1::uuid[]) AND p.organisation_id = s.organisation_id
        AND (p.company_role IS NOT NULL

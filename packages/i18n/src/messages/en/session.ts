@@ -8,6 +8,8 @@ export const session = {
   "session.report-cost.kind.parts": "Parts",
   "session.report-cost.kind.services": "Services",
   "session.report-cost.kind.other": "Other",
+  "session.report-parts.definition":
+    "Issued is the quantity taken out of a storeroom, returned is the quantity brought back, and net used is issued less returned. Each counts on the day it was made. A transfer counts as neither. Quantities in different stock units are never added together.",
   "session.parts.count.find": "Search part, code or bin",
   "session.parts.count.rooms": "Storeroom",
   "session.parts.count.all": "All storerooms",
@@ -1021,6 +1023,8 @@ export const session = {
   "session.backlog.noneMissingSubset":
     "Every matching work order has an estimate",
   "session.reportChart.personalReference": "Personal reference: {label}",
+  "session.reportChart.problem.notOffered":
+    "This measure can’t be drawn this way yet. Show it as a number, bars or a table.",
   "session.reportChart.problem.needsDates":
     "This measure has no dated history to draw over time. Choose a view without dates.",
   "session.reportChart.problem.needsGroup":
