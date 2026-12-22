@@ -60,11 +60,13 @@ import {
   type MaintenanceCost,
   type MaintenanceCostMeasure,
   type MaintenanceCostPosting,
+  type MaintenanceCostTarget,
   maintenanceCostEvidence,
   maintenanceCostKindLabel,
   maintenanceCostPostingId,
   parseMaintenanceCost,
   parseMaintenanceCostPosting,
+  parseMaintenanceCostTarget,
   projectMaintenanceCost,
 } from "./report-cost.ts";
 import {
@@ -117,15 +119,20 @@ import {
 } from "./report-period.ts";
 import { type PivotSettings, parsePivotSettings } from "./report-pivot.ts";
 import {
+  parseReliabilityComparison,
   parseReliabilityEvent,
   parseReliabilityReading,
+  parseReliabilityTargetView,
+  projectReliabilityChart,
   projectReliabilityReading,
   RELIABILITY_MEASURES,
   type ReliabilityAnswer,
   type ReliabilityChart,
+  type ReliabilityComparison,
   type ReliabilityEvent,
   type ReliabilityMeasure,
   type ReliabilityReading,
+  type ReliabilityTargetView,
   reliabilityEventId,
   reliabilityReading,
 } from "./report-reliability.ts";
@@ -1421,6 +1428,10 @@ export interface ReportReliabilityResult {
   source: "asset_stops";
   chart: ReportReliabilityChart;
   reliability: ReliabilityReading;
+  /** The whole chart against the site's target, as it ran. */
+  target?: ReliabilityTargetView;
+  /** The whole chart against the days before, as it ran. */
+  comparison?: ReliabilityComparison;
   page?: ReportPage;
 }
 /** `cost` names the currency, and says when labour is left out. */
@@ -1535,6 +1546,7 @@ export function reportReliabilityResult(
   answer: ReliabilityAnswer,
 ): ReportReliabilityResult {
   const reading = reliabilityReading(answer, chart);
+  const { target, comparison } = projectReliabilityChart(answer, chart);
   const key = eventKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
   return {
@@ -1546,6 +1558,8 @@ export function reportReliabilityResult(
         compareNullsLast(key(a), key(b), sign),
       ),
     },
+    target,
+    comparison,
   };
 }
 
@@ -1607,6 +1621,8 @@ export interface ReportProjection {
   total: ReportFigure;
   groups: ReportGroupFigure[];
   gaps: ReportGap[];
+  /** On stops and total cost only, and only for a reader who may know it. */
+  target?: ReliabilityTargetView | MaintenanceCostTarget;
 }
 
 interface GroupPlace {
@@ -1738,10 +1754,16 @@ export function projectReportChart(result: ReportResult): ReportProjection {
       ...head,
       calculation: result.reliability.calculation,
       ...projectReliabilityReading(result.reliability, result.chart),
+      ...(result.target && { target: result.target }),
     };
   const gaps: ReportGap[] = [];
   if (result.source === "maintenance_cost") {
-    const shown = projectMaintenanceCost(result.cost, result.chart, null);
+    const { monthly_target } = result.cost;
+    const shown = projectMaintenanceCost(
+      result.cost,
+      result.chart,
+      monthly_target ?? null,
+    );
     if (shown.excludes_labour) gaps.push({ kind: "excludes_labour" });
     return {
       ...head,
@@ -1749,6 +1771,8 @@ export function projectReportChart(result: ReportResult): ReportProjection {
       total: shown.total,
       groups: shown.groups,
       gaps: [...gaps, ...shown.gaps],
+      ...(monthly_target !== undefined &&
+        shown.target && { target: shown.target }),
     };
   }
   if (result.source === "part_usage") {
@@ -2045,6 +2069,18 @@ export function reportGroupLabel(
     : sent;
 }
 
+function targetIn(
+  value: unknown,
+  chart: ReportChart,
+): Pick<ReportProjection, "target"> {
+  if (value === undefined) return {};
+  if (isReportReliabilityChart(chart))
+    return { target: parseReliabilityTargetView(value, chart.measure) };
+  if (chart.measure === "cost_total")
+    return { target: parseMaintenanceCostTarget(value) };
+  throw new SessionViewError("figures.target is not its chart's");
+}
+
 function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
   if (!isObject(value) || !isObject(value.total))
     throw new SessionViewError("figures is not an object");
@@ -2106,6 +2142,7 @@ function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
       },
       "source",
     ),
+    ...targetIn(value.target, chart),
   };
 }
 
@@ -2248,6 +2285,12 @@ export function parseReportResult(value: unknown): ReportResult {
       source: "asset_stops",
       chart,
       reliability: parseReliabilityReading(value.reliability),
+      ...(value.target !== undefined && {
+        target: parseReliabilityTargetView(value.target, chart.measure),
+      }),
+      ...(value.comparison !== undefined && {
+        comparison: parseReliabilityComparison(value.comparison),
+      }),
       ...page,
     };
   if (isReportCostChart(chart))

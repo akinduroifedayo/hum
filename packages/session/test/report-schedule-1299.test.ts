@@ -383,6 +383,19 @@ describe("the data a sender and a recipient both see", () => {
       );
   });
 
+  it("leaves the site's cost target off the charges two people share", () => {
+    const targeted = { ...cost, monthly_target: "777.00" };
+    for (const [mine, theirs, shared] of [
+      [targeted, targeted, cost],
+      [targeted, withoutLabourCost(targeted), withoutLabourCost(cost)],
+      [withoutLabourCost(targeted), targeted, withoutLabourCost(cost)],
+    ] as const)
+      assert.deepEqual(
+        sharedReportResults([costResult(mine)], [costResult(theirs)]),
+        [costResult(shared)],
+      );
+  });
+
   it("keeps labour without a rate, and names the gap only when both see it", () => {
     const hidden = withoutMissingRates(cost);
     for (const [mine, theirs, shared] of [

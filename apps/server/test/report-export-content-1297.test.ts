@@ -31,6 +31,8 @@ import {
   withoutLabourCost,
 } from "@hum/session/report-cost";
 import type { PartUsageReportMovement } from "@hum/session/report-parts";
+import type { ReliabilityStop } from "@hum/session/report-reliability";
+import type { SiteTargets } from "@hum/session/site-targets";
 import {
   type ReportExportInput,
   reportDetailCsv,
@@ -115,6 +117,59 @@ function ofCycles(
   });
 }
 
+const NO_STOP_TARGETS = {
+  downtime: null,
+  time_to_repair: null,
+  time_between_stops: null,
+};
+const NO_SITE_TARGETS: SiteTargets = {
+  currency: "EUR",
+  ...NO_STOP_TARGETS,
+  cost: null,
+};
+const stop = (
+  n: number,
+  stopped_at: string,
+  restarted_at: string | null,
+): ReliabilityStop => ({
+  id: id(800 + n),
+  asset_id: FILLER.id,
+  work_order: { id: id(100 + n), code: `WO-${n}` },
+  stopped_at,
+  restarted_at,
+});
+function ofStops(
+  chart: ReportChart,
+  stops: ReliabilityStop[],
+  targets: Partial<SiteTargets> = {},
+): ReportResult {
+  assert.ok(isReportReliabilityChart(chart));
+  const recorded_from = "2026-12-01T00:00:00.000Z";
+  const period = {
+    from: "2026-12-16",
+    to: "2026-12-22",
+    starts_at: "2026-12-15T23:00:00.000Z",
+    ends_at: AS_OF,
+    so_far: true,
+  };
+  const said = { metric: "How stops are counted", target: null };
+  return reportReliabilityResult(chart, {
+    site_id: id(1),
+    as_of: AS_OF,
+    recorded_from,
+    period,
+    previous: period,
+    targets: { ...NO_STOP_TARGETS, ...targets },
+    definition: {
+      downtime: said,
+      time_to_repair: said,
+      time_between_stops: said,
+    },
+    assets: [{ ...FILLER, recorded_from, retired: [] }],
+    stops,
+  });
+}
+
 const input = (
   results: ReportResult[],
   over: Partial<ReportExportInput> = {},
@@ -124,6 +179,7 @@ const input = (
   timeZone: "Europe/Berlin",
   target: null,
   backlogLimits: { count: null, hours: null },
+  siteTargets: NO_SITE_TARGETS,
   name: "Weekly review",
   pages: undefined,
   results,
@@ -633,6 +689,135 @@ it("leaves labour out of every file for a reader who may not see it", () => {
   }
 });
 
+const targetsOf = (result: ReportResult, over: Partial<SiteTargets>) => {
+  const siteTargets = { ...NO_SITE_TARGETS, ...over };
+  const from = input([result], { siteTargets });
+  return {
+    rows: rowsOf(reportSummaryCsv(from)).map((row) => [
+      row.Target,
+      row["Target state"],
+    ]),
+    pdf: pdfText(from),
+  };
+};
+const SUBSET = ["Targets apply to the whole site", ""];
+
+it("judges whole-site stops against the targets now, not those of the run", () => {
+  const stops = [
+    stop(1, "2026-12-20T08:00:00.000Z", "2026-12-20T10:00:00.000Z"),
+    stop(2, "2026-12-21T08:00:00.000Z", "2026-12-21T11:00:00.000Z"),
+  ];
+  const ranWith = { downtime: 99, time_to_repair: 99, time_between_stops: 99 };
+  const weekly = (hours: string) =>
+    `At most ${hours} h a week, ${hours} h for these 7 days`;
+  const cases: [
+    keyof typeof NO_STOP_TARGETS,
+    Partial<SiteTargets>,
+    [string, string],
+  ][] = [
+    ["downtime", { downtime: 5 }, [weekly("5.0"), "On target"]],
+    ["downtime", { downtime: 4.9 }, [weekly("4.9"), "Over target"]],
+    ["downtime", { downtime: null }, ["No target set", ""]],
+    ["time_to_repair", { time_to_repair: 2.5 }, ["At most 2.5 h", "On target"]],
+    [
+      "time_to_repair",
+      { time_to_repair: 2.4 },
+      ["At most 2.4 h", "Over target"],
+    ],
+    [
+      "time_between_stops",
+      { time_between_stops: 22 },
+      ["At least 22.0 h", "On target"],
+    ],
+    [
+      "time_between_stops",
+      { time_between_stops: 22.1 },
+      ["At least 22.1 h", "Below target"],
+    ],
+  ];
+  for (const [measure, targets, expected] of cases) {
+    const chart = newReportChart(id(9), measure);
+    assert.deepEqual(
+      targetsOf(ofStops(chart, stops, ranWith), targets).rows,
+      [expected],
+      JSON.stringify(targets),
+    );
+  }
+
+  const repair = newReportChart(id(9), "time_to_repair");
+  assert.deepEqual(targetsOf(ofStops(repair, []), { time_to_repair: 2 }).rows, [
+    ["At most 2.0 h", "No data"],
+  ]);
+  const downtime = newReportChart(id(9), "downtime");
+  const part = filterReportChart(downtime, { asset: FILLER.id });
+  const byAsset = groupReportChart(downtime, "asset");
+  const now = { downtime: 4.9 };
+  assert.deepEqual(targetsOf(ofStops(part, stops), now).rows, [SUBSET]);
+  const grouped = targetsOf(ofStops(byAsset, stops), now);
+  assert.deepEqual(grouped.rows, [[weekly("4.9"), "Over target"], SUBSET]);
+  assert.match(
+    grouped.pdf,
+    /Target: At most 4\.9 h a week, 4\.9 h for these 7 days · Over target/,
+  );
+});
+
+it("judges whole-site cost by each month's share of the target now", () => {
+  const total = newReportChart(id(9), "cost_total");
+  const ran = ofCost(total, { ...COST, monthly_target: "1.00" });
+  const on = targetsOf(ran, { cost: "60.00" });
+  assert.deepEqual(on.rows, [
+    ["At most €60.00 a month, €58.58 for these 30 days", "On target"],
+  ]);
+  assert.match(on.pdf, /€58\.58 for these 30 days · On target/);
+  assert.deepEqual(targetsOf(ran, { cost: "40.00" }).rows, [
+    ["At most €40.00 a month, €39.05 for these 30 days", "Over target"],
+  ]);
+  assert.deepEqual(targetsOf(ran, { cost: null }).rows, [
+    ["No target set", ""],
+  ]);
+  const part = filterReportChart(total, { asset: FILLER.id });
+  assert.deepEqual(targetsOf(ofCost(part), { cost: "60.00" }).rows, [SUBSET]);
+  const parts = newReportChart(id(9), "cost_parts");
+  assert.deepEqual(targetsOf(ofCost(parts), { cost: "60.00" }).rows, [
+    ["", ""],
+  ]);
+});
+
+it("never judges a run's cost by a target in another currency", () => {
+  const total = newReportChart(id(9), "cost_total");
+  const { rows, pdf } = targetsOf(ofCost(total), {
+    currency: "USD",
+    cost: "40.00",
+  });
+  assert.deepEqual(rows, [["", ""]]);
+  assert.doesNotMatch(pdf, /Target:|\$/);
+});
+
+it("says nothing of a cost target to a reader who may not see labour", () => {
+  const total = newReportChart(id(9), "cost_total");
+  const part = filterReportChart(total, { asset: FILLER.id });
+  const ahead: ReportResult = {
+    source: "unavailable",
+    chart: total,
+    as_of: AS_OF,
+    reason: "dates_not_reached",
+  };
+  const { cost: _, ...withheld } = NO_SITE_TARGETS;
+  const hidden = withoutLabourCost({ ...COST, monthly_target: "40.00" });
+  for (const result of [ofCost(total, hidden), ofCost(part, hidden), ahead]) {
+    const from = input([result], { siteTargets: withheld });
+    const [row] = rowsOf(reportSummaryCsv(from));
+    assert.deepEqual([row?.Target, row?.["Target state"]], ["", ""]);
+    assert.doesNotMatch(pdfText(from), /Target/);
+  }
+  assert.deepEqual(targetsOf(ofCost(total, hidden), { cost: "40.00" }).rows, [
+    ["", ""],
+  ]);
+  assert.deepEqual(targetsOf(ahead, { cost: "40.00" }).rows, [
+    ["At most €40.00 a month", "No data"],
+  ]);
+});
+
 it("keeps parts in different units apart", () => {
   const moved = (
     n: number,
@@ -695,51 +880,11 @@ it("keeps parts in different units apart", () => {
 });
 
 it("gives each stop its own hours and work order, and says one is still going on", () => {
-  const chart = newReportChart(id(9), "downtime");
-  assert.ok(isReportReliabilityChart(chart));
-  const stop = (
-    n: number,
-    stopped_at: string,
-    restarted_at: string | null,
-  ) => ({
-    id: id(800 + n),
-    asset_id: FILLER.id,
-    work_order: { id: id(100 + n), code: `WO-${n}` },
-    stopped_at,
-    restarted_at,
-  });
-  const span = {
-    from: "2026-12-16",
-    to: "2026-12-22",
-    starts_at: "2026-12-15T23:00:00.000Z",
-    ends_at: AS_OF,
-    so_far: true,
-  };
-  const said = { metric: "How stops are counted", target: null };
-  const recorded_from = "2026-12-01T00:00:00.000Z";
   const from = input([
-    reportReliabilityResult(chart, {
-      site_id: id(1),
-      as_of: AS_OF,
-      recorded_from,
-      period: span,
-      previous: span,
-      targets: {
-        downtime: null,
-        time_to_repair: null,
-        time_between_stops: null,
-      },
-      definition: {
-        downtime: said,
-        time_to_repair: said,
-        time_between_stops: said,
-      },
-      assets: [{ ...FILLER, recorded_from, retired: [] }],
-      stops: [
-        stop(7, "2026-12-20T08:00:00.000Z", "2026-12-20T10:00:00.000Z"),
-        stop(8, "2026-12-22T05:00:00.000Z", null),
-      ],
-    }),
+    ofStops(newReportChart(id(9), "downtime"), [
+      stop(7, "2026-12-20T08:00:00.000Z", "2026-12-20T10:00:00.000Z"),
+      stop(8, "2026-12-22T05:00:00.000Z", null),
+    ]),
   ]);
   const [total] = rowsOf(reportSummaryCsv(from));
   assert.ok(total);

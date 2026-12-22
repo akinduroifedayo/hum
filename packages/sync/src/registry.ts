@@ -17,7 +17,7 @@ interface TableBase {
   table: string;
   /** "self": the row is a site (its id is the site). "site_id": a site table. */
   scope: "self" | "site_id";
-  /** Columns pull never sends: secrets only the server reads. */
+  /** Columns pull never sends: secrets, and values not every reader may see. */
   hidden?: readonly string[];
 }
 
@@ -62,7 +62,14 @@ export type SyncedTable = ReadOnlyTable | WritableTable;
 
 const REGISTRY = [
   // Sites change online only, through the sites API (Foundation rule 6).
-  { table: "site", scope: "self", ops: [], writable: [] },
+  // The cost target shows only to people who may see labour cost.
+  {
+    table: "site",
+    scope: "self",
+    ops: [],
+    writable: [],
+    hidden: ["cost_target_monthly"],
+  },
   // A choice on a conflict comes only as a whole command (#76). Pull shows
   // each person the rows Foundation rule 14 lets them see.
   {

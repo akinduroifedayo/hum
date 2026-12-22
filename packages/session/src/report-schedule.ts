@@ -199,7 +199,8 @@ function costInBoth(
     const shared = { ...posting, no_cost };
     return inBoth([{ ...seen, no_cost }], [shared]);
   });
-  return { ...(mine.excludes_labour ? mine : theirs), postings };
+  const { monthly_target: _, ...cost } = mine.excludes_labour ? mine : theirs;
+  return { ...cost, postings };
 }
 
 /**

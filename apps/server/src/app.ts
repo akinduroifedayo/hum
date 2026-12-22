@@ -322,6 +322,8 @@ import { mountShortageRoutes } from "./shortage-routes.ts";
 import { createShortagesService } from "./shortages.ts";
 import type { SitePerformanceService } from "./site-performance.ts";
 import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
+import { mountSiteTargetRoutes } from "./site-target-routes.ts";
+import { createSiteTargetsService } from "./site-targets.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -3924,7 +3926,13 @@ export function createApp({
   if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
   if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
-  if (sitePerformance) mountSitePerformanceRoutes(gate.routes, sitePerformance);
+  if (sitePerformance) {
+    mountSitePerformanceRoutes(gate.routes, sitePerformance);
+    mountSiteTargetRoutes(
+      gate.routes,
+      createSiteTargetsService({ pool: access }),
+    );
+  }
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
   if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);

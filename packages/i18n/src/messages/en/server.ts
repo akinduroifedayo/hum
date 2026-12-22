@@ -53,6 +53,15 @@ export const server = {
     "Cost adds labour, parts, services and other cost. Labour counts on the day the time started, stock parts on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Timers still running don't count yet. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
   "server.cost.definitionExcludingLabour":
     "Cost excluding labour adds parts, services and other cost. Stock parts count on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
+  "server.cost.target": "Target: at most {value} a month.",
+  "server.targets.downtime": "Downtime target",
+  "server.targets.downtimeValue": "At most {value} h a week",
+  "server.targets.timeToRepair": "Time to repair target",
+  "server.targets.timeToRepairValue": "At most {value} h",
+  "server.targets.timeBetweenStops": "Time between stops target",
+  "server.targets.timeBetweenStopsValue": "At least {value} h",
+  "server.targets.cost": "Cost target",
+  "server.targets.costValue": "At most {value} a month",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",
@@ -1067,6 +1076,11 @@ export const server = {
   "server.report-export.state.no_data": "No data",
   "server.report-export.state.on_target": "On target",
   "server.report-export.state.below_target": "Below target",
+  "server.report-export.state.over_target": "Over target",
+  "server.report-export.scaledTarget": {
+    one: "{target}, {scaled} for this day",
+    other: "{target}, {scaled} for these {count} days",
+  },
   "server.report-export.gap.missing_estimates": {
     one: "{count} work order has no estimate and is left out of the hours",
     other: "{count} work orders have no estimate and are left out of the hours",
