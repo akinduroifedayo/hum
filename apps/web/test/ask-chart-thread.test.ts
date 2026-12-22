@@ -197,6 +197,24 @@ describe("two charts with the same filters and dates", () => {
     assert.deepEqual(sent.at(-1), { scope, access: null, questions: [] });
   });
 
+  it("starts over when another group of the same chart is chosen", async () => {
+    const { sent, press, ask, shown } = setup();
+    await press(fromReport(FIRST));
+    await ask();
+    const { origin } = fromReport(FIRST);
+    const urgent: AskScope = {
+      ...scope,
+      filters: { ...openingBacklogView.filters, priority: "1" },
+    };
+    await press({ origin, scope: urgent });
+    assert.doesNotMatch(shown(), /WO-1/);
+    assert.deepEqual(sent.at(-1), {
+      scope: urgent,
+      access: null,
+      questions: [],
+    });
+  });
+
   it("starts over between a chart, its page, its run and its pin", async () => {
     const { sent, press, ask } = setup();
     const origins: (ChartOrigin | null)[] = [
@@ -353,6 +371,25 @@ describe("a chart pinned to Home", () => {
       await settled();
       assert.deepEqual(talk.read(), { kind: "closed", ended: "no_access" });
     }
+  });
+
+  it("clears once the linked chart stops counting jobs", async () => {
+    const { world, reading, talk, press, ask } = setup();
+    await press({ origin: origin("My jobs"), scope: home });
+    await ask();
+    world.pin = reading(
+      homeReportPinFrom(
+        { id: PIN, report_id: REPORT, chart_id: FIRST },
+        {
+          ...saved,
+          definition: { charts: [newReportChart(FIRST, "cost_total")] },
+        },
+        {},
+      ),
+    );
+    talk.recheck();
+    await settled();
+    assert.deepEqual(talk.read(), { kind: "closed", ended: "no_access" });
   });
 
   it("hides it while the pin can't be read", async () => {

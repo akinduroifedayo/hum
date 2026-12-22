@@ -67,7 +67,11 @@ import {
   type AskParts,
   useAskPage,
 } from "../ask/AskHum";
-import { type AskedChart, askedChartNote } from "../ask/chart-scope.ts";
+import {
+  type AskedChart,
+  askedChartNote,
+  askedTitle,
+} from "../ask/chart-scope.ts";
 import { askPmFilters, askPmNote } from "../ask/pm-scope.ts";
 import {
   askReviewStands,
@@ -2352,6 +2356,19 @@ function Frame({
     customState?.kind === "open"
       ? customState.report.name
       : t("mobile.customReport.library.title");
+  const askTalk = ask?.session;
+  const chartNote = ask
+    ? askedChartNote(askedChart, ask.state, {
+        report: customState?.kind === "open" ? customState : null,
+        pins: homeMonitor && homeMonitor.lost === null ? homeMonitor.pins : [],
+        layout: homeLayout,
+      })
+    : null;
+  const chartUnseen = askedChart !== null && chartNote === null;
+  // The page may have just been refused, so the conversation is checked too.
+  useEffect(() => {
+    if (chartUnseen) askTalk?.synced();
+  }, [chartUnseen, askTalk]);
   const askedFrom =
     pmTrail.length > 0
       ? (shownPm?.code ?? pmCopy.title)
@@ -2389,14 +2406,7 @@ function Frame({
                 ? askPmNote(complianceFilters)
                 : null
             }
-            chartNote={askedChartNote(askedChart, ask.state, {
-              report: customState?.kind === "open" ? customState : null,
-              pins:
-                homeMonitor && homeMonitor.lost === null
-                  ? homeMonitor.pins
-                  : [],
-              layout: homeLayout,
-            })}
+            chartNote={chartNote}
             timeZone={site.time_zone}
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
@@ -2459,7 +2469,7 @@ function Frame({
     ? (asked: AskedChart) => {
         ask.setTyped("");
         setAskedChart(asked);
-        ask.session.start(asked.scope);
+        ask.startChart(asked, askedTitle(asked.origin, homeLayout));
       }
     : undefined;
   const myRequests = ownRequests ? (

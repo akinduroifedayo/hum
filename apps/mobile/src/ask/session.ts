@@ -6,6 +6,7 @@ import {
   type AskReader,
   type AskRequest,
   type AskScope,
+  type AskSource,
   type AskState,
   type AskView,
   askConversation,
@@ -163,6 +164,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
   });
   let reader: AskReader | null = null;
+  let source: AskSource | null = null;
   let lastView: AskView = "open";
   let draftIndexGeneration = 0;
   let savedDraft: number | null = null;
@@ -182,10 +184,11 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   };
   conversation.subscribe(settle);
 
-  const start = (scope: AskScope) => {
+  const start = (scope: AskScope, from: AskSource | null = null) => {
     draftIndexGeneration += 1;
     savedDraft = null;
-    conversation.start(scope);
+    source = from;
+    conversation.start(scope, from);
   };
   const end = () => {
     draftIndexGeneration += 1;
@@ -209,9 +212,16 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       questions: state.turns.map(({ question }) => question),
     };
     const mine = sends;
+    const from = source;
     let outcome: AskOutcome;
+    let sourceNames: string[] = [];
     try {
       outcome = await options.ask(reader.siteId, request);
+      if (outcome.state === "ready" && from) {
+        const opened = await from();
+        if (opened.state === "open") sourceNames = opened.names;
+        else outcome = opened;
+      }
     } catch {
       outcome = { state: "unverified" };
     }
@@ -219,7 +229,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       return;
     const same =
       outcome.state === "ready" &&
-      JSON.stringify([outcome.names, outcome.answers]) ===
+      JSON.stringify([[...sourceNames, ...outcome.names], outcome.answers]) ===
         JSON.stringify([state.names, state.turns.map(({ answer }) => answer)]);
     if (same) return;
     primed = { request: JSON.stringify(request), outcome };
@@ -267,6 +277,11 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       return view === null ? null : view === "open" ? "sheet" : "strip";
     },
     start,
+    /** An empty conversation about the same thing, checked the same way. */
+    startOver() {
+      const state = conversation.read();
+      if (state.kind === "ready") start(state.scope, source);
+    },
     /** The header button: back to the open conversation, or a new one here. */
     open(scope: AskScope) {
       if (conversation.read().kind === "closed") start(scope);

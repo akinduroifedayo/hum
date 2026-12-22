@@ -7,6 +7,7 @@ import {
   type MonitorPin,
   type MonitorReads,
   monitorPinCard,
+  type ReportChart,
   type ReportDefinition,
 } from "@hum/session";
 import type { createReportBuilderApi } from "../report-builder-api.ts";
@@ -32,21 +33,22 @@ const named = (...names: string[]): Source => ({
   names: [...new Set(names)],
 });
 
+const countsJobs = (chart: ReportChart): boolean =>
+  isReportBacklogChart(chart) && !chart.calculation;
+
 function chartIn(name: string, { charts }: ReportDefinition, id: string) {
   const chart = charts.find((each) => each.id === id);
-  return chart && isReportBacklogChart(chart) && !chart.calculation
-    ? named(name, chartName(chart))
-    : GONE;
+  return chart && countsJobs(chart) ? named(name, chartName(chart)) : GONE;
 }
 
 function pinNames(data: MonitorPin, title: string | null): Source {
   const card = monitorPinCard(data);
   if (!("name" in card)) return GONE;
-  const report =
-    "report_pin" in data && data.report_pin.state === "available"
-      ? [data.report_pin.report_name]
-      : [];
-  return named(...report, title ?? card.name);
+  const name = title ?? card.name;
+  if (!("report_pin" in data) || data.report_pin.state !== "available")
+    return named(name);
+  const { chart, report_name } = data.report_pin;
+  return countsJobs(chart) ? named(report_name, name) : GONE;
 }
 
 /** Reads the chart's report, run or pin again as the person may open it now. */

@@ -10,6 +10,7 @@ import type { BacklogFilters } from "./backlog-report.ts";
 import { parseBacklogFilters } from "./backlog-view.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportResult } from "./report-builder.ts";
+import type { ReportPick } from "./report-connections.ts";
 import { sitePhotoTime } from "./sites.ts";
 import { isPriority, type Priority } from "./work-order-priority.ts";
 import { titleProblem } from "./work-orders.ts";
@@ -205,6 +206,22 @@ export function askDatesOf(result: ReportResult): AskDates {
     from: previous?.source === "backlog" ? previous.backlog.as_of : null,
     to: result.backlog.as_of,
   };
+}
+
+/** A chart's chosen group as the Backlog filter that means the same, if any. */
+export function askGroupFilter({
+  field,
+  key,
+}: ReportPick): { asset: string } | { priority: string } | null {
+  if (key === null) return null;
+  switch (field) {
+    case "asset":
+      return { asset: key };
+    case "priority":
+      return { priority: key };
+    default:
+      return null;
+  }
 }
 
 /** Whether a reply is as of the scope's own time. A server that predates `to` answers as of now. */

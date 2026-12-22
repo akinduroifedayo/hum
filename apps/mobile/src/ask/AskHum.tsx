@@ -56,6 +56,8 @@ import { SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { SheetDismiss } from "../sites/ui";
 import { askApi } from "./api.ts";
+import type { AskedChart } from "./chart-scope.ts";
+import { chartSource } from "./chart-source.ts";
 import { AskIcon } from "./icons";
 import {
   ASK_ROWS,
@@ -84,6 +86,11 @@ export interface AskHum {
   mayDraft: boolean;
   typed: string;
   setTyped: (text: string) => void;
+  /**
+   * A new conversation about one chart, which ends once the person can't open
+   * that chart. `title` is their own name for its pin, if they gave one.
+   */
+  startChart: (asked: AskedChart, title: string | null) => void;
 }
 
 /**
@@ -117,13 +124,14 @@ export function useAskHum({
   useEffect(() => {
     signedOut.current = onSignedOut;
   });
+  const api = useMemo(() => askApi(server, token), [server, token]);
   const session = useMemo(
     () =>
       askSession({
-        ...askApi(server, token),
+        ask: api.ask,
         onSignedOut: (error) => signedOut.current(error),
       }),
-    [server, token],
+    [api],
   );
   useSyncExternalStore(session.subscribe, session.version);
   const reader = siteId === null ? null : askReaderOf(personId, siteId, held);
@@ -163,7 +171,7 @@ export function useAskHum({
     key,
     text: "",
   });
-  if (key === null) return null;
+  if (key === null || siteId === null) return null;
   const state = session.readFor(key);
   return {
     reader: key,
@@ -173,6 +181,8 @@ export function useAskHum({
     mayDraft: held.some((role) => can(role, "planWorkOrders")),
     typed: draft.key === key && state.kind !== "closed" ? draft.text : "",
     setTyped: (text) => setDraft({ key, text }),
+    startChart: (asked, title) =>
+      session.start(asked.scope, chartSource(api.charts(siteId), asked, title)),
   };
 }
 
@@ -429,10 +439,15 @@ function AskSheet({
   const switchTo = askSwitchText(state, here);
   const about = chartNote ?? (switchTo === null ? note : null);
 
-  const startAt = (scope: AskScope) => {
+  const startHere = () => {
     cited.drop();
     ask.setTyped("");
-    session.start(scope);
+    session.start(here);
+  };
+  const startOver = () => {
+    cited.drop();
+    ask.setTyped("");
+    session.startOver();
   };
   const send = (question: string) => {
     if (!session.ask(question)) return;
@@ -472,9 +487,7 @@ function AskSheet({
         <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
           <AskHeader
             scope={ready ? askScopeText(ready.scope, ready.names) : null}
-            onNew={
-              ready && turns.length > 0 ? () => startAt(ready.scope) : null
-            }
+            onNew={turns.length > 0 ? startOver : null}
             onMinimize={
               turns.length > 0 ? () => sheet.current?.dismiss() : null
             }
@@ -530,7 +543,7 @@ function AskSheet({
                         ? t("mobile.ask.startHere")
                         : null
                     }
-                    onPress={() => startAt(here)}
+                    onPress={startHere}
                   />
                 ) : null}
                 {about && ready ? (
@@ -542,7 +555,7 @@ function AskSheet({
                   <TextButton
                     label={switchTo}
                     align="start"
-                    onPress={() => startAt(here)}
+                    onPress={startHere}
                   />
                 ) : null}
                 {ready && turns.length === 0 ? (

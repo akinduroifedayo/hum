@@ -306,7 +306,7 @@ function OpenReport({
       run !== null &&
       chart.effect !== "filter" &&
       chart.effect !== "incomplete";
-    const scope = chartAskScope("reports", whole);
+    const scope = chartAskScope("reports", whole, own);
     const row = (
       <div className="rvw-row">
         {group !== null && groups.length > 0 ? (

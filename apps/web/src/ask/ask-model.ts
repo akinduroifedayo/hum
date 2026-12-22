@@ -9,11 +9,13 @@ import {
   type AskState,
   askCopy,
   askDatesOf,
+  askGroupFilter,
   type BacklogChangeAnswer,
   type BacklogFilters,
   currentSite,
   type MonitorContext,
   openingBacklogView,
+  type ReportPick,
   type ReportResult,
   type Session,
 } from "@hum/session";
@@ -82,15 +84,23 @@ export const homeChangeScope = (
 
 /**
  * A chart's filters and the times its figures were counted at. Null where Ask
- * Hum can't take on all of them: it answers about Backlog jobs alone.
+ * Hum can't take on all of them, the chosen group included: it answers about
+ * Backlog jobs alone.
  */
 export function chartAskScope(
   source: "home" | "reports",
   result: ReportResult,
+  choice: ReportPick | null = null,
 ): AskScope | null {
   if (result.source !== "backlog" || result.chart.calculation) return null;
   if (result.period && result.period.dates.state !== "dated") return null;
-  return { source, filters: result.chart.filters, ...askDatesOf(result) };
+  const chosen = choice && askGroupFilter(choice);
+  if (choice && !chosen) return null;
+  return {
+    source,
+    filters: { ...result.chart.filters, ...chosen },
+    ...askDatesOf(result),
+  };
 }
 
 /** Where the chart was on show when the person asked. */

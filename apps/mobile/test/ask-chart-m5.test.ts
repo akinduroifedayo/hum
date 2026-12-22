@@ -643,8 +643,9 @@ it("starts a new conversation in the shell, and only where AI answers", () => {
   );
   assert.match(
     shell,
-    /setAskedChart\(asked\);\s*ask\.session\.start\(asked\.scope\);/,
+    /setAskedChart\(asked\);\s*ask\.startChart\(asked, askedTitle\(asked\.origin, homeLayout\)\);/,
   );
+  assert.match(shell, /if \(chartUnseen\) askTalk\?\.synced\(\);/);
   assert.match(
     shell,
     /onAskChart=\{\s*homeAskDates !== undefined && status\.connection === "online"\s*\? askChart\s*: undefined\s*\}/,
