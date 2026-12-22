@@ -47,6 +47,13 @@ import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
+import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
+import {
+  type AskReview,
+  askContext,
+  standingReview,
+} from "../ask/ask-model.ts";
+import { useAskHum } from "../ask/useAskHum.ts";
 import { assetLeadOf } from "../asset-report-model.ts";
 import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
@@ -475,7 +482,9 @@ export function Shell({
   } | null>(null);
   const activePartActivitySource =
     partActivitySource?.siteId === site.id ? partActivitySource : null;
+  const [askReview, setAskReview] = useState<AskReview | null>(null);
   const setPage = useCallback((next: ShellPage) => {
+    setAskReview(null);
     setAssetWorkSource(null);
     setReportSource(null);
     setPartActivitySource(null);
@@ -1988,6 +1997,81 @@ export function Shell({
   const treeDrawer = compact || assetRecord;
   const drawerOpen = treeDrawer && trayOpen;
 
+  // Ask Hum (M5): one conversation for the shell, about the page on screen.
+  // The development preview has no work orders, so it never asks.
+  const askPage = purchaseOrder?.siteId === site.id ? "purchases" : settings;
+  const askAssetId =
+    askPage === "assets" && assetRecord
+      ? (assets.activeAsset?.id ?? null)
+      : null;
+  const mayDraft =
+    workOrders !== undefined && mayHere(session, "planWorkOrders");
+  const ask = useAskHum({
+    session,
+    personId: assetTypes.identity.personId,
+    enabled: workOrders !== undefined && pms.may.read,
+    online: sites.online,
+    context: askContext({
+      page: askPage,
+      orderId: orderShown,
+      assetId: askAssetId,
+      backlog:
+        reportView === "backlog"
+          ? {
+              filters: backlog.view.filters,
+              from:
+                backlogChange.answer?.before.state === "available"
+                  ? backlogChange.answer.before.as_of
+                  : null,
+            }
+          : null,
+    }),
+    onSignedOut: sites.onSitesChanged,
+  });
+  const review = standingReview(askReview, ask.talk, mayDraft);
+  if (askReview && !review) setAskReview(null);
+  /** Opens a job from the panel, with the way back the page's own rows give. */
+  const showAskedOrder = (orderId: string) => {
+    if (askPage === "work-orders" && orderShown === orderId)
+      setWorkOrderOpening(orderId);
+    else if (
+      askPage === "reports" &&
+      reportView === "backlog" &&
+      openBacklogOrder
+    )
+      openBacklogOrder(orderId);
+    else if (askAssetId) {
+      const stamped = activityHistory.openedScreens(
+        `asset:${askAssetId}`,
+        `work_order:${orderId}`,
+      );
+      openWorkOrder(orderId);
+      setAssetWorkSource({
+        assetId: askAssetId,
+        orderId,
+        direct: false,
+        offset: 0,
+        siteId: site.id,
+        stamped,
+      });
+    } else openWorkOrder(orderId);
+  };
+  // The panel checks access again before either runs, and the page or its
+  // unsaved edits can change meanwhile, so it always runs the latest.
+  const askRuns = {
+    openOrder: (orderId: string) =>
+      guard(() => leavePage(() => showAskedOrder(orderId))),
+    reviewDraft: (next: AskReview) =>
+      guard(() =>
+        leavePage(() => {
+          showAskedOrder(next.draft.source.id);
+          setAskReview(next);
+        }),
+      ),
+  };
+  const askRunsRef = useRef(askRuns);
+  askRunsRef.current = askRuns;
+
   const closeTray = useCallback(() => {
     setTrayOpen(false);
     triggerRef.current?.focus();
@@ -2222,6 +2306,7 @@ export function Shell({
           trigger: commandRef.current,
         })
       }
+      ask={<AskHumTrigger ask={ask} />}
     />
   );
 
@@ -2503,6 +2588,21 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              review={
+                // After the job it follows is on screen, so the form opens once.
+                review && workOrderOpening === null
+                  ? {
+                      draft: review.draft,
+                      saved: review.saved,
+                      onClose: () => setAskReview(null),
+                    }
+                  : undefined
+              }
+              onAsk={
+                ask.enabled
+                  ? (id) => ask.open({ source: "work_order", id })
+                  : undefined
+              }
               sourceBack={
                 pms.may.read && reportSource?.siteId === site.id
                   ? {
@@ -2681,6 +2781,7 @@ export function Shell({
                 />
               }
               onOpenOrder={openBacklogOrder}
+              onAsk={ask.enabled ? () => ask.open(ask.context) : undefined}
             />
           ) : settings === "reports" ? (
             <PmComplianceReport
@@ -3295,6 +3396,11 @@ export function Shell({
                     )
                   : undefined
               }
+              onAskAsset={
+                ask.enabled
+                  ? (id) => ask.open({ source: "asset", id })
+                  : undefined
+              }
               mainPhoto={mainPhoto}
               meters={meters}
               report={{
@@ -3385,6 +3491,24 @@ export function Shell({
               onOpenSettings={openNotificationSettings}
             />
           ) : null}
+          <AskHumPanel
+            ask={ask}
+            siteName={site.name}
+            timeZone={site.time_zone}
+            sheet={sheet}
+            mayDraft={mayDraft}
+            onOpenOrder={(id) => askRunsRef.current.openOrder(id)}
+            onReviewDraft={
+              mayDraft
+                ? (draft, saved) =>
+                    askRunsRef.current.reviewDraft({
+                      talk: ask.talk,
+                      draft,
+                      saved,
+                    })
+                : undefined
+            }
+          />
           {openDocument && documents ? (
             <DocumentDialog
               api={documents.api}

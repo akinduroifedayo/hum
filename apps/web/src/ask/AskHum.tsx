@@ -1,0 +1,546 @@
+// Adapted from BoardUI agent-chat, agent-composer and agent-chat-message for Hum.
+// Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
+// MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
+import { t } from "@hum/i18n/web";
+import {
+  type AskDraft,
+  type AskState,
+  type AskTurn,
+  type AskView,
+  askAnswerText,
+  askCopy,
+  askRecordText,
+  askScopeText,
+  type BacklogOrder,
+  backlogAssetText,
+  backlogPriorityText,
+  MAX_ASK_QUESTION_LENGTH,
+} from "@hum/session";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Icon } from "../shell/Icon.tsx";
+import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { codeOf } from "../work-orders-model.ts";
+import { AskWindow } from "./AskWindow.tsx";
+import "./ask.css";
+import {
+  ASK_PANEL_ID,
+  type AskStarter,
+  askStarters,
+  dropSavedDraft,
+  openingPlace,
+  type PanelPlace,
+  sameScope,
+  switchScopeText,
+} from "./ask-model.ts";
+import type { AskHum } from "./useAskHum.ts";
+
+const FIRST_RECORDS = 4;
+
+export interface AskHumPanelProps {
+  ask: AskHum;
+  siteName: string;
+  timeZone: string;
+  /** The shell's full-width sheet: below 768px and at 200% text. */
+  sheet: boolean;
+  /** Whether this person may save a follow-up work order here. */
+  mayDraft: boolean;
+  /** Opens a cited job, once it was checked again and the panel minimized. */
+  onOpenOrder: (id: string) => void;
+  /**
+   * Opens the normal create form filled with a checked draft. Call `saved`
+   * once the person saves it. Without it a draft can only be rejected.
+   */
+  onReviewDraft?: (draft: AskDraft, saved: () => void) => void;
+}
+
+/** The header's way into Ask Hum: open here, restore, or put away. */
+export function AskHumTrigger({ ask }: { ask: AskHum }) {
+  if (!ask.enabled) return null;
+  const { state } = ask;
+  const open = state.kind !== "closed" && state.view === "open";
+  return (
+    <button
+      ref={ask.triggerRef}
+      type="button"
+      className="hum-btn ask-trigger"
+      title={t("web.ask.title")}
+      aria-expanded={open}
+      aria-controls={open ? ASK_PANEL_ID : undefined}
+      onClick={ask.press}
+    >
+      <Icon id="sparkles" size={18} />
+      <span className="ask-trigger-label">{t("web.ask.title")}</span>
+    </button>
+  );
+}
+
+const loseFocusTo = (target: HTMLElement | null | undefined) => {
+  const { activeElement, body } = document;
+  if (!activeElement || activeElement === body)
+    target?.focus({ preventScroll: true });
+};
+
+export function AskHumPanel(props: AskHumPanelProps) {
+  const { ask } = props;
+  const { state, triggerRef } = ask;
+  const place = useRef<PanelPlace>(openingPlace);
+  const opener = useRef<HTMLElement | null>(null);
+  const gone = !ask.enabled || (state.kind === "closed" && !state.ended);
+  const wasGone = useRef(true);
+  useEffect(() => {
+    if (gone && !wasGone.current)
+      loseFocusTo(
+        opener.current?.isConnected ? opener.current : triggerRef.current,
+      );
+    wasGone.current = gone;
+  }, [gone, triggerRef]);
+  if (gone) return null;
+  return (
+    <Conversation key={ask.thread} {...props} place={place} opener={opener} />
+  );
+}
+
+function Conversation({
+  ask,
+  siteName,
+  timeZone,
+  sheet,
+  mayDraft,
+  onOpenOrder,
+  onReviewDraft,
+  place,
+  opener,
+}: AskHumPanelProps & {
+  place: RefObject<PanelPlace>;
+  opener: RefObject<HTMLElement | null>;
+}) {
+  const { state, talk, online } = ask;
+  const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const restore = useRef<HTMLButtonElement>(null);
+  const noteId = useId();
+
+  // An ended conversation keeps the shape it had: a minimized one stays small.
+  const lastView = useRef<AskView>("open");
+  if (state.kind !== "closed") lastView.current = state.view;
+  const minimized = lastView.current === "minimized";
+  const wasMinimized = useRef(minimized);
+  useEffect(() => {
+    if (minimized && !wasMinimized.current) loseFocusTo(restore.current);
+    wasMinimized.current = minimized;
+  }, [minimized]);
+
+  if (minimized)
+    return (
+      <div className="ask-frame">
+        <Minimized state={state} ask={ask} restore={restore} />
+      </div>
+    );
+
+  const ready = state.kind === "ready" ? state : null;
+  const last = ready?.turns.at(-1);
+  const scope = ready ? askScopeText(ready.scope, ready.names) : null;
+  const elsewhere = ready !== null && !sameScope(ready.scope, ask.context);
+  const sendable = ready !== null && online && draft.trim() !== "";
+
+  const send = (question: string): boolean => {
+    if (!online || !talk.ask(question)) return false;
+    setNotice(null);
+    setFull(true);
+    return true;
+  };
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (send(draft)) setDraft("");
+  };
+  const pick = ({ text, fill }: AskStarter) => {
+    if (fill !== undefined) {
+      setDraft(fill);
+      input.current?.focus({ preventScroll: true });
+    } else if (send(text))
+      (sheet ? body : input).current?.focus({ preventScroll: true });
+  };
+  const noticeIfOpen = (text: string) => {
+    const now = talk.read();
+    if (now.kind === "ready" && now.view === "open") setNotice(text);
+  };
+  const follow = async (id: string) => {
+    setNotice(null);
+    body.current?.focus({ preventScroll: true });
+    if (await talk.followCitation(id)) onOpenOrder(id);
+    else noticeIfOpen(t("web.ask.citationGone"));
+  };
+  const review = async (index: number) => {
+    setNotice(null);
+    body.current?.focus({ preventScroll: true });
+    const checked = await talk.reviewDraft(index);
+    if (checked) onReviewDraft?.(checked, () => dropSavedDraft(talk, checked));
+    else noticeIfOpen(t("web.ask.draftGone"));
+  };
+  const reject = (index: number) => {
+    body.current?.focus({ preventScroll: true });
+    talk.removeDraft(index);
+  };
+
+  return (
+    <AskWindow
+      id={ASK_PANEL_ID}
+      sheet={sheet}
+      full={full}
+      onFull={setFull}
+      place={place}
+      opener={opener}
+      input={input}
+      onAway={ask.putAway}
+      heading={
+        <p className="ask-place">
+          {scope === null
+            ? siteName
+            : t("web.ask.place", { site: siteName, scope })}
+        </p>
+      }
+      actions={
+        <>
+          {last ? (
+            <button
+              type="button"
+              className="ask-icon"
+              aria-label={t("web.ask.new")}
+              title={t("web.ask.new")}
+              onClick={() => ask.start(ask.context)}
+            >
+              <Icon id="plus" size={18} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="ask-icon"
+            aria-label={t("web.ask.minimize")}
+            title={t("web.ask.minimize")}
+            onClick={ask.putAway}
+          >
+            <Icon id="chevron-down" size={18} />
+          </button>
+        </>
+      }
+      onEnd={() => talk.end()}
+    >
+      <div ref={body} className="ask-body" tabIndex={-1}>
+        {state.kind === "checking" ? (
+          <SkeletonLines rows={3} label={t("web.ask.checking")} />
+        ) : null}
+        {state.kind === "unverified" ? (
+          online ? (
+            <div className="ask-stopped" role="alert">
+              <p>{askCopy.unverified}</p>
+              <TryAgain onClick={() => talk.recheck()} />
+            </div>
+          ) : (
+            <OfflineNote body={t("web.ask.offline")} />
+          )
+        ) : null}
+        {state.kind === "closed" && state.ended ? (
+          <div className="ask-stopped" role="alert">
+            <p>{askCopy.ended[state.ended]}</p>
+            {state.ended === "changed" || state.ended === "no_access" ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => ask.start(ask.context)}
+              >
+                {t("web.ask.new")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {ready ? (
+          <>
+            {last ? (
+              <Turns
+                turns={ready.turns}
+                asOf={ready.as_of}
+                timeZone={timeZone}
+                body={body}
+                onFollow={follow}
+                onReview={onReviewDraft ? review : undefined}
+                onReject={reject}
+              />
+            ) : (
+              <h3 className="ask-empty">{t("web.ask.empty")}</h3>
+            )}
+            {notice ? (
+              <p className="ask-notice" role="alert">
+                {notice}
+              </p>
+            ) : null}
+            <Starters
+              starters={askStarters(ready.scope, mayDraft, last?.question)}
+              chips={last !== undefined}
+              disabled={!online}
+              onPick={pick}
+            />
+          </>
+        ) : null}
+      </div>
+      <p className="sr-only" role="status">
+        {ready && last
+          ? askAnswerText(last.answer, ready.as_of, timeZone)
+          : null}
+      </p>
+
+      {state.kind === "closed" ? null : (
+        <form className="ask-form" onSubmit={submit}>
+          {elsewhere && scope !== null ? (
+            <div className="ask-scope">
+              <span>{t("web.ask.about", { scope })}</span>
+              <button type="button" onClick={() => ask.start(ask.context)}>
+                {switchScopeText(ask.context)}
+              </button>
+            </div>
+          ) : null}
+          <div className="ask-composer">
+            <textarea
+              ref={input}
+              rows={1}
+              value={draft}
+              maxLength={MAX_ASK_QUESTION_LENGTH}
+              aria-label={t("web.ask.question")}
+              aria-describedby={noteId}
+              placeholder={t("web.ask.placeholder")}
+              enterKeyHint="send"
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Enter" ||
+                  event.shiftKey ||
+                  event.nativeEvent.isComposing
+                )
+                  return;
+                event.preventDefault();
+                submit();
+              }}
+            />
+            <button
+              type="submit"
+              className="ask-send"
+              aria-label={t("web.ask.send")}
+              disabled={!sendable}
+            >
+              <Icon id="arrow-up" size={18} />
+            </button>
+          </div>
+          <p id={noteId} className="ask-note">
+            {online ? t("web.ask.note") : t("web.ask.offline")}
+          </p>
+        </form>
+      )}
+    </AskWindow>
+  );
+}
+
+function Minimized({
+  state,
+  ask,
+  restore,
+}: {
+  state: AskState;
+  ask: AskHum;
+  restore: RefObject<HTMLButtonElement | null>;
+}) {
+  const close = (
+    <button
+      type="button"
+      className="ask-icon"
+      aria-label={t("web.ask.close")}
+      title={t("web.ask.close")}
+      onClick={() => ask.talk.end()}
+    >
+      <Icon id="close" size={18} />
+    </button>
+  );
+  if (state.kind === "closed")
+    return (
+      <div className="ask-pill">
+        <p role="status">{state.ended ? askCopy.ended[state.ended] : null}</p>
+        {close}
+      </div>
+    );
+  return (
+    <div className="ask-pill">
+      <button
+        ref={restore}
+        type="button"
+        className="ask-restore"
+        onClick={() => ask.talk.restore()}
+      >
+        <Icon id="sparkles" size={16} />
+        <span>
+          {state.kind === "ready"
+            ? t("web.ask.restoreScope", {
+                scope: askScopeText(state.scope, state.names),
+              })
+            : t("web.ask.restore")}
+        </span>
+      </button>
+      {close}
+    </div>
+  );
+}
+
+function Starters({
+  starters,
+  chips,
+  disabled,
+  onPick,
+}: {
+  starters: AskStarter[];
+  chips: boolean;
+  disabled: boolean;
+  onPick: (starter: AskStarter) => void;
+}) {
+  return (
+    <ul
+      className={chips ? "ask-chips" : "ask-starters"}
+      aria-label={t("web.ask.suggested")}
+    >
+      {starters.map((starter) => (
+        <li key={starter.text}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onPick(starter)}
+          >
+            {starter.text}
+            {chips ? null : <Icon id="chevron-right" size={16} />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Turns({
+  turns,
+  asOf,
+  timeZone,
+  body,
+  onFollow,
+  onReview,
+  onReject,
+}: {
+  turns: AskTurn[];
+  asOf: string;
+  timeZone: string;
+  body: RefObject<HTMLDivElement | null>;
+  onFollow: (id: string) => void;
+  onReview: ((index: number) => void) | undefined;
+  onReject: (index: number) => void;
+}) {
+  const latest = useRef<HTMLLIElement>(null);
+  // The thread is drawn afresh after each check, so this runs per answer.
+  useLayoutEffect(() => {
+    if (body.current && latest.current)
+      body.current.scrollTop = latest.current.offsetTop - 16;
+  }, [body]);
+  const numbered = turns.map((turn, at) => ({ ...turn, at }));
+  return (
+    <ol className="ask-turns" aria-label={t("web.ask.conversation")}>
+      {numbered.map(({ question, answer, at }) => (
+        <li key={at} ref={at === turns.length - 1 ? latest : undefined}>
+          <p className="ask-question">{question}</p>
+          <div className="ask-answer">
+            <p>{askAnswerText(answer, asOf, timeZone)}</p>
+            {answer.kind === "jobs" && answer.orders.length > 0 ? (
+              <Records orders={answer.orders} onFollow={onFollow} />
+            ) : null}
+            {answer.kind === "draft" ? (
+              <div className="ask-draft">
+                <p className="ask-draft-title">{answer.draft.title}</p>
+                <p className="ask-draft-source">
+                  {askRecordText({
+                    code: answer.draft.source.code,
+                    name: answer.draft.source.title,
+                  })}
+                </p>
+                <div className="ask-draft-actions">
+                  {onReview ? (
+                    <button
+                      type="button"
+                      className="hum-btn"
+                      onClick={() => onReview(at)}
+                    >
+                      {t("web.ask.reviewDraft")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => onReject(at)}
+                  >
+                    {t("web.ask.rejectDraft")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Records({
+  orders,
+  onFollow,
+}: {
+  orders: BacklogOrder[];
+  onFollow: (id: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ul className="ask-records" aria-label={t("web.ask.records")}>
+        {(all ? orders : orders.slice(0, FIRST_RECORDS)).map((order) => (
+          <li key={order.id}>
+            <button type="button" onClick={() => onFollow(order.id)}>
+              <span className="ask-record">
+                <span className="ask-record-title">{order.title}</span>
+                <span className="ask-record-meta">
+                  <span className="ask-code">{codeOf(order)}</span>
+                  <span>{backlogPriorityText(order.priority)}</span>
+                  {order.asset ? (
+                    <span>{backlogAssetText(order.asset)}</span>
+                  ) : null}
+                </span>
+              </span>
+              <Icon id="chevron-right" size={16} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {orders.length > FIRST_RECORDS ? (
+        <button
+          type="button"
+          className="ask-more"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          {all
+            ? t("web.ask.showFewer")
+            : t("web.ask.showAll", { total: orders.length })}
+        </button>
+      ) : null}
+    </>
+  );
+}
