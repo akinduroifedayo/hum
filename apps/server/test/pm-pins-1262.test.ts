@@ -197,6 +197,27 @@ const setTarget = (pm_compliance_target: number | null) =>
     updateRecord(tx, "site", site, { pm_compliance_target }),
   );
 
+const tomorrow = { kind: "dates", from: on(0), to: on(7) } as const;
+const afterToday = {
+  error: "bad_request",
+  field: "range",
+  problem: "after_today",
+};
+function refusedRange(res: Awaited<ReturnType<typeof call>>) {
+  assert.equal(res.status, 400, JSON.stringify(res.body));
+  assert.deepEqual(res.body, afterToday);
+}
+/** A row as it was stored before Hum checked its dates. */
+const stored = (table: string, values: Record<string, unknown>) =>
+  withActor(h.appPool, owner, (tx) =>
+    createRecord(tx, table, { site_id: site, person_id: owner, ...values }),
+  );
+const legacyView = (name: string) =>
+  stored("pm_compliance_view", {
+    name,
+    settings: JSON.stringify(settings({}, { range: tomorrow })),
+  });
+
 it("saves a customized chart with its filters and period, and pins it to Home", async () => {
   const view = await saved(settings({ crew: dayCrew }), "Day crew");
   assert.deepEqual(
@@ -290,6 +311,130 @@ it("moves a relative period on with the site's days, and leaves chosen dates", a
   ]);
 });
 
+it("refuses to save dates Reports would refuse, and keeps the view as it was", async () => {
+  const id = randomUUID();
+  refusedRange(await save(id, settings({}, { range: tomorrow })));
+  assert.ok(!(await views(phone)).some((view) => view.id === id));
+
+  const today = settings({}, { range: { ...tomorrow, to: on(6) } });
+  const view = await saved(today);
+  const pin = pinned(await add(view.id));
+  refusedRange(
+    await save(view.id, settings({}, { range: tomorrow }), { revision: 1 }),
+  );
+  assert.deepEqual(
+    (await views(laptop)).find((each) => each.id === view.id),
+    view,
+  );
+  assert.deepEqual(await pins(laptop), [pin]);
+
+  const report = await call(
+    laptop,
+    "GET",
+    `/api/sites/${site}/pm-compliance?${pmComplianceSummaryQuery(tomorrow)}`,
+  );
+  assert.equal(report.status, 400);
+  assert.deepEqual(report.body, { ...afterToday, field: "to" });
+});
+
+it("goes by the site's own day, and takes a relative period anywhere", async () => {
+  const east = "Pacific/Kiritimati";
+  const west = "Etc/GMT+12";
+  const siteIn = async (zone: string) =>
+    (await h.createSite(`Example ${zone}`, [owner], ["Viewer"], zone)).id;
+  const ahead = await siteIn(east);
+  const behind = await siteIn(west);
+  const day = siteToday(new Date(clock), east);
+  assert.ok(day > siteToday(new Date(clock), west));
+  const dates = settings({}, { range: { kind: "dates", from: day, to: day } });
+  const kept = randomUUID();
+  assert.equal((await save(kept, dates, { at: ahead })).status, 200);
+  assert.equal((await add(kept, { at: ahead })).status, 200);
+  refusedRange(await save(randomUUID(), dates, { at: behind }));
+
+  for (const at of [ahead, behind]) {
+    const id = randomUUID();
+    const made = await save(id, settings(), { at });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const { range } = parseSavedPmComplianceView(made.body).settings;
+    assert.deepEqual(range, week);
+    assert.equal((await add(id, { at })).status, 200);
+  }
+});
+
+it("lists a view stored with days to come, pins it only once they arrive, and lets its person fix it", async () => {
+  const { id } = await legacyView("Stored early");
+  const ahead = settings({}, { range: tomorrow });
+  const listed = (await views(phone)).find((view) => view.id === id);
+  assert.deepEqual(listed?.settings, ahead);
+  for (const link of ["linked", "copy"]) refusedRange(await add(id, { link }));
+  assert.deepEqual(await pins(phone), []);
+  refusedRange(await save(id, ahead, { name: "Stored early", revision: 1 }));
+
+  clock = START + 7 * DAY;
+  for (const link of ["linked", "copy"]) pinned(await add(id, { link }));
+  assert.equal((await pins(phone)).length, 2);
+
+  clock = START + 6 * DAY;
+  const fixed = await save(id, settings(), { revision: 1 });
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
+});
+
+it("lists pins stored with days to come, with no numbers or target until they arrive", async () => {
+  const { id } = await legacyView("Pinned early");
+  const source = { pm_compliance_view_id: id };
+  await stored("home_pin", source);
+  await stored("home_pin", {
+    ...source,
+    copied_name: "Copied early",
+    copied_settings: JSON.stringify(settings({}, { range: tomorrow })),
+  });
+  const listed = await pins(laptop);
+  assert.deepEqual(
+    listed.map((pin) => [pin.link, pin.state]),
+    [
+      ["linked", "available"],
+      ["copy", "available"],
+    ],
+  );
+  await setTarget(90);
+  try {
+    for (const pin of listed) {
+      assert.ok(pin.kind === "pm_compliance" && pin.state === "available");
+      const { range, filters } = pin.settings;
+      assert.deepEqual(range, tomorrow);
+      const read = await call(
+        laptop,
+        "GET",
+        `/api/sites/${site}/pm-compliance?${pmComplianceSummaryQuery(range, filters)}`,
+      );
+      assert.equal(read.status, 400);
+      assert.deepEqual(read.body, { ...afterToday, field: "to" });
+      const unread = { state: "unread", id: pin.id, name: pin.name };
+      const shown = pmPinCard(pin, () => null);
+      assert.deepEqual(shown, unread);
+      refusedRange(await add(id, { link: pin.link }));
+      assert.deepEqual(
+        pinned(await add(id, { id: pin.id, link: pin.link })),
+        pin,
+      );
+    }
+    clock = START + 7 * DAY;
+    for (const pin of await pins(laptop))
+      assert.deepEqual((await card(pin)).judgement, {
+        target: 90,
+        state: "below_target",
+      });
+  } finally {
+    await setTarget(null);
+  }
+  assert.equal((await call(phone, "DELETE", viewPath(id))).status, 204);
+  assert.deepEqual(
+    (await pins(laptop)).map((pin) => pin.state),
+    ["source_removed", "available"],
+  );
+});
+
 it("follows a source edit when linked, keeps a copy, and outlives the source only as a copy", async () => {
   const view = await saved(settings(), "Everything");
   const linked = pinned(await add(view.id));
@@ -355,6 +500,8 @@ it("shows no result for a filter on something gone, and never the whole site", a
 it("checks the person's roles on every call, and gives views and pins back with access", async () => {
   const view = await saved(settings());
   const { id } = pinned(await add(view.id));
+  const early = await legacyView("Early, before access went");
+  const ahead = settings({}, { range: tomorrow });
   const member = await h.pool.query<{ id: string }>(
     "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
     [site, owner],
@@ -368,9 +515,13 @@ it("checks the person's roles on every call, and gives views and pins back with 
     for (const res of [
       await call(phone, "GET", viewPath()),
       await save(view.id, settings({ crew: dayCrew }), { revision: 1 }),
+      await save(randomUUID(), ahead),
+      await save(view.id, ahead, { revision: 1 }),
       await call(phone, "DELETE", viewPath(view.id)),
       await call(phone, "GET", pinPath()),
       await add(view.id),
+      await add(early.id),
+      await add(early.id, { link: "copy" }),
       await call(phone, "GET", `/api/sites/${site}/pm-compliance?days=7`),
     ]) {
       assert.equal(res.status, 404);
@@ -396,6 +547,11 @@ it("keeps a view and its pin private to their person and site", async () => {
   ] as const) {
     assert.equal(
       (await save(view.id, settings(), { revision: 1, token, at })).status,
+      404,
+    );
+    const ahead = settings({}, { range: tomorrow });
+    assert.equal(
+      (await save(view.id, ahead, { revision: 1, token, at })).status,
       404,
     );
     assert.equal(

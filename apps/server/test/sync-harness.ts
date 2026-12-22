@@ -215,7 +215,7 @@ export function services(
     weekPms: createWeekPmsService({ pool, now }),
     backlog,
     backlogViews: createBacklogViewsService({ pool }),
-    homePins: createHomePinsService({ pool }),
+    homePins: createHomePinsService({ pool, now }),
     homeLayouts: createHomeLayoutsService({ pool }),
     ask: createAskService({
       pool,
@@ -226,7 +226,7 @@ export function services(
     reportFormulas: createReportFormulasService({ pool }),
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
     pmCompliance,
-    pmComplianceViews: createPmComplianceViewsService({ pool }),
+    pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({
