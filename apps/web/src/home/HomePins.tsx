@@ -6,6 +6,7 @@ import {
   backlogPinCard,
   backlogRefreshedText,
   backlogReportCopy,
+  daysBetween,
   type HomeChartColor,
   type HomeDefaultWidget,
   type HomeFilters,
@@ -136,6 +137,16 @@ function figureText(
 
 type ChartCard = Extract<MonitorPinCard, { figures: ReportProjection }>;
 
+function targetDays(
+  target: NonNullable<ReportProjection["target"]>,
+  result: ReportResult,
+): number | null {
+  if ("days" in target) return target.days;
+  return "scaled" in target && result.source === "maintenance_cost"
+    ? daysBetween(result.cost.range.from, result.cost.range.to) + 1
+    : null;
+}
+
 function ChartTarget({ card: { figures, result } }: { card: ChartCard }) {
   const { target, total, unit } = figures;
   if (!target) return null;
@@ -145,17 +156,31 @@ function ChartTarget({ card: { figures, result } }: { card: ChartCard }) {
     return <p className="home-limit">{t("web.home.target.none")}</p>;
   const applied = "applied" in target ? target.applied : target.scaled;
   const value = figureText({ ...total, value: applied }, unit, result);
+  const days = targetDays(target, result);
   const limit =
     "applied" in target && target.direction === "at_least"
       ? t("web.home.target.atLeast", { value })
-      : t("web.home.target.atMost", { value });
-  const off = target.state === "off_target";
-  return (
-    <p className="home-limit" data-tone={off ? "amber" : undefined}>
-      {off ? <Icon id="warning" size={16} /> : null}
-      {off ? t("web.home.target.missed", { target: limit }) : limit}
-    </p>
-  );
+      : days === null
+        ? t("web.home.target.atMost", { value })
+        : t("web.home.target.atMostDays", { value, count: days });
+  switch (target.state) {
+    case "no_data":
+      return <p className="home-limit">{limit}</p>;
+    case "on_target":
+      return (
+        <p className="home-limit" data-tone="clear">
+          <Icon id="check-circle" size={16} />
+          {t("web.home.target.met", { target: limit })}
+        </p>
+      );
+    case "off_target":
+      return (
+        <p className="home-limit">
+          <Icon id="warning" size={16} />
+          {t("web.home.target.missed", { target: limit })}
+        </p>
+      );
+  }
 }
 
 function ChartFigures({ card, size }: { card: ChartCard; size: HomePinSize }) {

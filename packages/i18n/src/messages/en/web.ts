@@ -9056,6 +9056,11 @@ export const web = {
   "web.home.target.none": "No target set",
   "web.home.target.atLeast": "Target at least {value}",
   "web.home.target.atMost": "Target at most {value}",
+  "web.home.target.atMostDays": {
+    one: "Target at most {value} for this day",
+    other: "Target at most {value} for these {count} days",
+  },
+  "web.home.target.met": "On target. {target}",
   "web.home.target.missed": "Off target. {target}",
   "web.home.breakdown.title": "Behind this figure",
   "web.home.breakdown.close": "Close",

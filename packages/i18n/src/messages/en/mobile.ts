@@ -4251,6 +4251,10 @@ export const mobile = {
   "mobile.home.m5.insight.report": "Open in Reports",
   "mobile.home.m5.target.atLeast": "Target at least {value}",
   "mobile.home.m5.target.atMost": "Target at most {value}",
+  "mobile.home.m5.target.atMostDays": {
+    one: "Target at most {value} for this day",
+    other: "Target at most {value} for these {count} days",
+  },
   "mobile.home.m5.target.on": "On target",
   "mobile.home.m5.target.off": "Off target",
   "mobile.home.m5.target.none": "No target set",

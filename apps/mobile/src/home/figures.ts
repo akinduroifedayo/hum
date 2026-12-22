@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type BacklogView,
+  daysBetween,
   formatHours,
   homeReportPinFilters,
   type MonitorPin,
@@ -104,10 +105,16 @@ function changeText(
   }
 }
 
-const limitText = (direction: "at_least" | "at_most", value: string) =>
+const limitText = (
+  direction: "at_least" | "at_most",
+  value: string,
+  days: number | null = null,
+) =>
   direction === "at_least"
     ? t("mobile.home.m5.target.atLeast", { value })
-    : t("mobile.home.m5.target.atMost", { value });
+    : days === null
+      ? t("mobile.home.m5.target.atMost", { value })
+      : t("mobile.home.m5.target.atMostDays", { value, count: days });
 
 const judged = (state: "on_target" | "off_target", fresh: boolean) => ({
   state:
@@ -322,6 +329,7 @@ function gapText(gap: ReportGap): string {
 
 function reportTarget(
   target: ReportProjection["target"],
+  result: ReportResult,
   show: (value: number) => string,
   fresh: boolean,
 ): { text: string; tone: Tone } | null {
@@ -332,10 +340,14 @@ function reportTarget(
     case "no_target_set":
       return { text: t("mobile.home.m5.target.none"), tone: null };
     default: {
+      const costDays =
+        result.source === "maintenance_cost"
+          ? daysBetween(result.cost.range.from, result.cost.range.to) + 1
+          : null;
       const limit =
         "applied" in target
-          ? limitText(target.direction, show(target.applied))
-          : limitText("at_most", show(target.scaled));
+          ? limitText(target.direction, show(target.applied), target.days)
+          : limitText("at_most", show(target.scaled), costDays);
       if (target.state === "no_data") return { text: limit, tone: null };
       const { state, tone } = judged(target.state, fresh);
       return { text: `${limit} · ${state}`, tone };
@@ -413,6 +425,7 @@ function faceBody(card: Shown, fresh: boolean): FaceBody {
   );
   const target = reportTarget(
     figures.target,
+    result,
     (value) => show({ ...figures.total, value }),
     fresh,
   );

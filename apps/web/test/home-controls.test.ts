@@ -351,15 +351,98 @@ describe("the target on a pinned card", () => {
   it("shows a chart's target state, and nothing when none was sent", () => {
     assert.match(downtime({ state: "no_target_set" }), /No target set/);
     const unread = downtime({ ...limit, state: "no_data" });
-    assert.match(unread, /Target at most 42\.9 h/);
-    assert.doesNotMatch(unread, /data-tone/);
+    assert.match(unread, /Target at most 42\.9 h for these 30 days/);
+    assert.doesNotMatch(unread, /data-tone|On target|Off target/);
     assert.match(
-      downtime({ ...limit, state: "off_target" }),
-      /data-tone="amber"[\s\S]*Off target\. Target at most 42\.9 h/,
+      downtime({ ...limit, state: "on_target" }),
+      /data-tone="clear"[\s\S]*On target\. Target at most 42\.9 h for these 30 days/,
     );
     const untold = downtime();
     assert.match(untold, /<strong>0 h<\/strong>/);
     assert.doesNotMatch(untold, /Targets? (at|apply)|No target set/);
+  });
+
+  it("names one covered day, and no days for a target that isn't scaled", () => {
+    assert.match(
+      downtime({ ...limit, applied: 1.4, days: 1, state: "on_target" }),
+      /On target\. Target at most 1\.4 h for this day/,
+    );
+    const unscaled = downtime({ ...limit, days: null, state: "on_target" });
+    assert.match(unscaled, /On target\. Target at most 42\.9 h</);
+  });
+
+  const cost = (amount: string, as: "report_pin" | "widget") => {
+    const chart = { ...newReportChart(id, "cost_total"), title: "Site cost" };
+    return draw({
+      ...(as === "widget"
+        ? { widget: { id, revision: 1, chart, home: [] } }
+        : {
+            report_pin: homeReportPinFrom(
+              {
+                id,
+                report_id: "30000000-0000-4000-8000-000000000003",
+                chart_id: chart.id,
+              },
+              { name: "Costs", definition: { charts: [chart] } },
+              {},
+            ),
+          }),
+      result: {
+        source: "maintenance_cost",
+        chart,
+        cost: {
+          site_id: "site-1",
+          as_of: "2026-12-21T15:00:00.000Z",
+          definition: "Cost of maintenance.",
+          currency: "USD",
+          time_zone: "America/Chicago",
+          range: { from: "2026-11-01", to: "2026-11-30", today: "2026-12-21" },
+          excludes_labour: false,
+          monthly_target: "777",
+          postings: [
+            {
+              id: "30000000-0000-4000-8000-000000000006",
+              source: "stock",
+              kind: "parts",
+              at: "2026-11-18T15:00:00.000Z",
+              amount,
+              no_cost: false,
+              name: "Sample bearing",
+              work_order: null,
+              assets: [],
+              locations: [],
+              cost_centre: null,
+            },
+          ],
+        },
+      },
+    });
+  };
+
+  it("gives a scaled cost target its days on report charts and widgets", () => {
+    for (const as of ["report_pin", "widget"] as const) {
+      assert.match(
+        cost("50.00", as),
+        /On target\. Target at most [^<]*777[^<]* for these 30 days/,
+      );
+      assert.match(
+        cost("900.00", as),
+        /Off target\. Target at most [^<]*777[^<]* for these 30 days/,
+      );
+    }
+  });
+
+  it("keeps the words and icon of two missed charts without amber on either", () => {
+    const html = [
+      downtime({ ...limit, state: "off_target" }),
+      cost("900.00", "report_pin"),
+    ].join("");
+    assert.equal(
+      html.match(/<p class="home-limit"><svg[\s\S]*?<\/svg>Off target\. /g)
+        ?.length,
+      2,
+    );
+    assert.doesNotMatch(html, /data-tone="amber"/);
   });
 
   it("explains a filtered chart's target only when one was sent", () => {
