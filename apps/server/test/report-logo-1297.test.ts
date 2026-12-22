@@ -74,20 +74,59 @@ function png(
   ]);
 }
 
-/** The parts of a JPEG that Hum reads: its frame header and its end. */
+const JPEG_START = Buffer.from([0xff, 0xd8]);
+const JPEG_END = Buffer.from([0xff, 0xd9]);
+
+function segment(marker: number, body: readonly number[]): Buffer {
+  const head = Buffer.alloc(4);
+  head.writeUInt16BE(0xff00 + marker, 0);
+  head.writeUInt16BE(2 + body.length, 2);
+  return Buffer.concat([head, Buffer.from(body)]);
+}
+
+/** How many Huffman codes there are of each length from 1 to 16 bits. */
+const codes = (...counts: number[]) =>
+  Array.from({ length: 16 }, (_, n) => counts[n] ?? 0);
+
+/**
+ * A whole baseline JPEG of one grey, in its parts. The first block steps down
+ * from mid-grey (`10`, `011111`) and ends (`0`); every other block says no
+ * change (`0`) and ends (`0`). Ones fill the last byte.
+ */
+function jpegParts(width: number, height: number, channels = 3) {
+  const each = Array.from({ length: channels }, (_, n) => n + 1);
+  const blocks = Math.ceil(width / 8) * Math.ceil(height / 8) * channels;
+  const bits = 9 + 2 * (blocks - 1);
+  const data = Buffer.alloc(Math.ceil(bits / 8));
+  data.writeUInt8(0x9f, 0);
+  data.writeUInt8(0xff >> (bits % 8), data.length - 1);
+  return {
+    quantisation: segment(0xdb, [0, ...Array.from({ length: 64 }, () => 8)]),
+    frame: segment(0xc0, [
+      8,
+      height >> 8,
+      height & 0xff,
+      width >> 8,
+      width & 0xff,
+      channels,
+      ...each.flatMap((id) => [id, 0x11, 0]),
+    ]),
+    huffman: Buffer.concat([
+      segment(0xc4, [0x00, ...codes(1, 1), 0, 6]),
+      segment(0xc4, [0x10, ...codes(1), 0]),
+    ]),
+    scan: segment(0xda, [channels, ...each.flatMap((id) => [id, 0]), 0, 63, 0]),
+    data,
+  };
+}
+
+const jpegOf = (...parts: Buffer[]) =>
+  Buffer.concat([JPEG_START, ...parts, JPEG_END]);
+
 function jpeg(width: number, height: number, channels = 3): Buffer {
-  const frame = Buffer.alloc(10 + channels * 3);
-  frame.writeUInt16BE(0xffc0, 0);
-  frame.writeUInt16BE(8 + channels * 3, 2);
-  frame.writeUInt8(8, 4);
-  frame.writeUInt16BE(height, 5);
-  frame.writeUInt16BE(width, 7);
-  frame.writeUInt8(channels, 9);
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    frame,
-    Buffer.from([0xff, 0xd9]),
-  ]);
+  const parts = jpegParts(width, height, channels);
+  const { quantisation, frame, huffman, scan, data } = parts;
+  return jpegOf(quantisation, frame, huffman, scan, data);
 }
 
 interface Drawn {
@@ -109,7 +148,10 @@ const times = (m: Matrix, n: Matrix): Matrix => [
   m[1] * n[4] + m[3] * n[5] + m[5],
 ];
 
-/** The pictures on each page, and the highest point any first-page text reaches. */
+/**
+ * The pictures on each page, all of which must decode, and the highest point
+ * any first-page text reaches.
+ */
 async function drawnIn(file: Uint8Array) {
   const loading = getDocument({ data: new Uint8Array(file), verbosity: 0 });
   const pdf = await loading.promise;
@@ -120,13 +162,17 @@ async function drawnIn(file: Uint8Array) {
     const pictures: Drawn[] = [];
     const kept: Matrix[] = [];
     let at = START;
-    fnArray.forEach((op, index) => {
+    for (const [index, op] of fnArray.entries()) {
       const args = argsArray[index];
       if (op === OPS.save) kept.push(at);
       else if (op === OPS.restore) at = kept.pop() ?? START;
       else if (op === OPS.transform)
         at = times(at, Array.from(args as Iterable<number>) as Matrix);
-      else if (op === OPS.paintImageXObject)
+      else if (op === OPS.paintImageXObject) {
+        const id: string = args[0];
+        const held = id.startsWith("g_") ? page.commonObjs : page.objs;
+        const decoded = await new Promise((resolve) => held.get(id, resolve));
+        assert.ok(decoded, "a picture in the PDF didn't decode");
         pictures.push({
           pixels: [args[1], args[2]],
           left: at[4],
@@ -134,7 +180,8 @@ async function drawnIn(file: Uint8Array) {
           width: at[0],
           height: at[3],
         });
-    });
+      }
+    }
     pages.push(pictures);
   }
   const { items } = await (await pdf.getPage(1)).getTextContent();
@@ -240,6 +287,7 @@ it("treats a file it can't safely print as no logo, and logs it", async (t) => {
   const logged = t.mock.method(console, "error", () => {});
   const logoOf = createOrganisationLogos(directory);
   const whole = png(40, 20);
+  const { quantisation, frame, huffman, scan, data } = jpegParts(40, 20);
   const bad: Record<string, Buffer> = {
     empty: Buffer.alloc(0),
     "another format": Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"),
@@ -256,6 +304,19 @@ it("treats a file it can't safely print as no logo, and logs it", async (t) => {
     "a JPEG too tall": jpeg(1, MAX_LOGO_SIDE + 1),
     "a CMYK JPEG": jpeg(40, 20, 4),
     "a JPEG cut short": jpeg(40, 20).subarray(0, -2),
+    "a JPEG with only a frame header": jpegOf(frame),
+    "a JPEG with no scan": jpegOf(quantisation, frame, huffman),
+    "a JPEG with an empty scan": jpegOf(quantisation, frame, huffman, scan),
+    "a JPEG with too little scan data": jpegOf(
+      quantisation,
+      frame,
+      huffman,
+      scan,
+      data.subarray(0, 1),
+    ),
+    "a JPEG with no frame": jpegOf(quantisation, huffman, scan, data),
+    "a JPEG with no Huffman tables": jpegOf(quantisation, frame, scan, data),
+    "a JPEG with no quantisation table": jpegOf(frame, huffman, scan, data),
   };
   for (const [name, file] of Object.entries(bad)) {
     const id = randomUUID();
@@ -301,7 +362,7 @@ const company = (name: string) =>
     };
   });
 
-it("puts only the site's own company logo in its PDFs, and none in a CSV", async () => {
+it("puts only the site's own company logo in its PDFs, and none in a CSV", async (t) => {
   const mills = await company("Sample Mills");
   const dairy = await company("Sample Dairy");
   const { reportRuns } = services(h.appPool);
@@ -363,10 +424,21 @@ it("puts only the site's own company logo in its PDFs, and none in a CSV", async
   assert.deepEqual(pages.flat(), []);
   assert.ok(words.includes(mills.name), words);
 
+  const logged = t.mock.method(console, "error", () => {});
+  await writeFile(
+    path.join(directory, `${mills.organisation}.jpg`),
+    jpegOf(jpegParts(600, 600).frame),
+  );
+  const broken = await drawnIn(await fileFor(mills));
+  assert.equal(logged.mock.callCount(), 1);
+  assert.deepEqual(broken.pages.flat(), []);
+  near(broken.top, (297 - 15) * MM);
+
   await fileFor(mills, "summary_csv");
   assert.deepEqual(askedFor, [
     mills.organisation,
     dairy.organisation,
+    mills.organisation,
     mills.organisation,
   ]);
 });

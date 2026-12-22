@@ -85,14 +85,6 @@ test("self-host compose defines internal postgres and hum behind Caddy with runt
   );
   assert.match(hum, /HUM_TRUSTED_PROXY:\s*\$\{HUM_TRUSTED_PROXY:-1\}/);
   assert.match(hum, /http:\/\/127\.0\.0\.1:4000\/health/);
-  assert.match(
-    hum,
-    /HUM_ORGANISATION_LOGO_DIR:\s*\$\{HUM_ORGANISATION_LOGO_DIR:\+\/organisation-logos\}/,
-  );
-  assert.match(
-    hum,
-    /-\s*\$\{HUM_ORGANISATION_LOGO_DIR:-\/dev\/null\}:\/organisation-logos:ro/,
-  );
 
   assert.match(caddy, /image:\s*caddy:2-alpine/);
   assert.match(caddy, /target:\s*\/etc\/caddy\/Caddyfile/);
@@ -116,6 +108,46 @@ test("self-host compose defines internal postgres and hum behind Caddy with runt
   assert.match(compose, /reverse_proxy\s+hum:4000/);
 
   assert.match(compose, /^volumes:\n[\s\S]*^\s+postgres_data:/m);
+});
+
+/** Fills in `${NAME:-other}` and `${NAME:+other}` as Compose does. */
+const filledIn = (text: string, env: Readonly<Record<string, string>>) =>
+  text.replace(
+    /\$\{(\w+):([-+])([^}]*)\}/g,
+    (_, name: string, kind: string, other: string) => {
+      const value = env[name] ?? "";
+      return kind === "-" ? value || other : value && other;
+    },
+  );
+
+const logoMount = (source: string) =>
+  [
+    "    volumes:",
+    "      - type: bind",
+    `        source: ${source}`,
+    "        target: /organisation-logos",
+    "        read_only: true",
+    "        bind:",
+    "          create_host_path: false",
+    "",
+  ].join("\n");
+
+test("self-host logos are off by default, on a host path that always exists", async () => {
+  const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
+  for (const env of [{}, { HUM_ORGANISATION_LOGO_DIR: "" }]) {
+    const hum = filledIn(serviceBlock(compose, "hum"), env);
+    assert.match(hum, /^ {6}HUM_ORGANISATION_LOGO_DIR: *$/m);
+    assert.ok(hum.includes(logoMount("/dev/null")), hum);
+  }
+});
+
+test("self-host logos mount the chosen folder read-only and never create it", async () => {
+  const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
+  const hum = filledIn(serviceBlock(compose, "hum"), {
+    HUM_ORGANISATION_LOGO_DIR: "/srv/hum/logos",
+  });
+  assert.match(hum, /^ {6}HUM_ORGANISATION_LOGO_DIR: \/organisation-logos$/m);
+  assert.ok(hum.includes(logoMount("/srv/hum/logos")), hum);
 });
 
 test("self-host .env.example, .dockerignore, and README match", async () => {

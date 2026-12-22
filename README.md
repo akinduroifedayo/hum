@@ -181,7 +181,7 @@ Report and handover PDFs can show the company's logo above its name on the first
 2. Put its logo in a folder, named by that ID in lower case: `<id>.png`, `<id>.jpg` or `<id>.jpeg`. If there are several, Hum uses the first in that order. The server's user must be able to read the folder and the file (the image runs as `node`, user ID 1000).
 3. Set `HUM_ORGANISATION_LOGO_DIR` to the folder's absolute path and restart Hum. With Compose, set the host's path in `deploy/self-host/.env` and run the `up` command above again: Compose mounts the folder read-only. With `docker run`, mount the folder yourself and pass its path inside the container.
 
-A logo is a PNG without interlacing, or an RGB or greyscale JPEG, up to 1 MB and 1,200 pixels a side. Hum shrinks it to fit 60 × 16 mm and never stretches it. Hum ignores a JPEG's rotation tag and copies its metadata into the PDF, so remove anything private first. If a file can't be used, Hum logs why and makes the PDF without a logo. If the folder doesn't exist, Hum won't start.
+A logo is a PNG without interlacing, or an RGB or greyscale JPEG, up to 1 MB and 1,200 pixels a side. Hum shrinks it to fit 60 × 16 mm and never stretches it. Hum ignores a JPEG's rotation tag and copies its metadata into the PDF, so remove anything private first. If a file can't be used, Hum logs why and makes the PDF without a logo. If the folder doesn't exist, Hum won't start, and Compose reports the missing path instead of creating it.
 
 Hum uses a file only for the company whose ID it carries. A new or changed file applies to the next PDF, without a restart. PDFs already made keep the logo they had. Back up the folder yourself: the database archive doesn't include it.
 

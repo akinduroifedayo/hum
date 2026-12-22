@@ -27,6 +27,9 @@ const PNG_COLOURS = new Map([
 ]);
 const JPEG_START = Buffer.from([0xff, 0xd8]);
 const JPEG_END = Buffer.from([0xff, 0xd9]);
+const JPEG_HUFFMAN = 0xffc4;
+const JPEG_SCAN = 0xffda;
+const JPEG_QUANTISATION = 0xffdb;
 
 const fits = (width: number, height: number) =>
   Math.min(width, height) > 0 && Math.max(width, height) <= MAX_LOGO_SIDE;
@@ -76,22 +79,67 @@ function pngLogo(file: Buffer): ReportPdfLogo | null {
   return null;
 }
 
+interface JpegFrame {
+  channels: number;
+  /** The 8 × 8 blocks it takes to cover the picture once. */
+  blocks: number;
+}
+
+function jpegFrame(body: Buffer): JpegFrame | null {
+  if (body.length < 6 || body.readUInt8(0) !== 8) return null;
+  const height = body.readUInt16BE(1);
+  const width = body.readUInt16BE(3);
+  const channels = body.readUInt8(5);
+  return [1, 3].includes(channels) &&
+    body.length === 6 + 3 * channels &&
+    fits(width, height)
+    ? { channels, blocks: Math.ceil(width / 8) * Math.ceil(height / 8) }
+    : null;
+}
+
+/** Whether pixel data follows the scan header: every block takes at least one bit. */
+function holdsJpegScan(
+  file: Buffer,
+  header: Buffer,
+  data: number,
+  { channels, blocks }: JpegFrame,
+): boolean {
+  const scanned = header[0] ?? 0;
+  const starts = file[data] !== 0xff || file[data + 1] === 0;
+  return (
+    scanned > 0 &&
+    scanned <= channels &&
+    header.length === 4 + 2 * scanned &&
+    starts &&
+    (file.lastIndexOf(JPEG_END) - data) * 8 >= blocks
+  );
+}
+
 function jpegLogo(file: Buffer): ReportPdfLogo | null {
+  const seen = new Set<number>();
+  let frame: JpegFrame | null = null;
   let at = JPEG_START.length;
-  while (at + 10 <= file.length) {
+  while (at + 4 <= file.length) {
     const marker = file.readUInt16BE(at);
-    if (marker >= 0xffc0 && marker <= 0xffc2) {
-      const height = file.readUInt16BE(at + 5);
-      const width = file.readUInt16BE(at + 7);
+    const end = at + 2 + file.readUInt16BE(at + 2);
+    if (end < at + 4 || end > file.length) return null;
+    const body = file.subarray(at + 4, end);
+    if (marker === JPEG_SCAN) {
       const whole =
-        file.readUInt8(at + 4) === 8 &&
-        [1, 3].includes(file.readUInt8(at + 9)) &&
-        fits(width, height) &&
-        file.lastIndexOf(JPEG_END) > at;
+        frame !== null &&
+        seen.has(JPEG_QUANTISATION) &&
+        seen.has(JPEG_HUFFMAN) &&
+        holdsJpegScan(file, body, end, frame);
       return whole ? { format: "jpeg", bytes: file } : null;
     }
-    if (marker !== 0xffc4 && marker < 0xffdb) return null;
-    at += 2 + file.readUInt16BE(at + 2);
+    if (marker >= 0xffc0 && marker <= 0xffc2) {
+      if (frame) return null;
+      frame = jpegFrame(body);
+      if (!frame) return null;
+    } else if (marker !== JPEG_HUFFMAN && marker < JPEG_QUANTISATION)
+      return null;
+    seen.add(marker);
+    at = end;
   }
   return null;
 }
