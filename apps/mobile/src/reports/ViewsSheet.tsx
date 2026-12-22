@@ -89,7 +89,12 @@ export function ViewsSheet({
     if (!shown.current || ended(answer)) return;
     setBusy(false);
     if (answer.kind === "ok") {
-      setViews((was) => [...(was ?? []), answer.value]);
+      const saved = answer.value;
+      setViews((was) =>
+        was?.some(({ id }) => id === saved.id)
+          ? was.map((each) => (each.id === saved.id ? saved : each))
+          : [...(was ?? []), saved],
+      );
       setName("");
       setPendingViewId(newDeviceId());
     } else if (

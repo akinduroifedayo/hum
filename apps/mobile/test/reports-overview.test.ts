@@ -5,6 +5,7 @@ import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
 import { backlogStore } from "../src/backlog/store.ts";
+import type { BacklogViewsApi } from "../src/backlog/views-api.ts";
 import * as complianceText from "../src/pm-compliance/copy.ts";
 import type { ComplianceStore } from "../src/pm-compliance/store.ts";
 import { readStatus } from "../src/pms/contents.ts";
@@ -1082,15 +1083,14 @@ describe("the overview on the phone", () => {
     assert.deepEqual(measures, [["backlog_count", "backlog_hours"]]);
   });
 
-  it("sends no saved view change confirmed after Views closes", async () => {
-    const calls: string[] = [];
+  const savedView = (id: string, name: string): session.SavedBacklogView => ({
+    id,
+    revision: 1,
+    name,
+    settings: session.backlogViewSettings(session.openingBacklogView),
+  });
+  const viewsSheet = (api: BacklogViewsApi) => {
     const confirms: (() => void)[] = [];
-    const saved: session.SavedBacklogView = {
-      id: ASSET,
-      revision: 1,
-      name: "Line 3",
-      settings: session.backlogViewSettings(session.openingBacklogView),
-    };
     const m = mount(world, "reports/ViewsSheet.tsx", "ViewsSheet", {
       ...session,
       ...copy,
@@ -1121,20 +1121,7 @@ describe("the overview on the phone", () => {
       ),
     });
     const props = {
-      api: {
-        list: async () => {
-          calls.push("list");
-          return ok([saved]);
-        },
-        save: async () => {
-          calls.push("save");
-          return ok(saved);
-        },
-        remove: async () => {
-          calls.push("remove");
-          return ok(undefined);
-        },
-      },
+      api,
       view: session.openingBacklogView,
       onOpen: () => {},
       onClose: () => {},
@@ -1145,6 +1132,70 @@ describe("the overview on the phone", () => {
       assert.ok(drawn);
       return drawn;
     };
+    return { draw, confirms, unmount: m.unmount };
+  };
+
+  it("shows a view once when its save is retried after a lost answer", async () => {
+    let stored = [
+      savedView(ASSET, "Line 3"),
+      savedView("10000000-0000-4000-8000-000000000002", "Weekend"),
+    ];
+    const sent: string[] = [];
+    const { draw } = viewsSheet({
+      list: async () => ok(stored),
+      save: async (id, { name }) => {
+        sent.push(id);
+        const had = stored.find((each) => each.id === id);
+        if (had) return ok(had);
+        const made = savedView(id, name);
+        stored = [...stored, made].sort((a, b) => a.name.localeCompare(b.name));
+        return sent.length === 1 ? { kind: "unreachable" } : ok(made);
+      },
+      remove: async () => assert.fail("nothing is deleted here"),
+    });
+    const labels = () => named(draw(), "InfoRow").map(({ label }) => label);
+    const save = async () => {
+      call(named(draw(), "WideButton")[0]?.onPress);
+      await settle();
+    };
+    draw();
+    await settle();
+    call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
+    await save();
+    const reloaded = ["Line 3", "Night shift", "Weekend"];
+    assert.deepEqual(labels(), reloaded);
+    assert.equal(named(draw(), "Note").length, 1);
+
+    await save();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1], sent[0]);
+    assert.deepEqual(labels(), reloaded);
+    assert.equal(named(draw(), "Note").length, 0);
+    assert.equal(named(draw(), "Field")[0]?.value, "");
+
+    call(named(draw(), "Field")[0]?.onChangeText, "Day shift");
+    await save();
+    assert.notEqual(sent[2], sent[0]);
+    assert.deepEqual(labels(), [...reloaded, "Day shift"]);
+  });
+
+  it("sends no saved view change confirmed after Views closes", async () => {
+    const calls: string[] = [];
+    const saved = savedView(ASSET, "Line 3");
+    const { draw, confirms, unmount } = viewsSheet({
+      list: async () => {
+        calls.push("list");
+        return ok([saved]);
+      },
+      save: async () => {
+        calls.push("save");
+        return ok(saved);
+      },
+      remove: async () => {
+        calls.push("remove");
+        return ok(undefined);
+      },
+    });
     draw();
     await settle();
     call(named(draw(), "Field")[0]?.onChangeText, "Night shift");
@@ -1155,7 +1206,7 @@ describe("the overview on the phone", () => {
     };
     menu.onPress();
     assert.equal(confirms.length, 1);
-    m.unmount();
+    unmount();
     confirms[0]?.();
     call(save);
     await settle();
