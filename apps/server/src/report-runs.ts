@@ -298,8 +298,9 @@ export function createReportRuns({
 
   function chartReader(
     { person, site }: Job,
-    { dates: dashboard = null }: Pick<ReportDefinition, "dates">,
+    definition: Pick<ReportDefinition, "dates">,
   ) {
+    const dashboard = definition.dates ?? null;
     const perDates = <T>(load: (dates: ReportDates) => Promise<T>) =>
       remembered(load, now);
     const cyclesIn = perDates((dates) =>
