@@ -447,8 +447,7 @@ export function Shell({
   const [reportSource, setReportSource] = useState<{
     orderId: string;
     siteId: string;
-    scope: PmComplianceScope;
-    count: number;
+    sheet: { scope: PmComplianceScope; count: number } | null;
   } | null>(null);
   const [partActivitySource, setPartActivitySource] = useState<{
     siteId: string;
@@ -2443,15 +2442,18 @@ export function Shell({
                 pms.may.read && reportSource?.siteId === site.id
                   ? {
                       orderId: reportSource.orderId,
-                      label: pmComplianceSheetTitle(reportSource.scope.number),
+                      label: reportSource.sheet
+                        ? pmComplianceSheetTitle(
+                            reportSource.sheet.scope.number,
+                          )
+                        : t("web.pm-recovery.title"),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
+                            const { sheet } = reportSource;
                             setPage("reports");
-                            pmCompliance.openSheet(
-                              reportSource.scope,
-                              reportSource.count,
-                            );
+                            if (sheet)
+                              pmCompliance.openSheet(sheet.scope, sheet.count);
                           }),
                         ),
                     }
@@ -2589,15 +2591,15 @@ export function Shell({
               onOpenOrder={
                 workOrders
                   ? (orderId) => {
-                      const current = pmCompliance.sheet?.cycles;
-                      if (!current) return;
+                      const from = pmCompliance.sheet?.cycles;
                       pmCompliance.closeSheet();
                       openWorkOrder(orderId);
                       setReportSource({
                         siteId: site.id,
                         orderId,
-                        scope: current.scope,
-                        count: current.count,
+                        sheet: from
+                          ? { scope: from.scope, count: from.count }
+                          : null,
                       });
                     }
                   : undefined

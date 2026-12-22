@@ -8,6 +8,7 @@ import {
   type PmComplianceState,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  type PmRecoveryStatus,
 } from "@hum/session";
 import type { IconId, Layout } from "./shell-model.ts";
 
@@ -31,6 +32,13 @@ export const pmComplianceOutcomeIcons: Record<PmCycleOutcome, IconId> = {
   skipped: "ban",
   paused: "pause",
   switched_off: "power",
+};
+
+export const pmRecoveryIcons: Record<PmRecoveryStatus | "unknown", IconId> = {
+  late: "clock",
+  at_risk: "timer",
+  upcoming: "calendar",
+  unknown: "info",
 };
 
 /** Whose numbers: the whole site, one crew (null is `No crew`) or one asset. */

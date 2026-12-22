@@ -1,8 +1,10 @@
 import {
   type PmComplianceAnswer,
   type PmComplianceCyclesAnswer,
+  type PmRecoveryAnswer,
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
+  parsePmRecoveryAnswer,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -21,6 +23,7 @@ export interface ComplianceApi {
     range: PmComplianceRange,
     scope: PmComplianceScope,
   ): Promise<Answer<PmComplianceCyclesAnswer, ComplianceError>>;
+  recovery(): Promise<Answer<PmRecoveryAnswer, ComplianceError>>;
 }
 
 function parseError(body: unknown): ComplianceError | null {
@@ -50,6 +53,12 @@ export function complianceApi(
         `${path}/cycles?${rangeQuery(range, scope)}`,
         { method: "GET", secret: true, token },
         parsePmComplianceCyclesAnswer,
+      ),
+    recovery: () =>
+      call(
+        `${path}/recovery`,
+        { method: "GET", secret: true, token },
+        parsePmRecoveryAnswer,
       ),
   };
 }

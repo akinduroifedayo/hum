@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import type { PmComplianceCyclesAnswer, PmCycleOutcome } from "@hum/session";
+import type {
+  PmComplianceCyclesAnswer,
+  PmCycleOutcome,
+  PmRecoveryAnswer,
+} from "@hum/session";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { ComplianceError } from "../src/pm-compliance/api.ts";
@@ -102,6 +106,38 @@ const report = session.parsePmComplianceAnswer({
   definition,
 });
 
+const recovery = session.parsePmRecoveryAnswer({
+  today: "2026-12-12",
+  rows: [
+    {
+      pm: { id: "pm-dated", number: "PM-0121", name: "Inspect seals" },
+      work_order: { id: "a", number: "WO-a" },
+      window: {
+        kind: "time",
+        due_on: "2026-12-03",
+        from: "2026-12-02",
+        through: "2026-12-04",
+      },
+      status: "late",
+      missing_reading: false,
+    },
+    {
+      pm: { id: "pm-metered", number: "PM-0122", name: "Change oil" },
+      work_order: { id: "b", number: "WO-b" },
+      window: {
+        kind: "meter",
+        due: 1500,
+        from: 1450,
+        through: 1550,
+        reading: null,
+        unit: "hr",
+      },
+      status: null,
+      missing_reading: true,
+    },
+  ],
+});
+
 type Reply<T> = Answer<T, ComplianceError>;
 const refused = { kind: "refused", error: { error: "not_found" } } as const;
 
@@ -121,11 +157,13 @@ function phone() {
       kind: "ok",
       value: everyCycle,
     } as Reply<PmComplianceCyclesAnswer>,
+    recovery: { kind: "ok", value: recovery } as Reply<PmRecoveryAnswer>,
   };
   const store = complianceStore({
     api: {
       summary: async () => replies.summary,
       cycles: async () => replies.cycles,
+      recovery: async () => replies.recovery,
     },
     cache,
     now: () => 1,
@@ -510,6 +548,113 @@ describe("the PM compliance report on a phone", () => {
   it("names the site under the title", async () => {
     const page = named(await opened(phone().store)(), "PushedPage")[0];
     assert.equal(page?.detail, "Dallas Plant 02 · Whole site");
+  });
+});
+
+const openRecovery = (drawn: Drawn) => {
+  const row = named(drawn, "InfoRow").find(
+    (p) => p.label === copy.recoveryCopy.title,
+  );
+  assert.ok(row);
+  (row.onPress as () => void)();
+};
+
+describe("PM work needing attention on a phone (#1263)", () => {
+  it("lists the open work with its state, due point and missing reading", async () => {
+    const show = opened(phone().store);
+    openRecovery(await show());
+    const page = within(await show(), "RecoveryPage");
+    assert.equal(named(page, "RecoveryRow").length, 2);
+    assert.deepEqual(
+      named(page, "MetaLine").map((p) => p.parts),
+      [
+        ["PM-0121", "due 3 Dec 2026"],
+        ["PM-0122", "due at 1,500 hr"],
+      ],
+    );
+    assert.deepEqual(said(page), [
+      "Inspect seals",
+      "Late · window closed 4 Dec 2026",
+      "Change oil",
+      "Reading needed · window is 1,450 to 1,550 hr",
+      "This meter has no confirmed reading, so Hum can’t tell if the work is late.",
+    ]);
+  });
+
+  it("opens the PM, and the work order only when this phone may see it", async () => {
+    const openPm = mock.fn<NonNullable<ComplianceReportProps["onOpenPm"]>>();
+    const open = mock.fn<(id: string, source: string) => void>();
+    const links = { visible: new Set(["b"]), open };
+    const show = opened(phone().store, true, "ios", {}, openPm, links);
+    openRecovery(await show());
+    const presses = within(await show(), "RecoveryPage").parts.filter(
+      (p) => p.type === "Press",
+    );
+    assert.equal(presses.length, 3);
+    for (const press of presses) (press.props.onPress as () => void)();
+    const { title } = copy.recoveryCopy;
+    assert.deepEqual(
+      openPm.mock.calls.map((call) => call.arguments),
+      [
+        ["pm-dated", title],
+        ["pm-metered", title],
+      ],
+    );
+    assert.deepEqual(
+      open.mock.calls.map((call) => call.arguments),
+      [["b", title]],
+    );
+  });
+
+  it("drops the report too when Hum refuses the list", async () => {
+    const { store, replies, saved } = phone();
+    const show = opened(store);
+    const first = await show();
+    replies.recovery = refused;
+    openRecovery(first);
+    const drawn = await show();
+    assert.equal(named(drawn, "RecoveryRow").length, 0);
+    assert.equal(named(drawn, "ReportBody").length, 0);
+    assert.equal(named(within(drawn, "RecoveryPage"), "AccessEnded").length, 1);
+    assert.equal(saved.size, 0);
+  });
+
+  it("says when nothing is open, when it fails, and when there is no connection", async () => {
+    const { store, replies } = phone();
+    replies.recovery = { kind: "ok", value: { ...recovery, rows: [] } };
+    const empty = opened(store);
+    openRecovery(await empty());
+    assert.equal(
+      named(within(await empty(), "RecoveryPage"), "EmptyBlock")[0]?.body,
+      "No PM work orders are open.",
+    );
+
+    const failing = phone();
+    failing.replies.recovery = { kind: "unreachable" };
+    const show = opened(failing.store);
+    openRecovery(await show());
+    const { words, retry } = failedLoad(await show());
+    assert.deepEqual(words, [
+      "Load failed",
+      "Couldn’t load PM work needing attention",
+      "Nothing was changed.",
+      "Try again",
+    ]);
+    failing.replies.recovery = { kind: "ok", value: recovery };
+    retry();
+    assert.equal(named(await show(), "RecoveryRow").length, 2);
+    const offline = within(await show(false), "RecoveryPage");
+    assert.equal(named(offline, "OfflineLines")[0]?.savedAt, 1);
+    assert.equal(named(offline, "RecoveryRow").length, 2);
+
+    const cold = phone().store;
+    await cold.loadSummary(PM_COMPLIANCE_START);
+    const without = opened(cold, false);
+    openRecovery(await without());
+    assert.deepEqual(failedLoad(await without()).words, [
+      "Couldn’t load PM work needing attention",
+      "Connect to Hum to load this list.",
+    ]);
   });
 });
 

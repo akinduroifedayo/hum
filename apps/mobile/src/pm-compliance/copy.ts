@@ -9,9 +9,11 @@ import {
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  type PmRecoveryRow,
   pmComplianceCycleLine,
   sitePhotoTime,
 } from "@hum/session";
+import { numberText, readingText } from "../meters/copy.ts";
 import { pmCopy } from "../pms/copy.ts";
 import type { PmComplianceGroup, PmComplianceRange } from "./model.ts";
 
@@ -335,6 +337,63 @@ export function offPeriodText(
     .filter((part): part is string => part !== null)
     .join(" · ");
 }
+
+const readingIn = (unit: string | null) => (value: number) =>
+  unit ? readingText(value, unit) : numberText(value);
+
+export function recoveryStatusText({ status, window: w }: PmRecoveryRow) {
+  if (w.kind === "time") {
+    const through = { date: dayText(w.through) };
+    if (status === "late") return t("mobile.pm-recovery.late", through);
+    if (status === "upcoming")
+      return t("mobile.pm-recovery.upcoming", { date: dayText(w.from) });
+    return t("mobile.pm-recovery.atRisk", through);
+  }
+  const reading = readingIn(w.unit);
+  switch (status) {
+    case "late":
+      return t("mobile.pm-recovery.lateAt", { reading: reading(w.through) });
+    case "at_risk":
+      return t("mobile.pm-recovery.atRiskAt", { reading: reading(w.through) });
+    case "upcoming":
+      return t("mobile.pm-recovery.upcomingAt", { reading: reading(w.from) });
+    case null:
+      return t("mobile.pm-recovery.readingNeeded", {
+        from: numberText(w.from),
+        through: reading(w.through),
+      });
+  }
+}
+
+export function recoveryMeta({ pm, window: w }: PmRecoveryRow): string[] {
+  const reading = readingIn(w.kind === "meter" ? w.unit : null);
+  return [
+    pm.number,
+    w.kind === "time"
+      ? t("mobile.pm-compliance.dueOn", { date: dayText(w.due_on) })
+      : t("mobile.pm-recovery.dueAt", { reading: reading(w.due) }),
+    w.kind === "meter" && w.reading !== null
+      ? t("mobile.pm-recovery.lastConfirmed", { reading: reading(w.reading) })
+      : null,
+  ].filter((part): part is string => part !== null);
+}
+
+export function recoveryMissingText(row: PmRecoveryRow): string | null {
+  if (!row.missing_reading) return null;
+  return row.window.kind === "meter"
+    ? t("mobile.pm-recovery.missingReading")
+    : t("mobile.pm-recovery.missingReadingDated");
+}
+
+export const recoveryCopy = {
+  title: t("mobile.pm-recovery.title"),
+  note: t("mobile.pm-recovery.note"),
+  noneTitle: t("mobile.pm-recovery.noneTitle"),
+  none: t("mobile.pm-recovery.none"),
+  failed: t("mobile.pm-recovery.failed"),
+  failedBody: t("mobile.pm-recovery.failedBody"),
+  offlineBody: t("mobile.pm-recovery.offlineBody"),
+};
 
 export const complianceCopy = {
   title: t("mobile.pm-compliance.title"),

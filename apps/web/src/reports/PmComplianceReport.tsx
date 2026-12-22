@@ -67,6 +67,7 @@ import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
+import { RecoveryPlate } from "./RecoveryPlate.tsx";
 import type { PmCompliance } from "./usePmCompliance.ts";
 import "../pm-compliance.css";
 
@@ -225,6 +226,13 @@ export function PmComplianceReport({
             narrow={narrow}
           />
         )}
+        <RecoveryPlate
+          recovery={pmc.recovery}
+          online={pmc.online}
+          timeZone={timeZone}
+          onOpenOrder={onOpenOrder}
+          onOpenPm={onOpenPm}
+        />
       </div>
       {shown ? (
         <CyclesSheet

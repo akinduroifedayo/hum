@@ -7,6 +7,7 @@ import {
   type PmComplianceCycle,
   type PmComplianceCyclesAnswer,
   type PmComplianceState,
+  type PmRecoveryAnswer,
   parsePmComplianceAnswer,
   pmComplianceCycleLine,
   type Role,
@@ -384,12 +385,14 @@ function fakeApi() {
     pending: Pending<PmComplianceAnswer>;
   }[] = [];
   const cyclesAsked: Pending<PmComplianceCyclesAnswer>[] = [];
+  const recoveryAsked: Pending<PmRecoveryAnswer>[] = [];
   const api: ComplianceApi = {
     summary: (range) =>
       new Promise((resolve) => asked.push({ range, pending: { resolve } })),
     cycles: () => new Promise((resolve) => cyclesAsked.push({ resolve })),
+    recovery: () => new Promise((resolve) => recoveryAsked.push({ resolve })),
   };
-  return { api, asked, cyclesAsked };
+  return { api, asked, cyclesAsked, recoveryAsked };
 }
 
 function storeWith(cache: ComplianceCache = complianceCache(memory(), SCOPE)) {
@@ -552,6 +555,32 @@ describe("the PM compliance store", () => {
       saved: null,
       status: "gone",
     });
+    assert.equal(cache.summary("d30"), null);
+  });
+
+  it("keeps the current PM work off the phone's saved copies, and drops all on a refusal", async () => {
+    const kv = memory();
+    const cache = complianceCache(kv, SCOPE);
+    cache.saveSummary("d30", answer("on_target"), 7);
+    const { store, recoveryAsked } = storeWith(cache);
+    assert.equal(store.summary(PM_COMPLIANCE_START).saved?.savedAt, 7);
+    const files = kv.size;
+    const loaded = store.loadRecovery();
+    const value = { today: "2026-12-12", rows: [] };
+    recoveryAsked[0]?.resolve({ kind: "ok", value });
+    assert.equal(await loaded, "ok");
+    assert.deepEqual(store.recovery().saved?.value, value);
+    assert.equal(kv.size, files);
+
+    const refusal = store.loadRecovery();
+    recoveryAsked[1]?.resolve({
+      kind: "refused",
+      error: { error: "not_found" },
+    });
+    assert.equal(await refusal, "gone");
+    const gone = { saved: null, status: "gone" };
+    assert.deepEqual(store.recovery(), gone);
+    assert.deepEqual(store.summary(PM_COMPLIANCE_START), gone);
     assert.equal(cache.summary("d30"), null);
   });
 

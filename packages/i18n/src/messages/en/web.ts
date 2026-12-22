@@ -6752,6 +6752,27 @@ export const web = {
   "web.pm-compliance.choose.afterTo":
     "The first day can’t be after the last day.",
   "web.pm-compliance.backToReport": "PM compliance",
+  "web.pm-recovery.title": "PM work needing attention",
+  "web.pm-recovery.note": "Open work orders now, whatever the range above",
+  "web.pm-recovery.late": "Late · window closed {date}",
+  "web.pm-recovery.atRisk": "At risk · window closes {date}",
+  "web.pm-recovery.upcoming": "Upcoming · window opens {date}",
+  "web.pm-recovery.lateAt": "Late · window closed at {reading}",
+  "web.pm-recovery.atRiskAt": "At risk · window closes at {reading}",
+  "web.pm-recovery.upcomingAt": "Upcoming · window opens at {reading}",
+  "web.pm-recovery.readingNeeded":
+    "Reading needed · window is {from} to {through}",
+  "web.pm-recovery.dueAt": "due at {reading}",
+  "web.pm-recovery.lastConfirmed": "last confirmed {reading}",
+  "web.pm-recovery.missingReading":
+    "This meter has no confirmed reading, so Hum can’t tell if the work is late.",
+  "web.pm-recovery.missingReadingDated":
+    "The meter has no confirmed reading. This goes by the date alone.",
+  "web.pm-recovery.none": "No PM work orders are open.",
+  "web.pm-recovery.loading": "Loading PM work",
+  "web.pm-recovery.failed": "Couldn’t load PM work needing attention",
+  "web.pm-recovery.failedBody": "Nothing was changed.",
+  "web.pm-recovery.offlineBody": "Connect to Hum to load this list.",
   "web.routes.closeOutProgressUnavailable": "Checkpoint progress unavailable",
   "web.routes.closeOutLeftOut": "{count} left out",
   "web.routes.closeOutSkipped": "{count} skipped",

@@ -4,6 +4,7 @@ import type {
   PmComplianceNumber,
   PmComplianceState,
   PmCycleOutcome,
+  PmRecoveryStatus,
 } from "@hum/session";
 import type { IconName } from "../shell/icons";
 
@@ -25,6 +26,13 @@ export const outcomeIcons: Record<PmCycleOutcome, IconName> = {
   skipped: "ban",
   paused: "pause",
   switched_off: "power",
+};
+
+export const recoveryIcons: Record<PmRecoveryStatus | "unknown", IconName> = {
+  late: "clock",
+  at_risk: "timer",
+  upcoming: "calendar",
+  unknown: "info",
 };
 
 export type PmComplianceGroup =
@@ -145,7 +153,8 @@ export function rangeAnswered(
 
 export type CompliancePage =
   | { kind: "list"; group: Exclude<PmComplianceGroup, { kind: "site" }> }
-  | { kind: "cycles"; scope: PmComplianceScope };
+  | { kind: "cycles"; scope: PmComplianceScope }
+  | { kind: "recovery" };
 
 export function openPage(
   trail: readonly CompliancePage[],

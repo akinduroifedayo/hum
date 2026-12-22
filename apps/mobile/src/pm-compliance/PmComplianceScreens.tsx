@@ -6,6 +6,7 @@ import {
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  type PmRecoveryRow,
   pmComplianceCycleLine,
   pmComplianceScopeCycles,
   siteToday,
@@ -67,6 +68,10 @@ import {
   quoteText,
   rangeText,
   rateText,
+  recoveryCopy,
+  recoveryMeta,
+  recoveryMissingText,
+  recoveryStatusText,
   routeText,
   siteText,
   spokenNumber,
@@ -92,6 +97,7 @@ import {
   pickRange,
   rangeAnswered,
   rangeKey,
+  recoveryIcons,
   startPick,
 } from "./model.ts";
 import type { ComplianceStore, Slot } from "./store.ts";
@@ -540,9 +546,11 @@ export function PmComplianceReport({
   const titleOf = (page: CompliancePage | null) =>
     page?.kind === "cycles"
       ? cyclesTitle(page.scope.number)
-      : page?.kind === "list" && copy
-        ? groupName(page.group)
-        : complianceCopy.title;
+      : page?.kind === "recovery"
+        ? recoveryCopy.title
+        : page?.kind === "list" && copy
+          ? groupName(page.group)
+          : complianceCopy.title;
 
   return (
     <>
@@ -576,6 +584,16 @@ export function PmComplianceReport({
                 online={online}
                 back={back}
                 onOpen={open}
+              />
+            ) : page.kind === "recovery" ? (
+              <RecoveryPage
+                orderLinks={orderLinks}
+                store={store}
+                timeZone={timeZone}
+                online={online}
+                covered={covered}
+                back={back}
+                onOpenPm={onOpenPm && ((id) => onOpenPm(id, titleOf(page)))}
               />
             ) : (
               <CyclesPage
@@ -671,6 +689,15 @@ function ReportPage({
         detail={siteText(siteName)}
         back={{ label: tabLabels.home, onPress: onBack }}
       >
+        {slot.status === "gone" ? null : (
+          <Section>
+            <InfoRow
+              label={recoveryCopy.title}
+              detail={recoveryCopy.note}
+              onPress={() => onOpen({ kind: "recovery" })}
+            />
+          </Section>
+        )}
         {online && slot.status !== "gone" ? (
           <RangeButton
             range={pick.shown}
@@ -1550,6 +1577,180 @@ function CycleRow({
   return (
     <View>
       {pm}
+      <Press
+        label={complianceCopy.openOrder(order.number)}
+        onPress={() => onOrder(order.id)}
+        style={[styles.inline, styles.orderLink]}
+      >
+        <Icon name="work" size={16} color={colors.textSecondary} />
+        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          {order.number}
+        </HumText>
+        <Icon name="chevron-right" size={15} color={colors.textSecondary} />
+      </Press>
+    </View>
+  );
+}
+
+function RecoveryPage({
+  orderLinks,
+  store,
+  timeZone,
+  online,
+  covered,
+  back,
+  onOpenPm,
+}: {
+  orderLinks: ComplianceReportProps["orderLinks"];
+  store: ComplianceStore;
+  timeZone: string;
+  online: boolean;
+  covered: boolean;
+  back: { label: string; onPress: () => void };
+  onOpenPm: ((id: string) => void) | null;
+}) {
+  const { platform } = useShell();
+  const pad = usePad();
+  useEffect(() => {
+    if (online && !covered) void store.loadRecovery();
+  }, [store, online, covered]);
+  const slot = store.recovery();
+  const rows = slot.saved?.value.rows ?? null;
+  const retry = () => void store.loadRecovery();
+  const failed = online && slot.status === "failed";
+  const snackbar = platform === "android" && rows !== null;
+  return (
+    <>
+      <PushedPage
+        title={recoveryCopy.title}
+        detail={recoveryCopy.note}
+        back={back}
+      >
+        {!online && rows ? (
+          <View style={pad}>
+            <OfflineLines
+              savedAt={slot.saved?.savedAt ?? null}
+              timeZone={timeZone}
+            />
+          </View>
+        ) : null}
+        {failed && !snackbar ? (
+          <View style={pad}>
+            <LoadFailed
+              title={recoveryCopy.failed}
+              body={recoveryCopy.failedBody}
+              onRetry={retry}
+            />
+          </View>
+        ) : null}
+        {slot.status === "gone" ? (
+          <AccessEnded />
+        ) : rows === null ? (
+          online ? (
+            failed ? null : (
+              <SkeletonRows rows={4} />
+            )
+          ) : (
+            <View style={pad}>
+              <LoadFailed
+                title={recoveryCopy.failed}
+                body={recoveryCopy.offlineBody}
+              />
+            </View>
+          )
+        ) : rows.length === 0 ? (
+          <EmptyBlock title={recoveryCopy.noneTitle} body={recoveryCopy.none} />
+        ) : (
+          <Section>
+            {rows.map((row) => (
+              <RecoveryRow
+                key={row.work_order.id}
+                row={row}
+                onOpen={onOpenPm ? () => onOpenPm(row.pm.id) : null}
+                onOrder={
+                  orderLinks?.visible.has(row.work_order.id)
+                    ? (id) => orderLinks.open(id, recoveryCopy.title)
+                    : null
+                }
+              />
+            ))}
+          </Section>
+        )}
+      </PushedPage>
+      {failed && snackbar ? (
+        <RefreshFailed
+          title={recoveryCopy.failed}
+          body={recoveryCopy.failedBody}
+          onRetry={retry}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function RecoveryRow({
+  row,
+  onOpen,
+  onOrder,
+}: {
+  row: PmRecoveryRow;
+  onOpen: (() => void) | null;
+  onOrder: ((id: string) => void) | null;
+}) {
+  const { colors } = useShell();
+  const { pm, work_order: order } = row;
+  const name = pm.name ?? pm.number ?? recoveryCopy.title;
+  const meta = recoveryMeta(row);
+  const status = recoveryStatusText(row);
+  const missing = recoveryMissingText(row);
+  const body = (
+    <>
+      <View style={[styles.fill, styles.lines]}>
+        <HumText type="row-title" color={colors.textPrimary}>
+          {name}
+        </HumText>
+        <MetaLine parts={meta} type="meta" color={colors.textSecondary} />
+        <View style={styles.inline}>
+          <Icon
+            name={recoveryIcons[row.status ?? "unknown"]}
+            size={16}
+            color={colors.textPrimary}
+          />
+          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+            {status}
+          </HumText>
+        </View>
+        {missing ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {missing}
+          </HumText>
+        ) : null}
+      </View>
+      {onOpen ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </>
+  );
+  const spoken = [name, ...meta, status, ...(missing ? [missing] : [])].join(
+    ", ",
+  );
+  const record = onOpen ? (
+    <Press label={spoken} onPress={onOpen} style={styles.cycle}>
+      {body}
+    </Press>
+  ) : (
+    <View
+      accessible
+      accessibilityLabel={spokenText(spoken)}
+      style={styles.cycle}
+    >
+      {body}
+    </View>
+  );
+  if (!onOrder || order.number === null) return record;
+  return (
+    <View>
+      {record}
       <Press
         label={complianceCopy.openOrder(order.number)}
         onPress={() => onOrder(order.id)}

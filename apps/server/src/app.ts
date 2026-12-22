@@ -3728,6 +3728,10 @@ export function createApp({
         pmCompliance.cycles(person, site, c.req.query()),
       ),
     );
+    app.get(
+      "/api/sites/:siteId/pm-compliance/recovery",
+      complianceRoute((person, site) => pmCompliance.recovery(person, site)),
+    );
     app.put(
       "/api/sites/:siteId/pm-compliance-target",
       complianceRoute(async (person, site, c) =>
