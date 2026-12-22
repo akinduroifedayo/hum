@@ -55,6 +55,7 @@ Close calls left out, so a change there needs no run:
 | `apps/server/src/audit.ts` | Reads what the covered files wrote. |
 | `apps/server/src/default-pm-copies.ts` | Makes PMs that are switched off and have no schedule yet. The schedule starts in `pms.ts`. |
 | `apps/server/src/week-draft.ts`, `pm-ai-draft.ts` | Drafts. They write through `work-orders.ts` and `pms.ts`. |
+| `apps/server/src/pm-recovery-plan.ts` | A Planner's manual recovery (#1264), online only. It writes through `work-orders.ts`, as any edit on the web does. |
 | `packages/session/src/conflicts.ts`, `apps/server/src/undo-time.ts` | The shape of a clash choice, the fields a review may correct, and how long Undo lasts. The model lets a decision finish at any time. |
 | `packages/session/src/close-out.ts`, `checklist.ts`, `work-order-readiness.ts`, `work-order-time.ts`, `apps/server/src/schedule.ts`, `week-lock.ts`; `hum_work_order_closeout_gate`, `hum_work_order_hold_gate`, `hum_work_order_readiness_gate` | Other reasons to refuse a move: a missing field, a hold, a permit, a locked week, a required step or reading. Not in the models, which let Complete and Close through unless a modelled rule stops them. |
 | `packages/session/src/schedule.ts` | `siteToday` turns a time into the site's day. The model takes the day as given. |
