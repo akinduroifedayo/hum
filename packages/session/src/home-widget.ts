@@ -175,6 +175,11 @@ export function homeWidgetFromReport(
   return chart ? { chart: { ...chart, id, title }, home: [] } : null;
 }
 
+export const duplicateHomeWidget = (
+  { chart, home }: HomeWidgetSettings,
+  id: string,
+): SaveHomeWidget => ({ revision: 0, chart: { ...chart, id }, home });
+
 /**
  * The report with a copy of the widget as it shows now, or a new report of
  * only that. Shared filters pass the copy by, so its result stays the same.

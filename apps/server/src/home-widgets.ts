@@ -68,8 +68,8 @@ export function createHomeWidgetsService({ pool }: { pool: Pool }) {
       id: string,
       input: SaveHomeWidget,
     ): Promise<HomeWidget | ReportRefusal> {
-      try {
-        return await withActor(pool, person, async (tx) => {
+      const attempt = (): Promise<HomeWidget | ReportRefusal> =>
+        withActor(pool, person, async (tx) => {
           const held = await readablePmSite(tx.client, person, site);
           if (!held) return NOT_FOUND;
           const found = await tx.client.query<Row & { mine: boolean }>(
@@ -99,12 +99,14 @@ export function createHomeWidgetsService({ pool }: { pool: Pool }) {
               });
           return { id, revision: version, chart, home };
         });
+      try {
+        return await attempt();
       } catch (err) {
         if (
           err instanceof pg.DatabaseError &&
           err.constraint === "home_pin_pkey"
         )
-          return CHANGED;
+          return attempt();
         throw err;
       }
     },

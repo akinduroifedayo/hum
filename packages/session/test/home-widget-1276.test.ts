@@ -7,6 +7,7 @@ import {
   backlogViewSettings,
   changeHomePinFilters,
   copyHomeWidgetToReport,
+  duplicateHomeWidget,
   filterBacklog,
   filterReportChart,
   groupReportChart,
@@ -345,6 +346,26 @@ describe("a standalone Home widget", () => {
     assert.equal(saved.chart.title, "Line 3");
     assert.equal(total(saved.chart), 2);
     assert.equal(homeWidgetFromReport(report, id(99), id(50), "Gone"), null);
+  });
+
+  it("duplicates under a new id with its own and Home's filters, the same way each time", () => {
+    const widget = widgetOf(chartOf({ location: LINE_3 }), ["location"]);
+    const source = structuredClone(widget);
+    const made = duplicateHomeWidget({ ...widget, revision: 7 }, id(41));
+    const copy = parseSaveHomeWidget(id(41), made);
+    assert.deepEqual(copy, {
+      revision: 0,
+      chart: { ...widget.chart, id: id(41) },
+      home: ["location"],
+    });
+    assert.deepEqual(duplicateHomeWidget(widget, id(41)), made);
+    assert.deepEqual(widget, source);
+    for (const [home, count] of [
+      [{ location: LINE_4 }, 1],
+      [{}, 3],
+    ] as const)
+      assert.equal(total(resolveHomeWidget(copy, home)), count);
+    assert.equal(total(copy.chart), 2);
   });
 
   it("copies to a new report with the same result, and changes apart from it", () => {
