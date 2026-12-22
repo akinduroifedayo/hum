@@ -56,6 +56,9 @@ const order = (id: string, title: string): BacklogOrder => ({
   priority: 2,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
 });
@@ -77,6 +80,10 @@ const draw = (over: Record<string, unknown> = {}) =>
         loading: false,
         failed: null,
         retry: () => {},
+        measure: "count",
+        setMeasure: () => {},
+        missingOnly: false,
+        setMissingOnly: () => {},
         ...over,
       },
       siteName: "Example Bottling",
@@ -98,7 +105,40 @@ describe("the Backlog report", () => {
     assert.match(html, /Definition words\./);
     assert.match(html, /Last refreshed 21 Dec 2026, 09:00/);
     assert.match(html, /Inspect belt[\s\S]*Fix guard/);
-    assert.match(html, /P2 · Approved · AST-0001 Filler F-1 · Line 3/);
+    assert.match(html, /P2 · Approved · 3 h · AST-0001 Filler F-1 · Line 3/);
+  });
+
+  it("puts the chosen measure first and keeps the other with the missing count", () => {
+    const orders = [
+      order("1", "Inspect belt"),
+      { ...order("2", "Fix guard"), planned_headcount: null },
+    ];
+    const count = draw({ backlog: backlog(orders) });
+    assert.match(count, /<span class="pmc-number"[^>]*>2<\/span>/);
+    assert.match(count, /Labour hours: 3\.0 h · 1 missing estimate</);
+    const hours = draw({ backlog: backlog(orders), measure: "hours" });
+    assert.match(hours, /<span class="pmc-number"[^>]*>3\.0 h<\/span>/);
+    assert.match(hours, /<p class="sr-only">Labour hours: 3\.0 h<\/p>/);
+    assert.match(hours, /2 work orders · 1 missing estimate</);
+  });
+
+  it("lists the missing estimates without changing the totals", () => {
+    const orders = [
+      order("1", "Inspect belt"),
+      { ...order("2", "Fix guard"), planned_headcount: null },
+    ];
+    assert.match(draw({ backlog: backlog(orders) }), /Show missing estimates/);
+    const missing = draw({ backlog: backlog(orders), missingOnly: true });
+    assert.doesNotMatch(missing, /Inspect belt/);
+    assert.match(missing, /Fix guard[\s\S]*Needs a crew size/);
+    assert.match(missing, /<span class="pmc-number"[^>]*>2<\/span>/);
+    assert.match(missing, /Show all work orders/);
+
+    const estimated = backlog([order("1", "Inspect belt")]);
+    assert.doesNotMatch(draw({ backlog: estimated }), /Show missing estimates/);
+    const cleared = draw({ backlog: estimated, missingOnly: true });
+    assert.match(cleared, /Every work order has an estimate/);
+    assert.match(cleared, /Show all work orders/);
   });
 
   it("shows zero only for a Backlog that loaded empty", () => {

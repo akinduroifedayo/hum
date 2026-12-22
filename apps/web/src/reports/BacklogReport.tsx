@@ -1,13 +1,23 @@
 import {
   type Backlog,
+  type BacklogMeasure,
   type BacklogOrder,
   backlogCopy,
   backlogCountText,
+  backlogHoursText,
+  backlogLabourText,
+  backlogMissingText,
   backlogOrderFacts,
   backlogRefreshedText,
+  backlogShown,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { pmComplianceOfflineText } from "../pm-compliance-copy.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   EmptyView,
@@ -88,8 +98,8 @@ export function BacklogReport({
               </div>
             ) : null}
             <Population
+              report={report}
               backlog={backlog}
-              online={online}
               timeZone={timeZone}
               narrow={narrow}
               onOpenOrder={onOpenOrder}
@@ -115,37 +125,59 @@ export function BacklogReport({
 }
 
 function Population({
+  report,
   backlog,
-  online,
   timeZone,
   narrow,
   onOpenOrder,
 }: {
+  report: BacklogRead;
   backlog: Backlog;
-  online: boolean;
   timeZone: string;
   narrow: boolean;
   onOpenOrder: OpenOrder;
 }) {
+  const { measure, missingOnly } = report;
+  const { orders } = backlog;
+  const shown = backlogShown(orders, missingOnly);
+  const inspectable = missingOnly || backlogShown(orders, true).length > 0;
+  const count = backlogCountText(backlog);
+  const labour = backlogLabourText(orders);
+  const [first, second] =
+    measure === "count" ? [count, labour] : [labour, count];
   return (
     <div className="pmc-grid">
       <section className="pmc-card wash-card">
-        {online ? null : (
+        <SegmentedControl
+          className="pmc-measure"
+          aria-label={backlogCopy.measure}
+          selectedKeys={[measure]}
+          onSelectionChange={onChoice<BacklogMeasure>(report.setMeasure)}
+        >
+          <SegmentedControlItem id="count" fitLabel>
+            {backlogCopy.measureCount}
+          </SegmentedControlItem>
+          <SegmentedControlItem id="hours" fitLabel>
+            {backlogCopy.measureHours}
+          </SegmentedControlItem>
+        </SegmentedControl>
+        {report.online ? null : (
           <p className="pmc-offline" role="status">
             <Icon id="wifi-off" size={14} />
             <span>{pmComplianceOfflineText(backlog.as_of, timeZone)}</span>
           </p>
         )}
-        <p className="sr-only">{backlogCountText(backlog)}</p>
+        <p className="sr-only">{first}</p>
         <div className="pmc-card-main">
           <span className="pmc-number" aria-hidden="true">
-            {backlog.orders.length}
+            {measure === "count" ? orders.length : backlogHoursText(orders)}
           </span>
           <span className="pmc-judgement">
             <span className="pmc-state">{backlogCopy.noTarget}</span>
           </span>
         </div>
         <div className="pmc-card-foot">
+          <p>{[second, backlogMissingText(orders)].join(" · ")}</p>
           <p>{backlogRefreshedText(backlog, timeZone)}</p>
         </div>
       </section>
@@ -157,20 +189,35 @@ function Population({
         </summary>
         <p>{backlog.definition}</p>
       </details>
-      {backlog.orders.length === 0 ? (
+      {orders.length === 0 ? (
         <QuietLine text={backlogCopy.clear} />
       ) : (
         <section className="pmc-plate wash-card">
           <header className="pmc-plate-head">
-            <h2 className="hum-type-title-section">{backlogCopy.orders}</h2>
+            <h2 className="hum-type-title-section">
+              {missingOnly ? backlogCopy.missingOrders : backlogCopy.orders}
+            </h2>
+            {inspectable ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => report.setMissingOnly(!missingOnly)}
+              >
+                {missingOnly ? backlogCopy.showAll : backlogCopy.showMissing}
+              </button>
+            ) : null}
           </header>
-          <ul className="pmc-rows">
-            {backlog.orders.map((order) => (
-              <li key={order.id}>
-                <BacklogRow order={order} onOpen={onOpenOrder} />
-              </li>
-            ))}
-          </ul>
+          {shown.length === 0 ? (
+            <QuietLine text={backlogCopy.noneMissing} />
+          ) : (
+            <ul className="pmc-rows">
+              {shown.map((order) => (
+                <li key={order.id}>
+                  <BacklogRow order={order} onOpen={onOpenOrder} />
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </div>

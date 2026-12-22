@@ -467,6 +467,26 @@ describe("outside agents' proposals (#572)", () => {
     assert.equal((await block("Priya", wo)).length, 0);
   });
 
+  it("refuses planned labour from an agent, and keeps nothing (#1251)", async () => {
+    const wo = await newOrder("Grease the infeed");
+    const was = await stored(wo);
+    for (const labour of [
+      { planned_headcount: 2 },
+      { labour_hours_override: 6.5 },
+      { labour_hours_override: null },
+    ]) {
+      const res = await call(
+        as("Plant Copilot"),
+        "PATCH",
+        `/api/work-orders/${wo}`,
+        { ...why, ...labour },
+      );
+      assert.equal(res.body.error, "not_yet_for_agents");
+    }
+    assert.deepEqual(await stored(wo), was);
+    assert.equal((await block("Priya", wo)).length, 0);
+  });
+
   it("refuses the never-proposable rows, and choosing a readiness check is refused with “a person always does this”", async () => {
     const wo = await newOrder("Swap conveyor belt");
     const was = await stored(wo);

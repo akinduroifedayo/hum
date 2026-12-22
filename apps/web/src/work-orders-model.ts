@@ -18,6 +18,8 @@ import {
   isAssignedTo,
   isLocked,
   isShiftWorkingOn,
+  labourCopy,
+  labourEstimateText,
   type MediaKind,
   mayHere,
   mayMarkCheckOn,
@@ -719,7 +721,11 @@ export function refusalText(
               : words.titleBlank
             : failure.field === "estimated_hours"
               ? words.hoursProblem
-              : words.problemLong;
+              : failure.field === "planned_headcount"
+                ? labourCopy.crewSizeProblem
+                : failure.field === "labour_hours_override"
+                  ? labourCopy.overrideProblem
+                  : words.problemLong;
     default:
       // Close-out refusals (#162) on Complete, Close and confirming.
       return closeOutRefusal(failure) ?? words.refused.other;
@@ -763,7 +769,14 @@ export type WorkOrderForm = WorkOrderDraft;
 
 export type FormProblems = Partial<
   Record<
-    "place" | "urgency" | "reason" | "title" | "hours" | "description",
+    | "place"
+    | "urgency"
+    | "reason"
+    | "title"
+    | "hours"
+    | "headcount"
+    | "labour_override"
+    | "description",
     string
   >
 >;
@@ -784,6 +797,9 @@ export function formProblems(
         ? words.reasonLong
         : words.reasonBlank;
   if (found.hours) problems.hours = words.hoursProblem;
+  if (found.headcount) problems.headcount = labourCopy.crewSizeProblem;
+  if (found.labour_override)
+    problems.labour_override = labourCopy.overrideProblem;
   if (found.title)
     problems.title =
       found.title === "blank" ? words.titleBlank : words.titleLong;
@@ -863,12 +879,13 @@ export interface PlanBlock {
   /** `06:00–14:00 · start time not set`; null when not scheduled. */
   shiftLine: string | null;
   hours: string;
+  crewSize: string;
+  labour: string;
   lead: string;
   /** Other technicians, then the crew. */
   with: string;
 }
 
-/** The Plan block's four columns (#144 Plan block). */
 export function planBlock(
   order: WorkOrder,
   view: {
@@ -888,6 +905,8 @@ export function planBlock(
       order.estimated_hours === null
         ? words.notSet
         : hoursText(order.estimated_hours),
+    crewSize: String(order.planned_headcount ?? words.notSet),
+    labour: labourEstimateText(order),
     lead:
       (order.lead_id && namesOf([order.lead_id], view.people)[0]) ||
       words.noLead,

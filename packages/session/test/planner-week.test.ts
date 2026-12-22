@@ -169,6 +169,25 @@ describe("planner-week model (#174)", () => {
     assert.equal(shiftWeek("2026-12-07", -1), "2026-11-30");
   });
 
+  it("keeps labour overrides and crew sizes out of Planner capacity", () => {
+    const week = buildPlannerWeek({
+      weekStart: "2026-12-07",
+      orders: [2.5, null].map((estimated_hours, i) =>
+        makeOrder({
+          id: String(i),
+          status: "approved",
+          estimated_hours,
+          planned_headcount: 4,
+          labour_hours_override: 9,
+        }),
+      ),
+      shifts: [SHIFT_DAY_A],
+      crews: CREWS,
+      assets: [],
+    });
+    assert.equal(week.backlogHours, 2.5);
+  });
+
   it("calculates Wednesday overload, crew deltas and the off-shift line", () => {
     const orders: WorkOrder[] = [
       // Wednesday Crew A: two PMs on same asset P-218 totaling 14h over 12h shift (+2h)

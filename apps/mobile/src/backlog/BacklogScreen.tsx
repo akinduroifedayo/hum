@@ -1,13 +1,17 @@
 import {
   type Backlog,
+  type BacklogMeasure,
   backlogCopy,
   backlogCountText,
+  backlogLabourText,
+  backlogMissingText,
   backlogOrderFacts,
   backlogRefreshedText,
+  backlogShown,
 } from "@hum/session";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
+import { InfoRow, Section, Segments, SkeletonRows } from "../asset-types/ui";
 import { Note } from "../auth/ui";
 import {
   LoadFailed,
@@ -76,6 +80,8 @@ export function BacklogBody({
   useComplianceStore(store);
   const { platform } = useShell();
   const pad = usePad();
+  const [measure, setMeasure] = useState<BacklogMeasure>("count");
+  const [missingOnly, setMissingOnly] = useState(false);
   useEffect(() => {
     if (online && !covered) void store.load();
   }, [store, online, covered]);
@@ -110,6 +116,10 @@ export function BacklogBody({
       ) : saved ? (
         <Population
           backlog={saved.value}
+          measure={measure}
+          onMeasure={setMeasure}
+          missingOnly={missingOnly}
+          onMissingOnly={setMissingOnly}
           timeZone={timeZone}
           openable={openable}
           onOpenOrder={onOpenOrder}
@@ -130,35 +140,79 @@ export function BacklogBody({
 
 function Population({
   backlog,
+  measure,
+  onMeasure,
+  missingOnly,
+  onMissingOnly,
   timeZone,
   openable,
   onOpenOrder,
 }: {
   backlog: Backlog;
+  measure: BacklogMeasure;
+  onMeasure: (measure: BacklogMeasure) => void;
+  missingOnly: boolean;
+  onMissingOnly: (missingOnly: boolean) => void;
   timeZone: string;
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
 }) {
   const pad = usePad();
+  const { orders } = backlog;
+  const shown = backlogShown(orders, missingOnly);
+  const inspectable = missingOnly || backlogShown(orders, true).length > 0;
+  const count = backlogCountText(backlog);
+  const labour = backlogLabourText(orders);
+  const [first, second] =
+    measure === "count" ? [count, labour] : [labour, count];
   return (
     <>
+      <View style={pad}>
+        <Segments
+          label={backlogCopy.measure}
+          choices={[
+            { value: "count", label: backlogCopy.measureCount },
+            { value: "hours", label: backlogCopy.measureHours },
+          ]}
+          value={measure}
+          onChange={onMeasure}
+          stackLarge
+        />
+      </View>
       <Section foot={backlog.definition}>
         <InfoRow
           plain
-          label={backlogCountText(backlog)}
+          label={first}
           detail={[
+            second,
+            backlogMissingText(orders),
             backlogCopy.noTarget,
             backlogRefreshedText(backlog, timeZone),
           ].join(" · ")}
         />
       </Section>
-      {backlog.orders.length === 0 ? (
+      {orders.length === 0 ? (
         <View style={pad}>
           <QuietLine text={backlogCopy.clear} spaceAbove={0} />
         </View>
       ) : (
-        <Section title={backlogCopy.orders}>
-          {backlog.orders.map((order) => {
+        <Section
+          title={missingOnly ? backlogCopy.missingOrders : backlogCopy.orders}
+          action={
+            inspectable
+              ? {
+                  label: missingOnly
+                    ? backlogCopy.showAll
+                    : backlogCopy.showMissing,
+                  onPress: () => onMissingOnly(!missingOnly),
+                }
+              : undefined
+          }
+        >
+          {shown.length === 0 ? (
+            <InfoRow plain label={backlogCopy.noneMissing} />
+          ) : null}
+          {shown.map((order) => {
             const opens = openable?.has(order.id) ?? false;
             return (
               <InfoRow
