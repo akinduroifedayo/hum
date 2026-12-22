@@ -857,6 +857,146 @@ describe("a figure that changed since Home was read", () => {
     assert.equal(shown(home, "cost"), 5);
     assert.equal(siteHomeView(home.state()).lead, null);
   });
+
+  const RESTRICTED_AT = [1, 2, 3];
+  const assertRestricted = (
+    home: ReturnType<typeof createSiteHome>,
+    label: string,
+  ) => {
+    const cost = home
+      .state()
+      .performance.value?.figures.find(({ id }) => id === "cost");
+    assert.deepEqual(cost, costOf(5, false), label);
+    const view = siteHomeView(home.state());
+    assert.equal(view.lead, null, label);
+    assert.deepEqual(view.exceptions, [], label);
+  };
+
+  it("lets a summary that hides labour win over a breakdown, whatever their times or order", async () => {
+    for (const minute of RESTRICTED_AT)
+      for (const summaryFirst of [true, false]) {
+        const label = `restricted at ${minute}, summary first: ${summaryFirst}`;
+        const summaries = held<SitePerformance>();
+        const parts = held<SiteBreakdown>();
+        let now = 0;
+        const home = await opened("Manager", {
+          performance: async () => ok(costSummary(true, now)),
+          breakdown: async () => ok(costBehind(true, now)),
+        });
+        await home.openBreakdown("cost");
+        const refreshing = home.refresh({
+          ...reads(),
+          performance: summaries.read,
+          breakdown: parts.read,
+        });
+        const answers = [
+          () => summaries.answers[0]?.(ok(costSummary(false, minute))),
+          () => parts.answers[0]?.(ok(costBehind(true, 2))),
+        ];
+        for (const answer of summaryFirst ? answers : answers.reverse()) {
+          answer();
+          await settled();
+        }
+        await refreshing;
+        assertRestricted(home, label);
+        assert.deepEqual(
+          home.state().breakdown,
+          { measure: "cost", value: null, status: "failed" },
+          label,
+        );
+        home.closeBreakdown();
+        assertRestricted(home, label);
+
+        now = 10;
+        await home.openBreakdown("cost");
+        assert.equal(shown(home, "cost"), 20, label);
+        assert.equal(home.state().breakdown?.status, "ready", label);
+        home.closeBreakdown();
+        assert.equal(siteHomeView(home.state()).lead?.leading, "cost", label);
+      }
+  });
+
+  it("lets a breakdown that hides labour win over a summary, whatever their times or order", async () => {
+    for (const minute of RESTRICTED_AT)
+      for (const summaryFirst of [true, false]) {
+        const label = `restricted at ${minute}, summary first: ${summaryFirst}`;
+        const summaries = held<SitePerformance>();
+        const parts = held<SiteBreakdown>();
+        let now = 0;
+        const home = await opened("Manager", {
+          performance: async () => ok(costSummary(true, now)),
+          breakdown: async () => ok(costBehind(true, now)),
+        });
+        await home.openBreakdown("cost");
+        const refreshing = home.refresh({
+          ...reads(),
+          performance: summaries.read,
+          breakdown: parts.read,
+        });
+        const answers = [
+          () => summaries.answers[0]?.(ok(costSummary(true, 2))),
+          () => parts.answers[0]?.(ok(costBehind(false, minute))),
+        ];
+        for (const answer of summaryFirst ? answers : answers.reverse()) {
+          answer();
+          await settled();
+        }
+        await refreshing;
+        assertRestricted(home, label);
+        assert.deepEqual(
+          home.state().breakdown?.value,
+          costBehind(false, minute),
+          label,
+        );
+        home.closeBreakdown();
+        assertRestricted(home, label);
+        await home.refresh({ ...reads(), performance: async () => FAILED });
+        assertRestricted(home, label);
+
+        now = 10;
+        await home.refresh();
+        assert.equal(shown(home, "cost"), 20, label);
+        assert.equal(siteHomeView(home.state()).lead?.leading, "cost", label);
+      }
+  });
+
+  it("withholds a first summary that answers after a breakdown hiding labour", async () => {
+    for (const days of [{}, nextDays]) {
+      const summaries = held<SitePerformance>();
+      const home = createSiteHome();
+      const opening = home.open(
+        scopeFor("Manager", {
+          performance: summaries.read,
+          breakdown: async () => ok({ ...costBehind(false, 1), ...days }),
+        }),
+        "cost",
+      );
+      await settled();
+      summaries.answers[0]?.(ok(costSummary(true, 2)));
+      await opening;
+      const expected = days === nextDays ? "failed" : 5;
+      assert.equal(shown(home, "cost"), expected);
+      home.closeBreakdown();
+      assert.equal(shown(home, "cost"), expected);
+      assert.equal(siteHomeView(home.state()).lead, null);
+    }
+  });
+
+  it("reads the summary again when a breakdown asked for earlier hides labour", async () => {
+    let asked = 0;
+    const home = await opened("Manager", {
+      performance: async () => {
+        asked += 1;
+        return ok(costSummary(asked === 1, asked === 1 ? 2 : 3));
+      },
+      breakdown: async () => ok(costBehind(false, 1)),
+    });
+    await home.openBreakdown("cost");
+    assert.equal(asked, 2);
+    assert.equal(home.state().performance.value?.as_of, at(3));
+    home.closeBreakdown();
+    assertRestricted(home, "after the second summary");
+  });
 });
 
 const terms = {

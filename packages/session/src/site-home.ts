@@ -211,7 +211,7 @@ export type SiteHome = ReturnType<typeof createSiteHome>;
 export function createSiteHome() {
   let scope: SiteHomeScope | null = null;
   let state = empty(null);
-  /** As the server sent it; `state` shows it with any figure read since. */
+  /** As sent, less any `withheld` figure; `state` adds figures read since. */
   let summary: SitePerformance | null = null;
   const evidence = new Map<SiteMeasure, SiteBreakdown>();
   /** The last breakdown read, until a refresh of it fails. */
@@ -220,18 +220,64 @@ export function createSiteHome() {
   let opened: SiteHomeState["breakdown"] = null;
   const turns = { performance: 0, approvals: 0, breakdown: 0 };
   const listeners = new Set<() => void>();
+  let arrivals = 0;
+  let summaryArrival = 0;
+  const evidenceArrivals = new Map<SiteMeasure, number>();
+  const withheld = new Set<SiteMeasure>();
 
-  /** Drops evidence showing more than a summary read since then allows. */
+  function dropEvidence(measure: SiteMeasure) {
+    if (current?.measure === measure) current = null;
+    evidence.delete(measure);
+    evidenceArrivals.delete(measure);
+  }
+
+  function withholdSummary(from: SitePerformance, measure: SiteMeasure) {
+    withheld.add(measure);
+    return {
+      ...from,
+      figures: from.figures.map(
+        (figure): SiteFigure =>
+          SITE_FIGURES[figure.id].measure === measure
+            ? { id: figure.id, state: "failed" }
+            : figure,
+      ),
+    };
+  }
+
+  function acceptSummary(answer: SitePerformance, asked: number) {
+    arrivals += 1;
+    summaryArrival = arrivals;
+    withheld.clear();
+    summary = answer;
+    for (const [measure, found] of evidence) {
+      const figures = figuresOf(answer, measure);
+      if (hidesMore(figures, found.figures)) dropEvidence(measure);
+      else if (
+        asked < (evidenceArrivals.get(measure) ?? 0) &&
+        hidesMore(found.figures, figures)
+      )
+        summary = withholdSummary(summary, measure);
+    }
+  }
+
+  function acceptBreakdown(answer: SiteBreakdown, asked: number) {
+    const { measure } = answer;
+    const figures = summary ? figuresOf(summary, measure) : [];
+    arrivals += 1;
+    if (asked < summaryArrival && hidesMore(figures, answer.figures)) {
+      dropEvidence(measure);
+      return;
+    }
+    if (summary && hidesMore(answer.figures, figures))
+      summary = withholdSummary(summary, measure);
+    evidence.set(measure, answer);
+    evidenceArrivals.set(measure, arrivals);
+    current = answer;
+  }
+
   function permitted(
     open: SiteHomeState["breakdown"],
   ): SiteHomeState["breakdown"] {
-    if (summary)
-      for (const [measure, found] of evidence)
-        if (
-          !newer(found, summary) &&
-          hidesMore(figuresOf(summary, measure), found.figures)
-        )
-          evidence.delete(measure);
     if (!open?.value || evidence.has(open.measure)) return open;
     return {
       measure: open.measure,
@@ -247,21 +293,21 @@ export function createSiteHome() {
     return {
       ...from,
       figures: from.figures.map((figure): SiteFigure => {
-        const found = evidence.get(SITE_FIGURES[figure.id].measure);
+        const { measure } = SITE_FIGURES[figure.id];
+        const found = evidence.get(measure);
         const read = found?.figures.find(({ id }) => id === figure.id);
-        if (!found || !read) return figure;
-        if (!sameDays(found, from))
-          return newer(found, from) && hidesMore([read], [figure])
-            ? { id: figure.id, state: "failed" }
-            : figure;
+        if (!found || !read || !sameDays(found, from)) return figure;
         const behind = found === current && open?.value === found;
-        return behind || newer(found, from) ? read : figure;
+        return behind || withheld.has(measure) || newer(found, from)
+          ? read
+          : figure;
       }),
     };
   }
 
-  /** Whether a newer breakdown contradicts the summary or covers other days. */
+  /** Whether a breakdown withholds the summary's figure, or a newer one differs. */
   function outdated(measure: SiteMeasure): boolean {
+    if (withheld.has(measure)) return true;
     const found = evidence.get(measure);
     if (!summary || !found || !newer(found, summary)) return false;
     return (
@@ -304,8 +350,11 @@ export function createSiteHome() {
     turns.approvals += 1;
     turns.breakdown += 1;
     summary = null;
+    summaryArrival = 0;
     current = null;
     evidence.clear();
+    evidenceArrivals.clear();
+    withheld.clear();
     show(next);
   }
 
@@ -323,12 +372,13 @@ export function createSiteHome() {
     name: keyof typeof turns,
     last: () => T | null,
     read: () => Promise<SiteRead<T>>,
-    put: (slot: SiteSlot<T>) => void,
+    put: (slot: SiteSlot<T>, asked: number) => void,
     lost: () => void,
   ): Promise<boolean> {
     turns[name] += 1;
     const turn = turns[name];
-    put({ value: last(), status: "loading" });
+    const asked = arrivals;
+    put({ value: last(), status: "loading" }, asked);
     let answer: SiteRead<T>;
     try {
       answer = await read();
@@ -337,8 +387,9 @@ export function createSiteHome() {
     }
     if (turn !== turns[name]) return false;
     if (answer.kind === "lost") lost();
-    else if (answer.kind === "failed") put({ value: last(), status: "failed" });
-    else put({ value: answer.value, status: "ready" });
+    else if (answer.kind === "failed")
+      put({ value: last(), status: "failed" }, asked);
+    else put({ value: answer.value, status: "ready" }, asked);
     return answer.kind === "ok";
   }
 
@@ -347,8 +398,9 @@ export function createSiteHome() {
       "performance",
       () => summary,
       reads.performance,
-      (slot) => {
-        summary = slot.value;
+      (slot, asked) => {
+        if (slot.status === "ready" && slot.value)
+          acceptSummary(slot.value, asked);
         update({ performance: slot });
       },
       lose,
@@ -359,11 +411,10 @@ export function createSiteHome() {
       "breakdown",
       () => (opened?.measure === measure ? opened.value : null),
       () => reads.breakdown(measure),
-      (slot) => {
-        if (slot.status === "ready" && slot.value) {
-          evidence.set(measure, slot.value);
-          current = slot.value;
-        } else if (slot.status === "failed") current = null;
+      (slot, asked) => {
+        if (slot.status === "ready" && slot.value)
+          acceptBreakdown(slot.value, asked);
+        else if (slot.status === "failed") current = null;
         update({ breakdown: { ...slot, measure } });
       },
       lose,
