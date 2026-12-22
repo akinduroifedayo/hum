@@ -279,6 +279,14 @@ export interface PmComplianceCycle extends PmComplianceAct {
   days_after_window: number | null;
 }
 
+/** What makes a cycle's row one record: a route's cycle has a row per stop. */
+export const pmComplianceCycleId = ({
+  pm,
+  cycle,
+  asset,
+}: Pick<PmComplianceCycle, "pm" | "cycle" | "asset">): string =>
+  `${pm.id}:${cycle}:${asset.id}`;
+
 export interface PmComplianceTotals {
   due: number;
   left_out: number;

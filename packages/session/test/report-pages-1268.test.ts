@@ -558,6 +558,89 @@ describe("selecting while charts hold only their first rows", () => {
   });
 });
 
+describe("reading pages that repeat a record", () => {
+  const line = Array.from({ length: 230 }, (_, n) =>
+    order(n, { asset: n % 2 === 0 ? conveyor : filler }),
+  );
+  const alike = cycle(1, conveyor, "on_time");
+  const route: PmComplianceCycle = {
+    ...alike,
+    pm: { ...alike.pm, kind: "route" },
+  };
+  const cycles: PmComplianceCycle[] = [
+    route,
+    { ...route, asset: { ...conveyor, id: FILLER } },
+    { ...route, cycle: 2 },
+    { ...route, pm: { ...route.pm, id: id(299) } },
+  ];
+  const backlogOf = (group: "asset" | null, own = line) =>
+    result(backlogChart(REPAIRS, { group }), own);
+  const complianceOf = (group: "asset" | null, own = cycles) =>
+    reportComplianceResult(pmChart(PM, { group }), AT, {
+      range: { from: "2026-12-01", to: "2026-12-15", today: "2026-12-22" },
+      definition: { metric: "On time over due", target: null, route: "Stop" },
+      cycles: own,
+    });
+  const read = (first: ReportResult, rest: ReportResult, limit: number) =>
+    completeReportResult<never>(firstReportPage(first, limit), async (ask) =>
+      reportEvidencePage(rest, { ...ask, limit }),
+    );
+  const repeated = (err: unknown) =>
+    err instanceof Error && err.message === "pages repeat a record";
+  const swap = <T>(rows: readonly T[], at: number, from: number): T[] =>
+    rows.map((row, n) => (n === at ? (rows[from] ?? row) : row));
+
+  for (const group of [null, "asset"] as const) {
+    const name = group ? "grouped" : "ungrouped";
+
+    it(`refuses a repeat in a ${name} chart though the count matches`, async () => {
+      const whole = backlogOf(group);
+      assert.ok(whole.source === "backlog");
+      const rows = reportEvidence(whole);
+      for (const [at, from] of [
+        [150, 0],
+        [150, 120],
+        [220, 150],
+      ] as const) {
+        const faulty: ReportResult = {
+          ...whole,
+          backlog: { ...whole.backlog, orders: swap(rows, at, from) },
+        };
+        await assert.rejects(read(whole, faulty, 100), repeated);
+      }
+      const compliance = complianceOf(group);
+      const own = reportEvidence(compliance);
+      const faulty = {
+        ...compliance,
+        compliance: { ...compliance.compliance, cycles: swap(own, 3, 0) },
+      };
+      await assert.rejects(read(compliance, faulty, 1), repeated);
+    });
+
+    it(`keeps different records that read alike in a ${name} chart`, async () => {
+      const same = line.map((each) => ({
+        ...each,
+        code: "WO-1",
+        title: "Sample repair",
+        asset: each.asset && { ...each.asset, code: null, name: "Conveyor" },
+      }));
+      for (const [whole, limit] of [
+        [backlogOf(group, same), 100],
+        [complianceOf(group), 1],
+      ] as const) {
+        const full = await read(whole, whole, limit);
+        assert.ok(!("error" in full));
+        assert.deepEqual(full, whole);
+        for (const key of group ? [CONVEYOR, FILLER] : [])
+          assert.deepEqual(
+            reportEvidence(full, { key }),
+            reportEvidence(whole, { key }),
+          );
+      }
+    });
+  }
+});
+
 describe("opening a linked report", () => {
   const dates = {
     kind: "fixed",
