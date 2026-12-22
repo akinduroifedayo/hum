@@ -7,6 +7,7 @@ import {
   isReportBacklogChart,
   newReportChart,
   parseReportEvidencePage,
+  parseReportExport,
   parseReportRun,
   parseSavedReport,
   previousReportResult,
@@ -548,6 +549,130 @@ it("runs missing history and dates ahead as unavailable, never as zero", async (
     source: "unavailable",
     reason: "dates_not_reached",
   });
+});
+
+async function exportOf(
+  site: string,
+  run: string,
+  format: "summary_csv" | "detail_csv" | "pdf",
+  charts: string[],
+): Promise<string> {
+  const all = `${site}/report-runs/${run}/exports`;
+  const id = randomUUID();
+  const asked = { id, format, handoff: "download", charts };
+  const started = await call("POST", all, asked);
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  for (let tries = 0; tries < 500; tries += 1) {
+    const { state } = parseReportExport(
+      (await call("GET", `${all}/${id}`)).body,
+    );
+    if (state !== "preparing") {
+      assert.equal(state, "ready");
+      const res = await h.app.request(`/api/sites/${all}/${id}/file`, {
+        headers: h.bearer(token),
+      });
+      assert.equal(res.status, 200);
+      return res.text();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the export never finished");
+}
+
+it("exports a saved report's earlier close only while its records are this site's", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 15",
+    "2026-11-20T15:00:00.000Z",
+  );
+  const chart = chartOn(null);
+  const { id } = await runOf(site, {
+    charts: [chart],
+    dates: { period: MONTH, comparison: { kind: "full_previous" } },
+  });
+  const summary = await exportOf(site, id, "summary_csv", [chart.id]);
+  assert.match(summary, /"2","Work orders".*This period · 2026-12-01/);
+  assert.match(
+    summary,
+    /"1","Work orders".*Previous period · 2026-11-01 to 2026-11-30/,
+  );
+  const detail = await exportOf(site, id, "detail_csv", [chart.id]);
+  assert.equal(detail.match(/"Inspect belt"/g)?.length, 2);
+  assert.equal(detail.match(/"Replace seal"/g)?.length, 1);
+  assert.match(await exportOf(site, id, "pdf", [chart.id]), /^%PDF-/);
+  const { rows } = await h.pool.query<{ record_count: number }>(
+    "SELECT record_count FROM report_export WHERE run_id = $1",
+    [id],
+  );
+  assert.deepEqual(
+    rows.map(({ record_count }) => record_count),
+    [3, 3, 3],
+  );
+
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(
+      `UPDATE report_run SET content = jsonb_set(content::jsonb,
+         '{0,period,previous,backlog,orders,0,id}', to_jsonb($2::text))
+       WHERE id = $1`,
+      [id, randomUUID()],
+    );
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+  const refused = await call("POST", `${site}/report-runs/${id}/exports`, {
+    id: randomUUID(),
+    format: "detail_csv",
+    handoff: "download",
+    charts: [chart.id],
+  });
+  assert.deepEqual([refused.status, refused.body], [409, { error: "changed" }]);
+});
+
+it("compares a PM chart with the dashboard's earlier dates", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 16",
+    "2026-10-20T15:00:00.000Z",
+  );
+  const chart = newReportChart(randomUUID(), "pm_compliance");
+  assert.ok(chart.measure === "pm_compliance");
+  const january = { from: "2027-01-01", to: "2027-01-31" };
+  const ahead: ReportChart = {
+    ...chart,
+    id: randomUUID(),
+    dates: {
+      kind: "own",
+      dates: { period: MONTH, comparison: { kind: "custom", ...january } },
+    },
+  };
+  const { id, results } = await runOf(site, {
+    charts: [{ ...chart, dates: { kind: "inherit" } }, ahead],
+    dates: { period: MONTH, comparison: { kind: "full_previous" } },
+  });
+  const [compared, comparedAhead] = results;
+  assert.ok(compared && comparedAhead);
+  const previous = previousReportResult(compared);
+  assert.partialDeepStrictEqual(previous, {
+    source: "pm_compliance",
+    compliance: { range: { from: "2026-11-01", to: "2026-11-30" } },
+  });
+  assert.ok(previous);
+  assert.equal(projectReportChart(previous).total.value, null);
+  assert.partialDeepStrictEqual(previousReportResult(comparedAhead), {
+    source: "unavailable",
+    reason: "dates_not_reached",
+  });
+  const page = parseReportEvidencePage(
+    (
+      await call(
+        "GET",
+        `${site}/report-runs/${id}/evidence?chart=${chart.id}&period=previous`,
+      )
+    ).body,
+  );
+  assert.deepEqual(page, { source: "pm_compliance", rows: [], next: null });
 });
 
 it("runs a dated measure on the dashboard's days, and refuses broken dates", async () => {

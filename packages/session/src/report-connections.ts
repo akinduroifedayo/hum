@@ -198,13 +198,14 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
     };
   }
   if (result.source === "pm_compliance" && chart.measure === "pm_compliance") {
-    const { comparison: _wholeChartOnly, ...rest } = result;
+    const { comparison: _wholeChartOnly, period, ...rest } = result;
     return {
       ...rest,
       compliance: {
         ...withoutSiteTarget(result.compliance),
         cycles: reportEvidence({ ...result, chart }, pick),
       },
+      ...(period && { period: { ...period, previous: null } }),
     };
   }
   if (result.source === "asset_stops" && isReportReliabilityChart(chart)) {

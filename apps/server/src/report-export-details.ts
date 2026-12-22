@@ -13,6 +13,7 @@ import {
   formulaUnitText,
   type PivotHeader,
   pivotPathId,
+  previousReportResult,
   REPORT_MEASURES,
   REPORT_PAGE_ROWS,
   type ReportCalculation,
@@ -165,6 +166,7 @@ function comparisonDetails(
   name: string,
   comparison: CalculationComparison,
   inputs: Inputs,
+  previousApart: boolean,
 ): Details {
   if (comparison.state !== "dated") {
     const said = calculationStateText(comparison);
@@ -197,7 +199,9 @@ function comparisonDetails(
         : []),
     ],
     figures: [
-      ...periods.map((period) => periodRow(name, period, inputs)),
+      ...(previousApart ? [current] : periods).map((period) =>
+        periodRow(name, period, inputs),
+      ),
       ...(previous
         ? [
             figureRow(
@@ -221,11 +225,12 @@ function calculationDetails(
   { total, groups }: ReportCalculationFigures,
   { group, measure }: ReportChart,
   comparison: CalculationComparison | undefined,
+  previousApart: boolean,
 ): Details {
   const inputs = reportFormulaInputs(measure);
   if (!inputs) return NOTHING;
   const compared = comparison
-    ? comparisonDetails(name, comparison, inputs)
+    ? comparisonDetails(name, comparison, inputs, previousApart)
     : NOTHING;
   return {
     blocks: [
@@ -684,7 +689,10 @@ function seriesDetails(
   };
 }
 
-/** What the chart's own options, pivot and calculation add to its figures. */
+/**
+ * What the chart's own options, pivot and calculation add to its figures. A
+ * result that keeps its earlier period leaves that period's rows to it.
+ */
 export function reportExportDetails(result: ReportResult): Details {
   const { chart } = result;
   const { options, pivot, calculation } = chart;
@@ -701,6 +709,7 @@ export function reportExportDetails(result: ReportResult): Details {
           details.calculation,
           chart,
           result.source === "pm_compliance" ? result.comparison : undefined,
+          previousReportResult(result) !== null,
         )
       : NOTHING,
   ];

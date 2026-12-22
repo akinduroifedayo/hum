@@ -10,6 +10,7 @@ import {
   projectReportChart,
   REPORT_MEASURES,
   type ReportChart,
+  type ReportComplianceChart,
   type ReportMeasure,
   type ReportResult,
   reportEvidence,
@@ -39,6 +40,7 @@ import {
   type ReportEffectiveDates,
   type ReportEffectivePeriod,
   type ReportPeriod,
+  type ReportPeriodDates,
   resolveReportDates,
   widgetDatesIn,
 } from "./report-period.ts";
@@ -254,7 +256,7 @@ export function reportCalculationDates(
   chart: ReportChart,
   clock: ReportClock,
   dashboard: ReportDates | null = null,
-): ReportEffectiveDates | null {
+): ReportPeriodDates | null {
   const { calculation } = chart;
   if (!calculation || calculation.comparison.kind === "none") return null;
   const period = reportChartPeriod(chart, dashboard);
@@ -262,6 +264,25 @@ export function reportCalculationDates(
     period &&
     resolveReportDates({ period, comparison: calculation.comparison }, clock)
   );
+}
+
+/**
+ * The periods a PM chart compares: its calculation's, or else those of the
+ * dates it follows. Null when it compares none.
+ */
+export function reportComparedDates(
+  chart: ReportComplianceChart,
+  clock: ReportClock,
+  dashboard: ReportDates | null = null,
+): ReportPeriodDates | null {
+  const calculated = reportCalculationDates(chart, clock, dashboard);
+  if (calculated) return calculated;
+  const { dates } = chart;
+  if (dates.kind === "days" || dates.kind === "fixed") return null;
+  const asked = widgetDatesIn(dates, dashboard);
+  return asked && asked.comparison.kind !== "none"
+    ? resolveReportDates(asked, clock)
+    : null;
 }
 
 /** Compares the formula over PM cycles, each placed at the start of its site day. */

@@ -69,23 +69,30 @@ function instant(value: string): number {
   return at;
 }
 
+/** Why a site's records can't answer for a period; null when they can. */
+export function reportPeriodGap(
+  period: Pick<ReportEffectivePeriod, "start" | "end">,
+  recorded_from: string | null,
+): Exclude<ReportUnavailableReason, "dates_not_reached"> | null {
+  const start = instant(period.start);
+  const end = instant(period.end);
+  if (start >= end) return "empty_period";
+  const recorded =
+    recorded_from === null ? Number.POSITIVE_INFINITY : instant(recorded_from);
+  if (recorded <= start) return null;
+  return recorded >= end ? "before_history" : "incomplete_history";
+}
+
 function figureOf(
   formula: unknown,
   source: CalculationSource,
   period: ReportEffectivePeriod,
 ): CalculationFigure {
+  const gap = reportPeriodGap(period, source.recorded_from);
+  if (gap === "empty_period") return { state: "no_time" };
+  if (gap) return { state: "unavailable", reason: gap };
   const start = instant(period.start);
   const end = instant(period.end);
-  if (start >= end) return { state: "no_time" };
-  const recorded =
-    source.recorded_from === null
-      ? Number.POSITIVE_INFINITY
-      : instant(source.recorded_from);
-  if (recorded > start)
-    return {
-      state: "unavailable",
-      reason: recorded >= end ? "before_history" : "incomplete_history",
-    };
   const records = source.records(period).filter((record) => {
     const at = instant(record.at);
     return at >= start && at < end;

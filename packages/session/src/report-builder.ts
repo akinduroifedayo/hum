@@ -1401,11 +1401,11 @@ export interface ReportPage {
   next: number;
 }
 
-/** The dates a Backlog chart covers, and the same chart at the earlier close. */
-export interface ReportResultPeriod {
+/** The dates a chart covers, and the same chart over the earlier ones. */
+export interface ReportResultPeriod<Previous = ReportBacklogReading> {
   dates: ReportPeriodDates;
   /** Null when nothing is compared. */
-  previous: ReportBacklogReading | null;
+  previous: Previous | null;
 }
 
 export interface ReportBacklogResult {
@@ -1423,6 +1423,8 @@ export interface ReportComplianceResult {
   compliance: PmComplianceCyclesAnswer;
   /** The whole chart's calculation over the periods it compares, as it ran. */
   comparison?: CalculationComparison;
+  /** Left out when the chart compares nothing. */
+  period?: ReportResultPeriod<ReportComplianceReading>;
   page?: ReportPage;
 }
 export type ReportUnavailableReason =
@@ -1442,6 +1444,9 @@ export interface ReportUnavailableResult {
 }
 export type ReportBacklogReading =
   | ReportBacklogResult
+  | ReportUnavailableResult;
+export type ReportComplianceReading =
+  | ReportComplianceResult
   | ReportUnavailableResult;
 export interface ReportReliabilityResult {
   source: "asset_stops";
@@ -1923,11 +1928,13 @@ export function reportEvidence(
   }
 }
 
-/** The chart at the earlier close its result compares with, if it does. */
+/** The chart over the earlier period its result compares with, if it does. */
 export const previousReportResult = (
   result: ReportResult,
-): ReportBacklogReading | null =>
-  result.source === "backlog" || result.source === "unavailable"
+): ReportBacklogReading | ReportComplianceReading | null =>
+  result.source === "backlog" ||
+  result.source === "pm_compliance" ||
+  result.source === "unavailable"
     ? (result.period?.previous ?? null)
     : null;
 
@@ -1937,6 +1944,10 @@ export function firstReportPage(
   limit: number,
 ): ReportBacklogReading;
 export function firstReportPage(
+  result: ReportComplianceReading,
+  limit: number,
+): ReportComplianceReading;
+export function firstReportPage(
   result: ReportResult,
   limit: number,
 ): ReportResult;
@@ -1945,6 +1956,18 @@ export function firstReportPage(
   limit: number,
 ): ReportResult {
   const first = firstRows(result, limit);
+  if (first.source === "pm_compliance") {
+    const { period } = first;
+    return period?.previous
+      ? {
+          ...first,
+          period: {
+            ...period,
+            previous: firstReportPage(period.previous, limit),
+          },
+        }
+      : first;
+  }
   if (first.source !== "backlog" && first.source !== "unavailable")
     return first;
   const { period } = first;
@@ -2272,21 +2295,28 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
   }
 }
 
-function resultPeriodOf(
+const isBacklogReading = (
+  result: ReportResult,
+): result is ReportBacklogReading =>
+  result.source === "backlog" || result.source === "unavailable";
+const isComplianceReading = (
+  result: ReportResult,
+): result is ReportComplianceReading =>
+  result.source === "pm_compliance" || result.source === "unavailable";
+
+function resultPeriodOf<
+  Previous extends ReportBacklogReading | ReportComplianceReading,
+>(
   value: unknown,
   chart: ReportChart,
-): { period?: ReportResultPeriod } {
+  isReading: (result: ReportResult) => result is Previous,
+): { period?: ReportResultPeriod<Previous> } {
   if (value === undefined) return {};
-  if (!isObject(value) || !isReportBacklogChart(chart))
-    throw new SessionViewError("period is not a Backlog chart's");
+  if (!isObject(value)) throw new SessionViewError("period is not an object");
   const dates = parsePeriodDates(value.dates);
   if (value.previous === null) return { period: { dates, previous: null } };
   const previous = parseReportResult(value.previous);
-  if (
-    (previous.source !== "backlog" && previous.source !== "unavailable") ||
-    previous.period ||
-    previous.chart.id !== chart.id
-  )
+  if (!isReading(previous) || previous.period || previous.chart.id !== chart.id)
     throw new SessionViewError("period.previous is not its chart's");
   return { period: { dates, previous } };
 }
@@ -2294,7 +2324,9 @@ function resultPeriodOf(
 export function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
   const chart = parseReportChart(value.chart);
-  if (value.source === "unavailable")
+  if (value.source === "unavailable") {
+    if (value.period !== undefined && !isReportBacklogChart(chart))
+      throw new SessionViewError("period is not a Backlog chart's");
     return {
       source: "unavailable",
       chart,
@@ -2306,8 +2338,9 @@ export function parseReportResult(value: unknown): ReportResult {
             ? null
             : timeOf(value.recorded_from, "result.recorded_from"),
       }),
-      ...resultPeriodOf(value.period, chart),
+      ...resultPeriodOf(value.period, chart, isBacklogReading),
     };
+  }
   if (value.source !== REPORT_MEASURES[chart.measure].source)
     throw new SessionViewError("result is not from its chart's source");
   const page = pageOf(value.page, chart);
@@ -2343,7 +2376,7 @@ export function parseReportResult(value: unknown): ReportResult {
       source: "backlog",
       chart,
       backlog: parseBacklog(value.backlog),
-      ...resultPeriodOf(value.period, chart),
+      ...resultPeriodOf(value.period, chart, isBacklogReading),
       ...page,
     };
   const compliance = parsePmComplianceCyclesAnswer(value.compliance);
@@ -2356,6 +2389,7 @@ export function parseReportResult(value: unknown): ReportResult {
     ...(value.comparison !== undefined && {
       comparison: parseCalculationComparison(value.comparison),
     }),
+    ...resultPeriodOf(value.period, chart, isComplianceReading),
     ...page,
   };
 }

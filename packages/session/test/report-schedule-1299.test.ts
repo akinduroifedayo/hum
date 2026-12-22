@@ -14,6 +14,7 @@ import {
   parseSaveReportSchedule,
   ReportProblem,
   type ReportResult,
+  reportComplianceResult,
   reportEvidenceText,
   reportLink,
   reportScheduleText,
@@ -274,6 +275,40 @@ describe("the data a sender and a recipient both see", () => {
       reportEvidenceText(at("2026-12-22T07:00:00.000Z", true)),
       reportEvidenceText(at("2026-12-22T07:00:01.000Z", true)),
     );
+  });
+
+  it("leaves out the earlier period a PM chart compares with", () => {
+    const rate = newReportChart(id(11), "pm_compliance");
+    assert.ok(rate.measure === "pm_compliance");
+    const as_of = "2026-12-22T07:00:00.000Z";
+    const over = (from: string, to: string) =>
+      reportComplianceResult(rate, as_of, {
+        range: { from, to, today: "2026-12-22" },
+        definition: { metric: "On time", target: null, route: "Per stop" },
+        cycles: [],
+      });
+    const days = (from: string, to: string) => ({
+      from,
+      to,
+      start: `${from}T00:00:00.000Z`,
+      end: as_of,
+      ended: false,
+    });
+    const own = over("2026-12-16", "2026-12-22");
+    const compared: ReportResult = {
+      ...own,
+      period: {
+        dates: {
+          state: "dated",
+          time_zone: "Etc/UTC",
+          as_of,
+          current: days("2026-12-16", "2026-12-22"),
+          previous: days("2026-12-09", "2026-12-15"),
+        },
+        previous: over("2026-12-09", "2026-12-15"),
+      },
+    };
+    assert.deepEqual(sharedReportResults([compared], [compared]), [own]);
   });
 
   const stop = (n: number, to: string, ongoing: boolean): ReliabilityEvent => ({

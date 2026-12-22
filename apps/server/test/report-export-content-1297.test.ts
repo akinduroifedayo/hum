@@ -1002,6 +1002,260 @@ it("exports a chart's calculation, comparison, pivot and drawn view with its fig
   assert.match(text, /Formula: .*Sum of/);
 });
 
+const NOVEMBER_CLOSE = "2026-11-30T22:59:59.999Z";
+const DECEMBER = {
+  from: "2026-12-01",
+  to: "2026-12-22",
+  start: "2026-11-30T23:00:00.000Z",
+  end: AS_OF,
+  ended: false,
+};
+const NOVEMBER = {
+  from: "2026-11-01",
+  to: "2026-11-30",
+  start: "2026-10-31T23:00:00.000Z",
+  end: "2026-11-30T23:00:00.000Z",
+  ended: true,
+};
+const COMPARED = {
+  state: "dated",
+  time_zone: "Europe/Berlin",
+  as_of: AS_OF,
+  current: DECEMBER,
+  previous: NOVEMBER,
+} as const;
+const THIS_PERIOD = "This period · 2026-12-01 to 2026-12-22";
+const PREVIOUS_PERIOD = "Previous period · 2026-11-01 to 2026-11-30";
+
+function comparedBacklog(
+  chart: ReportChart,
+  now: BacklogOrder[],
+  before: BacklogOrder[] | null,
+): ReportResult {
+  const current = ofBacklog(chart, now);
+  const earlier = ofBacklog(chart, before ?? []);
+  assert.ok(current.source === "backlog" && earlier.source === "backlog");
+  return {
+    ...current,
+    period: {
+      dates: COMPARED,
+      previous: before
+        ? {
+            ...earlier,
+            backlog: { ...earlier.backlog, as_of: NOVEMBER_CLOSE },
+          }
+        : {
+            source: "unavailable",
+            chart,
+            as_of: NOVEMBER_CLOSE,
+            reason: "before_history",
+          },
+    },
+  };
+}
+
+it("exports a Backlog chart's earlier close beside this period, each with its own dates", () => {
+  const chart = showReportChartAs(
+    newReportChart(id(9), "backlog_count"),
+    "table",
+  );
+  const from = input(
+    [comparedBacklog(chart, [order(1), order(2)], [order(1)])],
+    { backlogLimits: { count: 1, hours: null } },
+  );
+  assert.deepEqual(
+    rowsOf(reportSummaryCsv(from)).map((row) => [
+      row.Period,
+      row.From,
+      row.To,
+      row["Data as of (Europe/Berlin)"],
+      row.Value,
+      row["Target state"],
+    ]),
+    [
+      [
+        THIS_PERIOD,
+        "2026-12-01",
+        "2026-12-22",
+        "22 Dec 2026, 09:00",
+        "2",
+        "Over target",
+      ],
+      [
+        PREVIOUS_PERIOD,
+        "2026-11-01",
+        "2026-11-30",
+        "30 Nov 2026, 23:59",
+        "1",
+        "",
+      ],
+    ],
+  );
+  assert.deepEqual(
+    rowsOf(reportDetailCsv(from))
+      .map((row) => [row["Work order"], row.Period])
+      .sort(),
+    [
+      ["WO-1", PREVIOUS_PERIOD],
+      ["WO-1", THIS_PERIOD],
+      ["WO-2", THIS_PERIOD],
+    ],
+  );
+
+  const { blocks } = reportPdfContent(from);
+  const shown = (kind: "heading" | "figure") =>
+    blocks.flatMap((block) => (block.kind === kind ? [block.text] : []));
+  assert.deepEqual(shown("heading"), [
+    "Backlog work orders",
+    "Previous period · Backlog work orders",
+  ]);
+  assert.deepEqual(shown("figure"), ["2 work orders", "1 work order"]);
+  const text = pdfText(from);
+  assert.ok(text.includes(`${THIS_PERIOD} · Data as of 22 Dec 2026, 09:00`));
+  assert.ok(
+    text.includes(`${PREVIOUS_PERIOD} · Data as of 30 Nov 2026, 23:59`),
+  );
+  assert.deepEqual(
+    blocks.flatMap((block) =>
+      block.kind === "table" ? [block.rows.map(([work]) => work).sort()] : [],
+    ),
+    [["WO-1 Sample work 1", "WO-2 Sample work 2"], ["WO-1 Sample work 1"]],
+  );
+});
+
+it("tells a missing earlier period from one with nothing in it", () => {
+  const chart = newReportChart(id(9), "backlog_count");
+  const missing = input([comparedBacklog(chart, [order(1)], null)]);
+  const empty = input([comparedBacklog(chart, [order(1)], [])]);
+  const previous = (csv: string) =>
+    rowsOf(csv).find(({ Period }) => Period === PREVIOUS_PERIOD);
+
+  const gone = previous(reportSummaryCsv(missing));
+  assert.deepEqual([gone?.Value, gone?.Records], ["", ""]);
+  assert.match(gone?.Exclusions ?? "", /before Hum’s records begin/);
+  assert.match(
+    previous(reportDetailCsv(missing))?.Note ?? "",
+    /before Hum’s records begin/,
+  );
+  assert.match(pdfText(missing), /\nNo data\n.*before Hum’s records begin/);
+
+  const none = previous(reportSummaryCsv(empty));
+  assert.deepEqual([none?.Value, none?.Exclusions], ["0", ""]);
+  assert.equal(previous(reportDetailCsv(empty))?.Note, "No matching records");
+});
+
+it("adds the Period column only when a chosen chart compares periods", () => {
+  const plain = ofBacklog(newReportChart(id(8), "backlog_count"), [order(1)]);
+  const compared = comparedBacklog(
+    newReportChart(id(9), "backlog_count"),
+    [order(1)],
+    [order(1)],
+  );
+  for (const make of [reportSummaryCsv, reportDetailCsv]) {
+    const [alone] = rowsOf(make(input([plain])));
+    const [beside] = rowsOf(make(input([plain, compared])));
+    assert.ok(alone && beside);
+    assert.deepEqual(Object.keys(beside), [...Object.keys(alone), "Period"]);
+    assert.deepEqual(beside, { ...alone, Period: "" });
+  }
+  assert.doesNotMatch(pdfText(input([plain])), /period/i);
+});
+
+it("exports a PM chart's earlier cycles and figures once, under their own dates", () => {
+  const blank = newReportChart(id(9), "pm_compliance");
+  assert.ok(blank.measure === "pm_compliance");
+  const sum = (field: string) =>
+    ({ kind: "sum", of: { kind: "field", field }, where: null }) as const;
+  const chart: ReportChart = {
+    ...blank,
+    calculation: {
+      name: "Late share",
+      description: null,
+      formula: {
+        expression: {
+          kind: "percentage",
+          left: sum("late"),
+          right: sum("due"),
+        },
+        classes: null,
+        formats: [],
+      },
+      comparison: { kind: "full_previous" },
+    },
+  };
+  const reading = (
+    { from, to }: { from: string; to: string },
+    cycles: PmComplianceCycle[],
+  ) => {
+    const made = ofCycles(chart, cycles);
+    assert.ok(made.source === "pm_compliance");
+    const range = { from, to, today: "2026-12-22" };
+    return { ...made, compliance: { ...made.compliance, range } };
+  };
+  const known = (dates: typeof DECEMBER, value: string): CalculationPeriod => ({
+    dates,
+    figure: {
+      state: "known",
+      value,
+      unit: { kind: "percent" },
+      class: null,
+      format: null,
+      steps: [],
+    },
+  });
+  const from = input(
+    [
+      {
+        ...reading(DECEMBER, [cycle(1, "on_time"), cycle(2, "late")]),
+        comparison: {
+          ...COMPARED,
+          current: known(DECEMBER, "50"),
+          previous: known(NOVEMBER, "100"),
+          change: { value: "-50", unit: { kind: "percent" } },
+        },
+        period: {
+          dates: COMPARED,
+          previous: reading(NOVEMBER, [
+            { ...cycle(3, "late"), on: "2026-11-10" },
+          ]),
+        },
+      },
+    ],
+    { target: 60 },
+  );
+
+  const rows = rowsOf(reportSummaryCsv(from));
+  const measured = (measure: string) =>
+    rows
+      .filter((row) => row.Measure === measure)
+      .map((row) => [row.Period, row.From, row.Value, row["Target state"]]);
+  assert.deepEqual(measured("PM compliance"), [
+    [THIS_PERIOD, "2026-12-01", "50", "Below target"],
+    [PREVIOUS_PERIOD, "2026-11-01", "0", ""],
+  ]);
+  const late = rows.filter((row) => row.Measure === "Late share");
+  assert.deepEqual(
+    late
+      .filter((row) => row.Value === "100")
+      .map((row) => [row.Period, row.From, row.Group]),
+    [[PREVIOUS_PERIOD, "2026-11-01", "Total"]],
+  );
+  assert.equal(late.find(({ Group }) => Group === "Change")?.Value, "-50");
+  assert.deepEqual(
+    rowsOf(reportDetailCsv(from))
+      .map((row) => [row.PM, row.Date, row.Period])
+      .sort(),
+    [
+      ["PM-1 Sample plan", "2026-12-10", THIS_PERIOD],
+      ["PM-2 Sample plan", "2026-12-10", THIS_PERIOD],
+      ["PM-3 Sample plan", "2026-11-10", PREVIOUS_PERIOD],
+    ],
+  );
+  const text = pdfText(from);
+  assert.ok(text.includes("Previous period · PM compliance"));
+  assert.ok(text.includes(PREVIOUS_PERIOD));
+});
+
 it("sets a handover's checked lines apart from the words its author typed", () => {
   const result = ofBacklog(newReportChart(id(9), "backlog_count"), [order(1)]);
   const run = { id: id(700), report_id: id(800), results: [result] };

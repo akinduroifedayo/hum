@@ -19,11 +19,13 @@ import {
   type ReportBacklogChart,
   type ReportBacklogResult,
   type ReportChart,
+  type ReportComplianceChart,
   type ReportDefinition,
   ReportProblem,
   reportBacklogResult,
   reportCalculationDates,
   reportChartProblems,
+  reportComparedDates,
   reportEvidence,
   reportTemplateOf,
   resolveReportDefinition,
@@ -269,6 +271,45 @@ describe("a Backlog result with its earlier close", () => {
     assert.ok(seen?.effect === "filter" && seen.result.source === "backlog");
     assert.equal(seen.result.period?.dates.state, "dated");
     assert.equal(previousReportResult(seen.result), null);
+  });
+});
+
+describe("the periods a PM chart compares", () => {
+  const spans = (chart: ReportComplianceChart, shared: ReportDates | null) => {
+    const dates = reportComparedDates(chart, CLOCK, shared);
+    return dates?.state === "dated" && dates.previous
+      ? [dates.previous.from, dates.previous.to]
+      : dates;
+  };
+
+  it("are its calculation's, or else those of the dates it follows", () => {
+    const chart = inheritingPm(5);
+    assert.deepEqual(spans(chart, DECEMBER), ["2026-11-01", "2026-11-30"]);
+    const calculated: ReportComplianceChart = {
+      ...chart,
+      calculation: {
+        name: "Cycles",
+        description: null,
+        formula: {
+          expression: {
+            kind: "sum",
+            of: { kind: "field", field: "due" },
+            where: null,
+          },
+          classes: null,
+          formats: [],
+        },
+        comparison: { kind: "matched_elapsed" },
+      },
+    };
+    assert.deepEqual(spans(calculated, DECEMBER), ["2026-11-01", "2026-11-15"]);
+  });
+
+  it("are none when neither asks for any", () => {
+    const chart = inheritingPm(5);
+    assert.equal(spans(chart, NOVEMBER), null);
+    const days = { kind: "days", days: 30 } as const;
+    assert.equal(spans({ ...chart, dates: days }, DECEMBER), null);
   });
 });
 
