@@ -6603,6 +6603,240 @@ export const web = {
   "web.reports.link.gone": "This report isn’t available to you.",
   "web.reports.link.failed":
     "Couldn’t check this report. Open the link in the email again.",
+  "web.report-delivery.exportCsv": "Export CSV",
+  "web.report-delivery.sheetTitle": "Export report",
+  "web.report-delivery.fileTitle": "Report file",
+  "web.report-delivery.fromReport": "From {report}",
+  "web.report-delivery.finding": "Finding the report file…",
+  "web.report-delivery.findFailed": "Couldn’t find the report file",
+  "web.report-delivery.findOffline": "Connect to Hum to find the report file.",
+  "web.report-delivery.unknown":
+    "This file wasn’t made in this browser. Open it where you made it, or export the report again.",
+  "web.report-delivery.tabs": "Ways to send this report",
+  "web.report-delivery.exportTab": "Export",
+  "web.report-delivery.handoverTab": "Handover",
+  "web.report-delivery.scheduleTab": "Schedule",
+  "web.report-delivery.formatLabel": "File type",
+  "web.report-delivery.pdf": "PDF",
+  "web.report-delivery.pdfHelp":
+    "Every chart and table, with its filters and dates.",
+  "web.report-delivery.summaryCsv": "Summary CSV",
+  "web.report-delivery.summaryHelp":
+    "One row for each figure in the report’s charts.",
+  "web.report-delivery.detailCsv": "Detail CSV",
+  "web.report-delivery.detailHelp":
+    "One row for each record behind the figures.",
+  "web.report-delivery.previewPdf": "Preview PDF",
+  "web.report-delivery.previewTitle": "PDF preview",
+  "web.report-delivery.openPreview": "Open preview",
+  "web.report-delivery.download": "Download",
+  "web.report-delivery.downloadAgain": "Download again",
+  "web.report-delivery.cancel": "Cancel",
+  "web.report-delivery.dismiss": "Dismiss",
+  "web.report-delivery.save": "Save",
+  "web.report-delivery.saving": "Saving…",
+  "web.report-delivery.tryAgain": "Try again",
+  "web.report-delivery.startAgain": "Start again",
+  "web.report-delivery.prepareAgain": "Prepare again",
+  "web.report-delivery.statusLabel": "Report file",
+  "web.report-delivery.preparingFigures": "Preparing the figures…",
+  "web.report-delivery.makingFile": "Making the {format}…",
+  "web.report-delivery.cancelling": "Cancelling…",
+  "web.report-delivery.cancelled": "Cancelled. No file was made.",
+  "web.report-delivery.ready": "{format} ready",
+  "web.report-delivery.downloaded": "{format} downloaded",
+  "web.report-delivery.failedToast": "Couldn’t make the report file.",
+  "web.report-delivery.keepWorking":
+    "You can keep working. Hum tells you when it’s ready.",
+  "web.report-delivery.workingOffline":
+    "No connection. This updates when you’re back online.",
+  "web.report-delivery.progressLabel": "Charts prepared",
+  "web.report-delivery.progress": "{done} of {total} charts",
+  "web.report-delivery.fileFacts": {
+    one: "{count} record · Figures from {time}",
+    other: "{count} records · Figures from {time}",
+  },
+  "web.report-delivery.behind":
+    "The report’s filters changed after this file was made.",
+  "web.report-delivery.handoverBehind":
+    "The report’s filters changed after this handover was made. Check it again, then preview a new PDF.",
+  "web.report-delivery.fetchOffline":
+    "No connection. The file is still ready. Try again when you’re back online.",
+  "web.report-delivery.fetchFailed": "Couldn’t get the file. Try again.",
+  "web.report-delivery.gone": "This report isn’t available to you now.",
+  "web.report-delivery.problem.busy":
+    "Hum is already preparing something for you. Try again when it’s done.",
+  "web.report-delivery.problem.empty": "This report has no charts to export.",
+  "web.report-delivery.problem.failed":
+    "Hum couldn’t prepare this. Try again, or choose fewer records.",
+  "web.report-delivery.problem.stale":
+    "These figures are out of date. Check the report again.",
+  "web.report-delivery.problem.server":
+    "Hum couldn’t reach the server. Try again.",
+  "web.report-delivery.handover.checking": "Checking the report’s figures…",
+  "web.report-delivery.handover.cancelled":
+    "Cancelled. Your handover wasn’t changed.",
+  "web.report-delivery.handover.checkAgain": "Check again",
+  "web.report-delivery.handover.gone":
+    "This report or handover isn’t available to you now.",
+  "web.report-delivery.handover.stale":
+    "These figures have expired. Check again before you save or share.",
+  "web.report-delivery.handover.changed":
+    "This handover changed on another screen. Your words are kept here. Saving puts them over the latest version.",
+  "web.report-delivery.handover.unsupported":
+    "The report doesn’t support that line now. Check again.",
+  "web.report-delivery.handover.offline":
+    "No connection. Your words stay here until you’re back online.",
+  "web.report-delivery.handover.unsavedWords": "Your commentary",
+  "web.report-delivery.handover.commentary": "Commentary",
+  "web.report-delivery.handover.commentaryHelp":
+    "Your own words. Hum doesn’t check them against the report.",
+  "web.report-delivery.handover.summary": "Summary",
+  "web.report-delivery.handover.summaryHelp":
+    "Hum can choose figures from this report for you to check, one line at a time.",
+  "web.report-delivery.handover.draft": "Draft with Hum",
+  "web.report-delivery.handover.drafting": "Drafting…",
+  "web.report-delivery.handover.aiOff":
+    "Drafting is off at this site. You can still write commentary.",
+  "web.report-delivery.handover.aiUnavailable":
+    "Hum couldn’t draft a summary. You can still write commentary.",
+  "web.report-delivery.handover.noFigures":
+    "This report has no figures Hum can draft from yet.",
+  "web.report-delivery.handover.needsCheck": "Needs your check",
+  "web.report-delivery.handover.confirmed": "Confirmed",
+  "web.report-delivery.handover.withNote": "Confirmed with a note",
+  "web.report-delivery.handover.confirm": "Confirm",
+  "web.report-delivery.handover.reject": "Reject",
+  "web.report-delivery.handover.addNote": "Add note",
+  "web.report-delivery.handover.editNote": "Edit note",
+  "web.report-delivery.handover.removeNote": "Remove note",
+  "web.report-delivery.handover.noteLabel": "Your note on this line",
+  "web.report-delivery.handover.saveNote": "Save note",
+  "web.report-delivery.handover.showRecords": "Show records",
+  "web.report-delivery.handover.withheldOutdated":
+    "A line is hidden because its figure or filters changed.",
+  "web.report-delivery.handover.withheldOther":
+    "A line is hidden because it came from another report.",
+  "web.report-delivery.handover.withheldUnchecked":
+    "A line is hidden because Hum couldn’t check it.",
+  "web.report-delivery.handover.removeLine": "Remove line",
+  "web.report-delivery.handover.removeSummary": "Remove all lines",
+  "web.report-delivery.handover.toCheck": {
+    one: "{count} line still needs your check.",
+    other: "{count} lines still need your check.",
+  },
+  "web.report-delivery.handover.unsaved": "Not saved yet.",
+  "web.report-delivery.handover.saved": "Saved. Only you can see it.",
+  "web.report-delivery.handover.private": "Only you can see this handover.",
+  "web.report-delivery.handover.discard": "Discard",
+  "web.report-delivery.handover.discardTitle": "Discard this handover?",
+  "web.report-delivery.handover.discardBody":
+    "Your commentary, notes and checked lines are removed for good.",
+  "web.report-delivery.handover.keep": "Keep it",
+  "web.report-delivery.handover.others": "Your handovers for this report",
+  "web.report-delivery.handover.startNew": "Start a new handover",
+  "web.report-delivery.handover.openEarlier": "Open {time}",
+  "web.report-delivery.schedule.about":
+    "Hum emails each person a link to this report. Downloading a file never starts a schedule.",
+  "web.report-delivery.schedule.ownerOnly":
+    "Only this report’s owner can schedule it.",
+  "web.report-delivery.schedule.publishFirst":
+    "Publish this report first. Then you can email it on a schedule.",
+  "web.report-delivery.schedule.none": "No schedules yet.",
+  "web.report-delivery.schedule.add": "Add schedule",
+  "web.report-delivery.schedule.edit": "Edit",
+  "web.report-delivery.schedule.pause": "Pause",
+  "web.report-delivery.schedule.resume": "Resume",
+  "web.report-delivery.schedule.paused": "Paused",
+  "web.report-delivery.schedule.pausedByPerson": "No emails go out.",
+  "web.report-delivery.schedule.pausedDeleted":
+    "Paused when the report was deleted. No emails go out.",
+  "web.report-delivery.schedule.pausedOwner":
+    "Paused because the report’s owner lost access. No emails go out.",
+  "web.report-delivery.schedule.nextRun": "Next: {time}",
+  "web.report-delivery.schedule.goesTo": {
+    one: "Goes to {count} person",
+    other: "Goes to {count} people",
+  },
+  "web.report-delivery.schedule.newTitle": "New schedule",
+  "web.report-delivery.schedule.editTitle": "Edit schedule",
+  "web.report-delivery.schedule.repeats": "Repeats",
+  "web.report-delivery.schedule.daily": "Daily",
+  "web.report-delivery.schedule.weekly": "Weekly",
+  "web.report-delivery.schedule.monthly": "Monthly",
+  "web.report-delivery.schedule.weekday": "Day",
+  "web.report-delivery.schedule.day": "Day of the month",
+  "web.report-delivery.schedule.dayHelp":
+    "A shorter month runs on its last day.",
+  "web.report-delivery.schedule.dayProblem": "Enter a day from 1 to 31.",
+  "web.report-delivery.schedule.time": "Time",
+  "web.report-delivery.schedule.timeHelp": "On the site’s clock.",
+  "web.report-delivery.schedule.timeProblem": "Enter a time.",
+  "web.report-delivery.schedule.recipients": "Send to",
+  "web.report-delivery.schedule.recipientsHelp":
+    "People who can open this report. Share it to add someone.",
+  "web.report-delivery.schedule.noRecipients": "Choose at least one person.",
+  "web.report-delivery.schedule.tooMany": "Choose {max} people or fewer.",
+  "web.report-delivery.schedule.lostAccess":
+    "Someone who can’t open this report now",
+  "web.report-delivery.schedule.summary": "Add a summary written by AI",
+  "web.report-delivery.schedule.summaryHelp":
+    "It uses only what you and that person can both see.",
+  "web.report-delivery.schedule.preview": "Preview",
+  "web.report-delivery.schedule.previewing": "Preparing the preview…",
+  "web.report-delivery.schedule.previewFirst":
+    "Preview these settings before you save them.",
+  "web.report-delivery.schedule.previewed":
+    "This preview matches your settings. Nothing is sent until the first run.",
+  "web.report-delivery.schedule.removeFirst":
+    "Remove anyone who can’t open the report, then preview again.",
+  "web.report-delivery.schedule.previewTitle": "What this sends",
+  "web.report-delivery.schedule.firstRun": "First email: {time}",
+  "web.report-delivery.schedule.mailOff":
+    "Email isn’t set up for this site, so nothing will be delivered yet.",
+  "web.report-delivery.schedule.someone": "Someone at this site",
+  "web.report-delivery.schedule.willReceive": "Will receive it",
+  "web.report-delivery.schedule.noAccess": "Can’t open the report",
+  "web.report-delivery.schedule.noEmail": "No email address",
+  "web.report-delivery.schedule.summaryFor":
+    "AI summary, not checked against the report",
+  "web.report-delivery.schedule.noSummary":
+    "No summary. The email goes without one.",
+  "web.report-delivery.schedule.save": "Save schedule",
+  "web.report-delivery.schedule.changed":
+    "This schedule changed on another screen. Your settings are kept here. Preview them again to save over it.",
+  "web.report-delivery.schedule.personNotHere":
+    "Someone you chose can’t open this report now. Preview again to see who.",
+  "web.report-delivery.schedule.retryPaused":
+    "Resume this schedule before you send a failed email again.",
+  "web.report-delivery.schedule.notRetryable":
+    "That email can’t be sent again. The log below is up to date.",
+  "web.report-delivery.schedule.offline":
+    "No connection. Nothing was changed. Try again when you’re back online.",
+  "web.report-delivery.schedule.loading": "Loading schedules…",
+  "web.report-delivery.schedule.loadFailed": "Couldn’t load schedules",
+  "web.report-delivery.schedule.loadOffline":
+    "Connect to Hum to load schedules.",
+  "web.report-delivery.schedule.log": "Delivery log",
+  "web.report-delivery.schedule.logLoading": "Loading the delivery log…",
+  "web.report-delivery.schedule.logFailed": "Couldn’t load the delivery log",
+  "web.report-delivery.schedule.logOffline":
+    "Connect to Hum to load the delivery log.",
+  "web.report-delivery.schedule.logEmpty": "Nothing has been sent yet.",
+  "web.report-delivery.schedule.failed": "Failed",
+  "web.report-delivery.schedule.waiting": "Waiting",
+  "web.report-delivery.schedule.delivered": "Delivered",
+  "web.report-delivery.schedule.skipped": "Not sent",
+  "web.report-delivery.schedule.ranAt": "Run {time}",
+  "web.report-delivery.schedule.lastTried": "Last tried {time}",
+  "web.report-delivery.schedule.retry": "Send again",
+  "web.report-delivery.schedule.retryFor": "Send again to {name}",
+  "web.report-delivery.schedule.skippedAccess":
+    "This person couldn’t open the report.",
+  "web.report-delivery.schedule.skippedEmail":
+    "This person has no email address.",
+  "web.report-delivery.schedule.skippedMail": "Email wasn’t set up.",
+  "web.report-delivery.schedule.skippedStopped": "Stopped before it was sent.",
   "web.pm-compliance.title": "PM compliance",
   "web.pm-compliance.headFacts": "{site} · {group} · {dates}",
   "web.pm-compliance.dates": "{from} to {to}",

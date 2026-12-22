@@ -1,0 +1,166 @@
+.rdel {
+  display: grid;
+  gap: var(--space-md);
+}
+.rdel-actions {
+  justify-content: flex-end;
+}
+.pmc-head > .rdel-action {
+  flex-shrink: 0;
+  justify-self: start;
+  margin-inline-start: auto;
+}
+.rdel-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.rdel-status {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+.rdel-status.is-inset,
+.rdel-inset {
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+}
+.rdel-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+.rdel-status-icon {
+  display: inline-flex;
+  padding-top: 1px;
+  color: var(--text-secondary);
+}
+.rdel-status-icon.is-ready {
+  color: var(--signal-clear-text);
+}
+.rdel-status-icon.is-problem {
+  color: var(--signal-redline-text);
+}
+.rdel-status-words {
+  display: grid;
+  flex: 1 1 200px;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.rdel-status p,
+.rdel-notice p,
+.rdel-unchecked p,
+.rdel-finish p,
+.rdel-line p,
+.rdel-schedule p,
+.rdel-inset p,
+.rdel-quiet {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rdel-status .hum-type-meta,
+.rdel-finish .hum-type-meta,
+.rdel-schedule .hum-type-meta,
+.rdel-quiet {
+  color: var(--text-secondary);
+}
+.rdel-status .rdel-warn {
+  color: var(--signal-amber-text);
+}
+
+.rdel-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.rdel-progress progress {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--signal-focus);
+}
+.rdel-progress .hum-type-meta {
+  font-variant-numeric: tabular-nums;
+}
+.rdel-preview {
+  box-sizing: border-box;
+  width: 100%;
+  height: min(70vh, 720px);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+
+.rdel-form,
+.rdel-log {
+  display: grid;
+  gap: var(--space-lg);
+}
+.rdel-form h3,
+.rdel-log-title {
+  margin: 0;
+}
+.rdel-log {
+  padding-top: var(--space-md);
+}
+.rdel-when {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: start;
+  gap: var(--space-md);
+}
+.rdel-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.rdel-notice,
+.rdel-finish,
+.rdel-unchecked {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+}
+.rdel-line,
+.rdel-schedule {
+  gap: var(--space-sm);
+}
+/* A person's own words keep this rule beside them, apart from checked text. */
+.rdel-unchecked {
+  gap: var(--space-unit);
+  padding-inline-start: var(--space-md);
+  border-inline-start: 2px solid var(--border-strong);
+  white-space: pre-wrap;
+}
+.rdel-unchecked .hum-type-meta {
+  color: var(--text-secondary);
+}
+.rdel-commentary {
+  min-height: 120px;
+}
+
+@media (min-width: 768px) {
+  .wk-sheet[aria-labelledby="report-delivery-title"] {
+    width: clamp(480px, 46vw, 720px);
+  }
+}
+@media (max-width: 767px) {
+  .pmc-head > .rdel-action {
+    margin-inline-start: 0;
+  }
+  .rdel .hum-btn,
+  .rdel-action,
+  .wk-sheet[aria-labelledby="report-delivery-title"] .wk-row-actions .hum-btn {
+    min-height: 44px;
+  }
+  .rdel-status-actions {
+    flex-basis: 100%;
+  }
+}

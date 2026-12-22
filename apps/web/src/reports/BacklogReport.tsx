@@ -75,6 +75,7 @@ export function BacklogReport({
   timeZone,
   narrow,
   views,
+  exportAction,
   change,
   onOpenOrder,
 }: {
@@ -83,6 +84,7 @@ export function BacklogReport({
   timeZone: string;
   narrow: boolean;
   views: ReactNode;
+  exportAction?: ReactNode;
   change?: ReactNode;
   onOpenOrder: OpenOrder;
 }) {
@@ -116,6 +118,7 @@ export function BacklogReport({
           <p className="pmc-facts">{siteName}</p>
           {views}
         </div>
+        {exportAction}
         {backlog && online && !report.failed ? (
           <TryAgain
             label={backlogCopy.refresh}
