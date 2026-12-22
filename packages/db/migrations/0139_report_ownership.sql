@@ -206,3 +206,14 @@ CREATE CONSTRAINT TRIGGER hum_z_end_report_runs
 -- Report activity, the newest first (`report-ownership.ts`).
 CREATE INDEX audit_entry_report_idx ON audit_entry (site_id, id DESC)
   WHERE table_name IN ('report', 'report_grant', 'report_audience', 'report_block');
+
+-- An owner who left before this migration fires no trigger, so the previews
+-- their leaving takes from editors end here, before the owner can return.
+SELECT set_config('hum.actor', 'system:reports', true);
+SELECT set_config('hum.source', 'hum', true);
+UPDATE report_run r
+SET state = CASE r.state WHEN 'ready' THEN 'expired' ELSE 'failed' END,
+    finished_at = coalesce(r.finished_at, clock_timestamp()),
+    content = NULL
+WHERE r.editors_only AND r.state IN ('running', 'ready')
+  AND NOT hum_report_run_open(r.id, r.person_id);
