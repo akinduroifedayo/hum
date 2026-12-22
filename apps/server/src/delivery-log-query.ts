@@ -65,20 +65,24 @@ export function deliverySends(pushRows: string): string {
            push.event, push.created_at, push.attempt_count, push.outcome,
            push.failure, push.sealed, push.sealed_key_missing, 'push'::text AS channel, NULL::text AS address,
            NULL::text AS mail_failure, NULL::integer AS failure_code,
-           NULL::text AS failure_host, NULL::integer AS failure_port
+           NULL::text AS failure_host, NULL::integer AS failure_port,
+           false AS stopped
     FROM (${pushRows}) push
     UNION ALL
     SELECT m.id, m.recipient_person_id, p.name, m.record_table, m.record_id,
-           m.event, m.created_at, m.attempt_count, m.outcome,
+           m.event, m.created_at, m.attempt_count, coalesce(m.outcome, 'not_sent'),
            NULL::text, NULL::boolean, NULL::boolean,
            'email',
            CASE WHEN m.recipient_person_id IS NOT NULL THEN m.recipient_address END,
            m.failure_reason, m.failure_code,
-           m.failure_host, m.failure_port
+           m.failure_host, m.failure_port,
+           m.outcome IS NULL
     FROM mail_delivery m
+    LEFT JOIN mail_queue q ON q.delivery_id = m.id
     LEFT JOIN person p ON p.id = m.recipient_person_id AND p.organisation_id = $2
     WHERE m.site_id = $1 AND m.created_at > now() - interval '90 days'
-      AND m.outcome IS NOT NULL
+      AND (m.outcome IS NOT NULL
+           OR (q.delivery_id IS NOT NULL AND q.next_attempt_at IS NULL))
   `;
 }
 

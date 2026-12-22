@@ -33,14 +33,19 @@ import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createBacklogService } from "../src/backlog.ts";
 import { createBacklogViewsService } from "../src/backlog-views.ts";
+import { createChartInsights } from "../src/chart-insights.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createCommentsService } from "../src/comments.ts";
 import { createConflictsService } from "../src/conflicts.ts";
 import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
+import { createHomeDefaultsService } from "../src/home-defaults.ts";
+import { createHomeFiltersService } from "../src/home-filters.ts";
 import { createHomeLayoutsService } from "../src/home-layouts.ts";
 import { createHomePinsService } from "../src/home-pins.ts";
+import { createHomeReportPinsService } from "../src/home-report-pins.ts";
+import { createHomeWidgetsService } from "../src/home-widgets.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
@@ -63,8 +68,20 @@ import { createPurchasingService } from "../src/purchasing.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
+import { createReportBuilderService } from "../src/report-builder.ts";
+import { createReportExports } from "../src/report-exports.ts";
+import { createReportFormulasService } from "../src/report-formulas.ts";
+import { createReportLibraryService } from "../src/report-library.ts";
+import { createReportOwnershipService } from "../src/report-ownership.ts";
+import { createReportRuns } from "../src/report-runs.ts";
+import { createReportSchedules } from "../src/report-schedules.ts";
+import { createReportSharingService } from "../src/report-sharing.ts";
+import { createReportSnapshotsService } from "../src/report-snapshots.ts";
+import { createReportTrash } from "../src/report-trash.ts";
+import { createReportVersionsService } from "../src/report-versions.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
+import { createSitePerformanceService } from "../src/site-performance.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
@@ -144,6 +161,14 @@ export function services(
   const notifications = createNotificationsService({ pool, now });
   const relay = fakeRelay();
   const push = createPushService({ pool, notifications, relay });
+  const backlog = createBacklogService({
+    pool,
+    now,
+    ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+  });
+  const pmCompliance = createPmComplianceService({ pool, now });
+  const reportBuilder = createReportBuilderService({ pool });
+  const reportRuns = createReportRuns({ pool, backlog, pmCompliance, now });
   return {
     access: pool,
     closeOutDrafts,
@@ -204,20 +229,52 @@ export function services(
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
-    backlog: createBacklogService({
-      pool,
-      now,
-      ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
-    }),
+    backlog,
     backlogViews: createBacklogViewsService({ pool }),
     homePins: createHomePinsService({ pool, now }),
+    homeReportPins: createHomeReportPinsService({ pool }),
+    homeFilters: createHomeFiltersService({ pool }),
+    homeWidgets: createHomeWidgetsService({ pool }),
     homeLayouts: createHomeLayoutsService({ pool }),
+    homeDefaults: createHomeDefaultsService({ pool, now }),
     ask: createAskService({
       pool,
       now,
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
-    pmCompliance: createPmComplianceService({ pool, now }),
+    sitePerformance: createSitePerformanceService({
+      pool,
+      backlog,
+      pmCompliance,
+      now,
+    }),
+    reportBuilder,
+    reportFormulas: createReportFormulasService({ pool }),
+    reportLibrary: createReportLibraryService({ pool }),
+    reportOwnership: createReportOwnershipService({ pool }),
+    reportRuns,
+    chartInsights: createChartInsights({
+      pool,
+      runs: reportRuns,
+      pmCompliance,
+      now,
+      ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+    }),
+    reportExports: createReportExports({ pool, fonts: nodeLabelFonts, now }),
+    reportSchedules: createReportSchedules({
+      pool,
+      live: reportRuns.live,
+      mail: null,
+      now,
+    }),
+    reportSharing: createReportSharingService({ pool }),
+    reportSnapshots: createReportSnapshotsService({ pool, now }),
+    reportTrash: createReportTrash({ pool, now }),
+    reportVersions: createReportVersionsService({
+      pool,
+      reports: reportBuilder,
+    }),
+    pmCompliance,
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),

@@ -479,11 +479,11 @@ export function createPmComplianceService({
       const found = await reportFor(person, site, query);
       if ("error" in found) return found;
       const { report } = found;
+      const target = pmComplianceWholeSite(filter) ? report.site.target : null;
       return {
         range: report.range,
-        definition: definition(
-          pmComplianceWholeSite(filter) ? report.site.target : null,
-        ),
+        definition: definition(target),
+        target,
         cycles: pmComplianceCycles(report, filter),
       };
     },

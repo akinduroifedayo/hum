@@ -6,6 +6,8 @@ import {
   backlogCopy,
   dayLabel,
   filterRequests,
+  hasPersonalList,
+  notStartedStatuses,
   type PmComplianceAnswer,
   type RequestFilter,
   type Role,
@@ -30,7 +32,6 @@ import {
   weekdayLong,
 } from "../work-orders/model.ts";
 import type { CrewTime } from "../work-orders/store.ts";
-import { hasPersonalList } from "./home.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
 // which groups a person's Home shows, in what order, in what state, and
@@ -305,15 +306,9 @@ const words = {
   awaitingApproval: t("mobile.inbox.copy.inboxCopy.awaitingApproval"),
 };
 
-/** Work not yet started, where readiness and lateness still matter. */
-const notStarted: ReadonlySet<WorkOrderStatus> = new Set([
-  "approved",
-  "planned",
-  "scheduled",
-]);
 /** Work still to do this week. */
 const open: ReadonlySet<WorkOrderStatus> = new Set([
-  ...notStarted,
+  ...notStartedStatuses,
   "in_progress",
   "on_hold",
 ]);
@@ -662,9 +657,9 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       inWeek.has(o.scheduled_day),
   );
   const unready = (o: WorkOrder) =>
-    notStarted.has(o.status) && unmetChecks(o.readiness).length > 0;
+    notStartedStatuses.has(o.status) && unmetChecks(o.readiness).length > 0;
   const late = (o: WorkOrder) =>
-    notStarted.has(o.status) &&
+    notStartedStatuses.has(o.status) &&
     o.scheduled_day !== null &&
     o.scheduled_day < today;
   const byTime = (a: WorkOrder, b: WorkOrder) =>

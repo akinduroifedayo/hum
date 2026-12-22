@@ -1,4 +1,11 @@
+import {
+  type HomeDesign,
+  type HomeWidgetLook,
+  homeChartColors,
+  parseHomeDesign,
+} from "./home-design.ts";
 import { bool, isObject, isUuid, SessionViewError } from "./parse.ts";
+import { oneOf, SavedViewProblem, savedName } from "./saved-view.ts";
 
 const homeSurfaces = ["web", "phone"] as const;
 export type HomeSurface = (typeof homeSurfaces)[number];
@@ -12,15 +19,31 @@ export interface HomePlacement {
   size: HomePinSize;
 }
 
-/** What to save over the revision last read, in reading order. */
+export interface HomeLayoutContent {
+  /** In reading order. */
+  placements: HomePlacement[];
+  design: HomeDesign;
+}
+
+/** What to save over the revision last read. A design left out stays as it is. */
 export interface SaveHomeLayout {
   revision: number;
   placements: HomePlacement[];
+  design?: HomeDesign;
 }
 
+/** A pin an arranged phone hasn't placed yet, as web shows it. */
+export type HomeAddition = HomePlacement &
+  Pick<HomeWidgetLook, "title" | "color">;
+
 /** A person's unfinished changes: Home shows them only once saved. */
-export interface HomeLayoutDraft extends SaveHomeLayout {
+export interface HomeLayoutDraft extends HomeLayoutContent {
   surface: HomeSurface;
+  /** The named layout it belongs to; null is the original Home. */
+  layout_id: string | null;
+  revision: number;
+  /** For Add to mobile, in web's order. Web places every pin, so it has none. */
+  to_add: HomeAddition[];
 }
 
 /** Home as saved. It says a draft exists, never what is in it. */
@@ -97,23 +120,57 @@ export function parseSaveHomeLayout(
 ): SaveHomeLayout | { error: "bad_request"; field: keyof SaveHomeLayout } {
   const refuse = (field: keyof SaveHomeLayout) =>
     ({ error: "bad_request", field }) as const;
-  if (!isObject(body) || Object.keys(body).length !== 2)
-    return refuse("placements");
-  const { revision } = body;
+  if (!isObject(body)) return refuse("placements");
+  const { revision, placements: given, design, ...others } = body;
+  if (Object.keys(others).length > 0) return refuse("placements");
   if (!isHomeLayoutRevision(revision)) return refuse("revision");
-  const placements = placementsOf(body.placements);
-  return placements ? { revision, placements } : refuse("placements");
+  const placements = placementsOf(given);
+  if (!placements) return refuse("placements");
+  if (design === undefined) return { revision, placements };
+  try {
+    return { revision, placements, design: parseHomeDesign(design) };
+  } catch (err) {
+    if (!(err instanceof SavedViewProblem)) throw err;
+    return refuse("design");
+  }
+}
+
+function additionsOf(
+  value: unknown,
+  placements: readonly HomePlacement[],
+): HomeAddition[] {
+  const problem = () => new SessionViewError("layout.to_add can't be read");
+  if (!Array.isArray(value)) throw problem();
+  const additions = value.map((each: unknown): HomeAddition => {
+    if (!isObject(each)) throw problem();
+    const { pin_id, size, title, color } = each;
+    const [placement] = placementsOf([{ pin_id, size }]) ?? [];
+    if (!placement) throw problem();
+    return {
+      ...placement,
+      title: title === null ? null : savedName(title, "to_add"),
+      color: oneOf(color, homeChartColors, "to_add"),
+    };
+  });
+  const all = [...placements, ...additions];
+  if (new Set(all.map(({ pin_id }) => pin_id)).size !== all.length)
+    throw problem();
+  return additions;
 }
 
 export function parseHomeLayoutDraft(value: unknown): HomeLayoutDraft {
   if (!isObject(value)) throw new SessionViewError("layout is not an object");
   const surface = homeSurfaceOf(value.surface);
   if (!surface) throw new SessionViewError("layout.surface is not a surface");
-  const { revision, placements } = value;
+  const { layout_id, revision, placements } = value;
+  if (layout_id !== null && !isUuid(layout_id))
+    throw new SessionViewError("layout.layout_id is not an id");
   const saved = parseSaveHomeLayout({ revision, placements });
   if ("error" in saved)
     throw new SessionViewError(`layout.${saved.field} can't be read`);
-  return { surface, ...saved };
+  const design = parseHomeDesign(value.design);
+  const to_add = additionsOf(value.to_add, saved.placements);
+  return { surface, layout_id, ...saved, design, to_add };
 }
 
 export function parseHomeLayout(value: unknown): HomeLayout {

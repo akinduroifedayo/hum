@@ -13,6 +13,7 @@ import {
   defaultPrioritySetting,
   flagsHeld,
   GUEST_WORK_ACTIONS,
+  hasPersonalList,
   type InviteGuestRequest,
   type LabelRecord,
   type LabelRef,
@@ -135,7 +136,6 @@ import {
   raiseFlag,
 } from "./flags/store.ts";
 import { phoneFlagTip } from "./flags/tip-storage.ts";
-import { hasPersonalList } from "./home/home.ts";
 import {
   clashesOf,
   decisionFields,
@@ -321,6 +321,7 @@ import {
 import {
   createAndStartFromToday,
   startFromToday,
+  stopFromToday,
   type TodayInput,
   todayOf,
 } from "./work-orders/today.ts";
@@ -2045,6 +2046,10 @@ export function SignedIn({
                 start: (id, checks) =>
                   written(
                     startFromToday(opened, todayInput(new Date()), id, checks),
+                  ),
+                stop: (id, timer) =>
+                  written(
+                    stopFromToday(opened, todayInput(new Date()), id, timer),
                   ),
                 lastSyncedAt: profile.syncedAt,
               }

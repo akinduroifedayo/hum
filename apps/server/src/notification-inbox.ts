@@ -286,7 +286,9 @@ async function load(
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
+              WHEN 'home_default' THEN hd.name
               WHEN 'part_stock_alert' THEN stock_part.name
+              WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
               WHEN 'purchase_request' THEN CASE
                 WHEN approval.payload ? 'held_amendment_id' THEN coalesce(pha_po.code, pha_pao.code)
@@ -317,6 +319,7 @@ async function load(
      LEFT JOIN purchase_order pha_po ON pha_po.id = pha_r.order_id
      LEFT JOIN purchase_order_allocation pha_a ON pha_a.id = pha_r.allocation_id
      LEFT JOIN purchase_allocated_order pha_pao ON pha_pao.id = pha_a.order_id
+     LEFT JOIN home_default hd ON n.record_table = 'home_default' AND hd.id = n.record_id
      LEFT JOIN part_transfer_site transfer ON n.record_table = 'part_transfer_site' AND transfer.id = n.record_id
      LEFT JOIN part_stock_alert stock_alert ON n.record_table = 'part_stock_alert' AND stock_alert.id = n.record_id
      LEFT JOIN part_stock_target stock_target ON stock_target.id = stock_alert.target_id AND stock_target.site_id = n.site_id
@@ -328,6 +331,7 @@ async function load(
      LEFT JOIN asset ra ON ra.id = r.asset_id
      LEFT JOIN location rl ON rl.id = r.location_id
      LEFT JOIN asset ast ON n.record_table = 'asset' AND ast.id = n.record_id
+     LEFT JOIN report_run ON n.record_table = 'report_run' AND report_run.id = n.record_id
      WHERE n.person_id = $1
        AND ($2::boolean IS FALSE OR n.read_at IS NULL)
        AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))

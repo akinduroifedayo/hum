@@ -26,6 +26,8 @@ import {
   purchaseProjection,
   purchaseTerms,
   type Action as RoleAction,
+  type ShortageDelivery,
+  type ShortageDeliveryLine,
 } from "@hum/session";
 import type { Pool } from "pg";
 import {
@@ -72,6 +74,7 @@ import {
   purchaseDestination,
   purchaseView,
   type RequestRow,
+  receivableLinesSql,
   recordPurchaseHistory,
   saveTerms,
   stockPosition,
@@ -485,6 +488,10 @@ export function createPurchasingService({
       "role_refused",
     );
   }
+
+  const mayReceive = (actor: PurchaseActor, subject: PurchaseSubject | null) =>
+    policy.authorize(actor, "read", subject) !== null &&
+    policy.authorize(actor, "receive", subject) !== null;
 
   async function allocationAuthority(
     db: PurchaseDb,
@@ -2418,34 +2425,10 @@ export function createPurchasingService({
           due: number;
         }>(
           `WITH candidates AS (
-             SELECT o.id, o.code, 'order' AS kind, o.created_by AS buyer,
-                    ARRAY[o.request_id] AS origins, v.name AS vendor, o.created_at,
-                    t.stock_units - COALESCE(r.accepted, 0) - COALESCE(c.units, 0) AS due
-             FROM purchase_order o
-             JOIN purchase_terms t ON t.site_id = o.site_id AND t.id = o.terms_id
-             JOIN vendor v ON v.id = t.vendor_id
-             LEFT JOIN LATERAL (
-               SELECT SUM(accepted_units) AS accepted FROM purchase_receipt
-               WHERE site_id = o.site_id AND order_id = o.id AND held_source_receipt_id IS NULL
-             ) r ON true
-             LEFT JOIN purchase_balance_closure c ON c.site_id = o.site_id AND c.order_id = o.id
-             WHERE o.site_id = $1 AND o.status = 'dispatched' AND o.deleted_at IS NULL
-             UNION ALL
-             SELECT o.id, o.code, 'allocation', o.created_by,
-                    array_agg(a.request_id), v.name, o.created_at,
-                    SUM(t.stock_units - COALESCE(r.accepted, 0) - COALESCE(c.units, 0))
-             FROM purchase_allocated_order o
-             JOIN purchase_order_allocation a ON a.site_id = o.site_id AND a.order_id = o.id
-             JOIN purchase_terms t ON t.site_id = a.site_id AND t.id = a.terms_id
-             JOIN vendor v ON v.id = o.vendor_id
-             LEFT JOIN LATERAL (
-               SELECT SUM(accepted_units) AS accepted FROM purchase_receipt
-               WHERE site_id = a.site_id AND allocation_id = a.id AND held_source_receipt_id IS NULL
-             ) r ON true
-             LEFT JOIN purchase_balance_closure c ON c.site_id = a.site_id AND c.allocation_id = a.id
-             WHERE o.site_id = $1 AND o.status = 'dispatched'
-               AND o.deleted_at IS NULL AND a.deleted_at IS NULL
-             GROUP BY o.id, v.name
+             SELECT id, code, kind, buyer, array_agg(request_id) AS origins,
+                    vendor, created_at, SUM(due) AS due
+             FROM (${receivableLinesSql}) lines
+             GROUP BY id, code, kind, buyer, vendor, created_at
            )
            SELECT id, code, kind, buyer, origins, vendor, due::float8 AS due FROM candidates
            WHERE due > 0
@@ -2461,14 +2444,10 @@ export function createPurchasingService({
           if (
             !origins.every((request) => {
               if (!request || request.deleted_at) return false;
-              const subject = {
+              return mayReceive(actor, {
                 ...subjectOf(request, null),
                 buyerId: row.buyer,
-              };
-              return (
-                policy.authorize(actor, "read", subject) &&
-                policy.authorize(actor, "receive", subject)
-              );
+              });
             })
           )
             continue;
@@ -2482,6 +2461,66 @@ export function createPurchasingService({
           if (orders.length === 50) break;
         }
         return { orders };
+      });
+    },
+
+    /** Every order with goods still due, by line. Booked services aren't goods. */
+    incomingDeliveries(person: string, site: string) {
+      return transact(person, site, false, async ({ client }, actor) => {
+        requirePurchase(mayReceive(actor, null), "role_refused");
+        const { rows } = await client.query<
+          Omit<ShortageDelivery, "lines"> &
+            ShortageDeliveryLine & {
+              buyer: string;
+              request_id: string;
+              requester: string;
+              removed: boolean;
+              goods: boolean;
+            }
+        >(
+          `SELECT l.id, l.code, l.kind, l.buyer, l.vendor, l.due::float8 AS due,
+                  l.expected_date::text AS expected_date, q.part_id, pb.storeroom_id,
+                  q.id AS request_id, q.created_by AS requester,
+                  q.deleted_at IS NOT NULL AS removed, q.line_kind <> 'service' AS goods
+           FROM (${receivableLinesSql}) l
+           JOIN purchase_request q ON q.site_id = $1 AND q.id = l.request_id
+           LEFT JOIN part_bin pb ON pb.site_id = $1 AND pb.id = q.part_bin_id
+           ORDER BY l.code, l.id, q.id`,
+          [site],
+        );
+        const withheld = new Set(
+          rows
+            .filter(
+              (row) =>
+                row.removed ||
+                !mayReceive(actor, {
+                  requestId: row.request_id,
+                  requesterId: row.requester,
+                  buyerId: row.buyer,
+                }),
+            )
+            .map(({ id }) => id),
+        );
+        const deliveries = new Map<string, ShortageDelivery>();
+        for (const row of rows) {
+          if (withheld.has(row.id) || !row.goods || row.due <= 0) continue;
+          const { id, kind, code, vendor } = row;
+          const delivery = deliveries.get(id) ?? {
+            id,
+            kind,
+            code,
+            vendor,
+            lines: [],
+          };
+          delivery.lines.push({
+            part_id: row.part_id,
+            storeroom_id: row.storeroom_id,
+            due: row.due,
+            expected_date: row.expected_date,
+          });
+          deliveries.set(id, delivery);
+        }
+        return { deliveries: [...deliveries.values()] };
       });
     },
 

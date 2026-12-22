@@ -16,6 +16,17 @@ import {
   openSavedBacklogView,
   parseBacklogViewSettings,
 } from "./backlog-view.ts";
+import {
+  type EffectiveHomeFilter,
+  type HomeFilterField,
+  type HomeFilters,
+  type HomePinFilterChanges,
+  type HomePinFilterRule,
+  type HomePinFilters,
+  homeFilterEntries,
+  homeFilterFields,
+  parseHomePinFilters,
+} from "./home-filter.ts";
 import { isObject, isUuid, SessionViewError, str } from "./parse.ts";
 import {
   type PmComplianceViewSettings,
@@ -26,6 +37,7 @@ import {
   type PmComplianceAnswer,
   type PmComplianceJudgement,
 } from "./pm-compliance-view.ts";
+import { inField, ReportProblem } from "./report-parse.ts";
 
 const homePinKinds = ["backlog", "pm_compliance"] as const;
 export type HomePinKind = (typeof homePinKinds)[number];
@@ -49,6 +61,8 @@ export interface AvailableHomePin<K extends HomePinKind, S> extends PlacedPin {
   state: "available";
   name: string;
   settings: S;
+  /** Left out until a filter stops following `settings`. */
+  filters?: HomePinFilters;
 }
 
 export interface RemovedHomePin extends PlacedPin {
@@ -89,6 +103,41 @@ export function parseAddHomePin(
   return { kind, view_id: view_id.toLowerCase(), link };
 }
 
+interface Filtered {
+  readonly filters: Readonly<Partial<Record<HomeFilterField, string | null>>>;
+}
+
+/** The settings and the rules over their filters, refusing a rule that doesn't fit them. */
+function settingsOf<S extends Filtered>(
+  value: Record<string, unknown>,
+  parse: (value: unknown) => S,
+): { settings: S; filters?: HomePinFilters } {
+  const settings = parse(value.settings);
+  const rules = homeFilterEntries<HomePinFilterRule>(
+    parseHomePinFilters(value.filters ?? {}),
+  );
+  if (rules.length === 0) return { settings };
+  if (rules.some(([field]) => !Object.hasOwn(settings.filters, field)))
+    throw new ReportProblem("filters");
+  const own = Object.fromEntries(
+    rules.flatMap(([field, rule]) =>
+      rule.from === "own" ? [[field, rule.value]] : [],
+    ),
+  );
+  const kept: Filtered["filters"] = inField("filters", () =>
+    parse({ ...settings, filters: { ...settings.filters, ...own } }),
+  ).filters;
+  return {
+    settings,
+    filters: Object.fromEntries(
+      rules.map(([field, rule]): [HomeFilterField, HomePinFilterRule] => [
+        field,
+        rule.from === "own" ? { ...rule, value: kept[field] ?? null } : rule,
+      ]),
+    ),
+  };
+}
+
 export function parseHomePin(value: unknown): HomePin {
   const kind = isObject(value) ? kindOf(value.kind) : undefined;
   if (!isObject(value) || !kind)
@@ -117,13 +166,13 @@ export function parseHomePin(value: unknown): HomePin {
       return {
         ...shown,
         kind,
-        settings: parseBacklogViewSettings(value.settings),
+        ...settingsOf(value, parseBacklogViewSettings),
       };
     case "pm_compliance":
       return {
         ...shown,
         kind,
-        settings: parsePmComplianceViewSettings(value.settings),
+        ...settingsOf(value, parsePmComplianceViewSettings),
       };
   }
 }
@@ -136,6 +185,64 @@ export function parseHomePins(body: unknown): HomePin[] {
     throw new SessionViewError("pins lists a pin twice");
   return pins;
 }
+
+/** The pin with some filter rules changed; null when one doesn't fit its report. */
+export function changeHomePinFilters(
+  pin: AvailableBacklogPin | AvailablePmPin,
+  changes: HomePinFilterChanges,
+): HomePin | null {
+  const rules = homeFilterEntries<HomePinFilterRule>({
+    ...pin.filters,
+    ...changes,
+  });
+  try {
+    return parseHomePin({ ...pin, filters: Object.fromEntries(rules) });
+  } catch (err) {
+    if (err instanceof ReportProblem) return null;
+    throw err;
+  }
+}
+
+interface FilteredPin<S extends Filtered> {
+  link: HomePinLink;
+  settings: S;
+  filters?: HomePinFilters;
+}
+
+/** Each filter the pin's report has, as it applies now. */
+export function homePinFilters(
+  { link, settings, filters }: FilteredPin<Filtered>,
+  home: HomeFilters,
+): EffectiveHomeFilter[] {
+  return homeFilterFields
+    .filter((field) => Object.hasOwn(settings.filters, field))
+    .map((field) => {
+      const rule = filters?.[field];
+      if (!rule)
+        return {
+          field,
+          from: link === "linked" ? "source" : "own",
+          value: settings.filters[field] ?? null,
+        };
+      return rule.from === "home"
+        ? { field, from: "home", value: home[field] ?? null }
+        : { field, from: "own", value: rule.value };
+    });
+}
+
+/** The settings the pin's report is read with. */
+export const homePinSettings = <S extends Filtered>(
+  pin: FilteredPin<S>,
+  home: HomeFilters,
+): S => ({
+  ...pin.settings,
+  filters: {
+    ...pin.settings.filters,
+    ...Object.fromEntries(
+      homePinFilters(pin, home).map(({ field, value }) => [field, value]),
+    ),
+  },
+});
 
 type NoNumbersCard =
   | { state: "source_removed"; id: string }
@@ -162,12 +269,13 @@ export type BacklogPinCard =
 export function backlogPinCard(
   pin: AvailableBacklogPin | RemovedHomePin,
   backlog: Backlog | null,
+  home: HomeFilters = {},
 ): BacklogPinCard {
   const { id } = pin;
   if (pin.state === "source_removed") return { state: "source_removed", id };
   const { name } = pin;
   if (!backlog) return { state: "unread", id, name };
-  const view = openSavedBacklogView(pin);
+  const view = openSavedBacklogView({ settings: homePinSettings(pin, home) });
   const report = backlogReport(backlog.orders, view);
   const judgement = judgeBacklogSelection(report, backlog.limits);
   return {
@@ -200,15 +308,18 @@ export type PmPinCard =
 
 /**
  * A pin over the PM compliance its reader may see now. `read` finds the answer
- * to the pin's settings as they are, so one read for older settings never shows.
+ * to the pin's settings and filters as they are, so one read for older ones
+ * never shows.
  */
 export function pmPinCard(
   pin: AvailablePmPin | RemovedHomePin,
   read: (view: PmComplianceViewSettings) => PmComplianceAnswer | null,
+  home: HomeFilters = {},
 ): PmPinCard {
   const { id } = pin;
   if (pin.state === "source_removed") return { state: "source_removed", id };
-  const { name, settings: view } = pin;
+  const { name } = pin;
+  const view = homePinSettings(pin, home);
   const answer = read(view);
   if (!answer) return { state: "unread", id, name };
   const judgement = judgePmCompliance(answer);

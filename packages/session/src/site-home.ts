@@ -1,0 +1,388 @@
+import {
+  type AllocatedOrderRecord,
+  allocatedPurchaseRows,
+  type PurchaseRequestRecord,
+} from "./purchase-requests.ts";
+import { currentSite, mayHere, type Session } from "./sample-session.ts";
+import {
+  type ReadSiteFigure,
+  SITE_FIGURES,
+  SITE_MEASURES,
+  type SiteBreakdown,
+  type SiteFigure,
+  type SiteFigureId,
+  type SiteMeasure,
+  type SitePerformance,
+  siteExceptions,
+} from "./site-performance.ts";
+
+/** `lost`: access is gone, so nothing already shown may stay. */
+export type SiteRead<T> =
+  | { kind: "ok"; value: T }
+  | { kind: "lost" }
+  | { kind: "failed" };
+
+const LOST_ACCESS: ReadonlySet<string> = new Set([
+  "not_found",
+  "role_refused",
+  "signed_out",
+  "session_ended",
+  "guest_access_ended",
+  "paused",
+]);
+
+export const siteReadRefused = (error: string): SiteRead<never> => ({
+  kind: LOST_ACCESS.has(error) ? "lost" : "failed",
+});
+
+/** One purchase waiting for this person, by what the existing review opens. */
+export interface SiteApproval {
+  kind: "request" | "order" | "allocation";
+  id: string;
+  /** The request behind it; null for a combined order, which has several. */
+  request_id: string | null;
+  code: string | null;
+  name: string | null;
+  vendor: string;
+  total: string;
+  currency: string;
+}
+
+export interface SiteApprovals {
+  rows: SiteApproval[];
+  /** False when more of the queue was left unread. */
+  complete: boolean;
+}
+
+export interface SiteApprovalReads {
+  page(
+    before?: string,
+  ): Promise<SiteRead<{ rows: PurchaseRequestRecord[]; next?: string | null }>>;
+  order(id: string): Promise<SiteRead<AllocatedOrderRecord>>;
+}
+
+const MAX_APPROVAL_PAGES = 10;
+
+const decides = ({
+  available_actions: actions,
+}: {
+  available_actions: readonly string[];
+}) => actions.includes("approve") || actions.includes("reject");
+
+function approvalOf(row: PurchaseRequestRecord): SiteApproval {
+  const { order } = row;
+  const { id, code, terms } = order ?? row;
+  return {
+    kind: order ? "order" : "request",
+    id,
+    request_id: row.id,
+    code: code ?? null,
+    name: row.part_name,
+    vendor: row.vendor_name,
+    total: terms.total_cost,
+    currency: terms.currency,
+  };
+}
+
+/**
+ * The purchases this person may decide now. The list doesn't say who may
+ * decide a combined order, so each pending one is opened to ask.
+ */
+export async function readSiteApprovals({
+  page,
+  order: open,
+}: SiteApprovalReads): Promise<SiteRead<SiteApprovals>> {
+  const requests: PurchaseRequestRecord[] = [];
+  let next: string | null | undefined;
+  for (let read = 0; read < MAX_APPROVAL_PAGES; read += 1) {
+    const answer = await page(next ?? undefined);
+    if (answer.kind !== "ok") return answer;
+    requests.push(...answer.value.rows);
+    next = answer.value.next;
+    if (!next) break;
+  }
+  const rows = requests.filter(decides).map(approvalOf);
+  for (const order of allocatedPurchaseRows(requests)) {
+    if (order.status !== "pending") continue;
+    const answer = await open(order.id);
+    if (answer.kind === "failed") return answer;
+    if (answer.kind === "lost" || !decides(answer.value)) continue;
+    rows.push({
+      kind: "allocation",
+      id: order.id,
+      request_id: null,
+      code: order.code ?? null,
+      name: order.first_part_name ?? null,
+      vendor: order.vendor_name,
+      total: order.total_cost,
+      currency: order.currency,
+    });
+  }
+  return { kind: "ok", value: { rows, complete: !next } };
+}
+
+export interface SiteHomeReads {
+  performance(): Promise<SiteRead<SitePerformance>>;
+  breakdown(measure: SiteMeasure): Promise<SiteRead<SiteBreakdown>>;
+  approvals(): Promise<SiteRead<SiteApprovals>>;
+}
+
+export interface SiteHomeScope {
+  /** Changes with the person, the site and the roles held there. */
+  key: string;
+  duty: "manager" | "viewer";
+  approvals: boolean;
+  reads: SiteHomeReads;
+}
+
+/** Null for anyone whose Home has no site performance. */
+export function siteHomeScope(
+  session: Session,
+  person: string,
+  reads: SiteHomeReads,
+): SiteHomeScope | null {
+  const held = session.rolesAt[session.currentSiteCode] ?? [];
+  const duty = held.includes("Manager")
+    ? "manager"
+    : held.includes("Viewer")
+      ? "viewer"
+      : null;
+  if (!duty || session.guest || !mayHere(session, "readSiteRecords"))
+    return null;
+  return {
+    key: JSON.stringify([person, currentSite(session).id, [...held].sort()]),
+    duty,
+    approvals: duty === "manager" && mayHere(session, "decidePurchases"),
+    reads,
+  };
+}
+
+export interface SiteSlot<T> {
+  /** The last answer in this scope; kept while a refresh runs or fails. */
+  value: T | null;
+  status: "loading" | "ready" | "failed" | "lost";
+}
+
+export interface SiteHomeState {
+  duty: SiteHomeScope["duty"] | null;
+  performance: SiteSlot<SitePerformance>;
+  /** Null when this person has no approvals to see. */
+  approvals: SiteSlot<SiteApprovals> | null;
+  breakdown: (SiteSlot<SiteBreakdown> & { measure: SiteMeasure }) | null;
+  /** The measure whose breakdown closed last, for focus on return. */
+  returnTo: SiteMeasure | null;
+}
+
+const empty = (scope: SiteHomeScope | null): SiteHomeState => ({
+  duty: scope?.duty ?? null,
+  performance: { value: null, status: "loading" },
+  approvals: scope?.approvals ? { value: null, status: "loading" } : null,
+  breakdown: null,
+  returnTo: null,
+});
+
+export type SiteHome = ReturnType<typeof createSiteHome>;
+
+/** Manager and Viewer site performance on Home, for any screen to subscribe to. */
+export function createSiteHome() {
+  let scope: SiteHomeScope | null = null;
+  let state = empty(null);
+  const turns = { performance: 0, approvals: 0, breakdown: 0 };
+  const listeners = new Set<() => void>();
+
+  function show(next: SiteHomeState) {
+    state = next;
+    for (const listener of listeners) listener();
+  }
+
+  /** Stops every answer still on its way, then drops what was shown. */
+  function clear(next: SiteHomeState) {
+    turns.performance += 1;
+    turns.approvals += 1;
+    turns.breakdown += 1;
+    show(next);
+  }
+
+  function lose() {
+    const gone = empty(scope);
+    clear({
+      ...gone,
+      performance: { value: null, status: "lost" },
+      approvals: null,
+    });
+  }
+
+  async function load<T>(
+    name: keyof typeof turns,
+    last: T | null,
+    read: () => Promise<SiteRead<T>>,
+    put: (slot: SiteSlot<T>) => void,
+    lost: () => void,
+  ): Promise<void> {
+    turns[name] += 1;
+    const turn = turns[name];
+    put({ value: last, status: "loading" });
+    let answer: SiteRead<T>;
+    try {
+      answer = await read();
+    } catch {
+      answer = { kind: "failed" };
+    }
+    if (turn !== turns[name]) return;
+    if (answer.kind === "lost") lost();
+    else if (answer.kind === "failed") put({ value: last, status: "failed" });
+    else put({ value: answer.value, status: "ready" });
+  }
+
+  function loadBreakdown(
+    { reads }: SiteHomeScope,
+    measure: SiteMeasure,
+  ): Promise<void> {
+    const { breakdown } = state;
+    return load(
+      "breakdown",
+      breakdown?.measure === measure ? breakdown.value : null,
+      () => reads.breakdown(measure),
+      (slot) => show({ ...state, breakdown: { ...slot, measure } }),
+      lose,
+    );
+  }
+
+  async function refresh(): Promise<void> {
+    if (!scope || state.performance.status === "lost") return;
+    const { reads } = scope;
+    const { performance, approvals, breakdown } = state;
+    await Promise.all([
+      load(
+        "performance",
+        performance.value,
+        reads.performance,
+        (slot) => show({ ...state, performance: slot }),
+        lose,
+      ),
+      approvals &&
+        load(
+          "approvals",
+          approvals.value,
+          reads.approvals,
+          (slot) => show({ ...state, approvals: slot }),
+          () => show({ ...state, approvals: null }),
+        ),
+      breakdown && loadBreakdown(scope, breakdown.measure),
+    ]);
+  }
+
+  return {
+    state: () => state,
+
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    /** Another key clears what was shown before anything loads. */
+    async open(next: SiteHomeScope | null): Promise<void> {
+      const same = next !== null && next.key === scope?.key;
+      scope = next;
+      if (!same || state.performance.status === "lost") clear(empty(next));
+      await refresh();
+    },
+
+    refresh,
+
+    async openBreakdown(measure: SiteMeasure): Promise<void> {
+      if (scope && state.performance.status !== "lost")
+        await loadBreakdown(scope, measure);
+    },
+
+    closeBreakdown() {
+      if (!state.breakdown) return;
+      turns.breakdown += 1;
+      show({ ...state, breakdown: null, returnTo: state.breakdown.measure });
+    },
+  };
+}
+
+export interface SiteMeasureView {
+  measure: SiteMeasure;
+  figures: SiteFigure[];
+}
+
+export interface SiteHomeView {
+  duty: SiteHomeState["duty"];
+  status: SiteSlot<SitePerformance>["status"];
+  as_of: string | null;
+  range: SitePerformance["range"] | null;
+  comparison: SitePerformance["comparison"] | null;
+  /** In reading order on phones; beside each other on web. */
+  sections: ("measures" | "approvals")[];
+  /** The Manager's largest miss, taken out of `measures` so it shows once. */
+  lead: (SiteMeasureView & { leading: SiteFigureId }) | null;
+  measures: SiteMeasureView[];
+  /** Largest miss first. */
+  exceptions: ReadSiteFigure[];
+  approvals:
+    | (SiteApprovals & {
+        status: SiteSlot<SiteApprovals>["status"];
+        /** The whole queue was read and nothing waits. */
+        quiet: boolean;
+      })
+    | null;
+  breakdown: SiteHomeState["breakdown"];
+  returnTo: SiteMeasure | null;
+  /** What may ask for Home's one lift; a running personal job still wins it. */
+  lifts: ("offTarget" | "approval")[];
+}
+
+export function siteHomeView({
+  duty,
+  performance: { value, status },
+  approvals: queue,
+  breakdown,
+  returnTo,
+}: SiteHomeState): SiteHomeView {
+  const figures = value?.figures ?? [];
+  const exceptions = siteExceptions(figures);
+  const all = value
+    ? SITE_MEASURES.map((measure) => ({
+        measure,
+        figures: figures.filter(
+          ({ id }) => SITE_FIGURES[id].measure === measure,
+        ),
+      }))
+    : [];
+  const leading = duty === "manager" ? exceptions[0]?.id : undefined;
+  const led = leading && SITE_FIGURES[leading].measure;
+  const pulled = all.find(({ measure }) => measure === led);
+  const lead = leading && pulled ? { ...pulled, leading } : null;
+  const approvals = queue && {
+    rows: queue.value?.rows ?? [],
+    complete: queue.value?.complete ?? false,
+    status: queue.status,
+    quiet:
+      queue.status === "ready" &&
+      queue.value?.complete === true &&
+      queue.value.rows.length === 0,
+  };
+  const lifts: SiteHomeView["lifts"] = [];
+  if (lead && status === "ready") lifts.push("offTarget");
+  if (approvals?.status === "ready" && approvals.rows.length > 0)
+    lifts.push("approval");
+  return {
+    duty,
+    status,
+    as_of: value?.as_of ?? null,
+    range: value?.range ?? null,
+    comparison: value?.comparison ?? null,
+    sections: !duty ? [] : approvals ? ["measures", "approvals"] : ["measures"],
+    lead,
+    measures: all.filter((each) => each !== pulled || !lead),
+    exceptions,
+    approvals,
+    breakdown,
+    returnTo,
+    lifts,
+  };
+}

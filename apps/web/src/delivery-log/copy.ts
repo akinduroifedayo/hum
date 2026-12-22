@@ -34,6 +34,7 @@ export const deliveryLogCopy = {
   email: () => t("web.deliveryLog.channel.email"),
   invite: () => t("web.deliveryLog.event.invite"),
   passwordReset: () => t("web.deliveryLog.event.passwordReset"),
+  scheduledReport: () => t("web.deliveryLog.event.scheduledReport"),
   requesterUpdate: () => t("web.deliveryLog.event.requesterUpdate"),
   outsideHum: () => t("web.deliveryLog.outsideHum"),
   request: () => t("web.deliveryLog.request"),

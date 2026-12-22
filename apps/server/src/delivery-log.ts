@@ -10,6 +10,7 @@ import {
   encodeDeliveryCursor,
   parseDeliveryLogQuery,
 } from "./delivery-log-query.ts";
+import type { DueMail } from "./mail-dispatch.ts";
 import { canRead } from "./notifications.ts";
 import type { PushFailure } from "./push.ts";
 
@@ -59,8 +60,10 @@ export interface PushDeliveryEntry extends DeliverySend {
 
 export interface EmailDeliveryEntry extends DeliverySend {
   channel: "email";
-  event: NotificationKind | "invite" | "password_reset" | null;
+  event: DueMail["event"] | null;
   recipient: { id: string | null; name: string | null; address: string | null };
+  /** Hum's check before the first attempt stopped it, not the mail service being off. */
+  stopped: boolean;
   failure: {
     reason: string;
     code: number | null;
@@ -108,6 +111,7 @@ interface EmailRow extends SendRow {
   failure_code: number | null;
   failure_host: string | null;
   failure_port: number | null;
+  stopped: boolean;
 }
 
 // Match the notification's actual site (null means no proven sending site).
@@ -277,7 +281,9 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
               ...send,
               channel: "email",
               event:
-                row.event === "invite" || row.event === "password_reset"
+                row.event === "invite" ||
+                row.event === "password_reset" ||
+                row.event === "report_schedule"
                   ? row.event
                   : event,
               recipient: {
@@ -287,6 +293,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
               },
               outcome: row.outcome,
               failure: mailFailure(row),
+              stopped: row.stopped,
             };
           }
           return {

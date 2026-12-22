@@ -465,6 +465,7 @@ export const web = {
     "Use AI for purchase suggestions",
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
+  "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -5814,6 +5815,7 @@ export const web = {
   "web.deliveryLog.channel.email": "Email",
   "web.deliveryLog.event.invite": "Invite",
   "web.deliveryLog.event.passwordReset": "Password reset",
+  "web.deliveryLog.event.scheduledReport": "Scheduled report",
   "web.deliveryLog.event.requesterUpdate":
     "My request decided, or a message on it",
   "web.deliveryLog.outsideHum": "Requester (outside Hum)",
@@ -6596,6 +6598,11 @@ export const web = {
   "web.asset-pms.none": "No PMs on this asset yet.",
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
   "web.reports.views": "Reports",
+  "web.reports.link.standard":
+    "“{report}” can’t be shown on the web yet. These are the site’s standard reports.",
+  "web.reports.link.gone": "This report isn’t available to you.",
+  "web.reports.link.failed":
+    "Couldn’t check this report. Open the link in the email again.",
   "web.pm-compliance.title": "PM compliance",
   "web.pm-compliance.headFacts": "{site} · {group} · {dates}",
   "web.pm-compliance.dates": "{from} to {to}",

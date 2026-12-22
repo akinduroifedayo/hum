@@ -18,6 +18,7 @@ import {
   closeOutOf,
   closeOutRuleFor,
   confirmProblem,
+  crewTimersOf,
   type DraftConfirmProblem,
   type DraftEdits,
   defaultCloseOutSetting,
@@ -640,13 +641,6 @@ export interface CrewTime {
   unsettled: ReadonlySet<string>;
 }
 
-/** Statuses whose work is over: a timer left on one is not current work. */
-const FINISHED: ReadonlySet<string> = new Set([
-  "complete",
-  "closed",
-  "cancelled",
-]);
-
 /**
  * Crew availability from confirmed records only (#861): the pulled work
  * orders, time and holds, never this phone's queued starts, stops, holds or
@@ -678,32 +672,17 @@ export function confirmedCrewTime(
     .filter(here)
     .map((r) => workOrderHoldOf(r.data))
     .filter((h): h is WorkOrderHold => h !== null);
-  const running = new Map<string, string>();
-  const crewOf = new Map<string, string[]>();
-  const leftOn = new Set<string>();
-  // Hum keeps a timer running when work moves back (to Scheduled, Planned
-  // or Approved) or is cancelled, so the timer says who is working, on any
-  // open order. A timer left on finished or cancelled work is not current
-  // work: that person is neither working nor Free.
-  for (const row of store.confirmedRecords(TABLE).filter(here)) {
-    if (row.data.deleted_at) continue;
-    const sheet = timeSheet(
-      times.filter((t) => t.work_order_id === row.id),
-      holds.filter((h) => h.work_order_id === row.id),
-      now,
-      [],
-    );
-    const on = sheet.people.filter((p) => p.running).map((p) => p.person_id);
-    crewOf.set(row.id, on);
-    if (FINISHED.has(String(row.data.status))) {
-      for (const id of on) leftOn.add(id);
-      continue;
-    }
-    for (const id of on) if (!running.has(id)) running.set(id, row.id);
-  }
+  const orders = store
+    .confirmedRecords(TABLE)
+    .filter((r) => here(r) && !r.data.deleted_at)
+    .map((r) => ({ id: r.id, status: String(r.data.status) }));
+  const timers = crewTimersOf(orders, times, holds, now);
+  const crewOf = timers.on_order;
+  const running = new Map(
+    [...timers.working].map(([person, timer]) => [person, timer.order_id]),
+  );
   const timeOwner = new Map(times.map((t) => [t.id, t.person_id]));
-  const unsettled = new Set<string>();
-  for (const id of leftOn) if (!running.has(id)) unsettled.add(id);
+  const unsettled = new Set(timers.left_on);
   for (const { change, state, awaitingCopy } of store.outbox()) {
     if ((state === "sent" && !awaitingCopy) || !here(change)) continue;
     const { fields } = change;

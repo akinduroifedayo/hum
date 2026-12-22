@@ -168,6 +168,10 @@ import type { AuthService, Identity } from "./auth.ts";
 import type { BacklogService } from "./backlog.ts";
 import { mountBacklogViewRoutes } from "./backlog-view-routes.ts";
 import type { BacklogViewsService } from "./backlog-views.ts";
+import {
+  type ChartInsightsService,
+  mountChartInsightRoutes,
+} from "./chart-insights.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import {
@@ -189,10 +193,20 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
+import type { HomeDefaultsService } from "./home-defaults.ts";
+import type { HomeFiltersService } from "./home-filters.ts";
 import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
 import type { HomeLayoutsService } from "./home-layouts.ts";
 import { mountHomePinRoutes } from "./home-pin-routes.ts";
 import type { HomePinsService } from "./home-pins.ts";
+import { mountHomeReportPinRoutes } from "./home-report-pin-routes.ts";
+import type { HomeReportPinsService } from "./home-report-pins.ts";
+import {
+  mountHomeFilterRoutes,
+  mountHomeWidgetRoutes,
+} from "./home-widget-routes.ts";
+import type { HomeWidgetsService } from "./home-widgets.ts";
 import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
@@ -206,6 +220,8 @@ import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
+import { createMonitorService } from "./monitor.ts";
+import { mountMonitorRoutes } from "./monitor-routes.ts";
 import type { NameplateService } from "./nameplate.ts";
 import type {
   NotificationsError,
@@ -259,6 +275,36 @@ import {
   type PushService,
   pushLogStatuses,
 } from "./push.ts";
+import type { ReportBuilderService } from "./report-builder.ts";
+import {
+  mountReportDraftAskRoutes,
+  type ReportDraftAsks,
+} from "./report-draft-asks.ts";
+import { mountReportExportRoutes } from "./report-export-routes.ts";
+import type { ReportExportsService } from "./report-exports.ts";
+import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
+import type { ReportFormulasService } from "./report-formulas.ts";
+import type { ReportHandoversService } from "./report-handover.ts";
+import { mountReportHandoverRoutes } from "./report-handover-routes.ts";
+import type { ReportLibraryService } from "./report-library.ts";
+import { mountReportLibraryRoutes } from "./report-library-routes.ts";
+import type { ReportOwnershipService } from "./report-ownership.ts";
+import { mountReportOwnershipRoutes } from "./report-ownership-routes.ts";
+import {
+  mountReportBuilderRoutes,
+  mountReportRunRoutes,
+  mountReportScheduleRoutes,
+  mountReportSharingRoutes,
+  mountReportTrashRoutes,
+  mountReportVersionRoutes,
+} from "./report-routes.ts";
+import type { ReportRunsService } from "./report-runs.ts";
+import type { ReportSchedulesService } from "./report-schedules.ts";
+import type { ReportSharingService } from "./report-sharing.ts";
+import { mountReportSnapshotRoutes } from "./report-snapshot-routes.ts";
+import type { ReportSnapshotsService } from "./report-snapshots.ts";
+import type { ReportTrashService } from "./report-trash.ts";
+import type { ReportVersionsService } from "./report-versions.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -276,6 +322,12 @@ import {
 } from "./schedule.ts";
 import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-routes.ts";
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { mountShortageRoutes } from "./shortage-routes.ts";
+import { createShortagesService } from "./shortages.ts";
+import type { SitePerformanceService } from "./site-performance.ts";
+import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
+import { mountSiteTargetRoutes } from "./site-target-routes.ts";
+import { createSiteTargetsService } from "./site-targets.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -1081,8 +1133,28 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     homePins?: HomePinsService;
+    homeReportPins?: HomeReportPinsService;
+    homeFilters?: HomeFiltersService;
+    homeWidgets?: HomeWidgetsService;
     homeLayouts?: HomeLayoutsService;
+    homeDefaults?: HomeDefaultsService;
     ask?: AskService;
+    reportBuilder?: ReportBuilderService;
+    /** Without it, the route that drafts a chart with AI doesn't exist. */
+    reportDraftAsks?: ReportDraftAsks;
+    reportFormulas?: ReportFormulasService;
+    reportLibrary?: ReportLibraryService;
+    reportOwnership?: ReportOwnershipService;
+    reportRuns?: ReportRunsService;
+    chartInsights?: ChartInsightsService;
+    sitePerformance?: SitePerformanceService;
+    reportHandovers?: ReportHandoversService;
+    reportExports?: ReportExportsService;
+    reportSchedules?: ReportSchedulesService;
+    reportSharing?: ReportSharingService;
+    reportSnapshots?: ReportSnapshotsService;
+    reportTrash?: ReportTrashService;
+    reportVersions?: ReportVersionsService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1158,8 +1230,27 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    homeReportPins,
+    homeFilters,
+    homeWidgets,
     homeLayouts,
+    homeDefaults,
     ask,
+    reportBuilder,
+    reportDraftAsks,
+    reportFormulas,
+    reportLibrary,
+    reportOwnership,
+    reportRuns,
+    chartInsights,
+    sitePerformance,
+    reportHandovers,
+    reportExports,
+    reportSchedules,
+    reportSharing,
+    reportSnapshots,
+    reportTrash,
+    reportVersions,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -1265,13 +1356,20 @@ export function createApp({
     return found;
   }
 
-  // Only these look without counting as activity: the phone's session check
-  // and a sender's look at their request's refusals.
+  // Only these look without counting as activity: the phone's session check,
+  // a sender's look at their request's refusals, and Monitor's own refresh,
+  // which would otherwise keep an unattended screen signed in for good.
   const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
     // i18n-ignore: a route
     `GET ${SESSION_STATUS_PATH}`,
     // i18n-ignore: a route
     "GET /api/public/requests/:token/refusals",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/shortages",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/:widget",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/pins/:id",
   ]);
   const gate = createRouteGate(app, {
     pool: access,
@@ -3803,7 +3901,27 @@ export function createApp({
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
+  if (homeReportPins) mountHomeReportPinRoutes(gate.routes, homeReportPins);
+  if (homeFilters) mountHomeFilterRoutes(gate.routes, homeFilters);
+  if (homeWidgets) mountHomeWidgetRoutes(gate.routes, homeWidgets);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
+  if (homeDefaults) mountHomeDefaultRoutes(gate.routes, homeDefaults);
+  if (workOrders)
+    mountShortageRoutes(
+      gate.routes,
+      createShortagesService({ pool: access, purchasing }),
+    );
+  if (backlog && homePins && pmCompliance && reportRuns)
+    mountMonitorRoutes(
+      gate.routes,
+      createMonitorService({
+        pool: access,
+        backlog,
+        homePins,
+        pmCompliance,
+        reportRuns,
+      }),
+    );
 
   if (ask) {
     app.post(
@@ -3813,6 +3931,28 @@ export function createApp({
       ),
     );
   }
+
+  if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
+  if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
+  if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
+  if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
+  if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
+  if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
+  if (sitePerformance) {
+    mountSitePerformanceRoutes(gate.routes, sitePerformance);
+    mountSiteTargetRoutes(
+      gate.routes,
+      createSiteTargetsService({ pool: access }),
+    );
+  }
+  if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
+  if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
+  if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);
+  if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
+  if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);
+  if (reportTrash) mountReportTrashRoutes(gate.routes, reportTrash);
+  if (reportVersions) mountReportVersionRoutes(gate.routes, reportVersions);
 
   if (pmCompliance) {
     app.get(

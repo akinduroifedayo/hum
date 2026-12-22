@@ -35,6 +35,7 @@ import {
   workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
+import { costTargetText } from "@hum/session/site-targets";
 
 /**
  * How the audit trail puts each stored column into words (#238, #255).
@@ -61,7 +62,7 @@ export type AuditName = {
 export interface ShowContext {
   names: ReadonlyMap<string, AuditName>;
   timeZone: string;
-  /** The entry's stored row after the change, for values read with their record and field. */
+  /** The entry's stored row after the change, for values read with their record and field. A site's earlier values come with its row before the change. */
   entry: Readonly<Record<string, unknown>>;
   /** Who made the change, as the entry names them. */
   actor: { id: string; name: string };
@@ -185,6 +186,23 @@ const backlogHoursLimit = (): Shown => ({
   show: (value) =>
     typeof value === "number"
       ? t("server.backlog.hoursLimitValue", { value: value.toFixed(1) })
+      : UNSHOWN,
+});
+
+const hoursTarget = (name: string, say: (value: string) => string): Shown => ({
+  name,
+  show: (value) =>
+    typeof value === "number" ? say(value.toFixed(1)) : UNSHOWN,
+});
+
+/** The site's monthly cost target; `audit.ts` hides it from whoever may not see labour cost. */
+const costTarget = (): Shown => ({
+  name: t("server.targets.cost"),
+  show: (value, { entry }) =>
+    typeof value === "number" && typeof entry.currency === "string"
+      ? t("server.targets.costValue", {
+          value: costTargetText(value, entry.currency),
+        })
       : UNSHOWN,
 });
 
@@ -836,6 +854,19 @@ export const AUDIT_COLUMNS = perLanguage(
         pm_compliance_target: complianceTarget(),
         backlog_count_limit: backlogCountLimit(),
         backlog_hours_limit: backlogHoursLimit(),
+        downtime_target_hours: hoursTarget(
+          t("server.targets.downtime"),
+          (value) => t("server.targets.downtimeValue", { value }),
+        ),
+        time_to_repair_target_hours: hoursTarget(
+          t("server.targets.timeToRepair"),
+          (value) => t("server.targets.timeToRepairValue", { value }),
+        ),
+        time_between_stops_target_hours: hoursTarget(
+          t("server.targets.timeBetweenStops"),
+          (value) => t("server.targets.timeBetweenStopsValue", { value }),
+        ),
+        cost_target_monthly: costTarget(),
         ...hidden("organisation_id"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
         time_zone: literal(

@@ -934,6 +934,7 @@ export async function readSitePickList(
         code: string | null;
         title: string;
         status: WorkOrderStatus;
+        scheduled_day: string | null;
         staging_spot: string | null;
         kit_marked_ready: boolean;
         kit_ready_at: string | null;
@@ -956,8 +957,11 @@ export async function readSitePickList(
   )
     return { error: "not_found" };
   const policy = await kitPolicy(db, siteId);
-  const { rows: jobs } = await db.query<KitJobRow>(
+  const { rows: jobs } = await db.query<
+    KitJobRow & { scheduled_day: string | null }
+  >(
     `SELECT w.id, w.site_id, w.code, w.title, w.status, w.pm_id, w.readiness,
+            w.scheduled_day::text AS scheduled_day,
             w.parts_kitted_stock_met, w.parts_kit_marked_ready,
             w.parts_kit_staging_spot, w.parts_kit_ready_at,
             w.parts_kit_ready_by, w.parts_non_stock_pending, w.parts_direct_purchase_required, w.pm_unplaced_parts
@@ -983,6 +987,7 @@ export async function readSitePickList(
       code: job.code,
       title: job.title,
       status: job.status,
+      scheduled_day: job.scheduled_day,
       staging_spot: job.parts_kit_staging_spot,
       kit_marked_ready: job.parts_kit_marked_ready,
       kit_ready_at: job.parts_kit_ready_at

@@ -1,0 +1,415 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type CombinedReport,
+  type CreditMethod,
+  creditMethods,
+  dayIn,
+  type ReportAnswer,
+  type Role,
+} from "@hum/session";
+import { createAssetTypesService } from "../src/asset-types.ts";
+import {
+  type CombinedReportAnswer,
+  createReportRelationshipsService,
+  type ReportRelationshipsService,
+} from "../src/report-relationships.ts";
+import {
+  noonZone,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+const HOUR = 3_600_000;
+const zone = noonZone();
+const today = () => dayIn(zone, new Date());
+const daysAway = (days: number) =>
+  dayIn(zone, new Date(Date.now() + days * 24 * HOUR));
+
+let h: SyncHarness;
+let reports: ReportRelationshipsService;
+let site = "";
+let elsewhere = "";
+let power = "";
+let pressType = "";
+let shared = "";
+let unlogged = "";
+let viewerMembership = "";
+const people = new Map<string, string>();
+const id = (name: string) => people.get(name) ?? "";
+
+const staff: Record<string, Role[]> = {
+  Planner: ["Manager", "Planner"],
+  Dana: ["Technician"],
+  Marco: ["Technician"],
+  Ines: ["Technician"],
+  Viewer: ["Viewer"],
+  Requester: ["Requester"],
+};
+
+const logTime = (who: string, order: string, hours: number) =>
+  withActor(h.appPool, id(who), (tx) =>
+    createRecord(tx, "work_order_time", {
+      site_id: site,
+      work_order_id: order,
+      person_id: id(who),
+      kind: "manual",
+      started_at: new Date(Date.now() - hours * HOUR).toISOString(),
+      ended_at: new Date().toISOString(),
+    }),
+  );
+
+before(async () => {
+  h = await startSyncHarness();
+  reports = createReportRelationshipsService({ pool: h.appPool });
+  for (const name of [...Object.keys(staff), "Outsider"])
+    people.set(name, await h.person(`Sample ${name}`));
+  const made = await h.createSite("Example Bottling 1", [], undefined, zone);
+  site = made.id;
+  elsewhere = (await h.createSite("Example Bottling 2", [], undefined, zone))
+    .id;
+
+  const types = createAssetTypesService({ pool: h.appPool });
+  const created = await types.create(h.admin, site, {
+    name: "Sample press",
+    drawing: null,
+  });
+  assert.ok("type" in created, JSON.stringify(created));
+  const changed = await types.change(h.admin, site, created.type.id, {
+    version: created.type.version,
+    command: {
+      kind: "add-field",
+      field: { name: "Power", kind: "number", required: false, unit: "kW" },
+    },
+  });
+  assert.ok("type" in changed, JSON.stringify(changed));
+  pressType = changed.type.id;
+  power = changed.type.fields[0]?.id ?? "";
+
+  const { line, assets } = await withActor(h.appPool, h.admin, async (tx) => {
+    for (const [name, roles] of Object.entries(staff)) {
+      const member = await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: id(name),
+        roles,
+      });
+      if (name === "Viewer") viewerMembership = member.id;
+    }
+    const line = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Line 3",
+    });
+    const assets: string[] = [];
+    for (let n = 0; n < 100; n++)
+      assets.push(
+        (
+          await createRecord(tx, "asset", {
+            site_id: site,
+            location_id: line.id,
+            name: `Sample asset ${n}`,
+            ...(n < 2
+              ? {
+                  asset_type_id: pressType,
+                  field_values: JSON.stringify({ [power]: n === 0 ? 10 : 5 }),
+                }
+              : {}),
+          })
+        ).id,
+      );
+    const crew = await createRecord(tx, "site_crew", {
+      site_id: site,
+      name: "Crew A",
+      member_ids: JSON.stringify([id("Dana"), id("Ines")]),
+    });
+    for (let n = 0; n < 68; n++) {
+      const order = await createRecord(tx, "work_order", {
+        site_id: site,
+        asset_id: assets[n],
+        title: `Sample work ${n}`,
+        work_type: "corrective",
+        urgency: "normal",
+        priority: 3,
+        target_from: "2026-12-01T00:00:00Z",
+        finish_by: "2026-12-31T00:00:00Z",
+        ...(n < 2 ? { lead_id: id("Dana") } : {}),
+        ...(n === 0
+          ? {
+              assignee_ids: JSON.stringify([id("Marco")]),
+              crew_id: crew.id,
+            }
+          : {}),
+      });
+      if (n === 0) shared = order.id;
+      if (n === 1) unlogged = order.id;
+    }
+    return { line: line.id, assets };
+  });
+
+  const route = await h.app.request(`/api/sites/${site}/routes`, {
+    method: "POST",
+    headers: {
+      ...h.bearer((await h.signIn(id("Planner"))).token),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      location_id: line,
+      title: "Sample route",
+      interval_days: 10,
+      start_on: daysAway(-5),
+      lead_days: 7,
+      checkpoints: [{ asset_id: assets[68] }, { asset_id: assets[69] }],
+    }),
+  });
+  assert.equal(route.status, 201, await route.text());
+
+  await logTime("Dana", shared, 1);
+  await logTime("Dana", shared, 2);
+  await logTime("Marco", shared, 1);
+
+  await withActor(h.pool, h.admin, async (tx) => {
+    const room = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: "Sample stores",
+    });
+    const shelf = await createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id: room.id,
+      name: "A1",
+    });
+    const seal = await createRecord(tx, "part", {
+      site_id: site,
+      organisation_id: made.organisation_id,
+      name: "Sample seal",
+      code: "PRT-SEAL",
+      stock_unit: "each",
+    });
+    const bin = await createRecord(tx, "part_bin", {
+      site_id: site,
+      storeroom_id: room.id,
+      bin_id: shelf.id,
+      part_id: seal.id,
+      on_hand: "50.000",
+    });
+    const move = (returned?: string) =>
+      createRecord(tx, "part_movement", {
+        id: randomUUID(),
+        site_id: site,
+        part_id: seal.id,
+        part_bin_id: bin.id,
+        work_order_id: shared,
+        asset_id: assets[0],
+        location_id: line,
+        quantity: "1.000",
+        unit_cost: "8.0000",
+        amount: "8.0000",
+        currency: "EUR",
+        no_cost: false,
+        made_at: new Date().toISOString(),
+        ...(returned
+          ? { issue_id: returned, receipt_unit_cost: "8.0000" }
+          : {}),
+      });
+    const issued = await move();
+    for (let n = 0; n < 3; n++) await move();
+    await move(issued.id);
+  });
+});
+after(() => h?.close());
+
+const report = (over: Partial<CombinedReport> = {}): CombinedReport => ({
+  activity: "all",
+  filters: [],
+  group: null,
+  measures: [{ kind: "count", record: "asset" }],
+  ...over,
+});
+
+const ask = (
+  settings: CombinedReport,
+  {
+    who = "Viewer",
+    at = site,
+    period = { from: today(), to: today() },
+    credit,
+  }: {
+    who?: string;
+    at?: string;
+    period?: { from: string; to: string };
+    credit?: CreditMethod;
+  } = {},
+) =>
+  reports.combine(id(who), at, {
+    period,
+    report: settings,
+    ...(credit ? { credit } : {}),
+  });
+
+async function answered(...asked: Parameters<typeof ask>): Promise<
+  CombinedReportAnswer & {
+    report: Extract<ReportAnswer, { state: "available" }>;
+  }
+> {
+  const answer = await ask(...asked);
+  assert.ok("report" in answer, JSON.stringify(answer));
+  const { report: found } = answer;
+  assert.ok(found.state === "available", JSON.stringify(found));
+  return { ...answer, report: found };
+}
+
+/** The two presses: one shared work order, and one nobody logged time on. */
+const pressReport = () =>
+  report({
+    filters: [{ field: power, from: 1, to: null }],
+    measures: [
+      { kind: "count", record: "work_order" },
+      { kind: "count", record: "labour" },
+      { kind: "hours_worked" },
+      { kind: "count", record: "part" },
+      { kind: "parts_quantity" },
+      { kind: "parts_cost" },
+    ],
+  });
+
+async function credited(credit: CreditMethod) {
+  const answer = await answered(pressReport(), { credit });
+  assert.ok(answer.credit);
+  const names = new Map(answer.people.map((p) => [p.id, p.name]));
+  return {
+    ...answer.credit,
+    shares: Object.fromEntries(
+      answer.credit.people.map((person) => [
+        names.get(person.person_id),
+        person.credit,
+      ]),
+    ),
+  };
+}
+
+it("splits 100 assets into 70 with work orders, a route's included, and 30 without", async () => {
+  const counts = async (activity: CombinedReport["activity"]) =>
+    (await answered(report({ activity }))).report.totals[0]?.value;
+  assert.equal(await counts("all"), 100);
+  assert.equal(await counts("with_work_orders"), 70);
+  assert.equal(await counts("without_work_orders"), 30);
+});
+
+it("sums three labour and five parts entries once beside one shared work order", async () => {
+  const { report: found } = await answered({
+    ...pressReport(),
+    group: "asset.type",
+  });
+  assert.deepEqual(
+    found.totals.map((figure) => figure.value),
+    [2, 3, 4, 5, 3, 2400],
+  );
+  assert.equal(found.totals[2]?.missing, 1);
+  assert.deepEqual(
+    found.groups.map((group) => [group.label, group.figures]),
+    [["Sample press", found.totals]],
+  );
+  assert.deepEqual(
+    found.work_orders.map((order) => order.id).sort(),
+    [shared, unlogged].sort(),
+  );
+});
+
+it("won't say which assets had no work orders before Hum's records start", async () => {
+  const period = { from: daysAway(-30), to: today() };
+  const without = await ask(report({ activity: "without_work_orders" }), {
+    period,
+  });
+  assert.ok("report" in without);
+  assert.deepEqual(without.report, {
+    state: "unavailable",
+    coverage: {
+      complete: false,
+      reason: "before_history",
+      recorded_from: today(),
+    },
+  });
+  const known = await answered(report({ activity: "with_work_orders" }), {
+    period,
+  });
+  assert.equal(known.report.totals[0]?.value, 70);
+  assert.equal(known.report.coverage.complete, false);
+});
+
+it("answers nobody who can't read the site's records", async () => {
+  for (const [who, at] of [
+    ["Requester", site],
+    ["Outsider", site],
+    ["Viewer", elsewhere],
+  ] as const) {
+    assert.deepEqual(await ask(report(), { who, at }), { error: "not_found" });
+    assert.deepEqual(await reports.fields(id(who), at), {
+      error: "not_found",
+    });
+  }
+});
+
+it("refuses a period or field it can't use", async () => {
+  for (const period of [
+    { from: today(), to: daysAway(-1) },
+    { from: daysAway(1), to: daysAway(2) },
+  ])
+    assert.deepEqual(await ask(report(), { period }), {
+      error: "bad_request",
+      field: "period",
+    });
+  assert.deepEqual(await ask(report({ group: power })), {
+    error: "bad_request",
+    field: power,
+    problem: "needs_ranges",
+  });
+});
+
+it("credits the shared work order four ways", async () => {
+  const shares = Object.fromEntries(
+    await Promise.all(
+      creditMethods.map(async (method) => [
+        method,
+        (await credited(method)).shares,
+      ]),
+    ),
+  );
+  assert.deepEqual(shares, {
+    lead: { "Sample Dana": 2 },
+    assigned: { "Sample Dana": 2, "Sample Marco": 1, "Sample Ines": 1 },
+    logged: { "Sample Dana": 1, "Sample Marco": 1 },
+    hours: { "Sample Dana": 0.75, "Sample Marco": 0.25 },
+  });
+});
+
+it("holds unlogged work apart, then credits it once time and lead are corrected", async () => {
+  const first = await credited("hours");
+  assert.equal(first.work_orders, 2);
+  assert.deepEqual(first.uncredited, [unlogged]);
+
+  await logTime("Marco", unlogged, 2);
+  const corrected = await credited("hours");
+  assert.deepEqual(corrected.uncredited, []);
+  assert.deepEqual(corrected.shares, {
+    "Sample Dana": 0.75,
+    "Sample Marco": 1.25,
+  });
+
+  await withActor(h.appPool, id("Planner"), (tx) =>
+    updateRecord(tx, "work_order", unlogged, { lead_id: id("Ines") }),
+  );
+  assert.deepEqual((await credited("lead")).shares, {
+    "Sample Dana": 1,
+    "Sample Ines": 1,
+  });
+});
+
+it("stops answering as soon as the reader's role is taken away", async () => {
+  assert.ok("report" in (await ask(report())));
+  await withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", viewerMembership, {
+      roles: ["Requester"],
+    }),
+  );
+  assert.deepEqual(await ask(report()), { error: "not_found" });
+});
