@@ -24,7 +24,11 @@ type NewMail = {
       /** `login.link_hash` of the link the message carries; without it, it never sends. */
       linkHash?: string;
     }
-  | { event: NotificationKind; record: MailRecord; linkHash?: never }
+  | {
+      event: NotificationKind | "report_schedule";
+      record: MailRecord;
+      linkHash?: never;
+    }
 );
 
 export function lockSiteMail(db: PoolClient, siteId: string) {
@@ -68,6 +72,38 @@ export async function enqueueMail(
         JSON.stringify(mail.message),
       ),
       mail.linkHash ?? null,
+    ],
+  );
+  return result.rowCount === 1;
+}
+
+/**
+ * Makes a failed send due again on its own row, through the site's current
+ * setup. False when it didn't fail, or when its message may have arrived.
+ * Hold `lockSiteMail` first.
+ */
+export async function requeueFailedMail(
+  db: PoolClient,
+  secretKey: Buffer,
+  mail: Pick<NewMail, "id" | "siteId" | "message">,
+): Promise<boolean> {
+  const result = await db.query(
+    `UPDATE mail_queue q SET next_attempt_at = now(), payload_ciphertext = $3,
+       setting_id = s.id
+     FROM mail_delivery d JOIN site_mail_setting s ON s.site_id = d.site_id
+       AND s.deleted_at IS NULL
+     WHERE q.delivery_id = d.id AND d.site_id = $1 AND d.id = $2
+       AND d.outcome = 'failed' AND NOT d.may_have_left
+       AND d.created_at >= now() - interval '90 days'`,
+    [
+      mail.siteId,
+      mail.id,
+      sealMailPayload(
+        secretKey,
+        mail.siteId,
+        mail.id,
+        JSON.stringify(mail.message),
+      ),
     ],
   );
   return result.rowCount === 1;

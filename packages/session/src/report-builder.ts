@@ -52,6 +52,7 @@ import {
   nameOf,
   oneOf,
   ReportProblem,
+  revisionOf,
   unique,
   uuidOf,
   uuidOrNull,
@@ -232,7 +233,10 @@ export interface ReportRefusal {
     /** A shared report changes only by publishing a draft. */
     | "publish_draft"
     /** Nobody else with that id can read this site. */
-    | "person_not_here";
+    | "person_not_here"
+    | "schedule_paused"
+    /** The delivery didn't fail, or its email may have arrived. */
+    | "not_retryable";
 }
 
 function datesOf(value: unknown): ReportDates {
@@ -432,12 +436,6 @@ export function parseReportViewDefinition(
       "charts",
     ),
   };
-}
-
-function revisionOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new ReportProblem("revision");
-  return value;
 }
 
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {

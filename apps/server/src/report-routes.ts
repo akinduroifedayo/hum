@@ -1,8 +1,10 @@
 import {
   parsePublishReport,
+  parseReportScheduleSettings,
   parseSaveReport,
   parseSaveReportDraft,
   parseSaveReportGrant,
+  parseSaveReportSchedule,
   parseSaveReportTemplate,
   parseSaveReportView,
   parseStartReportRun,
@@ -13,6 +15,7 @@ import {
 import type { Context } from "hono";
 import type { ReportBuilderService } from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
+import type { ReportSchedulesService } from "./report-schedules.ts";
 import type { RouteGate } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +30,8 @@ const STATUS = {
   access_refused: 403,
   publish_draft: 409,
   person_not_here: 409,
+  schedule_paused: 409,
+  not_retryable: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
 
 const isRefusal = (result: object): result is ReportRefusal =>
@@ -43,7 +48,7 @@ const notFound = (c: Context) => answer(c, { error: "not_found" });
 
 const idAt = (
   c: Context,
-  name: "id" | "viewId" | "personId",
+  name: "id" | "viewId" | "personId" | "scheduleId" | "deliveryId",
 ): string | null => {
   const id = c.req.param(name) ?? "";
   return UUID.test(id) ? id.toLowerCase() : null;
@@ -200,6 +205,92 @@ export function mountReportBuilderRoutes(
       return withBody(c, parseSaveReportTemplate, async (input) =>
         answer(c, await reports.saveTemplate(actor, siteId, id, input)),
       );
+    },
+  );
+}
+
+export function mountReportScheduleRoutes(
+  gate: RouteGate,
+  schedules: ReportSchedulesService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/schedules",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await schedules.list(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/preview",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseReportScheduleSettings, async (input) =>
+        answer(c, await schedules.preview(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      if (!id || !schedule) return notFound(c);
+      return withBody(c, parseSaveReportSchedule, async (input) =>
+        answer(c, await schedules.save(actor, siteId, id, schedule, input)),
+      );
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/pause",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      return id && schedule
+        ? answer(c, await schedules.pause(actor, siteId, id, schedule))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/resume",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      return id && schedule
+        ? answer(c, await schedules.resume(actor, siteId, id, schedule))
+        : notFound(c);
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      return id && schedule
+        ? answer(c, await schedules.deliveries(actor, siteId, id, schedule))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries/:deliveryId/retry",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const schedule = idAt(c, "scheduleId");
+      const delivery = idAt(c, "deliveryId");
+      return id && schedule && delivery
+        ? answer(
+            c,
+            await schedules.retry(actor, siteId, id, schedule, delivery),
+          )
+        : notFound(c);
     },
   );
 }

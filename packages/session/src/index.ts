@@ -95,6 +95,7 @@ export * from "./report-builder.ts";
 export * from "./report-connections.ts";
 export * from "./report-edits.ts";
 export * from "./report-pages.ts";
+export * from "./report-schedule.ts";
 export * from "./request-suggestions.ts";
 export * from "./requests.ts";
 export * from "./reservation-client.ts";

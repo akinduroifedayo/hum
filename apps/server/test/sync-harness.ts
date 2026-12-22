@@ -61,6 +61,7 @@ import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
 import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportRuns } from "../src/report-runs.ts";
+import { createReportSchedules } from "../src/report-schedules.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
 import { createSitesService } from "../src/sites.ts";
@@ -144,6 +145,7 @@ export function services(
   const push = createPushService({ pool, notifications, relay });
   const backlog = createBacklogService({ pool, now });
   const pmCompliance = createPmComplianceService({ pool, now });
+  const reportRuns = createReportRuns({ pool, backlog, pmCompliance, now });
   return {
     access: pool,
     closeOutDrafts,
@@ -207,7 +209,13 @@ export function services(
     backlog,
     backlogViews: createBacklogViewsService({ pool }),
     reportBuilder: createReportBuilderService({ pool }),
-    reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
+    reportRuns,
+    reportSchedules: createReportSchedules({
+      pool,
+      live: reportRuns.live,
+      mail: null,
+      now,
+    }),
     pmCompliance,
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),

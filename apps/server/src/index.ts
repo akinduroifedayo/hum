@@ -68,6 +68,7 @@ import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createReportBuilderService } from "./report-builder.ts";
 import { createReportRuns } from "./report-runs.ts";
+import { createReportSchedules } from "./report-schedules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
@@ -252,6 +253,7 @@ const push =
     : undefined;
 const backlog = createBacklogService({ pool });
 const pmCompliance = createPmComplianceService({ pool });
+const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
 
 const services = databaseUrl
   ? {
@@ -331,7 +333,15 @@ const services = databaseUrl
       backlog,
       backlogViews: createBacklogViewsService({ pool }),
       reportBuilder: createReportBuilderService({ pool }),
-      reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      reportRuns,
+      reportSchedules: createReportSchedules({
+        pool,
+        live: reportRuns.live,
+        mail:
+          mailSecretKey && mailLinkBase
+            ? { secretKey: mailSecretKey, publicUrl: mailLinkBase }
+            : null,
+      }),
       pmCompliance,
       nameplate: createNameplateService({
         pool,
@@ -404,6 +414,23 @@ const reportRunSweep = services
   ? setInterval(sweepReportRuns, 60 * 1000).unref()
   : undefined;
 void sweepReportRuns();
+
+let sweepingReportSchedules = false;
+const sweepReportSchedules = async () => {
+  if (!services || sweepingReportSchedules) return;
+  sweepingReportSchedules = true;
+  try {
+    await services.reportSchedules.sweep();
+  } catch (err) {
+    console.error("could not run report schedules:", err);
+  } finally {
+    sweepingReportSchedules = false;
+  }
+};
+const reportScheduleSweep = services
+  ? setInterval(sweepReportSchedules, 60 * 1000).unref()
+  : undefined;
+void sweepReportSchedules();
 
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
@@ -600,6 +627,7 @@ const mail =
         pool,
         secretKey: mailSecretKey,
         maySend: mayEmail,
+        compose: services.reportSchedules.compose,
         send: createSmtpSender(mailTarget),
       })
     : null;
@@ -658,6 +686,7 @@ function shutdown() {
   clearInterval(auditCleanup);
   clearInterval(timeSheetExportSweep);
   clearInterval(reportRunSweep);
+  clearInterval(reportScheduleSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);

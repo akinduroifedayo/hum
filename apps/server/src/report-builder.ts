@@ -135,7 +135,7 @@ async function recordsHere(
 }
 
 /** The report as published, if it is the person's own or shared with them now. */
-async function openReport(
+export async function openReport(
   db: Db,
   person: string,
   site: string,
@@ -161,11 +161,11 @@ interface RunPlan {
  * ends. Read the person's access after it: a read in the same statement
  * could miss a revocation it waited for.
  */
-const lockReport = (client: PoolClient, id: string) =>
+export const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
 
 /** As `lockReport`, but runs of one report may start together. */
-const shareReport = (client: PoolClient, id: string) =>
+export const shareReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR SHARE", [id]);
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */

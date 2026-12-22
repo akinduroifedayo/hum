@@ -26,7 +26,7 @@ if (MAIL_SEND_DEADLINE_MS * 2 > MAIL_CLAIM_LEASE_MS)
 export type DueMail = {
   id: string;
   site_id: string;
-  event: NotificationKind | "invite" | "password_reset";
+  event: NotificationKind | "invite" | "password_reset" | "report_schedule";
   recipient_person_id: string | null;
   recipient_address: string;
   record_table: string | null;
@@ -37,6 +37,7 @@ export function createMailDispatcher({
   pool,
   secretKey,
   maySend,
+  compose,
   send,
   now = () => new Date(),
   sendDeadlineMs = MAIL_SEND_DEADLINE_MS,
@@ -45,6 +46,11 @@ export function createMailDispatcher({
   pool: Pool;
   secretKey: Buffer;
   maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
+  /**
+   * Writes a message afresh for this attempt; null sends the queued one. It
+   * runs before `maySend`, so rights lost while it ran still stop the send.
+   */
+  compose?: (mail: DueMail) => Promise<MailMessage | null>;
   send: MailSmtpSender;
   now?: () => Date;
   /** Tests shorten this; production keeps it well inside the lease. */
@@ -95,6 +101,7 @@ export function createMailDispatcher({
         [BATCH_SIZE],
       );
       for (const row of rows) {
+        const composed = await compose?.(row);
         // Started before the claim's transaction, whose start is the stamp
         // the lease counts from: lock waits and checks spend the deadline too.
         const signal = startDeadline();
@@ -127,9 +134,16 @@ export function createMailDispatcher({
         let failure: Awaited<ReturnType<MailSmtpSender>>;
         let sending = false;
         try {
-          const message: MailMessage = JSON.parse(
-            openMailPayload(secretKey, row.site_id, row.id, payload_ciphertext),
-          );
+          const message: MailMessage =
+            composed ??
+            JSON.parse(
+              openMailPayload(
+                secretKey,
+                row.site_id,
+                row.id,
+                payload_ciphertext,
+              ),
+            );
           const password = password_ciphertext
             ? openMailPassword(secretKey, row.site_id, password_ciphertext)
             : null;

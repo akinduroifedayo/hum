@@ -196,7 +196,7 @@ export function createReportRuns({
     });
   }
 
-  function chartReader({ person, site }: Job) {
+  function chartReader({ person, site }: Omit<Job, "id">) {
     const reads = new Map<string, { as_of: string; answer: unknown }>();
     async function once<T>(key: string, load: () => Promise<T>) {
       const seen = reads.get(key) as { as_of: string; answer: T } | undefined;
@@ -283,6 +283,22 @@ export function createReportRuns({
 
   return {
     read,
+
+    /** What the definition shows this person now, kept nowhere; null when they can't read it. */
+    async live(
+      person: string,
+      site: string,
+      { charts }: ReportDefinition,
+    ): Promise<ReportResult[] | null> {
+      const readChart = chartReader({ person, site });
+      const results: ReportResult[] = [];
+      for (const chart of charts) {
+        const result = await readChart(chart);
+        if (!result) return null;
+        results.push(result);
+      }
+      return results;
+    },
 
     async evidence(
       person: string,
