@@ -1,8 +1,12 @@
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  compareReportCalculation,
   firstReportPage,
+  type PmComplianceCycle,
   REPORT_PAGE_ROWS,
   type ReportChart,
+  type ReportComplianceChart,
+  type ReportComplianceResult,
   type ReportDefinition,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
@@ -12,10 +16,12 @@ import {
   type ReportRunSource,
   type ReportRunState,
   reportBacklogResult,
+  reportCalculationDates,
   reportComplianceResult,
   reportEvidence,
   reportEvidencePage,
 } from "@hum/session";
+import type { ReportEffectivePeriod } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs } from "./access.ts";
 import {
@@ -208,20 +214,76 @@ export function createReportRuns({
       reads.set(key, made);
       return made;
     }
+    const cyclesIn = (dates: ReportComplianceChart["dates"]) =>
+      once(JSON.stringify(dates), () =>
+        pmCompliance.cycles(
+          person,
+          site,
+          dates.kind === "days"
+            ? { days: String(dates.days) }
+            : { from: dates.from, to: dates.to },
+        ),
+      );
+    const siteHistory = () =>
+      once("site", async () => {
+        const { rows } = await pool.query<{
+          time_zone: string;
+          recorded_from: Date | null;
+        }>(
+          `SELECT time_zone, (SELECT created_at FROM audit_entry
+             WHERE site_id = $1 ORDER BY id LIMIT 1) AS recorded_from
+           FROM site WHERE id = $1 AND deleted_at IS NULL`,
+          [site],
+        );
+        return rows[0] ?? null;
+      });
+
+    /** Adds the comparison, read with the same access and filters as the chart. */
+    async function compared(
+      result: ReportComplianceResult,
+    ): Promise<ReportResult | null> {
+      const { chart, as_of } = result;
+      const { calculation } = chart;
+      if (!calculation || calculation.comparison.kind === "none") return result;
+      const { answer: history } = await siteHistory();
+      if (!history) return null;
+      const dates = reportCalculationDates(chart, {
+        time_zone: history.time_zone,
+        now: new Date(as_of),
+      });
+      if (!dates) return result;
+      const cycles = new Map<ReportEffectivePeriod, PmComplianceCycle[]>();
+      const periods =
+        dates.state === "dated" ? [dates.current, dates.previous] : [];
+      for (const period of periods) {
+        if (!period) continue;
+        const { from, to } = period;
+        const { range } = result.compliance;
+        if (range.from === from && range.to === to) {
+          cycles.set(period, result.compliance.cycles);
+          continue;
+        }
+        const { answer } = await cyclesIn({ kind: "fixed", from, to });
+        if ("error" in answer) return null;
+        cycles.set(
+          period,
+          reportComplianceResult(chart, as_of, answer).compliance.cycles,
+        );
+      }
+      return {
+        ...result,
+        comparison: compareReportCalculation(calculation, dates, {
+          recorded_from: history.recorded_from?.toISOString() ?? null,
+          cycles: (period) => cycles.get(period) ?? [],
+        }),
+      };
+    }
+
     return async (chart: ReportChart): Promise<ReportResult | null> => {
       if (chart.measure === "pm_compliance") {
-        const { dates } = chart;
-        const { as_of, answer } = await once(JSON.stringify(dates), () =>
-          pmCompliance.cycles(
-            person,
-            site,
-            dates.kind === "days"
-              ? { days: String(dates.days) }
-              : { from: dates.from, to: dates.to },
-          ),
-        );
+        const { as_of, answer } = await cyclesIn(chart.dates);
         if (!("error" in answer))
-          return reportComplianceResult(chart, as_of, answer);
+          return compared(reportComplianceResult(chart, as_of, answer));
         return answer.problem === "after_today"
           ? { source: "unavailable", chart, as_of, reason: "dates_not_reached" }
           : null;

@@ -293,7 +293,7 @@ const undatedComparisons = [
   "full_previous",
 ] as const;
 
-function comparisonOf(value: unknown): ReportComparison {
+export function parseReportComparison(value: unknown): ReportComparison {
   if (kindOf(value) === "custom")
     return { kind: "custom", ...daysOf(value, "comparison") };
   const given = exactly(value, ["kind"], "comparison");
@@ -306,7 +306,7 @@ export function parseReportDates(value: unknown): ReportDates {
   const given = exactly(value, ["period", "comparison"], "dates");
   return {
     period: periodOf(given.period),
-    comparison: comparisonOf(given.comparison),
+    comparison: parseReportComparison(given.comparison),
   };
 }
 

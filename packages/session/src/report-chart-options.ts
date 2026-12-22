@@ -59,7 +59,10 @@ export const reportChartAmounts = ["measure", "share"] as const;
 const precisions = [0, 1, 2] as const;
 
 const reportStacks = [
-  ...REPORT_MEASURES.backlog_count.groups,
+  "priority",
+  "status",
+  "asset",
+  "location",
   "outcome",
 ] as const;
 export type ReportStack = (typeof reportStacks)[number];
@@ -696,6 +699,14 @@ function targetOf(
       : "on_target",
   };
 }
+
+/** The chart's official target, judged on whole figures even when only first rows are here. */
+export const reportChartTarget = (
+  result: ReportResult,
+  options: ReportChartOptions,
+  targets: ReportOfficialTargets,
+): ReportChartTarget =>
+  targetOf(result.chart, options, projectReportChart(result), targets);
 
 type Readable = ReportBacklogResult | ReportComplianceResult;
 

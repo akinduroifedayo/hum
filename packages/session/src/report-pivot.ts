@@ -1,5 +1,6 @@
 import type { BacklogOrder } from "./backlog.ts";
 import { labourEstimate, labourSum, labourTotal } from "./labour-estimate.ts";
+import { SessionViewError } from "./parse.ts";
 import { type PmComplianceCycle, pmComplianceTotals } from "./pm-compliance.ts";
 import {
   groupReportChart,
@@ -8,10 +9,17 @@ import {
   type ReportComplianceResult,
   type ReportGroup,
   type ReportPage,
-  ReportProblem,
   type ReportUnit,
   reportEvidence,
 } from "./report-builder.ts";
+import {
+  countOf,
+  exactly,
+  inField,
+  listOf,
+  oneOf,
+  ReportProblem,
+} from "./report-parse.ts";
 
 type Rank = string | number | null;
 
@@ -121,6 +129,47 @@ export function pivotSettingsProblem({
 
 const isBadCount = (count: number) => !Number.isSafeInteger(count) || count < 1;
 
+/** Reads settings that use only these groupings and measures, or refuses them. */
+export function parsePivotSettings<F extends string, M extends string>(
+  value: unknown,
+  fields: readonly F[],
+  measures: readonly M[],
+): PivotSettings<F, M> {
+  const given = exactly(
+    value,
+    ["rows", "columns", "measures", "sort", "limit"],
+    "pivot",
+  );
+  const fieldOf = (each: unknown) => oneOf(each, fields, "pivot");
+  const measureOf = (each: unknown) => oneOf(each, measures, "pivot");
+  const sort =
+    given.sort === null
+      ? null
+      : exactly(given.sort, ["measure", "direction"], "pivot");
+  const limit =
+    given.limit === null
+      ? null
+      : exactly(given.limit, ["keep", "count", "measure"], "pivot");
+  const settings: PivotSettings<F, M> = {
+    rows: listOf(given.rows, fieldOf, "pivot"),
+    columns: listOf(given.columns, fieldOf, "pivot"),
+    measures: listOf(given.measures, measureOf, "pivot"),
+    sort: sort && {
+      measure: measureOf(sort.measure),
+      direction: oneOf(sort.direction, ["asc", "desc"], "pivot"),
+    },
+    limit: limit && {
+      keep: oneOf(limit.keep, ["top", "bottom"], "pivot"),
+      count: inField("pivot", () => countOf(limit.count, "limit.count")),
+      measure: measureOf(limit.measure),
+    },
+  };
+  if (pivotSettingsProblem(settings)) throw new ReportProblem("pivot");
+  return settings;
+}
+
+export class PivotTooLarge extends SessionViewError {}
+
 /** `n` over `d` to one decimal, halves up, in one step; `d` is above zero. */
 export const pivotTenths = (n: number, d: number): number =>
   Math.floor((20 * n + d) / (2 * d)) / 10;
@@ -221,10 +270,12 @@ export function pivotFigure<T, F extends string, M extends string>(
 /**
  * Every subtotal and total is worked out from its own records, never from the
  * groups inside it, so rates divide summed counts and shared time counts once.
+ * Throws `PivotTooLarge` rather than work out more than `most` cells.
  */
 export function pivotTable<T, F extends string, M extends string>(
   source: PivotSource<T, F, M>,
   settings: PivotSettings<F, M>,
+  most = Number.POSITIVE_INFINITY,
 ): PivotTable<M> {
   const { measures, sort, limit } = settings;
   const rowPlaces = settings.rows.map(source.place);
@@ -270,6 +321,8 @@ export function pivotTable<T, F extends string, M extends string>(
       ? byValue(groups, source.measures[sort.measure], sort.direction)
       : groups;
   });
+  if (columns.length * lines.length > most)
+    throw new PivotTooLarge("pivot_too_large");
   return {
     columns: columns.map((column) => column.header),
     rows: lines.map((node) => ({
@@ -365,6 +418,7 @@ function refuseFirstRows({ page }: { page?: ReportPage }): void {
 export function pivotBacklog(
   result: ReportBacklogResult,
   settings: PivotSettings<ReportGroup, keyof typeof backlogMeasures>,
+  most?: number,
 ): PivotTable<keyof typeof backlogMeasures> {
   refuseFirstRows(result);
   return pivotTable(
@@ -383,6 +437,7 @@ export function pivotBacklog(
       measures: backlogMeasures,
     },
     settings,
+    most,
   );
 }
 
@@ -393,6 +448,7 @@ export function pivotBacklog(
 export function pivotCompliance(
   result: ReportComplianceResult,
   settings: PivotSettings<ReportGroup, keyof typeof complianceMeasures>,
+  most?: number,
 ): PivotTable<keyof typeof complianceMeasures> {
   refuseFirstRows(result);
   return pivotTable(
@@ -411,5 +467,6 @@ export function pivotCompliance(
       measures: complianceMeasures,
     },
     settings,
+    most,
   );
 }
