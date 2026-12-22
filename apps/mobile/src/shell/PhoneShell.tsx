@@ -76,8 +76,18 @@ import {
   type LeadReport,
   leadOn,
 } from "../flags/tip.ts";
+import { HomePanels } from "../home/HomePanels";
+import { HomeEditButton } from "../home/HomeWidgets";
+import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
+import type { PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
-import { type RoleTodayInput, roleTodayOf } from "../home/role-today.ts";
+import {
+  type RoleSection,
+  type RoleTodayInput,
+  roleTodayOf,
+} from "../home/role-today.ts";
+import { phoneHomeDestinations } from "../home/shortcuts.ts";
+import { type HomeOpeners, useBacklogBefore } from "../home/usePhoneHome.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox, RecordRef } from "../inbox/model.ts";
@@ -136,7 +146,11 @@ import {
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
-import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
+import {
+  cancelReasonOf,
+  noWorkOrdersOf,
+  placeOf,
+} from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
 import {
@@ -1188,6 +1202,10 @@ export interface PhoneShellProps {
   recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
   backlogChange?: BacklogChangeStore | null;
+  /** What Home reads live; null for a guest or without the site's records. */
+  phoneHome?: PhoneHome | null;
+  /** Where the shell puts the screens `phoneHome` opens. */
+  homeOpeners?: { current: HomeOpeners };
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1240,6 +1258,8 @@ function Frame({
   recoveryPlan = null,
   backlog = null,
   backlogChange = null,
+  phoneHome = null,
+  homeOpeners,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -1321,6 +1341,9 @@ function Frame({
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
+  const backlogBefore = useBacklogBefore(phoneHome);
+  const homeScroll = useRef(0);
+  const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1349,6 +1372,8 @@ function Frame({
   // A request open on the Requests tab is the open site's.
   useEffect(() => {
     setRequestOpen(null);
+    setHomeLeft(null);
+    homeScroll.current = 0;
   }, [site.id]);
   const plans = held.some((r) => can(r, "planWorkOrders"));
   // Session refresh can change the site before the cleanup effect runs.
@@ -1408,7 +1433,10 @@ function Frame({
     return () => clearTimeout(timer);
   }, [refreshing, refreshingSince]);
   const refreshToday = () => {
-    if (status.connection === "online") setRefreshingSince(Date.now());
+    if (status.connection === "online") {
+      setRefreshingSince(Date.now());
+      void phoneHome?.refresh();
+    }
     onRetrySync();
   };
   const assets = useAssets(locations, site);
@@ -1712,12 +1740,26 @@ function Frame({
     if (id === tab) setScrollTopAsked((n) => n + 1);
     if (id !== "inbox" || tab === "inbox") setInboxNav(null);
     if (id !== "requests" || tab === "requests") setRequestOpen(null);
+    if (id !== tab) {
+      homeScroll.current =
+        id === "home" ? (homeOffset(homeLeft, site.id)?.y ?? 0) : 0;
+      if (id !== "home") setHomeLeft(null);
+    }
     setTab(id);
     setListScrolled(false);
     setLater(null);
   };
-  // A tab opened from `More` goes back to it.
-  useBack(() => selectTab("more"), layout.more.includes(tab));
+  const leaveHome = (id: TabId) => {
+    const offset = { x: 0, y: homeScroll.current };
+    selectTab(id);
+    if (reaches(layout, id)) setHomeLeft({ siteId: site.id, tab: id, offset });
+  };
+  // A tab opened from `More` or a link on Home goes back to it.
+  const fromHome = backToHome(homeLeft, site.id, tab);
+  useBack(
+    () => selectTab(fromHome ? "home" : "more"),
+    fromHome || layout.more.includes(tab),
+  );
 
   const inboxDetail =
     (tab === "inbox" &&
@@ -1945,12 +1987,13 @@ function Frame({
           ),
         }
       : undefined;
+  // The feed is the open site's (and rows with no site), as Hum sent it.
+  const inboxUnread = countUnread(
+    withNotificationsRead(feed?.state.saved?.rows ?? [], swipeRead.held),
+  );
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
-    // The feed is the open site's (and rows with no site), as Hum sent it.
-    unread: countUnread(
-      withNotificationsRead(feed?.state.saved?.rows ?? [], swipeRead.held),
-    ),
+    unread: inboxUnread,
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
     agentProposals: proposals
       ? (proposalsWaiting(proposals.queue.state)?.count ?? 0)
@@ -2082,16 +2125,17 @@ function Frame({
     onScan: reaches(layout, "scan") ? undefined : scan,
   };
   const header = <Header {...headerProps} />;
+  const openMyRequests = () => {
+    if (hasRequestsTab) leaveHome("requests");
+    else {
+      setMyRequestFrom(null);
+      setMyRequestsSite(site.id);
+    }
+  };
   const myRequests = ownRequests ? (
     <MyRequestsEntry
       unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
-      onOpen={() => {
-        if (hasRequestsTab) selectTab("requests");
-        else {
-          setMyRequestFrom(null);
-          setMyRequestsSite(site.id);
-        }
-      }}
+      onOpen={openMyRequests}
     />
   ) : null;
   const openAssetOrder = (id: string) =>
@@ -2156,6 +2200,8 @@ function Frame({
                 orders: workOrders.orders,
                 schedule: workOrders.schedule,
                 crewTime: workOrders.crewTime ?? null,
+                placeName: (order) =>
+                  placeOf(order, workOrders.assets, workOrders.places),
                 flagged: (id) => {
                   if (workOrders.review("work_order", id)) return "review";
                   const late = workOrders.late("work_order", id);
@@ -2188,10 +2234,37 @@ function Frame({
       : null;
   const roleToday = roleInput ? roleTodayOf(roleInput) : null;
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
+  // Hum can list a job before its record reaches this phone.
+  const openHeldOrder = (open: Extract<WorkOrderOpen, { kind: "page" }>) => {
+    if (workOrders?.orders.some((order) => order.id === open.id))
+      setWorkOrderOpen(open);
+    else showMessage(t("mobile.home.m5.jobNotHere"));
+  };
+  const openHomeOrder = (id: string) =>
+    openHeldOrder({ kind: "page", id, fromToday: true });
+  const showPurchase =
+    orderScope && purchaseOrder
+      ? (target: PurchaseTarget | null) =>
+          setPurchaseNotice({ target, scope: orderScope, api: purchaseOrder })
+      : undefined;
+  const closePurchase = () => {
+    setPurchaseNotice(null);
+    void phoneHome?.site?.refresh();
+  };
+  useEffect(() => {
+    if (!homeOpeners) return;
+    homeOpeners.current = {
+      openPickList: workOrders && openHomeOrder,
+      openReceipt:
+        showPurchase &&
+        ((id, allocated) =>
+          showPurchase({ id, kind: allocated ? "allocation" : "order" })),
+    };
+  });
   const roleActions = {
+    backlogBefore,
     onOpenWeek: () => setWorkOrderOpen({ kind: "week", fromToday: true }),
-    onOpenWorkOrder: (id: string) =>
-      setWorkOrderOpen({ kind: "page", id, fromToday: true }),
+    onOpenWorkOrder: openHomeOrder,
     onOpenRequest: (id: string) => {
       if (ownRequests?.siteId != null) ownRequests.onRead(id);
       setMyRequestFrom(id);
@@ -2217,6 +2290,49 @@ function Frame({
       onOpenScreen(id);
     }
   };
+  const editHome = (alone: boolean) =>
+    phoneHome ? (
+      <HomeEditButton
+        home={phoneHome}
+        online={status.connection === "online"}
+        alone={alone}
+      />
+    ) : null;
+  const homePanels = (sections: readonly RoleSection[], edit?: ReactNode) =>
+    phoneHome ? (
+      <HomePanels
+        home={phoneHome}
+        session={session}
+        personId={workOrders?.personId ?? ""}
+        timeZone={site.time_zone}
+        sections={sections}
+        edit={edit}
+        onOpenWorkOrder={openHomeOrder}
+        onOpenBacklog={roleActions.onOpenBacklog}
+        onOpenCompliance={roleActions.onOpenCompliance}
+        onOpenApproval={
+          showPurchase && (({ kind, id }) => showPurchase({ kind, id }))
+        }
+        destinations={phoneHomeDestinations({
+          session,
+          ready,
+          runAdd,
+          selectTab: leaveHome,
+          openWeek: workOrders && roleActions.onOpenWeek,
+          openInboxList: (list) => {
+            leaveHome("inbox");
+            setInboxNav({ siteId: site.id, list });
+          },
+          openScreen,
+          openPurchases: showPurchase && (() => showPurchase(null)),
+          openMyRequests: ownRequests ? openMyRequests : undefined,
+          unread: {
+            inbox: inboxUnread,
+            requests: ownRequests?.unread.size ?? 0,
+          },
+        })}
+      />
+    ) : null;
   // `More`: the tabs that overflowed the bar, `Inbox` first (#857).
   const harness = useContext(PurchaseHarness);
   const purchaseScope =
@@ -2678,9 +2794,14 @@ function Frame({
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets={tab === "reports"}
-              onScroll={(e) =>
-                setListScrolled(e.nativeEvent.contentOffset.y > 0)
+              contentOffset={
+                tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
+              onScroll={(e) => {
+                const { y } = e.nativeEvent.contentOffset;
+                if (tab === "home") homeScroll.current = y;
+                setListScrolled(y > 0);
+              }}
               scrollEventThrottle={16}
               style={[styles.fill, { marginBottom: scrollEndInset }]}
               contentContainerStyle={[
@@ -2716,6 +2837,11 @@ function Frame({
               )}
               {/* Home draws its own title, and this under it (#821). */}
               {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
+              {tab === "home" && !todaySource && !roleFrame && phoneHome ? (
+                <View style={styles.homePanels}>
+                  {homePanels([], editHome(true))}
+                </View>
+              ) : null}
               {tab === "reports" && compliance ? (
                 <View style={ios ? styles.reportEntry : styles.moreFlat}>
                   <PmComplianceEntry
@@ -2730,6 +2856,8 @@ function Frame({
                   syncedAt={syncedAt}
                   timeZone={site.time_zone}
                   entry={myRequests}
+                  edit={editHome(false)}
+                  panels={homePanels(roleFrame.sections)}
                   existing={
                     workOrders ? (
                       workList
@@ -2748,12 +2876,14 @@ function Frame({
                         const under = roleInput
                           ? roleTodayOf({ ...roleInput, plateInProgress })
                           : null;
-                        return under && under.sections.length > 0 ? (
+                        return under &&
+                          (under.sections.length > 0 || phoneHome) ? (
                           <RoleSections
                             key={under.key}
                             sections={under.sections}
                             timeZone={site.time_zone}
                             existing={null}
+                            panels={homePanels(under.sections, editHome(true))}
                             {...roleActions}
                           />
                         ) : null;
@@ -3238,10 +3368,10 @@ function Frame({
             </View>
           )}
           online={status.connection === "online"}
-          onClose={() => setPurchaseNotice(null)}
+          onClose={closePurchase}
           onOpenJob={(id) => {
-            setPurchaseNotice(null);
-            setWorkOrderOpen({ kind: "page", id, returnLabel: tabLabels[tab] });
+            closePurchase();
+            openHeldOrder({ kind: "page", id, returnLabel: tabLabels[tab] });
           }}
         />
       ) : null}
@@ -3321,6 +3451,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { gap: spacing.unit },
   scrolledTitle: { marginBottom: spacing.lg },
+  homePanels: { marginBottom: spacing.lg },
   inboxNavigation: {
     flexDirection: "row",
     flexWrap: "wrap",

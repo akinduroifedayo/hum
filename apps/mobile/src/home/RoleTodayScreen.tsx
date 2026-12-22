@@ -12,23 +12,13 @@ import {
   spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { Children, type ReactNode, useState } from "react";
+import { Children, Fragment, type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { SecondaryAction } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
-import {
-  complianceCopy,
-  homeDetail,
-  rateText,
-  stateText,
-  targetText,
-} from "../pm-compliance/copy.ts";
-import {
-  NumberCard,
-  OfflineLines,
-  StateLine,
-} from "../pm-compliance/PmComplianceScreens";
+import { complianceCopy } from "../pm-compliance/copy.ts";
+import { OfflineLines } from "../pm-compliance/PmComplianceScreens";
 import { UnreadDot } from "../requests/MyRequests";
+import { tabLabels } from "../shell/copy.ts";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
@@ -46,6 +36,7 @@ import {
 } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import { unbroken } from "../work-orders/model.ts";
+import { BacklogCard, ComplianceCard, ReviewCard } from "./HomeCards";
 import {
   type CrewStrip,
   pendingText,
@@ -73,10 +64,16 @@ export interface RoleTodayActions {
   onRetryBacklog: () => void;
   /** Today's Home content, for a duty with no data on the phone yet. */
   existing: ReactNode;
+  /** `HomePanels`: before the existing content, or after the last group. */
+  panels?: ReactNode;
+  /** Opens Ask Hum on Backlog, where AI is on. */
+  onAskBacklog?: (() => void) | undefined;
+  /** The Backlog count Hum recorded for the date it compares with. */
+  backlogBefore?: number | null | undefined;
 }
 
 const words = {
-  title: t("mobile.work-orders.TodayScreen.TodayScreen"),
+  title: tabLabels.home,
   retry: t("mobile.work-orders.TodayScreen.TodayScreen.label"),
   saved: (savedAt: string | null) =>
     t("mobile.home.roleToday.saved", {
@@ -94,11 +91,14 @@ export function RoleTodayScreen({
   syncedAt,
   timeZone,
   entry,
+  edit = null,
   ...actions
 }: {
   today: RoleToday;
   syncedAt: number | null;
   timeZone: string;
+  /** `HomeEditButton`, at the title's end. */
+  edit?: ReactNode;
   /** The My requests entry, under the title as on every Home (#821). */
   entry: ReactNode;
 } & RoleTodayActions) {
@@ -110,11 +110,14 @@ export function RoleTodayScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.title}>
-        <LargeTitle
-          text={words.title}
-          kind="root"
-          maxScale={rootTitleMaxScale}
-        />
+        <View style={styles.titleLine}>
+          <LargeTitle
+            text={words.title}
+            kind="root"
+            maxScale={rootTitleMaxScale}
+          />
+          {edit}
+        </View>
         <MetaLine
           parts={today.facts}
           type="meta"
@@ -169,16 +172,16 @@ export function RoleSections({
   sections: readonly RoleSection[];
   timeZone: string;
 } & RoleTodayActions) {
+  const { panels = null } = actions;
   return (
     <View style={styles.stack}>
       {sections.map((section) => (
-        <SectionView
-          key={section.kind}
-          section={section}
-          timeZone={timeZone}
-          {...actions}
-        />
+        <Fragment key={section.kind}>
+          {section.kind === "existing" ? panels : null}
+          <SectionView section={section} timeZone={timeZone} {...actions} />
+        </Fragment>
       ))}
+      {sections.some(({ kind }) => kind === "existing") ? null : panels}
     </View>
   );
 }
@@ -198,7 +201,26 @@ function SectionView({
         />
       );
     case "backlog":
-      return (
+      return section.answer && section.ages ? (
+        <BacklogCard
+          answer={section.answer}
+          ages={section.ages}
+          before={
+            section.note === null ? (actions.backlogBefore ?? null) : null
+          }
+          onOpenWorkOrder={actions.onOpenWorkOrder}
+          onOpenBacklog={actions.onOpenBacklog}
+          onAsk={actions.onAskBacklog}
+          notes={
+            <KeptNote
+              section={section}
+              timeZone={timeZone}
+              failed={backlogCopy.loadFailed}
+              onRetry={actions.onRetryBacklog}
+            />
+          }
+        />
+      ) : (
         <BacklogGroup section={section} actions={actions} timeZone={timeZone} />
       );
     case "crew":
@@ -879,19 +901,11 @@ function ReviewGroup({ section, actions }: GroupProps<"review">) {
   if (section.quiet)
     return <QuietLine text={section.quiet} spaceAbove={spacing.lg} />;
   return (
-    <View style={styles.section}>
-      <Heading text={section.title} />
-      <Group>
-        {section.rows.map((row, i) => (
-          <WorkOrderRow
-            key={row.id}
-            row={{ ...row, meta: [row.reason] }}
-            first={i === 0}
-            onOpen={actions.onOpenWorkOrder}
-          />
-        ))}
-      </Group>
-    </View>
+    <ReviewCard
+      rows={section.rows}
+      lifted={section.lifted}
+      onOpen={actions.onOpenWorkOrder}
+    />
   );
 }
 
@@ -1051,78 +1065,15 @@ function ComplianceGroup({
         />
       </Card>
     );
-  const { site } = answer;
-  if (section.lifted)
-    return (
-      <View style={styles.section}>
-        <NumberCard
-          site={site}
-          tone={section.tone}
-          lifted
-          sentence={homeDetail(site)}
-          more={null}
-        >
-          <SecondaryAction
-            label={complianceCopy.openReport}
-            onPress={actions.onOpenCompliance}
-          />
-        </NumberCard>
-        {notes}
-      </View>
-    );
-  const detail =
-    site.rate === null ? complianceCopy.nothingDue : homeDetail(site);
-  const target = site.target === null ? null : targetText(site.target);
   return (
-    <View style={styles.section}>
-      <Group>
-        <Press
-          label={[
-            complianceCopy.title,
-            section.period,
-            detail,
-            site.rate === null ? null : rateText(site.rate),
-            target,
-            stateText(site.state),
-          ]
-            .filter(Boolean)
-            .join(", ")}
-          onPress={actions.onOpenCompliance}
-          style={styles.row}
-        >
-          <View style={styles.rowText}>
-            <HumText type="row-title" color={colors.textPrimary}>
-              {complianceCopy.title}
-            </HumText>
-            {section.period ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {section.period}
-              </HumText>
-            ) : null}
-            <HumText type="body" color={colors.textSecondary}>
-              {detail}
-            </HumText>
-            {target ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {target}
-              </HumText>
-            ) : null}
-            <StateLine state={site.state} tone={section.tone} />
-          </View>
-          {site.rate === null ? null : (
-            <HumText
-              type="title-section"
-              color={colors.textPrimary}
-              style={styles.tabular}
-            >
-              {rateText(site.rate)}
-            </HumText>
-          )}
-          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
-        </Press>
-      </Group>
-      {notes}
-    </View>
+    <ComplianceCard
+      site={answer.site}
+      period={section.period}
+      tone={section.tone}
+      lifted={section.lifted}
+      onOpen={actions.onOpenCompliance}
+      notes={notes}
+    />
   );
 }
 
@@ -1131,6 +1082,13 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.lg },
   section: { gap: spacing.md },
   title: { gap: spacing.unit },
+  titleLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   tabular: { fontVariant: ["tabular-nums"] },
