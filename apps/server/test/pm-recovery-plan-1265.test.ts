@@ -12,6 +12,7 @@ import {
   type WorkOrder,
 } from "@hum/session";
 import { runPmSweep } from "../src/pms.ts";
+import { createWeekDrafts } from "../src/week-draft.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderUpdate,
@@ -304,6 +305,87 @@ it("suggests on-time slots without writing, and explains what it holds", async (
   });
   assert.deepEqual(await placed(belt), ["scheduled", WED]);
   assert.equal(outcomeOf(await planFor(), belt), undefined);
+});
+
+const THU = "2026-12-17";
+
+/** The site's only shift becomes Thursday night, 22:00 to 06:00 on Friday. */
+const onlyThursdayNight = () =>
+  api("Planner", "PATCH", `/api/sites/${site}/shifts/${shift}`, {
+    version: 1,
+    start_time: "22:00",
+    end_time: "06:00",
+    rotation_kind: "weekly",
+    days_of_week: [4],
+  });
+
+it("neither suggests nor confirms a night shift that runs past the window's end", async () => {
+  await onlyThursdayNight();
+  const belt = await makeJob("Belt B-1", 5);
+  assert.equal(outcomeOf(await planFor(), belt), "no_open_slot");
+  const rows = [await placement(belt, THU)];
+  const refused = await confirm("Planner", rows);
+  assert.equal(refused.status, 409);
+  assert.deepEqual(refused.data, {
+    error: "draft_invalid",
+    rows: [
+      {
+        work_order_id: belt,
+        reason:
+          "No on-time shift has enough open hours. Choose a shift yourself.",
+      },
+    ],
+  });
+  assert.deepEqual(await placed(belt), ["planned", null]);
+  assert.equal((await orderAt(belt)).version, rows[0]?.version);
+});
+
+it("confirms night work that ends at midnight, and rechecks an edited start time", async () => {
+  await onlyThursdayNight();
+  const belt = await makeJob("Belt B-1", 2);
+  assert.equal(outcomeOf(await planFor(), belt), "slot");
+  const row = await placement(belt, THU);
+  const later = await confirm("Planner", [
+    { ...row, scheduled_start_time: "22:30" },
+  ]);
+  assert.equal(later.status, 409);
+  assert.equal(errorOf(later.data), "draft_invalid");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+
+  const exact = await confirm("Planner", [
+    { ...row, scheduled_start_time: "22:00" },
+  ]);
+  assert.equal(exact.status, 200, JSON.stringify(exact.data));
+  assert.deepEqual(await placed(belt), ["scheduled", THU]);
+});
+
+it("still lets a Planner place work by hand on a night that runs past the window", async () => {
+  await onlyThursdayNight();
+  const belt = await makeJob("Belt B-1", 5);
+  const fan = await makeJob("Fan F-2", 5);
+  const change = byHand(THU);
+  const byRecovery = await confirmByHand(
+    await reviewByHand(belt, change),
+    change,
+  );
+  assert.deepEqual(byRecovery, { status: 200, data: { saved: 1 } });
+  assert.deepEqual(await placed(belt), ["scheduled", THU]);
+
+  const drafts = createWeekDrafts({
+    pool: h.appPool,
+    gateway: {
+      ready: async () => false,
+      send: async () => ({ sent: false, reason: "site_off" }),
+    },
+    now: () => clock.getTime(),
+  });
+  assert.deepEqual(
+    await drafts.confirm(person("Planner"), site, WEEK, [
+      await placement(fan, THU),
+    ]),
+    { scheduled: 1, left_in_backlog: 0 },
+  );
+  assert.deepEqual(await placed(fan), ["scheduled", THU]);
 });
 
 it("lets only a Planner apply it: a Manager alone reads it and is refused", async () => {

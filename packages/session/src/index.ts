@@ -106,6 +106,7 @@ export * from "./sample-session.ts";
 export * from "./schedule.ts";
 export * from "./serial-spares.ts";
 export * from "./session-status.ts";
+export * from "./shift-instants.ts";
 export * from "./show-more.ts";
 export * from "./sites.ts";
 export * from "./spoken.ts";

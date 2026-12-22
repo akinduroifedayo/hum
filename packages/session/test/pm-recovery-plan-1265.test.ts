@@ -136,6 +136,7 @@ function input(
   return {
     weekStart: WEEK,
     now: { today: WEEK, time: "05:00" },
+    timeZone: "UTC",
     recovery: jobs.map((j) => j.row),
     orders: [...jobs.map((j) => j.order), ...others],
     pms: jobs.map((j) => j.pm),
@@ -167,6 +168,214 @@ const taken = (id: string, hours: number | null, day = TUE) =>
     crew_id: "c-a",
     estimated_hours: hours,
   });
+
+const NIGHT: SiteShift = {
+  ...DAY,
+  id: "s-night",
+  name: "Night",
+  start_time: "22:00",
+  end_time: "06:00",
+  days_of_week: [1, 2, 3, 4, 5, 6, 7],
+  effective_on: "2026-01-05",
+};
+const NIGHT_CREW: SiteCrew = { ...CREW, id: "c-n", shift_id: "s-night" };
+
+const nights = (
+  jobs: readonly Job[],
+  over: Partial<RecoveryPlanInput> = {},
+  others: readonly WorkOrder[] = [],
+) => input(jobs, { shifts: [NIGHT], crews: [NIGHT_CREW], ...over }, others);
+
+const atNight = (id: string, day: string, start?: string | null) => ({
+  work_order_id: id,
+  day,
+  shift_id: "s-night",
+  crew_id: "c-n",
+  ...(start === undefined ? {} : { scheduled_start_time: start }),
+});
+
+const HELD = { kind: "held", reason: { kind: "no_open_slot" } };
+const problemsOf = (
+  at: RecoveryPlanInput,
+  ...placements: Parameters<typeof recoveryPlacementProblems>[1]
+) => recoveryPlacementProblems(at, placements).map((p) => p.problem);
+
+const lasting = (
+  hours: number,
+  from: string,
+  through: string,
+  id = "belt",
+  pm: Partial<WeekPm> = {},
+) => job(id, { from, through, pm, order: { estimated_hours: hours } });
+
+describe("suggested recovery work finishes inside its window (#1265)", () => {
+  it("fits a night shift only up to midnight on the last on-time day", () => {
+    for (const [hours, fits] of [
+      [2, true],
+      [2.25, false],
+      [5, false],
+    ] as const) {
+      const at = nights([lasting(hours, WED, WED)]);
+      assert.deepEqual(shown(at), [["belt", fits ? WED : "no_open_slot"]]);
+      assert.deepEqual(
+        problemsOf(at, atNight("belt", WED)),
+        fits ? [] : [HELD],
+        `${hours} h`,
+      );
+    }
+  });
+
+  it("uses the night before when the work can finish the next morning", () => {
+    const at = nights([lasting(5, TUE, WED)]);
+    assert.deepEqual(shown(at), [["belt", TUE]]);
+    assert.deepEqual(problemsOf(at, atNight("belt", TUE)), []);
+    assert.deepEqual(problemsOf(at, atNight("belt", WED)), [HELD]);
+  });
+
+  it("does not cut a shift short when the window has no forecast end", () => {
+    const open = lasting(8, WED, WED, "belt", {
+      window: {
+        kind: "days",
+        from: WED,
+        through: null,
+        forecast: true,
+        opened: false,
+      },
+    });
+    assert.deepEqual(shown(nights([open])), [["belt", WED]]);
+  });
+
+  it("counts the crew's other work before the window ends", () => {
+    const busy = (hours: number) =>
+      order("busy", {
+        status: "scheduled",
+        scheduled_day: WED,
+        scheduled_shift_id: "s-night",
+        crew_id: "c-n",
+        estimated_hours: hours,
+      });
+    const belt = lasting(1, WED, WED);
+    const fits = nights([belt], {}, [busy(1)]);
+    assert.deepEqual(shown(fits), [["belt", WED]]);
+    assert.deepEqual(problemsOf(fits, atNight("belt", WED)), []);
+    const over = nights([belt], {}, [busy(1.5)]);
+    assert.deepEqual(shown(over), [["belt", "no_open_slot"]]);
+    assert.deepEqual(problemsOf(over, atNight("belt", WED)), [HELD]);
+
+    const batch = nights([
+      lasting(1.5, WED, WED),
+      lasting(1, WED, WED, "pump"),
+    ]);
+    assert.deepEqual(
+      problemsOf(batch, atNight("belt", WED), atNight("pump", WED)),
+      [HELD],
+    );
+  });
+
+  it("holds a group to the window that ends first", () => {
+    const pm = { asset_id: "asset-g", group_key: `asset-g:${WEEK}` };
+    const pair = (hours: number) =>
+      nights([
+        lasting(1, WED, WED, "g1", pm),
+        lasting(hours, WED, "2026-12-10", "g2", pm),
+      ]);
+    assert.deepEqual(shown(pair(1)), [
+      ["g1", WED],
+      ["g2", WED],
+    ]);
+    assert.deepEqual(problemsOf(pair(3), atNight("g2", WED)), [HELD]);
+  });
+
+  it("rechecks a start time the Planner set or kept", () => {
+    const last = nights([lasting(1, WED, WED)]);
+    assert.deepEqual(problemsOf(last, atNight("belt", WED, "23:00")), []);
+    for (const start of ["23:01", "00:00"])
+      assert.deepEqual(
+        problemsOf(last, atNight("belt", WED, start)),
+        [HELD],
+        start,
+      );
+
+    const before = nights([lasting(2, TUE, WED)]);
+    assert.deepEqual(problemsOf(before, atNight("belt", TUE, "04:00")), []);
+    for (const start of ["04:01", "14:00", "21:00"])
+      assert.deepEqual(
+        problemsOf(before, atNight("belt", TUE, start)),
+        [HELD],
+        start,
+      );
+
+    const kept = job("belt", {
+      from: WED,
+      order: {
+        estimated_hours: 1,
+        scheduled_day: "2026-12-10",
+        scheduled_shift_id: "s-night",
+        scheduled_start_time: "23:30",
+      },
+    });
+    assert.deepEqual(shown(nights([kept])), [["belt", "no_open_slot"]]);
+    assert.deepEqual(problemsOf(nights([kept]), atNight("belt", WED)), [HELD]);
+    assert.deepEqual(
+      problemsOf(nights([kept]), atNight("belt", WED, null)),
+      [],
+    );
+  });
+
+  it("counts the hours a night really has when the clocks change", () => {
+    const night = (
+      week: string,
+      hours: number,
+      from: string,
+      through: string,
+      timeZone: string,
+    ) =>
+      nights([lasting(hours, from, through)], {
+        weekStart: week,
+        now: { today: week, time: "05:00" },
+        timeZone,
+      });
+    const spring = (hours: number) =>
+      night("2026-03-02", hours, "2026-03-07", "2026-03-08", "America/Chicago");
+    const forward = (start?: string) => atNight("belt", "2026-03-07", start);
+    assert.deepEqual(shown(spring(7)), [["belt", "2026-03-07"]]);
+    assert.deepEqual(problemsOf(spring(7), forward()), []);
+    assert.deepEqual(shown(spring(7.5)), [["belt", "no_open_slot"]]);
+    assert.deepEqual(problemsOf(spring(7.5), forward()), [HELD]);
+    assert.deepEqual(problemsOf(spring(4), forward("01:00")), []);
+    assert.deepEqual(problemsOf(spring(5), forward("01:00")), [HELD]);
+
+    const autumn = (hours: number) =>
+      night("2026-10-26", hours, "2026-10-31", "2026-11-01", "America/Chicago");
+    const back = (start?: string) => atNight("belt", "2026-10-31", start);
+    assert.deepEqual(problemsOf(autumn(8), back()), []);
+    assert.deepEqual(problemsOf(autumn(6), back("01:00")), []);
+    assert.deepEqual(problemsOf(autumn(6.5), back("01:00")), [HELD]);
+  });
+
+  it("ends the window at the first moment of the next day when midnight is skipped or repeats", () => {
+    for (const [timeZone, week, saturday] of [
+      ["Asia/Beirut", "2026-03-23", "2026-03-28"],
+      ["America/Havana", "2026-10-26", "2026-10-31"],
+    ] as const)
+      for (const [hours, problems] of [
+        [2, []],
+        [2.5, [HELD]],
+      ] as const)
+        assert.deepEqual(
+          problemsOf(
+            nights([lasting(hours, saturday, saturday)], {
+              weekStart: week,
+              now: { today: week, time: "05:00" },
+              timeZone,
+            }),
+            atNight("belt", saturday),
+          ),
+          problems,
+          `${timeZone} ${hours} h`,
+        );
+  });
+});
 
 describe("suggested recovery plan (#1265)", () => {
   it("puts late work first with no slot, then criticality, then the time left", () => {

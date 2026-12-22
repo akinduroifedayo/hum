@@ -131,6 +131,7 @@ async function planInputAt(
   return {
     weekStart,
     now: { today, time: siteClock(now, zone) },
+    timeZone: zone,
     recovery: pmRecoveryRows(await openJobs(db, site, now), today),
     orders,
     pms: await weekPmsAt(db, site, weekStart, orders, now),
@@ -179,8 +180,8 @@ export async function readPmRecoverySuggestion(
 
 /**
  * Schedules a reviewed recovery plan, or none of it. Unlike Draft week, each
- * placement must still be on time and fit with the rest of the batch, and one
- * that changes a locked week's plan needs the Planner's reason.
+ * placement must still finish on time and fit with the rest of the batch, and
+ * one that changes a locked week's plan needs the Planner's reason.
  */
 export async function confirmPmRecoverySuggestion(
   pool: Pool,

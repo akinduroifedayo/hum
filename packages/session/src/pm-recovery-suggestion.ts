@@ -4,18 +4,23 @@ import { isObject } from "./parse.ts";
 import {
   buildPlannerWeek,
   isBacklogOrder,
+  type PlacementPreview,
   previewPlacement,
   weekDaysOf,
   weekStartOf,
 } from "./planner-week.ts";
 import type { PmRecoveryRow, PmRecoveryStatus } from "./pm-recovery.ts";
 import {
+  addDays,
   dayLabel,
   isDay,
+  isOvernight,
   liveCrews,
   type SiteCrew,
   type SiteShift,
 } from "./schedule.ts";
+import { shiftRun, wallInstant } from "./shift-instants.ts";
+import { siteDayBoundary } from "./sites.ts";
 import {
   type DraftPlacement,
   type HeldPm,
@@ -36,6 +41,7 @@ export interface RecoveryPlanInput {
   weekStart: string;
   /** The site's day and `HH:MM` now. */
   now: { today: string; time: string };
+  timeZone: string;
   recovery: readonly PmRecoveryRow[];
   orders: readonly WorkOrder[];
   pms: readonly WeekPm[];
@@ -48,8 +54,11 @@ export interface RecoveryPlanInput {
 export type RecoveryPlacement = Pick<
   DraftPlacement,
   "work_order_id" | "day" | "shift_id" | "crew_id"
->;
-type Slot = Omit<RecoveryPlacement, "work_order_id">;
+> & {
+  /** `HH:MM`; absent keeps the work order's. */
+  scheduled_start_time?: string | null;
+};
+type Slot = Pick<DraftPlacement, "day" | "shift_id" | "crew_id">;
 
 export interface RecoveryPlanJob {
   work_order_id: string;
@@ -88,6 +97,8 @@ interface Standing {
   status: PmRecoveryStatus | null;
   hold: WeekPmHold | null;
   onTimeDays: string[];
+  /** The last day of its window, or of its group's shared one. Null with no known end. */
+  lastOnTimeDay: string | null;
 }
 
 const closesOn = (pm: WeekPm | null) =>
@@ -143,6 +154,7 @@ function standingsOf(input: RecoveryPlanInput): Standing[] {
         status: late ? "late" : row.status,
         hold: initialRecoveryHold(order, pm, late),
         onTimeDays: [],
+        lastOnTimeDay: null,
       },
     ];
   });
@@ -163,6 +175,7 @@ function standingsOf(input: RecoveryPlanInput): Standing[] {
     standing.onTimeDays = left.filter(
       (day) => pmPlacementReading({ window }, day) === "on_time",
     );
+    standing.lastOnTimeDay = window?.kind === "days" ? window.through : null;
     if (standing.onTimeDays.length === 0)
       standing.hold = { kind: "outside_window" };
   }
@@ -194,12 +207,15 @@ function rankedByRecoveryPriority(
 
 const FINISHED: readonly string[] = ["complete", "closed", "cancelled"];
 
-function spareAfter(
+type OpenSlot = Extract<PlacementPreview, { ok: true }>;
+
+/** The slot with `members` in it, or null when its shift or crew can't take them. */
+function openSlot(
   input: RecoveryPlanInput,
   orders: readonly WorkOrder[],
   members: readonly [WorkOrder, ...WorkOrder[]],
   { day, shift_id, crew_id }: Slot,
-): number | null {
+): OpenSlot | null {
   const { shifts, crews, now } = input;
   const preview = previewPlacement({
     order: members,
@@ -232,28 +248,65 @@ function spareAfter(
         ? order.crew_id === crew_id
         : order.crew_id === null && order.scheduled_shift_id === shift_id),
   );
-  return unknownLoad ? null : preview.availableHours - preview.afterPlanned;
+  return unknownLoad ? null : preview;
+}
+
+const HOUR = 3_600_000;
+
+/**
+ * Whether the work ends within both its shift and its window, in elapsed
+ * hours, so a night when the clocks change has the hours it really has. The
+ * crew's other work in the shift counts as done first. A window ends when its
+ * last day does at the site.
+ */
+function finishesOnTime(
+  { day, shift, members, afterPlanned }: OpenSlot,
+  lastOnTimeDay: string | null,
+  timeZone: string,
+): boolean {
+  const run = shiftRun(shift, day, timeZone);
+  if (!run) return false;
+  const opens = run.from.getTime();
+  const windowEnd =
+    lastOnTimeDay === null
+      ? Number.POSITIVE_INFINITY
+      : Date.parse(siteDayBoundary(addDays(lastOnTimeDay, 1), timeZone));
+  const closes = Math.min(run.to.getTime(), windowEnd);
+  const fits = (from: number, hours: number) =>
+    from + Math.round(hours * HOUR) <= closes;
+  return (
+    fits(opens, afterPlanned) &&
+    members.every(({ scheduled_start_time: start, estimated_hours }) => {
+      if (!start) return true;
+      const nextDay = isOvernight(shift) && start < shift.start_time;
+      const startDay = nextDay ? addDays(day, 1) : day;
+      const from = wallInstant(`${startDay} ${start}`, timeZone).getTime();
+      return from >= opens && fits(from, estimated_hours ?? 0);
+    })
+  );
 }
 
 function bestSlot(
   input: RecoveryPlanInput,
   orders: readonly WorkOrder[],
   members: readonly [WorkOrder, ...WorkOrder[]],
-  days: readonly string[],
+  { onTimeDays, lastOnTimeDay }: Standing,
 ): Slot | null {
   const { weekStart, shifts, crews } = input;
   const week = buildPlannerWeek({ weekStart, orders, shifts, crews });
   const slots = week.rows
     .flatMap((row) => row.cells)
     .flatMap((cell) => {
-      if (!cell.shiftId || !days.includes(cell.day)) return [];
+      if (!cell.shiftId || !onTimeDays.includes(cell.day)) return [];
       const slot: Slot = {
         day: cell.day,
         shift_id: cell.shiftId,
         crew_id: cell.crewId,
       };
-      const spare = spareAfter(input, orders, members, slot);
-      return spare === null ? [] : [{ slot, spare }];
+      const open = openSlot(input, orders, members, slot);
+      return open && finishesOnTime(open, lastOnTimeDay, input.timeZone)
+        ? [{ slot, spare: open.availableHours - open.afterPlanned }]
+        : [];
     })
     .sort((a, b) => compareText(a.slot.day, b.slot.day) || b.spare - a.spare);
   const own = slots.find(({ slot }) =>
@@ -296,7 +349,7 @@ export function pmRecoveryPlan(input: RecoveryPlanInput): RecoveryPlanJob[] {
       input,
       orders,
       [first.order, ...rest.map((s) => s.order)],
-      first.onTimeDays,
+      first,
     );
     if (!slot) return false;
     const ids = new Set(members.map((s) => s.order.id));
@@ -353,8 +406,13 @@ export function recoveryPlacementProblems(
     if (standing.hold) return refuse({ kind: "held", reason: standing.hold });
     if (!standing.onTimeDays.includes(placement.day))
       return refuse({ kind: "held", reason: { kind: "outside_window" } });
-    if (spareAfter(input, orders, [standing.order], placement) === null)
-      return refuse({ kind: "taken" });
+    const { scheduled_start_time = standing.order.scheduled_start_time } =
+      placement;
+    const order = { ...standing.order, scheduled_start_time };
+    const open = openSlot(input, orders, [order], placement);
+    if (!open) return refuse({ kind: "taken" });
+    if (!finishesOnTime(open, standing.lastOnTimeDay, input.timeZone))
+      return refuse({ kind: "held", reason: { kind: "no_open_slot" } });
     orders = withPlaced(orders, new Set([work_order_id]), placement);
     return [];
   });
