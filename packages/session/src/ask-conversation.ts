@@ -4,6 +4,7 @@ import {
   type AskOutcome,
   type AskRequest,
   type AskScope,
+  askAnswersScope,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
 } from "./ask.ts";
@@ -115,7 +116,9 @@ export function askConversation({
         return answer ? [{ question, answer }] : [];
       });
       const whole =
-        turns.length === questions.length && answers.length === turns.length;
+        turns.length === questions.length &&
+        answers.length === turns.length &&
+        askAnswersScope(current.scope, as_of);
       const kept = current.view === "open" ? turns : [];
       current.verified = whole ? { names, as_of, turns: kept } : null;
       if (whole) current.access = access;

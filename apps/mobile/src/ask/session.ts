@@ -16,18 +16,19 @@ import {
   type WorkOrderDraft,
 } from "@hum/session";
 import type { NativePlatform } from "@hum/tokens";
+import type { BacklogRange } from "../backlog/api.ts";
 import { chip, largeTextScale } from "../shell/layout.ts";
 
 const CLOSED: AskState = { kind: "closed", ended: null };
 
-/** The whole site as seen from Home, Reports or Backlog. */
+/** The whole site as seen from Home, Reports or Backlog, now or on the dates shown. */
 export const askWholeSite = (
   source: AskFilterSource,
-  from: string | null = null,
+  dates: BacklogRange | null = null,
 ): AskScope => ({
   source,
   filters: openingBacklogView.filters,
-  from,
+  ...(dates ? { from: dates.from, to: dates.to } : { from: null }),
 });
 
 /**
@@ -70,6 +71,7 @@ export function sameAskScope(a: AskScope, b: AskScope): boolean {
   return (
     a.source === b.source &&
     a.from === b.from &&
+    a.to === b.to &&
     a.filters.asset === b.filters.asset &&
     a.filters.location === b.filters.location &&
     a.filters.priority === b.filters.priority &&

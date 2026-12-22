@@ -70,10 +70,12 @@ const cited = (answer: AskAnswer | undefined) => {
 const over = (
   filters: Partial<typeof openingBacklogView.filters> = {},
   from: string | null = null,
+  to?: string,
 ): AskScope => ({
   source: "backlog",
   filters: { ...openingBacklogView.filters, ...filters },
   from,
+  ...(to === undefined ? {} : { to }),
 });
 
 async function newSite(name: string) {
@@ -279,6 +281,97 @@ it("compares with the period it started from, or discloses the gap", async () =>
   };
   assert.deepEqual(await before(from), { as_of: from, count: 1 });
   assert.equal((await before("2020-01-01T00:00:00Z"))?.count, null);
+});
+
+it("answers a dated scope on both its dates, whatever changed since", async () => {
+  const { site, line3, line4 } = await newSite("Example Ask 23");
+  const planner = person("Planner");
+  const first = await makeOrder(site, line3.asset);
+  await makeOrder(site, line4.asset);
+  const from = await instantBetweenWrites();
+  const second = await makeOrder(site, line3.asset);
+  const to = await instantBetweenWrites();
+  const later = await makeOrder(site, line3.asset);
+  await withActor(h.appPool, h.admin, async (tx) => {
+    await tx.client.query(
+      "SELECT set_config('hum.reason', 'Sample reason', true)",
+    );
+    await updateRecord(tx, "work_order", first, {
+      priority: 1,
+      lead_id: planner,
+    });
+  });
+
+  const onLine3 = { location: line3.location };
+  const questions = ["show jobs", "show P1"];
+  const dated = await ask(
+    "Viewer",
+    site,
+    over(onLine3, from, to),
+    ...questions,
+  );
+  assert.equal(dated.as_of, to);
+  assert.deepEqual(cited(dated.answers[0]), [first, second].sort());
+  assert.deepEqual(cited(dated.answers[1]), []);
+  assert.partialDeepStrictEqual(dated.answers[0], {
+    before: { as_of: from, count: 1 },
+  });
+
+  const now = await ask("Viewer", site, over(onLine3, from), ...questions);
+  assert.ok(now.as_of > to);
+  assert.deepEqual(cited(now.answers[0]), [first, second, later].sort());
+  assert.deepEqual(cited(now.answers[1]), [first]);
+
+  const assigned = { assignee: planner };
+  const unnamed = await ask(
+    "Viewer",
+    site,
+    over(assigned, null, to),
+    "show jobs",
+  );
+  assert.deepEqual(cited(unnamed.answers[0]), []);
+  assert.doesNotMatch(unnamed.names.join(), /Sample Planner/);
+  const named = await ask("Viewer", site, over(assigned), "show jobs");
+  assert.deepEqual(cited(named.answers[0]), [first]);
+  assert.deepEqual(named.names, ["Sample Planner"]);
+  assert.equal(sent, 0);
+});
+
+it("can't answer as of a time before the site's records", async () => {
+  const { site, line3 } = await newSite("Example Ask 24");
+  await makeOrder(site, line3.asset);
+  const { answers } = await ask(
+    "Viewer",
+    site,
+    over({}, null, "2020-01-01T00:00:00.000Z"),
+    "show jobs",
+  );
+  assert.deepEqual(answers, [{ kind: "unavailable" }]);
+});
+
+it("opens a dated scope only with access now, and only at its own site", async () => {
+  const here = await newSite("Example Ask 25");
+  const there = await newSite("Example Ask 26");
+  await makeOrder(here.site, here.line3.asset);
+  const to = await instantBetweenWrites();
+  const refused = { status: 404, data: { error: "not_found" } };
+  assert.deepEqual(
+    await post("Viewer", here.site, {
+      scope: over({ location: there.line3.location }, null, to),
+      access: null,
+      questions: ["show jobs"],
+    }),
+    refused,
+  );
+  const scope = over({}, null, to);
+  const { access } = await ask("Viewer", here.site, scope, "show jobs");
+  const again = { scope, access, questions: ["show jobs"] };
+  await setRoles(here.member("Viewer"), ["Requester"]);
+  assert.deepEqual(await post("Viewer", here.site, again), refused);
+  await setRoles(here.member("Viewer"), ["Viewer"]);
+  assert.deepEqual(await reply("Viewer", here.site, again), {
+    state: "changed",
+  });
 });
 
 it("answers about a job, or its asset when asked", async () => {
@@ -637,6 +730,14 @@ it("refuses a request it can't read whole", async () => {
     { scope, access: null, questions: [1] },
     { scope: over({}, "yesterday"), access: null, questions: [] },
     { scope: over({}, "2999-01-01T00:00:00Z"), access: null, questions: [] },
+    ...["2999-01-01T00:00:00Z", "2026-02-30T00:00:00Z", "2026-01-01"].map(
+      (to) => ({ scope: over({}, null, to), access: null, questions: [] }),
+    ),
+    {
+      scope: over({}, "2026-01-02T00:00:00Z", "2026-01-01T00:00:00Z"),
+      access: null,
+      questions: [],
+    },
     { scope: { source: "pump", id: line3.asset }, access: null, questions: [] },
   ])
     assert.equal(

@@ -58,6 +58,7 @@ import {
   askedRefusal,
   askedStillStands,
   askPlace,
+  backlogAskDates,
   backlogChangeScope,
   homeChangeScope,
   mayOpenAsked,
@@ -2488,10 +2489,7 @@ export function Shell({
         reportView === "backlog" && !reportPage
           ? {
               filters: backlog.view.filters,
-              from:
-                backlogChange.answer?.before.state === "available"
-                  ? backlogChange.answer.before.as_of
-                  : null,
+              ...backlogAskDates(backlogChange),
             }
           : null,
     }),
@@ -3504,7 +3502,7 @@ export function Shell({
                   onOpenOrder={openBacklogOrder}
                   onAsk={
                     ask.enabled
-                      ? (from) => ask.open(backlogChangeScope(from))
+                      ? (dates) => ask.open(backlogChangeScope(dates))
                       : undefined
                   }
                 />

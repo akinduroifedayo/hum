@@ -1,6 +1,7 @@
 import { recordText } from "@hum/i18n/session";
 import {
   type AskAnswer,
+  type AskDates,
   type AskQuestion,
   type AskReply,
   type AskRequest,
@@ -233,7 +234,7 @@ async function namesOf(
   site: string,
   scope: AskScope,
   job: JobRow | null,
-  current: () => Promise<readonly BacklogOrder[] | null>,
+  scoped: () => Promise<readonly BacklogOrder[] | null>,
 ): Promise<string[] | null> {
   if (scope.source === "work_order")
     return job && [askRecordText({ code: job.code, name: job.title })];
@@ -251,7 +252,7 @@ async function namesOf(
   if (level) names.push(backlogPriorityText(level));
   if (filters.assignee !== null) {
     // A person is named only by the jobs shown here, never by id alone.
-    const { assignee } = backlogChoices((await current()) ?? [], filters);
+    const { assignee } = backlogChoices((await scoped()) ?? [], filters);
     names.push(
       assignee.find(({ id }) => id === filters.assignee)?.name ?? null,
     );
@@ -299,9 +300,15 @@ export function createAskService({
       const request = requestOf(body);
       if (!request) return BAD_REQUEST;
       const { scope, questions } = request;
-      const asked = "filters" in scope ? scope.from : null;
-      const from = asked === null ? null : instantOf(asked, clock);
-      if (asked !== null && from === null) return BAD_REQUEST;
+      const asked: AskDates = "filters" in scope ? scope : { from: null };
+      const from = asked.from === null ? null : instantOf(asked.from, clock);
+      const to = asked.to === undefined ? null : instantOf(asked.to, clock);
+      if (
+        (asked.from !== null && from === null) ||
+        (asked.to !== undefined && to === null) ||
+        (from && to && to < from)
+      )
+        return BAD_REQUEST;
 
       if (!(await gateway?.ready(site, FEATURE, client)))
         return { state: "ai_off" as const };
@@ -316,22 +323,22 @@ export function createAskService({
         return backlog.state === "available" ? backlog.orders : null;
       };
       let reading: Promise<BacklogOrder[] | null> | undefined;
-      const current = () => {
-        reading ??= ordersAt(null);
+      const scoped = () => {
+        reading ??= ordersAt(to);
         return reading;
       };
       const job =
         scope.source === "work_order"
           ? await jobAt(client, site, scope.id)
           : null;
-      const names = await namesOf(client, site, scope, job, current);
+      const names = await namesOf(client, site, scope, job, scoped);
       if (!names) return NOT_FOUND;
 
       const wanted = questions.map((question) =>
         readAskQuestion(question, scope),
       );
       const wantsJobs = wanted.some((each) => each?.kind === "jobs");
-      const orders = wantsJobs ? await current() : null;
+      const orders = wantsJobs ? await scoped() : null;
       const earlier = wantsJobs && from ? await ordersAt(from) : null;
 
       const answers = wanted.map((each): AskAnswer => {
@@ -374,7 +381,7 @@ export function createAskService({
       const naming =
         assignee === null
           ? []
-          : filtered((await current()) ?? [], {
+          : filtered((await scoped()) ?? [], {
               ...openingBacklogView.filters,
               assignee,
             });
@@ -390,7 +397,7 @@ export function createAskService({
           state: "ready" as const,
           access,
           names,
-          as_of: new Date(clock).toISOString(),
+          as_of: (to ?? new Date(clock)).toISOString(),
           answers,
         },
         shown,
@@ -402,9 +409,9 @@ export function createAskService({
 
   return {
     /**
-     * Checks access, then answers the whole thread from the records as they
-     * are now. Reads only: a draft is the person's to save, and nothing is
-     * sent to the provider.
+     * Checks access as it is now, then answers the whole thread from the
+     * records as of the scope's `to`, or now without one. Reads only: a draft
+     * is the person's to save, and nothing is sent to the provider.
      *
      * The snapshot can't see a change made while it is read, so the stamp is
      * read again outside it. Any difference starts over under the new rights,

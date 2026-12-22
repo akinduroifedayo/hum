@@ -77,6 +77,7 @@ import {
 } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
+import type { BacklogRange } from "../backlog/api.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
 import { BacklogScreen } from "../backlog/BacklogScreen";
 import type { BacklogChangeStore } from "../backlog/change-store.ts";
@@ -100,7 +101,7 @@ import { HomeEditButton } from "../home/HomeWidgets";
 import { InsightJobs } from "../home/InsightJobs";
 import type { InsightJobs as InsightJobsReader } from "../home/insight-jobs.ts";
 import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
-import type { PhoneHome } from "../home/phone-home.ts";
+import { backlogAskDates, type PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
 import {
   type RoleSection,
@@ -110,7 +111,6 @@ import {
 import { phoneHomeDestinations } from "../home/shortcuts.ts";
 import {
   type HomeOpeners,
-  useBacklogAskFrom,
   useBacklogBefore,
   useHomeLayout,
   useHomeMonitor,
@@ -1428,8 +1428,10 @@ function Frame({
   const customOpen = reader !== null && customIn === reader;
   const [askedChart, setAskedChart] = useState<AskedChart | null>(null);
   const backlogBefore = useBacklogBefore(phoneHome);
-  const backlogAskFrom = useBacklogAskFrom(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
+  const homeAskDates = homeMonitor
+    ? backlogAskDates(homeMonitor.widgets.backlog)
+    : undefined;
   const homeLayout = useHomeLayout(phoneHome);
   const homeSiteRank = useSiteRank(phoneHome);
   const homeScroll = useRef(0);
@@ -2320,7 +2322,7 @@ function Frame({
   });
   const askHere =
     insightJobs && pageScope.source === "home"
-      ? askWholeSite("backlog", insightJobs.jobs.dates.from)
+      ? askWholeSite("backlog", insightJobs.jobs.dates)
       : pageScope;
   useAskPage(
     ask,
@@ -2447,9 +2449,9 @@ function Frame({
     }
   };
   const askBacklog = ask
-    ? (from: string | null) => {
+    ? (dates: BacklogRange | null) => {
         ask.setTyped("");
-        ask.session.start(askWholeSite("backlog", from));
+        ask.session.start(askWholeSite("backlog", dates));
       }
     : undefined;
   // Always a new conversation, so one chart never shows another's answers.
@@ -2604,10 +2606,8 @@ function Frame({
   const roleActions = {
     backlogBefore,
     onAskBacklog:
-      askBacklog &&
-      backlogAskFrom !== undefined &&
-      status.connection === "online"
-        ? () => askBacklog(backlogAskFrom)
+      askBacklog && homeAskDates !== undefined && status.connection === "online"
+        ? () => askBacklog(homeAskDates)
         : undefined,
     onOpenWeek: () => setWorkOrderOpen({ kind: "week", fromToday: true }),
     onOpenWorkOrder: openHomeOrder,
@@ -2697,7 +2697,7 @@ function Frame({
         }}
         onOpenReport={openCustomReport}
         onAskChart={
-          backlogAskFrom !== undefined && status.connection === "online"
+          homeAskDates !== undefined && status.connection === "online"
             ? askChart
             : undefined
         }

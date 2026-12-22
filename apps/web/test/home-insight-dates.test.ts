@@ -161,7 +161,7 @@ describe("the jobs behind an open Insight", () => {
       {
         source: "home",
         filters: openingBacklogView.filters,
-        from: DATES.from,
+        ...DATES,
       },
     );
   });

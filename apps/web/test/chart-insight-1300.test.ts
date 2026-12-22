@@ -694,7 +694,7 @@ describe("a chart's Ask Hum scope", () => {
     };
   };
 
-  it("keeps the source, every filter and the date compared with", () => {
+  it("keeps the source, every filter and both dates, ended or not", () => {
     const live = resultAt(AT, LINE_3);
     const filters = { ...openingBacklogView.filters, location: LINE_3 };
     assert.deepEqual(chartAskScope("reports", live), {
@@ -702,22 +702,22 @@ describe("a chart's Ask Hum scope", () => {
       filters,
       from: null,
     });
+    for (const ended of [false, true])
+      assert.deepEqual(
+        chartAskScope("home", { ...live, period: period(ended) }),
+        { source: "home", filters, from: EARLIER, to: AT },
+      );
     assert.deepEqual(
-      chartAskScope("home", { ...live, period: period(false) }),
-      {
-        source: "home",
-        filters,
-        from: EARLIER,
-      },
+      chartAskScope("reports", {
+        ...live,
+        period: { ...period(true), previous: null },
+      }),
+      { source: "reports", filters, from: null, to: AT },
     );
   });
 
-  it("offers none for dates that ended, a formula or another measure", () => {
+  it("offers none for a formula or another measure", () => {
     const live = resultAt(AT);
-    assert.equal(
-      chartAskScope("reports", { ...live, period: period(true) }),
-      null,
-    );
     const formula = { ...live.chart, calculation: {} } as typeof live.chart;
     assert.equal(chartAskScope("reports", { ...live, chart: formula }), null);
     const stops = { ...live, source: "asset_stops" } as unknown;

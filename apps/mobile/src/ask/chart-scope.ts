@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type AskScope,
   type AskState,
+  askDatesOf,
   type BacklogFilters,
   backlogFilterFields,
   type ChartDays,
@@ -108,6 +109,7 @@ export function askAboutChart(
     priority: named(all.priority),
     assignee: named(all.assignee),
   };
+  const asked = askDatesOf(result);
   const used = backlogFilterFields.filter((field) => filters[field] !== null);
   const unused = fields.filter(
     (field) => all[field] !== undefined && !used.some((each) => each === field),
@@ -117,7 +119,7 @@ export function askAboutChart(
     scope: {
       source: origin.kind === "pin" ? "home" : "reports",
       filters,
-      from: null,
+      ...asked,
     },
     note: [
       report === null
@@ -126,7 +128,9 @@ export function askAboutChart(
       ...(dates
         ? [t("mobile.ask.chart.dates", { dates: daysText(dates) })]
         : []),
-      t("mobile.ask.chart.scope"),
+      asked.to === undefined
+        ? t("mobile.ask.chart.scope")
+        : t("mobile.ask.chart.scopeDated"),
       ...(used.length > 0
         ? [t("mobile.ask.chart.used", { filters: list(used) })]
         : []),

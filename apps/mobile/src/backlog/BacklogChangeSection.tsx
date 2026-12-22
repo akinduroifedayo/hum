@@ -28,6 +28,7 @@ import {
 } from "../pm-compliance/PmComplianceScreens";
 import { usePad } from "../pms/PmPages";
 import { codeOf } from "../work-orders/model.ts";
+import type { BacklogRange } from "./api.ts";
 import type { BacklogChangeStore } from "./change-store.ts";
 
 export function BacklogChangeSection({
@@ -45,8 +46,8 @@ export function BacklogChangeSection({
   covered: boolean;
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
-  /** Asks in the Ask Hum sheet, comparing with `from`, in place of the field here. */
-  onAskHum?: (from: string) => void;
+  /** Asks in the Ask Hum sheet, on the two dates shown, in place of the field here. */
+  onAskHum?: (dates: BacklogRange) => void;
 }) {
   useComplianceStore(store);
   const pad = usePad();
@@ -136,7 +137,12 @@ export function BacklogChangeSection({
           <InfoRow
             plain={!online}
             label={backlogChangeCopy.askHum}
-            onPress={online ? () => onAskHum(compared.before.as_of) : undefined}
+            onPress={
+              online
+                ? () =>
+                    onAskHum({ from: compared.before.as_of, to: after.as_of })
+                : undefined
+            }
           />
         ) : null}
         {compared && insight.ai && !onAskHum ? (

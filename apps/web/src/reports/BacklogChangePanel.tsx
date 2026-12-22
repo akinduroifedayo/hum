@@ -15,6 +15,7 @@ import {
   supportsBacklogCause,
 } from "@hum/session";
 import { useRef } from "react";
+import type { BacklogRange } from "../backlog-api.ts";
 import { LoadFailed, SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { BacklogRow } from "./BacklogReport.tsx";
 import type { BacklogChangeRead } from "./useBacklogChange.ts";
@@ -30,8 +31,8 @@ export function BacklogChangePanel({
   change: BacklogChangeRead;
   timeZone: string;
   onOpenOrder: OpenOrder;
-  /** Asks in the shell's Ask Hum panel, comparing with `from`. */
-  onAsk?: ((from: string) => void) | undefined;
+  /** Asks in the shell's Ask Hum panel, on the two dates shown. */
+  onAsk?: ((dates: BacklogRange) => void) | undefined;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { answer, online, work } = change;
@@ -123,7 +124,9 @@ export function BacklogChangePanel({
                   type="button"
                   className="hum-btn hum-btn--secondary"
                   disabled={!online}
-                  onClick={() => onAsk(compared.before.as_of)}
+                  onClick={() =>
+                    onAsk({ from: compared.before.as_of, to: after.as_of })
+                  }
                 >
                   {backlogChangeCopy.askHum}
                 </button>

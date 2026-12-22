@@ -42,7 +42,7 @@ import {
   widgetFace,
 } from "../src/home/figures.ts";
 import {
-  backlogAskFrom,
+  backlogAskDates,
   phoneHomeKey,
   siteRank,
 } from "../src/home/phone-home.ts";
@@ -884,18 +884,21 @@ describe("asking about the backlog from Home", () => {
   const then: Backlog = { ...backlog([], 5), as_of: THEN };
 
   it("isn't offered until Hum says Ask Hum would answer here", () => {
-    assert.equal(backlogAskFrom(reading(false, then)), undefined);
+    assert.equal(backlogAskDates(reading(false, then)), undefined);
     assert.equal(
-      backlogAskFrom({ ...reading(true, then), value: null, expired: true }),
+      backlogAskDates({ ...reading(true, then), value: null, expired: true }),
       undefined,
     );
   });
 
-  it("compares with the card's own date, and with none it can't show", () => {
-    assert.equal(backlogAskFrom(reading(true, then)), THEN);
-    assert.equal(backlogAskFrom(reading(true, then, true)), null);
+  it("keeps both the card's dates, and none it can't show", () => {
+    assert.deepEqual(backlogAskDates(reading(true, then)), {
+      from: THEN,
+      to: backlog([], 5).as_of,
+    });
+    assert.equal(backlogAskDates(reading(true, then, true)), null);
     assert.equal(
-      backlogAskFrom(
+      backlogAskDates(
         reading(true, {
           state: "unavailable",
           site_id: "s1",

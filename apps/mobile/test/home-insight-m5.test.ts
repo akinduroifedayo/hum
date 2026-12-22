@@ -441,7 +441,7 @@ for (const platform of ["ios", "android"] as const)
             onOpenJobs: (dates: unknown) => opened.push(["jobs", dates]),
             onOpenReport: (dates: unknown) => opened.push(["report", dates]),
             onAsk: online
-              ? (from: string | null) => opened.push(["ask", from])
+              ? (dates: unknown) => opened.push(["ask", dates])
               : undefined,
           }))
           .at(-1);
@@ -479,7 +479,7 @@ for (const platform of ["ios", "android"] as const)
       assert.deepEqual(opened, [
         ["jobs", OBSERVED],
         ["report", OBSERVED],
-        ["ask", THEN],
+        ["ask", OBSERVED],
       ]);
     });
 
@@ -656,10 +656,7 @@ describe("the Insight in the shell", () => {
     );
     assert.match(shell, /jobs: phoneHome\.insightJobs\(dates\)/);
     assert.match(shell, /jobs=\{insightJobs\.jobs\}/);
-    assert.match(
-      shell,
-      /askWholeSite\("backlog", insightJobs\.jobs\.dates\.from\)/,
-    );
+    assert.match(shell, /askWholeSite\("backlog", insightJobs\.jobs\.dates\)/);
   });
 
   it("opens the whole site's change in Reports on its dates, until Reports closes", () => {

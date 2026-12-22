@@ -200,6 +200,42 @@ describe("asking about one chart", () => {
     }
   });
 
+  it("asks a dated Backlog chart on both its dates, and says so", () => {
+    const before = "2026-12-10T23:59:59.999Z";
+    const days = {
+      from: "2026-12-11",
+      to: "2026-12-20",
+      start: "2026-12-11T00:00:00.000Z",
+      end: AT,
+      ended: true,
+    };
+    const live = backlogResult({ asset: ASSET });
+    const { scope, note } = askAboutChart(fromReport, {
+      result: {
+        ...live,
+        period: {
+          dates: {
+            state: "dated",
+            time_zone: "UTC",
+            as_of: AT,
+            current: days,
+            previous: { ...days, from: "2026-12-01", to: "2026-12-10" },
+          },
+          previous: resultOf(live.chart, before),
+        },
+      },
+      report: null,
+    });
+    assert.deepEqual(scope, {
+      source: "reports",
+      filters: { ...none, asset: ASSET },
+      from: before,
+      to: AT,
+    });
+    assert.ok(note.includes(t("mobile.ask.chart.scopeDated")));
+    assert.ok(!note.includes(t("mobile.ask.chart.scope")));
+  });
+
   it("gives a parts chart's dates, and the filters Backlog can't use", () => {
     const chart = session.filterReportChart(
       session.newReportChart(CHART, "parts_issued"),
@@ -611,7 +647,7 @@ it("starts a new conversation in the shell, and only where AI answers", () => {
   );
   assert.match(
     shell,
-    /onAskChart=\{\s*backlogAskFrom !== undefined && status\.connection === "online"\s*\? askChart\s*: undefined\s*\}/,
+    /onAskChart=\{\s*homeAskDates !== undefined && status\.connection === "online"\s*\? askChart\s*: undefined\s*\}/,
   );
   assert.match(shell, /<CustomReportScreen\s[\s\S]*?onAskChart=\{askChart\}/);
 });

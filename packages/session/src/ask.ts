@@ -9,6 +9,7 @@ import { readPriorityWords } from "./backlog-change.ts";
 import type { BacklogFilters } from "./backlog-report.ts";
 import { parseBacklogFilters } from "./backlog-view.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
+import type { ReportResult } from "./report-builder.ts";
 import { sitePhotoTime } from "./sites.ts";
 import { isPriority, type Priority } from "./work-order-priority.ts";
 import { titleProblem } from "./work-orders.ts";
@@ -16,14 +17,17 @@ import { titleProblem } from "./work-orders.ts";
 export const askFilterSources = ["home", "reports", "backlog"] as const;
 export type AskFilterSource = (typeof askFilterSources)[number];
 
+/** The times a source shows. Hum reads both again for whoever asks. */
+export interface AskDates {
+  /** The date the source compares with, or null. */
+  from: string | null;
+  /** The time to answer as of. Left out, answers are as of now. */
+  to?: string;
+}
+
 /** What a conversation is about, from where it started. It never changes in place. */
 export type AskScope =
-  | {
-      source: AskFilterSource;
-      filters: BacklogFilters;
-      /** The date the source compares with, or null. */
-      from: string | null;
-    }
+  | ({ source: AskFilterSource; filters: BacklogFilters } & AskDates)
   | { source: "asset"; id: string }
   | { source: "work_order"; id: string };
 
@@ -178,8 +182,26 @@ function parseScope(value: unknown): AskScope {
     source: known,
     filters: parseBacklogFilters(value.filters),
     from: textOrNull(value.from, "scope.from"),
+    ...(value.to === undefined ? {} : { to: time(value.to, "scope.to") }),
   };
 }
+
+/** The times behind a dated Backlog chart's figures; any other is asked about now. */
+export function askDatesOf(result: ReportResult): AskDates {
+  if (result.source !== "backlog" || result.period?.dates.state !== "dated")
+    return { from: null };
+  const { previous } = result.period;
+  return {
+    from: previous?.source === "backlog" ? previous.backlog.as_of : null,
+    to: result.backlog.as_of,
+  };
+}
+
+/** Whether a reply is as of the scope's own time. A server that predates `to` answers as of now. */
+export const askAnswersScope = (scope: AskScope, as_of: string): boolean =>
+  !("filters" in scope) ||
+  scope.to === undefined ||
+  Date.parse(scope.to) === Date.parse(as_of);
 
 export function parseAskRequest(body: unknown): AskRequest {
   if (!isObject(body)) throw new SessionViewError("ask is not a request");

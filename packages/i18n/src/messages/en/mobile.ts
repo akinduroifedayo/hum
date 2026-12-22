@@ -50,6 +50,8 @@ export const mobile = {
   "mobile.ask.chart.dates": "The chart covers {dates}.",
   "mobile.ask.chart.scope":
     "Ask Hum answers about Backlog jobs now, not this chart’s figures or dates.",
+  "mobile.ask.chart.scopeDated":
+    "Ask Hum answers about Backlog jobs as they stood when this chart’s figures were counted.",
   "mobile.ask.chart.used": "It uses these filters: {filters}.",
   "mobile.ask.chart.choice": "It doesn’t use the group you chose.",
   "mobile.sites.one": "1 person",

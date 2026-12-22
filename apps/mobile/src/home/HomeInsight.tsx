@@ -23,8 +23,8 @@ export interface HomeInsightActions {
   onOpenJobs: (dates: BacklogRange) => void;
   /** Opens Backlog in Reports on the dates observed. */
   onOpenReport?: ((dates: BacklogRange) => void) | undefined;
-  /** Null asks without a date, while the change is out of date. */
-  onAsk?: ((from: string | null) => void) | undefined;
+  /** Null asks about now, while the change is out of date. */
+  onAsk?: ((dates: BacklogRange | null) => void) | undefined;
 }
 
 /** A recorded Backlog change worth a look. The site's warnings never depend on it. */
@@ -105,7 +105,7 @@ export function HomeInsight({
           <HomeLink
             icon="comment"
             label={backlogChangeCopy.askHum}
-            onPress={() => onAsk(staleSince === null ? dates.from : null)}
+            onPress={() => onAsk(staleSince === null ? dates : null)}
           />
         ) : null}
       </View>

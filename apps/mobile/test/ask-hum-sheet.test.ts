@@ -126,6 +126,34 @@ describe("Ask Hum's sheet and restore strip", () => {
     assert.equal(place(), "sheet");
   });
 
+  it("keeps both dates of a change through minimize and restore", async () => {
+    const { asked, sent, session, read } = world();
+    const dates = {
+      from: "2026-12-15T15:00:00.000Z",
+      to: "2026-12-22T15:00:00.000Z",
+    };
+    const scope = askWholeSite("backlog", dates);
+    await asked(scope, "show jobs");
+    session.leave();
+    await settled();
+    session.restore();
+    await settled();
+    assert.ok(sent.length > 2);
+    for (const request of sent)
+      assert.partialDeepStrictEqual(request.scope, dates);
+    assert.equal(askSwitchText(read(), scope), null);
+    assert.equal(
+      askSwitchText(read(), askWholeSite("backlog")),
+      "Ask about this page",
+    );
+    assert.ok(
+      !sameAskScope(
+        scope,
+        askWholeSite("backlog", { ...dates, to: "2026-12-21T15:00:00.000Z" }),
+      ),
+    );
+  });
+
   it("leaves no strip behind when nothing was asked", async () => {
     const { asked, session, place } = world();
     await asked(ASSET);

@@ -350,12 +350,12 @@ describe("Home in the shell", () => {
     );
     assert.match(
       shell,
-      /const askBacklog = ask\s*\? \(from: string \| null\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(askWholeSite\("backlog", from\)\);/,
+      /const askBacklog = ask\s*\? \(dates: BacklogRange \| null\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(askWholeSite\("backlog", dates\)\);/,
     );
     assert.match(shell, /onAskHum=\{askBacklog\}/);
     assert.match(
       shell,
-      /onAskBacklog:\s*askBacklog &&\s*backlogAskFrom !== undefined &&\s*status\.connection === "online"\s*\? \(\) => askBacklog\(backlogAskFrom\)\s*: undefined,/,
+      /onAskBacklog:\s*askBacklog &&\s*homeAskDates !== undefined &&\s*status\.connection === "online"\s*\? \(\) => askBacklog\(homeAskDates\)\s*: undefined,/,
     );
     assert.match(source("SignedIn.tsx"), /ask=\{askHum\}/);
   });
