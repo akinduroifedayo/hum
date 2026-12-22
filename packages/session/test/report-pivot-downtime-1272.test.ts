@@ -93,7 +93,10 @@ describe("downtime by descending cause", () => {
 
   it("agrees with the original events, overlaps counted once", () => {
     assert.equal(pareto.total.value, 11);
-    assert.equal(pareto.total.value, stoppedHours(() => true));
+    assert.equal(
+      pareto.total.value,
+      stoppedHours(() => true),
+    );
     for (const bar of pareto.bars)
       assert.equal(
         bar.figure.value,

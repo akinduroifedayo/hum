@@ -48,11 +48,11 @@ const addAsset = (site: string, name: string) =>
       site_id: site,
       name: `Line of ${name}`,
     });
-    const asset = await createRecord<{ id: string; created_at: Date }>(
-      tx,
-      "asset",
-      { site_id: site, location_id: line.id, name },
-    );
+    const asset = await createRecord(tx, "asset", {
+      site_id: site,
+      location_id: line.id,
+      name,
+    });
     const order = await createRecord(tx, "work_order", {
       id: randomUUID(),
       site_id: site,
