@@ -117,7 +117,7 @@ const TrendPlot = lazy(() =>
     .catch(() => ({ default: TrendReadings })),
 );
 const NoPlot: FC<BreakdownPlotProps> = () => null;
-const BreakdownPlot = lazy(() =>
+const BreakdownPlot = lazy<FC<BreakdownPlotProps>>(() =>
   import("./OverviewPlots.tsx")
     .then((plots) => ({ default: plots.OverviewBreakdownPlot }))
     .catch(() => ({ default: NoPlot })),

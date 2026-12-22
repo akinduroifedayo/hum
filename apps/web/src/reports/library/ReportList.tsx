@@ -142,7 +142,7 @@ export function FindReports({
       <SegmentedControl
         aria-label={t("web.report-library.reports.whose")}
         selectedKeys={[whose]}
-        onSelectionChange={onChoice(setWhose)}
+        onSelectionChange={onChoice<Whose>(setWhose)}
       >
         <SegmentedControlItem id="all" fitLabel>
           {t("web.report-library.reports.all")}

@@ -211,7 +211,7 @@ function LibraryDialog({
             <SegmentedControl
               aria-label={t("web.report-library.parts")}
               selectedKeys={[tab]}
-              onSelectionChange={onChoice(setTab)}
+              onSelectionChange={onChoice<LibraryTab>(setTab)}
             >
               <SegmentedControlItem id="views" fitLabel>
                 {t("web.report-library.tab.views")}

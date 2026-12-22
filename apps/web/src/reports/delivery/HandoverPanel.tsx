@@ -434,7 +434,7 @@ export function HandoverPanel({
                 aria-busy={busy === "drafting" || undefined}
                 onClick={() => void session.draft()}
               >
-                <Icon id="ai" size={14} />
+                <Icon id="sparkles" size={14} />
                 {busy === "drafting"
                   ? t("web.report-delivery.handover.drafting")
                   : t("web.report-delivery.handover.draft")}
