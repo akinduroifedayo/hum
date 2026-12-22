@@ -186,7 +186,11 @@ describe("what a client reads", () => {
       { kind: "default", default: team },
       { kind: "choose", options: [team, otherTeam] },
     ]) {
-      const answer = { start: kind, defaults: [team, otherTeam], has_own: true };
+      const answer = {
+        start: kind,
+        defaults: [team, otherTeam],
+        has_own: true,
+      };
       assert.deepEqual(parseHomeStart(answer), answer);
     }
   });
@@ -195,9 +199,17 @@ describe("what a client reads", () => {
     for (const bad of [
       null,
       { start: { kind: "role" }, defaults: [] },
-      { start: { kind: "choose", options: [team] }, defaults: [], has_own: false },
+      {
+        start: { kind: "choose", options: [team] },
+        defaults: [],
+        has_own: false,
+      },
       { start: { kind: "tour" }, defaults: [], has_own: false },
-      { start: { kind: "role" }, defaults: [{ ...team, revision: 0 }], has_own: false },
+      {
+        start: { kind: "role" },
+        defaults: [{ ...team, revision: 0 }],
+        has_own: false,
+      },
     ])
       assert.throws(() => parseHomeStart(bad));
     assert.throws(() => parseHomeDefault({ ...whole, widgets: null }));
