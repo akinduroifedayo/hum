@@ -128,6 +128,7 @@ async function plant() {
           as_of: new Date().toISOString(),
           definition: "Backlog",
           orders: state.jobs.get(person) ?? [],
+          limits: { count: null, hours: null },
         });
       }),
     mail: { secretKey, publicUrl: PUBLIC_URL },

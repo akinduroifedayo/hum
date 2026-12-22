@@ -31,6 +31,7 @@ import {
   redoReport,
   reportFromTemplate,
   reportTemplateOf,
+  resolvedReportDefinition,
   selectReportGroup,
   siteToday,
   startReportEdits,
@@ -439,11 +440,15 @@ it("refines a Line 3 chart in words, undoes and redoes it, then publishes and pi
     const { results } = await run("author", source);
     return figures(results[0]);
   };
-  assert.deepEqual(await preview(undone.present.definition), LINE_3_COUNT);
+  const original = resolvedReportDefinition(undone.present.definition);
+  assert.ok(original);
+  assert.deepEqual(await preview(original), LINE_3_COUNT);
   const { present } = redoReport(undone);
-  assert.deepEqual(await preview(present.definition), LINE_3_HOURS);
+  const definition = resolvedReportDefinition(present.definition);
+  assert.ok(definition);
+  assert.deepEqual(await preview(definition), LINE_3_HOURS);
 
-  const report = { id: randomUUID(), ...present };
+  const report = { id: randomUUID(), ...present, definition };
   await publish(await saveDraft(report, 0));
   const pin = await addPin("author", report.id, line.id);
   const { results } = await run("author", { kind: "home", widgets: [pin.id] });

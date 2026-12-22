@@ -86,6 +86,7 @@ const backlog = reportBacklogResult(backlogChart, {
   as_of: AT,
   definition: "How Backlog is counted",
   orders: [],
+  limits: { count: null, hours: null },
 });
 
 describe("the target a result was prepared with", () => {

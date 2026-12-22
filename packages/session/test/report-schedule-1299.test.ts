@@ -207,6 +207,7 @@ describe("the data a sender and a recipient both see", () => {
       as_of,
       definition: "Backlog",
       orders,
+      limits: { count: null, hours: null },
     },
   });
   const seen = (results: ReportResult[]) =>

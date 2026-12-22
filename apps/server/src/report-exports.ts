@@ -18,6 +18,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
 import { BACKGROUND_EXPORT_ABOVE, STALE_EXPORT_MS } from "./audit.ts";
+import { limitsOf } from "./backlog.ts";
 import { emitEvent } from "./events.ts";
 import { pmShared } from "./pms.ts";
 import { brokenConstraint } from "./report-builder.ts";
@@ -339,12 +340,14 @@ export function createReportExports({
       [job.site],
     );
     const place = rows[0];
-    return place
+    const backlogLimits = await limitsOf(pool, job.site);
+    return place && backlogLimits
       ? {
           organisation: place.organisation,
           site: place.site,
           timeZone: place.time_zone,
           target: place.target,
+          backlogLimits,
           name,
           pages: parseReportDefinition(definition).pages,
           results,
