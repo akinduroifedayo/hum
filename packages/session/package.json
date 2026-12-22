@@ -8,7 +8,9 @@
     "./report-period": "./src/report-period.ts",
     "./report-reliability": "./src/report-reliability.ts",
     "./report-cost": "./src/report-cost.ts",
-    "./report-parts": "./src/report-parts.ts"
+    "./report-parts": "./src/report-parts.ts",
+    "./site-home": "./src/site-home.ts",
+    "./site-performance": "./src/site-performance.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -13,6 +13,8 @@ import {
   homeReportPinCard,
   homeWidgetCard,
   homeWidgetFromReport,
+  monitorPinCard,
+  monitorPinPath,
   newReportChart,
   openingPmComplianceView,
   type PmComplianceViewSettings,
@@ -23,6 +25,7 @@ import {
   parseHomeReportPin,
   parseHomeWidget,
   parseHomeWidgets,
+  parseMonitorPinAnswer,
   parsePmComplianceAnswer,
   parseReportEvidencePage,
   parseReportRun,
@@ -334,6 +337,25 @@ it("filters by Home only the pins told to follow it, and keeps the site's target
   } finally {
     await setTarget(null);
   }
+});
+
+it("reads a pin on Monitor with the filters it has on Home", async () => {
+  const [three, follows] = await twoPins();
+  ok(await setFilters(three, own(line3)));
+  ok(await setFilters(follows, { location: { from: "home" } }));
+  await setHome({ location: line4 });
+  clock = START + 6 * DAY;
+  const due = async (id: string) => {
+    const body = ok(await call(laptop, "GET", monitorPinPath(site, id)));
+    const card = monitorPinCard(parseMonitorPinAnswer(body, { site, id }).data);
+    assert.ok(card.state === "shown" && "answer" in card);
+    return [card.view.filters.location, card.answer.site.due];
+  };
+  assert.deepEqual(await due(three), [line3, 2]);
+  assert.deepEqual(await due(follows), [line4, 1]);
+  await setHome({ location: null });
+  assert.deepEqual(await due(three), [line3, 2]);
+  assert.deepEqual(await due(follows), [null, 3]);
 });
 
 it("keeps changes to different Home filters from two devices", async () => {

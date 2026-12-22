@@ -153,6 +153,10 @@ const requestLink = {
   kind: "public",
   why: "the request's own token is the credential and reaches that request alone (Roles rule 7)",
 } as const;
+const ownRequests = {
+  kind: "identity",
+  why: "a current Requester's own requests at the site, and the labels they may report from there (Reports and Home, Requester only)",
+} as const;
 const ownInbox = {
   kind: "identity",
   why: "the person's own notifications, each on a record they may still read; never a Requester (Notifications rules 1 and 7)",
@@ -251,11 +255,29 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/home-widgets": read,
   "PUT /api/sites/:siteId/home-widgets/:id": read,
   // A person's own layouts, held to them and the site by `home-layouts.ts`.
+  "GET /api/sites/:siteId/home-layout-names": read,
+  "PUT /api/sites/:siteId/home-layout-names/:id": read,
+  "DELETE /api/sites/:siteId/home-layout-names/:id": read,
+  "PUT /api/sites/:siteId/home-starting-layout": read,
+  "PUT /api/sites/:siteId/home-starting-layout/phone": read,
   "GET /api/sites/:siteId/home-layouts/:surface": read,
   "PUT /api/sites/:siteId/home-layouts/:surface": read,
   "GET /api/sites/:siteId/home-layouts/:surface/draft": read,
   "PUT /api/sites/:siteId/home-layouts/:surface/draft": read,
   "DELETE /api/sites/:siteId/home-layouts/:surface/draft": read,
+  "GET /api/sites/:siteId/performance": read,
+  "GET /api/sites/:siteId/performance/:measure": read,
+  "GET /api/sites/:siteId/monitor/shortages": kitParts,
+  "GET /api/sites/:siteId/monitor/:widget": read,
+  "GET /api/sites/:siteId/monitor/pins/:id": read,
+  // Preview, start and choice reach only what is published to the person, held
+  // to them and the site by `home-defaults.ts`.
+  "GET /api/sites/:siteId/home-defaults": siteSettings,
+  "GET /api/sites/:siteId/home-defaults/:id": read,
+  "PUT /api/sites/:siteId/home-defaults/:id": siteSettings,
+  "DELETE /api/sites/:siteId/home-defaults/:id": siteSettings,
+  "GET /api/sites/:siteId/home-start": read,
+  "PUT /api/sites/:siteId/home-start": read,
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
   "PUT /api/sites/:siteId/reports/:id": read,
@@ -794,6 +816,8 @@ export const ROUTE_RULES = {
   "PUT /api/public/requests/:token/photos/:id/parts/:index": requestLink,
   "GET /api/public/requests/:token/photos/:id/content": requestLink,
   "GET /api/sites/:siteId/requests": { ...read, requestOwner: true },
+  "GET /api/sites/:siteId/my-requests": ownRequests,
+  "GET /api/sites/:siteId/my-requests/labels": ownRequests,
   // The spec has no row; DESIGN.md shows a requester's email to an Admin only.
   "GET /api/sites/:siteId/requests/:id/email": siteSettings,
   "GET /api/sites/:siteId/request-codes": siteSettings,

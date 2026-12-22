@@ -13,11 +13,12 @@
  *   and a request's triage decision, the same way (#575), and the MCP
  *   endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
- *   Backlog and PM compliance views, everything on their Home, reports and their
- *   formulas, links, guests and requesters, managing people and agents,
- *   deciding a proposal, and what a person always does (AI rule 5): choosing
- *   or marking readiness checks, approving a document or safety procedure, and
- *   comments. Refused whatever the method or role.
+ *   Backlog and PM compliance views, everything on their Home and Monitor,
+ *   reports and their formulas, their own requests, links, guests and
+ *   requesters, managing people and agents, deciding a proposal, and what a
+ *   person always does (AI rule 5): choosing or marking readiness checks,
+ *   approving a document or safety procedure, and comments. Refused whatever
+ *   the method or role.
  * - `not_yet`: every other write. A new write route is refused until it is
  *   added here by name.
  */
@@ -63,10 +64,12 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,
   /^\/api\/requester\//,
+  /^\/api\/sites\/:siteId\/my-requests(?:\/|$)/,
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,
   /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance)-views(?:\/|$)/,
-  /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|layouts|filters|widgets)(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-runs)(?:\/|$)/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];

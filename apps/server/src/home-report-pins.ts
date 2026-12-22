@@ -31,7 +31,7 @@ interface Row extends AddHomeReportPin {
   id: string;
   filters: unknown;
 }
-const COLUMNS = "id, report_id, report_chart_id AS chart_id, filters";
+const SELECT_PIN = "SELECT id, report_id, report_chart_id AS chart_id, filters";
 
 const pinOf = (row: Row, report: SavedReport | null): HomeReportPin =>
   homeReportPinFrom(row, report, parseHomePinFilters(row.filters ?? {}));
@@ -43,7 +43,7 @@ export async function homeReportPinsOf(
   site: string,
 ): Promise<HomeReportPin[]> {
   const { rows } = await db.query<Row>(
-    `SELECT ${COLUMNS} FROM home_pin
+    `${SELECT_PIN} FROM home_pin
      WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL
        AND report_id IS NOT NULL
      ORDER BY created_at, id`,
@@ -86,7 +86,7 @@ export function createHomeReportPinsService({ pool }: { pool: Pool }) {
           const held = await readablePmSite(client, person, site);
           if (!held) return NOT_FOUND;
           const { rows } = await client.query<Row & { mine: boolean }>(
-            `SELECT ${COLUMNS},
+            `${SELECT_PIN},
                site_id = $2 AND person_id = $3 AND deleted_at IS NULL
                  AND report_id IS NOT NULL AS mine
              FROM home_pin WHERE id = $1 FOR UPDATE`,
@@ -135,7 +135,7 @@ export function createHomeReportPinsService({ pool }: { pool: Pool }) {
         const held = await readablePmSite(client, person, site);
         if (!held) return NOT_FOUND;
         const { rows } = await client.query<Row>(
-          `SELECT ${COLUMNS} FROM home_pin
+          `${SELECT_PIN} FROM home_pin
            WHERE id = $1 AND site_id = $2 AND person_id = $3
              AND deleted_at IS NULL AND report_id IS NOT NULL FOR UPDATE`,
           [id, site, person],

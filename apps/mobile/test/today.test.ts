@@ -18,6 +18,7 @@ import {
 import {
   createAndStartFromToday,
   startFromToday,
+  stopFromToday,
   type TodayInput,
   type TodayRow,
   todayOf,
@@ -467,6 +468,61 @@ describe("start work from today's list, with no signal (#161, story 12)", () => 
       { ok: false, problem: "not_startable" },
     );
     assert.equal(store.outbox().length, before);
+  });
+});
+
+describe("stop my timer from Home, with no signal (#1286)", () => {
+  const since = ago(30);
+  const press = { since, category: "normal" };
+
+  it("offers a stop only on the job my timer runs on, while I may log time there", () => {
+    const store = phone();
+    assert.equal(rowOf(store, SEAL_JAW).stop, since);
+    assert.equal(rowOf(store, GRIPPER).stop, null);
+    assert.equal(rowOf(store, SEAL_JAW, { roles: ["Viewer"] }).stop, null);
+  });
+
+  it("queues the stop the work order's record queues, and the record reads it", () => {
+    const store = phone();
+    assert.deepEqual(stopFromToday(store, input(), SEAL_JAW, press), {
+      ok: true,
+    });
+    assert.deepEqual(
+      store.outbox().map(({ change, state }) => [change.table, state]),
+      [["work_order_time", "saved_on_device"]],
+    );
+    assert.deepEqual(store.outbox()[0]?.change.fields, {
+      work_order_id: SEAL_JAW,
+      person_id: DANA,
+      kind: "stop",
+      category: "normal",
+      ended_at: now.toISOString(),
+      stop_reason: "stopped_by_me",
+    });
+    const sheet = timeSheetOf(store, SEAL_JAW, [], now.toISOString());
+    const mine = sheet.people.find((p) => p.person_id === DANA);
+    assert.equal(mine?.running, null);
+    const stopped = rowOf(store, SEAL_JAW);
+    assert.equal(stopped.timer.state, "stopped");
+    assert.equal(stopped.start, "start_timer");
+  });
+
+  it("queues nothing for a timer that already stopped, restarted, or that I may no longer log", () => {
+    const refused = { ok: false, problem: "not_running" };
+    const store = phone();
+    assert.deepEqual(
+      stopFromToday(store, input(), SEAL_JAW, { ...press, since: ago(5) }),
+      refused,
+    );
+    assert.deepEqual(
+      stopFromToday(store, input({ roles: ["Viewer"] }), SEAL_JAW, press),
+      refused,
+    );
+    assert.deepEqual(stopFromToday(store, input(), GRIPPER, press), refused);
+    assert.deepEqual(store.outbox(), []);
+    stopFromToday(store, input(), SEAL_JAW, press);
+    assert.deepEqual(stopFromToday(store, input(), SEAL_JAW, press), refused);
+    assert.equal(store.outbox().length, 1);
   });
 });
 

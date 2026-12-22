@@ -39,6 +39,7 @@ import { createConflictsService } from "../src/conflicts.ts";
 import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
+import { createHomeDefaultsService } from "../src/home-defaults.ts";
 import { createHomeFiltersService } from "../src/home-filters.ts";
 import { createHomeLayoutsService } from "../src/home-layouts.ts";
 import { createHomePinsService } from "../src/home-pins.ts";
@@ -71,6 +72,7 @@ import { createReportFormulasService } from "../src/report-formulas.ts";
 import { createReportRuns } from "../src/report-runs.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
+import { createSitePerformanceService } from "../src/site-performance.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
 import { createVendorsService } from "../src/vendors.ts";
@@ -223,6 +225,7 @@ export function services(
     homeFilters: createHomeFiltersService({ pool }),
     homeWidgets: createHomeWidgetsService({ pool }),
     homeLayouts: createHomeLayoutsService({ pool }),
+    homeDefaults: createHomeDefaultsService({ pool, now }),
     ask: createAskService({
       pool,
       now,
@@ -231,6 +234,12 @@ export function services(
     reportBuilder: createReportBuilderService({ pool }),
     reportFormulas: createReportFormulasService({ pool }),
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
+    sitePerformance: createSitePerformanceService({
+      pool,
+      backlog,
+      pmCompliance,
+      now,
+    }),
     pmCompliance,
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,

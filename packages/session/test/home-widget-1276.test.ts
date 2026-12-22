@@ -351,7 +351,8 @@ describe("a standalone Home widget", () => {
   it("duplicates under a new id with its own and Home's filters, the same way each time", () => {
     const widget = widgetOf(chartOf({ location: LINE_3 }), ["location"]);
     const source = structuredClone(widget);
-    const made = duplicateHomeWidget({ ...widget, revision: 7 }, id(41));
+    const revised: HomeWidget = { ...widget, revision: 7 };
+    const made = duplicateHomeWidget(revised, id(41));
     const copy = parseSaveHomeWidget(id(41), made);
     assert.deepEqual(copy, {
       revision: 0,

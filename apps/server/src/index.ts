@@ -32,6 +32,7 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeFiltersService } from "./home-filters.ts";
 import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
@@ -80,6 +81,7 @@ import { createReportRuns } from "./report-runs.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { createSitePerformanceService } from "./site-performance.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { sweepStockAlerts } from "./stock-replenishment.ts";
@@ -347,6 +349,7 @@ const services = databaseUrl
       homeFilters: createHomeFiltersService({ pool }),
       homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
+      homeDefaults: createHomeDefaultsService({ pool }),
       ask: createAskService({
         pool,
         gateway: createAiGateway({
@@ -364,6 +367,11 @@ const services = databaseUrl
       }),
       reportFormulas: createReportFormulasService({ pool }),
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      sitePerformance: createSitePerformanceService({
+        pool,
+        backlog,
+        pmCompliance,
+      }),
       pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({

@@ -1,0 +1,522 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type AllocatedOrderRecord,
+  type PurchaseRequestRecord,
+  type Role,
+  sampleSession,
+  withRole,
+} from "../src/index.ts";
+import {
+  createSiteHome,
+  readSiteApprovals,
+  type SiteApprovals,
+  type SiteHomeReads,
+  type SiteHomeScope,
+  type SiteRead,
+  siteHomeScope,
+  siteHomeView,
+  siteReadRefused,
+} from "../src/site-home.ts";
+import {
+  type ReadSiteFigure,
+  SITE_FIGURE_IDS,
+  SITE_FIGURES,
+  type SiteBreakdown,
+  type SiteFigureId,
+  type SiteMeasure,
+  type SitePerformance,
+  siteFigureIdsOf,
+} from "../src/site-performance.ts";
+
+const LOST = { kind: "lost" } as const;
+const FAILED = { kind: "failed" } as const;
+const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
+
+const figure = (id: SiteFigureId, miss = false): ReadSiteFigure => ({
+  id,
+  state: "read",
+  value: miss ? 20 : 5,
+  target: miss
+    ? { state: "off_target", applied: 10, entered: 10 }
+    : { state: "no_target_set" },
+  change: { state: "no_data" },
+  left_out: 0,
+  definition: [],
+  money:
+    SITE_FIGURES[id].unit === "money"
+      ? { currency: "EUR", excludes_labour: false }
+      : null,
+});
+const scope = {
+  site_id: "site",
+  as_of: "2026-12-22T12:00:00.000Z",
+  range: { from: "2026-11-23", to: "2026-12-22" },
+  comparison: { from: "2026-10-24", to: "2026-11-22" },
+};
+const performance = (...misses: SiteFigureId[]): SitePerformance => ({
+  ...scope,
+  figures: SITE_FIGURE_IDS.map((id) => figure(id, misses.includes(id))),
+});
+const breakdown = (measure: SiteMeasure): SiteBreakdown => ({
+  ...scope,
+  measure,
+  figures: siteFigureIdsOf(measure).map((id) => figure(id)),
+  groups: [],
+  jobs: [{ id: "job", code: "WO-1", title: "Change seal" }],
+});
+const waiting: SiteApprovals = {
+  complete: true,
+  rows: [
+    {
+      kind: "request",
+      id: "request",
+      request_id: "request",
+      code: null,
+      name: "Example Seal",
+      vendor: "Example Supplies",
+      total: "10.00",
+      currency: "EUR",
+    },
+  ],
+};
+const none: SiteApprovals = { complete: true, rows: [] };
+
+const reads = (over: Partial<SiteHomeReads> = {}): SiteHomeReads => ({
+  performance: async () => ok(performance("downtime")),
+  breakdown: async (measure) => ok(breakdown(measure)),
+  approvals: async () => ok(waiting),
+  ...over,
+});
+const session = (role: Role) => withRole(sampleSession, role);
+const scopeFor = (
+  role: Role,
+  over: Partial<SiteHomeReads> = {},
+  person = "person",
+): SiteHomeScope => {
+  const made = siteHomeScope(session(role), person, reads(over));
+  assert.ok(made);
+  return made;
+};
+async function opened(role: Role, over: Partial<SiteHomeReads> = {}) {
+  const home = createSiteHome();
+  await home.open(scopeFor(role, over));
+  return home;
+}
+const measuresOf = (home: ReturnType<typeof createSiteHome>) =>
+  siteHomeView(home.state()).measures.map(({ measure }) => measure);
+
+describe("who has a site home", () => {
+  it("gives one to Manager and Viewer, with approvals for Manager alone", () => {
+    assert.partialDeepStrictEqual(scopeFor("Manager"), {
+      duty: "manager",
+      approvals: true,
+    });
+    assert.partialDeepStrictEqual(scopeFor("Viewer"), {
+      duty: "viewer",
+      approvals: false,
+    });
+    for (const role of ["Requester", "Planner", "Admin"] as const)
+      assert.equal(siteHomeScope(session(role), "person", reads()), null);
+    const guest = { ...session("Viewer"), guest: { ends_on: "2026-12-31" } };
+    assert.equal(siteHomeScope(guest, "person", reads()), null);
+  });
+
+  it("changes its key with the person, the site and the roles held", () => {
+    const other = { ...session("Manager"), currentSiteCode: "T01" };
+    const keys = [
+      scopeFor("Manager").key,
+      scopeFor("Manager", {}, "someone else").key,
+      scopeFor("Viewer").key,
+      siteHomeScope(
+        { ...other, rolesAt: { T01: ["Manager"] } },
+        "person",
+        reads(),
+      )?.key,
+    ];
+    assert.equal(new Set(keys).size, 4);
+  });
+});
+
+describe("the Manager's group", () => {
+  it("leads with the largest miss once, then the other measures, then approvals", async () => {
+    const home = await opened("Manager", {
+      performance: async () => ok(performance("downtime", "cost")),
+    });
+    const view = siteHomeView(home.state());
+    assert.deepEqual(view.sections, ["measures", "approvals"]);
+    assert.partialDeepStrictEqual(view.lead, {
+      measure: "downtime",
+      leading: "downtime",
+    });
+    assert.deepEqual(measuresOf(home), [
+      "pm_compliance",
+      "time_to_repair",
+      "time_between_stops",
+      "backlog",
+      "cost",
+    ]);
+    assert.deepEqual(view.lifts, ["offTarget", "approval"]);
+  });
+
+  it("keeps both Backlog figures together when its hours lead", async () => {
+    const home = await opened("Manager", {
+      performance: async () => ok(performance("backlog_hours")),
+    });
+    const { lead } = siteHomeView(home.state());
+    assert.equal(lead?.leading, "backlog_hours");
+    assert.deepEqual(
+      lead?.figures.map(({ id }) => id),
+      ["backlog_count", "backlog_hours"],
+    );
+    assert.ok(!measuresOf(home).includes("backlog"));
+  });
+
+  it("shows six measures and no lead when nothing misses, and lifts nothing quiet", async () => {
+    const home = await opened("Manager", {
+      performance: async () => ok(performance()),
+      approvals: async () => ok(none),
+    });
+    const view = siteHomeView(home.state());
+    assert.equal(view.lead, null);
+    assert.equal(view.measures.length, 6);
+    assert.equal(view.approvals?.quiet, true);
+    assert.deepEqual(view.lifts, []);
+  });
+
+  it("never calls a failed, loading or partly read queue clear", async () => {
+    const failed = await opened("Manager", { approvals: async () => FAILED });
+    assert.partialDeepStrictEqual(siteHomeView(failed.state()).approvals, {
+      status: "failed",
+      quiet: false,
+    });
+    const partial = await opened("Manager", {
+      approvals: async () => ok({ complete: false, rows: [] }),
+    });
+    assert.equal(siteHomeView(partial.state()).approvals?.quiet, false);
+    const home = createSiteHome();
+    const loading = home.open(scopeFor("Manager"));
+    assert.partialDeepStrictEqual(siteHomeView(home.state()).approvals, {
+      status: "loading",
+      quiet: false,
+    });
+    await loading;
+  });
+});
+
+describe("the Viewer's snapshot", () => {
+  it("shows all six measures, the exceptions and the jobs, and never reads approvals", async () => {
+    let approvals = 0;
+    const home = await opened("Viewer", {
+      approvals: async () => {
+        approvals += 1;
+        return ok(waiting);
+      },
+    });
+    await home.openBreakdown("downtime");
+    const view = siteHomeView(home.state());
+    assert.deepEqual(view.sections, ["measures"]);
+    assert.equal(view.approvals, null);
+    assert.equal(view.lead, null);
+    assert.equal(view.measures.length, 6);
+    assert.deepEqual(
+      view.exceptions.map(({ id }) => id),
+      ["downtime"],
+    );
+    assert.deepEqual(view.breakdown?.value?.jobs, breakdown("downtime").jobs);
+    assert.equal(approvals, 0);
+  });
+});
+
+describe("failed reads and lost access", () => {
+  it("keeps each section when the other fails", async () => {
+    const measures = await opened("Manager", {
+      performance: async () => {
+        throw new Error("offline");
+      },
+    });
+    const view = siteHomeView(measures.state());
+    assert.equal(view.status, "failed");
+    assert.deepEqual(view.measures, []);
+    assert.equal(view.approvals?.rows.length, 1);
+  });
+
+  it("keeps the last values on a failed refresh, lifting nothing", async () => {
+    let fail = false;
+    const home = await opened("Manager", {
+      performance: async () => (fail ? FAILED : ok(performance("cost"))),
+      approvals: async () => (fail ? FAILED : ok(waiting)),
+    });
+    fail = true;
+    await home.refresh();
+    const view = siteHomeView(home.state());
+    assert.equal(view.status, "failed");
+    assert.equal(view.lead?.measure, "cost");
+    assert.equal(view.approvals?.rows.length, 1);
+    assert.deepEqual(view.lifts, []);
+  });
+
+  it("clears everything once the site can't be read, from any read", async () => {
+    let lost = false;
+    const home = await opened("Manager", {
+      performance: async () => (lost ? LOST : ok(performance("cost"))),
+      breakdown: async (measure) => (lost ? LOST : ok(breakdown(measure))),
+    });
+    await home.openBreakdown("cost");
+    lost = true;
+    await home.openBreakdown("cost");
+    assert.deepEqual(siteHomeView(home.state()), {
+      duty: "manager",
+      status: "lost",
+      as_of: null,
+      range: null,
+      comparison: null,
+      sections: ["measures"],
+      lead: null,
+      measures: [],
+      exceptions: [],
+      approvals: null,
+      breakdown: null,
+      returnTo: null,
+      lifts: [],
+    });
+    await home.refresh();
+    assert.equal(siteHomeView(home.state()).status, "lost");
+  });
+
+  it("drops approvals alone when only those are refused", async () => {
+    let lost = false;
+    const home = await opened("Manager", {
+      approvals: async () => (lost ? LOST : ok(waiting)),
+    });
+    lost = true;
+    await home.refresh();
+    const view = siteHomeView(home.state());
+    assert.equal(view.approvals, null);
+    assert.deepEqual(view.sections, ["measures"]);
+    assert.equal(view.status, "ready");
+  });
+
+  it("clears before the next scope loads, and ignores the last scope's late answer", async () => {
+    let answer: (read: SiteRead<SitePerformance>) => void = () => {};
+    const home = createSiteHome();
+    const late = home.open(
+      scopeFor("Manager", {
+        performance: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      }),
+    );
+    const next = home.open(scopeFor("Viewer"));
+    assert.equal(home.state().performance.value, null);
+    assert.equal(home.state().approvals, null);
+    await next;
+    answer(ok(performance("cost")));
+    await late;
+    assert.deepEqual(
+      siteHomeView(home.state()).exceptions.map(({ id }) => id),
+      ["downtime"],
+    );
+    await home.open(null);
+    assert.equal(home.state().performance.value, null);
+    assert.deepEqual(siteHomeView(home.state()).sections, []);
+  });
+
+  it("tells a refusal of access from a server that failed", () => {
+    for (const error of ["not_found", "role_refused", "session_ended"])
+      assert.deepEqual(siteReadRefused(error), LOST);
+    for (const error of ["server_error", "no_connection"])
+      assert.deepEqual(siteReadRefused(error), FAILED);
+  });
+});
+
+describe("the breakdown on Home", () => {
+  it("opens over the same values and returns to the measure it came from", async () => {
+    const home = await opened("Manager");
+    const before = home.state().performance;
+    await home.openBreakdown("downtime");
+    assert.partialDeepStrictEqual(siteHomeView(home.state()).breakdown, {
+      measure: "downtime",
+      status: "ready",
+    });
+    home.closeBreakdown();
+    const view = siteHomeView(home.state());
+    assert.equal(view.breakdown, null);
+    assert.equal(view.returnTo, "downtime");
+    assert.equal(home.state().performance, before);
+  });
+
+  it("shows the measure picked last, whichever answers first", async () => {
+    const answers = new Map<SiteMeasure, () => void>();
+    const home = await opened("Manager", {
+      breakdown: (measure) =>
+        new Promise((resolve) =>
+          answers.set(measure, () => resolve(ok(breakdown(measure)))),
+        ),
+    });
+    const first = home.openBreakdown("cost");
+    const second = home.openBreakdown("backlog");
+    answers.get("backlog")?.();
+    answers.get("cost")?.();
+    await Promise.all([first, second]);
+    assert.equal(home.state().breakdown?.value?.measure, "backlog");
+  });
+
+  it("keeps Home when only the breakdown fails", async () => {
+    const home = await opened("Manager", { breakdown: async () => FAILED });
+    await home.openBreakdown("cost");
+    const view = siteHomeView(home.state());
+    assert.partialDeepStrictEqual(view.breakdown, {
+      status: "failed",
+      value: null,
+    });
+    assert.equal(view.status, "ready");
+  });
+});
+
+const terms = {
+  total_cost: "10.00",
+  stock_units: 1,
+  currency: "EUR",
+} as PurchaseRequestRecord["terms"];
+const request = (
+  id: string,
+  over: Partial<PurchaseRequestRecord> = {},
+): PurchaseRequestRecord => ({
+  id,
+  code: `PR-${id}`,
+  version: 1,
+  status: "pending",
+  terms,
+  site_id: "site",
+  part_name: "Example Seal",
+  vendor_name: "Example Supplies",
+  part_bin_id: "bin",
+  jobs: [],
+  order: null,
+  available_actions: ["approve", "reject"],
+  ...over,
+});
+const combined = (
+  id: string,
+  status: "pending" | "approved",
+): NonNullable<PurchaseRequestRecord["allocation_orders"]>[number] => ({
+  id,
+  code: `PO-${id}`,
+  status,
+  vendor_name: "Example Supplies",
+  total_cost: "30.00",
+  currency: "EUR",
+  first_part_name: "Example Belt",
+});
+const detail = (
+  available_actions: AllocatedOrderRecord["available_actions"],
+): AllocatedOrderRecord => ({
+  order: {
+    id: "order",
+    site_id: "site",
+    status: "pending",
+    version: 1,
+    decision_reason: null,
+  },
+  vendor_name: "Example Supplies",
+  can_edit: false,
+  vendors: [],
+  available_actions,
+  lines: [],
+});
+
+describe("reading approvals", () => {
+  it("lists only what this person may decide, through every page", async () => {
+    const first = [
+      request("1"),
+      request("2", { available_actions: [] }),
+      request("3", { available_actions: ["create"] }),
+    ];
+    const second = request("4", {
+      order: {
+        id: "order-4",
+        code: "PO-4",
+        version: 1,
+        status: "pending",
+        terms: { ...terms, total_cost: "12.00" },
+      },
+    });
+    const answer = await readSiteApprovals({
+      page: async (before) =>
+        before === "3"
+          ? ok({ rows: [second], next: null })
+          : ok({ rows: first, next: "3" }),
+      order: async () => FAILED,
+    });
+    assert.ok(answer.kind === "ok");
+    assert.equal(answer.value.complete, true);
+    assert.deepEqual(
+      answer.value.rows.map((r) => [r.kind, r.id, r.request_id, r.total]),
+      [
+        ["request", "1", "1", "10.00"],
+        ["order", "order-4", "4", "12.00"],
+      ],
+    );
+  });
+
+  it("opens each pending combined order once to check who may decide it", async () => {
+    const asked: string[] = [];
+    const orders = [
+      combined("mine", "pending"),
+      combined("theirs", "pending"),
+      combined("hidden", "pending"),
+      combined("done", "approved"),
+    ];
+    const row = { available_actions: [], allocation_orders: orders };
+    const answer = await readSiteApprovals({
+      page: async () =>
+        ok({ rows: [request("1", row), request("2", row)], next: null }),
+      order: async (id) => {
+        asked.push(id);
+        if (id === "hidden") return LOST;
+        return ok(detail(id === "mine" ? ["approve", "reject"] : []));
+      },
+    });
+    assert.deepEqual(asked.sort(), ["hidden", "mine", "theirs"]);
+    assert.ok(answer.kind === "ok");
+    assert.partialDeepStrictEqual(answer.value.rows, [
+      { kind: "allocation", id: "mine", request_id: null, total: "30.00" },
+    ]);
+    assert.equal(answer.value.rows.length, 1);
+  });
+
+  it("fails whole rather than showing part of the queue", async () => {
+    const page = ok({ rows: [request("1")], next: "1" });
+    assert.deepEqual(
+      await readSiteApprovals({
+        page: async (before) => (before ? FAILED : page),
+        order: async () => FAILED,
+      }),
+      FAILED,
+    );
+    assert.deepEqual(
+      await readSiteApprovals({
+        page: async () => LOST,
+        order: async () => FAILED,
+      }),
+      LOST,
+    );
+  });
+
+  it("stops at a limit and says the queue is incomplete", async () => {
+    let turn = 0;
+    const answer = await readSiteApprovals({
+      page: async () => {
+        turn += 1;
+        return ok({
+          rows: [request(String(turn), { available_actions: [] })],
+          next: String(turn),
+        });
+      },
+      order: async () => FAILED,
+    });
+    assert.deepEqual(answer, ok({ complete: false, rows: [] }));
+  });
+});

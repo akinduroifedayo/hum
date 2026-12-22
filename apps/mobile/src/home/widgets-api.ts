@@ -89,12 +89,12 @@ export function homeWidgetsApi(
         parseReportRun,
       ),
     evidence: (run, widget, { group, from, limit }) => {
-      const query = [
-        `chart=${encodeURIComponent(widget)}`,
-        `from=${from}`,
-        `limit=${limit}`,
-        ...(group ? [`group=${encodeURIComponent(group.key ?? "")}`] : []),
-      ].join("&");
+      const query = new URLSearchParams({
+        chart: widget,
+        from: String(from),
+        limit: String(limit),
+      });
+      if (group) query.set("group", group.key ?? "");
       return get(
         `${at("report-runs", run, "evidence")}?${query}`,
         parseReportEvidencePage,

@@ -9,6 +9,7 @@ import {
   commentProblem,
   isRole,
   mentionable,
+  type RequestMessage,
   requesterReach,
   seesCommentHistory,
 } from "@hum/session";
@@ -177,20 +178,35 @@ export function latestCommentVersion(row: string): string {
     WHERE later.comment_id = ${row}.comment_id AND later.number > ${row}.number)`;
 }
 
-export async function requesterMessages(db: Db, request: string) {
-  const { rows } = await db.query<{
-    id: string;
-    body: string;
-    sent_at: string;
-    edited: boolean;
-  }>(
-    `SELECT c.id, v.body, c.made_at::text AS sent_at, v.number > 1 AS edited
+/** The messages each request's sender reads, in their current words. */
+export async function requesterMessagesOf(
+  db: Db,
+  requests: readonly string[],
+): Promise<
+  { request_id: string; version_id: string; message: RequestMessage }[]
+> {
+  const { rows } = await db.query<
+    RequestMessage & { request_id: string; version_id: string }
+  >(
+    `SELECT c.request_id, v.id AS version_id, c.id, v.body,
+            c.made_at::text AS sent_at, v.number > 1 AS edited
      FROM comment c JOIN comment_version v ON v.comment_id = c.id
-     WHERE c.request_id = $1 AND c.to_requester AND v.kind <> 'withdraw'
+     WHERE c.request_id = ANY($1::uuid[]) AND c.to_requester AND v.kind <> 'withdraw'
        AND ${latestCommentVersion("v")} ORDER BY c.made_at, c.id`,
-    [request],
+    [requests],
   );
-  return rows;
+  return rows.map(({ request_id, version_id, ...message }) => ({
+    request_id,
+    version_id,
+    message,
+  }));
+}
+
+export async function requesterMessages(
+  db: Db,
+  request: string,
+): Promise<RequestMessage[]> {
+  return (await requesterMessagesOf(db, [request])).map((m) => m.message);
 }
 
 export async function workCommentSources(db: Db, workOrder: string) {

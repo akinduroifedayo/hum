@@ -5,7 +5,11 @@ import {
   type Backlog,
   backlogCopy,
   dayLabel,
+  filterRequests,
+  hasPersonalList,
+  notStartedStatuses,
   type PmComplianceAnswer,
+  type RequestFilter,
   type Role,
   readinessCheckLabels,
   type Session,
@@ -28,7 +32,6 @@ import {
   weekdayLong,
 } from "../work-orders/model.ts";
 import type { CrewTime } from "../work-orders/store.ts";
-import { hasPersonalList } from "./home.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
 // which groups a person's Home shows, in what order, in what state, and
@@ -133,6 +136,8 @@ export interface RequestRow {
   date: string;
   /** `Work order status: Scheduled`, or a Rejected request's public reason. */
   extra: string | null;
+  /** A decision or message this person hasn't opened on this phone. */
+  unread: boolean;
   label: string;
 }
 
@@ -157,6 +162,8 @@ export type RoleSection =
       kind: "requests";
       state: SectionState;
       groups: RequestGroup[];
+      /** How many of their requests have an unread update, whatever the filter. */
+      unread: number;
       quiet: string | null;
       firstUse: string | null;
     }
@@ -245,6 +252,9 @@ export interface RoleTodayInput {
   } | null;
   requests: {
     list: readonly SiteRequest[];
+    unread: ReadonlySet<string>;
+    /** Absent: every request. */
+    filter?: RequestFilter;
     /**
      * The linked work order's status to show, decided once for the row and
      * the request's page (`shownLinkedStatus`): `fresh` is this pull's.
@@ -295,15 +305,9 @@ const words = {
   awaitingApproval: t("mobile.inbox.copy.inboxCopy.awaitingApproval"),
 };
 
-/** Work not yet started, where readiness and lateness still matter. */
-const notStarted: ReadonlySet<WorkOrderStatus> = new Set([
-  "approved",
-  "planned",
-  "scheduled",
-]);
 /** Work still to do this week. */
 const open: ReadonlySet<WorkOrderStatus> = new Set([
-  ...notStarted,
+  ...notStartedStatuses,
   "in_progress",
   "on_hold",
 ]);
@@ -652,9 +656,9 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       inWeek.has(o.scheduled_day),
   );
   const unready = (o: WorkOrder) =>
-    notStarted.has(o.status) && unmetChecks(o.readiness).length > 0;
+    notStartedStatuses.has(o.status) && unmetChecks(o.readiness).length > 0;
   const late = (o: WorkOrder) =>
-    notStarted.has(o.status) &&
+    notStartedStatuses.has(o.status) &&
     o.scheduled_day !== null &&
     o.scheduled_day < today;
   const byTime = (a: WorkOrder, b: WorkOrder) =>
@@ -799,12 +803,20 @@ function requestsOf(
   state: SectionState | null,
 ): Extract<RoleSection, { kind: "requests" }> {
   if (state)
-    return { kind: "requests", state, groups: [], quiet: null, firstUse: null };
+    return {
+      kind: "requests",
+      state,
+      groups: [],
+      unread: 0,
+      quiet: null,
+      firstUse: null,
+    };
   // A link's status is shown only from a fresh pull: offline or after a
   // failed refresh, access to it may have changed.
   const fresh = input.sync.online && !input.sync.syncError;
   const since = addDays(today, -2);
-  const rows = [...requests.list]
+  const { list, unread, filter = "all" } = requests;
+  const rows = filterRequests(list, filter, unread)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((request) => {
       const day = siteToday(new Date(request.created_at), input.timeZone);
@@ -824,6 +836,7 @@ function requestsOf(
         stateText,
         date,
         extra,
+        unread: unread.has(request.id),
         label: [request.description, `${stateText} · ${date}`, extra]
           .filter(Boolean)
           .join(". "),
@@ -842,13 +855,14 @@ function requestsOf(
       rows: rows.filter((r) => !r.recent).map((r) => r.row),
     },
   ].filter((group) => group.rows.length > 0);
-  const waiting = requests.list.some((r) => r.state === "sent");
+  const waiting = list.some((r) => r.state === "sent");
   return {
     kind: "requests",
-    state: rows.length === 0 || !waiting ? "quiet" : stale(input.sync),
+    state: waiting ? stale(input.sync) : "quiet",
     groups,
-    quiet: rows.length > 0 && !waiting ? words.noneWaiting : null,
-    firstUse: rows.length === 0 ? words.firstUse : null,
+    unread: list.filter((r) => unread.has(r.id)).length,
+    quiet: list.length > 0 && !waiting ? words.noneWaiting : null,
+    firstUse: list.length === 0 ? words.firstUse : null,
   };
 }
 

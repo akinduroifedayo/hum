@@ -189,6 +189,8 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
+import type { HomeDefaultsService } from "./home-defaults.ts";
 import type { HomeFiltersService } from "./home-filters.ts";
 import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
 import type { HomeLayoutsService } from "./home-layouts.ts";
@@ -214,6 +216,8 @@ import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
+import { createMonitorService } from "./monitor.ts";
+import { mountMonitorRoutes } from "./monitor-routes.ts";
 import type { NameplateService } from "./nameplate.ts";
 import type {
   NotificationsError,
@@ -296,6 +300,10 @@ import {
 } from "./schedule.ts";
 import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-routes.ts";
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { mountShortageRoutes } from "./shortage-routes.ts";
+import { createShortagesService } from "./shortages.ts";
+import type { SitePerformanceService } from "./site-performance.ts";
+import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -1105,12 +1113,14 @@ export function createApp({
     homeFilters?: HomeFiltersService;
     homeWidgets?: HomeWidgetsService;
     homeLayouts?: HomeLayoutsService;
+    homeDefaults?: HomeDefaultsService;
     ask?: AskService;
     reportBuilder?: ReportBuilderService;
     /** Without it, the route that drafts a chart with AI doesn't exist. */
     reportDraftAsks?: ReportDraftAsks;
     reportFormulas?: ReportFormulasService;
     reportRuns?: ReportRunsService;
+    sitePerformance?: SitePerformanceService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1190,11 +1200,13 @@ export function createApp({
     homeFilters,
     homeWidgets,
     homeLayouts,
+    homeDefaults,
     ask,
     reportBuilder,
     reportDraftAsks,
     reportFormulas,
     reportRuns,
+    sitePerformance,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -1300,13 +1312,20 @@ export function createApp({
     return found;
   }
 
-  // Only these look without counting as activity: the phone's session check
-  // and a sender's look at their request's refusals.
+  // Only these look without counting as activity: the phone's session check,
+  // a sender's look at their request's refusals, and Monitor's own refresh,
+  // which would otherwise keep an unattended screen signed in for good.
   const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
     // i18n-ignore: a route
     `GET ${SESSION_STATUS_PATH}`,
     // i18n-ignore: a route
     "GET /api/public/requests/:token/refusals",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/shortages",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/:widget",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/pins/:id",
   ]);
   const gate = createRouteGate(app, {
     pool: access,
@@ -3842,6 +3861,17 @@ export function createApp({
   if (homeFilters) mountHomeFilterRoutes(gate.routes, homeFilters);
   if (homeWidgets) mountHomeWidgetRoutes(gate.routes, homeWidgets);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
+  if (homeDefaults) mountHomeDefaultRoutes(gate.routes, homeDefaults);
+  if (workOrders)
+    mountShortageRoutes(
+      gate.routes,
+      createShortagesService({ pool: access, purchasing }),
+    );
+  if (backlog && homePins && pmCompliance)
+    mountMonitorRoutes(
+      gate.routes,
+      createMonitorService({ pool: access, backlog, homePins, pmCompliance }),
+    );
 
   if (ask) {
     app.post(
@@ -3856,6 +3886,7 @@ export function createApp({
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
+  if (sitePerformance) mountSitePerformanceRoutes(gate.routes, sitePerformance);
 
   if (pmCompliance) {
     app.get(
@@ -4374,6 +4405,34 @@ export function createApp({
       return "error" in result
         ? requestsError(c, result)
         : c.json({ requests: result });
+    });
+
+    app.get("/api/sites/:siteId/my-requests", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const result = await requests.mine(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result ? requestsError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/my-requests/labels", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const result = await requests.myLabels(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result
+        ? requestsError(c, result)
+        : c.json({ codes: result });
     });
 
     app.get("/api/sites/:siteId/requests/:id/email", async (c) => {

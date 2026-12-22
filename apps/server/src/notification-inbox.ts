@@ -286,6 +286,7 @@ async function load(
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
+              WHEN 'home_default' THEN hd.name
               WHEN 'part_stock_alert' THEN stock_part.name
               WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
@@ -318,6 +319,7 @@ async function load(
      LEFT JOIN purchase_order pha_po ON pha_po.id = pha_r.order_id
      LEFT JOIN purchase_order_allocation pha_a ON pha_a.id = pha_r.allocation_id
      LEFT JOIN purchase_allocated_order pha_pao ON pha_pao.id = pha_a.order_id
+     LEFT JOIN home_default hd ON n.record_table = 'home_default' AND hd.id = n.record_id
      LEFT JOIN part_transfer_site transfer ON n.record_table = 'part_transfer_site' AND transfer.id = n.record_id
      LEFT JOIN part_stock_alert stock_alert ON n.record_table = 'part_stock_alert' AND stock_alert.id = n.record_id
      LEFT JOIN part_stock_target stock_target ON stock_target.id = stock_alert.target_id AND stock_target.site_id = n.site_id

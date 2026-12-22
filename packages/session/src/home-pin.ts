@@ -230,7 +230,8 @@ export function homePinFilters(
     });
 }
 
-const effectiveSettings = <S extends Filtered>(
+/** The settings the pin's report is read with. */
+export const homePinSettings = <S extends Filtered>(
   pin: FilteredPin<S>,
   home: HomeFilters,
 ): S => ({
@@ -274,7 +275,7 @@ export function backlogPinCard(
   if (pin.state === "source_removed") return { state: "source_removed", id };
   const { name } = pin;
   if (!backlog) return { state: "unread", id, name };
-  const view = openSavedBacklogView({ settings: effectiveSettings(pin, home) });
+  const view = openSavedBacklogView({ settings: homePinSettings(pin, home) });
   const report = backlogReport(backlog.orders, view);
   const judgement = judgeBacklogSelection(report, backlog.limits);
   return {
@@ -318,7 +319,7 @@ export function pmPinCard(
   const { id } = pin;
   if (pin.state === "source_removed") return { state: "source_removed", id };
   const { name } = pin;
-  const view = effectiveSettings(pin, home);
+  const view = homePinSettings(pin, home);
   const answer = read(view);
   if (!answer) return { state: "unread", id, name };
   const judgement = judgePmCompliance(answer);

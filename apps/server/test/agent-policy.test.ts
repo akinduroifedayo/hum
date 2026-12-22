@@ -41,11 +41,13 @@ const SERVICES = [
   "homeFilters",
   "homeWidgets",
   "homeLayouts",
+  "homeDefaults",
   "ask",
   "reportBuilder",
   "reportDraftAsks",
   "reportFormulas",
   "reportRuns",
+  "sitePerformance",
   "pmCompliance",
   "pmComplianceViews",
   "pmDrafts",
@@ -158,6 +160,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       [
         "DELETE /api/push/device",
         "DELETE /api/sites/:siteId/backlog-views/:id",
+        "DELETE /api/sites/:siteId/home-layout-names/:id",
         "DELETE /api/sites/:siteId/home-layouts/:surface/draft",
         "DELETE /api/sites/:siteId/home-pins/:id",
         "DELETE /api/sites/:siteId/pm-compliance-views/:id",
@@ -200,10 +203,14 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/agents/:id/read-only",
         "PUT /api/notification-settings",
         "PUT /api/sites/:siteId/backlog-views/:id",
+        "PUT /api/sites/:siteId/home-layout-names/:id",
         "PUT /api/sites/:siteId/home-layouts/:surface",
         "PUT /api/sites/:siteId/home-layouts/:surface/draft",
         "PUT /api/sites/:siteId/home-pins/:id",
         "PUT /api/sites/:siteId/home-report-pins/:id",
+        "PUT /api/sites/:siteId/home-start",
+        "PUT /api/sites/:siteId/home-starting-layout",
+        "PUT /api/sites/:siteId/home-starting-layout/phone",
         "PUT /api/sites/:siteId/home-widgets/:id",
         "PUT /api/sites/:siteId/pm-compliance-views/:id",
         "PUT /api/sites/:siteId/report-drafts/:id",
@@ -251,6 +258,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/links/:token": "person_only",
       "/api/guest/work-orders": "person_only",
       "/api/requester/labels/:token": "person_only",
+      "/api/sites/:siteId/my-requests": "person_only",
+      "/api/sites/:siteId/my-requests/labels": "person_only",
       "/api/notifications": "person_only",
       "/api/notifications/waiting": "person_only",
       "/api/notifications/:id": "person_only",
@@ -263,8 +272,13 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/home-filters": "person_only",
       "/api/sites/:siteId/home-widgets": "person_only",
       "/api/sites/:siteId/pm-compliance-views": "person_only",
+      "/api/sites/:siteId/home-layout-names": "person_only",
       "/api/sites/:siteId/home-layouts/:surface": "person_only",
       "/api/sites/:siteId/home-layouts/:surface/draft": "person_only",
+      "/api/sites/:siteId/monitor/shortages": "person_only",
+      "/api/sites/:siteId/monitor/:widget": "person_only",
+      "/api/sites/:siteId/monitor/pins/:id": "person_only",
+      "/api/sites/:siteId/home-start": "person_only",
       "/api/sites/:siteId/reports": "person_only",
       "/api/sites/:siteId/reports/:id": "person_only",
       "/api/sites/:siteId/reports/:id/views": "person_only",
@@ -290,6 +304,33 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       );
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");
+  });
+
+  it("refuses a person's own requests and Monitor to an agent's key, through the app, before any service runs", async () => {
+    const app = fullApp();
+    const own = servedRoutes(app).filter(({ path }) =>
+      /^\/api\/sites\/:siteId\/(?:my-requests|monitor)(?:\/|$)/.test(path),
+    );
+    const names = own.map(({ method, path }) => `${method} ${path}`);
+    assert.deepEqual(names.sort(), [
+      "GET /api/sites/:siteId/monitor/:widget",
+      "GET /api/sites/:siteId/monitor/pins/:id",
+      "GET /api/sites/:siteId/monitor/shortages",
+      "GET /api/sites/:siteId/my-requests",
+      "GET /api/sites/:siteId/my-requests/labels",
+    ]);
+    for (const { path } of own) {
+      const res = await app.request(`http://hum.test${concrete(path)}`, {
+        headers: { authorization: `Bearer ${sampleKey}` },
+      });
+      assert.equal(res.status, 403, path);
+      assert.equal(
+        parseAgentCallError(await res.json())?.error,
+        "person_only",
+        path,
+      );
+      assert.equal(agentCall("HEAD", path), "person_only", path);
+    }
   });
 
   it("judges a path by the route Hono matched: one no route answers is refused as a write", async () => {

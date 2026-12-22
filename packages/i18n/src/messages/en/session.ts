@@ -2202,6 +2202,7 @@ export const session = {
     one: "{count} created today",
     other: "{count} created today",
   },
+  "session.notifications.what.homeDefaultChanged": "Home default changed",
   "session.notifications.title.pmWorkOrders": "PM work orders",
   "session.notifications.push.overdueMore": {
     one: "Overdue · {count} more due or overdue",

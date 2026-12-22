@@ -40,6 +40,7 @@ export type NotificationRecord =
 
 export type NotificationEventRecord =
   | NotificationRecord
+  | "home_default"
   | "part_stock_alert"
   | "part_transfer_site"
   | "purchase_request"
@@ -322,6 +323,17 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "siteRoles", roles: ["Planner"] },
     what: "session.notifications.what.pmWorkOrdersCreated",
+  },
+  /**
+   * #1282: a Home default was published, changed or withdrawn. The read check
+   * on the record leaves only the people it is for.
+   */
+  home_default_changed: {
+    record: "home_default",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "readSiteRecords" },
+    what: "session.notifications.what.homeDefaultChanged",
   },
   meter_reading_recorded: {
     record: "meter_reading",

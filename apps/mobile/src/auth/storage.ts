@@ -1,6 +1,6 @@
+import { requestReadMarks } from "@hum/session";
 import * as SecureStore from "expo-secure-store";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
-import { requestReadMarks } from "../requests/unread.ts";
 import { voicePreference } from "../work-orders/voice-capture.ts";
 import { newDeviceId } from "./device-id.ts";
 import { phoneStorage, type SecureSlots } from "./saved.ts";
