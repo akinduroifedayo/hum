@@ -824,7 +824,10 @@ it("exports the screen's own cycles and totals for a location and a PM, and only
     [{ location: bay.id }, /"Location: Filler bay"/],
     [{ location: "none" }, /"Location: No location"/],
     [{ plan: grease }, /"PM: \S+ Grease bearings"/],
-    [{ location: bay.id, plan: grease }, /"Location: Filler bay; PM: /],
+    [
+      { location: bay.id, plan: grease },
+      /"PM: \S+ Grease bearings; Location: Filler bay"/,
+    ],
   ];
   const counts: number[] = [];
   for (const [filters, named] of cases) {
