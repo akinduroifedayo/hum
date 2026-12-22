@@ -86,6 +86,8 @@ const pmPin: session.MonitorViewPin = {
 
 const REPORT = "10000000-0000-4000-8000-000000000003";
 const CHART = "10000000-0000-4000-8000-000000000004";
+const ASSET = "10000000-0000-4000-8000-000000000006";
+const OTHER_LINE = "10000000-0000-4000-8000-000000000007";
 const reportPin: session.AvailableHomeReportPin = {
   id: "10000000-0000-4000-8000-000000000005",
   report_id: REPORT,
@@ -190,7 +192,8 @@ async function home(test: TestContext, shown: Shown) {
           onOpenBacklog: (view: unknown) => opened.push(["backlog", view]),
           onOpenCompliance: (view: unknown) =>
             opened.push(["pm_compliance", view]),
-          onOpenReport: (report: string) => opened.push(["custom", report]),
+          onOpenReport: (report: string, pinned: unknown) =>
+            opened.push(["custom", report, pinned]),
         }))
         .at(-1)?.parts ?? [];
     assert.ok(parts.length > 0);
@@ -234,7 +237,41 @@ describe("opening the report behind a Home pin", () => {
     const press = link();
     assert.ok(press);
     press();
-    assert.deepEqual(opened, [["custom", REPORT]]);
+    assert.deepEqual(opened, [
+      ["custom", REPORT, { chart: CHART, filters: {} }],
+    ]);
+  });
+
+  it("opens a pinned chart with the Home filters it follows and its own", async (test) => {
+    const pin: session.AvailableHomeReportPin = {
+      ...reportPin,
+      chart: session.filterReportChart(reportPin.chart, {
+        asset: ASSET,
+        location: LINE,
+      }),
+      filters: {
+        priority: { from: "home" },
+        location: { from: "own", value: null },
+      },
+    };
+    const following = { priority: "1", location: OTHER_LINE };
+    const chart = session.resolveHomeReportPin(pin, following);
+    assert.ok(chart.measure === "backlog_count");
+    const { link, opened } = await home(test, {
+      report_pin: pin,
+      home: following,
+      result: { source: "backlog", chart, backlog },
+    });
+    const press = link();
+    assert.ok(press);
+    press();
+    assert.deepEqual(opened, [
+      [
+        "custom",
+        REPORT,
+        { chart: CHART, filters: { priority: "1", location: null } },
+      ],
+    ]);
   });
 
   it("opens no custom report once it is closed to the person", async (test) => {

@@ -3,6 +3,8 @@ import {
   type ConnectedReportChart,
   completeReportResult,
   connectReportCharts,
+  filterReportChart,
+  type HomeFilterChanges,
   openLinkedReport,
   REPORT_PAGE_ROWS,
   type ReportChart,
@@ -48,10 +50,18 @@ export type ReportNotice =
   | "link_failed"
   | "selection_failed";
 
+/** A chart on Home, with the filters its pin sets over the published ones. */
+export interface PinnedChart {
+  readonly chart: string;
+  readonly filters: HomeFilterChanges;
+}
+
 export interface OpenReport {
   readonly kind: "open";
   readonly report: SavedReport;
   readonly savedView: SavedReportView | null;
+  /** The Home pin it opened from, until the reader clears its filters. */
+  readonly pinned: PinnedChart | null;
   /** As opened, with the saved view and any passed filters. */
   readonly opened: ReportDefinition;
   /** On show now, with the reader's own changes. */
@@ -119,7 +129,11 @@ export interface CustomReportStore {
   ready(): string | null;
   told(): void;
 
-  open(id: string, view?: SavedReportView | null): Promise<void>;
+  open(
+    id: string,
+    view?: SavedReportView | null,
+    pinned?: PinnedChart | null,
+  ): Promise<void>;
   retry(): Promise<void>;
   /** Asks again whether the person may read it, and keeps their place. */
   recheck(): Promise<void>;
@@ -150,6 +164,7 @@ export interface CustomReportStore {
 interface Wanted {
   id: string;
   view: SavedReportView | null;
+  pinned?: PinnedChart | null;
   /** What was on show, to come back to. */
   held: OpenReport | null;
 }
@@ -238,31 +253,60 @@ export const shownCharts = ({
 >): ConnectedReportChart[] =>
   connectReportCharts(pages, results ?? [], selection ?? arrived);
 
+const tabOf = ({ tabs }: ReportPages, chart: string) =>
+  tabs.find(({ groups }) =>
+    groups.some(({ blocks }) =>
+      blocks.some((block) => block.kind === "chart" && block.chart === chart),
+    ),
+  );
+
 function opening(
   report: SavedReport,
   view: SavedReportView | null,
   newId: () => string,
+  pinned: PinnedChart | null = null,
 ): OpenReport {
   const base = resolveReportDefinition(report.definition);
   const viewed = view && applyReportView(base, view.definition);
-  const definition = viewed ?? base;
-  const pages = definition.pages ?? startReportPages(definition.charts, newId);
+  const opened = viewed ?? base;
+  const pages = opened.pages ?? startReportPages(opened.charts, newId);
+  const pin =
+    pinned && opened.charts.some(({ id }) => id === pinned.chart)
+      ? pinned
+      : null;
+  const definition = pin
+    ? {
+        ...opened,
+        charts: opened.charts.map((chart) =>
+          chart.id === pin.chart
+            ? filterReportChart(chart, pin.filters)
+            : chart,
+        ),
+      }
+    : opened;
+  const tab = (pin && tabOf(pages, pin.chart)) ?? pages.tabs[0];
   return {
     kind: "open",
     report,
     savedView: viewed ? view : null,
-    opened: definition,
+    pinned: pin,
+    opened,
     definition,
     pages,
     linked: false,
     arrived: null,
-    tab: pages.tabs[0]?.id ?? null,
+    tab: tab?.id ?? null,
     selection: null,
     run: null,
     results: null,
     ...IDLE,
     problem: null,
-    notice: view && !viewed ? "view_outdated" : null,
+    notice:
+      view && !viewed
+        ? "view_outdated"
+        : pinned && !pin
+          ? "filters_outdated"
+          : null,
     back: null,
   };
 }
@@ -394,7 +438,8 @@ export function customReportStore({
       if (held.run && (await showAgain(mine, held.run.id))) return;
       if (!follower.live(mine)) return;
     } else {
-      const fresh = opening(report, want.view, newId);
+      const pinned = held ? held.pinned : want.pinned;
+      const fresh = opening(report, want.view, newId, pinned);
       const place =
         held &&
         returnToReport(
@@ -706,9 +751,9 @@ export function customReportStore({
       changed();
     },
 
-    open: (id, view = null) => {
+    open: (id, view = null, pinned = null) => {
       trail = [];
-      return load({ id, view, held: null });
+      return load({ id, view, pinned, held: null });
     },
     retry: async () => {
       if (state.kind === "failed" && wanted) await load(wanted);
@@ -734,7 +779,7 @@ export function customReportStore({
     },
     clearChanges: async () => {
       if (state.kind !== "open" || !hasChanges(state)) return;
-      patch({ definition: state.opened, notice: null });
+      patch({ definition: state.opened, pinned: null, notice: null });
       await run();
     },
     cancel: () => {

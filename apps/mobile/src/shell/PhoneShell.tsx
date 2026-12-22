@@ -163,7 +163,10 @@ import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
 import { CustomReportScreen } from "../reports/CustomReportScreen";
-import type { CustomReportStore } from "../reports/custom-report-store.ts";
+import type {
+  CustomReportStore,
+  PinnedChart,
+} from "../reports/custom-report-store.ts";
 import { exportEndText, overviewCopy } from "../reports/overview-copy.ts";
 import {
   ReportsOverview,
@@ -2186,8 +2189,8 @@ function Frame({
     setCustomIn(reader);
   };
   const openCustomReport = reader
-    ? (id: string) => {
-        void reader.open(id);
+    ? (id: string, pinned: PinnedChart | null = null) => {
+        void reader.open(id, null, pinned);
         void reportsOverview?.library?.change(id, { opened: true });
         showCustomReport();
       }

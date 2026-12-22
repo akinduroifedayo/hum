@@ -438,6 +438,114 @@ describe("reading a custom report on the phone", () => {
   });
 });
 
+describe("a report opened from its pin on Home", () => {
+  const pinned = { chart: TABLE, filters: { priority: "1" } };
+  const published = { kind: "report", report_id: REPORT, view_id: null };
+  const totals = (state: OpenReport) =>
+    Object.fromEntries(
+      (state.results ?? []).map((result) => [
+        result.chart.id,
+        session.projectReportChart(result).total.value,
+      ]),
+    );
+  const priorities = (state: OpenReport) =>
+    state.definition.charts.map(({ filters }) =>
+      "priority" in filters ? filters.priority : null,
+    );
+
+  it("shows the pinned chart's page, with the pin's filters on that chart alone", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT, null, pinned);
+    assert.equal(open().tab, SECOND_TAB);
+    assert.deepEqual(priorities(open()), [null, "1"]);
+    const source = sources.at(-1);
+    assert.ok(source?.kind === "filtered");
+    assert.deepEqual(
+      source.filters.view.charts.map(({ id }) => id),
+      [TABLE],
+    );
+    assert.deepEqual(totals(open()), { [CHART]: 3, [TABLE]: 2 });
+
+    await store.clearChanges();
+    assert.deepEqual(sources.at(-1), published);
+    assert.equal(open().tab, SECOND_TAB);
+  });
+
+  it("keeps the filters and page when access is checked again", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT, null, pinned);
+    const { run, definition: shown } = open();
+    await store.recheck();
+    assert.equal(open().run?.id, run?.id);
+    assert.deepEqual(open().definition, shown);
+    assert.equal(open().tab, SECOND_TAB);
+    assert.equal(sources.length, 1);
+  });
+
+  it("keeps them over a new publication, unless the reader cleared them", async () => {
+    const { store, open, reports } = setUp();
+    await store.open(REPORT, null, pinned);
+    reports.set(REPORT, saved({ revision: 2 }));
+    await store.recheck();
+    assert.equal(open().report.revision, 2);
+    assert.equal(open().tab, SECOND_TAB);
+    assert.deepEqual(priorities(open()), [null, "1"]);
+
+    await store.clearChanges();
+    reports.set(REPORT, saved({ revision: 3 }));
+    await store.recheck();
+    assert.equal(open().report.revision, 3);
+    assert.deepEqual(priorities(open()), [null, null]);
+  });
+
+  it("keeps them for another try after no connection", async () => {
+    const { store, open, net } = setUp();
+    net.down = true;
+    await store.open(REPORT, null, pinned);
+    assert.deepEqual(store.state(), { kind: "failed", offline: true });
+    net.down = false;
+    await store.retry();
+    assert.equal(open().tab, SECOND_TAB);
+    assert.deepEqual(priorities(open()), [null, "1"]);
+  });
+
+  it("runs the published report when the pin changes nothing", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT, null, { chart: TABLE, filters: {} });
+    assert.deepEqual(sources, [published]);
+    assert.equal(open().tab, SECOND_TAB);
+  });
+
+  it("says so when the published report no longer has the chart", async () => {
+    const { store, open, sources } = setUp();
+    await store.open(REPORT, null, { ...pinned, chart: uuid(99) });
+    assert.equal(open().notice, "filters_outdated");
+    assert.equal(open().tab, uuid(20));
+    assert.deepEqual(sources, [published]);
+  });
+
+  it("shows and runs nothing once access has ended", async () => {
+    const { store, reports, sources } = setUp();
+    reports.delete(REPORT);
+    await store.open(REPORT, null, pinned);
+    assert.deepEqual(store.state(), { kind: "gone" });
+    assert.deepEqual(sources, []);
+  });
+
+  it("keeps nothing of the pin when access ends while it is open", async () => {
+    const { store, open, reports } = setUp();
+    await store.open(REPORT, null, pinned);
+    const report = saved();
+    reports.delete(REPORT);
+    await store.recheck();
+    assert.deepEqual(store.state(), { kind: "gone" });
+    reports.set(REPORT, report);
+    await store.open(REPORT);
+    assert.equal(open().tab, uuid(20));
+    assert.deepEqual(priorities(open()), [null, null]);
+  });
+});
+
 describe("records and linked reports", () => {
   it("shows only the chosen group's records in a connected chart", async () => {
     const { store } = setUp({ first: 1 });
@@ -831,7 +939,11 @@ describe("a pinned report chart on Home", () => {
   it("names its report only while the person may read it", () => {
     const shown = widgetFace(placed.id, slot);
     assert.equal(shown.state, "shown");
-    assert.deepEqual(shown.opens, { kind: "custom", report: REPORT });
+    assert.deepEqual(shown.opens, {
+      kind: "custom",
+      report: REPORT,
+      pinned: { chart: CHART, filters: {} },
+    });
     const stale = widgetFace(placed.id, { ...slot, stale: true });
     assert.equal(stale.state, "shown");
     assert.equal(stale.opens, null);
@@ -928,6 +1040,17 @@ describe("custom reports in the signed-in app", () => {
     assert.match(
       shell,
       /<CustomReportScreen\s[\s\S]*?covered=\{pmTrail\.length > 0 \|\| workOrderOpen !== null\}\s*backLabel=\{tabLabels\[tab\]\}/,
+    );
+  });
+
+  it("open at the chart and filters of the Home pin they came from", () => {
+    assert.match(
+      shell,
+      /\(id: string, pinned: PinnedChart \| null = null\) => \{\s*void reader\.open\(id, null, pinned\);/,
+    );
+    assert.match(
+      source("home/HomePanels.tsx"),
+      /<HomeWidgets[\s\S]*?onOpenReport=\{onOpenReport\}/,
     );
   });
 

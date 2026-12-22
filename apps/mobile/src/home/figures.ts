@@ -2,8 +2,10 @@ import { t } from "@hum/i18n/mobile";
 import {
   type BacklogView,
   formatHours,
+  homeReportPinFilters,
   type MonitorPin,
   type MonitorPinCard,
+  type MonitorReportPin,
   type MonitorSlot,
   monitorPinCard,
   movementMoney,
@@ -28,6 +30,7 @@ import {
   stateText,
   targetText,
 } from "../pm-compliance/copy.ts";
+import type { PinnedChart } from "../reports/custom-report-store.ts";
 
 export type Tone = "amber" | "clear" | null;
 
@@ -234,12 +237,13 @@ export interface WidgetBar {
 
 /**
  * The report behind a pin: a standard one with the settings its figures were
- * read with, or the published custom report a chart comes from.
+ * read with, or the published custom report a chart comes from, with that chart
+ * and the filters its pin sets.
  */
 export type PinOpening =
   | { kind: "backlog"; view: BacklogView }
   | { kind: "pm_compliance"; view: PmComplianceViewSettings }
-  | { kind: "custom"; report: string };
+  | { kind: "custom"; report: string; pinned: PinnedChart };
 
 export interface WidgetFace {
   id: string;
@@ -432,6 +436,26 @@ function faceBody(card: Shown, fresh: boolean): FaceBody {
   };
 }
 
+function customOpening({
+  report_pin: pin,
+  home,
+}: MonitorReportPin): PinOpening | null {
+  if (pin.state !== "available") return null;
+  const changed = homeReportPinFilters(pin, home).filter(
+    ({ from }) => from !== "source",
+  );
+  return {
+    kind: "custom",
+    report: pin.report_id,
+    pinned: {
+      chart: pin.chart_id,
+      filters: Object.fromEntries(
+        changed.map(({ field, value }) => [field, value]),
+      ),
+    },
+  };
+}
+
 /** One pinned widget as Home draws it, whichever kind it is. */
 export function widgetFace(
   id: string,
@@ -464,10 +488,8 @@ export function widgetFace(
   const name = title ?? card.name;
   if (card.state === "unread") return bare("failed", name);
   const { missed, ...body } = faceBody(card, !stale);
-  const opens: PinOpening | null =
-    "report_pin" in value.data
-      ? { kind: "custom", report: value.data.report_pin.report_id }
-      : body.opens;
+  const opens =
+    "report_pin" in value.data ? customOpening(value.data) : body.opens;
   return {
     ...bare("shown", name),
     ...body,

@@ -20,6 +20,7 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import { datesText } from "../pm-compliance/copy.ts";
+import type { PinnedChart } from "../reports/custom-report-store.ts";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -52,8 +53,8 @@ export interface HomePanelsProps {
   onOpenWorkOrder: (id: string) => void;
   onOpenBacklog: (view: BacklogView) => void;
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
-  /** Opens the published report a pinned chart comes from. */
-  onOpenReport?: ((report: string) => void) | undefined;
+  /** Opens the published report a pinned chart comes from, at that chart. */
+  onOpenReport?: ((report: string, pinned: PinnedChart) => void) | undefined;
   /** Opens a purchase in its review. Without it the purchases only show. */
   onOpenApproval?: ((approval: SiteApproval) => void) | undefined;
   /** What the phone can open for an Admin. */

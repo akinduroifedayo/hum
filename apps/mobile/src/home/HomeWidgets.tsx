@@ -18,6 +18,7 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { Segments } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
+import type { PinnedChart } from "../reports/custom-report-store.ts";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -91,8 +92,8 @@ export function HomeWidgets({
   timeZone: string;
   onOpenBacklog: (view: BacklogView) => void;
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
-  /** Opens the published report a pinned chart comes from. */
-  onOpenReport?: ((report: string) => void) | undefined;
+  /** Opens the published report a pinned chart comes from, at that chart. */
+  onOpenReport?: ((report: string, pinned: PinnedChart) => void) | undefined;
 }) {
   const { colors, platform } = useShell();
   const shown = useSyncExternalStore(monitor.subscribe, monitor.current);
@@ -169,7 +170,8 @@ export function HomeWidgets({
     const opens = now.lost === null && slot ? widgetFace(id, slot).opens : null;
     if (opens?.kind === "backlog") onOpenBacklog(opens.view);
     else if (opens?.kind === "pm_compliance") onOpenCompliance(opens.view);
-    else if (opens?.kind === "custom") onOpenReport?.(opens.report);
+    else if (opens?.kind === "custom")
+      onOpenReport?.(opens.report, opens.pinned);
     else void monitor.retryPin(id);
   };
   const opener = ({ id, opens }: WidgetFace) => {
