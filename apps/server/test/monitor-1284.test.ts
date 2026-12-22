@@ -383,6 +383,7 @@ it("refuses a filter the widget can't apply, and a widget it doesn't have", asyn
     [`low_stock?asset=${filler}`, "asset"],
     [`maintenance?assignee=${person("Technician")}`, "assignee"],
     ["assigned_work?priority=9", "filters"],
+    ["assigned_work?unknown=1", "filters"],
   ] as const) {
     const res = await at(rest);
     assert.equal(res.status, 400, rest);

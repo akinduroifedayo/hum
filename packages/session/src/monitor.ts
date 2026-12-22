@@ -119,8 +119,13 @@ export function parseMonitorFilters(
   given: Record<string, unknown>,
 ): BacklogFilters {
   const known: readonly string[] = fieldsOf(widget);
-  if (Object.keys(given).some((field) => !known.includes(field)))
-    throw new SavedViewProblem("filters");
+  const unsupported = Object.keys(given).find(
+    (field) => !known.includes(field),
+  );
+  if (unsupported !== undefined)
+    throw new SavedViewProblem(
+      backlogFilterFields.find((field) => field === unsupported) ?? "filters",
+    );
   return parseBacklogFilters({ ...openingBacklogView.filters, ...given });
 }
 

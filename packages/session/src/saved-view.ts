@@ -1,3 +1,4 @@
+import type { BacklogFilterField } from "./backlog-report.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
 export const MAX_SAVED_VIEW_NAME = 80;
@@ -24,6 +25,7 @@ export type SavedViewRefusal<T extends SavedViewTable> =
   | { error: `${T}_name_taken` };
 
 export type SavedViewField =
+  | BacklogFilterField
   | "name"
   | "revision"
   | "settings"
