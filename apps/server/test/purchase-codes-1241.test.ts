@@ -477,8 +477,12 @@ test("0122_purchase_codes backfills existing requests and interleaved orders in 
     )
   ).rows;
 
-  // Now apply 0122_purchase_codes.sql.
-  const applied = await migrate(pool);
+  const migration = "0122_purchase_codes.sql";
+  fs.copyFileSync(
+    path.join(migrationsDir, migration),
+    path.join(priorDir, migration),
+  );
+  const applied = await migrate(pool, priorDir);
   assert.deepEqual(applied, ["0122_purchase_codes.sql"]);
 
   const afterAudit = (
