@@ -453,9 +453,11 @@ it("gives nothing over HTTP to someone who can't read the site's records", async
   ] as const) {
     const asked = await send(who, "POST", combinations(at), combination());
     assert.ok([403, 404].includes(asked.status), `${who} ${asked.status}`);
+    assert.ok(asked.body && typeof asked.body === "object");
     assert.equal("figures" in asked.body, false);
     const offered = await send(who, "GET", `${combinations(at)}/fields`);
     assert.ok([403, 404].includes(offered.status), `${who} ${offered.status}`);
+    assert.ok(offered.body && typeof offered.body === "object");
     assert.equal("fields" in offered.body, false);
   }
 });
