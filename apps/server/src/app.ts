@@ -163,6 +163,7 @@ import {
 } from "./assets.ts";
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
+import type { BacklogService } from "./backlog.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import {
@@ -1066,6 +1067,7 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
+    backlog?: BacklogService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1137,6 +1139,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     weekPms,
+    backlog,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3696,41 +3699,50 @@ export function createApp({
     });
   }
 
+  const reportRoute =
+    (run: (person: string, site: string, c: Context) => Promise<object>) =>
+    async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const site = c.req.param("siteId") ?? "";
+      if (!UUID.test(site)) return c.json({ error: "not_found" }, 404);
+      const result = await run(who.identity.person_id, site.toLowerCase(), c);
+      if ("error" in result)
+        return c.json(
+          result,
+          result.error === "role_refused"
+            ? 403
+            : result.error === "not_found"
+              ? 404
+              : 400,
+        );
+      return c.json(result);
+    };
+
+  if (backlog)
+    app.get(
+      "/api/sites/:siteId/backlog",
+      reportRoute((person, site, c) =>
+        backlog.read(person, site, c.req.query("at")),
+      ),
+    );
+
   if (pmCompliance) {
-    const complianceRoute =
-      (run: (person: string, site: string, c: Context) => Promise<object>) =>
-      async (c: Context) => {
-        const who = await identify(c);
-        if (!who.ok) return deny(c, who.error, 401);
-        const site = c.req.param("siteId") ?? "";
-        if (!UUID.test(site)) return c.json({ error: "not_found" }, 404);
-        const result = await run(who.identity.person_id, site.toLowerCase(), c);
-        if ("error" in result)
-          return c.json(
-            result,
-            result.error === "role_refused"
-              ? 403
-              : result.error === "not_found"
-                ? 404
-                : 400,
-          );
-        return c.json(result);
-      };
     app.get(
       "/api/sites/:siteId/pm-compliance",
-      complianceRoute((person, site, c) =>
+      reportRoute((person, site, c) =>
         pmCompliance.summary(person, site, c.req.query()),
       ),
     );
     app.get(
       "/api/sites/:siteId/pm-compliance/cycles",
-      complianceRoute((person, site, c) =>
+      reportRoute((person, site, c) =>
         pmCompliance.cycles(person, site, c.req.query()),
       ),
     );
     app.put(
       "/api/sites/:siteId/pm-compliance-target",
-      complianceRoute(async (person, site, c) =>
+      reportRoute(async (person, site, c) =>
         pmCompliance.saveTarget(person, site, await readBody(c)),
       ),
     );

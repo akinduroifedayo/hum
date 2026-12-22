@@ -106,6 +106,8 @@ import {
   wasRecordingOffline,
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { backlogApi } from "./backlog/api.ts";
+import { backlogScope, backlogStore } from "./backlog/store.ts";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
 import { AssetCostRollup } from "./cost/AssetCostRollup";
 import { costApi } from "./cost/api.ts";
@@ -822,15 +824,32 @@ export function SignedIn({
     [server, token, personId, siteId, readsCompliance],
   );
   useEffect(() => () => compliance?.close(), [compliance]);
+  const backlogFor = backlogScope(session, personId);
+  const backlog = useMemo(
+    () =>
+      siteId && backlogFor
+        ? backlogStore({
+            api: backlogApi(server, token, siteId),
+            now: Date.now,
+            onLost: (error) => callbacks.current.onLost(error),
+          })
+        : null,
+    [server, token, siteId, backlogFor],
+  );
+  useEffect(() => () => backlog?.close(), [backlog]);
+  // Only a Manager's Home shows Backlog, so only theirs loads unopened.
   useEffect(() => {
     if (!compliance || connection !== "online" || networkDown) return;
-    const load = () => void compliance.loadSummary(PM_COMPLIANCE_START);
+    const load = () => {
+      void compliance.loadSummary(PM_COMPLIANCE_START);
+      void backlog?.load();
+    };
     load();
     const foreground = AppState.addEventListener("change", (now) => {
       if (now === "active") load();
     });
     return () => foreground.remove();
-  }, [compliance, connection, networkDown]);
+  }, [compliance, backlog, connection, networkDown]);
   const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
   const types = mayReadRecords ? (cached?.value.types ?? null) : null;
   const typesCount = types ? pickableAssetTypes(types).length : null;
@@ -2639,6 +2658,7 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             compliance={compliance}
+            backlog={backlog}
             purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,

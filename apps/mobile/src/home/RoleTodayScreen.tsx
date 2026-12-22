@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/mobile";
-import { siteClock, spokenText } from "@hum/session";
+import {
+  backlogCopy,
+  backlogCountText,
+  siteClock,
+  spokenText,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { Children, type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -57,6 +62,8 @@ export interface RoleTodayActions {
   /** PM compliance's report, from its group (#523). */
   onOpenCompliance: () => void;
   onRetryCompliance: () => void;
+  onOpenBacklog: () => void;
+  onRetryBacklog: () => void;
   /** Today's Home content, for a duty with no data on the phone yet. */
   existing: ReactNode;
 }
@@ -182,6 +189,10 @@ function SectionView({
           actions={actions}
           timeZone={timeZone}
         />
+      );
+    case "backlog":
+      return (
+        <BacklogGroup section={section} actions={actions} timeZone={timeZone} />
       );
     case "crew":
       return <CrewGroup section={section} actions={actions} />;
@@ -876,6 +887,96 @@ function ReviewGroup({ section, actions }: GroupProps<"review">) {
   );
 }
 
+function KeptNote({
+  section,
+  timeZone,
+  failed,
+  onRetry,
+}: {
+  section: Extract<RoleSection, { kind: "pmCompliance" | "backlog" }>;
+  timeZone: string;
+  failed: string;
+  onRetry: () => void;
+}) {
+  const { colors } = useShell();
+  if (section.note === "offline")
+    return <OfflineLines savedAt={section.savedAt} timeZone={timeZone} />;
+  if (section.note === null) return null;
+  return (
+    <View style={styles.pending}>
+      <HumText type="body" color={colors.textSecondary}>
+        {failed}
+      </HumText>
+      <TextButton label={words.retry} onPress={onRetry} align="start" />
+    </View>
+  );
+}
+
+function BacklogGroup({
+  section,
+  actions,
+  timeZone,
+}: GroupProps<"backlog"> & { timeZone: string }) {
+  const { colors } = useShell();
+  const { answer } = section;
+  if (!answer)
+    return (
+      <Card>
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {backlogCopy.title}
+        </HumText>
+        <Pending
+          kind="backlog"
+          state={section.state}
+          rows={1}
+          onRetry={actions.onRetryBacklog}
+        />
+      </Card>
+    );
+  return (
+    <View style={styles.section}>
+      <Group>
+        <Press
+          label={[
+            backlogCopy.title,
+            backlogCountText(answer),
+            backlogCopy.noTarget,
+          ].join(", ")}
+          onPress={actions.onOpenBacklog}
+          style={styles.row}
+        >
+          <View style={styles.rowText}>
+            <HumText type="row-title" color={colors.textPrimary}>
+              {backlogCopy.title}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {backlogCopy.noTarget}
+            </HumText>
+          </View>
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            style={styles.tabular}
+          >
+            {String(answer.orders.length)}
+          </HumText>
+          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+        </Press>
+      </Group>
+      <KeptNote
+        section={section}
+        timeZone={timeZone}
+        failed={backlogCopy.loadFailed}
+        onRetry={actions.onRetryBacklog}
+      />
+    </View>
+  );
+}
+
 function ComplianceGroup({
   section,
   actions,
@@ -883,21 +984,14 @@ function ComplianceGroup({
 }: GroupProps<"pmCompliance"> & { timeZone: string }) {
   const { colors } = useShell();
   const { answer } = section;
-  const notes =
-    section.note === "offline" ? (
-      <OfflineLines savedAt={section.savedAt} timeZone={timeZone} />
-    ) : section.note === "failed" ? (
-      <View style={styles.pending}>
-        <HumText type="body" color={colors.textSecondary}>
-          {complianceCopy.loadFailed}
-        </HumText>
-        <TextButton
-          label={words.retry}
-          onPress={actions.onRetryCompliance}
-          align="start"
-        />
-      </View>
-    ) : null;
+  const notes = (
+    <KeptNote
+      section={section}
+      timeZone={timeZone}
+      failed={complianceCopy.loadFailed}
+      onRetry={actions.onRetryCompliance}
+    />
+  );
   if (!answer)
     return (
       <Card>

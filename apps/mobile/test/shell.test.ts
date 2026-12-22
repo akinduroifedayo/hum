@@ -18,6 +18,7 @@ import {
   barSelection,
   defaultTab,
   mayAdd,
+  reaches,
   tabAfterChange,
   tabBadges,
   tabLayout,
@@ -41,17 +42,20 @@ describe("phone tabs by permission (#857)", () => {
   it("gives every launch preset its DESIGN.md launch bar and More rows", () => {
     const staffBar = {
       bar: "home · work · scan · inbox · more",
-      more: "assets",
+      more: "reports, assets",
     };
     const stockBar = {
       bar: "home · work · scan · stock · more",
-      more: "inbox, assets",
+      more: "inbox, reports, assets",
     };
     assert.deepEqual(
       Object.fromEntries(roles.map((role) => [role, bars(staff(role))])),
       {
         Requester: { bar: "home · scan · requests · more", more: "" },
-        Viewer: { bar: "home · work · inbox · assets · more", more: "" },
+        Viewer: {
+          bar: "home · work · inbox · reports · more",
+          more: "assets",
+        },
         Technician: stockBar,
         "Team lead": staffBar,
         Planner: stockBar,
@@ -68,7 +72,7 @@ describe("phone tabs by permission (#857)", () => {
     // Scan and Requests push Inbox into More, where it is the first row.
     assert.deepEqual(bars(staff("Viewer", "Requester")), {
       bar: "home · work · scan · requests · more",
-      more: "inbox, assets",
+      more: "inbox, reports, assets",
     });
     assert.deepEqual(
       bars(staff("Storekeeper", "Technician")),
@@ -81,11 +85,19 @@ describe("phone tabs by permission (#857)", () => {
     assert.deepEqual(tabLayout(staff()), { bar: [], more: [] });
   });
 
-  it("leaves unbuilt modules off every bar and More (Reports, triage)", () => {
-    for (const who of [...roles.map((r) => staff(r)), guest]) {
-      const { bar, more } = tabLayout(who);
-      assert.ok(![...bar, ...more].includes("reports"));
-    }
+  it("gives Reports to every role that reads site records, never a guest", () => {
+    const has = (who: Who) => reaches(tabLayout(who), "reports");
+    assert.deepEqual(
+      roles.filter((role) => !has(staff(role))),
+      ["Requester"],
+    );
+    assert.equal(has(staff()), false);
+    assert.equal(has(guest), false);
+    // A guest login stays out whatever role it holds.
+    assert.equal(has({ held: ["Viewer"], guest: true }), false);
+  });
+
+  it("leaves an unbuilt module off every bar and More (triage)", () => {
     // A Planner triages requests, but the triage list isn't on the phone yet.
     assert.ok(!tabLayout(staff("Planner")).more.includes("requests"));
   });
@@ -96,6 +108,9 @@ describe("phone tabs by permission (#857)", () => {
     assert.equal(tabAfterChange("inbox", requester), "home");
     assert.equal(tabAfterChange("assets", requester), "home");
     assert.equal(tabAfterChange("work", requester), "home");
+    assert.equal(tabAfterChange("reports", requester), "home");
+    assert.equal(tabAfterChange("reports", tabLayout(guest)), "home");
+    assert.equal(tabAfterChange("reports", planner), "reports");
     assert.equal(tabAfterChange("scan", requester), "scan");
     assert.equal(tabAfterChange("assets", planner), "assets");
     assert.equal(tabAfterChange("more", tabLayout(staff())), "home");
@@ -104,6 +119,11 @@ describe("phone tabs by permission (#857)", () => {
   it("lights More while a tab opened from More is showing", () => {
     const planner = tabLayout(staff("Planner"));
     assert.equal(barSelection("assets", planner), "more");
+    assert.equal(barSelection("reports", planner), "more");
+    assert.equal(
+      barSelection("reports", tabLayout(staff("Viewer"))),
+      "reports",
+    );
     assert.equal(barSelection("work", planner), "work");
     assert.equal(barSelection("home", planner), "home");
   });
