@@ -231,6 +231,35 @@ export function createReportLibraryService({ pool }: { pool: Pool }) {
       return item ?? NOT_FOUND;
     });
 
+  const keepFolder = (
+    person: string,
+    site: string,
+    id: string,
+    { name, revision }: SaveReportFolder,
+  ): Promise<ReportFolder | ReportRefusal> =>
+    withActor(pool, person, async (tx) => {
+      const { client } = tx;
+      const held = await readablePmSite(client, person, site);
+      if (!held) return NOT_FOUND;
+      const found = await ownFolder(client, person, site, id);
+      const making = "error" in found;
+      if (making && (found.error !== "not_found" || revision > 0)) return found;
+      if (making || found.name !== name) {
+        if (!making && found.version !== revision) return CHANGED;
+        await actAs(tx, held, "readSiteRecords");
+        if (making)
+          await createRecord(tx, "report_folder", {
+            id,
+            site_id: site,
+            person_id: person,
+            name,
+          });
+        else await updateRecord(tx, "report_folder", id, { name });
+      }
+      const [folder] = await foldersOf(client, person, site, id);
+      return folder ?? NOT_FOUND;
+    });
+
   return {
     async library(
       person: string,
@@ -259,46 +288,30 @@ export function createReportLibraryService({ pool }: { pool: Pool }) {
       }
     },
 
-    /** A repeat of a save that already landed answers with the folder as it is. */
+    /**
+     * A repeat of a save that already landed answers with the folder as it is.
+     * An id in use by a folder closed to the person answers as not found.
+     */
     async saveFolder(
       person: string,
       site: string,
       id: string,
-      { name, revision }: SaveReportFolder,
+      input: SaveReportFolder,
     ): Promise<ReportFolder | ReportRefusal> {
-      try {
-        return await withActor(pool, person, async (tx) => {
-          const { client } = tx;
-          const held = await readablePmSite(client, person, site);
-          if (!held) return NOT_FOUND;
-          const found = await ownFolder(client, person, site, id);
-          const making = "error" in found;
-          if (making && (found.error !== "not_found" || revision > 0))
-            return found;
-          if (making || found.name !== name) {
-            if (!making && found.version !== revision) return CHANGED;
-            await actAs(tx, held, "readSiteRecords");
-            if (making)
-              await createRecord(tx, "report_folder", {
-                id,
-                site_id: site,
-                person_id: person,
-                name,
-              });
-            else await updateRecord(tx, "report_folder", id, { name });
+      const save = async (): Promise<ReportFolder | ReportRefusal | null> => {
+        try {
+          return await keepFolder(person, site, id, input);
+        } catch (err) {
+          switch (brokenConstraint(err)) {
+            case "report_folder_name_once":
+              return { error: "name_taken" };
+            case "report_folder_pkey":
+              return null;
           }
-          const [folder] = await foldersOf(client, person, site, id);
-          return folder ?? NOT_FOUND;
-        });
-      } catch (err) {
-        switch (brokenConstraint(err)) {
-          case "report_folder_name_once":
-            return { error: "name_taken" };
-          case "report_folder_pkey":
-            return CHANGED;
+          throw err;
         }
-        throw err;
-      }
+      };
+      return (await save()) ?? (await save()) ?? NOT_FOUND;
     },
 
     /** Its reports stay where they are for everyone who can open them. */

@@ -241,6 +241,8 @@ describe("reading library requests and answers", () => {
     };
     assert.deepEqual(parseReportRights({ people: [reader] }), [reader]);
     assert.equal(parseReportRights({ people: null }), null);
+    const editor = { ...reader, access: "editor", group_access: null };
+    assert.deepEqual(parseReportRights({ people: [editor] }), [editor]);
     for (const wrong of [
       { access: "admin" },
       { group_access: "owner" },

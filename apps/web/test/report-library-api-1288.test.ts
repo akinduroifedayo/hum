@@ -90,12 +90,7 @@ it("saves, removes and shares a folder, and previews rights", async () => {
     value: null,
   });
   assert.deepEqual(
-    [
-      ...saving.calls,
-      ...removing.calls,
-      ...sharing.calls,
-      ...previewing.calls,
-    ],
+    [...saving.calls, ...removing.calls, ...sharing.calls, ...previewing.calls],
     [
       ["PUT", one, { name: "Weekly", revision: 0 }],
       ["DELETE", one, {}],

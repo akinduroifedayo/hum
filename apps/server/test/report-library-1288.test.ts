@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   findReports,
   newReportChart,
@@ -20,7 +20,7 @@ let h: SyncHarness;
 let north = "";
 let south = "";
 const people = { owner: "", reader: "", other: "", outsider: "" };
-const tokens = { owner: "", reader: "", other: "", admin: "" };
+const tokens = { owner: "", reader: "", other: "", outsider: "", admin: "" };
 
 before(async () => {
   h = await startSyncHarness();
@@ -31,7 +31,7 @@ before(async () => {
   const { owner, reader, other, outsider } = people;
   north = (await h.createSite("Example Bottling 1", [owner, reader, other])).id;
   south = (await h.createSite("Example Bottling 2", [owner, outsider])).id;
-  for (const who of ["owner", "reader", "other"] as const)
+  for (const who of ["owner", "reader", "other", "outsider"] as const)
     tokens[who] = (await h.signIn(people[who])).token;
   tokens.admin = (await h.signIn(h.admin)).token;
 });
@@ -344,6 +344,68 @@ it("lets only a folder's owner arrange, rename and share it", async () => {
   for (const res of await attempts()) answers(res, 403, "access_refused");
 });
 
+it("answers for a hidden folder as for one that never existed", async () => {
+  const report = await newReport("reader");
+  const hidden = await newFolder();
+  const attempts = async (id: string) => [
+    await call("reader", "PUT", `report-folders/${id}`, {
+      name: "Renamed",
+      revision: 1,
+    }),
+    await call("reader", "DELETE", `report-folders/${id}`),
+    await call("reader", "GET", `report-folders/${id}/people`),
+    await shareFolder(id, people.other, "reader"),
+    await call(
+      "reader",
+      "DELETE",
+      `report-folders/${id}/people/${people.other}`,
+    ),
+    await rights("reader", id, report.id),
+    await change("reader", report.id, { folder_id: id }),
+  ];
+  for (const id of [hidden.id, randomUUID()])
+    for (const res of await attempts(id)) answers(res, 404, "not_found");
+  assert.deepEqual((await itemOf("reader", report.id))?.folder_ids, []);
+});
+
+it("never says that a new folder's id is someone else's", async () => {
+  const hidden = await newFolder();
+  const removed = await newFolder();
+  const gone = await call("owner", "DELETE", `report-folders/${removed.id}`);
+  assert.equal(gone.status, 204);
+  const make = (who: Who, id: string, site: string) =>
+    call(
+      who,
+      "PUT",
+      `report-folders/${id}`,
+      { name: `Copy ${id}`, revision: 0 },
+      site,
+    );
+  for (const { id } of [hidden, removed]) {
+    answers(await make("reader", id, north), 404, "not_found");
+    answers(await make("outsider", id, south), 404, "not_found");
+  }
+  const kept = (await libraryOf("owner")).folders;
+  assert.deepEqual(
+    kept.find(({ id }) => id === hidden.id),
+    hidden,
+  );
+  assert.ok(!kept.some(({ id }) => id === removed.id));
+});
+
+it("makes a folder once when two devices save it together", async () => {
+  const id = randomUUID();
+  const save = () =>
+    call("owner", "PUT", `report-folders/${id}`, {
+      name: `Folder ${id}`,
+      revision: 0,
+    });
+  const [one, two] = await Promise.all([save(), save()]);
+  const made = parseReportFolder(ok(one));
+  assert.deepEqual([made.id, made.revision], [id, 1]);
+  assert.deepEqual(parseReportFolder(ok(two)), made);
+});
+
 it("shares a folder only with a named person who can read the site", async () => {
   const folder = await newFolder();
   for (const person of [people.outsider, people.owner, randomUUID()])
@@ -569,6 +631,39 @@ it("keeps a library to its site and to people who can read it now", async () => 
     [],
   );
   await setRoles(["Viewer"]);
+});
+
+it("drops a person who left the site from the rights preview, grants and all", async () => {
+  const report = await newReport();
+  const folder = await newFolder();
+  const member = await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: north,
+      person_id: people.outsider,
+      roles: ["Viewer"],
+    }),
+  );
+  ok(await grant(report.id, people.outsider, "editor"));
+  ok(await shareFolder(folder.id, people.outsider));
+  const listed = async () => {
+    const read = parseReportRights(
+      ok(await rights("owner", folder.id, report.id)),
+    );
+    return read?.map(({ person_id, access }) => [person_id, access]);
+  };
+  assert.deepEqual(await listed(), [[people.outsider, "editor"]]);
+  ok(await call("outsider", "GET", `reports/${report.id}`));
+
+  await withActor(h.pool, h.admin, (tx) =>
+    removeRecord(tx, "site_member", member.id, { roles: [] }),
+  );
+  assert.deepEqual(await listed(), []);
+  answers(
+    await call("outsider", "GET", `reports/${report.id}`),
+    404,
+    "not_found",
+  );
+  ok(await call("outsider", "GET", "report-library", undefined, south));
 });
 
 it("audits organizing but not opening, outside the site's audit list", async () => {
