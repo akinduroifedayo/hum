@@ -46,7 +46,7 @@ type Saved =
 
 export const NOT_FOUND: ReportRefusal = { error: "not_found" };
 export const CHANGED: ReportRefusal = { error: "changed" };
-export const ACCESS_REFUSED:ReportRefusal = { error: "access_refused" };
+export const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
 
 export type ReportBuilderService = ReturnType<
   typeof createReportBuilderService
@@ -69,7 +69,7 @@ const fieldsOf = ({ id, version, name, definition }: Row) => ({
 export interface ReportRow extends Row {
   access: ReportAccess;
 }
-export const reportOf= (row: ReportRow): SavedReport =>
+export const reportOf = (row: ReportRow): SavedReport =>
   parseSavedReport({ ...fieldsOf(row), access: row.access });
 
 interface DraftRow extends Row {

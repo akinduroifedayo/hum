@@ -214,18 +214,22 @@ export function createReportTrash({
     const { rows } = await db.query<{
       id: string;
       name: string;
-      deleted_at: Date;
+      deleted_ms: number;
     }>(
-      `SELECT id, name, deleted_at FROM report
-       WHERE site_id = $1 AND person_id = $2 AND deleted_at > $3
-         AND ($4::uuid IS NULL OR id = $4)
-       ORDER BY deleted_at DESC, id`,
-      [site, person, new Date(now() - TRASH_MS), id],
+      // Whole milliseconds, so a report ends exactly at the `expires_at` shown.
+      `SELECT r.id, r.name, t.deleted_ms
+       FROM report r, LATERAL (
+         SELECT floor(extract(epoch FROM r.deleted_at) * 1000)::float8
+       ) AS t(deleted_ms)
+       WHERE r.site_id = $1 AND r.person_id = $2 AND t.deleted_ms > $3::float8
+         AND ($4::uuid IS NULL OR r.id = $4)
+       ORDER BY r.deleted_at DESC, r.id`,
+      [site, person, now() - TRASH_MS, id],
     );
-    return rows.map(({ deleted_at, ...report }) => ({
+    return rows.map(({ deleted_ms, ...report }) => ({
       ...report,
-      deleted_at: deleted_at.toISOString(),
-      expires_at: new Date(deleted_at.getTime() + TRASH_MS).toISOString(),
+      deleted_at: new Date(deleted_ms).toISOString(),
+      expires_at: new Date(deleted_ms + TRASH_MS).toISOString(),
     }));
   }
 

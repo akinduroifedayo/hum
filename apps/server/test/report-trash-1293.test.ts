@@ -316,13 +316,16 @@ it("lets an editor of a shared report change its link", async () => {
   assert.deepEqual([now.revision, targets(now)], [2, []]);
 });
 
-it("keeps trash through day 29 and ends it after 30 days", async () => {
+it("keeps trash through day 29 and ends it exactly at its expiry", async () => {
   const report = await make("owner");
-  const { deleted_at, expires_at } = parseTrashedReport(
-    ok(await trash("owner", report.id)),
+  ok(await trash("owner", report.id));
+  await withActor(h.pool, people.owner, (tx) =>
+    tx.client.query("UPDATE report SET deleted_at = $2 WHERE id = $1", [
+      report.id,
+      "2026-12-01T08:00:00.285999Z",
+    ]),
   );
-  const start = Date.parse(deleted_at);
-  assert.equal(Date.parse(expires_at) - start, REPORT_TRASH_DAYS * DAY_MS);
+  const start = Date.parse("2026-12-01T08:00:00.285Z");
   const at = (days: number, ms = 0) =>
     createReportTrash({
       pool: h.appPool,
@@ -331,21 +334,28 @@ it("keeps trash through day 29 and ends it after 30 days", async () => {
   const listed = async (service: ReturnType<typeof at>) => {
     const res = await service.list(people.owner, north);
     assert.ok("trashed" in res);
-    return res.trashed.some(({ id }) => id === report.id);
+    return res.trashed.find(({ id }) => id === report.id);
   };
 
-  assert.equal(await listed(at(29)), true);
-  for (const late of [at(30, 1), at(31)]) {
-    assert.equal(await listed(late), false);
+  const shown = {
+    id: report.id,
+    name: report.name,
+    deleted_at: new Date(start).toISOString(),
+    expires_at: new Date(start + REPORT_TRASH_DAYS * DAY_MS).toISOString(),
+  };
+  assert.deepEqual(await listed(at(29)), shown);
+  assert.deepEqual(await listed(at(30, -1)), shown);
+  for (const late of [at(30), at(30, 1), at(31)]) {
+    assert.equal(await listed(late), undefined);
     assert.deepEqual(await late.restore(people.owner, north, report.id), {
       error: "not_found",
     });
   }
-  const back = await at(29).restore(people.owner, north, report.id);
+  const back = await at(30, -1).restore(people.owner, north, report.id);
   assert.ok(!("error" in back));
   assert.deepEqual(back.definition, report.definition);
   assert.deepEqual(await opened("owner", report.id), back);
-  assert.equal(await listed(at(0)), false);
+  assert.equal(await listed(at(0)), undefined);
 });
 
 it("restores for its owner alone, under the permissions of that moment", async () => {
