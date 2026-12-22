@@ -13,6 +13,7 @@ import {
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
+  isBacklogClear,
   measureBacklogBy,
   openBacklogGroup,
   openingBacklogView,
@@ -118,6 +119,40 @@ describe("Backlog filters", () => {
     const shown = report(filterBacklog(start, "location", packaging.id));
     assert.equal(shown.orders.length, orders.length);
     assert.equal(shown.scope, "subset");
+  });
+
+  it("stays part of the site when every order leaves Backlog, until cleared", () => {
+    for (const [field, id] of [
+      ["asset", filler.id],
+      ["location", line3.id],
+      ["priority", "1"],
+      ["assignee", dana.id],
+    ] as const) {
+      const view = filterBacklog(start, field, id);
+      const emptied = backlogReport([], view);
+      assert.equal(emptied.scope, "subset", field);
+      assert.equal(isBacklogClear(emptied), false, field);
+      const next = order("9", 1, { assigned: [dana] });
+      const other = order("10", 2, { asset: capper, locations: [line4] });
+      assert.deepEqual(
+        ids(backlogReport([next, other], view).orders),
+        ["9"],
+        field,
+      );
+
+      const cleared = backlogReport([], clearBacklogFilters(view));
+      assert.equal(cleared.scope, "site", field);
+      assert.equal(isBacklogClear(cleared), true, field);
+    }
+  });
+
+  it("is clear only when the whole site has no orders", () => {
+    assert.equal(isBacklogClear(backlogReport([], start)), true);
+    assert.equal(isBacklogClear(report(start)), false);
+    assert.equal(
+      isBacklogClear(report(filterBacklog(start, "priority", "4"))),
+      false,
+    );
   });
 });
 
@@ -293,6 +328,35 @@ describe("Backlog labour under filters", () => {
     const cleared = clearBacklogFilters(missing);
     assert.deepEqual(ids(read(cleared).evidence.orders), ids(labour));
     assert.equal(cleared.measure, "hours");
+  });
+
+  it("keeps the filter and the measure when every order leaves Backlog", () => {
+    const missing = act(measureBacklogBy(atFiller, "hours")).view;
+    for (const as of ["headline", "bars", "table"] as const) {
+      const view = showBacklogAs(missing, as);
+      const emptied = backlogReport([], view);
+      assert.equal(isBacklogClear(emptied), false, as);
+      assert.equal(
+        backlogTargetText(emptied.scope),
+        "Targets apply to the whole site",
+        as,
+      );
+      assert.deepEqual(
+        backlogMeasureTexts(emptied, view.measure),
+        ["Labour hours: 0.0 h", "0 work orders"],
+        as,
+      );
+      assert.equal(backlogMissingText(emptied.orders), "0 missing estimates");
+      assert.deepEqual(ids(read(view).evidence.orders), ["2"], as);
+
+      const cleared = clearBacklogFilters(view);
+      const clear = backlogReport([], cleared);
+      assert.equal(isBacklogClear(clear), true, as);
+      assert.equal(backlogTargetText(clear.scope), "No target set", as);
+      assert.equal(cleared.measure, "hours", as);
+      assert.equal(cleared.presentation, as);
+      assert.deepEqual(ids(read(cleared).evidence.orders), ids(labour), as);
+    }
   });
 
   it("opens one drill at a time", () => {

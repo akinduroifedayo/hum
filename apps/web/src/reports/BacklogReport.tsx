@@ -26,6 +26,7 @@ import {
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
+  isBacklogClear,
   measureBacklogBy,
   openBacklogGroup,
   type Priority,
@@ -35,6 +36,7 @@ import {
   lazy,
   memo,
   type ReactNode,
+  type RefObject,
   Suspense,
   useEffect,
   useRef,
@@ -143,6 +145,7 @@ export function BacklogReport({
               online={online}
               timeZone={timeZone}
               narrow={narrow}
+              pageHeading={heading}
               onOpenOrder={onOpenOrder}
             />
           </>
@@ -172,6 +175,7 @@ function Population({
   online,
   timeZone,
   narrow,
+  pageHeading,
   onOpenOrder,
 }: {
   backlog: Backlog;
@@ -180,6 +184,7 @@ function Population({
   online: boolean;
   timeZone: string;
   narrow: boolean;
+  pageHeading: RefObject<HTMLHeadingElement | null>;
   onOpenOrder: OpenOrder;
 }) {
   const controls = useRef<HTMLHeadingElement>(null);
@@ -193,10 +198,15 @@ function Population({
   const measureBy = (measure: BacklogMeasure) =>
     show(measureBacklogBy(view, measure));
   const present = (as: BacklogPresentation) => show(showBacklogAs(view, as));
+  const refilter = (next: BacklogView) => {
+    show(next);
+    if (isBacklogClear(backlogReport(backlog.orders, next)))
+      pageHeading.current?.focus({ preventScroll: true });
+  };
   const clear = () => {
-    show(clearBacklogFilters(view));
     setCleared(cleared + 1);
     controls.current?.focus({ preventScroll: true });
+    refilter(clearBacklogFilters(view));
   };
   const clearButton = (
     <button
@@ -255,7 +265,7 @@ function Population({
         </summary>
         <p>{backlog.definition}</p>
       </details>
-      {backlog.orders.length === 0 ? (
+      {isBacklogClear(shown) ? (
         <QuietLine text={backlogCopy.clear} />
       ) : (
         <>
@@ -272,7 +282,7 @@ function Population({
                   disabled={false}
                   options={choices[field]}
                   value={view.filters[field]}
-                  onChange={(id) => show(filterBacklog(view, field, id))}
+                  onChange={(id) => refilter(filterBacklog(view, field, id))}
                 />
               ))}
             </div>
