@@ -4,7 +4,7 @@ import type { PmComplianceTotals } from "@hum/session";
 import {
   PM_COMPLIANCE_ASSETS_SHOWN,
   pmComplianceAssetMatches,
-  pmComplianceAssetRows,
+  pmComplianceBreakdownRows,
   pmComplianceDatesProblem,
   pmComplianceGroupOpens,
   pmComplianceGroupTotals,
@@ -143,11 +143,11 @@ it("finds a report asset by name or equipment tag, including unpunctuated codes"
 it("shows the first assets in the API's order, then all of them", () => {
   const rows = Array.from({ length: 11 }, (_, i) => i);
   assert.deepEqual(
-    pmComplianceAssetRows(rows, false),
+    pmComplianceBreakdownRows(rows, false),
     rows.slice(0, PM_COMPLIANCE_ASSETS_SHOWN),
   );
-  assert.deepEqual(pmComplianceAssetRows(rows, true), rows);
-  assert.deepEqual(pmComplianceAssetRows([3, 1], false), [3, 1]);
+  assert.deepEqual(pmComplianceBreakdownRows(rows, true), rows);
+  assert.deepEqual(pmComplianceBreakdownRows([3, 1], false), [3, 1]);
 });
 
 it("refuses chosen dates that are missing, after today or out of order", () => {

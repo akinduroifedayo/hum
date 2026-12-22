@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type PmComplianceBreakdownKind,
   type PmComplianceCycle,
   type PmComplianceCycleStatus,
   type PmComplianceNumber,
@@ -9,6 +10,7 @@ import {
   type PmComplianceSwitchedOff,
   type PmCycleOutcome,
   pmComplianceCycleLine,
+  pmComplianceGroupCode,
   siteClock,
   siteToday,
 } from "@hum/session";
@@ -57,14 +59,19 @@ export function pmComplianceGroupText(group: PmComplianceGroup) {
       return group.crew?.name ?? t("web.pm-compliance.noCrew");
     case "asset":
       return group.asset.name;
+    case "location":
+      return group.location?.name ?? t("web.pm-compliance.noLocation");
+    case "plan":
+      return group.plan.name;
   }
 }
 
 /** The same, inside a sentence: `whole site` in lower case. */
 export function pmComplianceGroupInline(group: PmComplianceGroup) {
-  return group.kind === "site"
-    ? t("web.pm-compliance.wholeSiteInline")
-    : pmComplianceGroupText(group);
+  if (group.kind === "site") return t("web.pm-compliance.wholeSiteInline");
+  const code = pmComplianceGroupCode(group);
+  const name = pmComplianceGroupText(group);
+  return code ? `${name} · ${code}` : name;
 }
 
 export function pmComplianceTargetText(target: number) {
@@ -441,18 +448,71 @@ export function pmComplianceOffNote(pms: number, cycles: number) {
   });
 }
 
-export function pmComplianceAssetFoot(shown: number, total: number) {
-  return shown < total
-    ? t("web.pm-compliance.assetFootSome", { shown, total })
-    : many(
-        total,
-        t("web.pm-compliance.assetFootAllOne"),
-        t("web.pm-compliance.assetFootAllMany", { total }),
-      );
-}
-
-export function pmComplianceShowAllText(total: number) {
-  return t("web.pm-compliance.showAll", { total });
+export function pmComplianceBreakdownText(
+  kind: PmComplianceBreakdownKind,
+  shown: number,
+  total: number,
+  query = "",
+) {
+  switch (kind) {
+    case "asset":
+      return {
+        title: t("web.pm-compliance.byAsset"),
+        column: t("web.pm-compliance.col.asset"),
+        find: t("web.pm-compliance.findAsset"),
+        note: t("web.pm-compliance.assetNote"),
+        noteNarrow: t("web.pm-compliance.assetNoteNarrow", { shown, total }),
+        none: t("web.pm-compliance.noAssets", { query }),
+        matches: t("web.pm-compliance.matches", { shown, total }),
+        foot:
+          shown < total
+            ? t("web.pm-compliance.assetFootSome", { shown, total })
+            : many(
+                total,
+                t("web.pm-compliance.assetFootAllOne"),
+                t("web.pm-compliance.assetFootAllMany", { total }),
+              ),
+        showAll: t("web.pm-compliance.showAll", { total }),
+      };
+    case "location":
+      return {
+        title: t("web.pm-compliance.byLocation"),
+        column: t("web.pm-compliance.col.location"),
+        find: t("web.pm-compliance.findLocation"),
+        note: t("web.pm-compliance.locationNote"),
+        noteNarrow: t("web.pm-compliance.locationNoteNarrow", { shown, total }),
+        none: t("web.pm-compliance.noLocations", { query }),
+        matches: t("web.pm-compliance.locationMatches", { shown, total }),
+        foot:
+          shown < total
+            ? t("web.pm-compliance.locationFootSome", { shown, total })
+            : many(
+                total,
+                t("web.pm-compliance.locationFootAllOne"),
+                t("web.pm-compliance.locationFootAllMany", { total }),
+              ),
+        showAll: t("web.pm-compliance.showAllLocations", { total }),
+      };
+    case "plan":
+      return {
+        title: t("web.pm-compliance.byPm"),
+        column: t("web.pm-compliance.col.pm"),
+        find: t("web.pm-compliance.findPm"),
+        note: t("web.pm-compliance.pmNote"),
+        noteNarrow: t("web.pm-compliance.pmNoteNarrow", { shown, total }),
+        none: t("web.pm-compliance.noPms", { query }),
+        matches: t("web.pm-compliance.pmMatches", { shown, total }),
+        foot:
+          shown < total
+            ? t("web.pm-compliance.pmFootSome", { shown, total })
+            : many(
+                total,
+                t("web.pm-compliance.pmFootAllOne"),
+                t("web.pm-compliance.pmFootAllMany", { total }),
+              ),
+        showAll: t("web.pm-compliance.showAllPms", { total }),
+      };
+  }
 }
 
 /** A crew or asset as a phone row: `23 of 28 on time · 6 left out`. */
@@ -472,10 +532,6 @@ export function pmComplianceGroupLine(totals: {
   return totals.due === 0
     ? t("web.pm-compliance.noneDue")
     : pmComplianceRowLine(totals.counts.on_time, totals.due, totals.left_out);
-}
-
-export function pmComplianceAssetNoteNarrow(shown: number, total: number) {
-  return t("web.pm-compliance.assetNoteNarrow", { shown, total });
 }
 
 export function pmComplianceOfflineText(at: string, timeZone: string) {

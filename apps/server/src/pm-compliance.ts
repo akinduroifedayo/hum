@@ -1,11 +1,13 @@
 import { updateRecord, withActor } from "@hum/db";
 import { t } from "@hum/i18n/server";
+import { t as sessionText } from "@hum/i18n/session";
 import {
   type CheckpointResult,
   checkpointResultOf,
   countedCheckpointResults,
   PM_OUTCOMES,
   type PmAssetState,
+  type PmComplianceAsset,
   type PmComplianceEnded,
   type PmComplianceFilter,
   type PmComplianceOrder,
@@ -322,9 +324,15 @@ async function loadFacts(
       };
     }),
     assets: (
-      await db.query<{ id: string; name: string; code: string | null }>(
-        "SELECT id, name, code FROM asset WHERE site_id=$1",
-        [site],
+      await db.query<PmComplianceAsset>(
+        `SELECT a.id, a.name, a.code,
+           CASE WHEN l.id IS NOT NULL THEN jsonb_build_object(
+             'id', l.id, 'name', hum_location_name(l, $2), 'code', l.code)
+           END AS location
+         FROM asset a
+         LEFT JOIN location l ON l.id = a.location_id AND l.site_id = a.site_id
+         WHERE a.site_id=$1`,
+        [site, sessionText("session.records.unplacedAssets")],
       )
     ).rows,
     crews: (
@@ -338,25 +346,34 @@ async function loadFacts(
 
 function filterOf(query: Query): PmComplianceFilter | Bad {
   const filter: PmComplianceFilter = {};
-  const { outcome, crew, asset } = query;
+  const { outcome } = query;
   if (outcome !== undefined) {
     const known = PM_OUTCOMES.find((o) => o === outcome);
     if (!known)
       return { error: "bad_request", field: "outcome", problem: "not_allowed" };
     filter.outcome = known;
   }
-  if (crew !== undefined) {
-    if (crew !== "none" && !UUID.test(crew))
-      return { error: "bad_request", field: "crew", problem: "not_allowed" };
-    filter.crew = crew === "none" ? null : crew.toLowerCase();
+  for (const field of ["crew", "location"] as const) {
+    const id = query[field];
+    if (id === undefined) continue;
+    if (id !== "none" && !UUID.test(id))
+      return { error: "bad_request", field, problem: "not_allowed" };
+    filter[field] = id === "none" ? null : id.toLowerCase();
   }
-  if (asset !== undefined) {
-    if (!UUID.test(asset))
-      return { error: "bad_request", field: "asset", problem: "not_allowed" };
-    filter.asset = asset.toLowerCase();
+  for (const field of ["asset", "plan"] as const) {
+    const id = query[field];
+    if (id === undefined) continue;
+    if (!UUID.test(id))
+      return { error: "bad_request", field, problem: "not_allowed" };
+    filter[field] = id.toLowerCase();
   }
   return filter;
 }
+
+const coversWholeSite = (filter: PmComplianceFilter) =>
+  [filter.crew, filter.asset, filter.location, filter.plan].every(
+    (id) => id === undefined,
+  );
 
 export function createPmComplianceService({
   pool,
@@ -428,7 +445,9 @@ export function createPmComplianceService({
       if ("error" in report) return report;
       return {
         range: report.range,
-        definition: definition(report.site.target),
+        definition: definition(
+          coversWholeSite(filter) ? report.site.target : null,
+        ),
         cycles: pmComplianceCycles(report, filter),
       };
     },

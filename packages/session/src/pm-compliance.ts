@@ -232,10 +232,17 @@ export interface PmCompliancePmFacts {
   switched_off: PmComplianceSwitchedOffNow | null;
 }
 
+export interface PmComplianceLocation {
+  id: string;
+  name: string;
+  code?: string;
+}
+
 export interface PmComplianceAsset {
   id: string;
   name: string;
   code: string | null;
+  location?: PmComplianceLocation | null;
 }
 
 export interface PmComplianceCrew {
@@ -326,6 +333,8 @@ export interface PmComplianceReport {
   crews: (PmComplianceTotals & { crew: PmComplianceCrew | null })[];
   /** In the crews' order. */
   assets: (PmComplianceTotals & { asset: PmComplianceAsset })[];
+  locations: (PmComplianceTotals & { location: PmComplianceLocation | null })[];
+  plans: (PmComplianceTotals & { plan: PmComplianceCycle["pm"] })[];
   switched_off: {
     pms: number;
     cycles: number;
@@ -715,6 +724,21 @@ export function pmComplianceReport(
     ),
     (r) => r.asset,
   );
+  const locationRows = byRate(
+    [...groups(cycles, (c) => c.asset.location?.id ?? null).values()].map(
+      (rows) => ({
+        ...totals(rows),
+        location: rows[0]?.asset.location ?? null,
+      }),
+    ),
+    (r) => r.location,
+  );
+  const planRows = byRate(
+    [...groups(cycles, (c) => c.pm.id).values()].flatMap((rows) =>
+      rows[0] ? [{ ...totals(rows), plan: rows[0].pm }] : [],
+    ),
+    (r) => r.plan,
+  );
 
   const list: PmComplianceSwitchedOff[] = [];
   for (const { pm } of perPm) {
@@ -779,6 +803,8 @@ export function pmComplianceReport(
     },
     crews: crewRows,
     assets: assetRows,
+    locations: locationRows,
+    plans: planRows,
     switched_off: {
       pms: list.length,
       cycles: list.reduce((n, p) => n + p.cycles, 0),
@@ -793,6 +819,8 @@ export interface PmComplianceFilter {
   /** A crew's id, or null for cycles with no crew. */
   crew?: string | null;
   asset?: string;
+  location?: string | null;
+  plan?: string;
 }
 
 export function pmComplianceCycles(
@@ -803,6 +831,9 @@ export function pmComplianceCycles(
     (c) =>
       (filter.outcome === undefined || c.outcome === filter.outcome) &&
       (filter.crew === undefined || (c.crew?.id ?? null) === filter.crew) &&
-      (filter.asset === undefined || c.asset.id === filter.asset),
+      (filter.asset === undefined || c.asset.id === filter.asset) &&
+      (filter.location === undefined ||
+        (c.asset.location?.id ?? null) === filter.location) &&
+      (filter.plan === undefined || c.pm.id === filter.plan),
   );
 }

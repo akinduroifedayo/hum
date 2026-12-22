@@ -1,16 +1,20 @@
 import type {
-  PmComplianceAsset,
-  PmComplianceCrew,
-  PmComplianceNumber,
+  PmComplianceRange,
+  PmComplianceScope,
   PmComplianceState,
+  PmComplianceSubset,
   PmCycleOutcome,
   PmRecoveryStatus,
 } from "@hum/session";
 import type { IconName } from "../shell/icons";
 
-export type PmComplianceRange =
-  | { kind: "days"; days: 7 | 30 | 90 }
-  | { kind: "dates"; from: string; to: string };
+export {
+  type PmComplianceGroup,
+  type PmComplianceRange,
+  type PmComplianceScope,
+  pmComplianceQuery as rangeQuery,
+  pmComplianceScopeKey as scopeKey,
+} from "@hum/session";
 
 export const PM_COMPLIANCE_START: PmComplianceRange = {
   kind: "days",
@@ -35,51 +39,8 @@ export const recoveryIcons: Record<PmRecoveryStatus | "unknown", IconName> = {
   unknown: "info",
 };
 
-export type PmComplianceGroup =
-  | { kind: "site" }
-  | { kind: "crew"; crew: PmComplianceCrew | null }
-  | { kind: "asset"; asset: PmComplianceAsset };
-
-export interface PmComplianceScope {
-  number: PmComplianceNumber;
-  group: PmComplianceGroup;
-  period?: { from: string; to: string };
-}
-
-export function rangeQuery(
-  range: PmComplianceRange,
-  scope?: PmComplianceScope,
-): string {
-  const q = new URLSearchParams();
-  if (scope?.period) {
-    q.set("from", scope.period.from);
-    q.set("to", scope.period.to);
-  } else if (range.kind === "days") q.set("days", String(range.days));
-  else {
-    q.set("from", range.from);
-    q.set("to", range.to);
-  }
-  if (scope && scope.number !== "due") q.set("outcome", scope.number);
-  if (scope?.group.kind === "crew")
-    q.set("crew", scope.group.crew?.id ?? "none");
-  if (scope?.group.kind === "asset") q.set("asset", scope.group.asset.id);
-  return q.toString();
-}
-
 export function rangeKey(range: PmComplianceRange): string {
   return range.kind === "days" ? `d${range.days}` : `${range.from}/${range.to}`;
-}
-
-export function scopeKey(scope: PmComplianceScope): string {
-  const g = scope.group;
-  const who =
-    g.kind === "site"
-      ? "site"
-      : g.kind === "crew"
-        ? `crew:${g.crew?.id ?? "none"}`
-        : `asset:${g.asset.id}`;
-  const key = `${who}/${scope.number}`;
-  return scope.period ? `${key}/${scope.period.from}/${scope.period.to}` : key;
 }
 
 export function opens(count: number): boolean {
@@ -155,6 +116,9 @@ export type CompliancePage =
   | { kind: "list"; group: Exclude<PmComplianceGroup, { kind: "site" }> }
   | { kind: "cycles"; scope: PmComplianceScope }
   | { kind: "recovery" };
+
+  | { kind: "list"; group: PmComplianceSubset }
+  | { kind: "cycles"; scope: PmComplianceScope };
 
 export function openPage(
   trail: readonly CompliancePage[],

@@ -499,6 +499,49 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(named(parts, "GroupNumbers").length, 1);
   });
 
+  it("opens a location's and a PM's cycles from its row, with no target there", async () => {
+    const location = { id: "l1", name: "Filler bay", code: "LOC-0002" };
+    const plan = route("AC-1").pm;
+    for (const [name, code, group] of [
+      [location.name, location.code, { kind: "location", location }],
+      [plan.name, plan.number, { kind: "plan", plan }],
+    ] as const) {
+      const { store, replies } = phone();
+      replies.summary = {
+        kind: "ok",
+        value: session.parsePmComplianceAnswer({
+          ...report,
+          site: { ...report.site, target: 95, state: "below_target" },
+          locations: [{ ...totals, location }],
+          plans: [{ ...totals, plan }],
+        }),
+      };
+      const show = opened(store);
+      const row = named(await show(), "InfoRow").find((p) => p.label === name);
+      assert.ok(row, name);
+      assert.ok(String(row.detail).startsWith(`${code} · `));
+      (row.onPress as () => void)();
+      const list = within(await show(), "ListPage");
+      const words = said(list).join(" ");
+      assert.doesNotMatch(words, /target/i);
+      const late = outcomeRows(list).find((r) => r.outcome === "late");
+      assert.ok(late?.press);
+      late.press();
+      assert.deepEqual(named(await show(), "CyclesPage")[0]?.scope, {
+        number: "late",
+        group,
+      });
+    }
+  });
+
+  it("leaves out the location and PM breakdowns on a copy saved before them", async () => {
+    const drawn = await opened(phone().store)();
+    const titles = named(drawn, "Section").map((p) => p.title);
+    assert.ok(titles.includes("By crew"));
+    assert.ok(!titles.includes("By location"));
+    assert.ok(!titles.includes("By PM"));
+  });
+
   it("says access ended on a crew's page too", async () => {
     const { store, replies } = phone();
     const show = opened(store);
