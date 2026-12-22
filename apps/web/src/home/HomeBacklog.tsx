@@ -6,7 +6,11 @@ import {
   backlogAssetText,
   backlogJudgement,
   backlogMeasureTexts,
+  backlogMissingText,
+  backlogReportCopy,
+  backlogShown,
   backlogTargetLines,
+  judgePmCompliance,
   openingPmComplianceView,
   type PmComplianceAnswer,
   siteDayTime,
@@ -160,9 +164,13 @@ export function BacklogAges({
   const high = splitBacklog(orders, "high").length;
   const limits = backlogTargetLines(
     backlogJudgement(orders, backlog.limits, "whole_site"),
-  ).filter(({ target }) => target !== null);
+  );
   const before = change?.before.orders.length;
-  const [, labour] = backlogMeasureTexts({ scope: "site", orders }, "count");
+  const [, hours] = backlogMeasureTexts({ scope: "site", orders }, "count");
+  const labour =
+    backlogShown(orders, true).length > 0
+      ? [hours, backlogMissingText(orders)].join(" · ")
+      : hours;
 
   return (
     <div className="home-backlog">
@@ -297,32 +305,57 @@ export function BacklogAges({
   );
 }
 
+function PmTarget({ answer }: { answer: PmComplianceAnswer }) {
+  const judged = judgePmCompliance(answer);
+  if (!judged)
+    return <p className="home-sub">{backlogReportCopy.targetSubset}</p>;
+  const { target, state } = judged;
+  if (target === null || state === "no_target_set")
+    return <p className="home-limit">{t("web.home.target.none")}</p>;
+  if (state === "no_data")
+    return (
+      <p className="home-limit">
+        {t("web.home.target.atLeast", {
+          value: t("web.home.percent", { value: target }),
+        })}
+      </p>
+    );
+  const below = state === "below_target";
+  return (
+    <p className="home-limit" data-tone={below ? "amber" : "clear"}>
+      <Icon id={below ? "warning" : "check-circle"} size={16} />
+      {below
+        ? t("web.home.pm.below", { target })
+        : t("web.home.pm.onTarget", { target })}
+    </p>
+  );
+}
+
 export function PmFigure({ answer }: { answer: PmComplianceAnswer }) {
-  const { site, scope } = answer;
-  if (site.rate === null) return <Quiet>{t("web.home.pm.nothingDue")}</Quiet>;
+  const { site } = answer;
+  const leftOut =
+    site.left_out > 0 ? (
+      <p className="home-sub">
+        {t("web.home.pm.leftOut", { count: site.left_out })}
+      </p>
+    ) : null;
+  if (site.rate === null)
+    return (
+      <>
+        <Quiet>{t("web.home.pm.nothingDue")}</Quiet>
+        <PmTarget answer={answer} />
+        {leftOut}
+      </>
+    );
   const onTime = site.counts.on_time;
   const { on, off, each } = pmTiles(onTime, site.due);
-  const target = scope === "subset" ? null : site.target;
   return (
     <>
       <p className="home-figure">
         <strong>{t("web.home.percent", { value: site.rate })}</strong>
         <span>{t("web.home.pm.count", { onTime, count: site.due })}</span>
       </p>
-      {target === null ? null : (
-        <p
-          className="home-limit"
-          data-tone={site.state === "below_target" ? "amber" : "clear"}
-        >
-          <Icon
-            id={site.state === "below_target" ? "warning" : "check-circle"}
-            size={16}
-          />
-          {site.state === "below_target"
-            ? t("web.home.pm.below", { target })
-            : t("web.home.pm.onTarget", { target })}
-        </p>
-      )}
+      <PmTarget answer={answer} />
       <div className="home-tiles" aria-hidden="true">
         {Array.from({ length: on + off }, (_, tile) => (
           <i key={tile} data-missed={tile >= on || undefined} />
@@ -335,11 +368,7 @@ export function PmFigure({ answer }: { answer: PmComplianceAnswer }) {
         </span>
         {each === "share" ? <span>{t("web.home.pm.shareTile")}</span> : null}
       </p>
-      {site.left_out > 0 ? (
-        <p className="home-sub">
-          {t("web.home.pm.leftOut", { count: site.left_out })}
-        </p>
-      ) : null}
+      {leftOut}
     </>
   );
 }
