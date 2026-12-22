@@ -134,7 +134,8 @@ const logoMount = (source: string) =>
 
 test("self-host logos are off by default, on a host path that always exists", async () => {
   const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
-  for (const env of [{}, { HUM_ORGANISATION_LOGO_DIR: "" }]) {
+  const off: Record<string, string>[] = [{}, { HUM_ORGANISATION_LOGO_DIR: "" }];
+  for (const env of off) {
     const hum = filledIn(serviceBlock(compose, "hum"), env);
     assert.match(hum, /^ {6}HUM_ORGANISATION_LOGO_DIR: *$/m);
     assert.ok(hum.includes(logoMount("/dev/null")), hum);

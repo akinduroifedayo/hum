@@ -19,15 +19,12 @@ export type ReportPdfBlock =
       rows: readonly (readonly string[])[];
     };
 
-/** A checked picture file: `reportPdf` embeds it as it is. */
-export interface ReportPdfLogo {
-  format: "png" | "jpeg";
-  bytes: Uint8Array;
-}
-
 export interface ReportPdfInput {
-  /** Printed above the organisation's name on the first page. */
-  logo?: ReportPdfLogo | null;
+  /**
+   * A PNG the caller has checked, printed above the organisation's name on the
+   * first page. One that doesn't decode is logged and left out.
+   */
+  logo?: Uint8Array | null;
   organisation: string;
   title: string;
   /** Lines under the title, such as the site and the time. */
@@ -228,11 +225,12 @@ export async function reportPdf({
     y += GAP;
   }
 
-  async function drawLogo({ format, bytes }: ReportPdfLogo) {
-    const ownBytes = new Uint8Array(bytes);
-    const image = await (format === "png"
-      ? doc.embedPng(ownBytes)
-      : doc.embedJpg(ownBytes));
+  async function drawLogo(png: Uint8Array) {
+    const image = await doc.embedPng(new Uint8Array(png)).catch((err) => {
+      console.error("report logo left out:", err);
+      return null;
+    });
+    if (!image) return;
     const { width, height } = image.scale(
       Math.min(1, LOGO_WIDTH / image.width, LOGO_HEIGHT / image.height),
     );
