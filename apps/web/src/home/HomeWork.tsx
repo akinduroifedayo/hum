@@ -19,7 +19,7 @@ import {
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   createJobTimer,
   type HomeJobDetail,
@@ -41,7 +41,12 @@ import {
   Quiet,
   WidgetFailed,
 } from "./HomeParts.tsx";
-import { type HomeLift, homeLift, splitAttention } from "./home-model.ts";
+import {
+  type CrewPart,
+  type HomeLift,
+  homeLift,
+  splitAttention,
+} from "./home-model.ts";
 import type { HomeVisit } from "./useHome.ts";
 
 export type HomeWorks = Pick<
@@ -302,8 +307,9 @@ function Reviews({
   );
 }
 
-/** The person's own job, then the crew beside what needs someone now. */
+/** The person's own job, their reviews, and the crew beside what needs someone now, as `show` orders them. */
 export function CrewSections({
+  show,
   session,
   monitor,
   state,
@@ -311,6 +317,7 @@ export function CrewSections({
   beside,
   context,
 }: {
+  show: readonly CrewPart[];
   session: Session;
   monitor: Monitor;
   state: MonitorState;
@@ -327,6 +334,8 @@ export function CrewSections({
   });
   const name = t("web.home.crew.title");
   const retry = () => void monitor.retry("crew");
+  // Until the crew is read, one card stands in for every part.
+  if (view.state !== "ready" && !show.includes("crew")) return null;
   if (view.state === "none") return beside;
   if (view.state !== "ready")
     return (
@@ -371,55 +380,68 @@ export function CrewSections({
       onRefresh={retry}
     />
   );
+  const parts: Record<CrewPart, ReactNode> = {
+    my_work: mine ? (
+      <MyWork work={mine.work} lifted={lift === "job"} context={context} />
+    ) : null,
+    reviews: (
+      <>
+        {waiting ? (
+          <Reviews
+            rows={reviews}
+            works={works}
+            lifted={lift === "review"}
+            span={beside ? "wide" : "full"}
+            context={context}
+          />
+        ) : null}
+        {beside}
+      </>
+    ),
+    crew: (
+      <>
+        {crew?.crews.map((each) => (
+          <HomeCard key={each.id} title={each.name} span="half">
+            <Members members={each.members} context={context} />
+            {fresh}
+          </HomeCard>
+        ))}
+        {waiting ? (
+          <HomeCard
+            title={t("web.home.attention.title")}
+            count={attention.length}
+            span={crew ? "half" : "full"}
+          >
+            <CrewRows
+              rows={attention}
+              context={context}
+              empty={t("web.home.attention.none")}
+            />
+            {fresh}
+          </HomeCard>
+        ) : null}
+        {blocked?.crews.map((each) => (
+          <HomeCard
+            key={each.id}
+            title={t("web.home.blocked.title", { crew: each.name })}
+            count={each.rows.length}
+            span="full"
+          >
+            <CrewRows
+              rows={each.rows}
+              context={context}
+              empty={t("web.home.blocked.none")}
+            />
+            {fresh}
+          </HomeCard>
+        ))}
+      </>
+    ),
+  };
   return (
     <>
-      {mine ? (
-        <MyWork work={mine.work} lifted={lift === "job"} context={context} />
-      ) : null}
-      {waiting ? (
-        <Reviews
-          rows={reviews}
-          works={works}
-          lifted={lift === "review"}
-          span={beside ? "wide" : "full"}
-          context={context}
-        />
-      ) : null}
-      {beside}
-      {crew?.crews.map((each) => (
-        <HomeCard key={each.id} title={each.name} span="half">
-          <Members members={each.members} context={context} />
-          {fresh}
-        </HomeCard>
-      ))}
-      {waiting ? (
-        <HomeCard
-          title={t("web.home.attention.title")}
-          count={attention.length}
-          span={crew ? "half" : "full"}
-        >
-          <CrewRows
-            rows={attention}
-            context={context}
-            empty={t("web.home.attention.none")}
-          />
-          {fresh}
-        </HomeCard>
-      ) : null}
-      {blocked?.crews.map((each) => (
-        <HomeCard
-          key={each.id}
-          title={t("web.home.blocked.title", { crew: each.name })}
-          count={each.rows.length}
-          span="full"
-        >
-          <CrewRows
-            rows={each.rows}
-            context={context}
-            empty={t("web.home.blocked.none")}
-          />
-          {fresh}
-        </HomeCard>
+      {show.map((part) => (
+        <Fragment key={part}>{parts[part]}</Fragment>
       ))}
     </>
   );

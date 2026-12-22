@@ -5,7 +5,7 @@ import {
   siteDayTime,
   type WorkOrder,
 } from "@hum/session";
-import { Children, type ReactNode, useId } from "react";
+import { Children, Fragment, type ReactNode, useId } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -30,12 +30,9 @@ export function HomeDutyGroups({
   insight: ReactNode;
 }) {
   const [primary, ...remaining] = Children.toArray(children);
+  // One keyed list, so a duty that changes place keeps its state and reads.
   return (
-    <>
-      {primary}
-      {insight}
-      {remaining}
-    </>
+    <>{[primary, <Fragment key="insight">{insight}</Fragment>, ...remaining]}</>
   );
 }
 

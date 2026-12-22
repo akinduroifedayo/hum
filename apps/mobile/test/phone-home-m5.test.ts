@@ -455,7 +455,15 @@ describe("a Supervisor's crew", () => {
       plateInProgress: true,
     });
     assert.deepEqual(mainWork(working), ["crew"]);
-    assert.equal(working.sections[1]?.kind, "backlog");
+  });
+
+  it("follows a Manager's plate only while its job is in progress", () => {
+    const roles: Role[] = ["Technician", "Supervisor", "Manager"];
+    const kinds = (plateInProgress: boolean) =>
+      crewed(roles, { plateInProgress }).sections.map(({ kind }) => kind);
+    assert.deepEqual(kinds(true), ["crew", "backlog", "review", "existing"]);
+    assert.deepEqual(kinds(false), ["backlog", "crew", "review", "existing"]);
+    assert.deepEqual(mainWork(crewed(roles)), []);
   });
 
   it("says how long, where, what's stuck and what's next, each job once", () => {

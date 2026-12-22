@@ -569,7 +569,8 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   }
   if (reviewLeads) sections.splice(sections.indexOf(review), 1);
   const underCrew =
-    sections[0]?.kind === "crew" && (plate || !mine.includes("Manager"));
+    sections[0]?.kind === "crew" &&
+    (personal.length > 0 || !mine.includes("Manager"));
   sections.splice(
     underCrew ? 1 : 0,
     0,

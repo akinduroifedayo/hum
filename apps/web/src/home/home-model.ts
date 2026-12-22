@@ -191,10 +191,50 @@ export function homeLift({
   return site.includes("approval") ? "approval" : null;
 }
 
-export const isRunning = (groups: readonly CrewHomeGroup[]): boolean =>
-  groups.some(
-    (group) => group.kind === "my_work" && group.work.kind === "active",
-  );
+/** Where the person's own job stands, or null for someone without personal work. */
+export type OwnJob = "running" | "waiting" | null;
+
+export function ownJobOf(groups: readonly CrewHomeGroup[]): OwnJob {
+  const mine = groups.find((group) => group.kind === "my_work");
+  if (!mine) return null;
+  return mine.work.kind === "active" ? "running" : "waiting";
+}
+
+export type CrewPart = "my_work" | "reviews" | "crew";
+
+export type HomeDuty =
+  | { id: "my_shift" | "site" | "planner" | "shortages" | "admin" }
+  | { id: "crew"; show: readonly CrewPart[] };
+
+/**
+ * The duties' cards in reading order, the main work first. A running job has
+ * the crew right under it. Otherwise site measures come before the crew.
+ */
+export function homeDuties(
+  sections: readonly HomeSectionId[],
+  job: OwnJob,
+): HomeDuty[] {
+  const held = (...ids: Exclude<HomeDuty["id"], "crew">[]): HomeDuty[] =>
+    ids.filter((id) => sections.includes(id)).map((id) => ({ id }));
+  const crew = (...show: CrewPart[]): HomeDuty => ({ id: "crew", show });
+  const running = job === "running";
+  const rest = held("planner", "shortages", "admin");
+  if (!sections.includes("crew")) return [...held("my_shift", "site"), ...rest];
+  if (!sections.includes("site"))
+    return [
+      running
+        ? crew("my_work", "crew", "reviews")
+        : crew("my_work", "reviews", "crew"),
+      ...rest,
+    ];
+  return [
+    ...(running
+      ? [crew("my_work", "crew"), ...held("site")]
+      : [...(job ? [crew("my_work")] : []), ...held("site"), crew("crew")]),
+    ...rest,
+    crew("reviews"),
+  ];
+}
 
 export type PinReport =
   | { kind: "backlog"; view: BacklogView }

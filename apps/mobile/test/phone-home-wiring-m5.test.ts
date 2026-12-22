@@ -286,9 +286,9 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
   it("keeps both on the person's own layout", () => {
     const shown = draw(own);
     assert.deepEqual(names(shown), [
-      "HomeStart",
       "BlockedCards",
       "HomeInsight",
+      "HomeStart",
       "HomeWidgets",
     ]);
     const propsOf = (name: string) =>
@@ -296,7 +296,7 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
     assert.equal(propsOf("HomeWidgets")?.onAskChart, onAskChart);
   });
 
-  it("puts the Insight right after the first of the role's own cards, once", () => {
+  it("puts the Insight right after the first of the role's own cards, and the layout picker after them all", () => {
     for (const [given, order] of [
       [
         { role: "Manager", site: true, shortages: true },
@@ -314,24 +314,24 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
       ],
     ] as const)
       assert.deepEqual(names(draw(own, null, given)), [
-        "HomeStart",
         "BlockedCards",
         ...order,
+        "HomeStart",
         "HomeWidgets",
       ]);
   });
 
   it("keeps the Insight over a published layout, which gives way to editing", () => {
     assert.deepEqual(names(draw(published)), [
-      "HomeStart",
       "BlockedCards",
       "HomeInsight",
+      "HomeStart",
       "PublishedWidgets",
     ]);
     assert.deepEqual(names(draw(published, { phase: "editing" })), [
-      "HomeStart",
       "BlockedCards",
       "HomeInsight",
+      "HomeStart",
       "HomeWidgets",
     ]);
   });
@@ -403,6 +403,17 @@ describe("Home's Insight among the role's groups", () => {
     assert.deepEqual(order(["backlog", "existing"], true), [
       "insight",
       "backlog",
+      "panels",
+      "existing",
+    ]);
+  });
+
+  it("follows an idle plate, then the measures and the crew", () => {
+    assert.deepEqual(order(["backlog", "crew", "review", "existing"], true), [
+      "insight",
+      "backlog",
+      "crew",
+      "review",
       "panels",
       "existing",
     ]);

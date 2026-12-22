@@ -73,7 +73,7 @@ export interface HomePanelsProps {
   edit?: ReactNode;
 }
 
-/** Each role's own cards, then this person's widgets or the published layout Home opens with. */
+/** Each role's own cards, then the layout picker and the widgets it chooses. */
 export function HomePanels({
   home,
   session,
@@ -126,7 +126,6 @@ export function HomePanels({
   return (
     <View style={styles.stack}>
       {edit}
-      <HomeStart home={home} online={online} timeZone={timeZone} />
       <BlockedCards
         session={session}
         monitor={monitor}
@@ -161,6 +160,7 @@ export function HomePanels({
         </>
       ) : null}
       {main === "admin" ? insight : null}
+      <HomeStart home={home} online={online} timeZone={timeZone} />
       {start.board && !editing ? (
         <PublishedWidgets
           key={start.board.id}

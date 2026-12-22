@@ -5,12 +5,16 @@ import { describe, it } from "node:test";
 import {
   type Backlog,
   type BacklogOrder,
+  type CrewHomeData,
   type CrewOrder,
   createMonitor,
+  crewHomeView,
   currentSite,
   type HomeLayout,
   type HomeLayoutContent,
   type HomeLayoutDraft,
+  type MonitorState,
+  type MyWork,
   openingBacklogView,
   plainHomeDesign,
   type Role,
@@ -29,8 +33,11 @@ import {
   agedBacklog,
   barAfterKey,
   dropOnHome,
+  homeDuties,
   homeLift,
   homeSections,
+  type OwnJob,
+  ownJobOf,
   pmTiles,
   splitBacklog,
 } from "../src/home/home-model.ts";
@@ -75,6 +82,7 @@ registerHooks({
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { BacklogAges, PmFigure } = await import("../src/home/HomeBacklog.tsx");
+const { HomeDutyGroups } = await import("../src/home/HomeParts.tsx");
 const { CrewSections } = await import("../src/home/HomeWork.tsx");
 const { ReportViews } = await import("../src/reports/ReportViews.tsx");
 
@@ -136,6 +144,27 @@ describe("the sections a role gets", () => {
   it("gives nothing to someone with no role at the site", () => {
     assert.deepEqual(homeSections(holding()), []);
   });
+
+  it("orders every duty once, the week and stores after the crew", () => {
+    const sections = homeSections(
+      holding("Manager", "Supervisor", "Technician", "Planner", "Storekeeper"),
+    );
+    const order = (job: OwnJob) =>
+      homeDuties(sections, job).map((duty) =>
+        duty.id === "crew" ? duty.show.join("+") : duty.id,
+      );
+    const rest = ["planner", "shortages", "reviews"];
+    assert.deepEqual(order("running"), ["my_work+crew", "site", ...rest]);
+    assert.deepEqual(order("waiting"), ["my_work", "site", "crew", ...rest]);
+    assert.deepEqual(order(null), ["site", "crew", ...rest]);
+  });
+
+  it("keeps a Technician's shift first beside another duty", () => {
+    assert.deepEqual(
+      homeDuties(homeSections(holding("Technician", "Manager")), null),
+      [{ id: "my_shift" }, { id: "site" }],
+    );
+  });
 });
 
 describe("personal requests on Home", () => {
@@ -195,7 +224,14 @@ describe("Supervisor crew evidence", () => {
     ...over,
   });
 
-  const render = (session: Session) => {
+  interface Given {
+    mine?: MyWork | null;
+    unread?: boolean;
+  }
+  const crewProps = (
+    session: Session,
+    { mine = null, unread = false }: Given,
+  ) => {
     const filters = openingBacklogView.filters;
     const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
     const monitor = createMonitor({
@@ -205,79 +241,171 @@ describe("Supervisor crew evidence", () => {
     const initial = monitor.current();
     monitor.close();
     const siteId = currentSite(session).id;
-    return renderToStaticMarkup(
-      createElement(CrewSections, {
-        session,
-        monitor,
-        works: null,
-        beside: null,
-        context: {
-          siteId,
-          timeZone: ZONE,
-          online: true,
-          now: NOW,
-          openOrder: () => {},
-        },
-        state: {
-          ...initial,
-          widgets: {
-            ...initial.widgets,
-            crew: {
-              ...initial.widgets.crew,
-              value: {
-                site_id: siteId,
-                as_of: NOW.toISOString(),
-                filters,
-                data: {
-                  today: "2026-12-21",
-                  mine: null,
-                  led: [],
-                  attention: [],
-                  supervised: [
-                    {
-                      id: "crew",
-                      name: "Fixture crew",
-                      members: [
-                        {
-                          person_id: "member",
-                          name: "Sample worker",
-                          status: {
-                            kind: "working",
-                            order_id: "active",
-                            since: "2026-12-21T14:15:00.000Z",
-                          },
-                          upcoming: ["upcoming", "hidden"],
-                          blocked: ["blocked", "hidden"],
-                        },
-                        {
-                          person_id: "unknown",
-                          name: "Sample unknown",
-                          status: { kind: "unknown" },
-                          upcoming: [],
-                          blocked: [],
-                        },
-                      ],
-                    },
-                  ],
-                  orders: [
-                    job("active", { status: "in_progress" }),
-                    job("upcoming"),
-                    job("blocked", {
-                      status: "on_hold",
-                      hold: {
-                        reason: "Waiting for a fitting",
-                        since: "2026-12-21T14:15:00.000Z",
-                      },
-                    }),
-                  ],
-                },
+    const data: CrewHomeData = {
+      today: "2026-12-21",
+      mine,
+      led: [],
+      attention: [],
+      supervised: [
+        {
+          id: "crew",
+          name: "Fixture crew",
+          members: [
+            {
+              person_id: "member",
+              name: "Sample worker",
+              status: {
+                kind: "working",
+                order_id: "active",
+                since: "2026-12-21T14:15:00.000Z",
               },
+              upcoming: ["upcoming", "hidden"],
+              blocked: ["blocked", "hidden"],
             },
-          },
+            {
+              person_id: "unknown",
+              name: "Sample unknown",
+              status: { kind: "unknown" },
+              upcoming: [],
+              blocked: [],
+            },
+          ],
         },
+      ],
+      orders: [
+        job("active", { status: "in_progress" }),
+        job("upcoming"),
+        job("blocked", {
+          status: "on_hold",
+          hold: {
+            reason: "Waiting for a fitting",
+            since: "2026-12-21T14:15:00.000Z",
+          },
+        }),
+      ],
+    };
+    const value = { site_id: siteId, as_of: NOW.toISOString(), filters, data };
+    const state: MonitorState = {
+      ...initial,
+      widgets: {
+        ...initial.widgets,
+        crew: { ...initial.widgets.crew, value: unread ? null : value },
+      },
+    };
+    return {
+      session,
+      monitor,
+      state,
+      works: null,
+      beside: null,
+      context: {
+        siteId,
+        timeZone: ZONE,
+        online: true,
+        now: NOW,
+        openOrder: () => {},
+      },
+    };
+  };
+  const render = (session: Session) =>
+    renderToStaticMarkup(
+      createElement(CrewSections, {
+        ...crewProps(session, {}),
+        show: ["my_work", "reviews", "crew"],
       }),
     );
+
+  /** Card titles down the page, with the site's measures and Insight stubbed. */
+  const cards = (roles: Role[], given: Given) => {
+    const session = holding(...roles);
+    const props = crewProps(session, given);
+    const view = crewHomeView({
+      session,
+      monitor: props.state,
+      surface: "web",
+      now: NOW,
+    });
+    const own = view.state === "ready" ? ownJobOf(view.groups) : null;
+    const html = renderToStaticMarkup(
+      createElement(
+        HomeDutyGroups,
+        { insight: createElement("h2", null, "Insight") },
+        homeDuties(homeSections(session), own).map((duty) =>
+          duty.id === "crew"
+            ? createElement(CrewSections, {
+                ...props,
+                key: duty.show.join(),
+                show: duty.show,
+              })
+            : createElement("h2", { key: duty.id }, duty.id),
+        ),
+      ),
+    );
+    return [...html.matchAll(/<h2[^>]*>([^<]*)/g)].map(([, title]) => title);
   };
+  const running: MyWork = { kind: "active", order_id: "active", since: null };
+  const waiting: MyWork[] = [
+    { kind: "next", order_id: "upcoming" },
+    { kind: "idle" },
+  ];
+  const combined: Role[] = ["Manager", "Supervisor", "Technician"];
+
+  it("keeps the crew right under a running job, then the Insight and site measures", () => {
+    assert.deepEqual(cards(combined, { mine: running }), [
+      "My work",
+      "Fixture crew",
+      "Needs attention",
+      "Insight",
+      "site",
+      "Needs your review",
+    ]);
+  });
+
+  it("puts site measures back above the crew when no job is running", () => {
+    for (const mine of waiting)
+      assert.deepEqual(cards(combined, { mine }), [
+        "My work",
+        "Insight",
+        "site",
+        "Fixture crew",
+        "Needs attention",
+        "Needs your review",
+      ]);
+    assert.deepEqual(cards(["Manager", "Supervisor"], {}), [
+      "site",
+      "Insight",
+      "Fixture crew",
+      "Needs attention",
+      "Needs your review",
+    ]);
+  });
+
+  it("moves a Supervisor's reviews below the crew only while a job runs", () => {
+    const roles: Role[] = ["Supervisor", "Technician"];
+    assert.deepEqual(cards(roles, { mine: running }), [
+      "My work",
+      "Fixture crew",
+      "Needs attention",
+      "Needs your review",
+      "Insight",
+    ]);
+    for (const mine of waiting)
+      assert.deepEqual(cards(roles, { mine }), [
+        "My work",
+        "Needs your review",
+        "Fixture crew",
+        "Needs attention",
+        "Insight",
+      ]);
+  });
+
+  it("shows one crew card while the crew loads", () => {
+    assert.deepEqual(cards(combined, { unread: true }), [
+      "site",
+      "Insight",
+      "Crew",
+    ]);
+  });
 
   it("expands permitted evidence for Supervisor alone or alongside another role", () => {
     for (const session of [
