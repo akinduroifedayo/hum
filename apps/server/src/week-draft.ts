@@ -1,4 +1,4 @@
-import { withActor } from "@hum/db";
+import { type ActorTx, withActor } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import {
@@ -99,11 +99,54 @@ function leadProblem(
   return workers.has(lead) ? null : LEAD_WORDS.notWorker;
 }
 
-class DraftRefused extends Error {
+export class DraftRefused extends Error {
   row: DraftRowRefusal;
   constructor(row: DraftRowRefusal) {
     super(row.reason);
     this.row = row;
+  }
+}
+
+/** Saves each checked placement and moves it to Scheduled; throws `DraftRefused` so the caller's transaction keeps none. */
+export async function schedulePlacements(
+  tx: ActorTx,
+  person: string,
+  site: string,
+  placements: readonly ConfirmPlacement[],
+): Promise<void> {
+  for (const p of placements) {
+    const refuse = (code: string): never => {
+      throw new DraftRefused({
+        work_order_id: p.work_order_id,
+        reason:
+          REFUSAL_WORDS[code] ??
+          t("server.week-draft.createWeekDrafts.confirm.refuse.reason"),
+      });
+    };
+    try {
+      const saved = await applyWorkOrderUpdate(tx, person, p.work_order_id, {
+        crew_id: p.crew_id,
+        scheduled_day: p.day,
+        scheduled_shift_id: p.shift_id,
+        ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
+        ...(p.scheduled_start_time === undefined
+          ? {}
+          : { scheduled_start_time: p.scheduled_start_time }),
+      });
+      if ("error" in saved) refuse(saved.error);
+      const moved = await applyWorkOrderCommand(
+        tx,
+        person,
+        p.work_order_id,
+        { kind: "schedule", from: "planned" },
+        site,
+      );
+      if ("error" in moved) refuse(moved.error);
+    } catch (err) {
+      const refused = refusal(err);
+      if (refused) refuse(refused.error);
+      throw err;
+    }
   }
 }
 
@@ -323,45 +366,7 @@ export function createWeekDrafts({
           });
           if (rows.length > 0) return { error: "draft_invalid" as const, rows };
 
-          for (const p of placements) {
-            const refuse = (code: string): never => {
-              throw new DraftRefused({
-                work_order_id: p.work_order_id,
-                reason:
-                  REFUSAL_WORDS[code] ??
-                  t("server.week-draft.createWeekDrafts.confirm.refuse.reason"),
-              });
-            };
-            try {
-              const saved = await applyWorkOrderUpdate(
-                tx,
-                person,
-                p.work_order_id,
-                {
-                  crew_id: p.crew_id,
-                  scheduled_day: p.day,
-                  scheduled_shift_id: p.shift_id,
-                  ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
-                  ...(p.scheduled_start_time === undefined
-                    ? {}
-                    : { scheduled_start_time: p.scheduled_start_time }),
-                },
-              );
-              if ("error" in saved) refuse(saved.error);
-              const moved = await applyWorkOrderCommand(
-                tx,
-                person,
-                p.work_order_id,
-                { kind: "schedule", from: "planned" },
-                site,
-              );
-              if ("error" in moved) refuse(moved.error);
-            } catch (err) {
-              const refused = refusal(err);
-              if (refused) refuse(refused.error);
-              throw err;
-            }
-          }
+          await schedulePlacements(tx, person, site, placements);
           const week = buildPlannerWeek({
             weekStart,
             orders: await workOrdersAt(tx.client, site),

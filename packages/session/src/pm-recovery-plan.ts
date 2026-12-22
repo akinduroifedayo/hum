@@ -1,0 +1,501 @@
+import { t } from "@hum/i18n/session";
+import type { CriticalityLevel } from "./asset-types.ts";
+import { isObject } from "./parse.ts";
+import {
+  buildPlannerWeek,
+  isBacklogOrder,
+  previewPlacement,
+  weekDaysOf,
+} from "./planner-week.ts";
+import type { PmRecoveryRow, PmRecoveryStatus } from "./pm-recovery.ts";
+import {
+  dayLabel,
+  isDay,
+  liveCrews,
+  type SiteCrew,
+  type SiteShift,
+} from "./schedule.ts";
+import {
+  type DraftPlacement,
+  type HeldPm,
+  placementProblem,
+  type WeekDraftContext,
+} from "./week-draft.ts";
+import { heldPmsOf, weekPmHoldText } from "./week-pm-view.ts";
+import {
+  pmPlacementReading,
+  type WeekPm,
+  type WeekPmHold,
+  weekPmGroups,
+} from "./week-pms.ts";
+import { criticalityLevels } from "./work-order-priority.ts";
+import type { WorkOrder } from "./work-orders.ts";
+
+export interface RecoveryPlanInput {
+  weekStart: string;
+  /** The site's day and `HH:MM` now. */
+  now: { today: string; time: string };
+  recovery: readonly PmRecoveryRow[];
+  orders: readonly WorkOrder[];
+  pms: readonly WeekPm[];
+  shifts: readonly SiteShift[];
+  crews: readonly SiteCrew[];
+  /** By asset id; an asset with no score is absent. */
+  criticality: ReadonlyMap<string, CriticalityLevel>;
+}
+
+export type RecoveryPlacement = Pick<
+  DraftPlacement,
+  "work_order_id" | "day" | "shift_id" | "crew_id"
+>;
+type Slot = Omit<RecoveryPlacement, "work_order_id">;
+
+export interface RecoveryPlanJob {
+  work_order_id: string;
+  code: string | null;
+  title: string;
+  status: PmRecoveryStatus | null;
+  criticality: CriticalityLevel | null;
+  /** The last on-time day, when one is known. */
+  closes_on: string | null;
+  outcome:
+    | (Slot & { kind: "slot"; shift_name: string; crew_name: string | null })
+    | { kind: "held"; reason: WeekPmHold };
+}
+
+/** `GET …/weeks/:weekStart/recovery-plan`, highest priority first. */
+export interface PmRecoveryPlan {
+  week_start: string;
+  today: string;
+  can_apply: boolean;
+  jobs: RecoveryPlanJob[];
+}
+
+export type RecoveryProblem =
+  | { kind: "held"; reason: WeekPmHold }
+  /** The slot no longer has the hours, or its shift or crew changed. */
+  | { kind: "taken" }
+  /** No longer open work waiting for a slot. */
+  | { kind: "not_open" };
+
+interface Standing {
+  row: PmRecoveryRow;
+  order: WorkOrder;
+  pm: WeekPm | null;
+  status: PmRecoveryStatus | null;
+  hold: WeekPmHold | null;
+  /** The days left this week that are on time, a group's shared ones. */
+  days: string[];
+}
+
+const closesOn = (pm: WeekPm | null) =>
+  pm?.window?.kind === "days" ? pm.window.through : null;
+
+function isLate(row: PmRecoveryRow, pm: WeekPm | null, today: string) {
+  const closes = closesOn(pm);
+  return (
+    row.status === "late" ||
+    pm?.window?.kind === "ended" ||
+    (closes !== null && closes < today)
+  );
+}
+
+function firstHold(
+  order: WorkOrder,
+  pm: WeekPm | null,
+  late: boolean,
+): WeekPmHold | null {
+  if (late) return { kind: "late" };
+  if (order.status !== "planned") return { kind: "needs_planning" };
+  if (!pm) return { kind: "outside_window" };
+  if (pm.no_forecast !== null)
+    return { kind: "no_forecast", reason: pm.no_forecast };
+  // The meter could come due before the date does, and nothing shows when.
+  if (pm.forecast?.kind === "no_forecast")
+    return { kind: "no_forecast", reason: pm.forecast.reason };
+  if (!order.estimated_hours) return { kind: "no_estimate" };
+  return null;
+}
+
+function standingsOf(input: RecoveryPlanInput): Standing[] {
+  const { today } = input.now;
+  const orderOf = new Map(input.orders.map((order) => [order.id, order]));
+  const pmOf = new Map(input.pms.map((pm) => [pm.work_order_id, pm]));
+  const standings = input.recovery.flatMap((row): Standing[] => {
+    const order = orderOf.get(row.work_order.id);
+    if (!order) return [];
+    const pm = pmOf.get(order.id) ?? null;
+    const late = isLate(row, pm, today);
+    if (!isBacklogOrder(order) && !(late && order.status === "scheduled"))
+      return [];
+    return [
+      {
+        row,
+        order,
+        pm,
+        status: late ? "late" : row.status,
+        hold: firstHold(order, pm, late),
+        days: [],
+      },
+    ];
+  });
+  const open = standings.filter((s) => s.hold === null);
+  const groupOf = new Map(
+    weekPmGroups(open.flatMap((s) => s.pm ?? [])).flatMap((group) =>
+      group.members.map((pm) => [pm.work_order_id, group] as const),
+    ),
+  );
+  const left = weekDaysOf(input.weekStart).filter((day) => day >= today);
+  for (const standing of open) {
+    const group = groupOf.get(standing.order.id);
+    const window = group ? group.shared : (standing.pm?.window ?? null);
+    if (group && !window) {
+      standing.hold = { kind: "no_shared_window" };
+      continue;
+    }
+    standing.days = left.filter(
+      (day) => pmPlacementReading({ window }, day) === "on_time",
+    );
+    if (standing.days.length === 0) standing.hold = { kind: "outside_window" };
+  }
+  return standings;
+}
+
+const STATUS_RANK = { late: 0, at_risk: 1, upcoming: 3 };
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Late, then open windows; within each, criticality (none is C), then the time left. */
+function ranked(
+  standings: readonly Standing[],
+  criticality: RecoveryPlanInput["criticality"],
+): Standing[] {
+  const levelOf = ({ order }: Standing) =>
+    criticalityLevels.indexOf(
+      (order.asset_id && criticality.get(order.asset_id)) || "C",
+    );
+  const statusOf = ({ status }: Standing) => (status ? STATUS_RANK[status] : 2);
+  return [...standings].sort(
+    (a, b) =>
+      statusOf(a) - statusOf(b) ||
+      levelOf(a) - levelOf(b) ||
+      compareText(closesOn(a.pm) ?? "9999", closesOn(b.pm) ?? "9999") ||
+      a.order.priority - b.order.priority ||
+      compareText(a.order.code ?? "", b.order.code ?? "") ||
+      compareText(a.order.id, b.order.id),
+  );
+}
+
+const FINISHED: readonly string[] = ["complete", "closed", "cancelled"];
+
+/** The hours left after `members` take the slot, or null when they can't be shown to fit. */
+function spareAfter(
+  input: RecoveryPlanInput,
+  orders: readonly WorkOrder[],
+  members: readonly [WorkOrder, ...WorkOrder[]],
+  { day, shift_id, crew_id }: Slot,
+): number | null {
+  const { shifts, crews, now } = input;
+  const preview = previewPlacement({
+    order: members,
+    day,
+    shiftId: shift_id,
+    crewId: crew_id,
+    shifts,
+    crews,
+    orders,
+  });
+  if (
+    !preview.ok ||
+    preview.overloadedAfter ||
+    placementProblem({ order: members[0], crew_id }, preview, crews) !== null
+  )
+    return null;
+  if (day === now.today && preview.shift.start_time <= now.time) return null;
+  const staffed = crew_id
+    ? (preview.crew?.member_ids.length ?? 0) > 0
+    : !liveCrews(crews).some((crew) => crew.shift_id === shift_id);
+  if (!staffed) return null;
+  const placing = new Set(members.map((order) => order.id));
+  const unknownLoad = orders.some(
+    (order) =>
+      !placing.has(order.id) &&
+      !order.estimated_hours &&
+      !FINISHED.includes(order.status) &&
+      order.scheduled_day === day &&
+      (crew_id
+        ? order.crew_id === crew_id
+        : order.crew_id === null && order.scheduled_shift_id === shift_id),
+  );
+  return unknownLoad ? null : preview.availableHours - preview.afterPlanned;
+}
+
+function bestSlot(
+  input: RecoveryPlanInput,
+  orders: readonly WorkOrder[],
+  members: readonly [WorkOrder, ...WorkOrder[]],
+  days: readonly string[],
+): Slot | null {
+  const { weekStart, shifts, crews } = input;
+  const week = buildPlannerWeek({ weekStart, orders, shifts, crews });
+  const slots = week.rows
+    .flatMap((row) => row.cells)
+    .flatMap((cell) => {
+      if (!cell.shiftId || !days.includes(cell.day)) return [];
+      const slot: Slot = {
+        day: cell.day,
+        shift_id: cell.shiftId,
+        crew_id: cell.crewId,
+      };
+      const spare = spareAfter(input, orders, members, slot);
+      return spare === null ? [] : [{ slot, spare }];
+    })
+    .sort((a, b) => compareText(a.slot.day, b.slot.day) || b.spare - a.spare);
+  const own = slots.find(({ slot }) =>
+    members.every((order) => order.crew_id && order.crew_id === slot.crew_id),
+  );
+  return (own ?? slots[0])?.slot ?? null;
+}
+
+const withPlaced = (
+  orders: readonly WorkOrder[],
+  ids: ReadonlySet<string>,
+  slot: Slot,
+) =>
+  orders.map(
+    (order): WorkOrder =>
+      ids.has(order.id)
+        ? {
+            ...order,
+            status: "scheduled",
+            scheduled_day: slot.day,
+            scheduled_shift_id: slot.shift_id,
+            crew_id: slot.crew_id,
+          }
+        : order,
+  );
+
+/** The week's open PM work in priority order, each with an on-time slot or why it has none. */
+export function pmRecoveryPlan(input: RecoveryPlanInput): RecoveryPlanJob[] {
+  const standings = ranked(standingsOf(input), input.criticality);
+  const slots = new Map<string, Slot>();
+  const tried = new Set<string>();
+  let orders = input.orders;
+  const place = (members: readonly Standing[]) => {
+    const [first, ...rest] = members;
+    if (!first) return false;
+    const slot = bestSlot(
+      input,
+      orders,
+      [first.order, ...rest.map((s) => s.order)],
+      first.days,
+    );
+    if (!slot) return false;
+    const ids = new Set(members.map((s) => s.order.id));
+    for (const id of ids) slots.set(id, slot);
+    orders = withPlaced(orders, ids, slot);
+    return true;
+  };
+  for (const standing of standings) {
+    if (standing.hold || tried.has(standing.order.id)) continue;
+    const key = standing.pm?.group_key;
+    const members = key
+      ? standings.filter((s) => !s.hold && s.pm?.group_key === key)
+      : [standing];
+    for (const { order } of members) tried.add(order.id);
+    if (!place(members) && members.length > 1)
+      for (const member of members) place([member]);
+  }
+  return standings.map(({ order, pm, status, hold }): RecoveryPlanJob => {
+    const slot = slots.get(order.id);
+    return {
+      work_order_id: order.id,
+      code: order.code,
+      title: order.title,
+      status,
+      criticality:
+        (order.asset_id && input.criticality.get(order.asset_id)) || null,
+      closes_on: closesOn(pm),
+      outcome: slot
+        ? {
+            kind: "slot",
+            ...slot,
+            shift_name:
+              input.shifts.find((s) => s.id === slot.shift_id)?.name ?? "",
+            crew_name:
+              input.crews.find((c) => c.id === slot.crew_id)?.name ?? null,
+          }
+        : { kind: "held", reason: hold ?? { kind: "no_open_slot" } },
+    };
+  });
+}
+
+/** Why each placement can't be confirmed now, counting the rows before it. */
+export function recoveryPlacementProblems(
+  input: RecoveryPlanInput,
+  placements: readonly RecoveryPlacement[],
+): { work_order_id: string; problem: RecoveryProblem }[] {
+  const standings = new Map(standingsOf(input).map((s) => [s.order.id, s]));
+  let orders = input.orders;
+  return placements.flatMap((placement) => {
+    const { work_order_id } = placement;
+    const refuse = (problem: RecoveryProblem) => [{ work_order_id, problem }];
+    const standing = standings.get(work_order_id);
+    if (!standing) return refuse({ kind: "not_open" });
+    if (standing.hold) return refuse({ kind: "held", reason: standing.hold });
+    if (!standing.days.includes(placement.day))
+      return refuse({ kind: "held", reason: { kind: "outside_window" } });
+    if (spareAfter(input, orders, [standing.order], placement) === null)
+      return refuse({ kind: "taken" });
+    orders = withPlaced(orders, new Set([work_order_id]), placement);
+    return [];
+  });
+}
+
+/** The plan as the ordinary Draft week takes it. */
+export function recoveryDraftOf(plan: PmRecoveryPlan): {
+  placements: DraftPlacement[];
+  held: HeldPm[];
+} {
+  return {
+    placements: plan.jobs.flatMap(({ work_order_id, outcome }) =>
+      outcome.kind === "slot"
+        ? [
+            {
+              work_order_id,
+              day: outcome.day,
+              shift_id: outcome.shift_id,
+              crew_id: outcome.crew_id,
+              reason: null,
+            },
+          ]
+        : [],
+    ),
+    held: plan.jobs.flatMap(({ work_order_id, outcome }) =>
+      outcome.kind === "held"
+        ? [{ work_order_id, reason: outcome.reason }]
+        : [],
+    ),
+  };
+}
+
+/** The week with only the plan's own work in its backlog; scheduled work still counts. */
+export function recoveryDraftContext<C extends WeekDraftContext>(
+  ctx: C,
+  draft: {
+    placements: readonly { work_order_id: string }[];
+    held: readonly HeldPm[];
+  },
+): C {
+  const mine = new Set(
+    [...draft.placements, ...draft.held].map((row) => row.work_order_id),
+  );
+  return {
+    ...ctx,
+    orders: ctx.orders.filter(
+      (order) => mine.has(order.id) || !isBacklogOrder(order),
+    ),
+  };
+}
+
+/** A job's facts and its suggestion or hold, in the words both apps show. */
+export function recoveryPlanLines(
+  job: RecoveryPlanJob,
+  rank: number,
+): { meta: string[]; outcome: string } {
+  const { outcome, closes_on, criticality } = job;
+  const closes = closes_on && { day: dayLabel(closes_on) };
+  return {
+    meta: [
+      t("session.pm-recovery-plan.priority", { rank }),
+      criticality
+        ? t("session.pm-recovery-plan.criticality", { level: criticality })
+        : t("session.pm-recovery-plan.notScored"),
+      ...(closes
+        ? [
+            job.status === "late"
+              ? t("session.pm-recovery-plan.closed", closes)
+              : t("session.pm-recovery-plan.closes", closes),
+          ]
+        : []),
+    ],
+    outcome:
+      outcome.kind === "held"
+        ? weekPmHoldText(outcome.reason)
+        : t("session.pm-recovery-plan.slot", {
+            place: [
+              dayLabel(outcome.day),
+              outcome.shift_name,
+              ...(outcome.crew_name ? [outcome.crew_name] : []),
+            ].join(" · "),
+          }),
+  };
+}
+
+function bad(what: string): never {
+  throw new Error(`pm recovery plan: ${what}`);
+}
+
+const str = (value: unknown, what: string) =>
+  typeof value === "string" ? value : bad(what);
+const optStr = (value: unknown, what: string) =>
+  value === null ? null : str(value, what);
+const day = (value: unknown, what: string) =>
+  isDay(value) ? value : bad(what);
+
+function readStatus(value: unknown): PmRecoveryStatus | null {
+  return value === null ||
+    value === "late" ||
+    value === "at_risk" ||
+    value === "upcoming"
+    ? value
+    : bad("status");
+}
+
+function readLevel(value: unknown): CriticalityLevel | null {
+  if (value === null) return null;
+  return criticalityLevels.find((level) => level === value) ?? bad("level");
+}
+
+function readOutcome(value: unknown, id: string): RecoveryPlanJob["outcome"] {
+  if (!isObject(value)) return bad("outcome");
+  if (value.kind === "slot")
+    return {
+      kind: "slot",
+      day: day(value.day, "day"),
+      shift_id: str(value.shift_id, "shift_id"),
+      crew_id: optStr(value.crew_id, "crew_id"),
+      shift_name: str(value.shift_name, "shift_name"),
+      crew_name: optStr(value.crew_name, "crew_name"),
+    };
+  const held = heldPmsOf([{ work_order_id: id, reason: value.reason }])?.[0];
+  return value.kind === "held" && held
+    ? { kind: "held", reason: held.reason }
+    : bad("outcome");
+}
+
+function readJob(value: unknown): RecoveryPlanJob {
+  if (!isObject(value)) return bad("job");
+  const id = str(value.work_order_id, "work_order_id");
+  return {
+    work_order_id: id,
+    code: optStr(value.code, "code"),
+    title: str(value.title, "title"),
+    status: readStatus(value.status),
+    criticality: readLevel(value.criticality),
+    closes_on:
+      value.closes_on === null ? null : day(value.closes_on, "closes_on"),
+    outcome: readOutcome(value.outcome, id),
+  };
+}
+
+/** The plan, checked once where it arrives. Throws on any other shape. */
+export function parsePmRecoveryPlan(body: unknown): PmRecoveryPlan {
+  if (!isObject(body)) return bad("answer");
+  return {
+    week_start: day(body.week_start, "week_start"),
+    today: day(body.today, "today"),
+    can_apply:
+      typeof body.can_apply === "boolean" ? body.can_apply : bad("can_apply"),
+    jobs: Array.isArray(body.jobs) ? body.jobs.map(readJob) : bad("jobs"),
+  };
+}

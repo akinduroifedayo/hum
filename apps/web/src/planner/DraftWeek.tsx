@@ -1,13 +1,15 @@
 import {
   draftImpact,
   isoWeekNumber,
+  recoveryDraftContext,
+  recoveryDraftOf,
   type SiteCrew,
   type SiteShift,
   type WeekDraftContext,
   type WeekPm,
   weekDaysOf,
 } from "@hum/session";
-import { Fragment, useEffect, useReducer, useRef } from "react";
+import { Fragment, useEffect, useReducer, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -39,6 +41,7 @@ export function useDraftWeek({
   onUnavailable,
   onRefused,
   onConfirmed,
+  onTaken,
 }: {
   api: WeekApi;
   siteId: string;
@@ -47,8 +50,15 @@ export function useDraftWeek({
   onUnavailable: () => void;
   onRefused: () => void;
   onConfirmed: (scheduled: number, left: number) => void;
+  /** Work or a slot in a recovery plan went elsewhere first, so none was saved (#1265). */
+  onTaken: () => void;
 }) {
   const [state, dispatch] = useReducer(draftReducer, idleDraft);
+  /** The recovery plan the open Proposal came from; null for Draft week. */
+  const [recovery, setRecovery] = useState<ReturnType<
+    typeof recoveryDraftOf
+  > | null>(null);
+  const recovering = useRef(false);
   const latest = useRef(ctx);
   latest.current = ctx;
   const abort = useRef<AbortController | null>(null);
@@ -59,11 +69,17 @@ export function useDraftWeek({
     dispatch({ type: "close" });
   }, [siteId, ctx.weekStart]);
 
-  const start = async () => {
+  const begin = (fromRecovery: boolean) => {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
+    recovering.current = fromRecovery;
     dispatch({ type: "start" });
+    return controller;
+  };
+
+  const start = async () => {
+    const controller = begin(false);
     const res = await api.draft(siteId, ctx.weekStart, controller.signal);
     if (controller.signal.aborted) return;
     if (!res.ok) {
@@ -78,11 +94,34 @@ export function useDraftWeek({
       } else dispatch({ type: "failed" });
       return;
     }
+    setRecovery(null);
     dispatch({
       type: "drafted",
       placements: res.value.placements,
       held: res.value.held_pms,
       ctx: latest.current,
+    });
+  };
+
+  const startRecovery = async () => {
+    const controller = begin(true);
+    const res = await api.recoveryPlan(
+      siteId,
+      ctx.weekStart,
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    if (!res.ok || !res.value.can_apply) {
+      if (res.ok || res.error.error === "role_refused") onRefused();
+      dispatch({ type: "failed" });
+      return;
+    }
+    const plan = recoveryDraftOf(res.value);
+    setRecovery(plan);
+    dispatch({
+      type: "drafted",
+      ...plan,
+      ctx: recoveryDraftContext(latest.current, plan),
     });
   };
 
@@ -105,7 +144,7 @@ export function useDraftWeek({
       return;
     }
     dispatch({ type: "confirming" });
-    const res = await api.confirmDraft(
+    const res = await (recovery ? api.confirmRecovery : api.confirmDraft)(
       siteId,
       ctx.weekStart,
       request.placements,
@@ -119,11 +158,26 @@ export function useDraftWeek({
       dispatch({ type: "refused", rows: res.error.rows });
       return;
     }
+    if (res.error.error === "recovery_taken") {
+      dispatch({ type: "close" });
+      onTaken();
+      return;
+    }
     if (res.error.error === "role_refused") onRefused();
     dispatch({ type: "confirmFailed" });
   };
 
-  return { state, dispatch, start, close, confirm };
+  return {
+    state,
+    dispatch,
+    /** The week the Proposal is built on; a recovery plan leaves other backlog work out. */
+    ctx: recovery ? recoveryDraftContext(ctx, recovery) : ctx,
+    start,
+    startRecovery,
+    retry: () => (recovering.current ? startRecovery() : start()),
+    close,
+    confirm,
+  };
 }
 
 /** D1, nothing to draft and D5: the hairline Proposal row under the header. */

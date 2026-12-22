@@ -10,6 +10,7 @@ import {
   type WorkSubType,
 } from "@hum/session";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Result } from "../api-call.ts";
 import type { AssetsApi } from "../assets-api.ts";
 import type { DocumentsApi } from "../documents-api.ts";
 import type { LocationsApi } from "../locations-api.ts";
@@ -18,7 +19,6 @@ import {
   isRouteDetail,
   type PmAnswer,
   type PmDetail,
-  type PmResult,
 } from "../pms-api.ts";
 import type { PmContentRow, PmScreen } from "../pms-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -38,7 +38,7 @@ export function usePmRead<T>(
   key: string,
   enabled: boolean,
   online: boolean,
-  load: () => Promise<PmResult<T>>,
+  load: () => Promise<Result<T, { error: string }>>,
   onSignedOut: () => void,
 ) {
   const [saved, setSaved] = useState(new Map<string, Saved<T>>());

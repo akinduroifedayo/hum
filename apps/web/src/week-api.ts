@@ -5,6 +5,8 @@ import {
   isClock,
   type NumberedBaseline,
   type PlannerWeekLock,
+  type PmRecoveryPlan,
+  parsePmRecoveryPlan,
   plannerWeekLockOf,
   SessionViewError,
   type WeekBaseline,
@@ -53,7 +55,7 @@ export type WeekError =
   | {
       error: "not_found" | "role_refused" | "bad_request" | "reason_required";
     }
-  | { error: "draft_invalid"; rows: DraftRowRefusal[] };
+  | { error: "draft_invalid" | "recovery_taken"; rows: DraftRowRefusal[] };
 
 export type WeekFailure = api.Failure<WeekError>;
 export type WeekResult<T> = api.Result<T, WeekError>;
@@ -87,7 +89,24 @@ export interface WeekApi {
     siteId: string,
     weekStart: string,
     placements: readonly ConfirmPlacement[],
-  ): Promise<WeekResult<{ scheduled: number; left_in_backlog: number }>>;
+  ): Promise<WeekResult<DraftConfirmed>>;
+  /** Open PM work in priority order, with on-time slots or why it has none (#1265). */
+  recoveryPlan(
+    siteId: string,
+    weekStart: string,
+    signal?: AbortSignal,
+  ): Promise<WeekResult<PmRecoveryPlan>>;
+  /** Schedules the reviewed plan; Hum checks every on-time rule again. */
+  confirmRecovery(
+    siteId: string,
+    weekStart: string,
+    placements: readonly ConfirmPlacement[],
+  ): Promise<WeekResult<DraftConfirmed>>;
+}
+
+interface DraftConfirmed {
+  scheduled: number;
+  left_in_backlog: number;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -102,9 +121,12 @@ const plainErrors = new Set([
 
 function weekErrorOf(body: unknown): WeekError | null {
   if (!isObject(body) || typeof body.error !== "string") return null;
-  if (body.error === "draft_invalid" && Array.isArray(body.rows))
+  if (
+    (body.error === "draft_invalid" || body.error === "recovery_taken") &&
+    Array.isArray(body.rows)
+  )
     return {
-      error: "draft_invalid",
+      error: body.error,
       rows: body.rows.flatMap((row) =>
         isObject(row) &&
         typeof row.work_order_id === "string" &&
@@ -227,6 +249,15 @@ function draftAnswerOf(body: unknown): DraftAnswer {
   return { placements, held_pms };
 }
 
+function confirmedOf(body: unknown): DraftConfirmed {
+  if (!isObject(body))
+    throw new SessionViewError("answer is not a confirmation");
+  return {
+    scheduled: count(body.scheduled),
+    left_in_backlog: count(body.left_in_backlog),
+  };
+}
+
 function weekPmsOf(body: unknown): WeekPm[] {
   const pms = weekPmsAnswerOf(body);
   if (!pms) throw new SessionViewError("answer is not the week's PMs");
@@ -272,14 +303,19 @@ export function createWeekApi(fetchImpl: api.Fetch = api.humFetch): WeekApi {
       call(
         `${path(siteId, weekStart)}/draft/confirm`,
         { method: "POST", body: { placements } },
-        (body) => {
-          if (!isObject(body))
-            throw new SessionViewError("answer is not a confirmation");
-          return {
-            scheduled: count(body.scheduled),
-            left_in_backlog: count(body.left_in_backlog),
-          };
-        },
+        confirmedOf,
+      ),
+    recoveryPlan: (siteId, weekStart, signal) =>
+      call(
+        `${path(siteId, weekStart)}/recovery-plan`,
+        { method: "GET", ...(signal ? { signal } : {}) },
+        parsePmRecoveryPlan,
+      ),
+    confirmRecovery: (siteId, weekStart, placements) =>
+      call(
+        `${path(siteId, weekStart)}/recovery-plan/confirm`,
+        { method: "POST", body: { placements } },
+        confirmedOf,
       ),
   };
 }

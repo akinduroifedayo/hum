@@ -291,6 +291,74 @@ describe("week API client", () => {
     ]);
   });
 
+  it("reads the recovery plan, and refuses an answer that isn't one (#1265)", async () => {
+    const plan = {
+      week_start: WEEK,
+      today: "2026-12-08",
+      can_apply: true,
+      jobs: [
+        {
+          work_order_id: uuid(101),
+          code: "WO-101",
+          title: "Grease the drive bearings",
+          status: "at_risk",
+          criticality: "A",
+          closes_on: "2026-12-10",
+          outcome: {
+            kind: "slot",
+            day: "2026-12-09",
+            shift_id: DAY_SHIFT.id,
+            crew_id: null,
+            shift_name: "Day shift",
+            crew_name: null,
+          },
+        },
+        {
+          work_order_id: uuid(102),
+          code: "WO-102",
+          title: "Check the belt",
+          status: "late",
+          criticality: null,
+          closes_on: "2026-12-04",
+          outcome: { kind: "held", reason: { kind: "late" } },
+        },
+      ],
+    };
+    const { api, sent } = server(200, plan);
+    assert.deepEqual(await api.recoveryPlan(SITE, WEEK), {
+      ok: true,
+      value: plan,
+    });
+    assert.deepEqual(sent, [
+      { url: `${weekPath}/recovery-plan`, method: "GET", body: undefined },
+    ]);
+    assert.deepEqual(
+      await server(200, {
+        ...plan,
+        jobs: [{ ...plan.jobs[1], outcome: { kind: "held", reason: "late" } }],
+      }).api.recoveryPlan(SITE, WEEK),
+      { ok: false, error: { error: "server_error", status: 200 } },
+    );
+  });
+
+  it("confirms a recovery plan and reads a slot that was taken (#1265)", async () => {
+    const rows = [
+      { work_order_id: uuid(101), reason: "This slot is no longer open" },
+    ];
+    const { api, sent } = server(409, { error: "recovery_taken", rows });
+    assert.deepEqual(await api.confirmRecovery(SITE, WEEK, []), {
+      ok: false,
+      error: { error: "recovery_taken", rows },
+    });
+    assert.deepEqual(sent, [
+      {
+        url: `${weekPath}/recovery-plan/confirm`,
+        method: "POST",
+        body: { placements: [] },
+      },
+    ]);
+  });
+
   it("reads the rows Hum refused on confirm", async () => {
     const { api } = server(409, {
       error: "draft_invalid",

@@ -112,6 +112,7 @@ import {
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
+import { RecoveryPlanSection } from "../pm-compliance/RecoveryPlanSection";
 import type { ComplianceStore } from "../pm-compliance/store.ts";
 import { AssetPmsSection } from "../pms/AssetPmsSection";
 import { pmCopy } from "../pms/copy.ts";
@@ -2997,6 +2998,29 @@ function Frame({
                     setWorkOrderOpen({ kind: "page", id, returnLabel: source }),
                 }
               : null
+          }
+          recoveryPlan={
+            workData?.week ? (
+              <RecoveryPlanSection
+                api={workData.week.api}
+                online={status.connection === "online"}
+                covered={pmTrail.length > 0 || workOrderOpen !== null}
+                timeZone={site.time_zone}
+                onReview={(recoveryWeek) =>
+                  setWorkOrderOpen({
+                    kind: "week",
+                    recoveryWeek,
+                    returnLabel: t("mobile.pm-recovery.title"),
+                  })
+                }
+                onOpenPlanner={() =>
+                  setWorkOrderOpen({
+                    kind: "week",
+                    returnLabel: t("mobile.pm-recovery.title"),
+                  })
+                }
+              />
+            ) : null
           }
           store={compliance}
           siteName={site.name}

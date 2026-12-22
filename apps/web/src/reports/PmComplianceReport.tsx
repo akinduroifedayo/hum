@@ -89,6 +89,7 @@ export function PmComplianceReport({
   layout,
   narrow,
   views,
+  recoveryPlan,
   onOpenOrder,
   onOpenPm,
 }: {
@@ -99,6 +100,8 @@ export function PmComplianceReport({
   /** Under 768px: the phone's order and rows. */
   narrow: boolean;
   views: ReactNode;
+  /** The suggested plan, under the work needing attention (#1265). */
+  recoveryPlan: ReactNode;
   onOpenOrder?: ((id: string) => void) | undefined;
   onOpenPm: (id: string) => void;
 }) {
@@ -237,6 +240,7 @@ export function PmComplianceReport({
           onOpenOrder={onOpenOrder}
           onOpenPm={onOpenPm}
         />
+        {recoveryPlan}
       </div>
       {shown ? (
         <CyclesSheet

@@ -503,6 +503,8 @@ export interface ComplianceReportProps {
     visible: ReadonlySet<string>;
     open: (id: string, source: string) => void;
   } | null;
+  /** The suggested plan, under the work needing attention (#1265). */
+  recoveryPlan?: ReactNode;
   store: ComplianceStore;
   siteName: string;
   timeZone: string;
@@ -523,6 +525,7 @@ export function PmComplianceReport({
   onClose,
   onOpenPm,
   orderLinks,
+  recoveryPlan,
 }: ComplianceReportProps) {
   useComplianceStore(store);
   const [pick, setPick] = useState(startPick);
@@ -596,6 +599,7 @@ export function PmComplianceReport({
             ) : page.kind === "recovery" ? (
               <RecoveryPage
                 orderLinks={orderLinks}
+                plan={recoveryPlan}
                 store={store}
                 timeZone={timeZone}
                 online={online}
@@ -1612,6 +1616,7 @@ function CycleRow({
 
 function RecoveryPage({
   orderLinks,
+  plan,
   store,
   timeZone,
   online,
@@ -1620,6 +1625,7 @@ function RecoveryPage({
   onOpenPm,
 }: {
   orderLinks: ComplianceReportProps["orderLinks"];
+  plan: ReactNode;
   store: ComplianceStore;
   timeZone: string;
   online: boolean;
@@ -1694,6 +1700,7 @@ function RecoveryPage({
             ))}
           </Section>
         )}
+        {slot.status === "gone" ? null : plan}
       </PushedPage>
       {failed && snackbar ? (
         <RefreshFailed

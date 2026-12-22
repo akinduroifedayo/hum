@@ -4,6 +4,8 @@ import {
   heldPmsOf,
   type NumberedBaseline,
   type PlanChanges,
+  type PmRecoveryPlan,
+  parsePmRecoveryPlan,
   plannerWeekLockOf,
   type WeekPm,
   type WeekReport,
@@ -23,7 +25,7 @@ import type { WeekAnswer } from "./week-lock.ts";
  */
 
 export type WeekError =
-  | { error: "draft_invalid"; rows: DraftRowRefusal[] }
+  | { error: "draft_invalid" | "recovery_taken"; rows: DraftRowRefusal[] }
   | { error: string };
 
 export interface DraftRowRefusal {
@@ -65,6 +67,13 @@ export interface WeekApi {
     weekStart: string,
     placements: readonly ConfirmPlacement[],
   ): Promise<Answer<{ scheduled: number; left_in_backlog: number }, WeekError>>;
+  /** Open PM work in priority order, with on-time slots or why it has none (#1265). */
+  recoveryPlan(weekStart: string): Promise<Answer<PmRecoveryPlan, WeekError>>;
+  /** Schedules the reviewed plan; Hum checks every on-time rule again. */
+  confirmRecovery(
+    weekStart: string,
+    placements: readonly ConfirmPlacement[],
+  ): Promise<Answer<{ scheduled: number; left_in_backlog: number }, WeekError>>;
   /** A plan change with the reason a locked week records (`PATCH /api/work-orders/:id`). */
   move(
     workOrderId: string,
@@ -80,9 +89,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 export function parseWeekError(body: unknown): WeekError | null {
   if (!isRecord(body) || typeof body.error !== "string") return null;
-  if (body.error === "draft_invalid" && Array.isArray(body.rows))
+  if (
+    (body.error === "draft_invalid" || body.error === "recovery_taken") &&
+    Array.isArray(body.rows)
+  )
     return {
-      error: "draft_invalid",
+      error: body.error,
       rows: body.rows.flatMap((r) =>
         isRecord(r) &&
         typeof r.work_order_id === "string" &&
@@ -254,6 +266,18 @@ export function weekApi(
     confirm: (weekStart, placements) =>
       call(
         `${week(weekStart)}/draft/confirm`,
+        { method: "POST", secret: true, token, body: { placements } },
+        parseConfirmed,
+      ),
+    recoveryPlan: (weekStart) =>
+      call(
+        `${week(weekStart)}/recovery-plan`,
+        { method: "GET", secret: true, token },
+        parsePmRecoveryPlan,
+      ),
+    confirmRecovery: (weekStart, placements) =>
+      call(
+        `${week(weekStart)}/recovery-plan/confirm`,
         { method: "POST", secret: true, token, body: { placements } },
         parseConfirmed,
       ),

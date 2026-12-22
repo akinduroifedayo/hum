@@ -29,7 +29,7 @@ interface OpenOrderRow {
   meter_id: string | null;
 }
 
-async function openJobs(
+export async function openJobs(
   db: PoolClient,
   site: string,
   now: Date,

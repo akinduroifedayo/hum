@@ -1,0 +1,400 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, it } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import {
+  type PmRecoveryPlan,
+  parsePmRecoveryPlan,
+  type Role,
+  type WorkOrder,
+} from "@hum/session";
+import { runPmSweep } from "../src/pms.ts";
+import {
+  applyWorkOrderCommand,
+  applyWorkOrderUpdate,
+} from "../src/work-orders.ts";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+const WEEK = "2026-12-14";
+const WED = "2026-12-16";
+const ZONE = "Pacific/Kiritimati";
+
+let h: SyncHarness;
+let clock = new Date("2026-12-09T00:00:00.000Z");
+let site: string;
+let shift: string;
+let crew: string;
+let sites = 0;
+
+type Who = Role | "Outsider";
+const people = new Map<Who, { id: string; token: string }>();
+const MEMBERS: Role[] = [
+  "Planner",
+  "Manager",
+  "Technician",
+  "Viewer",
+  "Requester",
+];
+const person = (who: Who) => people.get(who)?.id ?? "";
+
+async function call(who: Who, method: string, path: string, body?: unknown) {
+  const res = await h.app.request(path, {
+    method,
+    headers: {
+      ...h.bearer(people.get(who)?.token ?? ""),
+      "content-type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, data: (await res.json()) as unknown };
+}
+
+async function api<T>(
+  who: Who,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+): Promise<T> {
+  const res = await call(who, method, path, body);
+  assert.equal(
+    res.status,
+    status,
+    `${method} ${path} ${JSON.stringify(res.data)}`,
+  );
+  return res.data as T;
+}
+
+const planPath = () => `/api/sites/${site}/weeks/${WEEK}/recovery-plan`;
+const planFor = async (who: Who = "Planner") =>
+  parsePmRecoveryPlan(await api(who, "GET", planPath()));
+const errorOf = (data: unknown) => (data as { error?: string }).error;
+const outcomeOf = (plan: PmRecoveryPlan, id: string) => {
+  const outcome = plan.jobs.find((j) => j.work_order_id === id)?.outcome;
+  return outcome?.kind === "held" ? outcome.reason.kind : outcome?.kind;
+};
+
+async function orderAt(id: string): Promise<WorkOrder> {
+  return (
+    await api<{ work_order: WorkOrder }>(
+      "Planner",
+      "GET",
+      `/api/work-orders/${id}`,
+    )
+  ).work_order;
+}
+
+const placed = async (id: string) => {
+  const order = await orderAt(id);
+  return [order.status, order.scheduled_day];
+};
+
+const placement = async (id: string, day = WED) => ({
+  work_order_id: id,
+  version: (await orderAt(id)).version,
+  day,
+  shift_id: shift,
+  crew_id: crew,
+});
+
+const confirm = (who: Who, placements: unknown[]) =>
+  call(who, "POST", `${planPath()}/confirm`, { placements });
+
+/** A PM due Wed 16 Dec, on time Tue 15 to Thu 17, with its order's estimate set. */
+async function makeJob(name: string, hours: number | null = 5, plan = true) {
+  const asset = await withActor(h.appPool, h.admin, async (tx) => {
+    const location = await createRecord(tx, "location", {
+      site_id: site,
+      name: `${name} bay`,
+    });
+    return (
+      await createRecord(tx, "asset", {
+        site_id: site,
+        location_id: location.id,
+        name,
+      })
+    ).id as string;
+  });
+  const now = clock;
+  clock = new Date("2026-12-09T00:00:00.000Z");
+  const { pm } = await api<{ pm: { id: string } }>(
+    "Planner",
+    "POST",
+    `/api/sites/${site}/pms`,
+    {
+      asset_id: asset,
+      title: `Service ${name}`,
+      mode: "fixed",
+      start_on: "2026-12-09",
+      interval_days: 7,
+      lead_days: 3,
+    },
+    201,
+  );
+  clock = now;
+  await runPmSweep(h.appPool, clock);
+  const page = await api<{ open_work_order: { id: string } | null }>(
+    "Planner",
+    "GET",
+    `/api/sites/${site}/pms/${pm.id}`,
+  );
+  const id = page.open_work_order?.id;
+  assert.ok(id, `no open work order for ${name}`);
+  if (hours !== null)
+    await api("Planner", "PATCH", `/api/work-orders/${id}`, {
+      estimated_hours: hours,
+    });
+  if (plan)
+    await api("Planner", "POST", `/api/work-orders/${id}/plan`, {
+      from: "approved",
+    });
+  return id;
+}
+
+/** Waits until a confirm is queued behind the week's lock. */
+async function untilWaiting() {
+  for (let i = 0; i < 200; i++) {
+    const { rows } = await h.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_locks
+       WHERE locktype = 'advisory' AND NOT granted
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+    );
+    if ((rows[0]?.n ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail("the confirm never waited for the week's lock");
+}
+
+/** Runs `inside` in one open transaction, `during` while it is open, then commits it. */
+async function whileOpen<T>(
+  inside: Parameters<typeof withActor<void>>[2],
+  during: () => Promise<T>,
+): Promise<T> {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let open = Promise.resolve();
+  await new Promise<void>((ready, failed) => {
+    open = withActor(h.appPool, person("Planner"), async (tx) => {
+      await inside(tx);
+      ready();
+      await held;
+    });
+    open.catch(failed);
+  });
+  try {
+    return await during();
+  } finally {
+    release();
+    await open;
+  }
+}
+
+before(async () => {
+  h = await startSyncHarness({ now: () => clock.getTime() });
+  for (const who of [...MEMBERS, "Outsider"] as Who[]) {
+    const id = await h.person(`Sample ${who}`);
+    people.set(who, { id, token: (await h.signIn(id)).token });
+  }
+});
+after(() => h?.close());
+
+beforeEach(async () => {
+  // Noon on Sun 13 Dec in UTC is 2 am on Mon 14 Dec at the site.
+  clock = new Date("2026-12-13T12:00:00.000Z");
+  site = (await h.createSite(`Example Plan ${++sites}`, [], ["Viewer"], ZONE))
+    .id;
+  await withActor(h.appPool, h.admin, async (tx) => {
+    for (const role of MEMBERS)
+      await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person(role),
+        roles: [role],
+      });
+  });
+  shift = (
+    await api<{ id: string }>(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/shifts`,
+      {
+        name: "Day shift",
+        start_time: "06:00",
+        end_time: "14:00",
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5],
+        effective_on: "2026-11-30",
+      },
+      201,
+    )
+  ).id;
+  crew = (
+    await api<{ id: string }>(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/crews`,
+      {
+        name: "Crew A",
+        shift_id: shift,
+        member_ids: [person("Technician")],
+      },
+      201,
+    )
+  ).id;
+});
+
+it("suggests on-time slots without writing, and explains what it holds", async () => {
+  const belt = await makeJob("Belt B-1");
+  const fan = await makeJob("Fan F-2", null);
+  const pump = await makeJob("Pump P-3", 2, false);
+  const plan = await planFor();
+  assert.equal(plan.can_apply, true);
+  assert.equal(plan.today, WEEK);
+  assert.equal(outcomeOf(plan, belt), "slot");
+  assert.equal(outcomeOf(plan, fan), "no_estimate");
+  assert.equal(outcomeOf(plan, pump), "needs_planning");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+
+  const done = await confirm("Planner", [await placement(belt)]);
+  assert.deepEqual(done, {
+    status: 200,
+    data: { scheduled: 1, left_in_backlog: 2 },
+  });
+  assert.deepEqual(await placed(belt), ["scheduled", WED]);
+  assert.equal(outcomeOf(await planFor(), belt), undefined);
+});
+
+it("lets only a Planner apply it: a Manager alone reads it and is refused", async () => {
+  const belt = await makeJob("Belt B-1");
+  const rows = [await placement(belt)];
+  for (const who of ["Manager", "Technician", "Viewer"] as const) {
+    assert.equal((await planFor(who)).can_apply, false, who);
+    assert.equal((await confirm(who, rows)).status, 403, who);
+  }
+  for (const who of ["Requester", "Outsider"] as const) {
+    assert.equal((await call(who, "GET", planPath())).status, 404, who);
+    assert.notEqual((await confirm(who, rows)).status, 200, who);
+  }
+  assert.deepEqual(await placed(belt), ["planned", null]);
+});
+
+it("refuses the whole batch when any row is not eligible", async () => {
+  const belt = await makeJob("Belt B-1");
+  const pump = await makeJob("Pump P-3", 2, false);
+  const good = await placement(belt);
+
+  const unplanned = await confirm("Planner", [good, await placement(pump)]);
+  assert.equal(unplanned.status, 409);
+  assert.equal(errorOf(unplanned.data), "draft_invalid");
+
+  const outside = await confirm("Planner", [
+    await placement(belt, "2026-12-18"),
+  ]);
+  assert.equal(errorOf(outside.data), "draft_invalid");
+
+  await api("Planner", "PATCH", `/api/work-orders/${belt}`, {
+    estimated_hours: 4,
+  });
+  const stale = await confirm("Planner", [good]);
+  assert.equal(errorOf(stale.data), "draft_invalid");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+});
+
+it("counts the whole batch against the shift, which ordinary placement only warns about", async () => {
+  const belt = await makeJob("Belt B-1");
+  const fan = await makeJob("Fan F-2");
+  const both = await confirm("Planner", [
+    await placement(belt),
+    await placement(fan),
+  ]);
+  assert.equal(both.status, 409);
+  assert.equal(errorOf(both.data), "recovery_taken");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+  assert.deepEqual(await placed(fan), ["planned", null]);
+});
+
+it("offers late work no slot and refuses one sent anyway", async () => {
+  const belt = await makeJob("Belt B-1");
+  clock = new Date("2026-12-17T12:00:00.000Z");
+  assert.equal(outcomeOf(await planFor(), belt), "late");
+  const late = await confirm("Planner", [await placement(belt, "2026-12-18")]);
+  assert.equal(late.status, 409);
+  assert.deepEqual(await placed(belt), ["planned", null]);
+});
+
+it("sees an ordinary placement that takes the slot while it waits", async () => {
+  const belt = await makeJob("Belt B-1");
+  const fan = await makeJob("Fan F-2");
+  const rows = [await placement(belt)];
+  const result = await whileOpen(
+    async (tx) => {
+      const saved = await applyWorkOrderUpdate(tx, person("Planner"), fan, {
+        crew_id: crew,
+        scheduled_day: WED,
+        scheduled_shift_id: shift,
+      });
+      assert.ok(!("error" in saved));
+      const moved = await applyWorkOrderCommand(
+        tx,
+        person("Planner"),
+        fan,
+        { kind: "schedule", from: "planned" },
+        site,
+      );
+      assert.ok(!("error" in moved));
+    },
+    async () => {
+      const waiting = confirm("Planner", rows);
+      await untilWaiting();
+      return { waiting };
+    },
+  );
+  const refused = await result.waiting;
+  assert.equal(refused.status, 409);
+  assert.equal(errorOf(refused.data), "recovery_taken");
+  assert.deepEqual(await placed(belt), ["planned", null]);
+  assert.deepEqual(await placed(fan), ["scheduled", WED]);
+});
+
+it("lets one of two confirms have the last open hours", async () => {
+  const belt = await makeJob("Belt B-1");
+  const fan = await makeJob("Fan F-2");
+  const [one, two] = [await placement(belt), await placement(fan)];
+  const answers = await Promise.all([
+    confirm("Planner", [one]),
+    confirm("Planner", [two]),
+  ]);
+  assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409]);
+  const statuses = [(await placed(belt))[0], (await placed(fan))[0]];
+  assert.deepEqual(statuses.sort(), ["planned", "scheduled"]);
+});
+
+it("rechecks rights after it waits: a Planner made Manager writes nothing", async () => {
+  const belt = await makeJob("Belt B-1");
+  const rows = [await placement(belt)];
+  const result = await whileOpen(
+    async (tx) => {
+      await tx.client.query(
+        "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
+        [site, WEEK],
+      );
+    },
+    async () => {
+      const waiting = confirm("Planner", rows);
+      await untilWaiting();
+      await withActor(h.appPool, h.admin, (tx) =>
+        tx.client.query(
+          "UPDATE site_member SET roles = '{Manager}' WHERE site_id = $1 AND person_id = $2",
+          [site, person("Planner")],
+        ),
+      );
+      return { waiting };
+    },
+  );
+  assert.equal((await result.waiting).status, 403);
+  const { rows: left } = await h.pool.query(
+    "SELECT status, scheduled_day FROM work_order WHERE id = $1",
+    [belt],
+  );
+  assert.deepEqual(left, [{ status: "planned", scheduled_day: null }]);
+});

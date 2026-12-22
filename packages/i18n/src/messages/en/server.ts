@@ -197,6 +197,9 @@ export const server = {
     "Not in this week",
   "server.week-draft.createWeekDrafts.confirm.refuse.reason":
     "Hum refused this placement",
+  "server.pm-recovery-plan.taken": "This slot is no longer open",
+  "server.pm-recovery-plan.notOpen": "No longer waiting to be scheduled",
+  "server.pm-recovery-plan.changed": "Changed since the plan",
   "server.audit.CLASHED": "Two values clashed",
   "server.audit.clashField.name": "Field",
   "server.audit.notedFields.after": "Cleared",

@@ -3744,6 +3744,32 @@ export function createApp({
       "/api/sites/:siteId/pm-compliance/recovery",
       reportRoute((person, site) => pmCompliance.recovery(person, site)),
     );
+    const planPath = "/api/sites/:siteId/weeks/:weekStart/recovery-plan";
+    app.get(planPath, async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await pmCompliance.recoveryPlan(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+      );
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+    app.post(`${planPath}/confirm`, async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const placements = readDraftConfirm(await readBody(c));
+      if (!placements) return c.json({ error: "bad_request" }, 400);
+      const result = await pmCompliance.confirmRecoveryPlan(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+        placements,
+      );
+      if (!("error" in result)) return c.json(result);
+      if ("rows" in result) return c.json(result, 409);
+      return c.json(result, result.error === "role_refused" ? 403 : 404);
+    });
     app.put(
       "/api/sites/:siteId/pm-compliance-target",
       reportRoute(async (person, site, c) =>

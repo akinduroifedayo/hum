@@ -7,6 +7,7 @@ import type { HeldPm } from "./week-draft.ts";
 import {
   type PmNoDate,
   pmPlacementReading,
+  WEEK_PM_PLAIN_HOLDS,
   type WeekPm,
   type WeekPmDaysWindow,
   type WeekPmHold,
@@ -123,8 +124,8 @@ export function weekPmsAnswerOf(body: unknown): WeekPm[] | null {
 
 function holdOf(v: unknown): WeekPmHold | null {
   if (!isObject(v)) return null;
-  if (v.kind === "no_shared_window") return { kind: "no_shared_window" };
-  if (v.kind === "outside_window") return { kind: "outside_window" };
+  const plain = WEEK_PM_PLAIN_HOLDS.find((kind) => kind === v.kind);
+  if (plain) return { kind: plain };
   if (
     v.kind === "no_forecast" &&
     (PM_NO_DATE as readonly unknown[]).includes(v.reason)
@@ -506,6 +507,13 @@ function forecastWindowText(window: WeekPmWindow, at: WeekPmPlace): string {
 
 /** Why a draft left a PM in the backlog, ending with what the Planner does. */
 export function weekPmHoldText(hold: WeekPmHold): string {
+  switch (hold.kind) {
+    case "late":
+    case "needs_planning":
+    case "no_estimate":
+    case "no_open_slot":
+      return t(`session.week-pm-view.hold.${hold.kind}`);
+  }
   const why =
     hold.kind === "no_forecast"
       ? weekPmNoForecastText(hold.reason)

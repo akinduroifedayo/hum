@@ -385,6 +385,11 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "planWorkOrders",
   },
+  "GET /api/sites/:siteId/weeks/:weekStart/recovery-plan": read,
+  "POST /api/sites/:siteId/weeks/:weekStart/recovery-plan/confirm": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "POST /api/sites/:siteId/asset-downtime": {
     kind: "action",
     action: "recordAssetDowntime",

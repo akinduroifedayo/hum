@@ -287,6 +287,59 @@ describe("the week calls", () => {
     });
   });
 
+  it("reads the recovery plan, and refuses an answer that isn't one (#1265)", async () => {
+    const plan = {
+      week_start: "2026-12-07",
+      today: "2026-12-08",
+      can_apply: false,
+      jobs: [
+        {
+          work_order_id: WO,
+          code: "WO-118",
+          title: "Check the belt",
+          status: "late",
+          criticality: "A",
+          closes_on: "2026-12-04",
+          outcome: { kind: "held", reason: { kind: "late" } },
+        },
+      ],
+    };
+    const hum = server(200, plan);
+    assert.deepEqual(
+      await weekApi(SERVER, "tok", SITE, { fetch: hum.fetch }).recoveryPlan(
+        "2026-12-07",
+      ),
+      { kind: "ok", value: plan },
+    );
+    assert.equal(hum.sent[0]?.method, "GET");
+    assert.match(hum.sent[0]?.url ?? "", /\/weeks\/2026-12-07\/recovery-plan$/);
+    const odd = server(200, { ...plan, can_apply: "yes" });
+    assert.notEqual(
+      (
+        await weekApi(SERVER, "tok", SITE, { fetch: odd.fetch }).recoveryPlan(
+          "2026-12-07",
+        )
+      ).kind,
+      "ok",
+    );
+  });
+
+  it("confirms a recovery plan and reads a slot that was taken (#1265)", async () => {
+    const rows = [{ work_order_id: WO, reason: "This slot is no longer open" }];
+    const hum = server(409, { error: "recovery_taken", rows });
+    assert.deepEqual(
+      await weekApi(SERVER, "tok", SITE, {
+        fetch: hum.fetch,
+      }).confirmRecovery("2026-12-07", []),
+      { kind: "refused", error: { error: "recovery_taken", rows } },
+    );
+    assert.deepEqual(hum.sent[0]?.body, { placements: [] });
+    assert.match(
+      hum.sent[0]?.url ?? "",
+      /\/weeks\/2026-12-07\/recovery-plan\/confirm$/,
+    );
+  });
+
   it("sends a move in a locked week with its reason on the work order PATCH", async () => {
     const hum = server(200, {});
     const api = weekApi(SERVER, "tok", SITE, { fetch: hum.fetch });

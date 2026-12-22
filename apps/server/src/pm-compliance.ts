@@ -32,7 +32,12 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import { readPmRecovery } from "./pm-recovery.ts";
+import {
+  confirmPmRecoveryPlan,
+  readPmRecoveryPlan,
+} from "./pm-recovery-plan.ts";
 import { type PmError, pmShared } from "./pms.ts";
+import type { ConfirmPlacement } from "./week-draft.ts";
 
 const { readablePmSite } = pmShared;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -454,6 +459,16 @@ export function createPmComplianceService({
 
     recovery: (person: string, site: string) =>
       readPmRecovery(pool, person, site, new Date(now())),
+
+    recoveryPlan: (person: string, site: string, weekStart: string) =>
+      readPmRecoveryPlan(pool, person, site, weekStart, new Date(now())),
+
+    confirmRecoveryPlan: (
+      person: string,
+      site: string,
+      weekStart: string,
+      placements: readonly ConfirmPlacement[],
+    ) => confirmPmRecoveryPlan(pool, person, site, weekStart, placements, now),
 
     async saveTarget(
       person: string,

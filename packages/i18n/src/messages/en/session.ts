@@ -3029,4 +3029,18 @@ export const session = {
   "session.week-pm-view.hold.noOnTimeShift":
     "The draft has no on-time shift for this PM",
   "session.week-pm-view.hold.chooseYourself": "{why}. Choose a shift yourself.",
+  "session.week-pm-view.hold.late":
+    "Already late. Place it yourself in Planner.",
+  "session.week-pm-view.hold.needs_planning":
+    "Needs planning. Finish its plan first.",
+  "session.week-pm-view.hold.no_estimate":
+    "No estimate, so Hum can’t tell if it fits. Add one first.",
+  "session.week-pm-view.hold.no_open_slot":
+    "No on-time shift has enough open hours. Choose a shift yourself.",
+  "session.pm-recovery-plan.priority": "Priority {rank}",
+  "session.pm-recovery-plan.criticality": "Criticality {level}",
+  "session.pm-recovery-plan.notScored": "Criticality not scored",
+  "session.pm-recovery-plan.closes": "window closes {day}",
+  "session.pm-recovery-plan.closed": "window closed {day}",
+  "session.pm-recovery-plan.slot": "Suggested {place}",
 } as const satisfies Catalog;
