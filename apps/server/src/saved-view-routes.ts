@@ -49,6 +49,7 @@ export function mountSavedViewRoutes<S, T extends SavedViewTable>(
       return c.json({ error: "bad_request", field: err.field }, 400);
     }
     const result = await views.save(auth.actor, auth.siteId, id, input);
+    if ("problem" in result) return c.json(result, 400);
     return "error" in result ? refuse(c, result.error) : c.json(result);
   });
 

@@ -210,7 +210,7 @@ export function services(
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
     backlogViews: createBacklogViewsService({ pool }),
-    homePins: createHomePinsService({ pool }),
+    homePins: createHomePinsService({ pool, now }),
     homeLayouts: createHomeLayoutsService({ pool }),
     ask: createAskService({
       pool,
@@ -218,7 +218,7 @@ export function services(
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
     pmCompliance: createPmComplianceService({ pool, now }),
-    pmComplianceViews: createPmComplianceViewsService({ pool }),
+    pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({
