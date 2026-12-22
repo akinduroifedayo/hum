@@ -436,22 +436,27 @@ describe("backlog ages", () => {
     [...html.matchAll(/<p class="home-limit"([^>]*)>(.*?)<\/p>/g)].map(
       ([, attributes = "", body = ""]) => [
         /data-tone="(\w+)"/.exec(attributes)?.[1] ?? null,
-        body.replace(/<[^>]*>/g, ""),
+        /<span aria-hidden="true">(.*?)<\/span>/.exec(body)?.[1],
+        /<span class="sr-only sr-spoken">(.*?)<\/span>/.exec(body)?.[1]?.trim(),
       ],
     );
 
   it("says No target set for each measure without a limit, even when empty", () => {
     const unset = [
-      [null, "Work orders · No target set"],
-      [null, "Labour hours · No target set"],
+      [null, "Work orders · No target set", "Work orders, No target set"],
+      [null, "Labour hours · No target set", "Labour hours, No target set"],
     ];
     assert.deepEqual(limitLines(draw([])), unset);
     assert.deepEqual(limitLines(draw([], [])), unset);
     assert.deepEqual(
       limitLines(draw([], undefined, { count: 1, hours: null })),
       [
-        ["amber", "Work orders · target at most 1 · Over target"],
-        [null, "Labour hours · No target set"],
+        [
+          "amber",
+          "Work orders · target at most 1 · Over target",
+          "Work orders, target at most 1, Over target",
+        ],
+        [null, "Labour hours · No target set", "Labour hours, No target set"],
       ],
     );
   });
@@ -464,8 +469,12 @@ describe("backlog ages", () => {
     );
     assert.match(html, /Labour hours: 1\.0 h · 1 missing estimate</);
     assert.deepEqual(limitLines(html), [
-      [null, "Work orders · No target set"],
-      [null, "Labour hours · target at most 10.0 h · No data"],
+      [null, "Work orders · No target set", "Work orders, No target set"],
+      [
+        null,
+        "Labour hours · target at most 10.0 h · No data",
+        "Labour hours, target at most 10.0 h, No data",
+      ],
     ]);
     assert.doesNotMatch(draw([]), /missing estimate/);
   });

@@ -6,10 +6,12 @@ import {
   type Backlog,
   type BacklogOrder,
   compareBacklog,
+  type HomePinFilters,
   homeReportPinFrom,
   newReportChart,
   openingBacklogView,
   openingPmComplianceView,
+  resolveHomeReportPin,
   type Session,
   sampleSession,
   siteDayTime,
@@ -299,7 +301,10 @@ describe("the target on a pinned card", () => {
     assert.doesNotMatch(html, /No target set/);
   });
 
-  const downtime = (target?: object) => {
+  const oneAsset: HomePinFilters = {
+    asset: { from: "own", value: "30000000-0000-4000-8000-000000000005" },
+  };
+  const downtime = (target?: object, filters: HomePinFilters = {}) => {
     const chart = newReportChart(
       "30000000-0000-4000-8000-000000000002",
       "downtime",
@@ -311,14 +316,14 @@ describe("the target on a pinned card", () => {
         chart_id: chart.id,
       },
       { name: "Stops", definition: { charts: [chart] } },
-      {},
+      filters,
     );
     assert.ok(report_pin.state === "available");
     return draw({
       report_pin,
       result: {
         source: "asset_stops",
-        chart: report_pin.chart,
+        chart: resolveHomeReportPin(report_pin, {}),
         reliability: {
           as_of: "2026-12-21T15:00:00.000Z",
           recorded_from: "2026-01-01T00:00:00.000Z",
@@ -352,11 +357,20 @@ describe("the target on a pinned card", () => {
       downtime({ ...limit, state: "off_target" }),
       /data-tone="amber"[\s\S]*Off target\. Target at most 42\.9 h/,
     );
-    assert.match(
-      downtime({ state: "whole_site_only" }),
-      /Targets apply to the whole site/,
-    );
-    assert.doesNotMatch(downtime(), /Targets? (at|apply)|No target set/);
+    const untold = downtime();
+    assert.match(untold, /<strong>0 h<\/strong>/);
+    assert.doesNotMatch(untold, /Targets? (at|apply)|No target set/);
+  });
+
+  it("explains a filtered chart's target only when one was sent", () => {
+    const told = downtime({ state: "whole_site_only" }, oneAsset);
+    const untold = downtime(undefined, oneAsset);
+    for (const html of [told, untold]) {
+      assert.match(html, /Covers part of the site/);
+      assert.doesNotMatch(html, /No target set|Target at|data-tone/);
+    }
+    assert.equal(told.match(/Targets apply to the whole site/g)?.length, 1);
+    assert.doesNotMatch(untold, /Targets apply/);
   });
 });
 
