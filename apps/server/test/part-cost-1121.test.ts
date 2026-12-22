@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { createLabourService } from "../src/labour.ts";
-import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  noonZone,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 test("all four cost reads agree across stock issues, returns, pending, re-charges, direct charges and checkpoint parts (#1121)", async (t) => {
   const h = await startSyncHarness();
@@ -13,19 +17,23 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
   const supervisor = await h.person("Example Cost Supervisor");
   const issuer = await h.person("Example Stock Issuer");
   const receiver = await h.person("Example Return Receiver");
+  const now = new Date();
   const site = await h.createSite(
     "Example Cost Site",
     [manager],
     ["Manager", "Planner"],
+    noonZone(now),
   );
   await noCloseOutRequired(h.pool, site.id);
 
   const labour = createLabourService({ pool: h.pool });
-  const day = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Berlin",
-  }).format(new Date());
+  const day = now.toISOString().slice(0, 10);
   const period = { from: day, to: day };
-  const at = (hour: number) => `${day}T${String(hour).padStart(2, "0")}:00:00Z`;
+  const at = (hour: number) => {
+    const instant = new Date(now);
+    instant.setUTCHours(now.getUTCHours() + hour - 12, 0, 0, 0);
+    return instant.toISOString();
+  };
 
   const fixture = await withActor(h.pool, h.admin, async (tx) => {
     for (const [person, role] of [
@@ -113,8 +121,8 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       lead_id: issuer,
       urgency: "normal",
       priority: 3,
-      target_from: at(8),
-      finish_by: at(18),
+      target_from: at(2),
+      finish_by: at(12),
     });
     const woFollowUp = await createRecord(tx, "work_order", {
       site_id: site.id,
@@ -126,8 +134,8 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       work_type: "corrective",
       urgency: "normal",
       priority: 3,
-      target_from: at(8),
-      finish_by: at(18),
+      target_from: at(2),
+      finish_by: at(12),
     });
 
     return {
@@ -215,8 +223,8 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       },
       body: JSON.stringify({
         kind: "manual",
-        started_at: at(8),
-        ended_at: at(8 + hours),
+        started_at: at(2),
+        ended_at: at(2 + hours),
       }),
     });
     assert.equal(res.status, 201, await res.text());
@@ -239,7 +247,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       amount: "16.0000",
       currency: "EUR",
       no_cost: false,
-      made_at: at(10),
+      made_at: at(4),
       pending: false,
     }),
   );
@@ -259,7 +267,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       amount: "8.0000",
       currency: "EUR",
       no_cost: false,
-      made_at: at(11),
+      made_at: at(5),
       pending: true,
     }),
   );
@@ -283,7 +291,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       receipt_unit_cost: "8.0000",
       currency: "EUR",
       no_cost: false,
-      made_at: at(12),
+      made_at: at(6),
       pending: false,
       recharged_asset_id: fixture.assetB.id,
       recharged_location_id: fixture.locB.id,
@@ -306,7 +314,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       amount: "15.0040",
       currency: "EUR",
       no_cost: false,
-      made_at: at(13),
+      made_at: at(7),
       pending: false,
     }),
   );
@@ -326,7 +334,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       receipt_unit_cost: "10.0027",
       currency: "EUR",
       no_cost: false,
-      made_at: at(14),
+      made_at: at(8),
       pending: false,
     }),
   );
@@ -344,7 +352,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       amount: "0.0040",
       currency: "EUR",
       no_cost: false,
-      made_at: at(15),
+      made_at: at(9),
       pending: false,
     }),
   );
@@ -364,7 +372,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       amount: "20.0000",
       currency: "EUR",
       no_cost: false,
-      made_at: at(16),
+      made_at: at(10),
       pending: false,
     }),
   );
@@ -385,7 +393,7 @@ test("all four cost reads agree across stock issues, returns, pending, re-charge
       amount: "12.0000",
       currency: "EUR",
       no_cost: false,
-      made_at: at(17),
+      made_at: at(11),
       pending: false,
     }),
   );
