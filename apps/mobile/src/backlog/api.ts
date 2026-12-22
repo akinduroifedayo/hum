@@ -1,7 +1,13 @@
 import {
   type Backlog,
+  type BacklogCauseAnswer,
+  type BacklogChangeAnswer,
+  type BacklogFollowUpAnswer,
   type BacklogLimits,
   parseBacklog,
+  parseBacklogCauseAnswer,
+  parseBacklogChange,
+  parseBacklogFollowUpAnswer,
   parseBacklogLimits,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
@@ -12,7 +18,22 @@ import {
 
 export type { BacklogError };
 
-export interface BacklogApi {
+const CAUSES_TIMEOUT_MS = 65_000;
+
+export interface BacklogChangeApi {
+  change(): Promise<Answer<BacklogChangeAnswer, BacklogError>>;
+  dismiss(as_of: string): Promise<Answer<null, BacklogError>>;
+  setInsights(hidden: boolean): Promise<Answer<null, BacklogError>>;
+  causes(
+    from: string,
+    to: string,
+  ): Promise<Answer<BacklogCauseAnswer, BacklogError>>;
+  followUp(
+    question: string,
+  ): Promise<Answer<BacklogFollowUpAnswer, BacklogError>>;
+}
+
+export interface BacklogApi extends BacklogChangeApi {
   read(): Promise<Answer<Backlog, BacklogError>>;
 }
 
@@ -31,12 +52,43 @@ export function backlogApi(
   options: ApiOptions = {},
 ): BacklogApi {
   const call = apiCaller(baseUrl, parseError, options);
+  const ask = apiCaller(baseUrl, parseError, {
+    timeoutMs: CAUSES_TIMEOUT_MS,
+    ...options,
+  });
+  const path = `/api/sites/${encodeURIComponent(siteId)}/backlog`;
   return {
     read: () =>
+      call(path, { method: "GET", secret: true, token }, parseBacklog),
+    change: () =>
       call(
-        `/api/sites/${encodeURIComponent(siteId)}/backlog`,
+        `${path}/change`,
         { method: "GET", secret: true, token },
-        parseBacklog,
+        parseBacklogChange,
+      ),
+    dismiss: (as_of) =>
+      call(
+        `${path}/dismissal`,
+        { method: "PUT", secret: true, token, body: { as_of } },
+        () => null,
+      ),
+    setInsights: (hidden) =>
+      call(
+        `${path}/insights`,
+        { method: "PUT", secret: true, token, body: { hidden } },
+        () => null,
+      ),
+    causes: (from, to) =>
+      ask(
+        `${path}/causes`,
+        { method: "POST", secret: true, token, body: { from, to } },
+        parseBacklogCauseAnswer,
+      ),
+    followUp: (question) =>
+      call(
+        `${path}/follow-up`,
+        { method: "POST", secret: true, token, body: { question } },
+        parseBacklogFollowUpAnswer,
       ),
   };
 }

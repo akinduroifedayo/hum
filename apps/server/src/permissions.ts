@@ -226,6 +226,11 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/backlog": read,
   "GET /api/sites/:siteId/backlog-limits": read,
   "PATCH /api/sites/:siteId/backlog-limits": siteSettings,
+  "GET /api/sites/:siteId/backlog/change": read,
+  "PUT /api/sites/:siteId/backlog/dismissal": read,
+  "PUT /api/sites/:siteId/backlog/insights": read,
+  "POST /api/sites/:siteId/backlog/causes": read,
+  "POST /api/sites/:siteId/backlog/follow-up": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {

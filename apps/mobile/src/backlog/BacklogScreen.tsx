@@ -36,7 +36,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   InfoRow,
@@ -68,6 +68,7 @@ interface BacklogProps {
   online: boolean;
   covered: boolean;
   openable: ReadonlySet<string> | null;
+  change?: ReactNode;
   onOpenOrder: (id: string) => void;
 }
 
@@ -87,6 +88,7 @@ export function BacklogScreen({
         title={backlogCopy.title}
         detail={siteName}
         back={{ label: tabLabels.home, onPress: onClose }}
+        hasField
       >
         <BacklogBody {...view} />
       </PushedPage>
@@ -111,6 +113,7 @@ export function BacklogBody({
   online,
   covered,
   openable,
+  change,
   onOpenOrder,
 }: BacklogProps) {
   useComplianceStore(store);
@@ -153,6 +156,7 @@ export function BacklogBody({
           backlog={saved.value}
           timeZone={timeZone}
           openable={openable}
+          change={change}
           onOpenOrder={onOpenOrder}
         />
       ) : !online ? (
@@ -174,8 +178,12 @@ function Population({
   backlog,
   timeZone,
   openable,
+  change,
   onOpenOrder,
-}: Pick<BacklogProps, "store" | "timeZone" | "openable" | "onOpenOrder"> & {
+}: Pick<
+  BacklogProps,
+  "store" | "timeZone" | "openable" | "change" | "onOpenOrder"
+> & {
   backlog: Backlog;
 }) {
   const { colors } = useShell();
@@ -238,6 +246,7 @@ function Population({
           />
         ))}
       </Section>
+      {change}
       {backlog.orders.length === 0 ? (
         <View style={pad}>
           <QuietLine text={backlogCopy.clear} spaceAbove={0} />

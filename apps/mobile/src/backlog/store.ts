@@ -7,14 +7,23 @@ import {
   type Session,
 } from "@hum/session";
 import { accessKey } from "../audit/memory.ts";
+import type { Answer } from "../auth/api.ts";
 import type { LoadStatus } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
 import { readStatus } from "../pms/contents.ts";
-import type { BacklogApi } from "./api.ts";
+import type { BacklogError } from "./api.ts";
 
-export interface BacklogStore {
-  read(): Slot<Backlog>;
-  load(): Promise<LoadStatus>;
+/** One answer kept for one reader, whichever Backlog read it came from. */
+export interface BacklogCopyStore<T> {
+  read(): Slot<T>;
+  /** `fresh` asks again even while a read is running, and drops that read. */
+  load(fresh?: boolean): Promise<LoadStatus>;
+  subscribe(listener: () => void): () => void;
+  version(): number;
+  close(): void;
+}
+
+export interface BacklogStore extends BacklogCopyStore<Backlog> {
   view(): BacklogView;
   show(view: BacklogView): void;
   /**
@@ -22,9 +31,16 @@ export interface BacklogStore {
    * counts. Asks again, unless nothing has asked for Backlog yet.
    */
   settingSaved(): void;
-  subscribe(listener: () => void): () => void;
-  version(): number;
-  close(): void;
+}
+
+interface OwnedCopyStore<T> extends BacklogCopyStore<T> {
+  changed(): void;
+}
+
+interface CopyOptions<T> {
+  api: { read(): Promise<Answer<T, BacklogError>> };
+  now: () => number;
+  onLost: (error: "signed_out" | "session_ended") => void;
 }
 
 /** Who one Backlog copy is for: another person, site or set of roles starts empty. */
@@ -44,18 +60,14 @@ export function backlogScope(
   ]);
 }
 
-export function backlogStore({
+export function backlogCopyStore<T>({
   api,
   now,
   onLost,
-}: {
-  api: BacklogApi;
-  now: () => number;
-  onLost: (error: "signed_out" | "session_ended") => void;
-}): BacklogStore {
+  onGone,
+}: CopyOptions<T> & { onGone?: () => void }): OwnedCopyStore<T> {
   const listeners = new Set<() => void>();
-  let slot: Slot<Backlog> = { saved: null, status: "idle" };
-  let view = openingBacklogView;
+  let slot: Slot<T> = { saved: null, status: "idle" };
   let running: Promise<LoadStatus> | null = null;
   let version = 0;
   let closed = false;
@@ -63,9 +75,9 @@ export function backlogStore({
     version += 1;
     for (const listener of listeners) listener();
   };
-  const set = (next: Slot<Backlog>): LoadStatus => {
+  const set = (next: Slot<T>): LoadStatus => {
     slot = next;
-    if (next.status === "gone") view = openingBacklogView;
+    if (next.status === "gone") onGone?.();
     changed();
     return next.status;
   };
@@ -99,15 +111,7 @@ export function backlogStore({
   };
   return {
     read: () => slot,
-    load: () => running ?? ask(),
-    settingSaved: () => {
-      if (slot.status !== "idle") void ask();
-    },
-    view: () => view,
-    show: (next) => {
-      view = next;
-      changed();
-    },
+    load: (fresh = false) => (running && !fresh ? running : ask()),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -115,9 +119,31 @@ export function backlogStore({
       };
     },
     version: () => version,
+    changed,
     close: () => {
       closed = true;
       listeners.clear();
+    },
+  };
+}
+
+export function backlogStore(options: CopyOptions<Backlog>): BacklogStore {
+  let view = openingBacklogView;
+  const { changed, ...copy } = backlogCopyStore({
+    ...options,
+    onGone: () => {
+      view = openingBacklogView;
+    },
+  });
+  return {
+    ...copy,
+    view: () => view,
+    show: (next) => {
+      view = next;
+      changed();
+    },
+    settingSaved: () => {
+      if (copy.read().status !== "idle") void copy.load(true);
     },
   };
 }
