@@ -237,6 +237,8 @@ export interface ReportRefusal {
     | "chart_unresolved"
     /** Nobody else with that id can read this site. */
     | "person_not_here"
+    | "person_blocked"
+    | "owner_active"
     /** The site has no such crew in use, or the role can't read it. */
     | "audience_not_here";
 }
@@ -255,7 +257,11 @@ export type ReportField =
   | "favorite"
   | "tags"
   | "folder"
-  | "opened";
+  | "opened"
+  | "report"
+  | "actor"
+  | "event"
+  | "cursor";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {

@@ -31,6 +31,8 @@ const STATUS = {
   publish_draft: 409,
   chart_unresolved: 409,
   person_not_here: 409,
+  person_blocked: 409,
+  owner_active: 409,
   audience_not_here: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
 
@@ -64,9 +66,18 @@ export async function withBody<T>(
   parse: (body: unknown) => T,
   use: (input: T) => Promise<Response>,
 ): Promise<Response> {
+  const body: unknown = await c.req.json().catch(() => null);
+  return withParsed(c, () => parse(body), use);
+}
+
+export async function withParsed<T>(
+  c: Context,
+  parse: () => T,
+  use: (input: T) => Promise<Response>,
+): Promise<Response> {
   let input: T;
   try {
-    input = parse(await c.req.json().catch(() => null));
+    input = parse();
   } catch (err) {
     if (!(err instanceof ReportProblem)) throw err;
     return c.json({ error: "bad_request", field: err.field }, 400);

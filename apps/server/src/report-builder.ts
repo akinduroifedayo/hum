@@ -90,7 +90,7 @@ export const brokenConstraint = (err: unknown) =>
 
 /** What a save that lost a race or took a name is told; any other error is thrown on. */
 function refusalOf(err: unknown, table: string): ReportRefusal {
-  // An editor left the crew or role that let them publish after it was checked.
+  // An editor left the crew or role that let them publish, or the owner left, after it was checked.
   if (err instanceof pg.DatabaseError && err.message === "report_not_owner")
     return ACCESS_REFUSED;
   switch (brokenConstraint(err)) {
@@ -153,12 +153,25 @@ export async function openReport(
 }
 
 /**
- * Holds off other publications and changes of access until this transaction
- * ends. Read the person's access after it: a read in the same statement
- * could miss a revocation it waited for.
+ * Holds off other publications, transfers and changes of access until this
+ * transaction ends, and changes to the account of the owner and of `people`
+ * (`lockPerson`). Read the person's access after it: a read in the same
+ * statement could miss a revocation it waited for.
  */
-const lockReport = (client: PoolClient, id: string) =>
-  client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
+export async function lockReport(
+  client: PoolClient,
+  id: string,
+  people: readonly string[] = [],
+): Promise<void> {
+  await client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
+  await client.query(
+    `SELECT 1 FROM person
+     WHERE id = (SELECT person_id FROM report WHERE id = $1)
+       OR id = ANY($2::uuid[])
+     ORDER BY id FOR SHARE`,
+    [id, people],
+  );
+}
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */
 export async function editable(
@@ -252,9 +265,9 @@ export function asReportOwner<T extends object>(
   use: (tx: ActorTx, held: HeldRoles) => Promise<T | ReportRefusal>,
 ): Promise<T | ReportRefusal> {
   return withActor(pool, person, async (tx) => {
+    await lockReport(tx.client, id);
     const held = await readablePmSite(tx.client, person, site);
     if (!held) return NOT_FOUND;
-    await lockReport(tx.client, id);
     const report = await openReport(tx.client, person, site, id);
     if (!report) return NOT_FOUND;
     return report.access === "owner" ? use(tx, held) : ACCESS_REFUSED;
