@@ -28,7 +28,7 @@ import {
   sharedReportResults,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { actAs, type HeldRoles } from "./access.ts";
+import { actAs, type HeldRoles, rolesAt } from "./access.ts";
 import type { AccountMail } from "./account-mail.ts";
 import {
   enqueueMail,
@@ -192,6 +192,7 @@ interface Letter {
   site_name: string;
   organisation_name: string;
   ai_summary: boolean;
+  settings: string;
   /** Why the schedule may no longer run. */
   lost: Extract<ReportSchedulePause, "report_deleted" | "owner_lost"> | null;
 }
@@ -201,6 +202,8 @@ type SummaryScope = Pick<Letter, "site_id" | "report_id" | "sender_id">;
 async function letterOf(db: Db, schedule: string): Promise<Letter | null> {
   const { rows } = await db.query<Letter>(
     `SELECT s.site_id, s.report_id, s.sender_id, s.ai_summary,
+       jsonb_build_array(s.sender_id, s.cadence, s.run_time, s.recipient_ids,
+         s.ai_summary)::text AS settings,
        p.name AS sender_name, r.name AS report_name, t.name AS site_name,
        o.name AS organisation_name,
        CASE WHEN r.deleted_at IS NOT NULL THEN 'report_deleted'
@@ -216,6 +219,27 @@ async function letterOf(db: Db, schedule: string): Promise<Letter | null> {
     [schedule],
   );
   return rows[0] ?? null;
+}
+
+async function summaryAuthority(
+  db: Db,
+  { site_id: site, report_id: report, sender_id: sender }: SummaryScope,
+  recipient: string,
+): Promise<string> {
+  const { rows } = await db.query(
+    `SELECT r.version AS report,
+       (SELECT jsonb_build_array(a.id, a.version) FROM site_ai_setting a
+        WHERE a.site_id = $1 AND a.deleted_at IS NULL) AS ai,
+       (SELECT l.labour_cost_open FROM site_labour_setting l
+        WHERE l.site_id = $1 AND l.deleted_at IS NULL) AS labour
+     FROM report r WHERE r.id = $2`,
+    [site, report],
+  );
+  return JSON.stringify([
+    rows,
+    await rolesAt(db, sender, site),
+    await rolesAt(db, recipient, site),
+  ]);
 }
 
 const messageOf = (
@@ -522,42 +546,55 @@ export function createReportSchedules({
       report: string,
       settings: ReportScheduleSettings,
     ): Promise<ReportSchedulePreview | ReportRefusal> {
-      const found = await asOwner(person, site, report, async ({ client }) => ({
-        people: await recipientsOf(
-          client,
-          site,
-          report,
-          settings.recipient_ids,
-        ),
-        time_zone: await siteZone(client, site),
-        mail_ready: mail !== null && (await siteHasMail(client, site)),
-      }));
-      if ("error" in found) return found;
-      const { people, time_zone, mail_ready } = found;
       const scope = { site_id: site, report_id: report, sender_id: person };
-      const written = new Map<string, Promise<string | null>>();
-      const recipients: ReportRecipientPreview[] = [];
-      for (const id of settings.recipient_ids) {
-        const to = people.get(id);
-        if (!to?.reads) {
-          recipients.push({
-            person_id: id,
-            name: null,
-            state: "no_access",
-            summary: null,
-          });
-          continue;
-        }
-        recipients.push({
-          person_id: id,
-          name: to.name,
-          state: to.email ? "ready" : "no_email",
-          summary:
-            settings.ai_summary && to.email
-              ? await summaryFor(scope, id, written)
-              : null,
+      const look = () =>
+        asOwner(person, site, report, async ({ client }) => {
+          const people = await recipientsOf(
+            client,
+            site,
+            report,
+            settings.recipient_ids,
+          );
+          const authority = new Map<string, string>();
+          if (settings.ai_summary)
+            for (const { id, reads, email } of people.values())
+              if (reads && email)
+                authority.set(id, await summaryAuthority(client, scope, id));
+          return {
+            people,
+            authority,
+            time_zone: await siteZone(client, site),
+            mail_ready: mail !== null && (await siteHasMail(client, site)),
+          };
         });
-      }
+      const before = await look();
+      if ("error" in before) return before;
+      const written = new Map<string, Promise<string | null>>();
+      const summaries = new Map<string, string | null>();
+      for (const id of before.authority.keys())
+        summaries.set(id, await summaryFor(scope, id, written));
+      const found = summaries.size > 0 ? await look() : before;
+      if ("error" in found) return found;
+      const { people, authority, time_zone, mail_ready } = found;
+      const recipients = settings.recipient_ids.map(
+        (id): ReportRecipientPreview => {
+          const to = people.get(id);
+          if (!to?.reads)
+            return {
+              person_id: id,
+              name: null,
+              state: "no_access",
+              summary: null,
+            };
+          const stands = authority.get(id) === before.authority.get(id);
+          return {
+            person_id: id,
+            name: to.name,
+            state: to.email ? "ready" : "no_email",
+            summary: stands ? (summaries.get(id) ?? null) : null,
+          };
+        },
+      );
       return {
         next_run_at: nextRun(settings, time_zone).toISOString(),
         time_zone,
@@ -697,18 +734,35 @@ export function createReportSchedules({
         );
     },
 
-    /** This attempt's email, from what the recipient and sender see now. */
-    async compose(due: DueMail): Promise<MailMessage | null> {
+    /**
+     * This attempt's email, from what the recipient and sender see now. The
+     * claim finishes it, without the summary if what allowed that has changed.
+     */
+    async compose(
+      due: DueMail,
+    ): Promise<((db: PoolClient) => Promise<MailMessage | null>) | null> {
       const { event, record_id, recipient_person_id: recipient } = due;
       if (event !== "report_schedule" || !record_id || !recipient || !mail)
         return null;
       if (!(await reportMailLive(pool, due))) return null;
       const letter = await letterOf(pool, record_id);
       if (!letter) return null;
+      const { publicUrl } = mail;
+      const authority = letter.ai_summary
+        ? await summaryAuthority(pool, letter, recipient)
+        : null;
       const summary = letter.ai_summary
         ? await summaryFor(letter, recipient)
         : null;
-      return messageOf(letter, mail.publicUrl, summary);
+      return async (db) => {
+        const current = await letterOf(db, record_id);
+        if (!current) return null;
+        const stands =
+          summary !== null &&
+          current.settings === letter.settings &&
+          (await summaryAuthority(db, current, recipient)) === authority;
+        return messageOf(current, publicUrl, stands ? summary : null);
+      };
     },
   };
 }

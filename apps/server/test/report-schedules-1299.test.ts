@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import {
+  createRecord,
   readAuditTrail,
   removeRecord,
   restoreRecord,
@@ -114,7 +115,8 @@ async function plant() {
     /** The jobs each person may see. */
     jobs: new Map<string, BacklogOrder[]>(),
     asked: 0,
-    whileWriting: () => {},
+    whileWriting: async () => {},
+    beforeClaim: async () => {},
     failure: null as MailAttemptFailure | null,
   };
   const schedules = createReportSchedules({
@@ -139,7 +141,7 @@ async function plant() {
           ? result.backlog.orders.map((order) => order.code)
           : [],
       );
-      state.whileWriting();
+      await state.whileWriting();
       return `Open jobs: ${codes.sort().join(", ")}.`;
     },
     now: () => state.clock,
@@ -150,7 +152,11 @@ async function plant() {
     pool: h.appPool,
     secretKey,
     maySend: mayEmail,
-    compose: schedules.compose,
+    compose: async (due) => {
+      const finish = await schedules.compose(due);
+      if (due.record_id === id) await state.beforeClaim();
+      return finish;
+    },
     send: async (message) => {
       if (!message.text.includes(link)) return null;
       sent.push(message);
@@ -314,12 +320,197 @@ it("sends the link without a summary whose data changed while it was written", a
   p.state.jobs.set(people.owner, [shared]);
   p.state.jobs.set(people.reader, [shared]);
   await p.create({ ai_summary: true });
-  p.state.whileWriting = () => p.state.jobs.set(people.reader, []);
+  p.state.whileWriting = async () => {
+    p.state.jobs.set(people.reader, []);
+  };
   p.state.clock = MONDAY + 31 * MINUTE;
   await p.schedules.sweep();
   await p.dispatch();
   assert.equal(p.sent.length, 1);
   assert.doesNotMatch(p.sent[0]?.text ?? "", /AI summary|WO-1/);
+});
+
+type Plant = Awaited<ReturnType<typeof plant>>;
+
+const turnAiOff = (p: Plant) =>
+  withActor(h.appPool, h.admin, (tx) =>
+    createRecord(tx, "site_ai_setting", { site_id: p.site, mode: "off" }),
+  );
+
+const lostBeforeClaim: {
+  why: string;
+  given?: (p: Plant) => Promise<unknown>;
+  change: (p: Plant) => Promise<unknown>;
+}[] = [
+  { why: "AI is turned off", change: turnAiOff },
+  {
+    why: "the recipient loses labour cost",
+    given: (p) => p.setRoles(people.reader, ["Manager"]),
+    change: (p) => p.setRoles(people.reader, ["Viewer"]),
+  },
+  {
+    why: "the sender loses labour cost",
+    given: (p) => p.setRoles(people.owner, ["Manager"]),
+    change: (p) => p.setRoles(people.owner, ["Viewer"]),
+  },
+  {
+    why: "the site closes labour cost",
+    given: (p) =>
+      withActor(h.pool, h.admin, (tx) =>
+        tx.client.query(
+          `INSERT INTO site_labour_setting (site_id, categories, labour_cost_open)
+           VALUES ($1, hum_default_time_categories(), true)`,
+          [p.site],
+        ),
+      ),
+    change: (p) =>
+      withActor(h.pool, h.admin, (tx) =>
+        tx.client.query(
+          "UPDATE site_labour_setting SET labour_cost_open = false WHERE site_id = $1",
+          [p.site],
+        ),
+      ),
+  },
+  {
+    why: "the schedule stops asking for one",
+    change: async (p) => {
+      const { revision } = await p.current();
+      ok(await p.schedules.save(...p.at, p.id, { ...p.settings, revision }));
+    },
+  },
+  {
+    why: "the schedule moves to another time",
+    change: async (p) => {
+      const { revision } = await p.current();
+      ok(
+        await p.schedules.save(...p.at, p.id, {
+          ...p.settings,
+          ai_summary: true,
+          time: "09:00",
+          revision,
+        }),
+      );
+    },
+  },
+];
+
+for (const { why, given, change } of lostBeforeClaim)
+  it(`sends only the live link when ${why} between writing and claiming`, async () => {
+    const p = await plant();
+    const shared = job("WO-1");
+    p.state.jobs.set(people.owner, [shared]);
+    p.state.jobs.set(people.reader, [shared]);
+    await given?.(p);
+    await p.create({ ai_summary: true });
+    p.state.clock = MONDAY + 31 * MINUTE;
+    await p.schedules.sweep();
+    let changed = 0;
+    p.state.beforeClaim = async () => {
+      changed += 1;
+      await change(p);
+    };
+    await p.dispatch();
+    assert.equal(changed, 1);
+    assert.equal(p.state.asked, 1, "the summary was written first");
+    assert.equal(p.sent.length, 1);
+    assert.ok(p.sent[0]?.text.includes(p.link));
+    assert.doesNotMatch(p.sent[0]?.text ?? "", /AI summary|WO-1/);
+  });
+
+it("keeps the summary when nothing it rests on changes before the claim", async () => {
+  const p = await plant();
+  const shared = job("WO-1");
+  p.state.jobs.set(people.owner, [shared]);
+  p.state.jobs.set(people.reader, [shared]);
+  await p.create({ ai_summary: true });
+  p.state.clock = MONDAY + 31 * MINUTE;
+  await p.schedules.sweep();
+  p.state.beforeClaim = async () => {
+    ok(await p.builder.revoke(...p.at, people.second));
+    p.state.clock += DAY;
+    await p.schedules.sweep();
+    p.state.beforeClaim = async () => {};
+  };
+  await p.dispatch();
+  assert.equal(p.sent.length, 2);
+  for (const { text } of p.sent)
+    assert.match(text, /AI summary\nOpen jobs: WO-1\.\n/);
+});
+
+it("sends nothing when the recipient is revoked between writing and claiming", async () => {
+  const p = await plant();
+  const shared = job("WO-1");
+  p.state.jobs.set(people.owner, [shared]);
+  p.state.jobs.set(people.reader, [shared]);
+  await p.create({ ai_summary: true });
+  p.state.clock = MONDAY + 31 * MINUTE;
+  await p.schedules.sweep();
+  p.state.beforeClaim = async () => {
+    ok(await p.builder.revoke(...p.at, people.reader));
+  };
+  await p.dispatch();
+  assert.equal(p.state.asked, 1);
+  assert.equal(p.sent.length, 0);
+});
+
+async function previewDuring(change: (p: Plant) => Promise<unknown>) {
+  const p = await plant();
+  const [first, second] = [job("WO-1"), job("WO-2")];
+  p.state.jobs.set(people.owner, [first, second]);
+  p.state.jobs.set(people.reader, [first]);
+  p.state.jobs.set(people.second, [first, second]);
+  p.state.whileWriting = async () => {
+    if (p.state.asked === 2) await change(p);
+  };
+  const preview = await p.schedules.preview(...p.at, {
+    ...p.settings,
+    ai_summary: true,
+    recipient_ids: [people.reader, people.second],
+  });
+  assert.equal(p.state.asked, 2);
+  return preview;
+}
+
+it("previews no name or summary for a person revoked while another's was written", async () => {
+  const preview = ok(
+    await previewDuring((p) => p.builder.revoke(...p.at, people.reader)),
+  );
+  assert.deepEqual(preview.recipients, [
+    {
+      person_id: people.reader,
+      name: null,
+      state: "no_access",
+      summary: null,
+    },
+    {
+      person_id: people.second,
+      name: "Sample Second",
+      state: "ready",
+      summary: "Open jobs: WO-1, WO-2.",
+    },
+  ]);
+});
+
+it("refuses a preview whose owner loses the site while a summary is written", async () => {
+  const preview = await previewDuring((p) =>
+    p.setRoles(people.owner, ["Requester"]),
+  );
+  assert.deepEqual(preview, { error: "not_found" });
+});
+
+it("previews no summary once AI is turned off while one is written", async () => {
+  const preview = ok(await previewDuring(turnAiOff));
+  assert.deepEqual(
+    preview.recipients.map(({ name, state, summary }) => [
+      name,
+      state,
+      summary,
+    ]),
+    [
+      ["Sample Reader", "ready", null],
+      ["Sample Second", "ready", null],
+    ],
+  );
 });
 
 it("skips a person revoked before the run, or between the run and the send", async () => {

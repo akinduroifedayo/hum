@@ -47,10 +47,13 @@ export function createMailDispatcher({
   secretKey: Buffer;
   maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
   /**
-   * Writes a message afresh for this attempt; null sends the queued one. It
-   * runs before `maySend`, so rights lost while it ran still stop the send.
+   * Prepares a message afresh for this attempt; null sends the queued one.
+   * What it returns runs in the claim's transaction once `maySend` allows the
+   * send, and writes the message from what still holds then.
    */
-  compose?: (mail: DueMail) => Promise<MailMessage | null>;
+  compose?: (
+    mail: DueMail,
+  ) => Promise<((db: PoolClient) => Promise<MailMessage | null>) | null>;
   send: MailSmtpSender;
   now?: () => Date;
   /** Tests shorten this; production keeps it well inside the lease. */
@@ -101,17 +104,19 @@ export function createMailDispatcher({
         [BATCH_SIZE],
       );
       for (const row of rows) {
-        const composed = await compose?.(row);
+        const finish = await compose?.(row);
         // Started before the claim's transaction, whose start is the stamp
         // the lease counts from: lock waits and checks spend the deadline too.
         const signal = startDeadline();
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
           if (await maySend(row, client, now())) {
+            const composed = (await finish?.(client)) ?? null;
             // Spent waiting or checking: leave it due for the next pass
             // rather than claim a send that has no time left.
             if (signal.aborted) return null;
-            return beginMailAttempt(client, row.site_id, row.id);
+            const attempt = await beginMailAttempt(client, row.site_id, row.id);
+            return attempt && { attempt, composed };
           }
 
           // Keep any previous attempt visible, but clear the private queued message.
@@ -130,12 +135,12 @@ export function createMailDispatcher({
           attempt_count,
           recipient_address,
           ...settings
-        } = claim;
+        } = claim.attempt;
         let failure: Awaited<ReturnType<MailSmtpSender>>;
         let sending = false;
         try {
           const message: MailMessage =
-            composed ??
+            claim.composed ??
             JSON.parse(
               openMailPayload(
                 secretKey,
