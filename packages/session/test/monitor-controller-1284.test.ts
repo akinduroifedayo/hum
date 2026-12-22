@@ -216,6 +216,113 @@ it("marks an old value stale, then stops showing it once access is unconfirmed t
   });
 });
 
+it("ages what it shows by the clock while timers are suspended, keeping one object between changes", async (t) => {
+  const m = open(t, { pins: ["pin-1"] });
+  await settle();
+  const reads = m.asked.length;
+  const at = (age: number) => {
+    t.mock.timers.setTime(Date.parse(AT) + age);
+    const state = m.monitor.current();
+    assert.equal(m.monitor.current(), state);
+    return state;
+  };
+  const fresh = m.monitor.current();
+  assert.equal(at(MONITOR_STALE_MS - 1), fresh);
+
+  const stale = at(MONITOR_STALE_MS);
+  assert.notEqual(stale, fresh);
+  for (const slot of Object.values(stale.widgets))
+    assert.partialDeepStrictEqual(slot, {
+      stale: true,
+      expired: false,
+      value: { as_of: AT },
+    });
+  assert.equal(stale.pins[0]?.slot.stale, true);
+  assert.equal(at(MONITOR_EXPIRES_MS - 1), stale);
+
+  const expired = at(MONITOR_EXPIRES_MS);
+  for (const slot of Object.values(expired.widgets))
+    assert.partialDeepStrictEqual(slot, {
+      stale: false,
+      expired: true,
+      value: null,
+    });
+  assert.deepEqual(expired.pins, []);
+  assert.equal(at(MONITOR_EXPIRES_MS * 2), expired);
+  assert.equal(m.asked.length, reads);
+
+  await m.monitor.refresh();
+  assert.partialDeepStrictEqual(m.slot("low_stock"), {
+    stale: false,
+    expired: false,
+  });
+  assert.notEqual(m.slot("low_stock").value, null);
+  assert.equal(m.monitor.current().pins.length, 1);
+});
+
+it("dates access from when a read was asked, however late its answer lands", async (t) => {
+  for (const [late, expired] of [
+    [MONITOR_EXPIRES_MS - 1, false],
+    [MONITOR_EXPIRES_MS, true],
+  ] as const)
+    await t.test(`${late} ms`, async (t) => {
+      const m = open(t);
+      await settle();
+      m.answers.set("low_stock", "hang");
+      const retried = m.monitor.retry("low_stock");
+      t.mock.timers.setTime(Date.parse(AT) + late);
+      for (const release of m.held.splice(0)) release();
+      await retried;
+      const slot = m.slot("low_stock");
+      assert.deepEqual(
+        [slot.refreshing, slot.stale, slot.expired],
+        [false, !expired, expired],
+      );
+      assert.equal(
+        slot.value?.as_of ?? null,
+        expired ? null : new Date(Date.parse(AT) + late).toISOString(),
+      );
+    });
+});
+
+it("keeps nothing to read once closed, even from an answer that lands later", async (t) => {
+  const empty = (m: ReturnType<typeof open>) => {
+    const state = m.monitor.current();
+    assert.deepEqual(state.pins, []);
+    for (const slot of Object.values(state.widgets))
+      assert.deepEqual(slot, {
+        value: null,
+        failure: null,
+        refreshing: false,
+        stale: false,
+        expired: false,
+      });
+    return state;
+  };
+  await t.test("with a read in flight", async (t) => {
+    const m = open(t, { pins: ["pin-1"] });
+    await settle();
+    m.answers.set("low_stock", "hang");
+    void m.monitor.retry("low_stock");
+    m.monitor.close();
+    const closed = empty(m);
+    for (const release of m.held.splice(0)) release();
+    await settle();
+    t.mock.timers.setTime(Date.parse(AT) + MONITOR_EXPIRES_MS);
+    assert.equal(empty(m), closed);
+  });
+  await t.test("by a listener as a refresh starts", async (t) => {
+    const m = open(t, { pins: ["pin-1"] });
+    await settle();
+    const reads = m.asked.length;
+    m.monitor.subscribe(() => m.monitor.close());
+    await m.monitor.refresh();
+    await settle();
+    empty(m);
+    assert.equal(m.asked.length, reads);
+  });
+});
+
 it("clears every value and stops at once when access or the session is lost", async (t) => {
   for (const loss of ["access", "session"] as const)
     await t.test(loss, async (t) => {

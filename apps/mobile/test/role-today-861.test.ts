@@ -168,6 +168,8 @@ function work(): NonNullable<RoleTodayInput["workOrders"]> {
   return base;
 }
 
+const noUnread: ReadonlySet<string> = new Set();
+const noRequests = { list: [], unread: noUnread };
 const kinds = (sections: readonly RoleSection[]) => sections.map((s) => s.kind);
 function section<K extends RoleSection["kind"]>(
   sections: readonly RoleSection[],
@@ -204,7 +206,7 @@ describe("who gets which Today", () => {
   it("shows each group once, in DESIGN.md's order, for mixed duties", () => {
     const today = roleTodayOf(
       input(["Requester", "Planner", "Supervisor", "Manager", "Storekeeper"], {
-        requests: { list: [], linked: () => null, opens: true },
+        requests: { ...noRequests, linked: () => null, opens: true },
       }),
     );
     assert.deepEqual(kinds(today.sections), [
@@ -238,7 +240,7 @@ describe("who gets which Today", () => {
     assert.deepEqual(
       roleTodayOf(
         input(["Requester"], {
-          requests: { list: [], linked: () => null, opens: true },
+          requests: { ...noRequests, linked: () => null, opens: true },
         }),
       ).facts,
       ["Sample Plant", "My requests"],
@@ -332,7 +334,7 @@ describe("Requester: My requests", () => {
       roleTodayOf(
         input(["Requester"], {
           workOrders: null,
-          requests: { list, linked, opens: true },
+          requests: { list, unread: noUnread, linked, opens: true },
           ...over,
         }),
       ).sections,
@@ -397,6 +399,7 @@ describe("Requester: My requests", () => {
     const decided = mine({
       requests: {
         list: list.filter((r) => r.state !== "sent"),
+        unread: noUnread,
         linked,
         opens: true,
       },
@@ -407,16 +410,64 @@ describe("Requester: My requests", () => {
   });
 
   it("says where requests appear with no history, with no check", () => {
-    const none = mine({ requests: { list: [], linked, opens: true } });
+    const none = mine({ requests: { ...noRequests, linked, opens: true } });
     assert.equal(none.quiet, null);
     assert.equal(none.firstUse, "Your sent requests appear here.");
+  });
+
+  it("marks, counts and filters unread updates in date order (#1309)", () => {
+    const requests = {
+      list,
+      unread: new Set(["r", "a", "not-mine"]),
+      linked,
+      opens: true,
+    };
+    const all = mine({ requests });
+    assert.equal(all.unread, 2);
+    assert.deepEqual(
+      all.groups.flatMap((g) => g.rows.map((r) => [r.id, r.unread])),
+      [
+        ["s", false],
+        ["a", true],
+        ["m", false],
+        ["r", true],
+        ["x", false],
+      ],
+    );
+    const filtered = mine({ requests: { ...requests, filter: "unread" } });
+    assert.equal(filtered.unread, 2);
+    assert.deepEqual(
+      filtered.groups.map((g) => [g.id, g.rows.map((r) => r.id)]),
+      [
+        ["recent", ["a"]],
+        ["earlier", ["r"]],
+      ],
+    );
+    // Nothing unread isn't an empty history.
+    const read = mine({
+      requests: { ...requests, unread: noUnread, filter: "unread" },
+    });
+    assert.deepEqual([read.groups, read.unread], [[], 0]);
+    assert.equal(read.firstUse, null);
+  });
+
+  it("is a Requester's whole Home, and goes when the role does (#1309)", () => {
+    const requests = { list, unread: new Set(["a"]), linked, opens: true };
+    const home = roleTodayOf(
+      input(["Requester"], { workOrders: null, requests }),
+    );
+    assert.deepEqual(kinds(home.sections), ["requests"]);
+    assert.equal(home.frame, "role");
+    const ended = roleTodayOf(input([], { workOrders: null, requests }));
+    assert.notEqual(ended.key, home.key);
+    assert.deepEqual(ended.sections, []);
   });
 
   it("needs a place to open the request", () => {
     const today = roleTodayOf(
       input(["Requester"], {
         workOrders: null,
-        requests: { list, linked, opens: false },
+        requests: { list, unread: noUnread, linked, opens: false },
       }),
     );
     assert.deepEqual(today.sections, []);

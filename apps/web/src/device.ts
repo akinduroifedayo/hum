@@ -1,4 +1,9 @@
-import { isDeviceId, type SessionView } from "@hum/session";
+import {
+  isDeviceId,
+  type RequestReadMarks,
+  requestReadMarks,
+  type SessionView,
+} from "@hum/session";
 
 /** The part of `Storage` this browser's memory needs. */
 export interface KeyValueStore {
@@ -85,6 +90,22 @@ export function readLastSite(store: KeyValueStore): string | null {
 
 export function saveLastSite(store: KeyValueStore, siteId: string): void {
   write(store, LAST_SITE_KEY, siteId);
+}
+
+/** Which updates to their own requests this person has seen in this browser (#1309). */
+export function webRequestReadMarks(
+  store: KeyValueStore,
+  server: string,
+  personId: string,
+): RequestReadMarks {
+  return requestReadMarks(
+    {
+      get: (key) => read(store, key),
+      set: (key, value) => write(store, key, value),
+    },
+    server,
+    personId,
+  );
 }
 
 export function rememberedFrom(view: SessionView): Remembered {

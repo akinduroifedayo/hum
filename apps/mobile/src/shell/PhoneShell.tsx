@@ -2171,6 +2171,7 @@ function Frame({
             ownRequests && ownRequests.siteId !== null
               ? {
                   list: ownRequests.requests,
+                  unread: ownRequests.unread,
                   linked: (request, fresh) =>
                     shownLinkedStatus(ownRequests.store, request, {
                       fresh,

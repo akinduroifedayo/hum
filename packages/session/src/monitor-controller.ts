@@ -22,10 +22,13 @@ export const MONITOR_EXPIRES_MS = 15 * 60_000;
 export type MonitorLoss = "session" | "access";
 export type MonitorFailure = "no_connection" | "failed";
 
-export type MonitorRead<T> =
-  | { kind: "ok"; value: MonitorReading<T> }
+export type MonitorRefusal =
   | { kind: "failed"; reason: MonitorFailure }
   | { kind: "lost"; loss: MonitorLoss };
+
+export type MonitorRead<T> =
+  | { kind: "ok"; value: MonitorReading<T> }
+  | MonitorRefusal;
 
 /** One person's reads at one site. Another site or person needs a new monitor. */
 export interface MonitorReads {
@@ -58,7 +61,7 @@ export interface MonitorState {
 }
 
 /** What a server or client error code means for a value already on screen. */
-export function monitorRefusal(code: string): MonitorRead<never> {
+export function monitorRefusal(code: string): MonitorRefusal {
   switch (code) {
     case "signed_out":
     case "session_ended":
@@ -97,29 +100,41 @@ async function answerOf<T>(
 
 function createSlot<T>({
   read,
+  live,
   changed,
   lost,
   took,
 }: {
   read: Read<T>;
+  live: () => boolean;
   changed: () => void;
   lost: (loss: MonitorLoss) => void;
   took?: (data: T) => void;
 }) {
   let value: MonitorReading<T> | null = null;
-  let receivedAt = 0;
+  let confirmedAt = 0;
   let failure: MonitorFailure | null = null;
   let inFlight: AbortController | null = null;
   let queued = false;
 
+  function standing(): "empty" | "fresh" | "stale" | "expired" {
+    if (value === null) return "empty";
+    const age = Date.now() - confirmedAt;
+    if (age >= MONITOR_EXPIRES_MS) return "expired";
+    return failure !== null || age >= MONITOR_STALE_MS ? "stale" : "fresh";
+  }
+
   async function refresh(): Promise<void> {
+    if (!live()) return;
     if (inFlight) {
       queued = true;
       return;
     }
     const request = new AbortController();
+    const askedAt = Date.now();
     inFlight = request;
     changed();
+    if (inFlight !== request) return;
     const answer = await answerOf(read, request);
     if (inFlight !== request) return;
     inFlight = null;
@@ -132,7 +147,7 @@ function createSlot<T>({
       failure = answer.reason;
     } else {
       value = answer.value;
-      receivedAt = Date.now();
+      confirmedAt = askedAt;
       failure = null;
       took?.(answer.value.data);
     }
@@ -153,16 +168,15 @@ function createSlot<T>({
       failure = null;
       request?.abort();
     },
+    standing,
     current(): MonitorSlot<T> {
-      const age = Date.now() - receivedAt;
-      const expired = value !== null && age >= MONITOR_EXPIRES_MS;
-      const shown = expired ? null : value;
+      const now = standing();
       return {
-        value: shown,
+        value: now === "expired" ? null : value,
         failure,
         refreshing: inFlight !== null,
-        stale: shown !== null && (failure !== null || age >= MONITOR_STALE_MS),
-        expired,
+        stale: now === "stale",
+        expired: now === "expired",
       };
     },
   };
@@ -190,6 +204,7 @@ export function createMonitor({
   const chosen = new Set(follows);
   const listeners = new Set<() => void>();
   const pins = new Map<string, Slot<MonitorPin>>();
+  const live = () => !closed && lost === null;
 
   const followingOf = (widget: MonitorWidget) =>
     monitorFollowing(widget, home, chosen.has(widget));
@@ -201,6 +216,7 @@ export function createMonitor({
     createSlot<MonitorData[W]>({
       read: (signal) =>
         reads.widget(widget, followingOf(widget).filters, signal),
+      live,
       changed,
       lost: end,
       took,
@@ -213,7 +229,18 @@ export function createMonitor({
     backlog: slotOf("backlog"),
     pins: slotOf("pins", (listed) => keepPins(listed.map((pin) => pin.id))),
   };
+  const everySlot = () => [...Object.values(slots), ...pins.values()];
+  const standings = () =>
+    everySlot()
+      .map((slot) => slot.standing())
+      .join();
+  let shown = standings();
   let state = snapshot();
+
+  function show() {
+    shown = standings();
+    state = snapshot();
+  }
 
   function keepPins(ids: string[]) {
     for (const [id, slot] of pins)
@@ -227,6 +254,7 @@ export function createMonitor({
         id,
         createSlot<MonitorPin>({
           read: (signal) => reads.pin(id, signal),
+          live,
           changed,
           // The list tells a removed pin from a lost site.
           lost: (loss) =>
@@ -262,15 +290,12 @@ export function createMonitor({
 
   function changed() {
     if (closed) return;
-    state = snapshot();
+    show();
     for (const listener of listeners) listener();
   }
 
-  const live = () => !closed && lost === null;
-  const everySlot = () => [...Object.values(slots), ...pins.values()];
-
   async function refresh(): Promise<void> {
-    if (live()) await Promise.all(everySlot().map((slot) => slot.refresh()));
+    await Promise.all(everySlot().map((slot) => slot.refresh()));
   }
 
   const timer = setInterval(() => void refresh(), MONITOR_REFRESH_MS);
@@ -308,7 +333,11 @@ export function createMonitor({
   void refresh();
 
   return {
-    current: () => state,
+    /** The same object until what it shows changes. Ages are checked on each call, as timers stop while a device sleeps. */
+    current(): MonitorState {
+      if (live() && standings() !== shown) show();
+      return state;
+    },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {
@@ -318,10 +347,10 @@ export function createMonitor({
     /** Reads everything again, as when a person asks or the screen wakes. */
     refresh,
     async retry(widget: MonitorWidget): Promise<void> {
-      if (live()) await slots[widget].refresh();
+      await slots[widget].refresh();
     },
     async retryPin(id: string): Promise<void> {
-      if (live()) await pins.get(id)?.refresh();
+      await pins.get(id)?.refresh();
     },
     setFilters: (next: BacklogFilters) =>
       refilter(() => {
@@ -340,6 +369,7 @@ export function createMonitor({
       if (closed) return;
       closed = true;
       stop();
+      show();
       listeners.clear();
     },
   };
