@@ -31,12 +31,15 @@ import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createBacklogService } from "../src/backlog.ts";
+import { createBacklogViewsService } from "../src/backlog-views.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createCommentsService } from "../src/comments.ts";
 import { createConflictsService } from "../src/conflicts.ts";
 import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
+import { createHomeLayoutsService } from "../src/home-layouts.ts";
+import { createHomePinsService } from "../src/home-pins.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
@@ -52,6 +55,7 @@ import { createPartsService } from "../src/parts.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
+import { createPmComplianceViewsService } from "../src/pm-compliance-views.ts";
 import { createRoutesService } from "../src/pm-routes.ts";
 import { createPmsService } from "../src/pms.ts";
 import { createPurchasingService } from "../src/purchasing.ts";
@@ -204,7 +208,11 @@ export function services(
       now,
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
+    backlogViews: createBacklogViewsService({ pool }),
+    homePins: createHomePinsService({ pool, now }),
+    homeLayouts: createHomeLayoutsService({ pool }),
     pmCompliance: createPmComplianceService({ pool, now }),
+    pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

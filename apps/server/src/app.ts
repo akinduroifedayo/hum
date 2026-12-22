@@ -165,6 +165,8 @@ import {
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import type { BacklogService } from "./backlog.ts";
+import { mountBacklogViewRoutes } from "./backlog-view-routes.ts";
+import type { BacklogViewsService } from "./backlog-views.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import {
@@ -186,6 +188,10 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
+import type { HomeLayoutsService } from "./home-layouts.ts";
+import { mountHomePinRoutes } from "./home-pin-routes.ts";
+import type { HomePinsService } from "./home-pins.ts";
 import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
@@ -235,6 +241,8 @@ import {
 } from "./picture-rendition.ts";
 import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
+import { mountPmComplianceViewRoutes } from "./pm-compliance-view-routes.ts";
+import type { PmComplianceViewsService } from "./pm-compliance-views.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { readRecoveryConfirm } from "./pm-recovery-suggestion.ts";
 import type { createRoutesService } from "./pm-routes.ts";
@@ -1070,7 +1078,11 @@ export function createApp({
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
+    backlogViews?: BacklogViewsService;
+    homePins?: HomePinsService;
+    homeLayouts?: HomeLayoutsService;
     pmCompliance?: PmComplianceService;
+    pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
     pmIntervalProposals?: PmIntervalProposalsService;
@@ -1142,7 +1154,11 @@ export function createApp({
     weekDrafts,
     weekPms,
     backlog,
+    backlogViews,
+    homePins,
+    homeLayouts,
     pmCompliance,
+    pmComplianceViews,
     pmDrafts,
     pmIntervalProposals,
     aiAcceptance,
@@ -3779,6 +3795,12 @@ export function createApp({
       ),
     );
   }
+
+  if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
+  if (pmComplianceViews)
+    mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
+  if (homePins) mountHomePinRoutes(gate.routes, homePins);
+  if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
 
   if (pmCompliance) {
     app.get(

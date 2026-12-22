@@ -1,10 +1,12 @@
 import {
   type PmComplianceAnswer,
   type PmComplianceCyclesAnswer,
+  type PmComplianceFilters,
   type PmRecoveryAnswer,
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
   parsePmRecoveryAnswer,
+  pmComplianceSummaryQuery,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -18,6 +20,7 @@ export type ComplianceError = { error: string };
 export interface ComplianceApi {
   summary(
     range: PmComplianceRange,
+    filters?: PmComplianceFilters,
   ): Promise<Answer<PmComplianceAnswer, ComplianceError>>;
   cycles(
     range: PmComplianceRange,
@@ -41,9 +44,9 @@ export function complianceApi(
   const call = apiCaller(baseUrl, parseError, options);
   const path = `/api/sites/${encodeURIComponent(siteId)}/pm-compliance`;
   return {
-    summary: (range) =>
+    summary: (range, filters) =>
       call(
-        `${path}?${rangeQuery(range)}`,
+        `${path}?${pmComplianceSummaryQuery(range, filters)}`,
         { method: "GET", secret: true, token },
         parsePmComplianceAnswer,
       ),

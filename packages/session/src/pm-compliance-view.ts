@@ -29,6 +29,8 @@ export type PmComplianceAnswer = Omit<
   PmComplianceReport,
   "cycles" | "locations" | "plans"
 > & {
+  /** Filtered to part of the site: `site` holds that part, never judged. */
+  scope?: "subset";
   assets_with_cycles: number;
   /** Older cached reports predate the optional timeline, breakdowns and comparison. */
   periods?: PmCompliancePeriod[];
@@ -97,6 +99,7 @@ const state = oneOf<PmComplianceState>([
   "on_target",
   "below_target",
 ]);
+const scopeOf = oneOf(["subset"] as const);
 const kind = oneOf(["asset", "route"] as const);
 const mode = oneOf(["fixed", "floating"] as const);
 
@@ -162,7 +165,7 @@ function pm(value: unknown): PmComplianceCycle["pm"] {
   };
 }
 
-function cycle(value: unknown): PmComplianceCycle {
+export function parsePmComplianceCycle(value: unknown): PmComplianceCycle {
   const c = obj(value, "cycle");
   const order = c.work_order === null ? null : obj(c.work_order, "work_order");
   return {
@@ -213,7 +216,7 @@ function period(value: unknown): PmComplianceOffPeriod {
     by: p.by === null ? null : person(p.by),
     reason: optStr(p.reason, "period.reason"),
     imported: bool(p.imported, "period.imported"),
-    cycles: list(p.cycles, "period.cycles").map(cycle),
+    cycles: list(p.cycles, "period.cycles").map(parsePmComplianceCycle),
   };
 }
 
@@ -261,6 +264,7 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
   const site = obj(b.site, "site");
   const off = obj(b.switched_off, "switched_off");
   return {
+    ...(b.scope === undefined ? {} : { scope: scopeOf(b.scope, "scope") }),
     range: range(b.range),
     ...(b.periods === undefined
       ? {}
@@ -318,6 +322,18 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
   };
 }
 
+export type PmComplianceJudgement = Pick<
+  PmComplianceAnswer["site"],
+  "target" | "state"
+>;
+
+/** Null for part of the site, which no target judges (Metric target rule 18). */
+export const judgePmCompliance = ({
+  scope,
+  site: { target, state },
+}: Pick<PmComplianceAnswer, "scope" | "site">): PmComplianceJudgement | null =>
+  scope === "subset" ? null : { target, state };
+
 /** `GET /pm-compliance/cycles`, checked once where it arrives. */
 export function parsePmComplianceCyclesAnswer(
   body: unknown,
@@ -327,7 +343,7 @@ export function parsePmComplianceCyclesAnswer(
   return {
     range: range(b.range),
     definition: definition(b.definition),
-    cycles: list(b.cycles, "cycles").map(cycle),
+    cycles: list(b.cycles, "cycles").map(parsePmComplianceCycle),
   };
 }
 

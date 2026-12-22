@@ -20,6 +20,8 @@ export * from "./backlog.ts";
 export * from "./backlog-change.ts";
 export * from "./backlog-limits.ts";
 export * from "./backlog-report.ts";
+export * from "./backlog-sort.ts";
+export * from "./backlog-view.ts";
 export * from "./checklist.ts";
 export * from "./client-cost.ts";
 export * from "./close-out.ts";
@@ -32,6 +34,8 @@ export * from "./default-pm-text.ts";
 export * from "./documents.ts";
 export * from "./flags.ts";
 export * from "./guests.ts";
+export * from "./home-layout.ts";
+export * from "./home-pin.ts";
 export * from "./hum-mark.ts";
 export * from "./labels.ts";
 export * from "./labour-cost.ts";
@@ -66,6 +70,7 @@ export * from "./pm-ai-draft.ts";
 export * from "./pm-carries.ts";
 export * from "./pm-compliance.ts";
 export * from "./pm-compliance-comparison.ts";
+export * from "./pm-compliance-saved-view.ts";
 export * from "./pm-compliance-view.ts";
 export * from "./pm-contents.ts";
 export * from "./pm-draft-review.ts";
@@ -108,6 +113,16 @@ export * from "./roles.ts";
 export * from "./route-view.ts";
 export * from "./routes.ts";
 export * from "./sample-session.ts";
+export {
+  MAX_SAVED_VIEW_NAME,
+  parseSavedView,
+  parseSaveView,
+  type SavedView,
+  SavedViewProblem,
+  type SavedViewRefusal,
+  type SavedViewTable,
+  type SaveView,
+} from "./saved-view.ts";
 export * from "./schedule.ts";
 export * from "./serial-spares.ts";
 export * from "./session-status.ts";
