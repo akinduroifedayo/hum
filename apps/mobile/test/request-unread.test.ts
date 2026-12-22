@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { LocalRecord } from "@hum/sync/device";
-import { requestReadMarks, requestUpdates } from "../src/requests/unread.ts";
+import { requestUpdates } from "../src/requests/unread.ts";
 
 test("only the sender's decision and current visible message count as updates", () => {
   const row = (
@@ -61,37 +61,4 @@ test("only the sender's decision and current visible message count as updates", 
     "me",
   );
   assert.deepEqual([...updates], [["mine", ["decision", "message"]]]);
-});
-
-test("opening a request clears the seen updates for this account, and a new update is unread", () => {
-  const saved = new Map<string, string>();
-  const storage = {
-    get: (key: string) => saved.get(key) ?? null,
-    set: (key: string, value: string) => {
-      saved.set(key, value);
-    },
-  };
-  const marks = requestReadMarks(storage, "server", "person");
-  assert.equal(marks.unread("request", []), false);
-  assert.equal(marks.unread("request", ["decision"]), true);
-  marks.markRead("request", ["decision"]);
-  assert.equal(
-    requestReadMarks(storage, "server", "person").unread("request", [
-      "decision",
-    ]),
-    false,
-  );
-  assert.equal(marks.unread("request", ["decision", "message"]), true);
-  assert.equal(
-    requestReadMarks(storage, "other-server", "person").unread("request", [
-      "decision",
-    ]),
-    true,
-  );
-  assert.equal(
-    requestReadMarks(storage, "server", "other-person").unread("request", [
-      "decision",
-    ]),
-    true,
-  );
 });

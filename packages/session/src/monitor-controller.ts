@@ -22,10 +22,13 @@ export const MONITOR_EXPIRES_MS = 15 * 60_000;
 export type MonitorLoss = "session" | "access";
 export type MonitorFailure = "no_connection" | "failed";
 
-export type MonitorRead<T> =
-  | { kind: "ok"; value: MonitorReading<T> }
+export type MonitorRefusal =
   | { kind: "failed"; reason: MonitorFailure }
   | { kind: "lost"; loss: MonitorLoss };
+
+export type MonitorRead<T> =
+  | { kind: "ok"; value: MonitorReading<T> }
+  | MonitorRefusal;
 
 /** One person's reads at one site. Another site or person needs a new monitor. */
 export interface MonitorReads {
@@ -58,7 +61,7 @@ export interface MonitorState {
 }
 
 /** What a server or client error code means for a value already on screen. */
-export function monitorRefusal(code: string): MonitorRead<never> {
+export function monitorRefusal(code: string): MonitorRefusal {
   switch (code) {
     case "signed_out":
     case "session_ended":
