@@ -140,6 +140,8 @@ export function createDeliverySession({
   /** The ids of an attempt whose outcome is unknown, for a safe repeat. */
   let unsettled: { run: string; file: string } | null = null;
   let leftOut: readonly string[] = [];
+  let active: symbol | null = null;
+  let queuedRun: string | null = null;
 
   function tell() {
     for (const listener of listeners) listener();
@@ -152,6 +154,8 @@ export function createDeliverySession({
 
   function clear() {
     follower.stop();
+    active = null;
+    queuedRun = null;
     unsettled = null;
     set(IDLE);
   }
@@ -218,11 +222,36 @@ export function createDeliverySession({
       if (state.kind === "ready") set({ ...state, preview });
     });
 
-  async function go(
+  /** Keep the current attempt, including its automatic handoff, until it settles. */
+  async function finishBeforeRecovery(
+    work: () => Promise<void>,
+  ): Promise<void> {
+    const task = Symbol();
+    active = task;
+    try {
+      await work();
+    } finally {
+      if (active === task) {
+        active = null;
+        const next = queuedRun;
+        queuedRun = null;
+        if (next !== null) await recover(next);
+      }
+    }
+  }
+
+  const go = (
+    ask: DeliveryAsk,
+    repeated?: { run: string; file: string },
+  ): Promise<void> =>
+    active === null
+      ? finishBeforeRecovery(() => prepare(ask, repeated))
+      : Promise.resolve();
+
+  async function prepare(
     ask: DeliveryAsk,
     repeated?: { run: string; file: string },
   ): Promise<void> {
-    if (state.kind === "working") return;
     let ids = repeated ?? { run: newId(), file: newId() };
     const mine = follower.begin();
     const began = now();
@@ -445,7 +474,15 @@ export function createDeliverySession({
    * Hum checks their access to the run and the export before either is shown.
    */
   async function recover(id: string): Promise<void> {
-    if (state.kind === "working") return;
+    if (active !== null) {
+      queuedRun = id;
+      tell();
+      return;
+    }
+    await finishBeforeRecovery(() => findExport(id));
+  }
+
+  async function findExport(id: string): Promise<void> {
     const mine = follower.begin();
     unsettled = null;
     set({ kind: "finding", run: id, problem: null });
@@ -505,6 +542,12 @@ export function createDeliverySession({
 
     /** Opens the export a notification is about, by the run it names. */
     recover,
+    recoveryPending: () => queuedRun !== null,
+    dismissRecovery() {
+      if (queuedRun === null) return;
+      queuedRun = null;
+      tell();
+    },
 
     show: showIt,
 

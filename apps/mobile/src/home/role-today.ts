@@ -230,7 +230,7 @@ export type RoleSection =
       /** A miss keeps its words but not its amber: something else leads. */
       neutral: boolean;
     }
-  | { kind: "existing" };
+  | { kind: "existing"; withheld?: readonly SiteMeasure[] };
 
 export type RoleSectionKind = RoleSection["kind"];
 
@@ -445,11 +445,6 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       quiet: !state && rows.length === 0 ? words.noReview : null,
     });
   }
-  // Manager's other measures and approvals and the Storekeeper's stores have
-  // no data on the phone yet: their Home keeps what it showed (DESIGN.md).
-  if (mine.includes("Manager") || mine.includes("Storekeeper"))
-    sections.push({ kind: "existing" });
-
   const measured =
     reads && (mine.includes("Manager") || mine.includes("Supervisor"));
   const slot =
@@ -469,6 +464,16 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       "whole_site",
     ).lead !== null;
   const site = measured && mine.includes("Manager") ? input.site : undefined;
+  // A refusal from a dedicated reader takes precedence over the last site read.
+  const withheld: SiteMeasure[] = [];
+  if (site && input.pmCompliance?.status === "gone")
+    withheld.push("pm_compliance");
+  if (site && input.backlog?.status === "gone") withheld.push("backlog");
+  if (mine.includes("Manager") || mine.includes("Storekeeper"))
+    sections.push({
+      kind: "existing",
+      ...(withheld.length > 0 ? { withheld } : {}),
+    });
   const led: SiteMeasure | null =
     site?.lead ??
     (compliance?.tone === "amber"
@@ -477,9 +482,12 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
         ? "backlog"
         : null);
   const drawnBelow =
-    (site?.lead === "pm_compliance" && compliance !== null) ||
-    (site?.lead === "backlog" && backlogSlot !== null);
-  const siteLead = site?.lead && !drawnBelow ? site.lead : null;
+    (site?.lead === "pm_compliance" && compliance?.answer != null) ||
+    (site?.lead === "backlog" && backlogSlot?.saved != null);
+  const siteLead =
+    site?.lead && !drawnBelow && !withheld.includes(site.lead)
+      ? site.lead
+      : null;
   const leadIsCurrent =
     siteLead !== null ||
     (led === "backlog"
@@ -510,7 +518,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       measure: siteLead,
       lifted: lift === "offTarget",
     });
-  if (compliance)
+  if (compliance && siteLead !== "pm_compliance")
     measures.push({
       ...compliance,
       lifted: lift === "offTarget" && led === "pm_compliance",
@@ -521,7 +529,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
           : compliance.tone,
       period: dated ? period : null,
     });
-  if (backlogSlot) {
+  if (backlogSlot && siteLead !== "backlog") {
     const backlog: RoleSection = {
       ...backlogOf(backlogSlot, input.sync.online, (answer) =>
         work && input.sync.syncedAt !== null

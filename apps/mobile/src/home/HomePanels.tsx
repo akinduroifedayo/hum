@@ -85,6 +85,8 @@ export function HomePanels({
         return ["backlog"];
       case "siteLead":
         return [section.measure];
+      case "existing":
+        return [...(section.withheld ?? [])];
       default:
         return [];
     }

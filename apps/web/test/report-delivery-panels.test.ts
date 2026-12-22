@@ -195,10 +195,11 @@ describe("the report file's status", () => {
   });
 });
 
-const found = (state: DeliveryState, online = true) =>
+const found = (state: DeliveryState, online = true, waiting = false) =>
   renderToStaticMarkup(
     createElement(ReportFile, {
       state,
+      waiting,
       session: {},
       timeZone: TIME_ZONE,
       online,
@@ -207,6 +208,17 @@ const found = (state: DeliveryState, online = true) =>
 const again = { ...ask, source: null, exact: true };
 
 describe("a file opened from its notification", () => {
+  it("shows only the waiting message while the Inbox selection is queued", () => {
+    const html = found(ready, true, true);
+    assert.match(html, /role="status"/);
+    assert.match(
+      html,
+      /Hum will look for the file you selected when it finishes/,
+    );
+    assert.doesNotMatch(html, /Sample report|Download/);
+    assert.deepEqual(buttons(html), []);
+  });
+
   it("shows the skeleton while Hum checks it, then a way to look again", () => {
     const finding = { kind: "finding" as const, run: run.id };
     assert.match(

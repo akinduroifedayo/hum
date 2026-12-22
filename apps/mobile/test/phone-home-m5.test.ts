@@ -513,6 +513,84 @@ describe("a Manager's one ranking", () => {
     }
   });
 
+  it("uses the ranked figure while its dedicated card has no saved answer", () => {
+    for (const status of ["loading", "failed"] as const) {
+      const empty = { status, saved: null };
+      for (const [measure, dedicated, missing] of [
+        ["pm_compliance", "pmCompliance", { pmCompliance: empty }],
+        ["backlog", "backlog", { backlog: empty }],
+      ] as const) {
+        const today = ranked(measure, missing);
+        assert.deepEqual(today.sections[0], {
+          kind: "siteLead",
+          measure,
+          lifted: true,
+        });
+        assert.deepEqual(lifted(today), ["siteLead"]);
+        assert.deepEqual(amber(today), []);
+        assert.ok(!today.sections.some(({ kind }) => kind === dedicated));
+      }
+    }
+  });
+
+  it("keeps the dedicated card when it can show a saved answer during refresh", () => {
+    for (const [measure, dedicated, refreshing] of [
+      [
+        "pm_compliance",
+        "pmCompliance",
+        { pmCompliance: { ...below, status: "loading" } },
+      ],
+      ["backlog", "backlog", { backlog: { ...over, status: "loading" } }],
+    ] as const) {
+      const today = ranked(measure, refreshing);
+      assert.equal(today.sections[0]?.kind, dedicated);
+      assert.ok(!today.sections.some(({ kind }) => kind === "siteLead"));
+    }
+  });
+
+  it("keeps the fallback neutral under active work or offline", () => {
+    const backlog = { status: "loading", saved: null } as const;
+    const running = ranked("backlog", { backlog, plateInProgress: true }, [
+      "Technician",
+      "Manager",
+    ]);
+    const offline = ranked("backlog", {
+      backlog,
+      sync: { syncedAt: NOW.getTime(), online: false, syncError: false },
+    });
+    assert.equal(running.lift, "personalWork");
+    assert.equal(offline.lift, null);
+    for (const today of [running, offline]) {
+      assert.deepEqual(today.sections[0], {
+        kind: "siteLead",
+        measure: "backlog",
+        lifted: false,
+      });
+      assert.deepEqual(lifted(today), []);
+      assert.deepEqual(amber(today), []);
+    }
+  });
+
+  it("withholds a refused measure even if the previous ranking named it", () => {
+    const gone = { status: "gone", saved: null } as const;
+    for (const [measure, missing] of [
+      ["pm_compliance", { pmCompliance: gone }],
+      ["backlog", { backlog: gone }],
+    ] as const) {
+      const today = ranked(measure, missing);
+      assert.ok(!today.sections.some(({ kind }) => kind === "siteLead"));
+      assert.deepEqual(
+        today.sections.find(({ kind }) => kind === "existing"),
+        {
+          kind: "existing",
+          withheld: [measure],
+        },
+      );
+      assert.deepEqual(lifted(today), []);
+      assert.deepEqual(amber(today), []);
+    }
+  });
+
   it("gives way to active work, keeping the order", () => {
     const today = ranked("backlog", { plateInProgress: true }, [
       "Technician",

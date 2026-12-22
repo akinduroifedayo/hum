@@ -7270,6 +7270,8 @@ export const web = {
   "web.report-delivery.fileTitle": "Report file",
   "web.report-delivery.fromReport": "From {report}",
   "web.report-delivery.finding": "Finding the report file…",
+  "web.report-delivery.waitingForFile":
+    "Another report file is in progress. Hum will look for the file you selected when it finishes.",
   "web.report-delivery.findFailed": "Couldn’t find the report file",
   "web.report-delivery.findOffline": "Connect to Hum to find the report file.",
   "web.report-delivery.noFile":

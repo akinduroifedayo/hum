@@ -106,18 +106,20 @@ export function useReportDelivery({
         latest.current.notify(
           t("web.report-delivery.ready", { format }),
           true,
-          ask.handoff === "download"
-            ? {
-                label: t("web.report-delivery.download"),
-                run: () => void files.download(),
-              }
-            : {
-                label: t("web.report-delivery.openPreview"),
-                run: () => {
-                  setView("file");
-                  void files.show();
+          files.recoveryPending()
+            ? undefined
+            : ask.handoff === "download"
+              ? {
+                  label: t("web.report-delivery.download"),
+                  run: () => void files.download(),
+                }
+              : {
+                  label: t("web.report-delivery.openPreview"),
+                  run: () => {
+                    setView("file");
+                    void files.show();
+                  },
                 },
-              },
         );
       },
     });
@@ -175,6 +177,7 @@ export function useReportDelivery({
       void sessions.files.recover(run);
     },
     close: () => {
+      if (view === "file") sessions.files.dismissRecovery();
       void sessions.handover.keep();
       setView(null);
     },
@@ -407,15 +410,19 @@ function ExportPanel({
 /** One export by itself: from a notification, or a preview opened elsewhere. */
 export function ReportFile({
   state,
+  waiting = false,
   session,
   timeZone,
   online,
 }: {
   state: DeliveryState;
+  waiting?: boolean;
   session: DeliverySession;
   timeZone: string;
   online: boolean;
 }) {
+  if (waiting)
+    return <p role="status">{t("web.report-delivery.waitingForFile")}</p>;
   if (state.kind !== "finding")
     return (
       <DeliveryStatus
@@ -454,6 +461,11 @@ export function ReportDeliverySheet({
 }) {
   const { files, handover, schedules, view, timeZone, online } = delivery;
   const file = useStore(files);
+  const waiting = useSyncExternalStore(
+    files.subscribe,
+    files.recoveryPending,
+    files.recoveryPending,
+  );
   const handoverState = useStore(handover);
   const scheduleState = useStore(schedules);
   if (view === "file")
@@ -465,6 +477,7 @@ export function ReportDeliverySheet({
       >
         <ReportFile
           state={file}
+          waiting={waiting}
           session={files}
           timeZone={timeZone}
           online={online}

@@ -469,6 +469,102 @@ describe("an export opened by its run, from any browser", () => {
   const kept = (state: ReportExport["state"]) =>
     ok(file(entry(), id(10), state));
 
+  it("finishes the active download before opening the latest Inbox selection", async () => {
+    let finish = () => {};
+    const preparing = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const requested = id(12);
+    const reads: string[] = [];
+    const downloads: string[] = [];
+    const steps: string[] = [];
+    const { session, saved } = delivery({
+      runs: {
+        run: async (_site, at) => {
+          reads.push(at);
+          steps.push("recover");
+          return ok(run({ id: at }));
+        },
+      },
+      files: {
+        start: async (_site, at, body) => {
+          await preparing;
+          return ok(file(body, at));
+        },
+        list: async () => ok([entry({ id: id(82) })]),
+        read: async (_site, at) => ok(file(entry({ id: id(82) }), at)),
+        file: async (_site, at) => {
+          downloads.push(at);
+          steps.push("download");
+          return ok(new Blob(["sample"]));
+        },
+      },
+    });
+
+    const active = session.start(ask());
+    await session.recover(id(11));
+    await session.recover(requested);
+    assert.equal(session.current().kind, "working");
+    assert.equal(session.recoveryPending(), true);
+    assert.deepEqual(reads, []);
+
+    finish();
+    await active;
+    const shown = session.current();
+    assert.ok(shown.kind === "ready");
+    assert.equal(shown.run.id, requested);
+    assert.equal(shown.file.id, id(82));
+    assert.deepEqual(reads, [requested]);
+    assert.deepEqual(steps, ["download", "recover"]);
+    assert.deepEqual(downloads, [id(10)]);
+    assert.deepEqual(saved, ["hum-report-summary.csv"]);
+    assert.equal(session.recoveryPending(), false);
+
+    await session.download();
+    assert.deepEqual(downloads, [id(10), requested]);
+  });
+
+  for (const outcome of ["revoked", "dismissed", "signed out"] as const) {
+    it(`handles a queued Inbox selection that is ${outcome} before recovery`, async () => {
+      let finish = () => {};
+      const preparing = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const reads: string[] = [];
+      const { session } = delivery({
+        runs: {
+          run: async (_site, at) => {
+            reads.push(at);
+            return no("access_refused");
+          },
+        },
+        files: {
+          start: async (_site, at, body) => {
+            await preparing;
+            return ok(file(body, at));
+          },
+        },
+      });
+      const active = session.start(ask());
+      await session.recover(id(12));
+      if (outcome === "dismissed") session.dismissRecovery();
+      if (outcome === "signed out") session.close();
+      finish();
+      await active;
+
+      assert.equal(session.recoveryPending(), false);
+      assert.deepEqual(reads, outcome === "revoked" ? [id(12)] : []);
+      assert.equal(
+        session.current().kind,
+        outcome === "revoked"
+          ? "gone"
+          : outcome === "dismissed"
+            ? "ready"
+            : "idle",
+      );
+    });
+  }
+
   it("asks Hum for the run's file and downloads it once the person asks", async () => {
     const asked: unknown[] = [];
     const { session, saved } = delivery({
