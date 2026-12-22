@@ -125,7 +125,7 @@ const saved = (over: Partial<SavedReport> = {}): SavedReport => ({
 
 function resultOf(chart: ReportChart, first?: number): ReportBacklogResult {
   assert.ok(chart.measure === "backlog_count");
-  const whole: ReportBacklogResult = { source: "backlog", chart, backlog };
+  const whole = session.reportBacklogResult(chart, backlog);
   return first === undefined ? whole : firstReportPage(whole, first);
 }
 
