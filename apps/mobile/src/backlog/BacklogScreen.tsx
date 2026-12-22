@@ -21,6 +21,7 @@ import {
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
+  isBacklogClear,
   openBacklogGroup,
   type Priority,
   showBacklogAs,
@@ -189,7 +190,7 @@ function Population({
           ].join(" · ")}
         />
       </Section>
-      {backlog.orders.length === 0 ? (
+      {isBacklogClear(shown) ? (
         <View style={pad}>
           <QuietLine text={backlogCopy.clear} spaceAbove={0} />
         </View>

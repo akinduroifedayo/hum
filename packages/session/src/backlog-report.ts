@@ -96,12 +96,16 @@ const matches = (order: BacklogOrder, filters: BacklogFilters) =>
       choicesOf[field](order).some((choice) => choice.id === filters[field]),
   );
 
+/** The whole site has no orders. An empty filtered view can't say so. */
+export const isBacklogClear = ({ scope, orders }: BacklogSelection): boolean =>
+  scope === "site" && orders.length === 0;
+
 export function backlogReport(
   all: readonly BacklogOrder[],
   { filters, presentation, priority }: BacklogView,
 ): BacklogReport {
   const whole: BacklogSelection = {
-    scope: all.length > 0 && isFiltered(filters) ? "subset" : "site",
+    scope: isFiltered(filters) ? "subset" : "site",
     orders: all.filter((order) => matches(order, filters)),
   };
   const groups = priorities.map(

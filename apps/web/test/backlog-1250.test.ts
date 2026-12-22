@@ -270,12 +270,37 @@ describe("the Backlog report's filters and presentations", () => {
     assert.match(html, /<td>No one assigned<\/td>/);
   });
 
-  it("hides the controls for a Backlog that is clear", () => {
-    const view = filterBacklog(openingBacklogView, "priority", "1");
-    const html = draw({ backlog: backlog([]), view });
-    assert.match(html, /Backlog is clear/);
-    assert.match(html, /No target set/);
-    assert.doesNotMatch(html, /Clear filters|Priority bars/);
+  it("hides the controls for an unfiltered Backlog that is clear", () => {
+    for (const as of ["headline", "bars", "table"] as const) {
+      const html = draw({
+        backlog: backlog([]),
+        view: showBacklogAs(openingBacklogView, as),
+      });
+      assert.match(html, /Backlog is clear/, as);
+      assert.match(html, /No target set/, as);
+      assert.doesNotMatch(
+        html,
+        /Filter Backlog|Clear filters|Priority bars/,
+        as,
+      );
+    }
+  });
+
+  it("keeps a chosen filter and its clear when every order leaves Backlog", () => {
+    for (const as of ["headline", "bars", "table"] as const) {
+      const view = showBacklogAs(
+        filterBacklog(openingBacklogView, "asset", "as-1"),
+        as,
+      );
+      const html = draw({ backlog: backlog([]), view });
+      assert.equal(count(html), "0", as);
+      assert.match(html, /Filter Backlog/, as);
+      assert.match(html, /value="Not in Backlog now"/, as);
+      assert.match(html, /Targets apply to the whole site/, as);
+      assert.match(html, /No work orders match these filters/, as);
+      assert.equal(html.match(/Clear filters/g)?.length, 1, as);
+      assert.doesNotMatch(html, /Backlog is clear|No target set/, as);
+    }
   });
 });
 
