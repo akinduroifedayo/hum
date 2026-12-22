@@ -5,6 +5,7 @@ import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { backToHome, homeOffset } from "../src/home/leaving.ts";
 import { adminLinks, openPhoneHome } from "../src/home/phone-home.ts";
+import { insightPlace, type RoleSectionKind } from "../src/home/role-today.ts";
 import { phoneHomeDestinations } from "../src/home/shortcuts.ts";
 import { showsOwnHome } from "../src/home/start.ts";
 import type { HomeOpeners } from "../src/home/usePhoneHome.ts";
@@ -198,10 +199,17 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
   const cards = [
     "HomeStart",
     "BlockedCards",
+    "SiteCards",
+    "StoreCards",
+    "SummaryCard",
+    "AdminLinks",
     "HomeInsight",
     "PublishedWidgets",
     "HomeWidgets",
   ];
+  const stubs = Object.fromEntries(
+    cards.map((name) => [name, { [name]: () => h("View") }[name]]),
+  );
   const own = { status: "ready", shown: { kind: "own" }, board: null };
   const published = {
     status: "ready",
@@ -209,9 +217,24 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
     board: { id: "published-1" },
   };
   const onAskChart = () => {};
-  const onAsk = () => {};
 
-  function draw(start: unknown, editing: unknown = null) {
+  function draw(
+    start: unknown,
+    editing: unknown = null,
+    {
+      role = "Storekeeper",
+      site = false,
+      shortages = false,
+      plate = false,
+      placedAbove = false,
+    }: {
+      role?: session.Role;
+      site?: boolean;
+      shortages?: boolean;
+      plate?: boolean;
+      placedAbove?: boolean;
+    } = {},
+  ) {
     const held = (value: unknown) => ({
       subscribe: () => () => {},
       state: () => value,
@@ -229,9 +252,7 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
       {
         showsOwnHome,
         useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
-        ...Object.fromEntries(
-          cards.map((name) => [name, { [name]: () => h("View") }[name]]),
-        ),
+        ...stubs,
       },
     )
       .show(() => ({
@@ -239,14 +260,15 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
           monitor: held({}),
           start: held(start),
           arrange: held({ editing }),
-          site: null,
-          shortages: null,
+          site: site ? {} : null,
+          shortages: shortages ? {} : null,
         },
-        session: session.withRole(session.sampleSession, "Storekeeper"),
+        session: session.withRole(session.sampleSession, role),
         personId: "person-1",
         timeZone: "UTC",
         online: true,
-        insight: { onOpenJobs: () => {}, onAsk },
+        insight: placedAbove ? null : h(stubs.HomeInsight),
+        plate,
         sections: [],
         onAskChart,
       }))
@@ -264,30 +286,146 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
   it("keeps both on the person's own layout", () => {
     const shown = draw(own);
     assert.deepEqual(names(shown), [
-      "HomeStart",
       "BlockedCards",
       "HomeInsight",
+      "HomeStart",
       "HomeWidgets",
     ]);
     const propsOf = (name: string) =>
       shown.find((each) => each.name === name)?.props;
-    assert.equal(propsOf("HomeInsight")?.onAsk, onAsk);
     assert.equal(propsOf("HomeWidgets")?.onAskChart, onAskChart);
+  });
+
+  it("puts the Insight right after the first of the role's own cards, and the layout picker after them all", () => {
+    for (const [given, order] of [
+      [
+        { role: "Manager", site: true, shortages: true },
+        ["SiteCards", "HomeInsight", "StoreCards"],
+      ],
+      [{ role: "Storekeeper", shortages: true }, ["StoreCards", "HomeInsight"]],
+      [{ role: "Admin" }, ["SummaryCard", "AdminLinks", "HomeInsight"]],
+      [
+        { role: "Viewer", site: true, plate: true },
+        ["HomeInsight", "SiteCards"],
+      ],
+      [
+        { role: "Manager", site: true, shortages: true, placedAbove: true },
+        ["SiteCards", "StoreCards"],
+      ],
+    ] as const)
+      assert.deepEqual(names(draw(own, null, given)), [
+        "BlockedCards",
+        ...order,
+        "HomeStart",
+        "HomeWidgets",
+      ]);
   });
 
   it("keeps the Insight over a published layout, which gives way to editing", () => {
     assert.deepEqual(names(draw(published)), [
-      "HomeStart",
       "BlockedCards",
       "HomeInsight",
+      "HomeStart",
       "PublishedWidgets",
     ]);
     assert.deepEqual(names(draw(published, { phase: "editing" })), [
-      "HomeStart",
       "BlockedCards",
       "HomeInsight",
+      "HomeStart",
       "HomeWidgets",
     ]);
+  });
+});
+
+describe("Home's Insight among the role's groups", () => {
+  const place = (name: string) => ({ [name]: () => h("View") })[name];
+  const insight = place("insight");
+  const panels = place("panels");
+
+  function order(kinds: RoleSectionKind[], plate: boolean) {
+    const drawn = mount(
+      {
+        platform: "ios",
+        fontScale: 1,
+        width: 360,
+        sync: { kind: "synced" } as never,
+      },
+      "home/RoleTodayScreen.tsx",
+      "RoleSections",
+      {
+        insightPlace,
+        Fragment: "Fragment",
+        SectionView: () => h("View"),
+      },
+    )
+      .show(() => ({
+        sections: kinds.map((kind) => ({ kind })),
+        timeZone: "UTC",
+        plate,
+        insight: h(insight),
+        panels: h(panels),
+      }))
+      .at(-1);
+    assert.ok(drawn);
+    return drawn.parts.flatMap(({ type, props }) => {
+      if (typeof type !== "function" || type.name === "RoleSections") return [];
+      return type.name === "SectionView"
+        ? [(props.section as { kind: RoleSectionKind }).kind]
+        : [type.name];
+    });
+  }
+
+  it("follows the main work and comes before every other group", () => {
+    assert.deepEqual(order(["week", "requests"], false), [
+      "week",
+      "insight",
+      "requests",
+      "panels",
+    ]);
+    assert.deepEqual(order(["crew", "review", "backlog"], false), [
+      "crew",
+      "review",
+      "insight",
+      "backlog",
+      "panels",
+    ]);
+  });
+
+  it("keeps the crew right under the plate, then the Insight, then the measures", () => {
+    assert.deepEqual(order(["crew", "backlog", "review", "existing"], true), [
+      "crew",
+      "insight",
+      "backlog",
+      "review",
+      "panels",
+      "existing",
+    ]);
+    assert.deepEqual(order(["backlog", "existing"], true), [
+      "insight",
+      "backlog",
+      "panels",
+      "existing",
+    ]);
+  });
+
+  it("follows an idle plate, then the measures and the crew", () => {
+    assert.deepEqual(order(["backlog", "crew", "review", "existing"], true), [
+      "insight",
+      "backlog",
+      "crew",
+      "review",
+      "panels",
+      "existing",
+    ]);
+  });
+
+  it("leaves it to the panels where the main work is there", () => {
+    assert.deepEqual(order(["backlog", "existing"], false), [
+      "backlog",
+      "panels",
+      "existing",
+    ]);
+    assert.deepEqual(order([], true), ["panels"]);
   });
 });
 
@@ -298,7 +436,15 @@ describe("Home in the shell", () => {
     assert.match(shell, /panels=\{homePanels\(roleFrame\.sections\)\}/);
     assert.match(
       shell,
-      /<TodayScreen\s+underTitle=\{myRequests\}[\s\S]*?panels=\{homePanels\(under\.sections, editHome\(true\)\)\}/,
+      /<TodayScreen\s+underTitle=\{myRequests\}[\s\S]*?plate\s+panels=\{homePanels\(\s*under\.sections,\s*editHome\(true\),\s*true,\s*\)\}\s*insight=\{homeInsight\}/,
+    );
+    assert.match(
+      shell,
+      /<RoleTodayScreen\s[\s\S]*?panels=\{homePanels\(roleFrame\.sections\)\}\s*insight=\{homeInsight\}/,
+    );
+    assert.match(
+      shell,
+      /insight=\{insightPlace\(sections, plate\) === null \? homeInsight : null\}/,
     );
     assert.match(
       shell,
@@ -353,6 +499,10 @@ describe("Home in the shell", () => {
       /const askBacklog = ask\s*\? \(dates: BacklogRange \| null\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(askWholeSite\("backlog", dates\)\);/,
     );
     assert.match(shell, /onAskHum=\{askBacklog\}/);
+    assert.match(
+      shell,
+      /<HomeInsight\s[\s\S]*?onAsk=\{status\.connection === "online" \? askBacklog : undefined\}/,
+    );
     assert.match(
       shell,
       /onAskBacklog:\s*askBacklog &&\s*homeAskDates !== undefined &&\s*status\.connection === "online"\s*\? \(\) => askBacklog\(homeAskDates\)\s*: undefined,/,

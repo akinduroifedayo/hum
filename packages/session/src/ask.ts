@@ -10,6 +10,7 @@ import type { BacklogFilters } from "./backlog-report.ts";
 import { parseBacklogFilters } from "./backlog-view.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportResult } from "./report-builder.ts";
+import type { ReportPick } from "./report-connections.ts";
 import { sitePhotoTime } from "./sites.ts";
 import { isPriority, type Priority } from "./work-order-priority.ts";
 import { titleProblem } from "./work-orders.ts";
@@ -74,6 +75,16 @@ export type AskOutcome =
   | { state: "no_access" }
   | { state: "unverified" }
   | { state: "signed_out"; error: "signed_out" | "session_ended" };
+
+export type AskRefusal = Exclude<AskOutcome, { state: "ready" }>;
+
+/**
+ * Reads again what a conversation was started from, such as a chart in a
+ * shared report: its names as they are now, or why the person can't open it.
+ */
+export type AskSource = () => Promise<
+  { state: "open"; names: string[] } | AskRefusal
+>;
 
 export type AskQuestion =
   | {
@@ -197,6 +208,22 @@ export function askDatesOf(result: ReportResult): AskDates {
   };
 }
 
+/** A chart's chosen group as the Backlog filter that means the same, if any. */
+export function askGroupFilter({
+  field,
+  key,
+}: ReportPick): { asset: string } | { priority: string } | null {
+  if (key === null) return null;
+  switch (field) {
+    case "asset":
+      return { asset: key };
+    case "priority":
+      return { priority: key };
+    default:
+      return null;
+  }
+}
+
 /** Whether a reply is as of the scope's own time. A server that predates `to` answers as of now. */
 export const askAnswersScope = (scope: AskScope, as_of: string): boolean =>
   !("filters" in scope) ||
@@ -286,7 +313,7 @@ export function parseAskReply(body: unknown): AskReply {
 }
 
 /** What a refused or failed call says about the conversation, on every client. */
-export function askFailure(error: string): AskOutcome {
+export function askFailure(error: string): AskRefusal {
   if (error === "signed_out" || error === "session_ended")
     return { state: "signed_out", error };
   return {

@@ -36,6 +36,9 @@ import type { PinnedChart } from "../reports/custom-report-store.ts";
 
 export type Tone = "amber" | "clear" | null;
 
+/** `neutral`: a miss's icon and words without its amber. */
+export type LineTone = Tone | "neutral";
+
 export interface FigureRow {
   id: SiteFigureId;
   label: string;
@@ -267,7 +270,7 @@ export interface WidgetFace {
   opens: PinOpening | null;
   value: string | null;
   detail: string | null;
-  lines: { key: string; text: string; tone: Tone }[];
+  lines: { key: string; text: string; tone: LineTone }[];
   bars: WidgetBar[];
   /** Groups the bars leave out. */
   more: { shown: number; total: number } | null;
@@ -327,12 +330,13 @@ function gapText(gap: ReportGap): string {
   }
 }
 
+/** Several pinned charts can miss at once, so none of them turns amber. */
 function reportTarget(
   target: ReportProjection["target"],
   result: ReportResult,
   show: (value: number) => string,
   fresh: boolean,
-): { text: string; tone: Tone } | null {
+): { text: string; tone: LineTone } | null {
   if (!target) return null;
   switch (target.state) {
     case "whole_site_only":
@@ -350,7 +354,10 @@ function reportTarget(
           : limitText("at_most", show(target.scaled), costDays);
       if (target.state === "no_data") return { text: limit, tone: null };
       const { state, tone } = judged(target.state, fresh);
-      return { text: `${limit} · ${state}`, tone };
+      return {
+        text: `${limit} · ${state}`,
+        tone: tone === "amber" ? "neutral" : tone,
+      };
     }
   }
 }

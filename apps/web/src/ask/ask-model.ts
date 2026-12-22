@@ -9,11 +9,14 @@ import {
   type AskState,
   askCopy,
   askDatesOf,
+  askGroupFilter,
   type BacklogChangeAnswer,
   type BacklogFilters,
   currentSite,
   type MonitorContext,
+  type MonitorPin,
   openingBacklogView,
+  type ReportPick,
   type ReportResult,
   type Session,
 } from "@hum/session";
@@ -82,15 +85,63 @@ export const homeChangeScope = (
 
 /**
  * A chart's filters and the times its figures were counted at. Null where Ask
- * Hum can't take on all of them: it answers about Backlog jobs alone.
+ * Hum can't take on all of them, the chosen group included: it answers about
+ * Backlog jobs alone.
  */
 export function chartAskScope(
   source: "home" | "reports",
   result: ReportResult,
+  choice: ReportPick | null = null,
 ): AskScope | null {
   if (result.source !== "backlog" || result.chart.calculation) return null;
   if (result.period && result.period.dates.state !== "dated") return null;
-  return { source, filters: result.chart.filters, ...askDatesOf(result) };
+  const chosen = choice && askGroupFilter(choice);
+  if (choice && !chosen) return null;
+  return {
+    source,
+    filters: { ...result.chart.filters, ...chosen },
+    ...askDatesOf(result),
+  };
+}
+
+/** Where the chart was on show when the person asked. */
+export type ChartOrigin =
+  | { kind: "report"; report: string; chart: string }
+  | { kind: "run"; run: string; chart: string }
+  | {
+      kind: "pin";
+      pin: string;
+      /** The person's own name for the pin, when they gave it one. */
+      title: string | null;
+      /** The published chart it showed. The same pin can be given another. */
+      source: LinkedChart | null;
+    };
+
+export interface LinkedChart {
+  report: string;
+  chart: string;
+}
+
+/** The published chart a pin shows; null for a widget or a saved view. */
+export const linkedChart = (shown: MonitorPin): LinkedChart | null =>
+  "report_pin" in shown
+    ? { report: shown.report_pin.report_id, chart: shown.report_pin.chart_id }
+    : null;
+
+export const pinOrigin = (
+  pin: string,
+  shown: MonitorPin,
+  title: string | null,
+): ChartOrigin => ({ kind: "pin", pin, title, source: linkedChart(shown) });
+
+/** What a conversation started from: one chart, or a page or record without. */
+export interface AskStart {
+  origin: ChartOrigin | null;
+  scope: AskScope;
+}
+
+export interface AskedChart extends AskStart {
+  origin: ChartOrigin;
 }
 
 /** What is on screen as Ask Hum tells pages, boards and records apart. */
@@ -191,6 +242,11 @@ export function sameScope(a: AskScope, b: AskScope): boolean {
     );
   return !("filters" in b) && a.source === b.source && a.id === b.id;
 }
+
+/** Two charts with the same filters and dates are still two subjects. */
+export const sameStart = (a: AskStart, b: AskStart): boolean =>
+  JSON.stringify(a.origin) === JSON.stringify(b.origin) &&
+  sameScope(a.scope, b.scope);
 
 export function switchScopeText(scope: AskScope): string {
   if (scope.source === "work_order") return t("web.ask.switchJob");
@@ -361,18 +417,18 @@ export function pressAsk(talk: AskConversation, start: () => void): void {
 }
 
 /**
- * A page's own shortcut. `about` is the scope the conversation started with,
- * known even while a check withholds it, so a shortcut never drops a thread
- * about the same thing.
+ * A page's own shortcut. `about` is what the conversation started from, known
+ * even while a check withholds it, so a shortcut never drops a thread about
+ * the same thing.
  */
 export function openAsk(
   talk: AskConversation,
-  about: AskScope | null,
-  scope: AskScope,
-  start: (scope: AskScope) => void,
+  about: AskStart | null,
+  next: AskStart,
+  start: (next: AskStart) => void,
 ): void {
   const now = talk.read();
-  if (now.kind === "closed" || !about || !sameScope(about, scope)) start(scope);
+  if (now.kind === "closed" || !about || !sameStart(about, next)) start(next);
   else if (now.view === "minimized") talk.restore();
 }
 

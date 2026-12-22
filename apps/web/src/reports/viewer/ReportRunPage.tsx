@@ -1,11 +1,7 @@
 import { t } from "@hum/i18n/web";
-import {
-  type AskScope,
-  connectReportCharts,
-  projectReportChart,
-} from "@hum/session";
+import { connectReportCharts, projectReportChart } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
-import { chartAskScope } from "../../ask/ask-model.ts";
+import { type AskedChart, chartAskScope } from "../../ask/ask-model.ts";
 import { momentText } from "../../audit-model.ts";
 import { chartName } from "../builder/builder-words.ts";
 import { RunChartInsight } from "../ChartInsight.tsx";
@@ -27,7 +23,7 @@ interface PageProps {
   onBack: () => void;
   onOpenOrder?: (id: string) => void;
   /** Asks in the shell's Ask Hum panel about one chart's jobs. */
-  onAsk?: ((scope: AskScope) => void) | undefined;
+  onAsk?: ((asked: AskedChart) => void) | undefined;
 }
 
 /** The exact figures a notification is about, or a way to prepare them again. */
@@ -130,7 +126,19 @@ function OpenRunPage({
                     name={name}
                     timeZone={timeZone}
                     online={online}
-                    onAsk={onAsk && scope ? () => onAsk(scope) : undefined}
+                    onAsk={
+                      onAsk && scope
+                        ? () =>
+                            onAsk({
+                              origin: {
+                                kind: "run",
+                                run: run.id,
+                                chart: result.chart.id,
+                              },
+                              scope,
+                            })
+                        : undefined
+                    }
                     onRefused={() => void viewer.recheck()}
                   />
                 </>

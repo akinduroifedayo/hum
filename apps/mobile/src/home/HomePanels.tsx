@@ -37,7 +37,6 @@ import {
   measureRows,
 } from "./figures.ts";
 import { CodeTag, HomeCard, HomeLink } from "./HomeCards";
-import { HomeInsight, type HomeInsightActions } from "./HomeInsight";
 import { HomeStart, PublishedWidgets } from "./HomeStart";
 import { HomeWidgets, Line } from "./HomeWidgets";
 import { type AdminLink, adminLinks, type PhoneHome } from "./phone-home.ts";
@@ -53,8 +52,10 @@ export interface HomePanelsProps {
   personId: string;
   timeZone: string;
   online: boolean;
-  /** Where Home's Insight leads. */
-  insight: HomeInsightActions;
+  /** `HomeInsight`, or null where a group above already places it. */
+  insight: ReactNode;
+  /** Under the #820 plate, so these cards start with the crew's blocked jobs. */
+  plate: boolean;
   /** What Home already draws, so no measure shows twice. */
   sections: readonly RoleSection[];
   onOpenWorkOrder: (id: string) => void;
@@ -72,7 +73,7 @@ export interface HomePanelsProps {
   edit?: ReactNode;
 }
 
-/** Each role's own cards, then this person's widgets or the published layout Home opens with. */
+/** Each role's own cards, then the layout picker and the widgets it chooses. */
 export function HomePanels({
   home,
   session,
@@ -80,6 +81,7 @@ export function HomePanels({
   timeZone,
   online,
   insight,
+  plate,
   sections,
   onOpenWorkOrder,
   onOpenBacklog,
@@ -114,16 +116,23 @@ export function HomePanels({
         return [];
     }
   });
+  const main = plate
+    ? "crew"
+    : home.site
+      ? "site"
+      : home.shortages
+        ? "stores"
+        : "admin";
   return (
     <View style={styles.stack}>
       {edit}
-      <HomeStart home={home} online={online} timeZone={timeZone} />
       <BlockedCards
         session={session}
         monitor={monitor}
         onOpen={onOpenWorkOrder}
         onRetry={() => void home.monitor.retry("crew")}
       />
+      {main === "crew" ? insight : null}
       {home.site ? (
         <SiteCards
           site={home.site}
@@ -133,9 +142,11 @@ export function HomePanels({
           onOpenApproval={onOpenApproval}
         />
       ) : null}
+      {main === "site" ? insight : null}
       {home.shortages ? (
         <StoreCards board={home.shortages} timeZone={timeZone} />
       ) : null}
+      {main === "stores" ? insight : null}
       {held.includes("Admin") ? (
         <>
           {held.includes("Manager") ? null : (
@@ -148,12 +159,8 @@ export function HomePanels({
           />
         </>
       ) : null}
-      <HomeInsight
-        home={home}
-        timeZone={timeZone}
-        online={online}
-        {...insight}
-      />
+      {main === "admin" ? insight : null}
+      <HomeStart home={home} online={online} timeZone={timeZone} />
       {start.board && !editing ? (
         <PublishedWidgets
           key={start.board.id}

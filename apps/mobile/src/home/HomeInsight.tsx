@@ -18,7 +18,7 @@ import { Line } from "./HomeWidgets";
 import { homeInsightView } from "./insight.ts";
 import type { PhoneHome } from "./phone-home.ts";
 
-export interface HomeInsightActions {
+interface HomeInsightActions {
   /** Opens the jobs behind the change, on the dates observed. */
   onOpenJobs: (dates: BacklogRange) => void;
   /** Opens Backlog in Reports on the dates observed. */

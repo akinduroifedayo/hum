@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/web";
 import {
-  type AskScope,
   createHomeShortcuts,
   crewHomeView,
   currentSite,
@@ -8,7 +7,9 @@ import {
   type HoldReason,
   type HomeDestinations,
   homeSummary,
+  type Monitor,
   type MonitorContext,
+  type MonitorState,
   mayHere,
   monitorContext,
   monitorWidgets,
@@ -21,6 +22,7 @@ import {
 } from "@hum/session";
 import type { SiteApproval } from "@hum/session/site-home";
 import {
+  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -28,6 +30,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { AskedChart } from "../ask/ask-model.ts";
 import { createBacklogApi } from "../backlog-api.ts";
 import type { NewReport } from "../reports/library/report-library-model.ts";
 import type { RequestsApi } from "../requests-api.ts";
@@ -82,9 +85,11 @@ import {
   settleHomeInsight,
 } from "./home-insight.ts";
 import {
+  type HomeDuty,
   type HomeSectionId,
+  homeDuties,
   homeSections,
-  isRunning,
+  ownJobOf,
   type PinReport,
   splitAttention,
 } from "./home-model.ts";
@@ -136,7 +141,7 @@ export interface HomePageProps {
   onDay?: ((day: string) => void) | undefined;
   onAsk?: ((from: MonitorContext | null) => void) | undefined;
   /** Opens Ask Hum on the jobs behind one pin. */
-  onAskPin?: ((scope: AskScope) => void) | undefined;
+  onAskPin?: ((asked: AskedChart) => void) | undefined;
 }
 
 function useJobWords(
@@ -450,11 +455,14 @@ function Workspace({
           group.kind === "attention" ? group.rows : [],
         )
       : [];
+  const job = crewView?.state === "ready" ? ownJobOf(crewView.groups) : null;
+  const { reviews } = splitAttention(
+    waiting,
+    mayHere(session, "closeWorkOrders"),
+  );
   const busyWithJob =
-    (crewView?.state === "ready" &&
-      (isRunning(crewView.groups) ||
-        splitAttention(waiting, mayHere(session, "closeWorkOrders")).reviews
-          .length > 0)) ||
+    job === "running" ||
+    reviews.length > 0 ||
     (has("my_shift") &&
       (recordsOf(works) ?? []).some(
         ({ status, lead_id }) =>
@@ -499,6 +507,74 @@ function Workspace({
   const pmCard = has("pm") ? (
     <PmCard context={context} onReport={onPmReport} />
   ) : null;
+  const dutyCards = (duty: HomeDuty, from: Monitor, read: MonitorState) => {
+    switch (duty.id) {
+      case "my_shift":
+        return (
+          <ShiftSections
+            session={session}
+            personId={personId}
+            works={works}
+            holdReasons={words.reasons}
+            categories={words.categories}
+            visit={visit}
+            context={context}
+          />
+        );
+      case "crew":
+        return (
+          <CrewSections
+            show={duty.show}
+            session={session}
+            monitor={from}
+            state={read}
+            works={works}
+            beside={pmCard}
+            context={context}
+          />
+        );
+      case "site":
+        return (
+          <>
+            <SiteSections
+              session={session}
+              personId={personId}
+              jobRunning={busyWithJob}
+              visit={visit}
+              context={context}
+              onApproval={onApproval}
+            />
+            {has("site_work") ? (
+              <SiteWork monitor={from} state={read} context={context} />
+            ) : null}
+          </>
+        );
+      case "planner":
+        return (
+          <PlannerSections
+            session={session}
+            personId={personId}
+            visit={visit}
+            context={context}
+            onDay={onDay}
+          />
+        );
+      case "shortages":
+        return (
+          <ShortageSections
+            session={session}
+            personId={personId}
+            visit={visit}
+            offset={offset}
+            context={context}
+            onPickList={onPickList}
+            onReceipt={onReceipt}
+          />
+        );
+      case "admin":
+        return summary ? <AdminSummary summary={summary} /> : null;
+    }
+  };
 
   return (
     <main
@@ -718,67 +794,13 @@ function Workspace({
                   ) : null
                 }
               >
-                {has("my_shift") ? (
-                  <ShiftSections
-                    session={session}
-                    personId={personId}
-                    works={works}
-                    holdReasons={words.reasons}
-                    categories={words.categories}
-                    visit={visit}
-                    context={context}
-                  />
-                ) : null}
-                {has("crew") ? (
-                  <CrewSections
-                    session={session}
-                    monitor={monitor}
-                    state={state}
-                    works={works}
-                    beside={pmCard}
-                    context={context}
-                  />
-                ) : null}
-                {has("site") ? (
-                  <>
-                    <SiteSections
-                      session={session}
-                      personId={personId}
-                      jobRunning={busyWithJob}
-                      visit={visit}
-                      context={context}
-                      onApproval={onApproval}
-                    />
-                    {has("site_work") ? (
-                      <SiteWork
-                        monitor={monitor}
-                        state={state}
-                        context={context}
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-                {has("planner") ? (
-                  <PlannerSections
-                    session={session}
-                    personId={personId}
-                    visit={visit}
-                    context={context}
-                    onDay={onDay}
-                  />
-                ) : null}
-                {has("shortages") ? (
-                  <ShortageSections
-                    session={session}
-                    personId={personId}
-                    visit={visit}
-                    offset={offset}
-                    context={context}
-                    onPickList={onPickList}
-                    onReceipt={onReceipt}
-                  />
-                ) : null}
-                {summary ? <AdminSummary summary={summary} /> : null}
+                {homeDuties(sections, job).map((duty) => (
+                  <Fragment
+                    key={duty.id === "crew" ? `crew:${duty.show[0]}` : duty.id}
+                  >
+                    {dutyCards(duty, monitor, state)}
+                  </Fragment>
+                ))}
               </HomeDutyGroups>
               {besidePm ? null : pmCard}
               {has("backlog") ? (

@@ -207,7 +207,7 @@ const pinKey = (report: string, chart: string) => `${report}/${chart}`;
 const isLost = (error: string): error is Lost =>
   error === "signed_out" || error === "session_ended";
 
-const isRefused = (error: string) =>
+export const isRefused = (error: string) =>
   error === "not_found" ||
   error === "access_refused" ||
   error === "role_refused";

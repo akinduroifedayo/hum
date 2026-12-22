@@ -234,6 +234,31 @@ export type RoleSection =
 
 export type RoleSectionKind = RoleSection["kind"];
 
+/**
+ * How many leading groups are the person's main work, for Home's Insight to
+ * follow. 0: the plate alone is. Null: the main work is or ends in
+ * `HomePanels`, which then places the Insight itself.
+ */
+export function insightPlace(
+  sections: readonly Pick<RoleSection, "kind">[],
+  plate: boolean,
+): number | null {
+  const leading = (...kinds: RoleSectionKind[]) => {
+    const end = sections.findIndex(({ kind }) => !kinds.includes(kind));
+    return end === -1 ? sections.length : end;
+  };
+  if (sections.length === 0) return null;
+  const crew = leading("crew", "review");
+  if (crew > 0 || plate) return crew;
+  const week = leading("week");
+  if (week > 0) return week;
+  const measures = leading("siteLead", "pmCompliance", "backlog");
+  // A Manager's remaining measures and approvals follow in the panels.
+  return measures > 0 && sections[measures]?.kind !== "existing"
+    ? measures
+    : null;
+}
+
 /** DESIGN.md *One lift at most*, first first. */
 export type LiftKind = "personalWork" | "offTarget" | "stockout" | "approval";
 const liftOrder: readonly LiftKind[] = [
@@ -544,7 +569,8 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   }
   if (reviewLeads) sections.splice(sections.indexOf(review), 1);
   const underCrew =
-    sections[0]?.kind === "crew" && (plate || !mine.includes("Manager"));
+    sections[0]?.kind === "crew" &&
+    (personal.length > 0 || !mine.includes("Manager"));
   sections.splice(
     underCrew ? 1 : 0,
     0,

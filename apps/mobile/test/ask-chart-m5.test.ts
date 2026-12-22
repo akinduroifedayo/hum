@@ -542,6 +542,7 @@ describe("asking from a pinned chart on Home", () => {
     const [first] = asked;
     assert.ok(first);
     assert.deepEqual(first.origin, { kind: "pin", pin: PIN });
+    assert.deepEqual(first.source, { report: REPORT, chart: CHART });
     assert.deepEqual(first.scope, {
       source: "home",
       filters: { ...none, location: LINE },
@@ -643,8 +644,9 @@ it("starts a new conversation in the shell, and only where AI answers", () => {
   );
   assert.match(
     shell,
-    /setAskedChart\(asked\);\s*ask\.session\.start\(asked\.scope\);/,
+    /setAskedChart\(asked\);\s*ask\.startChart\(asked, askedTitle\(asked\.origin, homeLayout\)\);/,
   );
+  assert.match(shell, /if \(chartUnseen\) askTalk\?\.synced\(\);/);
   assert.match(
     shell,
     /onAskChart=\{\s*homeAskDates !== undefined && status\.connection === "online"\s*\? askChart\s*: undefined\s*\}/,

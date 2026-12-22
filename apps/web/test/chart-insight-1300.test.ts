@@ -716,6 +716,36 @@ describe("a chart's Ask Hum scope", () => {
     );
   });
 
+  it("carries a chosen asset or priority, beside the chart's own filters", () => {
+    const live = resultAt(AT, LINE_3);
+    const filters = { ...openingBacklogView.filters, location: LINE_3 };
+    for (const field of ["asset", "priority"] as const)
+      assert.deepEqual(chartAskScope("reports", live, { field, key: "1" }), {
+        source: "reports",
+        filters: { ...filters, [field]: "1" },
+        from: null,
+      });
+    const dated = { ...live, period: period(true) };
+    assert.deepEqual(
+      chartAskScope("reports", dated, { field: "priority", key: "1" }),
+      {
+        source: "reports",
+        filters: { ...filters, priority: "1" },
+        from: EARLIER,
+        to: AT,
+      },
+    );
+  });
+
+  it("offers none for a chosen group Backlog can't be filtered by", () => {
+    const live = resultAt(AT);
+    for (const choice of [
+      { field: "status", key: "approved" },
+      { field: "asset", key: null },
+    ] as const)
+      assert.equal(chartAskScope("reports", live, choice), null);
+  });
+
   it("offers none for a formula or another measure", () => {
     const live = resultAt(AT);
     const formula = { ...live.chart, calculation: {} } as typeof live.chart;
@@ -890,10 +920,11 @@ describe("the Shell", () => {
   const shell = readFileSync(new URL("shell/Shell.tsx", src), "utf8");
 
   it("gives Home's pins and both report pages the one conversation", () => {
-    assert.match(shell, /onAskPin=\{ask\.enabled \? ask\.open : undefined\}/);
-    assert.equal(
-      shell.match(/onAsk=\{ask\.enabled \? ask\.open : undefined\}/g)?.length,
-      2,
+    assert.match(
+      shell,
+      /onAskPin=\{ask\.enabled \? ask\.openChart : undefined\}/,
     );
+    const pages = /onAsk=\{ask\.enabled \? ask\.openChart : undefined\}/g;
+    assert.equal(shell.match(pages)?.length, 2);
   });
 });

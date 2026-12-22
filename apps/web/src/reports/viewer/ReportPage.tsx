@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/web";
 import {
-  type AskScope,
   type ConnectedReportChart,
   connectReportCharts,
   projectReportChart,
@@ -16,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { chartAskScope } from "../../ask/ask-model.ts";
+import { type AskedChart, chartAskScope } from "../../ask/ask-model.ts";
 import { momentText } from "../../audit-model.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
@@ -68,7 +67,7 @@ interface PageProps {
   onOpenBuilder: (reportId: string) => void;
   onOpenOrder?: (id: string) => void;
   /** Asks in the shell's Ask Hum panel about one chart's jobs. */
-  onAsk?: ((scope: AskScope) => void) | undefined;
+  onAsk?: ((asked: AskedChart) => void) | undefined;
 }
 
 export function BackButton({
@@ -307,7 +306,7 @@ function OpenReport({
       run !== null &&
       chart.effect !== "filter" &&
       chart.effect !== "incomplete";
-    const scope = chartAskScope("reports", whole);
+    const scope = chartAskScope("reports", whole, own);
     const row = (
       <div className="rvw-row">
         {group !== null && groups.length > 0 ? (
@@ -365,7 +364,15 @@ function OpenReport({
             name={name}
             timeZone={timeZone}
             online={online}
-            onAsk={onAsk && scope ? () => onAsk(scope) : undefined}
+            onAsk={
+              onAsk && scope
+                ? () =>
+                    onAsk({
+                      origin: { kind: "report", report: report.id, chart: id },
+                      scope,
+                    })
+                : undefined
+            }
             onRefused={() => void viewer.recheck()}
           />
         ) : null}

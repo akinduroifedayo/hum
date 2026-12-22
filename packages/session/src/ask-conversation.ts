@@ -4,6 +4,7 @@ import {
   type AskOutcome,
   type AskRequest,
   type AskScope,
+  type AskSource,
   askAnswersScope,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
@@ -49,6 +50,7 @@ interface Verified {
 
 interface Thread {
   scope: AskScope;
+  source: AskSource | null;
   view: AskView;
   access: string | null;
   questions: string[];
@@ -98,19 +100,27 @@ export function askConversation({
     current.busy = true;
     changed();
     let outcome: AskOutcome;
+    let sourceNames: string[] = [];
     try {
       outcome = await send(reader.siteId, {
         scope: current.scope,
         access: current.access,
         questions,
       });
+      if (mine !== generation) return null;
+      if (outcome.state === "ready" && current.source) {
+        const source = await current.source();
+        if (source.state === "open") sourceNames = source.names;
+        else outcome = source;
+      }
     } catch {
       outcome = { state: "unverified" };
     }
     if (mine !== generation) return null;
     current.busy = false;
     if (outcome.state === "ready") {
-      const { access, names, as_of, answers } = outcome;
+      const { access, as_of, answers } = outcome;
+      const names = [...sourceNames, ...outcome.names];
       const turns = questions.flatMap((question, i) => {
         const answer = answers[i];
         return answer ? [{ question, answer }] : [];
@@ -167,12 +177,16 @@ export function askConversation({
       clear(null);
     },
 
-    /** Opens a new conversation about `scope`, in place of any other. */
-    start(scope: AskScope): void {
+    /**
+     * Opens a new conversation about `scope`, in place of any other. `source`
+     * is read again with every check, and losing it ends the conversation.
+     */
+    start(scope: AskScope, source: AskSource | null = null): void {
       if (!reader) return;
       ended = null;
       thread = {
         scope,
+        source,
         view: "open",
         access: null,
         questions: [],

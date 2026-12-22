@@ -67,7 +67,11 @@ import {
   type AskParts,
   useAskPage,
 } from "../ask/AskHum";
-import { type AskedChart, askedChartNote } from "../ask/chart-scope.ts";
+import {
+  type AskedChart,
+  askedChartNote,
+  askedTitle,
+} from "../ask/chart-scope.ts";
 import { askPmFilters, askPmNote } from "../ask/pm-scope.ts";
 import {
   askReviewStands,
@@ -96,6 +100,7 @@ import {
   type LeadReport,
   leadOn,
 } from "../flags/tip.ts";
+import { HomeInsight } from "../home/HomeInsight";
 import { HomePanels, SiteLeadCard } from "../home/HomePanels";
 import { HomeEditButton } from "../home/HomeWidgets";
 import { InsightJobs } from "../home/InsightJobs";
@@ -104,6 +109,7 @@ import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
 import { backlogAskDates, type PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
 import {
+  insightPlace,
   type RoleSection,
   type RoleTodayInput,
   roleTodayOf,
@@ -2352,6 +2358,19 @@ function Frame({
     customState?.kind === "open"
       ? customState.report.name
       : t("mobile.customReport.library.title");
+  const askTalk = ask?.session;
+  const chartNote = ask
+    ? askedChartNote(askedChart, ask.state, {
+        report: customState?.kind === "open" ? customState : null,
+        pins: homeMonitor && homeMonitor.lost === null ? homeMonitor.pins : [],
+        layout: homeLayout,
+      })
+    : null;
+  const chartUnseen = askedChart !== null && chartNote === null;
+  // The page may have just been refused, so the conversation is checked too.
+  useEffect(() => {
+    if (chartUnseen) askTalk?.synced();
+  }, [chartUnseen, askTalk]);
   const askedFrom =
     pmTrail.length > 0
       ? (shownPm?.code ?? pmCopy.title)
@@ -2389,14 +2408,7 @@ function Frame({
                 ? askPmNote(complianceFilters)
                 : null
             }
-            chartNote={askedChartNote(askedChart, ask.state, {
-              report: customState?.kind === "open" ? customState : null,
-              pins:
-                homeMonitor && homeMonitor.lost === null
-                  ? homeMonitor.pins
-                  : [],
-              layout: homeLayout,
-            })}
+            chartNote={chartNote}
             timeZone={site.time_zone}
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
@@ -2459,7 +2471,7 @@ function Frame({
     ? (asked: AskedChart) => {
         ask.setTyped("");
         setAskedChart(asked);
-        ask.session.start(asked.scope);
+        ask.startChart(asked, askedTitle(asked.origin, homeLayout));
       }
     : undefined;
   const myRequests = ownRequests ? (
@@ -2656,7 +2668,36 @@ function Frame({
         alone={alone}
       />
     ) : null;
-  const homePanels = (sections: readonly RoleSection[], edit?: ReactNode) =>
+  const homeInsight = phoneHome ? (
+    <HomeInsight
+      home={phoneHome}
+      timeZone={site.time_zone}
+      online={status.connection === "online"}
+      onOpenJobs={(dates) =>
+        setInsightIn({
+          home: phoneHome,
+          jobs: phoneHome.insightJobs(dates),
+        })
+      }
+      onOpenReport={
+        backlog && backlogChange
+          ? (dates) => {
+              backlog.visit(openingBacklogView);
+              if (status.connection === "online")
+                backlogChange.compare(dates, "jobs");
+              else backlogChange.show("jobs");
+              setBacklogSite(site.id);
+            }
+          : undefined
+      }
+      onAsk={status.connection === "online" ? askBacklog : undefined}
+    />
+  ) : null;
+  const homePanels = (
+    sections: readonly RoleSection[],
+    edit?: ReactNode,
+    plate = false,
+  ) =>
     phoneHome ? (
       <HomePanels
         home={phoneHome}
@@ -2666,24 +2707,8 @@ function Frame({
         online={status.connection === "online"}
         sections={sections}
         edit={edit}
-        insight={{
-          onOpenJobs: (dates) =>
-            setInsightIn({
-              home: phoneHome,
-              jobs: phoneHome.insightJobs(dates),
-            }),
-          onOpenReport:
-            backlog && backlogChange
-              ? (dates) => {
-                  backlog.visit(openingBacklogView);
-                  if (status.connection === "online")
-                    backlogChange.compare(dates, "jobs");
-                  else backlogChange.show("jobs");
-                  setBacklogSite(site.id);
-                }
-              : undefined,
-          onAsk: status.connection === "online" ? askBacklog : undefined,
-        }}
+        plate={plate}
+        insight={insightPlace(sections, plate) === null ? homeInsight : null}
         onOpenWorkOrder={openHomeOrder}
         onOpenBacklog={(view) => {
           if (!backlog) return;
@@ -3284,6 +3309,7 @@ function Frame({
                   entry={myRequests}
                   edit={editHome(false)}
                   panels={homePanels(roleFrame.sections)}
+                  insight={homeInsight}
                   existing={
                     workOrders ? (
                       workList
@@ -3309,7 +3335,13 @@ function Frame({
                             sections={under.sections}
                             timeZone={site.time_zone}
                             existing={null}
-                            panels={homePanels(under.sections, editHome(true))}
+                            plate
+                            panels={homePanels(
+                              under.sections,
+                              editHome(true),
+                              true,
+                            )}
+                            insight={homeInsight}
                             {...roleActions}
                           />
                         ) : null;

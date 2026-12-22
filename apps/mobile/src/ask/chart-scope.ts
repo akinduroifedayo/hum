@@ -3,6 +3,7 @@ import {
   type AskScope,
   type AskState,
   askDatesOf,
+  askGroupFilter,
   type BacklogFilters,
   backlogFilterFields,
   type ChartDays,
@@ -12,6 +13,7 @@ import {
   explainReportChart,
   type HomeLayout,
   type MonitorState,
+  type ReportChart,
   type ReportPick,
   type ReportResult,
 } from "@hum/session";
@@ -29,6 +31,11 @@ export type ChartOrigin =
 
 export interface AskedChart {
   origin: ChartOrigin;
+  /** The published chart a pin showed. The same pin can be given another. */
+  source: AskableChart["source"];
+  /** A chart published again with another measure is no longer this one. */
+  measure: ReportChart["measure"];
+  calculation: ReportChart["calculation"];
   scope: AskScope;
   /** The chart, its dates and which of its filters the answers use. */
   note: string;
@@ -52,19 +59,6 @@ const fields: readonly ChartFilterField[] = [
   "part",
   "storeroom",
 ];
-
-/** A group that means the same as the Backlog filter of its name. */
-function choiceFilter(choice: ReportPick | null): ChartFilters | null {
-  if (!choice || choice.key === null) return null;
-  switch (choice.field) {
-    case "asset":
-      return { asset: choice.key };
-    case "priority":
-      return { priority: choice.key };
-    default:
-      return null;
-  }
-}
 
 /** `none` asks for records without one, which Backlog can't filter by. */
 const named = (value: string | undefined): string | null =>
@@ -101,7 +95,7 @@ export function askAboutChart(
   },
 ): AskedChart {
   const { filters: held, dates } = explainReportChart(result);
-  const chosen = choiceFilter(choice);
+  const chosen = choice && askGroupFilter(choice);
   const all: ChartFilters = { ...held, ...chosen };
   const filters: BacklogFilters = {
     asset: named(all.asset),
@@ -116,6 +110,9 @@ export function askAboutChart(
   );
   return {
     origin,
+    source,
+    measure: result.chart.measure,
+    calculation: result.chart.calculation,
     scope: {
       source: origin.kind === "pin" ? "home" : "reports",
       filters,
@@ -165,6 +162,16 @@ export function askOpenChart(
   );
 }
 
+/** The person's own name for the pin a chart was asked from, if they gave one. */
+export const askedTitle = (
+  origin: ChartOrigin,
+  layout: ChartsShown["layout"],
+): string | null =>
+  origin.kind === "pin"
+    ? (layout?.design.widgets.find(({ pin_id }) => pin_id === origin.pin)
+        ?.title ?? null)
+    : null;
+
 function askedAgain(
   origin: ChartOrigin,
   { report, pins, layout }: ChartsShown,
@@ -174,10 +181,8 @@ function askedAgain(
       ? askOpenChart(report, origin.chart)
       : null;
   const slot = pins.find(({ id }) => id === origin.pin)?.slot;
-  const look = layout?.design.widgets.find(
-    ({ pin_id }) => pin_id === origin.pin,
-  );
-  const chart = slot && askableChart(origin.pin, slot, look?.title ?? null);
+  const chart =
+    slot && askableChart(origin.pin, slot, askedTitle(origin, layout));
   return chart ? askAboutChart(origin, chart) : null;
 }
 

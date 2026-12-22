@@ -31,6 +31,7 @@ import {
 } from "./arrange.ts";
 import {
   askableChart,
+  type LineTone,
   type PinOpening,
   type WidgetFace,
   widgetFace,
@@ -502,13 +503,7 @@ function SectionHeading({
   );
 }
 
-export function Line({
-  tone,
-  text,
-}: {
-  tone: "amber" | "clear" | null;
-  text: string;
-}) {
+export function Line({ tone, text }: { tone: LineTone; text: string }) {
   const { colors } = useShell();
   const color =
     tone === "amber"
@@ -520,7 +515,7 @@ export function Line({
     <View style={styles.line}>
       {tone ? (
         <Icon
-          name={tone === "amber" ? "warning" : "check"}
+          name={tone === "clear" ? "check" : "warning"}
           size={16}
           color={color}
         />
