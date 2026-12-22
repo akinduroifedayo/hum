@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type BacklogView,
   createHomeShortcuts,
   crewHomeView,
   type HomeDestinations,
@@ -7,6 +8,7 @@ import {
   type MonitorState,
   movementMoney,
   openingBacklogView,
+  type PmComplianceViewSettings,
   type Session,
   siteClock,
   spokenText,
@@ -48,8 +50,8 @@ export interface HomePanelsProps {
   /** What Home already draws, so no measure shows twice. */
   sections: readonly RoleSection[];
   onOpenWorkOrder: (id: string) => void;
-  onOpenBacklog: () => void;
-  onOpenCompliance: () => void;
+  onOpenBacklog: (view: BacklogView) => void;
+  onOpenCompliance: (view: PmComplianceViewSettings) => void;
   /** Opens a purchase in its review. Without it the purchases only show. */
   onOpenApproval?: ((approval: SiteApproval) => void) | undefined;
   /** What the phone can open for an Admin. */

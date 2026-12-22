@@ -2,11 +2,13 @@
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
 import { t } from "@hum/i18n/mobile";
 import {
+  type BacklogView,
   type HomeLayoutDraft,
   type HomePinSize,
   type HomeView,
   homeScreen,
   openHomeLayout,
+  type PmComplianceViewSettings,
   plainHomeDesign,
   siteClock,
   spokenText,
@@ -86,8 +88,8 @@ export function HomeWidgets({
 }: {
   home: Arranging;
   timeZone: string;
-  onOpenBacklog: () => void;
-  onOpenCompliance: () => void;
+  onOpenBacklog: (view: BacklogView) => void;
+  onOpenCompliance: (view: PmComplianceViewSettings) => void;
 }) {
   const { colors, platform } = useShell();
   const shown = useSyncExternalStore(monitor.subscribe, monitor.current);
@@ -158,16 +160,23 @@ export function HomeWidgets({
       true,
     );
   };
-  const opener = (face: WidgetFace) => {
-    if (changing || face.state !== "shown") return null;
-    return face.opens === "backlog"
-      ? { label: t("mobile.home.m5.backlog.report"), onPress: onOpenBacklog }
-      : face.opens === "pm_compliance"
-        ? {
-            label: t("mobile.home.m5.widgets.openCompliance"),
-            onPress: onOpenCompliance,
-          }
-        : null;
+  const openPin = (id: string) => {
+    const now = monitor.current();
+    const slot = now.pins.find((pin) => pin.id === id)?.slot;
+    const opens = now.lost === null && slot ? widgetFace(id, slot).opens : null;
+    if (opens?.kind === "backlog") onOpenBacklog(opens.view);
+    else if (opens?.kind === "pm_compliance") onOpenCompliance(opens.view);
+    else void monitor.retryPin(id);
+  };
+  const opener = ({ id, opens }: WidgetFace) => {
+    if (changing || !opens) return null;
+    return {
+      label:
+        opens.kind === "backlog"
+          ? t("mobile.home.m5.backlog.report")
+          : t("mobile.home.m5.widgets.openCompliance"),
+      onPress: () => openPin(id),
+    };
   };
   const warnings = changing
     ? []

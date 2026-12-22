@@ -353,7 +353,7 @@ describe("a compact widget", () => {
     id: "pin-1",
     name: "Line backlog",
     state: "shown",
-    opens: "backlog",
+    opens: { kind: "backlog", view: session.openingBacklogView },
     value: "6 work orders",
     detail: "Labour hours: 6.0 h",
     lines: [{ key: "count", text: "Over target", tone: "amber" }],

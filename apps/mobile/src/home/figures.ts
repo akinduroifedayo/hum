@@ -1,11 +1,13 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type BacklogView,
   formatHours,
   type MonitorPin,
   type MonitorPinCard,
   type MonitorSlot,
   monitorPinCard,
   movementMoney,
+  type PmComplianceViewSettings,
   type ReportFigure,
   type ReportGap,
   type ReportProjection,
@@ -230,6 +232,11 @@ export interface WidgetBar {
   share: number;
 }
 
+/** The report behind a pin, with the settings its figures were read with. */
+export type PinOpening =
+  | { kind: "backlog"; view: BacklogView }
+  | { kind: "pm_compliance"; view: PmComplianceViewSettings };
+
 export interface WidgetFace {
   id: string;
   name: string;
@@ -240,7 +247,8 @@ export interface WidgetFace {
     | "expired"
     | "source_removed"
     | "unavailable";
-  opens: "backlog" | "pm_compliance" | null;
+  /** Null while stale: the pin or the access behind it may have changed. */
+  opens: PinOpening | null;
   value: string | null;
   detail: string | null;
   lines: { key: string; text: string; tone: Tone }[];
@@ -336,7 +344,7 @@ function faceBody(card: Shown, fresh: boolean): FaceBody {
   const toned = (tone: Tone) => (fresh ? tone : null);
   if ("report" in card)
     return {
-      opens: "backlog",
+      opens: { kind: "backlog", view: card.view },
       value: card.measures[0],
       detail: card.measures[1],
       lines: card.targets.map((line) => ({
@@ -360,7 +368,7 @@ function faceBody(card: Shown, fresh: boolean): FaceBody {
     const text = present([target, state]).join(" · ");
     const missed = judgement?.state === "below_target";
     return {
-      opens: "pm_compliance",
+      opens: { kind: "pm_compliance", view: card.view },
       value:
         site.rate === null ? t("mobile.home.m5.noData") : rateText(site.rate),
       detail: site.rate === null ? complianceCopy.nothingDue : homeDetail(site),
@@ -455,6 +463,7 @@ export function widgetFace(
   return {
     ...bare("shown", name),
     ...body,
+    opens: stale ? null : body.opens,
     warning: missed
       ? ((body.lines.find(({ tone }) => tone === "amber") ?? body.lines[0])
           ?.text ?? null)

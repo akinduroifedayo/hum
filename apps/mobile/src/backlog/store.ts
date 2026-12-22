@@ -26,6 +26,9 @@ export interface BacklogCopyStore<T> {
 export interface BacklogStore extends BacklogCopyStore<Backlog> {
   view(): BacklogView;
   show(view: BacklogView): void;
+  /** Shows a Home pin's view until `leave` puts back the one before it. */
+  visit(view: BacklogView): void;
+  leave(): void;
   /**
    * A site setting saved, so an answer to a read sent before it no longer
    * counts. Asks again, unless nothing has asked for Backlog yet.
@@ -129,18 +132,31 @@ export function backlogCopyStore<T>({
 
 export function backlogStore(options: CopyOptions<Backlog>): BacklogStore {
   let view = openingBacklogView;
+  let before: BacklogView | null = null;
   const { changed, ...copy } = backlogCopyStore({
     ...options,
     onGone: () => {
       view = openingBacklogView;
+      before = null;
     },
   });
+  const show = (next: BacklogView) => {
+    view = next;
+    changed();
+  };
   return {
     ...copy,
     view: () => view,
-    show: (next) => {
-      view = next;
-      changed();
+    show,
+    visit: (next) => {
+      before ??= view;
+      show(next);
+    },
+    leave: () => {
+      if (!before) return;
+      const back = before;
+      before = null;
+      show(back);
     },
     settingSaved: () => {
       if (copy.read().status !== "idle") void copy.load(true);

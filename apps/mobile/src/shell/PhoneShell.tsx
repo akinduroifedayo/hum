@@ -1551,6 +1551,9 @@ function Frame({
   useEffect(() => {
     setBacklogSite((was) => (readsBacklog && was === site.id ? was : null));
   }, [readsBacklog, site.id]);
+  useEffect(() => {
+    if (!backlogOpen) backlog?.leave();
+  }, [backlogOpen, backlog]);
   const reportOpen = complianceOpen || backlogOpen;
   const linksOrders = reportOpen || tab === "reports";
   const orders = workOrders?.orders;
@@ -2536,8 +2539,16 @@ function Frame({
         sections={sections}
         edit={edit}
         onOpenWorkOrder={openHomeOrder}
-        onOpenBacklog={roleActions.onOpenBacklog}
-        onOpenCompliance={roleActions.onOpenCompliance}
+        onOpenBacklog={(view) => {
+          if (!backlog) return;
+          backlog.visit(view);
+          setBacklogSite(site.id);
+        }}
+        onOpenCompliance={(view) => {
+          if (!compliance) return;
+          setComplianceView(view);
+          setComplianceSite(site.id);
+        }}
         onOpenApproval={
           showPurchase && (({ kind, id }) => showPurchase({ kind, id }))
         }
