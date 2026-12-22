@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import {
   type ColorTokenName,
+  depth,
   resolveColor,
   type Scheme,
 } from "../../../packages/tokens/src/tokens.ts";
@@ -12,8 +13,8 @@ import {
 // #796 (#661 follow-up): web skeletons were drawn in --bg-tray, which is the
 // page ground in dark (1.00:1) and ~1.00:1 on the light ground. Every
 // placeholder fill reads --bg-skeleton, and every ground it sits on must keep
-// at least 1.10:1 against it, unrounded, in both themes. DESIGN.md: never
-// directly on dark --bg-elevated.
+// at least 1.10:1 against it, unrounded, in both themes. The current DESIGN.md
+// palette also supports skeletons on dark --bg-elevated.
 
 const src = new URL("../src/", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, src), "utf8");
@@ -73,7 +74,7 @@ type Host = {
   fills?: FillRef[];
   /** Each proof is a source file and the pattern that must match in it. */
   proofs: [file: string, pattern: RegExp][];
-  grounds: Ground[];
+  grounds: Ground[] | ((scheme: Scheme) => Ground[]);
 };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -131,7 +132,7 @@ const rails = (name: string, tsx: [string, RegExp]): Host => ({
 const own = (
   name: string,
   proofs: [string, RegExp][],
-  grounds: Ground[],
+  grounds: Host["grounds"],
   fills?: FillRef[],
 ): Host => ({ name, proofs, grounds, fills });
 
@@ -160,6 +161,40 @@ const ASSET_RECORD_PAINT = cssPaint(
 );
 const assetRecordPage = (name: string): Host =>
   own(name, [ASSET_RECORD_PAINT], ["bg-ground"]);
+
+const WASHED_PAINT = [
+  "shell.css",
+  /\.shell-sheet\.is-washed,\s*\.is-washed \.wash-ground\s*\{[^}]*background:\s*var\(--bg-ground\)/,
+] satisfies Host["proofs"][number];
+const HOME_FRAME = [
+  "home/HomePage.tsx",
+  /className="shell-sheet is-washed home-sheet"/,
+] satisfies Host["proofs"][number];
+const HOME_CARD = [
+  "home/HomeParts.tsx",
+  /className="home-card"\s+data-span=\{span\}\s+data-lifted=\{lifted \|\| undefined\}/,
+] satisfies Host["proofs"][number];
+const homeCard = (name: string, ...proofs: Host["proofs"]) =>
+  own(
+    name,
+    [HOME_CARD, cssPaint("home/home.css", ".home-card", "bg-sheet"), ...proofs],
+    ["bg-sheet"],
+  );
+const liftedHomeCard = (name: string, ...proofs: Host["proofs"]) =>
+  own(
+    name,
+    [
+      HOME_CARD,
+      [
+        "home/home.css",
+        /\.home-card\[data-lifted\]\s*\{[^}]*background:\s*var\(--lift-bg\)/,
+      ],
+      ...proofs,
+    ],
+    (scheme) => [depth[scheme].lift.surface],
+  );
+const homeGround = (name: string, ...proofs: Host["proofs"]) =>
+  own(name, [WASHED_PAINT, HOME_FRAME, ...proofs], ["bg-ground"]);
 
 /**
  * Every web file that draws a placeholder, with each host it sits on and the
@@ -392,6 +427,121 @@ const hosts: Record<string, Host[]> = {
   "hold-reasons/HoldReasonsPage.tsx": [
     sheet("Hold reasons", ["hold-reasons/HoldReasonsPage.tsx", /shell-sheet/]),
   ],
+  "home/HomeBar.tsx": [
+    homeGround("Published layout opening on Home", [
+      "home/HomePage.tsx",
+      /shown\?\.kind === "default" \? \(\s*<PublishedHome/,
+    ]),
+    homeCard("Published layout preview inside the layout chooser", [
+      "home/HomeBar.tsx",
+      /<HomeCard title=\{t\("web.home.choose.title"\)\}[\s\S]*?<PublishedHome\s+key=\{preview\}/,
+    ]),
+  ],
+  "home/HomeDuties.tsx": [
+    homeCard(
+      "Site measures, breakdown, approvals and duty loading cards",
+      [
+        "home/HomeDuties.tsx",
+        /<HomeCard title=\{name\} span=\{approvals \? "wide" : "full"\}>[\s\S]*?<SkeletonLines[\s\S]*?<Breakdown/,
+      ],
+      [
+        "home/HomeDuties.tsx",
+        /approvals\.status === "loading" && approvals\.rows\.length === 0 \? \(\s*<SkeletonLines/,
+      ],
+      [
+        "home/HomeDuties.tsx",
+        /<HomeCard title=\{name\} span="full">[\s\S]*?<SkeletonLines/,
+      ],
+    ),
+  ],
+  "home/HomePage.tsx": [
+    homeGround("Home role sections before their data arrives", [
+      "home/HomePage.tsx",
+      /<div className="home-grid" inert=\{isEditing\}>[\s\S]*?\) : \(\s*<SkeletonLines\s+label=\{t\("web.home.loading", \{ name: t\("web.home.title"\) \}\)\}/,
+    ]),
+  ],
+  "home/HomeParts.tsx": [
+    homeCard(
+      "Loading rows shared by Home cards",
+      [
+        "home/HomeParts.tsx",
+        /return <SkeletonLines label=\{t\("web.home.loading", \{ name \}\)\} \/>/,
+      ],
+      [
+        "home/HomePage.tsx",
+        /<HomeCard\s+title=\{t\("web.home.backlog.title"\)\}[\s\S]*?<SlotBody/,
+      ],
+      [
+        "home/HomeDuties.tsx",
+        /<HomeCard\s+title=\{name\}\s+count=\{slot\.value\?\.data\.orders\.length\}[\s\S]*?<SlotBody/,
+      ],
+      ["home/HomeBacklog.tsx", /<HomeCard[\s\S]*?<SlotBody/],
+      ["home/HomePins.tsx", /<HomeCard[\s\S]*?<SlotBody/],
+    ),
+  ],
+  "home/HomePins.tsx": [
+    homeCard("Published Home widget loading", [
+      "home/HomePins.tsx",
+      /<HomeCard title=\{name\} span="full">\s*\{widget\.kind === "pm_compliance"[\s\S]*?<SkeletonLines/,
+    ]),
+  ],
+  "home/HomeRequests.tsx": [
+    homeGround(
+      "Requests waiting for the Home controller",
+      ["home/HomePage.tsx", /first === "requests" \? \(\s*<RequestsHome/],
+      [
+        "home/HomeRequests.tsx",
+        /if \(!store \|\| !state\)\s*return <SkeletonLines/,
+      ],
+    ),
+    homeCard("My requests list loading", [
+      "home/HomeRequests.tsx",
+      /!state\.loaded \? \([\s\S]*?<SkeletonLines/,
+    ]),
+    liftedHomeCard(
+      "Report a problem, loading places or a form",
+      [
+        "home/HomeRequests.tsx",
+        /<HomeCard\s+title=\{t\("web.home.requests.report"\)\}\s+span="full"\s+lifted[\s\S]*?<PlaceReport[\s\S]*?places\.kind === "loading" \? \(\s*<SkeletonLines/,
+      ],
+      [
+        "home/HomeRequests.tsx",
+        /if \(label\.kind === "loading"\)\s*return <SkeletonLines/,
+      ],
+    ),
+  ],
+  "home/HomeWork.tsx": [
+    homeCard(
+      "Crew, shift and guest loading cards",
+      [
+        "home/HomeWork.tsx",
+        /<HomeCard title=\{name\} span=\{beside \? "wide" : "full"\}>[\s\S]*?<SkeletonLines/,
+      ],
+      [
+        "home/HomeWork.tsx",
+        /<HomeCard title=\{name\} span="full">[\s\S]*?<SkeletonLines/,
+      ],
+      [
+        "home/HomeWork.tsx",
+        /count=\{today \? orders\.length : undefined\}[\s\S]*?<SkeletonLines/,
+      ],
+    ),
+    homeCard("Selected shift job detail before loading", [
+      "home/HomeWork.tsx",
+      /detail\.state === "loading" \? \(\s*<SkeletonLines/,
+    ]),
+    liftedHomeCard(
+      "Selected running shift job detail before loading",
+      [
+        "home/HomeWork.tsx",
+        /lifted=\{selected\.order\.status === "in_progress"\}\s*>\s*<JobDetail/,
+      ],
+      [
+        "home/HomeWork.tsx",
+        /detail\.state === "loading" \? \(\s*<SkeletonLines/,
+      ],
+    ),
+  ],
   "labour/LabourSettingsPage.tsx": [
     sheet("Labour settings", [
       "labour/LabourSettingsPage.tsx",
@@ -602,6 +752,23 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "reports/builder/ReportBuilder.tsx": [
+    own(
+      "Report builder opening on the washed page",
+      [
+        WASHED_PAINT,
+        [
+          "reports/viewer/ReportAuthoringPage.tsx",
+          /className="shell-sheet pmc-sheet is-washed rvw-builder"[^>]*>\s*\{view \? \(\s*<ReportBuilderView/,
+        ],
+        [
+          "reports/builder/ReportBuilder.tsx",
+          /view\.state === "opening"\)\s*return <SkeletonLines/,
+        ],
+      ],
+      ["bg-ground"],
+    ),
+  ],
   "reports/delivery/ReportDelivery.tsx": [
     own(
       "Report file sheet",
@@ -613,6 +780,74 @@ const hosts: Record<string, Host[]> = {
     own(
       "Report schedules and their delivery log, in the export sheet",
       [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/viewer/RecordsSheet.tsx": [
+    own(
+      "Report records in the side sheet",
+      [
+        cssPaint("week.css", ".wk-sheet", "bg-sheet"),
+        [
+          "planner/WeekSheet.tsx",
+          /className="wk-sheet"[\s\S]*?className="wk-sheet-body"[\s\S]*?\{children\}/,
+        ],
+        [
+          "reports/viewer/RecordsSheet.tsx",
+          /<WeekSheet[\s\S]*?state\.loading \? \(\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/viewer/ReportBody.tsx": [
+    own(
+      "Report chart waiting in its card",
+      [
+        paint(".wash-card", "bg-sheet"),
+        [
+          "reports/viewer/ReportBody.tsx",
+          /rvw-block is-chart wash-card[^>]*>[\s\S]*?\{chartBlock\(id\)\}/,
+        ],
+        ["reports/viewer/ReportBody.tsx", /className="hum-skeleton rvw-wait"/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/viewer/ReportPage.tsx": [
+    own(
+      "Report opening in its card",
+      [
+        paint(".wash-card", "bg-sheet"),
+        [
+          "reports/viewer/ReportPage.tsx",
+          /className="pmc-card wash-card">\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-sheet"],
+    ),
+    own(
+      "Report draft opening on the washed page",
+      [
+        WASHED_PAINT,
+        [
+          "reports/viewer/ReportPage.tsx",
+          /className="shell-sheet pmc-sheet is-washed rvw"[\s\S]*?className="rvw-main"[\s\S]*?author\?\.state === "opening" \? \(\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-ground"],
+    ),
+  ],
+  "reports/viewer/ReportSnapshotPage.tsx": [
+    own(
+      "Report snapshot opening in its card",
+      [
+        paint(".wash-card", "bg-sheet"),
+        [
+          "reports/viewer/ReportSnapshotPage.tsx",
+          /className="pmc-card wash-card">\s*<SkeletonLines/,
+        ],
+      ],
       ["bg-sheet"],
     ),
   ],
@@ -1022,7 +1257,11 @@ describe("Web skeletons stand out from their host ground (#796)", () => {
           for (const ref of host.fills ?? [HUM]) {
             const token = fillToken(ref.css, ref.selector);
             const bar = resolveColor(scheme_(scheme, ref), token);
-            for (const ground of host.grounds) {
+            const grounds =
+              typeof host.grounds === "function"
+                ? host.grounds(scheme_(scheme, ref))
+                : host.grounds;
+            for (const ground of grounds) {
               const ratio = contrastRatio(
                 bar,
                 resolveColor(scheme_(scheme, ref), ground),
