@@ -36,7 +36,7 @@ import {
 } from "@hum/session/site-performance";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Checkbox } from "@/checkbox.tsx";
-import { writeSignal } from "../api-call.ts";
+import { automaticFetch, writeSignal } from "../api-call.ts";
 import { pageHeading } from "../focus-return.ts";
 import { createShortagesRead } from "../monitor-api.ts";
 import { createPlannerHomeRead } from "../planner-home-api.ts";
@@ -316,7 +316,8 @@ function SiteSectionsForScope({
       key: scope,
       visit,
     });
-    const timer = setInterval(() => void store.refresh(), 60_000);
+    const automatic = createSiteHomeReads(siteId, automaticFetch);
+    const timer = setInterval(() => void store.refresh(automatic), 60_000);
     return () => {
       clearInterval(timer);
       leave();
@@ -563,6 +564,7 @@ export function PlannerSections({
     createPlannerHome({
       who: () => who.current,
       read: createPlannerHomeRead(context.siteId),
+      again: createPlannerHomeRead(context.siteId, automaticFetch),
       day: visit.day,
       dataChanged: writeSignal.subscribe,
     }),

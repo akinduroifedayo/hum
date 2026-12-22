@@ -4,6 +4,8 @@ import type { GuestEndReason } from "./guests.ts";
 export const SESSION_STATUS_PATH = "/api/session/status";
 /** Answers with the session's current roles, and like the status isn't activity. */
 export const SESSION_ACCESS_PATH = `${SESSION_STATUS_PATH}?view=1`;
+/** Sent as `1` on a read a screen's timer asked for, so it isn't activity either. */
+export const AUTOMATIC_READ_HEADER = "x-hum-automatic-read";
 export const SESSION_CHECK_MS = 5_000;
 
 /** A guest's access ended (#176), and why; it carries no record content. */

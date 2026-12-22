@@ -1,3 +1,5 @@
+import { AUTOMATIC_READ_HEADER } from "@hum/session";
+
 export type Failure<E> =
   | E
   | { error: "no_connection" }
@@ -68,6 +70,17 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
 export const humFetch: Fetch = observeWrites((input, init) =>
   fetch(input, init),
 );
+
+/** `fetchImpl` for reads a timer asks for, so an unattended screen can still sign out. */
+export function automaticReads(fetchImpl: Fetch): Fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(AUTOMATIC_READ_HEADER, "1");
+    return fetchImpl(input, { ...init, headers });
+  };
+}
+
+export const automaticFetch: Fetch = automaticReads(humFetch);
 
 export function createCaller<E>(
   fetchImpl: Fetch,

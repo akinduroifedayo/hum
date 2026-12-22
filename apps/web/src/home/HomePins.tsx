@@ -83,7 +83,7 @@ import {
   type PinReport,
   pinReport,
 } from "./home-model.ts";
-import { createHomeRead, createPmRead } from "./home-read.ts";
+import { createHomeRead, createPmReads } from "./home-read.ts";
 import {
   reportFromHomeWidget,
   type WidgetStart,
@@ -1108,7 +1108,7 @@ function DefaultPm({
   context: HomeContext;
 }) {
   const store = useController(() =>
-    createHomeRead({ read: createPmRead(context.siteId, settings) }),
+    createHomeRead(createPmReads(context.siteId, settings)),
   );
   const slot = useStore(store, () => store?.current() ?? null);
   if (!store || !slot) return null;

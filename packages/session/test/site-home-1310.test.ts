@@ -331,6 +331,39 @@ describe("failed reads and lost access", () => {
   });
 });
 
+it("asks a timer's refresh through the timer's reads, and a person's through their own", async () => {
+  const asked: string[] = [];
+  const readsBy = (who: string): SiteHomeReads => ({
+    performance: async () => {
+      asked.push(`${who} performance`);
+      return ok(performance("cost"));
+    },
+    breakdown: async (measure) => {
+      asked.push(`${who} breakdown`);
+      return ok(breakdown(measure));
+    },
+    approvals: async () => {
+      asked.push(`${who} approvals`);
+      return ok(waiting);
+    },
+  });
+  const all = (who: string) => [
+    `${who} performance`,
+    `${who} approvals`,
+    `${who} breakdown`,
+  ];
+  const home = await opened("Manager", readsBy("person"));
+  await home.openBreakdown("cost");
+  asked.length = 0;
+
+  await home.refresh(readsBy("timer"));
+  assert.deepEqual(asked.splice(0), all("timer"));
+  await home.refresh();
+  assert.deepEqual(asked.splice(0), all("person"));
+  await home.openBreakdown("backlog");
+  assert.deepEqual(asked, ["person breakdown"]);
+});
+
 describe("the breakdown on Home", () => {
   it("opens over the same values and returns to the measure it came from", async () => {
     const home = await opened("Manager");

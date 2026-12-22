@@ -30,13 +30,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { automaticFetch } from "../api-call.ts";
 import type { AskedChart } from "../ask/ask-model.ts";
 import { createBacklogApi } from "../backlog-api.ts";
 import type { NewReport } from "../reports/library/report-library-model.ts";
 import type { RequestsApi } from "../requests-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
-import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { createWorkOrdersApi, type WorkOrdersApi } from "../work-orders-api.ts";
 import { BacklogAges, PmCard } from "./HomeBacklog.tsx";
 import {
   ChooseHome,
@@ -158,13 +159,16 @@ function useJobWords(
   const [reasons, setReasons] = useState<readonly HoldReason[] | null>(null);
   const missing = wanted && (categories.length === 0 || reasons === null);
   const attempt = missing ? now : null;
+  const opened = useRef(false);
   useEffect(() => {
     if (!attempt) return;
+    const from = opened.current ? createWorkOrdersApi(automaticFetch) : api;
+    opened.current = true;
     let live = true;
-    void api.timeCategories(siteId).then((res) => {
+    void from.timeCategories(siteId).then((res) => {
       if (live && res.ok) setCategories(res.value);
     });
-    void api.holdReasons(siteId).then((res) => {
+    void from.holdReasons(siteId).then((res) => {
       if (live && res.ok) setReasons(res.value.reasons);
     });
     return () => {

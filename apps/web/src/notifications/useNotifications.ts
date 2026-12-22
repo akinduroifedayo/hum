@@ -121,10 +121,10 @@ export function useNotifications({
     if (!live || !online) return;
     const timer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      void inbox.refresh(open ? undefined : "counts");
+      void inbox.refresh(open ? undefined : "counts", api?.automatic);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [inbox, live, online, open]);
+  }, [api, inbox, live, online, open]);
 
   // Try again shows the list loading until its answer lands.
   const [retrying, setRetrying] = useState(false);

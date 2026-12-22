@@ -13,6 +13,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { automaticFetch } from "../api-call.ts";
 import { createMyRequestsApi } from "../my-requests-api.ts";
 import { createMyRequests } from "../my-requests-controller.ts";
 import { ReportForm } from "../requests/RequestForm.tsx";
@@ -295,9 +296,13 @@ export function RequestsHome({
   useEffect(() => {
     if (!store) return;
     void store.refresh();
-    const timer = setInterval(() => void store.refresh(), REFRESH_MS);
+    const automatic = createMyRequestsApi(siteId, automaticFetch);
+    const timer = setInterval(
+      () => void store.refresh(automatic.read),
+      REFRESH_MS,
+    );
     return () => clearInterval(timer);
-  }, [store]);
+  }, [store, siteId]);
   const place = state?.place;
   useEffect(() => {
     if (place) visit.request = place;

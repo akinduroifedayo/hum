@@ -360,6 +360,9 @@ export interface InboxTransport {
   ): Promise<InboxAnswer>;
 }
 
+/** The asks a refresh makes. */
+export type InboxReads = Pick<InboxTransport, "list" | "waiting">;
+
 /** Where a device keeps each site's list for the next time Hum can't be reached. */
 export interface InboxShelf {
   read(siteId: string): SavedNotifications | null;
@@ -695,9 +698,9 @@ export interface NotificationInbox {
   setFilter(filter: NotificationFilter): void;
   /**
    * Tells Hum the read marks it hasn't heard, then asks again for the list
-   * and the counts, or only one of them.
+   * and the counts, or only one of them. A timer passes its own `reads`.
    */
-  refresh(only?: "feed" | "counts"): Promise<void>;
+  refresh(only?: "feed" | "counts", reads?: InboxReads): Promise<void>;
   /** The next older page. */
   loadMore(): Promise<void>;
   /** Marks rows read here at once, then tells Hum. */
@@ -791,16 +794,12 @@ export function createNotificationInbox(options: {
     return done;
   }
 
-  async function list(): Promise<void> {
+  async function list(reads: InboxReads): Promise<void> {
     const turn = feedTurn;
     const ask = ++listAsk;
     const asked = state.marks;
     const { siteId, filter } = state.view;
-    const answer = await transport.list(
-      siteId,
-      state.local ? "all" : filter,
-      null,
-    );
+    const answer = await reads.list(siteId, state.local ? "all" : filter, null);
     if (turn !== feedTurn || ask !== listAsk) return;
     if (answer.kind === "ok") {
       try {
@@ -818,7 +817,7 @@ export function createNotificationInbox(options: {
     });
   }
 
-  async function counts(): Promise<void> {
+  async function counts(reads: InboxReads = transport): Promise<void> {
     const turn = siteTurn;
     const site = state.view.siteId;
     const asks: Promise<void>[] = [];
@@ -826,7 +825,7 @@ export function createNotificationInbox(options: {
       const ask = ++unreadAsk;
       const asked = state.marks;
       asks.push(
-        transport.list(site, "unread", null).then((answer) => {
+        reads.list(site, "unread", null).then((answer) => {
           if (turn !== siteTurn || ask !== unreadAsk) return;
           if (answer.kind === "refused") {
             const access = accessOf(answer.body);
@@ -842,10 +841,10 @@ export function createNotificationInbox(options: {
         }),
       );
     }
-    if (transport.waiting) {
+    if (reads.waiting) {
       const ask = ++waitingAsk;
       asks.push(
-        transport.waiting(site).then((answer) => {
+        reads.waiting(site).then((answer) => {
           if (turn !== siteTurn || ask !== waitingAsk) return;
           if (answer.kind === "refused") {
             const access = accessOf(answer.body);
@@ -894,7 +893,7 @@ export function createNotificationInbox(options: {
       if (!state.local) feedTurn += 1;
       dispatch({ type: "filter", filter });
     },
-    async refresh(only) {
+    async refresh(only, reads = transport) {
       if (disposed) return;
       const turn = siteTurn;
       const feed = only !== "counts";
@@ -903,8 +902,8 @@ export function createNotificationInbox(options: {
       if (allMarking) await allMarking;
       if (turn !== siteTurn) return;
       await Promise.all([
-        feed ? list() : undefined,
-        only !== "feed" ? counts() : undefined,
+        feed ? list(reads) : undefined,
+        only !== "feed" ? counts(reads) : undefined,
       ]);
     },
     async loadMore() {

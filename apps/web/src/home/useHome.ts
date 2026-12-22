@@ -30,8 +30,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { writeSignal } from "../api-call.ts";
-import type { BacklogRange } from "../backlog-api.ts";
+import { automaticFetch, writeSignal } from "../api-call.ts";
+import { type BacklogRange, createBacklogApi } from "../backlog-api.ts";
 import { createHomeDefaultsApi } from "../home-defaults-api.ts";
 import { createHomeLayoutApi } from "../home-layout-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
@@ -368,6 +368,7 @@ export function useOpenInsight(
     if (!dates) return;
     const store = createHomeRead({
       read: createInsightRead(siteId, dates),
+      again: createInsightRead(siteId, dates, createBacklogApi(automaticFetch)),
       dataChanged: writeSignal.subscribe,
     });
     setReading({ dates, store });
