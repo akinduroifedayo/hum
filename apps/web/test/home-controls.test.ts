@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
 import {
+  type Backlog,
+  type BacklogOrder,
+  compareBacklog,
   homeReportPinFrom,
   newReportChart,
   type Session,
@@ -54,6 +57,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { Breakdown, SiteSections, SiteWork } = await import(
   "../src/home/HomeDuties.tsx"
 );
+const { HomeInsight } = await import("../src/home/HomeInsight.tsx");
 const { PinCard } = await import("../src/home/HomePins.tsx");
 const { ReportNotOpen } = await import("../src/reports/viewer/ReportPage.tsx");
 
@@ -324,6 +328,54 @@ describe("site performance on Home", () => {
     const old = draw("failed");
     assert.ok(old.includes(`Couldn’t refresh. Last updated ${at}`));
     assert.match(old, /<button[^>]*aria-label="Refresh [^"]+"/);
+  });
+});
+
+describe("the Insight's work orders", () => {
+  const backlog = (as_of: string, orders: BacklogOrder[]): Backlog => ({
+    state: "available",
+    site_id: "site-1",
+    as_of,
+    definition: "Definition words.",
+    orders,
+    limits: { count: null, hours: null },
+  });
+  const joined: BacklogOrder = {
+    id: "wo-1",
+    code: "WO-0001",
+    title: "Replace belt",
+    status: "approved",
+    priority: 2,
+    scheduled_day: null,
+    scheduled_shift_id: null,
+    estimated_hours: 1,
+    planned_headcount: 1,
+    labour_hours_override: null,
+    asset: null,
+    locations: [],
+    assigned: [],
+  };
+  const draw = (insightOpen: boolean) =>
+    renderToStaticMarkup(
+      createElement(HomeInsight, {
+        change: compareBacklog(
+          backlog("2026-12-15T15:00:00.000Z", []),
+          backlog("2026-12-22T15:00:00.000Z", [joined]),
+        ),
+        monitor: { retry: async () => {} },
+        visit: { insightOpen },
+        offset: () => 0,
+        context,
+        onReport: () => {},
+        onAsk: undefined,
+      }),
+    );
+
+  it("are open again after a return only if the person left them open", () => {
+    assert.match(draw(true), /aria-expanded="true"[\s\S]*Replace belt/);
+    const shut = draw(false);
+    assert.match(shut, /aria-expanded="false"/);
+    assert.doesNotMatch(shut, /Replace belt/);
   });
 });
 

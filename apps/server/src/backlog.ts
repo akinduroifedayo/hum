@@ -579,11 +579,12 @@ export function createBacklogService({
       });
     },
 
-    /** Backlog now beside Backlog at `asked`, 7 days ago unless given. */
+    /** Backlog at `until`, now unless given, beside `asked`, 7 days ago unless given. */
     async change(
       person: string,
       site: string,
       asked: string | undefined,
+      until?: string,
     ): Promise<
       | { before: BacklogAnswer; after: BacklogAnswer; insight: BacklogInsight }
       | Refused
@@ -597,9 +598,12 @@ export function createBacklogService({
             ? new Date(clock - COMPARED_MS)
             : instantOf(asked, clock);
         if (from === null) return bad("from");
+        const to = until === undefined ? null : instantOf(until, clock);
+        if (until !== undefined && (to === null || to < from)) return bad("to");
         const read = { site, limits, clock, history: "allow_missing" } as const;
         const before = await answerAt(client, read, from);
-        const after = await answerAt(client, read, null);
+        const after = await answerAt(client, read, to);
+        if (after.state !== "available") return bad("to");
         const ai = (await gateway?.ready(site, FEATURE, client)) ?? false;
         const hidden = await hidesInsights(client, person);
         return {

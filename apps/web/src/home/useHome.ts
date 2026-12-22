@@ -15,6 +15,9 @@ import {
   openHome,
   openHomeLayout,
   openingBacklogView,
+  type ShortageView,
+  type ShortageVisit,
+  shortageReturnRow,
 } from "@hum/session";
 import type { SiteMeasure } from "@hum/session/site-performance";
 import {
@@ -43,6 +46,10 @@ export interface HomeVisit {
   /** The site measure left open, and whose Home it was open on. */
   breakdown: { scope: string; measure: SiteMeasure } | null;
   offset: number;
+  /** The stock, kit or delivery row the person left from. */
+  stock: ShortageVisit | null;
+  /** Whether the Insight's work orders were open. */
+  insightOpen: boolean;
 }
 
 export const createHomeVisit = (): HomeVisit => ({
@@ -53,7 +60,21 @@ export const createHomeVisit = (): HomeVisit => ({
   follows: [],
   breakdown: null,
   offset: 0,
+  stock: null,
+  insightOpen: false,
 });
+
+/** Where to land among the shortages, once: the row left, or the nearest still there. */
+export function takeShortageReturn(
+  visit: Pick<HomeVisit, "stock">,
+  view: ShortageView,
+): { row: string | null; offset: number } | null {
+  const left = visit.stock;
+  visit.stock = null;
+  return (
+    left && { row: shortageReturnRow(left, view), offset: left.place.offset }
+  );
+}
 
 /** One visit for each person and site, kept until the page is loaded again. */
 export function createHomeVisits() {

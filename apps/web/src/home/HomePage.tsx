@@ -99,9 +99,9 @@ export interface HomePageProps {
   destinations: HomeDestinations;
   onOpenOrder?: ((id: string) => void) | undefined;
   onReports?: (() => void) | undefined;
-  /** Opens Backlog with the filters behind the Home card. */
+  /** Opens Backlog with the filters behind the Home card, and the dates and view of its change. */
   onBacklogReport?:
-    | ((from: Pick<MonitorContext, "filters">) => void)
+    | ((from: MonitorContext | Pick<MonitorContext, "filters">) => void)
     | undefined;
   onPmReport?: (() => void) | undefined;
   /** Opens the report behind a pin, with the filters the pin shows. */
@@ -603,6 +603,8 @@ function Workspace({
                 <ShortageSections
                   session={session}
                   personId={personId}
+                  visit={visit}
+                  offset={offset}
                   context={context}
                   onPickList={onPickList}
                   onReceipt={onReceipt}
@@ -616,6 +618,7 @@ function Workspace({
                 <HomeInsight
                   change={insight}
                   monitor={monitor}
+                  visit={visit}
                   offset={offset}
                   context={context}
                   onReport={onBacklogReport}

@@ -3878,7 +3878,7 @@ export function createApp({
     app.get(
       "/api/sites/:siteId/backlog/change",
       reportRoute((person, site, c) =>
-        backlog.change(person, site, c.req.query("from")),
+        backlog.change(person, site, c.req.query("from"), c.req.query("to")),
       ),
     );
     app.put(

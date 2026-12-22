@@ -8,6 +8,12 @@ import {
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
 
+/** The two instants a Backlog change compares. */
+export interface BacklogRange {
+  from: string;
+  to: string;
+}
+
 export function createBacklogApi(fetchImpl: Fetch = humFetch) {
   const call = createCaller(fetchImpl, parseReportError);
   const base = (site: string) =>
@@ -15,8 +21,13 @@ export function createBacklogApi(fetchImpl: Fetch = humFetch) {
   const limitsPath = (site: string) => `${base(site)}-limits`;
   return {
     read: (site: string) => call(base(site), { method: "GET" }, parseBacklog),
-    change: (site: string) =>
-      call(`${base(site)}/change`, { method: "GET" }, parseBacklogChange),
+    /** Compares the dates in `range`, or the last 7 days without one. */
+    change: (site: string, range: BacklogRange | null = null) =>
+      call(
+        `${base(site)}/change${range ? `?${new URLSearchParams({ from: range.from, to: range.to })}` : ""}`,
+        { method: "GET" },
+        parseBacklogChange,
+      ),
     dismiss: (site: string, as_of: string) =>
       call(
         `${base(site)}/dismissal`,

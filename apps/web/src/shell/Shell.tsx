@@ -1108,6 +1108,11 @@ export function Shell({
   };
   const backlog = useBacklog(backlogReading);
   const backlogChange = useBacklogChange(backlogReading);
+  const { compareNow: compareBacklogNow } = backlogChange;
+  const leftBacklog = settings === "reports" && reportView !== "backlog";
+  useEffect(() => {
+    if (leftBacklog) compareBacklogNow();
+  }, [leftBacklog, compareBacklogNow]);
   const openBacklogOrder = workOrders
     ? (orderId: string) => {
         openWorkOrder(orderId);
@@ -1674,6 +1679,7 @@ export function Shell({
     openFromHome("reports", () => {
       setPage("reports");
       setReportView(view);
+      compareBacklogNow();
     });
   const openPinReport = (report: PinReport) => {
     switch (report.kind) {
@@ -1691,6 +1697,12 @@ export function Shell({
           showSavedReport(report.report_id, null, report.pinned);
         });
     }
+  };
+  /** A combined order opens in Purchases; any other opens over Home itself. */
+  const openHomeReceipt = (id: string, allocated: boolean) => {
+    if (allocated)
+      openFromHome("purchases", () => openCostPurchaseOrder(id, true));
+    else openCostPurchaseOrder(id, false);
   };
   const returnHome = () => {
     if (fromHome?.stamped) history.back();
@@ -1832,6 +1844,13 @@ export function Shell({
     // PMs again from PMs goes back to the list, as the crumb does.
     if (next === "pms" && page === "pms" && !requestView)
       guard(() => pms.openList());
+    else if (next === "reports" && page !== "reports")
+      guard(() =>
+        leavePage(() => {
+          setPage("reports");
+          compareBacklogNow();
+        }),
+      );
     else if (
       next !== page ||
       requestView ||
@@ -3075,6 +3094,7 @@ export function Shell({
                     listed: null,
                   });
                 openHomeReport("backlog");
+                if ("view" in from) backlogChange.compare(from, from.view);
               }}
               onPmReport={() => {
                 pmCompliance.openView({
@@ -3095,7 +3115,7 @@ export function Shell({
                       )
                   : undefined
               }
-              onReceipt={mayPurchase ? openCostPurchaseOrder : undefined}
+              onReceipt={mayPurchase ? openHomeReceipt : undefined}
               onDay={(weekDay) => openBoard({ weekDay })}
               onAsk={
                 ask.enabled
@@ -3321,6 +3341,7 @@ export function Shell({
               }
               onStockAlertUnavailable={setStockAlertUnavailable}
               onReturnToInbox={returnToStockAlertInbox}
+              onHome={fromHome?.opened === "purchases" ? returnHome : undefined}
               onOpenRequest={(id) => {
                 setPurchaseInitial({
                   siteId: site.id,
@@ -4327,6 +4348,7 @@ export function Shell({
               onOpenBacklogView={(view) =>
                 guard(() => {
                   setReportPlace(null);
+                  compareBacklogNow();
                   backlog.show(view);
                   setReportView("backlog");
                 })

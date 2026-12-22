@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import {
+  type ShortageDelivery,
+  shortageRowKeys,
+  shortageView,
+} from "@hum/session";
 import { screenOf } from "../src/activity-return.ts";
-import { createHomeVisits } from "../src/home/useHome.ts";
+import { createHomeVisits, takeShortageReturn } from "../src/home/useHome.ts";
 import { modules, pageSection } from "../src/shell-model.ts";
 
 const read = (path: string) =>
@@ -56,6 +61,84 @@ describe("coming back to Home", () => {
   });
 
   const screen = between("<HomeScreen", "/>");
+
+  const delivery = (id: string): ShortageDelivery => ({
+    id,
+    kind: "allocation",
+    code: `PO-${id}`,
+    vendor: "Example Supply",
+    lines: [
+      { part_id: "seal", storeroom_id: "main", due: 4, expected_date: null },
+    ],
+  });
+  const stock = (...ids: string[]) =>
+    shortageView({
+      today: "2026-12-22",
+      shortages: [],
+      kits: [],
+      deliveries: ids.map(delivery),
+    });
+  const leaving = (row: string) => {
+    const visit = createHomeVisits()("p-1", "site-1");
+    visit.stock = {
+      place: { row, expanded: [], offset: 320 },
+      rows: shortageRowKeys(stock("a", "b", "c")),
+    };
+    return visit;
+  };
+
+  it("lands once on the delivery the Storekeeper opened", () => {
+    const visit = leaving("receipt:b");
+    assert.deepEqual(takeShortageReturn(visit, stock("a", "b", "c")), {
+      row: "receipt:b",
+      offset: 320,
+    });
+    assert.equal(takeShortageReturn(visit, stock("a", "b", "c")), null);
+  });
+
+  it("lands on the nearest row once the delivery is received", () => {
+    assert.equal(
+      takeShortageReturn(leaving("receipt:b"), stock("a", "c"))?.row,
+      "receipt:c",
+    );
+    assert.equal(takeShortageReturn(leaving("receipt:b"), stock())?.row, null);
+  });
+
+  it("returns from a combined order to Home, not to the Purchases list", () => {
+    assert.match(
+      between("const openHomeReceipt = ", "\n  };"),
+      /if \(allocated\)\s+openFromHome\("purchases", \(\) => openCostPurchaseOrder\(id, true\)\);/,
+    );
+    assert.match(
+      screen,
+      /onReceipt=\{mayPurchase \? openHomeReceipt : undefined\}/,
+    );
+    assert.match(
+      between("<LivePurchases", "viewer={{"),
+      /onHome=\{fromHome\?\.opened === "purchases" \? returnHome : undefined\}/,
+    );
+    assert.match(
+      read("LivePurchases.tsx"),
+      /if \(onHome && allocated === allocatedId && !opener\.current\) \{\s+onHome\(\);\s+return;/,
+    );
+  });
+
+  it("opens Backlog on the change's own dates and view, until it is left", () => {
+    assert.match(
+      screen,
+      /openHomeReport\("backlog"\);\s+if \("view" in from\) backlogChange\.compare\(from, from\.view\);/,
+    );
+    assert.match(
+      shell,
+      /leftBacklog = settings === "reports" && reportView !== "backlog";\s+useEffect\(\(\) => \{\s+if \(leftBacklog\) compareBacklogNow\(\);/,
+    );
+    for (const way of [
+      between("const openHomeReport = ", "\n    });"),
+      between("const goTo = ", "\n  };"),
+      between("onOpenBacklogView=", "onOpenPmView="),
+    ])
+      assert.match(way, /compareBacklogNow\(\);/);
+  });
 
   it("stamps the tab's history for a work order and for each report", () => {
     assert.match(

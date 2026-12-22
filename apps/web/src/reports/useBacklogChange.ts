@@ -4,7 +4,7 @@ import type {
   BacklogInsight,
 } from "@hum/session";
 import { useCallback, useMemo, useState } from "react";
-import { createBacklogApi } from "../backlog-api.ts";
+import { type BacklogRange, createBacklogApi } from "../backlog-api.ts";
 import { pmComplianceRefused } from "../pm-compliance-model.ts";
 import { usePmRead } from "../pms/usePms.ts";
 import type { PmResult } from "../pms-api.ts";
@@ -23,12 +23,28 @@ export function useBacklogChange({
   onSignedOut: () => void;
 }) {
   const api = useMemo(() => createBacklogApi(), []);
-  const load = useCallback(() => api.change(siteId), [api, siteId]);
-  const read = usePmRead(siteId, active && may, online, load, onSignedOut);
   const [shown, setShown] = useState<{
     siteId: string;
     view: BacklogChangeView | null;
+    range: BacklogRange | null;
   } | null>(null);
+  const here = shown?.siteId === siteId ? shown : null;
+  const range = here?.range ?? null;
+  const load = useCallback(
+    () => api.change(siteId, range),
+    [api, siteId, range],
+  );
+  const read = usePmRead(
+    range ? `${siteId}/${range.from}/${range.to}` : siteId,
+    active && may,
+    online,
+    load,
+    onSignedOut,
+  );
+  const compareNow = useCallback(
+    () => setShown((was) => (was?.range ? { ...was, range: null } : was)),
+    [],
+  );
   const [work, setWork] = useState<{
     siteId: string;
     state: "busy" | "failed";
@@ -68,8 +84,13 @@ export function useBacklogChange({
     loading: read.busy,
     failed: read.failed !== null,
     retry: read.reload,
-    view: shown?.siteId === siteId ? shown.view : null,
-    show: (view: BacklogChangeView | null) => setShown({ siteId, view }),
+    view: here?.view ?? null,
+    show: (view: BacklogChangeView | null) => setShown({ siteId, view, range }),
+    /** Opens `view` on exactly these dates until `compareNow`. */
+    compare: (dates: BacklogRange, view: BacklogChangeView) =>
+      setShown({ siteId, view, range: dates }),
+    /** Goes back to comparing with today. */
+    compareNow,
     work: work?.siteId === siteId ? work.state : null,
     causes: asked?.key === key ? asked.answer : null,
     dismiss: async () =>

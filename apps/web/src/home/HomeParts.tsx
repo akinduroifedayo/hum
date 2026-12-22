@@ -186,6 +186,7 @@ export function JobRow({
   note,
   selected,
   action,
+  rowKey,
   onOpen,
 }: {
   order: Pick<WorkOrder, "code" | "title"> &
@@ -194,6 +195,8 @@ export function JobRow({
   note?: { text: string; icon?: IconId } | null;
   selected?: boolean;
   action?: string;
+  /** Names the row, so Home can come back to it. */
+  rowKey?: string;
   onOpen?: (() => void) | undefined;
 }) {
   const shown = (facts ?? []).filter(Boolean);
@@ -226,7 +229,7 @@ export function JobRow({
     </>
   );
   return (
-    <li>
+    <li data-home-row={rowKey}>
       {onOpen ? (
         <button
           type="button"

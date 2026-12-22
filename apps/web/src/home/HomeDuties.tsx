@@ -16,6 +16,7 @@ import {
   type ShortageOrder,
   type ShortageRow,
   type ShortageTarget,
+  shortageRowKeys,
   workOrderStatusLabels,
 } from "@hum/session";
 import {
@@ -35,6 +36,7 @@ import {
 import { type ReactNode, useEffect, useRef } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { writeSignal } from "../api-call.ts";
+import { pageHeading } from "../focus-return.ts";
 import { createShortagesRead } from "../monitor-api.ts";
 import { createPlannerHomeRead } from "../planner-home-api.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -52,7 +54,12 @@ import {
 } from "./HomeParts.tsx";
 import { homeLift } from "./home-model.ts";
 import { siteVisitKey, startSiteVisit } from "./site-visit.ts";
-import { type HomeVisit, useController, useStore } from "./useHome.ts";
+import {
+  type HomeVisit,
+  takeShortageReturn,
+  useController,
+  useStore,
+} from "./useHome.ts";
 
 export function figureName(id: SiteFigureId): string {
   switch (id) {
@@ -712,7 +719,7 @@ function StockList({
       <h3>{title}</h3>
       <ul className="home-rows">
         {rows.map((row) => (
-          <li key={row.key} className="home-stock">
+          <li key={row.key} data-home-row={row.key} className="home-stock">
             <strong>{row.part.name}</strong>
             <span className="home-row-facts">
               <span className="home-tag">{row.part.code}</span>
@@ -760,16 +767,38 @@ function StockList({
   );
 }
 
+function landOnRow({ row, offset }: { row: string | null; offset: number }) {
+  const line =
+    row === null
+      ? null
+      : document.querySelector<HTMLElement>(
+          `[data-home-row="${CSS.escape(row)}"]`,
+        );
+  const sheet = document.querySelector(".home-sheet");
+  if (sheet) sheet.scrollTop = offset;
+  line?.scrollIntoView({ block: "nearest" });
+  const active = document.activeElement;
+  if (active && active !== document.body) return;
+  const target = line?.querySelector<HTMLElement>("button, .home-row") ?? line;
+  if (target && target.tagName !== "BUTTON") target.tabIndex = -1;
+  (target ?? pageHeading())?.focus({ preventScroll: true });
+}
+
 /** Parts that are out or low beside the kits to pick and the deliveries to receive. */
 export function ShortageSections({
   session,
   personId,
+  visit,
+  offset,
   context,
   onPickList,
   onReceipt,
 }: {
   session: Session;
   personId: string;
+  visit: Pick<HomeVisit, "stock">;
+  /** Where the person is on Home, to come back to. */
+  offset: () => number;
   context: HomeContext;
   onPickList: ((workOrderId: string) => void) | undefined;
   onReceipt: ((orderId: string, allocated: boolean) => void) | undefined;
@@ -790,9 +819,13 @@ export function ShortageSections({
     }),
   );
   const state = useStore(store, () => store?.current() ?? null);
+  const view = state && !state.lost ? state.view : null;
+  useEffect(() => {
+    const back = view && takeShortageReturn(visit, view);
+    if (back) landOnRow(back);
+  }, [view, visit]);
   const name = t("web.home.stock.title");
   if (!store || !state || state.lost) return null;
-  const { view } = state;
   const refresh = () => void store.refresh();
   if (!view)
     return (
@@ -809,8 +842,11 @@ export function ShortageSections({
         )}
       </HomeCard>
     );
-  const open = (target: ShortageTarget, row: string) =>
-    void store.open(target, { row, expanded: [], offset: 0 });
+  const open = (target: ShortageTarget, row: string) => {
+    const place = { row, expanded: [], offset: offset() };
+    if (store.open(target, place))
+      visit.stock = { place, rows: shortageRowKeys(view) };
+  };
   const receipts = (
     title: string,
     orders: readonly ShortageOrder[],
@@ -824,6 +860,7 @@ export function ShortageSections({
             return (
               <JobRow
                 key={order.id}
+                rowKey={`receipt:${order.id}`}
                 order={{ code: order.code, title: order.vendor }}
                 facts={[
                   order.expected_date && dayLabel(order.expected_date),
@@ -900,6 +937,7 @@ export function ShortageSections({
                 return (
                   <JobRow
                     key={kit.work_order_id}
+                    rowKey={`kit:${kit.work_order_id}`}
                     order={kit}
                     facts={[
                       dayLabel(kit.scheduled_day),

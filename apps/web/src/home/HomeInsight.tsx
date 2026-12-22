@@ -14,6 +14,7 @@ import { useState } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { HomeCard, type HomeContext, JobRow, Quiet } from "./HomeParts.tsx";
+import type { HomeVisit } from "./useHome.ts";
 
 /** The site's own limits, past which Home always says so. No layout or filter hides them. */
 export function HomeWarnings({ backlog }: { backlog: Backlog | null }) {
@@ -38,6 +39,7 @@ export function HomeWarnings({ backlog }: { backlog: Backlog | null }) {
 export function HomeInsight({
   change,
   monitor,
+  visit,
   offset,
   context,
   onReport,
@@ -45,13 +47,14 @@ export function HomeInsight({
 }: {
   change: BacklogChange;
   monitor: Monitor;
+  visit: Pick<HomeVisit, "insightOpen">;
   /** Where the person is on Home, to come back to. */
   offset: () => number;
   context: HomeContext;
   onReport: ((from: MonitorContext) => void) | undefined;
   onAsk: ((from: MonitorContext) => void) | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(visit.insightOpen);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { siteId, timeZone, online, openOrder } = context;
@@ -73,7 +76,10 @@ export function HomeInsight({
           type="button"
           className="hum-btn hum-btn--secondary"
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            visit.insightOpen = !open;
+            setOpen(!open);
+          }}
         >
           {open ? t("web.home.insight.hideJobs") : t("web.home.insight.jobs")}
         </button>

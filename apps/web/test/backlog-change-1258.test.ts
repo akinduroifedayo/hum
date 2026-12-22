@@ -328,6 +328,29 @@ describe("the Backlog change", () => {
   });
 });
 
+it("reads the exact dates Home showed, and the last 7 days without any", async () => {
+  const paths: string[] = [];
+  const api = createBacklogApi(async (path) => {
+    paths.push(String(path));
+    return Response.json(answer());
+  });
+  const { before, after } = answer();
+  const read = await api.change("site-1", {
+    from: before.as_of,
+    to: after.as_of,
+  });
+  await api.change("site-1");
+  assert.equal(read.ok, true);
+  const [dated = "", live] = paths;
+  const url = new URL(dated, "https://hum.example.test");
+  assert.equal(url.pathname, "/api/sites/site-1/backlog/change");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    from: before.as_of,
+    to: after.as_of,
+  });
+  assert.equal(live, "/api/sites/site-1/backlog/change");
+});
+
 it("sends the dates a person saw", async () => {
   const sent: unknown[] = [];
   const api = createBacklogApi(async (path, init) => {
