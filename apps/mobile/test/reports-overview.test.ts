@@ -1924,6 +1924,66 @@ describe("the overview's due PM cycles", () => {
     assert.equal(site.files.size, 0);
   });
 
+  it("withholds the last rows while Hum checks again, until it answers", async () => {
+    const site = pmSite(all);
+    const { page, drawn } = await open(site);
+    assert.equal(services(drawn).length, 3);
+    const { cycles } = site.api;
+    const held: (() => void)[] = [];
+    let refuse = false;
+    site.api.cycles = async (range, scope) => {
+      await new Promise<void>((done) => held.push(done));
+      return refuse
+        ? { kind: "refused", error: { error: "role_refused" } }
+        : cycles(range, scope);
+    };
+    const checking = async () => {
+      await page.show({ covered: true });
+      await page.show({ covered: false });
+      const waiting = await page.show();
+      assert.deepEqual(services(waiting), []);
+      assert.equal(named(waiting, "SkeletonRows").length, 1);
+      assert.equal(named(waiting, "LoadFailed").length, 0);
+    };
+
+    await checking();
+    assert.equal(services(await page.show({ online: false })).length, 3);
+    assert.deepEqual(services(await page.show({ online: true })), []);
+    held.shift()?.();
+    await page.show();
+    assert.equal(services(await page.show()).length, 3);
+
+    refuse = true;
+    await checking();
+    held.shift()?.();
+    await page.show();
+    assert.deepEqual(services(await page.show()), []);
+    assert.deepEqual(services(await page.show({ online: false })), []);
+    assert.equal(site.files.size, 0);
+  });
+
+  it("withholds a filter's saved rows when it is chosen again, until Hum answers", async () => {
+    const site = pmSite(all);
+    const { page } = await open(site);
+    filter(page, { asset: ASSET });
+    await page.show();
+    assert.equal(services(await page.show()).length, 2);
+    const { cycles } = site.api;
+    let answer = () => {};
+    const waits = new Promise<void>((done) => {
+      answer = done;
+    });
+    site.api.cycles = async (range, scope) => {
+      await waits;
+      return cycles(range, scope);
+    };
+    filter(page, {});
+    assert.deepEqual(services(await page.show()), []);
+    answer();
+    await page.show();
+    assert.equal(services(await page.show()).length, 3);
+  });
+
   it("keeps the last rows after a failed refresh, and says it failed", async () => {
     const site = pmSite(all);
     const { page } = await open(site);

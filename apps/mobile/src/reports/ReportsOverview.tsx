@@ -32,7 +32,14 @@ import {
   spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { StyleSheet, View } from "react-native";
 import {
   InfoRow,
@@ -1250,27 +1257,29 @@ function PmRecords({
 }) {
   const pad = usePad();
   const { asset, location } = filters;
-  const asked = [from, to, asset, location].join("/");
-  const [answered, setAnswered] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const asks = online && !covered;
+  const check = useMemo(
+    () => ({ store, asks, from, to, asset, location, attempt }),
+    [store, asks, from, to, asset, location, attempt],
+  );
+  const [answered, setAnswered] = useState<typeof check | null>(null);
   useEffect(() => {
-    void attempt;
-    if (!asks) return;
+    if (!check.asks) return;
+    const { store, from, to, asset, location } = check;
     const range = { kind: "dates", from, to } as const;
     const kept = { asset, location, priority: null, assignee: null };
     let current = true;
-    setAnswered(null);
     void Promise.all([
       store.loadSummary(range, pmFiltersOf(kept)),
       store.loadCycles(range, pmScopeOf(kept)),
     ]).then(() => {
-      if (current) setAnswered([from, to, asset, location].join("/"));
+      if (current) setAnswered(check);
     });
     return () => {
       current = false;
     };
-  }, [store, asks, from, to, asset, location, attempt]);
+  }, [check]);
 
   const range = { kind: "dates", from, to } as const;
   const summary = store.summary(range, pmFiltersOf(filters));
@@ -1286,14 +1295,13 @@ function PmRecords({
         />
       </View>
     );
+  if (online && answered !== check) return <SkeletonRows rows={5} />;
   const rows =
     summary.saved && cycles.saved
       ? pmDueCycles(cycles.saved.value, summary.saved.value, filters)
       : null;
   const failed =
     online && (summary.status === "failed" || cycles.status === "failed");
-  if (!rows && online && !failed && answered !== asked)
-    return <SkeletonRows rows={5} />;
   const failure =
     failed || !rows ? (
       <View style={pad}>

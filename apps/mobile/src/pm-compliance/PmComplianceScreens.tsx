@@ -37,6 +37,7 @@ import DateTimePicker, {
 import {
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -1647,14 +1648,29 @@ function CyclesPage({
   const { colors, platform } = useShell();
   const [explained, setExplained] = useState(false);
   const pad = usePad();
+  const [attempt, setAttempt] = useState(0);
+  const check = useMemo(
+    () => ({ store, range, scope, filters, online, attempt }),
+    [store, range, scope, filters, online, attempt],
+  );
+  const [answered, setAnswered] = useState<typeof check | null>(null);
   useEffect(() => {
-    if (online) void store.loadCycles(range, scope, filters);
-  }, [store, range, scope, filters, online]);
+    if (!check.online) return;
+    const { store, range, scope, filters } = check;
+    let current = true;
+    void store.loadCycles(range, scope, filters).then(() => {
+      if (current) setAnswered(check);
+    });
+    return () => {
+      current = false;
+    };
+  }, [check]);
   const slot = store.cycles(range, scope, filters);
-  const answer = slot.saved?.value ?? null;
+  const checking = online && answered !== check;
+  const answer = checking ? null : (slot.saved?.value ?? null);
   const cycles = pmComplianceScopeCycles(answer?.cycles ?? [], scope.number);
-  const retry = () => void store.loadCycles(range, scope, filters);
-  const failed = online && slot.status === "failed";
+  const retry = () => setAttempt((n) => n + 1);
+  const failed = online && !checking && slot.status === "failed";
   const snackbar = platform === "android" && answer !== null;
   return (
     <>

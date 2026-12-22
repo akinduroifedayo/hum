@@ -466,6 +466,36 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(store.summary(PM_COMPLIANCE_START).status, "gone");
   });
 
+  it("withholds saved cycles while Hum checks again, and keeps them offline", async () => {
+    const { store, replies } = phone();
+    const scope = { number: "due", group: { kind: "site" } } as const;
+    await store.loadCycles(PM_COMPLIANCE_START, scope);
+    let answer = (_: Reply<PmComplianceCyclesAnswer>) => {};
+    replies.cycles = new Promise<Reply<PmComplianceCyclesAnswer>>((done) => {
+      answer = done;
+    }) as never;
+    const show = opened(store);
+    openDue(await show());
+    const page = async (online = true) =>
+      within(await show(online), "CyclesPage");
+    const waiting = await page();
+    assert.equal(named(waiting, "CycleRow").length, 0);
+    assert.equal(named(waiting, "SkeletonRows").length, 1);
+    assert.equal(named(waiting, "PushedPage")[0]?.detail, undefined);
+    assert.equal(named(await page(false), "CycleRow").length, 3);
+    assert.equal(named(await page(), "CycleRow").length, 0);
+
+    answer({ kind: "unreachable" });
+    const failed = await page();
+    assert.equal(named(failed, "CycleRow").length, 3);
+    replies.cycles = refused;
+    failedLoad(failed).retry();
+    const ended = await page();
+    assert.equal(named(ended, "CycleRow").length, 0);
+    assert.equal(named(ended, "AccessEnded").length, 1);
+    assert.equal(named(await page(false), "CycleRow").length, 0);
+  });
+
   it("hides the report and crew details on a cycle refusal alone", async () => {
     const { store, replies, saved } = phone();
     const show = opened(store);
