@@ -62,7 +62,7 @@ export type AuditName = {
 export interface ShowContext {
   names: ReadonlyMap<string, AuditName>;
   timeZone: string;
-  /** The entry's stored row after the change, for values read with their record and field. */
+  /** The entry's stored row after the change, for values read with their record and field. A site's earlier values come with its row before the change. */
   entry: Readonly<Record<string, unknown>>;
   /** Who made the change, as the entry names them. */
   actor: { id: string; name: string };

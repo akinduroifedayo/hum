@@ -1718,7 +1718,14 @@ function fieldsOf(
       continue;
     }
     const render = (snapshot: Record<string, unknown> | null) => {
-      const words = show(key, snapshot?.[key]);
+      const words = showValue(
+        row.table_name,
+        key,
+        snapshot?.[key],
+        row.table_name === "site" && snapshot
+          ? { ...context, entry: snapshot }
+          : context,
+      );
       if (row.table_name === "location" && key === "name")
         return recordText(snapshot?.name_message_key, words);
       return row.table_name === "work_order_closeout" && words !== null

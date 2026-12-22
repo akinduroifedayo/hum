@@ -23,6 +23,7 @@ import {
   type ReportChart,
   type ReportResult,
   type Role,
+  type SiteInput,
 } from "@hum/session";
 import {
   parseSitePerformance,
@@ -32,6 +33,7 @@ import {
 } from "@hum/session/site-performance";
 import { parseSiteTargets } from "@hum/session/site-targets";
 import { createLabourService } from "../src/labour.ts";
+import { createSitesService } from "../src/sites.ts";
 import {
   noCloseOutRequired,
   noonZone,
@@ -86,8 +88,8 @@ async function call(
 }
 const save = (body: unknown, person = h.admin) =>
   call(person, "PATCH", "metric-targets", body);
-async function set(body: unknown) {
-  const res = await save(body);
+async function set(body: object) {
+  const res = await save({ currency: "EUR", ...body });
   assert.equal(res.status, 200, res.text);
   return parseSiteTargets(res.data);
 }
@@ -316,11 +318,15 @@ it("refuses a target it can't use, says why and changes nothing", async () => {
     [{ time_between_stops: 1.25 }, "time_between_stops", "not_one_decimal"],
     [{ downtime: "8" }, "downtime", "not_one_decimal"],
     [{ downtime: 100_000_000 }, "downtime", "too_high"],
-    [{ cost: "0" }, "cost", "not_positive"],
-    [{ cost: 900 }, "cost", "not_an_amount"],
-    [{ cost: "900.005" }, "cost", "too_precise"],
-    [{ cost: "100000000000" }, "cost", "too_high"],
-    [{ downtime: 5, cost: "-1" }, "cost", "not_positive"],
+    [{ currency: "EUR", cost: "0" }, "cost", "not_positive"],
+    [{ currency: "EUR", cost: 900 }, "cost", "not_an_amount"],
+    [{ currency: "EUR", cost: "900.005" }, "cost", "too_precise"],
+    [{ currency: "EUR", cost: "100000000000" }, "cost", "too_high"],
+    [{ currency: "EUR", downtime: 5, cost: "-1" }, "cost", "not_positive"],
+    [{ downtime: 5, cost: "100" }, "currency", "not_site_currency"],
+    [{ currency: "JPY", cost: "100" }, "currency", "not_site_currency"],
+    [{ currency: "JPY", cost: null }, "currency", "not_site_currency"],
+    [{ currency: "EUR" }, "targets", "missing"],
     [{}, "targets", "missing"],
     [[], "targets", "missing"],
   ] as const) {
@@ -363,7 +369,7 @@ it("refuses an Admin who loses the role while their save waits for the site", as
   try {
     const res = await saveQueuedBehind(
       (tx) => lockRow(tx, "site", site),
-      { downtime: 5, cost: "100.00" },
+      { currency: "EUR", downtime: 5, cost: "100.00" },
       leaver,
       () => setRole(leaver, "Manager"),
     );
@@ -399,18 +405,30 @@ it("waits for a role change already under way, then refuses the save", async () 
   assert.deepEqual(await targetsFor(h.admin), { ...NONE, downtime: 8 });
 });
 
-it("reads a waiting cost target in the currency the site has by then", async () => {
+it("refuses a waiting cost target once the site's currency has changed", async () => {
   try {
     const res = await saveQueuedBehind(
       (tx) => updateRecord(tx, "site", site, { currency: "JPY" }),
-      { downtime: 5, cost: "900.50" },
+      { currency: "EUR", downtime: 5, cost: "900" },
     );
     assert.deepEqual(
       [res.status, res.data],
-      [400, { error: "bad_request", field: "cost", problem: "too_precise" }],
+      [
+        400,
+        {
+          error: "bad_request",
+          field: "currency",
+          problem: "not_site_currency",
+        },
+      ],
     );
     assert.deepEqual(await targetsFor(h.admin), { ...NONE, currency: "JPY" });
-    assert.deepEqual(await set({ cost: "900" }), {
+    const precise = await save({ currency: "JPY", cost: "900.50" });
+    assert.deepEqual(
+      [precise.status, precise.data],
+      [400, { error: "bad_request", field: "cost", problem: "too_precise" }],
+    );
+    assert.deepEqual(await set({ currency: "JPY", cost: "900" }), {
       ...NONE,
       currency: "JPY",
       cost: "900",
@@ -418,6 +436,46 @@ it("reads a waiting cost target in the currency the site has by then", async () 
   } finally {
     await useCurrency("EUR");
   }
+});
+
+it("clears only the cost target when site settings change the currency, and audits it in the old one", async () => {
+  const others = { downtime: 8, time_to_repair: 2.1, time_between_stops: 120 };
+  await set({ ...others, cost: "4200.50" });
+  const sites = createSitesService({ pool: h.appPool });
+  const settings = async (changes: Partial<SiteInput>) => {
+    const updated = await sites.update(h.admin, site, changes);
+    assert.ok(!("error" in updated), JSON.stringify(updated));
+  };
+  await settings({ name: "Example Targets Renamed", currency: "EUR" });
+  assert.equal((await targetsFor(h.admin)).cost, "4200.50");
+  try {
+    await settings({ currency: "JPY" });
+    assert.deepEqual(await targetsFor(h.admin), {
+      ...NONE,
+      ...others,
+      currency: "JPY",
+    });
+    for (const [person, before, after] of [
+      [manager, "At most €4,200.50 a month", null],
+      [viewer, "Hidden", "Hidden"],
+    ] as const) {
+      const res = await call(
+        person,
+        "GET",
+        `audit?${new URLSearchParams({ table: "site", record: site })}`,
+      );
+      assert.equal(res.status, 200, res.text);
+      const [latest] = (res.data as AuditPage).entries;
+      assert.deepEqual(
+        latest?.fields.filter(({ name }) => name === "Cost target"),
+        [{ name: "Cost target", before, after }],
+      );
+      assert.equal(latest?.fields.length, 2);
+    }
+  } finally {
+    await useCurrency("EUR");
+  }
+  assert.deepEqual(await targetsFor(h.admin), { ...NONE, ...others });
 });
 
 it("audits each change, and hides cost amounts from readers without labour cost", async () => {
