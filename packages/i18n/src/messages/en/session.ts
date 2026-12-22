@@ -1270,6 +1270,68 @@ export const session = {
   "session.report-calculation.input.skipped": "Skipped PM cycles",
   "session.report-calculation.input.paused": "Paused PM cycles",
   "session.report-calculation.input.switchedOff": "Switched-off PM cycles",
+  "session.chart-insight.figure": "{measure}: {amount}.",
+  "session.chart-insight.counted": "Records counted: {counted} of {records}.",
+  "session.chart-insight.dates": "Dates: {dates}.",
+  "session.chart-insight.noDates": "No date range applies to this figure.",
+  "session.chart-insight.wholeSite": "Covers the whole site.",
+  "session.chart-insight.filtered": "Filtered by: {fields}.",
+  "session.chart-insight.asOf": "Records read {at}.",
+  "session.chart-insight.filter.asset": "asset",
+  "session.chart-insight.filter.assetType": "asset type",
+  "session.chart-insight.filter.location": "location",
+  "session.chart-insight.filter.priority": "priority",
+  "session.chart-insight.filter.assignee": "assignee",
+  "session.chart-insight.filter.crew": "crew",
+  "session.chart-insight.filter.plan": "PM",
+  "session.chart-insight.filter.part": "part",
+  "session.chart-insight.filter.storeroom": "storeroom",
+  "session.chart-insight.datesNotReached": "These dates haven’t started yet.",
+  "session.chart-insight.change.known":
+    "It was {before} for {dates}. Change: {change}.",
+  "session.chart-insight.change.restricted":
+    "The comparison uses information you don’t have access to.",
+  "session.chart-insight.change.beforeHistory":
+    "Hum has no records from the comparison dates.",
+  "session.chart-insight.change.incompleteHistory":
+    "Hum’s records don’t cover all the dates compared.",
+  "session.chart-insight.change.datesNotReached":
+    "Some of the dates to compare haven’t started yet.",
+  "session.chart-insight.change.emptyPeriod":
+    "No time has passed in some of the dates to compare.",
+  "session.chart-insight.change.nothingDue":
+    "No PM cycles were due in some of the dates to compare.",
+  "session.chart-insight.change.incompleteFigure":
+    "One of the figures to compare is missing information.",
+  "session.chart-insight.gap.missingEstimates": {
+    one: "{count} work order has no estimate, so its hours are missing.",
+    other: "{count} work orders have no estimate, so their hours are missing.",
+  },
+  "session.chart-insight.gap.leftOut": {
+    one: "{count} PM cycle is left out by the definition.",
+    other: "{count} PM cycles are left out by the definition.",
+  },
+  "session.chart-insight.gap.ongoing": {
+    one: "{count} stop is still going.",
+    other: "{count} stops are still going.",
+  },
+  "session.chart-insight.gap.noCost": {
+    one: "{count} charge has no price or rate, so its cost is missing.",
+    other: "{count} charges have no price or rate, so their cost is missing.",
+  },
+  "session.chart-insight.gap.nothingDue": "No PM cycles were due.",
+  "session.chart-insight.gap.noEvents": "No stops to measure in these dates.",
+  "session.chart-insight.gap.excludesLabour":
+    "You don’t have access to labour cost, so it isn’t shown.",
+  "session.chart-insight.gap.mixedUnits":
+    "These parts are held in different units, so Hum doesn’t add them up.",
+  "session.chart-insight.gap.noHistory": "Hum has no records for this yet.",
+  "session.chart-insight.gap.historyStarts":
+    "Hum’s records for this start {at}.",
+  "session.chart-insight.observed.change": "Went from {before} to {now}.",
+  "session.chart-insight.observed.share": "{label}: {value} of {total}.",
+  "session.chart-insight.observed.apart":
+    "{label}: {value}, compared with {total} overall.",
   "session.labour.crewSize": "Planned crew size",
   "session.labour.crewSizeHelp": "People needed, whoever is assigned",
   "session.labour.crewSizeProblem":

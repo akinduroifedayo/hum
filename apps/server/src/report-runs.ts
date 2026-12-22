@@ -496,6 +496,19 @@ export function createReportRuns({
   return {
     read,
 
+    /** One chart's whole result as the person may see it on `db`; null when it isn't open to them. */
+    async chart(
+      db: PoolClient,
+      person: string,
+      site: string,
+      id: string,
+      chart: string,
+    ): Promise<ReportResult | null> {
+      if (!(await readablePmSite(db, person, site))) return null;
+      const row = await ownRow(db, person, site, id);
+      return row?.content?.find((each) => each.chart.id === chart) ?? null;
+    },
+
     async evidence(
       person: string,
       site: string,

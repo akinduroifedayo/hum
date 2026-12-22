@@ -1870,7 +1870,56 @@ function timeOf(value: unknown, path: string): string {
   return at;
 }
 
-const figureOf = (given: Record<string, unknown>): ReportFigure => ({
+const unavailableReasons = [
+  "before_history",
+  "incomplete_history",
+  "dates_not_reached",
+  "empty_period",
+] as const satisfies readonly ReportUnavailableReason[];
+
+export function parseReportGap(value: unknown): ReportGap {
+  if (!isObject(value))
+    throw new SessionViewError("figures.gaps is not an object");
+  const kind = oneOf(
+    value.kind,
+    [
+      "missing_estimates",
+      "left_out",
+      "ongoing",
+      "no_cost",
+      "nothing_due",
+      "no_events",
+      "excludes_labour",
+      "mixed_units",
+      "history_starts",
+      "unavailable",
+    ],
+    "source",
+  );
+  switch (kind) {
+    case "history_starts":
+      return {
+        kind,
+        at: value.at === null ? null : timeOf(value.at, "gap.at"),
+      };
+    case "unavailable":
+      return {
+        kind,
+        reason: oneOf(value.reason, unavailableReasons, "source"),
+      };
+    case "nothing_due":
+    case "no_events":
+    case "excludes_labour":
+    case "mixed_units":
+      return { kind };
+    default:
+      return { kind, count: countOf(value.count, "gap.count") };
+  }
+}
+
+export const parseReportFigure = (
+  given: Record<string, unknown>,
+): ReportFigure => ({
   value: numberOrNull(given.value, "figure.value"),
   records: countOrNull(given.records, "figure.records"),
   counted: countOrNull(given.counted, "figure.counted"),
@@ -1904,7 +1953,7 @@ function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
     unit: oneOf(value.unit, [REPORT_MEASURES[chart.measure].unit], "measure"),
     calculation: str(value.calculation, "figures.calculation"),
     scope: oneOf(value.scope, ["site", "subset"], "filters"),
-    total: figureOf(value.total),
+    total: parseReportFigure(value.total),
     groups: listOf(
       value.groups,
       (each): ReportGroupFigure => {
@@ -1916,48 +1965,12 @@ function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
         return {
           key,
           label: reportGroupLabel(chart.group, key, label),
-          ...figureOf(each),
+          ...parseReportFigure(each),
         };
       },
       "group",
     ),
-    gaps: listOf(
-      value.gaps,
-      (each): ReportGap => {
-        if (!isObject(each))
-          throw new SessionViewError("figures.gaps is not an object");
-        const kind = oneOf(
-          each.kind,
-          [
-            "missing_estimates",
-            "left_out",
-            "ongoing",
-            "no_cost",
-            "nothing_due",
-            "no_events",
-            "excludes_labour",
-            "mixed_units",
-            "history_starts",
-          ],
-          "source",
-        );
-        switch (kind) {
-          case "history_starts":
-            return {
-              kind,
-              at: each.at === null ? null : timeOf(each.at, "gap.at"),
-            };
-          case "nothing_due":
-          case "no_events":
-          case "excludes_labour":
-          case "mixed_units":
-            return { kind };
-          default:
-            return { kind, count: countOf(each.count, "gap.count") };
-        }
-      },
-      "source",
-    ),
+    gaps: listOf(value.gaps, parseReportGap, "source"),
   };
 }
 
@@ -2074,16 +2087,7 @@ function parseReportResult(value: unknown): ReportResult {
       source: "unavailable",
       chart,
       as_of: timeOf(value.as_of, "result.as_of"),
-      reason: oneOf(
-        value.reason,
-        [
-          "before_history",
-          "incomplete_history",
-          "dates_not_reached",
-          "empty_period",
-        ],
-        "source",
-      ),
+      reason: oneOf(value.reason, unavailableReasons, "source"),
       ...(value.recorded_from !== undefined && {
         recorded_from:
           value.recorded_from === null

@@ -54,6 +54,7 @@ describe("schema contract", () => {
         "available_part_serial",
         "backlog_insight_dismissal",
         "backlog_view",
+        "chart_insight_dismissal",
         "checklist_result",
         "checklist_signoff",
         "checklist_step",
@@ -212,6 +213,9 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
     assert.deepEqual(await redacted("report_run"), ["content"]);
     assert.deepEqual(await redacted("report_draft"), ["name", "definition"]);
+    assert.deepEqual(await redacted("chart_insight_dismissal"), [
+      "observation",
+    ]);
   });
 
   describe("a new table", () => {

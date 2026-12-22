@@ -47,6 +47,7 @@ const SERVICES = [
   "reportDraftAsks",
   "reportFormulas",
   "reportRuns",
+  "chartInsights",
   "sitePerformance",
   "pmCompliance",
   "pmComplianceViews",
@@ -213,8 +214,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/sites/:siteId/home-starting-layout/phone",
         "PUT /api/sites/:siteId/home-widgets/:id",
         "PUT /api/sites/:siteId/pm-compliance-views/:id",
+        "PUT /api/sites/:siteId/pm-compliance/dismissal",
         "PUT /api/sites/:siteId/report-drafts/:id",
         "PUT /api/sites/:siteId/report-formulas/:id",
+        "PUT /api/sites/:siteId/report-runs/:id/dismissal",
         "PUT /api/sites/:siteId/report-templates/:id",
         "PUT /api/sites/:siteId/reports/:id",
         "PUT /api/sites/:siteId/reports/:id/grants/:personId",
@@ -288,6 +291,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-templates": "person_only",
       "/api/sites/:siteId/report-runs/:id": "person_only",
       "/api/sites/:siteId/report-runs/:id/evidence": "person_only",
+      "/api/sites/:siteId/report-runs/:id/explanation": "person_only",
+      "/api/sites/:siteId/pm-compliance/explanation": "person_only",
     });
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",

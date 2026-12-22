@@ -168,6 +168,10 @@ import type { AuthService, Identity } from "./auth.ts";
 import type { BacklogService } from "./backlog.ts";
 import { mountBacklogViewRoutes } from "./backlog-view-routes.ts";
 import type { BacklogViewsService } from "./backlog-views.ts";
+import {
+  type ChartInsightsService,
+  mountChartInsightRoutes,
+} from "./chart-insights.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import {
@@ -1120,6 +1124,7 @@ export function createApp({
     reportDraftAsks?: ReportDraftAsks;
     reportFormulas?: ReportFormulasService;
     reportRuns?: ReportRunsService;
+    chartInsights?: ChartInsightsService;
     sitePerformance?: SitePerformanceService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
@@ -1206,6 +1211,7 @@ export function createApp({
     reportDraftAsks,
     reportFormulas,
     reportRuns,
+    chartInsights,
     sitePerformance,
     pmCompliance,
     pmComplianceViews,
@@ -3886,6 +3892,7 @@ export function createApp({
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
+  if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
   if (sitePerformance) mountSitePerformanceRoutes(gate.routes, sitePerformance);
 
   if (pmCompliance) {

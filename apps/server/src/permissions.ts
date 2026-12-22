@@ -301,6 +301,11 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/report-runs/:id": read,
   "GET /api/sites/:siteId/report-runs/:id/evidence": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
+  // A person's own dismissals, held to them by `chart-insights.ts`.
+  "GET /api/sites/:siteId/report-runs/:id/explanation": read,
+  "PUT /api/sites/:siteId/report-runs/:id/dismissal": read,
+  "GET /api/sites/:siteId/pm-compliance/explanation": read,
+  "PUT /api/sites/:siteId/pm-compliance/dismissal": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "GET /api/sites/:siteId/pm-compliance/recovery": read,
