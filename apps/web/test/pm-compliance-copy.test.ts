@@ -3,6 +3,7 @@ import { it } from "node:test";
 import type { PmComplianceCycle, PmComplianceSwitchedOff } from "@hum/session";
 import { pmComplianceCycleLine } from "@hum/session";
 import {
+  pmComplianceBreakdownText,
   pmComplianceCycleMeta,
   pmComplianceDatesText,
   pmComplianceEyebrow,
@@ -106,6 +107,35 @@ it("names a linked number in full, with its group", () => {
     pmComplianceNumberName("overdue", 2, { kind: "crew", crew: null }),
     "2 overdue cycles, No crew",
   );
+});
+
+it("names a location or PM with its code, and No location when there is none", () => {
+  const location = { id: "loc-1", name: "Filler bay", code: "LOC-0002" };
+  assert.equal(
+    pmComplianceGroupText({ kind: "location", location: null }),
+    "No location",
+  );
+  assert.equal(
+    pmComplianceNumberName("late", 1, { kind: "location", location }),
+    "1 late cycle, Filler bay · LOC-0002",
+  );
+  assert.equal(
+    pmComplianceNumberName("skipped", 2, { kind: "plan", plan: cycle().pm }),
+    "2 skipped cycles, Lubricate case sealer drive · PM-0042",
+  );
+});
+
+it("says targets apply to the whole site under every breakdown", () => {
+  for (const kind of ["asset", "location", "plan"] as const)
+    for (const [shown, total] of [
+      [8, 31],
+      [1, 1],
+      [4, 4],
+    ] as const)
+      assert.match(
+        pmComplianceBreakdownText(kind, shown, total).foot,
+        /rows show no target or state\. Targets apply to the whole site\.$/,
+      );
 });
 
 it("says No target set with or without cycles; a target with nothing due has no state", () => {

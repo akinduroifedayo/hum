@@ -7,7 +7,11 @@ import {
   type BacklogChangeAnswer,
   type BacklogFollowUpAnswer,
   type BacklogOrder,
+  type BacklogView,
+  clearBacklogFilters,
   compareBacklog,
+  filterBacklog,
+  openingBacklogView,
 } from "@hum/session";
 import ts from "typescript";
 import { createBacklogApi } from "../src/backlog-api.ts";
@@ -53,6 +57,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { BacklogChangePanel } = await import(
   "../src/reports/BacklogChangePanel.tsx"
 );
+const { BacklogReport } = await import("../src/reports/BacklogReport.tsx");
 
 const asset = { id: "as-1", code: "AST-0001", name: "Filler F-1" };
 const order = (id: number, line: string): BacklogOrder => ({
@@ -63,8 +68,12 @@ const order = (id: number, line: string): BacklogOrder => ({
   priority: 3,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
   asset,
   locations: [{ id: line, code: null, name: line }],
+  assigned: [],
 });
 const backlog = (as_of: string, line3: number, line4: number): Backlog => ({
   state: "available",
@@ -75,6 +84,7 @@ const backlog = (as_of: string, line3: number, line4: number): Backlog => ({
     ...Array.from({ length: line3 }, (_, i) => order(i + 1, "Line 3")),
     ...Array.from({ length: line4 }, (_, i) => order(i + 101, "Line 4")),
   ],
+  limits: { count: 20, hours: null },
 });
 const answer = (
   insight: Partial<BacklogChangeAnswer["insight"]> = {},
@@ -84,31 +94,115 @@ const answer = (
   insight: { ai: true, hidden: false, offered: true, ...insight },
 });
 
+const panel = (over: Record<string, unknown> = {}) =>
+  createElement(BacklogChangePanel, {
+    change: {
+      online: true,
+      answer: answer(),
+      refused: false,
+      loading: false,
+      failed: false,
+      retry: () => {},
+      view: null,
+      show: () => {},
+      work: null,
+      causes: null,
+      dismiss: async () => true,
+      setHidden: async () => true,
+      findCauses: async () => {},
+      followUp: null,
+      askFollowUp: async () => {},
+      ...over,
+    },
+    timeZone: "America/Chicago",
+    onOpenOrder: () => {},
+  });
 const draw = (over: Record<string, unknown> = {}) =>
-  renderToStaticMarkup(
-    createElement(BacklogChangePanel, {
-      change: {
-        online: true,
-        answer: answer(),
-        refused: false,
-        loading: false,
-        failed: false,
-        retry: () => {},
-        view: null,
-        show: () => {},
-        work: null,
-        causes: null,
-        dismiss: async () => true,
-        setHidden: async () => true,
-        findCauses: async () => {},
-        followUp: null,
-        askFollowUp: async () => {},
-        ...over,
-      },
-      timeZone: "America/Chicago",
-      onOpenOrder: () => {},
-    }),
-  );
+  renderToStaticMarkup(panel(over));
+
+describe("the Backlog change beside filtered work orders", () => {
+  const line3 = filterBacklog(openingBacklogView, "location", "Line 3");
+  const report = (
+    current: Backlog,
+    over: Record<string, unknown> = {},
+    view: BacklogView = line3,
+  ) =>
+    renderToStaticMarkup(
+      createElement(BacklogReport, {
+        report: {
+          may: true,
+          online: true,
+          backlog: current,
+          loading: false,
+          failed: null,
+          retry: () => {},
+          view,
+          show: () => {},
+        },
+        siteName: "Example Bottling",
+        timeZone: "America/Chicago",
+        narrow: false,
+        views: null,
+        change: panel(over),
+        onOpenOrder: () => {},
+      }),
+    );
+
+  it("keeps the whole-site change, under its own name, while the count follows the filter", () => {
+    const html = report(answer().after);
+    assert.match(html, /<span class="pmc-number"[^>]*>10<\/span>/);
+    assert.match(
+      html,
+      /<h2[^>]*>Whole-site change over 7 days<\/h2>[\s\S]*Backlog went from 18 [\s\S]* to 24 /,
+    );
+    assert.match(html, /Targets apply to the whole site/);
+  });
+
+  it("keeps the count, filters and jobs with AI off or the change unread", () => {
+    for (const over of [
+      { answer: answer({ ai: false, offered: false }) },
+      { answer: null, failed: true },
+      { refused: true },
+    ]) {
+      const html = report(answer().after, over);
+      assert.match(html, /<span class="pmc-number"[^>]*>10<\/span>/);
+      assert.match(html, /Filter Backlog/);
+      assert.match(html, /<button[^>]*pmc-group-row[\s\S]*?Job 10</);
+    }
+  });
+
+  it("judges the whole site's limits beside the change, and no filtered part", () => {
+    const { after } = answer();
+    const whole = report(after, {}, openingBacklogView);
+    assert.match(whole, /target at most 20<[\s\S]*Over target/);
+    assert.match(whole, /Backlog went from 18 [\s\S]* to 24 /);
+    const filtered = report(after);
+    assert.doesNotMatch(filtered, /target at most|Over target/);
+    assert.match(filtered, /Backlog went from 18 [\s\S]* to 24 /);
+  });
+
+  it("still shows what left when Backlog is now clear", () => {
+    const clear = backlog("2026-12-22T15:00:00.000Z", 0, 0);
+    const html = report(
+      clear,
+      { answer: { ...answer(), after: clear } },
+      clearBacklogFilters(line3),
+    );
+    assert.match(html, /Backlog went from 18 [\s\S]* to 0 /);
+    assert.match(html, /Backlog is clear/);
+    assert.match(html, /On target/);
+    assert.doesNotMatch(html, /Filter Backlog/);
+  });
+
+  it("shows what left beside a filter that now matches nothing, not an all-clear", () => {
+    const clear = backlog("2026-12-22T15:00:00.000Z", 0, 0);
+    const html = report(clear, { answer: { ...answer(), after: clear } });
+    assert.match(html, /Backlog went from 18 [\s\S]* to 0 /);
+    assert.match(html, /No work orders match these filters/);
+    assert.equal(html.match(/Clear filters/g)?.length, 1);
+    assert.doesNotMatch(html, /Backlog is clear|On target/);
+  });
+});
 
 describe("the Backlog change", () => {
   it("states both dates, the counts and Line 3, and offers the next steps", () => {
@@ -226,7 +320,8 @@ describe("the Backlog change", () => {
   });
 
   it("dates a missing past instead of comparing with zero", () => {
-    const { orders: _, ...scope } = backlog("2026-12-15T15:00:00.000Z", 0, 0);
+    const past = backlog("2026-12-15T15:00:00.000Z", 0, 0);
+    const { orders: _, limits: __, ...scope } = past;
     const html = draw({
       answer: {
         ...answer({ offered: false }),

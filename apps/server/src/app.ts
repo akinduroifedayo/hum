@@ -42,6 +42,7 @@ import {
   type LabelError,
   type LinkError,
   type LocationError,
+  labourPlanFields,
   MAX_MEDIA_PART_BYTES,
   MAX_NAMEPLATE_PHOTO_CHARS,
   MEDIA_REFUSALS,
@@ -2563,7 +2564,10 @@ export function createApp({
               error: "override_not_allowed",
               reason: agentProposeReason("override_not_allowed"),
             };
-          if (input.follow_up_of)
+          if (
+            input.follow_up_of ||
+            labourPlanFields.some((field) => field in input)
+          )
             return {
               error: "not_yet_for_agents",
               reason: agentProposeReason("not_yet_for_agents"),
@@ -2641,6 +2645,11 @@ export function createApp({
           const changes = readWorkOrderChanges(rest);
           if ("error" in changes) return changes;
           if (changes.reason !== undefined) return { error: "bad_request" };
+          if (labourPlanFields.some((field) => field in changes))
+            return {
+              error: "not_yet_for_agents",
+              reason: agentProposeReason("not_yet_for_agents"),
+            };
           return { kind: "change", workOrderId: req.id, changes, ...why };
         });
       const changes = readWorkOrderChanges(await readBody(c));
@@ -3727,6 +3736,16 @@ export function createApp({
       ),
     );
     app.get(
+      "/api/sites/:siteId/backlog-limits",
+      reportRoute((person, site) => backlog.limits(person, site)),
+    );
+    app.patch(
+      "/api/sites/:siteId/backlog-limits",
+      reportRoute(async (person, site, c) =>
+        backlog.saveLimits(person, site, await readBody(c)),
+      ),
+    );
+    app.get(
       "/api/sites/:siteId/backlog/change",
       reportRoute((person, site, c) =>
         backlog.change(person, site, c.req.query("from")),
@@ -3770,6 +3789,10 @@ export function createApp({
       reportRoute((person, site, c) =>
         pmCompliance.cycles(person, site, c.req.query()),
       ),
+    );
+    app.get(
+      "/api/sites/:siteId/pm-compliance/recovery",
+      reportRoute((person, site) => pmCompliance.recovery(person, site)),
     );
     app.put(
       "/api/sites/:siteId/pm-compliance-target",

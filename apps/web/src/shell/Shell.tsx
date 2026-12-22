@@ -454,7 +454,10 @@ export function Shell({
   const [reportSource, setReportSource] = useState<
     | ({ orderId: string; siteId: string } & (
         | { view: "backlog" }
-        | { view: "pm-compliance"; scope: PmComplianceScope; count: number }
+        | {
+            view: "pm-compliance";
+            sheet: { scope: PmComplianceScope; count: number } | null;
+          }
       ))
     | null
   >(null);
@@ -2474,16 +2477,23 @@ export function Shell({
                       label:
                         reportSource.view === "backlog"
                           ? backlogCopy.title
-                          : pmComplianceSheetTitle(reportSource.scope.number),
+                          : !reportSource.sheet
+                            ? t("web.pm-recovery.title")
+                            : pmComplianceSheetTitle(
+                                reportSource.sheet.scope.number,
+                              ),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
                             setPage("reports");
                             setReportView(reportSource.view);
-                            if (reportSource.view === "pm-compliance")
+                            if (
+                              reportSource.view === "pm-compliance" &&
+                              reportSource.sheet
+                            )
                               pmCompliance.openSheet(
-                                reportSource.scope,
-                                reportSource.count,
+                                reportSource.sheet.scope,
+                                reportSource.sheet.count,
                               );
                           }),
                         ),
@@ -2646,16 +2656,16 @@ export function Shell({
               onOpenOrder={
                 workOrders
                   ? (orderId) => {
-                      const current = pmCompliance.sheet?.cycles;
-                      if (!current) return;
+                      const from = pmCompliance.sheet?.cycles;
                       pmCompliance.closeSheet();
                       openWorkOrder(orderId);
                       setReportSource({
                         siteId: site.id,
                         orderId,
                         view: "pm-compliance",
-                        scope: current.scope,
-                        count: current.count,
+                        sheet: from
+                          ? { scope: from.scope, count: from.count }
+                          : null,
                       });
                     }
                   : undefined

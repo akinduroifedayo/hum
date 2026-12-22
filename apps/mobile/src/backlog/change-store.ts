@@ -9,9 +9,10 @@ import {
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
 import type { BacklogChangeApi, BacklogError } from "./api.ts";
-import { type BacklogStore, backlogStore } from "./store.ts";
+import { type BacklogCopyStore, backlogCopyStore } from "./store.ts";
 
-export interface BacklogChangeStore extends BacklogStore<BacklogChangeAnswer> {
+export interface BacklogChangeStore
+  extends BacklogCopyStore<BacklogChangeAnswer> {
   /** What is open, kept while a work order covers it. */
   panel(): {
     view: BacklogChangeView | null;
@@ -38,23 +39,17 @@ export function backlogChangeStore({
   now: () => number;
   onLost: (error: "signed_out" | "session_ended") => void;
 }): BacklogChangeStore {
-  const base = backlogStore<BacklogChangeAnswer>({
+  const { changed: touch, ...base } = backlogCopyStore<BacklogChangeAnswer>({
     api: { read: api.change },
     now,
     onLost,
   });
-  const listeners = new Set<() => void>();
-  let version = 0;
   let closed = false;
   let view: BacklogChangeView | null = null;
   let work: "busy" | "failed" | null = null;
   let saved: { dates: string; insight: Partial<BacklogInsight> } | null = null;
   let asked: { dates: string; answer: BacklogCauseAnswer } | null = null;
   let followed: BacklogFollowUp | null = null;
-  const touch = () => {
-    version += 1;
-    for (const listener of listeners) listener();
-  };
   const read = () => {
     const slot = base.read();
     if (!slot.saved || saved?.dates !== datesOf(slot.saved.value)) return slot;
@@ -85,18 +80,8 @@ export function backlogChangeStore({
   return {
     ...base,
     read,
-    version: () => base.version() + version,
-    subscribe: (listener) => {
-      const stop = base.subscribe(listener);
-      listeners.add(listener);
-      return () => {
-        stop();
-        listeners.delete(listener);
-      };
-    },
     close: () => {
       closed = true;
-      listeners.clear();
       base.close();
     },
     panel: () => {

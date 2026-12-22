@@ -4,6 +4,7 @@ import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { BacklogChangeApi, BacklogError } from "../src/backlog/api.ts";
 import { backlogChangeStore } from "../src/backlog/change-store.ts";
+import { backlogStore } from "../src/backlog/store.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
@@ -17,8 +18,12 @@ const order = (id: string, priority: 1 | 3 = 3): session.BacklogOrder => ({
   priority,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: null, name: "Line 3" }],
+  assigned: [],
 });
 const backlog = (
   as_of: string,
@@ -29,6 +34,7 @@ const backlog = (
   as_of,
   definition: "Definition words.",
   orders,
+  limits: { count: 3, hours: null },
 });
 const answer = (
   insight: Partial<session.BacklogInsight> = {},
@@ -194,6 +200,93 @@ const named = (drawn: Drawn, name: string) =>
     .filter((p) => typeof p.type === "function" && p.type.name === name)
     .map((p) => p.props);
 
+it("tells the screen about a panel change until it stops listening", () => {
+  const { store } = phone();
+  let heard = 0;
+  const stop = store.subscribe(() => {
+    heard += 1;
+  });
+  const version = store.version();
+  store.show("jobs");
+  assert.equal(heard, 1);
+  assert.notEqual(store.version(), version);
+  stop();
+  store.show(null);
+  assert.equal(heard, 1);
+});
+
+for (const platform of ["ios", "android"] as const)
+  it(`${platform}: keeps the change on the report while a filter narrows the jobs`, async () => {
+    let current = answer().after;
+    const store = backlogStore({
+      api: { read: async () => ok(current) },
+      now: () => 1,
+      onLost: () => assert.fail("no session ends here"),
+    });
+    await store.load();
+    const m = mount(
+      { platform, fontScale: 1, width: 390, sync: { kind: "synced" } as never },
+      "backlog/BacklogScreen.tsx",
+      "BacklogBody",
+      {
+        ...session,
+        codeOf,
+        usePad: () => ({}),
+        useComplianceStore: () => {},
+        ...Object.fromEntries(
+          ["InfoRow", "QuietLine", "SearchEmpty", "Section", "Segments"].map(
+            (name) => [name, stub(name)],
+          ),
+        ),
+      },
+    );
+    const show = (priority: string | null) => {
+      store.show(
+        session.filterBacklog(session.openingBacklogView, "priority", priority),
+      );
+      const drawn = m
+        .show(() => ({
+          store,
+          timeZone: "America/Chicago",
+          online: true,
+          covered: true,
+          openable: null,
+          change: h(stub("BacklogChange")),
+          onOpenOrder: () => {},
+        }))
+        .at(-1);
+      assert.ok(drawn);
+      assert.equal(named(drawn, "BacklogChange").length, 1);
+      return {
+        count: named(drawn, "InfoRow")[0]?.label,
+        targets: named(drawn, "InfoRow")
+          .map((row) => String(row.detail))
+          .filter((detail) => detail.startsWith("target at most")),
+        clear: named(drawn, "QuietLine").map((line) => line.text),
+        noMatches: named(drawn, "SearchEmpty").length,
+      };
+    };
+    const filtered = { targets: [], clear: [], noMatches: 0 };
+    assert.deepEqual(show(null), {
+      ...filtered,
+      count: "4 work orders",
+      targets: ["target at most 3 · Over target"],
+    });
+    assert.deepEqual(show("1"), { ...filtered, count: "2 work orders" });
+    const none = { ...filtered, count: "0 work orders", noMatches: 1 };
+    assert.deepEqual(show("4"), none);
+
+    current = backlog("2026-12-22T15:05:00.000Z", []);
+    await store.load();
+    assert.deepEqual(show("1"), none);
+    assert.deepEqual(show(null), {
+      ...filtered,
+      count: "0 work orders",
+      targets: ["target at most 3 · On target"],
+      clear: ["Backlog is clear"],
+    });
+  });
+
 for (const platform of ["ios", "android"] as const)
   describe(`the Backlog change on ${platform}`, () => {
     const world: World = {
@@ -309,6 +402,10 @@ for (const platform of ["ios", "android"] as const)
 
     it("states the change, opens the dated jobs and keeps them open on return", async () => {
       const page = screen(phone().store);
+      assert.equal(
+        named(await page.show(), "Section")[0]?.title,
+        "Whole-site change over 7 days",
+      );
       const [headline] = await page.labels();
       assert.equal(
         headline,

@@ -111,6 +111,7 @@ import { StockScreen } from "../parts/StockScreen";
 import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
+  PmComplianceEntry,
   PmComplianceReport,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
@@ -1179,7 +1180,7 @@ export interface PhoneShellProps {
   ownRequests?: PhoneMyRequests | null;
   /** When this phone last pulled, for Today's saved-copy note (#861). */
   syncedAt?: number | null;
-  /** PM compliance at the open site, for a Manager who reads site records (#523). */
+  /** PM compliance at the open site, for anyone but a guest who reads its records (#523, #1263). */
   compliance?: ComplianceStore | null;
   backlog?: BacklogStore | null;
   backlogChange?: BacklogChangeStore | null;
@@ -1417,7 +1418,13 @@ function Frame({
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
   }, [site.id]);
   const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
-  const complianceOpen = compliance !== null && complianceSite === site.id;
+  const readsCompliance = compliance !== null;
+  const complianceOpen = readsCompliance && complianceSite === site.id;
+  useEffect(() => {
+    setComplianceSite((was) =>
+      readsCompliance && was === site.id ? was : null,
+    );
+  }, [readsCompliance, site.id]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
   useEffect(() => {
@@ -2091,7 +2098,7 @@ function Frame({
   const backlogReading = {
     timeZone: site.time_zone,
     online: status.connection === "online",
-    covered: pmTrail.length > 0 || workOrderOpen !== null,
+    covered: complianceOpen || pmTrail.length > 0 || workOrderOpen !== null,
     openable: reportOrders,
   };
   const backlogView = backlog
@@ -2703,6 +2710,13 @@ function Frame({
               )}
               {/* Home draws its own title, and this under it (#821). */}
               {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
+              {tab === "reports" && compliance ? (
+                <View style={ios ? styles.reportEntry : styles.moreFlat}>
+                  <PmComplianceEntry
+                    onOpen={() => setComplianceSite(site.id)}
+                  />
+                </View>
+              ) : null}
               {roleFrame ? (
                 <RoleTodayScreen
                   key={roleFrame.key}
@@ -3021,6 +3035,7 @@ function Frame({
           timeZone={site.time_zone}
           online={status.connection === "online"}
           covered={pmTrail.length > 0 || workOrderOpen !== null}
+          backLabel={tabLabels[tab]}
           onClose={() => setComplianceSite(null)}
           onOpenPm={
             pms
@@ -3411,6 +3426,7 @@ const styles = StyleSheet.create({
   railTab: { flex: 0 },
   moreFlat: { marginHorizontal: -screenMargin },
   report: { gap: spacing.lg },
+  reportEntry: { marginBottom: spacing.lg },
   reportFlat: { gap: spacing.md, marginHorizontal: -screenMargin },
   messages: {
     position: "absolute",

@@ -172,6 +172,22 @@ const complianceTarget = (): Shown => ({
       : UNSHOWN,
 });
 
+const backlogCountLimit = (): Shown => ({
+  name: t("server.backlog.countLimit"),
+  show: (value) =>
+    typeof value === "number"
+      ? t("server.backlog.countLimitValue", { value })
+      : UNSHOWN,
+});
+
+const backlogHoursLimit = (): Shown => ({
+  name: t("server.backlog.hoursLimit"),
+  show: (value) =>
+    typeof value === "number"
+      ? t("server.backlog.hoursLimitValue", { value: value.toFixed(1) })
+      : UNSHOWN,
+});
+
 /** A calendar day (`2026-12-03`): `Thu 3 Dec 2026`. */
 const calendarDay = (name: string): Shown => ({
   name,
@@ -818,6 +834,8 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         pm_tolerance_share: toleranceShare(),
         pm_compliance_target: complianceTarget(),
+        backlog_count_limit: backlogCountLimit(),
+        backlog_hours_limit: backlogHoursLimit(),
         ...hidden("organisation_id"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
         time_zone: literal(
@@ -2248,6 +2266,11 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.description"),
         ),
         estimated_hours: hours,
+        planned_headcount: count(sessionText("session.labour.crewSize")),
+        labour_hours_override: {
+          name: sessionText("session.labour.override"),
+          show: hours.show,
+        },
         status: oneOf(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.status"),
           workOrderStatusLabels,

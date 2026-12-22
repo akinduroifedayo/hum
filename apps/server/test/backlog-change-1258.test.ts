@@ -7,6 +7,7 @@ import {
   type BacklogChange,
   type BacklogChangeAnswer,
   compareBacklog,
+  labourTotal,
   parseBacklogCauseAnswer,
   parseBacklogChange,
   type Role,
@@ -284,23 +285,99 @@ it("discloses missing history and still lists the current jobs", async () => {
   assert.equal(answer.insight.offered, false);
 });
 
-it("withholds the lines, not the counts, when an asset's place wasn't recorded", async () => {
-  const { site, line3, from } = await grown("Example Change 8");
+async function eraseHistory(table: string, record: string) {
   const client = await h.pool.connect();
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL session_replication_role = replica");
     await client.query(
-      "DELETE FROM audit_entry WHERE table_name = 'asset' AND record_id = $1",
-      [line3.asset],
+      "DELETE FROM audit_entry WHERE table_name = $1 AND record_id = $2",
+      [table, record],
     );
     await client.query("COMMIT");
   } finally {
     client.release();
   }
+}
+
+it("withholds the lines, not the counts, when an asset's place wasn't recorded", async () => {
+  const { site, line3, from } = await grown("Example Change 8");
+  await eraseHistory("asset", line3.asset);
   const change = compared(await read("Viewer", site, from));
   assert.equal(change.before.orders.length, 18);
   assert.equal(lines(change), null);
+});
+
+it("keeps the counts and lines when only a crew's history is missing", async () => {
+  const { site, line3 } = await newSite("Example Change 13");
+  const crew = await withActor(h.appPool, h.admin, async (tx) => {
+    const { id } = await createRecord(tx, "site_crew", {
+      site_id: site,
+      name: "Crew A",
+      member_ids: JSON.stringify([person("Planner")]),
+    });
+    await createRecord(tx, "work_order", {
+      id: randomUUID(),
+      site_id: site,
+      asset_id: line3.asset,
+      title: "Inspect belt",
+      work_type: "corrective",
+      urgency: "normal",
+      priority: 3,
+      target_from: "2026-12-01T00:00:00Z",
+      finish_by: "2026-12-31T00:00:00Z",
+      crew_id: id,
+    });
+    return id as string;
+  });
+  const from = await instantBetweenWrites();
+  await makeOrders(site, line3.asset, 1);
+  await eraseHistory("site_crew", crew);
+
+  const change = compared(await read("Viewer", site, from));
+  assert.deepEqual(lines(change), { "Line 3": [1, 2] });
+  const dated = await call(
+    "Viewer",
+    "GET",
+    `${base(site)}?at=${encodeURIComponent(from)}`,
+  );
+  assert.partialDeepStrictEqual(dated.data, {
+    state: "unavailable",
+    reason: "incomplete_history",
+  });
+});
+
+it("compares each date's own labour, beside the site's limits now", async () => {
+  const { site, line3 } = await newSite("Example Change 14");
+  const [order = ""] = await makeOrders(site, line3.asset, 1);
+  const plan = async (body: Record<string, number>) => {
+    const res = await call(
+      "Planner",
+      "PATCH",
+      `/api/work-orders/${order}`,
+      body,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+  };
+  await plan({ estimated_hours: 2, planned_headcount: 3 });
+  const from = await instantBetweenWrites();
+  await plan({ planned_headcount: 4 });
+  await withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site", site, { backlog_count_limit: 20 }),
+  );
+
+  const { before, after } = compared(await read("Viewer", site, from));
+  assert.deepEqual(
+    [labourTotal(before.orders), labourTotal(after.orders)],
+    [
+      { hours: 6, missing: 0 },
+      { hours: 8, missing: 0 },
+    ],
+  );
+  for (const { limits, definition } of [before, after]) {
+    assert.deepEqual(limits, { count: 20, hours: null });
+    assert.match(definition, /Labour hours are/);
+  }
 });
 
 it("keeps only possible causes that the cited jobs support", async () => {

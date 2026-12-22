@@ -11,6 +11,7 @@ import {
   assetWorkScope,
   type ChecklistFollowUp,
   type CriticalityAnswers,
+  calculatedLabourText,
   checkList,
   type DraftEdits,
   dayAndShift,
@@ -26,6 +27,7 @@ import {
   initials,
   isAssignedTo,
   isLocked,
+  labourCopy,
   type MainPhoto,
   madeFromPm,
   mayAddOtherCostOn,
@@ -2701,6 +2703,8 @@ function WorkOrderPage({
             value={plan.duration}
             agentSet={agentSet.duration}
           />
+          <Fact key="crew" label={labourCopy.crewSize} value={plan.crewSize} />
+          <Fact key="labour" label={labourCopy.hours} value={plan.labour} />
           <Fact
             key="lead"
             label={words.lead}
@@ -5007,6 +5011,35 @@ function WorkOrderForm({
               problems.hours ? words.problems.estimated_hours_not_hours : null
             }
           />
+          {data.may("planWorkOrders") ? (
+            <>
+              <Input
+                label={labourCopy.crewSize}
+                help={labourCopy.crewSizeHelp}
+                value={draft.headcount}
+                keyboard="number-pad"
+                onChange={(headcount) => set({ headcount })}
+                error={problems.headcount ? labourCopy.crewSizeProblem : null}
+              />
+              <Input
+                label={labourCopy.overrideLabel}
+                help={labourCopy.overrideHelp(calculatedLabourText(draft))}
+                value={draft.labour_override}
+                keyboard="decimal-pad"
+                onChange={(labour_override) => set({ labour_override })}
+                error={
+                  problems.labour_override ? labourCopy.overrideProblem : null
+                }
+              />
+              {draft.labour_override.trim() === "" ? null : (
+                <TextButton
+                  align="start"
+                  label={labourCopy.useCalculated}
+                  onPress={() => set({ labour_override: "" })}
+                />
+              )}
+            </>
+          ) : null}
           {editing ? null : (
             <UrgencyList
               value={draft.urgency}

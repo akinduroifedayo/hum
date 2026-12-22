@@ -129,6 +129,10 @@ export interface WorkOrder extends WorkOrderPlan {
   sub_type_id: string | null;
   description: string | null;
   estimated_hours: number | null;
+  /** People the work needs, whoever is assigned (#1251). */
+  planned_headcount?: number | null;
+  /** A planner's labour hours, in place of duration × crew size (#1251). */
+  labour_hours_override?: number | null;
   status: WorkOrderStatus;
   status_since: string;
   urgency: Urgency;
@@ -197,6 +201,8 @@ export interface NewWorkOrder {
   sub_type_id: string | null;
   description: string | null;
   estimated_hours: number | null;
+  planned_headcount?: number | null;
+  labour_hours_override?: number | null;
   urgency: Urgency;
 }
 
@@ -208,8 +214,14 @@ export const editableWorkOrderFields = [
   "estimated_hours",
 ] as const;
 export type EditableWorkOrderField = (typeof editableWorkOrderFields)[number];
+/** Edited like the fields above, but outside agents can't propose them (#1251). */
+export const labourPlanFields = [
+  "planned_headcount",
+  "labour_hours_override",
+] as const;
+export type LabourPlanField = (typeof labourPlanFields)[number];
 export type WorkOrderChanges = Partial<
-  Pick<NewWorkOrder, EditableWorkOrderField>
+  Pick<NewWorkOrder, EditableWorkOrderField | LabourPlanField>
 >;
 
 export type WorkOrderEventKind =
@@ -353,6 +365,7 @@ export type WorkOrderField =
   | "title"
   | "description"
   | "estimated_hours"
+  | LabourPlanField
   | "reason"
   | "note"
   | "problem"
@@ -365,6 +378,7 @@ export type WorkOrderProblem =
   | "blank"
   | "too_long"
   | "not_hours"
+  | "not_headcount"
   | "part_name_blank"
   | "quantity"
   | "too_many_parts"
@@ -383,6 +397,7 @@ export type WorkOrderError =
 export const MAX_WORK_ORDER_TITLE_LENGTH = 200;
 export const MAX_WORK_ORDER_DESCRIPTION_LENGTH = 4000;
 export const MAX_ESTIMATED_HOURS = 9999;
+export const MAX_PLANNED_HEADCOUNT = 999;
 
 function chars(text: string): number {
   return [...text].length;
@@ -433,6 +448,26 @@ export function hoursProblem(hours: number | null): WorkOrderProblem | null {
     : "not_hours";
 }
 
+export function headcountProblem(
+  people: number | null,
+): WorkOrderProblem | null {
+  return people === null ||
+    (Number.isInteger(people) && people > 0 && people <= MAX_PLANNED_HEADCOUNT)
+    ? null
+    : "not_headcount";
+}
+
+export function headcountTypedProblem(typed: string): WorkOrderProblem | null {
+  return /^\d*$/.test(typed.trim())
+    ? headcountProblem(headcountValue(typed))
+    : "not_headcount";
+}
+
+export function headcountValue(typed: string): number | null {
+  const trimmed = typed.trim();
+  return trimmed === "" ? null : Number(trimmed);
+}
+
 export function hoursText(hours: number): string {
   return `${Number(hours.toFixed(2))} h`;
 }
@@ -451,6 +486,14 @@ export function workOrderFieldsProblem(
   if (fields.estimated_hours !== undefined) {
     const problem = hoursProblem(fields.estimated_hours);
     if (problem) return { field: "estimated_hours", problem };
+  }
+  if (fields.planned_headcount !== undefined) {
+    const problem = headcountProblem(fields.planned_headcount);
+    if (problem) return { field: "planned_headcount", problem };
+  }
+  if (fields.labour_hours_override !== undefined) {
+    const problem = hoursProblem(fields.labour_hours_override);
+    if (problem) return { field: "labour_hours_override", problem };
   }
   return null;
 }
@@ -606,11 +649,15 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           ready_by: kitReadyBy,
         }
       : null;
+  const headcount = hours(row.planned_headcount);
+  const labourOverride = hours(row.labour_hours_override);
   return {
     id: orderId,
     site_id: site,
     code: code === "" ? null : code,
     asset_id: asset,
+    ...(headcount !== null && { planned_headcount: headcount }),
+    ...(labourOverride !== null && { labour_hours_override: labourOverride }),
     ...(pm && { pm }),
     ...(pmMeter && { pm_meter: pmMeter }),
     ...(pmVersionId && { pm_version_id: pmVersionId }),
@@ -1483,6 +1530,8 @@ export interface WorkOrderDraft {
   work_type: WorkType;
   sub_type_id: string | null;
   hours: string;
+  headcount: string;
+  labour_override: string;
   title: string;
   description: string;
   /** Picked by a person; a new work order starts with none (WO rule 6). */
@@ -1502,6 +1551,8 @@ export function emptyDraft(
     work_type: "corrective",
     sub_type_id: null,
     hours: "",
+    headcount: "",
+    labour_override: "",
     title: "",
     description: "",
     urgency: null,
@@ -1519,6 +1570,8 @@ export function draftOf(order: WorkOrder): WorkOrderDraft {
     work_type: order.work_type,
     sub_type_id: order.sub_type_id,
     hours: order.estimated_hours === null ? "" : String(order.estimated_hours),
+    headcount: String(order.planned_headcount ?? ""),
+    labour_override: String(order.labour_hours_override ?? ""),
     title: order.title,
     description: order.description ?? "",
     urgency: order.urgency,
@@ -1533,6 +1586,8 @@ export type DraftProblems = Partial<{
   priority_reason: ReasonProblem;
   title: WorkOrderProblem;
   hours: WorkOrderProblem;
+  headcount: WorkOrderProblem;
+  labour_override: WorkOrderProblem;
   description: WorkOrderProblem;
 }>;
 
@@ -1552,6 +1607,10 @@ export function draftProblems(
   if (title) problems.title = title;
   const hours = estimateProblem(draft.hours);
   if (hours) problems.hours = hours;
+  const headcount = headcountTypedProblem(draft.headcount);
+  if (headcount) problems.headcount = headcount;
+  const labour = estimateProblem(draft.labour_override);
+  if (labour) problems.labour_override = labour;
   const description = descriptionProblem(draft.description);
   if (description) problems.description = description;
   return problems;
@@ -1572,15 +1631,24 @@ export function withWorkType(
   };
 }
 
+const draftLabour = (draft: WorkOrderDraft) => ({
+  planned_headcount: headcountValue(draft.headcount),
+  labour_hours_override: estimateValue(draft.labour_override),
+});
+
+/** A new work order's fields; labour only when set, which an older Hum accepts. */
 export function draftFields(
   draft: WorkOrderDraft,
-): Pick<NewWorkOrder, EditableWorkOrderField> {
+): Pick<NewWorkOrder, EditableWorkOrderField | LabourPlanField> {
+  const { planned_headcount, labour_hours_override } = draftLabour(draft);
   return {
     title: draft.title.trim(),
     work_type: draft.work_type,
     sub_type_id: draft.sub_type_id,
     description: optionalText(draft.description),
     estimated_hours: estimateValue(draft.hours),
+    ...(planned_headcount !== null && { planned_headcount }),
+    ...(labour_hours_override !== null && { labour_hours_override }),
   };
 }
 
@@ -1589,8 +1657,8 @@ export function draftChanges(
   order: WorkOrder,
 ): WorkOrderChanges {
   return Object.fromEntries(
-    Object.entries(draftFields(draft)).filter(
-      ([field, value]) => order[field as keyof WorkOrder] !== value,
+    Object.entries({ ...draftFields(draft), ...draftLabour(draft) }).filter(
+      ([field, value]) => (order[field as keyof WorkOrder] ?? null) !== value,
     ),
   ) as WorkOrderChanges;
 }

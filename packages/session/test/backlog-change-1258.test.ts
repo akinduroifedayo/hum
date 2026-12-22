@@ -38,6 +38,10 @@ const order = (
   priority: 3,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
+  assigned: [],
   asset: { id: `as-${id}`, code: `AST-${id}`, name: "Filler" },
   locations:
     line === null
@@ -56,6 +60,7 @@ const backlog = (as_of: string, list: BacklogOrder[]): Backlog => ({
   as_of,
   definition: "Definition words.",
   orders: list,
+  limits: { count: 20, hours: 150.5 },
 });
 const example = () =>
   compareBacklog(
@@ -230,10 +235,30 @@ describe("possible causes", () => {
     assert.deepEqual(backlogCausesOf({ causes: [] }, change), []);
   });
 
-  it("sends the changed jobs without their titles", () => {
-    const sent = JSON.stringify(backlogExplainPayload(change));
-    assert.doesNotMatch(sent, /Job \d/);
-    assert.match(sent, /AST-9/);
+  it("sends the changed jobs without their titles, people or labour", () => {
+    const { sources } = backlogExplainPayload(
+      compareBacklog(
+        backlog(BEFORE, []),
+        backlog(AFTER, [
+          order("2", "Line 3", {
+            asset,
+            assigned: [{ id: "p-1", name: "Dana Reyes" }],
+          }),
+        ]),
+      ),
+    );
+    assert.deepEqual(
+      sources.map((source) => JSON.parse(source)),
+      [
+        {
+          order_id: "2",
+          change: "joined",
+          priority: 3,
+          asset: "AST-9",
+          location: "Line 3",
+        },
+      ],
+    );
   });
 
   it("tells AI off from no answer and from no supported cause", () => {
@@ -326,6 +351,8 @@ describe("a typed follow-up", () => {
       hasSameBacklogOrderRecords(change, now(orders.slice(1))),
       false,
     );
+    const estimated = orders.map((o) => ({ ...o, labour_hours_override: 9 }));
+    assert.equal(hasSameBacklogOrderRecords(change, now(estimated)), false);
     const other = now(orders);
     other.after.site_id = "site-2";
     assert.equal(hasSameBacklogOrderRecords(change, other), false);
@@ -357,7 +384,7 @@ describe("reading the comparison", () => {
   });
 
   it("keeps a missing past, and refuses a missing present", () => {
-    const { orders: _, ...scope } = backlog(BEFORE, []);
+    const { orders: _, limits: __, ...scope } = backlog(BEFORE, []);
     const missing = {
       ...scope,
       state: "unavailable" as const,

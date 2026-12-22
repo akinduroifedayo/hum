@@ -119,6 +119,8 @@ describe("sync registry", () => {
       undo_hold: "startAndCompleteWork",
     });
     for (const field of [
+      "planned_headcount",
+      "labour_hours_override",
       "lead_id",
       "assignee_ids",
       "crew_id",

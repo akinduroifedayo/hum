@@ -2676,6 +2676,8 @@ export const mobile = {
     "{code} is already used by {value}. Choose another code.",
   "mobile.sites.copy.siteForm.failed":
     "Hum couldn’t save this site. Try again.",
+  "mobile.sites.copy.siteForm.partlySaved":
+    "Some of your changes are saved. Save again to send the rest.",
   "mobile.sites.copy.discard.title": "Discard your changes?",
   "mobile.sites.copy.discard.body": "This site isn’t saved yet.",
   "mobile.sites.copy.discard.body.2": "Your edits to {site} aren’t saved.",
@@ -5104,6 +5106,17 @@ export const mobile = {
   "mobile.pm-compliance.assetNote":
     "Lowest first · {shown} of {total} assets. Targets apply to the whole site.",
   "mobile.pm-compliance.showAll": "Show all {total} assets",
+  "mobile.pm-compliance.noLocation": "No location",
+  "mobile.pm-compliance.byLocation": "By location",
+  "mobile.pm-compliance.findLocation": "Find location or code",
+  "mobile.pm-compliance.locationNote":
+    "Lowest first · {shown} of {total} locations, by where each asset is now. Targets apply to the whole site.",
+  "mobile.pm-compliance.showAllLocations": "Show all {total} locations",
+  "mobile.pm-compliance.byPm": "By PM",
+  "mobile.pm-compliance.findPm": "Find PM or ID",
+  "mobile.pm-compliance.pmNote":
+    "Lowest first · {shown} of {total} PMs. A route counts each checkpoint. Targets apply to the whole site.",
+  "mobile.pm-compliance.showAllPms": "Show all {total} PMs",
   "mobile.pm-compliance.rowOnTime": "{onTime} of {due} on time",
   "mobile.pm-compliance.rowLeftOut": "{count} left out",
   "mobile.pm-compliance.off.title": "PMs switched off",
@@ -5175,6 +5188,27 @@ export const mobile = {
     other: "{onTime} of {count} due cycles on time",
   },
   "mobile.pm-compliance.home.openReport": "Open report",
+  "mobile.pm-recovery.title": "PM work needing attention",
+  "mobile.pm-recovery.note": "Open work orders now, whatever the range",
+  "mobile.pm-recovery.late": "Late · window closed {date}",
+  "mobile.pm-recovery.atRisk": "At risk · window closes {date}",
+  "mobile.pm-recovery.upcoming": "Upcoming · window opens {date}",
+  "mobile.pm-recovery.lateAt": "Late · window closed at {reading}",
+  "mobile.pm-recovery.atRiskAt": "At risk · window closes at {reading}",
+  "mobile.pm-recovery.upcomingAt": "Upcoming · window opens at {reading}",
+  "mobile.pm-recovery.readingNeeded":
+    "Reading needed · window is {from} to {through}",
+  "mobile.pm-recovery.dueAt": "due at {reading}",
+  "mobile.pm-recovery.lastConfirmed": "last confirmed {reading}",
+  "mobile.pm-recovery.missingReading":
+    "This meter has no confirmed reading, so Hum can’t tell if the work is late.",
+  "mobile.pm-recovery.missingReadingDated":
+    "The meter has no confirmed reading. This goes by the date alone.",
+  "mobile.pm-recovery.noneTitle": "Nothing needs attention",
+  "mobile.pm-recovery.none": "No PM work orders are open.",
+  "mobile.pm-recovery.failed": "Couldn’t load PM work needing attention",
+  "mobile.pm-recovery.failedBody": "Nothing was changed.",
+  "mobile.pm-recovery.offlineBody": "Connect to Hum to load this list.",
   "mobile.routes.group": "Routes",
   "mobile.routes.kind": "Kind of PM",
   "mobile.routes.kinds.all": "All",

@@ -2,24 +2,33 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import { t } from "@hum/i18n/server";
 import { recordText } from "@hum/i18n/session";
 import {
+  BACKLOG_MEASURES,
   type BacklogAnswer,
   type BacklogCauseAnswer,
   type BacklogFigures,
   type BacklogFollowUpAnswer,
   type BacklogInsight,
+  type BacklogLimitProblem,
+  type BacklogLimits,
+  type BacklogMeasure,
   type BacklogOrder,
+  type BacklogPerson,
   type BacklogPlace,
   backlogCausesOf,
   backlogExplainPayload,
   backlogFigures,
   backlogFiguresWithinInsightThreshold,
+  backlogLimitProblem,
   byBacklogOrder,
   compareBacklog,
   isBacklogChangeMaterial,
   isBacklogOrder,
   readBacklogQuestion,
+  type SiteCrew,
+  type WorkOrderPlan,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { actAs, mayDo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
 import { pmShared } from "./pms.ts";
 
@@ -31,18 +40,22 @@ const INSTANT =
 
 export type BacklogService = ReturnType<typeof createBacklogService>;
 
-type OrderRow = Omit<BacklogOrder, "priority" | "asset" | "locations"> & {
-  priority: BacklogOrder["priority"] | null;
-  asset_id: string | null;
-  location_id: string;
-};
+type OrderRow = Omit<
+  BacklogOrder,
+  "priority" | "asset" | "locations" | "assigned"
+> &
+  Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id"> & {
+    priority: BacklogOrder["priority"] | null;
+    asset_id: string | null;
+    location_id: string;
+  };
 type AssetRow = BacklogPlace & { location_id: string | null };
 type LocationRow = BacklogPlace & {
   parent_id: string | null;
   name_message_key: string | null;
 };
 
-const rowsAt = (table: "work_order" | "asset" | "location") => `(
+const rowsAt = (table: "work_order" | "asset" | "location" | "site_crew") => `(
   SELECT now_row.* FROM ${table} now_row
   WHERE now_row.site_id = $1 AND $2::timestamptz IS NULL
   UNION ALL
@@ -53,15 +66,21 @@ const rowsAt = (table: "work_order" | "asset" | "location") => `(
   ) entry, jsonb_populate_record(NULL::${table}, entry.after_value) then_row
 )`;
 
+type History = "required" | "allow_missing";
+
 async function ordersAt(
   db: PoolClient,
   site: string,
   at: Date | null,
+  history: History,
 ): Promise<BacklogOrder[] | null> {
   const { rows } = await db.query<OrderRow>(
     `SELECT id, code, title, status, priority,
        scheduled_day::text AS scheduled_day, scheduled_shift_id,
-       asset_id, location_id
+       estimated_hours::float8 AS estimated_hours, planned_headcount,
+       labour_hours_override::float8 AS labour_hours_override,
+       asset_id, location_id, lead_id, crew_id,
+       coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids
      FROM ${rowsAt("work_order")} w
      WHERE status NOT IN ('closed', 'cancelled')`,
     [site, at],
@@ -100,36 +119,141 @@ async function ordersAt(
     return path.length > 0 ? path : null;
   };
 
+  const crews = new Map(
+    (
+      await db.query<Pick<SiteCrew, "id" | "member_ids">>(
+        `SELECT id, member_ids FROM ${rowsAt("site_crew")} c
+         WHERE id = ANY($3::uuid[])`,
+        [site, at, members.map((order) => order.crew_id)],
+      )
+    ).rows.map((crew) => [crew.id, crew.member_ids]),
+  );
+  const people = new Map(
+    (
+      await db.query<BacklogPerson>(
+        "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+        [
+          [
+            ...members.flatMap((order) => [
+              order.lead_id,
+              ...order.assignee_ids,
+            ]),
+            ...[...crews.values()].flat(),
+          ],
+        ],
+      )
+    ).rows.map((person) => [person.id, person]),
+  );
+
   const orders: BacklogOrder[] = [];
-  for (const { asset_id, location_id, priority, ...order } of members) {
+  for (const {
+    asset_id,
+    location_id,
+    lead_id,
+    assignee_ids,
+    crew_id,
+    priority,
+    ...order
+  } of members) {
     const asset = asset_id === null ? null : assets.get(asset_id);
-    if (priority === null) return null;
+    const path =
+      asset === undefined
+        ? null
+        : pathTo(asset ? asset.location_id : location_id);
+    const crew = crew_id === null ? [] : crews.get(crew_id);
+    let recorded = path !== null && crew !== undefined;
+    const assigned: BacklogPerson[] = [];
+    for (const id of new Set([lead_id, ...assignee_ids, ...(crew ?? [])])) {
+      if (id === null) continue;
+      const person = people.get(id);
+      if (person) assigned.push(person);
+      else recorded = false;
+    }
+    if (priority === null || (history === "required" && !recorded)) return null;
     orders.push({
       ...order,
       priority,
       asset: asset
         ? { id: asset.id, code: asset.code, name: asset.name }
         : null,
-      locations:
-        asset === undefined
-          ? []
-          : (pathTo(asset ? asset.location_id : location_id) ?? []),
+      locations: path ?? [],
+      assigned,
     });
   }
   return orders.sort(byBacklogOrder);
 }
 
+const LIMIT_COLUMNS = {
+  count: "backlog_count_limit",
+  hours: "backlog_hours_limit",
+} as const satisfies Record<BacklogMeasure, string>;
+
+async function limitsOf(
+  db: Pool | PoolClient,
+  site: string,
+  lock = false,
+): Promise<BacklogLimits | null> {
+  const query = `SELECT ${LIMIT_COLUMNS.count} AS count, ${LIMIT_COLUMNS.hours}::float8 AS hours
+     FROM site WHERE id = $1`;
+  const { rows } = await db.query<BacklogLimits>(
+    lock
+      ? `${query} AND deleted_at IS NULL FOR NO KEY UPDATE`
+      : `${query} AND deleted_at IS NULL`,
+    [site],
+  );
+  return rows[0] ?? null;
+}
+
+type LimitRefusal = { error: "bad_request" } & (
+  | { field: BacklogMeasure; problem: BacklogLimitProblem }
+  | { field: "limits"; problem: "missing" }
+);
+
+type SavedLimits =
+  | BacklogLimits
+  | { error: "not_found" | "role_refused" }
+  | LimitRefusal;
+
+function namedLimits(
+  raw: unknown,
+): { named: Partial<BacklogLimits> } | LimitRefusal {
+  const body: Partial<Record<BacklogMeasure, unknown>> =
+    typeof raw === "object" && raw !== null ? raw : {};
+  const named: Partial<BacklogLimits> = {};
+  for (const measure of BACKLOG_MEASURES) {
+    const value = body[measure];
+    if (value === undefined) continue;
+    const problem = backlogLimitProblem(measure, value);
+    if (problem) return { error: "bad_request", field: measure, problem };
+    named[measure] = value as number | null;
+  }
+  return Object.keys(named).length === 0
+    ? { error: "bad_request", field: "limits", problem: "missing" }
+    : { named };
+}
+
+async function readableLimits(
+  db: Pool | PoolClient,
+  person: string,
+  site: string,
+): Promise<BacklogLimits | null> {
+  return (await readablePmSite(db, person, site)) ? limitsOf(db, site) : null;
+}
+
 async function answerAt(
   client: PoolClient,
-  site: string,
+  {
+    site,
+    limits,
+    clock,
+    history,
+  }: { site: string; limits: BacklogLimits; clock: number; history: History },
   at: Date | null,
-  clock: number,
-  locationHistory: "required" | "allow_missing",
 ): Promise<BacklogAnswer> {
   const scope = {
     site_id: site,
     as_of: (at ?? new Date(clock)).toISOString(),
-    definition: t("server.backlog.definition"),
+    definition: t("server.backlog.definitionWithHours"),
   };
   const first = await client.query<{ created_at: Date }>(
     "SELECT created_at FROM audit_entry WHERE site_id = $1 ORDER BY id LIMIT 1",
@@ -144,17 +268,15 @@ async function answerAt(
       reason: "before_history",
       recorded_from,
     };
-  const orders = await ordersAt(client, site, at);
-  return orders === null ||
-    (locationHistory === "required" &&
-      orders.some((o) => o.locations.length === 0))
+  const orders = await ordersAt(client, site, at, history);
+  return orders === null
     ? {
         state: "unavailable",
         ...scope,
         reason: "incomplete_history",
         recorded_from,
       }
-    : { state: "available", ...scope, orders };
+    : { state: "available", ...scope, orders, limits };
 }
 
 async function hidesInsights(db: PoolClient, person: string): Promise<boolean> {
@@ -251,10 +373,15 @@ export function createBacklogService({
     ): Promise<BacklogAnswer | Refused> {
       const clock = now();
       return reading(async (client) => {
-        if (!(await readablePmSite(client, person, site))) return NOT_FOUND;
+        const limits = await readableLimits(client, person, site);
+        if (!limits) return NOT_FOUND;
         const at = asked === undefined ? null : instantOf(asked, clock);
         if (asked !== undefined && at === null) return bad("at");
-        return answerAt(client, site, at, clock, "required");
+        return answerAt(
+          client,
+          { site, limits, clock, history: "required" },
+          at,
+        );
       });
     },
 
@@ -269,26 +396,16 @@ export function createBacklogService({
     > {
       const clock = now();
       return reading(async (client) => {
-        if (!(await readablePmSite(client, person, site))) return NOT_FOUND;
+        const limits = await readableLimits(client, person, site);
+        if (!limits) return NOT_FOUND;
         const from =
           asked === undefined
             ? new Date(clock - COMPARED_MS)
             : instantOf(asked, clock);
         if (from === null) return bad("from");
-        const before = await answerAt(
-          client,
-          site,
-          from,
-          clock,
-          "allow_missing",
-        );
-        const after = await answerAt(
-          client,
-          site,
-          null,
-          clock,
-          "allow_missing",
-        );
+        const read = { site, limits, clock, history: "allow_missing" } as const;
+        const before = await answerAt(client, read, from);
+        const after = await answerAt(client, read, null);
         const ai = (await gateway?.ready(site, FEATURE, client)) ?? false;
         const hidden = await hidesInsights(client, person);
         return {
@@ -315,15 +432,14 @@ export function createBacklogService({
       const clock = now();
       return withActor(pool, person, async (tx) => {
         const { client } = tx;
-        if (!(await readablePmSite(client, person, site))) return NOT_FOUND;
+        const limits = await readableLimits(client, person, site);
+        if (!limits) return NOT_FOUND;
         const as_of = instantOf(fieldsOf(body).as_of, clock);
         if (as_of === null) return bad("as_of");
         const seen = await answerAt(
           client,
-          site,
+          { site, limits, clock, history: "allow_missing" },
           as_of,
-          clock,
-          "allow_missing",
         );
         if (seen.state !== "available") return bad("as_of");
         await lockInsights(client, person);
@@ -408,15 +524,17 @@ export function createBacklogService({
     ): Promise<BacklogCauseAnswer | Refused> {
       const clock = now();
       const found = await reading(async (client) => {
-        if (!(await readablePmSite(client, person, site))) return NOT_FOUND;
+        const limits = await readableLimits(client, person, site);
+        if (!limits) return NOT_FOUND;
         const from = instantOf(fieldsOf(body).from, clock);
         if (from === null) return bad("from");
         const to = instantOf(fieldsOf(body).to, clock);
         if (to === null || to < from) return bad("to");
+        const read = { site, limits, clock, history: "allow_missing" } as const;
         return {
           ai: (await gateway?.ready(site, FEATURE, client)) ?? false,
-          before: await answerAt(client, site, from, clock, "allow_missing"),
-          after: await answerAt(client, site, to, clock, "allow_missing"),
+          before: await answerAt(client, read, from),
+          after: await answerAt(client, read, to),
         };
       });
       if ("error" in found) return found;
@@ -447,6 +565,38 @@ export function createBacklogService({
           ? backlogCausesOf(sent.body, change)
           : null;
       return causes ? { state: "answered", causes } : { state: "unavailable" };
+    },
+
+    async limits(
+      person: string,
+      site: string,
+    ): Promise<BacklogLimits | { error: "not_found" }> {
+      return (await readableLimits(pool, person, site)) ?? NOT_FOUND;
+    },
+
+    async saveLimits(
+      person: string,
+      site: string,
+      raw: unknown,
+    ): Promise<SavedLimits> {
+      return withActor(pool, person, async (tx): Promise<SavedLimits> => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "editSites")) return { error: "role_refused" };
+        const read = namedLimits(raw);
+        if ("error" in read) return read;
+        await actAs(tx, held, "editSites");
+        const before = await limitsOf(tx.client, site, true);
+        if (!before) return { error: "not_found" };
+        const after = { ...before, ...read.named };
+        const changes: Record<string, number | null> = {};
+        for (const measure of BACKLOG_MEASURES)
+          if (after[measure] !== before[measure])
+            changes[LIMIT_COLUMNS[measure]] = after[measure];
+        if (Object.keys(changes).length > 0)
+          await updateRecord(tx, "site", site, changes);
+        return after;
+      });
     },
   };
 }

@@ -739,6 +739,8 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA;
   /* Capacity hatching (pattern fills, not state colour) */
   --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA;
+  /* Chart data series (chart marks only, never status) */
+  --hum-iris-600: #5B45C2; --hum-iris-300: #9C88F2;
 
   /* Semantic (Light Daylight) */
   --bg-ground: var(--hum-register-paper); --bg-dock: var(--hum-violet-25); --bg-tray: var(--hum-register-paper);
@@ -758,6 +760,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --signal-amber-bg: var(--hum-amber-tint);
   --signal-redline: var(--hum-redline-fill); --signal-redline-text: var(--hum-redline-text);
   --signal-redline-bg: var(--hum-redline-tint);
+  --data-series-1: var(--hum-iris-600);
 
   /* Component */
   --btn-primary-bg: var(--hum-register-blue); --btn-primary-fg: var(--hum-white);
@@ -799,6 +802,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
   --hold-panel-bg: var(--hum-register-panel);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
+  --data-series-1: var(--hum-iris-300);
   --wash-page: linear-gradient(180deg, rgba(54, 88, 214, 0.22) 0px, rgba(54, 88, 214, 0.12) 150px, rgba(54, 88, 214, 0) 340px);
   --lift-bg: var(--bg-elevated);
   --lift-shadow: inset 0 1px 0 #9CB6FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -827,7 +831,7 @@ export const humTheme = {
 } as const;
 ```
 
-New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton` and `inverseBg` → `bg-inverse`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse` and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
 **The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. Violet, Marigold and Porcelain never mean state, and the ink focus ring is not cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
 **The Violet Rule.** `--brand-violet` fills the Hum mark tile and the selected sidebar item; `--tab-current-*` marks the selected phone tab. Pass 2 adds the named exceptions in *Pass 2 look* (wash, `+` / FAB, breadcrumb and back links, tab underline, selected row, lift ring and edge, rail and bottom-nav hairlines, rail hover and press). No violet plates, headers, IDs, lanes, chips, other links or illustrations.
@@ -4072,6 +4076,7 @@ The first build of crews, shifts, assignment and scheduling ([#157](https://gith
 - **Plan block on the work order page.** Heading `Plan`, with the trailing action `Assign and schedule…` (secondary) for roles that may plan. Others see the muted line `Only the planner changes it.` Fields, label (`meta`) over value (`body`):
   - `Day and shift`: `Mon 7 Dec · Day shift`, then mono `06:00–14:00 · start time not set` or `· starts 07:30`. Values: `Not scheduled` (muted) or the amber marker.
   - `Estimated duration`: mono `2.5 h`.
+  - `Planned crew size`: mono `4`, whoever is assigned. `Labour hours`: `10 h`, `7.5 h set by a planner`, or what is missing, like `Needs a crew size` (#1251). Below `768px` both follow Estimated duration.
   - `Lead`: the accountable technician, or `No lead yet` (muted).
   - `With`: other technicians, then `Crew: <name>`, then the muted note `Each person logs their own time`, then the link `Crews and shifts`. Empty: `Nobody else yet`.
   - Wide web: a 4-column grid. **Below `768px`: one column**, each label/value pair full width, in the order Day and shift, Lead, With, Estimated duration, `12px` between pairs. Values wrap at spaces only.

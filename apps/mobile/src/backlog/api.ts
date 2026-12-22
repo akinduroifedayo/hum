@@ -3,10 +3,12 @@ import {
   type BacklogCauseAnswer,
   type BacklogChangeAnswer,
   type BacklogFollowUpAnswer,
+  type BacklogLimits,
   parseBacklog,
   parseBacklogCauseAnswer,
   parseBacklogChange,
   parseBacklogFollowUpAnswer,
+  parseBacklogLimits,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -33,6 +35,14 @@ export interface BacklogChangeApi {
 
 export interface BacklogApi extends BacklogChangeApi {
   read(): Promise<Answer<Backlog, BacklogError>>;
+}
+
+export interface BacklogLimitsApi {
+  read(): Promise<Answer<BacklogLimits, BacklogError>>;
+  /** Sends only the limits named, so another Admin's change to the other stays. */
+  save(
+    limits: Partial<BacklogLimits>,
+  ): Promise<Answer<BacklogLimits, BacklogError>>;
 }
 
 export function backlogApi(
@@ -79,6 +89,26 @@ export function backlogApi(
         `${path}/follow-up`,
         { method: "POST", secret: true, token, body: { question } },
         parseBacklogFollowUpAnswer,
+      ),
+  };
+}
+
+export function backlogLimitsApi(
+  baseUrl: string,
+  token: string,
+  siteId: string,
+  options: ApiOptions = {},
+): BacklogLimitsApi {
+  const call = apiCaller(baseUrl, parseError, options);
+  const path = `/api/sites/${encodeURIComponent(siteId)}/backlog-limits`;
+  return {
+    read: () =>
+      call(path, { method: "GET", secret: true, token }, parseBacklogLimits),
+    save: (limits) =>
+      call(
+        path,
+        { method: "PATCH", secret: true, token, body: limits },
+        parseBacklogLimits,
       ),
   };
 }

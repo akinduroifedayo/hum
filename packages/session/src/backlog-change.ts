@@ -363,7 +363,7 @@ export function parseBacklogChange(body: unknown): BacklogChangeAnswer {
 }
 
 export const backlogChangeCopy = perLanguage(() => ({
-  title: t("session.backlog-change.title"),
+  title: t("session.backlog-change.titleWholeSite"),
   loading: t("session.backlog-change.loading"),
   loadFailed: t("session.backlog-change.loadFailed"),
   explain: t("session.backlog-change.explain"),

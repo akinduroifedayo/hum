@@ -1,5 +1,15 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
+import {
+  type BacklogLimits,
+  backlogLimitSentences,
+  parseBacklogLimits,
+} from "./backlog-limits.ts";
+import {
+  labourEstimate,
+  labourEstimateText,
+  labourTotal,
+} from "./labour-estimate.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import { isBacklogOrder } from "./planner-week.ts";
 import { NEEDS_DAY_AND_SHIFT, needsDayAndShift } from "./schedule.ts";
@@ -9,11 +19,20 @@ import {
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
-import type { WorkOrder } from "./work-orders.ts";
+import {
+  headcountProblem,
+  hoursProblem,
+  type WorkOrder,
+} from "./work-orders.ts";
 
 export interface BacklogPlace {
   id: string;
   code: string | null;
+  name: string;
+}
+
+export interface BacklogPerson {
+  id: string;
   name: string;
 }
 
@@ -27,10 +46,15 @@ export interface BacklogOrder
     | "priority"
     | "scheduled_day"
     | "scheduled_shift_id"
+    | "estimated_hours"
   > {
+  planned_headcount: number | null;
+  labour_hours_override: number | null;
   asset: BacklogPlace | null;
   /** The site's top location first, down to where the work is. Empty only in a comparison, when it wasn't recorded. */
   locations: BacklogPlace[];
+  /** The lead, the others and the crew's members, each person once. A comparison leaves out those it has no record of. */
+  assigned: BacklogPerson[];
 }
 
 interface BacklogScope {
@@ -39,10 +63,12 @@ interface BacklogScope {
   definition: string;
 }
 
-/** The count is `orders.length`: it has no field of its own to disagree with. */
+/** The count and hours come from `orders`: neither has a field to disagree with. */
 export interface Backlog extends BacklogScope {
   state: "available";
   orders: BacklogOrder[];
+  /** The site's limits now, for a dated Backlog too (Metric target rule 11). */
+  limits: BacklogLimits;
 }
 
 export interface BacklogUnavailable extends BacklogScope {
@@ -56,6 +82,17 @@ export type BacklogAnswer = Backlog | BacklogUnavailable;
 const strOrNull = (value: unknown, path: string) =>
   value === null ? null : str(value, path);
 
+function numberOrNull(
+  value: unknown,
+  path: string,
+  problem: (value: number) => unknown,
+): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || problem(value))
+    throw new SessionViewError(`${path} is not a usable number`);
+  return value;
+}
+
 function list(value: unknown, path: string): unknown[] {
   if (!Array.isArray(value))
     throw new SessionViewError(`${path} is not a list`);
@@ -68,6 +105,15 @@ function place(value: unknown, path: string): BacklogPlace {
     id: str(value.id, `${path}.id`),
     code: strOrNull(value.code, `${path}.code`),
     name: str(value.name, `${path}.name`),
+  };
+}
+
+function person(value: unknown): BacklogPerson {
+  if (!isObject(value))
+    throw new SessionViewError("order.assigned is not a person");
+  return {
+    id: str(value.id, "order.assigned.id"),
+    name: str(value.name, "order.assigned.name"),
   };
 }
 
@@ -89,13 +135,31 @@ function order(value: unknown): BacklogOrder {
       value.scheduled_shift_id,
       "order.scheduled_shift_id",
     ),
+    estimated_hours: numberOrNull(
+      value.estimated_hours,
+      "order.estimated_hours",
+      hoursProblem,
+    ),
+    planned_headcount: numberOrNull(
+      value.planned_headcount,
+      "order.planned_headcount",
+      headcountProblem,
+    ),
+    labour_hours_override: numberOrNull(
+      value.labour_hours_override,
+      "order.labour_hours_override",
+      hoursProblem,
+    ),
     asset: value.asset === null ? null : place(value.asset, "order.asset"),
     locations: list(value.locations, "order.locations").map((l) =>
       place(l, "order.locations"),
     ),
+    assigned: list(value.assigned, "order.assigned").map(person),
   };
   if (!isBacklogOrder(read))
     throw new SessionViewError("order is not in Backlog");
+  if (new Set(read.assigned.map((p) => p.id)).size !== read.assigned.length)
+    throw new SessionViewError("order.assigned lists a person twice");
   return read;
 }
 
@@ -115,6 +179,7 @@ export function parseBacklog(body: unknown): Backlog {
     as_of,
     definition: str(body.definition, "definition"),
     orders,
+    limits: parseBacklogLimits(body.limits),
   };
 }
 
@@ -136,7 +201,6 @@ export function parseBacklogAnswer(body: unknown): BacklogAnswer {
 
 export const backlogCopy = perLanguage(() => ({
   title: t("session.backlog.title"),
-  noTarget: t("session.backlog.noTarget"),
   howCounted: t("session.backlog.howCounted"),
   orders: t("session.backlog.orders"),
   refresh: t("session.backlog.refresh"),
@@ -147,10 +211,55 @@ export const backlogCopy = perLanguage(() => ({
   offlineNothing: t("session.backlog.offlineNothing"),
   accessTitle: t("session.backlog.accessTitle"),
   accessBody: t("session.backlog.accessBody"),
+  measure: t("session.backlog.measure"),
+  measureCount: t("session.backlog.measureCount"),
+  measureHours: t("session.backlog.measureHours"),
+  showMissing: t("session.backlog.showMissing"),
+  showAll: t("session.backlog.showAllOrders"),
+  missingOrders: t("session.backlog.missingOrders"),
+  noneMissing: t("session.backlog.noneMissing"),
 }));
 
-export const backlogCountText = (backlog: Backlog): string =>
-  t("session.backlog.count", { count: backlog.orders.length });
+export const backlogDefinitionText = (backlog: Backlog): string =>
+  [backlog.definition, ...backlogLimitSentences(backlog.limits)].join(" ");
+
+export const backlogCountText = ({
+  orders,
+}: {
+  orders: readonly BacklogOrder[];
+}): string => t("session.backlog.count", { count: orders.length });
+
+export const backlogPriorityText = (level: BacklogOrder["priority"]): string =>
+  t("session.backlog.priority", { level });
+
+export const backlogAssetText = ({ code, name }: BacklogPlace): string =>
+  [code, name].filter(Boolean).join(" ");
+
+export const backlogLocationText = (path: readonly BacklogPlace[]): string =>
+  path.map((location) => location.name).join(" › ");
+
+/** The known hours; work with no estimate at all isn't zero hours. */
+export function backlogHoursText(orders: readonly BacklogOrder[]): string {
+  const { hours, missing } = labourTotal(orders);
+  return missing > 0 && missing === orders.length
+    ? t("session.backlog.hoursUnknown")
+    : t("session.backlog.hours", { hours: hours.toFixed(1) });
+}
+
+export const backlogLabourText = (orders: readonly BacklogOrder[]): string =>
+  t("session.backlog.hoursLabelled", { hours: backlogHoursText(orders) });
+
+export const backlogMissingText = (orders: readonly BacklogOrder[]): string =>
+  t("session.backlog.missing", { count: labourTotal(orders).missing });
+
+/** Every matching order, or only those left out of the hours. */
+export const backlogShown = (
+  orders: readonly BacklogOrder[],
+  missingOnly: boolean,
+): readonly BacklogOrder[] =>
+  missingOnly
+    ? orders.filter((order) => labourEstimate(order).kind === "missing")
+    : orders;
 
 export const backlogRefreshedText = (
   backlog: Backlog,
@@ -162,12 +271,11 @@ export const backlogRefreshedText = (
 
 export function backlogOrderFacts(order: BacklogOrder): string[] {
   return [
-    t("session.backlog.priority", { level: order.priority }),
+    backlogPriorityText(order.priority),
     workOrderStatusLabels[order.status],
     needsDayAndShift(order) ? NEEDS_DAY_AND_SHIFT : null,
-    order.asset
-      ? [order.asset.code, order.asset.name].filter(Boolean).join(" ")
-      : null,
-    order.locations.map((location) => location.name).join(" › "),
+    labourEstimateText(order),
+    order.asset ? backlogAssetText(order.asset) : null,
+    backlogLocationText(order.locations),
   ].filter((part): part is string => Boolean(part));
 }

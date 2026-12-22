@@ -3,9 +3,11 @@ import {
   type AssetDowntime,
   type ChecklistFollowUp,
   type CriticalityAnswers,
+  calculatedLabourText,
   draftChanges,
   draftOf,
   emptyDraft,
+  labourCopy,
   type MainPhoto,
   type MediaKind,
   moveFrom,
@@ -78,6 +80,7 @@ import {
   clearedSchedule,
   codeOf,
   createInput,
+  type FormProblems,
   finishLine,
   formProblems,
   humPriority,
@@ -152,6 +155,7 @@ export function WorkOrderDialogs({
   places,
   setting,
   mayOverride,
+  mayPlanLabour,
   timeZone,
   plan,
   onCreated,
@@ -168,6 +172,7 @@ export function WorkOrderDialogs({
   places: readonly WorkPlace[];
   setting: PrioritySetting | null;
   mayOverride: boolean;
+  mayPlanLabour: boolean;
   timeZone: string;
   onCreated: (id: string) => void;
 }) {
@@ -185,6 +190,7 @@ export function WorkOrderDialogs({
         places={places}
         setting={setting}
         mayOverride={mayOverride && !dialog.stepFollowUp}
+        mayPlanLabour={mayPlanLabour}
         onCreated={onCreated}
       />
     );
@@ -199,6 +205,7 @@ export function WorkOrderDialogs({
         places={places}
         setting={setting}
         mayOverride={false}
+        mayPlanLabour={mayPlanLabour}
         onCreated={onCreated}
       />
     );
@@ -290,6 +297,77 @@ function useSend(shared: Shared, order: WorkOrder | null) {
   return { busy, problem, send };
 }
 
+function LabourFields({
+  form,
+  problems,
+  busy,
+  set,
+}: {
+  form: WorkOrderForm;
+  problems: FormProblems;
+  busy: boolean;
+  set: (patch: Partial<WorkOrderForm>) => void;
+}) {
+  const override = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Row
+        label={labourCopy.crewSize}
+        help={labourCopy.crewSizeHelp}
+        error={problems.headcount}
+      >
+        {(control) => (
+          <div className="wo-hours">
+            <input
+              {...control}
+              className="hum-input"
+              inputMode="numeric"
+              value={form.headcount}
+              disabled={busy}
+              onChange={(e) => set({ headcount: e.target.value })}
+            />
+          </div>
+        )}
+      </Row>
+      <Row
+        label={labourCopy.overrideLabel}
+        help={labourCopy.overrideHelp(calculatedLabourText(form))}
+        error={problems.labour_override}
+      >
+        {(control) => (
+          <>
+            <div className="wo-hours">
+              <input
+                {...control}
+                ref={override}
+                className="hum-input"
+                inputMode="decimal"
+                value={form.labour_override}
+                disabled={busy}
+                onChange={(e) => set({ labour_override: e.target.value })}
+              />
+              <span>{words.hours}</span>
+            </div>
+            {form.labour_override.trim() === "" ? null : (
+              <button
+                type="button"
+                className="wo-link"
+                disabled={busy}
+                onClick={() => {
+                  set({ labour_override: "" });
+                  override.current?.focus();
+                }}
+              >
+                {labourCopy.useCalculated}
+              </button>
+            )}
+          </>
+        )}
+      </Row>
+    </>
+  );
+}
+
 function FormDialog({
   order,
   source,
@@ -299,6 +377,7 @@ function FormDialog({
   places,
   setting,
   mayOverride,
+  mayPlanLabour,
   onCreated,
   ...shared
 }: Shared & {
@@ -310,6 +389,7 @@ function FormDialog({
   places: readonly WorkPlace[];
   setting: PrioritySetting | null;
   mayOverride: boolean;
+  mayPlanLabour: boolean;
   onCreated: (id: string) => void;
 }) {
   const editing = order !== null;
@@ -552,6 +632,14 @@ function FormDialog({
                 </div>
               )}
             </Row>
+            {mayPlanLabour ? (
+              <LabourFields
+                form={form}
+                problems={problems}
+                busy={busy}
+                set={set}
+              />
+            ) : null}
           </div>
           {editing ? null : (
             <fieldset role="presentation" className="wo-fieldset">
