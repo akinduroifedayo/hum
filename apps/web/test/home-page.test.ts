@@ -74,7 +74,7 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { BacklogAges } = await import("../src/home/HomeBacklog.tsx");
+const { BacklogAges, PmFigure } = await import("../src/home/HomeBacklog.tsx");
 const { CrewSections } = await import("../src/home/HomeWork.tsx");
 const { ReportViews } = await import("../src/reports/ReportViews.tsx");
 
@@ -357,6 +357,7 @@ describe("backlog ages", () => {
   const draw = (
     records: unknown,
     orders: BacklogOrder[] = [order("1", 1), order("2", 3)],
+    limits: Backlog["limits"] = { count: null, hours: null },
   ) => {
     const backlog: Backlog = {
       state: "available",
@@ -364,7 +365,7 @@ describe("backlog ages", () => {
       as_of: NOW.toISOString(),
       definition: "Definition words.",
       orders,
-      limits: { count: null, hours: null },
+      limits,
     };
     return renderToStaticMarkup(
       createElement(BacklogAges, {
@@ -429,6 +430,111 @@ describe("backlog ages", () => {
     assert.match(html, /Ages show once work orders load\./);
     assert.doesNotMatch(html, /home-bars/);
     assert.match(html, /Job 1/);
+  });
+
+  const limitLines = (html: string) =>
+    [...html.matchAll(/<p class="home-limit"([^>]*)>(.*?)<\/p>/g)].map(
+      ([, attributes = "", body = ""]) => [
+        /data-tone="(\w+)"/.exec(attributes)?.[1] ?? null,
+        /<span aria-hidden="true">(.*?)<\/span>/.exec(body)?.[1],
+        /<span class="sr-only sr-spoken">(.*?)<\/span>/.exec(body)?.[1]?.trim(),
+      ],
+    );
+
+  it("says No target set for each measure without a limit, even when empty", () => {
+    const unset = [
+      [null, "Work orders · No target set", "Work orders, No target set"],
+      [null, "Labour hours · No target set", "Labour hours, No target set"],
+    ];
+    assert.deepEqual(limitLines(draw([])), unset);
+    assert.deepEqual(limitLines(draw([], [])), unset);
+    assert.deepEqual(
+      limitLines(draw([], undefined, { count: 1, hours: null })),
+      [
+        [
+          "amber",
+          "Work orders · target at most 1 · Over target",
+          "Work orders, target at most 1, Over target",
+        ],
+        [null, "Labour hours · No target set", "Labour hours, No target set"],
+      ],
+    );
+  });
+
+  it("counts missing estimates beside hours it can't judge", () => {
+    const html = draw(
+      [],
+      [order("1", 1), { ...order("2", 3), estimated_hours: null }],
+      { count: null, hours: 10 },
+    );
+    assert.match(html, /Labour hours: 1\.0 h · 1 missing estimate</);
+    assert.deepEqual(limitLines(html), [
+      [null, "Work orders · No target set", "Work orders, No target set"],
+      [
+        null,
+        "Labour hours · target at most 10.0 h · No data",
+        "Labour hours, target at most 10.0 h, No data",
+      ],
+    ]);
+    assert.doesNotMatch(draw([]), /missing estimate/);
+  });
+});
+
+describe("the PM compliance target on Home", () => {
+  const drawPm = (site: object, scope?: "subset") =>
+    renderToStaticMarkup(
+      createElement(PmFigure, {
+        answer: {
+          scope,
+          site: {
+            due: 12,
+            left_out: 2,
+            rate: 75,
+            counts: { on_time: 9 },
+            target: null,
+            state: "no_target_set",
+            ...site,
+          },
+        },
+      }),
+    );
+  const nothingDue = { due: 0, rate: null, counts: { on_time: 0 } };
+
+  it("says No target set with or without PMs due, and keeps the counts", () => {
+    const shown = drawPm({});
+    assert.match(shown, /75%[\s\S]*No target set/);
+    assert.match(shown, /9 on time[\s\S]*3 not on time/);
+    const empty = drawPm(nothingDue);
+    assert.match(empty, /No PMs were due\.[\s\S]*No target set/);
+    for (const html of [shown, empty]) {
+      assert.match(html, /2 PMs are left out of this figure\./);
+      assert.doesNotMatch(html, /data-tone/);
+    }
+  });
+
+  it("shows a set target without judging it when nothing was due", () => {
+    const html = drawPm({ ...nothingDue, target: 95, state: "no_data" });
+    assert.match(html, /No PMs were due\.[\s\S]*Target at least 95%/);
+    assert.doesNotMatch(html, /data-tone|Meets|Below|No target set/);
+  });
+
+  it("judges a reading against its target", () => {
+    assert.match(
+      drawPm({ target: 95, state: "below_target" }),
+      /data-tone="amber"[\s\S]*Below the site target of 95%/,
+    );
+    assert.match(
+      drawPm({ target: 70, state: "on_target" }),
+      /data-tone="clear"[\s\S]*Meets the site target of 70%/,
+    );
+  });
+
+  it("explains why part of the site has no target or state", () => {
+    for (const site of [{}, nothingDue]) {
+      const html = drawPm(site, "subset");
+      assert.equal(html.match(/Targets apply to the whole site/g)?.length, 1);
+      assert.doesNotMatch(html, /No target set|Target at least|data-tone/);
+    }
   });
 });
 

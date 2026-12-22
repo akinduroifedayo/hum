@@ -260,13 +260,14 @@ describe("Ask Hum from the Backlog change", () => {
     limits: { count: null, hours: null },
   });
   const before = "2026-12-15T15:00:00.000Z";
+  const after = "2026-12-22T15:00:00.000Z";
   const store = {
     load: async () => "ok",
     read: () => ({
       saved: {
         value: {
           before: backlog(before),
-          after: backlog("2026-12-22T15:00:00.000Z"),
+          after: backlog(after),
           insight: { ai: true, hidden: false, offered: true },
         },
         savedAt: 1,
@@ -276,7 +277,7 @@ describe("Ask Hum from the Backlog change", () => {
     panel: () => ({ view: null, work: null, causes: null, followUp: null }),
   };
   const row = (online: boolean) => {
-    const asked: string[] = [];
+    const asked: unknown[] = [];
     const drawn = mount(
       phone(),
       "backlog/BacklogChangeSection.tsx",
@@ -297,7 +298,7 @@ describe("Ask Hum from the Backlog change", () => {
         covered: false,
         openable: null,
         onOpenOrder: noop,
-        onAskHum: (from: string) => asked.push(from),
+        onAskHum: (dates: unknown) => asked.push(dates),
       }))
       .at(-1);
     const rows = named(drawn, "InfoRow").filter(
@@ -307,10 +308,10 @@ describe("Ask Hum from the Backlog change", () => {
     return { asked, onPress: rows[0]?.props.onPress };
   };
 
-  it("starts from the date the change compares with, and rests offline", () => {
+  it("starts on both dates the change shows, and rests offline", () => {
     const { asked, onPress } = row(true);
     called(onPress);
-    assert.deepEqual(asked, [before]);
+    assert.deepEqual(asked, [{ from: before, to: after }]);
     assert.equal(row(false).onPress, undefined);
   });
 });

@@ -27,6 +27,7 @@ import {
   askPlace,
   askReader,
   askStarters,
+  backlogAskDates,
   backlogChangeScope,
   dropDraft,
   dropSavedDraft,
@@ -231,6 +232,7 @@ describe("what an Ask Hum conversation is about", () => {
     for (const [a, b] of [
       [line3, wholeSiteScope("backlog")],
       [line3, { ...line3, from: "2026-12-15T15:00:00.000Z" }],
+      [line3, { ...line3, to: "2026-12-22T15:00:00.000Z" }],
       [wholeSiteScope("home"), wholeSiteScope("reports")],
       [assetScope, { source: "work_order", id: ASSET }],
       [assetScope, line3],
@@ -462,21 +464,24 @@ describe("what the page on screen asks about", () => {
       );
   });
 
-  it("compares the whole-site Backlog change with its own date", () => {
-    const from = "2026-12-15T15:00:00.000Z";
-    assert.deepEqual(backlogChangeScope(from), {
+  const DATES = {
+    from: "2026-12-15T15:00:00.000Z",
+    to: "2026-12-22T15:00:00.000Z",
+  };
+
+  it("asks about the whole-site Backlog change on its own dates", () => {
+    assert.deepEqual(backlogChangeScope(DATES), {
       ...wholeSiteScope("backlog"),
-      from,
+      ...DATES,
     });
   });
 
-  it("compares Home with the change it shows, else asks about Home as it stands", () => {
-    const from = "2026-12-15T15:00:00.000Z";
+  it("asks about the change Home shows on its dates, else Home as it stands", () => {
     const { filters } = openingBacklogView;
-    assert.deepEqual(homeChangeScope({ filters, from }), {
+    assert.deepEqual(homeChangeScope({ filters, ...DATES }), {
       source: "home",
       filters,
-      from,
+      ...DATES,
     });
     assert.deepEqual(homeChangeScope(null), at("home"));
   });
@@ -496,6 +501,27 @@ describe("what the page on screen asks about", () => {
     assert.deepEqual(at("reports", { backlog }), { ...line3, from });
     assert.deepEqual(at("reports"), wholeSiteScope("reports"));
     assert.deepEqual(at("assets", { backlog }), wholeSiteScope("home"));
+  });
+
+  it("keeps the report's filters on the dates Home opened it with", () => {
+    const opened = {
+      ...DATES,
+      site_id: "site",
+      filters: openingBacklogView.filters,
+      view: "jobs",
+    };
+    assert.deepEqual(
+      at("reports", {
+        backlog: {
+          filters: line3.filters,
+          ...backlogAskDates({ range: opened, answer: null }),
+        },
+      }),
+      { ...line3, ...DATES },
+    );
+    assert.deepEqual(backlogAskDates({ range: null, answer: null }), {
+      from: null,
+    });
   });
 });
 
@@ -1141,7 +1167,8 @@ describe("the ways into Ask Hum", () => {
       read("work-orders/WorkOrdersPage.tsx"),
       /useLayoutEffect\(\(\) => onBoard\?\.\(boardShown\), \[boardShown, onBoard\]\);/,
     );
-    assert.match(shell, /ask\.open\(backlogChangeScope\(from\)\)/);
+    assert.match(shell, /ask\.open\(backlogChangeScope\(dates\)\)/);
+    assert.match(shell, /\.\.\.backlogAskDates\(backlogChange\)/);
     assert.match(shell, /ask\.open\(ask\.context\)/);
     assert.equal(shell.match(/<AskHumPanel\b/g)?.length, 1);
   });

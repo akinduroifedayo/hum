@@ -16,6 +16,7 @@ import {
   filterBacklog,
   isBacklogClear,
   judgeBacklogSelection,
+  judgePmCompliance,
   labourEstimateText,
   type PmComplianceCycle,
   type PmComplianceRange,
@@ -440,10 +441,11 @@ function Readings({
   const judged = judgeBacklogSelection(shown, backlog.limits);
   const top = backlog.orders.filter((order) => order.priority === 1);
   const site = pm.value?.site ?? null;
+  const judgedPm = pm.value && judgePmCompliance(pm.value);
   const lead = overviewLead(
     shown.orders,
     online && !report.failed ? judged : null,
-    online && !pm.failed ? pm.value : null,
+    online && !pm.failed && judgedPm ? pm.value : null,
   );
   return (
     <section
@@ -494,12 +496,8 @@ function Readings({
               ? t("web.reports-overview.readFailed")
               : t("web.reports-overview.reading")
         }
-        note={
-          pm.value && site?.rate !== null
-            ? overviewPmText(pm.value, view.weeks)
-            : null
-        }
-        missed={site?.state === "below_target"}
+        note={pm.value && overviewPmText(pm.value)}
+        missed={judgedPm?.state === "below_target"}
         amber={lead === "pm"}
         onClick={() => onShowRecords({ ...view, records: "pm" })}
       />
@@ -507,16 +505,8 @@ function Readings({
         icon={<Icon id="clock" size={16} />}
         label={t("web.reports-overview.labour")}
         value={backlogHoursText(shown.orders)}
-        aside={
-          backlog.limits.hours === null
-            ? backlogCountText(shown)
-            : overviewLabourText(shown.orders)
-        }
-        note={
-          backlog.limits.hours === null
-            ? overviewLabourText(shown.orders)
-            : overviewLimitText("hours", shown.orders, judged?.hours)
-        }
+        aside={overviewLabourText(shown.orders)}
+        note={overviewLimitText("hours", shown.orders, judged?.hours)}
         missed={judged?.hours.state === "off_target"}
         amber={lead === "hours"}
         onClick={() =>

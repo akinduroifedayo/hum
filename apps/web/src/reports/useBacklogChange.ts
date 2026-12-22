@@ -85,6 +85,8 @@ export function useBacklogChange({
     failed: read.failed !== null,
     retry: read.reload,
     view: here?.view ?? null,
+    /** The dates `compare` holds this to; null while it compares with today. */
+    range,
     show: (view: BacklogChangeView | null) => setShown({ siteId, view, range }),
     /** Opens `view` on exactly these dates until `compareNow`. */
     compare: (dates: BacklogRange, view: BacklogChangeView) =>

@@ -10,6 +10,7 @@ import {
   backlogCopy,
   backlogCountText,
   backlogFilterFields,
+  backlogHoursText,
   backlogLabourText,
   backlogMissingText,
   backlogOrderFacts,
@@ -84,7 +85,6 @@ import { exportsPms, overviewReport } from "./export-report.ts";
 import type { ExportStore } from "./export-store.ts";
 import type { ReportLibraryApi } from "./library-api.ts";
 import {
-  asOfText,
   averageText,
   changeText,
   comparedText,
@@ -116,6 +116,7 @@ import {
   narrowRecords,
   type OverviewPeriod,
   type OverviewSection,
+  overviewLead,
   overviewPeriod,
   overviewWeeks,
   type PriorityPair,
@@ -146,7 +147,6 @@ export interface ReportsOverviewProps {
   pins: ViewsSheetProps["pins"];
   library?: ReportLibraryApi;
   exporter: ExportStore;
-  siteName: string;
   timeZone: string;
   online: boolean;
   covered: boolean;
@@ -239,7 +239,7 @@ export function ReportsOverview(props: ReportsOverviewProps) {
     <>
       <View style={pad}>
         <HumText type="body" color={colors.textSecondary}>
-          {asOfText(props.siteName, period.to)}
+          {dayText(period.to)}
         </HumText>
       </View>
       {!online && saved ? (
@@ -846,7 +846,8 @@ function Measures({
 }) {
   const { colors } = useShell();
   const judgement = judgeBacklogSelection({ scope, orders }, live.limits);
-  const lead = judgement?.lead ?? null;
+  const answer = pm?.saved?.value ?? null;
+  const lead = overviewLead(judgement && live, answer);
   const target = (measure: BacklogMeasure): MeasureState => {
     if (!judgement)
       return { text: backlogReportCopy.targetSubset, amber: false };
@@ -858,7 +859,7 @@ function Measures({
   const urgent = orders.filter((order) => order.priority === 1);
   const labour = labourText(measuredValue(urgent, "hours"));
   const average = averageText(orders);
-  const answer = pm?.saved?.value ?? null;
+  const noHours = measuredValue(orders, "hours") === null;
   const judged = answer && judgePmCompliance(answer);
   const pmState = judged ? stateText(judged.state) : null;
   return (
@@ -928,7 +929,7 @@ function Measures({
                     ]
                       .filter((part) => part !== null)
                       .join(" · "),
-                    amber: lead === null && judged.state === "below_target",
+                    amber: lead === "pm",
                   }
                 : { text: backlogReportCopy.targetSubset, amber: false }
               : undefined
@@ -942,8 +943,9 @@ function Measures({
         icon="clock"
         tint={colors.focus}
         label={overviewCopy.labour}
-        value={measureText(measuredValue(orders, "hours"), "hours")}
-        note={change("hours")}
+        value={backlogHoursText(orders)}
+        plain={noHours}
+        note={noHours ? undefined : change("hours")}
         lines={[...(average ? [average] : []), backlogMissingText(orders)]}
         state={target("hours")}
       />

@@ -1,12 +1,15 @@
 import { t } from "@hum/i18n/web";
 import {
   type AskConversation,
+  type AskDates,
   type AskDraft,
   type AskFilterSource,
   type AskReader,
   type AskScope,
   type AskState,
   askCopy,
+  askDatesOf,
+  type BacklogChangeAnswer,
   type BacklogFilters,
   currentSite,
   type MonitorContext,
@@ -14,6 +17,7 @@ import {
   type ReportResult,
   type Session,
 } from "@hum/session";
+import type { BacklogRange } from "../backlog-api.ts";
 import type { Board } from "../requests/TriagePage.tsx";
 
 export const ASK_PANEL_ID = "ask-hum";
@@ -38,40 +42,55 @@ export const wholeSiteScope = (source: AskFilterSource): AskScope => ({
   from: null,
 });
 
-/** The whole-site Backlog change, compared with the date it shows. */
-export const backlogChangeScope = (from: string): AskScope => ({
+/** The whole-site Backlog change, on the two dates it shows. */
+export const backlogChangeScope = ({ from, to }: BacklogRange): AskScope => ({
   source: "backlog",
   filters: openingBacklogView.filters,
   from,
+  to,
 });
 
-/** Home as it stands, compared with the date of the change it shows, if any. */
+/**
+ * What the Backlog report's own list is asked on: the dates it was opened with
+ * from Home, else now, compared with the date its change shows.
+ */
+export function backlogAskDates({
+  range,
+  answer,
+}: {
+  range: BacklogRange | null;
+  answer: BacklogChangeAnswer | null;
+}): AskDates {
+  if (range) return { from: range.from, to: range.to };
+  return {
+    from: answer?.before.state === "available" ? answer.before.as_of : null,
+  };
+}
+
+/** The change Home shows, on its two dates, or Home as it stands without one. */
 export const homeChangeScope = (
-  change: Pick<MonitorContext, "filters" | "from"> | null,
+  change: Pick<MonitorContext, "filters" | "from" | "to"> | null,
 ): AskScope =>
   change
-    ? { source: "home", filters: change.filters, from: change.from }
+    ? {
+        source: "home",
+        filters: change.filters,
+        from: change.from,
+        to: change.to,
+      }
     : wholeSiteScope("home");
 
 /**
- * A chart's filters and the earlier count it compares with. Null where Ask Hum
- * can't take on all of them: it answers about current Backlog jobs alone.
+ * A chart's filters and the times its figures were counted at. Null where Ask
+ * Hum can't take on all of them: it answers about Backlog jobs alone.
  */
 export function chartAskScope(
   source: "home" | "reports",
   result: ReportResult,
 ): AskScope | null {
   if (result.source !== "backlog" || result.chart.calculation) return null;
-  const { filters } = result.chart;
-  const { period } = result;
-  if (!period) return { source, filters, from: null };
-  const { dates, previous } = period;
-  if (dates.state !== "dated" || dates.current.ended) return null;
-  return {
-    source,
-    filters,
-    from: previous?.source === "backlog" ? previous.backlog.as_of : null,
-  };
+  if (result.period && result.period.dates.state !== "dated") return null;
+  return { source, filters: result.chart.filters, ...askDatesOf(result) };
 }
 
 /** What is on screen as Ask Hum tells pages, boards and records apart. */
@@ -146,8 +165,8 @@ export function askContext({
   board: Board;
   orderId: string | null;
   assetId: string | null;
-  /** The Backlog report's filters and comparison date, while it is showing. */
-  backlog: { filters: BacklogFilters; from: string | null } | null;
+  /** The Backlog report's filters and dates, while it is showing. */
+  backlog: ({ filters: BacklogFilters } & AskDates) | null;
 }): AskScope {
   if (page === "work-orders" && board === "work_orders" && orderId)
     return { source: "work_order", id: orderId };
@@ -164,6 +183,7 @@ export function sameScope(a: AskScope, b: AskScope): boolean {
       "filters" in b &&
       a.source === b.source &&
       a.from === b.from &&
+      a.to === b.to &&
       a.filters.asset === b.filters.asset &&
       a.filters.location === b.filters.location &&
       a.filters.priority === b.filters.priority &&

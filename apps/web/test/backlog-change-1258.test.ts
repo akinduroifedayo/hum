@@ -12,7 +12,7 @@ import {
   openingBacklogView,
 } from "@hum/session";
 import ts from "typescript";
-import { createBacklogApi } from "../src/backlog-api.ts";
+import { type BacklogRange, createBacklogApi } from "../src/backlog-api.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -94,7 +94,7 @@ const answer = (
 
 const panel = (
   over: Record<string, unknown> = {},
-  onAsk: ((from: string) => void) | null = () => {},
+  onAsk: ((dates: BacklogRange) => void) | null = () => {},
 ) =>
   createElement(BacklogChangePanel, {
     change: {

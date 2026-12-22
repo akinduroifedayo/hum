@@ -8,6 +8,8 @@ import {
   backlogPriorityText,
   backlogReportCopy,
   backlogTargetLine,
+  backlogTargetText,
+  judgePmCompliance,
   labourTotal,
   type PmComplianceAnswer,
   type PmComplianceCycle,
@@ -73,8 +75,8 @@ export function overviewLimitText(
   target: BacklogTarget | undefined,
 ): string {
   if (!target) return backlogReportCopy.targetSubset;
-  if (target.state === "no_target_set")
-    return backlogTargetLine(measure, target).state;
+  if (target.state === "no_target_set" || target.state === "no_data")
+    return backlogTargetText(backlogTargetLine(measure, target));
   const limit = measured(measure, target.limit);
   const shown = measure === "count" ? orders.length : labourTotal(orders).hours;
   switch (target.state) {
@@ -85,8 +87,6 @@ export function overviewLimitText(
       });
     case "on_target":
       return t("web.reports-overview.withinLimit", { limit });
-    case "no_data":
-      return t("web.reports-overview.limitUnknown", { limit });
   }
 }
 
@@ -100,16 +100,12 @@ export function overviewLabourText(orders: readonly BacklogOrder[]): string {
 }
 
 export function overviewPmText(
-  { site }: Pick<PmComplianceAnswer, "site">,
-  weeks: number,
+  answer: Pick<PmComplianceAnswer, "scope" | "site">,
 ): string {
-  const { target, state } = pmComplianceJudgement(site.target, site.state);
-  return site.target === null
-    ? t("web.reports-overview.pmNotOnTime", {
-        count: site.due - site.counts.on_time,
-        weeks,
-      })
-    : [state, target].filter(Boolean).join(", ");
+  const judged = judgePmCompliance(answer);
+  if (!judged) return backlogReportCopy.targetSubset;
+  const { target, state } = pmComplianceJudgement(judged.target, judged.state);
+  return [state, target].filter(Boolean).join(", ");
 }
 
 export const overviewTrendTitle = ({

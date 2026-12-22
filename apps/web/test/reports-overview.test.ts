@@ -663,6 +663,84 @@ describe("the Reports overview", () => {
     assert.doesNotMatch(filtered, /Fix guard/);
   });
 
+  const notes = (html: string) =>
+    [...html.matchAll(/<span class="rov-stat-note[^"]*">(.*?)<\/span>/g)].map(
+      ([, note]) => (note ?? "").replace(/<[^>]*>/g, ""),
+    );
+  const unestimated = order("4", "Grease chain", { estimated_hours: null });
+  const nothingDue = (target: number | null) => ({
+    value: {
+      site: {
+        due: 0,
+        left_out: 0,
+        rate: null,
+        counts: { on_time: 0 },
+        target,
+        state: target === null ? "no_target_set" : "no_data",
+      },
+    },
+    failed: null,
+    busy: false,
+  });
+
+  it("says when no target is set, and still counts missing estimates", () => {
+    for (const pm of [undefined, nothingDue(null)]) {
+      const html = draw({
+        backlog: backlog([belt, unestimated]),
+        ...(pm ? { pm } : {}),
+      });
+      const [count, , compliance, labour] = notes(html);
+      assert.deepEqual(
+        [count, compliance, labour],
+        ["No target set", "No target set", "No target set"],
+      );
+      assert.match(html, /<strong>3\.0 h<\/strong>/);
+      assert.match(html, /<small>1 missing estimate<\/small>/);
+    }
+  });
+
+  it("shows a target it can't judge, unless the known hours are already over", () => {
+    const labour = (hours: number) =>
+      notes(
+        draw({
+          backlog: backlog([belt, unestimated], {
+            limits: { count: null, hours },
+          }),
+          pm: nothingDue(90),
+        }),
+      ).slice(2);
+    assert.deepEqual(labour(5), [
+      "target at least 90%",
+      "target at most 5.0 h · No data",
+    ]);
+    assert.equal(labour(2)[1], "1.0 h above the limit of 2.0 h");
+  });
+
+  it("judges no part of the site, with or without a limit", () => {
+    const subset = "Targets apply to the whole site";
+    const view = {
+      ...four,
+      backlog: filterBacklog(four.backlog, "priority", "1"),
+    };
+    for (const limits of [
+      { count: null, hours: null },
+      { count: 1, hours: 1 },
+    ]) {
+      const html = draw({
+        backlog: backlog([belt, guard], { limits }),
+        view,
+        pm: {
+          value: { ...pmAnswer(50, 90), scope: "subset" },
+          failed: null,
+          busy: false,
+        },
+      });
+      const [count, , compliance, labour] = notes(html);
+      assert.deepEqual([count, compliance, labour], [subset, subset, subset]);
+      assert.doesNotMatch(html, /is-amber/);
+    }
+  });
+
   it("gives the trend as text, with missing dates never read as zero", () => {
     const html = draw({
       history: {

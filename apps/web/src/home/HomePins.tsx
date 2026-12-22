@@ -5,6 +5,8 @@ import {
   type Backlog,
   backlogPinCard,
   backlogRefreshedText,
+  backlogReportCopy,
+  daysBetween,
   type HomeChartColor,
   type HomeDefaultWidget,
   type HomeFilters,
@@ -133,13 +135,55 @@ function figureText(
   }
 }
 
-function ChartFigures({
-  card,
-  size,
-}: {
-  card: Extract<MonitorPinCard, { figures: ReportProjection }>;
-  size: HomePinSize;
-}) {
+type ChartCard = Extract<MonitorPinCard, { figures: ReportProjection }>;
+
+function targetDays(
+  target: NonNullable<ReportProjection["target"]>,
+  result: ReportResult,
+): number | null {
+  if ("days" in target) return target.days;
+  return "scaled" in target && result.source === "maintenance_cost"
+    ? daysBetween(result.cost.range.from, result.cost.range.to) + 1
+    : null;
+}
+
+function ChartTarget({ card: { figures, result } }: { card: ChartCard }) {
+  const { target, total, unit } = figures;
+  if (!target) return null;
+  if (target.state === "whole_site_only")
+    return <p className="home-sub">{backlogReportCopy.targetSubset}</p>;
+  if (target.state === "no_target_set")
+    return <p className="home-limit">{t("web.home.target.none")}</p>;
+  const applied = "applied" in target ? target.applied : target.scaled;
+  const value = figureText({ ...total, value: applied }, unit, result);
+  const days = targetDays(target, result);
+  const limit =
+    "applied" in target && target.direction === "at_least"
+      ? t("web.home.target.atLeast", { value })
+      : days === null
+        ? t("web.home.target.atMost", { value })
+        : t("web.home.target.atMostDays", { value, count: days });
+  switch (target.state) {
+    case "no_data":
+      return <p className="home-limit">{limit}</p>;
+    case "on_target":
+      return (
+        <p className="home-limit" data-tone="clear">
+          <Icon id="check-circle" size={16} />
+          {t("web.home.target.met", { target: limit })}
+        </p>
+      );
+    case "off_target":
+      return (
+        <p className="home-limit">
+          <Icon id="warning" size={16} />
+          {t("web.home.target.missed", { target: limit })}
+        </p>
+      );
+  }
+}
+
+function ChartFigures({ card, size }: { card: ChartCard; size: HomePinSize }) {
   const { figures, result, chart } = card;
   const groups = figures.groups.slice(
     0,
@@ -152,6 +196,7 @@ function ChartFigures({
         <strong>{figureText(figures.total, figures.unit, result)}</strong>
         <span>{reportMeasureLabel(chart.measure)}</span>
       </p>
+      <ChartTarget card={card} />
       {result.source === "unavailable" ? (
         <Quiet>{t("web.home.pins.noHistory")}</Quiet>
       ) : null}
@@ -245,13 +290,7 @@ function CardBody({
     return <Quiet>{t("web.home.pins.gone")}</Quiet>;
   if (card.state === "unread")
     return <Quiet>{t("web.home.pins.unread")}</Quiet>;
-  if ("answer" in card)
-    return (
-      <>
-        <PmFigure answer={card.answer} />
-        {card.targetNote ? <p className="home-sub">{card.targetNote}</p> : null}
-      </>
-    );
+  if ("answer" in card) return <PmFigure answer={card.answer} />;
   return "figures" in card ? (
     <ChartFigures card={card} size={size} />
   ) : (
@@ -261,17 +300,19 @@ function CardBody({
 
 /** A person's own chart, drawn with every option the report builder gives it. */
 function WidgetFigures({
-  card: { figures, result, chart, name },
+  card,
   timeZone,
 }: {
-  card: Extract<MonitorPinCard, { figures: ReportProjection }>;
+  card: ChartCard;
   timeZone: string;
 }) {
+  const { figures, result, chart, name } = card;
   const measure = reportMeasureLabel(chart.measure);
   return (
     <>
       {measure === name ? null : <p className="home-sub">{measure}</p>}
       <ChartPreview result={result} name={name} timeZone={timeZone} />
+      {chart.calculation ? null : <ChartTarget card={card} />}
       {figures.scope === "subset" ? (
         <p className="home-sub">{t("web.home.pins.partOfSite")}</p>
       ) : null}

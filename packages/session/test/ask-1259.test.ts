@@ -137,8 +137,13 @@ describe("what crosses the wire", () => {
   };
 
   it("reads a request back whole and refuses a damaged one", () => {
-    assert.deepEqual(parseAskRequest(structuredClone(request)), request);
+    const dated = { ...request, scope: { ...line3, to: NOW } };
+    for (const each of [request, dated])
+      assert.deepEqual(parseAskRequest(structuredClone(each)), each);
     for (const body of [
+      { ...request, scope: { ...line3, to: null } },
+      { ...request, scope: { ...line3, to: 7 } },
+      { ...request, scope: { ...line3, to: "yesterday" } },
       null,
       {},
       { ...request, scope: { source: "asset", id: "7" } },
@@ -503,6 +508,29 @@ describe("one Ask Hum conversation", () => {
     talk.recheck();
     await last().answer(ready(["Line 3"], jobs("1"), jobs("2")));
     assert.match(shown(), /WO-2/);
+  });
+
+  it("shows a dated scope only answers as of its own end", async () => {
+    const { talk, last, ready } = setup();
+    const to = "2026-12-20T15:00:00.000Z";
+    const dated: AskScope = { ...line3, to };
+    talk.start(dated);
+    assert.deepEqual(last().scope, dated);
+    await last().answer(ready(["Line 3"]));
+    assert.deepEqual(talk.read(), { kind: "unverified", view: "open" });
+    talk.recheck();
+    await last().answer({
+      state: "ready",
+      access: "stamp-1",
+      names: ["Line 3"],
+      as_of: to,
+      answers: [],
+    });
+    assert.partialDeepStrictEqual(talk.read(), {
+      kind: "ready",
+      scope: dated,
+      as_of: to,
+    });
   });
 
   it("treats a reply that misses an answer as unverified", async () => {

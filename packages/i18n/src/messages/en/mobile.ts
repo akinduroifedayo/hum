@@ -50,6 +50,8 @@ export const mobile = {
   "mobile.ask.chart.dates": "The chart covers {dates}.",
   "mobile.ask.chart.scope":
     "Ask Hum answers about Backlog jobs now, not this chart’s figures or dates.",
+  "mobile.ask.chart.scopeDated":
+    "Ask Hum answers about Backlog jobs as they stood when this chart’s figures were counted.",
   "mobile.ask.chart.used": "It uses these filters: {filters}.",
   "mobile.ask.chart.choice": "It doesn’t use the group you chose.",
   "mobile.sites.one": "1 person",
@@ -4249,6 +4251,10 @@ export const mobile = {
   "mobile.home.m5.insight.report": "Open in Reports",
   "mobile.home.m5.target.atLeast": "Target at least {value}",
   "mobile.home.m5.target.atMost": "Target at most {value}",
+  "mobile.home.m5.target.atMostDays": {
+    one: "Target at most {value} for this day",
+    other: "Target at most {value} for these {count} days",
+  },
   "mobile.home.m5.target.on": "On target",
   "mobile.home.m5.target.off": "Off target",
   "mobile.home.m5.target.none": "No target set",
@@ -5954,7 +5960,6 @@ export const mobile = {
   "mobile.assetSections.documents": "Documents & details",
   "mobile.assetSections.downtime": "Downtime",
   "mobile.reportsOverview.name": "Maintenance overview",
-  "mobile.reportsOverview.asOf": "{site}, {date}",
   "mobile.reportsOverview.views": "Views",
   "mobile.reportsOverview.exportCsv": "Export CSV",
   "mobile.reportsOverview.edit": "Edit report",

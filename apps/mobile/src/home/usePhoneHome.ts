@@ -16,7 +16,6 @@ import { homeLayoutApi } from "./layout-api.ts";
 import { monitorApi, shortagesRead } from "./monitor-api.ts";
 import { siteHomeReads } from "./performance-api.ts";
 import {
-  backlogAskFrom,
   backlogBefore,
   openPhoneHome,
   type PhoneHome,
@@ -47,7 +46,6 @@ export interface PhoneHomeOptions {
 const nothing = {
   subscribe: () => () => {},
   before: () => null,
-  askFrom: () => undefined,
   state: () => null,
 };
 
@@ -85,19 +83,6 @@ export function useBacklogBefore(home: PhoneHome | null): number | null {
   return useSyncExternalStore(
     monitor?.subscribe ?? nothing.subscribe,
     monitor ? () => backlogBefore(monitor.current()) : nothing.before,
-  );
-}
-
-/** `backlogAskFrom`, kept current; undefined until Hum has answered. */
-export function useBacklogAskFrom(
-  home: PhoneHome | null,
-): string | null | undefined {
-  const monitor = home?.monitor;
-  return useSyncExternalStore(
-    monitor?.subscribe ?? nothing.subscribe,
-    monitor
-      ? () => backlogAskFrom(monitor.current().widgets.backlog)
-      : nothing.askFrom,
   );
 }
 

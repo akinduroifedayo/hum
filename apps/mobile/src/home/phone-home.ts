@@ -203,16 +203,18 @@ export function backlogBefore({ widgets }: MonitorState): number | null {
 }
 
 /**
- * The date a Backlog question compares with, null without a current one.
+ * The dates Home's Backlog card shows, null without a current comparison.
  * Undefined where Hum hasn't said Ask Hum would answer at this site.
  */
-export function backlogAskFrom({
+export function backlogAskDates({
   value,
   stale,
-}: MonitorState["widgets"]["backlog"]): string | null | undefined {
+}: MonitorState["widgets"]["backlog"]): BacklogRange | null | undefined {
   if (!value?.data.insight.ai) return undefined;
-  const { before } = value.data;
-  return !stale && before.state === "available" ? before.as_of : null;
+  const { before, after } = value.data;
+  return !stale && before.state === "available"
+    ? { from: before.as_of, to: after.as_of }
+    : null;
 }
 
 export const adminLinks = [

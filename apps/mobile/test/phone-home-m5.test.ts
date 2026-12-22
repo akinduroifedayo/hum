@@ -11,6 +11,7 @@ import {
   can,
   type MonitorPin,
   type MonitorSlot,
+  newReportChart,
   openingBacklogView,
   type PmComplianceAnswer,
   type Role,
@@ -42,7 +43,7 @@ import {
   widgetFace,
 } from "../src/home/figures.ts";
 import {
-  backlogAskFrom,
+  backlogAskDates,
   phoneHomeKey,
   siteRank,
 } from "../src/home/phone-home.ts";
@@ -748,6 +749,76 @@ describe("a pinned widget", () => {
     assert.equal(widgetFace("pin-1", slot(pinned(9))).warning, null);
   });
 
+  it("says the days a scaled chart target covers, and judges only a reading", () => {
+    const id = "30000000-0000-4000-8000-000000000001";
+    const line = (measure: "downtime" | "cost_total", result: object) => {
+      const chart = { ...newReportChart(id, measure), title: "Site chart" };
+      const data = {
+        widget: { id, revision: 1, chart, home: [] },
+        home: {},
+        result: { chart, ...result },
+      } as unknown as MonitorPin;
+      return widgetFace(id, slot(data)).lines[0]?.text;
+    };
+    const downtime = (state: string, days: number | null, applied = 42.9) =>
+      line("downtime", {
+        source: "asset_stops",
+        reliability: {
+          as_of: NOW.toISOString(),
+          recorded_from: "2026-01-01T00:00:00.000Z",
+          period: {
+            from: "2026-11-04",
+            to: "2026-12-03",
+            starts_at: "2026-11-04T06:00:00.000Z",
+            ends_at: NOW.toISOString(),
+            so_far: true,
+          },
+          calculation: "Downtime",
+          events: [],
+        },
+        target: { state, direction: "at_most", entered: 10, applied, days },
+      });
+    assert.equal(
+      downtime("on_target", 30),
+      "Target at most 42.9 h for these 30 days · On target",
+    );
+    assert.equal(
+      downtime("no_data", 30),
+      "Target at most 42.9 h for these 30 days",
+    );
+    assert.equal(
+      downtime("off_target", 1, 1.4),
+      "Target at most 1.4 h for this day · Off target",
+    );
+    assert.equal(
+      downtime("on_target", null),
+      "Target at most 42.9 h · On target",
+    );
+    assert.match(
+      String(
+        line("cost_total", {
+          source: "maintenance_cost",
+          cost: {
+            site_id: "s1",
+            as_of: NOW.toISOString(),
+            definition: "Cost of maintenance.",
+            currency: "USD",
+            time_zone: TZ,
+            range: {
+              from: "2026-11-01",
+              to: "2026-11-30",
+              today: "2026-12-03",
+            },
+            excludes_labour: false,
+            monthly_target: "777",
+            postings: [],
+          },
+        }),
+      ),
+      /^Target at most .*777.* for these 30 days · On target$/,
+    );
+  });
+
   it("shows no number while unread, failed, expired or removed", () => {
     const removed: MonitorPin = {
       pin: {
@@ -884,18 +955,21 @@ describe("asking about the backlog from Home", () => {
   const then: Backlog = { ...backlog([], 5), as_of: THEN };
 
   it("isn't offered until Hum says Ask Hum would answer here", () => {
-    assert.equal(backlogAskFrom(reading(false, then)), undefined);
+    assert.equal(backlogAskDates(reading(false, then)), undefined);
     assert.equal(
-      backlogAskFrom({ ...reading(true, then), value: null, expired: true }),
+      backlogAskDates({ ...reading(true, then), value: null, expired: true }),
       undefined,
     );
   });
 
-  it("compares with the card's own date, and with none it can't show", () => {
-    assert.equal(backlogAskFrom(reading(true, then)), THEN);
-    assert.equal(backlogAskFrom(reading(true, then, true)), null);
+  it("keeps both the card's dates, and none it can't show", () => {
+    assert.deepEqual(backlogAskDates(reading(true, then)), {
+      from: THEN,
+      to: backlog([], 5).as_of,
+    });
+    assert.equal(backlogAskDates(reading(true, then, true)), null);
     assert.equal(
-      backlogAskFrom(
+      backlogAskDates(
         reading(true, {
           state: "unavailable",
           site_id: "s1",
