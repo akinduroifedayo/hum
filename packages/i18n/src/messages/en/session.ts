@@ -859,6 +859,35 @@ export const session = {
   "session.backlog.noneMissing": "Every work order has an estimate",
   "session.backlog.noneMissingSubset":
     "Every matching work order has an estimate",
+  "session.reportChart.personalReference": "Personal reference: {label}",
+  "session.reportChart.problem.needsDates":
+    "This measure has no dated history to draw over time. Choose a view without dates.",
+  "session.reportChart.problem.needsGroup":
+    "This view compares parts. Group the chart first.",
+  "session.reportChart.problem.oneSeries":
+    "This view shows the whole measure. Clear the grouping to use it.",
+  "session.reportChart.problem.timeOrGroup":
+    "Bars can follow dates or groups, not both. Clear one of them.",
+  "session.reportChart.problem.stackNotOffered":
+    "This measure can’t be split that way. Choose another split.",
+  "session.reportChart.problem.sameAsGroup":
+    "The bars already use this grouping. Choose another split.",
+  "session.reportChart.problem.tooPrecise":
+    "This measure isn’t that precise. Show fewer decimals.",
+  "session.reportChart.problem.over100":
+    "A percentage can’t go over 100. Enter 100 or less.",
+  "session.reportChart.problem.scaleOrder":
+    "The scale must end above where it starts.",
+  "session.reportChart.problem.startsAtZero":
+    "Bars and areas start at zero so their sizes compare fairly. Clear the scale’s start.",
+  "session.reportChart.problem.needsMax":
+    "Enter the value where the gauge ends.",
+  "session.reportChart.problem.tooManySeries":
+    "A line chart shows up to {most} groups. Filter the chart or clear the grouping.",
+  "session.reportChart.problem.tooManyParts":
+    "This view shows up to {most} parts. Filter the chart or show a table.",
+  "session.reportChart.problem.tooManyPoints":
+    "This chart shows up to {most} points. Choose a longer interval, shorter dates or a filter.",
   "session.labour.crewSize": "Planned crew size",
   "session.labour.crewSizeHelp": "People needed, whoever is assigned",
   "session.labour.crewSizeProblem":
