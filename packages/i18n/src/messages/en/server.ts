@@ -1189,6 +1189,7 @@ export const server = {
   "server.report-export.column.period": "Period",
   "server.report-export.noCause": "No cause recorded",
   "server.report-export.noShift": "Outside every shift",
+  "server.report-export.sharedShiftName": "{name} (shift {number})",
   "server.report-export.cell.no_run_in_period": "Shift not running",
   "server.report-export.cell.not_reached": "Not reached yet",
   "server.report-export.cell.not_recorded": "Before Hum’s records begin",

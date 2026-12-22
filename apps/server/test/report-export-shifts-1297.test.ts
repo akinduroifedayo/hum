@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { untranslatedWords } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
+import { nodeLabelFonts } from "@hum/labels/node-fonts";
+import { reportPdf } from "@hum/labels/report-pdf";
 import {
   isReportReliabilityChart,
   newReportChart,
@@ -11,15 +13,18 @@ import {
   type ReportReliabilityResult,
   reportReliabilityResult,
 } from "@hum/session";
+import { resolveReportDates } from "@hum/session/report-period";
 import {
   downtimeReadingWithin,
   type ReliabilityShiftRun,
   type ReliabilityStop,
   reliabilityPeriods,
 } from "@hum/session/report-reliability";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import {
   type ReportExportInput,
   reportDetailCsv,
+  reportPdfContent,
   reportSummaryCsv,
 } from "../src/report-export-content.ts";
 
@@ -441,6 +446,155 @@ it("never lets a spreadsheet run a shift's name", () => {
   assert.deepEqual(
     detail.map((row) => row.Shift),
     names.map((name) => `'${name}`),
+  );
+});
+
+async function printed(result: ReportReliabilityResult): Promise<string> {
+  const pdf = await getDocument({
+    data: new Uint8Array(
+      await reportPdf({
+        ...reportPdfContent(input([result])),
+        fonts: await nodeLabelFonts(),
+      }),
+    ),
+    verbosity: 0,
+  }).promise;
+  const { items } = await (await pdf.getPage(1)).getTextContent();
+  await pdf.loadingTask.destroy();
+  return items
+    .map((item) => ("str" in item ? item.str : ""))
+    .join(" ")
+    .replace(/\s+/g, " ");
+}
+
+it("tells a shift named like the time outside every shift from that time", async () => {
+  const result = made(
+    { options: heatmap },
+    {
+      zone: "Europe/Berlin",
+      from: "2026-10-25",
+      to: "2026-10-25",
+      stops: [stop(1, "2026-10-25T06:00:00.000Z", "2026-10-25T08:00:00.000Z")],
+      shift_runs: [
+        run(
+          1,
+          OUTSIDE,
+          "2026-10-25",
+          "2026-10-25T07:30:00.000Z",
+          "2026-10-25T15:30:00.000Z",
+        ),
+      ],
+    },
+  );
+  const { total, detail } = assertHeatmapRebuilds(result);
+  assert.equal(total, "2");
+  assert.deepEqual(
+    detail.map((row) => [row.Shift, row["Length (hours)"]]),
+    [
+      [OUTSIDE, "1.5"],
+      [`${OUTSIDE} (shift 1)`, "0.5"],
+    ],
+  );
+  const text = await printed(result);
+  const table = `Date ${OUTSIDE} (shift 1) ${OUTSIDE} 2026-10-25 0.5 h 1.5 h`;
+  assert.ok(text.includes(table), text);
+});
+
+it("numbers shifts that share a name the same way in every file", () => {
+  const facts = {
+    stops: [stop(1, at("07T08:00"), at("07T14:30"))],
+    shift_runs: [
+      run(1, "Day", "2026-12-07", at("07T08:00"), at("07T09:00")),
+      run(2, "day", "2026-12-07", at("07T09:00"), at("07T11:00")),
+      run(3, "Day (shift 1)", "2026-12-07", at("07T11:00"), at("07T14:00")),
+      run(4, "Total", "2026-12-07", at("07T14:00"), at("07T14:30")),
+    ],
+  };
+  assertHeatmapRebuilds(made({ options: heatmap }, facts));
+
+  const result = made(pivotOf({ rows: ["shift"] }), facts);
+  const hours = [
+    ["Day (shift 2)", "1"],
+    ["day (shift 3)", "2"],
+    ["Day (shift 1)", "3"],
+    ["Total (shift 1)", "0.5"],
+  ];
+  assert.deepEqual(
+    detailOf(result).map((row) => [row.Shift, row["Length (hours)"]]),
+    hours,
+  );
+  assert.deepEqual(
+    rowsOf(reportSummaryCsv(input([result])))
+      .filter((row) => row.Measure === "Pivot table · Asset downtime")
+      .map((row) => [row.Group, row.Value]),
+    [["Total", "6.5"], ...hours],
+  );
+  const table = reportPdfContent(input([result])).blocks.findLast(
+    (block) => block.kind === "table",
+  );
+  assert.ok(table?.kind === "table");
+  assert.deepEqual(
+    table.rows.map(([group]) => group),
+    ["Total", ...hours.map(([shift]) => shift)],
+  );
+});
+
+it("tells apart names that differ only by what a file drops or adds", () => {
+  const names = ["Night", "Night\u200b", "=1+1", "'=1+1"];
+  const detail = detailOf(
+    made(
+      { options: heatmap },
+      {
+        stops: [stop(1, at("07T08:00"), at("07T09:00"))],
+        shift_runs: names.map((name, n) =>
+          run(n, name, "2026-12-07", at("07T06:00"), at("07T18:00")),
+        ),
+      },
+    ),
+  );
+  const shown = detail.map((row) => row.Shift?.replace(/\p{Cf}/gu, ""));
+  assert.equal(shown.length, names.length);
+  assert.equal(new Set(shown).size, names.length);
+});
+
+it("keeps one name for a shift across the periods a chart compares", () => {
+  const over = { options: heatmap };
+  const current = made(over, {
+    stops: [stop(1, at("07T08:00"), at("07T09:00"))],
+    shift_runs: [run(1, "Day", "2026-12-07", at("07T06:00"), at("07T18:00"))],
+  });
+  const previous = made(over, {
+    from: "2026-11-07",
+    to: "2026-11-08",
+    stops: [stop(2, "2026-11-07T08:00:00.000Z", "2026-11-07T09:00:00.000Z")],
+    shift_runs: [
+      run(
+        2,
+        "Day",
+        "2026-11-07",
+        "2026-11-07T06:00:00.000Z",
+        "2026-11-07T18:00:00.000Z",
+      ),
+    ],
+  });
+  const dates = resolveReportDates(
+    {
+      period: { kind: "to_date", unit: "month" },
+      comparison: { kind: "matched_elapsed" },
+    },
+    { time_zone: "UTC", now: new Date(FACTS.as_of) },
+  );
+  const compared = { ...current, period: { dates, previous } };
+  const expected = ["2026-12-07 × Day (shift 1)", "2026-11-07 × Day (shift 2)"];
+  assert.deepEqual(
+    detailOf(compared).map((row) => `${row["Shift day"]} × ${row.Shift}`),
+    expected,
+  );
+  assert.deepEqual(
+    rowsOf(reportSummaryCsv(input([compared])))
+      .filter((row) => row.Group?.includes(" × ") && row.Value === "1")
+      .map((row) => row.Group),
+    expected,
   );
 });
 

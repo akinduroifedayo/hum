@@ -9,7 +9,9 @@ import {
   type ReportHeatmapCell,
   type ReportMeasure,
   type ReportPivotField,
+  type ReportResult,
 } from "@hum/session";
+import { csvCell } from "./csv.ts";
 
 export const reportExportWords = perLanguage(() => ({
   measures: {
@@ -98,6 +100,62 @@ export function reportGroupText(
       return t("server.report-export.noAsset");
   }
 }
+
+/** What an export calls each shift, by its id. */
+export type ReportShiftNames = ReadonlyMap<string, string>;
+
+const nameAsRead = (name: string) =>
+  csvCell(name.replace(/[\p{Cf}\p{Cs}]/gu, ""))
+    .normalize("NFC")
+    .replace(/[\p{Cc}\s]+/gu, " ")
+    .toLowerCase();
+
+/**
+ * Numbers the shifts whose name another shift, or a label of Hum's own, also
+ * has. Pass every period of a chart, so a shift keeps one name in all of them.
+ */
+export function reportShiftNames(
+  results: readonly ReportResult[],
+): ReportShiftNames {
+  const shifts = new Map<string, string>();
+  for (const result of results)
+    if (result.source === "asset_stops")
+      for (const { shift } of result.reliability.calendar?.shift_runs ?? [])
+        if (!shifts.has(shift.id)) shifts.set(shift.id, shift.name);
+
+  const uses = new Map<string, number>();
+  for (const name of [
+    t("server.report-export.total"),
+    t("server.report-export.noShift"),
+    ...shifts.values(),
+  ])
+    uses.set(nameAsRead(name), (uses.get(nameAsRead(name)) ?? 0) + 1);
+
+  const taken = new Set(uses.keys());
+  const numbered = (name: string) => {
+    for (let number = 1; ; number += 1) {
+      const text = t("server.report-export.sharedShiftName", { name, number });
+      if (taken.has(nameAsRead(text))) continue;
+      taken.add(nameAsRead(text));
+      return text;
+    }
+  };
+  return new Map(
+    [...shifts].map(([id, name]) => [
+      id,
+      uses.get(nameAsRead(name)) === 1 ? name : numbered(name),
+    ]),
+  );
+}
+
+/** A shift's name in an export; a null key is time outside every shift. */
+export const reportShiftText = (
+  names: ReportShiftNames,
+  key: string | null,
+): string =>
+  reportGroupText("shift", {
+    label: key === null ? null : (names.get(key) ?? null),
+  });
 
 /** An amount in its unit. `currency` is null for anything but money. */
 export function reportAmountText(

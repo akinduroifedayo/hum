@@ -40,8 +40,10 @@ import {
   reportReferenceText,
 } from "@hum/session";
 import {
+  type ReportShiftNames,
   reportAmountText,
   reportGroupText,
+  reportShiftText,
   reportUnitText,
   reportExportWords as words,
 } from "./report-export-words.ts";
@@ -272,12 +274,18 @@ function calculationDetails(
 function headerTexts(
   headers: readonly PivotHeader[],
   fields: readonly ReportPivotField[],
+  shiftNames: ReportShiftNames,
 ): string[] {
   const own = new Map(
-    headers.map(({ path, label }) => [
-      pivotPathId(path),
-      reportGroupText(fields[path.length - 1] ?? null, { label }),
-    ]),
+    headers.map(({ path, label }) => {
+      const field = fields[path.length - 1] ?? null;
+      return [
+        pivotPathId(path),
+        field === "shift"
+          ? reportShiftText(shiftNames, path.at(-1) ?? null)
+          : reportGroupText(field, { label }),
+      ];
+    }),
   );
   return headers.map(({ path }) =>
     path.length === 0
@@ -360,6 +368,7 @@ function pivotDetails(
   pivot: ReportPivot,
   settings: NonNullable<ReportChart["pivot"]>,
   result: ReportResult,
+  shiftNames: ReportShiftNames,
 ): Details {
   const title = t("server.report-export.pivot");
   if (pivot.state === "too_large") {
@@ -370,8 +379,8 @@ function pivotDetails(
     };
   }
   const measures: readonly ReportMeasure[] = settings.measures;
-  const rowTexts = headerTexts(pivot.rows, settings.rows);
-  const columnTexts = headerTexts(pivot.columns, settings.columns);
+  const rowTexts = headerTexts(pivot.rows, settings.rows, shiftNames);
+  const columnTexts = headerTexts(pivot.columns, settings.columns, shiftNames);
   const overlaps = pivotOverlaps(pivot, settings, result);
   const { omitted } = pivot;
   const omittedText =
@@ -498,16 +507,14 @@ const cellText = (cell: ReportHeatmapCell) =>
     ? shownText("hours", cell.figure.shown)
     : words.emptyCells[cell.state];
 
-function heatmapDetails({
-  days,
-  shifts,
-  cells,
-  total,
-}: ReportHeatmap): Details {
+function heatmapDetails(
+  { days, shifts, cells, total }: ReportHeatmap,
+  shiftNames: ReportShiftNames,
+): Details {
   const title = t("server.report-export.drawn");
   const measure = [title, words.measures.downtime].join(" · ");
   const shiftTexts = new Map(
-    shifts.map((shift) => [shift.key, reportGroupText("shift", shift)]),
+    shifts.map(({ key }) => [key, reportShiftText(shiftNames, key)]),
   );
   const shiftOf = ({ shift }: ReportHeatmapCell) => shiftTexts.get(shift) ?? "";
   const hours = overlapHours(
@@ -627,10 +634,11 @@ function drawingDetails(
   drawing: ReportDrawing,
   chart: ReportChart,
   options: ReportChartOptions,
+  shiftNames: ReportShiftNames,
 ): Details {
   switch (drawing.state) {
     case "heatmap":
-      return heatmapDetails(drawing);
+      return heatmapDetails(drawing, shiftNames);
     case "pareto":
       return paretoDetails(drawing);
     case "drawn":
@@ -767,17 +775,20 @@ function seriesDetails(
  * What the chart's own options, pivot and calculation add to its figures. A
  * result that keeps its earlier period leaves that period's rows to it.
  */
-export function reportExportDetails(result: ReportResult): Details {
+export function reportExportDetails(
+  result: ReportResult,
+  shiftNames: ReportShiftNames,
+): Details {
   const { chart } = result;
   const { options, pivot, calculation } = chart;
   if (!options && !pivot && !calculation) return NOTHING;
   const details = reportChartDetails(result);
   const parts = [
     options && details.drawing
-      ? drawingDetails(details.drawing, chart, options)
+      ? drawingDetails(details.drawing, chart, options, shiftNames)
       : NOTHING,
     pivot && details.pivot
-      ? pivotDetails(details.pivot, pivot, result)
+      ? pivotDetails(details.pivot, pivot, result, shiftNames)
       : NOTHING,
     calculation && details.calculation
       ? calculationDetails(

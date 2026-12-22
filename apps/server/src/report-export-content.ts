@@ -75,9 +75,12 @@ import {
   reportNumberCell,
 } from "./report-export-details.ts";
 import {
+  type ReportShiftNames,
   reportAmountText,
   reportExportWords,
   reportGroupText,
+  reportShiftNames,
+  reportShiftText,
   reportUnitText,
 } from "./report-export-words.ts";
 
@@ -409,20 +412,23 @@ interface PeriodReading {
   result: ReportResult;
   dates: ReportDays | null;
   which: "current" | "previous" | null;
+  shiftNames: ReportShiftNames;
 }
 
 function readingsOf(result: ReportResult): [PeriodReading, ...PeriodReading[]] {
   const dates = datesOf(result);
   const previous = previousReportResult(result);
+  const shiftNames = reportShiftNames(previous ? [result, previous] : [result]);
   if (!previous || !("period" in result))
-    return [{ result, dates, which: null }];
+    return [{ result, dates, which: null, shiftNames }];
   const ran = result.period?.dates;
   return [
-    { result, dates, which: "current" },
+    { result, dates, which: "current", shiftNames },
     {
       result: previous,
       dates: ran?.state === "dated" ? ran.previous : null,
       which: "previous",
+      shiftNames,
     },
   ];
 }
@@ -574,19 +580,21 @@ export function reportSummaryCsv(input: ReportExportInput): string {
           "",
         ]),
       ),
-      ...reportExportDetails(result).figures.map((each): ReportCell[] => [
-        ...source(each.measure),
-        each.group,
-        each.value,
-        each.unit,
-        each.records,
-        each.counted,
-        "",
-        "",
-        each.exclusions,
-        each.calculation,
-        ...period,
-      ]),
+      ...reportExportDetails(result, reading.shiftNames).figures.map(
+        (each): ReportCell[] => [
+          ...source(each.measure),
+          each.group,
+          each.value,
+          each.unit,
+          each.records,
+          each.counted,
+          "",
+          "",
+          each.exclusions,
+          each.calculation,
+          ...period,
+        ],
+      ),
     );
   }
   return csvOf(rows);
@@ -782,6 +790,7 @@ const shiftParts = (
   whole: ReliabilityEvent,
   asOf: string,
   pieces: StopPieces,
+  shiftNames: ReportShiftNames,
 ): EventPart[] =>
   stopEvents(whole, asOf).flatMap((event) =>
     event.stops.flatMap(({ id }) =>
@@ -793,7 +802,7 @@ const shiftParts = (
         return {
           event: { ...event, from, to, ongoing },
           shift: {
-            shift: reportGroupText("shift", piece.shift),
+            shift: reportShiftText(shiftNames, piece.shift.key),
             shiftDay: piece.day,
             exactFrom: from,
             exactTo: to,
@@ -803,7 +812,11 @@ const shiftParts = (
     ),
   );
 
-function eventRows(result: StopsResult, timeZone: string): DetailRow[] {
+function eventRows(
+  result: StopsResult,
+  timeZone: string,
+  shiftNames: ReportShiftNames,
+): DetailRow[] {
   const { measure, options, pivot } = result.chart;
   const { as_of } = result.reliability;
   const byStop =
@@ -813,7 +826,7 @@ function eventRows(result: StopsResult, timeZone: string): DetailRow[] {
   const pieces = splitsByShift(result) ? stopPieces(result) : null;
   const partsOf = (event: ReliabilityEvent): EventPart[] =>
     pieces
-      ? shiftParts(event, as_of, pieces)
+      ? shiftParts(event, as_of, pieces, shiftNames)
       : (byStop ? stopEvents(event, as_of) : [event]).map((each) => ({
           event: each,
           shift: {},
@@ -895,7 +908,7 @@ const movementRow = (
 });
 
 function recordRows(
-  result: ReportResult,
+  { result, shiftNames }: PeriodReading,
   { total }: ReportProjection,
   timeZone: string,
 ): DetailRow[] {
@@ -907,7 +920,7 @@ function recordRows(
     case "pm_compliance":
       return reportEvidence(result).map(cycleRow);
     case "asset_stops":
-      return eventRows(result, timeZone);
+      return eventRows(result, timeZone, shiftNames);
     case "maintenance_cost":
       return reportEvidence(result).map((posting) =>
         postingRow(posting, result.cost),
@@ -972,11 +985,10 @@ export function reportDetailCsv(input: ReportExportInput): string {
     period: t("server.report-export.column.period"),
   };
   const rows = readings.flatMap((reading) => {
-    const { result } = reading;
     const facts = chartFacts(input, reading);
     const { title: chart, measure, asOf, gaps } = facts;
     const period = periodText(reading);
-    const records = recordRows(result, facts.figures, timeZone);
+    const records = recordRows(reading, facts.figures, timeZone);
     // A chart with nothing behind it says so, rather than going missing.
     const shown: DetailRow[] =
       records.length > 0
@@ -1268,7 +1280,7 @@ function readingBlocks(
         ? recordTable(result, input.timeZone)
         : groupBlocks(result, figures, currency)),
     ...(figures.calculation === null ? [] : [line(figures.calculation)]),
-    ...reportExportDetails(result).blocks,
+    ...reportExportDetails(result, reading.shiftNames).blocks,
   ];
 }
 
