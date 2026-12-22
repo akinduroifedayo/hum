@@ -487,6 +487,129 @@ describe("the location an author names", () => {
       assert.equal(placeOf(asking(words)), "unclear", words);
   });
 
+  it("refuses a location phrase it can't match, however it is worded", () => {
+    for (const words of [
+      "Show backlog by priority in location Missing Dock",
+      "Show backlog by priority for Room Blue",
+      "Show backlog by priority for Line CC",
+      "Show backlog by priority in Warehouse East",
+      "Show backlog in the dockside store",
+      "Show loading ramp backlog by priority",
+      "Show old packaging backlog",
+      "Don’t show the backlog for Line 3",
+      "Warehouse East backlog",
+      "Backlog in A by priority",
+      "Backlog for the other site",
+      "Backlog by location Missing Dock",
+      "Line 3 and dockside backlog",
+      "Packaging warehouse backlog",
+    ])
+      assert.equal(placeOf(asking(words)), "unclear", words);
+  });
+
+  it("reads places together only as a path, never as a choice or a range", () => {
+    for (const words of [
+      "Show backlog in Packaging or Line 3",
+      "Show backlog in Packaging and Line 3",
+      "Show backlog from Packaging to Line 3",
+      "Show backlog between Packaging and Line 3",
+      "Packaging backlog, or maybe Line 3",
+    ])
+      assert.equal(placeOf(asking(words)), "unclear", words);
+    for (const words of [
+      "Backlog in Packaging > Line 3",
+      "Backlog in Packaging/Line 3",
+      "Packaging Line 3 backlog",
+      "Packaging’s Line 3 backlog",
+      "Backlog for Line 3 in Packaging",
+      "Backlog on Line 3 (Packaging) by priority",
+      "Backlog at Line 3, Packaging",
+      "Show LOC-0022 Line 3 backlog",
+    ])
+      assert.equal(placeOf(asking(words)), LINE_3.id, words);
+  });
+
+  it("refuses to leave out part of a place", () => {
+    for (const words of [
+      "Show backlog in Line 3, excluding its child locations",
+      "Show backlog in Line 3 without its children",
+      "Show backlog in Line 3 but not the annex",
+      "Show backlog for Line 3 itself",
+      "Show backlog in Line 3 with child locations left out",
+    ])
+      assert.equal(placeOf(asking(words)), "unclear", words);
+  });
+
+  it("refuses to take a chart's location away, and keeps it for other changes", () => {
+    const refine = (words: string) =>
+      placeOf(asking(words, { chart: onLine3 }));
+    for (const words of [
+      "Show all locations instead",
+      "Remove location filter",
+      "Remove the filter",
+      "Clear all filters",
+      "Use backlog hours without any location filter",
+      "Show the whole site",
+      "Show everything instead",
+      "Show backlog everywhere",
+      "Switch to dockside",
+      "Use dockside instead",
+    ])
+      assert.equal(refine(words), "unclear", words);
+    for (const words of [
+      "Use backlog hours",
+      "Use backlog hours instead of the count",
+      "Show it as a table",
+      "Show it as a bar chart, not a table",
+      "Sort by priority in descending order",
+      "Group by location",
+      "Only the last 30 days",
+      "Backlog from 1 October to 31 October 2026",
+      "Backlog in November instead",
+      "Remove the pump filter",
+      "Remove the title",
+    ])
+      assert.equal(refine(words), LINE_3.id, words);
+  });
+
+  it("takes the whole site only when no location is in play", () => {
+    for (const words of [
+      "Show backlog for the whole site",
+      "Site-wide backlog by priority",
+      "Backlog by location",
+    ])
+      assert.equal(placeOf(asking(words)), null, words);
+    const earlier = ["Show Line 4 backlog"];
+    assert.equal(placeOf(asking("For the whole site", { earlier })), "unclear");
+  });
+
+  it("keeps to what earlier words named while Hum's question is open", () => {
+    const unread = ["Show the worst jobs in Missing Dock"];
+    assert.equal(
+      placeOf(asking("By priority", { earlier: unread })),
+      "unclear",
+    );
+    assert.equal(
+      placeOf(asking("Line 3 instead", { earlier: unread })),
+      LINE_3.id,
+    );
+
+    const earlier = ["Show Line 3 backlog", "Show Line 4 downtime"];
+    const answered = asking("Backlog hours", { chart: onLine3, earlier });
+    assert.equal(placeOf(answered), LINE_3.id);
+    assert.equal(placeOf({ ...answered, pending: 1 }), LINE_4.id);
+    assert.equal(
+      placeOf(
+        asking("Backlog hours", {
+          chart: onLine3,
+          earlier: unread,
+          pending: 1,
+        }),
+      ),
+      "unclear",
+    );
+  });
+
   it("doesn't read a place in a longer equipment type's name", () => {
     const machine = { id: id(30), name: "Packaging machine" };
     const ask = asking("Packaging machines by downtime");
@@ -615,7 +738,11 @@ describe("what crosses the wire", () => {
   it("refuses a request that is empty, too long or carries more", () => {
     const ask = asking("Pump downtime", { chart: pumps().chart });
     assert.deepEqual(parseReportDraftAsk(wired(ask)), ask);
+    const waiting = { ...ask, earlier: ["Worst pumps"], pending: 1 };
+    assert.deepEqual(parseReportDraftAsk(wired(waiting)), waiting);
     for (const wrong of [
+      { ...waiting, pending: 0 },
+      { ...waiting, pending: 2 },
       { ...ask, request: " " },
       { ...ask, request: "x".repeat(1001) },
       { ...ask, earlier: Array.from({ length: 21 }, () => "more") },

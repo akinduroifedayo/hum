@@ -503,8 +503,24 @@ it("never answers for the whole site when the location asked for is missing, unc
     "Show Example Dock backlog by priority",
     "Show Line 3 and Line 4 backlog by priority",
     "Show backlog by priority except Line 3",
+    "Show backlog by priority in location Missing Dock",
+    "Show backlog by priority for Room Blue",
+    "Show backlog by priority for Line CC",
+    "Show backlog by priority in Warehouse East",
+    "Show backlog in Line 4 or Bay 5",
+    "Show backlog in Line 3, excluding its child locations",
   ])
     assert.deepEqual(await answered(words), unclear, words);
+  const onLine3 = filterReportChart(
+    newReportChart(randomUUID(), "backlog_count"),
+    { location: line3 },
+  );
+  for (const words of [
+    "Show all locations instead",
+    "Remove location filter",
+    "Use backlog hours without any location filter",
+  ])
+    assert.deepEqual(await answered(words, onLine3), unclear, words);
   assert.equal(sent.length, 0);
 
   const inside = await drafted("Show Line 3 Example Dock backlog by priority");

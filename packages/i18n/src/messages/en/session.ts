@@ -1250,6 +1250,19 @@ export const session = {
     "except,excluding,exclude,excludes,without,not,non,don’t,outside,other than,everything but,all but,anything but,instead of,rather than,apart from,aside from,besides,ignore,ignoring,remove,clear,drop",
   "session.report-draft.words.range": "and,or,to,through,&,+",
   "session.report-draft.words.leftOut": "excluded,removed,left out",
+  "session.report-draft.words.leadsToPlace":
+    "in,at,on,for,from,to,into,inside,within,across,around,near,under,throughout",
+  "session.report-draft.words.swap": "instead",
+  "session.report-draft.words.path":
+    "in,in the,on,on the,of,of the,at,at the,inside,inside the,within,within the",
+  "session.report-draft.words.wholeSite": "site,plant,everywhere,everything",
+  "session.report-draft.words.groupedBy": "by,per",
+  "session.report-draft.words.chart": "chart,charts,graph,graphs,plot,plots",
+  "session.report-draft.words.filter": "filter,filters,filtered",
+  "session.report-draft.words.filler":
+    "the,a,an,this,that,these,those,my,our,its,their,each,every,all,any,both,whole,entire,just,only",
+  "session.report-draft.words.plain":
+    "i,me,we,you,us,it,them,please,hum,try,go,move,visualise,visualize,down,about,show,see,view,know,draft,make,use,give,get,find,list,compare,display,create,build,add,put,want,need,keep,start,switch,change,track,sort,sorted,order,ordered,group,grouped,rank,ranked,split,break,broken,is,are,was,were,be,has,have,had,do,does,did,can,could,would,what,which,how,much,many,when,where,why,of,as,with,than,then,also,now,instead,again,too,late,overdue,current,open,total,average,mean,overall,wide,number,count,counts,sum,share,percentage,percent,rate,trend,most,least,more,less,fewer,fewest,highest,lowest,high,low,higher,lower,top,bottom,best,worst,biggest,smallest,longest,shortest,first,last,ascending,descending,past,previous,recent,since,until,till,before,after,between,during,today,yesterday,date,dates,time,day,days,week,weeks,month,months,quarter,quarters,year,years,hour,hours,daily,weekly,monthly,quarterly,yearly,annual,end,beginning,q1,q2,q3,q4,january,february,march,april,may,june,july,august,september,october,november,december,jan,feb,mar,apr,jun,jul,aug,sep,sept,oct,nov,dec,monday,tuesday,wednesday,thursday,friday,saturday,sunday,table,tables,bar,bars,headline,figure,figures,report,title,comparison,priority,priorities,age,status,type,types,crew,crews,plan,plans,work,job,jobs,orders,pm,pms,maintenance,repair,repairs,labour,labor,parts,part,services,asset,assets,machine,machines,equipment",
   "session.report-draft.assumed.measure": "Measured by {measure}.",
   "session.report-draft.assumed.dates":
     "From {from} to {to}. These dates stay fixed.",
