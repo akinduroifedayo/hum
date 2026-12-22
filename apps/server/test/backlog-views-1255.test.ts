@@ -164,13 +164,21 @@ it("keeps a view private to its person and site", async () => {
 it("saves over the revision last read, and a repeated save changes nothing", async () => {
   const id = randomUUID();
   await save(id, "Shift start");
-  assert.equal((await save(id, "Shift start")).body.revision, 1);
+  assert.equal(
+    parseSavedBacklogView((await save(id, "Shift start")).body).revision,
+    1,
+  );
 
   const next = { revision: 1, settings: settings({ measure: "count" }) };
-  const updated = await save(id, "Shift start", next);
-  assert.equal(updated.body.revision, 2);
-  assert.equal(updated.body.settings.measure, "count");
-  assert.equal((await save(id, "Shift start", next)).body.revision, 2);
+  const updated = parseSavedBacklogView(
+    (await save(id, "Shift start", next)).body,
+  );
+  assert.equal(updated.revision, 2);
+  assert.equal(updated.settings.measure, "count");
+  assert.equal(
+    parseSavedBacklogView((await save(id, "Shift start", next)).body).revision,
+    2,
+  );
 
   const stale = await save(id, "Old copy", { revision: 1 }, laptop);
   assert.equal(stale.status, 409);
