@@ -37,81 +37,161 @@ const anyOf = (words: string) =>
   plainQuoteText(words).split(",").map(escaped).join("|");
 const setOf = (words: string) =>
   new Set(plainQuoteText(words).toLowerCase().split(","));
+/** Lower case that keeps every letter's length, so positions still match. */
+const foldCase = (text: string) =>
+  text.replace(/\p{Lu}|ς/gu, (letter) => {
+    if (letter === "ς") return "σ";
+    const lower = letter.toLowerCase();
+    return lower.length === letter.length ? lower : letter;
+  });
 /** A name of one or two characters counts only in its own case: "IT", not "it". */
-const caseOf = (name: string) => ([...name.trim()].length < 3 ? "gu" : "giu");
+const keepsCase = (name: string) =>
+  name.length < 6 && [...name.trim()].length < 3;
+const keyOf = (name: string) => (keepsCase(name) ? name : foldCase(name));
 
-/** The site's names up to their number, so "Line 7" reads as a place it lacks. */
-function numberedStems(names: readonly string[]): Set<string> {
-  const stems = names.map((name) => /^(.*\P{N})\d+$/u.exec(name)?.[1] ?? "");
-  return new Set(stems.filter((stem) => /\p{L}/u.test(stem)));
+/** Live places by name, and the name lengths to look for, longest first. */
+interface Names {
+  readonly places: ReadonlyMap<string, readonly DraftLocation[]>;
+  readonly lengths: readonly number[];
+}
+
+interface Index {
+  /** A name only removed places have is here with no places. */
+  readonly names: Names;
+  /** Names up to their number, so "Line 7" reads as a place the site lacks. */
+  readonly stems: Names;
+  readonly phrases: Names;
+  readonly patterns: readonly {
+    readonly kind: Span["kind"];
+    readonly pattern: RegExp;
+  }[];
+}
+
+const namesOf = (places: Names["places"]): Names => ({
+  places,
+  lengths: [...new Set([...places.keys()].map(({ length }) => length))].sort(
+    (a, b) => b - a,
+  ),
+});
+
+function indexOf(
+  places: readonly DraftLocation[],
+  phrases: readonly string[],
+): Index {
+  const names = new Map<string, DraftLocation[]>();
+  const stems = new Map<string, DraftLocation[]>();
+  for (const place of places)
+    for (const name of [place.name, place.code].map(plainQuoteText)) {
+      const stem = /^(.*\P{N})\d+$/u.exec(name)?.[1] ?? "";
+      if (/\p{L}/u.test(stem)) stems.set(keyOf(stem), []);
+      if ([...name].length < 2) continue;
+      const key = keyOf(name);
+      const same = names.get(key) ?? [];
+      if (place.live && same.at(-1) !== place) same.push(place);
+      names.set(key, same);
+    }
+  const said = phrases.map((phrase) => foldCase(plainQuoteText(phrase)));
+
+  const whole = (kind: Span["kind"], source: string) => ({
+    kind,
+    pattern: new RegExp(`(?<!${EDGE})(?:${source})(?!${EDGE})`, "giu"),
+  });
+  const nouns = anyOf(t("session.report-draft.words.place"));
+  return {
+    names: namesOf(names),
+    stems: namesOf(stems),
+    phrases: namesOf(
+      new Map(said.filter((phrase) => phrase !== "").map((key) => [key, []])),
+    ),
+    patterns: [
+      whole("place", `(?:${nouns})[ #-]*${NUMBER}`),
+      whole("place", `(?:${nouns}) (\\p{L})`),
+      whole("except", anyOf(t("session.report-draft.words.except"))),
+      whole("leftOut", anyOf(t("session.report-draft.words.leftOut"))),
+    ],
+  };
+}
+
+/** Where a whole name can start and end in the text. */
+function edgesOf(text: string) {
+  const starts = new Set([0]);
+  const ends = new Set<number>();
+  const letter = new RegExp(EDGE, "u");
+  let at = 0;
+  for (const char of text) {
+    const within = letter.test(char);
+    if (!within) ends.add(at);
+    at += char.length;
+    if (!within) starts.add(at);
+  }
+  ends.add(at);
+  return { starts, ends };
 }
 
 /** What the text names, longest first where names overlap, in reading order. */
 function claimsIn(
   text: string,
-  places: readonly DraftLocation[],
-  phrases: readonly string[],
+  { names, stems, phrases, patterns }: Index,
 ): Span[] {
   const spans: Span[] = [];
-  const add = (
-    source: string,
-    flags: string,
-    kind: Span["kind"],
-    named: readonly DraftLocation[] = [],
-    counts: (match: RegExpExecArray) => boolean = () => true,
-  ) => {
-    const whole = new RegExp(`(?<!${EDGE})(?:${source})(?!${EDGE})`, flags);
-    for (const match of text.matchAll(whole))
-      if (counts(match))
-        spans.push({
-          start: match.index,
-          end: match.index + match[0].length,
-          kind,
-          places: named,
-        });
+  const folded = foldCase(text);
+  const { starts, ends } = edgesOf(text);
+  const keyAt = (start: number, end: number) => {
+    const said = text.slice(start, end);
+    return keepsCase(said) ? said : folded.slice(start, end);
   };
 
-  const names: string[] = [];
-  for (const place of places)
-    for (const name of [place.name, place.code].map(plainQuoteText)) {
-      names.push(name);
-      if ([...name].length > 1)
-        add(escaped(name), caseOf(name), "place", [place]);
+  for (const start of starts) {
+    for (const length of names.lengths) {
+      const end = start + length;
+      const places = ends.has(end) && names.places.get(keyAt(start, end));
+      if (places) spans.push({ start, end, kind: "place", places });
     }
-  for (const stem of numberedStems(names))
-    add(`${escaped(stem)}${NUMBER}`, caseOf(stem), "place");
-  const nouns = anyOf(t("session.report-draft.words.place"));
-  add(`(?:${nouns})[ #-]*${NUMBER}`, "giu", "place");
-  add(
-    `(?:${nouns}) (\\p{L})`,
-    "giu",
-    "place",
-    [],
-    ([, letter = ""]) => letter !== letter.toLowerCase(),
-  );
-  for (const phrase of phrases)
-    add(escaped(plainQuoteText(phrase)), "giu", "known");
-  add(anyOf(t("session.report-draft.words.except")), "giu", "except");
-  add(anyOf(t("session.report-draft.words.leftOut")), "giu", "leftOut");
-
-  const claims = new Map<string, Span>();
-  for (const span of spans) {
-    const { start, end, kind } = span;
-    const inLonger = spans.some(
-      (other) =>
-        other.start <= start &&
-        other.end >= end &&
-        other.end - other.start > end - start,
-    );
-    if (inLonger) continue;
-    const key = `${start}:${end}`;
-    const same = claims.get(key);
-    if (!same || (kind === "place" && same.kind !== "place"))
-      claims.set(key, span);
-    else if (kind === "place")
-      claims.set(key, { ...same, places: [...same.places, ...span.places] });
+    for (const length of phrases.lengths) {
+      const end = start + length;
+      if (ends.has(end) && phrases.places.has(folded.slice(start, end)))
+        spans.push({ start, end, kind: "known", places: [] });
+    }
   }
-  return [...claims.values()].sort((a, b) => a.start - b.start);
+  const numbers = new RegExp(`(?<=\\P{N})(?=(${NUMBER}))`, "gu");
+  for (const { index, 1: number = "" } of text.matchAll(numbers)) {
+    const stem = stems.lengths.find(
+      (length) =>
+        starts.has(index - length) &&
+        stems.places.has(keyAt(index - length, index)),
+    );
+    if (stem !== undefined)
+      spans.push({
+        start: index - stem,
+        end: index + number.length,
+        kind: "place",
+        places: [],
+      });
+  }
+  for (const { kind, pattern } of patterns)
+    for (const { index, 0: said, 1: letter } of text.matchAll(pattern))
+      if (letter === undefined || letter !== letter.toLowerCase())
+        spans.push({
+          start: index,
+          end: index + said.length,
+          kind,
+          places: [],
+        });
+
+  spans.sort((a, b) => a.start - b.start || b.end - a.end);
+  const claims: Span[] = [];
+  for (const span of spans) {
+    const last = claims.at(-1);
+    if (!last || span.end > last.end) claims.push(span);
+    else if (
+      span.start === last.start &&
+      span.end === last.end &&
+      span.kind === "place" &&
+      last.places.length === 0
+    )
+      claims[claims.length - 1] = span;
+  }
+  return claims;
 }
 
 function tokensOf(text: string, claims: readonly Span[]): Token[] {
@@ -258,11 +338,37 @@ function readsAsPath(text: string, mentions: readonly Span[]): boolean {
   return mentions.every((mention, i) => {
     const before = mentions[i - 1];
     if (!before) return true;
-    const same =
-      before.places.length === mention.places.length &&
-      before.places.every((place) => mention.places.includes(place));
-    return same || joined.test(text.slice(before.end, mention.start));
+    if (joined.test(text.slice(before.end, mention.start))) return true;
+    if (before.places === mention.places) return true;
+    const here = new Set(mention.places);
+    return (
+      before.places.length === here.size &&
+      before.places.every((place) => here.has(place))
+    );
   });
+}
+
+/** The named places that sit inside, or are, one of each mention's places. */
+function placesInAll(
+  mentions: readonly Span[],
+  places: readonly DraftLocation[],
+): DraftLocation[] {
+  const parents = new Map(places.map(({ id, parent_id }) => [id, parent_id]));
+  const isWithin = (inner: string, outer: ReadonlySet<string>) => {
+    const seen = new Set<string>();
+    let at: string | null = inner;
+    while (at !== null && !seen.has(at)) {
+      if (outer.has(at)) return true;
+      seen.add(at);
+      at = parents.get(at) ?? null;
+    }
+    return false;
+  };
+  const named = [...new Set(mentions.map((mention) => mention.places))];
+  const outers = named.map((each) => new Set(each.map(({ id }) => id)));
+  return [...new Set(named.flat())].filter(({ id }) =>
+    outers.every((outer) => isWithin(id, outer)),
+  );
 }
 
 /**
@@ -279,36 +385,22 @@ export function placeNamedIn(
   /** Other names a request may hold, such as a measure or an equipment type. */
   phrases: readonly string[],
 ): DraftLocation | "missing" | "unclear" | "everywhere" | null {
-  const parents = new Map(places.map(({ id, parent_id }) => [id, parent_id]));
-  const isWithin = (inner: string, outer: string) => {
-    const seen = new Set<string>();
-    let at: string | null = inner;
-    while (at !== null && !seen.has(at)) {
-      if (at === outer) return true;
-      seen.add(at);
-      at = parents.get(at) ?? null;
-    }
-    return false;
-  };
+  const index = indexOf(places, phrases);
   let everywhere = false;
   for (const said of texts) {
     const text = plainQuoteText(said);
-    const claims = claimsIn(text, places, phrases);
+    const claims = claimsIn(text, index);
     const mentions = claims.filter(({ kind }) => kind === "place");
     if (mentions.some((mention) => readsAsOther(text, mention)))
       return "unclear";
-    const named = mentions.map((mention) =>
-      mention.places.filter(({ live }) => live),
-    );
-    if (named.some((live) => live.length === 0)) return "missing";
+    if (mentions.some((mention) => mention.places.length === 0))
+      return "missing";
     const scope = scopeWords(text, claims);
     if (scope === "unclear") return "unclear";
     if (scope === "everywhere") everywhere = true;
     if (mentions.length === 0) continue;
     if (everywhere || !readsAsPath(text, mentions)) return "unclear";
-    const [only, ...others] = [...new Set(named.flat())].filter(({ id }) =>
-      named.every((live) => live.some((place) => isWithin(id, place.id))),
-    );
+    const [only, ...others] = placesInAll(mentions, places);
     return only && others.length === 0 ? only : "unclear";
   }
   return everywhere ? "everywhere" : null;

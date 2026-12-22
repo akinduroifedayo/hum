@@ -617,6 +617,95 @@ describe("the location an author names", () => {
     assert.equal(placeOf(ask), PACKAGING.id);
   });
 
+  it("takes plain words around a measure, but no unknown place beside them", () => {
+    for (const words of [
+      "I'd like backlog by priority",
+      "Show a simple backlog chart",
+      "Show backlog at a glance",
+    ])
+      assert.equal(placeOf(asking(words)), null, words);
+    for (const words of [
+      "I'd like dockside backlog",
+      "Show a simple backlog chart for dockside",
+    ])
+      assert.equal(placeOf(asking(words)), "unclear", words);
+  });
+
+  it("finds one place among thousands, and refuses one the site lacks", () => {
+    const areas = Array.from({ length: 10_000 }, (_, i) => ({
+      ...place(i + 1, `Area ${i + 1}`),
+      code: `AR-${i + 1}`,
+    }));
+    const inAreas = (request: string, earlier: string[] = []) => {
+      const found = reportDraftPlace(asking(request, { earlier }), {
+        places: areas,
+        equipment: context.equipment,
+      });
+      return typeof found === "string" ? found : (found.place?.name ?? null);
+    };
+    assert.equal(inAreas("Show area 7777 backlog"), "Area 7777");
+    assert.equal(inAreas("Backlog at ar-10000"), "Area 10000");
+    assert.equal(inAreas("Area 12 (AR-12) backlog"), "Area 12");
+    assert.equal(inAreas("Area 10001 backlog"), "missing");
+    assert.equal(inAreas("Backlog at AR-10001"), "missing");
+    assert.equal(inAreas("Area 1 and Area 2 backlog"), "unclear");
+    const turns = Array.from({ length: 19 }, () => "Show it as a table");
+    assert.equal(inAreas("By priority", turns), null);
+    assert.equal(
+      inAreas("By priority", ["Area 9999 backlog", ...turns]),
+      "Area 9999",
+    );
+    assert.equal(
+      inAreas("By priority", ["AR-10001 backlog", ...turns]),
+      "missing",
+    );
+  });
+
+  it("tells thousands of places with one name apart only by more words", () => {
+    const docks = Array.from({ length: 10_000 }, (_, i) =>
+      place(1000 + i, "Dock"),
+    );
+    const inDocks = (request: string) =>
+      reportDraftPlace(asking(request), {
+        places: docks,
+        equipment: context.equipment,
+      });
+    assert.equal(inDocks("Dock backlog"), "unclear");
+    assert.deepEqual(inDocks("LOC-5000 Dock backlog"), { place: docks[4000] });
+  });
+
+  it("matches a name's case, marks and numbers as written", () => {
+    const named = (request: string, ...names: string[]) => {
+      const found = reportDraftPlace(asking(request), {
+        places: names.map((name, i) => place(40 + i, name)),
+        equipment: context.equipment,
+      });
+      return typeof found === "string" ? found : (found.place?.name ?? null);
+    };
+    assert.equal(named("Show it as a table", "IT"), null);
+    assert.equal(named("IT backlog", "IT"), "IT");
+    assert.equal(named("ÖLRAUM backlog", "Ölraum"), "Ölraum");
+    assert.equal(named("Store (east) backlog", "Store (East)"), "Store (East)");
+    assert.equal(named("B1-2 backlog", "B1-2"), "B1-2");
+    assert.equal(named("B1-7 backlog", "B1-2"), "missing");
+  });
+
+  it("asks only about the equipment named among thousands of types", () => {
+    const types = Array.from({ length: 10_000 }, (_, i) => ({
+      id: id(1000 + i),
+      name: `Type ${i + 1}`,
+    }));
+    const earlier = Array.from({ length: 19 }, () => "Show it as a table");
+    assert.deepEqual(
+      reportDraftReply(
+        asking("By downtime", { earlier: ["Type 4321 stops", ...earlier] }),
+        { kind: "draft", changes: { measure: "downtime" } },
+        { ...context, equipment: types },
+      ),
+      { kind: "ask", about: "equipment", choices: [types[4320]] },
+    );
+  });
+
   it("keeps the chart's own until the author names another", () => {
     const earlier = ["Show Line 4 backlog"];
     assert.equal(placeOf(asking("By priority", { earlier })), LINE_4.id);

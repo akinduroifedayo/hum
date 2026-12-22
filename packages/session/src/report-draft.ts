@@ -1,7 +1,7 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { bool, isObject, str } from "./parse.ts";
-import { quoteStands } from "./pm-ai-draft.ts";
+import { plainQuoteText, quoteStands } from "./pm-ai-draft.ts";
 import { PM_COMPLIANCE_DAYS } from "./pm-compliance.ts";
 import {
   filterReportChart,
@@ -213,6 +213,21 @@ const namesMeasure = (measure: ReportMeasure, said: readonly string[]) =>
 
 const namesEquipment = ({ name }: ReportEquipmentType, text: string) =>
   quoteStands(name, text) || quoteStands(`${name}s`, text);
+
+/** Reads each text once, and checks whole words only for a name it holds. */
+function equipmentNamedIn(
+  texts: readonly string[],
+  equipment: readonly ReportEquipmentType[],
+): ReportEquipmentType[] {
+  const plain = (text: string) => plainQuoteText(text).toLowerCase();
+  const read = texts.map((text) => ({ text, within: plain(text) }));
+  return equipment.filter((each) => {
+    const name = plain(each.name);
+    return read.some(
+      ({ text, within }) => within.includes(name) && namesEquipment(each, text),
+    );
+  });
+}
 
 const sameName = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -668,9 +683,7 @@ function draftOf(
   const { request, earlier, chart: before, picked, dates: reportDates } = ask;
   const said = [...earlier, request];
   const open = openWords(ask);
-  const named = equipment.filter((each) =>
-    open.some((text) => namesEquipment(each, text)),
-  );
+  const named = equipmentNamedIn(open, equipment);
   const current = equipmentOf(before);
   const wanted = changes.equipment_type;
   const type =
