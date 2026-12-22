@@ -205,8 +205,8 @@ function costInBoth(
 
 /**
  * Two people's results for one report cut to the records that read the same
- * for both, so neither learns what only the other may see. A Backlog chart
- * keeps its dates but not the earlier close it compares with.
+ * for both, so neither learns what only the other may see. No chart keeps the
+ * earlier period it compares with; a Backlog chart keeps its dates.
  */
 export function sharedReportResults(
   mine: readonly ReportResult[],

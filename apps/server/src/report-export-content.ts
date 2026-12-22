@@ -29,6 +29,7 @@ import {
   NO_CREW,
   type PmComplianceCycle,
   pmComplianceState,
+  previousReportResult,
   projectReportChart,
   REPORT_PAGE_ROWS,
   type ReportBlock,
@@ -58,6 +59,7 @@ import {
   projectMaintenanceCost,
 } from "@hum/session/report-cost";
 import type { PartUsageReportMovement } from "@hum/session/report-parts";
+import type { ReportDays } from "@hum/session/report-period";
 import {
   type ReliabilityEvent,
   type ReliabilityMeasure,
@@ -112,6 +114,10 @@ const words = perLanguage(() => ({
     on_target: t("server.report-export.state.on_target"),
     below_target: t("server.report-export.state.below_target"),
     over_target: t("server.report-export.state.over_target"),
+  },
+  periods: {
+    current: t("server.report-export.period.current"),
+    previous: t("server.report-export.period.previous"),
   },
   movements: {
     issue: t("server.report-export.movement.issue"),
@@ -361,7 +367,7 @@ function targetOf(
   };
 }
 
-function datesOf(result: ReportResult): { from: string; to: string } | null {
+function datesOf(result: ReportResult): ReportDays | null {
   switch (result.source) {
     case "pm_compliance":
       return result.compliance.range;
@@ -397,7 +403,43 @@ function asOf(result: ReportResult): string {
   }
 }
 
-function chartFacts(input: ReportExportInput, result: ReportResult) {
+interface PeriodReading {
+  result: ReportResult;
+  dates: ReportDays | null;
+  which: "current" | "previous" | null;
+}
+
+function readingsOf(result: ReportResult): [PeriodReading, ...PeriodReading[]] {
+  const dates = datesOf(result);
+  const previous = previousReportResult(result);
+  if (!previous || !("period" in result))
+    return [{ result, dates, which: null }];
+  const ran = result.period?.dates;
+  return [
+    { result, dates, which: "current" },
+    {
+      result: previous,
+      dates: ran?.state === "dated" ? ran.previous : null,
+      which: "previous",
+    },
+  ];
+}
+
+const comparesPeriods = ({ results }: ReportExportInput) =>
+  results.some((result) => previousReportResult(result) !== null);
+
+const daysText = ({ from, to }: ReportDays) =>
+  t("server.report-export.dates", { from, to });
+
+const periodText = ({ which, dates }: PeriodReading) =>
+  which === null
+    ? ""
+    : [words.periods[which], ...(dates ? [daysText(dates)] : [])].join(" · ");
+
+function chartFacts(
+  input: ReportExportInput,
+  { result, dates, which }: PeriodReading,
+) {
   const { names, timeZone } = input;
   const { chart } = result;
   const figures = projectReportChart(result);
@@ -431,14 +473,14 @@ function chartFacts(input: ReportExportInput, result: ReportResult) {
     filters: filters.flatMap(([field, value]) =>
       value === null ? [] : [filterText(names, field, value)],
     ),
-    dates: datesOf(result),
+    dates,
     asOf: sitePhotoTime(asOf(result), timeZone),
     currency:
       result.source === "maintenance_cost" ? result.cost.currency : null,
     /** Labour's own chart, for someone who may not see labour cost. */
     withheld: withoutLabour && chart.measure === "cost_labour",
     gaps: figures.gaps.map((gap) => gapText(gap, result.source, timeZone)),
-    ...targetOf(result, figures, input),
+    ...(which === "previous" ? NO_TARGET : targetOf(result, figures, input)),
   };
 }
 
@@ -456,9 +498,11 @@ const csvOf = (rows: readonly (readonly ReportCell[])[]) =>
 
 /**
  * One row for each chart's whole figure and one for each of its groups, then
- * the figures of its pivot, calculation and drawn view.
+ * the figures of its pivot, calculation and drawn view. A chart that compares
+ * periods has these for each, and only then is there a Period column.
  */
 export function reportSummaryCsv(input: ReportExportInput): string {
+  const compared = comparesPeriods(input);
   const rows: ReportCell[][] = [
     [
       t("server.report-export.column.report"),
@@ -479,11 +523,14 @@ export function reportSummaryCsv(input: ReportExportInput): string {
       t("server.report-export.column.state"),
       t("server.report-export.column.exclusions"),
       t("server.report-export.column.calculation"),
+      ...(compared ? [t("server.report-export.column.period")] : []),
     ],
   ];
-  for (const result of input.results) {
-    const facts = chartFacts(input, result);
+  for (const reading of input.results.flatMap(readingsOf)) {
+    const { result } = reading;
+    const facts = chartFacts(input, reading);
     const { figures } = facts;
+    const period = compared ? [periodText(reading)] : [];
     const source = (measure: string) => [
       input.name,
       input.site,
@@ -510,6 +557,7 @@ export function reportSummaryCsv(input: ReportExportInput): string {
       state,
       exclusions,
       figures.calculation ?? "",
+      ...period,
     ];
     rows.push(
       row(t("server.report-export.total"), figures.total, [
@@ -535,6 +583,7 @@ export function reportSummaryCsv(input: ReportExportInput): string {
         "",
         each.exclusions,
         each.calculation,
+        ...period,
       ]),
     );
   }
@@ -574,6 +623,7 @@ const detailColumns = [
   "note",
   "asOf",
   "cause",
+  "period",
 ] as const;
 type DetailRow = Partial<Record<(typeof detailColumns)[number], ReportCell>>;
 
@@ -783,9 +833,16 @@ function recordRows(
   }
 }
 
-/** Every record behind the chosen charts, those left out of a figure too. */
+/**
+ * Every record behind the chosen charts, those left out of a figure too. A
+ * record in both periods a chart compares has a row for each.
+ */
 export function reportDetailCsv(input: ReportExportInput): string {
   const { timeZone } = input;
+  const compared = comparesPeriods(input);
+  const columns = detailColumns.filter(
+    (column) => compared || column !== "period",
+  );
   const heads: Record<(typeof detailColumns)[number], string> = {
     ...words.cycleColumns,
     chart: t("server.report-export.column.chart"),
@@ -814,21 +871,24 @@ export function reportDetailCsv(input: ReportExportInput): string {
     note: t("server.report-export.column.note"),
     asOf: t("server.report-export.column.asOf", { timeZone }),
     cause: t("server.report-export.column.cause"),
+    period: t("server.report-export.column.period"),
   };
-  const rows = input.results.flatMap((result) => {
-    const facts = chartFacts(input, result);
+  const rows = input.results.flatMap(readingsOf).flatMap((reading) => {
+    const { result } = reading;
+    const facts = chartFacts(input, reading);
     const { title: chart, measure, asOf, gaps } = facts;
+    const period = periodText(reading);
     const records = recordRows(result, facts.figures, timeZone);
     // A chart with nothing behind it says so, rather than going missing.
     const shown: DetailRow[] =
       records.length > 0
         ? records
         : [{ note: gaps.join("; ") || t("server.report-export.noRecords") }];
-    return shown.map((row) => ({ ...row, chart, measure, asOf }));
+    return shown.map((row) => ({ ...row, chart, measure, asOf, period }));
   });
   return csvOf(
     [heads, ...rows].map((row: DetailRow) =>
-      detailColumns.map((column) => row[column] ?? ""),
+      columns.map((column) => row[column] ?? ""),
     ),
   );
 }
@@ -1054,26 +1114,37 @@ function groupBlocks(
   ];
 }
 
-function chartBlocks(
+const chartBlocks = (
   input: ReportExportInput,
   result: ReportResult,
+): ReportPdfBlock[] =>
+  readingsOf(result).flatMap((reading) => readingBlocks(input, reading));
+
+function readingBlocks(
+  input: ReportExportInput,
+  reading: PeriodReading,
 ): ReportPdfBlock[] {
-  const facts = chartFacts(input, result);
+  const { result, which } = reading;
+  const facts = chartFacts(input, reading);
   const { figures, dates, target, state, currency } = facts;
   const line = (text: string): ReportPdfBlock => ({ kind: "text", text });
+  const shownDates = which
+    ? periodText(reading)
+    : dates
+      ? daysText(dates)
+      : null;
   return [
-    { kind: "heading", text: facts.title },
+    {
+      kind: "heading",
+      text:
+        which === "previous"
+          ? [words.periods.previous, facts.title].join(" · ")
+          : facts.title,
+    },
     line([facts.measure, facts.scope, ...facts.filters].join(" · ")),
     line(
       [
-        ...(dates
-          ? [
-              t("server.report-export.dates", {
-                from: dates.from,
-                to: dates.to,
-              }),
-            ]
-          : []),
+        ...(shownDates === null ? [] : [shownDates]),
         t("server.report-export.asOf", { at: facts.asOf }),
       ].join(" · "),
     ),
@@ -1195,7 +1266,8 @@ export function reportHandoverPdfContent(
   const covers = (chart: string): ReportPdfBlock[] => {
     const result = input.results.find((each) => each.chart.id === chart);
     if (!result) return [];
-    const { scope, filters, asOf } = chartFacts(input, result);
+    const [current] = readingsOf(result);
+    const { scope, filters, asOf } = chartFacts(input, current);
     const dated = t("server.report-export.asOf", { at: asOf });
     return [line([scope, ...filters, dated].join(" · "))];
   };

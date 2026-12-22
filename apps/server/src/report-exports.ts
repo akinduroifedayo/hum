@@ -4,6 +4,7 @@ import type { LabelFonts } from "@hum/labels/pdf";
 import { reportPdf } from "@hum/labels/report-pdf";
 import {
   parseReportDefinition,
+  previousReportResult,
   projectReportHandover,
   type ReportExport,
   type ReportExportFormat,
@@ -138,6 +139,12 @@ interface SiteRow {
   target: number | null;
 }
 
+const withPrevious = (results: readonly ReportResult[]): ReportResult[] =>
+  results.flatMap((result) => {
+    const previous = previousReportResult(result);
+    return previous ? [result, previous] : [result];
+  });
+
 /** Whether every record behind the results is still one of this site's. */
 async function recordsHere(
   db: Db,
@@ -150,7 +157,7 @@ async function recordsHere(
   const locations = new Set<string>();
   const storerooms = new Set<string>();
   const parts = new Set<string>();
-  for (const result of results)
+  for (const result of withPrevious(results))
     switch (result.source) {
       case "backlog":
         for (const { id } of result.backlog.orders) orders.add(id);
@@ -612,7 +619,7 @@ export function createReportExports({
             charts: open.charts,
             handover_id: open.handover?.handover.id ?? null,
             handover_digest: open.handover?.digest ?? null,
-            record_count: open.results.reduce(
+            record_count: withPrevious(open.results).reduce(
               (count, result) => count + reportEvidence(result).length,
               0,
             ),

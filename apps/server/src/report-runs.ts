@@ -6,11 +6,11 @@ import {
   isReportCostChart,
   isReportPartsChart,
   isReportReliabilityChart,
-  type PmComplianceCycle,
   previousReportResult,
   REPORT_PAGE_ROWS,
   type ReportChart,
   type ReportChartDates,
+  type ReportComplianceReading,
   type ReportComplianceResult,
   type ReportDates,
   type ReportDefinition,
@@ -21,12 +21,14 @@ import {
   type ReportRun,
   type ReportRunSource,
   type ReportRunState,
-  reportCalculationDates,
+  reportChartPeriod,
+  reportComparedDates,
   reportComplianceResult,
   reportCostResult,
   reportEvidence,
   reportEvidencePage,
   reportPartsResult,
+  reportPeriodGap,
   reportReliabilityResult,
 } from "@hum/session";
 import {
@@ -351,17 +353,13 @@ export function createReportRuns({
       result: ReportComplianceResult,
     ): Promise<ReportResult | null> {
       const { chart, as_of } = result;
-      const { calculation } = chart;
-      if (!calculation || calculation.comparison.kind === "none") return result;
       const { answer: history } = await siteHistory(null);
       if (!history) return null;
-      const dates = reportCalculationDates(
-        chart,
-        { time_zone: history.time_zone, now: new Date(as_of) },
-        dashboard,
-      );
+      const clock = { time_zone: history.time_zone, now: new Date(as_of) };
+      const dates = reportComparedDates(chart, clock, dashboard);
       if (!dates) return result;
-      const cycles = new Map<ReportEffectivePeriod, PmComplianceCycle[]>();
+      const recorded_from = history.recorded_from?.toISOString() ?? null;
+      const readings = new Map<ReportEffectivePeriod, ReportComplianceResult>();
       const periods =
         dates.state === "dated" ? [dates.current, dates.previous] : [];
       for (const period of periods) {
@@ -369,22 +367,45 @@ export function createReportRuns({
         const { from, to } = period;
         const { range } = result.compliance;
         if (range.from === from && range.to === to) {
-          cycles.set(period, result.compliance.cycles);
+          readings.set(period, result);
           continue;
         }
-        const { answer } = await cyclesIn({ kind: "fixed", from, to });
-        if ("error" in answer) return null;
-        cycles.set(
+        const read = await cyclesIn({ kind: "fixed", from, to });
+        if ("error" in read.answer) return null;
+        readings.set(
           period,
-          reportComplianceResult(chart, as_of, answer).compliance.cycles,
+          reportComplianceResult(chart, read.as_of, read.answer),
         );
       }
+
+      const before = dates.state === "dated" ? dates.previous : null;
+      const gap = before
+        ? reportPeriodGap(before, recorded_from)
+        : "dates_not_reached";
+      const previous: ReportComplianceReading | null = gap
+        ? { source: "unavailable", chart, as_of, reason: gap }
+        : ((before && readings.get(before)) ?? null);
+      const ahead =
+        dates.state === "not_started" && reportChartPeriod(chart, dashboard);
+      const { calculation } = chart;
       return {
         ...result,
-        comparison: compareReportCalculation(calculation, dates, {
-          recorded_from: history.recorded_from?.toISOString() ?? null,
-          cycles: (period) => cycles.get(period) ?? [],
-        }),
+        ...(calculation &&
+          calculation.comparison.kind !== "none" && {
+            comparison: compareReportCalculation(calculation, dates, {
+              recorded_from,
+              cycles: (period) => readings.get(period)?.compliance.cycles ?? [],
+            }),
+          }),
+        period: {
+          dates: ahead
+            ? resolveReportDates(
+                { period: ahead, comparison: { kind: "none" } },
+                clock,
+              )
+            : dates,
+          previous,
+        },
       };
     }
 

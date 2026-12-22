@@ -9,6 +9,8 @@ import {
   type PmComplianceCycle,
   parseReportRun,
   parseSavedReport,
+  previousReportResult,
+  projectReportChart,
   type ReportBacklogChart,
   type ReportComplianceChart,
   type ReportComplianceResult,
@@ -159,6 +161,17 @@ it("compares a run's whole periods before it cuts the first page", async () => {
   assert.equal(pivot.rows[0]?.cells[0]?.[0]?.denominator, 4);
   assert.ok(calculation?.total.state === "known");
   assert.equal(calculation.total.value, "75");
+
+  const previous = previousReportResult(result);
+  assert.ok(previous?.source === "pm_compliance");
+  assert.equal(previous.compliance.cycles.length, 1);
+  assert.deepEqual(projectReportChart(previous).total, {
+    value: 50,
+    records: 2,
+    counted: 2,
+  });
+  const { from, to } = previous.compliance.range;
+  assert.partialDeepStrictEqual(comparison.previous?.dates, { from, to });
 });
 
 it("discloses dates from before the site's records instead of comparing them", async () => {
@@ -168,6 +181,10 @@ it("discloses dates from before the site's records instead of comparing them", a
   assert.equal(comparison.change, null);
   assert.deepEqual(comparison.previous?.figure, {
     state: "unavailable",
+    reason: "before_history",
+  });
+  assert.partialDeepStrictEqual(previousReportResult(result), {
+    source: "unavailable",
     reason: "before_history",
   });
   const { calculation } = reportChartDetails(result);
