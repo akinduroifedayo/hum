@@ -545,6 +545,9 @@
 .rb-inspector-foot > .hum-btn {
   height: var(--height-btn-primary);
 }
+.rb-inspector-foot > .wk-discard {
+  grid-column: 1 / -1;
+}
 .rb-inspector.is-over {
   position: fixed;
   inset: 0 0 0 auto;

@@ -45,6 +45,15 @@ Read back `GET /api/sites/:siteId/backlog`, `/backlog/change` or `/pm-compliance
 4. Change the chart's group and filters. **Undo my changes** restores the published setup.
 5. Press **Edit report**, change a chart and **Save changes**, which publishes. **More settings** opens the full builder on the same draft.
 
+### Personal formulas
+
+1. As Priya, open "Shift backlog" in the builder and select its chart. Open **Formula** and press **Add formula**. Under **Start from a formula**, choose one from **Built in** and press **Open in editor**. Name it "Open jobs", then press **Save to my formulas**. Expect "Saved to your formulas." The chart hasn't changed yet. Press **Use formula**: the figures follow.
+2. On another chart with the same measure, choose "Open jobs" under **My formulas**, press **Open in editor**, then **Use formula**. Change it and press **Update my formula**. Expect "Your formula is updated. Reports keep the copy they had." The first chart keeps its own copy.
+3. **Make a copy** saves "Copy of Open jobs". Saving a second formula named "Open jobs" says the name is taken. Update the same formula from two windows: the second says it "changed in another window" and overwrites nothing.
+4. Sign in as Sam. **My formulas** doesn't list Priya's. Read back `GET /api/sites/:siteId/report-formulas` as each person.
+
+Retest: `report-formula-library-1275.test.ts` in `apps/web/test` and `report-formulas-1275.test.ts` in `apps/server/test`.
+
 ### Saved drafts and leaving
 
 1. Edit the published report without publishing, wait for the draft to save, and reload. Reopen it from **Views** under "Your unpublished changes" with **Keep editing**. Expect "These are changes you left unpublished." A second reader still sees the published version.
@@ -93,6 +102,27 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 3. **Site switch.** With a second site where the person has another role, switch sites. No card, count or open report from the first site remains.
 4. **Layouts.** Press **Customize**, move and resize a widget, then **Finish later**. Reload and choose **Resume editing**. **Save**, then reload again. Also check **Reset**, **Discard**, **New layout** and **Open this first**. Save from two windows: the second must offer **Load the latest** and not overwrite the first.
 5. **Drills.** Set a widget to **Follow Home filters** and check that only such widgets change. **Open in Reports** keeps the card's filters, and from a recorded change its dates and jobs view too. **Back to Home** returns. As Luis, press **Receive** on a combined order, then **Back**: Home shows the same row with focus, or the nearest one once it is received.
+
+#### Standalone widgets
+
+1. **Create.** As Priya, on **My Home**, press **Add widget**. Set **Chart title** to "Priority work", choose a backlog measure and wait for the preview. Press **Add to Home**. Expect the "Priority work" card on the first tab, and the same card after a reload. Read back `GET /api/sites/:siteId/home-widgets`.
+2. **Formula.** Press **Edit widget** on the card. Under **Formula**, use "Open jobs" from **My formulas**, then **Save changes**. Update the personal formula later: the widget keeps its own copy.
+3. **Closing.** Open **Edit widget** and close it unchanged: Hum doesn't ask. Change the title, then try `Esc`, **×** and **Cancel** in turn. Each asks "Discard your changes?" in the panel. **Keep editing** and `Esc` keep the change and return focus. **Discard** closes and the card is unchanged. Repeat with a formula changed in the editor but not used: Hum asks too.
+4. **Home filters.** In **Edit widget**, tick **Priority** under **Home filters** and save. Change Home's priority: this card follows and a second widget that doesn't follow stays.
+5. **Copy.** Press **Copy to a report**. The builder opens a new report with that chart, its formula and the filters Home showed. Publish it, then edit the widget: the report doesn't change. Use the browser's Back to return to Home. Also remove the widget with **Remove from Home**: the report stays.
+6. **Conflict.** Edit one widget in two windows. The second save says it "changed somewhere else" and overwrites nothing.
+7. **Arranging and full screen.** **Edit widget** and **Copy to a report** are absent under **Customize** and in **Full screen**.
+
+#### A published report's chart, filtered from Home
+
+1. As Priya, open published "Shift backlog". In **Views** > **Manage Shift backlog**, use **Pin a chart to Home** to choose its chart, then press **Pin to Home**.
+2. On Home, tick **Follow Home filters** on that card and set **Priority** in **Home filters**. Record the card's figure.
+3. Press **Open in Reports**. Expect "Shift backlog" with that chart on the same priority and the same figure. Its other charts keep their published filters.
+4. Open **View records** and an order, then go back to the report with **Records** open. Press **Back to Home**: the same layout, filter and scroll position return.
+5. Untick **Follow Home filters** and open it again: the published filters apply. Compare with `GET /api/sites/:siteId/home-report-pins`.
+6. As a reader whose access was removed, the pinned card shows no figures and no **Open in Reports**.
+
+Retest: `home-widget-editor-1276.test.ts`, `home-pin-report.test.ts`, `home-controls.test.ts` and `home-shell.test.ts` in `apps/web/test`, and `home-widgets-1276.test.ts` in `apps/server/test`.
 
 ### Phone
 

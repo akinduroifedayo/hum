@@ -3086,6 +3086,15 @@ export function Shell({
               destinations={homeDestinations}
               onOpenOrder={openHomeOrder}
               onReports={() => openHomeReport(reportView)}
+              onStartReport={
+                pms.may.read
+                  ? (report) =>
+                      openFromHome("reports", () => {
+                        setPage("reports");
+                        showBuilder({ kind: "new", ...report });
+                      })
+                  : undefined
+              }
               onBacklogReport={(from) => {
                 if (from)
                   backlog.show({

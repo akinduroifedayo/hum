@@ -712,6 +712,13 @@ button.home-row:disabled {
 .home-pin[data-color="rose"] {
   --data-series-1: var(--data-series-3, var(--home-iris));
 }
+/* The builder's charts draw in the focus colour, so the card's colour goes there. */
+.home-pin[data-color="teal"] .rb-preview {
+  --signal-focus: var(--data-series-2, var(--home-iris));
+}
+.home-pin[data-color="rose"] .rb-preview {
+  --signal-focus: var(--data-series-3, var(--home-iris));
+}
 .home-board[data-editing] .home-widget {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sheet);
@@ -835,8 +842,13 @@ button.home-row:disabled {
 .home-sheet[data-present] .home-card h2 {
   font-size: 26px;
 }
-.home-sheet[data-present] .home-figure strong {
+.home-sheet[data-present] :is(.home-figure strong, .rb-figure > strong) {
   font-size: 56px;
+}
+.home-sheet[data-present]
+  .rb-preview
+  :is(.rb-figure > span, .rb-plot, .rb-axis-title, .rb-note, th, td, summary) {
+  font-size: 18px;
 }
 
 .home-head h1:focus-visible,

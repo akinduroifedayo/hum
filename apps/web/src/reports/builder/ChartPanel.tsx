@@ -36,8 +36,11 @@ interface ChartPanelProps {
   chart: ReportChart;
   edit: ReportEdit;
   records: ReportRecords;
-  targets: LinkTargets;
+  /** Left out for a chart outside a report, which has nothing to connect to. */
+  targets?: LinkTargets;
   formulas: FormulaLibrary;
+  /** Told whether the formula editor holds a change the chart doesn't use yet. */
+  onFormulaDraft?: ((unused: boolean) => void) | undefined;
   timeZone: string;
   newId: () => string;
   disabled: boolean;
@@ -47,11 +50,12 @@ function FormulaSection({
   chart,
   edit,
   formulas,
+  onFormulaDraft,
   timeZone,
   disabled,
 }: Pick<
   ChartPanelProps,
-  "chart" | "edit" | "formulas" | "timeZone" | "disabled"
+  "chart" | "edit" | "formulas" | "onFormulaDraft" | "timeZone" | "disabled"
 >) {
   const [adding, setAdding] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -77,6 +81,7 @@ function FormulaSection({
           calculation ?? newCalculation(t("web.report-builder.formula.new"))
         }
         library={formulas}
+        onDraft={onFormulaDraft}
         timeZone={timeZone}
         disabled={disabled}
         applyLabel={t("web.report-builder.formula.apply")}
@@ -119,6 +124,7 @@ export function ChartPanel({
   records,
   targets,
   formulas,
+  onFormulaDraft,
   timeZone,
   newId,
   disabled,
@@ -151,21 +157,24 @@ export function ChartPanel({
             chart={chart}
             edit={edit}
             formulas={formulas}
+            onFormulaDraft={onFormulaDraft}
             timeZone={timeZone}
             disabled={disabled}
           />
         </Section>
       ) : null}
-      <Section title={t("web.report-builder.section.connections")}>
-        <ChartConnections
-          content={content}
-          chart={chart}
-          edit={edit}
-          newId={newId}
-          disabled={disabled}
-          targets={targets}
-        />
-      </Section>
+      {targets ? (
+        <Section title={t("web.report-builder.section.connections")}>
+          <ChartConnections
+            content={content}
+            chart={chart}
+            edit={edit}
+            newId={newId}
+            disabled={disabled}
+            targets={targets}
+          />
+        </Section>
+      ) : null}
       <button
         type="button"
         className="rb-text-btn"

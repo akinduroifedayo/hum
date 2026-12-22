@@ -340,6 +340,7 @@ export function useHomeFilters(
 ) {
   const api = useMemo(() => createHomeWidgetsApi(), []);
   const [filters, setFilters] = useState<HomeFilters>({});
+  const [known, setKnown] = useState(false);
   const [failed, setFailed] = useState(false);
   const tell = useRef(changed);
   tell.current = changed;
@@ -352,6 +353,7 @@ export function useHomeFilters(
         return;
       }
       setFilters(res.value);
+      setKnown(true);
       tell.current(monitorFilters(res.value));
     });
     return () => {
@@ -364,9 +366,10 @@ export function useHomeFilters(
       setFailed(!res.ok);
       if (!res.ok) return;
       setFilters(res.value);
+      setKnown(true);
       tell.current(monitorFilters(res.value));
     },
     [api, siteId],
   );
-  return { filters, failed, save };
+  return { filters, known, failed, save };
 }

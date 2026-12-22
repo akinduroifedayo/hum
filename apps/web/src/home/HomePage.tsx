@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
+import type { NewReport } from "../reports/library/report-library-model.ts";
 import type { RequestsApi } from "../requests-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
@@ -58,6 +59,7 @@ import {
 } from "./HomeParts.tsx";
 import { PinBoard } from "./HomePins.tsx";
 import { RequestsHome } from "./HomeRequests.tsx";
+import { type HomeWidgetAsk, HomeWidgetPanel } from "./HomeWidgetPanel.tsx";
 import {
   CrewSections,
   GuestWork,
@@ -73,6 +75,7 @@ import {
   type PinReport,
   splitAttention,
 } from "./home-model.ts";
+import { newHomeWidget } from "./home-widget-author.ts";
 import {
   type HomeVisit,
   useHomeEditor,
@@ -99,6 +102,8 @@ export interface HomePageProps {
   destinations: HomeDestinations;
   onOpenOrder?: ((id: string) => void) | undefined;
   onReports?: (() => void) | undefined;
+  /** Opens the report builder on a copy of a standalone widget. */
+  onStartReport?: ((report: NewReport) => void) | undefined;
   /** Opens Backlog with the filters behind the Home card, and the dates and view of its change. */
   onBacklogReport?:
     | ((from: MonitorContext | Pick<MonitorContext, "filters">) => void)
@@ -252,6 +257,7 @@ function Workspace({
   destinations,
   onOpenOrder,
   onReports,
+  onStartReport,
   onBacklogReport,
   onPmReport,
   onPinReport,
@@ -281,6 +287,8 @@ function Workspace({
   const [asking, setAsking] = useState<{ layout: string | null } | null>(null);
   const resuming = asking !== null && asking.layout === layoutId;
   const [said, setSaid] = useState("");
+  const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(null);
+  const addWidgetButton = useRef<HTMLButtonElement>(null);
 
   const sheet = useRef<HTMLElement>(null);
   const { presenting, toggle: present } = usePresent(sheet);
@@ -288,7 +296,7 @@ function Workspace({
   const saveButton = useRef<HTMLButtonElement>(null);
   const editing = edit?.editing ?? null;
   const isEditing = editing !== null;
-  quiet.current = isEditing;
+  quiet.current = isEditing || widgetAsk !== null;
   const wasEditing = useRef(false);
   useEffect(() => {
     if (isEditing) saveButton.current?.focus();
@@ -378,6 +386,10 @@ function Workspace({
       setSaid(done);
     }
   };
+  const rereadWidget = async ({ id, revision }: HomeWidgetAsk["start"]) => {
+    await monitor?.retry("pins");
+    if (revision > 0) await monitor?.retryPin(id);
+  };
   const summary = has("admin") && state ? homeSummary(session, state) : null;
   const besidePm = has("crew") && has("pm");
   const pmCard = has("pm") ? (
@@ -461,6 +473,23 @@ function Workspace({
                     {presenting
                       ? t("web.home.present.stop")
                       : t("web.home.present.start")}
+                  </button>
+                ) : null}
+                {shown?.kind === "own" && !presenting ? (
+                  <button
+                    ref={addWidgetButton}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    disabled={!online || !ready}
+                    onClick={() =>
+                      setWidgetAsk({
+                        start: newHomeWidget(crypto.randomUUID()),
+                        filters: filters.known ? filters.filters : null,
+                      })
+                    }
+                  >
+                    <Icon id="plus" size={14} />
+                    {t("web.home.widget.add")}
                   </button>
                 ) : null}
                 {shown?.kind === "default" ? (
@@ -755,6 +784,16 @@ function Workspace({
               context={context}
               onReports={onReports}
               onOpenReport={onPinReport}
+              onEditWidget={
+                presenting
+                  ? undefined
+                  : ({ id, revision, chart, home }, homeFilters) =>
+                      setWidgetAsk({
+                        start: { id, revision, chart, home },
+                        filters: homeFilters,
+                      })
+              }
+              onStartReport={presenting ? undefined : onStartReport}
             />
           ) : state.widgets.pins.failure || state.widgets.pins.expired ? (
             <WidgetFailed
@@ -766,6 +805,42 @@ function Workspace({
           ) : null
         ) : null}
       </div>
+      {widgetAsk ? (
+        <HomeWidgetPanel
+          key={widgetAsk.start.id}
+          siteId={siteId}
+          timeZone={context.timeZone}
+          ask={widgetAsk}
+          onClose={(stale) => {
+            setWidgetAsk(null);
+            if (stale) void rereadWidget(widgetAsk.start);
+          }}
+          onSaved={({ chart: { title: name } }) => {
+            const { start } = widgetAsk;
+            const isNew = start.revision === 0;
+            setWidgetAsk(null);
+            setSaid(
+              isNew
+                ? t("web.home.widget.added", { name })
+                : t("web.home.widget.saved", { name }),
+            );
+            // A new widget lands on the first tab until the person moves it.
+            if (isNew && shown?.kind === "own")
+              layouts.show({
+                kind: "own",
+                view: { ...shown.view, tab_id: null },
+              });
+            void rereadWidget(start);
+          }}
+          onRemoved={(name) => {
+            setWidgetAsk(null);
+            setSaid(t("web.home.widget.removed", { name }));
+            void monitor?.retry("pins");
+            // The card that opened the panel is going, and focus with it.
+            requestAnimationFrame(() => addWidgetButton.current?.focus());
+          }}
+        />
+      ) : null}
     </main>
   );
 }

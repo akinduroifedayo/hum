@@ -18,7 +18,7 @@ import {
   reportFormulaInputs,
   type SavedReportFormula,
 } from "@hum/session";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Switch } from "@/switch.tsx";
 import { ComparisonField } from "./DatesField.tsx";
 import { FormulaPicker, FormulaSaver } from "./FormulaLibrary.tsx";
@@ -691,6 +691,7 @@ export function FormulaEditor({
   disabled,
   applyLabel,
   onApply,
+  onDraft,
 }: {
   measure: ReportMeasure;
   value: ReportCalculation;
@@ -699,11 +700,18 @@ export function FormulaEditor({
   disabled: boolean;
   applyLabel: string;
   onApply: (calculation: ReportCalculation) => void;
+  /** Told whether the editor differs from `value`, and false once it goes. */
+  onDraft?: ((unused: boolean) => void) | undefined;
 }) {
   const status = useId();
   const [draft, setDraft] = useState(value);
   const [advanced, setAdvanced] = useState(() => usesAdvanced(value));
   const [opened, setOpened] = useState<SavedReportFormula | null>(null);
+  const same = JSON.stringify(draft) === JSON.stringify(value);
+  useEffect(() => {
+    onDraft?.(!same);
+    return () => onDraft?.(false);
+  }, [onDraft, same]);
   const inputs = reportFormulaInputs(measure);
   if (!inputs)
     return <p className="rb-note">{t("web.report-builder.formula.notHere")}</p>;
@@ -714,7 +722,6 @@ export function FormulaEditor({
   const reform = (next: Partial<ReportCalculation["formula"]>) =>
     setDraft((now) => ({ ...now, formula: { ...now.formula, ...next } }));
   const part = { inputs, advanced, classes: classNames(formula.classes) };
-  const same = JSON.stringify(draft) === JSON.stringify(value);
   const open = (choice: ReportFormulaChoice) => {
     const next = startCalculation(choice, draft, inputs);
     setDraft(next);

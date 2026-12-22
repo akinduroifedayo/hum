@@ -106,7 +106,8 @@ function BesidePanel({ title, onCancel, children }: FrameProps) {
   );
 }
 
-function OverPanel({ title, onCancel, children }: FrameProps) {
+/** The builder's settings as a modal panel at the right edge. */
+export function OverPanel({ title, onCancel, children }: FrameProps) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLElement | null>(null);
@@ -118,6 +119,16 @@ function OverPanel({ title, onCancel, children }: FrameProps) {
       className="rb-inspector is-over"
       aria-labelledby={id}
       onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing
+        )
+          return;
         event.preventDefault();
         onCancel();
       }}

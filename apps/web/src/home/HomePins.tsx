@@ -6,12 +6,14 @@ import {
   backlogRefreshedText,
   type HomeChartColor,
   type HomeDefaultWidget,
+  type HomeFilters,
   type HomeLayout,
   type HomeLayoutContent,
   type HomePinSize,
   type HomeScreenWidget,
   type HomeSection,
   type HomeView,
+  type HomeWidget,
   homeChartColors,
   homeDensities,
   homeFilterFields,
@@ -57,9 +59,12 @@ import {
 } from "@/segmented-control.tsx";
 import { createHomePinsApi } from "../home-pins-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
+import { ChartPreview } from "../reports/builder/ChartPreview.tsx";
+import type { NewReport } from "../reports/library/report-library-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
+import "../reports/builder/report-builder.css";
 import { PmFigure } from "./HomeBacklog.tsx";
 import {
   HomeCard,
@@ -72,6 +77,7 @@ import {
 import type { HomeEditor } from "./home-editor.ts";
 import { dropOnHome, type PinReport, pinReport } from "./home-model.ts";
 import { createHomeRead, createPmRead } from "./home-read.ts";
+import { reportFromHomeWidget } from "./home-widget-author.ts";
 import { useController, useStore } from "./useHome.ts";
 
 export interface MonitorPinSlot {
@@ -244,6 +250,26 @@ function CardBody({
   );
 }
 
+/** A person's own chart, drawn with every option the report builder gives it. */
+function WidgetFigures({
+  card: { figures, result, chart, name },
+  timeZone,
+}: {
+  card: Extract<MonitorPinCard, { figures: ReportProjection }>;
+  timeZone: string;
+}) {
+  const measure = reportMeasureLabel(chart.measure);
+  return (
+    <>
+      {measure === name ? null : <p className="home-sub">{measure}</p>}
+      <ChartPreview result={result} name={name} timeZone={timeZone} />
+      {figures.scope === "subset" ? (
+        <p className="home-sub">{t("web.home.pins.partOfSite")}</p>
+      ) : null}
+    </>
+  );
+}
+
 const nameOf = (slot: MonitorSlot<MonitorPin>): string => {
   const card = slot.value && monitorPinCard(slot.value.data);
   return card && "name" in card ? card.name : t("web.home.pins.unnamed");
@@ -314,11 +340,15 @@ export function PinCard({
   monitor,
   context,
   onOpenReport,
+  onEditWidget,
+  onStartReport,
 }: {
   widget: HomeScreenWidget<MonitorPinSlot>;
   monitor: Monitor;
   context: HomeContext;
   onOpenReport?: ((report: PinReport) => void) | undefined;
+  onEditWidget?: ((widget: HomeWidget, home: HomeFilters) => void) | undefined;
+  onStartReport?: ((report: NewReport) => void) | undefined;
 }) {
   const { pin, size, title, color } = widget;
   const { id, slot } = pin;
@@ -327,6 +357,8 @@ export function PinCard({
   const follow = followOf(pin, context.siteId);
   const card = slot.value && monitorPinCard(slot.value.data);
   const report = slot.value && pinReport(slot.value.data);
+  const own =
+    slot.value && "widget" in slot.value.data ? slot.value.data : null;
   const gone =
     card?.state === "source_removed" || card?.state === "unavailable";
   const change = async (run: () => Promise<{ ok: boolean }>) => {
@@ -341,14 +373,46 @@ export function PinCard({
         title={name}
         span="full"
         actions={
-          follow ? (
-            <Checkbox
-              isSelected={follow.follows}
-              isDisabled={!context.online}
-              onChange={(follows) => void change(() => follow.set(follows))}
-            >
-              {t("web.home.filters.follow")}
-            </Checkbox>
+          follow || own ? (
+            <div className="home-actions">
+              {follow ? (
+                <Checkbox
+                  isSelected={follow.follows}
+                  isDisabled={!context.online}
+                  onChange={(follows) => void change(() => follow.set(follows))}
+                >
+                  {t("web.home.filters.follow")}
+                </Checkbox>
+              ) : null}
+              {own && onEditWidget ? (
+                <button
+                  type="button"
+                  className="home-link"
+                  aria-label={t("web.home.widget.editName", { name })}
+                  disabled={!context.online}
+                  onClick={() => onEditWidget(own.widget, own.home)}
+                >
+                  {t("web.home.widget.edit")}
+                </button>
+              ) : null}
+              {own && onStartReport ? (
+                <button
+                  type="button"
+                  className="home-link"
+                  aria-label={t("web.home.widget.copyName", { name })}
+                  disabled={!context.online}
+                  onClick={() =>
+                    onStartReport(
+                      reportFromHomeWidget(own.widget, own.home, () =>
+                        crypto.randomUUID(),
+                      ),
+                    )
+                  }
+                >
+                  {t("web.home.widget.copy")}
+                </button>
+              ) : null}
+            </div>
           ) : null
         }
       >
@@ -358,13 +422,14 @@ export function PinCard({
           context={context}
           onRefresh={() => void monitor.retryPin(id)}
         >
-          {(data) => (
-            <CardBody
-              card={monitorPinCard(data)}
-              size={size}
-              context={context}
-            />
-          )}
+          {(data) => {
+            const shown = monitorPinCard(data);
+            return "widget" in data && "figures" in shown ? (
+              <WidgetFigures card={shown} timeZone={context.timeZone} />
+            ) : (
+              <CardBody card={shown} size={size} context={context} />
+            );
+          }}
         </SlotBody>
         {report && onOpenReport ? (
           <LinkButton onClick={() => onOpenReport(report)}>
@@ -762,6 +827,8 @@ export function PinBoard({
   context,
   onReports,
   onOpenReport,
+  onEditWidget,
+  onStartReport,
 }: {
   editor: HomeEditor;
   layout: HomeLayout;
@@ -773,6 +840,9 @@ export function PinBoard({
   context: HomeContext;
   onReports: (() => void) | undefined;
   onOpenReport: ((report: PinReport) => void) | undefined;
+  onEditWidget: ((widget: HomeWidget, home: HomeFilters) => void) | undefined;
+  /** Opens a copy of a standalone widget as a new report. */
+  onStartReport: ((report: NewReport) => void) | undefined;
 }) {
   const [said, setSaid] = useState("");
   const [dragged, setDragged] = useState<string | null>(null);
@@ -808,6 +878,8 @@ export function PinBoard({
         monitor={monitor}
         context={context}
         onOpenReport={onOpenReport}
+        onEditWidget={editing ? undefined : onEditWidget}
+        onStartReport={editing ? undefined : onStartReport}
       />
     );
     if (!editing)

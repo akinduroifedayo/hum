@@ -155,7 +155,7 @@ const saveProblemOf = (error: string): ReportSaveProblem =>
     "no_connection",
   ]);
 
-const previewProblemOf = (error: string): ReportPreviewProblem =>
+export const previewProblemOf = (error: string): ReportPreviewProblem =>
   known(error, [
     "chart_unresolved",
     "record_not_here",

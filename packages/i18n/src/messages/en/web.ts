@@ -9066,6 +9066,35 @@ export const web = {
   "web.home.pins.report": "Open in Reports",
   "web.home.pins.remove": "Remove from Home",
   "web.home.pins.changeFailed": "That didn’t save. Try again.",
+  "web.home.widget.add": "Add widget",
+  "web.home.widget.new": "New widget",
+  "web.home.widget.edit": "Edit widget",
+  "web.home.widget.editName": "Edit widget: {name}",
+  "web.home.widget.copy": "Copy to a report",
+  "web.home.widget.copyName": "Copy to a report: {name}",
+  "web.home.widget.preview": "Preview",
+  "web.home.widget.homeFilters": "Home filters",
+  "web.home.widget.homeFiltersHint":
+    "A ticked filter uses Home’s choice in place of the widget’s own.",
+  "web.home.widget.addToHome": "Add to Home",
+  "web.home.widget.saving": "Saving…",
+  "web.home.widget.added": "{name} added to Home",
+  "web.home.widget.saved": "{name} saved",
+  "web.home.widget.removed": "{name} removed from Home",
+  "web.home.widget.removeAsk":
+    "Remove this widget from Home? Reports you copied it to stay as they are.",
+  "web.home.widget.discardBody":
+    "Your changes to this widget aren’t saved. Closing discards them.",
+  "web.home.widget.closed":
+    "This widget was removed or isn’t available to you any more.",
+  "web.home.widget.problem.changed":
+    "This widget changed somewhere else, so nothing was saved. Close this and open it again to see the latest.",
+  "web.home.widget.problem.record_not_here":
+    "A filter uses a record that isn’t at this site any more. Choose another.",
+  "web.home.widget.problem.no_connection":
+    "No connection. Your changes are still here. Try again when you’re back online.",
+  "web.home.widget.problem.failed":
+    "That didn’t go through. Your changes are still here. Try again.",
   "web.home.edit.customize": "Customize",
   "web.home.edit.hint":
     "This is a preview until you save. Your role’s sections keep their place.",
