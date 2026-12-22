@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./report-reliability": "./src/report-reliability.ts"
+    "./report-reliability": "./src/report-reliability.ts",
+    "./report-cost": "./src/report-cost.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -45,6 +45,10 @@ export const server = {
   "server.reliability.timeToRepairTarget": "Target: at most {value} hours.",
   "server.reliability.timeBetweenStopsTarget":
     "Target: at least {value} hours.",
+  "server.cost.definition":
+    "Cost adds labour, parts, services and other cost. Labour counts on the day the time started, stock parts on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Timers still running don't count yet. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
+  "server.cost.definitionExcludingLabour":
+    "Cost excluding labour adds parts, services and other cost. Stock parts count on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",

@@ -4,6 +4,10 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.report-cost.kind.labour": "Labour",
+  "session.report-cost.kind.parts": "Parts",
+  "session.report-cost.kind.services": "Services",
+  "session.report-cost.kind.other": "Other",
   "session.parts.count.find": "Search part, code or bin",
   "session.parts.count.rooms": "Storeroom",
   "session.parts.count.all": "All storerooms",
