@@ -1,6 +1,7 @@
 import {
   type Backlog,
   type BacklogFilterField,
+  type BacklogFilters,
   type BacklogMeasure,
   type BacklogOrder,
   type BacklogView,
@@ -25,6 +26,8 @@ import {
   judgePmCompliance,
   measureBacklogBy,
   type PmComplianceAnswer,
+  pmComplianceCycleId,
+  pmComplianceCycleLine,
   spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -45,13 +48,13 @@ import type { BacklogStore } from "../backlog/store.ts";
 import type { BacklogViewsApi } from "../backlog/views-api.ts";
 import {
   complianceCopy,
+  cycleMeta,
+  cyclesText,
+  datesText,
   dayText,
   rateText,
-  recoveryCopy,
-  recoveryMeta,
-  recoveryMissingText,
-  recoveryStatusText,
   stateText,
+  statusText,
   targetText,
 } from "../pm-compliance/copy.ts";
 import {
@@ -106,8 +109,10 @@ import {
   overviewPeriod,
   overviewWeeks,
   type PriorityPair,
+  pmDueCycles,
   pmFiltersOf,
   pmIgnores,
+  pmScopeOf,
   priorityPairs,
   type Reading,
   readingOf,
@@ -154,7 +159,7 @@ export function ReportsOverview(props: ReportsOverviewProps) {
   useComplianceStore(compliance);
   const { colors, platform } = useShell();
   const pad = usePad();
-  const { weeks, compare, tab } = overview.view();
+  const { weeks, compare } = overview.view();
   const period = overviewPeriod(weeks, new Date(overview.now()), timeZone);
   const wanted = readingsShown(
     period,
@@ -188,9 +193,6 @@ export function ReportsOverview(props: ReportsOverviewProps) {
     });
     void compliance.loadSummary({ kind: "dates", from, to }, filters);
   }, [compliance, asks, from, to, asset, location]);
-  useEffect(() => {
-    if (asks && compliance && tab === "pms") void compliance.loadRecovery();
-  }, [compliance, asks, tab]);
 
   const gone = overview.gone();
   useEffect(() => {
@@ -541,7 +543,11 @@ function Report({
           {compliance && shown.tab === "pms" ? (
             <PmRecords
               store={compliance}
+              period={period}
+              filters={filters}
+              timeZone={timeZone}
               online={online}
+              covered={covered}
               all={shown.all}
               onAll={(all) => overview.show({ all })}
               onOpenPm={onOpenPm}
@@ -1182,63 +1188,134 @@ function WorkRecords({
 
 function PmRecords({
   store,
+  period: { from, to },
+  filters,
+  timeZone,
   online,
+  covered,
   all,
   onAll,
   onOpenPm,
   onOpenCompliance,
 }: {
   store: ComplianceStore;
+  period: OverviewPeriod;
+  filters: BacklogFilters;
+  timeZone: string;
   online: boolean;
+  covered: boolean;
   all: boolean;
   onAll: (all: boolean) => void;
   onOpenPm: ((id: string) => void) | null;
   onOpenCompliance: () => void;
 }) {
   const pad = usePad();
-  const { saved, status } = store.recovery();
-  if (!saved)
-    return !online || status === "failed" || status === "gone" ? (
+  const { asset, location } = filters;
+  const asked = [from, to, asset, location].join("/");
+  const [answered, setAnswered] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const asks = online && !covered;
+  useEffect(() => {
+    void attempt;
+    if (!asks) return;
+    const range = { kind: "dates", from, to } as const;
+    const kept = { asset, location, priority: null, assignee: null };
+    let current = true;
+    setAnswered(null);
+    void Promise.all([
+      store.loadSummary(range, pmFiltersOf(kept)),
+      store.loadCycles(range, pmScopeOf(kept)),
+    ]).then(() => {
+      if (current) setAnswered([from, to, asset, location].join("/"));
+    });
+    return () => {
+      current = false;
+    };
+  }, [store, asks, from, to, asset, location, attempt]);
+
+  const range = { kind: "dates", from, to } as const;
+  const summary = store.summary(range, pmFiltersOf(filters));
+  const cycles = store.cycles(range, pmScopeOf(filters));
+  if (summary.status === "gone" || cycles.status === "gone")
+    return (
       <View style={pad}>
-        <LoadFailed
-          title={recoveryCopy.failed}
-          body={online ? recoveryCopy.failedBody : recoveryCopy.offlineBody}
-          onRetry={online ? () => void store.loadRecovery() : undefined}
+        <Note
+          tone="redline"
+          icon="alert"
+          title={complianceCopy.accessTitle}
+          body={complianceCopy.accessBody}
         />
       </View>
-    ) : (
-      <SkeletonRows rows={5} />
     );
-  const { rows } = saved.value;
+  const rows =
+    summary.saved && cycles.saved
+      ? pmDueCycles(cycles.saved.value, summary.saved.value, filters)
+      : null;
+  const failed =
+    online && (summary.status === "failed" || cycles.status === "failed");
+  if (!rows && online && !failed && answered !== asked)
+    return <SkeletonRows rows={5} />;
+  const failure =
+    failed || !rows ? (
+      <View style={pad}>
+        <LoadFailed
+          title={complianceCopy.cyclesFailed}
+          body={
+            online
+              ? complianceCopy.cyclesFailedBody
+              : complianceCopy.cyclesOffline
+          }
+          onRetry={online ? () => setAttempt((n) => n + 1) : undefined}
+        />
+      </View>
+    ) : null;
+  if (!rows) return failure;
+  const basis = [
+    datesText(from, to),
+    ...(pmIgnores(filters) ? [overviewCopy.pmIgnores] : []),
+  ].join(" · ");
   return (
-    <Section
-      title={overviewCopy.pmsDue}
-      action={{ label: overviewCopy.fullPms, onPress: onOpenCompliance }}
-      foot={overviewCopy.pmsBasis}
-    >
-      {rows.length === 0 ? <InfoRow plain label={overviewCopy.noPms} /> : null}
-      {shownRows(rows, all).map((row) => (
-        <InfoRow
-          key={row.work_order.id}
-          plain={!onOpenPm}
-          label={row.pm.name ?? row.pm.number ?? complianceCopy.title}
-          detail={[
-            recoveryStatusText(row),
-            ...recoveryMeta(row),
-            recoveryMissingText(row),
-          ]
-            .filter((part) => part !== null)
-            .join(" · ")}
-          onPress={onOpenPm ? () => onOpenPm(row.pm.id) : undefined}
-        />
-      ))}
-      {rows.length > shownRows(rows, false).length ? (
-        <TextAction
-          label={all ? overviewCopy.showFewer : showAllText(rows.length)}
-          onPress={() => onAll(!all)}
-        />
+    <>
+      {failure}
+      {!online && cycles.saved ? (
+        <View style={pad}>
+          <OfflineLines savedAt={cycles.saved.savedAt} timeZone={timeZone} />
+        </View>
       ) : null}
-    </Section>
+      <Section
+        title={overviewCopy.pmsDue}
+        action={{ label: overviewCopy.fullPms, onPress: onOpenCompliance }}
+        foot={cycles.saved?.value.definition.metric}
+      >
+        {shownRows(rows, all).map((row) => (
+          <InfoRow
+            key={pmComplianceCycleId(row)}
+            plain={!onOpenPm}
+            label={row.pm.name}
+            detail={[
+              statusText(pmComplianceCycleLine(row).status, timeZone),
+              ...cycleMeta(row),
+            ].join(" · ")}
+            onPress={onOpenPm ? () => onOpenPm(row.pm.id) : undefined}
+          />
+        ))}
+        <InfoRow
+          plain
+          label={
+            rows.length === 0
+              ? complianceCopy.nothingDue
+              : cyclesText(rows.length)
+          }
+          detail={basis}
+        />
+        {rows.length > shownRows(rows, false).length ? (
+          <TextAction
+            label={all ? overviewCopy.showFewer : showAllText(rows.length)}
+            onPress={() => onAll(!all)}
+          />
+        ) : null}
+      </Section>
+    </>
   );
 }
 

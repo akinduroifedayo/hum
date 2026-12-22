@@ -6,8 +6,13 @@ import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
 import { backlogStore } from "../src/backlog/store.ts";
 import type { BacklogViewsApi } from "../src/backlog/views-api.ts";
+import type { ComplianceApi } from "../src/pm-compliance/api.ts";
+import { complianceCache } from "../src/pm-compliance/cache.ts";
 import * as complianceText from "../src/pm-compliance/copy.ts";
-import type { ComplianceStore } from "../src/pm-compliance/store.ts";
+import {
+  type ComplianceStore,
+  complianceStore,
+} from "../src/pm-compliance/store.ts";
 import { readStatus } from "../src/pms/contents.ts";
 import * as exporting from "../src/reports/export-report.ts";
 import * as exportStores from "../src/reports/export-store.ts";
@@ -762,7 +767,13 @@ function screen({
     overview,
     store,
     opened,
-    async show(change: { online?: boolean; covered?: boolean } = {}) {
+    async show(
+      change: {
+        online?: boolean;
+        covered?: boolean;
+        onOpenPm?: (id: string) => void;
+      } = {},
+    ) {
       Object.assign(props, change);
       m.show(() => props);
       await settle();
@@ -1224,6 +1235,266 @@ describe("the overview on the phone", () => {
       named(drawn, "Note")[0]?.title,
       "You can’t see Backlog at this site",
     );
+  });
+});
+
+const pmCycle = (
+  n: number,
+  over: Partial<session.PmComplianceCycle> = {},
+): session.PmComplianceCycle => ({
+  pm: {
+    id: `pm-${n}`,
+    number: `PM-${n}`,
+    name: `Service ${n}`,
+    kind: "asset",
+    mode: "fixed",
+  },
+  asset: {
+    id: ASSET,
+    name: "Filler",
+    code: null,
+    location: { id: "loc-1", name: "Line 3" },
+  },
+  crew: null,
+  cycle: n,
+  due_on: "2026-12-10",
+  due_reading: null,
+  on: "2026-12-10",
+  outcome: "on_time",
+  still_open: false,
+  work_order: null,
+  done_on: "2026-12-10",
+  window_closed_on: null,
+  days_after_window: null,
+  reason: null,
+  by: null,
+  at: null,
+  ...over,
+});
+
+/** Answers the summary and the cycles from one set, as Hum does. */
+function pmSite(all: session.PmComplianceCycle[]) {
+  const asked: string[] = [];
+  const definition = { metric: "Metric words.", target: null, route: "Route." };
+  const answered = (range: session.PmComplianceRange) => {
+    assert.ok(range.kind === "dates");
+    const { from, to } = range;
+    return { range: { from, to, today: to }, definition };
+  };
+  const kept = (query: string) => {
+    const only = new URLSearchParams(query);
+    const matches = (field: string, id: string | undefined) =>
+      !only.has(field) || only.get(field) === id;
+    return all.filter(
+      ({ asset }) =>
+        matches("asset", asset.id) && matches("location", asset.location?.id),
+    );
+  };
+  const api: ComplianceApi = {
+    summary: async (range, filters) => {
+      const query = session.pmComplianceSummaryQuery(range, filters);
+      asked.push(`summary ${query}`);
+      return ok({
+        ...answered(range),
+        site: {
+          ...session.pmComplianceTotals(kept(query)),
+          target: null,
+          state: "no_target_set" as const,
+          more_on_time_needed: null,
+        },
+        crews: [],
+        assets: [],
+        assets_with_cycles: 0,
+        switched_off: { pms: 0, cycles: 0, list: [] },
+      });
+    },
+    cycles: async (range, scope) => {
+      const query = session.pmComplianceQuery(range, scope);
+      asked.push(`cycles ${query}`);
+      return ok({ ...answered(range), cycles: kept(query) });
+    },
+    recovery: () => assert.fail("the overview lists cycles, not open work"),
+  };
+  const files = new Map<string, string>();
+  const compliance = complianceStore({
+    api,
+    cache: complianceCache(
+      {
+        get: (key) => files.get(key) ?? null,
+        set: (key, value) => {
+          files.set(key, value);
+        },
+        clear: () => files.clear(),
+      },
+      { server: "https://hum.example.test", personId: "p1", siteId: "s1" },
+    ),
+    now: () => NOW,
+    onLost: () => assert.fail("no session ends here"),
+  });
+  return { api, asked, compliance, files };
+}
+
+describe("the overview's due PM cycles", () => {
+  const live = backlog([order("1")]);
+  const elsewhere = {
+    id: "10000000-0000-4000-8000-000000000002",
+    name: "Capper",
+    code: null,
+    location: { id: "loc-2", name: "Line 4" },
+  };
+  const all = [
+    pmCycle(1),
+    pmCycle(2, { outcome: "late", done_on: null, still_open: true }),
+    pmCycle(3, { asset: elsewhere }),
+    pmCycle(4, { outcome: "paused", done_on: null }),
+  ];
+  const services = (drawn: Drawn) =>
+    named(drawn, "InfoRow")
+      .map(({ label }) => String(label))
+      .filter((label) => label.startsWith("Service"));
+  const labels = (drawn: Drawn) =>
+    named(drawn, "InfoRow").map(({ label }) => label);
+  const open = async (site: ReturnType<typeof pmSite>) => {
+    const page = screen({ live, compliance: site.compliance });
+    page.overview.show({ tab: "pms" });
+    await page.show();
+    return { page, drawn: await page.show() };
+  };
+  const filter = (
+    page: ReturnType<typeof screen>,
+    over: Partial<session.BacklogFilters>,
+  ) =>
+    page.store.show({
+      ...session.openingBacklogView,
+      filters: { ...noFilters, ...over },
+    });
+
+  it("lists exactly the cycles the PM measure counts, under the same filters", async () => {
+    const site = pmSite(all);
+    const { page, drawn } = await open(site);
+    assert.deepEqual(services(drawn), ["Service 1", "Service 2", "Service 3"]);
+    assert.ok(labels(drawn).includes("3 cycles"));
+    assert.equal(measure(drawn, "PM compliance")?.note, "2 of 3 on time");
+
+    const { from, to } = model.overviewPeriod("12", new Date(NOW), ZONE);
+    const dates = `from=${from}&to=${to}`;
+    assert.deepEqual([...new Set(site.asked)].sort(), [
+      `cycles ${dates}`,
+      `summary ${dates}`,
+    ]);
+
+    for (const [filters, rows, note] of [
+      [{ asset: ASSET }, ["Service 1", "Service 2"], "1 of 2 on time"],
+      [{ location: "loc-2" }, ["Service 3"], "1 of 1 on time"],
+      [
+        { asset: ASSET, location: "loc-1" },
+        ["Service 1", "Service 2"],
+        "1 of 2 on time",
+      ],
+    ] as const) {
+      filter(page, filters);
+      await page.show();
+      const next = await page.show();
+      assert.deepEqual(services(next), rows);
+      assert.equal(measure(next, "PM compliance")?.note, note);
+    }
+  });
+
+  it("asks again for another period", async () => {
+    const site = pmSite(all);
+    const { page } = await open(site);
+    page.overview.show({ weeks: "4" });
+    await page.show();
+    const { from, to } = model.overviewPeriod("4", new Date(NOW), ZONE);
+    assert.ok(site.asked.includes(`summary from=${from}&to=${to}`));
+    assert.ok(site.asked.includes(`cycles from=${from}&to=${to}`));
+  });
+
+  it("says nothing was due when an asset is at another location", async () => {
+    const { page } = await open(pmSite(all));
+    filter(page, { asset: ASSET, location: "loc-2" });
+    await page.show();
+    const drawn = await page.show();
+    assert.deepEqual(services(drawn), []);
+    assert.ok(labels(drawn).includes(complianceText.complianceCopy.nothingDue));
+    assert.equal(named(drawn, "LoadFailed").length, 0);
+  });
+
+  it("shows no list that disagrees with the measure, until a retry agrees", async () => {
+    const site = pmSite(all);
+    const { cycles } = site.api;
+    site.api.cycles = async (range, scope) => {
+      const answer = await cycles(range, scope);
+      return answer.kind === "ok"
+        ? ok({ ...answer.value, cycles: answer.value.cycles.slice(1) })
+        : answer;
+    };
+    const { page, drawn } = await open(site);
+    assert.deepEqual(services(drawn), []);
+    const [failed] = named(drawn, "LoadFailed");
+    assert.equal(failed?.title, complianceText.complianceCopy.cyclesFailed);
+
+    site.api.cycles = cycles;
+    call(failed?.onRetry);
+    await page.show();
+    const again = await page.show();
+    assert.equal(named(again, "LoadFailed").length, 0);
+    assert.equal(services(again).length, 3);
+  });
+
+  it("drops the rows, the measure and the saved copies once Hum refuses the cycles", async () => {
+    const site = pmSite(all);
+    const { page, drawn } = await open(site);
+    assert.equal(services(drawn).length, 3);
+    site.api.cycles = async () => ({
+      kind: "refused",
+      error: { error: "role_refused" },
+    });
+    await page.show({ covered: true });
+    await page.show({ covered: false });
+    const refused = await page.show();
+    assert.deepEqual(services(refused), []);
+    assert.equal(measure(refused, "PM compliance"), undefined);
+    assert.ok(!named(refused, "Segments").some((s) => s.label === "Records"));
+    assert.equal(site.files.size, 0);
+  });
+
+  it("keeps the last rows after a failed refresh, and says it failed", async () => {
+    const site = pmSite(all);
+    const { page } = await open(site);
+    site.api.cycles = async () => ({ kind: "unreachable" });
+    await page.show({ covered: true });
+    await page.show({ covered: false });
+    const drawn = await page.show();
+    assert.equal(services(drawn).length, 3);
+    assert.equal(named(drawn, "LoadFailed").length, 1);
+  });
+
+  it("dates the saved rows offline, and never lists them under a filter it has no copy for", async () => {
+    const { page } = await open(pmSite(all));
+    const offline = await page.show({ online: false });
+    assert.equal(services(offline).length, 3);
+    assert.ok(
+      named(offline, "OfflineLines").every(({ savedAt }) => savedAt === NOW),
+    );
+    filter(page, { asset: ASSET });
+    const drawn = await page.show();
+    assert.deepEqual(services(drawn), []);
+    const [failed] = named(drawn, "LoadFailed");
+    assert.equal(failed?.body, complianceText.complianceCopy.cyclesOffline);
+    assert.equal(failed?.onRetry, undefined);
+  });
+
+  it("opens the cycle's PM only for someone who may read PMs", async () => {
+    const { page, drawn } = await open(pmSite(all));
+    const first = (from: Drawn) =>
+      named(from, "InfoRow").find(({ label }) => label === "Service 1");
+    assert.equal(first(drawn)?.onPress, undefined);
+    assert.equal(first(drawn)?.plain, true);
+    const opened: string[] = [];
+    const may = await page.show({ onOpenPm: (id) => opened.push(id) });
+    call(first(may)?.onPress);
+    assert.deepEqual(opened, ["pm-1"]);
   });
 });
 

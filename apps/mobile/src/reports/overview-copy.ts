@@ -48,8 +48,6 @@ export const overviewCopy = {
   showFewer: t("mobile.reportsOverview.showFewer"),
   fullBacklog: t("mobile.reportsOverview.fullBacklog"),
   fullPms: t("mobile.reportsOverview.fullPms"),
-  noPms: t("mobile.reportsOverview.noPms"),
-  pmsBasis: t("mobile.reportsOverview.pmsBasis"),
   exportTitle: t("mobile.reportsOverview.export.title"),
   exportCancel: t("mobile.reportsOverview.export.cancel"),
   exportDismiss: t("mobile.reportsOverview.export.dismiss"),

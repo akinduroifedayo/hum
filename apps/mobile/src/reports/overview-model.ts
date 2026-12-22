@@ -8,8 +8,16 @@ import {
   backlogReport,
   daysBetween,
   labourTotal,
+  PM_COUNTED_OUTCOMES,
+  type PmComplianceAnswer,
+  type PmComplianceCycle,
+  type PmComplianceCyclesAnswer,
   type PmComplianceFilters,
+  type PmComplianceGroup,
+  type PmComplianceScope,
   type Priority,
+  pmComplianceScopeCycles,
+  pmComplianceTotals,
   priorities,
   siteDayBoundary,
   siteToday,
@@ -221,6 +229,38 @@ export const pmFiltersOf = ({
   asset === null && location === null
     ? undefined
     : { asset, location, crew: null, plan: null };
+
+/** One cycle request takes one group, so with an asset its location waits for `pmDueCycles`. */
+export function pmScopeOf({
+  asset,
+  location,
+}: BacklogFilters): PmComplianceScope {
+  const name = "";
+  const group: PmComplianceGroup =
+    asset !== null
+      ? { kind: "asset", asset: { id: asset, name, code: null } }
+      : location !== null
+        ? { kind: "location", location: { id: location, name } }
+        : { kind: "site" };
+  return { number: "due", group };
+}
+
+/** The due cycles the summary counted, or null when the two disagree. */
+export function pmDueCycles(
+  { cycles }: PmComplianceCyclesAnswer,
+  { site }: PmComplianceAnswer,
+  { location }: BacklogFilters,
+): PmComplianceCycle[] | null {
+  const due = pmComplianceScopeCycles(cycles, "due").filter(
+    ({ asset }) => location === null || asset.location?.id === location,
+  );
+  const { counts } = pmComplianceTotals(due);
+  return PM_COUNTED_OUTCOMES.every(
+    (outcome) => counts[outcome] === site.counts[outcome],
+  )
+    ? due
+    : null;
+}
 
 export const pmIgnores = ({ priority, assignee }: BacklogFilters): boolean =>
   priority !== null || assignee !== null;

@@ -5964,9 +5964,6 @@ export const mobile = {
   "mobile.reportsOverview.showFewer": "Show fewer",
   "mobile.reportsOverview.fullBacklog": "Open Backlog",
   "mobile.reportsOverview.fullPms": "Open PM compliance",
-  "mobile.reportsOverview.noPms": "No PM work orders are open",
-  "mobile.reportsOverview.pmsBasis":
-    "Open PM work orders at the whole site now. The filters above don’t apply.",
   "mobile.reportsOverview.export.title": "Export CSV",
   "mobile.reportsOverview.export.dialog": "Share report",
   "mobile.reportsOverview.export.summary": "Summary",
