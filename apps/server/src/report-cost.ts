@@ -280,6 +280,27 @@ async function postingsWithin(
     );
 }
 
+/** Whether the person reads the site now, and what of its labour they may see. */
+async function accessNow(
+  db: Pool | PoolClient,
+  person: string,
+  siteId: string,
+): Promise<Pick<Reading, "setting" | "access"> | null> {
+  const held = await readablePmSite(db, person, siteId);
+  if (!held) return null;
+  const setting = await readLabourSetting(db, siteId);
+  return {
+    setting,
+    access: labourAccess({ roles: heldList(held) }, setting.labour_cost_open),
+  };
+}
+
+const seenWith = (
+  { cost }: Pick<LabourAccess, "cost">,
+  kept: MaintenanceCost,
+): MaintenanceCost =>
+  cost ? kept : { ...withoutLabourCost(kept), definition: definition(false) };
+
 /** A site's maintenance cost for reports, each read with the reader's access now. */
 export function createMaintenanceCostReader({
   pool,
@@ -296,20 +317,15 @@ export function createMaintenanceCostReader({
     const db = await pool.connect();
     try {
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const held = await readablePmSite(db, person, siteId);
-      if (!held) return NOT_FOUND;
+      const may = await accessNow(db, person, siteId);
+      if (!may) return NOT_FOUND;
       const found = await db.query<SiteRow>(
         "SELECT currency, time_zone FROM site WHERE id = $1",
         [siteId],
       );
       const site = found.rows[0];
       if (!site) return NOT_FOUND;
-      const setting = await readLabourSetting(db, siteId);
-      const access = labourAccess(
-        { roles: heldList(held) },
-        setting.labour_cost_open,
-      );
-      return await work({ db, siteId, site, setting, access });
+      return await work({ db, siteId, site, ...may });
     } finally {
       await db.query("ROLLBACK");
       db.release();
@@ -362,9 +378,20 @@ export function createMaintenanceCostReader({
     ): Promise<MaintenanceCost | typeof NOT_FOUND> =>
       reading(person, siteId, async ({ access }) => {
         if (kept.site_id !== siteId) return NOT_FOUND;
-        return access.cost
-          ? kept
-          : { ...withoutLabourCost(kept), definition: definition(false) };
+        return seenWith(access, kept);
       }),
+
+    /**
+     * How the person may see the site's kept answers now, read inside the
+     * caller's own transaction; null once they can't read the site.
+     */
+    async viewNow(
+      db: Pool | PoolClient,
+      person: string,
+      siteId: string,
+    ): Promise<((kept: MaintenanceCost) => MaintenanceCost) | null> {
+      const may = await accessNow(db, person, siteId);
+      return may && ((kept) => seenWith(may.access, kept));
+    },
   };
 }

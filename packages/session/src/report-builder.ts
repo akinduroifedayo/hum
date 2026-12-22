@@ -39,6 +39,17 @@ import {
   parsePmComplianceCyclesAnswer,
 } from "./pm-compliance-view.ts";
 import {
+  MAINTENANCE_COST_MEASURES,
+  type MaintenanceCost,
+  type MaintenanceCostMeasure,
+  type MaintenanceCostPosting,
+  maintenanceCostEvidence,
+  maintenanceCostKindLabel,
+  parseMaintenanceCost,
+  parseMaintenanceCostPosting,
+  projectMaintenanceCost,
+} from "./report-cost.ts";
+import {
   blankReportPages,
   copyReportPages,
   parseReportPages,
@@ -56,6 +67,30 @@ import {
   uuidOf,
   uuidOrNull,
 } from "./report-parse.ts";
+import {
+  PART_USAGE_MEASURES,
+  type PartUsageMeasure,
+  type PartUsageReportAnswer,
+  type PartUsageReportMovement,
+  type PartUsageTotals,
+  parsePartUsageMovement,
+  parsePartUsageReport,
+  partUsageDefinition,
+  partUsageEvidence,
+  partUsageFigure,
+  partUsageReport,
+} from "./report-parts.ts";
+import {
+  parseReliabilityEvent,
+  parseReliabilityReading,
+  projectReliabilityReading,
+  RELIABILITY_MEASURES,
+  type ReliabilityAnswer,
+  type ReliabilityEvent,
+  type ReliabilityMeasure,
+  type ReliabilityReading,
+  reliabilityReading,
+} from "./report-reliability.ts";
 import { isDay } from "./schedule.ts";
 import {
   isWorkOrderStatus,
@@ -84,9 +119,16 @@ const backlogCapability = {
   sorts: backlogSortFields,
 } as const;
 
-export const REPORT_MEASURES = {
+const BACKLOG_MEASURES = {
   backlog_count: { ...backlogCapability, unit: "work_orders" },
   backlog_hours: { ...backlogCapability, unit: "hours" },
+} as const;
+
+export const REPORT_MEASURES = {
+  ...BACKLOG_MEASURES,
+  ...RELIABILITY_MEASURES,
+  ...MAINTENANCE_COST_MEASURES,
+  ...PART_USAGE_MEASURES,
   pm_compliance: {
     source: "pm_compliance",
     dated: true,
@@ -107,10 +149,34 @@ export type ReportRecordField =
   (typeof REPORT_MEASURES)[ReportMeasure]["records"][number];
 export type ReportPresentation = "headline" | "bar" | "table";
 
-type BacklogMeasures = Exclude<ReportMeasure, "pm_compliance">;
+type BacklogMeasures = keyof typeof BACKLOG_MEASURES;
+type DatedMeasure = Exclude<ReportMeasure, BacklogMeasures>;
+type Capability<M extends ReportMeasure> = (typeof REPORT_MEASURES)[M];
 type BacklogGroupField = (typeof backlogCapability)["groups"][number];
-type PmCapability = (typeof REPORT_MEASURES)["pm_compliance"];
-type PmGroupField = PmCapability["groups"][number];
+type PmGroupField = Capability<"pm_compliance">["groups"][number];
+
+const measureIn =
+  <M extends ReportMeasure>(measures: Record<M, unknown>) =>
+  (measure: ReportMeasure): measure is M =>
+    Object.hasOwn(measures, measure);
+const isBacklogMeasure = measureIn<BacklogMeasures>(BACKLOG_MEASURES);
+const isReliabilityMeasure =
+  measureIn<ReliabilityMeasure>(RELIABILITY_MEASURES);
+const isCostMeasure = measureIn<MaintenanceCostMeasure>(
+  MAINTENANCE_COST_MEASURES,
+);
+const isPartsMeasure = measureIn<PartUsageMeasure>(PART_USAGE_MEASURES);
+
+const chartWith =
+  <M extends ReportMeasure>(known: (measure: ReportMeasure) => measure is M) =>
+  <C extends { readonly measure: ReportMeasure }>(
+    chart: C,
+  ): chart is Extract<C, { readonly measure: M }> =>
+    known(chart.measure);
+export const isReportBacklogChart = chartWith(isBacklogMeasure);
+export const isReportReliabilityChart = chartWith(isReliabilityMeasure);
+export const isReportCostChart = chartWith(isCostMeasure);
+export const isReportPartsChart = chartWith(isPartsMeasure);
 
 /** The last days up to today, or two fixed days, on the site's calendar. */
 export type ReportDates =
@@ -125,22 +191,30 @@ interface BacklogChartSettings {
   readonly columns: readonly BacklogColumn[];
 }
 
-interface ComplianceChartSettings {
-  readonly measure: "pm_compliance";
-  /** `crew` is a crew's id, or `none` for cycles with no crew. */
+interface DatedChartSettings<M extends DatedMeasure> {
+  readonly measure: M;
+  /** Record ids; `crew` may also be `none`, for cycles with no crew. */
   readonly filters: {
-    readonly asset: string | null;
-    readonly crew: string | null;
+    readonly [Field in Capability<M>["filters"][number]]: string | null;
   };
   readonly dates: ReportDates;
   readonly sort: {
-    readonly field: PmCapability["sorts"][number];
+    readonly field: Capability<M>["sorts"][number];
     readonly direction: BacklogSort["direction"];
   };
-  readonly columns: readonly PmCapability["columns"][number][];
+  readonly columns: readonly Capability<M>["columns"][number][];
 }
+type ComplianceChartSettings = DatedChartSettings<"pm_compliance">;
+type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure>;
+type CostChartSettings = DatedChartSettings<MaintenanceCostMeasure>;
+type PartsChartSettings = DatedChartSettings<PartUsageMeasure>;
 
-type ReportChartSettings = BacklogChartSettings | ComplianceChartSettings;
+type ReportChartSettings =
+  | BacklogChartSettings
+  | ComplianceChartSettings
+  | ReliabilityChartSettings
+  | CostChartSettings
+  | PartsChartSettings;
 
 interface ChartHead<Group> {
   readonly id: string;
@@ -153,7 +227,24 @@ export type ReportBacklogChart = ChartHead<BacklogGroupField> &
   BacklogChartSettings;
 export type ReportComplianceChart = ChartHead<PmGroupField> &
   ComplianceChartSettings;
-export type ReportChart = ReportBacklogChart | ReportComplianceChart;
+export type ReportReliabilityChart = ChartHead<
+  Capability<ReliabilityMeasure>["groups"][number]
+> &
+  ReliabilityChartSettings;
+export type ReportCostChart = ChartHead<
+  Capability<MaintenanceCostMeasure>["groups"][number]
+> &
+  CostChartSettings;
+export type ReportPartsChart = ChartHead<
+  Capability<PartUsageMeasure>["groups"][number]
+> &
+  PartsChartSettings;
+export type ReportChart =
+  | ReportBacklogChart
+  | ReportComplianceChart
+  | ReportReliabilityChart
+  | ReportCostChart
+  | ReportPartsChart;
 
 /** What a report shows: settings only, never the records or their figures. */
 export interface ReportDefinition {
@@ -281,12 +372,38 @@ function backlogSettings(
   }
 }
 
+/** The dates, sort and columns of a dated chart, from what its measure offers. */
+function datedParts<Sort extends string, Column extends string>(
+  given: Record<string, unknown>,
+  offered: {
+    readonly sorts: readonly Sort[];
+    readonly columns: readonly Column[];
+  },
+) {
+  const dates = datesOf(given.dates);
+  const sort = exactly(given.sort, ["field", "direction"], "sort");
+  return {
+    dates,
+    sort: {
+      field: oneOf(sort.field, offered.sorts, "sort"),
+      direction: oneOf(sort.direction, backlogSortDirections, "sort"),
+    },
+    columns: unique(
+      listOf(
+        given.columns,
+        (each) => oneOf(each, offered.columns, "columns"),
+        "columns",
+      ),
+      (each) => each,
+      "columns",
+    ),
+  };
+}
+
 function complianceSettings(
   given: Record<string, unknown>,
 ): ComplianceChartSettings {
-  const { sorts, columns } = REPORT_MEASURES.pm_compliance;
   const filters = exactly(given.filters, ["asset", "crew"], "filters");
-  const sort = exactly(given.sort, ["field", "direction"], "sort");
   return {
     measure: "pm_compliance",
     filters: {
@@ -296,20 +413,49 @@ function complianceSettings(
           ? NO_CREW
           : uuidOrNull(filters.crew, "filters"),
     },
-    dates: datesOf(given.dates),
-    sort: {
-      field: oneOf(sort.field, sorts, "sort"),
-      direction: oneOf(sort.direction, backlogSortDirections, "sort"),
+    ...datedParts(given, REPORT_MEASURES.pm_compliance),
+  };
+}
+
+function reliabilitySettings(
+  measure: ReliabilityMeasure,
+  given: Record<string, unknown>,
+): ReliabilityChartSettings {
+  const { asset } = exactly(given.filters, ["asset"], "filters");
+  return {
+    measure,
+    filters: { asset: uuidOrNull(asset, "filters") },
+    ...datedParts(given, RELIABILITY_MEASURES[measure]),
+  };
+}
+
+function costSettings(
+  measure: MaintenanceCostMeasure,
+  given: Record<string, unknown>,
+): CostChartSettings {
+  const filters = exactly(given.filters, ["asset", "location"], "filters");
+  return {
+    measure,
+    filters: {
+      asset: uuidOrNull(filters.asset, "filters"),
+      location: uuidOrNull(filters.location, "filters"),
     },
-    columns: unique(
-      listOf(
-        given.columns,
-        (each) => oneOf(each, columns, "columns"),
-        "columns",
-      ),
-      (each) => each,
-      "columns",
-    ),
+    ...datedParts(given, MAINTENANCE_COST_MEASURES[measure]),
+  };
+}
+
+function partsSettings(
+  measure: PartUsageMeasure,
+  given: Record<string, unknown>,
+): PartsChartSettings {
+  const filters = exactly(given.filters, ["part", "storeroom"], "filters");
+  return {
+    measure,
+    filters: {
+      part: uuidOrNull(filters.part, "filters"),
+      storeroom: uuidOrNull(filters.storeroom, "filters"),
+    },
+    ...datedParts(given, PART_USAGE_MEASURES[measure]),
   };
 }
 
@@ -317,6 +463,9 @@ const measures = Object.keys(REPORT_MEASURES) as ReportMeasure[];
 
 function settingsOf(given: Record<string, unknown>): ReportChartSettings {
   const measure = oneOf(given.measure, measures, "measure");
+  if (isReliabilityMeasure(measure)) return reliabilitySettings(measure, given);
+  if (isCostMeasure(measure)) return costSettings(measure, given);
+  if (isPartsMeasure(measure)) return partsSettings(measure, given);
   return measure === "pm_compliance"
     ? complianceSettings(given)
     : backlogSettings(measure, given);
@@ -347,14 +496,30 @@ function chartOf(value: unknown): ReportChart {
     id: uuidOf(given.id, "charts"),
     title: given.title === null ? null : nameOf(given.title, "charts"),
   };
-  const shown = (group: ReportGroup | null) =>
-    oneOf(given.presentation, presentationsFor(group), "presentation");
-  if (settings.measure === "pm_compliance") {
-    const group = groupOf(given.group, REPORT_MEASURES.pm_compliance.groups);
-    return { ...head, presentation: shown(group), group, ...settings };
-  }
-  const group = groupOf(given.group, backlogCapability.groups);
-  return { ...head, presentation: shown(group), group, ...settings };
+  const headBy = <T extends ReportGroup>(groups: readonly T[]) => {
+    const group = groupOf(given.group, groups);
+    return {
+      ...head,
+      presentation: oneOf(
+        given.presentation,
+        presentationsFor(group),
+        "presentation",
+      ),
+      group,
+    };
+  };
+  if (isReportReliabilityChart(settings))
+    return { ...headBy(RELIABILITY_MEASURES.downtime.groups), ...settings };
+  if (isReportCostChart(settings))
+    return {
+      ...headBy(MAINTENANCE_COST_MEASURES.cost_total.groups),
+      ...settings,
+    };
+  if (isReportPartsChart(settings))
+    return { ...headBy(PART_USAGE_MEASURES.parts_issued.groups), ...settings };
+  return settings.measure === "pm_compliance"
+    ? { ...headBy(REPORT_MEASURES.pm_compliance.groups), ...settings }
+    : { ...headBy(backlogCapability.groups), ...settings };
 }
 
 function chartsOf(value: unknown): ReportChart[] {
@@ -565,7 +730,7 @@ export function newReportChart(
     presentation: presentationsFor(null)[0],
     group: null,
   };
-  if (measure !== "pm_compliance")
+  if (isBacklogMeasure(measure))
     return {
       ...head,
       measure,
@@ -574,12 +739,41 @@ export function newReportChart(
       sort: openingBacklogView.sort,
       columns: openingBacklogView.columns,
     };
+  const dates: ReportDates = { kind: "days", days: 30 };
+  const sort = { field: "date", direction: "desc" } as const;
+  if (isReliabilityMeasure(measure))
+    return {
+      ...head,
+      measure,
+      filters: { asset: null },
+      dates,
+      sort,
+      columns: RELIABILITY_MEASURES[measure].columns,
+    };
+  if (isCostMeasure(measure))
+    return {
+      ...head,
+      measure,
+      filters: { asset: null, location: null },
+      dates,
+      sort,
+      columns: MAINTENANCE_COST_MEASURES[measure].columns,
+    };
+  if (isPartsMeasure(measure))
+    return {
+      ...head,
+      measure,
+      filters: { part: null, storeroom: null },
+      dates,
+      sort,
+      columns: PART_USAGE_MEASURES[measure].columns,
+    };
   return {
     ...head,
     measure,
     filters: { asset: null, crew: null },
-    dates: { kind: "days", days: 30 },
-    sort: { field: "date", direction: "desc" },
+    dates,
+    sort,
     columns: REPORT_MEASURES.pm_compliance.columns,
   };
 }
@@ -590,6 +784,24 @@ export function groupReportChart(
   group: ReportGroup | null,
 ): ReportChart {
   const [presentation] = presentationsFor(group);
+  if (isReportReliabilityChart(chart))
+    return {
+      ...chart,
+      presentation,
+      group: groupOf(group, RELIABILITY_MEASURES.downtime.groups),
+    };
+  if (isReportCostChart(chart))
+    return {
+      ...chart,
+      presentation,
+      group: groupOf(group, MAINTENANCE_COST_MEASURES.cost_total.groups),
+    };
+  if (isReportPartsChart(chart))
+    return {
+      ...chart,
+      presentation,
+      group: groupOf(group, PART_USAGE_MEASURES.parts_issued.groups),
+    };
   return chart.measure === "pm_compliance"
     ? {
         ...chart,
@@ -643,6 +855,12 @@ export function filterReportChart(
       Object.hasOwn(chart.filters, field),
     ),
   );
+  if (isReportReliabilityChart(chart))
+    return { ...chart, filters: { ...chart.filters, ...own } };
+  if (isReportCostChart(chart))
+    return { ...chart, filters: { ...chart.filters, ...own } };
+  if (isReportPartsChart(chart))
+    return { ...chart, filters: { ...chart.filters, ...own } };
   return chart.measure === "pm_compliance"
     ? { ...chart, filters: { ...chart.filters, ...own } }
     : { ...chart, filters: { ...chart.filters, ...own } };
@@ -769,14 +987,23 @@ function viewedChart(
   chart: ReportChart,
   view: ReportChartSettings,
 ): ReportChart | null {
-  if (chart.measure === "pm_compliance") {
-    if (view.measure !== "pm_compliance") return null;
-    const { filters, dates, sort, columns } = view;
-    return { ...chart, filters, dates, sort, columns };
-  }
-  if (view.measure === "pm_compliance") return null;
-  const { filters, dates, sort, columns } = view;
-  return { ...chart, filters, dates, sort, columns };
+  if (isReportReliabilityChart(chart))
+    return isReportReliabilityChart(view)
+      ? { ...chart, ...view, measure: chart.measure }
+      : null;
+  if (isReportCostChart(chart))
+    return isReportCostChart(view)
+      ? { ...chart, ...view, measure: chart.measure }
+      : null;
+  if (isReportPartsChart(chart))
+    return isReportPartsChart(view)
+      ? { ...chart, ...view, measure: chart.measure }
+      : null;
+  if (chart.measure === "pm_compliance")
+    return view.measure === "pm_compliance" ? { ...chart, ...view } : null;
+  return isReportBacklogChart(view)
+    ? { ...chart, ...view, measure: chart.measure }
+    : null;
 }
 
 /** The report as the view shows it; null once the view no longer fits it. */
@@ -827,9 +1054,31 @@ export interface ReportUnavailableResult {
   as_of: string;
   reason: ReportUnavailableReason;
 }
+export interface ReportReliabilityResult {
+  source: "asset_stops";
+  chart: ReportReliabilityChart;
+  reliability: ReliabilityReading;
+  page?: ReportPage;
+}
+/** `cost` names the currency, and says when labour is left out. */
+export interface ReportCostResult {
+  source: "maintenance_cost";
+  chart: ReportCostChart;
+  cost: MaintenanceCost;
+  page?: ReportPage;
+}
+export interface ReportPartsResult {
+  source: "part_usage";
+  chart: ReportPartsChart;
+  usage: PartUsageReportAnswer;
+  page?: ReportPage;
+}
 export type ReportResult =
   | ReportBacklogResult
   | ReportComplianceResult
+  | ReportReliabilityResult
+  | ReportCostResult
+  | ReportPartsResult
   | ReportUnavailableResult;
 
 export const reportBacklogResult = (
@@ -897,12 +1146,68 @@ export function reportComplianceResult(
   };
 }
 
+const lengthOf = ({ from, to }: ReliabilityEvent) =>
+  Date.parse(to) - Date.parse(from);
+const eventKeys: Record<
+  ReliabilityChartSettings["sort"]["field"],
+  (event: ReliabilityEvent) => string | number
+> = {
+  date: ({ from }) => Date.parse(from),
+  asset: ({ asset }) => asset.name,
+  hours: lengthOf,
+};
+
+export function reportReliabilityResult(
+  chart: ReportReliabilityChart,
+  answer: ReliabilityAnswer,
+): ReportReliabilityResult {
+  const reading = reliabilityReading(answer, chart);
+  const key = eventKeys[chart.sort.field];
+  const sign = chart.sort.direction === "asc" ? 1 : -1;
+  return {
+    source: "asset_stops",
+    chart,
+    reliability: {
+      ...reading,
+      events: reading.events.sort((a, b) =>
+        compareNullsLast(key(a), key(b), sign),
+      ),
+    },
+  };
+}
+
+export const reportCostResult = (
+  chart: ReportCostChart,
+  cost: MaintenanceCost,
+): ReportCostResult => ({
+  source: "maintenance_cost",
+  chart,
+  cost: { ...cost, postings: maintenanceCostEvidence(cost, chart) },
+});
+
+export const reportPartsResult = (
+  chart: ReportPartsChart,
+  usage: PartUsageReportAnswer,
+): ReportPartsResult => ({
+  source: "part_usage",
+  chart,
+  usage: {
+    ...usage,
+    movements: partUsageEvidence(
+      partUsageReport(usage.movements, chart),
+      chart.measure,
+    ),
+  },
+});
+
 /** Null values are unknown, never zero. */
 export interface ReportFigure {
   value: number | null;
   /** The records behind it, and how many of them the value counts. */
   records: number | null;
   counted: number | null;
+  /** On parts quantities only: null when no single unit covers them all. */
+  stock_unit?: string | null;
 }
 
 export interface ReportGroupFigure extends ReportFigure {
@@ -912,8 +1217,13 @@ export interface ReportGroupFigure extends ReportFigure {
 }
 
 export type ReportGap =
-  | { kind: "missing_estimates" | "left_out"; count: number }
-  | { kind: "nothing_due" }
+  | {
+      kind: "missing_estimates" | "left_out" | "ongoing" | "no_cost";
+      count: number;
+    }
+  /** `excludes_labour`: the reader may not see labour cost, so none is in here. */
+  | { kind: "nothing_due" | "no_events" | "excludes_labour" | "mixed_units" }
+  | { kind: "history_starts"; at: string | null }
   | { kind: "unavailable"; reason: ReportUnavailableReason };
 
 export interface ReportProjection {
@@ -1023,6 +1333,14 @@ const backlogBy = ({ group }: ReportBacklogChart) =>
 const complianceBy = ({ group }: ReportComplianceChart) =>
   group === null ? null : complianceGroups[group];
 
+const partsFigure = (
+  measure: PartUsageMeasure,
+  totals: PartUsageTotals,
+): ReportFigure => ({
+  ...partUsageFigure(measure, totals),
+  stock_unit: totals.units.length === 1 ? (totals.units[0] ?? null) : null,
+});
+
 /** The numbers of a headline, bar or table, counted from every row. */
 export function projectReportChart(result: ReportResult): ReportProjection {
   if (result.source !== "unavailable" && result.page)
@@ -1042,7 +1360,40 @@ export function projectReportChart(result: ReportResult): ReportProjection {
       groups: [],
       gaps: [{ kind: "unavailable", reason: result.reason }],
     };
+  if (result.source === "asset_stops")
+    return {
+      ...head,
+      calculation: result.reliability.calculation,
+      ...projectReliabilityReading(result.reliability, result.chart),
+    };
   const gaps: ReportGap[] = [];
+  if (result.source === "maintenance_cost") {
+    const shown = projectMaintenanceCost(result.cost, result.chart, null);
+    if (shown.excludes_labour) gaps.push({ kind: "excludes_labour" });
+    return {
+      ...head,
+      calculation: shown.calculation,
+      total: shown.total,
+      groups: shown.groups,
+      gaps: [...gaps, ...shown.gaps],
+    };
+  }
+  if (result.source === "part_usage") {
+    const { measure } = result.chart;
+    const report = partUsageReport(result.usage.movements, result.chart);
+    if (report.total.usage === null) gaps.push({ kind: "mixed_units" });
+    return {
+      ...head,
+      calculation: partUsageDefinition(),
+      total: partsFigure(measure, report.total),
+      groups: report.groups.map((group) => ({
+        key: group.key,
+        label: group.label,
+        ...partsFigure(measure, group),
+      })),
+      gaps,
+    };
+  }
   if (result.source === "backlog") {
     const { orders, definition } = result.backlog;
     const figure = backlogFigure(result.chart.measure);
@@ -1081,6 +1432,23 @@ const rowsBehind = <T>(
       ? rows.filter((row) => by(row).key === group.key)
       : [];
 
+function movementsBehind(
+  { chart, usage }: ReportPartsResult,
+  of: { key: string | null } | undefined,
+): PartUsageReportMovement[] {
+  const report = partUsageReport(usage.movements, chart);
+  if (of === undefined) return partUsageEvidence(report, chart.measure);
+  const group = report.groups.find(({ key }) => key === of.key);
+  return group ? partUsageEvidence(report, chart.measure, group) : [];
+}
+
+type ReportRows =
+  | BacklogOrder[]
+  | PmComplianceCycle[]
+  | ReliabilityEvent[]
+  | MaintenanceCostPosting[]
+  | PartUsageReportMovement[];
+
 /** The records the result holds behind the whole chart, or one of its groups. */
 export function reportEvidence(
   result: ReportBacklogResult,
@@ -1091,14 +1459,36 @@ export function reportEvidence(
   group?: { key: string | null },
 ): PmComplianceCycle[];
 export function reportEvidence(
-  result: ReportResult,
+  result: ReportReliabilityResult,
   group?: { key: string | null },
-): BacklogOrder[] | PmComplianceCycle[];
+): ReliabilityEvent[];
+export function reportEvidence(
+  result: ReportCostResult,
+  group?: { key: string | null },
+): MaintenanceCostPosting[];
+export function reportEvidence(
+  result: ReportPartsResult,
+  group?: { key: string | null },
+): PartUsageReportMovement[];
 export function reportEvidence(
   result: ReportResult,
   group?: { key: string | null },
-): BacklogOrder[] | PmComplianceCycle[] {
+): ReportRows;
+export function reportEvidence(
+  result: ReportResult,
+  group?: { key: string | null },
+): ReportRows {
   switch (result.source) {
+    case "asset_stops":
+      return result.reliability.events.filter(
+        ({ asset }) =>
+          group === undefined ||
+          (result.chart.group !== null && asset.id === group.key),
+      );
+    case "maintenance_cost":
+      return maintenanceCostEvidence(result.cost, result.chart, group);
+    case "part_usage":
+      return movementsBehind(result, group);
     case "backlog":
       return rowsBehind(result.backlog.orders, backlogBy(result.chart), group);
     case "pm_compliance":
@@ -1120,14 +1510,33 @@ export function firstReportPage(
   if (result.source === "unavailable" || reportEvidence(result).length <= limit)
     return result;
   const page = { figures: projectReportChart(result), next: limit };
-  if (result.source === "backlog") {
-    const { backlog } = result;
-    const orders = backlog.orders.slice(0, limit);
-    return { ...result, backlog: { ...backlog, orders }, page };
+  switch (result.source) {
+    case "backlog": {
+      const { backlog } = result;
+      const orders = backlog.orders.slice(0, limit);
+      return { ...result, backlog: { ...backlog, orders }, page };
+    }
+    case "pm_compliance": {
+      const { compliance } = result;
+      const cycles = compliance.cycles.slice(0, limit);
+      return { ...result, compliance: { ...compliance, cycles }, page };
+    }
+    case "asset_stops": {
+      const { reliability } = result;
+      const events = reliability.events.slice(0, limit);
+      return { ...result, reliability: { ...reliability, events }, page };
+    }
+    case "maintenance_cost": {
+      const { cost } = result;
+      const postings = cost.postings.slice(0, limit);
+      return { ...result, cost: { ...cost, postings }, page };
+    }
+    case "part_usage": {
+      const { usage } = result;
+      const movements = usage.movements.slice(0, limit);
+      return { ...result, usage: { ...usage, movements }, page };
+    }
   }
-  const { compliance } = result;
-  const cycles = compliance.cycles.slice(0, limit);
-  return { ...result, compliance: { ...compliance, cycles }, page };
 }
 
 /** Which rows of a chart to send; without a group, the whole chart's. */
@@ -1146,6 +1555,9 @@ interface EvidenceRows<Source, Row> {
 export type ReportEvidencePage =
   | EvidenceRows<"backlog", BacklogOrder>
   | EvidenceRows<"pm_compliance", PmComplianceCycle>
+  | EvidenceRows<"asset_stops", ReliabilityEvent>
+  | EvidenceRows<"maintenance_cost", MaintenanceCostPosting>
+  | EvidenceRows<"part_usage", PartUsageReportMovement>
   | EvidenceRows<"unavailable", never>;
 
 function rowsFrom<T>(
@@ -1169,6 +1581,21 @@ export function reportEvidencePage(
     case "pm_compliance":
       return {
         source: "pm_compliance",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "asset_stops":
+      return {
+        source: "asset_stops",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "maintenance_cost":
+      return {
+        source: "maintenance_cost",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "part_usage":
+      return {
+        source: "part_usage",
         ...rowsFrom(reportEvidence(result, ask.group), ask),
       };
     case "unavailable":
@@ -1200,6 +1627,12 @@ function figureOf(given: Record<string, unknown>): ReportFigure {
     value,
     records: countOrNull(given.records, "figure.records"),
     counted: countOrNull(given.counted, "figure.counted"),
+    ...(given.stock_unit !== undefined && {
+      stock_unit:
+        given.stock_unit === null
+          ? null
+          : str(given.stock_unit, "figure.stock_unit"),
+    }),
   };
 }
 
@@ -1212,6 +1645,7 @@ function groupLabel(
   const level = Number(key);
   if (group === "priority" && isPriority(level))
     return backlogPriorityText(level);
+  if (group === "kind") return maintenanceCostKindLabel(key) ?? sent;
   return group === "status" && isWorkOrderStatus(key)
     ? workOrderStatusLabels[key]
     : sent;
@@ -1248,12 +1682,33 @@ function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
           throw new SessionViewError("figures.gaps is not an object");
         const kind = oneOf(
           each.kind,
-          ["missing_estimates", "left_out", "nothing_due"],
+          [
+            "missing_estimates",
+            "left_out",
+            "ongoing",
+            "no_cost",
+            "nothing_due",
+            "no_events",
+            "excludes_labour",
+            "mixed_units",
+            "history_starts",
+          ],
           "source",
         );
-        return kind === "nothing_due"
-          ? { kind }
-          : { kind, count: countOf(each.count, "gap.count") };
+        switch (kind) {
+          case "history_starts":
+            return {
+              kind,
+              at: each.at === null ? null : timeOf(each.at, "gap.at"),
+            };
+          case "nothing_due":
+          case "no_events":
+          case "excludes_labour":
+          case "mixed_units":
+            return { kind };
+          default:
+            return { kind, count: countOf(each.count, "gap.count") };
+        }
       },
       "source",
     ),
@@ -1276,7 +1731,14 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
   const next = countOrNull(body.next, "page.next");
   const source = oneOf(
     body.source,
-    ["backlog", "pm_compliance", "unavailable"],
+    [
+      "backlog",
+      "pm_compliance",
+      "asset_stops",
+      "maintenance_cost",
+      "part_usage",
+      "unavailable",
+    ],
     "source",
   );
   switch (source) {
@@ -1290,6 +1752,24 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
       return {
         source,
         rows: listOf(body.rows, parsePmComplianceCycle, "source"),
+        next,
+      };
+    case "asset_stops":
+      return {
+        source,
+        rows: listOf(body.rows, parseReliabilityEvent, "source"),
+        next,
+      };
+    case "maintenance_cost":
+      return {
+        source,
+        rows: listOf(body.rows, parseMaintenanceCostPosting, "source"),
+        next,
+      };
+    case "part_usage":
+      return {
+        source,
+        rows: listOf(body.rows, parsePartUsageMovement, "source"),
         next,
       };
     case "unavailable":
@@ -1313,19 +1793,41 @@ function parseReportResult(value: unknown): ReportResult {
     };
   if (value.source !== REPORT_MEASURES[chart.measure].source)
     throw new SessionViewError("result is not from its chart's source");
+  const page = pageOf(value.page, chart);
+  if (isReportReliabilityChart(chart))
+    return {
+      source: "asset_stops",
+      chart,
+      reliability: parseReliabilityReading(value.reliability),
+      ...page,
+    };
+  if (isReportCostChart(chart))
+    return {
+      source: "maintenance_cost",
+      chart,
+      cost: parseMaintenanceCost(value.cost),
+      ...page,
+    };
+  if (isReportPartsChart(chart))
+    return {
+      source: "part_usage",
+      chart,
+      usage: parsePartUsageReport(value.usage),
+      ...page,
+    };
   return chart.measure === "pm_compliance"
     ? {
         source: "pm_compliance",
         chart,
         as_of: timeOf(value.as_of, "result.as_of"),
         compliance: parsePmComplianceCyclesAnswer(value.compliance),
-        ...pageOf(value.page, chart),
+        ...page,
       }
     : {
         source: "backlog",
         chart,
         backlog: parseBacklog(value.backlog),
-        ...pageOf(value.page, chart),
+        ...page,
       };
 }
 

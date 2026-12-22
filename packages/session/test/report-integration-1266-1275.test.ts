@@ -5,6 +5,7 @@ import {
   completeReportResult,
   firstReportPage,
   groupReportChart,
+  isReportBacklogChart,
   newReportChart,
   newReportChartOptions,
   type PmComplianceCycle,
@@ -85,7 +86,7 @@ function backlog() {
     newReportChart(id(8), "backlog_count"),
     "priority",
   );
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return reportBacklogResult(chart, {
     state: "available",
     site_id: id(1),

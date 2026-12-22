@@ -8,6 +8,7 @@ import {
   duplicateReport,
   firstReportPage,
   groupReportChart,
+  isReportBacklogChart,
   newReportChart,
   type PmComplianceCycle,
   parseReportDefinition,
@@ -99,7 +100,7 @@ function backlogChart(
   over: object = {},
 ) {
   const chart = { ...newReportChart(id(9), measure), ...over };
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return chart;
 }
 function pmChart(over: object = {}) {
@@ -201,7 +202,7 @@ describe("projecting a chart", () => {
 
   it("lists exactly the work orders behind each bar", () => {
     const chart = groupReportChart(backlogChart("backlog_count"), "priority");
-    assert.ok(chart.measure !== "pm_compliance");
+    assert.ok(isReportBacklogChart(chart));
     const result = reportBacklogResult(chart, backlog(orders));
     const shown = projectReportChart(result);
     assert.equal(shown.unit, "work_orders");
@@ -225,7 +226,7 @@ describe("projecting a chart", () => {
 
   it("sums known hours and discloses missing estimates, never as zero", () => {
     const chart = groupReportChart(backlogChart("backlog_hours"), "asset");
-    assert.ok(chart.measure !== "pm_compliance");
+    assert.ok(isReportBacklogChart(chart));
     const shown = projectReportChart(
       reportBacklogResult(chart, backlog(orders)),
     );
@@ -427,7 +428,7 @@ describe("paging a large chart", () => {
     order(n, { priority: n < 3 ? 1 : 2 }),
   );
   const grouped = groupReportChart(backlogChart("backlog_count"), "priority");
-  assert.ok(grouped.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(grouped));
   const whole = reportBacklogResult(grouped, backlog(orders));
 
   it("keeps every figure right while it sends only the first rows", () => {

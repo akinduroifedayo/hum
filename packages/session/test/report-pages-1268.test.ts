@@ -11,6 +11,7 @@ import {
   firstReportPage,
   fitReportPages,
   groupReportChart,
+  isReportBacklogChart,
   moveReportBlock,
   newReportChart,
   openLinkedReport,
@@ -116,7 +117,7 @@ function backlogChart(
   over: Partial<ReportBacklogChart> = {},
 ): ReportBacklogChart {
   const chart = newReportChart(chartId, "backlog_count");
-  assert.ok(chart.measure !== "pm_compliance");
+  assert.ok(isReportBacklogChart(chart));
   return { ...chart, ...over };
 }
 function pmChart(
@@ -135,26 +136,28 @@ const charts: ReportChart[] = [
   backlogChart(TOTALS, byPriority),
   backlogChart(UNRELATED),
 ];
-const result = (chart: ReportChart, own = orders): ReportResult =>
-  chart.measure === "pm_compliance"
-    ? reportComplianceResult(chart, AT, {
-        range: { from: "2026-12-01", to: "2026-12-15", today: "2026-12-22" },
-        definition: { metric: "On time over due", target: null, route: "Stop" },
-        cycles: [
-          cycle(1, conveyor, "on_time"),
-          cycle(2, conveyor, "late"),
-          cycle(3, filler, "on_time"),
-          cycle(4, filler, "on_time"),
-          cycle(5, conveyor, "paused"),
-        ],
-      })
-    : reportBacklogResult(chart, {
-        state: "available",
-        site_id: id(99),
-        as_of: AT,
-        definition: "How Backlog is counted",
-        orders: own,
-      });
+function result(chart: ReportChart, own = orders): ReportResult {
+  if (isReportBacklogChart(chart))
+    return reportBacklogResult(chart, {
+      state: "available",
+      site_id: id(99),
+      as_of: AT,
+      definition: "How Backlog is counted",
+      orders: own,
+    });
+  assert.ok(chart.measure === "pm_compliance");
+  return reportComplianceResult(chart, AT, {
+    range: { from: "2026-12-01", to: "2026-12-15", today: "2026-12-22" },
+    definition: { metric: "On time over due", target: null, route: "Stop" },
+    cycles: [
+      cycle(1, conveyor, "on_time"),
+      cycle(2, conveyor, "late"),
+      cycle(3, filler, "on_time"),
+      cycle(4, filler, "on_time"),
+      cycle(5, conveyor, "paused"),
+    ],
+  });
+}
 
 const pagesOf = (
   own: readonly ReportChart[] = charts,

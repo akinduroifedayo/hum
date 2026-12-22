@@ -3,6 +3,7 @@ import { labourEstimate, labourSum, labourTotal } from "./labour-estimate.ts";
 import { type PmComplianceCycle, pmComplianceTotals } from "./pm-compliance.ts";
 import {
   groupReportChart,
+  isReportBacklogChart,
   projectReportChart,
   type ReportBacklogResult,
   type ReportComplianceResult,
@@ -373,8 +374,7 @@ export function pivotBacklog(
       evidence: ({ id }) => id,
       place: (field: ReportGroup) => {
         const chart = groupReportChart(result.chart, field);
-        if (chart.measure === "pm_compliance")
-          throw new ReportProblem("measure");
+        if (!isReportBacklogChart(chart)) throw new ReportProblem("measure");
         const grouped: ReportBacklogResult = { ...result, chart };
         return builderPlace(projectReportChart(grouped).groups, (group) =>
           reportEvidence(grouped, group),

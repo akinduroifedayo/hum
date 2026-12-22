@@ -150,6 +150,12 @@ const kindLabels: Record<CostKindId, string> = perLanguage(() => ({
   other: t("session.report-cost.kind.other"),
 }));
 
+/** A cost kind in the reader's language; null for anything else. */
+export function maintenanceCostKindLabel(key: string | null): string | null {
+  const kind = COST_KINDS.find((known) => known === key);
+  return kind === undefined ? null : kindLabels[kind];
+}
+
 const places: Record<
   MaintenanceCostGroup,
   (posting: MaintenanceCostPosting, timeZone: string) => Place
@@ -414,7 +420,9 @@ function workOrder(value: unknown): MaintenanceCostPosting["work_order"] {
 
 const sources = Object.keys(SOURCE_KINDS) as MaintenanceCostSource[];
 
-function posting(value: unknown): MaintenanceCostPosting {
+export function parseMaintenanceCostPosting(
+  value: unknown,
+): MaintenanceCostPosting {
   if (!isObject(value)) return bad("posting");
   const source =
     sources.find((known) => known === value.source) ?? bad("posting.source");
@@ -451,7 +459,7 @@ export function parseMaintenanceCost(body: unknown): MaintenanceCost {
   };
   if (range.from > range.to) return bad("range");
   const excludes_labour = bool(body.excludes_labour, "excludes_labour");
-  const postings = list(body.postings, posting, "postings");
+  const postings = list(body.postings, parseMaintenanceCostPosting, "postings");
   if (excludes_labour && postings.some(({ kind }) => kind === "labour"))
     return bad("excludes_labour");
   if (
