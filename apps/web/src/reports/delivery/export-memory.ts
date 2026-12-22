@@ -11,6 +11,8 @@ export interface KeptExport {
   readonly format: ReportExportFormat;
   readonly handoff: ReportExportHandoff;
   readonly handover: string | null;
+  /** The run's charts the person kept out of the file. */
+  readonly left_out: readonly string[];
 }
 
 const KEPT_PREFIX = "hum.report_exports.";
@@ -26,16 +28,22 @@ const isFormat = (value: unknown): value is ReportExportFormat =>
 
 function keptOf(value: unknown): KeptExport[] {
   if (typeof value !== "object" || value === null) return [];
-  const { run, id, format, handoff, handover } = value as Record<
-    string,
-    unknown
-  >;
+  const {
+    run,
+    id,
+    format,
+    handoff,
+    handover,
+    left_out = [],
+  } = value as Record<string, unknown>;
   return typeof run === "string" &&
     typeof id === "string" &&
     isFormat(format) &&
     (handoff === "preview" || handoff === "download") &&
-    (handover === null || typeof handover === "string")
-    ? [{ run, id, format, handoff, handover }]
+    (handover === null || typeof handover === "string") &&
+    Array.isArray(left_out) &&
+    left_out.every((each) => typeof each === "string")
+    ? [{ run, id, format, handoff, handover, left_out }]
     : [];
 }
 

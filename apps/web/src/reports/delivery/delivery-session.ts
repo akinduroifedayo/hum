@@ -1,5 +1,6 @@
 import type {
   ReportAccess,
+  ReportChart,
   ReportExport,
   ReportExportFormat,
   ReportExportHandoff,
@@ -30,6 +31,14 @@ export interface DeliverableReport {
   readonly saved: { readonly id: string; readonly access: ReportAccess } | null;
 }
 
+/** The charts a person can choose from; none while Hum hasn't said what they are. */
+export const deliverableCharts = ({
+  source,
+  run,
+}: Pick<DeliverableReport, "source" | "run">): readonly ReportChart[] =>
+  run?.results?.map(({ chart }) => chart) ??
+  (source.kind === "definition" ? source.definition.charts : []);
+
 export interface DeliveryAsk {
   /** Null for an export found again later, which only has its run. */
   readonly source: ReportRunSource | null;
@@ -39,6 +48,8 @@ export interface DeliveryAsk {
   readonly handoff: ReportExportHandoff;
   /** The saved handover to make a PDF of, in place of the report's charts. */
   readonly handover: string | null;
+  /** Charts to keep out of the file; every other chart of the run is in it. */
+  readonly leftOut: readonly string[];
   /** The person has seen or checked this run, so no other may stand in for it. */
   readonly exact: boolean;
 }
@@ -131,16 +142,26 @@ export function createDeliverySession({
   let state: DeliveryState = IDLE;
   /** The ids of an attempt whose outcome is unknown, for a safe repeat. */
   let unsettled: { run: string; file: string } | null = null;
+  let leftOut: readonly string[] = [];
 
-  function set(next: DeliveryState) {
-    state = next;
+  function tell() {
     for (const listener of listeners) listener();
   }
 
-  function close() {
+  function set(next: DeliveryState) {
+    state = next;
+    tell();
+  }
+
+  function clear() {
     follower.stop();
     unsettled = null;
     set(IDLE);
+  }
+
+  function close() {
+    leftOut = [];
+    clear();
   }
 
   function refuse(error: string, ask: DeliveryAsk): void {
@@ -261,7 +282,8 @@ export function createDeliverySession({
       }
 
       const from: ReportRun = run;
-      const charts = (from.results ?? []).map(({ chart }) => chart.id);
+      const all = (from.results ?? []).map(({ chart }) => chart.id);
+      const charts = all.filter((id) => !ask.leftOut.includes(id));
       if (ask.handover === null && charts.length === 0)
         return set({ kind: "problem", ask, problem: "empty" });
       const { handoff } = ask;
@@ -273,6 +295,7 @@ export function createDeliverySession({
         format: ask.format,
         handoff,
         handover: ask.handover,
+        left_out: all.filter((id) => ask.leftOut.includes(id)),
       });
       working("file");
       const made = await follower.follow<ReportExport>(mine, {
@@ -349,7 +372,7 @@ export function createDeliverySession({
   async function reopen(
     mine: number,
     run: ReportRun,
-    { id, format, handoff, handover }: KeptExport,
+    { id, format, handoff, handover, left_out }: KeptExport,
   ): Promise<boolean> {
     const ask: DeliveryAsk = {
       source: null,
@@ -357,6 +380,7 @@ export function createDeliverySession({
       format,
       handoff,
       handover,
+      leftOut: left_out,
       exact: true,
     };
     const read = () => files.read(site, run.id, id);
@@ -466,6 +490,16 @@ export function createDeliverySession({
     },
     start: (ask: DeliveryAsk) => go(ask),
 
+    leftOut: () => leftOut,
+    /** Keeps the choice among the charts offered, and any made on other reports. */
+    choose(offered: readonly string[], chosen: readonly string[]) {
+      leftOut = [
+        ...leftOut.filter((id) => !offered.includes(id)),
+        ...offered.filter((id) => !chosen.includes(id)),
+      ];
+      tell();
+    },
+
     /** Hum may have finished already; its answer decides, not the press. */
     cancel() {
       if (state.kind !== "working" || state.cancelling) return;
@@ -501,7 +535,7 @@ export function createDeliverySession({
     },
 
     dismiss() {
-      if (state.kind !== "working") close();
+      if (state.kind !== "working") clear();
     },
 
     /** Forgets everything, for a sign-out or a change of site. */

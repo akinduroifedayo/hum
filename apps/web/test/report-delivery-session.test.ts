@@ -151,8 +151,89 @@ const ask = (over: Partial<DeliveryAsk> = {}): DeliveryAsk => ({
   format: "summary_csv",
   handoff: "download",
   handover: null,
+  leftOut: [],
   exact: false,
   ...over,
+});
+const OTHER = id(8);
+const LAST = id(9);
+const threeCharts = (over: Partial<ReportRun> = {}) =>
+  run({
+    results: [CHART, OTHER, LAST].map((chart) => ({
+      chart: { id: chart },
+    })) as unknown as ReportRun["results"],
+    ...over,
+  });
+
+describe("choosing the charts in a PDF", () => {
+  const recorded = () => {
+    const charts: (readonly string[])[] = [];
+    const start: ExportApi["start"] = async (_site, at, body) => {
+      if ("charts" in body) charts.push(body.charts);
+      return ok(file(body, at));
+    };
+    return { charts, start };
+  };
+
+  it("previews, then downloads, only the charts chosen", async () => {
+    const { charts, start } = recorded();
+    const { session, saved } = delivery({ files: { start } });
+    await session.start(
+      ask({
+        run: threeCharts(),
+        format: "pdf",
+        handoff: "preview",
+        leftOut: [OTHER],
+      }),
+    );
+    session.choose([CHART, OTHER, LAST], [OTHER]);
+    await session.download();
+    assert.deepEqual(charts, [
+      [CHART, LAST],
+      [CHART, LAST],
+    ]);
+    assert.deepEqual(saved, ["hum-report.pdf"]);
+  });
+
+  it("keeps the choice when the figures have to be prepared again", async () => {
+    const { charts, start } = recorded();
+    const { session } = delivery({
+      runs: { start: async (_site, at) => ok(threeCharts({ id: at })) },
+      files: {
+        start: async (site, at, body) =>
+          at === id(10) ? no("run_not_ready") : start(site, at, body),
+      },
+    });
+    await session.start(ask({ run: threeCharts(), leftOut: [CHART] }));
+    assert.deepEqual(charts, [[OTHER, LAST]]);
+  });
+
+  it("asks Hum for nothing when every chart is left out", async () => {
+    const { session } = delivery({ files: { start: unused } });
+    await session.start(ask({ leftOut: [CHART] }));
+    const state = session.current();
+    assert.ok(state.kind === "problem");
+    assert.equal(state.problem, "empty");
+  });
+
+  it("remembers the choice past a dismissed file, but not a sign-out", async () => {
+    const { session } = delivery({});
+    let told = 0;
+    session.subscribe(() => {
+      told += 1;
+    });
+    session.choose([CHART, OTHER], [CHART]);
+    assert.equal(told, 1);
+    session.choose([LAST], []);
+    assert.deepEqual(session.leftOut(), [OTHER, LAST]);
+    session.choose([CHART, OTHER], [CHART, OTHER]);
+    assert.deepEqual(session.leftOut(), [LAST]);
+    await session.start(ask());
+    session.dismiss();
+    assert.deepEqual(session.leftOut(), [LAST]);
+    session.close();
+    assert.deepEqual(session.leftOut(), []);
+  });
 });
 
 describe("making a report file", () => {
@@ -451,6 +532,7 @@ describe("an export after a reload", () => {
             format: "summary_csv",
             handoff: "download",
             handover: null,
+            left_out: [],
           },
         ],
       ],
@@ -513,6 +595,41 @@ describe("an export after a reload", () => {
       started.map(([at, body]) => [at, "charts" in body && body.charts]),
       [[id(10), [CHART]]],
     );
+  });
+
+  it("makes a failed file again with only the charts chosen for it", async () => {
+    const charts: unknown[] = [];
+    const { session } = delivery({
+      store: await leftBehind({ run: threeCharts(), leftOut: [OTHER] }),
+      runs: { run: async () => ok(threeCharts()) },
+      files: {
+        read: async () => kept("failed"),
+        start: async (_site, at, body) => {
+          charts.push("charts" in body && body.charts);
+          return ok(file(body, at));
+        },
+      },
+    });
+    await session.recover(id(10));
+    await session.retry();
+    assert.deepEqual(charts, [[CHART, LAST]]);
+  });
+
+  it("still finds a file kept before charts could be chosen", () => {
+    const store = memoryStore();
+    const old = {
+      run: id(10),
+      id: id(102),
+      format: "pdf",
+      handoff: "preview",
+      handover: null,
+    };
+    store.setItem(
+      `hum.report_exports.${PERSON}/${SITE}`,
+      JSON.stringify([old]),
+    );
+    const memory = createExportMemory(store, { site: SITE, person: PERSON });
+    assert.deepEqual(memory.of(id(10)), [{ ...old, left_out: [] }]);
   });
 
   it("says an expired file is out of date", async () => {

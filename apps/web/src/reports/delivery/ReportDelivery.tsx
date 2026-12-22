@@ -12,6 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -28,6 +29,7 @@ import { Icon } from "../../shell/Icon.tsx";
 import { SectionLoadFailed, SkeletonLines } from "../../shell/States.tsx";
 import type { ToastAction } from "../../shell/Toast.tsx";
 import { statesCopy } from "../../states-copy.ts";
+import { chartName } from "../builder/builder-words.ts";
 import { DeliveryStatus, formatName } from "./DeliveryStatus.tsx";
 import {
   createDeliverySession,
@@ -35,8 +37,10 @@ import {
   type DeliveryAsk,
   type DeliverySession,
   type DeliveryState,
+  deliverableCharts,
 } from "./delivery-session.ts";
 import { createExportMemory } from "./export-memory.ts";
+import { sourceKey } from "./follow.ts";
 import { HandoverPanel } from "./HandoverPanel.tsx";
 import { createHandoverSession } from "./handover-session.ts";
 import { createReportScheduleApi } from "./report-schedule-api.ts";
@@ -197,12 +201,14 @@ export const chartsAsk = (
   { source, run }: DeliverableReport,
   format: ReportExportFormat,
   handoff: ReportExportHandoff = "download",
+  leftOut: readonly string[] = [],
 ): DeliveryAsk => ({
   source,
   run,
   format,
   handoff,
   handover: null,
+  leftOut,
   exact: false,
 });
 
@@ -235,7 +241,7 @@ export function ReportDeliveryStatus({
 function formatHelp(format: ReportExportFormat): string {
   switch (format) {
     case "pdf":
-      return t("web.report-delivery.pdfHelp");
+      return t("web.report-delivery.pdfContents");
     case "summary_csv":
       return t("web.report-delivery.summaryHelp");
     case "detail_csv":
@@ -243,17 +249,94 @@ function formatHelp(format: ReportExportFormat): string {
   }
 }
 
+/** Which of the report's charts go in its PDF. */
+export function PdfCharts({
+  session,
+  report,
+  file,
+}: {
+  session: Pick<DeliverySession, "subscribe" | "leftOut" | "choose">;
+  report: DeliverableReport;
+  file: DeliveryState;
+}) {
+  const leftOut = useSyncExternalStore(
+    session.subscribe,
+    session.leftOut,
+    session.leftOut,
+  );
+  const charts = deliverableCharts(report);
+  const offered = charts.map(({ id }) => id);
+  const chosen = offered.filter((id) => !leftOut.includes(id));
+  if (offered.length < 2 && chosen.length === offered.length) return null;
+  const behind =
+    file.kind === "ready" &&
+    file.file.format === "pdf" &&
+    file.ask.handover === null &&
+    file.ask.source !== null &&
+    sourceKey(file.ask.source) === sourceKey(report.source) &&
+    offered.some(
+      (id) => leftOut.includes(id) !== file.ask.leftOut.includes(id),
+    );
+  return (
+    <>
+      <CheckboxGroup
+        label={t("web.report-delivery.charts")}
+        value={chosen}
+        onChange={(next) => session.choose(offered, next)}
+        isInvalid={chosen.length === 0}
+        errorMessage={
+          chosen.length === 0 ? t("web.report-delivery.chooseChart") : undefined
+        }
+      >
+        {charts.map((chart) => (
+          <Checkbox key={chart.id} value={chart.id}>
+            {chartName(chart)}
+          </Checkbox>
+        ))}
+      </CheckboxGroup>
+      <div role="status">
+        <p className="hum-type-meta rdel-quiet">
+          {t("web.report-delivery.chartsChosen", {
+            chosen: chosen.length,
+            total: offered.length,
+          })}
+        </p>
+        {behind ? (
+          <p className="hum-type-meta rdel-quiet">
+            {t("web.report-delivery.choiceBehind")}
+          </p>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 function ExportPanel({
   delivery,
   report,
-  busy,
+  file,
 }: {
   delivery: ReportDeliveryControl;
   report: DeliverableReport;
-  busy: boolean;
+  file: DeliveryState;
 }) {
   const [format, setFormat] = useState<ReportExportFormat>("summary_csv");
-  const locked = busy || !delivery.online;
+  const { files } = delivery;
+  const leftOut = useSyncExternalStore(
+    files.subscribe,
+    files.leftOut,
+    files.leftOut,
+  );
+  const charts = deliverableCharts(report);
+  const noneChosen =
+    format === "pdf" &&
+    charts.length > 0 &&
+    charts.every(({ id }) => leftOut.includes(id));
+  const locked = file.kind === "working" || !delivery.online || noneChosen;
+  const start = (handoff: ReportExportHandoff) =>
+    void files.start(
+      chartsAsk(report, format, handoff, format === "pdf" ? leftOut : []),
+    );
   return (
     <section
       className="rdel-form"
@@ -275,15 +358,16 @@ function ExportPanel({
         </SegmentedControlItem>
       </SegmentedControl>
       <p className="hum-type-body rdel-quiet">{formatHelp(format)}</p>
+      {format === "pdf" ? (
+        <PdfCharts session={files} report={report} file={file} />
+      ) : null}
       <div className="wk-row-actions">
         {format === "pdf" ? (
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
             disabled={locked}
-            onClick={() =>
-              void delivery.files.start(chartsAsk(report, "pdf", "preview"))
-            }
+            onClick={() => start("preview")}
           >
             <Icon id="eye" size={14} />
             {t("web.report-delivery.previewPdf")}
@@ -293,7 +377,7 @@ function ExportPanel({
           type="button"
           className="hum-btn hum-btn--primary"
           disabled={locked}
-          onClick={() => void delivery.files.start(chartsAsk(report, format))}
+          onClick={() => start("download")}
         >
           <Icon id="download" size={14} />
           {t("web.report-delivery.download")}
@@ -395,7 +479,7 @@ export function ReportDeliverySheet({
         </SegmentedControlItem>
       </SegmentedControl>
       {view === "export" ? (
-        <ExportPanel delivery={delivery} report={report} busy={busy} />
+        <ExportPanel delivery={delivery} report={report} file={file} />
       ) : null}
       {view === "handover" ? (
         <HandoverPanel
@@ -419,6 +503,7 @@ export function ReportDeliverySheet({
               format: "pdf",
               handoff: "preview",
               handover: id,
+              leftOut: [],
               exact: true,
             })
           }

@@ -7278,8 +7278,13 @@ export const web = {
   "web.report-delivery.scheduleTab": "Schedule",
   "web.report-delivery.formatLabel": "File type",
   "web.report-delivery.pdf": "PDF",
-  "web.report-delivery.pdfHelp":
-    "Every chart and table, with its filters and dates.",
+  "web.report-delivery.pdfContents":
+    "Charts and tables, with their filters and dates.",
+  "web.report-delivery.charts": "Charts in the PDF",
+  "web.report-delivery.chartsChosen": "{chosen} of {total} charts",
+  "web.report-delivery.chooseChart": "Choose at least one chart.",
+  "web.report-delivery.choiceBehind":
+    "The PDF below was made with different charts. Preview it again to update it.",
   "web.report-delivery.summaryCsv": "Summary CSV",
   "web.report-delivery.summaryHelp":
     "One row for each figure in the report’s charts.",

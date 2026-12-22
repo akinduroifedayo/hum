@@ -59,7 +59,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { DeliveryStatus } = await import(
   "../src/reports/delivery/DeliveryStatus.tsx"
 );
-const { ReportExportAction, ReportFile } = await import(
+const { PdfCharts, ReportExportAction, ReportFile } = await import(
   "../src/reports/delivery/ReportDelivery.tsx"
 );
 const { BacklogReport } = await import("../src/reports/BacklogReport.tsx");
@@ -123,6 +123,7 @@ const ask = {
   format: "pdf" as const,
   handoff: "download" as const,
   handover: null,
+  leftOut: [],
   exact: false,
 };
 const ready: DeliveryState = {
@@ -237,6 +238,65 @@ describe("a file opened from its notification", () => {
     const html = found({ kind: "unknown" });
     assert.match(html, /wasn’t made in this browser/);
     assert.deepEqual(buttons(html), ["Dismiss"]);
+  });
+});
+
+describe("the charts in a PDF", () => {
+  const second = newReportChart(id(4), "pm_compliance");
+  const twoCharts = {
+    kind: "definition" as const,
+    name: "Sample report",
+    definition: { charts: [{ ...chart, title: "Line work" }, second] },
+  };
+  const picker = (
+    leftOut: readonly string[],
+    file: DeliveryState = { kind: "idle" },
+    over: Record<string, unknown> = {},
+  ) =>
+    renderToStaticMarkup(
+      createElement(PdfCharts, {
+        session: {
+          subscribe: () => () => {},
+          leftOut: () => leftOut,
+          choose: () => {},
+        },
+        report: {
+          name: "Sample report",
+          source: twoCharts,
+          run: null,
+          saved: null,
+          ...over,
+        },
+        file,
+      }),
+    );
+  const boxes = (html: string) =>
+    [...html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([box]) =>
+      /\schecked=/.test(box),
+    );
+
+  it("offers each chart by name, with the person's choice kept", () => {
+    const html = picker([second.id]);
+    assert.match(html, /Charts in the PDF/);
+    assert.match(html, /Line work/);
+    assert.deepEqual(boxes(html), [true, false]);
+    assert.match(html, /1 of 2 charts/);
+  });
+
+  it("asks for at least one chart", () => {
+    const html = picker([chart.id, second.id]);
+    assert.deepEqual(boxes(html), [false, false]);
+    assert.match(html, /Choose at least one chart\./);
+  });
+
+  it("offers no choice for a report of one chart", () => {
+    assert.equal(picker([], { kind: "idle" }, { source, run }), "");
+  });
+
+  it("says when the PDF below has other charts", () => {
+    const made = { ...ready, ask: { ...ask, source: twoCharts } };
+    assert.doesNotMatch(picker([], made), /made with different charts/);
+    assert.match(picker([second.id], made), /made with different charts/);
   });
 });
 
