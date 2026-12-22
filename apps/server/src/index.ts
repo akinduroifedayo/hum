@@ -323,7 +323,13 @@ const services = databaseUrl
         }),
       }),
       weekPms: createWeekPmsService({ pool }),
-      backlog: createBacklogService({ pool }),
+      backlog: createBacklogService({
+        pool,
+        gateway: createAiGateway({
+          pool,
+          ...(devAi ?? { config: aiConfig }),
+        }),
+      }),
       pmCompliance: createPmComplianceService({ pool }),
       nameplate: createNameplateService({
         pool,

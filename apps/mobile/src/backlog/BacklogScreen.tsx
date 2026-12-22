@@ -23,10 +23,13 @@ import {
   backlogRefreshedText,
   backlogReport,
   backlogReportCopy,
+  backlogSelectionDefinition,
+  backlogTargetLines,
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
   isBacklogClear,
+  judgeBacklogSelection,
   measureBacklogBy,
   openBacklogGroup,
   type Priority,
@@ -34,7 +37,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   InfoRow,
@@ -53,6 +56,7 @@ import {
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
+import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -65,6 +69,7 @@ interface BacklogProps {
   online: boolean;
   covered: boolean;
   openable: ReadonlySet<string> | null;
+  change?: ReactNode;
   onOpenOrder: (id: string) => void;
 }
 
@@ -84,6 +89,7 @@ export function BacklogScreen({
         title={backlogCopy.title}
         detail={siteName}
         back={{ label: tabLabels.home, onPress: onClose }}
+        hasField
       >
         <BacklogBody {...view} />
       </PushedPage>
@@ -108,6 +114,7 @@ export function BacklogBody({
   online,
   covered,
   openable,
+  change,
   onOpenOrder,
 }: BacklogProps) {
   useComplianceStore(store);
@@ -150,6 +157,7 @@ export function BacklogBody({
           backlog={saved.value}
           timeZone={timeZone}
           openable={openable}
+          change={change}
           onOpenOrder={onOpenOrder}
         />
       ) : !online ? (
@@ -171,10 +179,15 @@ function Population({
   backlog,
   timeZone,
   openable,
+  change,
   onOpenOrder,
-}: Pick<BacklogProps, "store" | "timeZone" | "openable" | "onOpenOrder"> & {
+}: Pick<
+  BacklogProps,
+  "store" | "timeZone" | "openable" | "change" | "onOpenOrder"
+> & {
   backlog: Backlog;
 }) {
+  const { colors } = useShell();
   const pad = usePad();
   const view = store.view();
   const { show } = store;
@@ -182,6 +195,7 @@ function Population({
   const { open, evidence } = shown;
   const { title, action } = backlogListHead(view, shown);
   const [first, second] = backlogMeasureTexts(shown, view.measure);
+  const judgement = judgeBacklogSelection(shown, backlog.limits);
   const clear = {
     label: backlogReportCopy.clearFilters,
     onPress: () => show(clearBacklogFilters(view)),
@@ -202,18 +216,38 @@ function Population({
           stackLarge
         />
       </View>
-      <Section foot={backlog.definition}>
+      <Section foot={backlogSelectionDefinition(backlog, shown.scope)}>
         <InfoRow
           plain
           label={first}
           detail={[
             second,
             backlogMissingText(shown.orders),
-            backlogTargetText(shown.scope),
+            ...(judgement ? [] : [backlogReportCopy.targetSubset]),
             backlogRefreshedText(backlog, timeZone),
           ].join(" · ")}
         />
+        {(judgement ? backlogTargetLines(judgement) : []).map((line) => (
+          <InfoRow
+            key={line.measure}
+            plain
+            label={line.label}
+            detail={backlogTargetText(line)}
+            trailing={
+              line.tone ? (
+                <Icon
+                  name={line.tone === "amber" ? "warning" : "check"}
+                  size={16}
+                  color={
+                    line.tone === "amber" ? colors.amberText : colors.clearText
+                  }
+                />
+              ) : undefined
+            }
+          />
+        ))}
       </Section>
+      {change}
       {isBacklogClear(shown) ? (
         <View style={pad}>
           <QuietLine text={backlogCopy.clear} spaceAbove={0} />
@@ -256,7 +290,7 @@ function Population({
               {view.presentation === "bars" ? (
                 <Section
                   title={backlogReportCopy.byPriority}
-                  foot={backlogTargetText("subset")}
+                  foot={backlogReportCopy.targetSubset}
                 >
                   {shown.groups.map((group) => (
                     <PriorityBar

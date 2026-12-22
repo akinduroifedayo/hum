@@ -59,6 +59,7 @@ const answer = (orders: unknown[]) => ({
   as_of: "2026-12-21T15:00:00.000Z",
   definition: "Counts work orders.",
   orders,
+  limits: { count: null, hours: null },
 });
 
 const workOrder = (over: Record<string, unknown> = {}) => {

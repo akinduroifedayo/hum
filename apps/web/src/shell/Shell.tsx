@@ -174,11 +174,13 @@ import {
   LeaveDialog,
   PrioritySettingsPage,
 } from "../priority/PrioritySettingsPage.tsx";
+import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
 import { RecoveryPlanPlate } from "../reports/RecoveryPlanPlate.tsx";
 import { type ReportView, ReportViews } from "../reports/ReportViews.tsx";
 import { useBacklog } from "../reports/useBacklog.ts";
+import { useBacklogChange } from "../reports/useBacklogChange.ts";
 import { usePmCompliance } from "../reports/usePmCompliance.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
@@ -967,13 +969,25 @@ export function Shell({
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
-  const backlog = useBacklog({
+  const backlogReading = {
     may: pms.may.read,
     siteId: site.id,
     active: settings === "reports" && reportView === "backlog",
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
-  });
+  };
+  const backlog = useBacklog(backlogReading);
+  const backlogChange = useBacklogChange(backlogReading);
+  const openBacklogOrder = workOrders
+    ? (orderId: string) => {
+        openWorkOrder(orderId);
+        setReportSource({
+          siteId: site.id,
+          orderId,
+          view: "backlog",
+        });
+      }
+    : undefined;
   const reportViews = <ReportViews view={reportView} onView={setReportView} />;
   const openPmVersion = (
     id: string,
@@ -2616,23 +2630,25 @@ export function Shell({
               "reports" && reportView === "backlog" ? (
             <BacklogReport
               key={site.id}
-              report={backlog}
+              report={{
+                ...backlog,
+                retry: () => {
+                  backlog.retry();
+                  backlogChange.retry();
+                },
+              }}
               siteName={site.name}
               timeZone={site.time_zone}
               narrow={nav === "bar"}
               views={reportViews}
-              onOpenOrder={
-                workOrders
-                  ? (orderId) => {
-                      openWorkOrder(orderId);
-                      setReportSource({
-                        siteId: site.id,
-                        orderId,
-                        view: "backlog",
-                      });
-                    }
-                  : undefined
+              change={
+                <BacklogChangePanel
+                  change={backlogChange}
+                  timeZone={site.time_zone}
+                  onOpenOrder={openBacklogOrder}
+                />
               }
+              onOpenOrder={openBacklogOrder}
             />
           ) : settings === "reports" ? (
             <PmComplianceReport

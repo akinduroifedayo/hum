@@ -45,6 +45,7 @@ import {
   siteSubtitle,
   siteTag,
 } from "../sites-model.ts";
+import { SiteBacklogLimits } from "./SiteBacklogLimits.tsx";
 import { SiteForm, type SiteFormOutcome } from "./SiteForm.tsx";
 
 const skeletonRows = [0, 1, 2, 3, 4];
@@ -531,14 +532,24 @@ function SitePanel({
         </div>
       </dl>
       {pm.read ? (
-        <SiteTolerance
-          key={site.id}
-          siteId={site.id}
-          mayEdit={pm.editTolerance}
-          online={online}
-          notify={notify}
-          onSignedOut={onSignedOut}
-        />
+        <>
+          <SiteTolerance
+            key={`tolerance:${site.id}`}
+            siteId={site.id}
+            mayEdit={pm.editTolerance}
+            online={online}
+            notify={notify}
+            onSignedOut={onSignedOut}
+          />
+          <SiteBacklogLimits
+            key={`backlog:${site.id}`}
+            siteId={site.id}
+            mayEdit={site.may_edit}
+            online={online}
+            notify={notify}
+            onSignedOut={onSignedOut}
+          />
+        </>
       ) : null}
     </>
   );

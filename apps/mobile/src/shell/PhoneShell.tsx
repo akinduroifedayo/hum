@@ -58,7 +58,9 @@ import {
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
+import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
 import { BacklogBody, BacklogScreen } from "../backlog/BacklogScreen";
+import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
@@ -1185,6 +1187,7 @@ export interface PhoneShellProps {
   /** Reviews and saves changes to the recovery list's work, for a Planner. */
   recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
+  backlogChange?: BacklogChangeStore | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1236,6 +1239,7 @@ function Frame({
   compliance = null,
   recoveryPlan = null,
   backlog = null,
+  backlogChange = null,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -2096,20 +2100,33 @@ function Frame({
       id,
       returnLabel: assets.asset?.code ?? tabLabels.assets,
     });
+  const backlogReading = {
+    timeZone: site.time_zone,
+    online: status.connection === "online",
+    covered: complianceOpen || pmTrail.length > 0 || workOrderOpen !== null,
+    openable: reportOrders,
+  };
   const backlogView = backlog
-    ? {
-        store: backlog,
-        timeZone: site.time_zone,
-        online: status.connection === "online",
-        covered: complianceOpen || pmTrail.length > 0 || workOrderOpen !== null,
-        openable: reportOrders,
-        onOpenOrder: (id: string) =>
+    ? (() => {
+        const onOpenOrder = (id: string) =>
           setWorkOrderOpen({
             kind: "page",
             id,
             returnLabel: backlogCopy.title,
-          }),
-      }
+          });
+        return {
+          ...backlogReading,
+          store: backlog,
+          onOpenOrder,
+          change: backlogChange ? (
+            <BacklogChangeSection
+              {...backlogReading}
+              store={backlogChange}
+              onOpenOrder={onOpenOrder}
+            />
+          ) : null,
+        };
+      })()
     : null;
   const workList = workOrders ? (
     <WorkOrdersList
@@ -2659,6 +2676,7 @@ function Frame({
               // view for React Native's responder, so with "never" the first
               // tap on the sheet only put the keyboard away (#930).
               keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets={tab === "reports"}
               onScroll={(e) =>
                 setListScrolled(e.nativeEvent.contentOffset.y > 0)
               }
