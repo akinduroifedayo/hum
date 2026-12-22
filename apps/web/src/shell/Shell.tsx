@@ -514,6 +514,7 @@ export function Shell({
     siteId: string;
     opened: string;
     stamped: boolean;
+    pickList?: boolean;
   } | null>(null);
   const fromHome = homeSource?.siteId === site.id ? homeSource : null;
   const [homeVisitOf] = useState(createHomeVisits);
@@ -1537,13 +1538,40 @@ export function Shell({
   });
   const { opened: openedFromActivity } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
-  const openFromHome = (opened: string, open: () => void) => {
+  const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
     open();
-    setHomeSource({ siteId: site.id, opened, stamped });
+    setHomeSource({ siteId: site.id, opened, stamped, pickList });
   };
   const openHomeOrder = (id: string) =>
     openFromHome(`work_order:${id}`, () => openWorkOrder(id));
+  const mayOpenHomePickList =
+    partsApi?.reservations !== undefined &&
+    mayHere(session, "kitPartReservations");
+  useEffect(() => {
+    if (
+      !fromHome?.pickList ||
+      !mayOpenHomePickList ||
+      settings !== "work-orders" ||
+      workOrderOpening !== null ||
+      fromHome.opened !== `work_order:${orderShown}`
+    )
+      return;
+
+    const focus = () => {
+      const heading = document.getElementById("wo-pick-list");
+      if (!heading) return false;
+      heading.tabIndex = -1;
+      heading.focus();
+      return true;
+    };
+    if (focus()) return;
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [fromHome, mayOpenHomePickList, orderShown, settings, workOrderOpening]);
   const openHomeReport = (view: ReportView) =>
     openFromHome("reports", () => {
       setPage("reports");
@@ -2929,6 +2957,16 @@ export function Shell({
                 openHomeReport("pm-compliance");
               }}
               onApproval={mayPurchase ? openHomeApproval : undefined}
+              onPickList={
+                mayOpenHomePickList
+                  ? (id) =>
+                      openFromHome(
+                        `work_order:${id}`,
+                        () => openWorkOrder(id),
+                        true,
+                      )
+                  : undefined
+              }
               onReceipt={mayPurchase ? openCostPurchaseOrder : undefined}
               onDay={(weekDay) => openBoard({ weekDay })}
               onAsk={

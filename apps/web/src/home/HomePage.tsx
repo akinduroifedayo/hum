@@ -98,8 +98,10 @@ export interface HomePageProps {
   destinations: HomeDestinations;
   onOpenOrder?: ((id: string) => void) | undefined;
   onReports?: (() => void) | undefined;
-  /** Null opens Backlog as it stands, with no change to explain. */
-  onBacklogReport?: ((from: MonitorContext | null) => void) | undefined;
+  /** Opens Backlog with the filters behind the Home card. */
+  onBacklogReport?:
+    | ((from: Pick<MonitorContext, "filters">) => void)
+    | undefined;
   onPmReport?: (() => void) | undefined;
   onApproval?: ((approval: SiteApproval) => void) | undefined;
   onPickList?: ((workOrderId: string) => void) | undefined;
@@ -639,8 +641,9 @@ function Workspace({
                           onBacklogReport &&
                           (() =>
                             onBacklogReport(
-                              change &&
-                                monitorContext(change, "jobs", position()),
+                              change
+                                ? monitorContext(change, "jobs", position())
+                                : { filters: openingBacklogView.filters },
                             ))
                         }
                         onAsk={

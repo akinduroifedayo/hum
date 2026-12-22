@@ -250,20 +250,35 @@ function Breakdown({
   );
 }
 
-/** Six site measures beside the purchases waiting for this person. */
-export function SiteSections({
-  session,
-  personId,
-  jobRunning,
-  context,
-  onApproval,
-}: {
+interface SiteSectionsProps {
   session: Session;
   personId: string;
   jobRunning: boolean;
   context: HomeContext;
   onApproval: ((approval: SiteApproval) => void) | undefined;
-}) {
+}
+
+/** Six site measures beside the purchases waiting for this person. */
+export function SiteSections(props: SiteSectionsProps) {
+  const { session, personId, context } = props;
+  const roles = session.rolesAt[session.currentSiteCode] ?? [];
+  // A role change must discard the old controller before rendering its values.
+  const scope = JSON.stringify([
+    personId,
+    context.siteId,
+    [...roles].sort(),
+    session.companyRole,
+  ]);
+  return <SiteSectionsForScope key={scope} {...props} />;
+}
+
+function SiteSectionsForScope({
+  session,
+  personId,
+  jobRunning,
+  context,
+  onApproval,
+}: SiteSectionsProps) {
   const { siteId } = context;
   const store = useController(() => ({
     ...createSiteHome(),
@@ -272,10 +287,8 @@ export function SiteSections({
   const state = useStore(store, () => store?.state() ?? null);
   const latest = useRef(session);
   latest.current = session;
-  const roles = JSON.stringify(session.rolesAt[session.currentSiteCode]);
   useEffect(() => {
-    // Opened again when a role changes, so nothing it gave stays on show.
-    if (!store || roles === undefined) return;
+    if (!store) return;
     void store.open(
       siteHomeScope(latest.current, personId, createSiteHomeReads(siteId)),
     );
@@ -284,7 +297,7 @@ export function SiteSections({
       clearInterval(timer);
       void store.open(null);
     };
-  }, [store, siteId, personId, roles]);
+  }, [store, siteId, personId]);
   const buttons = useRef(new Map<SiteMeasure, HTMLButtonElement>());
   const view = state && siteHomeView(state);
   const back = view?.breakdown ? null : (view?.returnTo ?? null);
