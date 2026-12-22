@@ -270,6 +270,7 @@ export interface RoleTodayInput {
 const words = {
   myRequests: t("mobile.requests.mine.title"),
   firstUse: t("mobile.requests.mine.empty"),
+  unread: t("mobile.requests.mine.unread"),
   linkedStatus: (status: string) =>
     t("mobile.requests.mine.linkedStatus", { status }),
   state: {
@@ -842,7 +843,12 @@ function requestsOf(
         date,
         extra,
         unread: unread.has(request.id),
-        label: [request.description, `${stateText} · ${date}`, extra]
+        label: [
+          request.description,
+          `${stateText} · ${date}`,
+          extra,
+          unread.has(request.id) ? words.unread : null,
+        ]
           .filter(Boolean)
           .join(". "),
       };
