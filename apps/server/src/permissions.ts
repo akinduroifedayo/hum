@@ -230,7 +230,8 @@ export const ROUTE_RULES = {
   "DELETE /api/sites/:siteId/backlog-views/:id": read,
   // A person's own reports, drafts, views, templates and runs, and reports
   // shared with them, held to them and the site by `report-builder.ts` and
-  // `report-runs.ts`. Only a report's owner reads or changes its grants.
+  // `report-runs.ts`. Only a report's owner reads or changes its grants,
+  // audiences and blocks (`report-sharing.ts`).
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
   "PUT /api/sites/:siteId/reports/:id": read,
@@ -239,6 +240,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/reports/:id/grants": read,
   "PUT /api/sites/:siteId/reports/:id/grants/:personId": read,
   "DELETE /api/sites/:siteId/reports/:id/grants/:personId": read,
+  "GET /api/sites/:siteId/reports/:id/sharing": read,
+  "PUT /api/sites/:siteId/reports/:id/audiences": read,
+  "PUT /api/sites/:siteId/reports/:id/blocks/:personId": read,
+  "DELETE /api/sites/:siteId/reports/:id/blocks/:personId": read,
   "GET /api/sites/:siteId/report-drafts": read,
   "PUT /api/sites/:siteId/report-drafts/:id": read,
   "DELETE /api/sites/:siteId/report-drafts/:id": read,

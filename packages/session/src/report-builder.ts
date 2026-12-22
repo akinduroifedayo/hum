@@ -205,7 +205,9 @@ export interface ReportRefusal {
     /** A shared report changes only by publishing a draft. */
     | "publish_draft"
     /** Nobody else with that id can read this site. */
-    | "person_not_here";
+    | "person_not_here"
+    /** The site has no such crew in use, or the role can't read it. */
+    | "audience_not_here";
 }
 
 export type ReportField =
@@ -217,7 +219,8 @@ export type ReportField =
   | "dates"
   | "choose"
   | "source"
-  | "access";
+  | "access"
+  | "audience";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -293,6 +296,19 @@ function unique<T>(
     throw new ReportProblem(field);
   return values;
 }
+
+const grantAccessOf = (value: unknown): ReportGrantAccess =>
+  oneOf(value, grantAccess, "access");
+
+/** Shared with the report modules beside this one. */
+export const reportParse = {
+  exactly,
+  oneOf,
+  listOf,
+  uuidOf,
+  unique,
+  grantAccessOf,
+};
 
 function datesOf(value: unknown): ReportDates {
   if (isObject(value) && value.kind === "days") {
@@ -558,11 +574,7 @@ export const parsePublishReport = (body: unknown): { revision: number } => ({
 export const parseSaveReportGrant = (
   body: unknown,
 ): Pick<ReportGrant, "access"> => ({
-  access: oneOf(
-    exactly(body, ["access"], "access").access,
-    grantAccess,
-    "access",
-  ),
+  access: grantAccessOf(exactly(body, ["access"], "access").access),
 });
 export function parseReportGrants(body: unknown): ReportGrant[] {
   const { grants } = exactly(body, ["grants"], "access");
@@ -574,7 +586,7 @@ export function parseReportGrants(body: unknown): ReportGrant[] {
         return {
           person_id: uuidOf(given.person_id, "id"),
           name: str(given.name, "grant.name"),
-          access: oneOf(given.access, grantAccess, "access"),
+          access: grantAccessOf(given.access),
         };
       },
       "access",

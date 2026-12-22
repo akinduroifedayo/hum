@@ -1,6 +1,7 @@
 import {
   parsePublishReport,
   parseSaveReport,
+  parseSaveReportAudience,
   parseSaveReportDraft,
   parseSaveReportGrant,
   parseSaveReportTemplate,
@@ -12,6 +13,7 @@ import {
 import type { Context } from "hono";
 import type { ReportBuilderService } from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
+import type { ReportSharingService } from "./report-sharing.ts";
 import type { RouteGate } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,6 +28,7 @@ const STATUS = {
   access_refused: 403,
   publish_draft: 409,
   person_not_here: 409,
+  audience_not_here: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
 
 const isRefusal = (result: object): result is ReportRefusal =>
@@ -190,6 +193,54 @@ export function mountReportBuilderRoutes(
       return withBody(c, parseSaveReportTemplate, async (input) =>
         answer(c, await reports.saveTemplate(actor, siteId, id, input)),
       );
+    },
+  );
+}
+
+export function mountReportSharingRoutes(
+  gate: RouteGate,
+  sharing: ReportSharingService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/sharing",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await sharing.read(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/audiences",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseSaveReportAudience, async (input) =>
+        answer(c, await sharing.setAudience(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/blocks/:personId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const person = idAt(c, "personId");
+      return id && person
+        ? answer(c, await sharing.block(actor, siteId, id, person))
+        : notFound(c);
+    },
+  );
+
+  gate.delete(
+    "/api/sites/:siteId/reports/:id/blocks/:personId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const person = idAt(c, "personId");
+      return id && person
+        ? answer(c, await sharing.unblock(actor, siteId, id, person))
+        : notFound(c);
     },
   );
 }

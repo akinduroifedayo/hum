@@ -88,6 +88,9 @@ export const brokenConstraint = (err: unknown) =>
 
 /** What a save that lost a race or took a name is told; any other error is thrown on. */
 function refusalOf(err: unknown, table: string): ReportRefusal {
+  // An editor left the crew or role that let them publish after it was checked.
+  if (err instanceof pg.DatabaseError && err.message === "report_not_owner")
+    return ACCESS_REFUSED;
   switch (brokenConstraint(err)) {
     case `${table}_name_once`:
       return { error: "name_taken" };
@@ -236,6 +239,54 @@ async function grantsOf(db: Db, report: string): Promise<ReportGrant[]> {
   return rows;
 }
 
+/** Reads or changes who a report is shared with, holding it, for its owner only. */
+export function asReportOwner<T extends object>(
+  pool: Pool,
+  person: string,
+  site: string,
+  id: string,
+  use: (tx: ActorTx, held: HeldRoles) => Promise<T | ReportRefusal>,
+): Promise<T | ReportRefusal> {
+  return withActor(pool, person, async (tx) => {
+    const held = await readablePmSite(tx.client, person, site);
+    if (!held) return NOT_FOUND;
+    await lockReport(tx.client, id);
+    const report = await openReport(tx.client, person, site, id);
+    if (!report) return NOT_FOUND;
+    return report.access === "owner" ? use(tx, held) : ACCESS_REFUSED;
+  });
+}
+
+/** Whether `other` is a person besides the owner who can read the site now. */
+export async function otherReader(
+  client: PoolClient,
+  owner: string,
+  other: string,
+  site: string,
+): Promise<boolean> {
+  if (other === owner) return false;
+  const agent = await client.query("SELECT 1 FROM agent WHERE id = $1", [
+    other,
+  ]);
+  return !agent.rowCount && !!(await readablePmSite(client, other, site));
+}
+
+/** Makes, changes or removes one grant; one already as asked stays as it is. */
+export async function settleGrant(
+  tx: ActorTx,
+  held: HeldRoles,
+  table: "report_grant" | "report_audience",
+  grant: { id: string; access: ReportGrantAccess } | undefined,
+  access: ReportGrantAccess | null,
+  fixed: Record<string, string | null>,
+): Promise<void> {
+  if ((grant?.access ?? null) === access) return;
+  await actAs(tx, held, "readSiteRecords");
+  if (!grant) await createRecord(tx, table, { ...fixed, access });
+  else if (access === null) await removeRecord(tx, table, grant.id);
+  else await updateRecord(tx, table, grant.id, { access });
+}
+
 /** A person's own reports and those shared with them; every call checks they may read the site, and the report, now. */
 export function createReportBuilderService({ pool }: { pool: Pool }) {
   /** A repeat of a save that already landed answers with what is there. */
@@ -303,23 +354,6 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     }
   }
 
-  /** Reads or changes who a report is shared with, holding it, for its owner only. */
-  function asOwner(
-    person: string,
-    site: string,
-    id: string,
-    use: (tx: ActorTx, held: HeldRoles) => Promise<Grants | ReportRefusal>,
-  ): Promise<Grants | ReportRefusal> {
-    return withActor(pool, person, async (tx) => {
-      const held = await readablePmSite(tx.client, person, site);
-      if (!held) return NOT_FOUND;
-      await lockReport(tx.client, id);
-      const report = await openReport(tx.client, person, site, id);
-      if (!report) return NOT_FOUND;
-      return report.access === "owner" ? use(tx, held) : ACCESS_REFUSED;
-    });
-  }
-
   /** Gives one person this access, or takes theirs away with null. */
   const setGrant = (
     person: string,
@@ -328,19 +362,13 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     grantee: string,
     access: ReportGrantAccess | null,
   ) =>
-    asOwner(person, site, report, async (tx, held) => {
+    asReportOwner<Grants>(pool, person, site, report, async (tx, held) => {
       const { client } = tx;
-      if (access !== null) {
-        const agent = await client.query("SELECT 1 FROM agent WHERE id = $1", [
-          grantee,
-        ]);
-        if (
-          grantee === person ||
-          agent.rowCount ||
-          !(await readablePmSite(client, grantee, site))
-        )
-          return { error: "person_not_here" };
-      }
+      if (
+        access !== null &&
+        !(await otherReader(client, person, grantee, site))
+      )
+        return { error: "person_not_here" };
       const { rows } = await client.query<{
         id: string;
         access: ReportGrantAccess;
@@ -349,20 +377,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
          WHERE report_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
         [report, grantee],
       );
-      const grant = rows[0];
-      if ((grant?.access ?? null) !== access) {
-        await actAs(tx, held, "readSiteRecords");
-        if (!grant)
-          await createRecord(tx, "report_grant", {
-            site_id: site,
-            report_id: report,
-            person_id: grantee,
-            access,
-          });
-        else if (access === null)
-          await removeRecord(tx, "report_grant", grant.id);
-        else await updateRecord(tx, "report_grant", grant.id, { access });
-      }
+      await settleGrant(tx, held, "report_grant", rows[0], access, {
+        site_id: site,
+        report_id: report,
+        person_id: grantee,
+      });
       return { grants: await grantsOf(client, report) };
     });
 
@@ -398,8 +417,15 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         read: (value) => parseSavedReport({ ...value, access: "owner" }),
         scope: async () => ({ fixed: { site_id: site } }),
         problem: async ({ client }) => {
-          if ((await grantsOf(client, id)).length > 0)
-            return { error: "publish_draft" };
+          const shared = await client.query(
+            `SELECT 1 FROM report_grant
+             WHERE report_id = $1 AND deleted_at IS NULL
+             UNION ALL
+             SELECT 1 FROM report_audience
+             WHERE report_id = $1 AND deleted_at IS NULL`,
+            [id],
+          );
+          if (shared.rowCount) return { error: "publish_draft" };
           return (await recordsHere(client, site, input.definition.charts))
             ? null
             : { error: "record_not_here" };
@@ -558,7 +584,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
     },
 
     grants: (person: string, site: string, report: string) =>
-      asOwner(person, site, report, async ({ client }) => ({
+      asReportOwner<Grants>(pool, person, site, report, async ({ client }) => ({
         grants: await grantsOf(client, report),
       })),
 
