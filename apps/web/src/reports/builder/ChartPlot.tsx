@@ -15,7 +15,12 @@ import {
   YAxis,
 } from "recharts";
 import { type ChartConfig, ChartContainer } from "@/chart.tsx";
-import { colorOf, type Plot, type PlotSeries } from "./plot-model.ts";
+import {
+  colorOf,
+  isolatedValues,
+  type Plot,
+  type PlotSeries,
+} from "./plot-model.ts";
 
 const compact = (value: number) =>
   value.toLocaleString(undefined, {
@@ -118,8 +123,22 @@ export default function ChartPlot({
   const split = new Set(plot.series.map(({ unit }) => unit)).size > 1;
   const axisOf = ({ mark }: PlotSeries) =>
     split && mark === "bar" ? "bars" : "main";
+  const isolated =
+    plot.places.length === 1
+      ? []
+      : plot.series
+          .filter(({ mark }) => mark !== "bar")
+          .map((series) => ({
+            series,
+            key: `${series.key}-isolated`,
+            values: isolatedValues(series.values),
+          }))
+          .filter(({ values }) => values.some((value) => value !== null));
   const data = plot.places.map((_, at) => ({
     at,
+    ...Object.fromEntries(
+      isolated.map(({ key, values }) => [key, values[at] ?? null]),
+    ),
     ...Object.fromEntries(
       plot.series.flatMap(({ key, values, trend }) => [
         [key, values[at] ?? null],
@@ -257,6 +276,23 @@ export default function ChartPlot({
             </Line>
           );
         })}
+        {isolated.map(({ series, key }) => (
+          <Line
+            key={key}
+            {...still}
+            dataKey={key}
+            yAxisId={axisOf(series)}
+            stroke="none"
+            connectNulls={false}
+            dot={{
+              r: 3,
+              fill: colorOf(series.color),
+              strokeWidth: 0,
+              clipDot: false,
+            }}
+            activeDot={false}
+          />
+        ))}
         {plot.series.map((series) =>
           series.trend ? (
             <Line

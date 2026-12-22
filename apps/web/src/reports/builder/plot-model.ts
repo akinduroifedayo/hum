@@ -85,6 +85,16 @@ const SERIES_COLORS: Record<ReportChartColor, string> = {
 export const colorOf = (color: ReportChartColor | null): string =>
   color === null ? "var(--data-last-period)" : SERIES_COLORS[color];
 
+/** Only the readings with a gap on both sides, which no line can reach. */
+export const isolatedValues = (
+  values: PlotSeries["values"],
+): PlotSeries["values"] =>
+  values.map((value, at) =>
+    (values[at - 1] ?? null) === null && (values[at + 1] ?? null) === null
+      ? value
+      : null,
+  );
+
 const PREVIEW_ROWS = 10;
 const NO_AXES: PlotAxes = {
   x: null,
