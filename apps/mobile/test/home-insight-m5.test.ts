@@ -5,6 +5,7 @@ import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
+import type { InsightChoice } from "../src/backlog/insight-choice.ts";
 import { createHomeInsight, homeInsightView } from "../src/home/insight.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
@@ -50,6 +51,7 @@ const answer = (
   after: backlog(as_of, ["1", "2", "3", "4"]),
   insight: { ai: true, hidden: false, offered: true, ...insight },
 });
+type Write = Answer<null, BacklogError>;
 type Read = session.MonitorRead<session.BacklogChangeAnswer>;
 const read = (data = answer()): Read => ({
   kind: "ok",
@@ -65,10 +67,10 @@ const failed: Read = { kind: "failed", reason: "no_connection" };
 async function phone(test: TestContext, first: Read = read()) {
   const server = {
     next: first as Read | Promise<Read>,
-    write: { kind: "ok", value: null } as Answer<null, BacklogError>,
+    write: { kind: "ok", value: null } as Write | Promise<Write>,
     asked: [] as unknown[],
     lost: [] as string[],
-    saved: [] as (boolean | null)[],
+    saved: [] as InsightChoice[],
   };
   const monitor = session.createMonitor({
     reads: {
@@ -91,7 +93,7 @@ async function phone(test: TestContext, first: Read = read()) {
     },
     monitor,
     onLost: (error) => server.lost.push(error),
-    onSaved: (hidden) => server.saved.push(hidden),
+    onSaved: (choice) => server.saved.push(choice),
   });
   test.after(() => {
     monitor.close();
@@ -141,13 +143,58 @@ describe("Home's Insight on the phone", () => {
   it("takes a choice saved in Reports, and passes on its own once saved", async (test) => {
     const { server, insight, view } = await phone(test);
     server.next = failed;
-    await insight.settle(null);
+    await insight.settle({ kind: "dismiss", as_of: NOW });
     assert.equal(view().change, null);
     assert.deepEqual([server.asked, server.saved], [[], []]);
     await insight.setHidden(true);
     server.write = { kind: "unreachable" };
     await insight.setHidden(false);
-    assert.deepEqual(server.saved, [true]);
+    assert.deepEqual(server.saved, [{ kind: "hide", hidden: true }]);
+  });
+
+  it("keeps the current change when Reports dismisses an earlier date", async (test) => {
+    const { server, insight, view } = await phone(test);
+    server.next = failed;
+    await insight.settle({ kind: "dismiss", as_of: THEN });
+    assert.equal(view().change?.after.as_of, NOW);
+    assert.equal(view().hidden, false);
+  });
+
+  it("keeps a newer change that arrived while a dismissal was being saved", async (test) => {
+    const { server, monitor, insight, view } = await phone(test);
+    let saved = (_: Write) => {};
+    server.write = new Promise<Write>((resolve) => {
+      saved = resolve;
+    });
+    const dismissing = insight.dismiss(NOW);
+    server.next = read(answer({}, LATER));
+    await monitor.retry("backlog");
+    server.next = failed;
+    saved({ kind: "ok", value: null });
+    await dismissing;
+    assert.equal(view().change?.after.as_of, LATER);
+    assert.deepEqual(server.saved, [{ kind: "dismiss", as_of: NOW }]);
+  });
+
+  it("stays hidden when a dismissal from Reports settles afterwards", async (test) => {
+    const { server, insight, view } = await phone(test);
+    server.next = failed;
+    await insight.setHidden(true);
+    for (const as_of of [THEN, NOW]) {
+      await insight.settle({ kind: "dismiss", as_of });
+      assert.deepEqual([view().change, view().hidden], [null, true]);
+    }
+  });
+
+  it("follows Hum's next answer over the saved choice, even on the same date", async (test) => {
+    const { server, monitor, insight, view } = await phone(test);
+    server.next = failed;
+    await insight.setHidden(true);
+    assert.equal(view().hidden, true);
+    server.next = read(answer());
+    await monitor.retry("backlog");
+    assert.equal(view().hidden, false);
+    assert.equal(view().change?.after.as_of, NOW);
   });
 
   it("offers a later change that Hum finds material again", async (test) => {
@@ -469,8 +516,8 @@ describe("the Insight in the shell", () => {
 
   it("shares a saved choice between Home and Reports", () => {
     const signedIn = source("SignedIn.tsx");
-    assert.match(signedIn, /homeInsight\.current\?\.settle\(hidden\)/);
-    assert.match(signedIn, /backlogChange\?\.settle\(hidden\)/);
+    assert.match(signedIn, /homeInsight\.current\?\.settle\(choice\)/);
+    assert.match(signedIn, /backlogChange\?\.settle\(choice\)/);
     assert.match(
       signedIn,
       /homeInsight\.current = phoneHome\?\.insight \?\? null;/,

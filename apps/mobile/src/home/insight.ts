@@ -1,14 +1,20 @@
 import type { BacklogChange, Monitor, MonitorState } from "@hum/session";
-import type { Answer } from "../auth/api.ts";
-import type { BacklogChangeApi, BacklogError } from "../backlog/api.ts";
+import {
+  type InsightChoice,
+  type InsightChoiceApi,
+  type SettledInsight,
+  sendInsightChoice,
+  settledFor,
+  settleInsight,
+} from "../backlog/insight-choice.ts";
 import type { ArrangeLoss } from "./arrange.ts";
 
-export type HomeInsightApi = Pick<BacklogChangeApi, "dismiss" | "setInsights">;
+export type HomeInsightApi = InsightChoiceApi;
 
 export interface HomeInsightState {
   work: "busy" | "failed" | null;
   /** A choice Hum saved, until a later reading of Backlog carries it. */
-  settled: { as_of: string; hidden: boolean | null } | null;
+  settled: SettledInsight | null;
 }
 
 export interface HomeInsightView {
@@ -27,11 +33,11 @@ export function homeInsightView(
   const { value, stale } = widgets.backlog;
   if (lost !== null || value === null)
     return { change: null, hidden: false, staleSince: null };
-  const { after, insight } = value.data;
-  const chosen = settled?.as_of === after.as_of ? settled : null;
+  const { insight } = value.data;
+  const chosen = settledFor(settled, value.data);
   return {
     change: chosen ? null : view.insight,
-    hidden: insight.ai && (chosen?.hidden ?? insight.hidden),
+    hidden: insight.ai && (chosen?.insight.hidden ?? insight.hidden),
     staleSince: stale ? value.as_of : null,
   };
 }
@@ -46,8 +52,8 @@ export function createHomeInsight({
   api: HomeInsightApi;
   monitor: Pick<Monitor, "current" | "reread">;
   onLost: (error: ArrangeLoss) => void;
-  /** Tells the phone's other copy of the Insight. Null means dismissed. */
-  onSaved?: ((hidden: boolean | null) => void) | undefined;
+  /** Tells the phone's other copy of the Insight. */
+  onSaved?: ((choice: InsightChoice) => void) | undefined;
 }) {
   let state: HomeInsightState = { work: null, settled: null };
   let closed = false;
@@ -58,25 +64,24 @@ export function createHomeInsight({
     for (const listener of listeners) listener();
   }
 
-  async function settle(hidden: boolean | null): Promise<void> {
+  async function settle(choice: InsightChoice): Promise<void> {
     if (closed) return;
     const reading = monitor.current().widgets.backlog.value;
-    show({ settled: reading && { as_of: reading.data.after.as_of, hidden } });
+    show({
+      settled: settleInsight(state.settled, reading?.data ?? null, choice),
+    });
     await monitor.reread("backlog");
   }
 
-  async function save(
-    ask: () => Promise<Answer<null, BacklogError>>,
-    hidden: boolean | null,
-  ): Promise<void> {
+  async function save(choice: InsightChoice): Promise<void> {
     if (closed || state.work === "busy") return;
     show({ work: "busy" });
-    const answer = await ask();
+    const answer = await sendInsightChoice(api, choice);
     if (closed) return;
     if (answer.kind === "ok") {
-      const settling = settle(hidden);
+      const settling = settle(choice);
       show({ work: null });
-      onSaved?.(hidden);
+      onSaved?.(choice);
       await settling;
       return;
     }
@@ -100,9 +105,8 @@ export function createHomeInsight({
         listeners.delete(listener);
       };
     },
-    /** Dismisses the observation the person saw at `as_of`, not a later one. */
-    dismiss: (as_of: string) => save(() => api.dismiss(as_of), null),
-    setHidden: (hidden: boolean) => save(() => api.setInsights(hidden), hidden),
+    dismiss: (as_of: string) => save({ kind: "dismiss", as_of }),
+    setHidden: (hidden: boolean) => save({ kind: "hide", hidden }),
     close() {
       closed = true;
       listeners.clear();

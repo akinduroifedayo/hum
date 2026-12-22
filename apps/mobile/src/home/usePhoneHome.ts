@@ -3,6 +3,7 @@ import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { backlogApi } from "../backlog/api.ts";
+import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { complianceApi } from "../pm-compliance/api.ts";
 import type { ArrangeLoss } from "./arrange.ts";
 import { homeDefaultsApi } from "./defaults-api.ts";
@@ -32,8 +33,8 @@ export interface PhoneHomeOptions {
   session: Session | null;
   online: boolean;
   onLost: (error: ArrangeLoss) => void;
-  /** A choice about Insights that Hum saved from Home. Null means dismissed. */
-  onInsightSaved: (hidden: boolean | null) => void;
+  /** A choice about Insights that Hum saved from Home. */
+  onInsightSaved: (choice: InsightChoice) => void;
   /** Announces a change made on this phone. It must keep its identity. */
   dataChanged?: (listener: () => void) => () => void;
 }
@@ -120,7 +121,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
         ...latest.current.openers.current,
       }),
       onLost: (error) => latest.current.onLost(error),
-      onInsightSaved: (hidden) => latest.current.onInsightSaved(hidden),
+      onInsightSaved: (choice) => latest.current.onInsightSaved(choice),
       ...(dataChanged ? { dataChanged } : {}),
     });
     setOpened({ key, home: made });

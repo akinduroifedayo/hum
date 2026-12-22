@@ -868,7 +868,7 @@ export function SignedIn({
             api: backlogApi(server, token, siteId),
             now: Date.now,
             onLost: (error) => callbacks.current.onLost(error),
-            onSaved: (hidden) => void homeInsight.current?.settle(hidden),
+            onSaved: (choice) => void homeInsight.current?.settle(choice),
           })
         : null,
     [server, token, siteId, backlogFor],
@@ -900,7 +900,7 @@ export function SignedIn({
     session: __DEV__ && role && session ? previewAs(role, session) : session,
     online: connection === "online" && !networkDown,
     onLost: (error) => callbacks.current.onLost(error),
-    onInsightSaved: (hidden) => void backlogChange?.settle(hidden),
+    onInsightSaved: (choice) => void backlogChange?.settle(choice),
     dataChanged: humWrites.subscribe,
     openers: homeOpeners,
   });

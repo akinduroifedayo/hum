@@ -3,12 +3,18 @@ import {
   type BacklogChangeAnswer,
   type BacklogChangeView,
   type BacklogFollowUp,
-  type BacklogInsight,
   compareBacklog,
   hasSameBacklogOrderRecords,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
 import type { BacklogChangeApi, BacklogError, BacklogRange } from "./api.ts";
+import {
+  type InsightChoice,
+  type SettledInsight,
+  sendInsightChoice,
+  settledFor,
+  settleInsight,
+} from "./insight-choice.ts";
 import { type BacklogCopyStore, backlogCopyStore } from "./store.ts";
 
 export interface BacklogChangeStore
@@ -27,8 +33,8 @@ export interface BacklogChangeStore
   compareNow(): void;
   dismiss(): Promise<void>;
   setHidden(hidden: boolean): Promise<void>;
-  /** Takes a choice Hum saved from Home's Insight. Null means dismissed. */
-  settle(hidden: boolean | null): Promise<void>;
+  /** Takes a choice Hum saved from Home's Insight. */
+  settle(choice: InsightChoice): Promise<void>;
   findCauses(): Promise<void>;
   askFollowUp(question: string): Promise<void>;
 }
@@ -45,8 +51,8 @@ export function backlogChangeStore({
   api: BacklogChangeApi;
   now: () => number;
   onLost: (error: "signed_out" | "session_ended") => void;
-  /** Tells Home's Insight. Null means dismissed. */
-  onSaved?: (hidden: boolean | null) => void;
+  /** Tells Home's Insight. */
+  onSaved?: (choice: InsightChoice) => void;
 }): BacklogChangeStore {
   let range: BacklogRange | null = null;
   const { changed: touch, ...base } = backlogCopyStore<BacklogChangeAnswer>({
@@ -57,18 +63,18 @@ export function backlogChangeStore({
   let closed = false;
   let view: BacklogChangeView | null = null;
   let work: "busy" | "failed" | null = null;
-  let saved: { dates: string; insight: Partial<BacklogInsight> } | null = null;
+  let settled: SettledInsight | null = null;
   let asked: { dates: string; answer: BacklogCauseAnswer } | null = null;
   let followed: BacklogFollowUp | null = null;
   const read = () => {
     const slot = base.read();
     if (!slot.saved) return slot;
     const { value } = slot.saved;
-    const dates = datesOf(value);
-    if (range && dates !== `${range.from}/${range.to}`)
+    if (range && datesOf(value) !== `${range.from}/${range.to}`)
       return { ...slot, saved: null };
-    if (saved?.dates !== dates) return slot;
-    const insight = { ...value.insight, ...saved.insight };
+    const chosen = settledFor(settled, value);
+    if (!chosen) return slot;
+    const insight = { ...value.insight, ...chosen.insight };
     return { ...slot, saved: { ...slot.saved, value: { ...value, insight } } };
   };
   const current = () => read().saved?.value;
@@ -82,23 +88,17 @@ export function backlogChangeStore({
     if (answer.kind === "refused") void base.load(true);
     return answer.kind === "ok" ? answer : null;
   };
-  const settle = async (hidden: boolean | null) => {
+  const settle = async (choice: InsightChoice) => {
     const { saved: copy, status } = base.read();
     if (closed || status === "idle") return;
-    saved = copy && {
-      dates: datesOf(copy.value),
-      insight: { offered: false, ...(hidden === null ? {} : { hidden }) },
-    };
+    settled = settleInsight(settled, copy?.value ?? null, choice);
     touch();
     await base.load(true);
   };
-  const save = async (
-    ask: () => Promise<Answer<null, BacklogError>>,
-    hidden: boolean | null,
-  ) => {
-    if (!(await run(ask))) return;
-    onSaved?.(hidden);
-    await settle(hidden);
+  const save = async (choice: InsightChoice) => {
+    if (!(await run(() => sendInsightChoice(api, choice)))) return;
+    onSaved?.(choice);
+    await settle(choice);
   };
   return {
     ...base,
@@ -137,10 +137,10 @@ export function backlogChangeStore({
     },
     dismiss: async () => {
       const shown = current();
-      if (shown) await save(() => api.dismiss(shown.after.as_of), null);
+      if (shown) await save({ kind: "dismiss", as_of: shown.after.as_of });
     },
     setHidden: async (hidden) => {
-      if (current()) await save(() => api.setInsights(hidden), hidden);
+      if (current()) await save({ kind: "hide", hidden });
     },
     settle,
     findCauses: async () => {

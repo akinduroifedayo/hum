@@ -21,6 +21,7 @@ import {
   siteHomeView,
 } from "@hum/session/site-home";
 import type { SiteMeasure } from "@hum/session/site-performance";
+import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
 import { createHomeInsight, type HomeInsightApi } from "./insight.ts";
 import type { HomeLayoutApi } from "./layout-api.ts";
@@ -65,7 +66,7 @@ export function openPhoneHome({
   reads: PhoneHomeReads;
   access: () => PhoneHomeAccess;
   onLost: (error: ArrangeLoss) => void;
-  onInsightSaved?: (hidden: boolean | null) => void;
+  onInsightSaved?: (choice: InsightChoice) => void;
   /** Announces a change made on this phone. */
   dataChanged?: (listener: () => void) => () => void;
 }) {
