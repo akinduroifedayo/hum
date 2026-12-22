@@ -229,16 +229,32 @@ it("reads the site's own requests and places, and names each refusal", async () 
     `/api/sites/${SITE}/my-requests`,
     `/api/sites/${SITE}/my-requests/labels`,
   ]);
-  assert.deepEqual(await api(404, { error: "not_found" }).read(signal), {
-    kind: "lost",
-    loss: "access",
-  });
-  assert.deepEqual(await api(401, { error: "signed_out" }).read(signal), {
-    kind: "lost",
-    loss: "session",
-  });
+  for (const [status, error, loss] of [
+    [404, "not_found", "access"],
+    [403, "not_allowed", "access"],
+    [403, "role_refused", "access"],
+    [401, "signed_out", "session"],
+    [401, "session_ended", "session"],
+    [401, "guest_access_ended", "session"],
+  ] as const)
+    assert.deepEqual(await api(status, { error }).read(signal), {
+      kind: "lost",
+      loss,
+    });
   assert.deepEqual(await api(500, null).read(signal), {
     kind: "failed",
     reason: "failed",
+  });
+  const otherSite = { ...history(), site_id: "another-site" };
+  assert.deepEqual(await api(200, otherSite).read(signal), {
+    kind: "failed",
+    reason: "failed",
+  });
+  const offline = createMyRequestsApi(SITE, () =>
+    Promise.reject(new TypeError("offline")),
+  );
+  assert.deepEqual(await offline.read(signal), {
+    kind: "failed",
+    reason: "no_connection",
   });
 });

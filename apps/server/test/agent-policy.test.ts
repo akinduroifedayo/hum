@@ -366,6 +366,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       );
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");
+    assert.equal(
+      agentCall("HEAD", "/api/sites/:siteId/my-requests"),
+      "person_only",
+    );
   });
 
   it("refuses a person's own requests and Monitor to an agent's key, through the app, before any service runs", async () => {

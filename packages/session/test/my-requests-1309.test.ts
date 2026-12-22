@@ -115,6 +115,21 @@ describe("read marks", () => {
       true,
     );
   });
+
+  it("stay unread, without stopping the request from opening, when the device can't save", () => {
+    const marks = requestReadMarks(
+      {
+        get: () => null,
+        set: () => {
+          throw new Error("disk full");
+        },
+      },
+      "server",
+      "person",
+    );
+    assert.doesNotThrow(() => marks.markRead("request", ["decision"]));
+    assert.equal(marks.unread("request", ["decision"]), true);
+  });
 });
 
 describe("who has My requests as their whole Home", () => {

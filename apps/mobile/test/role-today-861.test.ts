@@ -443,7 +443,6 @@ describe("Requester: My requests", () => {
         ["earlier", ["r"]],
       ],
     );
-    // Nothing unread isn't an empty history.
     const read = mine({
       requests: { ...requests, unread: noUnread, filter: "unread" },
     });

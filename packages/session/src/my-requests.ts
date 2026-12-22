@@ -1,7 +1,5 @@
 import type { Session } from "./sample-session.ts";
 
-/** A signed-in Requester's own requests on web and phones (#1309): unread marks, filter and whose Home they are. */
-
 export type RequestFilter = "all" | "unread";
 
 /** Whether My requests is the person's whole Home: Requester and nothing else at the current site. */
@@ -48,7 +46,12 @@ export function requestReadMarks(
       }
     },
     markRead(requestId: string, updates: readonly string[]): void {
-      if (updates.length) storage.set(key(requestId), JSON.stringify(updates));
+      if (!updates.length) return;
+      try {
+        storage.set(key(requestId), JSON.stringify(updates));
+      } catch {
+        // A device that can't save the mark still opens the request; it stays unread.
+      }
     },
   };
 }
