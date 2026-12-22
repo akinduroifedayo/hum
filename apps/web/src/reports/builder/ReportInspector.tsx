@@ -80,14 +80,14 @@ function BesidePanel({ title, onCancel, children }: FrameProps) {
     if (active instanceof HTMLElement && !node?.contains(active))
       opener.current = active;
     heading.current?.focus({ preventScroll: true });
-    const escape = (event: KeyboardEvent) => {
+    const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       cancel.current();
     };
-    node?.addEventListener("keydown", escape);
+    node?.addEventListener("keydown", onEscape);
     return () => {
-      node?.removeEventListener("keydown", escape);
+      node?.removeEventListener("keydown", onEscape);
       restoreFocus(opener.current, document, () => pageHeading());
     };
   }, []);

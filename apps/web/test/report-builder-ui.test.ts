@@ -8,9 +8,12 @@ import {
   newReportChart,
   type ReportContent,
   reportBacklogResult,
+  reportComplianceResult,
+  reportMeasureLabel,
   type SavedReport,
 } from "@hum/session";
 import ts from "typescript";
+import { showChartAs } from "../src/reports/builder/builder-edits.ts";
 import {
   createReportAuthor,
   type ReportAuthorApi,
@@ -57,6 +60,9 @@ const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { ReportBuilderView } = await import(
   "../src/reports/builder/ReportBuilder.tsx"
+);
+const { ChartPreview } = await import(
+  "../src/reports/builder/ChartPreview.tsx"
 );
 const { ReportInspector } = await import(
   "../src/reports/builder/ReportInspector.tsx"
@@ -192,6 +198,78 @@ describe("the report builder", () => {
     const html = builder({ preview });
     assert.match(html, /<strong>1 /);
     assert.match(html, /How this is worked out/);
+  });
+
+  it("names both scales and both series of a bar and line chart", () => {
+    const combo = showChartAs(newReportChart(id(6), "pm_compliance"), "combo");
+    assert.ok(combo.measure === "pm_compliance");
+    const { options } = combo;
+    assert.ok(options?.view === "combo");
+    const { axes } = options;
+    const result = reportComplianceResult(
+      {
+        ...combo,
+        options: {
+          ...options,
+          axes: {
+            x: "Day due",
+            y: { ...axes.y, title: "On time rate" },
+            bars: { ...axes.bars, title: "Cycles due" },
+          },
+        },
+      },
+      "2026-12-22T15:00:00.000Z",
+      {
+        range: { from: "2026-12-21", to: "2026-12-22", today: "2026-12-22" },
+        definition: {
+          metric: "On time over due",
+          target: null,
+          route: "Per stop",
+        },
+        cycles: [
+          {
+            pm: {
+              id: id(30),
+              number: "PM-1",
+              name: "Sample plan",
+              kind: "asset",
+              mode: "fixed",
+            },
+            asset: { id: id(21), code: "AST-0001", name: "Filler F-1" },
+            crew: null,
+            cycle: 1,
+            due_on: "2026-12-21",
+            due_reading: null,
+            on: "2026-12-21",
+            outcome: "on_time",
+            still_open: false,
+            work_order: null,
+            done_on: null,
+            window_closed_on: null,
+            days_after_window: null,
+            reason: null,
+            by: null,
+            at: null,
+          },
+        ],
+      },
+    );
+    const html = renderToStaticMarkup(
+      createElement(ChartPreview, {
+        result,
+        name: "On time",
+        timeZone: "America/Chicago",
+      }),
+    );
+    assert.match(
+      html,
+      /<span[^>]*>On time rate<\/span><span[^>]*>Cycles due<\/span>/,
+    );
+    assert.match(html, />Day due<\/p>/);
+    for (const series of ["Due", reportMeasureLabel("pm_compliance")]) {
+      assert.ok(html.includes(`${series}</li>`), `${series} in the legend`);
+      assert.ok(html.includes(`${series}</th>`), `${series} in the table`);
+    }
   });
 
   it("lets the author settle a conflict without losing either side", () => {

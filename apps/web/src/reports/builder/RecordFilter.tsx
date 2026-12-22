@@ -48,8 +48,9 @@ function RecordChoice({
   const missing =
     ready && value !== null && !options.some(({ id }) => id === value);
   return (
-    <div
+    <fieldset
       className="rb-record"
+      aria-label={label}
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
         if (shown === value) return;
@@ -101,7 +102,7 @@ function RecordChoice({
           {t("web.report-builder.filter.clear")}
         </button>
       ) : null}
-    </div>
+    </fieldset>
   );
 }
 

@@ -195,7 +195,7 @@ function drawnPlot(
       ? {
           x: axes.x,
           y: axes.y.title,
-          bars: "bars" in axes ? axes.bars.title : null,
+          bars: options?.view === "combo" ? options.axes.bars.title : null,
           min: axes.y.min,
           max: axes.y.max,
         }
