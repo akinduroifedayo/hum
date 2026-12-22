@@ -186,18 +186,31 @@ describe("Home in the shell", () => {
     );
   });
 
-  it("opens only a job this phone holds, so an empty page never covers Home", () => {
-    const open = shell.match(/const openHeldOrder = [\s\S]*?\n {2}\};/)?.[0];
-    assert.ok(open);
+  it("gets a job this phone lacks, so an empty page never covers Home", () => {
+    const wait = shell.match(
+      /const jobWait = useJobWait<[\s\S]*?\n {2}\}\);/,
+    )?.[0];
+    assert.ok(wait);
+    assert.match(wait, /scope: workOrders \? requestScope : null/);
+    assert.match(wait, /place:\s*rootCovered \|\|[\s\S]*?\? null\s*: tab,/);
     assert.match(
-      open,
-      /orders\.some\(\(order\) => order\.id === open\.id\)\)\s*setWorkOrderOpen/,
+      wait,
+      /holds: \(id\) =>\s*workOrders\?\.orders\.some\(\(order\) => order\.id === id\)/,
+    );
+    assert.match(wait, /onFetch: onRetrySync/);
+    assert.match(wait, /mobile\.home\.m5\.jobAccessChanged/);
+    assert.match(
+      wait,
+      /mobile\.home\.m5\.jobNotHere[\s\S]*?jobWait\.retry\(ended\)/,
     );
     assert.match(
-      open,
-      /else showMessage\(t\("mobile\.home\.m5\.jobNotHere"\)\)/,
+      shell,
+      /openHeldOrder = \(open: WorkOrderPageOpen\) =>\s*jobWait\.ask\(open, tab\)/,
     );
-    assert.match(shell, /openHomeOrder = \(id: string\) =>\s*openHeldOrder\(/);
+    assert.match(
+      shell,
+      /openHomeOrder = \(id: string\) =>\s*openHeldOrder\(\{ kind: "page", id, fromToday: true \}\)/,
+    );
     assert.match(shell, /openPickList: workOrders && openHomeOrder/);
     assert.match(shell, /closePurchase\(\);\s*openHeldOrder\(/);
   });

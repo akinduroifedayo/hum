@@ -65,7 +65,12 @@ import {
   type AskParts,
   useAskPage,
 } from "../ask/AskHum";
-import { askReviewStands, askScopeHere, askWholeSite } from "../ask/session.ts";
+import {
+  askReviewStands,
+  askScopeHere,
+  askWholeSite,
+  CITED_WAIT_MS,
+} from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
@@ -252,6 +257,9 @@ import {
   useShell,
   useShellStatus,
 } from "./ui";
+import { useJobWait } from "./use-job-wait.ts";
+
+type WorkOrderPageOpen = Extract<WorkOrderOpen, { kind: "page" }>;
 
 function ModuleButton({
   label,
@@ -2434,11 +2442,7 @@ function Frame({
   const roleToday = roleInput ? roleTodayOf(roleInput) : null;
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
   // Hum can list a job before its record reaches this phone.
-  const openHeldOrder = (open: Extract<WorkOrderOpen, { kind: "page" }>) => {
-    if (workOrders?.orders.some((order) => order.id === open.id))
-      setWorkOrderOpen(open);
-    else showMessage(t("mobile.home.m5.jobNotHere"));
-  };
+  const openHeldOrder = (open: WorkOrderPageOpen) => jobWait.ask(open, tab);
   const openHomeOrder = (id: string) =>
     openHeldOrder({ kind: "page", id, fromToday: true });
   const showPurchase =
@@ -2678,6 +2682,42 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
+  const gettingJob = t("mobile.ask.gettingJob");
+  const clearGettingJob = () =>
+    setLater((was) => (was?.text === gettingJob ? null : was));
+  const jobWait = useJobWait<WorkOrderPageOpen>({
+    scope: workOrders ? requestScope : null,
+    place:
+      rootCovered || screen || accessibilityHidden || ask?.place === "sheet"
+        ? null
+        : tab,
+    online: status.connection === "online",
+    holds: (id) => workOrders?.orders.some((order) => order.id === id) ?? false,
+    onFetch: onRetrySync,
+    // Outlasts the wait, whose end replaces or clears it.
+    onWait: () => setLater({ text: gettingJob, ms: CITED_WAIT_MS * 2 }),
+    onOpen: (open) => {
+      clearGettingJob();
+      setWorkOrderOpen(open);
+    },
+    onEnd: (why, ended) => {
+      if (why === "left") clearGettingJob();
+      else if (why === "access")
+        setLater({ text: t("mobile.home.m5.jobAccessChanged"), ms: UNDO_MS });
+      else
+        setLater({
+          text: t("mobile.home.m5.jobNotHere"),
+          ms: UNDO_MS,
+          action: {
+            label: t("mobile.home.m5.retry"),
+            onPress: () => {
+              setLater(null);
+              jobWait.retry(ended);
+            },
+          },
+        });
+    },
+  });
   const scanFromRequests =
     !ios &&
     visibleMyRequests &&
