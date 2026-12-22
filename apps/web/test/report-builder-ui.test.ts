@@ -455,7 +455,8 @@ describe("combined records in the builder", () => {
     const html = result({ value: answer, loading: false, problem: null });
     assert.match(html, /Work orders raised [^<]*2026[^<]*<\/li>/);
     assert.match(html, /<li>No filters<\/li>/);
-    assert.match(html, /<li>Records read 22 Dec 2026 · 04:00/);
+    assert.match(html, /Records read 22 Dec 2026 · 04:00/);
+    assert.match(html, /Records read 22 Dec 2026, 04:00/);
     const report = builder(undefined, {
       name: "Open work",
       definition: { charts: [chart], combined: [item] },

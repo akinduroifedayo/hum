@@ -54,6 +54,20 @@ Read back `GET /api/sites/:siteId/backlog`, `/backlog/change` or `/pm-compliance
 
 Retest: `report-formula-library-1275.test.ts` in `apps/web/test` and `report-formulas-1275.test.ts` in `apps/server/test`.
 
+### Combined records
+
+Combined records are live reads, separate from the report's run. Use a second site, and a second reader you can remove from this one.
+
+1. **Build.** As Priya, open "Shift backlog" in the builder and press **Combine records**. Set **Break down by** to **Status (work order)**, add a priority filter and choose who gets credit. Publish and open the report. Under **Combined records**, the card lists "Work orders raised {from} to {to}", its filter and "Records read {time}". Compare its totals with `POST /api/sites/:siteId/report-combinations`, sending the card's settings.
+2. **Own scope.** Change the report's period and filters. The charts follow. The card's dates and filter stay, as the line under the heading says. Remove the card's filter in the builder: it says "No filters".
+3. **Changed settings.** Slow the network and change the card's dates in the builder. The old figures go at once and "Working out the figures…" shows. Go offline and change them again: "No connection." shows with no figures.
+4. **Long lists.** Open **Records behind these figures** on a card with more than 10 work orders. **Work orders: show {count} more** adds up to 10 rows and moves focus to the first new one. The server sends at most 100 rows for everything and 25 for a group or person. Past that, expect "{count} more can’t be listed here."
+5. **What leaves it out.** Press **Export CSV** and check **Export**, **Handover** and **Schedule**: each says the card isn't included. Download a file and confirm it. **Snapshots** says so above **Keep snapshot**.
+6. **Templates.** Under **Manage Shift backlog**, open the section with **Save as a template**. A card that uses only Hum's own fields gives no warning and is in a report started from the template, without its title. Add a second card that filters on an asset-type field and publish: the warning counts one card, and the template leaves that one out.
+7. **Site and access.** Switch sites with the report open: no card or figure from the first site remains. Then keep a two-card report open in the reader's window and remove their access to the site. Press **Refresh**: the report and both cards go.
+
+Retest: `report-combined-1270.test.ts`, `report-builder-ui.test.ts`, `report-delivery-panels.test.ts`, `report-library-m5.test.ts` and `report-viewer-m5.test.ts` in `apps/web/test`, and `report-relationships-1270.test.ts` in `apps/server/test`.
+
 ### Saved drafts and leaving
 
 1. Edit the published report without publishing, wait for the draft to save, and reload. Reopen it from **Views** under "Your unpublished changes" with **Keep editing**. Expect "These are changes you left unpublished." A second reader still sees the published version.
