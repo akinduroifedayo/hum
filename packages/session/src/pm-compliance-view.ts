@@ -4,6 +4,7 @@ import {
   type PmComplianceAsset,
   type PmComplianceCrew,
   type PmComplianceCycle,
+  type PmComplianceLocation,
   type PmComplianceOffPeriod,
   type PmCompliancePeriod,
   type PmCompliancePerson,
@@ -23,10 +24,15 @@ export interface PmComplianceDefinition {
 }
 
 /** `GET /pm-compliance`: the report without its cycles. */
-export type PmComplianceAnswer = Omit<PmComplianceReport, "cycles"> & {
+export type PmComplianceAnswer = Omit<
+  PmComplianceReport,
+  "cycles" | "locations" | "plans"
+> & {
   assets_with_cycles: number;
-  /** Older cached reports predate the optional timeline. */
+  /** Older cached reports predate the optional timeline and breakdowns. */
   periods?: PmCompliancePeriod[];
+  locations?: PmComplianceReport["locations"];
+  plans?: PmComplianceReport["plans"];
   definition: PmComplianceDefinition;
 };
 
@@ -110,12 +116,26 @@ function definition(value: unknown): PmComplianceDefinition {
   };
 }
 
+function location(value: unknown): PmComplianceLocation {
+  const l = obj(value, "location");
+  return {
+    id: str(l.id, "location.id"),
+    name: str(l.name, "location.name"),
+    ...(l.code === undefined ? {} : { code: str(l.code, "location.code") }),
+  };
+}
+
+const optLocation = orNull(location);
+
 function asset(value: unknown): PmComplianceAsset {
   const a = obj(value, "asset");
   return {
     id: str(a.id, "asset.id"),
     name: str(a.name, "asset.name"),
     code: optStr(a.code, "asset.code"),
+    ...(a.location === undefined
+      ? {}
+      : { location: optLocation(a.location, "asset.location") }),
   };
 }
 
@@ -245,6 +265,27 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
       const r = obj(row, "assets[]");
       return { ...totals(r), asset: asset(r.asset) };
     }),
+    ...(b.locations === undefined
+      ? {}
+      : {
+          locations: list(b.locations, "locations").map((row) => {
+            // i18n-ignore: a field path named in a parse error for developers
+            const r = obj(row, "locations[]");
+            return {
+              ...totals(r),
+              location: optLocation(r.location, "location"),
+            };
+          }),
+        }),
+    ...(b.plans === undefined
+      ? {}
+      : {
+          plans: list(b.plans, "plans").map((row) => {
+            // i18n-ignore: a field path named in a parse error for developers
+            const r = obj(row, "plans[]");
+            return { ...totals(r), plan: pm(r.plan) };
+          }),
+        }),
     switched_off: {
       pms: num(off.pms, "switched_off.pms"),
       cycles: num(off.cycles, "switched_off.cycles"),
@@ -357,6 +398,128 @@ function statusOf(c: PmComplianceCycle): PmComplianceCycleStatus {
 
 /** The number a person opened: one outcome, or every due cycle. */
 export type PmComplianceNumber = PmCycleOutcome | "due";
+
+export type PmComplianceRange =
+  | { kind: "days"; days: 7 | 30 | 90 }
+  | { kind: "dates"; from: string; to: string };
+
+export type PmComplianceSubset =
+  | { kind: "crew"; crew: PmComplianceCrew | null }
+  | { kind: "asset"; asset: PmComplianceAsset }
+  | { kind: "location"; location: PmComplianceLocation | null }
+  | { kind: "plan"; plan: PmComplianceCycle["pm"] };
+
+export type PmComplianceGroup = { kind: "site" } | PmComplianceSubset;
+
+export interface PmComplianceScope {
+  number: PmComplianceNumber;
+  group: PmComplianceGroup;
+  period?: { from: string; to: string };
+}
+
+function subsetId(group: PmComplianceSubset): string {
+  switch (group.kind) {
+    case "crew":
+      return group.crew?.id ?? "none";
+    case "asset":
+      return group.asset.id;
+    case "location":
+      return group.location?.id ?? "none";
+    case "plan":
+      return group.plan.id;
+  }
+}
+
+export function pmComplianceQuery(
+  range: PmComplianceRange,
+  scope?: PmComplianceScope,
+): string {
+  const q = new URLSearchParams();
+  if (scope?.period) {
+    q.set("from", scope.period.from);
+    q.set("to", scope.period.to);
+  } else if (range.kind === "days") q.set("days", String(range.days));
+  else {
+    q.set("from", range.from);
+    q.set("to", range.to);
+  }
+  if (scope && scope.number !== "due") q.set("outcome", scope.number);
+  if (scope && scope.group.kind !== "site")
+    q.set(scope.group.kind, subsetId(scope.group));
+  return q.toString();
+}
+
+export function pmComplianceScopeKey(scope: PmComplianceScope): string {
+  const g = scope.group;
+  const who = g.kind === "site" ? "site" : `${g.kind}:${subsetId(g)}`;
+  const key = `${who}/${scope.number}`;
+  return scope.period ? `${key}/${scope.period.from}/${scope.period.to}` : key;
+}
+
+export function pmComplianceGroupTotals(
+  value: Pick<
+    PmComplianceAnswer,
+    "site" | "crews" | "assets" | "locations" | "plans"
+  >,
+  group: PmComplianceGroup,
+): PmComplianceTotals | null {
+  switch (group.kind) {
+    case "site":
+      return value.site;
+    case "crew": {
+      const id = group.crew?.id ?? null;
+      return value.crews.find((r) => (r.crew?.id ?? null) === id) ?? null;
+    }
+    case "asset":
+      return value.assets.find((r) => r.asset.id === group.asset.id) ?? null;
+    case "location": {
+      const id = group.location?.id ?? null;
+      return (
+        value.locations?.find((r) => (r.location?.id ?? null) === id) ?? null
+      );
+    }
+    case "plan":
+      return value.plans?.find((r) => r.plan.id === group.plan.id) ?? null;
+  }
+}
+
+export function pmComplianceGroupCode(group: PmComplianceGroup): string | null {
+  if (group.kind === "location") return group.location?.code ?? null;
+  return group.kind === "plan" ? group.plan.number : null;
+}
+
+export type PmComplianceBreakdownKind = "asset" | "location" | "plan";
+
+export type PmComplianceBreakdownRow = PmComplianceTotals & {
+  id: string;
+  code: string | null;
+  group: PmComplianceSubset;
+};
+
+export function pmComplianceBreakdown(
+  value: Pick<PmComplianceAnswer, "assets" | "locations" | "plans">,
+  kind: PmComplianceBreakdownKind,
+): PmComplianceBreakdownRow[] {
+  const row = (
+    totals: PmComplianceTotals,
+    group: PmComplianceSubset,
+    code: string | null,
+  ) => ({ ...totals, id: subsetId(group), group, code });
+  switch (kind) {
+    case "asset":
+      return value.assets.map(({ asset, ...totals }) =>
+        row(totals, { kind: "asset", asset }, asset.code),
+      );
+    case "location":
+      return (value.locations ?? []).map(({ location, ...totals }) =>
+        row(totals, { kind: "location", location }, location?.code ?? null),
+      );
+    case "plan":
+      return (value.plans ?? []).map(({ plan, ...totals }) =>
+        row(totals, { kind: "plan", plan }, plan.number),
+      );
+  }
+}
 
 /**
  * The cycles a number counts. `due` keeps the counted outcomes; an outcome

@@ -5104,6 +5104,17 @@ export const mobile = {
   "mobile.pm-compliance.assetNote":
     "Lowest first · {shown} of {total} assets. Targets apply to the whole site.",
   "mobile.pm-compliance.showAll": "Show all {total} assets",
+  "mobile.pm-compliance.noLocation": "No location",
+  "mobile.pm-compliance.byLocation": "By location",
+  "mobile.pm-compliance.findLocation": "Find location or code",
+  "mobile.pm-compliance.locationNote":
+    "Lowest first · {shown} of {total} locations, by where each asset is now. Targets apply to the whole site.",
+  "mobile.pm-compliance.showAllLocations": "Show all {total} locations",
+  "mobile.pm-compliance.byPm": "By PM",
+  "mobile.pm-compliance.findPm": "Find PM or ID",
+  "mobile.pm-compliance.pmNote":
+    "Lowest first · {shown} of {total} PMs. A route counts each checkpoint. Targets apply to the whole site.",
+  "mobile.pm-compliance.showAllPms": "Show all {total} PMs",
   "mobile.pm-compliance.rowOnTime": "{onTime} of {due} on time",
   "mobile.pm-compliance.rowLeftOut": "{count} left out",
   "mobile.pm-compliance.off.title": "PMs switched off",

@@ -1,12 +1,17 @@
 import {
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
+  type PmComplianceBreakdownKind,
   type PmComplianceCycle,
   type PmComplianceState,
+  type PmComplianceSubset,
   type PmComplianceSwitchedOff,
   type PmComplianceTotals,
   type PmCycleOutcome,
+  pmComplianceBreakdown,
   pmComplianceCycleLine,
+  pmComplianceGroupCode,
+  pmComplianceGroupTotals,
   pmComplianceScopeCycles,
   siteToday,
   spokenText,
@@ -43,6 +48,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import { CycleTimeline } from "./CycleTimeline";
 import {
+  breakdownText,
   complianceCopy,
   countedNote,
   cycleMeta,
@@ -652,7 +658,6 @@ function ReportPage({
   useEffect(() => {
     if (!online) setSheet(null);
   }, [online]);
-  const [allAssets, setAllAssets] = useState(false);
   const slot = store.summary(pick.shown);
   const copy = slot.saved?.value ?? null;
   const fresh = online && slot.status === "ok";
@@ -718,8 +723,6 @@ function ReportPage({
             fresh={fresh}
             online={online}
             timeZone={timeZone}
-            allAssets={allAssets}
-            onShowAll={() => setAllAssets(true)}
             onChangeRange={() => setSheet("menu")}
             onOpenCycles={openCycles}
             onOpenGroup={(group) => onOpen({ kind: "list", group })}
@@ -915,8 +918,6 @@ function ReportBody({
   fresh,
   online,
   timeZone,
-  allAssets,
-  onShowAll,
   onChangeRange,
   onOpenCycles,
   onOpenGroup,
@@ -925,19 +926,15 @@ function ReportBody({
   fresh: boolean;
   online: boolean;
   timeZone: string;
-  allAssets: boolean;
-  onShowAll: () => void;
   onChangeRange: () => void;
   onOpenCycles: (scope: PmComplianceScope) => void;
-  onOpenGroup: (group: Exclude<PmComplianceGroup, { kind: "site" }>) => void;
+  onOpenGroup: (group: PmComplianceSubset) => void;
 }) {
   const { colors, platform } = useShell();
   const pad = usePad();
   const [explaining, setExplaining] = useState(false);
-  const [findingAsset, setFindingAsset] = useState(false);
   const { site, definition } = copy;
   const shows = look(site.state, fresh);
-  const assets = assetRows(copy.assets, allAssets);
   const siteGroup: PmComplianceGroup = { kind: "site" };
   return (
     <>
@@ -1023,63 +1020,21 @@ function ReportBody({
           {copy.crews.map((row) => (
             <GroupRow
               key={row.crew?.id ?? "none"}
-              name={groupName({ kind: "crew", crew: row.crew })}
+              group={{ kind: "crew", crew: row.crew }}
               totals={row}
-              onPress={() => onOpenGroup({ kind: "crew", crew: row.crew })}
+              onOpen={onOpenGroup}
             />
           ))}
         </Section>
-      ) : null}
-      {copy.assets.length > 7 ? (
-        <View style={pad}>
-          <SecondaryAction
-            label={complianceCopy.findAsset}
-            onPress={() => setFindingAsset(true)}
-          />
-          {findingAsset ? (
-            <OptionSheet
-              title={complianceCopy.byAsset}
-              options={copy.assets.map(({ asset }) => ({
-                id: asset.id,
-                label: asset.name,
-                ...(asset.code ? { detail: asset.code } : {}),
-              }))}
-              onClose={() => setFindingAsset(false)}
-              onPick={(id) => {
-                setFindingAsset(false);
-                const found = copy.assets.find((row) => row.asset.id === id);
-                if (found) onOpenGroup({ kind: "asset", asset: found.asset });
-              }}
-            />
-          ) : null}
-        </View>
       ) : null}
       {copy.assets.length > 0 ? (
-        <Section
-          foldable
-          title={complianceCopy.byAsset}
-          foot={complianceCopy.assetNote(
-            assets.length,
-            copy.assets_with_cycles,
-          )}
-        >
-          {assets.map((row) => (
-            <GroupRow
-              key={row.asset.id}
-              name={row.asset.name}
-              totals={row}
-              onPress={() => onOpenGroup({ kind: "asset", asset: row.asset })}
-            />
-          ))}
-        </Section>
+        <Breakdown kind="asset" copy={copy} onOpen={onOpenGroup} />
       ) : null}
-      {!allAssets && copy.assets.length > PHONE_ASSETS_SHOWN ? (
-        <View style={pad}>
-          <SecondaryAction
-            label={complianceCopy.showAll(copy.assets_with_cycles)}
-            onPress={onShowAll}
-          />
-        </View>
+      {copy.locations?.length ? (
+        <Breakdown kind="location" copy={copy} onOpen={onOpenGroup} />
+      ) : null}
+      {copy.plans?.length ? (
+        <Breakdown kind="plan" copy={copy} onOpen={onOpenGroup} />
       ) : null}
       {copy.switched_off.list.length > 0 ? (
         <Section
@@ -1095,23 +1050,85 @@ function ReportBody({
   );
 }
 
-function GroupRow({
-  name,
-  totals,
-  onPress,
+function Breakdown({
+  kind,
+  copy,
+  onOpen,
 }: {
-  name: string;
-  totals: PmComplianceTotals;
-  onPress: () => void;
+  kind: PmComplianceBreakdownKind;
+  copy: PmComplianceAnswer;
+  onOpen: (group: PmComplianceSubset) => void;
 }) {
+  const pad = usePad();
+  const [all, setAll] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const every = pmComplianceBreakdown(copy, kind);
+  const rows = assetRows(every, all);
+  const words = breakdownText(kind, rows.length, every.length);
+  return (
+    <>
+      {every.length > 7 ? (
+        <View style={pad}>
+          <SecondaryAction
+            label={words.find}
+            onPress={() => setFinding(true)}
+          />
+          {finding ? (
+            <OptionSheet
+              title={words.title}
+              options={every.map((row) => ({
+                id: row.id,
+                label: groupName(row.group),
+                ...(row.code ? { detail: row.code } : {}),
+              }))}
+              onClose={() => setFinding(false)}
+              onPick={(id) => {
+                setFinding(false);
+                const found = every.find((row) => row.id === id);
+                if (found) onOpen(found.group);
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      <Section foldable title={words.title} foot={words.note}>
+        {rows.map((row) => (
+          <GroupRow
+            key={row.id}
+            group={row.group}
+            totals={row}
+            onOpen={onOpen}
+          />
+        ))}
+      </Section>
+      {!all && every.length > PHONE_ASSETS_SHOWN ? (
+        <View style={pad}>
+          <SecondaryAction label={words.showAll} onPress={() => setAll(true)} />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function GroupRow({
+  group,
+  totals,
+  onOpen,
+}: {
+  group: PmComplianceSubset;
+  totals: PmComplianceTotals;
+  onOpen: (group: PmComplianceSubset) => void;
+}) {
+  const detail = [
+    pmComplianceGroupCode(group),
+    totals.rate === null ? complianceCopy.nothingDue : groupRowText(totals),
+  ].filter((part): part is string => part !== null);
   return (
     <InfoRow
-      label={name}
-      detail={
-        totals.rate === null ? complianceCopy.nothingDue : groupRowText(totals)
-      }
+      label={groupName(group)}
+      detail={detail.join(" · ")}
       value={totals.rate === null ? undefined : rateText(totals.rate)}
-      onPress={onPress}
+      onPress={() => onOpen(group)}
     />
   );
 }
@@ -1276,7 +1293,7 @@ function ListPage({
   back,
   onOpen,
 }: {
-  group: Exclude<PmComplianceGroup, { kind: "site" }>;
+  group: PmComplianceSubset;
   slot: Slot<PmComplianceAnswer>;
   timeZone: string;
   online: boolean;
@@ -1285,18 +1302,11 @@ function ListPage({
 }) {
   const pad = usePad();
   const copy = slot.saved?.value ?? null;
-  const totals =
-    copy === null
-      ? null
-      : group.kind === "crew"
-        ? (copy.crews.find(
-            (row) => (row.crew?.id ?? null) === (group.crew?.id ?? null),
-          ) ?? null)
-        : (copy.assets.find((row) => row.asset.id === group.asset.id) ?? null);
+  const totals = copy && pmComplianceGroupTotals(copy, group);
   return (
     <PushedPage
       title={copy ? groupName(group) : complianceCopy.title}
-      detail={totals ? groupDetail(totals) : undefined}
+      detail={totals ? groupDetail(group, totals) : undefined}
       back={back}
     >
       {!online && copy ? (
@@ -1325,10 +1335,16 @@ function ListPage({
   );
 }
 
-function groupDetail(totals: PmComplianceTotals): string {
-  return totals.rate === null
-    ? complianceCopy.nothingDue
-    : `${groupRowText(totals)} · ${rateText(totals.rate)}`;
+function groupDetail(
+  group: PmComplianceSubset,
+  totals: PmComplianceTotals,
+): string {
+  const line =
+    totals.rate === null
+      ? complianceCopy.nothingDue
+      : `${groupRowText(totals)} · ${rateText(totals.rate)}`;
+  const code = pmComplianceGroupCode(group);
+  return code ? `${code} · ${line}` : line;
 }
 
 function CyclesPage({
