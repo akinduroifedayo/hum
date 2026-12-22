@@ -38,6 +38,7 @@ const backlog = (orders: session.BacklogOrder[]): Backlog => ({
   as_of: "2026-12-21T15:00:00.000Z",
   definition: "Definition words.",
   orders,
+  limits: { count: null, hours: null },
 });
 const two = backlog([order("1", "Inspect belt"), order("2", "Fix guard")]);
 const ok = (value: Backlog): Reply => ({ kind: "ok", value });
@@ -219,6 +220,11 @@ const named = (drawn: Drawn, name: string) =>
   drawn.parts
     .filter((p) => typeof p.type === "function" && p.type.name === name)
     .map((p) => p.props);
+const listedOrders = (drawn: Drawn) => {
+  const measureRows = 1;
+  const targetRows = 2;
+  return named(drawn, "InfoRow").slice(measureRows + targetRows);
+};
 
 function screen(
   store: ReturnType<typeof phone>["store"],
@@ -272,18 +278,18 @@ function screen(
 describe("the phone's Backlog page", () => {
   it("shows the count, definition, refresh and every matching order", async () => {
     const drawn = await screen(phone().store).show();
-    const [count, ...rows] = named(drawn, "InfoRow");
+    const [count] = named(drawn, "InfoRow");
     assert.equal(count?.label, "2 work orders");
     assert.equal(
       count?.detail,
-      "Labour hours: 6.0 h · 0 missing estimates · No target set · Last refreshed 21 Dec 2026, 09:00",
+      "Labour hours: 6.0 h · 0 missing estimates · Last refreshed 21 Dec 2026, 09:00",
     );
     assert.equal(
       named(drawn, "Section").find((s) => s.foot)?.foot,
       "Definition words.",
     );
     assert.deepEqual(
-      rows.map((row) => row.label),
+      listedOrders(drawn).map((row) => row.label),
       ["Inspect belt", "Fix guard"],
     );
   });
@@ -318,27 +324,28 @@ describe("the phone's Backlog page", () => {
     all?.onPress();
     const missing = await page.show();
     assert.deepEqual(
-      named(missing, "InfoRow").map((row) => row.label),
-      ["2 work orders", "Fix guard"],
+      listedOrders(missing).map((row) => row.label),
+      ["Fix guard"],
     );
+    assert.equal(named(missing, "InfoRow")[0]?.label, "2 work orders");
     assert.equal(toggle(missing)?.label, "Show all work orders");
 
     answers.next = ok(two);
     await page.show({ covered: true });
     const none = await page.show();
     assert.equal(
-      named(none, "InfoRow")[1]?.label,
+      listedOrders(none)[0]?.label,
       "Every work order has an estimate",
     );
     toggle(none)?.onPress();
     const back = await page.show();
-    assert.equal(named(back, "InfoRow").length, 3);
+    assert.equal(listedOrders(back).length, 2);
     assert.equal(toggle(back), undefined);
   });
 
   it("opens only a work order this phone holds", async () => {
     const page = screen(phone().store);
-    const rows = named(await page.show(), "InfoRow").slice(1);
+    const rows = listedOrders(await page.show());
     assert.equal(rows[0]?.onPress, undefined);
     const open = rows[1]?.onPress;
     assert.ok(typeof open === "function");
@@ -414,7 +421,7 @@ describe("Backlog on the Reports tab", () => {
     const drawn = await page.show();
     assert.equal(reads, 1);
     assert.equal(named(drawn, "PushedPage").length, 0);
-    const open = named(drawn, "InfoRow")[2]?.onPress;
+    const open = listedOrders(drawn)[1]?.onPress;
     assert.ok(typeof open === "function");
     open();
     assert.deepEqual(page.opened, ["2"]);

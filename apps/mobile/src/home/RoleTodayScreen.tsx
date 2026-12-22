@@ -2,6 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   backlogCopy,
   backlogCountText,
+  backlogJudgement,
+  backlogTargetLine,
+  backlogTargetText,
   siteClock,
   spokenText,
 } from "@hum/session";
@@ -937,15 +940,19 @@ function BacklogGroup({
         />
       </Card>
     );
+  const target = backlogTargetText(
+    backlogTargetLine(
+      "count",
+      backlogJudgement(answer.orders, answer.limits, "whole_site").count,
+    ),
+  );
   return (
     <View style={styles.section}>
       <Group>
         <Press
-          label={[
-            backlogCopy.title,
-            backlogCountText(answer),
-            backlogCopy.noTarget,
-          ].join(", ")}
+          label={[backlogCopy.title, backlogCountText(answer), target].join(
+            ", ",
+          )}
           onPress={actions.onOpenBacklog}
           style={styles.row}
         >
@@ -954,7 +961,7 @@ function BacklogGroup({
               {backlogCopy.title}
             </HumText>
             <HumText type="body" color={colors.textSecondary}>
-              {backlogCopy.noTarget}
+              {target}
             </HumText>
           </View>
           <HumText

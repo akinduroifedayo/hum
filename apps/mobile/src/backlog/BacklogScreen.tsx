@@ -3,11 +3,15 @@ import {
   type BacklogMeasure,
   backlogCopy,
   backlogCountText,
+  backlogDefinitionText,
+  backlogJudgement,
   backlogLabourText,
   backlogMissingText,
   backlogOrderFacts,
   backlogRefreshedText,
   backlogShown,
+  backlogTargetLines,
+  backlogTargetText,
 } from "@hum/session";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -21,6 +25,7 @@ import {
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
+import { Icon } from "../shell/icons";
 import { QuietLine } from "../shell/parts";
 import { useShell } from "../shell/ui";
 import { codeOf } from "../work-orders/model.ts";
@@ -157,6 +162,7 @@ function Population({
   openable: ReadonlySet<string> | null;
   onOpenOrder: (id: string) => void;
 }) {
+  const { colors } = useShell();
   const pad = usePad();
   const { orders } = backlog;
   const shown = backlogShown(orders, missingOnly);
@@ -179,17 +185,37 @@ function Population({
           stackLarge
         />
       </View>
-      <Section foot={backlog.definition}>
+      <Section foot={backlogDefinitionText(backlog)}>
         <InfoRow
           plain
           label={first}
           detail={[
             second,
             backlogMissingText(orders),
-            backlogCopy.noTarget,
             backlogRefreshedText(backlog, timeZone),
           ].join(" · ")}
         />
+        {backlogTargetLines(
+          backlogJudgement(orders, backlog.limits, "whole_site"),
+        ).map((line) => (
+          <InfoRow
+            key={line.measure}
+            plain
+            label={line.label}
+            detail={backlogTargetText(line)}
+            trailing={
+              line.tone ? (
+                <Icon
+                  name={line.tone === "amber" ? "warning" : "check"}
+                  size={16}
+                  color={
+                    line.tone === "amber" ? colors.amberText : colors.clearText
+                  }
+                />
+              ) : undefined
+            }
+          />
+        ))}
       </Section>
       {orders.length === 0 ? (
         <View style={pad}>

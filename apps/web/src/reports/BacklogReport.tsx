@@ -4,12 +4,15 @@ import {
   type BacklogOrder,
   backlogCopy,
   backlogCountText,
+  backlogDefinitionText,
   backlogHoursText,
+  backlogJudgement,
   backlogLabourText,
   backlogMissingText,
   backlogOrderFacts,
   backlogRefreshedText,
   backlogShown,
+  backlogTargetLines,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
 import {
@@ -145,9 +148,14 @@ function Population({
   const labour = backlogLabourText(orders);
   const [first, second] =
     measure === "count" ? [count, labour] : [labour, count];
+  const judgement = backlogJudgement(orders, backlog.limits, "whole_site");
+  const fresh = report.online && !report.failed;
+  const lifted = fresh && judgement.lead !== null;
   return (
     <div className="pmc-grid">
-      <section className="pmc-card wash-card">
+      <section
+        className={`pmc-card wash-card${lifted ? " lift is-lifted" : ""}`}
+      >
         <SegmentedControl
           className="pmc-measure"
           aria-label={backlogCopy.measure}
@@ -172,10 +180,28 @@ function Population({
           <span className="pmc-number" aria-hidden="true">
             {measure === "count" ? orders.length : backlogHoursText(orders)}
           </span>
-          <span className="pmc-judgement">
-            <span className="pmc-state">{backlogCopy.noTarget}</span>
-          </span>
         </div>
+        <ul className="pmc-limits">
+          {backlogTargetLines(judgement).map((line) => (
+            <li key={line.measure}>
+              <span>{line.label}</span>
+              {line.target ? (
+                <span className="pmc-target">{line.target}</span>
+              ) : null}
+              <span
+                className={`pmc-state${line.tone ? ` is-${line.tone}` : ""}`}
+              >
+                {line.tone ? (
+                  <Icon
+                    id={line.tone === "amber" ? "warning" : "check-circle"}
+                    size={14}
+                  />
+                ) : null}
+                {line.state}
+              </span>
+            </li>
+          ))}
+        </ul>
         <div className="pmc-card-foot">
           <p>{[second, backlogMissingText(orders)].join(" · ")}</p>
           <p>{backlogRefreshedText(backlog, timeZone)}</p>
@@ -187,7 +213,7 @@ function Population({
         >
           {backlogCopy.howCounted}
         </summary>
-        <p>{backlog.definition}</p>
+        <p>{backlogDefinitionText(backlog)}</p>
       </details>
       {orders.length === 0 ? (
         <QuietLine text={backlogCopy.clear} />

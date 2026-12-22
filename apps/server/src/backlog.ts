@@ -1,13 +1,20 @@
+import { updateRecord, withActor } from "@hum/db";
 import { t } from "@hum/i18n/server";
 import { recordText } from "@hum/i18n/session";
 import {
+  BACKLOG_MEASURES,
   type BacklogAnswer,
+  type BacklogLimitProblem,
+  type BacklogLimits,
+  type BacklogMeasure,
   type BacklogOrder,
   type BacklogPlace,
+  backlogLimitProblem,
   byBacklogOrder,
   isBacklogOrder,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { actAs, mayDo } from "./access.ts";
 import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
@@ -102,6 +109,53 @@ async function ordersAt(
   return orders.sort(byBacklogOrder);
 }
 
+const LIMIT_COLUMNS = {
+  count: "backlog_count_limit",
+  hours: "backlog_hours_limit",
+} as const satisfies Record<BacklogMeasure, string>;
+
+async function limitsOf(
+  db: Pool | PoolClient,
+  site: string,
+  lock = false,
+): Promise<BacklogLimits | null> {
+  const { rows } = await db.query<BacklogLimits>(
+    `SELECT ${LIMIT_COLUMNS.count} AS count, ${LIMIT_COLUMNS.hours}::float8 AS hours
+     FROM site WHERE id = $1 AND deleted_at IS NULL
+     ${lock ? "FOR NO KEY UPDATE" : ""}`,
+    [site],
+  );
+  return rows[0] ?? null;
+}
+
+type LimitRefusal = { error: "bad_request" } & (
+  | { field: BacklogMeasure; problem: BacklogLimitProblem }
+  | { field: "limits"; problem: "missing" }
+);
+
+type SavedLimits =
+  | BacklogLimits
+  | { error: "not_found" | "role_refused" }
+  | LimitRefusal;
+
+function namedLimits(
+  raw: unknown,
+): { named: Partial<BacklogLimits> } | LimitRefusal {
+  const body: Partial<Record<BacklogMeasure, unknown>> =
+    typeof raw === "object" && raw !== null ? raw : {};
+  const named: Partial<BacklogLimits> = {};
+  for (const measure of BACKLOG_MEASURES) {
+    const value = body[measure];
+    if (value === undefined) continue;
+    const problem = backlogLimitProblem(measure, value);
+    if (problem) return { error: "bad_request", field: measure, problem };
+    named[measure] = value as number | null;
+  }
+  return Object.keys(named).length === 0
+    ? { error: "bad_request", field: "limits", problem: "missing" }
+    : { named };
+}
+
 export function createBacklogService({
   pool,
   now = Date.now,
@@ -149,6 +203,8 @@ export function createBacklogService({
             reason: "before_history",
             recorded_from,
           };
+        const limits = await limitsOf(client, site);
+        if (!limits) return { error: "not_found" };
         const orders = await ordersAt(client, site, at);
         return orders === null
           ? {
@@ -157,11 +213,45 @@ export function createBacklogService({
               reason: "incomplete_history",
               recorded_from,
             }
-          : { state: "available", ...scope, orders };
+          : { state: "available", ...scope, orders, limits };
       } finally {
         await client.query("ROLLBACK");
         client.release();
       }
+    },
+
+    async limits(
+      person: string,
+      site: string,
+    ): Promise<BacklogLimits | { error: "not_found" }> {
+      const held = await readablePmSite(pool, person, site);
+      const limits = held && (await limitsOf(pool, site));
+      return limits ?? { error: "not_found" };
+    },
+
+    async saveLimits(
+      person: string,
+      site: string,
+      raw: unknown,
+    ): Promise<SavedLimits> {
+      return withActor(pool, person, async (tx): Promise<SavedLimits> => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "editSites")) return { error: "role_refused" };
+        const read = namedLimits(raw);
+        if ("error" in read) return read;
+        await actAs(tx, held, "editSites");
+        const before = await limitsOf(tx.client, site, true);
+        if (!before) return { error: "not_found" };
+        const after = { ...before, ...read.named };
+        const changes: Record<string, number | null> = {};
+        for (const measure of BACKLOG_MEASURES)
+          if (after[measure] !== before[measure])
+            changes[LIMIT_COLUMNS[measure]] = after[measure];
+        if (Object.keys(changes).length > 0)
+          await updateRecord(tx, "site", site, changes);
+        return after;
+      });
     },
   };
 }

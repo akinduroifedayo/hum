@@ -224,6 +224,8 @@ export const ROUTE_RULES = {
     action: "editSites",
   },
   "GET /api/sites/:siteId/backlog": read,
+  "GET /api/sites/:siteId/backlog-limits": read,
+  "PATCH /api/sites/:siteId/backlog-limits": siteSettings,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {
