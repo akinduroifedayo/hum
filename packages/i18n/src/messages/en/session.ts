@@ -1244,6 +1244,12 @@ export const session = {
     "parts used,part usage,parts usage,used parts,net used",
   "session.report-draft.words.pm_compliance":
     "compliance,pms on time,on-time pms,overdue pms,late pms",
+  "session.report-draft.words.place":
+    "line,lines,area,areas,hall,halls,building,buildings,bay,bays,zone,zones,cell,cells,room,rooms,floor,floors,aisle,aisles,department,departments,workshop,workshops,location,locations,plant,plants,site,sites",
+  "session.report-draft.words.except":
+    "except,excluding,exclude,excludes,without,not,non,don’t,outside,other than,everything but,all but,anything but,instead of,rather than,apart from,aside from,besides,ignore,ignoring,remove,clear,drop",
+  "session.report-draft.words.range": "and,or,to,through,&,+",
+  "session.report-draft.words.leftOut": "excluded,removed,left out",
   "session.report-draft.assumed.measure": "Measured by {measure}.",
   "session.report-draft.assumed.dates":
     "From {from} to {to}. These dates stay fixed.",
@@ -1264,6 +1270,8 @@ export const session = {
   "session.report-draft.assumed.now": "The backlog as it is now.",
   "session.report-draft.assumed.equipment":
     "Only assets whose type is {name} now.",
+  "session.report-draft.assumed.location":
+    "Only {name} and any location inside it.",
   "session.report-draft.assumed.mostFirst": "Most hours first.",
   "session.report-draft.assumed.leastFirst": "Fewest hours first.",
   "session.report-draft.assumed.leftOut":

@@ -131,6 +131,7 @@ export * from "./report-combination.ts";
 export * from "./report-connections.ts";
 export { maintenanceCostPostingId } from "./report-cost.ts";
 export * from "./report-draft.ts";
+export type { DraftLocation } from "./report-draft-place.ts";
 export * from "./report-edits.ts";
 export * from "./report-export.ts";
 export * from "./report-formula.ts";

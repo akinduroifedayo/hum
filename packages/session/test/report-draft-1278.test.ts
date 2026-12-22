@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   AI_FEATURES,
+  type DraftLocation,
   filterReportChart,
   groupReportChart,
   isReportBacklogChart,
@@ -18,6 +19,7 @@ import {
   reportDraftAssumptionText,
   reportDraftFormulaText,
   reportDraftPayload,
+  reportDraftPlace,
   reportDraftReply,
   reportMeasureLabel,
   reportRecordFilters,
@@ -42,6 +44,7 @@ const RELIABILITY = ["downtime", "time_to_repair", "time_between_stops"];
 
 const context = {
   equipment: [MOTOR, PUMP],
+  place: null as DraftLocation | null,
   clock: { time_zone: "Europe/Berlin", now: NOW },
   newId: () => NEW,
 };
@@ -392,6 +395,151 @@ describe("refining a draft", () => {
       assumptions.find(({ kind }) => kind === "days"),
       { kind: "days", days: 30, chosen: false },
     );
+  });
+});
+
+describe("the location an author names", () => {
+  const place = (
+    n: number,
+    name: string,
+    parent: DraftLocation | null = null,
+    live = true,
+  ): DraftLocation => ({
+    id: id(n),
+    name,
+    code: `LOC-${String(n).padStart(4, "0")}`,
+    parent_id: parent?.id ?? null,
+    live,
+  });
+  const PACKAGING = place(20, "Packaging");
+  const FILLING = place(21, "Filling");
+  const LINE_3 = place(22, "Line 3", PACKAGING);
+  const LINE_4 = place(23, "Line 4", PACKAGING);
+  const PACKAGING_DOCK = place(24, "Dock", PACKAGING);
+  const FILLING_DOCK = place(25, "Dock", FILLING);
+  const ANNEX = place(26, "Line 3 Annex", FILLING);
+  const OLD_STORE = place(27, "Old store", null, false);
+  const L8 = place(28, "L8", FILLING);
+  const places = [
+    PACKAGING,
+    FILLING,
+    LINE_3,
+    LINE_4,
+    PACKAGING_DOCK,
+    FILLING_DOCK,
+    ANNEX,
+    OLD_STORE,
+    L8,
+  ];
+  const placeOf = (
+    ask: ReportDraftAsk,
+    equipment = context.equipment,
+  ): string | null => {
+    const found = reportDraftPlace(ask, { places, equipment });
+    return typeof found === "string" ? found : (found.place?.id ?? null);
+  };
+  const onLine3 = filterReportChart(newReportChart(id(8), "backlog_count"), {
+    location: LINE_3.id,
+  });
+
+  it("finds one the site has, by name, code or the place it is in", () => {
+    for (const [words, wanted] of [
+      ["Show Line 3 backlog by priority", LINE_3],
+      ["backlog on line  3, last 30 days", LINE_3],
+      ["Line 3’s backlog", LINE_3],
+      ["Backlog at LOC-0023", LINE_4],
+      ["Line 3 Annex backlog", ANNEX],
+      ["Backlog in Packaging › Line 3", LINE_3],
+      ["Filling dock backlog", FILLING_DOCK],
+      ["L8 backlog", L8],
+    ] as const)
+      assert.equal(placeOf(asking(words)), wanted.id, words);
+    for (const words of [
+      "Backlog by priority",
+      "Backlog as a line chart for 30 days",
+      "Outline 3 ideas",
+    ])
+      assert.equal(placeOf(asking(words)), null, words);
+  });
+
+  it("never guesses when the place is missing, removed or unclear", () => {
+    for (const words of [
+      "Line 7 backlog",
+      "Line 3B backlog",
+      "Line 3-B backlog",
+      "Line B backlog",
+      "L7 backlog",
+      "LOC-0099 backlog",
+      "Hall 2 backlog",
+      "Old store backlog",
+      "Line 3 and Line 7 backlog",
+    ])
+      assert.equal(placeOf(asking(words)), "missing", words);
+    for (const words of [
+      "Dock backlog",
+      "Line 3 and Line 4 backlog",
+      "Line 3 and 4 backlog",
+      "Lines 3 & 4 backlog",
+      "Backlog except for Line 3",
+      "Backlog with Line 3 excluded",
+      "Remove the Line 3 filter",
+    ])
+      assert.equal(placeOf(asking(words)), "unclear", words);
+  });
+
+  it("doesn't read a place in a longer equipment type's name", () => {
+    const machine = { id: id(30), name: "Packaging machine" };
+    const ask = asking("Packaging machines by downtime");
+    assert.equal(placeOf(ask, [machine]), null);
+    assert.equal(placeOf(ask), PACKAGING.id);
+  });
+
+  it("keeps the chart's own until the author names another", () => {
+    const earlier = ["Show Line 4 backlog"];
+    assert.equal(placeOf(asking("By priority", { earlier })), LINE_4.id);
+    assert.equal(placeOf(asking("Line 3 instead", { earlier })), LINE_3.id);
+    const refine = (words: string) =>
+      placeOf(asking(words, { chart: onLine3, earlier }));
+    assert.equal(refine("Use backlog hours"), LINE_3.id);
+    assert.equal(refine("Show Line 4"), LINE_4.id);
+    assert.equal(refine("Show Line 7"), "missing");
+  });
+
+  it("asks for another measure, or refuses a formula, over a wider answer", () => {
+    const here = { ...context, place: LINE_3 };
+    const downtime = reportDraftReply(
+      asking("Line 3 downtime"),
+      { kind: "draft", changes: { measure: "downtime" } },
+      here,
+    );
+    assert.ok(downtime.kind === "ask" && downtime.about === "measure");
+    assert.ok(downtime.choices.includes("backlog_count"));
+    assert.ok(!downtime.choices.includes("downtime"));
+    assert.deepEqual(
+      reportDraftReply(
+        asking("What share of Line 3 is late?", {
+          chart: newReportChart(id(8), "pm_compliance"),
+        }),
+        { kind: "formula", name: "Late share", formula: {} },
+        here,
+      ),
+      { kind: "none", reason: "unavailable" },
+    );
+  });
+
+  it("filters the draft and says so", () => {
+    const made = reportDraftReply(
+      asking("Line 3 backlog"),
+      { kind: "draft", changes: { measure: "backlog_count" } },
+      { ...context, place: LINE_3 },
+    );
+    assert.deepEqual(parseReportDraftReply(wired(made)), made);
+    assert.ok(made.kind === "draft");
+    assert.deepEqual(reportRecordFilters(made.chart), [
+      { field: "location", id: LINE_3.id },
+    ]);
+    const said = made.assumptions.map(reportDraftAssumptionText);
+    assert.ok(said.includes("Only Line 3 and any location inside it."));
   });
 });
 

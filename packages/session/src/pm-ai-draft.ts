@@ -117,8 +117,8 @@ const SAFETY_WORDS = new RegExp(
 export const readsAsSafety = (text: string) =>
   SAFETY_WORDS.test(text.normalize("NFC"));
 
-/** Text as a quote is compared: case, spacing and typographic marks don't count. */
-const comparable = (text: string) =>
+/** Text with its spacing and typographic marks made plain, in its own case. */
+export const plainQuoteText = (text: string) =>
   text
     .normalize("NFKC")
     .replace(/­/g, "")
@@ -127,8 +127,10 @@ const comparable = (text: string) =>
     .replace(/[“”]/g, '"')
     .replace(/[‐-―−]/g, "-")
     .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+    .trim();
+
+/** Text as a quote is compared: case, spacing and typographic marks don't count. */
+const comparable = (text: string) => plainQuoteText(text).toLowerCase();
 
 const WORD = /[\p{L}\p{N}]/u;
 
