@@ -1,0 +1,393 @@
+import { t } from "@hum/i18n/web";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
+import { onChoice } from "../../segments.ts";
+
+const PAUSE_MS = 500;
+
+/** For lists whose items have no id and may repeat: the place is what tells them apart. */
+export const inOrder = <T,>(list: readonly T[]) =>
+  list.map((item, at) => ({ item, at, key: `at-${at}` }));
+
+/** Keeps typing local and hands it over at a pause, so undo takes back words, not letters. */
+function useTyped(value: string, commit: (text: string) => void) {
+  const [text, setText] = useState(value);
+  const pending = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef(commit);
+  latest.current = commit;
+
+  useEffect(() => {
+    clearTimeout(timer.current);
+    pending.current = null;
+    setText((typed) => (typed.trim() === value ? typed : value));
+  }, [value]);
+
+  const send = () => {
+    clearTimeout(timer.current);
+    const typed = pending.current;
+    pending.current = null;
+    if (typed !== null) latest.current(typed.trim());
+  };
+  const flush = useRef(send);
+  flush.current = send;
+  useEffect(() => () => flush.current(), []);
+
+  return {
+    text,
+    type(next: string) {
+      setText(next);
+      pending.current = next;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => flush.current(), PAUSE_MS);
+    },
+    flush: send,
+  };
+}
+
+function Field({
+  id,
+  label,
+  hideLabel = false,
+  help,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  hideLabel?: boolean;
+  help?: ReactNode;
+  error?: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <div className="hum-field rb-field">
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "hum-label"}>
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <p id={`${id}-error`} className="hum-field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {help ? (
+        <p id={`${id}-help`} className="hum-field-help">
+          {help}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const describedBy = (id: string, error: unknown, help: unknown) =>
+  [error ? `${id}-error` : "", help ? `${id}-help` : ""]
+    .filter(Boolean)
+    .join(" ") || undefined;
+
+export function TextField({
+  label,
+  hideLabel,
+  value,
+  placeholder,
+  maxLength,
+  rows,
+  disabled = false,
+  help,
+  error,
+  onCommit,
+}: {
+  label: string;
+  hideLabel?: boolean;
+  value: string;
+  placeholder?: string;
+  maxLength: number;
+  /** More than one line of text. */
+  rows?: number;
+  disabled?: boolean;
+  help?: ReactNode;
+  error?: string | null;
+  onCommit: (text: string) => void;
+}) {
+  const id = useId();
+  const typed = useTyped(value, onCommit);
+  const shared = {
+    id,
+    className: "hum-input",
+    value: typed.text,
+    placeholder,
+    maxLength,
+    disabled,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": describedBy(id, error, help),
+    onBlur: typed.flush,
+  };
+  return (
+    <Field
+      id={id}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      error={error}
+    >
+      {rows ? (
+        <textarea
+          {...shared}
+          rows={rows}
+          onChange={(event) => typed.type(event.target.value)}
+        />
+      ) : (
+        <input
+          {...shared}
+          type="text"
+          autoComplete="off"
+          onChange={(event) => typed.type(event.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** Commits only a number in range; an empty box is null where that is allowed. */
+export function NumberField({
+  label,
+  hideLabel,
+  value,
+  min,
+  max,
+  whole = false,
+  optional = false,
+  placeholder,
+  disabled = false,
+  help,
+  onCommit,
+}: {
+  label: string;
+  hideLabel?: boolean;
+  value: number | null;
+  min: number;
+  max: number;
+  whole?: boolean;
+  optional?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  help?: ReactNode;
+  onCommit: (value: number | null) => void;
+}) {
+  const id = useId();
+  const read = (text: string): number | null | undefined => {
+    if (text.trim() === "") return optional ? null : undefined;
+    const given = Number(text);
+    return Number.isFinite(given) &&
+      given >= min &&
+      given <= max &&
+      (!whole || Number.isInteger(given))
+      ? given
+      : undefined;
+  };
+  const typed = useTyped(value === null ? "" : String(value), (text) => {
+    const given = read(text);
+    if (given !== undefined) onCommit(given);
+  });
+  const error =
+    read(typed.text) === undefined
+      ? t("web.report-builder.numberBetween", { min, max })
+      : null;
+  return (
+    <Field
+      id={id}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      error={error}
+    >
+      <input
+        id={id}
+        className="hum-input"
+        type="text"
+        inputMode={whole ? "numeric" : "decimal"}
+        autoComplete="off"
+        value={typed.text}
+        placeholder={placeholder}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, error, help)}
+        onChange={(event) => typed.type(event.target.value)}
+        onBlur={typed.flush}
+      />
+    </Field>
+  );
+}
+
+export interface Choice<T extends string> {
+  value: T;
+  label: string;
+  disabled?: boolean;
+}
+
+export function SelectField<T extends string>({
+  label,
+  hideLabel,
+  value,
+  choices,
+  disabled = false,
+  help,
+  error,
+  onChange,
+}: {
+  label: string;
+  hideLabel?: boolean;
+  value: T;
+  choices: readonly Choice<T>[];
+  disabled?: boolean;
+  help?: ReactNode;
+  error?: string | null;
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <Field
+      id={id}
+      label={label}
+      hideLabel={hideLabel}
+      help={help}
+      error={error}
+    >
+      <select
+        id={id}
+        className="hum-input"
+        value={value}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, error, help)}
+        onChange={(event) => {
+          const picked = choices.find(
+            (choice) => choice.value === event.target.value,
+          );
+          if (picked) onChange(picked.value);
+        }}
+      >
+        {choices.map((choice) => (
+          <option
+            key={choice.value}
+            value={choice.value}
+            disabled={choice.disabled}
+          >
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+export function SegmentField<T extends string>({
+  label,
+  value,
+  choices,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  choices: readonly Choice<T>[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="hum-field rb-field">
+      <span id={id} className="hum-label">
+        {label}
+      </span>
+      <SegmentedControl
+        aria-labelledby={id}
+        selectedKeys={[value]}
+        isDisabled={disabled}
+        onSelectionChange={onChoice<T>(onChange)}
+      >
+        {choices.map((choice) => (
+          <SegmentedControlItem
+            key={choice.value}
+            id={choice.value}
+            isDisabled={choice.disabled}
+            fitLabel
+          >
+            {choice.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
+  );
+}
+
+/** Two days, handed over once both are there and in order. */
+export function DaysField({
+  label,
+  value,
+  disabled = false,
+  onCommit,
+}: {
+  label: string;
+  value: { from: string; to: string };
+  disabled?: boolean;
+  onCommit: (days: { from: string; to: string }) => void;
+}) {
+  const id = useId();
+  const [days, setDays] = useState(value);
+  const { from, to } = value;
+  useEffect(() => setDays({ from, to }), [from, to]);
+  const wrong = days.from !== "" && days.to !== "" && days.from > days.to;
+  const change = (next: { from: string; to: string }) => {
+    setDays(next);
+    if (next.from !== "" && next.to !== "" && next.from <= next.to)
+      onCommit(next);
+  };
+  return (
+    <fieldset className="rb-days" disabled={disabled}>
+      <legend className="sr-only">{label}</legend>
+      {(["from", "to"] as const).map((end) => (
+        <div className="hum-field rb-field" key={end}>
+          <label htmlFor={`${id}-${end}`} className="hum-label">
+            {t(`web.report-builder.period.${end}`)}
+          </label>
+          <input
+            id={`${id}-${end}`}
+            className="hum-input"
+            type="date"
+            required
+            value={days[end]}
+            aria-invalid={wrong || undefined}
+            aria-describedby={wrong ? `${id}-error` : undefined}
+            onChange={(event) => change({ ...days, [end]: event.target.value })}
+          />
+        </div>
+      ))}
+      {wrong ? (
+        <p id={`${id}-error`} className="hum-field-error" role="alert">
+          {t("web.report-builder.period.wrongOrder")}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
+export function Section({
+  title,
+  open = false,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="rb-section" open={open}>
+      <summary>{title}</summary>
+      <div className="rb-section-body">{children}</div>
+    </details>
+  );
+}
