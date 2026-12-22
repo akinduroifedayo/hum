@@ -87,6 +87,7 @@ function backlogResult(
     site_id: id(9),
     as_of: "2026-12-22T08:00:00.000Z",
     definition: "How Backlog is counted",
+    limits: { count: null, hours: null },
     orders,
   };
   return reportBacklogResult(
