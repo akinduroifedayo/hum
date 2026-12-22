@@ -6045,8 +6045,14 @@ export const mobile = {
   "mobile.reportsOverview.views.sourceDeleted": "Deleted view",
   "mobile.reportsOverview.views.sourceDeletedDetail":
     "Its saved view was deleted, so this pin shows no numbers.",
-  "mobile.reportsOverview.views.homeScope":
-    "Backlog and PM compliance views you pinned. Removing one keeps your saved views.",
+  "mobile.reportsOverview.views.homePinsScope":
+    "Views and report charts you pinned. Removing one keeps your saved views and the report.",
+  "mobile.reportsOverview.views.chartFrom": "Chart from {report}",
+  "mobile.reportsOverview.views.chartUnavailable": "Unavailable chart",
+  "mobile.reportsOverview.views.chartUnavailableDetail":
+    "You can’t open this chart any more, so this pin shows no numbers.",
+  "mobile.reportsOverview.views.unpinChart":
+    "The report and your saved views stay. Filters set on this pin go.",
   "mobile.reportsOverview.views.unpinTitle": "Remove “{name}” from Home?",
   "mobile.reportsOverview.views.unpinLinked":
     "Your saved view stays. Filters set on this pin go.",

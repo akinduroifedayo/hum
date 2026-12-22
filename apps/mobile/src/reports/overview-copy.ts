@@ -7,6 +7,8 @@ import {
   backlogCopy,
   backlogReportCopy,
   type HomePin,
+  type HomeReportPin,
+  homeReportPinName,
   labourTotal,
   type PmComplianceAnswer,
   pmComplianceChange,
@@ -283,7 +285,7 @@ export const viewsCopy = {
   pinCopy: t("mobile.reportsOverview.views.pinCopy"),
   pinCopyDetail: t("mobile.reportsOverview.views.pinCopyDetail"),
   unpin: t("mobile.reportsOverview.views.unpin"),
-  homeScope: t("mobile.reportsOverview.views.homeScope"),
+  homeScope: t("mobile.reportsOverview.views.homePinsScope"),
   unpinTitle: (name: string) =>
     t("mobile.reportsOverview.views.unpinTitle", { name }),
   pinned: t("mobile.reportsOverview.views.pinned"),
@@ -334,13 +336,22 @@ export function viewDetail(row: ViewRow, pinned: boolean): string | undefined {
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-export const pinName = (pin: HomePin): string =>
-  pin.state === "available"
+export function pinName(pin: HomePin | HomeReportPin): string {
+  if ("chart_id" in pin)
+    return pin.state === "available"
+      ? homeReportPinName(pin)
+      : t("mobile.reportsOverview.views.chartUnavailable");
+  return pin.state === "available"
     ? pin.name
     : t("mobile.reportsOverview.views.sourceDeleted");
+}
 
-export const pinDetail = (pin: HomePin): string =>
-  [
+export function pinDetail(pin: HomePin | HomeReportPin): string {
+  if ("chart_id" in pin)
+    return pin.state === "available"
+      ? t("mobile.reportsOverview.views.chartFrom", { report: pin.report_name })
+      : t("mobile.reportsOverview.views.chartUnavailableDetail");
+  return [
     pin.kind === "backlog" ? backlogCopy.title : viewsCopy.pms,
     pin.state === "source_removed"
       ? t("mobile.reportsOverview.views.sourceDeletedDetail")
@@ -348,10 +359,13 @@ export const pinDetail = (pin: HomePin): string =>
         ? t("mobile.reportsOverview.views.linked")
         : t("mobile.reportsOverview.views.copied"),
   ].join(" · ");
+}
 
-export const unpinText = (pin: HomePin): string =>
-  pin.state === "source_removed"
+export function unpinText(pin: HomePin | HomeReportPin): string {
+  if ("chart_id" in pin) return t("mobile.reportsOverview.views.unpinChart");
+  return pin.state === "source_removed"
     ? t("mobile.reportsOverview.views.sourceDeletedDetail")
     : pin.link === "linked"
       ? t("mobile.reportsOverview.views.unpinLinked")
       : t("mobile.reportsOverview.views.unpinCopy");
+}

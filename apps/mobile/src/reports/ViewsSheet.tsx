@@ -5,6 +5,7 @@ import {
   backlogViewSettings,
   type HomePin,
   type HomePinLink,
+  type HomeReportPin,
   MAX_SAVED_VIEW_NAME,
   openSavedBacklogView,
   type PmComplianceViewSettings,
@@ -61,7 +62,7 @@ export interface ViewsSheetProps {
   api: BacklogViewsApi;
   /** Null when the person can't read PM compliance here. */
   pmViews: ComplianceViewsApi | null;
-  pins: Pick<HomePinsApi, "list" | "add" | "remove">;
+  pins: Pick<HomePinsApi, "list" | "reportPins" | "add" | "remove">;
   view: BacklogView;
   /** The published custom reports, above the person's own views. */
   library?: ReactNode;
@@ -98,6 +99,7 @@ export function ViewsSheet({
   const [backlog, setBacklog] = useState<Listed<SavedBacklogView>>(unread);
   const [pms, setPms] = useState<Listed<SavedPmComplianceView>>(unread);
   const [home, setHome] = useState<Listed<HomePin>>(unread);
+  const [charts, setCharts] = useState<Listed<HomeReportPin>>(unread);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | undefined>();
@@ -138,6 +140,7 @@ export function ViewsSheet({
       read(api.list(), setBacklog),
       pmViews ? read(pmViews.list(), setPms) : null,
       read(pins.list(), setHome),
+      read(pins.reportPins(), setCharts),
     ]);
   }, [api, pmViews, pins, ended]);
   useEffect(() => {
@@ -217,11 +220,12 @@ export function ViewsSheet({
       viewsCopy.pinFailed,
     );
   };
-  const unpin = ({ id }: HomePin) =>
+  const unpin = ({ id }: HomePin | HomeReportPin) =>
     change(
       () => pins.remove(id),
       () => {
         setHome((was) => withRows(was, (rows) => dropRow(rows, id)));
+        setCharts((was) => withRows(was, (rows) => dropRow(rows, id)));
         setNotice({ failed: false, body: viewsCopy.unpinned });
       },
       viewsCopy.unpinFailed,
@@ -251,7 +255,7 @@ export function ViewsSheet({
       { text: viewsCopy.cancel, style: "cancel" },
       { text: label, style: "destructive", onPress: run },
     ]);
-  const confirmUnpin = (pinned: HomePin) =>
+  const confirmUnpin = (pinned: HomePin | HomeReportPin) =>
     confirm(
       viewsCopy.unpinTitle(pinName(pinned)),
       unpinText(pinned),
@@ -305,10 +309,10 @@ export function ViewsSheet({
           (each) => each.view.id === menu.id,
         )
       : undefined;
+  const onHome = [...(home.rows ?? []), ...(charts.rows ?? [])];
+  const pinsFailed = home.status === "failed" || charts.status === "failed";
   const placed =
-    menu?.of === "pin"
-      ? home.rows?.find((each) => each.id === menu.id)
-      : undefined;
+    menu?.of === "pin" ? onHome.find((each) => each.id === menu.id) : undefined;
   const linked = row && pinned(row);
   const pinOptions = [
     linked
@@ -354,9 +358,9 @@ export function ViewsSheet({
           {pms.status === "failed" ? retryRow(viewsCopy.pmsFailed) : null}
         </Section>
       ) : null}
-      {home.rows?.length || home.status === "failed" ? (
+      {onHome.length > 0 || pinsFailed ? (
         <Section title={viewsCopy.onHome} foot={viewsCopy.homeScope}>
-          {home.rows?.map((each) => {
+          {onHome.map((each) => {
             const act = () => setMenu({ of: "pin", id: each.id });
             return (
               <InfoRow
@@ -371,7 +375,7 @@ export function ViewsSheet({
               />
             );
           })}
-          {home.status === "failed" ? retryRow(viewsCopy.pinsFailed) : null}
+          {pinsFailed ? retryRow(viewsCopy.pinsFailed) : null}
         </Section>
       ) : null}
       {backlogRows ? (

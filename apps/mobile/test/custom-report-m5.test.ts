@@ -156,6 +156,7 @@ function setUp({ first }: { first?: number } = {}) {
     outdated: false,
     pinsDown: false,
     evidenceDown: false,
+    held: Promise.resolve(),
   };
   let clock = 0;
   let ids = 1000;
@@ -196,6 +197,7 @@ function setUp({ first }: { first?: number } = {}) {
       return ok(run);
     },
     run: async (id) => {
+      await net.held;
       if (net.down) return unreachable;
       const run = runs.get(id);
       return run && reports.has(REPORT) ? ok(run) : refused("not_found");
@@ -210,7 +212,8 @@ function setUp({ first }: { first?: number } = {}) {
     },
     evidence: async (_run, chart, ask) => {
       evidence.push(ask);
-      if (net.evidenceDown) return unreachable;
+      await net.held;
+      if (net.down || net.evidenceDown) return unreachable;
       const given = definition.charts.find(({ id }) => id === chart);
       return given && reports.has(REPORT)
         ? ok(reportEvidencePage(resultOf(given), ask))
@@ -258,6 +261,7 @@ function setUp({ first }: { first?: number } = {}) {
     open,
     finish,
     reports,
+    runs,
     sources,
     cancelled,
     evidence,
@@ -441,6 +445,75 @@ describe("records and linked reports", () => {
     await store.select(CHART, { key: "1" });
     await store.openRecords({ chart: TABLE, group: null });
     assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-1", "WO-2"]);
+  });
+
+  const readings = [
+    { rows: "a whole chart's", chart: CHART, pick: null },
+    { rows: "a connected chart's", chart: TABLE, pick: { key: "1" } },
+  ];
+  for (const { rows, chart, pick } of readings) {
+    const opened = async () => {
+      const page = setUp();
+      await page.store.open(REPORT);
+      await page.store.select(CHART, pick);
+      await settled();
+      return page;
+    };
+
+    it(`shows none of ${rows} loaded rows once sharing is withdrawn`, async () => {
+      const { store, reports } = await opened();
+      const seen: string[] = [];
+      store.subscribe(() => seen.push(...codes(store.records()?.pages ?? [])));
+      reports.delete(REPORT);
+      await store.openRecords({ chart, group: null });
+      await settled();
+      assert.deepEqual(seen, []);
+      assert.equal(store.records(), null);
+      assert.deepEqual(store.state(), { kind: "gone" });
+    });
+
+    it(`shows none of ${rows} loaded rows offline, until Hum answers`, async () => {
+      const { store, net } = await opened();
+      net.down = true;
+      await store.openRecords({ chart, group: null });
+      assert.deepEqual(store.records()?.pages, []);
+      assert.equal(store.records()?.problem, "offline");
+      net.down = false;
+      await store.moreRecords();
+      assert.ok(codes(store.records()?.pages ?? []).includes("WO-1"));
+    });
+
+    it(`drops ${rows} rows that arrive after Records closes`, async () => {
+      const { store, net } = await opened();
+      let answer = () => {};
+      net.held = new Promise<void>((done) => {
+        answer = done;
+      });
+      const reading = store.openRecords({ chart, group: null });
+      assert.deepEqual(store.records()?.pages, []);
+      assert.equal(store.records()?.loading, true);
+      store.closeRecords();
+      answer();
+      await reading;
+      assert.equal(store.records(), null);
+    });
+  }
+
+  it("shows a connected chart's rows as Hum gives them now", async () => {
+    const { store, open, runs } = setUp();
+    await store.open(REPORT);
+    await store.select(CHART, { key: "1" });
+    const { run } = open();
+    assert.ok(run);
+    runs.set(run.id, {
+      ...run,
+      results: definition.charts.map((chart) => {
+        const result = resultOf(chart);
+        return { ...result, backlog: { ...backlog, orders: [order(1, 1)] } };
+      }),
+    });
+    await store.openRecords({ chart: TABLE, group: null });
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-1"]);
   });
 
   it("keeps the records asked for when a page fails, and reads it again", async () => {

@@ -1156,6 +1156,7 @@ describe("the overview on the phone", () => {
   type Menu = { onPress: () => void };
   const noPins: ViewsSheetProps["pins"] = {
     list: async () => ok([]),
+    reportPins: async () => ok([]),
     add: async () => assert.fail("nothing is pinned here"),
     remove: async () => assert.fail("nothing is unpinned here"),
   };
@@ -1340,11 +1341,15 @@ describe("the overview on the phone", () => {
     },
   };
   /** Hum as it holds one person's views and pins. */
-  function hum(pinned: session.HomePin[] = []) {
+  function hum(
+    pinned: session.HomePin[] = [],
+    charts: session.HomeReportPin[] = [],
+  ) {
     const kept = {
       backlog: [savedView(ASSET, "Line 3")],
       pms: [pmSaved],
       pins: pinned,
+      charts,
     };
     const added: [string, session.AddHomePin][] = [];
     const events: string[] = [];
@@ -1377,6 +1382,7 @@ describe("the overview on the phone", () => {
       },
       pins: {
         list: async () => ok(kept.pins),
+        reportPins: async () => ok(kept.charts),
         add: async (id: string, pin: session.AddHomePin) => {
           added.push([id, pin]);
           const had = kept.pins.find((each) => each.id === id);
@@ -1390,6 +1396,7 @@ describe("the overview on the phone", () => {
         },
         remove: async (id: string) => {
           kept.pins = kept.pins.filter((pin) => pin.id !== id);
+          kept.charts = kept.charts.filter((pin) => pin.id !== id);
           events.push("pin removed");
           return ok(undefined);
         },
@@ -1510,6 +1517,90 @@ describe("the overview on the phone", () => {
     assert.deepEqual(events, ["pin removed", "home"]);
     assert.equal(kept.backlog.length, 1);
     assert.equal(row("Line 3")?.detail, undefined);
+  });
+
+  const CHART_ID = "10000000-0000-4000-8000-000000000005";
+  const chartPin: session.HomeReportPin = {
+    id: "chart-pin-1",
+    report_id: "10000000-0000-4000-8000-000000000006",
+    chart_id: CHART_ID,
+    state: "available",
+    report_name: "Sample weekly report",
+    chart: {
+      ...session.newReportChart(CHART_ID, "backlog_count"),
+      title: "Open work by line",
+    },
+    filters: {},
+  };
+
+  it("takes a report chart off Home once confirmed, and keeps every view", async () => {
+    const { api, more, kept, events } = hum(
+      [pinOf("pin-1", "backlog", "copy")],
+      [chartPin],
+    );
+    const { draw, row, pick, confirm, asked } = viewsSheet(api, more);
+    draw();
+    await settle();
+    assert.equal(
+      row("Open work by line")?.detail,
+      "Chart from Sample weekly report",
+    );
+    await pick("Open work by line", "unpin");
+    assert.match(String(asked[0]), /report and your saved views stay/);
+    assert.deepEqual(events, []);
+    await confirm();
+    assert.deepEqual(events, ["pin removed", "home"]);
+    assert.equal(row("Open work by line"), undefined);
+    assert.deepEqual(
+      [kept.charts, kept.pins, kept.backlog, kept.pms].map(
+        ({ length }) => length,
+      ),
+      [0, 1, 1, 1],
+    );
+  });
+
+  it("removes a chart the person can no longer open, without naming its report", async () => {
+    const { id, report_id, chart_id } = chartPin;
+    const { api, more, kept } = hum(
+      [],
+      [{ id, report_id, chart_id, state: "unavailable" }],
+    );
+    const { draw, pick, confirm } = viewsSheet(api, more);
+    draw();
+    await settle();
+    await pick("Unavailable chart", "unpin");
+    await confirm();
+    assert.deepEqual(kept.charts, []);
+  });
+
+  it("keeps a chart pin listed when its removal isn't confirmed", async () => {
+    const { api, more, events } = hum([], [chartPin]);
+    const { draw, row, pick, confirm } = viewsSheet(api, {
+      ...more,
+      pins: { ...more.pins, remove: async () => ({ kind: "unreachable" }) },
+    });
+    draw();
+    await settle();
+    await pick("Open work by line", "unpin");
+    await confirm();
+    assert.ok(row("Open work by line"));
+    assert.equal(named(draw(), "Note")[0]?.tone, "redline");
+    assert.deepEqual(events, ["home"]);
+  });
+
+  it("lists view pins while chart pins don't load, and offers another try", async () => {
+    const { api, more } = hum([pinOf("pin-1", "backlog", "copy")]);
+    const { draw, row } = viewsSheet(api, {
+      ...more,
+      pins: { ...more.pins, reportPins: async () => ({ kind: "unreachable" }) },
+    });
+    draw();
+    await settle();
+    assert.equal(
+      named(draw(), "InfoRow").filter(({ label }) => label === "Line 3").length,
+      2,
+    );
+    assert.equal(row("Your Home pins didn’t load")?.detail, "Try again");
   });
 
   it("warns that a linked pin loses its numbers, then lets the leftover pins go", async () => {

@@ -7,6 +7,7 @@ import {
   REPORT_PAGE_ROWS,
   type ReportChart,
   type ReportDefinition,
+  type ReportEvidenceAsk,
   type ReportEvidencePage,
   type ReportPages,
   type ReportPick,
@@ -24,6 +25,7 @@ import {
   selectReportGroup,
   startReportPages,
 } from "@hum/session";
+import type { Answer } from "../auth/api.ts";
 import type { HomePinsApi } from "../home/pins-api.ts";
 import type {
   CustomReportApi,
@@ -503,6 +505,19 @@ export function customReportStore({
     patch({ ...IDLE, problem: "server_error" });
   }
 
+  function readWhole(
+    runId: string,
+    result: ReportResult,
+  ): Promise<ReportResult | { error: string }> {
+    return completeReportResult<string>(result, async (ask) => {
+      const answer = await api.evidence(runId, result.chart.id, ask);
+      if (answer.kind === "ok") return answer.value;
+      return {
+        error: answer.kind === "refused" ? answer.error.error : "unreachable",
+      };
+    }).catch(() => ({ error: "server_error" }));
+  }
+
   /** Reads the rest of any chart the selection reaches but only starts to show. */
   async function complete(): Promise<void> {
     if (state.kind !== "open" || !state.run) return;
@@ -513,15 +528,7 @@ export function customReportStore({
     );
     for (const { result } of short) {
       const { id } = result.chart;
-      const whole = await completeReportResult(result, async (ask) => {
-        const answer = await api.evidence(runId, id, ask);
-        return answer.kind === "ok"
-          ? answer.value
-          : {
-              error:
-                answer.kind === "refused" ? answer.error.error : "unreachable",
-            };
-      }).catch(() => ({ error: "server_error" }));
+      const whole = await readWhole(runId, result);
       const open: ReaderState = state;
       if (
         open.kind !== "open" ||
@@ -578,6 +585,36 @@ export function customReportStore({
     await run();
   }
 
+  async function readNarrowed(
+    open: OpenReport,
+    runId: string,
+    chart: string,
+    page: ReportEvidenceAsk,
+  ): Promise<Answer<ReportEvidencePage, { error: string }>> {
+    const run = await api.run(runId);
+    if (run.kind !== "ok") return run;
+    const missing = {
+      kind: "refused",
+      error: { error: "not_found" },
+    } as const;
+    const first = run.value.results?.find((each) => each.chart.id === chart);
+    if (!first) return missing;
+    const whole = await readWhole(runId, first);
+    if ("error" in whole)
+      return whole.error === "unreachable"
+        ? { kind: "unreachable" }
+        : { kind: "refused", error: whole };
+    const results = (open.results ?? []).map((each) =>
+      each.chart.id === chart ? whole : each,
+    );
+    const shown = shownCharts({ ...open, results }).find(
+      ({ result }) => result.chart.id === chart,
+    );
+    return shown
+      ? { kind: "ok", value: reportEvidencePage(shown.result, page) }
+      : missing;
+  }
+
   async function readRecords(): Promise<void> {
     if (!records || records.next === null || records.loading) return;
     const open = state;
@@ -596,10 +633,9 @@ export function customReportStore({
       limit: REPORT_PAGE_ROWS,
       ...(ask.group && { group: ask.group }),
     };
-    const { result } = shown;
     const answer =
-      result.source === "unavailable" || !result.page
-        ? { kind: "ok" as const, value: reportEvidencePage(result, page) }
+      shown.effect === "filter"
+        ? await readNarrowed(open, open.run.id, ask.chart, page)
         : await api.evidence(open.run.id, ask.chart, page);
     if (mine !== recordsTurn) return;
     if (answer.kind === "ok")
