@@ -195,10 +195,13 @@ describe("who gets which Today", () => {
   });
 
   it("keeps Manager and Storekeeper on their existing content under the frame", () => {
-    for (const role of ["Manager", "Storekeeper"] as const) {
+    for (const [role, own] of [
+      ["Manager", "site"],
+      ["Storekeeper", "stores"],
+    ] as const) {
       const today = roleTodayOf(input([role]));
       assert.equal(today.frame, "role");
-      assert.deepEqual(kinds(today.sections), ["existing"]);
+      assert.deepEqual(kinds(today.sections), [own, "existing"]);
       assert.deepEqual(today.facts, ["Sample Plant", "Thu 3 Dec"]);
     }
   });
@@ -210,8 +213,10 @@ describe("who gets which Today", () => {
       }),
     );
     assert.deepEqual(kinds(today.sections), [
+      "site",
       "crew",
       "week",
+      "stores",
       "requests",
       "review",
       "existing",
@@ -615,6 +620,63 @@ describe("Supervisor: crew and review", () => {
         ["WO-2", "Late entry"],
       ],
     );
+  });
+});
+
+describe("Admin: work to review", () => {
+  const orders = [order("1", { status: "complete" }), order("2")];
+  const home = (roles: Role[], over: Partial<RoleTodayInput> = {}) =>
+    roleTodayOf(input(roles, { workOrders: { ...work(), orders }, ...over }));
+
+  it("starts an Admin's own Home with it, or says none", () => {
+    const today = home(["Admin"]);
+    assert.equal(today.frame, "existing");
+    assert.deepEqual(kinds(today.sections), ["review"]);
+    const review = section(today.sections, "review");
+    assert.deepEqual(
+      review.rows.map((r) => [r.code, r.reason]),
+      [["WO-1", "Complete"]],
+    );
+    assert.equal(review.lifted, true);
+    assert.equal(today.lift, "approval");
+    const quiet = roleTodayOf(input(["Admin"]));
+    assert.equal(
+      section(quiet.sections, "review").quiet,
+      "No work orders to review",
+    );
+    assert.equal(quiet.lift, null);
+  });
+
+  it("lists it once beside other duties, and gives way to running work", () => {
+    assert.deepEqual(kinds(home(["Admin", "Supervisor"]).sections), [
+      "crew",
+      "review",
+    ]);
+    const running = home(["Admin", "Technician"], { plateInProgress: true });
+    assert.equal(running.frame, "plate");
+    assert.equal(running.lift, "personalWork");
+    assert.equal(section(running.sections, "review").lifted, false);
+  });
+
+  it("lifts nothing from a saved copy", () => {
+    const offline = home(["Admin"], {
+      sync: { syncedAt: NOW.getTime(), online: false, syncError: false },
+    });
+    assert.equal(section(offline.sections, "review").state, "offline-cached");
+    assert.equal(offline.lift, null);
+  });
+
+  it("goes with the right to read, close or settle, and never shows a guest", () => {
+    for (const lost of [
+      home(["Admin"], { may: () => false }),
+      home(["Admin"], { may: (action) => action === "readSiteRecords" }),
+      home(["Admin"], { shown: session(["Admin"], true), guest: true }),
+      home(["Viewer"]),
+      home(["Technician"]),
+    ]) {
+      assert.deepEqual(lost.sections, []);
+      assert.doesNotMatch(JSON.stringify(lost), /WO-1|Pump check/);
+    }
   });
 });
 

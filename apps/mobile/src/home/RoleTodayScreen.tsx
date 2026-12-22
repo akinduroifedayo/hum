@@ -43,6 +43,8 @@ import {
   type CrewMember,
   type CrewStrip,
   insightPlace,
+  type PanelSection,
+  type PendingKind,
   pendingText,
   type RequestRow,
   type RoleSection,
@@ -72,6 +74,8 @@ export interface RoleTodayActions {
   onRetryCrew?: (() => void) | undefined;
   /** `SiteLeadCard`, where the site's measures are read. */
   siteLead?: ((lifted: boolean) => ReactNode) | undefined;
+  /** `RolePanel`, for the groups drawn from Home's own reads. */
+  rolePanel?: ((section: PanelSection) => ReactNode) | undefined;
   /** Today's Home content, for a duty with no data on the phone yet. */
   existing: ReactNode;
   /** `HomePanels`: before the existing content, or after the last group. */
@@ -245,6 +249,10 @@ function SectionView({
       );
     case "siteLead":
       return <>{actions.siteLead?.(section.lifted)}</>;
+    case "site":
+    case "blocked":
+    case "stores":
+      return <>{actions.rolePanel?.(section)}</>;
     case "crew":
       return (
         <CrewGroup section={section} actions={actions} timeZone={timeZone} />
@@ -277,7 +285,7 @@ function Pending({
   rows,
   onRetry,
 }: {
-  kind: Exclude<RoleSection["kind"], "existing" | "siteLead">;
+  kind: PendingKind;
   state: SectionState;
   rows: number;
   onRetry: () => void;

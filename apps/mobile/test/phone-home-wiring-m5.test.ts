@@ -227,12 +227,14 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
       shortages = false,
       plate = false,
       placedAbove = false,
+      kinds = [],
     }: {
       role?: session.Role;
       site?: boolean;
       shortages?: boolean;
       plate?: boolean;
       placedAbove?: boolean;
+      kinds?: readonly RoleSectionKind[];
     } = {},
   ) {
     const held = (value: unknown) => ({
@@ -269,7 +271,7 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
         online: true,
         insight: placedAbove ? null : h(stubs.HomeInsight),
         plate,
-        sections: [],
+        sections: kinds.map((kind) => ({ kind })),
         onAskChart,
       }))
       .at(-1);
@@ -319,6 +321,21 @@ describe("Home's Insight and chart questions beside the layout it opens with", (
         "HomeStart",
         "HomeWidgets",
       ]);
+  });
+
+  it("draws no card again that a group above already draws", () => {
+    assert.deepEqual(
+      names(
+        draw(own, null, {
+          role: "Manager",
+          site: true,
+          shortages: true,
+          placedAbove: true,
+          kinds: ["site", "blocked", "stores", "existing"],
+        }),
+      ),
+      ["HomeStart", "HomeWidgets"],
+    );
   });
 
   it("keeps the Insight over a published layout, which gives way to editing", () => {
@@ -392,42 +409,102 @@ describe("Home's Insight among the role's groups", () => {
   });
 
   it("keeps the crew right under the plate, then the Insight, then the measures", () => {
-    assert.deepEqual(order(["crew", "backlog", "review", "existing"], true), [
-      "crew",
+    assert.deepEqual(
+      order(["crew", "backlog", "site", "review", "existing"], true),
+      ["crew", "insight", "backlog", "site", "review", "panels", "existing"],
+    );
+    assert.deepEqual(order(["backlog", "site", "existing"], true), [
       "insight",
       "backlog",
-      "review",
-      "panels",
-      "existing",
-    ]);
-    assert.deepEqual(order(["backlog", "existing"], true), [
-      "insight",
-      "backlog",
+      "site",
       "panels",
       "existing",
     ]);
   });
 
   it("follows an idle plate, then the measures and the crew", () => {
-    assert.deepEqual(order(["backlog", "crew", "review", "existing"], true), [
-      "insight",
+    assert.deepEqual(
+      order(["backlog", "site", "crew", "review", "existing"], true),
+      ["insight", "backlog", "site", "crew", "review", "panels", "existing"],
+    );
+  });
+
+  it("follows the whole site group, the stores or an Admin's reviews", () => {
+    assert.deepEqual(order(["backlog", "site", "existing"], false), [
       "backlog",
-      "crew",
-      "review",
+      "site",
+      "insight",
       "panels",
       "existing",
     ]);
+    assert.deepEqual(order(["stores", "existing"], false), [
+      "stores",
+      "insight",
+      "panels",
+      "existing",
+    ]);
+    assert.deepEqual(order(["review"], false), ["review", "insight", "panels"]);
   });
 
   it("leaves it to the panels where the main work is there", () => {
-    assert.deepEqual(order(["backlog", "existing"], false), [
-      "backlog",
-      "panels",
-      "existing",
-    ]);
+    assert.deepEqual(order([], false), ["panels"]);
     assert.deepEqual(order([], true), ["panels"]);
   });
 });
+
+for (const platform of ["ios", "android"] as const)
+  describe(`${platform}: a role's own cards among the groups`, () => {
+    const world: World = {
+      platform,
+      fontScale: 1,
+      width: 360,
+      sync: { kind: "synced" } as never,
+    };
+    const card = (name: string) => ({ [name]: () => h("View") })[name];
+
+    it("draws each where the order puts it", () => {
+      const kinds = ["site", "blocked", "stores"] as const;
+      const cards = new Map<string, unknown>(
+        kinds.map((kind) => [kind, card(kind)]),
+      );
+      const drawn = mount(world, "home/RoleTodayScreen.tsx", "RoleSections", {
+        insightPlace,
+        Fragment: "Fragment",
+      })
+        .show(() => ({
+          sections: kinds.map((kind) => ({ kind, above: [] })),
+          timeZone: "UTC",
+          rolePanel: ({ kind }: { kind: string }) => h(cards.get(kind)),
+        }))
+        .at(-1);
+      assert.ok(drawn);
+      const shown = drawn.parts.flatMap(({ type }) =>
+        typeof type === "function" && cards.has(type.name) ? [type.name] : [],
+      );
+      assert.deepEqual(shown, [...kinds]);
+    });
+
+    it("tells the site card which measures are already above it", () => {
+      const SiteCards = card("SiteCards");
+      const onOpenApproval = () => {};
+      const drawn = mount(world, "home/HomePanels.tsx", "RolePanel", {
+        SiteCards,
+        useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
+      })
+        .show(() => ({
+          section: { kind: "site", above: ["pm_compliance", "backlog"] },
+          home: {
+            monitor: { subscribe: () => () => {}, current: () => ({}) },
+            site: {},
+          },
+          onOpenApproval,
+        }))
+        .at(-1);
+      const props = drawn?.parts.find(({ type }) => type === SiteCards)?.props;
+      assert.deepEqual(props?.above, ["pm_compliance", "backlog"]);
+      assert.equal(props?.onOpenApproval, onOpenApproval);
+    });
+  });
 
 describe("Home in the shell", () => {
   const shell = source("shell/PhoneShell.tsx");
@@ -448,7 +525,7 @@ describe("Home in the shell", () => {
     );
     assert.match(
       shell,
-      /tab === "home" && !todaySource && !roleFrame && phoneHome \? \([\s\S]{0,120}homePanels\(\[\], editHome\(true\)\)/,
+      /roleToday && !todaySource && !roleFrame && phoneHome \? \([\s\S]*?<RoleSections\s[\s\S]*?sections=\{existingSections\}[\s\S]*?panels=\{homePanels\(existingSections, editHome\(true\)\)\}/,
     );
   });
 

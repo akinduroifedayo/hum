@@ -180,7 +180,11 @@ describe("PM compliance on a Manager's Home", () => {
     const today = roleTodayOf(
       input(["Manager"], { pmCompliance: slot(answer("below_target")) }),
     );
-    assert.deepEqual(kinds(today.sections), ["pmCompliance", "existing"]);
+    assert.deepEqual(kinds(today.sections), [
+      "pmCompliance",
+      "site",
+      "existing",
+    ]);
     assert.deepEqual(today.facts, ["Sample Plant 02", "Last 30 days"]);
     assert.equal(today.lift, "offTarget");
     const group = compliance(today.sections);
@@ -271,7 +275,7 @@ describe("PM compliance on a Manager's Home", () => {
     const refused = roleTodayOf(
       input(["Manager"], { pmCompliance: slot(null, "gone") }),
     );
-    assert.deepEqual(kinds(refused.sections), ["existing"]);
+    assert.deepEqual(kinds(refused.sections), ["site", "existing"]);
     const planner = roleTodayOf(
       input(["Planner"], { pmCompliance: slot(answer("below_target")) }),
     );
@@ -298,7 +302,7 @@ describe("PM compliance on a Manager's Home", () => {
 
   it("leaves a Manager's Home as it was without the number", () => {
     const today = roleTodayOf(input(["Manager"]));
-    assert.deepEqual(kinds(today.sections), ["existing"]);
+    assert.deepEqual(kinds(today.sections), ["site", "existing"]);
     assert.deepEqual(today.facts, ["Sample Plant 02", "Sat 12 Dec"]);
   });
 });

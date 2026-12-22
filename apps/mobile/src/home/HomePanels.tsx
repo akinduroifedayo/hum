@@ -40,7 +40,7 @@ import { CodeTag, HomeCard, HomeLink } from "./HomeCards";
 import { HomeStart, PublishedWidgets } from "./HomeStart";
 import { HomeWidgets, Line } from "./HomeWidgets";
 import { type AdminLink, adminLinks, type PhoneHome } from "./phone-home.ts";
-import type { RoleSection } from "./role-today.ts";
+import type { PanelSection, RoleSection } from "./role-today.ts";
 import { showsOwnHome } from "./start.ts";
 import { blockedText, storeGroups } from "./stores.ts";
 
@@ -56,7 +56,7 @@ export interface HomePanelsProps {
   insight: ReactNode;
   /** Under the #820 plate, so these cards start with the crew's blocked jobs. */
   plate: boolean;
-  /** What Home already draws, so no measure shows twice. */
+  /** What Home already draws, so no card shows twice. */
   sections: readonly RoleSection[];
   onOpenWorkOrder: (id: string) => void;
   onOpenBacklog: (view: BacklogView) => void;
@@ -102,20 +102,7 @@ export function HomePanels({
     home.arrange.state,
   );
   const held = session.rolesAt[session.currentSiteCode] ?? [];
-  const above = sections.flatMap((section): SiteMeasure[] => {
-    switch (section.kind) {
-      case "pmCompliance":
-        return ["pm_compliance"];
-      case "backlog":
-        return ["backlog"];
-      case "siteLead":
-        return [section.measure];
-      case "existing":
-        return [...(section.withheld ?? [])];
-      default:
-        return [];
-    }
-  });
+  const drawn = new Set(sections.map(({ kind }) => kind));
   const main = plate
     ? "crew"
     : home.site
@@ -126,24 +113,26 @@ export function HomePanels({
   return (
     <View style={styles.stack}>
       {edit}
-      <BlockedCards
-        session={session}
-        monitor={monitor}
-        onOpen={onOpenWorkOrder}
-        onRetry={() => void home.monitor.retry("crew")}
-      />
+      {drawn.has("blocked") ? null : (
+        <BlockedCards
+          session={session}
+          monitor={monitor}
+          onOpen={onOpenWorkOrder}
+          onRetry={() => void home.monitor.retry("crew")}
+        />
+      )}
       {main === "crew" ? insight : null}
-      {home.site ? (
+      {home.site && !drawn.has("site") ? (
         <SiteCards
           site={home.site}
-          above={above}
+          above={[]}
           timeZone={timeZone}
           onOpenWorkOrder={onOpenWorkOrder}
           onOpenApproval={onOpenApproval}
         />
       ) : null}
       {main === "site" ? insight : null}
-      {home.shortages ? (
+      {home.shortages && !drawn.has("stores") ? (
         <StoreCards board={home.shortages} timeZone={timeZone} />
       ) : null}
       {main === "stores" ? insight : null}
@@ -182,6 +171,49 @@ export function HomePanels({
       ) : null}
     </View>
   );
+}
+
+/** A role's own card where `roleTodayOf` orders it among the groups. */
+export function RolePanel({
+  section,
+  home,
+  session,
+  timeZone,
+  onOpenWorkOrder,
+  onOpenApproval,
+}: { section: PanelSection } & Pick<
+  HomePanelsProps,
+  "home" | "session" | "timeZone" | "onOpenWorkOrder" | "onOpenApproval"
+>) {
+  const monitor = useSyncExternalStore(
+    home.monitor.subscribe,
+    home.monitor.current,
+  );
+  switch (section.kind) {
+    case "blocked":
+      return (
+        <BlockedCards
+          session={session}
+          monitor={monitor}
+          onOpen={onOpenWorkOrder}
+          onRetry={() => void home.monitor.retry("crew")}
+        />
+      );
+    case "site":
+      return home.site ? (
+        <SiteCards
+          site={home.site}
+          above={section.above}
+          timeZone={timeZone}
+          onOpenWorkOrder={onOpenWorkOrder}
+          onOpenApproval={onOpenApproval}
+        />
+      ) : null;
+    case "stores":
+      return home.shortages ? (
+        <StoreCards board={home.shortages} timeZone={timeZone} />
+      ) : null;
+  }
 }
 
 function Retry({ text, onRetry }: { text: string; onRetry: () => void }) {
