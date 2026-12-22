@@ -13,7 +13,7 @@
  *   and a request's triage decision, the same way (#575), and the MCP
  *   endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
- *   Backlog and PM compliance views and Home pins and layouts, links, guests and
+ *   Backlog and PM compliance views, Home pins, layouts and start, links, guests and
  *   requesters, managing people and agents, deciding a proposal, and what a
  *   person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
@@ -66,7 +66,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,
   /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance)-views(?:\/|$)/,
-  /^\/api\/sites\/:siteId\/home-(?:pins|layouts)(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/home-(?:pins|layouts|start)(?:\/|$)/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];
 

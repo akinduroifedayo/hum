@@ -247,6 +247,14 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/home-layouts/:surface/draft": read,
   "PUT /api/sites/:siteId/home-layouts/:surface/draft": read,
   "DELETE /api/sites/:siteId/home-layouts/:surface/draft": read,
+  // Preview, start and choice reach only what is published to the person, held
+  // to them and the site by `home-defaults.ts`.
+  "GET /api/sites/:siteId/home-defaults": siteSettings,
+  "GET /api/sites/:siteId/home-defaults/:id": read,
+  "PUT /api/sites/:siteId/home-defaults/:id": siteSettings,
+  "DELETE /api/sites/:siteId/home-defaults/:id": siteSettings,
+  "GET /api/sites/:siteId/home-start": read,
+  "PUT /api/sites/:siteId/home-start": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "GET /api/sites/:siteId/pm-compliance/recovery": read,

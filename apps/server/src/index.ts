@@ -32,6 +32,7 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createLabelsService } from "./labels.ts";
@@ -338,6 +339,7 @@ const services = databaseUrl
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
+      homeDefaults: createHomeDefaultsService({ pool }),
       ask: createAskService({
         pool,
         gateway: createAiGateway({

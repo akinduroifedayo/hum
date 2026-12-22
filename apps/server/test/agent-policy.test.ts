@@ -38,6 +38,7 @@ const SERVICES = [
   "backlogViews",
   "homePins",
   "homeLayouts",
+  "homeDefaults",
   "ask",
   "pmCompliance",
   "pmComplianceViews",
@@ -187,6 +188,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/sites/:siteId/home-layouts/:surface",
         "PUT /api/sites/:siteId/home-layouts/:surface/draft",
         "PUT /api/sites/:siteId/home-pins/:id",
+        "PUT /api/sites/:siteId/home-start",
         "PUT /api/sites/:siteId/pm-compliance-views/:id",
         "PUT /api/work-orders/:id/readiness/:check",
       ],
@@ -238,6 +240,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/pm-compliance-views": "person_only",
       "/api/sites/:siteId/home-layouts/:surface": "person_only",
       "/api/sites/:siteId/home-layouts/:surface/draft": "person_only",
+      "/api/sites/:siteId/home-start": "person_only",
     });
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",

@@ -36,6 +36,7 @@ export * from "./default-pm-text.ts";
 export * from "./documents.ts";
 export * from "./flags.ts";
 export * from "./guests.ts";
+export * from "./home-default.ts";
 export * from "./home-layout.ts";
 export * from "./home-pin.ts";
 export * from "./hum-mark.ts";
