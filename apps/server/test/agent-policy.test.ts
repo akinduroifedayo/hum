@@ -37,6 +37,7 @@ const SERVICES = [
   "backlog",
   "backlogViews",
   "reportBuilder",
+  "reportFormulas",
   "reportRuns",
   "pmCompliance",
   "pmDrafts",
@@ -181,6 +182,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/agents/:id/read-only",
         "PUT /api/notification-settings",
         "PUT /api/sites/:siteId/backlog-views/:id",
+        "PUT /api/sites/:siteId/report-formulas/:id",
         "PUT /api/sites/:siteId/report-templates/:id",
         "PUT /api/sites/:siteId/reports/:id",
         "PUT /api/sites/:siteId/reports/:id/views/:viewId",
@@ -226,6 +228,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/reports": "person_only",
       "/api/sites/:siteId/reports/:id": "person_only",
       "/api/sites/:siteId/reports/:id/views": "person_only",
+      "/api/sites/:siteId/report-formulas": "person_only",
       "/api/sites/:siteId/report-templates": "person_only",
       "/api/sites/:siteId/report-runs/:id": "person_only",
     });

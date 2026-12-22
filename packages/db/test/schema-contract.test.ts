@@ -129,6 +129,7 @@ describe("schema contract", () => {
         "push_device",
         "push_wake",
         "report",
+        "report_formula",
         "report_run",
         "report_template",
         "report_view",
