@@ -11,6 +11,11 @@ export interface ComplianceFile extends KeyValue {
   clear(): void;
 }
 
+export interface ComplianceScope extends CacheScope {
+  /** The roles a copy was read under; another set never reads it back. */
+  access?: string;
+}
+
 export interface ComplianceCache {
   summary(range: string): Saved<PmComplianceAnswer> | null;
   saveSummary(range: string, answer: PmComplianceAnswer, at: number): void;
@@ -34,7 +39,7 @@ export function complianceFileName(server: string, personId: string): string {
 
 export function complianceCache(
   kv: ComplianceFile,
-  scope: CacheScope,
+  scope: ComplianceScope,
 ): ComplianceCache {
   const prefix = `pm-compliance:${scope.siteId}`;
   const read = <T>(key: string, parse: (value: unknown) => T) => {
@@ -46,6 +51,7 @@ export function complianceCache(
         entry.server !== scope.server ||
         entry.personId !== scope.personId ||
         entry.siteId !== scope.siteId ||
+        entry.access !== scope.access ||
         typeof entry.savedAt !== "number"
       )
         return null;
@@ -77,7 +83,7 @@ export function complianceCache(
 export function complianceShelf(open: (name: string) => ComplianceFile | null) {
   const cleared = new Map<string, number>();
   return {
-    cache(scope: CacheScope): ComplianceCache {
+    cache(scope: ComplianceScope): ComplianceCache {
       const name = complianceFileName(scope.server, scope.personId);
       const since = cleared.get(name);
       return complianceCache(

@@ -39,7 +39,6 @@ import {
 } from "../asset-types/ui";
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
-import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
@@ -508,10 +507,19 @@ export interface ComplianceReportProps {
   timeZone: string;
   online: boolean;
   covered: boolean;
+  backLabel: string;
   onClose: () => void;
   onOpenPm:
     | ((pmId: string, back: string, reportBack?: PmsOpen["reportBack"]) => void)
     | null;
+}
+
+export function PmComplianceEntry({ onOpen }: { onOpen: () => void }) {
+  return (
+    <Section bare>
+      <InfoRow label={complianceCopy.title} onPress={onOpen} />
+    </Section>
+  );
 }
 
 export function PmComplianceReport({
@@ -520,6 +528,7 @@ export function PmComplianceReport({
   timeZone,
   online,
   covered,
+  backLabel,
   onClose,
   onOpenPm,
   orderLinks,
@@ -570,7 +579,7 @@ export function PmComplianceReport({
           timeZone={timeZone}
           online={online}
           onChoose={choose}
-          onBack={onClose}
+          back={{ label: backLabel, onPress: onClose }}
           onOpen={open}
         />
       </Layer>
@@ -657,7 +666,7 @@ function ReportPage({
   timeZone,
   online,
   onChoose,
-  onBack,
+  back,
   onOpen,
 }: {
   store: ComplianceStore;
@@ -666,7 +675,7 @@ function ReportPage({
   timeZone: string;
   online: boolean;
   onChoose: (range: PmComplianceRange) => void;
-  onBack: () => void;
+  back: { label: string; onPress: () => void };
   onOpen: (page: CompliancePage) => void;
 }) {
   const { platform } = useShell();
@@ -694,7 +703,7 @@ function ReportPage({
       <PushedPage
         title={complianceCopy.title}
         detail={siteText(siteName)}
-        back={{ label: tabLabels.home, onPress: onBack }}
+        back={back}
       >
         {slot.status === "gone" ? null : (
           <Section>

@@ -326,6 +326,15 @@ describe("the saved copy", () => {
     assert.equal(complianceCache(kv, SCOPE).summary("d7"), null);
   });
 
+  it("is read back only under the roles it was read with", () => {
+    const kv = memory();
+    const planner = { ...SCOPE, access: "Planner" };
+    complianceCache(kv, planner).saveSummary("d30", answer("on_target"), 42);
+    assert.equal(complianceCache(kv, planner).summary("d30")?.savedAt, 42);
+    for (const other of [{ ...SCOPE, access: "Manager" }, SCOPE])
+      assert.equal(complianceCache(kv, other).summary("d30"), null);
+  });
+
   it("drops a copy that no longer parses", () => {
     const kv = memory();
     const cache = complianceCache(kv, SCOPE);
