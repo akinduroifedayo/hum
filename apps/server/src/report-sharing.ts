@@ -1,9 +1,9 @@
 import { createRecord, removeRecord } from "@hum/db";
 import {
   can,
+  type ReportAccessBlock,
   type ReportAudience,
   type ReportAudienceGrant,
-  type ReportAccessBlock,
   type ReportGrantAccess,
   type ReportReader,
   type ReportSharing,
