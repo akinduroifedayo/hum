@@ -908,6 +908,22 @@ it("gives each stop its own hours and work order, and says one is still going on
   );
 });
 
+it("gives a cause to a stop, never to the time between stops or another record", () => {
+  const cause = { key: "jam", text: "Jam" };
+  const stops = [
+    stop(1, "2026-12-20T08:00:00.000Z", "2026-12-20T10:00:00.000Z"),
+    stop(2, "2026-12-21T08:00:00.000Z", "2026-12-21T11:00:00.000Z"),
+  ].map((each) => ({ ...each, cause }));
+  const causes = (result: ReportResult) =>
+    rowsOf(reportDetailCsv(input([result]))).map((row) => row.Cause);
+  const repair = newReportChart(id(9), "time_to_repair");
+  const between = newReportChart(id(9), "time_between_stops");
+  const backlog = newReportChart(id(9), "backlog_count");
+  assert.deepEqual(causes(ofStops(repair, stops)), ["Jam", "Jam"]);
+  assert.deepEqual(causes(ofStops(between, stops)), [""]);
+  assert.deepEqual(causes(ofBacklog(backlog, [order(1)])), [""]);
+});
+
 it("exports a chart's calculation, comparison, pivot and drawn view with its figures", () => {
   const blank = newReportChart(id(9), "pm_compliance");
   assert.ok(blank.measure === "pm_compliance");

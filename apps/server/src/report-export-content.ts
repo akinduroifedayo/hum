@@ -17,6 +17,7 @@ import {
   backlogTargetLine,
   dayIn,
   daysBetween,
+  downtimeCauseText,
   isPriority,
   isReportBacklogChart,
   isReportCostChart,
@@ -572,6 +573,7 @@ const detailColumns = [
   "counted",
   "note",
   "asOf",
+  "cause",
 ] as const;
 type DetailRow = Partial<Record<(typeof detailColumns)[number], ReportCell>>;
 
@@ -623,15 +625,88 @@ const eventOrders = ({ stops }: ReliabilityEvent) =>
     ),
   ].join(", ");
 
-const eventRow = (event: ReliabilityEvent, timeZone: string): DetailRow => ({
-  workOrder: eventOrders(event),
-  asset: backlogAssetText(event.asset),
-  from: sitePhotoTime(event.from, timeZone),
-  to: sitePhotoTime(event.to, timeZone),
-  length: eventHours(event),
-  counted: yesNo(event.counted),
-  note: event.ongoing ? t("server.report-export.stillStopped") : "",
-});
+const stopEvents = (event: ReliabilityEvent): ReliabilityEvent[] =>
+  event.stops.flatMap((stop) => {
+    const { stopped_at, restarted_at } = stop;
+    const end = Date.parse(event.to);
+    const from = Math.max(Date.parse(stopped_at), Date.parse(event.from));
+    const to =
+      restarted_at === null ? end : Math.min(Date.parse(restarted_at), end);
+    return from < to
+      ? [
+          {
+            ...event,
+            from: new Date(from).toISOString(),
+            to: new Date(to).toISOString(),
+            ongoing: restarted_at === null,
+            stops: [stop],
+          },
+        ]
+      : [];
+  });
+
+const shareTime = (a: ReliabilityEvent, b: ReliabilityEvent) =>
+  Date.parse(a.from) < Date.parse(b.to) &&
+  Date.parse(b.from) < Date.parse(a.to);
+
+function causeNames(events: readonly ReliabilityEvent[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const { stops } of events)
+    for (const { cause } of stops)
+      if (cause && !names.has(cause.key))
+        names.set(cause.key, downtimeCauseText(cause));
+  return names;
+}
+
+const eventCauses = (
+  { stops }: ReliabilityEvent,
+  names: ReadonlyMap<string, string>,
+) =>
+  [
+    ...new Set(
+      stops.flatMap(({ cause }) =>
+        cause === undefined
+          ? []
+          : [
+              reportGroupText("cause", {
+                label: cause && (names.get(cause.key) ?? null),
+              }),
+            ],
+      ),
+    ),
+  ].join(", ");
+
+function eventRows(
+  result: Extract<ReportResult, { source: "asset_stops" }>,
+  timeZone: string,
+): DetailRow[] {
+  const { measure, options, pivot } = result.chart;
+  const byStop =
+    pivot !== undefined ||
+    options?.view === "pareto" ||
+    options?.view === "heatmap";
+  const shown = reportEvidence(result).flatMap((event) => {
+    const own = byStop ? stopEvents(event) : [event];
+    return own.map((each) => ({
+      event: each,
+      overlaps: own.some((other) => other !== each && shareTime(other, each)),
+    }));
+  });
+  const names = causeNames(shown.map(({ event }) => event));
+  return shown.map(({ event, overlaps }) => ({
+    workOrder: eventOrders(event),
+    asset: backlogAssetText(event.asset),
+    from: sitePhotoTime(event.from, timeZone),
+    to: sitePhotoTime(event.to, timeZone),
+    length: eventHours(event),
+    cause: measure === "time_between_stops" ? "" : eventCauses(event, names),
+    counted: yesNo(event.counted),
+    note: [
+      ...(event.ongoing ? [t("server.report-export.stillStopped")] : []),
+      ...(overlaps ? [t("server.report-export.stopOverlaps")] : []),
+    ].join("; "),
+  }));
+}
 
 const postingDay = ({ at }: MaintenanceCostPosting, timeZone: string) =>
   dayIn(timeZone, new Date(at));
@@ -689,7 +764,7 @@ function recordRows(
     case "pm_compliance":
       return reportEvidence(result).map(cycleRow);
     case "asset_stops":
-      return reportEvidence(result).map((event) => eventRow(event, timeZone));
+      return eventRows(result, timeZone);
     case "maintenance_cost":
       return reportEvidence(result).map((posting) =>
         postingRow(posting, result.cost),
@@ -733,6 +808,7 @@ export function reportDetailCsv(input: ReportExportInput): string {
     counted: t("server.report-export.column.counted"),
     note: t("server.report-export.column.note"),
     asOf: t("server.report-export.column.asOf", { timeZone }),
+    cause: t("server.report-export.column.cause"),
   };
   const rows = input.results.flatMap((result) => {
     const facts = chartFacts(input, result);

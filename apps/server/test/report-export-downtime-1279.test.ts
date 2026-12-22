@@ -275,8 +275,59 @@ it("exports a Pareto's causes and shares, counting shared time once", () => {
     [OTHER_LABEL, "85.7"],
     ["No cause recorded", "100"],
   ]);
-  assert.equal(detail.length, 2);
+  const shared =
+    "Overlaps another stop of this asset, so their shared time counts once in the total";
+  assert.deepEqual(
+    detail.map((row) => [
+      row["Work order"],
+      row.Cause,
+      row["Length (hours)"],
+      row.Note,
+    ]),
+    [
+      ["WO-3", "No cause recorded", "0.5", ""],
+      ["WO-1", "Jam", "2.5", shared],
+      ["WO-2", OTHER_LABEL, "1.5", shared],
+    ],
+  );
   assert.ok(!JSON.stringify([summary, detail, text, table]).includes(TYPED));
+});
+
+it("lists stops that add up to each Pareto cause, within the dates and under its name", () => {
+  const { summary, detail } = exported(
+    { options: pareto },
+    {
+      stops: [
+        stop(1, { key: "jam", text: "Jam" }, "06T20:00", "07T01:00"),
+        stop(2, { key: "seal", text: "=1+1" }, "06T21:00", "06T23:00"),
+        stop(3, { key: "seal", text: "=1+1" }, "07T03:00", "07T04:00"),
+        stop(4, { key: "jam", text: "Jammed" }, "08T07:00", "08T09:00"),
+      ],
+    },
+  );
+  assert.deepEqual(
+    detail.map((row) => row["Work order"]),
+    ["WO-4", "WO-3", "WO-1"],
+  );
+  const hours = new Map<string, number>();
+  for (const { Cause: cause = "", "Length (hours)": length } of detail)
+    hours.set(cause, (hours.get(cause) ?? 0) + Number(length));
+  assert.deepEqual(
+    [...hours].map(([cause, sum]) => [cause, String(sum)]),
+    valuesOf(summary, DOWNTIME).slice(1),
+  );
+  assert.deepEqual([...hours.keys()], ["Jammed", "'=1+1"]);
+});
+
+it("keeps one detail row for each spell of downtime in an undivided chart", () => {
+  const { detail } = exported({});
+  assert.deepEqual(
+    detail.map((row) => [row["Work order"], row.Cause, row["Length (hours)"]]),
+    [
+      ["WO-3", "No cause recorded", "0.5"],
+      ["WO-1, WO-2", `Jam, ${OTHER_LABEL}`, "3"],
+    ],
+  );
 });
 
 it("keeps the whole total when a Pareto shows only its top causes", () => {
@@ -366,6 +417,59 @@ it("names a pivot's missing causes and shifts for what they are", () => {
     "Total",
     "Outside every shift",
   ]);
+});
+
+it("says how far a pivot's causes, shifts and days add up past their totals", () => {
+  const settings = {
+    rows: [],
+    columns: [],
+    measures: ["downtime"],
+    sort: null,
+    limit: null,
+  } as const;
+  const relief = run(3, "Relief", "07", "07T08:00", "07T16:00");
+  const early = run(4, "Early", "08", "07T22:00", "08T06:00");
+  const past = (groups: string, cause: string, hours: string) =>
+    `Some ${cause} overlap, so the ${groups} add up to ${hours} h more than the totals they are part of`;
+  const top = { keep: "top", count: 1, measure: "downtime" } as const;
+  const cases: [
+    Partial<NonNullable<ReportReliabilityChart["pivot"]>>,
+    typeof shift_runs,
+    string[],
+  ][] = [
+    [{ rows: ["asset"], columns: ["shift"] }, [], []],
+    [{ rows: ["cause"] }, [], [past("causes", "stops", "1")]],
+    [{ rows: ["cause"], limit: top }, [], [past("causes", "stops", "1")]],
+    [
+      { rows: ["cause"], columns: ["shift"] },
+      [relief],
+      [past("causes", "stops", "1"), past("shifts", "shifts", "3")],
+    ],
+    [
+      { rows: ["shift", "cause"] },
+      [relief],
+      [past("shifts", "shifts", "3"), past("causes", "stops", "2")],
+    ],
+    [{ columns: ["day"] }, [early], [past("days", "shifts", "0.5")]],
+  ];
+  for (const [over, more, said] of cases) {
+    const { summary, text } = exported(
+      { pivot: { ...settings, ...over } },
+      { calendar: { time_zone: ZONE, shift_runs: [...shift_runs, ...more] } },
+    );
+    assert.deepEqual(
+      text.filter((each) => /overlap/.test(each)),
+      said,
+    );
+    const [total, ...rest] = summary.filter(
+      (row) => row.Measure === "Pivot table · Asset downtime",
+    );
+    assert.deepEqual(
+      [total?.Value, total?.["How this is counted"]],
+      ["3.5", said.join("; ")],
+    );
+    assert.ok(rest.every((row) => row["How this is counted"] === ""));
+  }
 });
 
 it("exports a downtime line day by day", () => {
