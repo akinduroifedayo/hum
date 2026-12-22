@@ -217,7 +217,11 @@ export type ReportField =
   | "dates"
   | "choose"
   | "source"
-  | "access";
+  | "access"
+  | "favorite"
+  | "tags"
+  | "folder"
+  | "opened";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {

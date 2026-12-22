@@ -248,6 +248,17 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/report-runs": read,
   "GET /api/sites/:siteId/report-runs/:id": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
+  // How a person organizes the reports open to them, held to them and the
+  // site by `report-library.ts`. Only a folder's owner changes or shares it,
+  // and sharing it opens no report.
+  "GET /api/sites/:siteId/report-library": read,
+  "PATCH /api/sites/:siteId/report-library/:id": read,
+  "PUT /api/sites/:siteId/report-folders/:id": read,
+  "DELETE /api/sites/:siteId/report-folders/:id": read,
+  "GET /api/sites/:siteId/report-folders/:id/people": read,
+  "PUT /api/sites/:siteId/report-folders/:id/people/:personId": read,
+  "DELETE /api/sites/:siteId/report-folders/:id/people/:personId": read,
+  "GET /api/sites/:siteId/report-folders/:id/reports/:reportId/rights": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {

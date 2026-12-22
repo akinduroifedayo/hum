@@ -132,7 +132,7 @@ async function recordsHere(
 }
 
 /** The report as published, if it is the person's own or shared with them now. */
-async function openReport(
+export async function openReport(
   db: Db,
   person: string,
   site: string,
