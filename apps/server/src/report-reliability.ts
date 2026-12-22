@@ -34,19 +34,23 @@ async function stopsAt(
   site: string,
   since: string,
   until: string,
+  assetType: string | null,
 ): Promise<ReliabilityStop[]> {
   const { rows } = await db.query<StopRow>(
     `SELECT d.id, d.asset_id, d.stopped_at, d.restarted_at, d.work_order_id,
        w.code AS work_order_code
      FROM asset_downtime d JOIN work_order w ON w.id = d.work_order_id
      WHERE d.site_id = $1 AND d.deleted_at IS NULL AND d.stopped_at < $3
+       AND ($4::uuid IS NULL OR EXISTS (
+         SELECT 1 FROM asset a
+         WHERE a.id = d.asset_id AND a.asset_type_id = $4))
        AND EXISTS (
          SELECT 1 FROM asset_downtime r
          WHERE r.asset_id = d.asset_id AND r.site_id = d.site_id
            AND r.deleted_at IS NULL AND r.stopped_at < $3
            AND (r.restarted_at IS NULL OR r.restarted_at >= $2))
      ORDER BY d.stopped_at, d.id`,
-    [site, since, until],
+    [site, since, until, assetType],
   );
   return rows.map((row) => ({
     id: row.id,
@@ -146,6 +150,8 @@ export function createReliabilityService({
       person: string,
       site: string,
       query: { days?: string; from?: string; to?: string },
+      /** Only stops of assets that are this type now; null for every asset. */
+      assetType: string | null = null,
     ): Promise<
       | ReliabilityAnswer
       | { error: "not_found" }
@@ -178,7 +184,7 @@ export function createReliabilityService({
         const periods = reliabilityPeriods(range, clock, at.time_zone);
         const since = periods.previous.starts_at;
         const stops = reliabilityStopsNeeded(
-          await stopsAt(client, site, since, periods.period.ends_at),
+          await stopsAt(client, site, since, periods.period.ends_at, assetType),
           since,
           as_of,
         );

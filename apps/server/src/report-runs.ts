@@ -305,8 +305,10 @@ export function createReportRuns({
     const cyclesIn = perDates((dates) =>
       pmCompliance.cycles(person, site, daysAsked(dates)),
     );
-    const stops = perDates((dates) =>
-      reliability.read(person, site, daysAsked(dates)),
+    const stops = remembered(
+      (ask: { dates: ReportDates; asset_type: string | null }) =>
+        reliability.read(person, site, daysAsked(ask.dates), ask.asset_type),
+      now,
     );
     const costs = perDates((dates) =>
       maintenanceCost.read(person, site, dates),
@@ -422,7 +424,10 @@ export function createReportRuns({
       const dates = await daysOf(chart.dates);
       if (!dates) return null;
       if (isReportReliabilityChart(chart)) {
-        const { as_of, answer } = await stops(dates);
+        const { as_of, answer } = await stops({
+          dates,
+          asset_type: chart.filters.asset_type ?? null,
+        });
         return "error" in answer
           ? refusedChart(chart, as_of, answer)
           : reportReliabilityResult(chart, answer);

@@ -102,6 +102,8 @@ function refusalOf(err: unknown, table: string): ReportRefusal {
 
 const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
   asset: "SELECT id FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2",
+  asset_type: `SELECT t.id FROM asset_type t JOIN site s ON s.id = $2
+     WHERE t.id = ANY($1::uuid[]) AND t.organisation_id = s.organisation_id`,
   location:
     "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
   crew: "SELECT id FROM site_crew WHERE id = ANY($1::uuid[]) AND site_id = $2",
@@ -121,7 +123,8 @@ const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
                         OR w.assignee_ids @> to_jsonb(p.id::text))))`,
 };
 
-async function recordsHere(
+/** Whether every record a chart's filters name belongs to the site. */
+export async function recordsHere(
   db: Db,
   site: string,
   records: ReturnType<typeof reportRecordFilters>,
