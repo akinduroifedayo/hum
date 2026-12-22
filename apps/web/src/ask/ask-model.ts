@@ -45,13 +45,11 @@ export const wholeSiteScope = (source: AskFilterSource): AskScope => ({
   from: null,
 });
 
-/** The whole-site Backlog change, on the two dates it shows. */
-export const backlogChangeScope = ({ from, to }: BacklogRange): AskScope => ({
-  source: "backlog",
-  filters: openingBacklogView.filters,
-  from,
-  to,
-});
+/** The Backlog report's jobs as filtered, on the two dates its change shows. */
+export const backlogChangeScope = (
+  { from, to }: BacklogRange,
+  filters: BacklogFilters,
+): AskScope => ({ source: "backlog", filters, from, to });
 
 /**
  * What the Backlog report's own list is asked on: the dates it was opened with
