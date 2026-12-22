@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  type BacklogLimits,
   type BacklogOrder,
   type BacklogView,
   backlogChoices,
@@ -10,9 +11,13 @@ import {
   backlogNoneMissingText,
   backlogOrderCells,
   backlogReport,
+  backlogReportCopy,
+  backlogSelectionDefinition,
+  backlogTargetLines,
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
+  judgeBacklogSelection,
   measureBacklogBy,
   openBacklogGroup,
   openingBacklogView,
@@ -64,6 +69,8 @@ const orders = [
 const ids = (list: readonly BacklogOrder[]) => list.map((o) => o.id);
 const report = (view: BacklogView) => backlogReport(orders, view);
 const start = openingBacklogView;
+const NONE: BacklogLimits = { count: null, hours: null };
+const tied: BacklogLimits = { count: 2, hours: 6 };
 
 describe("Backlog filters", () => {
   it("starts on the whole site", () => {
@@ -205,10 +212,51 @@ describe("Backlog presentations", () => {
     assert.equal(shown.scope, "site");
     assert.ok(shown.groups.every((group) => group.scope === "subset"));
     assert.equal(shown.evidence.scope, "subset");
-    assert.equal(backlogTargetText("site"), "No target set");
+    for (const limits of [NONE, tied])
+      for (const part of [...shown.groups, shown.evidence])
+        assert.equal(judgeBacklogSelection(part, limits), null);
+    const whole = judgeBacklogSelection(shown, NONE);
+    assert.ok(whole);
+    assert.deepEqual(backlogTargetLines(whole).map(backlogTargetText), [
+      "No target set",
+      "No target set",
+    ]);
     assert.equal(
-      backlogTargetText("subset"),
+      backlogReportCopy.targetSubset,
       "Targets apply to the whole site",
+    );
+  });
+
+  it("judges the whole site alike in every presentation, the count first on a tie", () => {
+    for (const as of ["headline", "bars", "table"] as const)
+      for (const measure of ["count", "hours"] as const) {
+        const view = measureBacklogBy(showBacklogAs(start, as), measure);
+        assert.deepEqual(judgeBacklogSelection(report(view), tied), {
+          count: { state: "off_target", limit: 2 },
+          hours: { state: "off_target", limit: 6 },
+          lead: "count",
+        });
+      }
+  });
+
+  it("gives filtered orders no judgement and no target in the definition", () => {
+    const backlog = {
+      state: "available",
+      site_id: "site-1",
+      as_of: "2026-12-21T15:00:00.000Z",
+      definition: "Counts work orders.",
+      orders,
+      limits: tied,
+    } as const;
+    const every = filterBacklog(start, "location", packaging.id);
+    assert.equal(judgeBacklogSelection(report(every), tied), null);
+    assert.equal(
+      backlogSelectionDefinition(backlog, report(every).scope),
+      "Counts work orders.",
+    );
+    assert.equal(
+      backlogSelectionDefinition(backlog, report(start).scope),
+      "Counts work orders. Target: at most 2 work orders. Target: at most 6.0 labour hours.",
     );
   });
 
@@ -322,6 +370,7 @@ describe("reading who is assigned", () => {
     as_of: "2026-12-21T15:00:00.000Z",
     definition: "Counts work orders.",
     orders: [{ ...order("1", 1), assigned }],
+    limits: { count: null, hours: null },
   });
 
   it("keeps each person", () => {

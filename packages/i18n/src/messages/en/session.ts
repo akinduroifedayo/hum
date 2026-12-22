@@ -804,6 +804,37 @@ export const session = {
     other: "{count} work orders",
   },
   "session.backlog.noTarget": "No target set",
+  "session.backlog.noData": "No data",
+  "session.backlog.onTarget": "On target",
+  "session.backlog.overTarget": "Over target",
+  "session.backlog.targetAtMost": "target at most {limit}",
+  "session.backlog.definitionCount": {
+    one: "Target: at most {count} work order.",
+    other: "Target: at most {count} work orders.",
+  },
+  "session.backlog.definitionHours": "Target: at most {hours} labour hours.",
+  "session.backlog.limits.count": "Backlog limit (work orders)",
+  "session.backlog.limits.countHelp":
+    "Reports show Backlog as over target above this many work orders. Leave it blank for no target.",
+  "session.backlog.limits.hours": "Backlog limit (labour hours)",
+  "session.backlog.limits.hoursHelp":
+    "Reports show Backlog as over target above this many estimated hours. Leave it blank for no target.",
+  "session.backlog.limits.notWhole":
+    "Give the limit as a whole number, like 20, or leave it blank.",
+  "session.backlog.limits.notOneDecimal":
+    "Give the limit in hours with one decimal place at most, like 150.5, or leave it blank.",
+  "session.backlog.limits.notAboveZero":
+    "The limit must be above zero. Leave it blank for no target.",
+  "session.backlog.limits.tooHigh": "The limit can be {max} at most.",
+  "session.backlog.limits.save": "Save limit",
+  "session.backlog.limits.saved": "Backlog limit saved",
+  "session.backlog.limits.loadFailed": "The Backlog limits didn’t load.",
+  "session.backlog.limits.refused":
+    "Your role here no longer lets you change the Backlog limits.",
+  "session.backlog.limits.unreachable":
+    "Couldn’t reach Hum. Save the Backlog limits again when you’re connected.",
+  "session.backlog.limits.failed":
+    "Hum didn’t save the Backlog limits. Try again.",
   "session.backlog.howCounted": "How this is counted",
   "session.backlog.orders": "Matching work orders",
   "session.backlog.refresh": "Refresh",

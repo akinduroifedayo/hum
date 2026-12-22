@@ -1,6 +1,11 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
+  type BacklogLimits,
+  backlogLimitSentences,
+  parseBacklogLimits,
+} from "./backlog-limits.ts";
+import {
   labourEstimate,
   labourEstimateText,
   labourTotal,
@@ -62,6 +67,8 @@ interface BacklogScope {
 export interface Backlog extends BacklogScope {
   state: "available";
   orders: BacklogOrder[];
+  /** The site's limits now, for a dated Backlog too (Metric target rule 11). */
+  limits: BacklogLimits;
 }
 
 export interface BacklogUnavailable extends BacklogScope {
@@ -71,9 +78,6 @@ export interface BacklogUnavailable extends BacklogScope {
 }
 
 export type BacklogAnswer = Backlog | BacklogUnavailable;
-
-/** The measure a viewer puts first; the other stays beside it. */
-export type BacklogMeasure = "count" | "hours";
 
 const strOrNull = (value: unknown, path: string) =>
   value === null ? null : str(value, path);
@@ -175,12 +179,12 @@ export function parseBacklog(body: unknown): Backlog {
     as_of,
     definition: str(body.definition, "definition"),
     orders,
+    limits: parseBacklogLimits(body.limits),
   };
 }
 
 export const backlogCopy = perLanguage(() => ({
   title: t("session.backlog.title"),
-  noTarget: t("session.backlog.noTarget"),
   howCounted: t("session.backlog.howCounted"),
   orders: t("session.backlog.orders"),
   refresh: t("session.backlog.refresh"),
@@ -199,6 +203,9 @@ export const backlogCopy = perLanguage(() => ({
   missingOrders: t("session.backlog.missingOrders"),
   noneMissing: t("session.backlog.noneMissing"),
 }));
+
+export const backlogDefinitionText = (backlog: Backlog): string =>
+  [backlog.definition, ...backlogLimitSentences(backlog.limits)].join(" ");
 
 export const backlogCountText = ({
   orders,

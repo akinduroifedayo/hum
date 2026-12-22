@@ -23,9 +23,11 @@ import {
   backlogRefreshedText,
   backlogReport,
   backlogReportCopy,
-  backlogTargetText,
+  backlogSelectionDefinition,
+  backlogTargetLines,
   clearBacklogFilters,
   filterBacklog,
+  judgeBacklogSelection,
   measureBacklogBy,
   openBacklogGroup,
   type Priority,
@@ -141,6 +143,7 @@ export function BacklogReport({
               view={report.view}
               show={report.show}
               online={online}
+              fresh={online && !report.failed}
               timeZone={timeZone}
               narrow={narrow}
               onOpenOrder={onOpenOrder}
@@ -170,6 +173,7 @@ function Population({
   view,
   show,
   online,
+  fresh,
   timeZone,
   narrow,
   onOpenOrder,
@@ -178,6 +182,7 @@ function Population({
   view: BacklogView;
   show: (view: BacklogView) => void;
   online: boolean;
+  fresh: boolean;
   timeZone: string;
   narrow: boolean;
   onOpenOrder: OpenOrder;
@@ -189,6 +194,8 @@ function Population({
   const { open, evidence } = shown;
   const { title, action } = backlogListHead(view, shown);
   const [first, second] = backlogMeasureTexts(shown, view.measure);
+  const judgement = judgeBacklogSelection(shown, backlog.limits);
+  const lifted = fresh && Boolean(judgement?.lead);
   const choices = backlogChoices(backlog.orders, view.filters);
   const measureBy = (measure: BacklogMeasure) =>
     show(measureBacklogBy(view, measure));
@@ -209,7 +216,9 @@ function Population({
   );
   return (
     <div className="pmc-grid">
-      <section className="pmc-card wash-card">
+      <section
+        className={`pmc-card wash-card${lifted ? " lift is-lifted" : ""}`}
+      >
         <SegmentedControl
           className="pmc-measure"
           aria-label={backlogCopy.measure}
@@ -238,10 +247,37 @@ function Population({
               ? shown.orders.length
               : backlogHoursText(shown.orders)}
           </span>
-          <span className="pmc-judgement">
-            <span className="pmc-state">{backlogTargetText(shown.scope)}</span>
-          </span>
+          {judgement ? null : (
+            <span className="pmc-judgement">
+              <span className="pmc-state">
+                {backlogReportCopy.targetSubset}
+              </span>
+            </span>
+          )}
         </div>
+        {judgement ? (
+          <ul className="pmc-limits">
+            {backlogTargetLines(judgement).map((line) => (
+              <li key={line.measure}>
+                <span>{line.label}</span>
+                {line.target ? (
+                  <span className="pmc-target">{line.target}</span>
+                ) : null}
+                <span
+                  className={`pmc-state${line.tone ? ` is-${line.tone}` : ""}`}
+                >
+                  {line.tone ? (
+                    <Icon
+                      id={line.tone === "amber" ? "warning" : "check-circle"}
+                      size={14}
+                    />
+                  ) : null}
+                  {line.state}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className="pmc-card-foot">
           <p>{[second, backlogMissingText(shown.orders)].join(" · ")}</p>
           <p>{backlogRefreshedText(backlog, timeZone)}</p>
@@ -253,7 +289,7 @@ function Population({
         >
           {backlogCopy.howCounted}
         </summary>
-        <p>{backlog.definition}</p>
+        <p>{backlogSelectionDefinition(backlog, shown.scope)}</p>
       </details>
       {backlog.orders.length === 0 ? (
         <QuietLine text={backlogCopy.clear} />
@@ -385,7 +421,7 @@ function PriorityBars({
         <h2 className="hum-type-title-section">
           {backlogReportCopy.byPriority}
         </h2>
-        <p className="pmc-note">{backlogTargetText("subset")}</p>
+        <p className="pmc-note">{backlogReportCopy.targetSubset}</p>
       </header>
       <div className="blg-plot">
         <ul className="blg-rows">

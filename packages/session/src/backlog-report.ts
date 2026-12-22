@@ -1,16 +1,23 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
-  type BacklogMeasure,
+  type Backlog,
   type BacklogOrder,
   backlogAssetText,
   backlogCopy,
   backlogCountText,
+  backlogDefinitionText,
   backlogLabourText,
   backlogLocationText,
   backlogPriorityText,
   backlogShown,
 } from "./backlog.ts";
+import {
+  type BacklogJudgement,
+  type BacklogLimits,
+  type BacklogMeasure,
+  backlogJudgement,
+} from "./backlog-limits.ts";
 import { labourEstimateText } from "./labour-estimate.ts";
 import { workOrderStatusLabels } from "./work-order-lifecycle.ts";
 import { type Priority, priorities } from "./work-order-priority.ts";
@@ -219,10 +226,26 @@ export const backlogReportCopy = perLanguage(() => ({
   showAll: t("session.backlog.showAll"),
   workOrder: t("session.backlog.column.workOrder"),
   status: t("session.backlog.column.status"),
+  targetSubset: t("session.backlog.targetSubset"),
 }));
 
-export const backlogTargetText = (scope: BacklogSelection["scope"]): string =>
-  scope === "site" ? backlogCopy.noTarget : t("session.backlog.targetSubset");
+/** Null for part of the site, which no limit judges (Metric target rule 18). */
+export const judgeBacklogSelection = (
+  { scope, orders }: BacklogSelection,
+  limits: BacklogLimits,
+): BacklogJudgement | null =>
+  backlogJudgement(
+    orders,
+    limits,
+    scope === "site" ? "whole_site" : "part_of_site",
+  );
+
+/** How the number is worked out, with its targets only for the whole site. */
+export const backlogSelectionDefinition = (
+  backlog: Backlog,
+  scope: BacklogSelection["scope"],
+): string =>
+  scope === "site" ? backlogDefinitionText(backlog) : backlog.definition;
 
 export const backlogNoneMissingText = (
   scope: BacklogSelection["scope"],
