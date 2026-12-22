@@ -56,7 +56,23 @@ function sourcesOf(result: ReportResult): object[] {
 
 const numbersIn = (text: string) => text.match(/\d+(?:[.,]\d+)*/g) ?? [];
 
-/** The answer's text, or null when it has a link or a number no source holds. */
+/**
+ * One word of prose with the punctuation around it. Inside a word only a
+ * hyphen, dash, slash or apostrophe joins two parts. A point, comma or colon
+ * joins only the digits of a number that starts the word: a scheme starts
+ * with a letter and may hold digits. An address, scheme, markup or escape
+ * needs more than that, so none fits, known or not.
+ */
+const PROSE_WORD =
+  /^[“”"‘’'„‚«»(¿¡–—-]*(?:(?:[0-9]+(?:[.,:][0-9]+)+|[\p{L}\p{M}0-9]+)(?:[-–—/'’][\p{L}\p{M}0-9]+)*)?[“”"‘’'«»).,:;!?…%–—-]*$/u;
+const DOTTED_NUMBERS = /[0-9]\.[0-9]+\.[0-9]/;
+
+const isPlainProse = (text: string) =>
+  text
+    .split(/\s+/)
+    .every((word) => PROSE_WORD.test(word) && !DOTTED_NUMBERS.test(word));
+
+/** The answer's text, or null unless it is prose whose numbers a source holds. */
 function supportedAnswer(
   body: unknown,
   sources: readonly string[],
@@ -65,7 +81,7 @@ function supportedAnswer(
     return null;
   const { answer } = body;
   if (typeof answer !== "string" || Object.keys(body).length !== 1) return null;
-  if (/:\/\/|www\./i.test(answer)) return null;
+  if (!isPlainProse(answer)) return null;
   const known = new Set(sources.flatMap(numbersIn));
   return numbersIn(answer).every((number) => known.has(number)) ? answer : null;
 }
