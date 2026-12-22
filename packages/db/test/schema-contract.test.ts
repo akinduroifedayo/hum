@@ -110,6 +110,7 @@ describe("schema contract", () => {
         "pm",
         "pm_ai_draft",
         "pm_ai_field",
+        "pm_compliance_view",
         "pm_cycle_outcome",
         "pm_interval_look",
         "pm_interval_proposal",

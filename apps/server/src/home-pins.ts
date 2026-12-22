@@ -2,8 +2,10 @@ import { createRecord, removeRecord, withActor } from "@hum/db";
 import {
   type AddHomePin,
   type HomePin,
+  type HomePinKind,
   type HomePinRefusal,
-  parseBacklogViewSettings,
+  parseHomePin,
+  type SavedViewTable,
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs } from "./access.ts";
@@ -16,34 +18,35 @@ const CHANGED = { error: "home_pin_changed" } as const;
 
 export type HomePinsService = ReturnType<typeof createHomePinsService>;
 
-interface Row {
+interface Row extends AddHomePin {
   id: string;
-  view_id: string;
-  link: HomePin["link"];
-  source_removed: boolean;
+  state: HomePin["state"];
   name: string;
   settings: unknown;
 }
 
-const PIN = `p.id, p.backlog_view_id AS view_id,
-  CASE WHEN p.copied_settings IS NULL THEN 'linked' ELSE 'copy' END AS link,
-  p.copied_settings IS NULL AND v.deleted_at IS NOT NULL AS source_removed,
-  coalesce(p.copied_name, v.name) AS name,
-  coalesce(p.copied_settings, v.settings) AS settings`;
-const PINS = "home_pin p JOIN backlog_view v ON v.id = p.backlog_view_id";
+const SOURCES: Record<HomePinKind, { table: SavedViewTable; column: string }> =
+  {
+    backlog: { table: "backlog_view", column: "backlog_view_id" },
+    pm_compliance: {
+      table: "pm_compliance_view",
+      column: "pm_compliance_view_id",
+    },
+  };
 
-function pinOf(row: Row): HomePin {
-  const { id, view_id, link, name } = row;
-  const pin = { id, kind: "backlog", view_id, link } as const;
-  return row.source_removed
-    ? { ...pin, link: "linked", state: "source_removed" }
-    : {
-        ...pin,
-        state: "available",
-        name,
-        settings: parseBacklogViewSettings(row.settings),
-      };
-}
+const PIN = `p.id,
+  CASE WHEN p.backlog_view_id IS NULL THEN 'pm_compliance' ELSE 'backlog' END
+    AS kind,
+  coalesce(p.backlog_view_id, p.pm_compliance_view_id) AS view_id,
+  CASE WHEN p.copied_settings IS NULL THEN 'linked' ELSE 'copy' END AS link,
+  CASE WHEN p.copied_settings IS NULL
+      AND coalesce(b.deleted_at, c.deleted_at) IS NOT NULL
+    THEN 'source_removed' ELSE 'available' END AS state,
+  coalesce(p.copied_name, b.name, c.name) AS name,
+  coalesce(p.copied_settings, b.settings, c.settings) AS settings`;
+const PINS = `home_pin p
+  LEFT JOIN backlog_view b ON b.id = p.backlog_view_id
+  LEFT JOIN pm_compliance_view c ON c.id = p.pm_compliance_view_id`;
 
 export function createHomePinsService({ pool }: { pool: Pool }) {
   return {
@@ -58,15 +61,16 @@ export function createHomePinsService({ pool }: { pool: Pool }) {
          ORDER BY p.created_at, p.id`,
         [site, person],
       );
-      return { pins: rows.map(pinOf) };
+      return { pins: rows.map(parseHomePin) };
     },
 
     async add(
       person: string,
       site: string,
       id: string,
-      { view_id, link }: AddHomePin,
+      { kind, view_id, link }: AddHomePin,
     ): Promise<HomePin | HomePinRefusal> {
+      const source = SOURCES[kind];
       try {
         return await withActor(pool, person, async (tx) => {
           const held = await readablePmSite(tx.client, person, site);
@@ -80,12 +84,14 @@ export function createHomePinsService({ pool }: { pool: Pool }) {
           const row = found.rows[0];
           if (row) {
             if (!row.mine) return NOT_FOUND;
-            return row.view_id === view_id && row.link === link
-              ? pinOf(row)
+            return row.kind === kind &&
+              row.view_id === view_id &&
+              row.link === link
+              ? parseHomePin(row)
               : CHANGED;
           }
           const views = await tx.client.query<Pick<Row, "name" | "settings">>(
-            `SELECT name, settings FROM backlog_view
+            `SELECT name, settings FROM ${source.table}
              WHERE id = $1 AND site_id = $2 AND person_id = $3
                AND deleted_at IS NULL FOR SHARE`,
             [view_id, site, person],
@@ -97,13 +103,14 @@ export function createHomePinsService({ pool }: { pool: Pool }) {
             id,
             site_id: site,
             person_id: person,
-            backlog_view_id: view_id,
+            [source.column]: view_id,
             ...(link === "copy" && {
               copied_name: view.name,
               copied_settings: JSON.stringify(view.settings),
             }),
           });
-          return pinOf({ id, view_id, link, source_removed: false, ...view });
+          const state = "available";
+          return parseHomePin({ id, kind, view_id, link, state, ...view });
         });
       } catch (err) {
         if (

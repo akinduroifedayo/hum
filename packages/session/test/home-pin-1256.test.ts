@@ -67,7 +67,7 @@ const pinOf = (view: BacklogView = openingBacklogView) =>
     name: "Shift start",
     settings: backlogViewSettings(view),
   }) satisfies HomePin;
-const removed: HomePin = {
+const removed: RemovedHomePin = {
   id: PIN,
   kind: "backlog",
   view_id: VIEW,

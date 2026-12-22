@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import {
   type BacklogOrder,
   type BacklogSort,
-  BacklogViewProblem,
   type BacklogViewSettings,
   backlogBarSize,
   backlogColumns,
@@ -20,6 +19,7 @@ import {
   parseSaveBacklogView,
   parseSavedBacklogView,
   parseSavedBacklogViews,
+  SavedViewProblem,
   showBacklogAs,
 } from "../src/index.ts";
 
@@ -158,7 +158,7 @@ describe("saving a Backlog view", () => {
     ] as const)
       assert.throws(
         () => parseSaveBacklogView(bad),
-        (err) => err instanceof BacklogViewProblem && err.field === field,
+        (err) => err instanceof SavedViewProblem && err.field === field,
         JSON.stringify(bad),
       );
   });

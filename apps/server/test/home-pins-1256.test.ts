@@ -127,8 +127,12 @@ const add = (
 ) => call(token, "PUT", pinPath(id, at), { kind: "backlog", view_id });
 const addCopy = (view_id: string, id = randomUUID()) =>
   call(phone, "PUT", pinPath(id), { kind: "backlog", view_id, link: "copy" });
+function pinned(res: Awaited<ReturnType<typeof call>>) {
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return parseHomePin(res.body);
+}
 async function card(pin: HomePin | undefined, token = laptop) {
-  assert.ok(pin);
+  assert.ok(pin?.kind === "backlog");
   const res = await call(token, "GET", `/api/sites/${site}/backlog`);
   const shown = backlogPinCard(pin, parseBacklog(res.body));
   assert.ok(shown.state === "shown");
@@ -137,12 +141,8 @@ async function card(pin: HomePin | undefined, token = laptop) {
 
 it("follows a source edit when linked, and keeps a copy as it was", async () => {
   const view = await saveView(atFiller(), { name: "Filler" });
-  const linkResponse = await add(view.id);
-  const copyResponse = await addCopy(view.id);
-  assert.equal(linkResponse.status, 200);
-  assert.equal(copyResponse.status, 200);
-  const linked = parseHomePin(linkResponse.body);
-  const copied = parseHomePin(copyResponse.body);
+  const linked = pinned(await add(view.id));
+  const copied = pinned(await addCopy(view.id));
   assert.deepEqual([linked.link, copied.link], ["linked", "copy"]);
 
   const byHours = measureBacklogBy(openingBacklogView, "hours");
@@ -212,8 +212,8 @@ it("judges a whole-site pin on the site's limits now, and never a filtered one",
 
 it("removes a pin and leaves its source and the other pins", async () => {
   const view = await saveView(atFiller());
-  const first = parseHomePin((await add(view.id)).body);
-  const second = parseHomePin((await addCopy(view.id)).body);
+  const first = pinned(await add(view.id));
+  const second = pinned(await addCopy(view.id));
   const gone = pinPath(first.id);
   assert.equal((await call(phone, "DELETE", gone)).status, 204);
   assert.equal((await call(phone, "DELETE", gone)).status, 204);
@@ -223,18 +223,20 @@ it("removes a pin and leaves its source and the other pins", async () => {
     [second.id],
   );
   const res = await call(phone, "GET", `/api/sites/${site}/backlog-views`);
+  assert.equal(res.status, 200);
   const views = parseSavedBacklogViews(res.body);
   assert.ok(views.some((each) => each.id === view.id));
 });
 
 it("withholds a removed source's name and settings, and still unpins it", async () => {
   const view = await saveView(atFiller(), { name: "Soon gone" });
-  const linked = parseHomePin((await add(view.id)).body);
-  const copied = parseHomePin((await addCopy(view.id)).body);
+  const linked = pinned(await add(view.id));
+  const copied = pinned(await addCopy(view.id));
   assert.equal((await call(phone, "DELETE", viewPath(view.id))).status, 204);
 
-  const answer = await call(laptop, "GET", pinPath());
   const shared = { kind: "backlog", view_id: view.id };
+  const answer = await call(laptop, "GET", pinPath());
+  assert.equal(answer.status, 200);
   assert.deepEqual(answer.body, {
     pins: [
       { ...shared, id: linked.id, link: "linked", state: "source_removed" },
@@ -274,7 +276,7 @@ it("answers a repeated add with the pin, and refuses the id for anything else", 
 
 it("keeps a pin private to its person and site", async () => {
   const view = await saveView(atFiller(), { name: "Only mine" });
-  const { id } = parseHomePin((await add(view.id)).body);
+  const { id } = pinned(await add(view.id));
   assert.deepEqual(await pins(colleague), []);
   assert.deepEqual(await pins(admin), []);
   assert.deepEqual(await pins(phone, otherSite), []);
@@ -295,7 +297,7 @@ it("keeps a pin private to its person and site", async () => {
 
 it("checks the person's roles on every call, and gives pins back with access", async () => {
   const view = await saveView(atFiller());
-  const { id } = parseHomePin((await add(view.id)).body);
+  const { id } = pinned(await add(view.id));
   const member = await h.pool.query<{ id: string }>(
     "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
     [site, owner],

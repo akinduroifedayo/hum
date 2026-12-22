@@ -11,6 +11,7 @@ import {
   type PmComplianceComparison,
   type PmComplianceEnded,
   type PmComplianceFilter,
+  type PmComplianceGroupFilter,
   type PmComplianceOrder,
   type PmCompliancePmFacts,
   type PmComplianceReport,
@@ -28,6 +29,7 @@ import {
   pmComplianceRange,
   pmComplianceReport,
   pmComplianceTargetProblem,
+  pmComplianceWholeSite,
   pmDay,
   pmIsoDay,
   siteToday,
@@ -354,14 +356,17 @@ async function loadFacts(
 }
 
 function filterOf(query: Query): PmComplianceFilter | Bad {
-  const filter: PmComplianceFilter = {};
   const { outcome } = query;
-  if (outcome !== undefined) {
-    const known = PM_OUTCOMES.find((o) => o === outcome);
-    if (!known)
-      return { error: "bad_request", field: "outcome", problem: "not_allowed" };
-    filter.outcome = known;
-  }
+  if (outcome === undefined) return groupFilterOf(query);
+  const known = PM_OUTCOMES.find((o) => o === outcome);
+  if (!known)
+    return { error: "bad_request", field: "outcome", problem: "not_allowed" };
+  const filter = groupFilterOf(query);
+  return "error" in filter ? filter : { ...filter, outcome: known };
+}
+
+function groupFilterOf(query: Query): PmComplianceGroupFilter | Bad {
+  const filter: PmComplianceGroupFilter = {};
   for (const field of ["crew", "location"] as const) {
     const id = query[field];
     if (id === undefined) continue;
@@ -379,11 +384,6 @@ function filterOf(query: Query): PmComplianceFilter | Bad {
   return filter;
 }
 
-const coversWholeSite = (filter: PmComplianceFilter) =>
-  [filter.crew, filter.asset, filter.location, filter.plan].every(
-    (id) => id === undefined,
-  );
-
 export function createPmComplianceService({
   pool,
   now = Date.now,
@@ -395,7 +395,7 @@ export function createPmComplianceService({
     person: string,
     site: string,
     query: Query,
-    compares = false,
+    summarized?: PmComplianceGroupFilter,
   ): Promise<
     | { report: PmComplianceReport; comparison: PmComplianceComparison | null }
     | PmError
@@ -422,12 +422,18 @@ export function createPmComplianceService({
         today,
       );
       if ("problem" in range) return { error: "bad_request", ...range };
-      const before = compares ? pmCompliancePreviousRange(range) : null;
+      const before = summarized ? pmCompliancePreviousRange(range) : null;
       const loaded = await loadFacts(client, site, at.time_zone, {
         from: before?.from ?? range.from,
         to: range.to,
       });
-      const facts = { range, today, target: at.target, ...loaded };
+      const facts = {
+        range,
+        today,
+        target: at.target,
+        filter: summarized ?? {},
+        ...loaded,
+      };
       const report = pmComplianceReport(facts);
       return {
         report,
@@ -449,12 +455,16 @@ export function createPmComplianceService({
   });
 
   return {
+    /** The whole site, or the part `crew`, `asset`, `location` and `plan` keep. */
     async summary(person: string, site: string, query: Query) {
-      const found = await reportFor(person, site, query, true);
+      const filter = groupFilterOf(query);
+      if ("error" in filter) return filter;
+      const found = await reportFor(person, site, query, filter);
       if ("error" in found) return found;
       const { report, comparison } = found;
       const { cycles, ...numbers } = report;
       return {
+        ...(!pmComplianceWholeSite(filter) && { scope: "subset" as const }),
         ...numbers,
         periods: pmCompliancePeriods(report.range, cycles),
         ...(comparison && { comparison }),
@@ -472,7 +482,7 @@ export function createPmComplianceService({
       return {
         range: report.range,
         definition: definition(
-          coversWholeSite(filter) ? report.site.target : null,
+          pmComplianceWholeSite(filter) ? report.site.target : null,
         ),
         cycles: pmComplianceCycles(report, filter),
       };

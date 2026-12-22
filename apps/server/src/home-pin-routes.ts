@@ -1,8 +1,8 @@
 import { parseAddHomePin } from "@hum/session";
 import type { Context } from "hono";
-import { pathId } from "./backlog-view-routes.ts";
 import type { HomePinsService } from "./home-pins.ts";
 import type { RouteGate } from "./route-gate.ts";
+import { pathId } from "./saved-view-routes.ts";
 
 const STATUS = { not_found: 404, home_pin_changed: 409 } as const;
 

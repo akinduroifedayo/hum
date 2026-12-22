@@ -38,6 +38,7 @@ const SERVICES = [
   "backlogViews",
   "homePins",
   "pmCompliance",
+  "pmComplianceViews",
   "pmDrafts",
   "pmIntervalProposals",
   "aiAcceptance",
@@ -149,6 +150,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "DELETE /api/push/device",
         "DELETE /api/sites/:siteId/backlog-views/:id",
         "DELETE /api/sites/:siteId/home-pins/:id",
+        "DELETE /api/sites/:siteId/pm-compliance-views/:id",
         "PATCH /api/agents/:id/roles",
         "POST /api/agent-proposals/:id/confirm",
         "POST /api/agent-proposals/:id/reject",
@@ -180,6 +182,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/notification-settings",
         "PUT /api/sites/:siteId/backlog-views/:id",
         "PUT /api/sites/:siteId/home-pins/:id",
+        "PUT /api/sites/:siteId/pm-compliance-views/:id",
         "PUT /api/work-orders/:id/readiness/:check",
       ],
     );
@@ -220,6 +223,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/agent-proposals": "person_only",
       "/api/sites/:siteId/backlog-views": "person_only",
       "/api/sites/:siteId/home-pins": "person_only",
+      "/api/sites/:siteId/pm-compliance-views": "person_only",
     });
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",

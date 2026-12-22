@@ -29,6 +29,8 @@ export type PmComplianceAnswer = Omit<
   PmComplianceReport,
   "cycles" | "locations" | "plans"
 > & {
+  /** Filtered to part of the site: `site` holds that part, never judged. */
+  scope?: "subset";
   assets_with_cycles: number;
   /** Older cached reports predate the optional timeline, breakdowns and comparison. */
   periods?: PmCompliancePeriod[];
@@ -97,6 +99,7 @@ const state = oneOf<PmComplianceState>([
   "on_target",
   "below_target",
 ]);
+const scopeOf = oneOf(["subset"] as const);
 const kind = oneOf(["asset", "route"] as const);
 const mode = oneOf(["fixed", "floating"] as const);
 
@@ -261,6 +264,7 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
   const site = obj(b.site, "site");
   const off = obj(b.switched_off, "switched_off");
   return {
+    ...(b.scope === undefined ? {} : { scope: scopeOf(b.scope, "scope") }),
     range: range(b.range),
     ...(b.periods === undefined
       ? {}
@@ -317,6 +321,18 @@ export function parsePmComplianceAnswer(body: unknown): PmComplianceAnswer {
     definition: definition(b.definition),
   };
 }
+
+export type PmComplianceJudgement = Pick<
+  PmComplianceAnswer["site"],
+  "target" | "state"
+>;
+
+/** Null for part of the site, which no target judges (Metric target rule 18). */
+export const judgePmCompliance = ({
+  scope,
+  site: { target, state },
+}: Pick<PmComplianceAnswer, "scope" | "site">): PmComplianceJudgement | null =>
+  scope === "subset" ? null : { target, state };
 
 /** `GET /pm-compliance/cycles`, checked once where it arrives. */
 export function parsePmComplianceCyclesAnswer(

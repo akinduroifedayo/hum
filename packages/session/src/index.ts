@@ -69,6 +69,7 @@ export * from "./pm-ai-draft.ts";
 export * from "./pm-carries.ts";
 export * from "./pm-compliance.ts";
 export * from "./pm-compliance-comparison.ts";
+export * from "./pm-compliance-saved-view.ts";
 export * from "./pm-compliance-view.ts";
 export * from "./pm-contents.ts";
 export * from "./pm-draft-review.ts";
@@ -111,6 +112,16 @@ export * from "./roles.ts";
 export * from "./route-view.ts";
 export * from "./routes.ts";
 export * from "./sample-session.ts";
+export {
+  MAX_SAVED_VIEW_NAME,
+  parseSavedView,
+  parseSaveView,
+  type SavedView,
+  SavedViewProblem,
+  type SavedViewRefusal,
+  type SavedViewTable,
+  type SaveView,
+} from "./saved-view.ts";
 export * from "./schedule.ts";
 export * from "./serial-spares.ts";
 export * from "./session-status.ts";

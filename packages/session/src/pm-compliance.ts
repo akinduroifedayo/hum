@@ -258,6 +258,8 @@ export interface PmComplianceFacts {
   pms: readonly PmCompliancePmFacts[];
   assets: readonly PmComplianceAsset[];
   crews: readonly PmComplianceCrew[];
+  /** Counts only the cycles it keeps; part of the site has no target. */
+  filter?: PmComplianceGroupFilter;
 }
 
 export interface PmComplianceCycle extends PmComplianceAct {
@@ -693,7 +695,9 @@ function groups<K>(
 export function pmComplianceReport(
   facts: PmComplianceFacts,
 ): PmComplianceReport {
-  const { range, today, target } = facts;
+  const { range, today, filter = {} } = facts;
+  const whole = pmComplianceWholeSite(filter);
+  const target = whole ? facts.target : null;
   const assets = new Map(facts.assets.map((a) => [a.id, a]));
   const crews = new Map(facts.crews.map((c) => [c.id, c]));
   const names: Names = {
@@ -708,7 +712,10 @@ export function pmComplianceReport(
 
   const perPm = facts.pms.map((pm) => ({
     pm,
-    cycles: cyclesOf(pm, names).filter((c) => inRange(c.on)),
+    cycles: pmComplianceCycles(
+      { cycles: cyclesOf(pm, names).filter((c) => inRange(c.on)) },
+      filter,
+    ),
   }));
   const cycles = perPm
     .flatMap((p) => p.cycles)
@@ -756,6 +763,7 @@ export function pmComplianceReport(
   const list: PmComplianceSwitchedOff[] = [];
   for (const { pm } of perPm) {
     const own = cycles.filter((c) => c.pm.id === pm.id);
+    if (!whole && own.length === 0) continue;
     const periods = offPeriods(pm)
       .filter(
         (p) =>
@@ -835,6 +843,16 @@ export interface PmComplianceFilter {
   location?: string | null;
   plan?: string;
 }
+
+export type PmComplianceGroupFilter = Omit<PmComplianceFilter, "outcome">;
+
+export const pmComplianceWholeSite = ({
+  crew,
+  asset,
+  location,
+  plan,
+}: PmComplianceGroupFilter): boolean =>
+  [crew, asset, location, plan].every((id) => id === undefined);
 
 export function pmComplianceCycles(
   report: Pick<PmComplianceReport, "cycles">,

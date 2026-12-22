@@ -59,6 +59,7 @@ import { createPartsService } from "./parts.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { createPmComplianceService } from "./pm-compliance.ts";
+import { createPmComplianceViewsService } from "./pm-compliance-views.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
@@ -335,6 +336,7 @@ const services = databaseUrl
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
       pmCompliance: createPmComplianceService({ pool }),
+      pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

@@ -14,72 +14,27 @@ import {
   backlogSortDirections,
   backlogSortFields,
 } from "./backlog-sort.ts";
-import { isObject, isUuid, SessionViewError, str } from "./parse.ts";
+import { isUuid } from "./parse.ts";
+import {
+  exactly,
+  oneOf,
+  parseSavedView,
+  parseSavedViews,
+  parseSaveView,
+  type SavedView,
+  SavedViewProblem,
+  type SaveView,
+} from "./saved-view.ts";
 import { priorities } from "./work-order-priority.ts";
 
-export const MAX_BACKLOG_VIEW_NAME = 80;
-
-/** A person's own view at one site: its settings, never the work orders. */
-export interface SavedBacklogView {
-  id: string;
-  /** Goes up with each saved change. */
-  revision: number;
-  name: string;
-  settings: BacklogViewSettings;
-}
-
-/** What to save over the revision last read; 0 makes the view. */
-export type SaveBacklogView = Omit<SavedBacklogView, "id">;
-
-export type BacklogViewField =
-  | "name"
-  | "revision"
-  | "settings"
-  | keyof BacklogViewSettings;
-
-export type BacklogViewRefusal =
-  | { error: "not_found" }
-  | { error: "backlog_view_changed" }
-  | { error: "backlog_view_name_taken" };
-
-/** Settings Hum can't keep whole: refused, never repaired by leaving some out. */
-export class BacklogViewProblem extends SessionViewError {
-  readonly field: BacklogViewField;
-  constructor(field: BacklogViewField) {
-    super(field);
-    this.field = field;
-  }
-}
-
-function exactly<K extends string>(
-  value: unknown,
-  keys: readonly K[],
-  field: BacklogViewField,
-): Record<K, unknown> {
-  if (
-    !isObject(value) ||
-    Object.keys(value).length !== keys.length ||
-    !keys.every((key) => key in value)
-  )
-    throw new BacklogViewProblem(field);
-  return value as Record<K, unknown>;
-}
-
-function oneOf<T extends string>(
-  value: unknown,
-  known: readonly T[],
-  field: BacklogViewField,
-): T {
-  const found = known.find((each) => each === value);
-  if (found === undefined) throw new BacklogViewProblem(field);
-  return found;
-}
+export type SavedBacklogView = SavedView<BacklogViewSettings>;
+export type SaveBacklogView = SaveView<BacklogViewSettings>;
 
 function filterOf(field: BacklogFilterField, value: unknown): string | null {
   if (value === null) return null;
   if (field === "priority")
     return oneOf(value, priorities.map(String), "filters");
-  if (!isUuid(value)) throw new BacklogViewProblem("filters");
+  if (!isUuid(value)) throw new SavedViewProblem("filters");
   return value.toLowerCase();
 }
 
@@ -102,10 +57,10 @@ function sortOf(value: unknown): BacklogSort {
 }
 
 function columnsOf(value: unknown): BacklogColumn[] {
-  if (!Array.isArray(value)) throw new BacklogViewProblem("columns");
+  if (!Array.isArray(value)) throw new SavedViewProblem("columns");
   const columns = value.map((each) => oneOf(each, backlogColumns, "columns"));
   if (new Set(columns).size !== columns.length)
-    throw new BacklogViewProblem("columns");
+    throw new SavedViewProblem("columns");
   return columns;
 }
 
@@ -128,45 +83,14 @@ export function parseBacklogViewSettings(value: unknown): BacklogViewSettings {
   };
 }
 
-export function parseSaveBacklogView(body: unknown): SaveBacklogView {
-  const given = exactly(body, ["name", "revision", "settings"], "settings");
-  const name = typeof given.name === "string" ? given.name.trim() : "";
-  if (
-    name.length === 0 ||
-    name.length > MAX_BACKLOG_VIEW_NAME ||
-    /\p{Cc}/u.test(name)
-  )
-    throw new BacklogViewProblem("name");
-  const { revision } = given;
-  if (
-    typeof revision !== "number" ||
-    !Number.isSafeInteger(revision) ||
-    revision < 0
-  )
-    throw new BacklogViewProblem("revision");
-  return {
-    name,
-    revision,
-    settings: parseBacklogViewSettings(given.settings),
-  };
-}
+export const parseSaveBacklogView = (body: unknown): SaveBacklogView =>
+  parseSaveView(body, parseBacklogViewSettings);
 
-export function parseSavedBacklogView(value: unknown): SavedBacklogView {
-  if (!isObject(value)) throw new BacklogViewProblem("settings");
-  const { id, ...rest } = value;
-  const saved = parseSaveBacklogView(rest);
-  if (saved.revision === 0) throw new BacklogViewProblem("revision");
-  return { id: str(id, "view.id"), ...saved };
-}
+export const parseSavedBacklogView = (value: unknown): SavedBacklogView =>
+  parseSavedView(value, parseBacklogViewSettings);
 
-export function parseSavedBacklogViews(body: unknown): SavedBacklogView[] {
-  if (!isObject(body) || !Array.isArray(body.views))
-    throw new SessionViewError("views is not a list");
-  const views = body.views.map(parseSavedBacklogView);
-  if (new Set(views.map((view) => view.id)).size !== views.length)
-    throw new SessionViewError("views lists a view twice");
-  return views;
-}
+export const parseSavedBacklogViews = (body: unknown): SavedBacklogView[] =>
+  parseSavedViews(body, parseBacklogViewSettings);
 
 /** The part of a view that is saved: an open bar or missing list is not. */
 export const backlogViewSettings = ({
