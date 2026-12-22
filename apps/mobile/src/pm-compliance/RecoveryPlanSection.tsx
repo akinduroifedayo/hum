@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  type PmRecoveryPlan,
+  type PmRecoverySuggestion,
   type RecoveryPlanJob,
   recoveryPlanLines,
   shiftWeek,
@@ -46,7 +46,7 @@ export function RecoveryPlanSection({
     return choice === "this" ? thisWeek : shiftWeek(thisWeek, 1);
   }, [choice, timeZone]);
   const [saved, setSaved] = useState<{
-    plan: PmRecoveryPlan;
+    plan: PmRecoverySuggestion;
     at: number;
   } | null>(null);
   const [status, setStatus] = useState<"loading" | "ok" | "failed">("loading");

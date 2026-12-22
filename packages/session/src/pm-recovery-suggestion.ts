@@ -64,7 +64,7 @@ export interface RecoveryPlanJob {
 }
 
 /** `GET …/weeks/:weekStart/recovery-plan`, highest priority first. */
-export interface PmRecoveryPlan {
+export interface PmRecoverySuggestion {
   week_start: string;
   today: string;
   can_apply: boolean;
@@ -352,7 +352,7 @@ export function recoveryPlacementProblems(
 }
 
 /** The plan as the ordinary Draft week takes it. */
-export function recoveryDraftOf(plan: PmRecoveryPlan): {
+export function recoveryDraftOf(plan: PmRecoverySuggestion): {
   placements: DraftPlacement[];
   held: HeldPm[];
 } {
@@ -489,7 +489,7 @@ function readJob(value: unknown): RecoveryPlanJob {
 }
 
 /** The plan, checked once where it arrives. Throws on any other shape. */
-export function parsePmRecoveryPlan(body: unknown): PmRecoveryPlan {
+export function parsePmRecoverySuggestion(body: unknown): PmRecoverySuggestion {
   if (!isObject(body)) return bad("answer");
   return {
     week_start: day(body.week_start, "week_start"),

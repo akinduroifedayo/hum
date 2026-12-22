@@ -4,8 +4,8 @@ import {
   heldPmsOf,
   type NumberedBaseline,
   type PlanChanges,
-  type PmRecoveryPlan,
-  parsePmRecoveryPlan,
+  type PmRecoverySuggestion,
+  parsePmRecoverySuggestion,
   plannerWeekLockOf,
   type WeekPm,
   type WeekReport,
@@ -68,7 +68,7 @@ export interface WeekApi {
     placements: readonly ConfirmPlacement[],
   ): Promise<Answer<{ scheduled: number; left_in_backlog: number }, WeekError>>;
   /** Open PM work in priority order, with on-time slots or why it has none (#1265). */
-  recoveryPlan(weekStart: string): Promise<Answer<PmRecoveryPlan, WeekError>>;
+  recoveryPlan(weekStart: string): Promise<Answer<PmRecoverySuggestion, WeekError>>;
   /** Schedules the reviewed plan; Hum checks every on-time rule again. */
   confirmRecovery(
     weekStart: string,
@@ -273,7 +273,7 @@ export function weekApi(
       call(
         `${week(weekStart)}/recovery-plan`,
         { method: "GET", secret: true, token },
-        parsePmRecoveryPlan,
+        parsePmRecoverySuggestion,
       ),
     confirmRecovery: (weekStart, placements) =>
       call(

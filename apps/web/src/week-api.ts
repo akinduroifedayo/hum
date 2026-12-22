@@ -5,8 +5,8 @@ import {
   isClock,
   type NumberedBaseline,
   type PlannerWeekLock,
-  type PmRecoveryPlan,
-  parsePmRecoveryPlan,
+  type PmRecoverySuggestion,
+  parsePmRecoverySuggestion,
   plannerWeekLockOf,
   SessionViewError,
   type WeekBaseline,
@@ -95,7 +95,7 @@ export interface WeekApi {
     siteId: string,
     weekStart: string,
     signal?: AbortSignal,
-  ): Promise<WeekResult<PmRecoveryPlan>>;
+  ): Promise<WeekResult<PmRecoverySuggestion>>;
   /** Schedules the reviewed plan; Hum checks every on-time rule again. */
   confirmRecovery(
     siteId: string,
@@ -309,7 +309,7 @@ export function createWeekApi(fetchImpl: api.Fetch = api.humFetch): WeekApi {
       call(
         `${path(siteId, weekStart)}/recovery-plan`,
         { method: "GET", ...(signal ? { signal } : {}) },
-        parsePmRecoveryPlan,
+        parsePmRecoverySuggestion,
       ),
     confirmRecovery: (siteId, weekStart, placements) =>
       call(

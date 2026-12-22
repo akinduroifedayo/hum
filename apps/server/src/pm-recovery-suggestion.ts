@@ -5,7 +5,7 @@ import {
   criticalityLevel,
   criticalityOf,
   isBacklogOrder,
-  type PmRecoveryPlan,
+  type PmRecoverySuggestion,
   pmRecoveryPlan,
   pmRecoveryRows,
   type RecoveryPlanInput,
@@ -93,13 +93,13 @@ function problemText(problem: RecoveryProblem): string {
   }
 }
 
-export async function readPmRecoveryPlan(
+export async function readPmRecoverySuggestion(
   pool: Pool,
   person: string,
   site: string,
   weekStart: string,
   now: Date,
-): Promise<PmRecoveryPlan | { error: "not_found" }> {
+): Promise<PmRecoverySuggestion | { error: "not_found" }> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -122,7 +122,7 @@ export async function readPmRecoveryPlan(
  * Schedules a reviewed recovery plan, or none of it. Unlike Draft week, each
  * placement must still be on time and fit with the rest of the batch.
  */
-export async function confirmPmRecoveryPlan(
+export async function confirmPmRecoverySuggestion(
   pool: Pool,
   person: string,
   site: string,

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
-  type PmRecoveryPlan,
-  parsePmRecoveryPlan,
+  type PmRecoverySuggestion,
+  parsePmRecoverySuggestion,
   type Role,
   type WorkOrder,
 } from "@hum/session";
@@ -66,9 +66,9 @@ async function api<T>(
 
 const planPath = () => `/api/sites/${site}/weeks/${WEEK}/recovery-plan`;
 const planFor = async (who: Who = "Planner") =>
-  parsePmRecoveryPlan(await api(who, "GET", planPath()));
+  parsePmRecoverySuggestion(await api(who, "GET", planPath()));
 const errorOf = (data: unknown) => (data as { error?: string }).error;
-const outcomeOf = (plan: PmRecoveryPlan, id: string) => {
+const outcomeOf = (plan: PmRecoverySuggestion, id: string) => {
   const outcome = plan.jobs.find((j) => j.work_order_id === id)?.outcome;
   return outcome?.kind === "held" ? outcome.reason.kind : outcome?.kind;
 };

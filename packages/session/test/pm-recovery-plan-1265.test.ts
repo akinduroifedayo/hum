@@ -4,7 +4,7 @@ import {
   type CriticalityLevel,
   type PmRecoveryRow,
   type PmRecoveryStatus,
-  parsePmRecoveryPlan,
+  parsePmRecoverySuggestion,
   pmRecoveryPlan,
   type RecoveryPlanInput,
   recoveryDraftContext,
@@ -317,7 +317,7 @@ describe("suggested recovery plan (#1265)", () => {
       can_apply: true,
       jobs: pmRecoveryPlan(at),
     };
-    const read = parsePmRecoveryPlan(JSON.parse(JSON.stringify(plan)));
+    const read = parsePmRecoverySuggestion(JSON.parse(JSON.stringify(plan)));
     assert.deepEqual(read, plan);
     const draft = recoveryDraftOf(read);
     assert.deepEqual(draft, {
@@ -329,6 +329,6 @@ describe("suggested recovery plan (#1265)", () => {
       ["belt", "approved"],
       "other backlog work stays out of the recovery review",
     );
-    assert.throws(() => parsePmRecoveryPlan({ ...plan, jobs: [{}] }));
+    assert.throws(() => parsePmRecoverySuggestion({ ...plan, jobs: [{}] }));
   });
 });

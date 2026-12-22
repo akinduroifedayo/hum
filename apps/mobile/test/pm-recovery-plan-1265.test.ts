@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
-import type { PmRecoveryPlan, RecoveryPlanJob } from "@hum/session";
+import type { PmRecoverySuggestion, RecoveryPlanJob } from "@hum/session";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import { recoveryCopy } from "../src/pm-compliance/copy.ts";
@@ -67,7 +67,7 @@ function section(
   const onReview = mock.fn<(weekStart: string) => void>();
   const onOpenPlanner = mock.fn<() => void>();
   const recoveryPlan = mock.fn(
-    async (weekStart: string): Promise<Answer<PmRecoveryPlan, WeekError>> =>
+    async (weekStart: string): Promise<Answer<PmRecoverySuggestion, WeekError>> =>
       refused
         ? { kind: "refused", error: { error: "not_found" } }
         : {
