@@ -14,6 +14,7 @@ import {
   type ReportContent,
   ReportProblem,
   redoReport,
+  sameReportContent,
   startReportEdits,
   undoReport,
 } from "../src/index.ts";
@@ -30,6 +31,16 @@ const grouped: ReportContent = {
   definition: { charts: [groupReportChart(chart, "priority")] },
 };
 const renamed: ReportContent = { ...grouped, name: "Backlog by priority" };
+
+const keysReversed = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(keysReversed);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .reverse()
+      .map(([key, each]) => [key, keysReversed(each)]),
+  );
+};
 
 describe("undoing and redoing changes to a report", () => {
   it("steps back and forward with the same chart identities", () => {
@@ -63,6 +74,31 @@ describe("undoing and redoing changes to a report", () => {
     const back = undoReport(changeReport(startReportEdits(opened), grouped));
     const same = changeReport(back, structuredClone(opened));
     assert.deepEqual(redoReport(same).present, grouped);
+  });
+
+  it("compares content by value, whatever order its keys are in", () => {
+    const other = newReportChart(id(2), "backlog_hours");
+    const both = { name: "Backlog", definition: { charts: [chart, other] } };
+    const reordered = { ...both, definition: keysReversed(both.definition) };
+    assert.notEqual(
+      JSON.stringify(reordered.definition),
+      JSON.stringify(both.definition),
+    );
+    assert.ok(sameReportContent(both, reordered));
+    assert.ok(
+      sameReportContent(both, {
+        ...both,
+        definition: { ...both.definition, dates: undefined },
+      }),
+    );
+    assert.ok(
+      !sameReportContent(both, {
+        ...both,
+        definition: { charts: [other, chart] },
+      }),
+    );
+    assert.ok(!sameReportContent(opened, grouped));
+    assert.ok(!sameReportContent(grouped, renamed));
   });
 });
 

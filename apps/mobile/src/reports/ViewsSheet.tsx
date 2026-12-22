@@ -43,8 +43,7 @@ export function ViewsSheet({
   const [nameError, setNameError] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // One id per typed view, so saving again after a lost answer makes one view.
-  const [newId, setNewId] = useState(() => newDeviceId());
+  const [pendingViewId, setPendingViewId] = useState(() => newDeviceId());
   const shown = useRef(true);
   const lost = useRef(onLost);
   lost.current = onLost;
@@ -82,7 +81,7 @@ export function ViewsSheet({
     }
     setBusy(true);
     setProblem(null);
-    const answer = await api.save(newId, {
+    const answer = await api.save(pendingViewId, {
       revision: 0,
       name: typed,
       settings: backlogViewSettings(view),
@@ -92,7 +91,7 @@ export function ViewsSheet({
     if (answer.kind === "ok") {
       setViews((was) => [...(was ?? []), answer.value]);
       setName("");
-      setNewId(newDeviceId());
+      setPendingViewId(newDeviceId());
     } else if (
       answer.kind === "refused" &&
       answer.error.error === "backlog_view_name_taken"

@@ -79,6 +79,8 @@ const draftOf = (row: DraftRow): SavedReportDraft =>
     report_id: row.report_id,
     base: row.base_revision,
   });
+const publishedDraftRevision = (tombstoneVersion: number): number =>
+  tombstoneVersion - 1;
 
 export const brokenConstraint = (err: unknown) =>
   err instanceof pg.DatabaseError && err.code === "23505"
@@ -702,9 +704,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           if ("error" in target) return target;
           const { report } = target;
           if (row.published_revision !== null && report) {
-            // Publishing removes the draft, which moves its version on by one.
-            const publishedDraft = row.version - 1;
-            return publishedDraft === revision &&
+            return publishedDraftRevision(row.version) === revision &&
               (await contentRevision(client, report.id)) <=
                 row.published_revision
               ? report

@@ -1,4 +1,5 @@
 import type { SavedReportDraft } from "./report-builder.ts";
+import { settled } from "./settled.ts";
 
 /** What an editor changes, and a draft or publication carries. */
 export type ReportContent = Pick<SavedReportDraft, "name" | "definition">;
@@ -14,8 +15,7 @@ export const sameReportContent = (
   a: { name: string; definition: unknown },
   b: { name: string; definition: unknown },
 ): boolean =>
-  a.name === b.name &&
-  JSON.stringify(a.definition) === JSON.stringify(b.definition);
+  a.name === b.name && settled(a.definition) === settled(b.definition);
 
 export const startReportEdits = (present: ReportContent): ReportEdits => ({
   past: [],

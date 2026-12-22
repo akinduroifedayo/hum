@@ -162,8 +162,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   });
   let reader: AskReader | null = null;
   let lastView: AskView = "open";
-  // Moves on whenever a draft's index could name another turn.
-  let epoch = 0;
+  let draftIndexGeneration = 0;
   let savedDraft: number | null = null;
 
   const settle = () => {
@@ -182,12 +181,12 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   conversation.subscribe(settle);
 
   const start = (scope: AskScope) => {
-    epoch += 1;
+    draftIndexGeneration += 1;
     savedDraft = null;
     conversation.start(scope);
   };
   const end = () => {
-    epoch += 1;
+    draftIndexGeneration += 1;
     conversation.end();
   };
 
@@ -249,7 +248,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     version: () => conversation.version() + covers,
     setReader(next: AskReader | null) {
-      if (reader?.key !== next?.key) epoch += 1;
+      if (reader?.key !== next?.key) draftIndexGeneration += 1;
       reader = next;
       conversation.setReader(next);
     },
@@ -273,7 +272,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     ask(question: string): boolean {
       const asked = conversation.ask(question);
-      if (asked) epoch += 1;
+      if (asked) draftIndexGeneration += 1;
       return asked;
     },
     restore: conversation.restore,
@@ -323,22 +322,27 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     },
     follow: conversation.followCitation,
     async review(index: number): Promise<AskReview | null> {
-      const mine = epoch;
+      const reviewGeneration = draftIndexGeneration;
       const draft = await conversation.reviewDraft(index);
-      if (draft === null || reader === null || mine !== epoch) return null;
+      if (
+        draft === null ||
+        reader === null ||
+        reviewGeneration !== draftIndexGeneration
+      )
+        return null;
       conversation.minimize();
       return {
         draft,
         reader: reader.key,
         saved() {
-          if (mine !== epoch) return;
+          if (reviewGeneration !== draftIndexGeneration) return;
           savedDraft = index;
           settle();
         },
       };
     },
     reject(index: number) {
-      if (conversation.removeDraft(index)) epoch += 1;
+      if (conversation.removeDraft(index)) draftIndexGeneration += 1;
     },
   };
 }

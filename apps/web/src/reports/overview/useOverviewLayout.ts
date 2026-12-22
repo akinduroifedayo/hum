@@ -84,24 +84,23 @@ export function useOverviewLayout({
     onSignedOut,
   );
   const value = read.saved?.value ?? null;
-  // Kept across tries, so a first save whose answer was lost isn't made twice.
-  const fresh = useRef<{ siteId: string; id: string } | null>(null);
+  const firstSaveId = useRef<{ siteId: string; id: string } | null>(null);
   const { put, reload } = read;
   const save = useCallback(
     async (settings: ReportOverviewSettings): Promise<OverviewLayoutSave> => {
       if (!value) return { state: "failed", error: "not_loaded" };
-      if (fresh.current?.siteId !== siteId)
-        fresh.current = { siteId, id: crypto.randomUUID() };
+      if (firstSaveId.current?.siteId !== siteId)
+        firstSaveId.current = { siteId, id: crypto.randomUUID() };
       const result = await saveOverviewLayout(
         api,
         siteId,
         value,
-        fresh.current.id,
+        firstSaveId.current.id,
         settings,
       );
       if (result.state === "saved") put({ saved: result.view });
       if (result.state === "changed") {
-        fresh.current = null;
+        firstSaveId.current = null;
         reload();
       }
       if (result.state === "failed" && SIGNED_OUT.includes(result.error))

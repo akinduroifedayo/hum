@@ -149,7 +149,6 @@ export async function exportReport({
     };
   };
 
-  // The signal has gone off by now, so this tries again without looking at it.
   const cancelInHum = async (
     send: () => Promise<Answer<unknown, ComplianceError>>,
   ): Promise<ExportEnd> => {

@@ -77,21 +77,10 @@ function attempt<T>(make: () => T): T | null {
   }
 }
 
-/** Keys stay in the order a saved report has them, so equal content compares equal. */
-function withDefinition(
-  content: ReportContent,
+const withDefinition = (
+  { name, definition }: ReportContent,
   change: Partial<ReportDraftDefinition>,
-): ReportContent {
-  const { charts, pages, dates } = { ...content.definition, ...change };
-  return {
-    name: content.name,
-    definition: {
-      charts,
-      ...(pages && { pages }),
-      ...(dates && { dates }),
-    },
-  };
-}
+): ReportContent => ({ name, definition: { ...definition, ...change } });
 
 export const renameReport = (
   { definition }: ReportContent,
@@ -508,18 +497,16 @@ export function setSharedDates(
   content: ReportContent,
   dates: SharedDates | null,
 ): ReportContent {
-  const { charts, dates: before } = content.definition;
   if (dates) return withDefinition(content, { dates });
-  return withDefinition(content, {
-    dates: undefined,
-    charts: charts.map((chart): ReportDraftChart => {
-      if (isUnresolvedReportChart(chart) || chart.dates?.kind !== "inherit")
-        return chart;
-      if (!before)
-        return isReportBacklogChart(chart) ? { ...chart, dates: null } : chart;
-      return { ...chart, dates: { kind: "own", dates: before } };
-    }),
+  const { dates: before, ...undated } = content.definition;
+  const charts = undated.charts.map((chart): ReportDraftChart => {
+    if (isUnresolvedReportChart(chart) || chart.dates?.kind !== "inherit")
+      return chart;
+    if (!before)
+      return isReportBacklogChart(chart) ? { ...chart, dates: null } : chart;
+    return { ...chart, dates: { kind: "own", dates: before } };
   });
+  return { name: content.name, definition: { ...undated, charts } };
 }
 
 export const followSharedDates = (content: ReportContent): ReportContent =>

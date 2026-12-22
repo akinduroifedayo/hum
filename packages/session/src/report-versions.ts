@@ -12,6 +12,7 @@ import {
 } from "./report-builder.ts";
 import type { ReportContent } from "./report-edits.ts";
 import { fitReportPages } from "./report-pages.ts";
+import { settled } from "./settled.ts";
 
 const chartSettings = [
   "measure",
@@ -66,16 +67,6 @@ export interface ReportVersions {
   /** Ask for the ones before this revision; null at the end. */
   next: number | null;
 }
-
-/** The same text for the same value, whatever order its keys were stored in. */
-const settled = (value: unknown): string | undefined =>
-  JSON.stringify(value, (_key, each: unknown) =>
-    isObject(each)
-      ? Object.fromEntries(
-          Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)),
-        )
-      : each,
-  );
 
 function changedSettings(
   before: ReportDraftChart,

@@ -140,7 +140,6 @@ export function createHomeEditor({
     if (editing === state.editing) return;
     unsent = true;
     show({ editing });
-    // After a conflict nothing more is sent: the person reloads first.
     if (state.problem !== "changed") void flush();
   }
 
@@ -196,7 +195,6 @@ export function createHomeEditor({
       show({ busy: true });
       unsent = false;
       await sending;
-      // A draft still on its way may have met a conflict or lost access.
       const { lost, problem } = now();
       if (lost || problem === "changed") return false;
       show({ busy: true });

@@ -119,7 +119,6 @@ function useJobWords(
   const [categories, setCategories] = useState<readonly TimeCategory[]>([]);
   const [reasons, setReasons] = useState<readonly HoldReason[] | null>(null);
   const missing = wanted && (categories.length === 0 || reasons === null);
-  // A failed read is tried again each minute until both are in.
   const attempt = missing ? now : null;
   useEffect(() => {
     if (!attempt) return;
@@ -288,7 +287,6 @@ function Workspace({
   quiet.current = isEditing;
   const wasEditing = useRef(false);
   useEffect(() => {
-    // The pressed button leaves the page, so focus follows to its counterpart.
     if (isEditing) saveButton.current?.focus();
     else if (wasEditing.current) customizeButton.current?.focus();
     wasEditing.current = isEditing;

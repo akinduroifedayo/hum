@@ -64,7 +64,6 @@ export function usePmCompliance({
     site: siteId,
     settings: openingPmComplianceView,
   });
-  // A filter names one site's records, so it never follows someone to another.
   const settings = useMemo<PmComplianceViewSettings>(
     () =>
       view.site === siteId
@@ -97,7 +96,6 @@ export function usePmCompliance({
     loadSummary,
     onSignedOut,
   );
-  // A filtered answer lists only its own part, so the choices need the whole.
   const loadWhole = useCallback(
     () => api.summary(siteId, range),
     [api, siteId, range],
@@ -160,7 +158,6 @@ export function usePmCompliance({
     sheetTo({ kind: "close" });
   }, [refused]);
 
-  // A failed change of range or filters keeps the last ones and their numbers.
   useEffect(() => {
     if (!failed || refused || !shown || shown.site !== siteId) return;
     if (pmComplianceAskKey(shown) === askKey) return;
@@ -173,7 +170,6 @@ export function usePmCompliance({
   }, [failed, refused, shown, siteId, askKey, range, filters, presentation]);
 
   const report = !refused && shown?.site === siteId ? shown : null;
-  // A failed refresh of the same numbers keeps them, no longer fresh.
   const refreshFailed =
     report && !askFailed && pmComplianceAskKey(report) === askKey
       ? failed

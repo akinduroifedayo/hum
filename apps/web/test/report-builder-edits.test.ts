@@ -7,6 +7,7 @@ import {
   type ReportChart,
   type ReportContent,
   type SavedReport,
+  sameReportContent,
 } from "@hum/session";
 import {
   addTab,
@@ -171,6 +172,18 @@ describe("settings for the whole report", () => {
       kind: "own",
       dates: MONTH,
     });
+  });
+
+  it("makes the same report whichever setting was chosen first", () => {
+    const plain = report(count);
+    const pages = pagesOf(plain, ids(100));
+    const datedFirst = withPages(setSharedDates(plain, MONTH), pages);
+    const pagedFirst = setSharedDates(withPages(plain, pages), MONTH);
+    assert.ok(sameReportContent(kept(datedFirst), kept(pagedFirst)));
+    assert.deepEqual(
+      kept(setSharedDates(datedFirst, null)),
+      withPages(plain, pages),
+    );
   });
 
   it("links to a report only when it can take what goes along", () => {
