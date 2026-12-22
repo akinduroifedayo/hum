@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { type TestContext, test } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  removeRecord,
+  restoreRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   parseShortageReading,
   shortagesPath,
   shortageView,
   siteToday,
 } from "@hum/session";
+import { sweepStockAlerts } from "../src/stock-replenishment.ts";
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 
 async function example(t: TestContext) {
@@ -17,7 +24,7 @@ async function example(t: TestContext) {
   const { purchasing } = h;
   assert.ok(purchasing);
 
-  await withActor(h.pool, h.admin, async (tx) => {
+  const target = await withActor(h.pool, h.admin, async (tx) => {
     await updateRecord(tx, "part_bin", fixture.placement.id, { reserved: 10 });
     await createRecord(tx, "work_order_part_reservation", {
       id: randomUUID(),
@@ -27,7 +34,7 @@ async function example(t: TestContext) {
       requested: 22,
       reserved: 10,
     });
-    await createRecord(tx, "part_stock_target", {
+    return createRecord(tx, "part_stock_target", {
       site_id: site.id,
       part_id: fixture.part.id,
       storeroom_id: fixture.room.id,
@@ -113,7 +120,7 @@ async function example(t: TestContext) {
     return order;
   }
 
-  return { ...data, purchasing, setWork, get, read, dispatch };
+  return { ...data, purchasing, target, setWork, get, read, dispatch };
 }
 
 test("shows a shortage with its jobs and dated delivery beside today's kit, and leaves hidden jobs out", async (t) => {
@@ -271,7 +278,155 @@ test("counts a planned part that has no bin yet as a stockout for its job", asyn
   assert.equal(view.affected_jobs, 1);
 });
 
-test("checks the role and site on every read, and withholds purchases it may not show", async (t) => {
+test("shows stock below a minimum that has no maximum, without raising a stock alert", async (t) => {
+  const e = await example(t);
+  const { h, reviewer, outsider, site, other, fixture } = e;
+  const change = (table: string, id: string, values: Record<string, unknown>) =>
+    withActor(h.pool, h.admin, (tx) => updateRecord(tx, table, id, values));
+  const made = await withActor(h.pool, h.admin, async (tx) => {
+    const part = await createRecord(tx, "part", {
+      organisation_id: site.organisation_id,
+      site_id: site.id,
+      name: "Minimum example belt",
+      stock_unit: "each",
+    });
+    const room = await createRecord(tx, "storeroom", {
+      site_id: site.id,
+      name: "Belt Store",
+    });
+    const place = async (name: string) => {
+      const bin = await createRecord(tx, "storeroom_bin", {
+        site_id: site.id,
+        storeroom_id: room.id,
+        name,
+      });
+      const placement = await createRecord(tx, "part_bin", {
+        site_id: site.id,
+        storeroom_id: room.id,
+        bin_id: bin.id,
+        part_id: part.id,
+      });
+      return { bin: bin.id, placement: placement.id };
+    };
+    const target = await createRecord(tx, "part_stock_target", {
+      site_id: site.id,
+      part_id: part.id,
+      storeroom_id: room.id,
+      minimum: 3,
+    });
+    return {
+      part: part.id,
+      room: room.id,
+      target: target.id,
+      first: await place("Belt Rack A"),
+      second: await place("Belt Rack B"),
+    };
+  });
+  const { first, second } = made;
+  const row = async () =>
+    (await e.read()).board.shortages.find(({ part }) => part.id === made.part);
+  const stock = (
+    placement: string,
+    values: { on_hand: number; reserved?: number },
+  ) => change("part_bin", placement, { reserved: 0, ...values });
+
+  assert.partialDeepStrictEqual(await row(), {
+    kind: "stockout",
+    storeroom: { id: made.room, name: "Belt Store" },
+    bins: ["Belt Rack A", "Belt Rack B"],
+    on_hand: 0,
+    available: 0,
+    minimum: 3,
+    jobs: [],
+  });
+  await sweepStockAlerts(h.appPool);
+  const { rows: alerts } = await h.pool.query<{ part_id: string }>(
+    `SELECT t.part_id FROM part_stock_alert a
+     JOIN part_stock_target t ON t.id = a.target_id WHERE a.site_id = $1`,
+    [site.id],
+  );
+  assert.deepEqual(alerts, [{ part_id: fixture.part.id }]);
+
+  assert.equal((await e.get(reviewer)).status, 403);
+  assert.ok(!(await e.read(outsider, other.id)).text.includes(made.part));
+
+  await change("part_stock_target", made.target, { minimum: null });
+  assert.equal(await row(), undefined);
+  await change("part_stock_target", made.target, { minimum: 3 });
+
+  await stock(first.placement, { on_hand: 2 });
+  await stock(second.placement, { on_hand: 1 });
+  assert.equal(await row(), undefined);
+  await stock(first.placement, { on_hand: 2, reserved: 1 });
+  assert.partialDeepStrictEqual(await row(), {
+    kind: "low_stock",
+    on_hand: 3,
+    available: 2,
+  });
+  await stock(first.placement, { on_hand: 2 });
+
+  const alone = {
+    kind: "low_stock",
+    bins: ["Belt Rack A"],
+    on_hand: 2,
+    available: 2,
+  };
+  for (const [table, id] of [
+    ["storeroom_bin", second.bin],
+    ["part_bin", second.placement],
+  ] as const) {
+    await withActor(h.pool, h.admin, (tx) => removeRecord(tx, table, id));
+    assert.partialDeepStrictEqual(await row(), alone, table);
+    await withActor(h.pool, h.admin, (tx) => restoreRecord(tx, table, id));
+    assert.equal(await row(), undefined, table);
+  }
+
+  await change("part_stock_target", made.target, { minimum: 0 });
+  await stock(second.placement, { on_hand: 0 });
+  await stock(first.placement, { on_hand: 0 });
+  assert.equal(await row(), undefined);
+  await stock(first.placement, { on_hand: -1 });
+  assert.partialDeepStrictEqual(await row(), {
+    kind: "stockout",
+    on_hand: -1,
+    available: -1,
+    minimum: 0,
+  });
+
+  await withActor(h.pool, h.admin, (tx) =>
+    removeRecord(tx, "storeroom", made.room),
+  );
+  assert.equal(await row(), undefined);
+});
+
+test("leaves damaged units out of stock measured against a minimum alone", async (t) => {
+  const e = await example(t);
+  const { h, buyer, site, fixture } = e;
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "part_stock_target", e.target.id, { maximum: null }),
+  );
+  const order = await e.dispatch();
+  const received = await e.purchasing.receiveOrder(
+    buyer,
+    site.id,
+    order.id,
+    randomUUID(),
+    { packs: 1, looseUnits: 0, damagedUnits: 2 },
+    12,
+  );
+  assert.ok("receipt" in received, JSON.stringify(received));
+  const { view } = await e.read();
+  assert.partialDeepStrictEqual(view.low_stock[0], {
+    part: { id: fixture.part.id },
+    on_hand: 20,
+    available: 0,
+    minimum: 5,
+    jobs: [{ id: fixture.job.id, units: 2 }],
+    orders: [{ id: order.id, due: 2 }],
+  });
+});
+
+test("checks the role and site on every read,and withholds purchases it may not show", async (t) => {
   const e = await example(t);
   const { h, buyer, reviewer, lead, outsider, site, other } = e;
   for (const person of [reviewer, lead])
