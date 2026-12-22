@@ -1188,6 +1188,14 @@ export const server = {
     "Some stops overlap, so the causes add up to {hours} h more than the total",
   "server.report-export.shiftsOverlap":
     "Some shifts overlap, so the days and shifts add up to {hours} h more than the total",
+  "server.report-export.pivotCausesOverlap":
+    "Some stops overlap, so the causes add up to {hours} h more than the totals they are part of",
+  "server.report-export.pivotShiftsOverlap":
+    "Some shifts overlap, so the shifts add up to {hours} h more than the totals they are part of",
+  "server.report-export.pivotDaysOverlap":
+    "Some shifts overlap, so the days add up to {hours} h more than the totals they are part of",
+  "server.report-export.stopOverlaps":
+    "Overlaps another stop of this asset, so their shared time counts once in the total",
   "server.report-export.column.cause": "Cause",
   "server.report-export.column.shift": "Shift",
   "server.report-export.column.dates": "Dates",

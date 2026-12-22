@@ -279,6 +279,56 @@ function headerTexts(
   );
 }
 
+function overlapHours(ms: number): string | null {
+  const hours = Math.round(ms / 36_000) / 100;
+  return hours > 0 ? String(hours) : null;
+}
+
+const pivotOverlapText: Partial<
+  Record<ReportPivotField, (hours: string) => string>
+> = {
+  cause: (hours) => t("server.report-export.pivotCausesOverlap", { hours }),
+  shift: (hours) => t("server.report-export.pivotShiftsOverlap", { hours }),
+  day: (hours) => t("server.report-export.pivotDaysOverlap", { hours }),
+};
+
+function overlapTexts(
+  fields: readonly ReportPivotField[],
+  groups: readonly { path: PivotHeader["path"]; ms: number }[],
+  omittedMs = 0,
+): string[] {
+  const msAt = (depth: number) =>
+    groups.reduce(
+      (sum, { path, ms }) => sum + (path.length === depth ? ms : 0),
+      0,
+    );
+  return fields.flatMap((field, depth) => {
+    const left = depth === 0 ? omittedMs : 0;
+    const hours = overlapHours(msAt(depth + 1) + left - msAt(depth));
+    const text = hours && pivotOverlapText[field]?.(hours);
+    return text ? [text] : [];
+  });
+}
+
+function pivotOverlaps(
+  { rows, columns, omitted }: Extract<ReportPivot, { state: "ready" }>,
+  settings: NonNullable<ReportChart["pivot"]>,
+): string[] {
+  const msOf = (figures: readonly ReportPivotFigure[] | undefined) =>
+    figures?.[0]?.numerator ?? 0;
+  return [
+    ...overlapTexts(
+      settings.rows,
+      rows.map(({ path, cells }) => ({ path, ms: msOf(cells[0]) })),
+      msOf(omitted?.figures),
+    ),
+    ...overlapTexts(
+      settings.columns,
+      columns.map(({ path }, n) => ({ path, ms: msOf(rows[0]?.cells[n]) })),
+    ),
+  ];
+}
+
 function pivotDetails(
   pivot: ReportPivot,
   settings: NonNullable<ReportChart["pivot"]>,
@@ -294,6 +344,7 @@ function pivotDetails(
   const measures: readonly ReportMeasure[] = settings.measures;
   const rowTexts = headerTexts(pivot.rows, settings.rows);
   const columnTexts = headerTexts(pivot.columns, settings.columns);
+  const overlaps = pivotOverlaps(pivot, settings);
   const { omitted } = pivot;
   const omittedText =
     omitted &&
@@ -329,6 +380,7 @@ function pivotDetails(
     blocks: [
       heading(title),
       line(measures.map((measure) => words.measures[measure]).join(", ")),
+      ...overlaps.map(line),
       ...(wide.length < WIDEST_TABLE
         ? tableOf(
             [group, ...wide],
@@ -355,7 +407,7 @@ function pivotDetails(
             ]),
           )),
     ],
-    figures: cells.map(({ row, column, measure, figure }) =>
+    figures: cells.map(({ row, column, measure, figure }, n) =>
       figureRow(
         [title, words.measures[measure]].join(" · "),
         settings.columns.length === 0 ? row : [row, column].join(" × "),
@@ -364,6 +416,7 @@ function pivotDetails(
           unit: reportUnitText(REPORT_MEASURES[measure].unit),
           records: figure.records,
           counted: figure.counted,
+          calculation: n === 0 ? overlaps.join("; ") : "",
         },
       ),
     ),
@@ -411,11 +464,6 @@ const drawnCells = ({
 
 const labelled = (label: string, { shown }: ReportDrawnFigure) =>
   line([label, shownText("hours", shown)].join(" · "));
-
-function overlapHours(ms: number): string | null {
-  const hours = Math.round(ms / 36_000) / 100;
-  return hours > 0 ? String(hours) : null;
-}
 
 const cellText = (cell: ReportHeatmapCell) =>
   cell.state === "measured"
