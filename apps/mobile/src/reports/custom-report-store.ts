@@ -1,8 +1,10 @@
 import {
   applyReportView,
+  type ChartInsightAnswer,
   type ConnectedReportChart,
   completeReportResult,
   connectReportCharts,
+  explainReportChart,
   filterReportChart,
   type HomeFilterChanges,
   openLinkedReport,
@@ -115,6 +117,13 @@ export type Listed<T> =
 
 export type PinState = "checking" | "off" | "saving" | "on" | "failed";
 
+/** What Hum says about one chart, for the figures on show and no others. */
+export interface InsightState {
+  readonly status: "loading" | "ready" | "failed";
+  readonly answer: ChartInsightAnswer | null;
+  readonly dismissal: "saving" | "failed" | null;
+}
+
 /**
  * One reader's open report at one site. It outlives the page, so a long run
  * goes on while the person works elsewhere. A refusal drops everything.
@@ -125,6 +134,8 @@ export interface CustomReportStore {
   views(): Listed<SavedReportView>;
   options(field: RecordField): Listed<RecordOption>;
   pin(chart: string): PinState;
+  /** Null until it is read for these figures, and again after each check. */
+  insight(chart: string): InsightState | null;
   /** A report whose long run is ready, until `told`. */
   ready(): string | null;
   told(): void;
@@ -155,6 +166,8 @@ export interface CustomReportStore {
   loadOptions(field: RecordField): Promise<void>;
   /** Pins the published chart, not the reader's own filters. */
   addPin(chart: string): Promise<boolean>;
+  loadInsight(chart: string): Promise<void>;
+  dismissInsight(chart: string): Promise<void>;
   /** Leaves the page. A run still going goes on. */
   leave(): void;
 
@@ -257,6 +270,18 @@ export const shownCharts = ({
 >): ConnectedReportChart[] =>
   connectReportCharts(pages, results ?? [], selection ?? arrived);
 
+/** False once the person may see more or less than the figures on show. */
+function sameReading(
+  { explanation }: ChartInsightAnswer,
+  result: ReportResult,
+): boolean {
+  const shown = explainReportChart(result);
+  return (
+    explanation.total.value === shown.total.value &&
+    explanation.restricted.length === shown.restricted.length
+  );
+}
+
 const tabOf = ({ tabs }: ReportPages, chart: string) =>
   tabs.find(({ groups }) =>
     groups.some(({ blocks }) =>
@@ -344,6 +369,11 @@ export function customReportStore({
   const options = new Map<RecordField, Listed<RecordOption>>();
   const pinIds = new Map<string, string>();
   const pinSaves = new Map<string, "saving" | "failed">();
+  const insights = new Map<string, InsightState>();
+  /** The reading `insights` are about: the same run read again is another. */
+  let insightRun: ReportRun | null = null;
+  /** Charts whose refusal already led to a check, so none can loop. */
+  const insightChecks = new Set<string>();
   let onHome: { report: string; charts: Set<string> } | null = null;
   let state: ReaderState = { kind: "closed" };
   let records: RecordsState | null = null;
@@ -407,6 +437,9 @@ export function customReportStore({
     views = LOADING;
     onHome = null;
     options.clear();
+    insights.clear();
+    insightRun = null;
+    insightChecks.clear();
     trail = [];
     wanted = null;
     ready = null;
@@ -647,14 +680,18 @@ export function customReportStore({
 
   /**
    * Keeps the page up while Hum answers, so coming back from a record doesn't
-   * lose the reader's place. Record rows stay hidden until Hum allows them
-   * again. A run still going checks access itself.
+   * lose the reader's place. Record rows and insights stay hidden until Hum
+   * allows them again. A run still going checks access itself.
    */
   async function recheck(): Promise<void> {
     if (state.kind !== "open" || state.running) return;
     const held = state;
     const mine = follower.begin();
     hideRecords(null);
+    if (insightRun !== null) {
+      insightRun = null;
+      changed();
+    }
     const answer = await api.open(held.report.id);
     if (!follower.live(mine)) return;
     if (answer.kind === "unreachable") return uncheck("offline");
@@ -837,12 +874,92 @@ export function customReportStore({
     return onHome.charts.has(chart) ? "on" : (save ?? "off");
   }
 
+  const readsInsightsOf = (run: ReportRun) =>
+    !closed && insightRun === run && state.kind === "open" && state.run === run;
+
+  const insightOf = (chart: string): InsightState | null =>
+    insightRun !== null && readsInsightsOf(insightRun)
+      ? (insights.get(chart) ?? null)
+      : null;
+
+  function setInsight(chart: string, next: InsightState) {
+    insights.set(chart, next);
+    changed();
+  }
+
+  async function loadInsight(chart: string): Promise<void> {
+    if (closed || state.kind !== "open" || state.unchecked) return;
+    const { run, results } = state;
+    const result = results?.find((each) => each.chart.id === chart);
+    if (!run || !result) return;
+    if (insightRun !== run) {
+      insights.clear();
+      insightRun = run;
+    }
+    const had = insights.get(chart);
+    if (had && had.status !== "failed") return;
+    setInsight(chart, { status: "loading", answer: null, dismissal: null });
+    const answer = await api.explanation(run.id, chart);
+    if (!readsInsightsOf(run)) return;
+    if (answer.kind === "refused" && lost(answer.error.error)) return;
+    if (answer.kind === "ok" && sameReading(answer.value, result))
+      return setInsight(chart, {
+        status: "ready",
+        answer: answer.value,
+        dismissal: null,
+      });
+    setInsight(chart, { status: "failed", answer: null, dismissal: null });
+    const accessMoved =
+      answer.kind === "ok" ||
+      (answer.kind === "refused" && isRefused(answer.error.error));
+    const key = `${run.id}/${chart}`;
+    if (!accessMoved || insightChecks.has(key)) return;
+    insightChecks.add(key);
+    await recheck();
+  }
+
+  async function dismissInsight(chart: string): Promise<void> {
+    const run = insightRun;
+    const had = insightOf(chart);
+    if (!run || !had?.answer?.insight.observation || had.dismissal === "saving")
+      return;
+    const answer = had.answer;
+    setInsight(chart, { ...had, dismissal: "saving" });
+    const saved = await api.dismissInsight(run.id, chart);
+    if (!readsInsightsOf(run)) return;
+    if (saved.kind === "ok")
+      return setInsight(chart, {
+        ...had,
+        dismissal: null,
+        answer: {
+          ...answer,
+          insight: { ...answer.insight, observation: null },
+        },
+      });
+    if (saved.kind === "refused") {
+      const { error } = saved.error;
+      if (lost(error)) return;
+      if (error === "changed") {
+        insights.delete(chart);
+        return loadInsight(chart);
+      }
+      if (isRefused(error)) {
+        setInsight(chart, { status: "failed", answer: null, dismissal: null });
+        return recheck();
+      }
+    }
+    setInsight(chart, { ...had, dismissal: "failed" });
+  }
+
   return {
     state: () => state,
     records: () => records,
     views: () => views,
     options: (field) => options.get(field) ?? LOADING,
     pin: pinOf,
+    insight: insightOf,
+    loadInsight,
+    dismissInsight,
     ready: () => ready,
     told: () => {
       if (ready === null) return;

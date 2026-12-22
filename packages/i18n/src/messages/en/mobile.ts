@@ -43,6 +43,15 @@ export const mobile = {
   "mobile.ask.pmScope":
     "Ask Hum answers about Backlog jobs now, not PM compliance or this report’s dates.",
   "mobile.ask.pmUnused": "It doesn’t use these filters: {filters}.",
+  "mobile.ask.chart.ask": "Ask Hum",
+  "mobile.ask.chart.askNamed": "Ask Hum about {chart}",
+  "mobile.ask.chart.about": "About {chart}.",
+  "mobile.ask.chart.aboutIn": "About {chart} in {report}.",
+  "mobile.ask.chart.dates": "The chart covers {dates}.",
+  "mobile.ask.chart.scope":
+    "Ask Hum answers about Backlog jobs now, not this chart’s figures or dates.",
+  "mobile.ask.chart.used": "It uses these filters: {filters}.",
+  "mobile.ask.chart.choice": "It doesn’t use the group you chose.",
   "mobile.sites.one": "1 person",
   "mobile.sites.people": "{count} people",
   "mobile.pmHistory.chart": "Due cycles by date",
@@ -6234,6 +6243,17 @@ export const mobile = {
   "mobile.customReport.field.crew": "Crew",
   "mobile.customReport.field.part": "Part",
   "mobile.customReport.field.storeroom": "Storeroom",
+  "mobile.customReport.field.asset_type": "Asset type",
+  "mobile.customReport.field.plan": "PM",
+  "mobile.customReport.insight.title": "Insight",
+  "mobile.customReport.insight.records": "View these records",
+  "mobile.customReport.insight.recordsFor": "View records for {group}",
+  "mobile.customReport.insight.dismiss": "Dismiss",
+  "mobile.customReport.insight.dismissFor": "Dismiss the insight on {chart}",
+  "mobile.customReport.insight.dismissFailed":
+    "That didn’t go through. Try again.",
+  "mobile.customReport.insight.failed":
+    "Couldn’t check this chart for Insights.",
   "mobile.customReport.column.priority": "Priority",
   "mobile.customReport.column.status": "Status",
   "mobile.customReport.column.labour": "Estimated labour",

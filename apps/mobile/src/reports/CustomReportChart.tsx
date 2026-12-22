@@ -37,10 +37,13 @@ const FIRST_ROWS = 10;
 export function CustomReportChart({
   chart,
   timeZone,
+  insight = null,
   children,
 }: {
   chart: ConnectedReportChart;
   timeZone: string;
+  /** An optional observation, after the chart and its actions. */
+  insight?: ReactNode;
   /** What the reader can do with it. */
   children?: ReactNode;
 }) {
@@ -120,6 +123,7 @@ export function CustomReportChart({
           ))}
         </View>
       ) : null}
+      {insight}
     </ReportCard>
   );
 }

@@ -16,6 +16,7 @@ import {
 import { disabledOpacity, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type AskedChart, askAboutChart } from "../ask/chart-scope.ts";
 import { Segments } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import type { PinnedChart } from "../reports/custom-report-store.ts";
@@ -28,7 +29,12 @@ import {
   type HomeEditing,
   isCompact,
 } from "./arrange.ts";
-import { type PinOpening, type WidgetFace, widgetFace } from "./figures.ts";
+import {
+  askableChart,
+  type PinOpening,
+  type WidgetFace,
+  widgetFace,
+} from "./figures.ts";
 import { HomeCard, HomeLink } from "./HomeCards";
 import type { PhoneHome } from "./phone-home.ts";
 
@@ -87,6 +93,7 @@ export function HomeWidgets({
   onOpenBacklog,
   onOpenCompliance,
   onOpenReport,
+  onAskChart,
 }: {
   home: Arranging;
   timeZone: string;
@@ -94,6 +101,8 @@ export function HomeWidgets({
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
   /** Opens the published report a pinned chart comes from, at that chart. */
   onOpenReport?: ((report: string, pinned: PinnedChart) => void) | undefined;
+  /** Starts Ask Hum from a pinned chart. Absent while AI is off or offline. */
+  onAskChart?: ((asked: AskedChart) => void) | undefined;
 }) {
   const { colors, platform } = useShell();
   const shown = useSyncExternalStore(monitor.subscribe, monitor.current);
@@ -172,6 +181,14 @@ export function HomeWidgets({
     else if (opens?.kind === "pm_compliance") onOpenCompliance(opens.view);
     else if (opens?.kind === "custom")
       onOpenReport?.(opens.report, opens.pinned);
+    else void monitor.retryPin(id);
+  };
+  const askPin = (id: string, title: string | null) => {
+    const now = monitor.current();
+    const slot = now.pins.find((pin) => pin.id === id)?.slot;
+    const chart =
+      now.lost === null && slot ? askableChart(id, slot, title) : null;
+    if (chart) onAskChart?.(askAboutChart({ kind: "pin", pin: id }, chart));
     else void monitor.retryPin(id);
   };
   const opener = ({ id, opens }: WidgetFace) => {
@@ -260,6 +277,13 @@ export function HomeWidgets({
                     compact={isCompact(size)}
                     timeZone={timeZone}
                     link={opener(face)}
+                    onAsk={
+                      onAskChart &&
+                      !changing &&
+                      askableChart(pin.id, pin.slot, title)
+                        ? () => askPin(pin.id, title)
+                        : null
+                    }
                     onRetry={
                       changing ? null : () => void monitor.retryPin(pin.id)
                     }
@@ -529,6 +553,7 @@ export function WidgetCard({
   compact,
   timeZone,
   link,
+  onAsk = null,
   onRetry,
   tools,
 }: {
@@ -536,6 +561,7 @@ export function WidgetCard({
   compact: boolean;
   timeZone: string;
   link: { label: string; onPress: () => void } | null;
+  onAsk?: (() => void) | null;
   onRetry: (() => void) | null;
   tools: ReactNode;
 }) {
@@ -637,6 +663,13 @@ export function WidgetCard({
         </HumText>
       ) : null}
       {link ? <HomeLink label={link.label} onPress={link.onPress} /> : null}
+      {onAsk ? (
+        <HomeLink
+          label={t("mobile.ask.chart.ask")}
+          spoken={t("mobile.ask.chart.askNamed", { chart: face.name })}
+          onPress={onAsk}
+        />
+      ) : null}
     </HomeCard>
   );
 }

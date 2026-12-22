@@ -18,6 +18,7 @@ import type { SiteMeasure } from "@hum/session/site-performance";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
+import type { AskedChart } from "../ask/chart-scope.ts";
 import { TextButton } from "../auth/ui";
 import { datesText } from "../pm-compliance/copy.ts";
 import type { PinnedChart } from "../reports/custom-report-store.ts";
@@ -59,6 +60,8 @@ export interface HomePanelsProps {
   onOpenCompliance: (view: PmComplianceViewSettings) => void;
   /** Opens the published report a pinned chart comes from, at that chart. */
   onOpenReport?: ((report: string, pinned: PinnedChart) => void) | undefined;
+  /** Starts Ask Hum from a pinned chart. Absent while AI is off or offline. */
+  onAskChart?: ((asked: AskedChart) => void) | undefined;
   /** Opens a purchase in its review. Without it the purchases only show. */
   onOpenApproval?: ((approval: SiteApproval) => void) | undefined;
   /** What the phone can open for an Admin. */
@@ -80,6 +83,7 @@ export function HomePanels({
   onOpenBacklog,
   onOpenCompliance,
   onOpenReport,
+  onAskChart,
   onOpenApproval,
   destinations,
   edit = null,
@@ -148,6 +152,7 @@ export function HomePanels({
         onOpenBacklog={onOpenBacklog}
         onOpenCompliance={onOpenCompliance}
         onOpenReport={onOpenReport}
+        onAskChart={onAskChart}
       />
     </View>
   );

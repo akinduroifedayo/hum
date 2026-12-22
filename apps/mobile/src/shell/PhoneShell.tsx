@@ -67,6 +67,7 @@ import {
   type AskParts,
   useAskPage,
 } from "../ask/AskHum";
+import { type AskedChart, askedChartNote } from "../ask/chart-scope.ts";
 import { askPmFilters, askPmNote } from "../ask/pm-scope.ts";
 import {
   askReviewStands,
@@ -1421,6 +1422,7 @@ function Frame({
   // Held by its store, so another site, role or sign-in closes the page.
   const [customIn, setCustomIn] = useState<CustomReportStore | null>(null);
   const customOpen = reader !== null && customIn === reader;
+  const [askedChart, setAskedChart] = useState<AskedChart | null>(null);
   const backlogBefore = useBacklogBefore(phoneHome);
   const backlogAskFrom = useBacklogAskFrom(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
@@ -2380,6 +2382,14 @@ function Frame({
                 ? askPmNote(complianceFilters)
                 : null
             }
+            chartNote={askedChartNote(askedChart, ask.state, {
+              report:
+                customState?.kind === "open" ? customState.report.id : null,
+              pins:
+                homeMonitor && homeMonitor.lost === null
+                  ? homeMonitor.pins
+                  : [],
+            })}
             timeZone={site.time_zone}
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
@@ -2435,6 +2445,14 @@ function Frame({
     ? (from: string | null) => {
         ask.setTyped("");
         ask.session.start(askWholeSite("backlog", from));
+      }
+    : undefined;
+  // Always a new conversation, so one chart never shows another's answers.
+  const askChart = ask
+    ? (asked: AskedChart) => {
+        ask.setTyped("");
+        setAskedChart(asked);
+        ask.session.start(asked.scope);
       }
     : undefined;
   const myRequests = ownRequests ? (
@@ -2669,6 +2687,11 @@ function Frame({
           setComplianceSite(site.id);
         }}
         onOpenReport={openCustomReport}
+        onAskChart={
+          backlogAskFrom !== undefined && status.connection === "online"
+            ? askChart
+            : undefined
+        }
         onOpenApproval={
           showPurchase && (({ kind, id }) => showPurchase({ kind, id }))
         }
@@ -3698,6 +3721,7 @@ function Frame({
         <CustomReportScreen
           store={reader}
           ask={askParts}
+          onAskChart={askChart}
           siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}

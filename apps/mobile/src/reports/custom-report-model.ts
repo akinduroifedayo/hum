@@ -3,6 +3,7 @@ import {
   backlogAssetText,
   backlogLocationText,
   backlogPriorityText,
+  type ChartFilterField,
   type ConnectedReportChart,
   chartExplanationFacts,
   dayLabel,
@@ -62,8 +63,9 @@ export const chartName = ({
 }: Pick<ReportChart, "title" | "measure">): string =>
   title ?? reportMeasureLabel(measure);
 
-export const fieldText = (field: ReportFilterField): string =>
-  t(`mobile.customReport.field.${field}`);
+export const fieldText = (
+  field: ReportFilterField | ChartFilterField,
+): string => t(`mobile.customReport.field.${field}`);
 const columnText = (column: ReportColumn): string =>
   t(`mobile.customReport.column.${column}`);
 export const factText = (name: string, value: string): string =>
