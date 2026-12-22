@@ -4,6 +4,7 @@ import {
   backlogAssetText,
   backlogPriorityText,
   parseBacklog,
+  parseBacklogOrder,
 } from "./backlog.ts";
 import {
   type BacklogFilters,
@@ -19,7 +20,6 @@ import {
   backlogSortFields,
 } from "./backlog-sort.ts";
 import {
-  type BacklogViewField,
   BacklogViewProblem,
   parseBacklogViewSettings,
 } from "./backlog-view.ts";
@@ -35,29 +35,59 @@ import {
 } from "./pm-compliance.ts";
 import {
   type PmComplianceCyclesAnswer,
+  parsePmComplianceCycle,
   parsePmComplianceCyclesAnswer,
 } from "./pm-compliance-view.ts";
+import {
+  blankReportPages,
+  copyReportPages,
+  parseReportPages,
+  type ReportFilterField,
+  type ReportPages,
+} from "./report-pages.ts";
+import {
+  exactly,
+  grantAccess,
+  grantAccessOf,
+  listOf,
+  NO_CREW,
+  nameOf,
+  oneOf,
+  type ReportGrantAccess,
+  ReportProblem,
+  unique,
+  uuidOf,
+  uuidOrNull,
+} from "./report-parse.ts";
 import { isDay } from "./schedule.ts";
 import {
+  isWorkOrderStatus,
   workOrderStatuses,
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
+import { isPriority } from "./work-order-priority.ts";
+
+export {
+  MAX_REPORT_NAME,
+  type ReportField,
+  type ReportGrantAccess,
+  ReportProblem,
+} from "./report-parse.ts";
 
 export const MAX_REPORT_CHARTS = 20;
-export const MAX_REPORT_NAME = 80;
+/** The most evidence rows one answer holds for a chart. */
+export const REPORT_PAGE_ROWS = 100;
 
 const backlogCapability = {
   source: "backlog",
   dated: false,
   groups: ["priority", "status", "asset", "location"],
   filters: backlogFilterFields,
-  /** The filters that name a record, so a template asks for them again. */
   records: ["asset", "location", "assignee"],
   columns: backlogColumns,
   sorts: backlogSortFields,
 } as const;
 
-/** What each measure a report may use can filter, group, list and sort by. */
 export const REPORT_MEASURES = {
   backlog_count: { ...backlogCapability, unit: "work_orders" },
   backlog_hours: { ...backlogCapability, unit: "hours" },
@@ -132,6 +162,8 @@ export type ReportChart = ReportBacklogChart | ReportComplianceChart;
 /** What a report shows: settings only, never the records or their figures. */
 export interface ReportDefinition {
   readonly charts: readonly ReportChart[];
+  /** Left out until someone arranges the report. */
+  readonly pages?: ReportPages;
 }
 
 /**
@@ -152,6 +184,7 @@ export type ReportDraftChart = ReportChart | UnresolvedReportChart;
 /** What a draft or a past version holds. */
 export interface ReportDraftDefinition {
   readonly charts: readonly ReportDraftChart[];
+  readonly pages?: ReportPages;
 }
 
 /** A record the template's reader picks at their own site. */
@@ -179,11 +212,9 @@ interface Saved<Definition> {
 /** What to save over the revision last read; 0 makes it. */
 type Save<Definition> = Omit<Saved<Definition>, "id">;
 
-const grantAccess = ["viewer", "editor"] as const;
 const reportAccess = [...grantAccess, "owner"] as const;
 /** Viewers read and run a report, editors also publish to it, its owner also shares it. */
 export type ReportAccess = (typeof reportAccess)[number];
-export type ReportGrantAccess = (typeof grantAccess)[number];
 
 /** A report as last published, and what its reader may do with it. */
 export interface SavedReport extends Saved<ReportDefinition> {
@@ -226,7 +257,6 @@ export interface ReportRefusal {
     | "name_taken"
     /** A filter names a record this site doesn't have. */
     | "record_not_here"
-    /** The report no longer has a chart the view changes. */
     | "view_outdated"
     | "run_active"
     /** The reader sees the report but may not change this about it. */
@@ -240,110 +270,6 @@ export interface ReportRefusal {
     /** The site has no such crew in use, or the role can't read it. */
     | "audience_not_here";
 }
-
-export type ReportField =
-  | BacklogViewField
-  | "id"
-  | "definition"
-  | "charts"
-  | "group"
-  | "dates"
-  | "choose"
-  | "source"
-  | "access"
-  | "audience"
-  | "favorite"
-  | "tags"
-  | "folder"
-  | "opened";
-
-/** A definition Hum can't keep whole: refused, never repaired. */
-export class ReportProblem extends SessionViewError {
-  readonly field: ReportField;
-  constructor(field: ReportField) {
-    super(field);
-    this.field = field;
-  }
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NO_CREW = "none";
-
-function exactly<K extends string>(
-  value: unknown,
-  keys: readonly K[],
-  field: ReportField,
-): Record<K, unknown> {
-  if (
-    !isObject(value) ||
-    Object.keys(value).length !== keys.length ||
-    !keys.every((key) => Object.hasOwn(value, key))
-  )
-    throw new ReportProblem(field);
-  return value as Record<K, unknown>;
-}
-
-function oneOf<T extends string | number>(
-  value: unknown,
-  known: readonly T[],
-  field: ReportField,
-): T {
-  const found = known.find((each) => each === value);
-  if (found === undefined) throw new ReportProblem(field);
-  return found;
-}
-
-function listOf<T>(
-  value: unknown,
-  read: (each: unknown) => T,
-  field: ReportField,
-): T[] {
-  if (!Array.isArray(value)) throw new ReportProblem(field);
-  return value.map(read);
-}
-
-function uuidOf(value: unknown, field: ReportField): string {
-  if (typeof value !== "string" || !UUID.test(value))
-    throw new ReportProblem(field);
-  return value.toLowerCase();
-}
-
-const uuidOrNull = (value: unknown, field: ReportField) =>
-  value === null ? null : uuidOf(value, field);
-
-function nameOf(value: unknown, field: ReportField): string {
-  const name = typeof value === "string" ? value.trim() : "";
-  if (
-    name.length === 0 ||
-    name.length > MAX_REPORT_NAME ||
-    /[\p{Cc}\p{Cs}]/u.test(name)
-  )
-    throw new ReportProblem(field);
-  return name;
-}
-
-function unique<T>(
-  values: T[],
-  key: (value: T) => unknown,
-  field: ReportField,
-): T[] {
-  if (new Set(values.map(key)).size !== values.length)
-    throw new ReportProblem(field);
-  return values;
-}
-
-const grantAccessOf = (value: unknown): ReportGrantAccess =>
-  oneOf(value, grantAccess, "access");
-
-/** Shared with the report modules beside this one. */
-export const reportParse = {
-  exactly,
-  oneOf,
-  listOf,
-  uuidOf,
-  unique,
-  grantAccessOf,
-};
 
 function datesOf(value: unknown): ReportDates {
   if (isObject(value) && value.kind === "days") {
@@ -509,48 +435,73 @@ function chartsOf<T extends { readonly id: string }>(
   return charts;
 }
 
-export const parseReportDefinition = (value: unknown): ReportDefinition => ({
-  charts: chartsOf(exactly(value, ["charts"], "definition").charts, chartOf),
-});
-
-export const parseReportDraftDefinition = (
-  value: unknown,
-): ReportDraftDefinition => ({
-  charts: chartsOf(
-    exactly(value, ["charts"], "definition").charts,
-    draftChartOf,
-  ),
-});
-
-/** A definition as an earlier Hum published it: what no longer reads is unresolved. */
-export const parsePastReportDefinition = (
-  value: unknown,
-): ReportDraftDefinition => ({
-  charts: chartsOf(
-    exactly(value, ["charts"], "definition").charts,
-    pastChartOf,
-  ),
-});
-
 export const isUnresolvedReportChart = (
   chart: ReportDraftChart,
 ): chart is UnresolvedReportChart => "unresolved" in chart;
 
+/** What pages need to know of a chart; an unresolved one keeps its old dates and filters. */
+export function placedReportChart(chart: ReportDraftChart) {
+  if (!isUnresolvedReportChart(chart)) return chart;
+  const { dates, filters } = chart.unresolved;
+  return {
+    id: chart.id,
+    dates: isObject(dates) ? dates : null,
+    filters: isObject(filters) ? filters : {},
+  };
+}
+
+function definitionOf<T extends ReportDraftChart>(
+  value: unknown,
+  read: (each: unknown) => T,
+): { charts: T[]; pages?: ReportPages } {
+  if (!isObject(value) || !Object.hasOwn(value, "pages"))
+    return {
+      charts: chartsOf(exactly(value, ["charts"], "definition").charts, read),
+    };
+  const given = exactly(value, ["charts", "pages"], "definition");
+  const charts = chartsOf(given.charts, read);
+  return {
+    charts,
+    pages: parseReportPages(given.pages, charts.map(placedReportChart)),
+  };
+}
+
+export const parseReportDefinition = (value: unknown): ReportDefinition =>
+  definitionOf(value, chartOf);
+
+export const parseReportDraftDefinition = (
+  value: unknown,
+): ReportDraftDefinition => definitionOf(value, draftChartOf);
+
+/** A definition as an earlier Hum published it: what no longer reads is unresolved. */
+export const parsePastReportDefinition = (
+  value: unknown,
+): ReportDraftDefinition => definitionOf(value, pastChartOf);
+
 /** The definition to run or publish; null while a chart is unresolved. */
 export function resolvedReportDefinition({
   charts,
+  pages,
 }: ReportDraftDefinition): ReportDefinition | null {
   const resolved = charts.flatMap((chart) =>
     isUnresolvedReportChart(chart) ? [] : [chart],
   );
-  return resolved.length === charts.length ? { charts: resolved } : null;
+  return resolved.length === charts.length
+    ? { charts: resolved, ...(pages && { pages }) }
+    : null;
 }
 
 export function parseReportTemplateDefinition(
   value: unknown,
 ): ReportTemplateDefinition {
-  const given = exactly(value, ["charts", "choose"], "definition");
-  const charts = chartsOf(given.charts, chartOf);
+  if (!isObject(value)) throw new ReportProblem("definition");
+  const { choose: asked, ...rest } = value;
+  const { charts, pages } = parseReportDefinition(rest);
+  if (
+    pages &&
+    JSON.stringify(pages) !== JSON.stringify(blankReportPages(pages))
+  )
+    throw new ReportProblem("pages");
   if (
     charts.some(
       (chart) => chart.title !== null || reportRecordFilters(chart).length > 0,
@@ -558,7 +509,7 @@ export function parseReportTemplateDefinition(
   )
     throw new ReportProblem("charts");
   const choose = listOf(
-    given.choose,
+    asked,
     (each): ReportTemplateChoice => {
       const choice = exactly(each, ["chart", "field"], "choose");
       const chart = charts.find(({ id }) => id === choice.chart);
@@ -571,6 +522,7 @@ export function parseReportTemplateDefinition(
   );
   return {
     charts,
+    ...(pages && { pages }),
     choose: unique(choose, (each) => `${each.chart}:${each.field}`, "choose"),
   };
 }
@@ -777,7 +729,7 @@ export const showReportChartAs = (
   presentation: oneOf(presentation, reportPresentations(chart), "presentation"),
 });
 
-type RecordFilters = Partial<Record<ReportRecordField, string | null>>;
+type ChartFilters = Partial<Record<ReportFilterField, string | null>>;
 type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
 
 const recordFields = ({
@@ -786,7 +738,7 @@ const recordFields = ({
   REPORT_MEASURES[measure].records;
 
 function filterAt(chart: Filtered, field: ReportRecordField): string | null {
-  const filters: RecordFilters = chart.filters;
+  const filters: ChartFilters = chart.filters;
   return filters[field] ?? null;
 }
 
@@ -799,37 +751,94 @@ export const reportRecordFilters = (
     return id === null || id === NO_CREW ? [] : [{ field, id }];
   });
 
-const withFilters = (
+/** Changes the filters the chart's measure has and ignores any other. */
+export function filterReportChart(
   chart: ReportChart,
-  changes: RecordFilters,
-): ReportChart =>
-  chart.measure === "pm_compliance"
-    ? { ...chart, filters: { ...chart.filters, ...changes } }
-    : { ...chart, filters: { ...chart.filters, ...changes } };
+  changes: ChartFilters,
+): ReportChart {
+  const own: ChartFilters = Object.fromEntries(
+    Object.entries(changes).filter(([field]) =>
+      Object.hasOwn(chart.filters, field),
+    ),
+  );
+  return chart.measure === "pm_compliance"
+    ? { ...chart, filters: { ...chart.filters, ...own } }
+    : { ...chart, filters: { ...chart.filters, ...own } };
+}
 
-export const duplicateReport = (
-  { charts }: ReportDefinition,
+/**
+ * The report with its shared filters set on the charts they reach, as a run
+ * needs it. A named view goes on top of this, so its own filters win.
+ */
+export function resolveReportDefinition(
+  definition: ReportDefinition,
+): ReportDefinition {
+  const { charts, pages } = definition;
+  if (!pages || pages.filters.length === 0) return definition;
+  return {
+    charts: charts.map((chart) =>
+      filterReportChart(
+        chart,
+        Object.fromEntries(
+          pages.filters
+            .filter(({ except }) => !except.includes(chart.id))
+            .map(({ field, value }) => [field, value]),
+        ),
+      ),
+    ),
+    pages: { ...pages, filters: [] },
+  };
+}
+
+/** Every record the report's charts and shared filters name. */
+export const reportDefinitionRecords = ({
+  charts,
+  pages,
+}: ReportDefinition): { field: ReportRecordField; id: string }[] => [
+  ...charts.flatMap((chart) => reportRecordFilters(chart)),
+  ...(pages?.filters ?? []).flatMap(({ field, value }) =>
+    field === "priority" || value === NO_CREW ? [] : [{ field, id: value }],
+  ),
+];
+
+/** Gives copied charts new ids, and the pages that place them the same ones. */
+export function duplicateReport(
+  { charts, pages }: ReportDefinition,
   newId: () => string,
-): ReportDefinition => ({
-  charts: charts.map((chart) => ({ ...chart, id: newId() })),
-});
+): ReportDefinition {
+  const ids = new Map(charts.map(({ id }) => [id, newId()]));
+  return {
+    charts: charts.map((chart) => ({
+      ...chart,
+      id: ids.get(chart.id) ?? newId(),
+    })),
+    ...(pages && { pages: copyReportPages(pages, ids, newId) }),
+  };
+}
 
-/** Drops every record, chart title and chart identity the report had. */
+/**
+ * Drops every record, title, written block, link and chart identity the
+ * report had. A shared record filter is asked for again on each chart.
+ */
 export function reportTemplateOf(
-  { charts }: ReportDefinition,
+  definition: ReportDefinition,
   newId: () => string,
 ): ReportTemplateDefinition {
+  const { charts, pages } = duplicateReport(
+    resolveReportDefinition(definition),
+    newId,
+  );
   const choose: ReportTemplateChoice[] = [];
   return {
     charts: charts.map((chart) => {
-      const id = newId();
       const fields = reportRecordFilters(chart).map(({ field }) => field);
-      choose.push(...fields.map((field) => ({ chart: id, field })));
-      return withFilters(
-        { ...chart, id, title: null },
+      choose.push(...fields.map((field) => ({ chart: chart.id, field })));
+      return filterReportChart(
+        { ...chart, title: null },
         Object.fromEntries(fields.map((field) => [field, null])),
       );
     }),
+    ...(pages && { pages: blankReportPages(pages) }),
     choose,
   };
 }
@@ -853,19 +862,24 @@ export function reportFromTemplate(
     choice ? [] : [wanted],
   );
   if (missing.length > 0) return { missing };
+  const { choose: _, ...definition } = template;
   return {
-    definition: {
-      charts: template.charts.map((chart) =>
-        withFilters(
-          { ...chart, id: newId() },
-          Object.fromEntries(
-            chosen.flatMap(({ choice }) =>
-              choice?.chart === chart.id ? [[choice.field, choice.id]] : [],
+    definition: duplicateReport(
+      {
+        ...definition,
+        charts: template.charts.map((chart) =>
+          filterReportChart(
+            chart,
+            Object.fromEntries(
+              chosen.flatMap(({ choice }) =>
+                choice?.chart === chart.id ? [[choice.field, choice.id]] : [],
+              ),
             ),
           ),
         ),
-      ),
-    },
+      },
+      newId,
+    ),
   };
 }
 
@@ -885,32 +899,41 @@ function viewedChart(
 
 /** The report as the view shows it; null once the view no longer fits it. */
 export function applyReportView(
-  { charts }: ReportDefinition,
+  definition: ReportDefinition,
   view: ReportViewDefinition,
 ): ReportDefinition | null {
   const seen: ReportChart[] = [];
-  for (const chart of charts) {
+  for (const chart of definition.charts) {
     const own = view.charts.find(({ id }) => id === chart.id);
     const shown = own ? viewedChart(chart, own) : chart;
     if (!shown) return null;
     seen.push(shown);
   }
   return view.charts.every(({ id }) => seen.some((chart) => chart.id === id))
-    ? { charts: seen }
+    ? { ...definition, charts: seen }
     : null;
 }
 
-/** Every figure comes from these rows: none has a field to disagree with. */
+/** Set when a result holds only its chart's first rows. */
+export interface ReportPage {
+  /** Worked out from every row, not only the ones sent. */
+  figures: ReportProjection;
+  /** Where the rows not sent begin. */
+  next: number;
+}
+
 export interface ReportBacklogResult {
   source: "backlog";
   chart: ReportBacklogChart;
   backlog: Backlog;
+  page?: ReportPage;
 }
 export interface ReportComplianceResult {
   source: "pm_compliance";
   chart: ReportComplianceChart;
   as_of: string;
   compliance: PmComplianceCyclesAnswer;
+  page?: ReportPage;
 }
 export type ReportUnavailableReason =
   | "before_history"
@@ -958,8 +981,7 @@ const cycleKeys: Record<
 
 type Rank = string | number | null;
 
-/** A missing value comes last either way. */
-function compareRanks(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
+function compareNullsLast(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
   if (a === null || b === null) return Number(a === null) - Number(b === null);
   return (
     sign *
@@ -987,7 +1009,7 @@ export function reportComplianceResult(
     compliance: {
       ...compliance,
       cycles: pmComplianceCycles(compliance, filter).sort((a, b) =>
-        compareRanks(key(a), key(b), sign),
+        compareNullsLast(key(a), key(b), sign),
       ),
     },
   };
@@ -1085,8 +1107,8 @@ function groupFigures<T>(
   return [...found.values()]
     .sort(
       (a, b) =>
-        compareRanks(a.place.rank, b.place.rank) ||
-        compareRanks(a.place.key, b.place.key),
+        compareNullsLast(a.place.rank, b.place.rank) ||
+        compareNullsLast(a.place.key, b.place.key),
     )
     .map(({ place: { key, label }, rows: own }) => ({
       key,
@@ -1119,8 +1141,10 @@ const backlogBy = ({ group }: ReportBacklogChart) =>
 const complianceBy = ({ group }: ReportComplianceChart) =>
   group === null ? null : complianceGroups[group];
 
-/** The numbers of a headline, bar or table, all from the result's own rows. */
+/** The numbers of a headline, bar or table, counted from every row. */
 export function projectReportChart(result: ReportResult): ReportProjection {
+  if (result.source !== "unavailable" && result.page)
+    return result.page.figures;
   const { chart } = result;
   const head = {
     unit: REPORT_MEASURES[chart.measure].unit,
@@ -1175,7 +1199,7 @@ const rowsBehind = <T>(
       ? rows.filter((row) => by(row).key === group.key)
       : [];
 
-/** The records behind the whole chart, or behind one of its groups. */
+/** The records the result holds behind the whole chart, or one of its groups. */
 export function reportEvidence(
   result: ReportBacklogResult,
   group?: { key: string | null },
@@ -1206,11 +1230,189 @@ export function reportEvidence(
   }
 }
 
+/** The result cut to its first `limit` rows; one that fits stays as it is. */
+export function firstReportPage(
+  result: ReportResult,
+  limit: number,
+): ReportResult {
+  if (result.source === "unavailable" || reportEvidence(result).length <= limit)
+    return result;
+  const page = { figures: projectReportChart(result), next: limit };
+  if (result.source === "backlog") {
+    const { backlog } = result;
+    const orders = backlog.orders.slice(0, limit);
+    return { ...result, backlog: { ...backlog, orders }, page };
+  }
+  const { compliance } = result;
+  const cycles = compliance.cycles.slice(0, limit);
+  return { ...result, compliance: { ...compliance, cycles }, page };
+}
+
+/** Which rows of a chart to send; without a group, the whole chart's. */
+export interface ReportEvidenceAsk {
+  group?: { key: string | null } | undefined;
+  from: number;
+  limit: number;
+}
+
+interface EvidenceRows<Source, Row> {
+  source: Source;
+  rows: Row[];
+  /** Where the next page begins; null after the last row. */
+  next: number | null;
+}
+export type ReportEvidencePage =
+  | EvidenceRows<"backlog", BacklogOrder>
+  | EvidenceRows<"pm_compliance", PmComplianceCycle>
+  | EvidenceRows<"unavailable", never>;
+
+function rowsFrom<T>(
+  rows: readonly T[],
+  { from, limit }: ReportEvidenceAsk,
+): { rows: T[]; next: number | null } {
+  const end = from + limit;
+  return { rows: rows.slice(from, end), next: end < rows.length ? end : null };
+}
+
+export function reportEvidencePage(
+  result: ReportResult,
+  ask: ReportEvidenceAsk,
+): ReportEvidencePage {
+  switch (result.source) {
+    case "backlog":
+      return {
+        source: "backlog",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "pm_compliance":
+      return {
+        source: "pm_compliance",
+        ...rowsFrom(reportEvidence(result, ask.group), ask),
+      };
+    case "unavailable":
+      return { source: "unavailable", rows: [], next: null };
+  }
+}
+
 function timeOf(value: unknown, path: string): string {
   const at = str(value, path);
   if (Number.isNaN(Date.parse(at)))
     throw new SessionViewError(`${path} is not a time`);
   return at;
+}
+
+function countOf(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
+}
+
+const countOrNull = (value: unknown, path: string) =>
+  value === null ? null : countOf(value, path);
+
+function figureOf(given: Record<string, unknown>): ReportFigure {
+  const { value } = given;
+  if (value !== null && (typeof value !== "number" || !Number.isFinite(value)))
+    throw new SessionViewError("figure.value is not a number");
+  return {
+    value,
+    records: countOrNull(given.records, "figure.records"),
+    counted: countOrNull(given.counted, "figure.counted"),
+  };
+}
+
+/** Hum's own words come in the reader's language, not the server's. */
+function groupLabel(
+  group: ReportGroup | null,
+  key: string | null,
+  sent: string | null,
+): string | null {
+  const level = Number(key);
+  if (group === "priority" && isPriority(level))
+    return backlogPriorityText(level);
+  return group === "status" && isWorkOrderStatus(key)
+    ? workOrderStatusLabels[key]
+    : sent;
+}
+
+function figuresOf(value: unknown, chart: ReportChart): ReportProjection {
+  if (!isObject(value) || !isObject(value.total))
+    throw new SessionViewError("figures is not an object");
+  return {
+    unit: oneOf(value.unit, [REPORT_MEASURES[chart.measure].unit], "measure"),
+    calculation: str(value.calculation, "figures.calculation"),
+    scope: oneOf(value.scope, ["site", "subset"], "filters"),
+    total: figureOf(value.total),
+    groups: listOf(
+      value.groups,
+      (each): ReportGroupFigure => {
+        if (!isObject(each))
+          throw new SessionViewError("figures.groups is not an object");
+        const key = each.key === null ? null : str(each.key, "group.key");
+        const label =
+          each.label === null ? null : str(each.label, "group.label");
+        return {
+          key,
+          label: groupLabel(chart.group, key, label),
+          ...figureOf(each),
+        };
+      },
+      "group",
+    ),
+    gaps: listOf(
+      value.gaps,
+      (each): ReportGap => {
+        if (!isObject(each))
+          throw new SessionViewError("figures.gaps is not an object");
+        const kind = oneOf(
+          each.kind,
+          ["missing_estimates", "left_out", "nothing_due"],
+          "source",
+        );
+        return kind === "nothing_due"
+          ? { kind }
+          : { kind, count: countOf(each.count, "gap.count") };
+      },
+      "source",
+    ),
+  };
+}
+
+function pageOf(value: unknown, chart: ReportChart): { page?: ReportPage } {
+  if (value === undefined) return {};
+  if (!isObject(value)) throw new SessionViewError("page is not an object");
+  return {
+    page: {
+      figures: figuresOf(value.figures, chart),
+      next: countOf(value.next, "page.next"),
+    },
+  };
+}
+
+export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
+  if (!isObject(body)) throw new SessionViewError("page is not an object");
+  const next = countOrNull(body.next, "page.next");
+  const source = oneOf(
+    body.source,
+    ["backlog", "pm_compliance", "unavailable"],
+    "source",
+  );
+  switch (source) {
+    case "backlog":
+      return {
+        source,
+        rows: listOf(body.rows, parseBacklogOrder, "source"),
+        next,
+      };
+    case "pm_compliance":
+      return {
+        source,
+        rows: listOf(body.rows, parsePmComplianceCycle, "source"),
+        next,
+      };
+    case "unavailable":
+      return { source, rows: [], next: null };
+  }
 }
 
 function parseReportResult(value: unknown): ReportResult {
@@ -1235,8 +1437,14 @@ function parseReportResult(value: unknown): ReportResult {
         chart,
         as_of: timeOf(value.as_of, "result.as_of"),
         compliance: parsePmComplianceCyclesAnswer(value.compliance),
+        ...pageOf(value.page, chart),
       }
-    : { source: "backlog", chart, backlog: parseBacklog(value.backlog) };
+    : {
+        source: "backlog",
+        chart,
+        backlog: parseBacklog(value.backlog),
+        ...pageOf(value.page, chart),
+      };
 }
 
 const runStates = [
@@ -1254,7 +1462,6 @@ export interface ReportRun {
   report_id: string | null;
   name: string;
   state: ReportRunState;
-  /** Charts prepared, out of all of them. */
   progress: { done: number; total: number };
   started_at: string;
   finished_at: string | null;
@@ -1310,12 +1517,6 @@ function runSourceOf(value: unknown): ReportRunSource {
 export function parseStartReportRun(body: unknown): StartReportRun {
   const given = exactly(body, ["id", "source"], "source");
   return { id: uuidOf(given.id, "id"), source: runSourceOf(given.source) };
-}
-
-function countOf(value: unknown, path: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new SessionViewError(`${path} is not a count`);
-  return value;
 }
 
 export function parseReportRun(body: unknown): ReportRun {

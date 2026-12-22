@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   groupReportChart,
   newReportChart,
@@ -13,6 +14,7 @@ import {
   parseSavedReports,
   parseSavedReportViews,
   type ReportDefinition,
+  type ReportRunSource,
 } from "@hum/session";
 import { createBacklogService } from "../src/backlog.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
@@ -356,6 +358,16 @@ it("refuses to publish another site's records, and keeps the draft", async () =>
   };
   const draft = await drafted("owner", report, { definition: foreign });
   answers(await publish("owner", draft.id), 409, "record_not_here");
+  const run = randomUUID();
+  answers(
+    await call("owner", "POST", "report-runs", {
+      id: run,
+      source: { kind: "draft", draft_id: draft.id },
+    }),
+    409,
+    "record_not_here",
+  );
+  answers(await call("owner", "GET", `report-runs/${run}`), 404, "not_found");
   assert.deepEqual(await draftsOf("owner", report.id), [draft]);
 });
 
@@ -411,6 +423,10 @@ it("cuts off a revoked person at once: reads, writes, runs and past results", as
       },
     });
   assert.equal((await saveView()).status, 200);
+  const evidence = (run: string) =>
+    call("reader", "GET", `report-runs/${run}/evidence?chart=${id}`);
+  for (const run of [done, preview])
+    assert.equal((await evidence(run.id)).status, 200);
 
   await revoke(report.id);
   const listed = await call("reader", "GET", "reports");
@@ -425,6 +441,8 @@ it("cuts off a revoked person at once: reads, writes, runs and past results", as
     await call("reader", "DELETE", `report-drafts/${draft.id}`),
     await call("reader", "GET", `report-runs/${done.id}`),
     await call("reader", "GET", `report-runs/${preview.id}`),
+    await evidence(done.id),
+    await evidence(preview.id),
     await call("reader", "POST", `report-runs/${done.id}/cancel`),
     await call("reader", "POST", "report-runs", { id: done.id, source }),
     await call("reader", "POST", "report-runs", { id: randomUUID(), source }),
@@ -506,6 +524,119 @@ it("stops a run whose reader is revoked, and hides its notice", async () => {
   const after = await runs.read(people.reader, north, id);
   assert.ok(!("error" in after));
   assert.deepEqual([after.state, after.results], ["failed", null]);
+});
+
+it("ends a reader's runs for good when their grant is lost and restored before a sweep", async () => {
+  const report = await newReport();
+  const other = await newReport();
+  await share(report.id, "editor");
+  await share(other.id, "viewer");
+  const sourceOf = ({ id }: Report) => ({
+    kind: "report" as const,
+    report_id: id,
+    view_id: null,
+  });
+  const draft = await drafted("reader", report);
+  const live = await finishedRun("reader", sourceOf(report));
+  const preview = await finishedRun("reader", {
+    kind: "draft",
+    draft_id: draft.id,
+  });
+  const ended = [live, preview];
+  const kept = [
+    ["reader", await finishedRun("reader", sourceOf(other))],
+    ["owner", await finishedRun("owner", sourceOf(report))],
+  ] as const;
+  const evidence = (who: Who, run: (typeof ended)[number]) =>
+    call(
+      who,
+      "GET",
+      `report-runs/${run.id}/evidence?chart=${run.results?.[0]?.chart.id}&from=0&limit=1`,
+    );
+
+  let work = () => {};
+  const runs = createReportRuns({
+    pool: h.appPool,
+    backlog: createBacklogService({ pool: h.appPool }),
+    pmCompliance: createPmComplianceService({ pool: h.appPool }),
+    schedule: (job) => {
+      work = job;
+    },
+  });
+  const pending = randomUUID();
+  const started = await runs.start(
+    people.reader,
+    north,
+    pending,
+    sourceOf(report),
+  );
+  assert.ok(!("error" in started));
+
+  await share(report.id, "viewer");
+  assert.equal((await evidence("reader", live)).status, 200);
+  answers(await evidence("reader", preview), 404, "not_found");
+
+  await revoke(report.id);
+  await share(report.id, "editor");
+  for (const run of ended) {
+    answers(await evidence("reader", run), 404, "not_found");
+    const res = await call("reader", "GET", `report-runs/${run.id}`);
+    const now = parseReportRun(res.body);
+    assert.deepEqual([now.state, now.results], ["expired", null]);
+  }
+  work();
+  await runs.idle();
+  await runs.sweep();
+  const stopped = await runs.read(people.reader, north, pending);
+  assert.ok(!("error" in stopped));
+  assert.deepEqual([stopped.state, stopped.results], ["failed", null]);
+
+  for (const [who, run] of kept)
+    assert.equal((await evidence(who, run)).status, 200);
+  await finishedRun("reader", sourceOf(report));
+});
+
+it("starts no run on a grant that is being taken away", async () => {
+  const report = await newReport();
+  await share(report.id, "editor");
+  const runs = createReportRuns({
+    pool: h.appPool,
+    backlog: createBacklogService({ pool: h.appPool }),
+    pmCompliance: createPmComplianceService({ pool: h.appPool }),
+  });
+  let taken = () => {};
+  let commit = () => {};
+  const changed = new Promise<void>((resolve) => {
+    taken = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  const change = withActor(h.appPool, people.owner, async (tx) => {
+    await tx.client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [
+      report.id,
+    ]);
+    const { rows } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM report_grant WHERE report_id = $1 AND deleted_at IS NULL",
+      [report.id],
+    );
+    await removeRecord(tx, "report_grant", rows[0]?.id ?? "");
+    taken();
+    await gate;
+  });
+  await changed;
+  const start = (source: ReportRunSource) =>
+    runs.start(people.reader, north, randomUUID(), source);
+  const starting = Promise.all([
+    start({ kind: "report", report_id: report.id, view_id: null }),
+    start({ kind: "version", report_id: report.id, revision: 1 }),
+  ]);
+  await sleep(200);
+  commit();
+  await change;
+  const refused = { error: "not_found" };
+  assert.deepEqual(await starting, [refused, refused]);
+  await runs.idle();
 });
 
 it("rechecks a reader's site access as well as their grant", async () => {

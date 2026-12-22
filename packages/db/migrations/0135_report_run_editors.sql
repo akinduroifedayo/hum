@@ -17,3 +17,16 @@ LANGUAGE sql STABLE AS $$
   FROM report_run r
   WHERE r.id = wanted
 $$;
+
+-- An earlier run of a saved report doesn't say whether it came from a draft,
+-- or whether its person lost the report since. Its results end, and what is
+-- left of it is for editors.
+SELECT set_config('hum.actor', 'system:reports', true);
+SELECT set_config('hum.source', 'hum', true);
+UPDATE report_run
+SET editors_only = true,
+    state = CASE state WHEN 'ready' THEN 'expired'
+                       WHEN 'running' THEN 'failed' ELSE state END,
+    finished_at = coalesce(finished_at, clock_timestamp()),
+    content = NULL
+WHERE report_id IS NOT NULL;

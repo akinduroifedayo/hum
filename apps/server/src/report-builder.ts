@@ -18,8 +18,10 @@ import {
   type ReportRecordField,
   type ReportRefusal,
   type ReportRunSource,
+  reportDefinitionRecords,
   reportRecordFilters,
   resolvedReportDefinition,
+  resolveReportDefinition,
   type SavedReport,
   type SavedReportDraft,
   type SavedReportTemplate,
@@ -103,8 +105,7 @@ function refusalOf(err: unknown, table: string): ReportRefusal {
   throw err;
 }
 
-/** Which of `$1` belong to site `$2`, removed records included. */
-const RECORDS_HERE: Record<ReportRecordField, string> = {
+const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
   asset: "SELECT id FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2",
   location:
     "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
@@ -120,17 +121,19 @@ const RECORDS_HERE: Record<ReportRecordField, string> = {
                         OR w.assignee_ids @> to_jsonb(p.id::text))))`,
 };
 
-/** Whether every record the charts filter by is this site's own. */
 async function recordsHere(
   db: Db,
   site: string,
-  charts: readonly Parameters<typeof reportRecordFilters>[0][],
+  records: ReturnType<typeof reportRecordFilters>,
 ): Promise<boolean> {
   const wanted = new Map<ReportRecordField, Set<string>>();
-  for (const { field, id } of charts.flatMap((c) => reportRecordFilters(c)))
+  for (const { field, id } of records)
     wanted.set(field, (wanted.get(field) ?? new Set<string>()).add(id));
   for (const [field, ids] of wanted) {
-    const found = await db.query(RECORDS_HERE[field], [[...ids], site]);
+    const found = await db.query(SITE_RECORDS_INCLUDING_REMOVED[field], [
+      [...ids],
+      site,
+    ]);
     if (found.rowCount !== ids.size) return false;
   }
   return true;
@@ -152,6 +155,12 @@ export async function openReport(
   return rows[0] ? reportOf(rows[0]) : null;
 }
 
+export interface RunPlan {
+  report_id: string | null;
+  name: string;
+  definition: ReportDefinition;
+}
+
 /**
  * Holds off other publications and changes of access until this transaction
  * ends. Read the person's access after it: a read in the same statement
@@ -159,6 +168,10 @@ export async function openReport(
  */
 const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
+
+/** As `lockReport`, but runs of one report may start together. */
+export const shareReport = (client: PoolClient, id: string) =>
+  client.query("SELECT 1 FROM report WHERE id = $1 FOR SHARE", [id]);
 
 /** The report a draft changes, null when it was never saved, or why the person may not edit it. */
 export async function editable(
@@ -173,21 +186,42 @@ export async function editable(
   return taken.rowCount ? NOT_FOUND : { report: null };
 }
 
+type PlannedSource = Exclude<ReportRunSource, { kind: "version" }>;
+
+/** The plan, unless it names a record this site doesn't have. */
+export async function planHere(
+  db: Db,
+  site: string,
+  plan: RunPlan,
+): Promise<RunPlan | ReportRefusal> {
+  const records = reportDefinitionRecords(plan.definition);
+  return (await recordsHere(db, site, records))
+    ? plan
+    : { error: "record_not_here" };
+}
+
 /** What a run prepares: an unsaved definition, the person's draft, or a report open to them as one of their views shows it. */
 export async function reportToRun(
-  db: Db,
+  db: PoolClient,
   person: string,
   site: string,
-  source: Exclude<ReportRunSource, { kind: "version" }>,
-): Promise<
-  | { report_id: string | null; name: string; definition: ReportDefinition }
-  | ReportRefusal
-> {
+  source: PlannedSource,
+): Promise<RunPlan | ReportRefusal> {
+  const plan = await planOf(db, person, site, source);
+  return "error" in plan ? plan : planHere(db, site, plan);
+}
+
+async function planOf(
+  db: PoolClient,
+  person: string,
+  site: string,
+  source: PlannedSource,
+): Promise<RunPlan | ReportRefusal> {
   if (source.kind === "definition")
     return {
       report_id: null,
       name: source.name,
-      definition: source.definition,
+      definition: resolveReportDefinition(source.definition),
     };
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
@@ -199,6 +233,7 @@ export async function reportToRun(
     );
     if (!rows[0]) return NOT_FOUND;
     const draft = draftOf(rows[0]);
+    await shareReport(db, draft.report_id);
     const target = await editable(db, person, site, draft.report_id);
     if ("error" in target) return target;
     const definition = resolvedReportDefinition(draft.definition);
@@ -206,15 +241,16 @@ export async function reportToRun(
     return {
       report_id: target.report?.id ?? null,
       name: draft.name,
-      definition,
+      definition: resolveReportDefinition(definition),
     };
   }
+  await shareReport(db, source.report_id);
   const report = await openReport(db, person, site, source.report_id);
   if (!report) return NOT_FOUND;
   const run = {
     report_id: report.id,
     name: report.name,
-    definition: report.definition,
+    definition: resolveReportDefinition(report.definition),
   };
   if (source.view_id === null) return run;
   const { rows } = await db.query<Row>(
@@ -224,7 +260,7 @@ export async function reportToRun(
   );
   if (!rows[0]) return NOT_FOUND;
   const view = parseSavedReportView(fieldsOf(rows[0]));
-  const definition = applyReportView(report.definition, view.definition);
+  const definition = applyReportView(run.definition, view.definition);
   return definition ? { ...run, definition } : { error: "view_outdated" };
 }
 
@@ -293,7 +329,6 @@ export async function settleGrant(
 
 /** A person's own reports and those shared with them; every call checks they may read the site, and the report, now. */
 export function createReportBuilderService({ pool }: { pool: Pool }) {
-  /** A repeat of a save that already landed answers with what is there. */
   async function keep<S extends Saved>(
     person: string,
     site: string,
@@ -459,7 +494,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
             [id],
           );
           if (shared.rowCount) return { error: "publish_draft" };
-          return (await recordsHere(client, site, input.definition.charts))
+          return (await recordsHere(
+            client,
+            site,
+            reportDefinitionRecords(input.definition),
+          ))
             ? null
             : { error: "record_not_here" };
         },
@@ -587,7 +626,8 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           if (!definition) return CHART_UNRESOLVED;
           if (report?.access === "editor" && name !== report.name)
             return ACCESS_REFUSED;
-          if (!(await recordsHere(client, site, definition.charts)))
+          const records = reportDefinitionRecords(definition);
+          if (!(await recordsHere(client, site, records)))
             return { error: "record_not_here" };
           await actAs(tx, held, "readSiteRecords");
           const fields = { name, definition: JSON.stringify(definition) };
@@ -671,7 +711,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
             !applyReportView(original.definition, input.definition)
           )
             return { error: "view_outdated" };
-          return (await recordsHere(client, site, input.definition.charts))
+          return (await recordsHere(
+            client,
+            site,
+            input.definition.charts.flatMap((c) => reportRecordFilters(c)),
+          ))
             ? null
             : { error: "record_not_here" };
         },

@@ -228,11 +228,6 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/backlog-views": read,
   "PUT /api/sites/:siteId/backlog-views/:id": read,
   "DELETE /api/sites/:siteId/backlog-views/:id": read,
-  // A person's own reports, drafts, views, templates and runs, and reports
-  // shared with them, held to them and the site by `report-builder.ts`,
-  // `report-versions.ts` and `report-runs.ts`. Only a report's owner reads or
-  // changes its grants, audiences and blocks (`report-sharing.ts`), and only
-  // its owner and editors read its versions.
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
   "PUT /api/sites/:siteId/reports/:id": read,
@@ -256,6 +251,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/report-templates/:id": read,
   "POST /api/sites/:siteId/report-runs": read,
   "GET /api/sites/:siteId/report-runs/:id": read,
+  "GET /api/sites/:siteId/report-runs/:id/evidence": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
   // How a person organizes the reports open to them, held to them and the
   // site by `report-library.ts`. Only a folder's owner changes or shares it,

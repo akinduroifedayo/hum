@@ -19,6 +19,7 @@ import {
   replaceReportChart,
   resolvedReportDefinition,
   startReportEdits,
+  startReportPages,
   suggestReportReplacements,
   undoReport,
 } from "../src/index.ts";
@@ -112,6 +113,82 @@ describe("replacing a retired measure", () => {
     });
     const edits = changeReport(startReportEdits(before), after);
     assert.deepEqual(undoReport(edits).present, before);
+  });
+});
+
+describe("pages around a retired measure", () => {
+  let last = 20;
+  const pages = {
+    ...startReportPages([count, compliance], () => {
+      last += 1;
+      return id(last);
+    }),
+    links: [
+      {
+        from: compliance.id,
+        report: id(9),
+        pass: { dates: true, filters: ["crew" as const] },
+      },
+    ],
+  };
+  const value = {
+    charts: [count, { ...compliance, measure: "pm_age" }],
+    pages,
+  };
+
+  it("stay whole in a past version and its draft", () => {
+    const { definition } = unresolvedIn(value);
+    assert.deepEqual(definition.pages, pages);
+    assert.equal(resolvedReportDefinition(definition), null);
+    const draft = {
+      name: "Backlog",
+      revision: 0,
+      definition,
+      report_id: id(3),
+      base: 2,
+    };
+    assert.deepEqual(
+      parseSaveReportDraft(JSON.parse(JSON.stringify(draft))),
+      draft,
+    );
+  });
+
+  it("fit the replacement, so the draft can be published", () => {
+    const { definition } = unresolvedIn(value);
+    const replaced = replaceReportChart(
+      definition,
+      newReportChart(compliance.id, "backlog_count"),
+    );
+    assert.deepEqual(replaced.pages?.tabs, pages.tabs);
+    assert.deepEqual(replaced.pages?.links[0]?.pass, {
+      dates: false,
+      filters: [],
+    });
+    assert.deepEqual(resolvedReportDefinition(replaced), replaced);
+    assert.deepEqual(parseReportDefinition(replaced), replaced);
+  });
+
+  it("show as a change of their own", () => {
+    const charts = [count, compliance];
+    const changes = compareReportContent(
+      { name: "Backlog", definition: { charts } },
+      { name: "Backlog", definition: { charts, pages } },
+    );
+    assert.deepEqual(changes, {
+      renamed_from: null,
+      rearranged: false,
+      charts: [],
+      pages_changed: true,
+    });
+    const version = {
+      revision: 2,
+      name: "Backlog",
+      at: "2026-12-22T08:00:00.000Z",
+      by: null,
+      changes,
+    };
+    const page = { versions: [version], next: null };
+    assert.deepEqual(parseReportVersions(page), page);
   });
 });
 

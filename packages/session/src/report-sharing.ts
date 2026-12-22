@@ -1,8 +1,14 @@
 import { isObject, str } from "./parse.ts";
-import { type ReportGrantAccess, reportParse } from "./report-builder.ts";
+import {
+  exactly,
+  grantAccessOf,
+  listOf,
+  oneOf,
+  type ReportGrantAccess,
+  unique,
+  uuidOf,
+} from "./report-parse.ts";
 import { type Role, roles } from "./roles.ts";
-
-const { exactly, oneOf, listOf, uuidOf, unique, grantAccessOf } = reportParse;
 
 /** A group at the report's own site: whoever is in it now. */
 export type ReportAudience =

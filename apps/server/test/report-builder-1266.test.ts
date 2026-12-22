@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  can,
   newReportChart,
+  parseReportEvidencePage,
   parseReportRun,
   parseSavedReport,
   parseSavedReports,
@@ -12,8 +15,10 @@ import {
   projectReportChart,
   type ReportChart,
   type ReportDefinition,
+  type ReportEvidencePage,
   reportFromTemplate,
   reportTemplateOf,
+  roles,
 } from "@hum/session";
 import { createBacklogService } from "../src/backlog.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
@@ -224,14 +229,20 @@ it("refuses another site's records without saying they exist", async () => {
   assert.equal(foreign.status, 409);
   assert.deepEqual(foreign.body, { error: "record_not_here" });
   assert.deepEqual(unknown, foreign);
-  assert.deepEqual(
-    await runNow({
-      kind: "definition",
-      name: "Preview",
-      definition: countOf(southAsset),
-    }),
-    [0],
-  );
+  for (const asset of [southAsset, randomUUID()]) {
+    const id = randomUUID();
+    const preview = await call(mine, "POST", at(north, "report-runs"), {
+      id,
+      source: {
+        kind: "definition",
+        name: "Preview",
+        definition: countOf(asset),
+      },
+    });
+    assert.deepEqual(preview, foreign);
+    const none = await call(mine, "GET", at(north, `report-runs/${id}`));
+    assert.equal(none.status, 404);
+  }
   const broken = await save(randomUUID(), {
     charts: [{ ...first(countOf(null)), measure: "SELECT 1" }],
   });
@@ -239,6 +250,118 @@ it("refuses another site's records without saying they exist", async () => {
     [broken.status, broken.body],
     [400, { error: "bad_request", field: "measure" }],
   );
+});
+
+it("refuses to run a stored report or view whose record isn't the site's", async () => {
+  const good = countOf(null);
+  const { id: chart, measure, filters, dates, sort, columns } = first(good);
+  const stored = { site_id: north, person_id: owner };
+  const { report, kept, view } = await withActor(
+    h.appPool,
+    owner,
+    async (tx) => {
+      const bad = await createRecord(tx, "report", {
+        ...stored,
+        name: "Stored with a foreign record",
+        definition: JSON.stringify(countOf(southAsset)),
+      });
+      const fine = await createRecord(tx, "report", {
+        ...stored,
+        name: "Stored and fine",
+        definition: JSON.stringify(good),
+      });
+      const seen = await createRecord(tx, "report_view", {
+        ...stored,
+        report_id: fine.id,
+        name: "View of a foreign record",
+        definition: JSON.stringify({
+          charts: [
+            {
+              id: chart,
+              measure,
+              filters: { ...filters, asset: southAsset },
+              dates,
+              sort,
+              columns,
+            },
+          ],
+        }),
+      });
+      return { report: bad.id, kept: fine.id, view: seen.id };
+    },
+  );
+  for (const source of [
+    { kind: "report", report_id: report, view_id: null },
+    { kind: "report", report_id: kept, view_id: view },
+  ]) {
+    const refused = await call(mine, "POST", at(north, "report-runs"), {
+      id: randomUUID(),
+      source,
+    });
+    assert.deepEqual(
+      [refused.status, refused.body],
+      [409, { error: "record_not_here" }],
+    );
+  }
+});
+
+it("sends a large chart in bounded pages with whole figures", async () => {
+  const definition = countOf(filler);
+  const chart = first(definition).id;
+  const id = randomUUID();
+  await call(mine, "POST", at(north, "report-runs"), {
+    id,
+    source: { kind: "definition", name: "Paged", definition },
+  });
+  const whole = (await finished(mine, north, id)).results?.[0];
+  assert.ok(whole?.source === "backlog" && !whole.page);
+  const every = whole.backlog.orders.map((order) => order.id);
+  assert.ok(every.length > 1);
+
+  const run = at(north, `report-runs/${id}`);
+  const limited = await call(mine, "GET", `${run}?limit=1`);
+  const short = parseReportRun(limited.body).results?.[0];
+  assert.ok(short?.source === "backlog");
+  assert.equal(short.backlog.orders.length, 1);
+  assert.equal(short.page?.next, 1);
+  assert.equal(projectReportChart(short).total.value, every.length);
+
+  const seen: string[] = [];
+  let from: number | null = 0;
+  while (from !== null) {
+    const res = await call(
+      mine,
+      "GET",
+      `${run}/evidence?chart=${chart}&from=${from}&limit=1`,
+    );
+    assert.equal(res.status, 200);
+    const page: ReportEvidencePage = parseReportEvidencePage(res.body);
+    assert.ok(page.source === "backlog" && page.rows.length === 1);
+    seen.push(...page.rows.map((order) => order.id));
+    from = page.next;
+  }
+  assert.deepEqual(seen, every);
+
+  for (const [to, field] of [
+    [`${run}?limit=0`, "limit"],
+    [`${run}?limit=101`, "limit"],
+    [`${run}/evidence?chart=${chart}&limit=101`, "limit"],
+    [`${run}/evidence?chart=${chart}&from=-1`, "from"],
+    [`${run}/evidence`, "chart"],
+  ] as const) {
+    const res = await call(mine, "GET", to);
+    assert.deepEqual(
+      [res.status, res.body],
+      [400, { error: "bad_request", field }],
+    );
+  }
+  const evidence = `report-runs/${id}/evidence?chart=${chart}`;
+  for (const res of [
+    await call(mine, "GET", `${run}/evidence?chart=${randomUUID()}`),
+    await call(colleague, "GET", at(north, evidence)),
+    await call(mine, "GET", at(south, evidence)),
+  ])
+    assert.deepEqual([res.status, res.body], [404, { error: "not_found" }]);
 });
 
 it("reuses a template at another site with only that site's records", async () => {
@@ -435,6 +558,77 @@ it("cancels one run for good, tells nobody and leaves others alone", async () =>
   assert.equal(untouched.state, "ready");
 });
 
+it("reads nothing for a run cancelled before its worker starts", async () => {
+  let work = () => {};
+  let reads = 0;
+  const backlog = createBacklogService({ pool: h.appPool });
+  const { runs } = heldRuns({
+    step: undefined,
+    schedule: (job) => {
+      work = job;
+    },
+    backlog: {
+      read: (...asked) => {
+        reads += 1;
+        return backlog.read(...asked);
+      },
+    },
+  });
+  const id = randomUUID();
+  await runs.start(owner, north, id, twoCharts());
+  await runs.cancel(owner, north, id);
+  work();
+  await runs.idle();
+  assert.equal(reads, 0);
+  const after = await runs.read(owner, north, id);
+  assert.ok(!("error" in after));
+  assert.deepEqual([after.state, after.results], ["cancelled", null]);
+
+  const kept = randomUUID();
+  await runs.start(owner, north, kept, twoCharts());
+  work();
+  await runs.idle();
+  assert.equal(reads, 1);
+});
+
+it("says a chart's dates aren't reached, and fails on any other refusal", async () => {
+  const chart = newReportChart(randomUUID(), "pm_compliance");
+  assert.ok(chart.measure === "pm_compliance");
+  const day = "2999-01-01";
+  const dates = { kind: "fixed", from: day, to: day } as const;
+  const source = {
+    kind: "definition" as const,
+    name: "Dates ahead",
+    definition: { charts: [{ ...chart, dates }] },
+  };
+  const ahead = heldRuns({ step: undefined });
+  const early = randomUUID();
+  await ahead.runs.start(owner, north, early, source);
+  await ahead.runs.idle();
+  const run = await ahead.runs.read(owner, north, early);
+  assert.ok(!("error" in run));
+  const [result] = run.results ?? [];
+  assert.ok(result?.source === "unavailable");
+  assert.equal(result.reason, "dates_not_reached");
+
+  const other = heldRuns({
+    step: undefined,
+    pmCompliance: {
+      cycles: async () => ({
+        error: "bad_request",
+        field: "days",
+        problem: "not_allowed",
+      }),
+    },
+  });
+  const refused = randomUUID();
+  await other.runs.start(owner, north, refused, source);
+  await other.runs.idle();
+  const failed = await other.runs.read(owner, north, refused);
+  assert.ok(!("error" in failed));
+  assert.deepEqual([failed.state, failed.results], ["failed", null]);
+});
+
 it("keeps small runs quiet, and fails a broken or abandoned one", async () => {
   const quiet = heldRuns({ backgroundAbove: 1000, step: undefined });
   const small = randomUUID();
@@ -487,6 +681,157 @@ it("drops a result once it expires", async () => {
   assert.deepEqual(stored.rows, [{ state: "expired", content: null }]);
 });
 
+async function memberId() {
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+    [north, owner],
+  );
+  assert.ok(rows[0]);
+  return rows[0].id;
+}
+async function setRoles(held: string[]) {
+  const id = await memberId();
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", id, { roles: held }),
+  );
+}
+const setPerson = (fields: Record<string, unknown>) =>
+  withActor(h.pool, h.admin, (tx) => updateRecord(tx, "person", owner, fields));
+
+it("ends runs for good when a site role is lost and restored before a sweep", async () => {
+  const definition = countOf(filler);
+  const chart = first(definition).id;
+  const done = randomUUID();
+  await call(mine, "POST", at(north, "report-runs"), {
+    id: done,
+    source: { kind: "definition", name: "Before the loss", definition },
+  });
+  assert.equal((await finished(mine, north, done)).state, "ready");
+  const page = (from: number) =>
+    call(
+      mine,
+      "GET",
+      at(
+        north,
+        `report-runs/${done}/evidence?chart=${chart}&from=${from}&limit=1`,
+      ),
+    );
+  const { runs, atStep, release } = heldRuns();
+  const going = randomUUID();
+  await runs.start(owner, north, going, twoCharts());
+  await atStep;
+  const stateOf = async (id: string) => {
+    const run = await runs.read(owner, north, id);
+    assert.ok(!("error" in run));
+    return [run.state, run.results === null];
+  };
+
+  await setRoles(["Technician"]);
+  await setRoles(["Viewer"]);
+  for (const from of [0, 1]) assert.equal((await page(from)).status, 200);
+  assert.deepEqual(await stateOf(done), ["ready", false]);
+  assert.deepEqual(await stateOf(going), ["running", true]);
+
+  await setRoles(["Requester"]);
+  await setRoles(["Viewer"]);
+  for (const from of [0, 1]) {
+    const res = await page(from);
+    assert.deepEqual([res.status, res.body], [404, { error: "not_found" }]);
+  }
+  assert.deepEqual(await stateOf(done), ["expired", true]);
+  assert.deepEqual(await stateOf(going), ["failed", true]);
+  release();
+  await runs.idle();
+  await runs.sweep();
+  assert.deepEqual(await stateOf(done), ["expired", true]);
+  assert.deepEqual(await stateOf(going), ["failed", true]);
+  const [total] =
+    (await runNow({ kind: "definition", name: "After", definition })) ?? [];
+  assert.ok(typeof total === "number" && total > 1);
+});
+
+it("ends runs when access ends, but not while another role still reads the site", async () => {
+  const { runs } = heldRuns({ step: undefined });
+  const id = randomUUID();
+  await runs.start(owner, north, id, twoCharts());
+  await runs.idle();
+  const state = async () => {
+    const run = await runs.read(owner, north, id);
+    assert.ok(!("error" in run));
+    return run.state;
+  };
+  await setPerson({ company_role: "Manager" });
+  await setRoles(["Requester"]);
+  assert.equal(await state(), "ready");
+  const member = await memberId();
+  await withActor(h.pool, h.admin, async (tx) => {
+    await updateRecord(tx, "person", owner, { company_role: null });
+    await updateRecord(tx, "site_member", member, { roles: ["Viewer"] });
+  });
+  assert.equal(await state(), "ready");
+
+  await setPerson({ access_ended_at: new Date(), access_ended_by: h.admin });
+  await setPerson({ access_ended_at: null, access_ended_by: null });
+  assert.equal(await state(), "expired");
+});
+
+it("starts no run on access that is being taken away", async () => {
+  const { runs } = heldRuns({ step: undefined });
+  const member = await memberId();
+  let taken = () => {};
+  let commit = () => {};
+  const changed = new Promise<void>((resolve) => {
+    taken = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  const change = withActor(h.pool, h.admin, async (tx) => {
+    await tx.client.query(
+      "SELECT 1 FROM person WHERE id = $1 FOR NO KEY UPDATE",
+      [owner],
+    );
+    await updateRecord(tx, "site_member", member, { roles: ["Requester"] });
+    taken();
+    await gate;
+  });
+  await changed;
+  const starting = runs.start(owner, north, randomUUID(), twoCharts());
+  const early = await Promise.race([
+    starting.then(() => "answered"),
+    sleep(200, "waiting"),
+  ]);
+  commit();
+  await change;
+  const answer = await starting;
+  await setRoles(["Viewer"]);
+  await runs.idle();
+  assert.equal(early, "waiting");
+  assert.deepEqual(answer, { error: "not_found" });
+});
+
+it("has the database agree with the role table on who reads a site", async () => {
+  const reads = async () => {
+    const { rows } = await h.pool.query<{ reads: boolean }>(
+      "SELECT hum_reads_site($1, $2) AS reads",
+      [north, owner],
+    );
+    return rows[0]?.reads;
+  };
+  await setRoles([]);
+  assert.equal(await reads(), false);
+  for (const role of roles) {
+    const expected = can(role, "readSiteRecords");
+    await setRoles([role]);
+    assert.equal(await reads(), expected, `${role} at the site`);
+    await setRoles([]);
+    await setPerson({ company_role: role });
+    assert.equal(await reads(), expected, `${role} at the company`);
+    await setPerson({ company_role: null });
+  }
+  await setRoles(["Viewer"]);
+});
+
 it("checks access on every call, while a run is going and in the inbox", async () => {
   const report = randomUUID();
   await save(report, countOf(null), { name: "Before the change" });
@@ -500,14 +845,6 @@ it("checks access on every call, while a run is going and in the inbox", async (
   await runs.start(owner, north, id, twoCharts());
   await atStep;
 
-  const member = await h.pool.query<{ id: string }>(
-    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
-    [north, owner],
-  );
-  const setRoles = (roles: string[]) =>
-    withActor(h.pool, h.admin, (tx) =>
-      updateRecord(tx, "site_member", member.rows[0]?.id ?? "", { roles }),
-    );
   await setRoles(["Requester"]);
   release();
   await runs.idle();
@@ -523,7 +860,11 @@ it("checks access on every call, while a run is going and in the inbox", async (
   assert.deepEqual(await runs.read(owner, north, id), { error: "not_found" });
   assert.deepEqual(await inbox(), []);
 
+  await ready.runs.sweep();
   await setRoles(["Viewer"]);
+  const cleared = await ready.runs.read(owner, north, done);
+  assert.ok(!("error" in cleared));
+  assert.deepEqual([cleared.state, cleared.results], ["expired", null]);
   const back = await runs.read(owner, north, id);
   assert.ok(!("error" in back));
   assert.deepEqual([back.state, back.results], ["failed", null]);

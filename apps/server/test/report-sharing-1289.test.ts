@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   groupReportChart,
@@ -13,6 +14,7 @@ import {
   parseSavedReports,
   type ReportAudience,
   type ReportDefinition,
+  type ReportRunSource,
   type Role,
 } from "@hum/session";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -200,12 +202,17 @@ const draftOf = (who: Who, report: Report, id: string = randomUUID()) =>
 const publish = (who: Who, draft: string) =>
   call(who, "POST", `report-drafts/${draft}/publish`, { revision: 1 });
 
-async function finishedRun(who: Who, report: string) {
+async function finishedRun(
+  who: Who,
+  report: string,
+  source: ReportRunSource = {
+    kind: "report",
+    report_id: report,
+    view_id: null,
+  },
+) {
   const id = randomUUID();
-  const started = await call(who, "POST", "report-runs", {
-    id,
-    source: { kind: "report", report_id: report, view_id: null },
-  });
+  const started = await call(who, "POST", "report-runs", { id, source });
   assert.equal(started.status, 202, JSON.stringify(started.body));
   for (let tries = 0; tries < 200; tries += 1) {
     const run = parseReportRun(
@@ -366,6 +373,157 @@ it("lets a block win over every grant, and cuts off links and past results", asy
   const open = await setBlock(report.id, people.tech, false);
   assert.deepEqual(open.blocks, []);
   assert.equal(await accessOf("tech", report.id), "editor");
+});
+
+const evidenceOf = (who: Who, report: Report, run: string) =>
+  call(
+    who,
+    "GET",
+    `report-runs/${run}/evidence?chart=${report.definition.charts[0]?.id}`,
+  );
+async function assertEnded(who: Who, report: Report, run: string) {
+  answers(await evidenceOf(who, report, run), 404, "not_found");
+  const now = parseReportRun(
+    (await call(who, "GET", `report-runs/${run}`)).body,
+  );
+  assert.deepEqual([now.state, now.results], ["expired", null]);
+}
+
+const technicians: ReportAudience = { kind: "role", role: "Technician" };
+const lapses: [
+  how: string,
+  audience: () => ReportAudience,
+  lose: (id: string) => Promise<unknown>,
+  regain: (id: string) => Promise<unknown>,
+][] = [
+  [
+    "a block",
+    byCrew,
+    (id) => setBlock(id, people.tech, true),
+    (id) => setBlock(id, people.tech, false),
+  ],
+  [
+    "a grant taken from their crew",
+    byCrew,
+    (id) => share(id, byCrew(), null),
+    (id) => share(id, byCrew(), "viewer"),
+  ],
+  [
+    "leaving the crew",
+    byCrew,
+    () => setCrew({ member_ids: "[]" }),
+    () => setCrew({ member_ids: JSON.stringify([people.tech]) }),
+  ],
+  [
+    "the crew being archived",
+    byCrew,
+    () => setCrew({ archived_at: new Date() }),
+    () => setCrew({ archived_at: null }),
+  ],
+  [
+    "a change of role",
+    () => technicians,
+    () => setRoles(memberIds.tech, ["Viewer"]),
+    () => setRoles(memberIds.tech, ["Technician"]),
+  ],
+  [
+    "losing the site",
+    () => wholeSite,
+    () => setRoles(memberIds.tech, ["Requester"]),
+    () => setRoles(memberIds.tech, ["Technician"]),
+  ],
+];
+for (const [how, audience, lose, regain] of lapses)
+  it(`ends results for good after ${how}, even if undone before a sweep`, async () => {
+    const report = await newReport();
+    await share(report.id, audience(), "viewer");
+    await grant(report.id, people.planner, "viewer");
+    const run = await finishedRun("tech", report.id);
+    const kept = await finishedRun("planner", report.id);
+    assert.equal((await evidenceOf("tech", report, run)).status, 200);
+
+    await lose(report.id);
+    answers(await call("tech", "GET", `report-runs/${run}`), 404, "not_found");
+    await regain(report.id);
+    assert.equal(await accessOf("tech", report.id), "viewer");
+    await assertEnded("tech", report, run);
+
+    assert.equal((await evidenceOf("planner", report, kept)).status, 200);
+    const fresh = await finishedRun("tech", report.id);
+    assert.equal((await evidenceOf("tech", report, fresh)).status, 200);
+  });
+
+it("keeps results while another grant still reaches the reader", async () => {
+  const report = await newReport();
+  await share(report.id, byCrew(), "viewer");
+  await share(report.id, wholeSite, "viewer");
+  const run = await finishedRun("tech", report.id);
+  await setCrew({ member_ids: "[]" });
+  await share(report.id, byCrew(), null);
+  assert.equal((await evidenceOf("tech", report, run)).status, 200);
+});
+
+it("ends an editor's previews, not their live results, once their crew only views", async () => {
+  const report = await newReport();
+  await share(report.id, byCrew(), "editor");
+  const draft = parseSavedReportDraft((await draftOf("tech", report)).body);
+  const live = await finishedRun("tech", report.id);
+  const preview = await finishedRun("tech", report.id, {
+    kind: "draft",
+    draft_id: draft.id,
+  });
+  const past = await finishedRun("tech", report.id, {
+    kind: "version",
+    report_id: report.id,
+    revision: 1,
+  });
+
+  await share(report.id, byCrew(), "viewer");
+  for (const run of [preview, past])
+    answers(await call("tech", "GET", `report-runs/${run}`), 404, "not_found");
+  await share(report.id, byCrew(), "editor");
+  for (const run of [preview, past]) await assertEnded("tech", report, run);
+  assert.equal((await evidenceOf("tech", report, live)).status, 200);
+});
+
+it("ends a run that was starting while its reader left the crew", async () => {
+  const report = await newReport();
+  await share(report.id, byCrew(), "viewer");
+  const run = randomUUID();
+  let inserted = () => {};
+  let commit = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    inserted = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  const starting = withActor(h.appPool, people.tech, async (tx) => {
+    await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+      people.tech,
+    ]);
+    await createRecord(tx, "report_run", {
+      id: run,
+      site_id: north,
+      person_id: people.tech,
+      report_id: report.id,
+      name: report.name,
+      definition: JSON.stringify(report.definition),
+      charts_total: 1,
+    });
+    inserted();
+    await gate;
+  });
+  await waiting;
+  const leaving = setCrew({ member_ids: "[]" });
+  await sleep(200);
+  commit();
+  await Promise.all([starting, leaving]);
+  const { rows } = await h.pool.query(
+    "SELECT state, content FROM report_run WHERE id = $1",
+    [run],
+  );
+  assert.deepEqual(rows, [{ state: "failed", content: null }]);
 });
 
 it("follows crew, role and site membership as it is now", async () => {

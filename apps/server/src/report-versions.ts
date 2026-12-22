@@ -1,18 +1,24 @@
 import {
   compareReportContent,
   parsePastReportDefinition,
-  type ReportDefinition,
   type ReportRefusal,
   type ReportVersion,
   type ReportVersions,
   type RestoreReport,
   resolvedReportDefinition,
+  resolveReportDefinition,
   type SavedReport,
   type SavedReportDraft,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { pmShared } from "./pms.ts";
-import { editable, type ReportBuilderService } from "./report-builder.ts";
+import {
+  editable,
+  planHere,
+  type ReportBuilderService,
+  type RunPlan,
+  shareReport,
+} from "./report-builder.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -93,22 +99,23 @@ async function withHistory(
 
 /** What a preview of a past version prepares. */
 export async function reportVersionToRun(
-  db: Db,
+  db: PoolClient,
   person: string,
   site: string,
   { report_id, revision }: { report_id: string; revision: number },
-): Promise<
-  | { report_id: string; name: string; definition: ReportDefinition }
-  | ReportRefusal
-> {
+): Promise<RunPlan | ReportRefusal> {
+  await shareReport(db, report_id);
   const report = await withHistory(db, person, site, report_id);
   if ("error" in report) return report;
   const version = await versionAt(db, report_id, revision);
   if (!version) return NOT_FOUND;
   const definition = resolvedReportDefinition(version.definition);
-  return definition
-    ? { report_id, name: version.name, definition }
-    : { error: "chart_unresolved" };
+  if (!definition) return { error: "chart_unresolved" };
+  return planHere(db, site, {
+    report_id,
+    name: version.name,
+    definition: resolveReportDefinition(definition),
+  });
 }
 
 /** A report's past publications, for its owner and editors; every call checks they are one now. */

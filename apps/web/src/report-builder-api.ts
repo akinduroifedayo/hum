@@ -1,4 +1,5 @@
 import {
+  parseReportEvidencePage,
   parseReportGrants,
   parseReportRun,
   parseReportVersion,
@@ -11,6 +12,7 @@ import {
   parseSavedReportTemplates,
   parseSavedReportView,
   parseSavedReportViews,
+  type ReportEvidenceAsk,
   type ReportGrantAccess,
   type ReportRunSource,
   type RestoreReport,
@@ -152,6 +154,24 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       ),
     run: (site: string, id: string) =>
       call(at(site, "report-runs", id), { method: "GET" }, parseReportRun),
+    evidence: (
+      site: string,
+      id: string,
+      chart: string,
+      { group, from, limit }: ReportEvidenceAsk,
+    ) => {
+      const query = new URLSearchParams({
+        chart,
+        from: String(from),
+        limit: String(limit),
+      });
+      if (group) query.set("group", group.key ?? "");
+      return call(
+        `${at(site, "report-runs", id, "evidence")}?${query}`,
+        { method: "GET" },
+        parseReportEvidencePage,
+      );
+    },
     cancel: (site: string, id: string) =>
       call(
         at(site, "report-runs", id, "cancel"),

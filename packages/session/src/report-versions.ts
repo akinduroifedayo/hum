@@ -2,6 +2,7 @@ import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
   parseReportDefinition,
   parseReportDraftDefinition,
+  placedReportChart,
   REPORT_MEASURES,
   type ReportChart,
   type ReportDraftChart,
@@ -10,6 +11,7 @@ import {
   type UnresolvedReportChart,
 } from "./report-builder.ts";
 import type { ReportContent } from "./report-edits.ts";
+import { fitReportPages } from "./report-pages.ts";
 
 const chartSettings = [
   "measure",
@@ -35,6 +37,8 @@ export interface ReportChanges {
   /** Whether the charts in both come in another order. */
   rearranged: boolean;
   charts: ReportChartChange[];
+  /** Set when the layout, shared filters, connections or links differ. */
+  pages_changed?: true;
 }
 
 /** One publication of a report: who made it, when, and what it changed. */
@@ -104,10 +108,13 @@ export function compareReportContent(
   }
   for (const [id, { title }] of was)
     if (!now.has(id)) charts.push({ id, title, change: "removed" });
+  const repaged =
+    settled(before.definition.pages) !== settled(after.definition.pages);
   return {
     renamed_from: before.name === after.name ? null : before.name,
     rearranged: kept(was.keys()) !== kept(now.keys()),
     charts,
+    ...(repaged && { pages_changed: true as const }),
   };
 }
 
@@ -133,13 +140,17 @@ export function suggestReportReplacements({
   });
 }
 
-/** Puts `chart` where the chart with its id was. */
-export const replaceReportChart = (
-  { charts }: ReportDraftDefinition,
+/** Puts `chart` where the chart with its id was; its link passes only what it has. */
+export function replaceReportChart(
+  { charts, pages }: ReportDraftDefinition,
   chart: ReportChart,
-): ReportDraftDefinition => ({
-  charts: charts.map((each) => (each.id === chart.id ? chart : each)),
-});
+): ReportDraftDefinition {
+  const next = charts.map((each) => (each.id === chart.id ? chart : each));
+  return {
+    charts: next,
+    ...(pages && { pages: fitReportPages(pages, next.map(placedReportChart)) }),
+  };
+}
 
 function revisionAt(value: unknown, path: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
@@ -190,6 +201,10 @@ function changesOf(value: unknown): ReportChanges | null {
     renamed_from: textOrNull(value.renamed_from, "changes.renamed_from"),
     rearranged: bool(value.rearranged, "changes.rearranged"),
     charts: listAt(value.charts, "changes.charts", chartChangeOf),
+    ...(value.pages_changed !== undefined &&
+      bool(value.pages_changed, "changes.pages_changed") && {
+        pages_changed: true as const,
+      }),
   };
 }
 
