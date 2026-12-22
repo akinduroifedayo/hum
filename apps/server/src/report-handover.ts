@@ -29,6 +29,7 @@ import { pmShared } from "./pms.ts";
 import { shareReports } from "./report-access.ts";
 import {
   brokenConstraint,
+  currentHomeDefinition,
   currentReportDefinitions,
 } from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
@@ -164,7 +165,10 @@ const savedOf = (
     ),
   });
 
-/** The run as evidence for the report as it is now; one never saved has only its run. */
+/**
+ * The run as evidence for the report, or the person's Home, as it is now. A
+ * definition never saved has only its run.
+ */
 async function asReportNow(
   db: Db,
   person: string,
@@ -172,7 +176,11 @@ async function asReportNow(
   report: string | null,
   run: ReportHandoverRun,
 ): Promise<ReportHandoverRun> {
-  if (report === null) return run;
+  if (report === null) {
+    const charts = run.results?.map(({ chart }) => chart.id) ?? [];
+    const home = await currentHomeDefinition(db, person, site, charts);
+    return home ? currentHandoverRun(run, null, [home]) : run;
+  }
   const { rows } = await db.query<{ dates: unknown }>(
     "SELECT definition -> 'dates' AS dates FROM report_run WHERE id = $1",
     [run.id],
@@ -296,12 +304,13 @@ export function createReportHandovers({
     };
   }
 
-  /** Changes the person's handover, holding it and its report's access. */
+  /** Changes the person's handover, holding it and every report behind it or the run it's checked against. */
   const change = <T>(
     person: string,
     site: string,
     id: string,
     report: string | null | undefined,
+    against: string | null,
     use: (
       tx: ActorTx,
       held: HeldRoles,
@@ -315,7 +324,13 @@ export function createReportHandovers({
         [id],
       );
       const about = rows[0] ? rows[0].report_id : report;
-      if (about) await shareReports(client, [about]);
+      const pinned = await client.query<{ id: string }>(
+        `SELECT unnest(home_report_ids) AS id FROM report_run
+         WHERE id = $1 AND site_id = $2 AND person_id = $3`,
+        [against, site, person],
+      );
+      const behind = pinned.rows.map((each) => each.id);
+      await shareReports(client, about ? [about, ...behind] : behind);
       const held = await readablePmSite(client, person, site);
       if (!held) return NOT_FOUND;
       const row = await ownRow(client, person, site, id);
@@ -384,6 +399,7 @@ export function createReportHandovers({
           site,
           id,
           report_id,
+          input.run,
           async (tx, held, row) => {
             const { client } = tx;
             if (row ? row.removed || row.report_id !== report_id : revision > 0)
@@ -465,6 +481,7 @@ export function createReportHandovers({
         site,
         id,
         undefined,
+        null,
         async (tx, held, row) => {
           if (!row) return NOT_FOUND;
           if (row.removed) return { removed: true };
@@ -508,6 +525,7 @@ export function createReportHandovers({
         site,
         id,
         undefined,
+        which,
         async (tx, held, row) => {
           if (!row || row.removed) return NOT_FOUND;
           const run = await asReportNow(

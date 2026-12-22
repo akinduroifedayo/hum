@@ -13,6 +13,7 @@ import {
   parseSavedReportDraft,
   parseSavedReportTemplate,
   parseSavedReportView,
+  type ReportChart,
   type ReportDefinition,
   type ReportGrant,
   type ReportGrantAccess,
@@ -154,23 +155,14 @@ export async function editable(
   return taken.rowCount ? NOT_FOUND : { report: null };
 }
 
-/** The widgets and report pins as Home shows them now, named after as many as fit in a run's name. */
-async function homePlan(
-  db: PoolClient,
+/** The person's widgets and open report pins by id, as Home shows them now. */
+async function homeChartsNow(
+  db: Db,
   person: string,
   site: string,
-  ids: readonly string[],
-): Promise<RunPlan | ReportRefusal> {
-  const linked = await db.query<{ report_id: string }>(
-    `SELECT DISTINCT report_id FROM home_pin
-     WHERE id = ANY($1::uuid[]) AND site_id = $2 AND person_id = $3
-       AND deleted_at IS NULL AND report_id IS NOT NULL`,
-    [ids, site, person],
-  );
-  const home_report_ids = linked.rows.map(({ report_id }) => report_id);
-  await shareReports(db, home_report_ids);
+): Promise<Map<string, { name: string; chart: ReportChart }>> {
   const home = await homeFiltersOf(db, person, site);
-  const shown = new Map([
+  return new Map([
     ...(await homeWidgetsOf(db, person, site)).map(
       (widget) =>
         [
@@ -192,6 +184,44 @@ async function homePlan(
         : [],
     ),
   ]);
+}
+
+/**
+ * What a run of the person's Home could prepare now, if `charts` came from
+ * one; null when none did. A pin they removed still counts as from Home.
+ */
+export async function currentHomeDefinition(
+  db: Db,
+  person: string,
+  site: string,
+  charts: readonly string[],
+): Promise<ReportDefinition | null> {
+  const pins = await db.query(
+    `SELECT 1 FROM home_pin
+     WHERE id = ANY($1::uuid[]) AND site_id = $2 AND person_id = $3 LIMIT 1`,
+    [charts, site, person],
+  );
+  if (!pins.rowCount) return null;
+  const shown = await homeChartsNow(db, person, site);
+  return { charts: [...shown.values()].map(({ chart }) => chart) };
+}
+
+/** The widgets and report pins as Home shows them now, named after as many as fit in a run's name. */
+async function homePlan(
+  db: PoolClient,
+  person: string,
+  site: string,
+  ids: readonly string[],
+): Promise<RunPlan | ReportRefusal> {
+  const linked = await db.query<{ report_id: string }>(
+    `SELECT DISTINCT report_id FROM home_pin
+     WHERE id = ANY($1::uuid[]) AND site_id = $2 AND person_id = $3
+       AND deleted_at IS NULL AND report_id IS NOT NULL`,
+    [ids, site, person],
+  );
+  const home_report_ids = linked.rows.map(({ report_id }) => report_id);
+  await shareReports(db, home_report_ids);
+  const shown = await homeChartsNow(db, person, site);
   const asked = ids.flatMap((id) => shown.get(id) ?? []);
   if (asked.length !== ids.length) return NOT_FOUND;
   return {

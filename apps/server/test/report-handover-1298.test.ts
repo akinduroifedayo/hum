@@ -560,35 +560,223 @@ it("withholds a line once the report's shared dates change, not its comparison",
   );
 });
 
-it("closes a Home run's handover evidence and PDF when a pinned report's grant goes", async () => {
-  const report = await sharedReport();
+async function pinnedTo(report_id: string): Promise<string> {
   const pin = randomUUID();
   const pinned = await call("colleague", "PUT", `home-report-pins/${pin}`, {
-    report_id: report.id,
+    report_id,
     chart_id: CHART,
   });
   assert.equal(pinned.status, 200, JSON.stringify(pinned.body));
-  const home = await finished("colleague", { kind: "home", widgets: [pin] });
-  assert.equal(home.report_id, null);
-  const { id } = await started({ commentary: "Two short." }, "colleague");
-  const made = await drafted("colleague", id, home.id);
-  assert.match(texts(made, home)?.[0] ?? "", /^Backlog.*: 3 work orders$/);
+  return pin;
+}
+const homeRun = (...widgets: string[]) =>
+  finished("colleague", { kind: "home", widgets });
 
-  const exports = `report-runs/${home.id}/exports`;
-  const file = randomUUID();
+/** The colleague's finished PDF of a handover, by its path. */
+async function homePdf(which: string, handover: string): Promise<string> {
+  const exports = `report-runs/${which}/exports`;
+  const id = randomUUID();
   const asked = await call("colleague", "POST", exports, {
-    id: file,
+    id,
     format: "pdf",
     handoff: "preview",
-    handover: id,
+    handover,
   });
   assert.equal(asked.status, 202, JSON.stringify(asked.body));
   let state = "preparing";
   for (let tries = 0; tries < 200 && state === "preparing"; tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10));
-    state = (await call("colleague", "GET", `${exports}/${file}`)).body.state;
+    state = (await call("colleague", "GET", `${exports}/${id}`)).body.state;
   }
   assert.equal(state, "ready");
+  return `${exports}/${id}`;
+}
+const pdfStatus = async (path: string) =>
+  (
+    await app.request(`/api/sites/${site}/${path}/file`, {
+      headers: h.bearer(tokens.colleague),
+    })
+  ).status;
+
+/** Publishes the owner's next version of a report others can already open. */
+async function publish(report_id: string, next: object, name: string) {
+  const now = await call("owner", "GET", `reports/${report_id}`);
+  assert.equal(now.status, 200, JSON.stringify(now.body));
+  const path = `report-drafts/${randomUUID()}`;
+  const kept = await call("owner", "PUT", path, {
+    report_id,
+    base: now.body.revision,
+    revision: 0,
+    name,
+    definition: next,
+  });
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  const { revision } = kept.body;
+  const made = await call("owner", "POST", `${path}/publish`, { revision });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+}
+const datedOver = (days: number, kind = "none") => ({
+  ...definition(),
+  dates: { period: { kind: "rolling", days }, comparison: { kind } },
+});
+
+for (const { change, next, runsAgain } of [
+  { change: "its dates change", next: () => datedOver(30), runsAgain: true },
+  {
+    change: "its chart is taken out",
+    next: () => ({
+      charts: [newReportChart(randomUUID(), "backlog_count")],
+    }),
+    runsAgain: false,
+  },
+])
+  it(`stops an old Home run's handover and PDF once a pinned report is published and ${change}`, async () => {
+    const report = await sharedReport();
+    await publish(report.id, datedOver(7), `Report ${report.id}`);
+    const pin = await pinnedTo(report.id);
+    const home = await homeRun(pin);
+    const { id } = await started({ commentary: "Two short." }, "colleague");
+    const made = await drafted("colleague", id, home.id);
+    const path = await homePdf(home.id, id);
+
+    const [chart] = definition().charts;
+    const unrelated = {
+      ...datedOver(7, "full_previous"),
+      charts: [
+        { ...chart, title: "Retitled" },
+        newReportChart(randomUUID(), "backlog_hours"),
+      ],
+    };
+    await publish(report.id, unrelated, `Renamed ${report.id}`);
+    assert.deepEqual(savedFrom(await open("colleague", id, home.id)), made);
+    assert.equal(await pdfStatus(path), 200);
+
+    const racing = await started({}, "colleague");
+    const nothing = { handover: null, reason: "no_figures" };
+    reply = async () => {
+      await publish(report.id, next(), `Renamed ${report.id}`);
+      return cites("f1");
+    };
+    const asked = sends.length;
+    for (let tries = 0; tries < 2; tries += 1) {
+      const late = await draft("colleague", racing.id, home.id);
+      assert.deepEqual([late.status, late.body], [200, nothing]);
+    }
+    assert.equal(sends.length, asked + 1);
+
+    const line = made.summary[0]?.id;
+    for (const decision of [
+      decide(line, "confirmed"),
+      decide(line, "edited", "Looks right"),
+    ])
+      answers(
+        await save("colleague", id, {
+          run: home.id,
+          revision: 1,
+          commentary: "Two short.",
+          ...decision,
+        }),
+        409,
+        "unsupported_figure",
+      );
+    for (const now of [
+      savedFrom(await open("colleague", id, home.id)),
+      await drafted("colleague", id, home.id),
+    ])
+      assert.deepEqual([now.summary, reasons(now)], [[], ["outdated"]]);
+    answers(await call("colleague", "GET", `${path}/file`), 409, "changed");
+    const again = await homePdf(home.id, id);
+    const { rows } = await h.pool.query(
+      "SELECT charts FROM report_export WHERE id = $1",
+      [again.split("/").at(-1)],
+    );
+    assert.deepEqual(rows, [{ charts: [] }]);
+
+    const old = await call("colleague", "GET", `report-runs/${home.id}`);
+    assert.deepEqual(parseReportRun(old.body).results, home.results);
+    if (runsAgain) {
+      reply = async () => cites("f1");
+      const fresh = await homeRun(pin);
+      const redone = await drafted("colleague", racing.id, fresh.id);
+      assert.match(
+        texts(redone, fresh)?.[0] ?? "",
+        /^Backlog, .+ to .+: 3 work orders$/,
+      );
+    } else
+      answers(
+        await call("colleague", "POST", "report-runs", {
+          id: randomUUID(),
+          source: { kind: "home", widgets: [pin] },
+        }),
+        404,
+        "not_found",
+      );
+  });
+
+it("withholds only the Home charts whose filters or pin changed", async () => {
+  const report = await sharedReport();
+  const pin = await pinnedTo(report.id);
+  const widget = randomUUID();
+  const saveWidget = async (revision: number, title: string) => {
+    const made = await call("colleague", "PUT", `home-widgets/${widget}`, {
+      revision,
+      chart: { ...newReportChart(widget, "backlog_count"), title },
+      home: ["asset"],
+    });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+  };
+  await saveWidget(0, "My backlog");
+  const home = await homeRun(widget, pin);
+  reply = async () => cites("f1", "f2");
+  const { id } = await started({}, "colleague");
+  await drafted("colleague", id, home.id);
+  const shows = async (shown: string[], withheld: string[]) => {
+    const now = savedFrom(await open("colleague", id, home.id));
+    assert.deepEqual(
+      [now.summary, now.withheld].map((lines) =>
+        lines.map(({ chart }) => chart),
+      ),
+      [shown, withheld],
+    );
+    assert.deepEqual(
+      reasons(now),
+      withheld.map(() => "outdated"),
+    );
+  };
+  const patch = async (path: string, filters: object) => {
+    const res = await call("colleague", "PATCH", path, { filters });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  await shows([widget, pin], []);
+
+  await saveWidget(1, "Renamed backlog");
+  await pinnedTo(report.id);
+  await patch("home-filters", { priority: "1" });
+  await shows([widget, pin], []);
+
+  const ownFilter = `home-report-pins/${pin}/filters`;
+  await patch(ownFilter, { asset: { from: "own", value: conveyor } });
+  await shows([widget], [pin]);
+  await patch(ownFilter, { asset: null });
+  await patch("home-filters", { asset: conveyor });
+  await shows([pin], [widget]);
+  await patch("home-filters", { asset: null, priority: null });
+  await shows([widget, pin], []);
+
+  const removed = await call("colleague", "DELETE", `home-pins/${pin}`);
+  assert.equal(removed.status, 204);
+  await shows([widget], [pin]);
+});
+
+it("closes a Home run's handover evidence and PDF when a pinned report's grant goes", async () => {
+  const report = await sharedReport();
+  const home = await homeRun(await pinnedTo(report.id));
+  assert.equal(home.report_id, null);
+  const { id } = await started({ commentary: "Two short." }, "colleague");
+  const made = await drafted("colleague", id, home.id);
+  assert.match(texts(made, home)?.[0] ?? "", /^Backlog.*: 3 work orders$/);
+
+  const path = await homePdf(home.id, id);
 
   const racing = await started({}, "colleague");
   reply = async () => {
@@ -611,8 +799,8 @@ it("closes a Home run's handover evidence and PDF when a pinned report's grant g
   for (const res of [
     await open("colleague", id, home.id),
     await save("colleague", id, confirm),
-    await call("colleague", "GET", `${exports}/${file}`),
-    await call("colleague", "GET", `${exports}/${file}/file`),
+    await call("colleague", "GET", path),
+    await call("colleague", "GET", `${path}/file`),
   ])
     answers(res, 404, "not_found");
   const own = await open("colleague", id);
