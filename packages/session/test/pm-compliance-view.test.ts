@@ -4,9 +4,13 @@ import {
   type PmComplianceCycle,
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
+  pmComplianceBreakdown,
   pmComplianceCycleLine,
+  pmComplianceGroupTotals,
   pmCompliancePeriods,
+  pmComplianceQuery,
   pmComplianceScopeCycles,
+  pmComplianceScopeKey,
 } from "../src/index.ts";
 
 const sealer = { id: "a-1", name: "Case Sealer CS-3", code: "CS-3" };
@@ -159,6 +163,93 @@ describe("parsing the PM compliance answers", () => {
         reading: 1200,
       },
     );
+  });
+});
+
+describe("location and PM breakdowns", () => {
+  const bay = { id: "l-1", name: "Filler bay", code: "LOC-0002" };
+  const plan = cycle().pm;
+  const traced = {
+    ...answer,
+    locations: [
+      { ...totals, location: bay },
+      { ...totals, due: 1, location: null },
+    ],
+    plans: [{ ...totals, due: 2, plan }],
+  };
+
+  it("keeps every row's identity and gives it no target or state", () => {
+    const parsed = parsePmComplianceAnswer(traced);
+    assert.deepEqual(
+      pmComplianceBreakdown(parsed, "location").map((r) => [r.id, r.code]),
+      [
+        ["l-1", "LOC-0002"],
+        ["none", null],
+      ],
+    );
+    assert.deepEqual(
+      pmComplianceBreakdown(parsed, "plan").map((r) => [r.id, r.code]),
+      [["pm-1", "PM-0121"]],
+    );
+    for (const row of [...(parsed.locations ?? []), ...(parsed.plans ?? [])]) {
+      assert.equal("target" in row, false);
+      assert.equal("state" in row, false);
+    }
+    for (const [group, due] of [
+      [{ kind: "location", location: bay }, 120],
+      [{ kind: "location", location: null }, 1],
+      [{ kind: "plan", plan }, 2],
+    ] as const)
+      assert.equal(pmComplianceGroupTotals(parsed, group)?.due, due);
+  });
+
+  it("reads a report saved before these breakdowns and refuses a malformed one", () => {
+    const saved = parsePmComplianceAnswer(answer);
+    assert.equal(saved.locations, undefined);
+    assert.equal(saved.plans, undefined);
+    assert.deepEqual(pmComplianceBreakdown(saved, "location"), []);
+    assert.deepEqual(pmComplianceBreakdown(saved, "plan"), []);
+    assert.throws(() =>
+      parsePmComplianceAnswer({
+        ...answer,
+        locations: [{ ...totals, location: { id: 7, name: "Filler bay" } }],
+      }),
+    );
+    assert.throws(() =>
+      parsePmComplianceAnswer({ ...answer, plans: [{ ...totals }] }),
+    );
+  });
+
+  it("keeps an asset's location on its cycles, and tells none from not sent", () => {
+    const read = (asset: PmComplianceCycle["asset"]) =>
+      parsePmComplianceCyclesAnswer({
+        range: answer.range,
+        definition: answer.definition,
+        cycles: [cycle({ asset })],
+      }).cycles[0]?.asset;
+    assert.deepEqual(read({ ...sealer, location: bay })?.location, bay);
+    assert.equal(read({ ...sealer, location: null })?.location, null);
+    assert.equal(read(sealer)?.location, undefined);
+  });
+
+  it("asks for and caches each location and PM apart", () => {
+    const days = { kind: "days", days: 30 } as const;
+    const scopes = [
+      { number: "late", group: { kind: "location", location: bay } },
+      { number: "late", group: { kind: "location", location: null } },
+      { number: "late", group: { kind: "plan", plan } },
+      { number: "late", group: { kind: "crew", crew: null } },
+    ] as const;
+    assert.deepEqual(
+      scopes.map((scope) => pmComplianceQuery(days, scope)),
+      [
+        "days=30&outcome=late&location=l-1",
+        "days=30&outcome=late&location=none",
+        "days=30&outcome=late&plan=pm-1",
+        "days=30&outcome=late&crew=none",
+      ],
+    );
+    assert.equal(new Set(scopes.map(pmComplianceScopeKey)).size, scopes.length);
   });
 });
 

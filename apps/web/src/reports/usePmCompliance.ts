@@ -82,9 +82,19 @@ export function usePmCompliance({
     lastAnnounced.current = key;
   }, [saved, siteId, range]);
 
+  const loadRecovery = useCallback(() => api.recovery(siteId), [api, siteId]);
+  const recovery = usePmRead(
+    `${siteId}/recovery`,
+    active && may,
+    online,
+    loadRecovery,
+    onSignedOut,
+  );
+
   const failed = summary.failed;
   // Numbers kept from before access ended go, and the sheet over them closes.
-  const refused = pmComplianceRefused(failed);
+  const refused =
+    pmComplianceRefused(failed) || pmComplianceRefused(recovery.failed);
   useEffect(() => {
     if (!refused) return;
     setShown(null);
@@ -142,6 +152,7 @@ export function usePmCompliance({
     /** The range asked for; while it loads, `report` still shows the last one. */
     range,
     report,
+    recovery,
     loading: summary.busy,
     failed: report ? null : summary.failed,
     rangeFailed,

@@ -4,6 +4,7 @@ import {
   type PmComplianceCycle,
   type PmComplianceCyclesAnswer,
   pmComplianceCycleLine,
+  pmComplianceGroupCode,
   pmComplianceScopeCycles,
 } from "@hum/session";
 import {
@@ -222,7 +223,6 @@ interface Step {
   foot?: string;
 }
 
-/** A crew's or asset's counted list, under 768px only. */
 function listStep(
   group: PmComplianceGroup,
   value: PmComplianceAnswer,
@@ -233,9 +233,12 @@ function listStep(
   return {
     title: pmComplianceGroupText(group),
     sub: [
+      pmComplianceGroupCode(group),
       pmComplianceGroupLine(totals),
       pmComplianceDatesText(value.range.from, value.range.to),
-    ].join(" · "),
+    ]
+      .filter((part): part is string => part !== null)
+      .join(" · "),
     note: null,
     body: (
       <CountedRows
