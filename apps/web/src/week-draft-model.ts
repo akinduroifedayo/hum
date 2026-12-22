@@ -62,6 +62,9 @@ export type DraftState =
       confirming: boolean;
       problem: string | null;
       askingDiscard: boolean;
+      /** Why a recovery plan changes a locked week, in the Planner's words (#1265). */
+      reason: string;
+      reasonMissing: boolean;
     };
 
 export type DraftAction =
@@ -78,6 +81,8 @@ export type DraftAction =
   | { type: "edit"; editor: DraftEditor | null }
   | { type: "update"; ctx: WeekDraftContext }
   | { type: "leave"; workOrderId: string; ctx: WeekDraftContext }
+  | { type: "reason"; text: string }
+  | { type: "reasonMissing" }
   | { type: "confirming" }
   | { type: "refused"; rows: readonly DraftRowRefusal[] }
   | { type: "confirmFailed" }
@@ -124,6 +129,8 @@ export function draftReducer(
         confirming: false,
         problem: null,
         askingDiscard: false,
+        reason: "",
+        reasonMissing: false,
       };
     }
     case "failed":
@@ -170,6 +177,15 @@ export function draftReducer(
         flags: without(state.flags, action.workOrderId),
         problem: null,
       };
+    case "reason":
+      return {
+        ...state,
+        reason: action.text,
+        reasonMissing: state.reasonMissing && action.text.trim() === "",
+        edited: true,
+      };
+    case "reasonMissing":
+      return { ...state, reasonMissing: true };
     case "confirming":
       return { ...state, confirming: true, problem: null };
     case "refused":

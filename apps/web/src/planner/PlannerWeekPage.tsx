@@ -150,6 +150,9 @@ export interface PlannerWeekPageProps {
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onRefused: () => void;
+  /** Opens on this week with its recovery plan to review, once (#1265). */
+  recoveryWeek?: string | undefined;
+  onRecoveryStarted?: () => void;
 }
 
 interface PlacementDraft {
@@ -196,6 +199,8 @@ export function PlannerWeekPage({
   onMoveOrder,
   notify,
   onRefused,
+  recoveryWeek,
+  onRecoveryStarted,
 }: PlannerWeekPageProps) {
   const view = list.kind === "loading" ? null : list.view;
   const loadedAt = list.kind === "loading" ? null : list.at;
@@ -205,7 +210,9 @@ export function PlannerWeekPage({
   const people = view?.people ?? [];
 
   const today = useMemo(() => siteToday(new Date(), timeZone), [timeZone]);
-  const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(today));
+  const [weekStart, setWeekStart] = useState<string>(
+    () => recoveryWeek ?? weekStartOf(today),
+  );
   const [roomy, setRoomy] = useState(false);
   const [crewFilter, setCrewFilter] = useState<string>("");
   const [shiftFilter, setShiftFilter] = useState<string>("");
@@ -393,7 +400,22 @@ export function PlannerWeekPage({
       });
       onReload();
     },
+    onHandOff: (why) => {
+      notify(
+        why === "reason_required"
+          ? t("web.pm-recovery-plan.locked")
+          : t("web.pm-recovery-plan.taken"),
+      );
+      openBacklog();
+      onReload();
+    },
   });
+  const listLoaded = list.kind === "loaded";
+  useEffect(() => {
+    if (!recoveryWeek || !listLoaded || !allowMutate) return;
+    onRecoveryStarted?.();
+    void draft.startRecovery();
+  }, [recoveryWeek, listLoaded, allowMutate]);
   const lockOrUnlock = async (reason: string | null) => {
     const res =
       reason === null
@@ -1166,7 +1188,7 @@ export function PlannerWeekPage({
         state={draft.state}
         weekStart={weekStart}
         onStop={draft.close}
-        onRetry={draft.start}
+        onRetry={() => void draft.retry()}
       />
 
       {dropNotice ? (
@@ -2187,10 +2209,11 @@ export function PlannerWeekPage({
       {draft.state.kind === "open" ? (
         <DraftWeekSheet
           state={draft.state}
-          ctx={plan}
+          ctx={draft.ctx}
           people={people}
           workers={workers}
           pms={{ pms, assetName: draftAssetName }}
+          needsReason={draft.needsReason}
           dispatch={draft.dispatch}
           onConfirm={() => void draft.confirm()}
         />

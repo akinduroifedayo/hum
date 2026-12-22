@@ -1,4 +1,4 @@
-import { withActor } from "@hum/db";
+import { type ActorTx, withActor } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import {
@@ -16,7 +16,7 @@ import {
   weekDraftOf,
   weekDraftPayload,
 } from "@hum/session";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
 import { crewsOf, shiftsOf } from "./schedule.ts";
@@ -57,29 +57,31 @@ const LEAD_WORDS = perLanguage(() => ({
 }));
 
 /** What a database refusal means for one row of the draft. */
-const REFUSAL_WORDS: Partial<Record<string, string>> = perLanguage(() => ({
-  work_order_status_changed: t(
-    "server.week-draft.REFUSAL_WORDS.work_order_status_changed",
-  ),
-  work_order_locked: t("server.week-draft.REFUSAL_WORDS.work_order_locked"),
-  work_order_shift_off: t(
-    "server.week-draft.REFUSAL_WORDS.work_order_shift_off",
-  ),
-  work_order_shift_invalid: t(
-    "server.week-draft.REFUSAL_WORDS.work_order_shift_invalid",
-  ),
-  work_order_crew_invalid: t(
-    "server.week-draft.REFUSAL_WORDS.work_order_crew_invalid",
-  ),
-  work_order_needs_schedule: t(
-    "server.week-draft.REFUSAL_WORDS.work_order_needs_schedule",
-  ),
-  work_order_schedule_incomplete: t(
-    "server.week-draft.REFUSAL_WORDS.work_order_schedule_incomplete",
-  ),
-  work_order_person_invalid: LEAD_WORDS.notWorker,
-  work_order_lead_twice: LEAD_WORDS.twice,
-}));
+export const REFUSAL_WORDS: Partial<Record<string, string>> = perLanguage(
+  () => ({
+    work_order_status_changed: t(
+      "server.week-draft.REFUSAL_WORDS.work_order_status_changed",
+    ),
+    work_order_locked: t("server.week-draft.REFUSAL_WORDS.work_order_locked"),
+    work_order_shift_off: t(
+      "server.week-draft.REFUSAL_WORDS.work_order_shift_off",
+    ),
+    work_order_shift_invalid: t(
+      "server.week-draft.REFUSAL_WORDS.work_order_shift_invalid",
+    ),
+    work_order_crew_invalid: t(
+      "server.week-draft.REFUSAL_WORDS.work_order_crew_invalid",
+    ),
+    work_order_needs_schedule: t(
+      "server.week-draft.REFUSAL_WORDS.work_order_needs_schedule",
+    ),
+    work_order_schedule_incomplete: t(
+      "server.week-draft.REFUSAL_WORDS.work_order_schedule_incomplete",
+    ),
+    work_order_person_invalid: LEAD_WORDS.notWorker,
+    work_order_lead_twice: LEAD_WORDS.twice,
+  }),
+);
 
 const uuidOrNull = (v: unknown) =>
   v === null || (typeof v === "string" && UUID.test(v));
@@ -87,9 +89,9 @@ const uuidOrNull = (v: unknown) =>
 /**
  * Why a new lead can't take the work order, by the plan trigger's rules
  * (`hum_work_order_plan_rules`): not one of the others, and a worker at the
- * site (`workers`, from `hum_site_worker`). A lead kept as it was is fine.
+ * site (`workers`, from `workersAmong`). A lead kept as it was is fine.
  */
-function leadProblem(
+export function leadProblem(
   lead: string | null | undefined,
   order: WorkOrder,
   workers: ReadonlySet<string>,
@@ -99,11 +101,79 @@ function leadProblem(
   return workers.has(lead) ? null : LEAD_WORDS.notWorker;
 }
 
-class DraftRefused extends Error {
+/** Those of `people` who can be given work at the site (`hum_site_worker`). */
+export async function workersAmong(
+  db: PoolClient,
+  site: string,
+  people: readonly string[],
+): Promise<Set<string>> {
+  const found = await db.query<{ id: string }>(
+    `SELECT who AS id FROM unnest($2::text[]) who
+     WHERE hum_site_worker($1, who)`,
+    [site, people],
+  );
+  return new Set(found.rows.map((r) => r.id));
+}
+
+export class DraftRefused extends Error {
   row: DraftRowRefusal;
   constructor(row: DraftRowRefusal) {
     super(row.reason);
     this.row = row;
+  }
+}
+
+/** Saves each checked placement and moves it to Scheduled; throws `DraftRefused` so the caller's transaction keeps none. */
+export async function schedulePlacements(
+  tx: ActorTx,
+  person: string,
+  site: string,
+  placements: readonly ConfirmPlacement[],
+  /** Why each placement changes a locked week, by work order. */
+  reasons: ReadonlyMap<string, string> = new Map(),
+): Promise<void> {
+  for (const p of placements) {
+    const reason = reasons.get(p.work_order_id);
+    const refuse = (code: string): never => {
+      throw new DraftRefused({
+        work_order_id: p.work_order_id,
+        reason:
+          REFUSAL_WORDS[code] ??
+          t("server.week-draft.createWeekDrafts.confirm.refuse.reason"),
+      });
+    };
+    try {
+      const saved = await applyWorkOrderUpdate(
+        tx,
+        person,
+        p.work_order_id,
+        {
+          crew_id: p.crew_id,
+          scheduled_day: p.day,
+          scheduled_shift_id: p.shift_id,
+          ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
+          ...(p.scheduled_start_time === undefined
+            ? {}
+            : { scheduled_start_time: p.scheduled_start_time }),
+        },
+        reason,
+      );
+      if ("error" in saved) refuse(saved.error);
+      const moved = await applyWorkOrderCommand(
+        tx,
+        person,
+        p.work_order_id,
+        { kind: "schedule", from: "planned" },
+        site,
+      );
+      if ("error" in moved) refuse(moved.error);
+      if (reason)
+        await tx.client.query("SELECT set_config('hum.reason', '', true)");
+    } catch (err) {
+      const refused = refusal(err);
+      if (refused) refuse(refused.error);
+      throw err;
+    }
   }
 }
 
@@ -287,14 +357,10 @@ export function createWeekDrafts({
           const orders = await workOrdersAt(tx.client, site);
           const shifts = await shiftsOf(tx.client, site);
           const crews = await crewsOf(tx.client, site);
-          const workers = new Set(
-            (
-              await tx.client.query<{ id: string }>(
-                `SELECT who AS id FROM unnest($2::text[]) who
-                 WHERE hum_site_worker($1, who)`,
-                [site, placements.flatMap((p) => p.lead_id ?? [])],
-              )
-            ).rows.map((r) => r.id),
+          const workers = await workersAmong(
+            tx.client,
+            site,
+            placements.flatMap((p) => p.lead_id ?? []),
           );
           const rows = placements.flatMap((p): DraftRowRefusal[] => {
             const order = orders.find((o) => o.id === p.work_order_id);
@@ -323,45 +389,7 @@ export function createWeekDrafts({
           });
           if (rows.length > 0) return { error: "draft_invalid" as const, rows };
 
-          for (const p of placements) {
-            const refuse = (code: string): never => {
-              throw new DraftRefused({
-                work_order_id: p.work_order_id,
-                reason:
-                  REFUSAL_WORDS[code] ??
-                  t("server.week-draft.createWeekDrafts.confirm.refuse.reason"),
-              });
-            };
-            try {
-              const saved = await applyWorkOrderUpdate(
-                tx,
-                person,
-                p.work_order_id,
-                {
-                  crew_id: p.crew_id,
-                  scheduled_day: p.day,
-                  scheduled_shift_id: p.shift_id,
-                  ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
-                  ...(p.scheduled_start_time === undefined
-                    ? {}
-                    : { scheduled_start_time: p.scheduled_start_time }),
-                },
-              );
-              if ("error" in saved) refuse(saved.error);
-              const moved = await applyWorkOrderCommand(
-                tx,
-                person,
-                p.work_order_id,
-                { kind: "schedule", from: "planned" },
-                site,
-              );
-              if ("error" in moved) refuse(moved.error);
-            } catch (err) {
-              const refused = refusal(err);
-              if (refused) refuse(refused.error);
-              throw err;
-            }
-          }
+          await schedulePlacements(tx, person, site, placements);
           const week = buildPlannerWeek({
             weekStart,
             orders: await workOrdersAt(tx.client, site),

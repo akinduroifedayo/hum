@@ -49,6 +49,10 @@ export type DraftState =
       confirming: boolean;
       confirmFailed: boolean;
       askDiscard: boolean;
+      /** Why a recovery plan changes a locked week, in the Planner's words (#1265). */
+      reason: string;
+      /** What is wrong with that reason, from the last confirm. */
+      reasonProblem: string | null;
     };
 
 export interface DraftTarget {
@@ -69,6 +73,8 @@ export type DraftAction =
   | { type: "edit"; id: string | null }
   | { type: "update"; id: string; to: DraftTarget; ctx: WeekDraftContext }
   | { type: "leave"; id: string; ctx: WeekDraftContext }
+  | { type: "reason"; text: string }
+  | { type: "reasonRefused"; problem: string }
   | { type: "confirming" }
   | { type: "refused"; rows: readonly DraftRowRefusal[] }
   | { type: "confirmFailed" }
@@ -105,6 +111,8 @@ export function draftReducer(
         confirming: false,
         confirmFailed: false,
         askDiscard: false,
+        reason: "",
+        reasonProblem: null,
       };
     case "nothing":
       return state.kind === "preparing" ? { kind: "nothing" } : state;
@@ -144,6 +152,15 @@ export function draftReducer(
         edited: true,
         editing: null,
       };
+    case "reason":
+      return {
+        ...state,
+        reason: action.text,
+        reasonProblem: null,
+        edited: true,
+      };
+    case "reasonRefused":
+      return { ...state, reasonProblem: action.problem };
     case "confirming":
       return { ...state, confirming: true, confirmFailed: false };
     case "refused": {

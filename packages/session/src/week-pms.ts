@@ -57,11 +57,20 @@ export interface WeekPm {
   group_key: string | null;
 }
 
+/** The holds that need no detail; from `late` on, only a recovery plan gives them (#1265). */
+export const WEEK_PM_PLAIN_HOLDS = [
+  "no_shared_window",
+  "outside_window",
+  "late",
+  "needs_planning",
+  "no_estimate",
+  "no_open_slot",
+] as const;
+
 /** Why a draft leaves a PM in the backlog. */
 export type WeekPmHold =
   | { kind: "no_forecast"; reason: PmNoDate }
-  | { kind: "no_shared_window" }
-  | { kind: "outside_window" };
+  | { kind: (typeof WEEK_PM_PLAIN_HOLDS)[number] };
 
 const finished = (order: WorkOrder) =>
   order.status === "complete" || order.status === "closed";
