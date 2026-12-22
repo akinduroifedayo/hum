@@ -10,6 +10,7 @@ import {
   newReportChart,
   parseChartInsightAnswer,
   parsePmComplianceAnswer,
+  parseReportChart,
   parseReportRun,
   type ReportChart,
   type Role,
@@ -203,6 +204,54 @@ it("explains a chart from its own records and filters, asking no provider", asyn
   assert.deepEqual(filtered.explanation.filters, { asset: line4 });
   assert.equal(filtered.insight.observation, null);
   assert.equal(providerCalls, 0);
+});
+
+it("explains a calculated chart, and asks afresh once its formula is edited", async () => {
+  const { site, line3, line4 } = await newSite("Example Insight 8");
+  await makeOrders(site, line3, 3);
+  const chart = byAsset();
+  const times = (value: string): ReportChart =>
+    parseReportChart({
+      ...chart,
+      calculation: {
+        name: "Sample multiple",
+        description: null,
+        formula: {
+          expression: {
+            kind: "multiply",
+            left: { kind: "count", where: null },
+            right: { kind: "number", value, unit: { kind: "number" } },
+          },
+          classes: null,
+          formats: [],
+        },
+        comparison: { kind: "none" },
+      },
+    });
+  const first = await preview("reader", site, times("2"));
+  const { explanation } = await explain("reader", site, first, chart.id);
+  assert.partialDeepStrictEqual(explanation.calculation, {
+    name: "Sample multiple",
+    outcome: { state: "known", value: "6" },
+  });
+  assert.equal(explanation.total.value, 3);
+
+  await makeOrders(site, line4, 1);
+  const grown = await preview("reader", site, times("2"));
+  assert.partialDeepStrictEqual(
+    (await explain("reader", site, grown, chart.id)).insight.observation,
+    { kind: "share", key: line3, value: 6, total: 8 },
+  );
+  assert.equal((await dismiss("reader", site, grown, chart.id)).status, 200);
+  assert.equal(
+    (await explain("reader", site, grown, chart.id)).insight.observation,
+    null,
+  );
+  const edited = await preview("reader", site, times("3"));
+  assert.partialDeepStrictEqual(
+    (await explain("reader", site, edited, chart.id)).insight.observation,
+    { value: 9, total: 12 },
+  );
 });
 
 it("keeps a dismissal across devices until the figure moves, for that person only", async () => {

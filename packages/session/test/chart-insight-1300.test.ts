@@ -9,6 +9,7 @@ import {
   chartObservationText,
   explainPmCompliance,
   explainReportChart,
+  type FormulaExpression,
   filterReportChart,
   firstReportPage,
   groupReportChart,
@@ -16,13 +17,15 @@ import {
   isReportCostChart,
   newReportChart,
   type PmComplianceAnswer,
+  type PmComplianceCycle,
   parseChartInsightAnswer,
   parseDismissPmInsight,
-  projectReportChart,
   type ReportBacklogResult,
+  type ReportCalculation,
   ReportProblem,
   type ReportResult,
   reportBacklogResult,
+  reportComplianceResult,
   reportCostResult,
   sameChartObservation,
 } from "../src/index.ts";
@@ -65,9 +68,11 @@ function backlog(
   {
     measure = "backlog_count",
     location = null,
+    calculation,
   }: {
     measure?: "backlog_count" | "backlog_hours";
     location?: string | null;
+    calculation?: ReportCalculation;
   } = {},
 ): ReportBacklogResult {
   const chart = filterReportChart(
@@ -75,7 +80,8 @@ function backlog(
     { location },
   );
   assert.ok(isReportBacklogChart(chart));
-  return reportBacklogResult(chart, {
+  const saved = calculation ? { ...chart, calculation } : chart;
+  return reportBacklogResult(saved, {
     state: "available",
     site_id: SITE,
     as_of: AT,
@@ -110,12 +116,33 @@ const comparedWith = (
 });
 
 const observed = (result: ReportResult) =>
-  chartObservation(
-    explainReportChart(result),
-    projectReportChart(result).groups,
-  );
+  chartObservation(explainReportChart(result), result);
 const factsOf = (explanation: ChartExplanation) =>
   chartExplanationFacts(explanation, "UTC", "en-GB");
+
+const calculationOf = (
+  name: string,
+  expression: FormulaExpression,
+): ReportCalculation => ({
+  name,
+  description: null,
+  formula: { expression, classes: null, formats: [] },
+  comparison: { kind: "none" },
+});
+const countOrders: FormulaExpression = { kind: "count", where: null };
+const totalOf = (field: string): FormulaExpression => ({
+  kind: "sum",
+  of: { kind: "field", field },
+  where: null,
+});
+const times = (value: string) =>
+  calculationOf("Sample multiple", {
+    kind: "multiply",
+    left: countOrders,
+    right: { kind: "number", value, unit: { kind: "number" } },
+  });
+const doubled = (line3: number, line4: number) =>
+  backlog(orders(line3, line4), { calculation: times("2") });
 
 function pms(over: Partial<PmComplianceAnswer> = {}): PmComplianceAnswer {
   const counts = {
@@ -273,6 +300,7 @@ it("tells restricted labour from missing, zero and other kinds", () => {
     reportCostResult(total.chart, withoutLabourCost(total.answer)),
   );
   assert.equal(seen.total.value, 10);
+  assert.equal(seen.calculation, null);
   assert.deepEqual(seen.restricted, [{ kind: "excludes_labour" }]);
 
   const parts = cost("cost_parts");
@@ -287,6 +315,213 @@ it("tells restricted labour from missing, zero and other kinds", () => {
   );
   assert.equal(none.total.value, 0);
   assert.deepEqual([none.missing, none.restricted], [[], []]);
+});
+
+it("explains the calculated result a chart shows, then the records behind it", () => {
+  const whole = doubled(2, 1);
+  const explanation = explainReportChart(whole);
+  assert.equal(explanation.calculation?.name, "Sample multiple");
+  assert.partialDeepStrictEqual(explanation.calculation?.outcome, {
+    state: "known",
+    value: "6",
+    unit: { kind: "work_orders" },
+  });
+  assert.deepEqual(explanation.total, { value: 3, records: 3, counted: 3 });
+  assert.deepEqual(factsOf(explanation).slice(0, 4), [
+    "Sample multiple: 6 work orders.",
+    "Number of records: 3 work orders. From 3 records.",
+    "Number of records × 2: 6 work orders",
+    "Work orders in the backlog: 3 work orders.",
+  ]);
+  assert.deepEqual(explainReportChart(firstReportPage(whole, 1)), explanation);
+});
+
+it("follows edited records, filters and formulas to the new result", () => {
+  const resultOf = (result: ReportResult) => {
+    const outcome = explainReportChart(result).calculation?.outcome;
+    return outcome?.state === "known" ? outcome.value : outcome?.state;
+  };
+  assert.equal(resultOf(doubled(3, 1)), "8");
+  assert.equal(
+    resultOf(
+      backlog(orders(3, 1), { location: LINE_3, calculation: times("2") }),
+    ),
+    "6",
+  );
+  const edited = backlog(orders(3, 1), { calculation: times("3") });
+  assert.equal(resultOf(edited), "12");
+  assert.notEqual(
+    chartInsightSubject(edited.chart),
+    chartInsightSubject(doubled(3, 1).chart),
+  );
+});
+
+it("observes the calculated figures, not the ones behind them", () => {
+  const result = doubled(4, 1);
+  const observation = observed(result);
+  assert.ok(observation);
+  assert.deepEqual(observation, {
+    kind: "share",
+    key: LINE_3,
+    label: "Line 3",
+    value: 8,
+    total: 10,
+    unit: { kind: "work_orders" },
+  });
+  const explanation = explainReportChart(result);
+  assert.equal(
+    chartObservationText(explanation, observation, "en-GB"),
+    "Line 3: 8 work orders of 10 work orders.",
+  );
+  const answer = {
+    explanation,
+    insight: { ai: true, hidden: false, observation },
+  };
+  assert.deepEqual(
+    parseChartInsightAnswer(JSON.parse(JSON.stringify(answer))),
+    answer,
+  );
+
+  assert.partialDeepStrictEqual(
+    observed(comparedWith(doubled(4, 2), doubled(3, 1))),
+    { kind: "change", now: { value: "12" }, before: { value: "8" } },
+  );
+  const less = calculationOf("One fewer", {
+    kind: "subtract",
+    left: countOrders,
+    right: { kind: "number", value: "1", unit: { kind: "work_orders" } },
+  });
+  assert.equal(observed(backlog(orders(5, 1), { calculation: less })), null);
+});
+
+it("tells a missing, empty, unread or restricted result from the base figure", () => {
+  const hours = calculationOf("Sample hours", totalOf("labour_hours"));
+  const unknown = backlog([...orders(4, 1), order(50, LINE_3, null)], {
+    calculation: hours,
+  });
+  const known = backlog(orders(4, 1), { calculation: hours });
+  assert.equal(explainReportChart(unknown).total.value, 6);
+  assert.deepEqual(explainReportChart(comparedWith(known, unknown)).change, {
+    state: "missing",
+    reason: "incomplete_figure",
+  });
+
+  const empty = backlog([], {
+    calculation: calculationOf("Sample average", {
+      kind: "average",
+      of: { kind: "field", field: "labour_hours" },
+      where: null,
+    }),
+  });
+  const whole = doubled(4, 1);
+  const unread: ReportResult = {
+    source: "unavailable",
+    chart: whole.chart,
+    as_of: AT,
+    reason: "before_history",
+  };
+  const cut = firstReportPage(whole, 1);
+  assert.ok(cut.source === "backlog" && cut.page);
+  const restricted: ReportResult = {
+    ...cut,
+    page: {
+      ...cut.page,
+      details: { calculation: { total: { state: "restricted" }, groups: [] } },
+    },
+  };
+  for (const [result, headline] of [
+    [unknown, "Sample hours: Unknown."],
+    [empty, "Sample average: No result."],
+    [unread, "Sample multiple: Unknown."],
+    [restricted, "Sample multiple: You can’t see this result."],
+  ] as const) {
+    assert.equal(factsOf(explainReportChart(result))[0], headline);
+    assert.equal(observed(result), null, headline);
+  }
+  assert.deepEqual(explainReportChart(restricted).calculation, {
+    name: "Sample multiple",
+    outcome: { state: "restricted" },
+  });
+});
+
+it("explains a PM chart's calculated rate and compares its crews by it", () => {
+  const cycle = (
+    n: number,
+    outcome: PmComplianceCycle["outcome"],
+    crew: PmComplianceCycle["crew"],
+  ): PmComplianceCycle => ({
+    pm: {
+      id: "10000000-0000-4000-8000-000000000200",
+      number: "PM-1",
+      name: "Sample plan",
+      kind: "asset",
+      mode: "fixed",
+    },
+    asset: {
+      id: "10000000-0000-4000-8000-000000000031",
+      name: "Filler",
+      code: "AST-1",
+    },
+    crew,
+    cycle: n,
+    due_on: "2026-12-10",
+    due_reading: null,
+    on: "2026-12-10",
+    outcome,
+    still_open: false,
+    work_order: null,
+    done_on: null,
+    window_closed_on: null,
+    days_after_window: null,
+    reason: null,
+    by: null,
+    at: null,
+  });
+  const day = { id: LINE_3, name: "Day crew" };
+  const night = { id: LINE_4, name: "Night crew" };
+  const chart = newReportChart(CHART, "pm_compliance");
+  assert.ok(chart.measure === "pm_compliance");
+  const result = reportComplianceResult(
+    {
+      ...chart,
+      group: "crew",
+      presentation: "bar",
+      calculation: calculationOf("Late rate", {
+        kind: "percentage",
+        left: totalOf("late"),
+        right: totalOf("due"),
+      }),
+    },
+    AT,
+    {
+      range: { from: "2026-12-01", to: "2026-12-20", today: "2026-12-20" },
+      definition: { metric: "On time over due.", target: null, route: "Each." },
+      cycles: [
+        ...Array.from({ length: 10 }, (_, n) =>
+          cycle(n, n < 1 ? "late" : "on_time", day),
+        ),
+        ...Array.from({ length: 5 }, (_, n) =>
+          cycle(100 + n, n < 4 ? "late" : "on_time", night),
+        ),
+      ],
+    },
+  );
+  assert.equal(factsOf(explainReportChart(result))[0], "Late rate: 33.3%.");
+  assert.deepEqual(observed(result), {
+    kind: "apart",
+    key: LINE_4,
+    label: "Night crew",
+    value: 80,
+    total: 33.3,
+    unit: { kind: "percent" },
+  });
+
+  const hidden: ReportResult = {
+    ...result,
+    comparison: { state: "restricted" },
+  };
+  assert.deepEqual(explainReportChart(hidden).change, { state: "restricted" });
+  assert.equal(observed(hidden), null);
 });
 
 it("explains the PM compliance page over its own filters and dates", () => {
