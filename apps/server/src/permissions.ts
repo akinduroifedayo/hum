@@ -231,6 +231,10 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/backlog/insights": read,
   "POST /api/sites/:siteId/backlog/causes": read,
   "POST /api/sites/:siteId/backlog/follow-up": read,
+  // A person's own views, held to them and the site by `backlog-views.ts`.
+  "GET /api/sites/:siteId/backlog-views": read,
+  "PUT /api/sites/:siteId/backlog-views/:id": read,
+  "DELETE /api/sites/:siteId/backlog-views/:id": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {
