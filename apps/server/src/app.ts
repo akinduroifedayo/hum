@@ -4333,6 +4333,34 @@ export function createApp({
         : c.json({ requests: result });
     });
 
+    app.get("/api/sites/:siteId/my-requests", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const result = await requests.mine(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result ? requestsError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/my-requests/labels", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const result = await requests.myLabels(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result
+        ? requestsError(c, result)
+        : c.json({ codes: result });
+    });
+
     app.get("/api/sites/:siteId/requests/:id/email", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);

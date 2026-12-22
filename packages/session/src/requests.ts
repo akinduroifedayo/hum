@@ -516,6 +516,14 @@ export type RequestDecision =
     }
   | { state: "rejected"; decided_at: string; reason: string };
 
+/** A Planner's message to the requester (Comments rule 8), without who wrote it. */
+export interface RequestMessage {
+  id: string;
+  body: string;
+  sent_at: string;
+  edited: boolean;
+}
+
 /** `GET /api/public/requests/:token`: the requester's own request, nothing else. */
 export interface RequestStatus {
   site: { name: string; time_zone: string };
@@ -526,7 +534,7 @@ export interface RequestStatus {
   sent_at: string;
   photos: { id: string; verified: boolean }[];
   decision: RequestDecision;
-  messages?: { id: string; body: string; sent_at: string; edited: boolean }[];
+  messages?: RequestMessage[];
   /** Read from the request's own address row, so a stop link works after the mail service goes. */
   email_updates: EmailUpdates;
 }
@@ -555,6 +563,27 @@ function decisionOf(body: unknown): RequestDecision {
   }
 }
 
+function sentPhotosOf(photos: unknown[]): RequestStatus["photos"] {
+  return photos.map((p, i) => {
+    if (!isObject(p) || typeof p.verified !== "boolean")
+      throw new SessionViewError(`photos[${i}] is not a photo`);
+    return { id: str(p.id, `photos[${i}].id`), verified: p.verified };
+  });
+}
+
+function messagesOf(messages: unknown[]): RequestMessage[] {
+  return messages.map((message, i) => {
+    if (!isObject(message) || typeof message.edited !== "boolean")
+      throw new SessionViewError(`messages[${i}] is not a message`);
+    return {
+      id: str(message.id, `messages[${i}].id`),
+      body: str(message.body, `messages[${i}].body`),
+      sent_at: time(message.sent_at, `messages[${i}].sent_at`),
+      edited: message.edited,
+    };
+  });
+}
+
 export function parseRequestStatus(body: unknown): RequestStatus {
   if (!isObject(body) || !isObject(body.site) || !Array.isArray(body.photos))
     throw new SessionViewError("status is not an object");
@@ -567,24 +596,9 @@ export function parseRequestStatus(body: unknown): RequestStatus {
     label: str(body.label, "label"),
     description: str(body.description, "description"),
     sent_at: time(body.sent_at, "sent_at"),
-    photos: body.photos.map((p, i) => {
-      if (!isObject(p) || typeof p.verified !== "boolean")
-        throw new SessionViewError(`photos[${i}] is not a photo`);
-      return { id: str(p.id, `photos[${i}].id`), verified: p.verified };
-    }),
+    photos: sentPhotosOf(body.photos),
     decision: decisionOf(body.decision),
-    messages: Array.isArray(body.messages)
-      ? body.messages.map((message, i) => {
-          if (!isObject(message) || typeof message.edited !== "boolean")
-            throw new SessionViewError(`messages[${i}] is not a message`);
-          return {
-            id: str(message.id, `messages[${i}].id`),
-            body: str(message.body, `messages[${i}].body`),
-            sent_at: time(message.sent_at, `messages[${i}].sent_at`),
-            edited: message.edited,
-          };
-        })
-      : [],
+    messages: Array.isArray(body.messages) ? messagesOf(body.messages) : [],
     email_updates: isEmailUpdates(body.email_updates)
       ? body.email_updates
       : "none",
@@ -596,6 +610,96 @@ export function parseStopEmails(body: unknown): EmailUpdates {
   if (!isObject(body) || !isEmailUpdates(body.email_updates))
     throw new SessionViewError("stop is not an email state");
   return body.email_updates;
+}
+
+// A signed-in Requester's own ---------------------------------------------------------
+
+/** As the status page's decision, with a null status when the work order is gone. */
+export type MyRequestDecision =
+  | Exclude<RequestDecision, { state: "approved" | "merged" }>
+  | {
+      state: "approved" | "merged";
+      decided_at: string;
+      work_order_status: WorkOrderStatus | null;
+    };
+
+export interface MyRequest {
+  id: string;
+  place: Pick<RequestPlace, "kind" | "name" | "code">;
+  /** The label it came from, to report the same place again. */
+  label: string;
+  description: string;
+  sent_at: string;
+  photos: { id: string; verified: boolean }[];
+  messages: RequestMessage[];
+  decision: MyRequestDecision;
+  /** One id for the decision and for each message's current words, for unread marks. */
+  updates: string[];
+}
+
+/**
+ * `GET /api/sites/:siteId/my-requests` (#1309): the signed-in Requester's own
+ * requests, newest first. Never the work order, who decided or a private note.
+ */
+export interface MyRequests {
+  site_id: string;
+  /** Whether they may send a request in Hum here now (Roles rule 7). */
+  may_report: boolean;
+  requests: MyRequest[];
+}
+
+function myDecisionOf(body: unknown): MyRequestDecision {
+  return isObject(body) &&
+    (body.state === "approved" || body.state === "merged") &&
+    body.work_order_status === null
+    ? {
+        state: body.state,
+        decided_at: time(body.decided_at, "decision.decided_at"),
+        work_order_status: null,
+      }
+    : decisionOf(body);
+}
+
+export function parseMyRequests(body: unknown, site: string): MyRequests {
+  if (
+    !isObject(body) ||
+    body.site_id !== site ||
+    typeof body.may_report !== "boolean" ||
+    !Array.isArray(body.requests)
+  )
+    throw new SessionViewError("requests are not this site's list");
+  return {
+    site_id: site,
+    may_report: body.may_report,
+    requests: body.requests.map((r, i) => {
+      if (
+        !isObject(r) ||
+        !isObject(r.place) ||
+        !isLabelKind(r.place.kind) ||
+        !Array.isArray(r.photos) ||
+        !Array.isArray(r.messages) ||
+        !Array.isArray(r.updates)
+      )
+        throw new SessionViewError(`requests[${i}] is not a request`);
+      return {
+        id: str(r.id, `requests[${i}].id`),
+        place: {
+          kind: r.place.kind,
+          name: str(r.place.name, `requests[${i}].place.name`),
+          code: str(r.place.code, `requests[${i}].place.code`),
+        },
+        label: str(r.label, `requests[${i}].label`),
+        description: str(r.description, `requests[${i}].description`),
+        sent_at: time(r.sent_at, `requests[${i}].sent_at`),
+        photos: sentPhotosOf(r.photos),
+        messages: messagesOf(r.messages),
+        decision: myDecisionOf(r.decision),
+        updates: r.updates.map((id, j) =>
+          str(id, `requests[${i}].updates[${j}]`),
+        ),
+      };
+    }),
+  };
 }
 
 // Staff -----------------------------------------------------------------------------

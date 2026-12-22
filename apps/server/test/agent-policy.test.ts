@@ -227,6 +227,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/links/:token": "person_only",
       "/api/guest/work-orders": "person_only",
       "/api/requester/labels/:token": "person_only",
+      "/api/sites/:siteId/my-requests": "person_only",
+      "/api/sites/:siteId/my-requests/labels": "person_only",
       "/api/notifications": "person_only",
       "/api/notifications/waiting": "person_only",
       "/api/notifications/:id": "person_only",
@@ -254,6 +256,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       );
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");
+    assert.equal(
+      agentCall("HEAD", "/api/sites/:siteId/my-requests"),
+      "person_only",
+    );
   });
 
   it("judges a path by the route Hono matched: one no route answers is refused as a write", async () => {
