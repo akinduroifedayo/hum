@@ -13,12 +13,15 @@ import {
   MAX_REPORT_NAME,
   REPORT_MEASURES,
   type ReportCalculation,
+  type ReportFormulaChoice,
   type ReportMeasure,
   reportFormulaInputs,
+  type SavedReportFormula,
 } from "@hum/session";
 import { useId, useState } from "react";
 import { Switch } from "@/switch.tsx";
 import { ComparisonField } from "./DatesField.tsx";
+import { FormulaPicker, FormulaSaver } from "./FormulaLibrary.tsx";
 import {
   type Choice,
   inOrder,
@@ -36,6 +39,7 @@ import {
   type FormulaPlace,
   newCondition,
 } from "./formula-edits.ts";
+import { type FormulaLibrary, startCalculation } from "./formula-library.ts";
 
 const MAX_NUMBER = 18;
 const COMPARISONS: readonly FormulaComparison[] = [
@@ -672,6 +676,9 @@ function FormatsField({
   );
 }
 
+const usesAdvanced = ({ formula }: ReportCalculation): boolean =>
+  formula.classes !== null || formula.formats.length > 0;
+
 /**
  * A formula in parts, checked as it is written. Nothing reaches the report
  * until `onApply`, so a half-written formula never breaks the chart.
@@ -679,6 +686,7 @@ function FormatsField({
 export function FormulaEditor({
   measure,
   value,
+  library,
   timeZone,
   disabled,
   applyLabel,
@@ -686,6 +694,7 @@ export function FormulaEditor({
 }: {
   measure: ReportMeasure;
   value: ReportCalculation;
+  library: FormulaLibrary;
   timeZone: string;
   disabled: boolean;
   applyLabel: string;
@@ -693,9 +702,8 @@ export function FormulaEditor({
 }) {
   const status = useId();
   const [draft, setDraft] = useState(value);
-  const [advanced, setAdvanced] = useState(
-    value.formula.classes !== null || value.formula.formats.length > 0,
-  );
+  const [advanced, setAdvanced] = useState(() => usesAdvanced(value));
+  const [opened, setOpened] = useState<SavedReportFormula | null>(null);
   const inputs = reportFormulaInputs(measure);
   if (!inputs)
     return <p className="rb-note">{t("web.report-builder.formula.notHere")}</p>;
@@ -707,11 +715,23 @@ export function FormulaEditor({
     setDraft((now) => ({ ...now, formula: { ...now.formula, ...next } }));
   const part = { inputs, advanced, classes: classNames(formula.classes) };
   const same = JSON.stringify(draft) === JSON.stringify(value);
+  const open = (choice: ReportFormulaChoice) => {
+    const next = startCalculation(choice, draft, inputs);
+    setDraft(next);
+    setOpened(choice.origin === "personal" ? choice : null);
+    if (usesAdvanced(next)) setAdvanced(true);
+  };
   return (
     <fieldset className="rb-formula" disabled={disabled}>
       <legend className="sr-only">
         {t("web.report-builder.section.formula")}
       </legend>
+      <FormulaPicker
+        library={library}
+        measure={measure}
+        advanced={advanced}
+        onOpen={open}
+      />
       <TextField
         label={t("web.report-builder.formula.name")}
         value={draft.name}
@@ -777,6 +797,12 @@ export function FormulaEditor({
       >
         {applyLabel}
       </button>
+      <FormulaSaver
+        library={library}
+        calculation={check.state === "ready" ? check.calculation : null}
+        opened={opened}
+        onSaved={setOpened}
+      />
     </fieldset>
   );
 }

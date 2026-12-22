@@ -226,6 +226,8 @@ export interface Choice<T extends string> {
   value: T;
   label: string;
   disabled?: boolean;
+  /** The heading a select lists it under. */
+  group?: string;
 }
 
 export function SelectField<T extends string>({
@@ -248,6 +250,19 @@ export function SelectField<T extends string>({
   onChange: (value: T) => void;
 }) {
   const id = useId();
+  const optionsIn = (group: string | undefined) =>
+    choices
+      .filter((choice) => choice.group === group)
+      .map((choice) => (
+        <option
+          key={choice.value}
+          value={choice.value}
+          disabled={choice.disabled}
+        >
+          {choice.label}
+        </option>
+      ));
+  const groups = new Set(choices.flatMap(({ group }) => group ?? []));
   return (
     <Field
       id={id}
@@ -270,14 +285,11 @@ export function SelectField<T extends string>({
           if (picked) onChange(picked.value);
         }}
       >
-        {choices.map((choice) => (
-          <option
-            key={choice.value}
-            value={choice.value}
-            disabled={choice.disabled}
-          >
-            {choice.label}
-          </option>
+        {optionsIn(undefined)}
+        {[...groups].map((group) => (
+          <optgroup key={group} label={group}>
+            {optionsIn(group)}
+          </optgroup>
         ))}
       </select>
     </Field>

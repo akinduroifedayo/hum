@@ -7905,6 +7905,39 @@ export const web = {
   "web.report-builder.formula.no": "Otherwise",
   "web.report-builder.formula.first": "First value",
   "web.report-builder.formula.second": "Second value",
+  "web.report-builder.library.label": "Start from a formula",
+  "web.report-builder.library.choose": "Choose a formula",
+  "web.report-builder.library.builtIn": "Built in",
+  "web.report-builder.library.mine": "My formulas",
+  "web.report-builder.library.private":
+    "Only you see your formulas. A report keeps its own copy, so changing yours never changes a report.",
+  "web.report-builder.library.loading": "Loading your formulas…",
+  "web.report-builder.library.failed": "Couldn’t load your formulas.",
+  "web.report-builder.library.none": "You have no saved formulas yet.",
+  "web.report-builder.library.unfit": "It can’t be used with this chart. {why}",
+  "web.report-builder.library.open": "Open in editor",
+  "web.report-builder.library.copy": "Make a copy",
+  "web.report-builder.library.copyName": "Copy of {name}",
+  "web.report-builder.library.copyNameAgain": "Copy {place} of {name}",
+  "web.report-builder.library.copied":
+    "Saved “{name}”. Open it to make changes.",
+  "web.report-builder.library.opened": "Opened from your formula “{name}”.",
+  "web.report-builder.library.save": "Save to my formulas",
+  "web.report-builder.library.saveNew": "Save as a new formula",
+  "web.report-builder.library.saved": "Saved to your formulas.",
+  "web.report-builder.library.update": "Update my formula",
+  "web.report-builder.library.updated":
+    "Your formula is updated. Reports keep the copy they had.",
+  "web.report-builder.library.problem.nameTaken":
+    "You already have a formula with this name. Change the name, or open that one to update it.",
+  "web.report-builder.library.problem.changed":
+    "Your formula changed in another window. Open it again, or save this as a new formula.",
+  "web.report-builder.library.problem.offline":
+    "No connection. Your formula isn’t saved. Try again when you’re back online.",
+  "web.report-builder.library.problem.failed":
+    "Couldn’t save your formula. Try again.",
+  "web.report-builder.library.problem.refused":
+    "You can’t save this formula here any more.",
   "web.report-builder.condition.compare": "Compare two values",
   "web.report-builder.condition.known": "A value is recorded",
   "web.report-builder.condition.range": "A value is in a range",

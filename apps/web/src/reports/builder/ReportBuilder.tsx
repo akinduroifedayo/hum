@@ -40,6 +40,7 @@ import {
 import { ChartPanel } from "./ChartPanel.tsx";
 import { StepButtons } from "./ChartSettings.tsx";
 import { TextField } from "./fields.tsx";
+import { useFormulaLibrary } from "./formula-library.ts";
 import { useLinkTargets } from "./link-targets.ts";
 import { ReportCanvas, tabName } from "./ReportCanvas.tsx";
 import { ReportSettings } from "./ReportSettings.tsx";
@@ -102,6 +103,7 @@ function Workspace({
   const leaving = useReportLeave(author, leaveGuard);
   const [done, setDone] = useState<SavedReport | null>(null);
   const records = useReportRecords(site, loaders);
+  const formulas = useFormulaLibrary(site);
   const targets = useLinkTargets(site, now.published?.id ?? null, api.list);
 
   const tabAt = Math.max(
@@ -370,7 +372,7 @@ function Workspace({
             ))}
           </SegmentedControl>
           {panel === "ask" ? (
-            <AskPanel open={open} timeZone={timeZone} />
+            <AskPanel open={open} formulas={formulas} timeZone={timeZone} />
           ) : panel === "report" ? (
             <ReportSettings
               content={content}
@@ -388,6 +390,7 @@ function Workspace({
               edit={pageEdit}
               records={records}
               targets={targets}
+              formulas={formulas}
               timeZone={timeZone}
               newId={makeId}
               disabled={disabled}

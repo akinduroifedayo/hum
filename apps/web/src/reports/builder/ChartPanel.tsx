@@ -27,6 +27,7 @@ import {
 import { FormulaEditor } from "./FormulaEditor.tsx";
 import { Section } from "./fields.tsx";
 import { newCalculation } from "./formula-edits.ts";
+import type { FormulaLibrary } from "./formula-library.ts";
 import type { LinkTargets } from "./link-targets.ts";
 import type { ReportRecords } from "./report-records.ts";
 
@@ -36,6 +37,7 @@ interface ChartPanelProps {
   edit: ReportEdit;
   records: ReportRecords;
   targets: LinkTargets;
+  formulas: FormulaLibrary;
   timeZone: string;
   newId: () => string;
   disabled: boolean;
@@ -44,9 +46,13 @@ interface ChartPanelProps {
 function FormulaSection({
   chart,
   edit,
+  formulas,
   timeZone,
   disabled,
-}: Pick<ChartPanelProps, "chart" | "edit" | "timeZone" | "disabled">) {
+}: Pick<
+  ChartPanelProps,
+  "chart" | "edit" | "formulas" | "timeZone" | "disabled"
+>) {
   const [adding, setAdding] = useState(false);
   const [refused, setRefused] = useState(false);
   const { calculation } = chart;
@@ -70,6 +76,7 @@ function FormulaSection({
         value={
           calculation ?? newCalculation(t("web.report-builder.formula.new"))
         }
+        library={formulas}
         timeZone={timeZone}
         disabled={disabled}
         applyLabel={t("web.report-builder.formula.apply")}
@@ -111,6 +118,7 @@ export function ChartPanel({
   edit,
   records,
   targets,
+  formulas,
   timeZone,
   newId,
   disabled,
@@ -142,6 +150,7 @@ export function ChartPanel({
           <FormulaSection
             chart={chart}
             edit={edit}
+            formulas={formulas}
             timeZone={timeZone}
             disabled={disabled}
           />

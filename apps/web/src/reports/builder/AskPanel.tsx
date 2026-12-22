@@ -14,6 +14,7 @@ import { type FormEvent, useId, useState } from "react";
 import { findChart } from "./builder-edits.ts";
 import { askProblemText, chartName } from "./builder-words.ts";
 import { FormulaEditor } from "./FormulaEditor.tsx";
+import type { FormulaLibrary } from "./formula-library.ts";
 import type { OpenReportAuthor } from "./useReportAuthor.ts";
 
 function FormulaRun({ run }: { run: ReportRun }) {
@@ -44,9 +45,11 @@ function FormulaRun({ run }: { run: ReportRun }) {
 
 function Proposal({
   open: { author, now },
+  formulas,
   timeZone,
 }: {
   open: OpenReportAuthor;
+  formulas: FormulaLibrary;
   timeZone: string;
 }) {
   const { session } = author;
@@ -100,6 +103,7 @@ function Proposal({
           key={JSON.stringify(calculation)}
           measure={measure}
           value={calculation}
+          library={formulas}
           timeZone={timeZone}
           disabled={false}
           applyLabel={t("web.report-builder.ask.update")}
@@ -115,9 +119,11 @@ function Proposal({
 /** Words to a chart or formula. The answer lands in the draft, and undo takes it back. */
 export function AskPanel({
   open,
+  formulas,
   timeZone,
 }: {
   open: OpenReportAuthor;
+  formulas: FormulaLibrary;
   timeZone: string;
 }) {
   const id = useId();
@@ -237,7 +243,7 @@ export function AskPanel({
           </ul>
         </section>
       ) : null}
-      <Proposal open={open} timeZone={timeZone} />
+      <Proposal open={open} formulas={formulas} timeZone={timeZone} />
     </div>
   );
 }

@@ -14,6 +14,8 @@ import {
 } from "@hum/session";
 import ts from "typescript";
 import { showChartAs } from "../src/reports/builder/builder-edits.ts";
+import { newCalculation } from "../src/reports/builder/formula-edits.ts";
+import { createFormulaLibrary } from "../src/reports/builder/formula-library.ts";
 import {
   createReportAuthor,
   type ReportAuthorApi,
@@ -63,6 +65,9 @@ const { ReportBuilderView } = await import(
 );
 const { ChartPreview } = await import(
   "../src/reports/builder/ChartPreview.tsx"
+);
+const { FormulaEditor } = await import(
+  "../src/reports/builder/FormulaEditor.tsx"
 );
 const { ReportInspector } = await import(
   "../src/reports/builder/ReportInspector.tsx"
@@ -304,6 +309,44 @@ describe("the report builder", () => {
     });
     assert.match(html, /Hum can’t read this chart’s measure, “retired”/);
     assert.match(html, /Choose a measure/);
+  });
+
+  it("lists built-in formulas apart from the person's own of the same name", async () => {
+    const mine = { ...newCalculation("Count"), id: id(40), revision: 1 };
+    const library = createFormulaLibrary("s1", {
+      list: async () => ({ ok: true, value: [mine] }),
+      save: none,
+    });
+    await library.load();
+    const html = renderToStaticMarkup(
+      createElement(FormulaEditor, {
+        measure: "backlog_count",
+        value: newCalculation("Open jobs"),
+        library,
+        timeZone: "America/Chicago",
+        disabled: false,
+        applyLabel: "Use formula",
+        onApply: () => {},
+      }),
+    );
+    const builtIn = html.match(/<optgroup label="Built in">.*?<\/optgroup>/s);
+    const own = html.match(/<optgroup label="My formulas">.*?<\/optgroup>/s);
+    assert.match(builtIn?.[0] ?? "", /value="built_in:count"/);
+    assert.ok(own?.[0].includes(`value="personal:${mine.id}"`));
+    assert.ok(!builtIn?.[0].includes(mine.id));
+    assert.match(html, /Only you see your formulas/);
+    assert.ok(!isOff(buttonNamed(html, "Save to my formulas")));
+  });
+
+  it("lets the author keep a shared report's formula as their own", () => {
+    const html = builder(undefined, {
+      name: published.name,
+      definition: {
+        charts: [{ ...chart, calculation: newCalculation("Open jobs") }],
+      },
+    });
+    assert.match(html, /Start from a formula/);
+    assert.ok(!isOff(buttonNamed(html, "Save to my formulas")));
   });
 
   it("keeps nothing on screen once access ends", () => {
