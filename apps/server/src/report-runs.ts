@@ -268,7 +268,7 @@ export function createReportRuns({
     });
   }
 
-  function chartReader({ person, site }: Job) {
+  function chartReader({ person, site }: Omit<Job, "id">) {
     const perDates = <T>(load: (dates: ReportDates) => Promise<T>) =>
       remembered(load, now);
     const cyclesIn = perDates((dates) =>
@@ -419,6 +419,22 @@ export function createReportRuns({
 
   return {
     read,
+
+    /** What the definition shows this person now, kept nowhere; null when they can't read it. */
+    async live(
+      person: string,
+      site: string,
+      { charts }: ReportDefinition,
+    ): Promise<ReportResult[] | null> {
+      const readChart = chartReader({ person, site });
+      const results: ReportResult[] = [];
+      for (const chart of charts) {
+        const result = await readChart(chart);
+        if (!result) return null;
+        results.push(result);
+      }
+      return results;
+    },
 
     async evidence(
       person: string,

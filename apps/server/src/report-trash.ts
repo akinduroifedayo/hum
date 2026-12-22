@@ -38,6 +38,7 @@ import {
   refusalOf,
   reportOf,
 } from "./report-builder.ts";
+import { scheduledReports } from "./report-schedules.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -54,8 +55,8 @@ export interface ReportUse {
 }
 
 /**
- * One kind of thing that depends on reports. Pins (#1277) and schedules
- * (#1299) each add a source to `createReportTrash`.
+ * One kind of thing that depends on reports. Pins (#1277) add a source to
+ * `createReportTrash`.
  */
 export interface ReportDependentSource {
   readonly kind: ReportDependentKind;
@@ -207,7 +208,7 @@ async function lockReports(
 export function createReportTrash({
   pool,
   now = Date.now,
-  sources = [reportLinks],
+  sources = [reportLinks, scheduledReports],
 }: {
   pool: Pool;
   now?: () => number;

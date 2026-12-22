@@ -1259,6 +1259,15 @@ export const server = {
   "server.mail.account.reset.lifetime": "This link works once, for 24 hours.",
   "server.mail.account.ignore":
     "If you weren’t expecting this, you can ignore it.",
+  "server.report.summaryQuestion":
+    "Summarise this report in at most three short sentences of plain text, with no links, markup, symbols or dotted abbreviations. Use only the sources, and copy every number exactly as they give it.",
+  "server.mail.report.subject": "Scheduled report: {report}",
+  "server.mail.report.line": "{who} sends you this report on a schedule.",
+  "server.mail.report.aiSummary": "AI summary",
+  "server.mail.report.aiCheck":
+    "AI wrote this. Check it against the figures in the report.",
+  "server.mail.report.signIn":
+    "You’ll be asked to sign in. The report shows what you can see when you open it.",
   "server.mail.requester.place": "{organisation} · {site}",
   "server.mail.requester.subject.approved":
     "Your request about {about} was approved",

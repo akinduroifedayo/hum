@@ -34,7 +34,11 @@ export type ReportField =
   | "cursor"
   | "format"
   | "handoff"
-  | "choices";
+  | "choices"
+  | "cadence"
+  | "time"
+  | "recipients"
+  | "summary";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {

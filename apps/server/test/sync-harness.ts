@@ -65,6 +65,7 @@ import { createReportFormulasService } from "../src/report-formulas.ts";
 import { createReportLibraryService } from "../src/report-library.ts";
 import { createReportOwnershipService } from "../src/report-ownership.ts";
 import { createReportRuns } from "../src/report-runs.ts";
+import { createReportSchedules } from "../src/report-schedules.ts";
 import { createReportSharingService } from "../src/report-sharing.ts";
 import { createReportSnapshotsService } from "../src/report-snapshots.ts";
 import { createReportTrash } from "../src/report-trash.ts";
@@ -153,6 +154,7 @@ export function services(
   const backlog = createBacklogService({ pool, now });
   const pmCompliance = createPmComplianceService({ pool, now });
   const reportBuilder = createReportBuilderService({ pool });
+  const reportRuns = createReportRuns({ pool, backlog, pmCompliance, now });
   return {
     access: pool,
     closeOutDrafts,
@@ -219,8 +221,14 @@ export function services(
     reportFormulas: createReportFormulasService({ pool }),
     reportLibrary: createReportLibraryService({ pool }),
     reportOwnership: createReportOwnershipService({ pool }),
-    reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
+    reportRuns,
     reportExports: createReportExports({ pool, fonts: nodeLabelFonts, now }),
+    reportSchedules: createReportSchedules({
+      pool,
+      live: reportRuns.live,
+      mail: null,
+      now,
+    }),
     reportSharing: createReportSharingService({ pool }),
     reportSnapshots: createReportSnapshotsService({ pool, now }),
     reportTrash: createReportTrash({ pool, now }),

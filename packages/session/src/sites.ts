@@ -17,7 +17,6 @@ import {
   siteRequestsOf,
 } from "./requests.ts";
 import type { Role } from "./roles.ts";
-import { siteToday } from "./schedule.ts";
 
 export interface SiteInput {
   name: string;
@@ -240,22 +239,31 @@ export function siteInstantOf(value: string, timeZone: string): string | null {
     : null;
 }
 
-/** First instant on or after the given site calendar date. */
-export function siteDayBoundary(day: string, timeZone: string): string {
-  const midnights = siteClockCandidates(`${day}T00:00`, timeZone);
-  if (midnights.size) return new Date(Math.min(...midnights)).toISOString();
+/** First instant on or after a site calendar date's clock time, `HH:MM`. */
+export function siteInstantFrom(
+  day: string,
+  time: string,
+  timeZone: string,
+): string {
+  const value = `${day}T${time}`;
+  const candidates = siteClockCandidates(value, timeZone);
+  if (candidates.size) return new Date(Math.min(...candidates)).toISOString();
 
-  // When midnight is skipped, the first instant may be later on the clock.
-  const midnightUtc = Date.parse(`${day}T00:00:00Z`);
-  let before = midnightUtc - 86_400_000;
-  let after = midnightUtc + 2 * 86_400_000;
+  // When that minute is skipped, the first instant may be later on the clock.
+  const utc = Date.parse(`${value}:00Z`);
+  let before = utc - 86_400_000;
+  let after = utc + 2 * 86_400_000;
   while (after - before > 1) {
     const middle = Math.floor((before + after) / 2);
-    if (siteToday(new Date(middle), timeZone) < day) before = middle;
+    if (siteDateTimeInput(new Date(middle), timeZone) < value) before = middle;
     else after = middle;
   }
   return new Date(after).toISOString();
 }
+
+/** First instant on or after the given site calendar date. */
+export const siteDayBoundary = (day: string, timeZone: string): string =>
+  siteInstantFrom(day, "00:00", timeZone);
 
 /*
  * Times are read with `format`, never `formatToParts`: Hermes on iOS leaves
