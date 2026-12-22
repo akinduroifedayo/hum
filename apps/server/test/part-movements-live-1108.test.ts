@@ -618,14 +618,24 @@ test("stock movements apply once, settle late charges and keep site and cost his
           ).rows[0];
           assert.ok(member);
           await updateRecord(tx, "person", tech, { company_role: company });
-          await updateRecord(tx, "site_member", member.id, { roles: atSite });
+          const held = await updateRecord(tx, "site_member", member.id, {
+            roles: atSite,
+          });
+          return held.updated_at;
         });
-      await holdRoles("Technician", ["Viewer"]);
+      const heldSince = await holdRoles("Technician", ["Viewer"]);
+      let madeAt: Date | undefined;
+      do {
+        madeAt = (
+          await h.pool.query<{ now: Date }>("SELECT clock_timestamp() AS now")
+        ).rows[0]?.now;
+        assert.ok(madeAt);
+      } while (madeAt.getTime() <= heldSince.getTime());
       const returning = {
         ...change,
         record_id: randomUUID(),
         change_id: randomUUID(),
-        made_at: new Date().toISOString(),
+        made_at: madeAt.toISOString(),
       };
       const lateReturn = (await push(tech, [returning])).receipts[0];
       await holdRoles(null, ["Technician"]);
