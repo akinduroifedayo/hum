@@ -56,6 +56,7 @@ import {
   type AskReview,
   askContext,
   askedRefusal,
+  askedStillStands,
   askPlace,
   backlogChangeScope,
   homeChangeScope,
@@ -201,6 +202,7 @@ import { createReportBuilderApi } from "../report-builder-api.ts";
 import { type ReportLanding, reportLanding } from "../report-link.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
+import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
 import {
   ReportDeliverySheet,
   ReportDeliveryStatus,
@@ -605,6 +607,8 @@ export function Shell({
   const requestLinksLeaveGuard = useRef<
     ((leave: () => void, stay?: () => void) => () => void) | null
   >(null);
+  /** A report being edited saves before anything leaves it, and asks when it can't. */
+  const reportLeaveGuard = useRef<ReportLeaveGuard["current"]>(null);
   /** Returns what closes Request links' own dialog unanswered, if it asked. */
   const leavePage = (leave: () => void, stay?: () => void) => {
     if (requestLinksLeaveGuard.current)
@@ -814,9 +818,18 @@ export function Shell({
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   /** What the open leave dialog's cancel tells a browser move (#768). */
   const leaveStay = useRef<(() => void) | null>(null);
-  /** A settings page with unsaved edits asks before anything leaves it (#669). */
+  /**
+   * A settings page with unsaved edits asks before anything leaves it (#669).
+   * Returns what calls off a report's own check, if it holds the move.
+   */
   const guard = useCallback(
     (go: () => void, stay?: () => void) => {
+      if (reportLeaveGuard.current)
+        return reportLeaveGuard.current(() => {
+          go();
+          // The control that had focus may have gone with the report.
+          setLanding(document.body);
+        }, stay);
       if (asksBeforeLeaving(page, dirtyPages)) {
         leaveStay.current = stay ?? null;
         setLeaving(() => go);
@@ -1140,6 +1153,7 @@ export function Shell({
       leavePage(() => showReportPlace({ kind: "report", siteId: site.id })),
     );
   };
+  const reportUnsaved = () => notify(t("web.report-viewer.unsaved"));
   const showBuilder = (target: AuthoringTarget, fromReport = false) =>
     setReportPlace({ kind: "builder", siteId: site.id, target, fromReport });
   useEffect(() => {
@@ -1462,16 +1476,18 @@ export function Shell({
     siteId: site.id,
     guarded: () =>
       asksBeforeLeaving(page, dirtyPages) ||
-      requestLinksLeaveGuard.current !== null,
+      requestLinksLeaveGuard.current !== null ||
+      reportLeaveGuard.current !== null,
     ask: (go, stay) => {
       let closePage: (() => void) | undefined;
-      guard(() => {
+      const closeReport = guard(() => {
         closePage = leavePage(go, stay);
       }, stay);
       // The tab came back to the page: the draft stays, nothing is asked.
       return () => {
         setLeaving(null);
         leaveStay.current = null;
+        closeReport?.();
         closePage?.();
       };
     },
@@ -2400,6 +2416,13 @@ export function Shell({
   };
   const resumeAsked = (intro: string, asked: Asked) =>
     askPrompt.leave(intro, asked, () => askRunsRef.current);
+  /** The report already saved or asked, so only access is checked again. */
+  const showAskedAfterReport = async (asked: Asked) => {
+    const stands = await askedStillStands(asked, () => askRunsRef.current.now);
+    if (!reportLeaveGuard.current) return;
+    if (stands) askRunsRef.current.show(asked);
+    else askRunsRef.current.refuse(asked);
+  };
   const showAskedSafely = (asked: Asked, held: boolean) => {
     const stays =
       asked.review === null &&
@@ -2408,6 +2431,7 @@ export function Shell({
     const draft = stays ? null : unsavedDraft();
     if (draft)
       setAskLeaving({ intro: draftLeaveIntro(draft), asked, checking: false });
+    else if (held && reportLeaveGuard.current) void showAskedAfterReport(asked);
     else if (held)
       void resumeAsked(
         isLeaveGuarded(page)
@@ -3223,7 +3247,8 @@ export function Shell({
                 />
               }
               scroll={reportScroll}
-              onDirty={dirtyFor.reports}
+              leaveGuard={reportLeaveGuard}
+              onUnsaved={reportUnsaved}
               onBack={() => guard(() => setReportPlace(null))}
               onOpenBuilder={(id) => showBuilder({ kind: "report", id }, true)}
               onOpenOrder={
@@ -3241,14 +3266,15 @@ export function Shell({
               site={site.id}
               timeZone={site.time_zone}
               target={reportPage.target}
-              onDirty={dirtyFor.reports}
+              leaveGuard={reportLeaveGuard}
+              onUnsaved={reportUnsaved}
               onClose={() => {
                 if (reportPage.fromReport) {
                   setReportPlace({ kind: "report", siteId: site.id });
                   void viewer.recheck();
                 } else setReportPlace(null);
               }}
-              onOpenReport={(report) => guard(() => showSavedReport(report.id))}
+              onOpenReport={(report) => showSavedReport(report.id)}
             />
           ) : settings === "reports" &&
             pms.may.read &&

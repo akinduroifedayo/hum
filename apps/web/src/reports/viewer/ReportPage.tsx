@@ -7,6 +7,7 @@ import {
   startReportPages,
 } from "@hum/session";
 import {
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -18,11 +19,15 @@ import { momentText } from "../../audit-model.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines, TryAgain } from "../../shell/States.tsx";
+import { DiscardDialog } from "../builder/AuthorNotices.tsx";
 import { chartName } from "../builder/builder-words.ts";
 import { SelectField } from "../builder/fields.tsx";
 import { ReportInspector } from "../builder/ReportInspector.tsx";
 import { useReportAuthor } from "../builder/useReportAuthor.ts";
-import { hasUnsavedWork } from "./authoring-model.ts";
+import {
+  type ReportLeaveGuard,
+  useReportLeave,
+} from "../builder/useReportLeave.ts";
 import { RecordsSheet } from "./RecordsSheet.tsx";
 import { ReportBody } from "./ReportBody.tsx";
 import { ReportControls } from "./ReportControls.tsx";
@@ -47,8 +52,12 @@ interface PageProps {
   fileStatus: ReactNode;
   /** Where the page was scrolled to when a record was opened from it. */
   scroll: { current: number | null };
-  onDirty: (dirty: boolean) => void;
+  /** Filled while the quick settings are open, so moves away wait for their save. */
+  leaveGuard: ReportLeaveGuard;
+  /** The page went away before its last change could be saved. */
+  onUnsaved: () => void;
   onBack: () => void;
+  /** Runs once leaving is settled, so it asks nothing more. */
   onOpenBuilder: (reportId: string) => void;
   onOpenOrder?: (id: string) => void;
 }
@@ -129,6 +138,34 @@ export function ReportPage({
   );
 }
 
+function EditPanel({
+  leaveGuard,
+  onClose,
+  onOpenBuilder,
+  ...props
+}: ComponentProps<typeof ReportInspector> & {
+  leaveGuard: ReportLeaveGuard;
+  onOpenBuilder: () => void;
+}) {
+  const leaving = useReportLeave(props.open.author, leaveGuard);
+  return (
+    <>
+      <ReportInspector
+        {...props}
+        onClose={() => leaving.leave(onClose)}
+        onOpenBuilder={() => leaving.leave(onOpenBuilder)}
+      />
+      {leaving.asking ? (
+        <DiscardDialog
+          about="leave"
+          onKeep={leaving.keep}
+          onDiscard={leaving.discard}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function OpenReport({
   site,
   siteName,
@@ -137,7 +174,8 @@ function OpenReport({
   headerActions,
   fileStatus,
   scroll,
-  onDirty,
+  leaveGuard,
+  onUnsaved,
   onBack,
   onOpenBuilder,
   onOpenOrder,
@@ -152,12 +190,10 @@ function OpenReport({
     site,
     target: editing === null ? null : { kind: "report", id: report.id },
     api: reports,
+    onUnsaved,
   });
   const open = author?.state === "open" ? author : null;
-  const dirty = open !== null && hasUnsavedWork(open.now);
 
-  useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  useEffect(() => () => onDirty(false), [onDirty]);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
   const ready = state.results !== null;
   useLayoutEffect(() => {
@@ -187,10 +223,10 @@ function OpenReport({
     if (first) setEditing(first.id);
     else onOpenBuilder(report.id);
   };
-  const openBuilder = async () => {
-    // The builder reads the draft from Hum, so this one is saved first.
-    if (open && !(await open.author.leave())) return;
-    onOpenBuilder(report.id);
+  const backToReport = () => {
+    const go = () => void viewer.goBack();
+    if (leaveGuard.current) leaveGuard.current(go);
+    else go();
   };
   const nameOf = (id: string) => {
     const chart = state.definition.charts.find((each) => each.id === id);
@@ -280,7 +316,7 @@ function OpenReport({
           ) : (
             <BackButton
               label={t("web.report-viewer.backTo", { report: state.back })}
-              onClick={() => void viewer.goBack()}
+              onClick={backToReport}
             />
           )}
           <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
@@ -387,15 +423,16 @@ function OpenReport({
           />
         </div>
         {open && editing ? (
-          <ReportInspector
+          <EditPanel
             open={open}
             chart={editing}
+            leaveGuard={leaveGuard}
             onClose={() => {
               setEditing(null);
               if (open.author.current().closed) void viewer.recheck();
             }}
             onSaved={() => void viewer.refresh()}
-            onOpenBuilder={() => void openBuilder()}
+            onOpenBuilder={() => onOpenBuilder(report.id)}
           />
         ) : null}
       </div>

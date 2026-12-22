@@ -6827,6 +6827,7 @@ export const web = {
     "Couldn’t open this report to edit. Try again.",
   "web.report-viewer.editRefused": "You can’t edit this report any more.",
   "web.report-viewer.editOpening": "Opening the report’s settings",
+  "web.report-viewer.unsaved": "Your last changes to the report weren’t saved.",
   "web.report-viewer.editChart": "Edit {chart}",
   "web.report-viewer.preparing": "Preparing the figures",
   "web.report-viewer.progress": "{done} of {total} charts",

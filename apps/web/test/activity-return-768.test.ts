@@ -1456,12 +1456,12 @@ describe("wiring", () => {
   it("browser moves go through the page's own leave checks", () => {
     assert.match(
       shell,
-      /ask: \(go, stay\) => \{\s+let closePage[^;]*;\s+guard\(\(\) => \{\s+closePage = leavePage\(go, stay\);\s+\}, stay\);/,
+      /ask: \(go, stay\) => \{\s+let closePage[^;]*;\s+const closeReport = guard\(\(\) => \{\s+closePage = leavePage\(go, stay\);\s+\}, stay\);/,
     );
     // The tab back on the page closes whichever dialog asked, draft kept.
     assert.match(
       shell,
-      /return \(\) => \{\s+setLeaving\(null\);\s+leaveStay\.current = null;\s+closePage\?\.\(\);\s+\};/,
+      /return \(\) => \{\s+setLeaving\(null\);\s+leaveStay\.current = null;\s+closeReport\?\.\(\);\s+closePage\?\.\(\);\s+\};/,
     );
     assert.match(
       read("requests/RequestLinksPage.tsx"),

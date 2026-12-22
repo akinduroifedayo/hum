@@ -17,7 +17,6 @@ import {
   resolveReportDefinition,
   type SavedReport,
 } from "@hum/session";
-import { hasUnsavedWork } from "../src/reports/viewer/authoring-model.ts";
 import { recordRows } from "../src/reports/viewer/record-rows.ts";
 import {
   createReportViewer,
@@ -397,27 +396,6 @@ describe("a long run", () => {
     assert.equal(open().problem, "cancelled");
     assert.equal(open().results, null);
   });
-});
-
-it("asks before leaving the builder only when the draft couldn't be saved", () => {
-  const now = {
-    saved: false,
-    closed: false,
-    problem: null,
-    incomplete: null,
-    draft: { edits: { past: [{}] } },
-  };
-  assert.equal(hasUnsavedWork(now), false);
-  assert.equal(hasUnsavedWork({ ...now, problem: "no_connection" }), true);
-  assert.equal(hasUnsavedWork({ ...now, incomplete: "needs_name" }), true);
-  assert.equal(
-    hasUnsavedWork({ ...now, problem: "changed", saved: true }),
-    false,
-  );
-  assert.equal(
-    hasUnsavedWork({ ...now, problem: "changed", closed: true }),
-    false,
-  );
 });
 
 describe("the Shell", () => {
