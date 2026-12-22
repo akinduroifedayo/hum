@@ -3,9 +3,12 @@ import { recordText } from "@hum/i18n/session";
 import {
   type BacklogAnswer,
   type BacklogOrder,
+  type BacklogPerson,
   type BacklogPlace,
   byBacklogOrder,
   isBacklogOrder,
+  type SiteCrew,
+  type WorkOrderPlan,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { pmShared } from "./pms.ts";
@@ -16,18 +19,22 @@ const INSTANT =
 
 export type BacklogService = ReturnType<typeof createBacklogService>;
 
-type OrderRow = Omit<BacklogOrder, "priority" | "asset" | "locations"> & {
-  priority: BacklogOrder["priority"] | null;
-  asset_id: string | null;
-  location_id: string;
-};
+type OrderRow = Omit<
+  BacklogOrder,
+  "priority" | "asset" | "locations" | "assigned"
+> &
+  Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id"> & {
+    priority: BacklogOrder["priority"] | null;
+    asset_id: string | null;
+    location_id: string;
+  };
 type AssetRow = BacklogPlace & { location_id: string | null };
 type LocationRow = BacklogPlace & {
   parent_id: string | null;
   name_message_key: string | null;
 };
 
-const rowsAt = (table: "work_order" | "asset" | "location") => `(
+const rowsAt = (table: "work_order" | "asset" | "location" | "site_crew") => `(
   SELECT now_row.* FROM ${table} now_row
   WHERE now_row.site_id = $1 AND $2::timestamptz IS NULL
   UNION ALL
@@ -46,7 +53,8 @@ async function ordersAt(
   const { rows } = await db.query<OrderRow>(
     `SELECT id, code, title, status, priority,
        scheduled_day::text AS scheduled_day, scheduled_shift_id,
-       asset_id, location_id
+       asset_id, location_id, lead_id, crew_id,
+       coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids
      FROM ${rowsAt("work_order")} w
      WHERE status NOT IN ('closed', 'cancelled')`,
     [site, at],
@@ -85,16 +93,65 @@ async function ordersAt(
     return path.length > 0 ? path : null;
   };
 
+  const crews = new Map(
+    (
+      await db.query<Pick<SiteCrew, "id" | "member_ids">>(
+        `SELECT id, member_ids FROM ${rowsAt("site_crew")} c
+         WHERE id = ANY($3::uuid[])`,
+        [site, at, members.map((order) => order.crew_id)],
+      )
+    ).rows.map((crew) => [crew.id, crew.member_ids]),
+  );
+  const people = new Map(
+    (
+      await db.query<BacklogPerson>(
+        "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+        [
+          [
+            ...members.flatMap((order) => [
+              order.lead_id,
+              ...order.assignee_ids,
+            ]),
+            ...[...crews.values()].flat(),
+          ],
+        ],
+      )
+    ).rows.map((person) => [person.id, person]),
+  );
+
   const orders: BacklogOrder[] = [];
-  for (const { asset_id, location_id, priority, ...order } of members) {
+  for (const {
+    asset_id,
+    location_id,
+    lead_id,
+    assignee_ids,
+    crew_id,
+    priority,
+    ...order
+  } of members) {
     const asset = asset_id === null ? null : assets.get(asset_id);
     const path = pathTo(asset ? asset.location_id : location_id);
-    if (asset === undefined || path === null || priority === null) return null;
+    const crew = crew_id === null ? [] : crews.get(crew_id);
+    if (
+      asset === undefined ||
+      path === null ||
+      crew === undefined ||
+      priority === null
+    )
+      return null;
+    const assigned: BacklogPerson[] = [];
+    for (const id of new Set([lead_id, ...assignee_ids, ...crew])) {
+      if (id === null) continue;
+      const person = people.get(id);
+      if (!person) return null;
+      assigned.push(person);
+    }
     orders.push({
       ...order,
       priority,
       asset: asset && { id: asset.id, code: asset.code, name: asset.name },
       locations: path,
+      assigned,
     });
   }
   return orders.sort(byBacklogOrder);

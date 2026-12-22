@@ -18,7 +18,11 @@ import { type Drawn, h, mount, type World } from "./render-bar.ts";
 type Backlog = session.Backlog;
 type Reply = Answer<Backlog, BacklogError>;
 
-const order = (id: string, title: string): session.BacklogOrder => ({
+const order = (
+  id: string,
+  title: string,
+  over: Partial<session.BacklogOrder> = {},
+): session.BacklogOrder => ({
   id,
   code: `WO-${id}`,
   title,
@@ -28,6 +32,8 @@ const order = (id: string, title: string): session.BacklogOrder => ({
   scheduled_shift_id: null,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
+  assigned: [],
+  ...over,
 });
 const backlog = (orders: session.BacklogOrder[]): Backlog => ({
   state: "available",
@@ -216,6 +222,8 @@ const named = (drawn: Drawn, name: string) =>
   drawn.parts
     .filter((p) => typeof p.type === "function" && p.type.name === name)
     .map((p) => p.props);
+const spokenOrderRows = (drawn: Drawn) =>
+  named(drawn, "InfoRow").filter((row) => row.spoken !== undefined);
 
 function screen(
   store: ReturnType<typeof phone>["store"],
@@ -235,10 +243,13 @@ function screen(
         "LoadFailed",
         "Note",
         "OfflineLines",
+        "OptionSheet",
         "PushedPage",
         "QuietLine",
         "RefreshFailed",
+        "SearchEmpty",
         "Section",
+        "Segments",
         "SkeletonRows",
       ].map((name) => [name, stub(name)]),
     ),
@@ -268,7 +279,7 @@ function screen(
 describe("the phone's Backlog page", () => {
   it("shows the count, definition, refresh and every matching order", async () => {
     const drawn = await screen(phone().store).show();
-    const [count, ...rows] = named(drawn, "InfoRow");
+    const [count] = named(drawn, "InfoRow");
     assert.equal(count?.label, "2 work orders");
     assert.equal(
       count?.detail,
@@ -276,14 +287,14 @@ describe("the phone's Backlog page", () => {
     );
     assert.equal(named(drawn, "Section")[0]?.foot, "Definition words.");
     assert.deepEqual(
-      rows.map((row) => row.label),
+      spokenOrderRows(drawn).map((row) => row.label),
       ["Inspect belt", "Fix guard"],
     );
   });
 
   it("opens only a work order this phone holds", async () => {
     const page = screen(phone().store);
-    const rows = named(await page.show(), "InfoRow").slice(1);
+    const rows = spokenOrderRows(await page.show());
     assert.equal(rows[0]?.onPress, undefined);
     const open = rows[1]?.onPress;
     assert.ok(typeof open === "function");
@@ -339,6 +350,114 @@ describe("the phone's Backlog page", () => {
   });
 });
 
+describe("the phone's Backlog filters and presentations", () => {
+  const mixed = backlog([
+    order("1", "Inspect belt", {
+      priority: 1,
+      assigned: [{ id: "p-1", name: "Dana Reyes" }],
+    }),
+    order("2", "Fix guard"),
+  ]);
+  const call = (handler: unknown, ...given: unknown[]) => {
+    assert.ok(typeof handler === "function");
+    handler(...given);
+  };
+  const titles = (drawn: Drawn) =>
+    spokenOrderRows(drawn).map((row) => row.label);
+  const filterRow = (drawn: Drawn, label: string) =>
+    named(drawn, "InfoRow").find((row) => row.label === label);
+
+  it("filters from a list, says what's chosen, and restores all on clear", async () => {
+    const page = screen(phone(ok(mixed)).store);
+    call(filterRow(await page.show(), "Assigned to")?.onPress);
+    const [sheet] = named(await page.show(), "OptionSheet");
+    assert.equal(sheet?.title, "Assigned to");
+    call(sheet?.onPick, "p-1");
+
+    const filtered = await page.show();
+    assert.equal(named(filtered, "OptionSheet").length, 0);
+    assert.equal(filterRow(filtered, "Assigned to")?.detail, "Dana Reyes");
+    assert.equal(named(filtered, "InfoRow")[0]?.label, "1 work order");
+    assert.match(
+      String(named(filtered, "InfoRow")[0]?.detail),
+      /^Targets apply to the whole site · /,
+    );
+    assert.deepEqual(titles(filtered), ["Inspect belt"]);
+
+    const action = named(filtered, "Section").find(
+      (section) => section.title === "Filter Backlog",
+    )?.action as { onPress: () => void } | undefined;
+    call(action?.onPress);
+    assert.deepEqual(titles(await page.show()), ["Inspect belt", "Fix guard"]);
+  });
+
+  it("offers a clear when nothing matches, not an all-clear", async () => {
+    const { store } = phone(ok(mixed));
+    store.show(
+      session.filterBacklog(session.openingBacklogView, "priority", "4"),
+    );
+    const page = screen(store);
+    const drawn = await page.show();
+    assert.equal(named(drawn, "InfoRow")[0]?.label, "0 work orders");
+    assert.equal(named(drawn, "QuietLine").length, 0);
+    const reset = named(drawn, "SearchEmpty")[0]?.reset as
+      | { onPress: () => void }
+      | undefined;
+    call(reset?.onPress);
+    assert.equal(titles(await page.show()).length, 2);
+  });
+
+  it("keeps one count across presentations and opens a bar's records", async () => {
+    const page = screen(phone(ok(mixed)).store);
+    for (const as of session.backlogPresentations) {
+      call(named(await page.show(), "Segments")[0]?.onChange, as);
+      const drawn = await page.show();
+      assert.equal(named(drawn, "InfoRow")[0]?.label, "2 work orders");
+      assert.equal(titles(drawn).length, 2);
+    }
+    assert.match(
+      String(spokenOrderRows(await page.show())[0]?.detail),
+      /Priority: P1[\s\S]*Location: Line 3[\s\S]*Assigned to: Dana Reyes/,
+    );
+
+    call(named(await page.show(), "Segments")[0]?.onChange, "bars");
+    const bars = await page.show();
+    const pressable = () =>
+      bars.parts.filter((part) => part.type === "Press").map((p) => p.props);
+    assert.deepEqual(
+      pressable().map((bar) => bar.label),
+      ["P1 · 1 work order", "P2 · 1 work order"],
+    );
+    call(pressable()[0]?.onPress);
+    const opened = await page.show();
+    assert.deepEqual(titles(opened), ["Inspect belt"]);
+    assert.equal(named(opened, "InfoRow")[0]?.label, "2 work orders");
+    assert.ok(
+      named(opened, "Section").some((s) => s.title === "P1 · 1 work order"),
+    );
+  });
+
+  it("shares one view between Home's page and the Reports tab, offline too", async () => {
+    const { store } = phone(ok(mixed));
+    const reports = screen(store, "BacklogBody");
+    call(filterRow(await reports.show(), "Priority")?.onPress);
+    call(named(await reports.show(), "OptionSheet")[0]?.onPick, "1");
+    const home = await screen(store).show({ online: false });
+    assert.deepEqual(titles(home), ["Inspect belt"]);
+  });
+
+  it("drops the view with the copy when Hum refuses the read", async () => {
+    const { store, answers } = phone(ok(mixed));
+    await store.load();
+    store.show(
+      session.filterBacklog(session.openingBacklogView, "assignee", "p-1"),
+    );
+    answers.next = refused("not_found");
+    await store.load();
+    assert.deepEqual(store.view(), session.openingBacklogView);
+  });
+});
+
 describe("Backlog on the Reports tab", () => {
   it("reads nothing until it shows, nor under an open work order", async () => {
     let reads = 0;
@@ -359,7 +478,7 @@ describe("Backlog on the Reports tab", () => {
     const drawn = await page.show();
     assert.equal(reads, 1);
     assert.equal(named(drawn, "PushedPage").length, 0);
-    const open = named(drawn, "InfoRow")[2]?.onPress;
+    const open = spokenOrderRows(drawn)[1]?.onPress;
     assert.ok(typeof open === "function");
     open();
     assert.deepEqual(page.opened, ["2"]);

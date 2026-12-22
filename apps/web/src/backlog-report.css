@@ -1,0 +1,123 @@
+.blg-controls {
+  display: grid;
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-2xl);
+}
+.blg-controls h2 {
+  margin: 0;
+}
+.blg-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-md);
+}
+.blg-controls-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.blg-plot {
+  --blg-row: 44px;
+  --blg-label: 3rem;
+  --blg-count: 4rem;
+  position: relative;
+  padding-block: var(--space-sm);
+}
+.blg-plot .hum-chart,
+.blg-plain {
+  position: absolute;
+  inset-block: var(--space-sm);
+  inset-inline: calc(var(--space-2xl) + var(--blg-label))
+    calc(var(--space-2xl) + var(--blg-count));
+  width: auto;
+  height: calc(var(--blg-row) * 4);
+  pointer-events: none;
+}
+.blg-plain {
+  display: grid;
+  grid-auto-rows: var(--blg-row);
+  align-items: center;
+}
+.blg-plain > span {
+  height: 16px;
+  background: var(--data-series-1);
+}
+.blg-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.blg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--blg-row);
+  padding: 0 var(--space-2xl);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+div.blg-row {
+  color: var(--text-muted);
+}
+button.blg-row {
+  cursor: pointer;
+}
+.blg-row[aria-pressed="true"] {
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.blg-row:not([aria-pressed="true"]):hover {
+    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  }
+}
+
+.blg-table th,
+.blg-table td {
+  text-align: start;
+}
+.blg-open {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.blg-row:focus-visible,
+.blg-open:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.blg-code {
+  display: block;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-size);
+  font-weight: 400;
+}
+
+@media (max-width: 767px) {
+  .blg-controls {
+    padding-inline: var(--space-lg);
+  }
+  .blg-row {
+    padding-inline: var(--space-lg);
+  }
+  .blg-plot .hum-chart,
+  .blg-plain {
+    inset-inline: calc(var(--space-lg) + var(--blg-label))
+      calc(var(--space-lg) + var(--blg-count));
+  }
+}
