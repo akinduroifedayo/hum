@@ -15,10 +15,11 @@ import { isObject } from "./parse.ts";
 import {
   filterReportChart,
   parseReportChart,
+  parseStandaloneReportChart,
   type ReportChart,
   type ReportResult,
-  resolveReportDefinition,
   type SavedReport,
+  standaloneReportChart,
 } from "./report-builder.ts";
 import {
   exactly,
@@ -42,7 +43,7 @@ interface PlacedReportPin extends AddHomeReportPin {
 export interface AvailableHomeReportPin extends PlacedReportPin {
   readonly state: "available";
   readonly report_name: string;
-  /** As last published, with the report's shared filters. */
+  /** As last published, with the report's shared filters and period. */
   readonly chart: ReportChart;
   /**
    * The person's own changes. One the chart has no field for is kept, unused,
@@ -73,11 +74,7 @@ export function homeReportPinFrom(
   filters: HomePinFilters,
 ): HomeReportPin {
   const placed = { id, report_id, chart_id };
-  const chart =
-    report &&
-    resolveReportDefinition(report.definition).charts.find(
-      (each) => each.id === chart_id,
-    );
+  const chart = report && standaloneReportChart(report.definition, chart_id);
   return report && chart
     ? {
         ...placed,
@@ -98,7 +95,7 @@ export function parseHomeReportPin(value: unknown): HomeReportPin {
   };
   if (value.state === "unavailable") return { ...placed, state: "unavailable" };
   if (value.state !== "available") throw new ReportProblem("access");
-  const chart = parseReportChart(value.chart);
+  const chart = parseStandaloneReportChart(value.chart);
   if (chart.id !== placed.chart_id) throw new ReportProblem("charts");
   return {
     ...placed,

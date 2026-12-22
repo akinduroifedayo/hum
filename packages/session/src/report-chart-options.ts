@@ -371,7 +371,7 @@ const stacksFor = (chart: ReportChart): readonly ReportStack[] =>
     : ["outcome"];
 
 function openingInterval({ dates }: ReportChart): ReportChartInterval {
-  if (dates === null) return "week";
+  if (dates?.kind !== "days" && dates?.kind !== "fixed") return "week";
   const days =
     dates.kind === "days" ? dates.days : daysBetween(dates.from, dates.to) + 1;
   return days <= 31 ? "day" : days <= 182 ? "week" : "month";
@@ -416,7 +416,10 @@ export function newReportChartOptions(
       return {
         ...look,
         view,
-        interval: chart.dates && chart.group === null ? interval : null,
+        interval:
+          REPORT_MEASURES[chart.measure].dated && chart.group === null
+            ? interval
+            : null,
         stack:
           stacksFor(chart).find((stack) => stack !== chart.group) ?? "outcome",
         amounts: "measure",

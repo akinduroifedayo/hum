@@ -406,6 +406,42 @@ describe("a standalone Home widget", () => {
   });
 });
 
+describe("a widget and a report's shared dates", () => {
+  const dates = {
+    period: { kind: "to_date", unit: "month" },
+    comparison: { kind: "full_previous" },
+  } as const;
+  const pm = {
+    ...newReportChart(id(40), "pm_compliance"),
+    dates: { kind: "inherit" },
+  } as ReportChart;
+
+  it("keeps the period as its own when made from a report, and never follows one", () => {
+    const report: ReportDefinition = { charts: [pm], dates };
+    const made = homeWidgetFromReport(report, pm.id, id(50), "PMs");
+    assert.ok(made);
+    const saved = parseSaveHomeWidget(id(50), { revision: 0, ...made });
+    assert.deepEqual(saved.chart.dates, { kind: "own", dates });
+    const body = { revision: 0, chart: { ...pm, title: "PMs" }, home: [] };
+    assert.throws(() => parseSaveHomeWidget(pm.id, body), problem("dates"));
+  });
+
+  it("copies to a dated report without changing either one's dates", () => {
+    const report: ReportDefinition = { charts: [{ ...pm, id: id(80) }], dates };
+    const joined = (widget: HomeWidget) => {
+      const copied = copyHomeWidgetToReport(widget, {}, report, () => id(81));
+      const read = parseReportDefinition(copied);
+      assert.deepEqual(read.dates, dates);
+      assert.deepEqual(read.charts[0], report.charts[0]);
+      return read.charts[1]?.dates;
+    };
+    assert.deepEqual(joined(widgetOf(chartOf())), { kind: "live" });
+    const own = { kind: "own", dates } as const;
+    const moving = widgetOf({ ...pm, dates: own } as ReportChart);
+    assert.deepEqual(joined(moving), own);
+  });
+});
+
 describe("a run of Home widgets", () => {
   const start = (widgets: unknown) =>
     parseStartReportRun({ id: id(1), source: { kind: "home", widgets } });

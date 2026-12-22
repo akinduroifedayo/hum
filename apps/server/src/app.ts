@@ -268,6 +268,10 @@ import {
   pushLogStatuses,
 } from "./push.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
+import {
+  mountReportDraftAskRoutes,
+  type ReportDraftAsks,
+} from "./report-draft-asks.ts";
 import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
 import type { ReportFormulasService } from "./report-formulas.ts";
 import {
@@ -1103,6 +1107,8 @@ export function createApp({
     homeLayouts?: HomeLayoutsService;
     ask?: AskService;
     reportBuilder?: ReportBuilderService;
+    /** Without it, the route that drafts a chart with AI doesn't exist. */
+    reportDraftAsks?: ReportDraftAsks;
     reportFormulas?: ReportFormulasService;
     reportRuns?: ReportRunsService;
     pmCompliance?: PmComplianceService;
@@ -1186,6 +1192,7 @@ export function createApp({
     homeLayouts,
     ask,
     reportBuilder,
+    reportDraftAsks,
     reportFormulas,
     reportRuns,
     pmCompliance,
@@ -3846,6 +3853,7 @@ export function createApp({
   }
 
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
 

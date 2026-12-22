@@ -74,6 +74,11 @@ export type ReportEffectiveDates =
       from: string;
     } & ReportReading);
 
+export type ReportPeriodDates = Exclude<
+  ReportEffectiveDates,
+  { state: "live" }
+>;
+
 interface ReportSpan extends ReportDays {
   previous: ReportDays;
 }
@@ -169,7 +174,7 @@ function matchedPeriod(
 export function resolveReportDates(
   { period, comparison }: ReportDates,
   clock: ReportClock,
-): ReportEffectiveDates {
+): ReportPeriodDates {
   const { time_zone, now } = clock;
   const today = siteToday(now, time_zone);
   const reading: ReportReading = { time_zone, as_of: now.toISOString() };
@@ -204,21 +209,28 @@ export function resolveReportDates(
   return { state: "dated", ...reading, current, previous: previous() };
 }
 
+/** The dates a widget follows: the dashboard's unless it chose; null for live. */
+export function widgetDatesIn(
+  widget: ReportWidgetDates | null,
+  dashboard: ReportDates | null,
+): ReportDates | null {
+  if (widget?.kind === "live") return null;
+  return widget?.kind === "own" ? widget.dates : dashboard;
+}
+
 export function resolveWidgetDates(
   widget: ReportWidgetDates,
   dashboard: ReportDates,
   clock: ReportClock,
 ): ReportEffectiveDates {
-  if (widget.kind === "live")
-    return {
-      state: "live",
-      time_zone: clock.time_zone,
-      as_of: clock.now.toISOString(),
-    };
-  return resolveReportDates(
-    widget.kind === "own" ? widget.dates : dashboard,
-    clock,
-  );
+  const dates = widgetDatesIn(widget, dashboard);
+  return dates
+    ? resolveReportDates(dates, clock)
+    : {
+        state: "live",
+        time_zone: clock.time_zone,
+        as_of: clock.now.toISOString(),
+      };
 }
 
 export type ReportDatesField = "dates" | "period" | "comparison";
@@ -319,4 +331,53 @@ export function parseWidgetDates(value: unknown): ReportWidgetDates {
   if (kind === "inherit") return { kind: "inherit" };
   if (kind === "live") return { kind: "live" };
   throw new ReportDatesProblem("dates");
+}
+
+function instantFrom(value: unknown): string {
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value)))
+    throw new ReportDatesProblem("dates");
+  return value;
+}
+
+function dayFrom(value: unknown): string {
+  if (!isDay(value)) throw new ReportDatesProblem("dates");
+  return value;
+}
+
+export function parseEffectivePeriod(value: unknown): ReportEffectivePeriod {
+  const { from, to, start, end, ended } = exactly(
+    value,
+    ["from", "to", "start", "end", "ended"],
+    "dates",
+  );
+  if (typeof ended !== "boolean") throw new ReportDatesProblem("dates");
+  return {
+    from: dayFrom(from),
+    to: dayFrom(to),
+    start: instantFrom(start),
+    end: instantFrom(end),
+    ended,
+  };
+}
+
+/** Reads back the dates a report run resolved for a chart. */
+export function parsePeriodDates(value: unknown): ReportPeriodDates {
+  if (!isObject(value) || typeof value.time_zone !== "string")
+    throw new ReportDatesProblem("dates");
+  const reading: ReportReading = {
+    time_zone: value.time_zone,
+    as_of: instantFrom(value.as_of),
+  };
+  if (value.state === "dated")
+    return {
+      state: "dated",
+      ...reading,
+      current: parseEffectivePeriod(value.current),
+      previous:
+        value.previous === null ? null : parseEffectivePeriod(value.previous),
+    };
+  const { state, which } = value;
+  if (state !== "not_started" || (which !== "period" && which !== "comparison"))
+    throw new ReportDatesProblem("dates");
+  return { state, ...reading, which, from: dayFrom(value.from) };
 }

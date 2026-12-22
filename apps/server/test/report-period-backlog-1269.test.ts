@@ -2,10 +2,23 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import type { BacklogAnswer } from "@hum/session";
+import {
+  type BacklogAnswer,
+  isReportBacklogChart,
+  newReportChart,
+  parseReportEvidencePage,
+  parseReportRun,
+  parseSavedReport,
+  previousReportResult,
+  projectReportChart,
+  type ReportChart,
+  type ReportDefinition,
+  type ReportResult,
+} from "@hum/session";
 import {
   type ReportComparison,
   type ReportPeriod,
+  type ReportWidgetDates,
   resolveReportDates,
   resolveWidgetDates,
 } from "@hum/session/report-period";
@@ -21,11 +34,13 @@ const NOVEMBER_CLOSE = "2026-12-01T05:59:59.999Z";
 let h: SyncHarness;
 let viewer: string;
 let planner: string;
+let token: string;
 
 before(async () => {
-  h = await startSyncHarness();
+  h = await startSyncHarness({ now: () => NOW.getTime() });
   viewer = await h.person("Sample Viewer");
   planner = await h.person("Sample Planner");
+  token = (await h.signIn(viewer)).token;
 });
 after(() => h?.close());
 
@@ -39,7 +54,12 @@ function datesFor(comparison: ReportComparison, period = MONTH, clock = CLOCK) {
 }
 
 async function newSite(name: string) {
-  const { id: site } = await h.createSite(name, [], ["Viewer"]);
+  const { id: site } = await h.createSite(
+    name,
+    [],
+    ["Viewer"],
+    CLOCK.time_zone,
+  );
   return withActor(h.appPool, h.admin, async (tx) => {
     const member = await createRecord(tx, "site_member", {
       site_id: site,
@@ -301,4 +321,264 @@ it("withholds both figures when access ends between the two reads", async () => 
     datesFor({ kind: "full_previous" }),
   );
   assert.deepEqual(read, { error: "not_found" });
+});
+
+const NOVEMBER: ReportPeriod = {
+  kind: "fixed",
+  from: "2026-11-01",
+  to: "2026-11-30",
+};
+
+function chartOn(dates: ReportWidgetDates | null): ReportChart {
+  const chart = newReportChart(randomUUID(), "backlog_count");
+  assert.ok(isReportBacklogChart(chart));
+  return { ...chart, dates };
+}
+
+async function call(method: string, to: string, body?: unknown, as = token) {
+  const res = await h.app.request(`/api/sites/${to}`, {
+    method,
+    headers: { ...h.bearer(as), "content-type": "application/json" },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+async function runOf(site: string, definition: ReportDefinition) {
+  const report = randomUUID();
+  const saved = await call("PUT", `${site}/reports/${report}`, {
+    name: `Report ${report}`,
+    revision: 0,
+    definition,
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(parseSavedReport(saved.body).definition, definition);
+  const id = randomUUID();
+  const started = await call("POST", `${site}/report-runs`, {
+    id,
+    source: { kind: "report", report_id: report, view_id: null },
+  });
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  for (let tries = 0; tries < 500; tries += 1) {
+    const run = parseReportRun(
+      (await call("GET", `${site}/report-runs/${id}`)).body,
+    );
+    if (run.state !== "running") {
+      assert.equal(run.state, "ready");
+      return { id, results: run.results ?? [] };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the run never finished");
+}
+
+const shownIn = (result: ReportResult | null | undefined) => {
+  assert.ok(result?.source === "backlog");
+  return titles(result.backlog);
+};
+const spanIn = (result: ReportResult | undefined) => {
+  assert.ok(result?.source === "backlog" || result?.source === "unavailable");
+  const dates = result.period?.dates;
+  assert.ok(dates?.state === "dated");
+  return [dates.current, dates.previous].map(
+    (each) => each && [each.from, each.to],
+  );
+};
+
+it("runs a saved dashboard's inherited, own and live Backlog on their own dates", async () => {
+  const { site, member } = await siteRecordedFrom(
+    "Example Bottling 10",
+    "2026-11-20T15:00:00.000Z",
+  );
+  const charts = [
+    chartOn(null),
+    chartOn({ kind: "inherit" }),
+    chartOn({
+      kind: "own",
+      dates: { period: NOVEMBER, comparison: { kind: "none" } },
+    }),
+    chartOn({ kind: "live" }),
+  ];
+  const { id, results } = await runOf(site, {
+    charts,
+    dates: { period: MONTH, comparison: { kind: "full_previous" } },
+  });
+  const [byDefault, inherited, own, live] = results;
+  for (const result of [byDefault, inherited]) {
+    assert.ok(result);
+    assert.deepEqual(shownIn(result), ["Inspect belt", "Replace seal"]);
+    assert.deepEqual(spanIn(result), [
+      ["2026-12-01", "2026-12-15"],
+      ["2026-11-01", "2026-11-30"],
+    ]);
+    const previous = previousReportResult(result);
+    assert.deepEqual(shownIn(previous), ["Inspect belt"]);
+    assert.partialDeepStrictEqual(previous, {
+      backlog: { as_of: NOVEMBER_CLOSE },
+    });
+  }
+  assert.deepEqual(shownIn(own), ["Inspect belt"]);
+  assert.deepEqual(spanIn(own), [["2026-11-01", "2026-11-30"], null]);
+  assert.partialDeepStrictEqual(own, { backlog: { as_of: NOVEMBER_CLOSE } });
+  assert.deepEqual(shownIn(live), ["Inspect belt", "Replace seal"]);
+  assert.ok(live && !("period" in live));
+
+  const evidence = (chart: ReportChart | undefined, rest = "", as = token) =>
+    call(
+      "GET",
+      `${site}/report-runs/${id}/evidence?chart=${chart?.id}${rest}`,
+      undefined,
+      as,
+    );
+  const rows = async (rest: string) => {
+    const page = parseReportEvidencePage(
+      (await evidence(charts[0], rest)).body,
+    );
+    assert.ok(page.source === "backlog");
+    return page.rows.map(({ title }) => title).sort();
+  };
+  assert.deepEqual(await rows(""), ["Inspect belt", "Replace seal"]);
+  assert.deepEqual(await rows("&period=previous"), ["Inspect belt"]);
+  assert.equal((await evidence(charts[3], "&period=previous")).status, 404);
+  assert.deepEqual((await evidence(charts[0], "&period=next")).body, {
+    error: "bad_request",
+    field: "period",
+  });
+  const other = (await h.signIn(planner)).token;
+  assert.equal(
+    (await evidence(charts[0], "&period=previous", other)).status,
+    404,
+  );
+  await withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", member, { roles: ["Requester"] }),
+  );
+  assert.equal((await evidence(charts[0], "&period=previous")).status, 404);
+});
+
+it("runs 1–15 December against 1–15 November without later records", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 11",
+    "2026-11-10T15:00:00.000Z",
+    "2026-11-20T15:00:00.000Z",
+  );
+  const { results } = await runOf(site, {
+    charts: [chartOn(null)],
+    dates: {
+      period: { kind: "fixed", from: "2026-12-01", to: "2026-12-15" },
+      comparison: { kind: "matched_elapsed" },
+    },
+  });
+  const [result] = results;
+  assert.ok(result);
+  assert.deepEqual(spanIn(result), [
+    ["2026-12-01", "2026-12-15"],
+    ["2026-11-01", "2026-11-15"],
+  ]);
+  assert.deepEqual(shownIn(result), ["Inspect belt", "Replace seal"]);
+  assert.deepEqual(shownIn(previousReportResult(result)), ["Inspect belt"]);
+});
+
+it("runs rolling days against the same number of days before them", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 12",
+    "2026-11-20T15:00:00.000Z",
+    "2026-12-10T15:00:00.000Z",
+  );
+  const { results } = await runOf(site, {
+    charts: [chartOn(null)],
+    dates: {
+      period: { kind: "rolling", days: 7 },
+      comparison: { kind: "matched_elapsed" },
+    },
+  });
+  const [result] = results;
+  assert.ok(result);
+  assert.deepEqual(spanIn(result), [
+    ["2026-12-09", "2026-12-15"],
+    ["2026-12-02", "2026-12-08"],
+  ]);
+  assert.deepEqual(shownIn(result), ["Inspect belt", "Replace seal"]);
+  assert.deepEqual(shownIn(previousReportResult(result)), ["Inspect belt"]);
+});
+
+it("runs missing history and dates ahead as unavailable, never as zero", async () => {
+  const from = "2026-12-03T15:00:00.000Z";
+  const { site } = await siteRecordedFrom("Example Bottling 13", from);
+  const january = { from: "2027-01-01", to: "2027-01-31" };
+  const { results } = await runOf(site, {
+    charts: [
+      chartOn(null),
+      chartOn({
+        kind: "own",
+        dates: { period: NOVEMBER, comparison: { kind: "none" } },
+      }),
+      chartOn({
+        kind: "own",
+        dates: {
+          period: { kind: "fixed", ...january },
+          comparison: { kind: "matched_elapsed" },
+        },
+      }),
+      chartOn({
+        kind: "own",
+        dates: { period: MONTH, comparison: { kind: "custom", ...january } },
+      }),
+    ],
+    dates: { period: MONTH, comparison: { kind: "full_previous" } },
+  });
+  const [compared, november, ahead, comparedAhead] = results;
+  assert.ok(compared && november && ahead && comparedAhead);
+  const missing = {
+    source: "unavailable",
+    reason: "before_history",
+    as_of: NOVEMBER_CLOSE,
+    recorded_from: from,
+  };
+  assert.equal(shownIn(compared).length, 2);
+  assert.partialDeepStrictEqual(previousReportResult(compared), missing);
+  assert.partialDeepStrictEqual(november, missing);
+  assert.equal(projectReportChart(november).total.value, null);
+  assert.partialDeepStrictEqual(ahead, {
+    source: "unavailable",
+    reason: "dates_not_reached",
+    period: { dates: { state: "not_started", from: january.from } },
+  });
+  assert.equal(shownIn(comparedAhead).length, 2);
+  assert.partialDeepStrictEqual(previousReportResult(comparedAhead), {
+    source: "unavailable",
+    reason: "dates_not_reached",
+  });
+});
+
+it("runs a dated measure on the dashboard's days, and refuses broken dates", async () => {
+  const { site } = await siteRecordedFrom(
+    "Example Bottling 14",
+    "2026-11-20T15:00:00.000Z",
+  );
+  const pm = newReportChart(randomUUID(), "pm_compliance");
+  assert.ok(pm.measure === "pm_compliance");
+  const inherited = { ...pm, dates: { kind: "inherit" as const } };
+  const { results } = await runOf(site, {
+    charts: [inherited],
+    dates: { period: MONTH, comparison: { kind: "none" } },
+  });
+  assert.partialDeepStrictEqual(results[0], {
+    source: "pm_compliance",
+    compliance: { range: { from: "2026-12-01", to: "2026-12-15" } },
+  });
+
+  for (const definition of [
+    { charts: [inherited] },
+    { charts: [pm], dates: { period: MONTH } },
+    { charts: [{ ...chartOn(null), dates: { kind: "days", days: 30 } }] },
+  ]) {
+    const refused = await call("POST", `${site}/report-runs`, {
+      id: randomUUID(),
+      source: { kind: "definition", name: "Broken dates", definition },
+    });
+    assert.deepEqual(
+      [refused.status, refused.body],
+      [400, { error: "bad_request", field: "dates" }],
+    );
+  }
 });

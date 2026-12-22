@@ -74,6 +74,7 @@ import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createReportBuilderService } from "./report-builder.ts";
+import { createReportDraftAsks } from "./report-draft-asks.ts";
 import { createReportFormulasService } from "./report-formulas.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
@@ -354,6 +355,13 @@ const services = databaseUrl
         }),
       }),
       reportBuilder: createReportBuilderService({ pool }),
+      reportDraftAsks: createReportDraftAsks({
+        pool,
+        gateway: createAiGateway({
+          pool,
+          ...(devAi ?? { config: aiConfig }),
+        }),
+      }),
       reportFormulas: createReportFormulasService({ pool }),
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
       pmCompliance,

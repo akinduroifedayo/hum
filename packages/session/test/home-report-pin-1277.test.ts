@@ -81,6 +81,65 @@ describe("a pin linked to a published report", () => {
     );
   });
 
+  it("follows the period its report shares, unless the chart chose its own", () => {
+    const over = (unit: "month" | "week") => ({
+      dates: {
+        period: { kind: "to_date", unit },
+        comparison: { kind: "full_previous" },
+      } as const,
+    });
+    const month = over("month");
+    const on = (chart: ReportChart, dates: object) =>
+      ({ ...chart, dates }) as ReportChart;
+    const inherit = { kind: "inherit" };
+    const pm = on(newReportChart(CHART, "pm_compliance"), inherit);
+    for (const chart of [count, on(count, inherit), pm]) {
+      const pin = pinOf(chart, {}, month);
+      assert.deepEqual(pin.chart.dates, { kind: "own", ...month });
+      const sent = JSON.parse(JSON.stringify({ pins: [pin] }));
+      assert.deepEqual(parseHomeReportPins(sent), [pin]);
+    }
+    const live = on(count, { kind: "live" });
+    assert.deepEqual(pinOf(live, {}, month).chart, live);
+    assert.throws(
+      () => parseHomeReportPin({ ...pinOf(), chart: pm }),
+      ReportProblem,
+    );
+
+    const pin = pinOf(count, { location: own(LINE_3) }, month);
+    const results = [run(resolveHomeReportPin(pin, {}))];
+    assert.equal(homeReportPinCard(pin, {}, results).state, "shown");
+    const weekly = pinOf(count, pin.filters, over("week"));
+    assert.equal(homeReportPinCard(weekly, {}, results).state, "unread");
+  });
+
+  it("keeps the notice of missing history on a dated chart's card", () => {
+    const pin = pinOf(
+      count,
+      {},
+      {
+        dates: {
+          period: { kind: "fixed", from: "2026-11-01", to: "2026-11-30" },
+          comparison: { kind: "none" },
+        },
+      },
+    );
+    const card = homeReportPinCard(pin, {}, [
+      {
+        source: "unavailable",
+        chart: resolveHomeReportPin(pin, {}),
+        as_of: backlog.as_of,
+        reason: "before_history",
+        recorded_from: null,
+      },
+    ]);
+    assert.ok(card.state === "shown");
+    assert.equal(card.figures.total.value, null);
+    assert.deepEqual(card.figures.gaps, [
+      { kind: "unavailable", reason: "before_history" },
+    ]);
+  });
+
   it("carries nothing of a report or chart that isn't open now", () => {
     const gone = { ...placed, state: "unavailable" };
     const other = { charts: [newReportChart(id(41), "backlog_count")] };

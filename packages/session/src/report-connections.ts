@@ -17,6 +17,7 @@ import {
   REPORT_MEASURES,
   REPORT_PAGE_ROWS,
   type ReportChart,
+  type ReportChartDates,
   type ReportDefinition,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
@@ -29,6 +30,7 @@ import {
 } from "./report-builder.ts";
 import { maintenanceCostPostingId } from "./report-cost.ts";
 import type { ReportPages } from "./report-pages.ts";
+import { type ReportDates, widgetDatesIn } from "./report-period.ts";
 import { reliabilityEventId } from "./report-reliability.ts";
 
 /** One group's value, null for records with nothing in that grouping. */
@@ -183,14 +185,17 @@ function withRows(
 function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
   if (!groupsBy(result.chart, pick.field)) return null;
   const chart = groupReportChart(result.chart, pick.field);
-  if (result.source === "backlog" && isReportBacklogChart(chart))
+  if (result.source === "backlog" && isReportBacklogChart(chart)) {
+    const { period, ...rest } = result;
     return {
-      ...result,
+      ...rest,
       backlog: {
         ...result.backlog,
         orders: reportEvidence({ ...result, chart }, pick),
       },
+      ...(period && { period: { ...period, previous: null } }),
     };
+  }
   if (result.source === "pm_compliance" && chart.measure === "pm_compliance") {
     const { comparison: _wholeChartOnly, ...rest } = result;
     return {
@@ -346,6 +351,47 @@ export interface OpenedReport {
   arrived: ReportPick;
 }
 
+interface PassedDates {
+  dates: ReportChartDates;
+  /** Set when the chart follows a period rather than its own days. */
+  shared?: ReportDates;
+}
+
+function datesToPass(
+  { dates }: ReportChart,
+  shared: ReportDates | undefined,
+): PassedDates | null {
+  switch (dates?.kind) {
+    case "days":
+    case "fixed":
+      return { dates };
+    case "own":
+      return { dates: { kind: "inherit" }, shared: dates.dates };
+    case "inherit":
+      return shared ? { dates, shared } : null;
+    default:
+      return null;
+  }
+}
+
+/** The destination on the passed dates; a chart that was live there stays live. */
+function onPassedDates(
+  definition: ReportDefinition,
+  { dates, shared }: PassedDates,
+): ReportDefinition {
+  const wasLive = !definition.dates;
+  return {
+    ...definition,
+    charts: definition.charts.map((chart): ReportChart => {
+      if (!isReportBacklogChart(chart)) return { ...chart, dates };
+      return shared && wasLive && chart.dates === null
+        ? { ...chart, dates: { kind: "live" } }
+        : chart;
+    }),
+    ...(shared && { dates: shared }),
+  };
+}
+
 /**
  * Follows a chart's link. `open` reads the destination with the reader's
  * access at that moment, and its refusal is all that comes back. `source` is
@@ -363,33 +409,36 @@ export async function openLinkedReport<E extends string>(
     ({ id }) => id === from,
   );
   if (!link || !chart) return outdated;
+  const passed = link.pass.dates ? datesToPass(chart, source.dates) : null;
+  if (link.pass.dates && !passed) return outdated;
   const report = await open(link.report);
   if ("error" in report) return report;
 
   const saved = resolveReportDefinition(report.definition);
-  const dates = link.pass.dates ? chart.dates : null;
+  const takesDates = (each: ReportChart) =>
+    !isReportBacklogChart(each) ||
+    (passed?.shared !== undefined &&
+      widgetDatesIn(each.dates, saved.dates ?? null) === saved.dates);
   const filters = Object.entries(chart.filters).filter(
     ([name, value]) =>
       value !== null && link.pass.filters.some((each) => each === name),
   );
   const fits =
     saved.charts.some((each) => groupsBy(each, field)) &&
-    (dates === null || saved.charts.some((each) => each.dates !== null)) &&
+    (!passed || saved.charts.some(takesDates)) &&
     filters.every(([name]) =>
       saved.charts.some((each) => Object.hasOwn(each.filters, name)),
     );
   if (!fits) return outdated;
+  const definition: ReportDefinition = {
+    ...saved,
+    charts: saved.charts.map((each) =>
+      filterReportChart(each, Object.fromEntries(filters)),
+    ),
+  };
   return {
     report,
-    definition: {
-      ...saved,
-      charts: saved.charts.map((each) => {
-        const mapped = filterReportChart(each, Object.fromEntries(filters));
-        return dates !== null && !isReportBacklogChart(mapped)
-          ? { ...mapped, dates }
-          : mapped;
-      }),
-    },
+    definition: passed ? onPassedDates(definition, passed) : definition,
     arrived: { field, key },
   };
 }

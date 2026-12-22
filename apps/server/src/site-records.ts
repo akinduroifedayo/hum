@@ -6,6 +6,8 @@ type SiteRecordField = ReportRecordField | Exclude<HomeFilterField, "priority">;
 
 const SITE_RECORDS_INCLUDING_REMOVED: Record<SiteRecordField, string> = {
   asset: "SELECT id FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2",
+  asset_type: `SELECT t.id FROM asset_type t JOIN site s ON s.id = $2
+     WHERE t.id = ANY($1::uuid[]) AND t.organisation_id = s.organisation_id`,
   location:
     "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
   crew: "SELECT id FROM site_crew WHERE id = ANY($1::uuid[]) AND site_id = $2",

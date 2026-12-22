@@ -102,6 +102,14 @@ import {
   partUsageFigure,
   partUsageReport,
 } from "./report-parts.ts";
+import {
+  parsePeriodDates,
+  parseReportDates,
+  parseWidgetDates,
+  type ReportDates as ReportDashboardDates,
+  type ReportPeriodDates,
+  type ReportWidgetDates,
+} from "./report-period.ts";
 import { type PivotSettings, parsePivotSettings } from "./report-pivot.ts";
 import {
   parseReliabilityEvent,
@@ -109,6 +117,7 @@ import {
   projectReliabilityReading,
   RELIABILITY_MEASURES,
   type ReliabilityAnswer,
+  type ReliabilityChart,
   type ReliabilityEvent,
   type ReliabilityMeasure,
   type ReliabilityReading,
@@ -204,10 +213,16 @@ export type ReportDates =
   | { kind: "days"; days: (typeof PM_COMPLIANCE_DAYS)[number] }
   | { kind: "fixed"; from: string; to: string };
 
+/** A dated chart's own days or moving period, or the report's shared one. */
+export type ReportChartDates =
+  | ReportDates
+  | Exclude<ReportWidgetDates, { kind: "live" }>;
+
 interface BacklogChartSettings {
   readonly measure: BacklogMeasures;
   readonly filters: BacklogFilters;
-  readonly dates: null;
+  /** Null until chosen: the report's shared period, or live without one. */
+  readonly dates: ReportWidgetDates | null;
   readonly sort: BacklogSort;
   readonly columns: readonly BacklogColumn[];
 }
@@ -218,7 +233,7 @@ interface DatedChartSettings<M extends DatedMeasure> {
   readonly filters: {
     readonly [Field in Capability<M>["filters"][number]]: string | null;
   };
-  readonly dates: ReportDates;
+  readonly dates: ReportChartDates;
   readonly sort: {
     readonly field: Capability<M>["sorts"][number];
     readonly direction: BacklogSort["direction"];
@@ -226,7 +241,8 @@ interface DatedChartSettings<M extends DatedMeasure> {
   readonly columns: readonly Capability<M>["columns"][number][];
 }
 type ComplianceChartSettings = DatedChartSettings<"pm_compliance">;
-type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure>;
+type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure> &
+  Pick<ReliabilityChart, "filters">;
 type CostChartSettings = DatedChartSettings<MaintenanceCostMeasure>;
 type PartsChartSettings = DatedChartSettings<PartUsageMeasure>;
 
@@ -279,6 +295,8 @@ export interface ReportDefinition {
   readonly charts: readonly ReportChart[];
   /** Left out until someone arranges the report. */
   readonly pages?: ReportPages;
+  /** The period its charts share and what to compare it with, once chosen. */
+  readonly dates?: ReportDashboardDates;
 }
 
 /** A record the template's reader picks at their own site. */
@@ -354,7 +372,11 @@ export interface ReportRefusal {
     | "person_not_here";
 }
 
-function datesOf(value: unknown): ReportDates {
+function datesOf(value: unknown): ReportChartDates {
+  if (isObject(value) && (value.kind === "inherit" || value.kind === "own")) {
+    const dates = inField("dates", () => parseWidgetDates(value));
+    if (dates.kind !== "live") return dates;
+  }
   if (isObject(value) && value.kind === "days") {
     const { days } = exactly(value, ["kind", "days"], "dates");
     return { kind: "days", days: oneOf(days, PM_COMPLIANCE_DAYS, "dates") };
@@ -376,9 +398,10 @@ const settingKeys = ["measure", "filters", "dates", "sort", "columns"] as const;
 
 function backlogSettings(
   measure: BacklogMeasures,
-  { filters, dates, sort, columns }: Record<string, unknown>,
+  { filters, dates: given, sort, columns }: Record<string, unknown>,
 ): BacklogChartSettings {
-  if (dates !== null) throw new ReportProblem("dates");
+  const dates =
+    given === null ? null : inField("dates", () => parseWidgetDates(given));
   try {
     const read = parseBacklogViewSettings({
       measure: openingBacklogView.measure,
@@ -449,10 +472,19 @@ function reliabilitySettings(
   measure: ReliabilityMeasure,
   given: Record<string, unknown>,
 ): ReliabilityChartSettings {
-  const { asset } = exactly(given.filters, ["asset"], "filters");
+  const { filters } = given;
+  const typed = isObject(filters) && Object.hasOwn(filters, "asset_type");
+  const { asset, asset_type } = exactly<"asset" | "asset_type">(
+    filters,
+    typed ? ["asset", "asset_type"] : ["asset"],
+    "filters",
+  );
   return {
     measure,
-    filters: { asset: uuidOrNull(asset, "filters") },
+    filters: {
+      asset: uuidOrNull(asset, "filters"),
+      ...(typed && { asset_type: uuidOrNull(asset_type, "filters") }),
+    },
     ...datedParts(given, RELIABILITY_MEASURES[measure]),
   };
 }
@@ -544,6 +576,7 @@ function withDetails(
   return read;
 }
 
+/** One chart alone. It may follow a shared period only its report can supply. */
 export function parseReportChart(value: unknown): ReportChart {
   const given = exactly(
     value,
@@ -619,6 +652,13 @@ export function parseReportChart(value: unknown): ReportChart {
   );
 }
 
+/** A chart kept outside any report, which has no shared period to follow. */
+export function parseStandaloneReportChart(value: unknown): ReportChart {
+  const chart = parseReportChart(value);
+  if (chart.dates?.kind === "inherit") throw new ReportProblem("dates");
+  return chart;
+}
+
 function chartsOf(value: unknown): ReportChart[] {
   const charts = unique(
     listOf(value, parseReportChart, "charts"),
@@ -630,14 +670,27 @@ function chartsOf(value: unknown): ReportChart[] {
   return charts;
 }
 
+const lacksDates = ({ charts, dates }: ReportDefinition): boolean =>
+  !dates && charts.some((chart) => chart.dates?.kind === "inherit");
+
 export function parseReportDefinition(value: unknown): ReportDefinition {
-  if (!isObject(value) || !Object.hasOwn(value, "pages"))
-    return {
-      charts: chartsOf(exactly(value, ["charts"], "definition").charts),
-    };
-  const given = exactly(value, ["charts", "pages"], "definition");
+  const has = (key: "pages" | "dates") =>
+    isObject(value) && Object.hasOwn(value, key);
+  const given = exactly(
+    value,
+    ["charts", ...(["pages", "dates"] as const).filter(has)],
+    "definition",
+  );
   const charts = chartsOf(given.charts);
-  return { charts, pages: parseReportPages(given.pages, charts) };
+  const definition: ReportDefinition = {
+    charts,
+    ...(has("pages") && { pages: parseReportPages(given.pages, charts) }),
+    ...(has("dates") && {
+      dates: inField("dates", () => parseReportDates(given.dates)),
+    }),
+  };
+  if (lacksDates(definition)) throw new ReportProblem("dates");
+  return definition;
 }
 
 /** The chart without the author's title, notes, axis words or references. */
@@ -655,7 +708,7 @@ export function parseReportTemplateDefinition(
 ): ReportTemplateDefinition {
   if (!isObject(value)) throw new ReportProblem("definition");
   const { choose: asked, ...rest } = value;
-  const { charts, pages } = parseReportDefinition(rest);
+  const { charts, pages, dates } = parseReportDefinition(rest);
   if (
     pages &&
     JSON.stringify(pages) !== JSON.stringify(blankReportPages(pages))
@@ -684,6 +737,7 @@ export function parseReportTemplateDefinition(
   return {
     charts,
     ...(pages && { pages }),
+    ...(dates && { dates }),
     choose: unique(choose, (each) => `${each.chart}:${each.field}`, "choose"),
   };
 }
@@ -942,7 +996,9 @@ export const showReportChartAs = (
   presentation: oneOf(presentation, reportPresentations(chart), "presentation"),
 });
 
-type ChartFilters = Partial<Record<ReportFilterField, string | null>>;
+type ChartFilters = Partial<
+  Record<ReportFilterField | ReportRecordField, string | null>
+>;
 type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
 
 const recordFields = ({
@@ -970,8 +1026,10 @@ export function filterReportChart(
   changes: ChartFilters,
 ): ReportChart {
   const own: ChartFilters = Object.fromEntries(
-    Object.entries(changes).filter(([field]) =>
-      Object.hasOwn(chart.filters, field),
+    Object.entries(changes).filter(
+      ([field]) =>
+        Object.hasOwn(chart.filters, field) ||
+        recordFields(chart).some((known) => known === field),
     ),
   );
   if (isReportReliabilityChart(chart))
@@ -995,6 +1053,7 @@ export function resolveReportDefinition(
   const { charts, pages } = definition;
   if (!pages || pages.filters.length === 0) return definition;
   return {
+    ...definition,
     charts: charts.map((chart) =>
       filterReportChart(
         chart,
@@ -1007,6 +1066,21 @@ export function resolveReportDefinition(
     ),
     pages: { ...pages, filters: [] },
   };
+}
+
+/**
+ * One of the report's charts as the report shows it, to use outside it. A
+ * shared period it follows becomes its own and still moves on with the days.
+ */
+export function standaloneReportChart(
+  report: ReportDefinition,
+  id: string,
+): ReportChart | null {
+  const { charts, dates } = resolveReportDefinition(report);
+  const chart = charts.find((each) => each.id === id);
+  if (!chart) return null;
+  const follows = chart.dates === null || chart.dates.kind === "inherit";
+  return dates && follows ? { ...chart, dates: { kind: "own", dates } } : chart;
 }
 
 /** Every record the report's charts and shared filters name. */
@@ -1022,7 +1096,7 @@ export const reportDefinitionRecords = ({
 
 /** Gives copied charts new ids, and the pages that place them the same ones. */
 export function duplicateReport(
-  { charts, pages }: ReportDefinition,
+  { charts, pages, dates }: ReportDefinition,
   newId: () => string,
 ): ReportDefinition {
   const ids = new Map(charts.map(({ id }) => [id, newId()]));
@@ -1032,6 +1106,7 @@ export function duplicateReport(
       id: ids.get(chart.id) ?? newId(),
     })),
     ...(pages && { pages: copyReportPages(pages, ids, newId) }),
+    ...(dates && { dates }),
   };
 }
 
@@ -1043,7 +1118,7 @@ export function reportTemplateOf(
   definition: ReportDefinition,
   newId: () => string,
 ): ReportTemplateDefinition {
-  const { charts, pages } = duplicateReport(
+  const { charts, pages, dates } = duplicateReport(
     resolveReportDefinition(definition),
     newId,
   );
@@ -1058,6 +1133,7 @@ export function reportTemplateOf(
       );
     }),
     ...(pages && { pages: blankReportPages(pages) }),
+    ...(dates && { dates }),
     choose,
   };
 }
@@ -1137,8 +1213,10 @@ export function applyReportView(
     if (!shown) return null;
     seen.push(shown);
   }
-  return view.charts.every(({ id }) => seen.some((chart) => chart.id === id))
-    ? { ...definition, charts: seen }
+  const viewed = { ...definition, charts: seen };
+  return !lacksDates(viewed) &&
+    view.charts.every(({ id }) => seen.some((chart) => chart.id === id))
+    ? viewed
     : null;
 }
 
@@ -1152,10 +1230,19 @@ export interface ReportPage {
   next: number;
 }
 
+/** The dates a Backlog chart covers, and the same chart at the earlier close. */
+export interface ReportResultPeriod {
+  dates: ReportPeriodDates;
+  /** Null when nothing is compared. */
+  previous: ReportBacklogReading | null;
+}
+
 export interface ReportBacklogResult {
   source: "backlog";
   chart: ReportBacklogChart;
   backlog: Backlog;
+  /** Left out when the chart is live. */
+  period?: ReportResultPeriod;
   page?: ReportPage;
 }
 export interface ReportComplianceResult {
@@ -1170,13 +1257,21 @@ export interface ReportComplianceResult {
 export type ReportUnavailableReason =
   | "before_history"
   | "incomplete_history"
-  | "dates_not_reached";
+  | "dates_not_reached"
+  /** The period starts and ends at the same instant. */
+  | "empty_period";
 export interface ReportUnavailableResult {
   source: "unavailable";
   chart: ReportChart;
   as_of: string;
   reason: ReportUnavailableReason;
+  /** On missing Backlog history: when the site's records begin. */
+  recorded_from?: string | null;
+  period?: ReportResultPeriod;
 }
+export type ReportBacklogReading =
+  | ReportBacklogResult
+  | ReportUnavailableResult;
 export interface ReportReliabilityResult {
   source: "asset_stops";
   chart: ReportReliabilityChart;
@@ -1625,11 +1720,44 @@ export function reportEvidence(
   }
 }
 
-/** The result cut to its first `limit` rows; one that fits stays as it is. */
+/** The chart at the earlier close its result compares with, if it does. */
+export const previousReportResult = (
+  result: ReportResult,
+): ReportBacklogReading | null =>
+  result.source === "backlog" || result.source === "unavailable"
+    ? (result.period?.previous ?? null)
+    : null;
+
+/** The result, and the one it compares with, each cut to its first `limit` rows. */
+export function firstReportPage(
+  result: ReportBacklogReading,
+  limit: number,
+): ReportBacklogReading;
+export function firstReportPage(
+  result: ReportResult,
+  limit: number,
+): ReportResult;
 export function firstReportPage(
   result: ReportResult,
   limit: number,
 ): ReportResult {
+  const first = firstRows(result, limit);
+  if (first.source !== "backlog" && first.source !== "unavailable")
+    return first;
+  const { period } = first;
+  return period?.previous
+    ? {
+        ...first,
+        period: {
+          ...period,
+          previous: firstReportPage(period.previous, limit),
+        },
+      }
+    : first;
+}
+
+/** A result that fits stays as it is. */
+function firstRows(result: ReportResult, limit: number): ReportResult {
   if (result.source === "unavailable" || reportEvidence(result).length <= limit)
     return result;
   const { options, pivot, calculation } = result.chart;
@@ -1671,6 +1799,8 @@ export function firstReportPage(
 
 /** Which rows of a chart to send; without a group, the whole chart's. */
 export interface ReportEvidenceAsk {
+  /** Asks for the rows of `previousReportResult` instead. */
+  period?: "previous" | undefined;
   group?: { key: string | null } | undefined;
   from: number;
   limit: number;
@@ -1917,6 +2047,25 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
   }
 }
 
+function resultPeriodOf(
+  value: unknown,
+  chart: ReportChart,
+): { period?: ReportResultPeriod } {
+  if (value === undefined) return {};
+  if (!isObject(value) || !isReportBacklogChart(chart))
+    throw new SessionViewError("period is not a Backlog chart's");
+  const dates = parsePeriodDates(value.dates);
+  if (value.previous === null) return { period: { dates, previous: null } };
+  const previous = parseReportResult(value.previous);
+  if (
+    (previous.source !== "backlog" && previous.source !== "unavailable") ||
+    previous.period ||
+    previous.chart.id !== chart.id
+  )
+    throw new SessionViewError("period.previous is not its chart's");
+  return { period: { dates, previous } };
+}
+
 function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
   const chart = parseReportChart(value.chart);
@@ -1927,9 +2076,21 @@ function parseReportResult(value: unknown): ReportResult {
       as_of: timeOf(value.as_of, "result.as_of"),
       reason: oneOf(
         value.reason,
-        ["before_history", "incomplete_history", "dates_not_reached"],
+        [
+          "before_history",
+          "incomplete_history",
+          "dates_not_reached",
+          "empty_period",
+        ],
         "source",
       ),
+      ...(value.recorded_from !== undefined && {
+        recorded_from:
+          value.recorded_from === null
+            ? null
+            : timeOf(value.recorded_from, "result.recorded_from"),
+      }),
+      ...resultPeriodOf(value.period, chart),
     };
   if (value.source !== REPORT_MEASURES[chart.measure].source)
     throw new SessionViewError("result is not from its chart's source");
@@ -1960,6 +2121,7 @@ function parseReportResult(value: unknown): ReportResult {
       source: "backlog",
       chart,
       backlog: parseBacklog(value.backlog),
+      ...resultPeriodOf(value.period, chart),
       ...page,
     };
   const compliance = parsePmComplianceCyclesAnswer(value.compliance);

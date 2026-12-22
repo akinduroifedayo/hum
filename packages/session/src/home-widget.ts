@@ -8,13 +8,15 @@ import { isHomeLayoutRevision } from "./home-layout.ts";
 import { isObject } from "./parse.ts";
 import {
   filterReportChart,
+  isReportBacklogChart,
   parseReportChart,
+  parseStandaloneReportChart,
   projectReportChart,
   type ReportChart,
   type ReportDefinition,
   type ReportProjection,
   type ReportResult,
-  resolveReportDefinition,
+  standaloneReportChart,
 } from "./report-builder.ts";
 import { fitReportPages } from "./report-pages.ts";
 import {
@@ -57,7 +59,7 @@ export function parseSaveHomeWidget(id: string, body: unknown): SaveHomeWidget {
   const given = exactly(body, ["revision", "chart", "home"], "definition");
   const { revision } = given;
   if (!isHomeLayoutRevision(revision)) throw new ReportProblem("revision");
-  const chart = parseReportChart(given.chart);
+  const chart = parseStandaloneReportChart(given.chart);
   if (chart.id !== id) throw new ReportProblem("id");
   if (!isNamed(chart)) throw new ReportProblem("name");
   const fields = compatibleFields(chart);
@@ -160,8 +162,8 @@ export const homeWidgetCard = (
   );
 
 /**
- * A copy of a report's chart, with the filters the report shows it with, to
- * save as widget `id`. Apply a named view first to keep that view's filters.
+ * A copy of a report's chart, with the filters and period the report shows it
+ * with, to save as widget `id`. Apply a named view first to keep that view's.
  */
 export function homeWidgetFromReport(
   report: ReportDefinition,
@@ -169,9 +171,7 @@ export function homeWidgetFromReport(
   id: string,
   title: string,
 ): HomeWidgetSettings | null {
-  const chart = resolveReportDefinition(report).charts.find(
-    (each) => each.id === chartId,
-  );
+  const chart = standaloneReportChart(report, chartId);
   return chart ? { chart: { ...chart, id, title }, home: [] } : null;
 }
 
@@ -182,7 +182,8 @@ export const duplicateHomeWidget = (
 
 /**
  * The report with a copy of the widget as it shows now, or a new report of
- * only that. Shared filters pass the copy by, so its result stays the same.
+ * only that. Shared filters and dates pass the copy by, so its result stays
+ * the same.
  */
 export function copyHomeWidgetToReport(
   widget: HomeWidgetSettings,
@@ -190,11 +191,17 @@ export function copyHomeWidgetToReport(
   report: ReportDefinition | null,
   newId: () => string,
 ): ReportDefinition {
-  const chart = { ...resolveHomeWidget(widget, home), id: newId() };
+  const shown = resolveHomeWidget(widget, home);
+  const id = newId();
+  const chart: ReportChart =
+    report?.dates && isReportBacklogChart(shown) && shown.dates === null
+      ? { ...shown, id, dates: { kind: "live" } }
+      : { ...shown, id };
   const charts = [...(report?.charts ?? []), chart];
-  if (!report?.pages) return { charts };
+  if (!report?.pages) return { ...report, charts };
   const pages = fitReportPages(report.pages, charts);
   return {
+    ...report,
     charts,
     pages: {
       ...pages,

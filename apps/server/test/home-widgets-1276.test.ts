@@ -10,7 +10,9 @@ import {
   type HomeFilters,
   type HomePin,
   type HomeWidget,
+  homeReportPinCard,
   homeWidgetCard,
+  homeWidgetFromReport,
   newReportChart,
   openingPmComplianceView,
   type PmComplianceViewSettings,
@@ -18,17 +20,20 @@ import {
   parseHomeLayout,
   parseHomePin,
   parseHomePins,
+  parseHomeReportPin,
   parseHomeWidget,
   parseHomeWidgets,
   parsePmComplianceAnswer,
   parseReportEvidencePage,
   parseReportRun,
+  parseSavedReportDraft,
   pmComplianceSummaryQuery,
   pmDay,
   pmIsoDay,
   pmPinCard,
   projectReportChart,
   type ReportChart,
+  type ReportDefinition,
   siteToday,
 } from "@hum/session";
 import {
@@ -442,6 +447,114 @@ it("copies a widget to a report with the same result, and links neither to the o
   );
   assert.deepEqual(await totals([next]), [5]);
   assert.deepEqual(await reported(), [20]);
+});
+
+it("moves a report's shared period on with the days, copied or linked, and links only what is published", async () => {
+  const done = (res: Reply) => {
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body;
+  };
+  const report_id = randomUUID();
+  const chart = {
+    ...costOf(randomUUID(), null),
+    dates: { kind: "inherit" },
+  } as ReportChart;
+  const over = (days: number): ReportDefinition => ({
+    charts: [chart],
+    dates: { period: { kind: "rolling", days }, comparison: { kind: "none" } },
+  });
+  const content = { name: "Shared dates", definition: over(22) };
+  done(
+    await call(phone, "PUT", at(`reports/${report_id}`), {
+      ...content,
+      revision: 0,
+    }),
+  );
+
+  const id = randomUUID();
+  const refused = await save(id, chart);
+  assert.deepEqual(refusal(refused), [
+    400,
+    { error: "bad_request", field: "dates" },
+  ]);
+  const made = homeWidgetFromReport(content.definition, chart.id, id, "Copy");
+  assert.ok(made);
+  const copy = saved(await save(id, made.chart, { title: "Copy" }));
+
+  const pin_id = randomUUID();
+  const readPin = (body: unknown) => {
+    const pin = parseHomeReportPin(body);
+    assert.ok(pin.state === "available");
+    return pin;
+  };
+  const pinAt = at(`home-report-pins/${pin_id}`);
+  const source = { report_id, chart_id: chart.id };
+  const add = async () =>
+    readPin(done(await call(phone, "PUT", pinAt, source)));
+  const pin = await add();
+  const both = async () => {
+    const { results } = await run({ kind: "home", widgets: [id, pin_id] });
+    return {
+      results,
+      totals: results.map((each) => projectReportChart(each).total.value),
+    };
+  };
+  assert.deepEqual((await both()).totals, [25, 25]);
+  clock = START + 15 * DAY;
+  const later = await both();
+  assert.deepEqual(later.totals, [13, 13]);
+
+  const draft = randomUUID();
+  const { revision } = parseSavedReportDraft(
+    done(
+      await call(phone, "PUT", at(`report-drafts/${draft}`), {
+        ...content,
+        definition: over(40),
+        report_id,
+        base: 1,
+        revision: 0,
+      }),
+    ),
+  );
+  assert.deepEqual(await add(), pin);
+  assert.deepEqual((await both()).totals, [13, 13]);
+  done(
+    await call(phone, "POST", at(`report-drafts/${draft}/publish`), {
+      revision,
+    }),
+  );
+  const published = await add();
+  assert.equal(homeReportPinCard(pin, {}, later.results).state, "shown");
+  assert.equal(homeReportPinCard(published, {}, later.results).state, "unread");
+  assert.deepEqual((await both()).totals, [13, 25]);
+  assert.deepEqual(await widgets(), [copy]);
+  assert.equal((await call(phone, "DELETE", pinPath(pin_id))).status, 204);
+});
+
+it("takes a widget filtered by one of the company's equipment types, and no other", async () => {
+  const type = await withActor(h.pool, h.admin, async (tx) => {
+    const { rows } = await tx.client.query<{ organisation_id: string }>(
+      "SELECT organisation_id FROM site WHERE id = $1",
+      [site],
+    );
+    const values = {
+      organisation_id: rows[0]?.organisation_id,
+      name: "Example Widget Press",
+    };
+    return (await createRecord(tx, "asset_type", values)).id as string;
+  });
+  const stops = (id: string, asset_type: string) =>
+    filterReportChart(newReportChart(id, "downtime"), { asset_type });
+  const id = randomUUID();
+  const widget = saved(await save(id, stops(id, type)));
+  assert.partialDeepStrictEqual(widget.chart.filters, { asset_type: type });
+  const { results } = await runWidgets([widget]);
+  assert.equal(homeWidgetCard(widget, {}, results).state, "shown");
+  const other = randomUUID();
+  assert.deepEqual(refusal(await save(other, stops(other, randomUUID()))), [
+    409,
+    { error: "record_not_here" },
+  ]);
 });
 
 it("answers a repeated save, and refuses one over a newer widget", async () => {

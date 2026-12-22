@@ -115,6 +115,7 @@ export * from "./report-chart-calculation.ts";
 export * from "./report-chart-details.ts";
 export * from "./report-chart-options.ts";
 export * from "./report-connections.ts";
+export * from "./report-draft.ts";
 export * from "./report-edits.ts";
 export * from "./report-formula.ts";
 export * from "./report-formula-library.ts";

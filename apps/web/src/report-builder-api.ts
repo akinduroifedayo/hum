@@ -1,4 +1,5 @@
 import {
+  parseReportDraftReply,
   parseReportEvidencePage,
   parseReportGrants,
   parseReportRun,
@@ -10,6 +11,7 @@ import {
   parseSavedReportTemplates,
   parseSavedReportView,
   parseSavedReportViews,
+  type ReportDraftAsk,
   type ReportEvidenceAsk,
   type ReportGrantAccess,
   type ReportRunSource,
@@ -35,6 +37,13 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
         at(site, "reports", id),
         { method: "PUT", body: report },
         parseSavedReport,
+      ),
+    /** Asks the site's AI for a chart or formula. Nothing is saved. */
+    ask: (site: string, ask: ReportDraftAsk, signal?: AbortSignal) =>
+      call(
+        at(site, "report-drafts", "ask"),
+        { method: "POST", body: ask, signal },
+        parseReportDraftReply,
       ),
     /** Unpublished changes to recover, on any device. */
     drafts: (site: string) =>
@@ -127,13 +136,14 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       site: string,
       id: string,
       chart: string,
-      { group, from, limit }: ReportEvidenceAsk,
+      { period, group, from, limit }: ReportEvidenceAsk,
     ) => {
       const query = new URLSearchParams({
         chart,
         from: String(from),
         limit: String(limit),
       });
+      if (period) query.set("period", period);
       if (group) query.set("group", group.key ?? "");
       return call(
         `${at(site, "report-runs", id, "evidence")}?${query}`,

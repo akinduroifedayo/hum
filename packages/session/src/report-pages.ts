@@ -90,9 +90,12 @@ export interface ReportPages {
 
 interface PlacedChart {
   readonly id: string;
-  readonly dates: object | null;
+  readonly dates: { readonly kind: string } | null;
   readonly filters: object;
 }
+
+const hasDates = ({ dates }: PlacedChart) =>
+  dates !== null && dates.kind !== "live";
 
 const DEFAULT_SIZE: ReportBlockSize = { columns: 6, rows: 4 };
 
@@ -253,10 +256,7 @@ export function parseReportPages(
       const link = exactly(each, ["from", "report", "pass"], "pages");
       const pass = exactly(link.pass, ["dates", "filters"], "pages");
       const from = chartAt(link.from);
-      if (
-        typeof pass.dates !== "boolean" ||
-        (pass.dates && from.dates === null)
-      )
+      if (typeof pass.dates !== "boolean" || (pass.dates && !hasDates(from)))
         throw new ReportProblem("pages");
       return {
         from: from.id,
@@ -417,7 +417,7 @@ export function fitReportPages(
             {
               ...link,
               pass: {
-                dates: link.pass.dates && from.dates !== null,
+                dates: link.pass.dates && hasDates(from),
                 filters: link.pass.filters.filter((field) =>
                   Object.hasOwn(from.filters, field),
                 ),

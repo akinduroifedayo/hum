@@ -596,6 +596,7 @@ it("reads nothing for a run cancelled before its worker starts", async () => {
       work = job;
     },
     backlog: {
+      readClose: backlog.readClose,
       read: (...asked) => {
         reads += 1;
         return backlog.read(...asked);

@@ -268,6 +268,8 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/report-drafts/:id": read,
   "DELETE /api/sites/:siteId/report-drafts/:id": read,
   "POST /api/sites/:siteId/report-drafts/:id/publish": read,
+  // Asks the site's AI for a chart or formula and saves nothing.
+  "POST /api/sites/:siteId/report-drafts/ask": read,
   "GET /api/sites/:siteId/report-templates": read,
   "PUT /api/sites/:siteId/report-templates/:id": read,
   // A person's own formulas, held to them by `report-formulas.ts`.

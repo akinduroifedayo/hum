@@ -35,9 +35,12 @@ import {
   parseReportComparison,
   type ReportClock,
   type ReportComparison,
+  type ReportDates,
   type ReportEffectiveDates,
   type ReportEffectivePeriod,
+  type ReportPeriod,
   resolveReportDates,
+  widgetDatesIn,
 } from "./report-period.ts";
 import { siteDayBoundary } from "./sites.ts";
 
@@ -231,20 +234,32 @@ export function reportCalculationFigures(
   };
 }
 
+function periodOf(
+  { dates }: ReportChart,
+  dashboard: ReportDates | null,
+): ReportPeriod | null {
+  switch (dates?.kind) {
+    case "days":
+      return { kind: "rolling", days: dates.days };
+    case "fixed":
+      return dates;
+    default:
+      return widgetDatesIn(dates, dashboard)?.period ?? null;
+  }
+}
+
 /** The periods the chart's calculation compares; null when it compares none. */
 export function reportCalculationDates(
-  { calculation, dates }: ReportChart,
+  chart: ReportChart,
   clock: ReportClock,
+  dashboard: ReportDates | null = null,
 ): ReportEffectiveDates | null {
-  if (!calculation || calculation.comparison.kind === "none" || !dates)
-    return null;
-  return resolveReportDates(
-    {
-      period:
-        dates.kind === "days" ? { kind: "rolling", days: dates.days } : dates,
-      comparison: calculation.comparison,
-    },
-    clock,
+  const { calculation } = chart;
+  if (!calculation || calculation.comparison.kind === "none") return null;
+  const period = periodOf(chart, dashboard);
+  return (
+    period &&
+    resolveReportDates({ period, comparison: calculation.comparison }, clock)
   );
 }
 
