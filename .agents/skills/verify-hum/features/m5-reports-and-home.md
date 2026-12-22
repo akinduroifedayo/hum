@@ -11,12 +11,12 @@ Use the [verification fixture and accounts](README.md) on a disposable D02 insta
 2. If the fixture has dated Backlog history, inspect the comparison and check each period's records. On a fresh fixture, verify the missing-history state when the earlier period is unavailable. Keep missing history separate from a successful zero and from an unchanged count.
 3. In PM compliance, select a date range and inspect the current and previous periods. Check the dates, the on-time and due counts, and the counted cycles available to the reader. Capture the missing-history state if the selected dates predate the fixture's records.
 
-Read back `GET /api/sites/:siteId/backlog`, `GET /api/sites/:siteId/backlog/change?from=<date>`, or `GET /api/sites/:siteId/pm-compliance` with the same site and relevant date parameters. The [web report selector](../../../../apps/web/src/reports/ReportViews.tsx) and [phone shell](../../../../apps/mobile/src/shell/PhoneShell.tsx) define these entry points.
+Read back `GET /api/sites/:siteId/backlog`, `GET /api/sites/:siteId/backlog/change`, or `GET /api/sites/:siteId/pm-compliance` with the same site and relevant date parameters. The [web report selector](../../../../apps/web/src/reports/ReportViews.tsx) and [phone shell](../../../../apps/mobile/src/shell/PhoneShell.tsx) define these entry points.
 
 ## My requests on phone Home
 
 1. Sign in as the base fixture's Requester, Owen Clarke (`owen.clarke@example.test`), at D02. Open **Home**, then **My requests** or an individual request row on Home. Check the seeded Sent, Approved, Merged and Rejected examples. Read back `GET /api/sites/:siteId/my-requests` as Owen.
-2. In a separate Priya session, make a visible update to one of Owen's requests through Requests triage. Refresh Owen's Home without opening the updated request first. Check its unread marker and accessible row announcement. Open the request, return, and verify the marker clears.
+2. In a separate Priya session, make a visible update to one of Owen's requests through Requests triage. Send the phone app to the background and bring it back to sync Owen's Home without opening the updated request first. Check its unread marker and accessible row announcement. Open the request, return, and verify the marker clears.
 3. Check that any linked work-order status is limited to the permitted status text. Confirm private notes and other people's requests are absent. Record the result separately from the signed-in report checks.
 
 The [Requester Home model](../../../../apps/mobile/src/home/role-today.ts), [request screen](../../../../apps/mobile/src/requests/MyRequests.tsx) and [requester API test](../../../../apps/server/test/my-requests-1309.test.ts) cover the row state and the read boundary.
