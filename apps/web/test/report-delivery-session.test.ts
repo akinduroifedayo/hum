@@ -4,6 +4,7 @@ import {
   filterBacklog,
   measureBacklogBy,
   openingBacklogView,
+  openingPmComplianceView,
   parseStartReportRun,
   type ReportDeliveries,
   type ReportExport,
@@ -575,8 +576,12 @@ describe("an export after a reload", () => {
 });
 
 describe("the standard report screens' export", () => {
+  const { range, filters: unfiltered } = openingPmComplianceView;
+
   it("asks for what the screen shows, in a form Hum accepts", () => {
-    const accepted = ({ source }: { source: ReportRunSource }) => {
+    const accepted = (report: { source: ReportRunSource } | null) => {
+      assert.ok(report);
+      const { source } = report;
       const read = parseStartReportRun({ id: id(10), source });
       assert.deepEqual(read.source, source);
       assert.ok(read.source.kind === "definition");
@@ -585,19 +590,33 @@ describe("the standard report screens' export", () => {
       return chart;
     };
     assert.deepEqual(
-      accepted(complianceReport({ kind: "days", days: 90 })).dates,
+      accepted(
+        complianceReport({
+          range: { kind: "days", days: 90 },
+          filters: unfiltered,
+        }),
+      ).dates,
       { kind: "days", days: 90 },
     );
     assert.deepEqual(
       accepted(
         complianceReport({
-          kind: "dates",
-          from: "2026-11-01",
-          to: "2026-11-30",
+          range: { kind: "dates", from: "2026-11-01", to: "2026-11-30" },
+          filters: unfiltered,
         }),
       ).dates,
       { kind: "fixed", from: "2026-11-01", to: "2026-11-30" },
     );
+    for (const crew of [id(5), "none"])
+      assert.deepEqual(
+        accepted(
+          complianceReport({
+            range,
+            filters: { ...unfiltered, asset: id(4), crew },
+          }),
+        ).filters,
+        { asset: id(4), crew },
+      );
     const { measure, filters } = accepted(
       backlogScreenReport(
         filterBacklog(
@@ -614,6 +633,14 @@ describe("the standard report screens' export", () => {
       priority: "1",
       assignee: null,
     });
+  });
+
+  it("offers no PM compliance file wider than the screen", () => {
+    for (const field of ["location", "plan"] as const)
+      assert.equal(
+        complianceReport({ range, filters: { ...unfiltered, [field]: id(6) } }),
+        null,
+      );
   });
 });
 

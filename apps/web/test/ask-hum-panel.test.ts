@@ -16,6 +16,7 @@ import {
   sampleSession,
 } from "@hum/session";
 import ts from "typescript";
+import { type AskLeaving, askLeave } from "../src/ask/ask-leave.ts";
 import {
   type Asked,
   type AskNow,
@@ -916,6 +917,88 @@ describe("a Discard prompt between a citation and its job", () => {
   });
 });
 
+describe("the leave prompt while access is checked", () => {
+  async function leaving() {
+    const { talk, open } = setup();
+    await open(line3, jobs("1"));
+    const answers: ((stands: boolean) => void)[] = [];
+    const held = {
+      ...talk,
+      confirm: () =>
+        new Promise<boolean>((resolve) => {
+          answers.push(resolve);
+        }),
+    };
+    const asked: Asked = { talk: held, orderId: "1", review: null };
+    const drawn: (AskLeaving | null)[] = [];
+    const told: string[] = [];
+    const runs = {
+      now: { talk: held, online: true, mayDraft: true },
+      show: ({ orderId }: Asked) => told.push(`show ${orderId}`),
+      refuse: ({ orderId }: Asked) => told.push(`refuse ${orderId}`),
+    };
+    const prompt = askLeave((next) => drawn.push(next));
+    const leave = (which = asked) => prompt.leave("Leave?", which, () => runs);
+    return { answers, asked, drawn, told, prompt, leave };
+  }
+
+  it("stays up, checking, until the server answers", async () => {
+    const { answers, asked, drawn, told, leave } = await leaving();
+    const done = leave();
+    assert.deepEqual(drawn, [{ intro: "Leave?", asked, checking: true }]);
+    assert.deepEqual(told, []);
+    answers[0]?.(true);
+    await done;
+    assert.equal(drawn.at(-1), null);
+    assert.deepEqual(told, ["show 1"]);
+  });
+
+  it("asks and opens once for a double click", async () => {
+    const { answers, told, leave } = await leaving();
+    const both = [leave(), leave()];
+    assert.equal(answers.length, 1);
+    answers[0]?.(true);
+    await Promise.all(both);
+    assert.deepEqual(told, ["show 1"]);
+  });
+
+  it("keeps the page and says why when access is gone", async () => {
+    const { answers, drawn, told, leave } = await leaving();
+    const done = leave();
+    answers[0]?.(false);
+    await done;
+    assert.equal(drawn.at(-1), null);
+    assert.deepEqual(told, ["refuse 1"]);
+  });
+
+  it("does nothing more after Keep editing, whatever the server says", async () => {
+    for (const stands of [true, false]) {
+      const { answers, drawn, told, prompt, leave } = await leaving();
+      const done = leave();
+      prompt.cancel();
+      assert.equal(drawn.at(-1), null);
+      answers[0]?.(stands);
+      await done;
+      assert.deepEqual(told, []);
+    }
+  });
+
+  it("doesn't let a cancelled check close or answer the next prompt", async () => {
+    const { answers, asked, drawn, told, prompt, leave } = await leaving();
+    const first = leave();
+    prompt.cancel();
+    const next = { ...asked, orderId: "2" };
+    const second = leave(next);
+    answers[0]?.(true);
+    await first;
+    assert.equal(drawn.at(-1)?.asked, next);
+    assert.deepEqual(told, []);
+    answers[1]?.(true);
+    await second;
+    assert.deepEqual(told, ["show 2"]);
+  });
+});
+
 describe("the ways into Ask Hum", () => {
   const bar = (narrow: boolean, ask: unknown) =>
     renderToStaticMarkup(
@@ -1016,29 +1099,39 @@ describe("the ways into Ask Hum", () => {
   });
 
   it("asks the server again after any prompt, before the page is left", () => {
-    assert.match(shell, /else if \(held\) void resumeAsked\(asked\);/);
-    const resume = shell.slice(
-      shell.indexOf("const resumeAsked = "),
-      shell.indexOf("const showAskedSafely = "),
+    assert.match(
+      shell,
+      /else if \(held\)\s+void resumeAsked\(\s+isLeaveGuarded\(page\)\s+\? leaveIntro\(page, site\.name\)\s+: requestLinksCopy\.leaveBody,\s+asked,\s+\);/,
     );
     assert.match(
-      resume,
-      /await askedStillStands\(asked, \(\) => askRunsRef\.current\.now\);\s+if \(stands\) askRunsRef\.current\.show\(asked\);\s+else askRunsRef\.current\.refuse\(asked\);/,
+      shell,
+      /askPrompt\.leave\(intro, asked, \(\) => askRunsRef\.current\)/,
     );
   });
 
   it("asks before a close-out or problem report being typed is replaced", () => {
     assert.match(
       shell,
-      /const draft = stays \? null : unsavedDraft\(\);\s+if \(draft\) setAskLeaving\(\{ draft, asked \}\);/,
+      /const draft = stays \? null : unsavedDraft\(\);\s+if \(draft\)\s+setAskLeaving\(\{ intro: draftLeaveIntro\(draft\), asked, checking: false \}\);/,
     );
-    const at = shell.indexOf("intro={draftLeaveIntro(");
+    const at = shell.indexOf("intro={askLeaving.intro}");
     assert.ok(at >= 0);
     const dialog = shell.slice(at, shell.indexOf("/>", at));
-    assert.match(dialog, /onStay=\{\(\) => setAskLeaving\(null\)\}/);
     assert.match(
       dialog,
-      /onLeave=\{\(\) => \{\s+setAskLeaving\(null\);\s+void resumeAsked\(askLeaving\.asked\);/,
+      /checking=\{\s*askLeaving\.checking \? t\("web\.ask\.checking"\) : undefined\s*\}/,
+    );
+    assert.match(dialog, /onStay=\{askPrompt\.cancel\}/);
+    assert.match(
+      dialog,
+      /onLeave=\{\(\) =>\s+void resumeAsked\(askLeaving\.intro, askLeaving\.asked\)\s+\}/,
+    );
+  });
+
+  it("checks again between the overview, a custom report and a snapshot", () => {
+    assert.match(
+      shell,
+      /reportView: reportPage\s+\? JSON\.stringify\(\[\s+reportPage\.kind,/,
     );
   });
 
@@ -1056,7 +1149,7 @@ describe("the ways into Ask Hum", () => {
   it("closes the draft's form when the page changes", () => {
     assert.match(
       shell,
-      /const setPage = useCallback\(\(next: ShellPage\) => \{\s*setAskReview\(null\);/,
+      /const setPage = useCallback\(\s*\(next: ShellPage\) => \{\s*setAskReview\(null\);\s*askPrompt\.cancel\(\);/,
     );
   });
 });

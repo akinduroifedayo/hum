@@ -85,8 +85,17 @@ describe("coming back to Home", () => {
   });
 
   it("still offers Home after a work order opened from that report", () => {
-    // From the overview, Backlog and PM compliance.
-    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 3);
+    // From the overview, Backlog, PM compliance and a custom report.
+    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 4);
+    assert.doesNotMatch(
+      shell,
+      /showReportPlace\(reportSource\.place\);\s+return;/,
+    );
+    // The builder closes to its report without setPage, which forgets Home.
+    assert.match(
+      between("<ReportAuthoringPage", "onOpenReport="),
+      /setReportPlace\(\{ kind: "report", siteId: site\.id \}\);\s+void viewer\.recheck\(\);/,
+    );
     assert.match(
       shell,
       /if \(reportSource\.fromHome\)\s+setHomeSource\(\{\s+siteId: site\.id,\s+opened: "reports",/,
@@ -120,7 +129,7 @@ describe("coming back to Home", () => {
     assert.match(cited, /askPage === "home"\) openHomeOrder\(orderId\);/);
     assert.match(
       cited,
-      /reportView === "overview" &&\s+openOverviewOrder\s+\)\s+openOverviewOrder\(orderId\);/,
+      /!reportPage &&\s+reportView === "overview" &&\s+openOverviewOrder\s+\)\s+openOverviewOrder\(orderId\);/,
     );
   });
 });
