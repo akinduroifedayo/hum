@@ -12,6 +12,7 @@ import {
 import {
   groupReportChart,
   isReportBacklogChart,
+  isReportReliabilityChart,
   MAX_REPORT_NAME,
   projectReportChart,
   REPORT_MEASURES,
@@ -24,18 +25,37 @@ import {
   type ReportGap,
   type ReportGroup,
   type ReportProjection,
+  type ReportReliabilityChart,
+  type ReportReliabilityResult,
   type ReportResult,
   type ReportUnavailableReason,
   type ReportUnavailableResult,
   type ReportUnit,
   reportEvidence,
 } from "./report-builder.ts";
+import type { PivotLimit } from "./report-pivot.ts";
+import {
+  type DowntimeFigure,
+  type DowntimeHeatmap,
+  type DowntimePareto,
+  downtimeHeatmap,
+  downtimePareto,
+  reportDowntimeRecords,
+} from "./report-pivot-downtime.ts";
+import {
+  downtimeReadingWithin,
+  type ReliabilityEvent,
+  reliabilityEventsMs,
+  reliabilityPeriodDays,
+  weeklyTargetOver,
+} from "./report-reliability.ts";
 import { addDays, daysBetween, isoWeekday } from "./schedule.ts";
 
 export const MAX_REPORT_REFERENCES = 5;
 export const MAX_REPORT_CHART_POINTS = 120;
 export const MAX_REPORT_CHART_PARTS = 6;
 const MAX_SCALE = 1_000_000_000;
+const HOUR_MS = 3_600_000;
 
 export const reportChartViews = [
   "line",
@@ -45,6 +65,8 @@ export const reportChartViews = [
   "pie",
   "donut",
   "gauge",
+  "heatmap",
+  "pareto",
 ] as const;
 export type ReportChartView = (typeof reportChartViews)[number];
 
@@ -141,16 +163,31 @@ interface GaugeOptions extends Look {
   readonly references: readonly ReportReference[];
 }
 
-/** How a chart is drawn: settings only, never a record or an official target. */
-export type ReportChartOptions =
+/** Downtime by site day and shift. */
+interface HeatmapOptions extends Look {
+  readonly view: "heatmap";
+}
+
+/** Downtime by cause, longest first, with its running share. */
+interface ParetoOptions extends Look {
+  readonly view: "pareto";
+  /** Null shows every cause; shares are always of all of them. */
+  readonly limit: PivotLimit | null;
+}
+
+type SeriesOptions =
   | TrendOptions
   | ComboOptions
   | StackedOptions
   | PieOptions
   | GaugeOptions;
 
+/** How a chart is drawn: settings only, never a record or an official target. */
+export type ReportChartOptions = SeriesOptions | HeatmapOptions | ParetoOptions;
+
 export type ReportChartControl =
   | keyof Look
+  | "limit"
   | "interval"
   | "stack"
   | "amounts"
@@ -190,6 +227,8 @@ export const reportChartControls: Record<ReportChartView, Controls> = {
     basic: ["max", "labels"],
     advanced: [...lookControls, "references"],
   },
+  heatmap: { basic: ["labels"], advanced: lookControls },
+  pareto: { basic: ["limit", "labels"], advanced: lookControls },
 };
 
 export type ReportChartOptionsField = ReportChartControl | "view" | "options";
@@ -294,6 +333,14 @@ function gaugeMaxOf(value: unknown): number | null {
   return max;
 }
 
+function limitOf(value: unknown): PivotLimit | null {
+  if (value === null) return null;
+  const { keep, count } = exactly(value, ["keep", "count"], "limit");
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1)
+    throw new ReportChartOptionsProblem("limit");
+  return { keep: oneOf(keep, ["top", "bottom"], "limit"), count };
+}
+
 export function parseReportChartOptions(value: unknown): ReportChartOptions {
   if (!isObject(value)) throw new ReportChartOptionsProblem("options");
   const view = oneOf(value.view, reportChartViews, "view");
@@ -357,18 +404,31 @@ export function parseReportChartOptions(value: unknown): ReportChartOptions {
         max: gaugeMaxOf(given.max),
         references: referencesOf(given.references),
       };
+    case "heatmap":
+      return { ...look, view };
+    case "pareto":
+      return { ...look, view, limit: limitOf(given.limit) };
   }
 }
 
-/** The charts these views can draw; any other shows as a number, bars or a table. */
-type DrawnChart = ReportBacklogChart | ReportComplianceChart;
-const isDrawn = (chart: ReportChart): chart is DrawnChart =>
-  isReportBacklogChart(chart) || chart.measure === "pm_compliance";
+type DowntimeChart = ReportReliabilityChart & { readonly measure: "downtime" };
+const isDowntimeChart = (chart: ReportChart): chart is DowntimeChart =>
+  isReportReliabilityChart(chart) && chart.measure === "downtime";
 
+/** The charts these views can draw; any other shows as a number, bars or a table. */
+type DrawnChart = ReportBacklogChart | ReportComplianceChart | DowntimeChart;
+const isDrawn = (chart: ReportChart): chart is DrawnChart =>
+  isReportBacklogChart(chart) ||
+  chart.measure === "pm_compliance" ||
+  isDowntimeChart(chart);
+
+/** Stops of two assets add up; causes and shifts can share the same time. */
 const stacksFor = (chart: ReportChart): readonly ReportStack[] =>
   isReportBacklogChart(chart)
     ? REPORT_MEASURES[chart.measure].groups
-    : ["outcome"];
+    : isDowntimeChart(chart)
+      ? ["asset"]
+      : ["outcome"];
 
 function openingInterval({ dates }: ReportChart): ReportChartInterval {
   if (dates?.kind !== "days" && dates?.kind !== "fixed") return "week";
@@ -431,6 +491,10 @@ export function newReportChartOptions(
       return { ...look, view, amounts: "measure" };
     case "gauge":
       return { ...look, view, max: null, references: [] };
+    case "heatmap":
+      return { ...look, view };
+    case "pareto":
+      return { ...look, view, limit: null };
   }
 }
 
@@ -498,6 +562,8 @@ export function reportTemplateChartOptions(
   switch (options.view) {
     case "pie":
     case "donut":
+    case "heatmap":
+    case "pareto":
       return options;
     case "gauge":
       return { ...options, references: [] };
@@ -522,6 +588,7 @@ export type ReportChartProblemReason =
   | "not_offered"
   | "needs_dates"
   | "needs_group"
+  | "needs_interval"
   | "one_series"
   | "time_or_group"
   | "stack_not_offered"
@@ -554,6 +621,7 @@ export function reportChartProblems(
   ) => problems.push({ option, reason });
   const { dated } = REPORT_MEASURES[chart.measure];
   const grouped = chart.group !== null;
+  const downtime = isDowntimeChart(chart);
 
   switch (options.view) {
     case "line":
@@ -562,10 +630,22 @@ export function reportChartProblems(
     case "area":
     case "combo":
       if (!dated) add("view", "needs_dates");
+      else if (downtime && options.view === "combo") add("view", "not_offered");
+      else if (grouped) add("view", "one_series");
+      break;
+    case "heatmap":
+    case "pareto":
+      if (!downtime) add("view", "not_offered");
       else if (grouped) add("view", "one_series");
       break;
     case "stacked_bar":
-      if (options.interval === null) {
+      if (downtime && grouped) {
+        add("view", "one_series");
+        break;
+      }
+      if (downtime && options.interval === null) {
+        add("interval", "needs_interval");
+      } else if (options.interval === null) {
         if (!grouped) add("view", "needs_group");
       } else if (!dated) add("interval", "needs_dates");
       else if (grouped) add("interval", "time_or_group");
@@ -633,6 +713,7 @@ const problemTexts = perLanguage(
     not_offered: t("session.reportChart.problem.notOffered"),
     needs_dates: t("session.reportChart.problem.needsDates"),
     needs_group: t("session.reportChart.problem.needsGroup"),
+    needs_interval: t("session.reportChart.problem.needsInterval"),
     one_series: t("session.reportChart.problem.oneSeries"),
     time_or_group: t("session.reportChart.problem.timeOrGroup"),
     stack_not_offered: t("session.reportChart.problem.stackNotOffered"),
@@ -663,7 +744,7 @@ export const reportReferenceText = ({
 }: Pick<ReportReference, "label">): string =>
   t("session.reportChart.personalReference", { label });
 
-/** The site's current targets by measure: null is none set, absent is not known. */
+/** The site's current targets by measure, as entered: null is none set, absent is not known. */
 export type ReportOfficialTargets = Partial<
   Record<DrawnChart["measure"], number | null>
 >;
@@ -672,6 +753,7 @@ export type ReportChartTarget =
   | {
       kind: "official";
       direction: "at_least" | "at_most";
+      /** As judged: downtime's weekly target is scaled to the chart's days. */
       value: number;
       /** The whole site's number at its official precision, as judged. */
       actual: number | null;
@@ -687,23 +769,40 @@ const targetDirections: Record<DrawnChart["measure"], "at_least" | "at_most"> =
     backlog_count: "at_most",
     backlog_hours: "at_most",
     pm_compliance: "at_least",
+    downtime: "at_most",
   };
 
+/** Null when a weekly target has no days to be scaled to. */
+function appliedTarget(result: ReportResult, entered: number): number | null {
+  if (result.chart.measure !== "downtime") return entered;
+  return result.source === "asset_stops"
+    ? weeklyTargetOver(
+        entered,
+        reliabilityPeriodDays(result.reliability.period),
+      )
+    : null;
+}
+
 function targetOf(
-  chart: DrawnChart,
+  result: Readable | UnreadableResult,
   { view }: ReportChartOptions,
   { scope, total, gaps }: ReportProjection,
   targets: ReportOfficialTargets,
 ): ReportChartTarget {
+  const { chart } = result;
   const inParts =
     view === "stacked_bar" ||
     view === "pie" ||
     view === "donut" ||
+    view === "heatmap" ||
+    view === "pareto" ||
     (view !== "gauge" && chart.group !== null);
   if (scope === "subset" || inParts) return { kind: "subset" };
-  const value = targets[chart.measure];
-  if (value === undefined) return { kind: "unknown" };
-  if (value === null) return { kind: "none_set" };
+  const entered = targets[chart.measure];
+  if (entered === undefined) return { kind: "unknown" };
+  if (entered === null) return { kind: "none_set" };
+  const value = appliedTarget(result, entered);
+  if (value === null) return { kind: "unknown" };
   const direction = targetDirections[chart.measure];
   const actual = total.value;
   const official = { kind: "official", direction, value, actual } as const;
@@ -724,11 +823,14 @@ export const reportChartTarget = (
   options: ReportChartOptions,
   targets: ReportOfficialTargets,
 ): ReportChartTarget =>
-  isDrawn(result.chart)
-    ? targetOf(result.chart, options, projectReportChart(result), targets)
+  isDrawable(result)
+    ? targetOf(result, options, projectReportChart(result), targets)
     : { kind: "unknown" };
 
-type Readable = ReportBacklogResult | ReportComplianceResult;
+type DowntimeResult = ReportReliabilityResult & {
+  readonly chart: DowntimeChart;
+};
+type Readable = ReportBacklogResult | ReportComplianceResult | DowntimeResult;
 
 interface UnreadableResult extends ReportUnavailableResult {
   chart: DrawnChart;
@@ -751,12 +853,24 @@ const withCycles = (
   ...result,
   compliance: { ...result.compliance, cycles },
 });
+const withEvents = (
+  result: DowntimeResult,
+  events: ReliabilityEvent[],
+): DowntimeResult => ({
+  ...result,
+  reliability: { ...result.reliability, events },
+});
 
 function regroup(result: Readable, group: ReportGroup): Readable {
   const chart = groupReportChart(result.chart, group);
-  if (result.source === "backlog")
-    return isReportBacklogChart(chart) ? { ...result, chart } : result;
-  return chart.measure === "pm_compliance" ? { ...result, chart } : result;
+  switch (result.source) {
+    case "backlog":
+      return isReportBacklogChart(chart) ? { ...result, chart } : result;
+    case "asset_stops":
+      return isDowntimeChart(chart) ? { ...result, chart } : result;
+    case "pm_compliance":
+      return chart.measure === "pm_compliance" ? { ...result, chart } : result;
+  }
 }
 
 /** The part of a result that one group of it covers. */
@@ -766,9 +880,25 @@ function partIn(
   key: string | null,
 ): Readable {
   const grouped = regroup(result, group);
-  return grouped.source === "backlog"
-    ? withOrders(grouped, reportEvidence(grouped, { key }))
-    : withCycles(grouped, reportEvidence(grouped, { key }));
+  switch (grouped.source) {
+    case "backlog":
+      return withOrders(grouped, reportEvidence(grouped, { key }));
+    case "asset_stops":
+      return withEvents(grouped, reportEvidence(grouped, { key }));
+    case "pm_compliance":
+      return withCycles(grouped, reportEvidence(grouped, { key }));
+  }
+}
+
+function rowsOf(part: Readable): ReportChartMark["rows"] {
+  switch (part.source) {
+    case "backlog":
+      return part.backlog.orders;
+    case "asset_stops":
+      return part.reliability.events;
+    case "pm_compliance":
+      return part.compliance.cycles;
+  }
 }
 
 /** An exact amount as whole numbers, so it is rounded only once. */
@@ -788,6 +918,8 @@ function measured(part: Readable): Amount | null {
     const { counts, due } = pmComplianceTotals(part.compliance.cycles);
     return { n: 100 * counts.on_time, d: due };
   }
+  if (part.source === "asset_stops")
+    return { n: reliabilityEventsMs(part.reliability.events), d: HOUR_MS };
   const { orders } = part.backlog;
   return part.chart.measure === "backlog_count"
     ? { n: orders.length, d: 1 }
@@ -823,7 +955,10 @@ export interface ReportChartMark extends ReportFigure {
   /** `value`, which is exact, rounded once to the chart's precision. */
   shown: number | null;
   /** The records behind the mark, to open from it. */
-  rows: readonly BacklogOrder[] | readonly PmComplianceCycle[];
+  rows:
+    | readonly BacklogOrder[]
+    | readonly PmComplianceCycle[]
+    | readonly ReliabilityEvent[];
 }
 
 export interface ReportTrend {
@@ -841,6 +976,12 @@ export interface ReportChartSeries {
   trend: ReportTrend | "too_few_points" | null;
 }
 
+interface PatternHead {
+  calculation: string | null;
+  target: ReportChartTarget;
+  gaps: ReportGap[];
+}
+
 export type ReportChartDrawing =
   | {
       state: "drawn";
@@ -852,13 +993,18 @@ export type ReportChartDrawing =
       references: ({ kind: "personal" } & ReportReference)[];
       gaps: ReportGap[];
     }
+  | (PatternHead & { state: "heatmap"; heatmap: DowntimeHeatmap })
+  | (PatternHead & { state: "pareto"; pareto: DowntimePareto })
   | { state: "incompatible"; problems: ReportChartProblem[] }
   | {
       state: "unavailable";
       reason: ReportUnavailableReason;
       target: ReportChartTarget;
     }
-  /** Only its first rows are here: read the rest with `completeReportResult`. */
+  /**
+   * Only its first rows are here: read the rest with `completeReportResult`.
+   * Or downtime ran without the calendar this view needs: run it with these options.
+   */
   | { state: "incomplete"; target: ReportChartTarget };
 
 interface Place extends ReportChartPlace {
@@ -876,11 +1022,33 @@ function nextStart(day: string, interval: ReportChartInterval): string {
   }
 }
 
+type DatedResult = ReportComplianceResult | DowntimeResult;
+
+const daysIn = (result: DatedResult): { from: string; to: string } =>
+  result.source === "asset_stops"
+    ? result.reliability.period
+    : result.compliance.range;
+
+const resultWithin = (
+  result: DatedResult,
+  from: string,
+  to: string,
+): DatedResult =>
+  result.source === "asset_stops"
+    ? {
+        ...result,
+        reliability: downtimeReadingWithin(result.reliability, from, to),
+      }
+    : withCycles(
+        result,
+        result.compliance.cycles.filter(({ on }) => on >= from && on <= to),
+      );
+
 function periodPlaces(
-  result: ReportComplianceResult,
+  result: DatedResult,
   interval: ReportChartInterval,
 ): Place[] {
-  const { range, cycles } = result.compliance;
+  const range = daysIn(result);
   const places: Place[] = [];
   let from = range.from;
   while (from <= range.to && places.length <= MAX_REPORT_CHART_POINTS) {
@@ -892,10 +1060,7 @@ function periodPlaces(
       key: start,
       label: null,
       period: { from: start, to },
-      result: withCycles(
-        result,
-        cycles.filter(({ on }) => on >= start && on <= to),
-      ),
+      result: resultWithin(result, start, to),
     });
     from = next;
   }
@@ -913,11 +1078,11 @@ function groupPlaces(result: Readable, group: ReportGroup): Place[] {
   );
 }
 
-function placesOf(result: Readable, options: ReportChartOptions): Place[] {
+function placesOf(result: Readable, options: SeriesOptions): Place[] {
   if ("interval" in options && options.interval !== null)
-    return result.source === "pm_compliance"
-      ? periodPlaces(result, options.interval)
-      : [];
+    return result.source === "backlog"
+      ? []
+      : periodPlaces(result, options.interval);
   if (options.view === "stacked_bar")
     return result.chart.group === null
       ? []
@@ -956,7 +1121,7 @@ function outcomeSeries(result: Readable) {
   );
 }
 
-function seriesOf(result: Readable, options: ReportChartOptions): Series[] {
+function seriesOf(result: Readable, options: SeriesOptions): Series[] {
   const { group } = result.chart;
   const unit = unitOf(result.chart, options);
   const whole = {
@@ -1068,6 +1233,61 @@ function trendOf(
   return { from: at(first.place), to: at(last.place) };
 }
 
+const incompatible = (
+  option: ReportChartProblem["option"],
+  reason: ReportChartProblemReason,
+): ReportChartDrawing => ({
+  state: "incompatible",
+  problems: [{ option, reason }],
+});
+
+const lacksCalendar = (
+  result: Readable,
+  options: ReportChartOptions,
+): boolean =>
+  result.source === "asset_stops" &&
+  !result.reliability.calendar &&
+  (options.view === "heatmap" ||
+    options.view === "pareto" ||
+    ("interval" in options && options.interval !== null));
+
+function patternOf(
+  result: Readable,
+  options: HeatmapOptions | ParetoOptions,
+  head: PatternHead,
+): ReportChartDrawing {
+  if (result.source !== "asset_stops")
+    return incompatible("view", "not_offered");
+  if (options.view === "pareto") {
+    const pareto = downtimePareto(reportDowntimeRecords(result), options.limit);
+    return pareto.bars.length > MAX_REPORT_CHART_POINTS
+      ? incompatible("limit", "too_many_points")
+      : { ...head, state: "pareto", pareto };
+  }
+  return reliabilityPeriodDays(result.reliability.period) >
+    MAX_REPORT_CHART_POINTS
+    ? incompatible("view", "too_many_points")
+    : {
+        ...head,
+        state: "heatmap",
+        heatmap: downtimeHeatmap(reportDowntimeRecords(result)),
+      };
+}
+
+const precisionOf = (
+  { precision }: ReportChartOptions,
+  unit: ReportChartUnit,
+): number => Math.min(precision ?? decimals[unit].opening, decimals[unit].most);
+
+/** A heatmap or Pareto figure in hours, rounded once to the chart's precision. */
+export const reportShownDowntime = (
+  { value, numerator }: Pick<DowntimeFigure, "value" | "numerator">,
+  options: ReportChartOptions,
+): number | null =>
+  value === null
+    ? null
+    : roundedTo({ n: numerator, d: HOUR_MS }, precisionOf(options, "hours"));
+
 /** What to draw from a report's own rows, or why it can't be drawn. */
 export function projectReportChartOptions(
   result: ReportResult,
@@ -1079,31 +1299,33 @@ export function projectReportChartOptions(
     return { state: "incompatible", problems: unfit };
   const { chart } = result;
   const projection = projectReportChart(result);
-  const target = targetOf(chart, options, projection, targets);
+  const target = targetOf(result, options, projection, targets);
   if (result.source === "unavailable")
     return { state: "unavailable", reason: result.reason, target };
-  if (result.page) return { state: "incomplete", target };
+  if (result.page || lacksCalendar(result, options))
+    return { state: "incomplete", target };
+  if (options.view === "heatmap" || options.view === "pareto")
+    return patternOf(result, options, {
+      calculation: projection.calculation,
+      target,
+      gaps: projection.gaps,
+    });
 
   const places = placesOf(result, options);
   const series = seriesOf(result, options);
   const problems = dataProblems(options, places, series);
   if (problems.length > 0) return { state: "incompatible", problems };
 
-  const precisionOf = (unit: ReportChartUnit) =>
-    Math.min(options.precision ?? decimals[unit].opening, decimals[unit].most);
   const markOf = (own: Series, place: Readable): ReportChartMark => {
     const part = own.within(place);
     const { records, counted } = projectReportChart(part).total;
     const amount = own.amount(part, place);
     return {
       value: amount && amount.n / amount.d,
-      shown: amount && roundedTo(amount, precisionOf(own.unit)),
+      shown: amount && roundedTo(amount, precisionOf(options, own.unit)),
       records,
       counted,
-      rows:
-        part.source === "backlog"
-          ? part.backlog.orders
-          : part.compliance.cycles,
+      rows: rowsOf(part),
     };
   };
   const trended = "trendline" in options && options.trendline;

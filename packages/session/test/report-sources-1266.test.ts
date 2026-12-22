@@ -346,8 +346,10 @@ describe("charts of stops, cost and parts", () => {
     );
   });
 
+  const plainOnly = totals.filter(([measure]) => measure !== "downtime");
+
   it("offers no view that can't draw them yet", () => {
-    for (const [measure] of totals)
+    for (const [measure] of plainOnly)
       for (const view of reportChartViews) {
         const chart = chartOf(measure);
         const options = newReportChartOptions(chart, view);
@@ -369,7 +371,7 @@ describe("charts of stops, cost and parts", () => {
   });
 
   it("refuses saved options, pivots and formulas instead of misreading them", () => {
-    for (const [measure] of totals) {
+    for (const [measure] of plainOnly) {
       const chart = chartOf(measure);
       const [group] = REPORT_MEASURES[measure].groups;
       const saving = (over: object) => () =>

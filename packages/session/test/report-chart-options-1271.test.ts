@@ -223,8 +223,10 @@ describe("choosing a view", () => {
     );
 
   it("says which views a chart can't use, and why", () => {
-    assert.deepEqual(blocked(chartOf("pm_compliance")), {});
+    const downtimeOnly = { heatmap: "not_offered", pareto: "not_offered" };
+    assert.deepEqual(blocked(chartOf("pm_compliance")), downtimeOnly);
     assert.deepEqual(blocked(chartOf("backlog_count")), {
+      ...downtimeOnly,
       line: "needs_dates",
       area: "needs_dates",
       combo: "needs_dates",
@@ -233,11 +235,25 @@ describe("choosing a view", () => {
       donut: "needs_group",
     });
     assert.deepEqual(blocked(chartOf("backlog_hours", "asset")), {
+      ...downtimeOnly,
       line: "needs_dates",
       area: "needs_dates",
       combo: "needs_dates",
     });
+    assert.deepEqual(blocked(chartOf("downtime")), {
+      combo: "not_offered",
+      pie: "needs_group",
+      donut: "needs_group",
+    });
+    assert.deepEqual(blocked(chartOf("downtime", "asset")), {
+      area: "one_series",
+      combo: "not_offered",
+      stacked_bar: "one_series",
+      heatmap: "one_series",
+      pareto: "one_series",
+    });
     assert.deepEqual(blocked(chartOf("pm_compliance", "crew")), {
+      ...downtimeOnly,
       area: "one_series",
       combo: "one_series",
       pie: "one_series",
@@ -321,7 +337,9 @@ describe("choosing a view", () => {
     for (const view of reportChartViews)
       assert.deepEqual(
         reasons(pm, showReportChartOptionsAs(pm, line, view)),
-        [],
+        view === "heatmap" || view === "pareto"
+          ? [["view", "not_offered"]]
+          : [],
         view,
       );
   });

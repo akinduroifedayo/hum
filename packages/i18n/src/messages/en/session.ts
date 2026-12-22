@@ -1038,6 +1038,8 @@ export const session = {
     "This measure has no dated history to draw over time. Choose a view without dates.",
   "session.reportChart.problem.needsGroup":
     "This view compares parts. Group the chart first.",
+  "session.reportChart.problem.needsInterval":
+    "These bars follow dates. Choose a day, week or month for each bar.",
   "session.reportChart.problem.oneSeries":
     "This view shows the whole measure. Clear the grouping to use it.",
   "session.reportChart.problem.timeOrGroup":

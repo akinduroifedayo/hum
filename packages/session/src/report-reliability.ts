@@ -1,4 +1,5 @@
 import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
+import type { PickValue } from "./close-out.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import { pmDay, pmIsoDay } from "./pm-schedule.ts";
 import type {
@@ -6,7 +7,7 @@ import type {
   ReportGroupFigure,
   ReportProjection,
 } from "./report-builder.ts";
-import { siteToday } from "./schedule.ts";
+import { addDays, isDay, siteToday } from "./schedule.ts";
 import { siteDayBoundary } from "./sites.ts";
 
 const capability = {
@@ -38,6 +39,22 @@ export interface ReliabilityStop {
   work_order: { id: string; code: string | null };
   stopped_at: string;
   restarted_at: string | null;
+  /** The work order's recorded cause; null when none was, left out when not read. */
+  cause?: PickValue | null;
+}
+
+/** One run of a shift, named by the site day it began. */
+export interface ReliabilityShiftRun {
+  shift: { id: string; name: string };
+  day: string;
+  from: string;
+  to: string;
+}
+
+export interface ReliabilityCalendar {
+  time_zone: string;
+  /** Every run touching the period, in the order the shifts should show. */
+  shift_runs: ReliabilityShiftRun[];
 }
 
 export interface ReliabilityAsset extends BacklogPlace {
@@ -66,6 +83,8 @@ export interface ReliabilityAnswer {
   >;
   assets: ReliabilityAsset[];
   stops: ReliabilityStop[];
+  /** What downtime is split by besides its stops. */
+  calendar?: ReliabilityCalendar;
 }
 
 export interface ReliabilityChart {
@@ -106,6 +125,8 @@ export interface ReliabilityReading {
   period: ReliabilityPeriod;
   calculation: string;
   events: ReliabilityEvent[];
+  /** Kept only for a chart that splits its downtime by date, shift or cause. */
+  calendar?: ReliabilityCalendar;
 }
 
 export type ReliabilityGap =
@@ -343,10 +364,7 @@ function figureOf(
   recorded: boolean,
 ): ReportFigure {
   const counted = events.filter((event) => event.counted);
-  const ms = counted.reduce(
-    (sum, { from, to }) => sum + Date.parse(to) - Date.parse(from),
-    0,
-  );
+  const ms = reliabilityEventsMs(counted);
   const none = counted.length === 0;
   const value =
     measure === "downtime"
@@ -372,6 +390,16 @@ export function reliabilityTargetProblem(
   return value > 0 ? null : "not_positive";
 }
 
+export const reliabilityPeriodDays = ({
+  from,
+  to,
+}: Pick<ReliabilityPeriod, "from" | "to">): number =>
+  pmDay(to) - pmDay(from) + 1;
+
+/** A weekly target for this many calendar days, rounded half up once. */
+export const weeklyTargetOver = (entered: number, days: number): number =>
+  Math.floor((2 * Math.round(entered * 10) * days + 7) / 14) / 10;
+
 function targetOf(
   { targets, period }: ReliabilityAnswer,
   { measure, filters }: ReliabilityChart,
@@ -381,12 +409,8 @@ function targetOf(
   const entered = targets[measure];
   if (entered === null) return { state: "no_target_set" };
   const { target: direction, target_per } = RELIABILITY_MEASURES[measure];
-  const days =
-    target_per === "week" ? pmDay(period.to) - pmDay(period.from) + 1 : null;
-  const applied =
-    days === null
-      ? entered
-      : Math.floor((2 * Math.round(entered * 10) * days + 7) / 14) / 10;
+  const days = target_per === "week" ? reliabilityPeriodDays(period) : null;
+  const applied = days === null ? entered : weeklyTargetOver(entered, days);
   const met =
     value !== null &&
     (direction === "at_most" ? value <= applied : value >= applied);
@@ -438,6 +462,56 @@ export const reliabilityReading = (
   calculation: answer.definition[chart.measure].metric,
   events: reliabilityEvidence(answer, chart),
 });
+
+export const reliabilityEventsMs = (
+  events: readonly Pick<ReliabilityEvent, "from" | "to">[],
+): number =>
+  events.reduce(
+    (sum, { from, to }) => sum + Date.parse(to) - Date.parse(from),
+    0,
+  );
+
+/** A downtime reading cut to some of its site days, both ends included. */
+export function downtimeReadingWithin(
+  reading: ReliabilityReading,
+  from: string,
+  to: string,
+): ReliabilityReading {
+  const { calendar, period, events } = reading;
+  if (!calendar) throw new SessionViewError("reading has no calendar");
+  const startOf = (day: string) =>
+    Date.parse(siteDayBoundary(day, calendar.time_zone));
+  const start = Math.max(startOf(from), Date.parse(period.starts_at));
+  const end = Math.min(startOf(addDays(to, 1)), Date.parse(period.ends_at));
+  return {
+    ...reading,
+    period: {
+      from,
+      to,
+      starts_at: iso(start),
+      ends_at: iso(end),
+      so_far: period.so_far && to === period.to,
+    },
+    events: events.flatMap((event) => {
+      const first = Math.max(Date.parse(event.from), start);
+      const last = Math.min(Date.parse(event.to), end);
+      if (last <= first) return [];
+      return [
+        {
+          ...event,
+          from: iso(first),
+          to: iso(last),
+          ongoing: event.ongoing && last === Date.parse(event.to),
+          stops: event.stops.filter(
+            ({ stopped_at, restarted_at }) =>
+              Date.parse(stopped_at) < last &&
+              (restarted_at === null || Date.parse(restarted_at) > first),
+          ),
+        },
+      ];
+    }),
+  };
+}
 
 /** The figures of a reading, all from its own events. */
 export function projectReliabilityReading(
@@ -588,6 +662,42 @@ function assetOf(value: unknown): ReliabilityAsset {
   };
 }
 
+function causeOf(value: unknown, path: string): PickValue {
+  const given = object(value, path);
+  return {
+    key: str(given.key, `${path}.key`),
+    text: str(given.text, `${path}.text`),
+  };
+}
+
+function shiftRunOf(value: unknown): ReliabilityShiftRun {
+  const given = object(value, "shift_run");
+  const shift = object(given.shift, "shift_run.shift");
+  const run = {
+    shift: {
+      id: str(shift.id, "shift_run.shift.id"),
+      name: str(shift.name, "shift_run.shift.name"),
+    },
+    day: str(given.day, "shift_run.day"),
+    from: time(given.from, "shift_run.from"),
+    to: time(given.to, "shift_run.to"),
+  };
+  if (!isDay(run.day) || Date.parse(run.to) <= Date.parse(run.from))
+    throw new SessionViewError("shift_run is not a run");
+  return run;
+}
+
+function calendarOf(value: unknown): { calendar?: ReliabilityCalendar } {
+  if (value === undefined) return {};
+  const given = object(value, "calendar");
+  return {
+    calendar: {
+      time_zone: str(given.time_zone, "calendar.time_zone"),
+      shift_runs: list(given.shift_runs, "calendar.shift_runs").map(shiftRunOf),
+    },
+  };
+}
+
 function stopOf(value: unknown): ReliabilityStop {
   const given = object(value, "stop");
   const order = object(given.work_order, "stop.work_order");
@@ -600,6 +710,9 @@ function stopOf(value: unknown): ReliabilityStop {
     },
     stopped_at: time(given.stopped_at, "stop.stopped_at"),
     restarted_at: orNull(time, given.restarted_at, "stop.restarted_at"),
+    ...(given.cause !== undefined && {
+      cause: orNull(causeOf, given.cause, "stop.cause"),
+    }),
   };
   if (
     stop.restarted_at !== null &&
@@ -640,6 +753,7 @@ export function parseReliabilityReading(value: unknown): ReliabilityReading {
     period: periodOf(given.period, "period"),
     calculation: str(given.calculation, "calculation"),
     events,
+    ...calendarOf(given.calendar),
   };
 }
 
@@ -664,5 +778,6 @@ export function parseReliabilityAnswer(body: unknown): ReliabilityAnswer {
     definition: perMeasure(given.definition, "definition", definitionOf),
     assets,
     stops,
+    ...calendarOf(given.calendar),
   };
 }

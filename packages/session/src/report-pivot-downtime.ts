@@ -1,5 +1,9 @@
+import { t } from "@hum/i18n/session";
 import type { AssetDowntime } from "./asset-downtime.ts";
-import type { PickValue } from "./close-out.ts";
+import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
+import { OTHER_KEY, type PickValue } from "./close-out.ts";
+import type { ReportReliabilityResult } from "./report-builder.ts";
+import { ReportProblem } from "./report-parse.ts";
 import {
   type PivotFigure,
   type PivotLimit,
@@ -21,7 +25,7 @@ const HOUR = 3_600_000;
 /** An asset's stop record the reader may see, with its recorded cause. */
 export interface DowntimeStop
   extends Pick<AssetDowntime, "id" | "stopped_at" | "restarted_at"> {
-  readonly asset: { readonly id: string; readonly name: string };
+  readonly asset: Readonly<BacklogPlace>;
   /** Null when none was recorded. */
   readonly cause: PickValue | null;
 }
@@ -45,6 +49,8 @@ export interface DowntimeFacts {
     readonly time_zone: string;
   };
   readonly now: Date;
+  /** When the site's records begin; null when it has none. */
+  readonly recorded_from: Date | null;
 }
 
 interface Span {
@@ -71,6 +77,10 @@ export interface DowntimeRecords {
   readonly days: readonly (Span & { readonly day: string })[];
   readonly shifts: readonly PivotPlace[];
   readonly now: number;
+  /** Infinity when the site has no records. */
+  readonly recorded_from: number;
+  /** Whether any of the period was recorded: without it, no stops isn't zero. */
+  readonly recorded: boolean;
   /** Ids of stops still open, counted up to now or the period's end. */
   readonly ongoing: readonly string[];
 }
@@ -82,6 +92,7 @@ const overlapOf = (a: Span, b: Span): Span => ({
   to: Math.min(a.to, b.to),
 });
 const lasts = ({ from, to }: Span) => from < to;
+const meets = (a: Span, b: Span) => lasts(overlapOf(a, b));
 
 /** Overlapping and touching spans joined, in order. */
 function merged(spans: readonly Span[]): Span[] {
@@ -111,8 +122,10 @@ export function downtimeRecords({
   shift_runs,
   period: { from, to, time_zone },
   now: at,
+  recorded_from: since,
 }: DowntimeFacts): DowntimeRecords {
   const now = at.getTime();
+  const recorded_from = since?.getTime() ?? Number.POSITIVE_INFINITY;
   const start = (day: string) => Date.parse(siteDayBoundary(day, time_zone));
   const whole: Span = { from: start(from), to: start(addDays(to, 1)) };
   const days: DowntimeRecords["days"][number][] = [];
@@ -145,17 +158,59 @@ export function downtimeRecords({
     if (!lasts(stopped)) continue;
     if (stop.restarted_at === null) ongoing.push(stop.id);
     const onShift = runs
-      .map((run) => ({ ...run, ...overlapOf(stopped, run) }))
-      .filter(lasts);
+      .filter((run) => meets(stopped, run))
+      .map((run) => ({ ...run, ...overlapOf(stopped, run) }));
     const offShift = gapsIn(stopped, onShift).flatMap((gap) =>
       days
-        .map((day) => ({ ...day, ...overlapOf(gap, day), shift: OFF_SHIFT }))
-        .filter(lasts),
+        .filter((day) => meets(gap, day))
+        .map((day) => ({ ...day, ...overlapOf(gap, day), shift: OFF_SHIFT })),
     );
     for (const span of [...onShift, ...offShift])
       pieces.push({ ...span, stop });
   }
-  return { pieces, runs, days, shifts: [...shifts.values()], now, ongoing };
+  return {
+    pieces,
+    runs,
+    days,
+    shifts: [...shifts.values()],
+    now,
+    recorded_from,
+    recorded: recorded_from < Math.min(whole.to, now),
+    ongoing,
+  };
+}
+
+/** Refuses a result with only its first rows, or one read without its shifts. */
+export function reportDowntimeRecords({
+  chart,
+  reliability: { events, period, calendar, as_of, recorded_from },
+  page,
+}: ReportReliabilityResult): DowntimeRecords {
+  if (chart.measure !== "downtime" || page || !calendar)
+    throw new ReportProblem("source");
+  return downtimeRecords({
+    stops: events.flatMap(({ asset, stops }) =>
+      stops.map(({ id, stopped_at, restarted_at, cause = null }) => ({
+        id,
+        asset,
+        cause,
+        stopped_at,
+        restarted_at,
+      })),
+    ),
+    shift_runs: calendar.shift_runs.map((run) => ({
+      ...run,
+      from: new Date(run.from),
+      to: new Date(run.to),
+    })),
+    period: {
+      from: period.from,
+      to: period.to,
+      time_zone: calendar.time_zone,
+    },
+    now: new Date(as_of),
+    recorded_from: recorded_from === null ? null : new Date(recorded_from),
+  });
 }
 
 /** Stopped time, with one asset's overlapping stops counted once. */
@@ -172,50 +227,56 @@ function stoppedMs(pieces: readonly DowntimePiece[]): number {
   return total;
 }
 
-const downtime: PivotMeasure<DowntimePiece> = {
+const downtimeIn = (recorded: boolean): PivotMeasure<DowntimePiece> => ({
   unit: "hours",
   amount: (pieces) => {
     const ms = stoppedMs(pieces);
     return {
-      value: pivotTenths(ms, HOUR),
+      value: recorded || pieces.length > 0 ? pivotTenths(ms, HOUR) : null,
       numerator: ms,
       denominator: null,
       counted: pieces,
     };
   },
-};
+});
 
 const places = {
   day: ({ day }) => ({ key: day, label: dayLabel(day), rank: day }),
   shift: ({ shift }) => shift,
-  cause: ({ stop: { cause } }) => ({
-    key: cause?.key ?? null,
-    label: cause?.text ?? null,
-    rank: cause?.text ?? null,
-  }),
+  cause: ({ stop: { cause } }) => {
+    const label = cause && downtimeCauseText(cause);
+    return { key: cause?.key ?? null, label, rank: label };
+  },
   asset: ({ stop: { asset } }) => ({
     key: asset.id,
-    label: asset.name,
+    label: backlogAssetText(asset),
     rank: asset.name,
   }),
 } as const satisfies Record<string, (piece: DowntimePiece) => PivotPlace>;
 
 export type DowntimeField = keyof typeof places;
+export const DOWNTIME_FIELDS = Object.keys(places) as DowntimeField[];
 export type DowntimeFigure = PivotFigure<"downtime">;
+
+/** Other's typed words differ from stop to stop, so its group isn't named by them. */
+export const downtimeCauseText = ({ key, text }: PickValue): string =>
+  key === OTHER_KEY ? t("session.close-out.OTHER_LABEL") : text;
 
 const sourceOf = ({
   pieces,
+  recorded,
 }: DowntimeRecords): PivotSource<DowntimePiece, DowntimeField, "downtime"> => ({
   rows: pieces,
   evidence: ({ stop }) => stop.id,
   place: (field) => places[field],
-  measures: { downtime },
+  measures: { downtime: downtimeIn(recorded) },
 });
 
 export const pivotDowntime = (
   records: DowntimeRecords,
   settings: PivotSettings<DowntimeField, "downtime">,
-): PivotTable<"downtime"> => pivotTable(sourceOf(records), settings);
+  most?: number,
+): PivotTable<"downtime"> => pivotTable(sourceOf(records), settings, most);
 
 export interface ParetoBar {
   /** Null for stops with no recorded cause. */
@@ -305,7 +366,8 @@ export type DowntimeCell = {
   shift: string | null;
 } & (
   | { state: "measured"; figure: DowntimeFigure }
-  | { state: "no_run_in_period" | "not_reached"; figure: null }
+  /** `not_recorded`: over before the site's records begin, so never zero. */
+  | { state: "no_run_in_period" | "not_reached" | "not_recorded"; figure: null }
 );
 
 export interface DowntimeHeatmap {
@@ -318,7 +380,7 @@ export interface DowntimeHeatmap {
 }
 
 export function downtimeHeatmap(records: DowntimeRecords): DowntimeHeatmap {
-  const { pieces, runs, now } = records;
+  const { pieces, runs, now, recorded_from } = records;
   const source = sourceOf(records);
   const days = [
     ...new Set([...records.days, ...runs].map(({ day }) => day)),
@@ -338,6 +400,8 @@ export function downtimeHeatmap(records: DowntimeRecords): DowntimeHeatmap {
     const own = pieces.filter(
       (piece) => piece.day === day && piece.shift.key === shift,
     );
+    if (own.length === 0 && recorded_from >= Math.min(span.to, now))
+      return { day, shift, state: "not_recorded", figure: null };
     return {
       day,
       shift,
