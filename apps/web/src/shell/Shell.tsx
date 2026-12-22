@@ -232,12 +232,15 @@ import {
 } from "../reports/viewer/authoring-model.ts";
 import { ReportAuthoringPage } from "../reports/viewer/ReportAuthoringPage.tsx";
 import { ReportPage } from "../reports/viewer/ReportPage.tsx";
+import { ReportRunPage } from "../reports/viewer/ReportRunPage.tsx";
 import { ReportSnapshotPage } from "../reports/viewer/ReportSnapshotPage.tsx";
 import {
   viewerCurrent,
   viewerDeliverable,
 } from "../reports/viewer/report-viewer.ts";
+import { runDeliverable } from "../reports/viewer/run-viewer.ts";
 import { useReportViewer } from "../reports/viewer/useReportViewer.ts";
+import { useRunViewer } from "../reports/viewer/useRunViewer.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
@@ -522,7 +525,7 @@ export function Shell({
   } | null>(null);
   const fromHome = homeSource?.siteId === site.id ? homeSource : null;
   const [homeVisitOf] = useState(createHomeVisits);
-  // A custom report, its builder or a snapshot, over the standard reports.
+  // A custom report, one run, a builder or a snapshot, over the standard reports.
   const [reportPlace, setReportPlace] = useState<ReportPlacePage | null>(null);
   const reportPage = reportPlace?.siteId === site.id ? reportPlace : null;
   const reportScroll = useRef<number | null>(null);
@@ -1121,7 +1124,6 @@ export function Shell({
       person_id: assetTypes.identity.personId,
       name: session.person.name,
     },
-    store: assetTypes.store,
     timeZone: site.time_zone,
     online: sites.online,
     notify,
@@ -1166,6 +1168,20 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
   });
   const { viewer, state: openReport } = reportViewer;
+  const showReportRunRef = useRef<() => void>(() => {});
+  const reportRun = useRunViewer({
+    site: site.id,
+    files: reportDelivery.files,
+    announce: (report) => {
+      if (settings === "reports" && reportPage?.kind === "run") return;
+      notify(t("web.report-viewer.ready", { report }), true, {
+        label: t("web.report-viewer.open"),
+        run: () => showReportRunRef.current(),
+      });
+    },
+    onSignedOut: sites.onSitesChanged,
+  });
+  const { viewer: runViewer, state: openRun } = reportRun;
   const showSavedReport = (
     id: string,
     view: Parameters<typeof viewer.open>[1] = null,
@@ -1178,11 +1194,18 @@ export function Shell({
     setPage("reports");
     setReportPlace(place);
     if (place.kind === "report") void viewer.recheck();
+    if (place.kind === "run") void runViewer.recheck();
   };
   openSavedReportRef.current = () => {
     if (settings === "reports" && reportPage?.kind === "report") return;
     guard(() =>
       leavePage(() => showReportPlace({ kind: "report", siteId: site.id })),
+    );
+  };
+  showReportRunRef.current = () => {
+    if (settings === "reports" && reportPage?.kind === "run") return;
+    guard(() =>
+      leavePage(() => showReportPlace({ kind: "run", siteId: site.id })),
     );
   };
   const reportUnsaved = () => notify(t("web.report-viewer.unsaved"));
@@ -1205,7 +1228,9 @@ export function Shell({
       label:
         place.kind === "report" && openReport.kind === "open"
           ? openReport.report.name
-          : t("web.report-viewer.snapshot.kind"),
+          : place.kind === "run" && openRun.kind === "open"
+            ? openRun.run.name
+            : t("web.report-viewer.snapshot.kind"),
       fromHome: fromHome !== null,
     });
   };
@@ -1226,13 +1251,16 @@ export function Shell({
       reportPage
         ? reportPage.kind === "report"
           ? viewerDeliverable(openReport)
-          : null
+          : reportPage.kind === "run"
+            ? runDeliverable(openRun)
+            : null
         : reportView === "backlog"
           ? backlogScreenReport(backlog.view)
           : complianceReport({ range: reportRange, filters: reportFilters }),
     [
       reportPage,
       openReport,
+      openRun,
       reportView,
       backlog.view,
       reportRange,
@@ -1485,6 +1513,15 @@ export function Shell({
         }
         setPage("reports");
         reportDelivery.openRun(target.run);
+        return;
+      case "report_run":
+        if (target.siteId !== site.id) {
+          showNotifications();
+          return;
+        }
+        setPage("reports");
+        setReportPlace({ kind: "run", siteId: site.id });
+        void runViewer.open(target.run);
         return;
       case "conflicts":
         openInbox(null);
@@ -2366,7 +2403,9 @@ export function Shell({
               ? reportPage.id
               : reportPage.kind === "report" && openReport.kind === "open"
                 ? openReport.report.id
-                : null,
+                : reportPage.kind === "run" && openRun.kind === "open"
+                  ? openRun.run.id
+                  : null,
           ])
         : reportView,
       orderId: orderShown,
@@ -3335,6 +3374,29 @@ export function Shell({
                   : undefined
               }
             />
+          ) : settings === "reports" &&
+            pms.may.read &&
+            reportPage?.kind === "run" ? (
+            <ReportRunPage
+              key={site.id}
+              control={reportRun}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              online={sites.online}
+              headerActions={reportExport}
+              fileStatus={
+                <ReportDeliveryStatus
+                  delivery={reportDelivery}
+                  report={reportShown}
+                />
+              }
+              onBack={() => setReportPlace(null)}
+              onOpenOrder={
+                workOrders
+                  ? (orderId) => openPlaceOrder(orderId, reportPage)
+                  : undefined
+              }
+            />
           ) : settings === "reports" && reportView === "backlog" ? (
             <BacklogReport
               key={site.id}
@@ -4225,6 +4287,7 @@ export function Shell({
                 setLibraryAt(null);
                 // Sharing, a deletion or a restore there may change this report.
                 if (reportPage?.kind === "report") void viewer.recheck();
+                if (reportPage?.kind === "run") void runViewer.recheck();
               }}
               current={reportCurrent}
               tab={reportPage ? "reports" : "views"}

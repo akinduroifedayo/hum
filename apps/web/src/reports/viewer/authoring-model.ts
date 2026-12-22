@@ -10,6 +10,8 @@ export type AuthoringTarget =
 /** The page over the standard reports, at one site. */
 export type ReportPlacePage =
   | { kind: "report"; siteId: string }
+  /** One of the person's own runs, as its notification opens it. */
+  | { kind: "run"; siteId: string }
   | {
       kind: "builder";
       siteId: string;

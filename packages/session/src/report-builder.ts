@@ -2529,17 +2529,25 @@ export interface ReportRun {
   results: ReportResult[] | null;
 }
 
+/** A run with the settings it was prepared from. */
+export interface OpenedReportRun {
+  run: ReportRun;
+  definition: ReportDefinition;
+}
+
 /**
  * An unsaved definition to preview, the person's own Home widgets and report
- * pins by id, a draft, a past version, or a saved report, maybe with one view
- * of it or its reader's unsaved filters. Preview changes to a saved report from
- * its draft: only then do the results go when the right to edit the report does.
+ * pins by id, a draft, a past version, an earlier run of theirs to repeat, or
+ * a saved report, maybe with one view of it or its reader's unsaved filters.
+ * Preview changes to a saved report from its draft: only then do the results
+ * go when the right to edit the report does.
  */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
   | { kind: "home"; widgets: readonly string[] }
   | { kind: "draft"; draft_id: string }
   | { kind: "version"; report_id: string; revision: number }
+  | { kind: "run"; run_id: string }
   | { kind: "report"; report_id: string; view_id: string | null }
   | { kind: "filtered"; report_id: string; filters: ReportReaderFilters };
 
@@ -2568,6 +2576,10 @@ function runSourceOf(value: unknown): ReportRunSource {
   if (isObject(value) && value.kind === "draft") {
     const { draft_id } = exactly(value, ["kind", "draft_id"], "source");
     return { kind: "draft", draft_id: uuidOf(draft_id, "source") };
+  }
+  if (isObject(value) && value.kind === "run") {
+    const { run_id } = exactly(value, ["kind", "run_id"], "source");
+    return { kind: "run", run_id: uuidOf(run_id, "source") };
   }
   if (isObject(value) && value.kind === "home") {
     const given = exactly(value, ["kind", "widgets"], "source");
@@ -2631,5 +2643,13 @@ export function parseReportRun(body: unknown): ReportRun {
     started_at: timeOf(body.started_at, "run.started_at"),
     finished_at,
     results,
+  };
+}
+
+export function parseOpenedReportRun(body: unknown): OpenedReportRun {
+  if (!isObject(body)) throw new SessionViewError("run is not an object");
+  return {
+    run: parseReportRun(body.run),
+    definition: parseReportDefinition(body.definition),
   };
 }

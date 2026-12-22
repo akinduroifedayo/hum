@@ -510,6 +510,14 @@ export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
   );
 
   gate.get(
+    "/api/sites/:siteId/report-runs/:id/opened",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id ? answer(c, await runs.opened(actor, siteId, id)) : notFound(c);
+    },
+  );
+
+  gate.get(
     "/api/sites/:siteId/report-runs/:id/evidence",
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");

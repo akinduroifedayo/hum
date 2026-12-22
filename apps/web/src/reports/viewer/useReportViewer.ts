@@ -12,6 +12,21 @@ export interface ReportViewerControl {
   state: ViewerState;
 }
 
+/** Checks what is open again once a file is refused because access ended. */
+export function useRecheckOnLoss(
+  files: DeliverySession,
+  viewer: { recheck: () => Promise<void> },
+) {
+  useEffect(() => {
+    let was = files.current().kind;
+    return files.subscribe(() => {
+      const { kind } = files.current();
+      if (kind === "gone" && was !== "gone") void viewer.recheck();
+      was = kind;
+    });
+  }, [files, viewer]);
+}
+
 /** The report a person has open at a site. Mount it above the report pages. */
 export function useReportViewer({
   site,
@@ -38,14 +53,7 @@ export function useReportViewer({
     [site],
   );
   useEffect(() => () => viewer.close(), [viewer]);
-  useEffect(() => {
-    let was = files.current().kind;
-    return files.subscribe(() => {
-      const { kind } = files.current();
-      if (kind === "gone" && was !== "gone") void viewer.recheck();
-      was = kind;
-    });
-  }, [files, viewer]);
+  useRecheckOnLoss(files, viewer);
   const state = useSyncExternalStore(
     viewer.subscribe,
     viewer.current,

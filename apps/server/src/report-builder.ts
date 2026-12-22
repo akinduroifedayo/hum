@@ -10,6 +10,8 @@ import {
   applyReportView,
   homeReportPinName,
   MAX_REPORT_NAME,
+  parseReportDefinition,
+  parseReportReaderFilters,
   parseSavedReport,
   parseSavedReportDraft,
   parseSavedReportTemplate,
@@ -114,6 +116,8 @@ export interface RunPlan {
   reader_filters?: ReportReaderFilters;
   /** Whether it shows the report as published now, not a draft, a preview or a past version. */
   published: boolean;
+  /** What a repeated run keeps of the first, so the same loss of access ends both. */
+  repeats?: { from_home: boolean; editors_only: boolean };
 }
 
 /**
@@ -234,6 +238,52 @@ async function homePlan(
   };
 }
 
+/** The settings an earlier run of the person's was prepared from, while it is open to them. */
+async function repeatPlan(
+  db: PoolClient,
+  person: string,
+  site: string,
+  id: string,
+): Promise<RunPlan | ReportRefusal> {
+  const { rows } = await db.query<{
+    report_id: string | null;
+    home_report_ids: string[];
+    name: string;
+    definition: unknown;
+    from_home: boolean;
+    editors_only: boolean;
+    reader_filters: unknown;
+  }>(
+    `SELECT report_id, home_report_ids, name, definition, from_home,
+       editors_only, reader_filters
+     FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3`,
+    [id, site, person],
+  );
+  const row = rows[0];
+  if (!row) return NOT_FOUND;
+  const { report_id, home_report_ids, name, from_home, editors_only } = row;
+  await shareReports(
+    db,
+    report_id ? [report_id, ...home_report_ids] : home_report_ids,
+  );
+  const open = await db.query<{ open: boolean }>(
+    "SELECT hum_report_run_open($1, $2) AS open",
+    [id, person],
+  );
+  if (!open.rows[0]?.open) return NOT_FOUND;
+  return {
+    report_id,
+    home_report_ids,
+    name,
+    definition: parseReportDefinition(row.definition),
+    ...(row.reader_filters !== null && {
+      reader_filters: parseReportReaderFilters(row.reader_filters),
+    }),
+    published: false,
+    repeats: { from_home, editors_only },
+  };
+}
+
 type PlannedSource = Exclude<ReportRunSource, { kind: "version" }>;
 
 /** The plan, unless it names a record this site doesn't have. */
@@ -248,7 +298,7 @@ export async function planHere(
     : { error: "record_not_here" };
 }
 
-/** What a run prepares: an unsaved definition, the person's Home charts or draft, or a report open to them as one of their views or their unsaved filters show it. */
+/** What a run prepares: an unsaved definition, the person's Home charts or draft, an earlier run of theirs, or a report open to them as one of their views or their unsaved filters show it. */
 export async function reportToRun(
   db: PoolClient,
   person: string,
@@ -273,6 +323,7 @@ async function planOf(
       published: false,
     };
   if (source.kind === "home") return homePlan(db, person, site, source.widgets);
+  if (source.kind === "run") return repeatPlan(db, person, site, source.run_id);
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
       `SELECT id, version, name, definition, report_id, base_revision

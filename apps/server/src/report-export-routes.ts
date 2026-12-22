@@ -31,6 +31,16 @@ export function mountReportExportRoutes(
   );
 
   gate.get(
+    "/api/sites/:siteId/report-runs/:id/exports",
+    async (c, { actor, siteId }) => {
+      const run = idAt(c, "id");
+      return run
+        ? answer(c, await reportExports.list(actor, siteId, run))
+        : notFound(c);
+    },
+  );
+
+  gate.get(
     "/api/sites/:siteId/report-runs/:id/exports/:exportId",
     async (c, { actor, siteId }) => {
       const run = idAt(c, "id");

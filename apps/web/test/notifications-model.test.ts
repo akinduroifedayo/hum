@@ -472,6 +472,20 @@ describe("opening the record", () => {
     }
   });
 
+  it("opens a ready or failed report by its run, at the run's own site", () => {
+    for (const kind of ["report_ready", "report_failed"] as const) {
+      const made = row({ kind, record_table: "report_run", record_id: "r1" });
+      assert.deepEqual(recordTarget(made), {
+        kind: "report_run",
+        run: "r1",
+        siteId: made.site_id,
+      });
+      assert.deepEqual(recordTarget({ ...made, site_id: null }), {
+        kind: "notifications",
+      });
+    }
+  });
+
   it("gives every kind that makes a notification a target", () => {
     for (const kind of Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]) {
       if (!makesNotification(kind)) continue;
@@ -483,8 +497,6 @@ describe("opening the record", () => {
         if (kind === "pm_work_orders_summary") continue;
         // Web has no Home to open yet, so its default lands there too (#1282).
         if (kind === "home_default_changed") continue;
-        // No screen shows a report run yet, so its row lands on the list (#1266).
-        if (kind === "report_ready" || kind === "report_failed") continue;
         const target = recordTarget(
           row({ kind, record_table: table, record_id: "x1" }),
         );

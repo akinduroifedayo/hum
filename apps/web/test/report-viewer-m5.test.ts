@@ -452,10 +452,11 @@ describe("the Shell", () => {
     return shell.slice(from, shell.indexOf(end, from));
   };
 
-  it("mounts the library, viewer, builder and snapshot once each", () => {
+  it("mounts the library, viewer, run, builder and snapshot once each", () => {
     for (const part of [
       "ReportLibrary",
       "ReportPage",
+      "ReportRunPage",
       "ReportAuthoringPage",
       "ReportSnapshotPage",
     ])
@@ -483,6 +484,10 @@ describe("the Shell", () => {
     assert.match(
       shell,
       /if \(place\.kind === "report"\) void viewer\.recheck\(\);/,
+    );
+    assert.match(
+      shell,
+      /if \(place\.kind === "run"\) void runViewer\.recheck\(\);/,
     );
     assert.match(
       shell,

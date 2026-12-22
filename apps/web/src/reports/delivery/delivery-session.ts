@@ -2,13 +2,13 @@ import type {
   ReportAccess,
   ReportChart,
   ReportExport,
+  ReportExportEntry,
   ReportExportFormat,
   ReportExportHandoff,
   ReportRun,
   ReportRunSource,
 } from "@hum/session";
 import type { createReportExportApi } from "../../report-export-api.ts";
-import type { ExportMemory, KeptExport } from "./export-memory.ts";
 import {
   createFollower,
   followRun,
@@ -95,7 +95,7 @@ export type DeliveryState =
       readonly run: string;
       readonly problem: "offline" | "server" | null;
     }
-  /** The run is open to the person, but this browser didn't start its export. */
+  /** The run is open to the person, but Hum has no export of it to show them. */
   | { readonly kind: "unknown" }
   /** The report or site isn't open to the person now; nothing of it is kept. */
   | { readonly kind: "gone" };
@@ -116,7 +116,6 @@ export function createDeliverySession({
   site,
   runs,
   files,
-  memory,
   save,
   announce,
   onSignedOut,
@@ -127,8 +126,6 @@ export function createDeliverySession({
   site: string;
   runs: RunApi;
   files: ExportApi;
-  /** Finds an export again after a reload. */
-  memory: ExportMemory;
   save: (file: { name: string; blob: Blob }) => void;
   /** A long one ended: the person may be anywhere in Hum by now. */
   announce: (outcome: "ready" | "failed", ask: DeliveryAsk) => void;
@@ -282,21 +279,13 @@ export function createDeliverySession({
       }
 
       const from: ReportRun = run;
-      const all = (from.results ?? []).map(({ chart }) => chart.id);
-      const charts = all.filter((id) => !ask.leftOut.includes(id));
+      const charts = (from.results ?? [])
+        .map(({ chart }) => chart.id)
+        .filter((id) => !ask.leftOut.includes(id));
       if (ask.handover === null && charts.length === 0)
         return set({ kind: "problem", ask, problem: "empty" });
       const { handoff } = ask;
       const file = ids.file;
-      // Before Hum answers, so a reload while it works still finds the file.
-      memory.add({
-        run: from.id,
-        id: file,
-        format: ask.format,
-        handoff,
-        handover: ask.handover,
-        left_out: all.filter((id) => ask.leftOut.includes(id)),
-      });
       working("file");
       const made = await follower.follow<ReportExport>(mine, {
         start: () =>
@@ -316,11 +305,8 @@ export function createDeliverySession({
         case "dropped":
           return;
         case "cancelled":
-          memory.drop(file);
           return set({ kind: "cancelled", ask });
         case "refused":
-          if (made.error !== "server_error" && !isSignedOut(made.error))
-            memory.drop(file);
           if (
             mayRenew &&
             (made.error === "run_not_ready" || made.error === "changed")
@@ -334,7 +320,6 @@ export function createDeliverySession({
       }
       switch (made.value.state) {
         case "cancelled":
-          memory.drop(file);
           return set({ kind: "cancelled", ask });
         case "expired":
           return fail("export_not_ready");
@@ -372,7 +357,7 @@ export function createDeliverySession({
   async function reopen(
     mine: number,
     run: ReportRun,
-    { id, format, handoff, handover, left_out }: KeptExport,
+    { id, format, handoff, handover, left_out }: ReportExportEntry,
   ): Promise<boolean> {
     const ask: DeliveryAsk = {
       source: null,
@@ -388,10 +373,7 @@ export function createDeliverySession({
     if (!follower.live(mine)) return true;
     if (!found.ok) {
       const { error } = found.error;
-      if (error === "not_found") {
-        memory.drop(id);
-        return false;
-      }
+      if (error === "not_found") return false;
       lose(run.id, error, ask);
       return true;
     }
@@ -420,7 +402,6 @@ export function createDeliverySession({
         return true;
       }
       if (ended.kind === "cancelled" || ended.value.state === "cancelled") {
-        memory.drop(id);
         set({ kind: "cancelled", ask });
         return true;
       }
@@ -429,7 +410,6 @@ export function createDeliverySession({
     switch (file.state) {
       case "preparing":
       case "cancelled":
-        memory.drop(id);
         return false;
       case "ready":
         set(readyWith(ask, run, file));
@@ -451,10 +431,9 @@ export function createDeliverySession({
   function lose(run: string, error: string, ask: DeliveryAsk | null): void {
     if (error === "no_connection")
       set({ kind: "finding", run, problem: "offline" });
-    else if (error === "not_found" || error === "access_refused") {
-      memory.dropRun(run);
+    else if (error === "not_found" || error === "access_refused")
       set({ kind: "gone" });
-    } else if (ask && error !== "server_error") refuse(error, ask);
+    else if (ask && error !== "server_error") refuse(error, ask);
     else if (isSignedOut(error)) {
       close();
       onSignedOut();
@@ -462,8 +441,8 @@ export function createDeliverySession({
   }
 
   /**
-   * Finds the newest export of a run started in this browser. Hum checks the
-   * person's access to the run and the export again before either is shown.
+   * Finds the person's newest export of a run, whichever browser started it.
+   * Hum checks their access to the run and the export before either is shown.
    */
   async function recover(id: string): Promise<void> {
     if (state.kind === "working") return;
@@ -473,8 +452,11 @@ export function createDeliverySession({
     const opened = await runs.run(site, id);
     if (!follower.live(mine)) return;
     if (!opened.ok) return lose(id, opened.error.error, null);
-    for (const kept of memory.of(id)) {
-      if (await reopen(mine, opened.value, kept)) return;
+    const listed = await files.list(site, id);
+    if (!follower.live(mine)) return;
+    if (!listed.ok) return lose(id, listed.error.error, null);
+    for (const made of listed.value) {
+      if (await reopen(mine, opened.value, made)) return;
       if (!follower.live(mine)) return;
     }
     set({ kind: "unknown" });

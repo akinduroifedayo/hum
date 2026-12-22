@@ -18,7 +18,6 @@ import {
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
 import { saveFile } from "../../audit/useAuditExport.ts";
-import type { KeyValueStore } from "../../device.ts";
 import { WeekSheet } from "../../planner/WeekSheet.tsx";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { createReportExportApi } from "../../report-export-api.ts";
@@ -40,7 +39,6 @@ import {
   type DeliveryState,
   deliverableCharts,
 } from "./delivery-session.ts";
-import { createExportMemory } from "./export-memory.ts";
 import { isSignedOut, sourceKey } from "./follow.ts";
 import { HandoverPanel } from "./HandoverPanel.tsx";
 import {
@@ -73,15 +71,12 @@ function useStore<T>(store: {
 export function useReportDelivery({
   site,
   person,
-  store,
   timeZone,
   online,
   notify,
   onSignedOut,
 }: {
   site: string;
-  /** Keeps the ids of the person's exports, to find one after a reload. */
-  store: KeyValueStore;
   /** The person signed in, who a new schedule starts with. */
   person: ReportPerson;
   timeZone: string;
@@ -92,7 +87,6 @@ export function useReportDelivery({
   const latest = useRef({ notify, onSignedOut });
   latest.current = { notify, onSignedOut };
   const [view, setView] = useState<DeliveryView | null>(null);
-  const { person_id } = person;
 
   const sessions = useMemo(() => {
     const runs = createReportBuilderApi();
@@ -101,7 +95,6 @@ export function useReportDelivery({
       site,
       runs,
       files: createReportExportApi(),
-      memory: createExportMemory(store, { site, person: person_id }),
       save: saveFile,
       onSignedOut: signedOut,
       announce: (outcome, ask) => {
@@ -156,7 +149,7 @@ export function useReportDelivery({
         onSignedOut: signedOut,
       }),
     };
-  }, [site, person_id, store]);
+  }, [site]);
 
   useEffect(
     () => () => {

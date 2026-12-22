@@ -7272,8 +7272,8 @@ export const web = {
   "web.report-delivery.finding": "Finding the report file…",
   "web.report-delivery.findFailed": "Couldn’t find the report file",
   "web.report-delivery.findOffline": "Connect to Hum to find the report file.",
-  "web.report-delivery.unknown":
-    "This file wasn’t made in this browser. Open it where you made it, or export the report again.",
+  "web.report-delivery.noFile":
+    "Hum has no file to open for this report. Export the report again.",
   "web.report-delivery.tabs": "Ways to send this report",
   "web.report-delivery.exportTab": "Export",
   "web.report-delivery.handoverTab": "Handover",

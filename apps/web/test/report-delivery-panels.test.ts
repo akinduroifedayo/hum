@@ -235,9 +235,9 @@ describe("a file opened from its notification", () => {
     assert.deepEqual(problem("stale"), ["Dismiss"]);
   });
 
-  it("says when this browser didn't make it", () => {
+  it("says when Hum has no file to open", () => {
     const html = found({ kind: "unknown" });
-    assert.match(html, /wasn’t made in this browser/);
+    assert.match(html, /Hum has no file to open for this report/);
     assert.deepEqual(buttons(html), ["Dismiss"]);
   });
 });
@@ -338,11 +338,15 @@ describe("the report header", () => {
     assert.match(head, /aria-haspopup="dialog"/);
   });
 
-  it("lands an export's notification on Reports with its file open", () => {
+  it("lands a report's notification on its run, and an export's on its file", () => {
     const shell = readFileSync(new URL("shell/Shell.tsx", src), "utf8");
     assert.match(
       shell,
       /case "report_export":\s*if \(target\.siteId !== site\.id\) \{\s*showNotifications\(\);\s*return;\s*\}\s*setPage\("reports"\);\s*reportDelivery\.openRun\(target\.run\);/,
+    );
+    assert.match(
+      shell,
+      /case "report_run":\s*if \(target\.siteId !== site\.id\) \{\s*showNotifications\(\);\s*return;\s*\}\s*setPage\("reports"\);\s*setReportPlace\(\{ kind: "run", siteId: site\.id \}\);\s*void runViewer\.open\(target\.run\);/,
     );
     assert.equal(shell.match(/exportAction=\{reportExport\}/g)?.length, 2);
     assert.equal(shell.match(/<ReportDeliverySheet\b/g)?.length, 1);

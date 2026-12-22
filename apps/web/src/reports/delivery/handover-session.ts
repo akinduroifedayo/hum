@@ -80,6 +80,8 @@ function reportOf(source: ReportRunSource): string {
       return source.report_id;
     case "draft":
       return source.draft_id;
+    case "run":
+      return source.run_id;
     case "definition":
     case "home":
       return source.kind;

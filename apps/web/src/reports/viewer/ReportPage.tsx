@@ -34,6 +34,7 @@ import { ReportControls } from "./ReportControls.tsx";
 import {
   type OpenViewer,
   type ReportViewer,
+  type ViewerState,
   viewerCharts,
 } from "./report-viewer.ts";
 import type { ReportViewerControl } from "./useReportViewer.ts";
@@ -82,20 +83,40 @@ export function ReportPage({
   control: { viewer, state },
   ...props
 }: PageProps & { control: ReportViewerControl }) {
-  if (state.kind === "open")
-    return (
-      <OpenReport
-        key={state.report.id}
-        {...props}
-        viewer={viewer}
-        state={state}
-      />
-    );
+  return state.kind === "open" ? (
+    <OpenReport
+      key={state.report.id}
+      {...props}
+      viewer={viewer}
+      state={state}
+    />
+  ) : (
+    <ReportNotOpen
+      state={state}
+      online={props.online}
+      onBack={props.onBack}
+      onRetry={() => void viewer.retry()}
+    />
+  );
+}
+
+/** A report on its way, one that didn't load, or one the person can't open. */
+export function ReportNotOpen({
+  state,
+  online,
+  onBack,
+  onRetry,
+}: {
+  state: Exclude<ViewerState, OpenViewer>;
+  online: boolean;
+  onBack: () => void;
+  onRetry: () => void;
+}) {
   const back = (
     <button
       type="button"
       className="hum-btn hum-btn--secondary"
-      onClick={props.onBack}
+      onClick={onBack}
     >
       {t("web.report-viewer.overview")}
     </button>
@@ -120,9 +141,9 @@ export function ReportPage({
                 ? t("web.report-viewer.failedOffline")
                 : t("web.report-viewer.failedBody")
             }
-            offline={state.offline && !props.online}
+            offline={state.offline && !online}
             actions={back}
-            onRetry={() => void viewer.retry()}
+            onRetry={onRetry}
           />
         ) : (
           <LoadFailed
@@ -452,12 +473,18 @@ function OpenReport({
   );
 }
 
-function RunStatus({
+/** How a report's figures are going, and what the person can do about it. */
+export function RunStatus({
   state,
   viewer,
+  disabled,
 }: {
-  state: OpenViewer;
-  viewer: ReportViewer;
+  state: Pick<
+    OpenViewer,
+    "running" | "progress" | "problem" | "notice" | "cancelling" | "offline"
+  >;
+  viewer: Pick<ReportViewer, "cancel" | "refresh">;
+  disabled?: boolean;
 }) {
   const { progress, problem, notice } = state;
   return (
@@ -496,7 +523,7 @@ function RunStatus({
       ) : problem ? (
         <div className="rvw-notice" role="alert">
           <p>{t(`web.report-viewer.problem.${problem}`)}</p>
-          <TryAgain onClick={() => void viewer.refresh()} />
+          <TryAgain disabled={disabled} onClick={() => void viewer.refresh()} />
         </div>
       ) : null}
     </>

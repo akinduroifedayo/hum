@@ -1,6 +1,8 @@
 import {
   parseReportExport,
+  parseReportExportEntries,
   type ReportExport,
+  type ReportExportEntry,
   type StartReportExport,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
@@ -18,6 +20,9 @@ export function createReportExportApi(fetchImpl: Fetch = humFetch) {
       ...[site, "report-runs", run, "exports", ...rest].map(encodeURIComponent),
     ].join("/");
   return {
+    /** The person's exports of this run from any browser, the newest first. */
+    list: (site: string, run: string): Answer<ReportExportEntry[]> =>
+      call(at(site, run), { method: "GET" }, parseReportExportEntries),
     /** Repeat it with the same id after a lost answer: Hum makes one file. */
     start: (
       site: string,

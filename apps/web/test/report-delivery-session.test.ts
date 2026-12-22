@@ -9,6 +9,7 @@ import {
   type ReportDeliveries,
   type ReportEvidencePage,
   type ReportExport,
+  type ReportExportEntry,
   type ReportHandoverDecision,
   type ReportRun,
   type ReportRunSource,
@@ -19,13 +20,11 @@ import {
   type StartReportExport,
 } from "@hum/session";
 import { observeWrites, writeSignal } from "../src/api-call.ts";
-import { type KeyValueStore, memoryStore } from "../src/device.ts";
 import {
   createDeliverySession,
   type DeliveryAsk,
   type ExportApi,
 } from "../src/reports/delivery/delivery-session.ts";
-import { createExportMemory } from "../src/reports/delivery/export-memory.ts";
 import type { RunApi } from "../src/reports/delivery/follow.ts";
 import { createHandoverRecords } from "../src/reports/delivery/handover-records.ts";
 import {
@@ -49,7 +48,6 @@ const id = (n: number) =>
 const SITE = id(1);
 const REPORT = id(2);
 const CHART = id(3);
-const PERSON = id(4);
 const AT = "2026-12-22T08:00:00.000Z";
 const source: ReportRunSource = {
   kind: "report",
@@ -112,11 +110,7 @@ function delivery({
   files = {},
   wait = async () => {},
   now,
-  store = memoryStore(),
-  person = PERSON,
 }: {
-  store?: KeyValueStore;
-  person?: string;
   runs?: Partial<RunApi>;
   files?: Partial<ExportApi>;
   wait?: () => Promise<void>;
@@ -130,12 +124,12 @@ function delivery({
     runs: { start: unused, run: unused, cancel: unused, ...runs },
     files: {
       start: async (_site, at, asked) => ok(file(asked, at)),
+      list: unused,
       read: unused,
       cancel: unused,
       file: async () => ok(new Blob(["x"])),
       ...files,
     },
-    memory: createExportMemory(store, { site: SITE, person }),
     save: ({ name }) => saved.push(name),
     announce: (outcome) => told.push(outcome),
     onSignedOut: () => {
@@ -462,38 +456,28 @@ describe("making a report file", () => {
   });
 });
 
-describe("an export after a reload", () => {
-  /** Starts an export, then leaves the page while Hum is still making it. */
-  async function leftBehind(over: Partial<DeliveryAsk> = {}) {
-    const store = memoryStore();
-    const before = delivery({
-      store,
-      wait: forever,
-      files: {
-        start: async (_site, at, body) => ok(file(body, at, "preparing")),
-      },
-    });
-    void before.session.start(ask(over));
-    await settled();
-    before.session.close();
-    return store;
-  }
+describe("an export opened by its run, from any browser", () => {
+  const entry = (over: Partial<ReportExportEntry> = {}): ReportExportEntry => ({
+    id: id(80),
+    format: "summary_csv",
+    handoff: "download",
+    handover: null,
+    left_out: [],
+    ...over,
+  });
+  const listed = async () => ok([entry()]);
   const kept = (state: ReportExport["state"]) =>
-    ok(
-      file(
-        { id: id(102), format: "summary_csv", handoff: "download" },
-        id(10),
-        state,
-      ),
-    );
+    ok(file(entry(), id(10), state));
 
-  it("finds the file by its run and downloads it once the person asks", async () => {
-    const store = await leftBehind();
+  it("asks Hum for the run's file and downloads it once the person asks", async () => {
     const asked: unknown[] = [];
     const { session, saved } = delivery({
-      store,
       runs: { run: async () => ok(run()) },
       files: {
+        list: async (...at) => {
+          asked.push(["list", ...at]);
+          return listed();
+        },
         read: async (...at) => {
           asked.push(["read", ...at]);
           return kept("ready");
@@ -510,61 +494,67 @@ describe("an export after a reload", () => {
     await session.download();
     assert.deepEqual(saved, ["hum-report-summary.csv"]);
     assert.deepEqual(asked, [
-      ["read", SITE, id(10), id(102)],
-      ["file", SITE, id(10), id(102)],
+      ["list", SITE, id(10)],
+      ["read", SITE, id(10), id(80)],
+      ["file", SITE, id(10), id(80)],
     ]);
   });
 
-  it("keeps ids alone in the browser, for that person only", async () => {
-    const values = new Map<string, string>();
-    const store: KeyValueStore = {
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-    };
-    await delivery({ store }).session.start(ask());
-    assert.deepEqual(
-      [...values.values()].map((value) => JSON.parse(value)),
-      [
-        [
-          {
-            run: id(10),
-            id: id(102),
-            format: "summary_csv",
-            handoff: "download",
-            handover: null,
-            left_out: [],
-          },
-        ],
-      ],
-    );
-    const other = delivery({
-      store,
-      person: id(5),
+  it("shows the newest file Hum still lets the person read", async () => {
+    const read: string[] = [];
+    const { session } = delivery({
       runs: { run: async () => ok(run()) },
+      files: {
+        list: async () =>
+          ok([
+            entry({ id: id(82) }),
+            entry({ id: id(81), format: "pdf" }),
+            entry(),
+          ]),
+        read: async (_site, at, which) => {
+          read.push(which);
+          return which === id(82)
+            ? no("not_found")
+            : ok(file(entry({ id: which, format: "pdf" }), at));
+        },
+      },
     });
-    await other.session.recover(id(10));
-    assert.deepEqual(other.session.current(), { kind: "unknown" });
+    await session.recover(id(10));
+    const state = session.current();
+    assert.ok(state.kind === "ready");
+    assert.deepEqual(
+      [state.file.id, state.ask.format, read],
+      [id(81), "pdf", [id(82), id(81)]],
+    );
   });
 
-  it("shows nothing of a report the person has lost, and forgets it", async () => {
-    const store = await leftBehind();
-    const lost = delivery({
-      store,
-      runs: { run: async () => no("not_found") },
+  it("says so when Hum has no file of the run", async () => {
+    const { session } = delivery({
+      runs: { run: async () => ok(run()) },
+      files: { list: async () => ok([]) },
     });
+    await session.recover(id(10));
+    assert.deepEqual(session.current(), { kind: "unknown" });
+  });
+
+  it("shows nothing of a report the person has lost", async () => {
+    const lost = delivery({ runs: { run: async () => no("not_found") } });
     await lost.session.recover(id(10));
     assert.deepEqual(lost.session.current(), { kind: "gone" });
-    const memory = createExportMemory(store, { site: SITE, person: PERSON });
-    assert.deepEqual(memory.of(id(10)), []);
+
+    const between = delivery({
+      runs: { run: async () => ok(run()) },
+      files: { list: async () => no("not_found") },
+    });
+    await between.session.recover(id(10));
+    assert.deepEqual(between.session.current(), { kind: "gone" });
   });
 
   it("drops the file when access goes between finding and downloading it", async () => {
     const { session, saved } = delivery({
-      store: await leftBehind(),
       runs: { run: async () => ok(run()) },
       files: {
+        list: listed,
         read: async () => kept("ready"),
         file: async () => no("not_found"),
       },
@@ -577,9 +567,9 @@ describe("an export after a reload", () => {
   it("makes a failed file again from the same run", async () => {
     const started: [string, StartReportExport][] = [];
     const { session } = delivery({
-      store: await leftBehind(),
       runs: { run: async () => ok(run()) },
       files: {
+        list: listed,
         read: async () => kept("failed"),
         start: async (_site, at, body) => {
           started.push([at, body]);
@@ -602,9 +592,9 @@ describe("an export after a reload", () => {
   it("makes a failed file again with only the charts chosen for it", async () => {
     const charts: unknown[] = [];
     const { session } = delivery({
-      store: await leftBehind({ run: threeCharts(), leftOut: [OTHER] }),
       runs: { run: async () => ok(threeCharts()) },
       files: {
+        list: async () => ok([entry({ left_out: [OTHER] })]),
         read: async () => kept("failed"),
         start: async (_site, at, body) => {
           charts.push("charts" in body && body.charts);
@@ -617,30 +607,38 @@ describe("an export after a reload", () => {
     assert.deepEqual(charts, [[CHART, LAST]]);
   });
 
-  it("still finds a file kept before charts could be chosen", () => {
-    const store = memoryStore();
-    const old = {
-      run: id(10),
-      id: id(102),
+  it("downloads a recovered preview with the same charts, whatever is chosen now", async () => {
+    const charts: unknown[] = [];
+    const preview = entry({
       format: "pdf",
       handoff: "preview",
-      handover: null,
-    };
-    store.setItem(
-      `hum.report_exports.${PERSON}/${SITE}`,
-      JSON.stringify([old]),
-    );
-    const memory = createExportMemory(store, { site: SITE, person: PERSON });
-    assert.deepEqual(memory.of(id(10)), [{ ...old, left_out: [] }]);
+      left_out: [OTHER],
+    });
+    const { session, saved } = delivery({
+      runs: { run: async () => ok(threeCharts()) },
+      files: {
+        list: async () => ok([preview]),
+        read: async () => ok(file(preview, id(10))),
+        start: async (_site, at, body) => {
+          charts.push("charts" in body && body.charts);
+          return ok(file(body, at));
+        },
+      },
+    });
+    session.choose([CHART, OTHER, LAST], [OTHER]);
+    await session.recover(id(10));
+    await session.download();
+    assert.deepEqual(charts, [[CHART, LAST]]);
+    assert.deepEqual(saved, ["hum-report.pdf"]);
+    assert.deepEqual(session.leftOut(), [CHART, LAST]);
   });
 
   it("says an expired file is out of date", async () => {
     const { session } = delivery({
-      store: await leftBehind(),
       runs: {
         run: async () => ok(run({ state: "expired", results: null })),
       },
-      files: { read: async () => kept("expired") },
+      files: { list: listed, read: async () => kept("expired") },
     });
     await session.recover(id(10));
     const state = session.current();
@@ -652,9 +650,11 @@ describe("an export after a reload", () => {
     const answers = [kept("preparing"), kept("preparing"), kept("ready")];
     const seen: string[] = [];
     const { session, saved } = delivery({
-      store: await leftBehind(),
       runs: { run: async () => ok(run()) },
-      files: { read: async () => answers.shift() ?? no("server_error") },
+      files: {
+        list: listed,
+        read: async () => answers.shift() ?? no("server_error"),
+      },
     });
     session.subscribe(() => seen.push(session.current().kind));
     await session.recover(id(10));
@@ -665,27 +665,25 @@ describe("an export after a reload", () => {
   });
 
   it("offers to look again after a lost connection, and signs out", async () => {
-    const store = await leftBehind();
-    let online = false;
+    const lines = { run: false, list: false };
     const { session } = delivery({
-      store,
-      runs: { run: async () => (online ? ok(run()) : no("no_connection")) },
-      files: { read: async () => kept("ready") },
+      runs: { run: async () => (lines.run ? ok(run()) : no("no_connection")) },
+      files: {
+        list: async () => (lines.list ? listed() : no("no_connection")),
+        read: async () => kept("ready"),
+      },
     });
+    const offline = { kind: "finding", run: id(10), problem: "offline" };
     await session.recover(id(10));
-    assert.deepEqual(session.current(), {
-      kind: "finding",
-      run: id(10),
-      problem: "offline",
-    });
-    online = true;
+    assert.deepEqual(session.current(), offline);
+    lines.run = true;
+    await session.recover(id(10));
+    assert.deepEqual(session.current(), offline);
+    lines.list = true;
     await session.recover(id(10));
     assert.equal(session.current().kind, "ready");
 
-    const out = delivery({
-      store,
-      runs: { run: async () => no("session_ended") },
-    });
+    const out = delivery({ runs: { run: async () => no("session_ended") } });
     await out.session.recover(id(10));
     assert.deepEqual(
       [out.session.current().kind, out.signedOut()],

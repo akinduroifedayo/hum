@@ -1,4 +1,5 @@
 import {
+  parseOpenedReportRun,
   parseReportDeletion,
   parseReportDraftReply,
   parseReportEvidencePage,
@@ -191,6 +192,13 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       ),
     run: (site: string, id: string) =>
       call(at(site, "report-runs", id), { method: "GET" }, parseReportRun),
+    /** A run with its settings, to show it without the report it came from. */
+    opened: (site: string, id: string) =>
+      call(
+        at(site, "report-runs", id, "opened"),
+        { method: "GET" },
+        parseOpenedReportRun,
+      ),
     evidence: (
       site: string,
       id: string,

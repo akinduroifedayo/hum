@@ -7,6 +7,7 @@ import {
   previousReportResult,
   projectReportHandover,
   type ReportExport,
+  type ReportExportEntry,
   type ReportExportFormat,
   type ReportExportHandoff,
   type ReportExportState,
@@ -49,6 +50,7 @@ const { readablePmSite } = pmShared;
 
 type Db = Pool | PoolClient;
 
+const LISTED_EXPORTS = 50;
 const REPORTS_ACTOR = "system:reports";
 const NOT_FOUND: ReportRefusal = { error: "not_found" };
 const RUN_NOT_READY: ReportRefusal = { error: "run_not_ready" };
@@ -591,6 +593,41 @@ export function createReportExports({
 
   return {
     read,
+
+    /**
+     * The person's exports of this run, the newest first, without those they
+     * cancelled. Says which charts were asked for, never what a file holds:
+     * `read` checks that.
+     */
+    async list(
+      person: string,
+      site: string,
+      run: string,
+    ): Promise<{ exports: ReportExportEntry[] } | ReportRefusal> {
+      const own = await ownRun(pool, { id: run, person, site, run });
+      if (!own) return NOT_FOUND;
+      const { rows } = await pool.query<
+        Omit<ReportExportEntry, "left_out"> & Pick<StartedWith, "charts">
+      >(
+        `SELECT id, format, handoff, handover_id AS handover, charts
+         FROM report_export
+         WHERE run_id = $1 AND site_id = $2 AND person_id = $3
+           AND state <> 'cancelled'
+         ORDER BY created_at DESC, id
+         LIMIT ${LISTED_EXPORTS}`,
+        [run, site, person],
+      );
+      const all = parseReportDefinition(own.definition).charts;
+      return {
+        exports: rows.map(({ charts, ...entry }) => ({
+          ...entry,
+          left_out:
+            entry.handover === null
+              ? all.flatMap(({ id }) => (charts.includes(id) ? [] : [id]))
+              : [],
+        })),
+      };
+    },
 
     /** A repeat of a start that already landed answers with that export. */
     async start(

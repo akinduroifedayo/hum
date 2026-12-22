@@ -737,6 +737,37 @@ it("takes a filtered run's report from Hum, never from the request", async () =>
   ]);
 });
 
+it("keeps a handover's lines when its filtered run is prepared again", async () => {
+  const report = await sharedReport();
+  const first = await finished(
+    "colleague",
+    filteredSource(report.id, conveyor),
+  );
+  const { id } = await started({ report_id: report.id }, "colleague");
+  await drafted("colleague", id, first.id);
+
+  const again = await finished("colleague", { kind: "run", run_id: first.id });
+  assert.equal(again.report_id, report.id);
+  const twice = await finished("colleague", { kind: "run", run_id: again.id });
+  for (const repeated of [again, twice]) {
+    const shown = savedFrom(await open("colleague", id, repeated.id));
+    assert.deepEqual(texts(shown, repeated), [
+      "Backlog (filtered): 2 work orders",
+    ]);
+    assert.deepEqual(reasons(shown), []);
+  }
+
+  assert.equal((await report.revoke()).status, 200);
+  answers(
+    await call("colleague", "POST", "report-runs", {
+      id: randomUUID(),
+      source: { kind: "run", run_id: again.id },
+    }),
+    404,
+    "not_found",
+  );
+});
+
 it("closes a filtered run and its handover when the report's grant goes", async () => {
   const report = await sharedReport();
   const mine = await finished("colleague", filteredSource(report.id, conveyor));

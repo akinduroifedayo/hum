@@ -9,6 +9,7 @@ import {
   timeOf,
   unique,
   uuidOf,
+  uuidOrNull,
 } from "./report-parse.ts";
 
 const formats = ["pdf", "summary_csv", "detail_csv"] as const;
@@ -83,6 +84,42 @@ export interface ReportExport {
   record_count: number;
   started_at: string;
   finished_at: string | null;
+}
+
+/**
+ * One of a run's exports, to find it from any browser. Read it by its id for
+ * how it is going: that checks access to what it holds.
+ */
+export interface ReportExportEntry {
+  readonly id: string;
+  readonly format: ReportExportFormat;
+  readonly handoff: ReportExportHandoff;
+  /** The handover it was made from, in place of the run's charts. */
+  readonly handover: string | null;
+  /** The run's charts its person kept out of the file; none for a handover. */
+  readonly left_out: readonly string[];
+}
+
+export function parseReportExportEntries(body: unknown): ReportExportEntry[] {
+  if (!isObject(body)) throw new SessionViewError("exports is not an object");
+  return listOf(
+    body.exports,
+    (each) => {
+      if (!isObject(each)) throw new ReportProblem("source");
+      return {
+        id: uuidOf(each.id, "id"),
+        format: oneOf(each.format, formats, "format"),
+        handoff: oneOf(each.handoff, handoffs, "handoff"),
+        handover: uuidOrNull(each.handover, "handover"),
+        left_out: listOf(
+          each.left_out,
+          (chart) => uuidOf(chart, "charts"),
+          "charts",
+        ),
+      };
+    },
+    "source",
+  );
 }
 
 export function parseReportExport(body: unknown): ReportExport {

@@ -288,6 +288,8 @@ export type RecordTarget =
     }
   /** The newest export of this run, asked for again when it opens (#1297). */
   | { kind: "report_export"; run: string; siteId: string }
+  /** This run itself: its figures, or why there are none and a way to retry. */
+  | { kind: "report_run"; run: string; siteId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -347,9 +349,16 @@ const RECORD_TARGETS: {
       : { kind: "notifications" },
   vendor: () => ({ kind: "notifications" }),
   report_run: (row) =>
-    row.site_id &&
-    (row.kind === "report_export_ready" || row.kind === "report_export_failed")
-      ? { kind: "report_export", run: row.record_id, siteId: row.site_id }
+    row.site_id
+      ? {
+          kind:
+            row.kind === "report_export_ready" ||
+            row.kind === "report_export_failed"
+              ? "report_export"
+              : "report_run",
+          run: row.record_id,
+          siteId: row.site_id,
+        }
       : { kind: "notifications" },
 };
 

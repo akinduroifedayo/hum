@@ -40,6 +40,25 @@ it("starts, follows and cancels one export", async () => {
   ]);
 });
 
+it("lists the files of one run", async () => {
+  const entry = {
+    id,
+    format: "pdf",
+    handoff: "preview",
+    handover: null,
+    left_out: [run],
+  };
+  const calls: unknown[] = [];
+  const api = createReportExportApi(async (path, init) => {
+    calls.push([init?.method, String(path)]);
+    return Response.json({ exports: [entry] });
+  });
+  assert.deepEqual(await api.list("s 1", run), { ok: true, value: [entry] });
+  assert.deepEqual(calls, [
+    ["GET", `/api/sites/s%201/report-runs/${run}/exports`],
+  ]);
+});
+
 it("hands back a finished file as it came", async () => {
   const paths: string[] = [];
   const api = createReportExportApi(async (path) => {

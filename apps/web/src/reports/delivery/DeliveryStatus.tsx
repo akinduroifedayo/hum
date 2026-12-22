@@ -61,7 +61,7 @@ function headline(
     case "problem":
       return problemText(state.problem);
     case "unknown":
-      return t("web.report-delivery.unknown");
+      return t("web.report-delivery.noFile");
     case "gone":
       return t("web.report-delivery.gone");
   }
