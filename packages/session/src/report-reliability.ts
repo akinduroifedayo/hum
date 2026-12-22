@@ -1,0 +1,567 @@
+import { type BacklogPlace, backlogAssetText } from "./backlog.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
+import { pmDay, pmIsoDay } from "./pm-schedule.ts";
+import type {
+  ReportFigure,
+  ReportGroupFigure,
+  ReportProjection,
+} from "./report-builder.ts";
+import { siteToday } from "./schedule.ts";
+import { siteDayBoundary } from "./sites.ts";
+
+const capability = {
+  source: "asset_stops",
+  dated: true,
+  groups: ["asset"],
+  filters: ["asset"],
+  records: ["asset"],
+  unit: "hours",
+} as const;
+
+export const RELIABILITY_MEASURES = {
+  downtime: { ...capability, target: "at_most", target_per: "week" },
+  time_to_repair: { ...capability, target: "at_most", target_per: null },
+  time_between_stops: { ...capability, target: "at_least", target_per: null },
+} as const;
+
+export type ReliabilityMeasure = keyof typeof RELIABILITY_MEASURES;
+type TargetDirection =
+  (typeof RELIABILITY_MEASURES)[ReliabilityMeasure]["target"];
+
+export type ReliabilityTargets = Record<ReliabilityMeasure, number | null>;
+
+export interface ReliabilityStop {
+  id: string;
+  asset_id: string;
+  work_order: { id: string; code: string | null };
+  stopped_at: string;
+  restarted_at: string | null;
+}
+
+export interface ReliabilityAsset extends BacklogPlace {
+  recorded_from: string;
+  retired: { from: string; to: string | null }[];
+}
+
+export interface ReliabilityPeriod {
+  from: string;
+  to: string;
+  starts_at: string;
+  ends_at: string;
+  so_far: boolean;
+}
+
+export interface ReliabilityAnswer {
+  site_id: string;
+  as_of: string;
+  recorded_from: string | null;
+  period: ReliabilityPeriod;
+  previous: ReliabilityPeriod;
+  targets: ReliabilityTargets;
+  definition: Record<
+    ReliabilityMeasure,
+    { metric: string; target: string | null }
+  >;
+  assets: ReliabilityAsset[];
+  stops: ReliabilityStop[];
+}
+
+export interface ReliabilityChart {
+  readonly measure: ReliabilityMeasure;
+  readonly filters: { readonly asset: string | null };
+  readonly group: "asset" | null;
+}
+
+export interface ReliabilityEvent {
+  asset: ReliabilityAsset;
+  from: string;
+  to: string;
+  ongoing: boolean;
+  counted: boolean;
+  stops: ReliabilityStop[];
+}
+
+export type ReliabilityGap =
+  | { kind: "left_out" | "ongoing"; count: number }
+  | { kind: "no_events" }
+  | { kind: "history_starts"; at: string | null };
+
+export type ReliabilityTargetView =
+  | { state: "whole_site_only" }
+  | { state: "no_target_set" }
+  | {
+      state: "no_data" | "on_target" | "off_target";
+      direction: TargetDirection;
+      entered: number;
+      applied: number;
+      days: number | null;
+    };
+
+export interface ReliabilityComparison {
+  from: string;
+  to: string;
+  previous: ReportFigure;
+  change: number | null;
+  missing_history: boolean;
+}
+
+export interface ReliabilityProjection
+  extends Omit<ReportProjection, "unit" | "gaps"> {
+  unit: "hours";
+  so_far: boolean;
+  gaps: ReliabilityGap[];
+  target: ReliabilityTargetView;
+  comparison: ReliabilityComparison;
+}
+
+const HOUR_MS = 3_600_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+export function reliabilityPeriods(
+  range: { from: number; to: number },
+  now: Date,
+  timeZone: string,
+): Pick<ReliabilityAnswer, "period" | "previous"> {
+  const startOf = (day: number) =>
+    Date.parse(siteDayBoundary(pmIsoDay(day), timeZone));
+  const days = range.to - range.from + 1;
+  const today = pmDay(siteToday(now, timeZone));
+  const so_far = today <= range.to;
+  const sameTime = startOf(today - days) + now.getTime() - startOf(today);
+  const period = (from: number, to: number, end: number) => ({
+    from: pmIsoDay(from),
+    to: pmIsoDay(to),
+    starts_at: iso(startOf(from)),
+    ends_at: iso(end),
+    so_far,
+  });
+  return {
+    period: period(
+      range.from,
+      range.to,
+      so_far ? now.getTime() : startOf(range.to + 1),
+    ),
+    previous: {
+      ...period(
+        range.from - days,
+        range.to - days,
+        so_far
+          ? Math.min(sameTime, startOf(today - days + 1))
+          : startOf(range.from),
+      ),
+      so_far: false,
+    },
+  };
+}
+
+interface Interval {
+  from: number;
+  to: number | null;
+  stops: ReliabilityStop[];
+}
+
+function intervalsOf(
+  stops: readonly ReliabilityStop[],
+  asOf: number,
+): Interval[] {
+  const joined: Interval[] = [];
+  const known = stops
+    .map((stop) => {
+      const to = stop.restarted_at && Date.parse(stop.restarted_at);
+      return {
+        from: Date.parse(stop.stopped_at),
+        to: to && to <= asOf ? to : null,
+        stops: [stop],
+      };
+    })
+    .filter(({ from }) => from < asOf)
+    .sort((a, b) => a.from - b.from);
+  for (const next of known) {
+    const last = joined.at(-1);
+    if (!last || (last.to !== null && next.from > last.to)) {
+      joined.push(next);
+      continue;
+    }
+    last.stops.push(...next.stops);
+    last.to =
+      last.to === null || next.to === null ? null : Math.max(last.to, next.to);
+  }
+  return joined;
+}
+
+function byAsset(
+  stops: readonly ReliabilityStop[],
+): Map<string, ReliabilityStop[]> {
+  const found = new Map<string, ReliabilityStop[]>();
+  for (const stop of stops) {
+    const own = found.get(stop.asset_id);
+    if (own) own.push(stop);
+    else found.set(stop.asset_id, [stop]);
+  }
+  return found;
+}
+
+export function reliabilityStopsNeeded(
+  stops: readonly ReliabilityStop[],
+  since: string,
+  asOf: string,
+): ReliabilityStop[] {
+  const start = Date.parse(since);
+  return [...byAsset(stops).values()].flatMap((own) => {
+    const intervals = intervalsOf(own, Date.parse(asOf));
+    const first = intervals.findIndex(({ to }) => to === null || to >= start);
+    return first < 0
+      ? []
+      : intervals.slice(Math.max(0, first - 1)).flatMap((each) => each.stops);
+  });
+}
+
+const covered = (asset: ReliabilityAsset, from: number, to: number) =>
+  Date.parse(asset.recorded_from) <= from &&
+  !asset.retired.some(
+    (each) =>
+      Date.parse(each.from) < to &&
+      (each.to === null || Date.parse(each.to) > from),
+  );
+
+function eventsOf(
+  measure: ReliabilityMeasure,
+  asset: ReliabilityAsset,
+  intervals: readonly Interval[],
+  period: ReliabilityPeriod,
+): ReliabilityEvent[] {
+  const start = Date.parse(period.starts_at);
+  const end = Date.parse(period.ends_at);
+  const within = (at: number) => at >= start && at < end;
+  return intervals.flatMap((interval, index): ReliabilityEvent[] => {
+    const { from, to, stops } = interval;
+    const event = { asset, ongoing: false, counted: true, stops };
+    switch (measure) {
+      case "downtime": {
+        const first = Math.max(from, start);
+        const last = Math.min(to ?? end, end);
+        return last > first
+          ? [
+              {
+                ...event,
+                from: iso(first),
+                to: iso(last),
+                ongoing: to === null,
+              },
+            ]
+          : [];
+      }
+      case "time_to_repair":
+        return to !== null && within(to)
+          ? [{ ...event, from: iso(from), to: iso(to) }]
+          : [];
+      case "time_between_stops": {
+        const before = intervals[index - 1];
+        if (!before || before.to === null || !within(from)) return [];
+        return [
+          {
+            ...event,
+            from: iso(before.to),
+            to: iso(from),
+            counted: covered(asset, before.to, from),
+            stops: [...before.stops, ...stops],
+          },
+        ];
+      }
+    }
+  });
+}
+
+export function reliabilityEvidence(
+  answer: ReliabilityAnswer,
+  chart: ReliabilityChart,
+  group?: { key: string | null },
+  which: "period" | "previous" = "period",
+): ReliabilityEvent[] {
+  if (group && chart.group === null) return [];
+  const stops = byAsset(answer.stops);
+  const asOf = Date.parse(answer.as_of);
+  return answer.assets
+    .filter(
+      ({ id }) =>
+        (chart.filters.asset === null || id === chart.filters.asset) &&
+        (!group || id === group.key),
+    )
+    .flatMap((asset) =>
+      eventsOf(
+        chart.measure,
+        asset,
+        intervalsOf(stops.get(asset.id) ?? [], asOf),
+        answer[which],
+      ),
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(b.from) - Date.parse(a.from) ||
+        a.asset.id.localeCompare(b.asset.id),
+    );
+}
+
+const hoursOf = (ms: number, count: number) =>
+  Math.floor((20 * ms + count * HOUR_MS) / (2 * count * HOUR_MS)) / 10;
+
+function figureOf(
+  measure: ReliabilityMeasure,
+  events: readonly ReliabilityEvent[],
+  recorded: boolean,
+): ReportFigure {
+  const counted = events.filter((event) => event.counted);
+  const ms = counted.reduce(
+    (sum, { from, to }) => sum + Date.parse(to) - Date.parse(from),
+    0,
+  );
+  const none = counted.length === 0;
+  const value =
+    measure === "downtime"
+      ? none && !recorded
+        ? null
+        : hoursOf(ms, 1)
+      : none
+        ? null
+        : hoursOf(ms, counted.length);
+  return { value, records: events.length, counted: counted.length };
+}
+
+export function reliabilityTargetProblem(
+  value: unknown,
+): "not_one_decimal" | "not_positive" | null {
+  if (value === null) return null;
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    Math.round(value * 10) / 10 !== value
+  )
+    return "not_one_decimal";
+  return value > 0 ? null : "not_positive";
+}
+
+function targetOf(
+  { targets, period }: ReliabilityAnswer,
+  { measure, filters }: ReliabilityChart,
+  value: number | null,
+): ReliabilityTargetView {
+  if (filters.asset !== null) return { state: "whole_site_only" };
+  const entered = targets[measure];
+  if (entered === null) return { state: "no_target_set" };
+  const { target: direction, target_per } = RELIABILITY_MEASURES[measure];
+  const days =
+    target_per === "week" ? pmDay(period.to) - pmDay(period.from) + 1 : null;
+  const applied =
+    days === null
+      ? entered
+      : Math.floor((2 * Math.round(entered * 10) * days + 7) / 14) / 10;
+  const met =
+    value !== null &&
+    (direction === "at_most" ? value <= applied : value >= applied);
+  return {
+    state: value === null ? "no_data" : met ? "on_target" : "off_target",
+    direction,
+    entered,
+    applied,
+    days,
+  };
+}
+
+function groupsOf(
+  measure: ReliabilityMeasure,
+  events: readonly ReliabilityEvent[],
+): ReportGroupFigure[] {
+  const assets = [...new Set(events.map(({ asset }) => asset))].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
+  return assets.map((asset) => ({
+    key: asset.id,
+    label: backlogAssetText(asset),
+    ...figureOf(
+      measure,
+      events.filter((event) => event.asset === asset),
+      true,
+    ),
+  }));
+}
+
+export function projectReliabilityChart(
+  answer: ReliabilityAnswer,
+  chart: ReliabilityChart,
+): ReliabilityProjection {
+  const { measure } = chart;
+  const { period, previous, recorded_from } = answer;
+  const starts =
+    recorded_from === null
+      ? Number.POSITIVE_INFINITY
+      : Date.parse(recorded_from);
+  const events = reliabilityEvidence(answer, chart);
+  const total = figureOf(measure, events, starts < Date.parse(period.ends_at));
+  const before = figureOf(
+    measure,
+    reliabilityEvidence(answer, chart, undefined, "previous"),
+    starts < Date.parse(previous.ends_at),
+  );
+  const missing_history = starts > Date.parse(previous.starts_at);
+
+  const gaps: ReliabilityGap[] = [];
+  if (starts > Date.parse(period.starts_at))
+    gaps.push({ kind: "history_starts", at: recorded_from });
+  const ongoing = events.filter((event) => event.ongoing).length;
+  if (ongoing > 0) gaps.push({ kind: "ongoing", count: ongoing });
+  const leftOut = events.filter((event) => !event.counted).length;
+  if (leftOut > 0) gaps.push({ kind: "left_out", count: leftOut });
+  if (total.value === null) gaps.push({ kind: "no_events" });
+
+  return {
+    unit: RELIABILITY_MEASURES[measure].unit,
+    calculation: answer.definition[measure].metric,
+    scope: chart.filters.asset === null ? "site" : "subset",
+    so_far: period.so_far,
+    total,
+    groups: chart.group === null ? [] : groupsOf(measure, events),
+    gaps,
+    target: targetOf(answer, chart, total.value),
+    comparison: {
+      from: previous.from,
+      to: previous.to,
+      previous: before,
+      change:
+        missing_history || total.value === null || before.value === null
+          ? null
+          : Math.round((total.value - before.value) * 10) / 10,
+      missing_history,
+    },
+  };
+}
+
+function object(value: unknown, path: string): Record<string, unknown> {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  return value;
+}
+
+function list(value: unknown, path: string): unknown[] {
+  if (!Array.isArray(value))
+    throw new SessionViewError(`${path} is not a list`);
+  return value;
+}
+
+function time(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
+}
+
+const orNull = <T>(
+  read: (value: unknown, path: string) => T,
+  value: unknown,
+  path: string,
+): T | null => (value === null ? null : read(value, path));
+
+function perMeasure<T>(
+  value: unknown,
+  path: string,
+  read: (value: unknown, path: string) => T,
+): Record<ReliabilityMeasure, T> {
+  const given = object(value, path);
+  const at = (measure: ReliabilityMeasure) =>
+    read(given[measure], `${path}.${measure}`);
+  return {
+    downtime: at("downtime"),
+    time_to_repair: at("time_to_repair"),
+    time_between_stops: at("time_between_stops"),
+  };
+}
+
+function targetValue(value: unknown, path: string): number | null {
+  if (
+    (value !== null && typeof value !== "number") ||
+    reliabilityTargetProblem(value) !== null
+  )
+    throw new SessionViewError(`${path} is not a target`);
+  return value;
+}
+
+function definitionOf(value: unknown, path: string) {
+  const given = object(value, path);
+  return {
+    metric: str(given.metric, `${path}.metric`),
+    target: orNull(str, given.target, `${path}.target`),
+  };
+}
+
+function periodOf(value: unknown, path: string): ReliabilityPeriod {
+  const given = object(value, path);
+  if (typeof given.so_far !== "boolean")
+    throw new SessionViewError(`${path}.so_far is not true or false`);
+  return {
+    from: str(given.from, `${path}.from`),
+    to: str(given.to, `${path}.to`),
+    starts_at: time(given.starts_at, `${path}.starts_at`),
+    ends_at: time(given.ends_at, `${path}.ends_at`),
+    so_far: given.so_far,
+  };
+}
+
+function assetOf(value: unknown): ReliabilityAsset {
+  const given = object(value, "asset");
+  return {
+    id: str(given.id, "asset.id"),
+    code: orNull(str, given.code, "asset.code"),
+    name: str(given.name, "asset.name"),
+    recorded_from: time(given.recorded_from, "asset.recorded_from"),
+    retired: list(given.retired, "asset.retired").map((each) => {
+      const span = object(each, "asset.retired");
+      return {
+        from: time(span.from, "asset.retired.from"),
+        to: orNull(time, span.to, "asset.retired.to"),
+      };
+    }),
+  };
+}
+
+function stopOf(value: unknown): ReliabilityStop {
+  const given = object(value, "stop");
+  const order = object(given.work_order, "stop.work_order");
+  const stop = {
+    id: str(given.id, "stop.id"),
+    asset_id: str(given.asset_id, "stop.asset_id"),
+    work_order: {
+      id: str(order.id, "stop.work_order.id"),
+      code: orNull(str, order.code, "stop.work_order.code"),
+    },
+    stopped_at: time(given.stopped_at, "stop.stopped_at"),
+    restarted_at: orNull(time, given.restarted_at, "stop.restarted_at"),
+  };
+  if (
+    stop.restarted_at !== null &&
+    Date.parse(stop.restarted_at) < Date.parse(stop.stopped_at)
+  )
+    throw new SessionViewError("stop restarts before it stops");
+  return stop;
+}
+
+export function parseReliabilityAnswer(body: unknown): ReliabilityAnswer {
+  const given = object(body, "reliability");
+  const assets = list(given.assets, "assets").map(assetOf);
+  const stops = list(given.stops, "stops").map(stopOf);
+  const known = new Set(assets.map(({ id }) => id));
+  if (known.size !== assets.length)
+    throw new SessionViewError("assets lists an asset twice");
+  if (new Set(stops.map(({ id }) => id)).size !== stops.length)
+    throw new SessionViewError("stops lists a stop twice");
+  if (!stops.every(({ asset_id }) => known.has(asset_id)))
+    throw new SessionViewError("stops names an asset it does not describe");
+  return {
+    site_id: str(given.site_id, "site_id"),
+    as_of: time(given.as_of, "as_of"),
+    recorded_from: orNull(time, given.recorded_from, "recorded_from"),
+    period: periodOf(given.period, "period"),
+    previous: periodOf(given.previous, "previous"),
+    targets: perMeasure(given.targets, "targets", targetValue),
+    definition: perMeasure(given.definition, "definition", definitionOf),
+    assets,
+    stops,
+  };
+}
