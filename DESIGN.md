@@ -4076,6 +4076,7 @@ The first build of crews, shifts, assignment and scheduling ([#157](https://gith
 - **Plan block on the work order page.** Heading `Plan`, with the trailing action `Assign and schedule…` (secondary) for roles that may plan. Others see the muted line `Only the planner changes it.` Fields, label (`meta`) over value (`body`):
   - `Day and shift`: `Mon 7 Dec · Day shift`, then mono `06:00–14:00 · start time not set` or `· starts 07:30`. Values: `Not scheduled` (muted) or the amber marker.
   - `Estimated duration`: mono `2.5 h`.
+  - `Planned crew size`: mono `4`, whoever is assigned. `Labour hours`: `10 h`, `7.5 h set by a planner`, or what is missing, like `Needs a crew size` (#1251). Below `768px` both follow Estimated duration.
   - `Lead`: the accountable technician, or `No lead yet` (muted).
   - `With`: other technicians, then `Crew: <name>`, then the muted note `Each person logs their own time`, then the link `Crews and shifts`. Empty: `Nobody else yet`.
   - Wide web: a 4-column grid. **Below `768px`: one column**, each label/value pair full width, in the order Day and shift, Lead, With, Estimated duration, `12px` between pairs. Values wrap at spaces only.

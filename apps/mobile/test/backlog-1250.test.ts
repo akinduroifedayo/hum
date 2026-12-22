@@ -30,6 +30,9 @@ const order = (
   priority: 2,
   scheduled_day: null,
   scheduled_shift_id: null,
+  estimated_hours: 1.5,
+  planned_headcount: 2,
+  labour_hours_override: null,
   asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
   locations: [{ id: "loc-1", code: "LOC-0001", name: "Line 3" }],
   assigned: [],
@@ -224,6 +227,17 @@ const named = (drawn: Drawn, name: string) =>
     .map((p) => p.props);
 const spokenOrderRows = (drawn: Drawn) =>
   named(drawn, "InfoRow").filter((row) => row.spoken !== undefined);
+const call = (handler: unknown, ...given: unknown[]) => {
+  assert.ok(typeof handler === "function");
+  handler(...given);
+};
+const titles = (drawn: Drawn) => spokenOrderRows(drawn).map((row) => row.label);
+const picker = (drawn: Drawn, label: string) =>
+  named(drawn, "Segments").find((segments) => segments.label === label);
+const sectionAction = (drawn: Drawn, title: string) =>
+  named(drawn, "Section").find((section) => section.title === title)?.action as
+    | { label: string; onPress: () => void }
+    | undefined;
 
 function screen(
   store: ReturnType<typeof phone>["store"],
@@ -283,13 +297,60 @@ describe("the phone's Backlog page", () => {
     assert.equal(count?.label, "2 work orders");
     assert.equal(
       count?.detail,
-      "No target set · Last refreshed 21 Dec 2026, 09:00",
+      "Labour hours: 6.0 h · 0 missing estimates · No target set · Last refreshed 21 Dec 2026, 09:00",
     );
-    assert.equal(named(drawn, "Section")[0]?.foot, "Definition words.");
+    assert.equal(
+      named(drawn, "Section").find((s) => s.foot)?.foot,
+      "Definition words.",
+    );
     assert.deepEqual(
       spokenOrderRows(drawn).map((row) => row.label),
       ["Inspect belt", "Fix guard"],
     );
+  });
+
+  it("puts the chosen measure first, and keeps it across an open work order", async () => {
+    const page = screen(phone().store);
+    call(picker(await page.show(), "Show first")?.onChange, "hours");
+    await page.show({ covered: true });
+    const [first] = named(await page.show(), "InfoRow");
+    assert.equal(first?.label, "Labour hours: 6.0 h");
+    assert.match(String(first?.detail), /^2 work orders · 0 missing estimates/);
+  });
+
+  it("lists the missing estimates without changing the totals", async () => {
+    const { store, answers } = phone(
+      ok(
+        backlog([
+          order("1", "Inspect belt"),
+          { ...order("2", "Fix guard"), planned_headcount: null },
+        ]),
+      ),
+    );
+    const page = screen(store);
+    const all = sectionAction(await page.show(), "Matching work orders");
+    assert.equal(all?.label, "Show missing estimates");
+    call(all?.onPress);
+    const missing = await page.show();
+    assert.equal(named(missing, "InfoRow")[0]?.label, "2 work orders");
+    assert.deepEqual(titles(missing), ["Fix guard"]);
+    assert.equal(
+      sectionAction(missing, "Missing estimates")?.label,
+      "Show all work orders",
+    );
+
+    answers.next = ok(two);
+    await page.show({ covered: true });
+    const none = await page.show();
+    assert.deepEqual(titles(none), []);
+    assert.equal(
+      named(none, "InfoRow").at(-1)?.label,
+      "Every work order has an estimate",
+    );
+    call(sectionAction(none, "Missing estimates")?.onPress);
+    const back = await page.show();
+    assert.equal(titles(back).length, 2);
+    assert.equal(sectionAction(back, "Matching work orders"), undefined);
   });
 
   it("opens only a work order this phone holds", async () => {
@@ -358,12 +419,6 @@ describe("the phone's Backlog filters and presentations", () => {
     }),
     order("2", "Fix guard"),
   ]);
-  const call = (handler: unknown, ...given: unknown[]) => {
-    assert.ok(typeof handler === "function");
-    handler(...given);
-  };
-  const titles = (drawn: Drawn) =>
-    spokenOrderRows(drawn).map((row) => row.label);
   const filterRow = (drawn: Drawn, label: string) =>
     named(drawn, "InfoRow").find((row) => row.label === label);
 
@@ -380,15 +435,45 @@ describe("the phone's Backlog filters and presentations", () => {
     assert.equal(named(filtered, "InfoRow")[0]?.label, "1 work order");
     assert.match(
       String(named(filtered, "InfoRow")[0]?.detail),
-      /^Targets apply to the whole site · /,
+      /^Labour hours: 3\.0 h · 0 missing estimates · Targets apply to the whole site · /,
     );
     assert.deepEqual(titles(filtered), ["Inspect belt"]);
 
-    const action = named(filtered, "Section").find(
-      (section) => section.title === "Filter Backlog",
-    )?.action as { onPress: () => void } | undefined;
-    call(action?.onPress);
+    call(sectionAction(filtered, "Filter Backlog")?.onPress);
     assert.deepEqual(titles(await page.show()), ["Inspect belt", "Fix guard"]);
+  });
+
+  it("lists missing estimates among the matches, across an open work order and until clear", async () => {
+    const { store } = phone(
+      ok(
+        backlog([
+          order("1", "Inspect belt", { priority: 1 }),
+          order("2", "Fix guard", { planned_headcount: null }),
+          order("3", "Replace seal", { priority: 1, planned_headcount: null }),
+        ]),
+      ),
+    );
+    store.show(
+      session.filterBacklog(session.openingBacklogView, "priority", "1"),
+    );
+    const page = screen(store);
+    call(picker(await page.show(), "Show first")?.onChange, "hours");
+    call(sectionAction(await page.show(), "Matching work orders")?.onPress);
+
+    await page.show({ covered: true });
+    const missing = await page.show();
+    assert.deepEqual(titles(missing), ["Replace seal"]);
+    const [total] = named(missing, "InfoRow");
+    assert.equal(total?.label, "Labour hours: 3.0 h");
+    assert.match(
+      String(total?.detail),
+      /^2 work orders · 1 missing estimate · Targets apply to the whole site · /,
+    );
+
+    call(sectionAction(missing, "Filter Backlog")?.onPress);
+    const cleared = await page.show();
+    assert.equal(titles(cleared).length, 3);
+    assert.equal(named(cleared, "InfoRow")[0]?.label, "Labour hours: 3.0 h");
   });
 
   it("offers a clear when nothing matches, not an all-clear", async () => {
@@ -429,7 +514,7 @@ describe("the phone's Backlog filters and presentations", () => {
     assert.equal(summary(emptied)?.label, "0 work orders");
     assert.match(
       String(summary(emptied)?.detail),
-      /^Targets apply to the whole site · /,
+      /^Labour hours: 0[.]0 h · 0 missing estimates · Targets apply to the whole site · /,
     );
     assert.equal(filterRow(emptied, "Asset")?.detail, "Not in Backlog now");
     assert.equal(
@@ -449,7 +534,10 @@ describe("the phone's Backlog filters and presentations", () => {
     await refresh(backlog([]));
     const removed = await pick("");
     assert.deepEqual(clearText(removed), ["Backlog is clear"]);
-    assert.match(String(summary(removed)?.detail), /^No target set · /);
+    assert.match(
+      String(summary(removed)?.detail),
+      /^Labour hours: 0[.]0 h · 0 missing estimates · No target set · /,
+    );
     assert.equal(filterRow(removed, "Asset"), undefined);
     assert.equal(named(removed, "SearchEmpty").length, 0);
 
@@ -466,17 +554,17 @@ describe("the phone's Backlog filters and presentations", () => {
   it("keeps one count across presentations and opens a bar's records", async () => {
     const page = screen(phone(ok(mixed)).store);
     for (const as of session.backlogPresentations) {
-      call(named(await page.show(), "Segments")[0]?.onChange, as);
+      call(picker(await page.show(), "Show Backlog as")?.onChange, as);
       const drawn = await page.show();
       assert.equal(named(drawn, "InfoRow")[0]?.label, "2 work orders");
       assert.equal(titles(drawn).length, 2);
     }
     assert.match(
       String(spokenOrderRows(await page.show())[0]?.detail),
-      /Priority: P1[\s\S]*Location: Line 3[\s\S]*Assigned to: Dana Reyes/,
+      /Priority: P1[\s\S]*Labour hours: 3 h[\s\S]*Location: Line 3[\s\S]*Assigned to: Dana Reyes/,
     );
 
-    call(named(await page.show(), "Segments")[0]?.onChange, "bars");
+    call(picker(await page.show(), "Show Backlog as")?.onChange, "bars");
     const bars = await page.show();
     const pressable = () =>
       bars.parts.filter((part) => part.type === "Press").map((p) => p.props);
