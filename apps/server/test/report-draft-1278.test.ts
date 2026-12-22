@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  newReportChart,
   parseReportDraftReply,
   parseReportRun,
   projectReportChart,
@@ -14,6 +15,8 @@ import {
 import {
   type AiGateway,
   type AiSendResult,
+  createAiGateway,
+  parseAiConfig,
   projectPayload,
 } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
@@ -34,6 +37,8 @@ let app: ReturnType<typeof createApp>;
 let site = "";
 let other = "";
 let pump = "";
+let motor = "";
+let author = "";
 let member = "";
 let foreignAsset = "";
 let token = "";
@@ -69,6 +74,54 @@ const byDowntime = answering({
     equipment_type: "Pump",
   },
 });
+const sumOf = (field: string) => ({
+  kind: "sum",
+  of: { kind: "field", field },
+  where: null,
+});
+const lateShare = answering({
+  kind: "formula",
+  name: "Late share",
+  formula: {
+    expression: {
+      kind: "percentage",
+      left: sumOf("late"),
+      right: sumOf("due"),
+    },
+    classes: null,
+    formats: [],
+  },
+});
+const MANAGED = parseAiConfig(
+  {
+    install: "cloud",
+    managed: {
+      id: "sample",
+      label: "Sample provider",
+      base_url: "https://ai.example.test",
+      check_path: "/check",
+      request_path: "/run",
+      no_training: true,
+    },
+  },
+  { HUM_AI_MANAGED_KEY: "sample-key" },
+);
+
+const setAi = (fields: object) =>
+  withActor(h.pool, h.admin, async (tx) => {
+    const { rows } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_ai_setting WHERE site_id = $1 AND deleted_at IS NULL",
+      [site],
+    );
+    if (rows[0])
+      await updateRecord(tx, "site_ai_setting", rows[0].id, { ...fields });
+    else
+      await createRecord(tx, "site_ai_setting", {
+        site_id: site,
+        mode: "on",
+        ...fields,
+      });
+  });
 
 const asking = (
   request: string,
@@ -106,7 +159,7 @@ const written = () =>
 
 before(async () => {
   h = await startSyncHarness();
-  const person = await h.person("Example Draft Author");
+  author = await h.person("Example Draft Author");
   const stranger = await h.person("Example Draft Outsider");
   const zone = noonZone();
   const here = await h.createSite("Example Drafts 1", [], [], zone);
@@ -119,7 +172,7 @@ before(async () => {
     member = (
       await createRecord(tx, "site_member", {
         site_id: site,
-        person_id: person,
+        person_id: author,
         roles: ["Viewer"],
       })
     ).id;
@@ -139,7 +192,7 @@ before(async () => {
       );
     };
     pump = await type("Pump");
-    const motor = await type("Motor");
+    motor = await type("Motor");
     const hidden = await type(PRIVATE_TYPE);
     const place = async (site_id: string) =>
       (await createRecord(tx, "location", { site_id, name: "Example Line" }))
@@ -192,7 +245,7 @@ before(async () => {
       });
     }
   });
-  token = (await h.signIn(person)).token;
+  token = (await h.signIn(author)).token;
   outsider = (await h.signIn(stranger)).token;
   app = createApp({
     checkDatabase: async () => ({ version: "test" }),
@@ -403,6 +456,100 @@ it("refuses a stranger, a foreign record and a malformed request before sending"
   );
   assert.equal((await ask({ request: "Pump downtime" })).status, 400);
   assert.equal(sent.length, 0);
+});
+
+for (const { kind, asked, reply } of [
+  {
+    kind: "draft",
+    asked: asking("Pumps by downtime"),
+    reply: byDowntime,
+  },
+  {
+    kind: "formula",
+    asked: asking("What share is late?", {
+      chart: newReportChart(randomUUID(), "pm_compliance"),
+    }),
+    reply: lateShare,
+  },
+]) {
+  it(`gives no ${kind} once AI goes off while it is answering`, async () => {
+    answer = reply;
+    assert.equal((await replyTo(asked)).kind, kind);
+    answer = () => {
+      ready = false;
+      return reply();
+    };
+    assert.deepEqual(await replyTo(asked), { kind: "none", reason: "ai_off" });
+  });
+
+  it(`gives no ${kind} when the site's AI settings change before the answer is read`, async () => {
+    let change = async () => {};
+    const live = createReportDraftAsks({
+      pool: h.appPool,
+      gateway: createAiGateway({
+        pool: h.appPool,
+        config: MANAGED,
+        fetch: async () =>
+          new Response(
+            new ReadableStream(
+              {
+                async pull(controller) {
+                  await change();
+                  controller.enqueue(
+                    new TextEncoder().encode(JSON.stringify(reply().body)),
+                  );
+                  controller.close();
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          ),
+      }),
+    });
+    const drafted = async () => live.ask(author, site, asked);
+    const changing = (...steps: object[]) => {
+      change = async () => {
+        for (const step of steps) await setAi(step);
+      };
+    };
+    const kindOf = (found: object) => ("kind" in found ? found.kind : found);
+
+    await setAi({ mode: "on", features: {} });
+    assert.equal(kindOf(await drafted()), kind);
+    for (const off of [
+      { mode: "off" },
+      { features: { report_drafts: false } },
+    ]) {
+      changing(off);
+      assert.deepEqual(await drafted(), { kind: "none", reason: "ai_off" });
+      await setAi({ mode: "on", features: {} });
+    }
+    changing({ mode: "off" }, { mode: "on" });
+    assert.deepEqual(await drafted(), { kind: "none", reason: "unavailable" });
+    changing();
+    assert.equal(kindOf(await drafted()), kind);
+  });
+}
+
+it("reads the answer against the equipment the site has when it arrives", async () => {
+  answer = async () => {
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "asset_type", motor, { name: "Example Mixer" }),
+    );
+    return answering({
+      kind: "draft",
+      changes: { measure: "downtime", equipment_type: "Motor" },
+    })();
+  };
+  const reply = await replyTo(asking("Motors by downtime"));
+  assert.ok(
+    reply.kind === "ask" && reply.about === "equipment",
+    JSON.stringify(reply),
+  );
+  assert.deepEqual(
+    reply.choices.map(({ name }) => name),
+    ["Example Mixer", "Pump"],
+  );
 });
 
 it("gives nothing back once access ends while the AI is answering", async () => {
