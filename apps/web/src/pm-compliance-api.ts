@@ -1,6 +1,7 @@
 import {
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
+  parsePmRecoveryAnswer,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import {
@@ -40,5 +41,7 @@ export function createPmComplianceApi(fetchImpl: Fetch = humFetch) {
         { method: "GET" },
         parsePmComplianceCyclesAnswer,
       ),
+    recovery: (site: string) =>
+      call(`${base(site)}/recovery`, { method: "GET" }, parsePmRecoveryAnswer),
   };
 }

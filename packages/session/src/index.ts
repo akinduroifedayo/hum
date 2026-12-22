@@ -75,6 +75,7 @@ export * from "./pm-meter-setup.ts";
 export * from "./pm-meter-view.ts";
 export * from "./pm-part-choice.ts";
 export * from "./pm-plan-edit.ts";
+export * from "./pm-recovery.ts";
 export * from "./pm-row-facts.ts";
 export * from "./pm-schedule.ts";
 export * from "./pm-state-controls.ts";
