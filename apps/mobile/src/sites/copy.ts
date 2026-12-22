@@ -65,6 +65,7 @@ export const siteForm = {
       value: takenBy ?? t("mobile.sites.copy.siteForm.codeTaken"),
     }),
   failed: t("mobile.sites.copy.siteForm.failed"),
+  partlySaved: t("mobile.sites.copy.siteForm.partlySaved"),
 };
 
 export const discard = {

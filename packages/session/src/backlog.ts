@@ -1,6 +1,11 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
+  type BacklogLimits,
+  backlogLimitSentences,
+  parseBacklogLimits,
+} from "./backlog-limits.ts";
+import {
   labourEstimate,
   labourEstimateText,
   labourTotal,
@@ -46,9 +51,9 @@ export interface BacklogOrder
   planned_headcount: number | null;
   labour_hours_override: number | null;
   asset: BacklogPlace | null;
-  /** The site's top location first, down to where the work is. */
+  /** The site's top location first, down to where the work is. Empty only in a comparison, when it wasn't recorded. */
   locations: BacklogPlace[];
-  /** The lead, the others and the crew's members, each person once. */
+  /** The lead, the others and the crew's members, each person once. A comparison leaves out those it has no record of. */
   assigned: BacklogPerson[];
 }
 
@@ -62,6 +67,8 @@ interface BacklogScope {
 export interface Backlog extends BacklogScope {
   state: "available";
   orders: BacklogOrder[];
+  /** The site's limits now, for a dated Backlog too (Metric target rule 11). */
+  limits: BacklogLimits;
 }
 
 export interface BacklogUnavailable extends BacklogScope {
@@ -71,9 +78,6 @@ export interface BacklogUnavailable extends BacklogScope {
 }
 
 export type BacklogAnswer = Backlog | BacklogUnavailable;
-
-/** The measure a viewer puts first; the other stays beside it. */
-export type BacklogMeasure = "count" | "hours";
 
 const strOrNull = (value: unknown, path: string) =>
   value === null ? null : str(value, path);
@@ -175,12 +179,28 @@ export function parseBacklog(body: unknown): Backlog {
     as_of,
     definition: str(body.definition, "definition"),
     orders,
+    limits: parseBacklogLimits(body.limits),
+  };
+}
+
+export function parseBacklogAnswer(body: unknown): BacklogAnswer {
+  if (!isObject(body) || body.state !== "unavailable")
+    return parseBacklog(body);
+  const { reason } = body;
+  if (reason !== "before_history" && reason !== "incomplete_history")
+    throw new SessionViewError("reason is not a reason");
+  return {
+    state: "unavailable",
+    site_id: str(body.site_id, "site_id"),
+    as_of: str(body.as_of, "as_of"),
+    definition: str(body.definition, "definition"),
+    reason,
+    recorded_from: strOrNull(body.recorded_from, "recorded_from"),
   };
 }
 
 export const backlogCopy = perLanguage(() => ({
   title: t("session.backlog.title"),
-  noTarget: t("session.backlog.noTarget"),
   howCounted: t("session.backlog.howCounted"),
   orders: t("session.backlog.orders"),
   refresh: t("session.backlog.refresh"),
@@ -199,6 +219,9 @@ export const backlogCopy = perLanguage(() => ({
   missingOrders: t("session.backlog.missingOrders"),
   noneMissing: t("session.backlog.noneMissing"),
 }));
+
+export const backlogDefinitionText = (backlog: Backlog): string =>
+  [backlog.definition, ...backlogLimitSentences(backlog.limits)].join(" ");
 
 export const backlogCountText = ({
   orders,

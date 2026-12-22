@@ -353,6 +353,11 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
   - Shorter needs at least 2 bad results among what it cites (failed checks, readings outside their limits, Breakdown work orders) and cites nothing without one. Shorter on a PM with both triggers must bring more visits a year when the meter has a usable average. Longer cites a check or a reading answered on every cycle sent and no work orders, needs no failed step, reading outside its limits or Breakdown work order in the cycles, and must save at least one visit a year.
 
   Hum refuses any other shape, an unknown key or ref, or a choice its records don't support, and keeps nothing. Write no words: Hum words the proposal and builds its evidence from the cited records. If the AI can't be reached or answers 429 or 5xx, Hum tries again after an hour, at most 3 more times. A person with the PM build row approves, which saves a new PM version in their name, or dismisses with a reason.
+- **Ask Hum on a Backlog change** (`"feature": "ask_hum"`) is sent only when someone chooses Find possible causes on Reports › Backlog. `data.question` is `backlog_change`. `data.sources` has one JSON text per work order that joined or left Backlog between the two dates, `{ "order_id", "change": "joined" | "left", "priority", "asset", "location" }`, with the asset's number and the location's name. Hum sends no title, description or person. Answer 2xx with `{ "causes": [{ "kind", "order_ids" }] }`, each `kind` at most once, or `[]` when the jobs support none:
+  - `shared_asset` cites 2 or more joined work orders on the same asset.
+  - `urgent_work` cites 2 or more joined work orders at priority 1 or 2.
+
+  Hum refuses any other shape, an unknown key or id, or a cause the cited jobs don't support, and keeps nothing. Write no words: Hum words each one as possible, not confirmed. The counts, locations and jobs come from Hum's own records and show with AI off.
 
 ### Connect an outside agent
 

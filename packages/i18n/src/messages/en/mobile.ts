@@ -2703,6 +2703,8 @@ export const mobile = {
     "{code} is already used by {value}. Choose another code.",
   "mobile.sites.copy.siteForm.failed":
     "Hum couldn’t save this site. Try again.",
+  "mobile.sites.copy.siteForm.partlySaved":
+    "Some of your changes are saved. Save again to send the rest.",
   "mobile.sites.copy.discard.title": "Discard your changes?",
   "mobile.sites.copy.discard.body": "This site isn’t saved yet.",
   "mobile.sites.copy.discard.body.2": "Your edits to {site} aren’t saved.",

@@ -678,7 +678,11 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     assert.ok(entry < shell.indexOf("<BacklogBody {...backlogView} />"));
     assert.match(
       shell,
-      /const backlogView = [\s\S]*?covered:\s*complianceOpen \|\|/,
+      /const backlogReading = \{[^}]*covered:\s*complianceOpen \|\|/,
+    );
+    assert.match(
+      shell,
+      /const backlogView = [\s\S]*?\.\.\.backlogReading,\s*store: backlog,[\s\S]*?<BacklogChangeSection\s+\{\.\.\.backlogReading\}\s+store=\{backlogChange\}/,
     );
     assert.match(
       shell,

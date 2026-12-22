@@ -3728,13 +3728,54 @@ export function createApp({
       return c.json(result);
     };
 
-  if (backlog)
+  if (backlog) {
     app.get(
       "/api/sites/:siteId/backlog",
       reportRoute((person, site, c) =>
         backlog.read(person, site, c.req.query("at")),
       ),
     );
+    app.get(
+      "/api/sites/:siteId/backlog-limits",
+      reportRoute((person, site) => backlog.limits(person, site)),
+    );
+    app.patch(
+      "/api/sites/:siteId/backlog-limits",
+      reportRoute(async (person, site, c) =>
+        backlog.saveLimits(person, site, await readBody(c)),
+      ),
+    );
+    app.get(
+      "/api/sites/:siteId/backlog/change",
+      reportRoute((person, site, c) =>
+        backlog.change(person, site, c.req.query("from")),
+      ),
+    );
+    app.put(
+      "/api/sites/:siteId/backlog/dismissal",
+      reportRoute(async (person, site, c) =>
+        backlog.dismiss(person, site, await readBody(c)),
+      ),
+    );
+    app.put(
+      "/api/sites/:siteId/backlog/insights",
+      reportRoute(async (person, site, c) =>
+        backlog.setInsights(person, site, await readBody(c)),
+      ),
+    );
+    app.post(
+      "/api/sites/:siteId/backlog/causes",
+      reportRoute(async (person, site, c) =>
+        backlog.causes(person, site, await readBody(c)),
+      ),
+    );
+    app.post(
+      "/api/sites/:siteId/backlog/follow-up",
+      reportRoute(async (person, site, c) =>
+        backlog.followUp(person, site, await readBody(c)),
+      ),
+    );
+  }
 
   if (pmCompliance) {
     app.get(

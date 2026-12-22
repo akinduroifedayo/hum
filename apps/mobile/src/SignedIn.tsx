@@ -107,6 +107,7 @@ import {
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { backlogApi } from "./backlog/api.ts";
+import { backlogChangeStore } from "./backlog/change-store.ts";
 import { backlogScope, backlogStore } from "./backlog/store.ts";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
 import { AssetCostRollup } from "./cost/AssetCostRollup";
@@ -837,6 +838,18 @@ export function SignedIn({
     [server, token, siteId, backlogFor],
   );
   useEffect(() => () => backlog?.close(), [backlog]);
+  const backlogChange = useMemo(
+    () =>
+      siteId && backlogFor
+        ? backlogChangeStore({
+            api: backlogApi(server, token, siteId),
+            now: Date.now,
+            onLost: (error) => callbacks.current.onLost(error),
+          })
+        : null,
+    [server, token, siteId, backlogFor],
+  );
+  useEffect(() => () => backlogChange?.close(), [backlogChange]);
   const homeShowsReports = held.includes("Manager");
   useEffect(() => {
     if (!homeShowsReports || !compliance) return;
@@ -2660,6 +2673,7 @@ export function SignedIn({
             syncedAt={profile.syncedAt}
             compliance={compliance}
             backlog={backlog}
+            backlogChange={backlogChange}
             purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,
@@ -2941,6 +2955,7 @@ export function SignedIn({
                     return { ...p, view: next.view, siteCode: next.openCode };
                   });
                 refresh.current();
+                backlog?.settingSaved();
               }}
               onLost={onLost}
               onClose={() => setScreen(null)}

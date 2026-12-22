@@ -11,19 +11,15 @@ import {
   backlogCopy,
   backlogFilterFields,
   backlogGroupText,
-  backlogHoursText,
   backlogListHead,
-  backlogMeasureTexts,
-  backlogMissingText,
   backlogNoneMissingText,
   backlogOrderCells,
   backlogOrderFacts,
   backlogPresentations,
   backlogPriorityText,
-  backlogRefreshedText,
   backlogReport,
   backlogReportCopy,
-  backlogTargetText,
+  backlogSelectionDefinition,
   clearBacklogFilters,
   filterBacklog,
   isBacklogClear,
@@ -46,7 +42,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import { pmComplianceOfflineText } from "../pm-compliance-copy.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
@@ -59,6 +54,7 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import { codeOf } from "../work-orders-model.ts";
+import { BacklogSummary } from "./BacklogSummary.tsx";
 import type { BacklogRead } from "./useBacklog.ts";
 import "../pm-compliance.css";
 import "../backlog-report.css";
@@ -80,6 +76,7 @@ export function BacklogReport({
   timeZone,
   narrow,
   views,
+  change,
   onOpenOrder,
 }: {
   report: BacklogRead;
@@ -87,6 +84,7 @@ export function BacklogReport({
   timeZone: string;
   narrow: boolean;
   views: ReactNode;
+  change?: ReactNode;
   onOpenOrder: OpenOrder;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -143,9 +141,11 @@ export function BacklogReport({
               view={report.view}
               show={report.show}
               online={online}
+              fresh={online && !report.failed}
               timeZone={timeZone}
               narrow={narrow}
               pageHeading={heading}
+              change={change}
               onOpenOrder={onOpenOrder}
             />
           </>
@@ -173,18 +173,22 @@ function Population({
   view,
   show,
   online,
+  fresh,
   timeZone,
   narrow,
   pageHeading,
+  change,
   onOpenOrder,
 }: {
   backlog: Backlog;
   view: BacklogView;
   show: (view: BacklogView) => void;
   online: boolean;
+  fresh: boolean;
   timeZone: string;
   narrow: boolean;
   pageHeading: RefObject<HTMLHeadingElement | null>;
+  change: ReactNode;
   onOpenOrder: OpenOrder;
 }) {
   const controls = useRef<HTMLHeadingElement>(null);
@@ -193,7 +197,6 @@ function Population({
   const shown = backlogReport(backlog.orders, view);
   const { open, evidence } = shown;
   const { title, action } = backlogListHead(view, shown);
-  const [first, second] = backlogMeasureTexts(shown, view.measure);
   const choices = backlogChoices(backlog.orders, view.filters);
   const measureBy = (measure: BacklogMeasure) =>
     show(measureBacklogBy(view, measure));
@@ -219,52 +222,24 @@ function Population({
   );
   return (
     <div className="pmc-grid">
-      <section className="pmc-card wash-card">
-        <SegmentedControl
-          className="pmc-measure"
-          aria-label={backlogCopy.measure}
-          selectedKeys={[view.measure]}
-          onSelectionChange={onChoice(measureBy)}
-        >
-          <SegmentedControlItem id="count" fitLabel>
-            {backlogCopy.measureCount}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="hours" fitLabel>
-            {backlogCopy.measureHours}
-          </SegmentedControlItem>
-        </SegmentedControl>
-        {online ? null : (
-          <p className="pmc-offline" role="status">
-            <Icon id="wifi-off" size={14} />
-            <span>{pmComplianceOfflineText(backlog.as_of, timeZone)}</span>
-          </p>
-        )}
-        <p className="sr-only" role="status">
-          {first}
-        </p>
-        <div className="pmc-card-main">
-          <span className="pmc-number" aria-hidden="true">
-            {view.measure === "count"
-              ? shown.orders.length
-              : backlogHoursText(shown.orders)}
-          </span>
-          <span className="pmc-judgement">
-            <span className="pmc-state">{backlogTargetText(shown.scope)}</span>
-          </span>
-        </div>
-        <div className="pmc-card-foot">
-          <p>{[second, backlogMissingText(shown.orders)].join(" · ")}</p>
-          <p>{backlogRefreshedText(backlog, timeZone)}</p>
-        </div>
-      </section>
+      <BacklogSummary
+        backlog={backlog}
+        shown={shown}
+        measure={view.measure}
+        onMeasure={measureBy}
+        online={online}
+        fresh={fresh}
+        timeZone={timeZone}
+      />
       <details className={`pmc-how${narrow ? "" : " wash-card"}`}>
         <summary
           className={narrow ? "pmc-how-label" : "hum-type-title-section"}
         >
           {backlogCopy.howCounted}
         </summary>
-        <p>{backlog.definition}</p>
+        <p>{backlogSelectionDefinition(backlog, shown.scope)}</p>
       </details>
+      {change}
       {isBacklogClear(shown) ? (
         <QuietLine text={backlogCopy.clear} />
       ) : (
@@ -395,7 +370,7 @@ function PriorityBars({
         <h2 className="hum-type-title-section">
           {backlogReportCopy.byPriority}
         </h2>
-        <p className="pmc-note">{backlogTargetText("subset")}</p>
+        <p className="pmc-note">{backlogReportCopy.targetSubset}</p>
       </header>
       <div className="blg-plot">
         <ul className="blg-rows">
@@ -509,16 +484,20 @@ function BacklogTable({
 
 export function BacklogRow({
   order,
+  note = null,
   onOpen,
 }: {
   order: BacklogOrder;
+  note?: string | null;
   onOpen: OpenOrder;
 }) {
   const body = (
     <>
       <span className="pmc-group-text">
         <span className="pmc-group-name">{order.title}</span>
-        <span className="pmc-meta">{backlogOrderFacts(order).join(" · ")}</span>
+        <span className="pmc-meta">
+          {[...(note ? [note] : []), ...backlogOrderFacts(order)].join(" · ")}
+        </span>
       </span>
       <span className="pmc-group-rate">{codeOf(order)}</span>
       <span className="pmc-row-go">
