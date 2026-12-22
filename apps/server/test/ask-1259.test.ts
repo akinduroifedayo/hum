@@ -12,7 +12,8 @@ import {
   parseAskReply,
   type Role,
 } from "@hum/session";
-import { parseAiConfig } from "../src/ai.ts";
+import { createAiGateway, parseAiConfig } from "../src/ai.ts";
+import { createAskService } from "../src/ask.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 type Who = Role | "Outsider";
@@ -139,29 +140,62 @@ async function instantBetweenWrites(): Promise<string> {
   return at;
 }
 
-before(async () => {
-  h = await startSyncHarness({
-    ai: {
-      config: parseAiConfig(
-        {
-          install: "cloud",
-          managed: {
-            id: "sample",
-            label: "Sample provider",
-            base_url: "https://ai.example.test",
-            check_path: "/check",
-            request_path: "/run",
-            no_training: true,
-          },
-        },
-        { HUM_AI_MANAGED_KEY: "sample-key" },
-      ),
-      fetch: async () => {
-        sent += 1;
-        return Response.json({});
+const ai = {
+  config: parseAiConfig(
+    {
+      install: "cloud",
+      managed: {
+        id: "sample",
+        label: "Sample provider",
+        base_url: "https://ai.example.test",
+        check_path: "/check",
+        request_path: "/run",
+        no_training: true,
+      },
+    },
+    { HUM_AI_MANAGED_KEY: "sample-key" },
+  ),
+  fetch: async () => {
+    sent += 1;
+    return Response.json({});
+  },
+};
+
+/** Asks while `race` commits a change after each attempt's snapshot has begun. */
+async function askDuring(
+  who: Who,
+  site: string,
+  request: Partial<AskRequest> & { scope: AskScope },
+  race: (attempt: number) => Promise<unknown>,
+) {
+  const gateway = createAiGateway({ pool: h.appPool, ...ai });
+  let attempts = 0;
+  const service = createAskService({
+    pool: h.appPool,
+    gateway: {
+      ...gateway,
+      async ready(...asked) {
+        const on = await gateway.ready(...asked);
+        attempts += 1;
+        await race(attempts);
+        return on;
       },
     },
   });
+  const answer = await service.ask(person(who), site, {
+    access: null,
+    questions: [],
+    ...request,
+  });
+  return { answer, attempts };
+}
+
+const once = (change: () => Promise<unknown>) => async (attempt: number) => {
+  if (attempt === 1) await change();
+};
+
+before(async () => {
+  h = await startSyncHarness({ ai });
   for (const who of WHO) {
     const id = await h.person(`Sample ${who}`);
     people.set(who, { id, token: (await h.signIn(id)).token });
@@ -320,6 +354,104 @@ it("gives a removed reader nothing, not even the label", async () => {
     await post("Viewer", site, { scope, access, questions: [] }),
     { status: 404, data: { error: "not_found" } },
   );
+});
+
+it("delivers nothing to a reader removed while the answer is read", async () => {
+  const { site, line3, member } = await newSite("Example Ask 13");
+  await makeOrder(site, line3.asset);
+  const { answer } = await askDuring(
+    "Viewer",
+    site,
+    { scope: over({ location: line3.location }), questions: ["show jobs"] },
+    once(() => setRoles(member("Viewer"), ["Requester"])),
+  );
+  assert.deepEqual(answer, { error: "not_found" });
+});
+
+it("ends a thread whose rights change and return while the answer is read", async () => {
+  const { site, line3, member } = await newSite("Example Ask 14");
+  const scope = over({ location: line3.location });
+  const { access } = await ask("Viewer", site, scope);
+  const { answer } = await askDuring(
+    "Viewer",
+    site,
+    { scope, access },
+    once(async () => {
+      await setRoles(member("Viewer"), ["Requester"]);
+      await setRoles(member("Viewer"), ["Viewer"]);
+    }),
+  );
+  assert.deepEqual(answer, { state: "changed" });
+});
+
+it("withdraws a draft when planning rights go while it is read", async () => {
+  const { site, line3, member } = await newSite("Example Ask 15");
+  const job = await makeOrder(site, line3.asset);
+  const { answer } = await askDuring(
+    "Planner",
+    site,
+    {
+      scope: { source: "work_order", id: job },
+      questions: ["Draft a follow-up: Check the sample seal again"],
+    },
+    once(() => setRoles(member("Planner"), ["Viewer"])),
+  );
+  assert.partialDeepStrictEqual(answer, {
+    state: "ready",
+    answers: [{ kind: "not_allowed" }],
+  });
+});
+
+it("delivers nothing once AI is turned off while the answer is read", async () => {
+  const { site, line3 } = await newSite("Example Ask 16");
+  const { answer } = await askDuring(
+    "Viewer",
+    site,
+    { scope: { source: "asset", id: line3.asset }, questions: ["show jobs"] },
+    once(() =>
+      withActor(h.appPool, h.admin, (tx) =>
+        createRecord(tx, "site_ai_setting", { site_id: site, mode: "off" }),
+      ),
+    ),
+  );
+  assert.deepEqual(answer, { state: "ai_off" });
+});
+
+it("answers from sources changed while it was read, not the old ones", async () => {
+  const { site, line3, line4 } = await newSite("Example Ask 17");
+  await makeOrder(site, line3.asset);
+  const { answer, attempts } = await askDuring(
+    "Viewer",
+    site,
+    { scope: over({ location: line3.location }), questions: ["show jobs"] },
+    once(() =>
+      withActor(h.appPool, h.admin, async (tx) => {
+        await updateRecord(tx, "asset", line3.asset, {
+          location_id: line4.location,
+        });
+        await updateRecord(tx, "location", line3.location, { name: "Line 3A" });
+      }),
+    ),
+  );
+  assert.equal(attempts, 2);
+  assert.partialDeepStrictEqual(answer, { state: "ready", names: ["Line 3A"] });
+  assert.deepEqual(cited((answer as Ready).answers[0]), []);
+});
+
+it("delivers no part of an answer whose sources never settle", async () => {
+  const { site, line3 } = await newSite("Example Ask 18");
+  const { answer } = await askDuring(
+    "Viewer",
+    site,
+    { scope: over({ location: line3.location }) },
+    (attempt) =>
+      withActor(h.appPool, h.admin, (tx) =>
+        updateRecord(tx, "location", line3.location, {
+          name: `Line 3 take ${attempt}`,
+        }),
+      ),
+  );
+  assert.deepEqual(answer, { error: "records_changed" });
 });
 
 it("stops with AI off, and ends the old thread once it is back on", async () => {

@@ -190,7 +190,12 @@ describe("what crosses the wire", () => {
       assert.deepEqual(askFailure(error), { state: "no_access" });
     for (const error of ["signed_out", "session_ended"] as const)
       assert.deepEqual(askFailure(error), { state: "signed_out", error });
-    for (const error of ["no_connection", "server_error", "bad_request"])
+    for (const error of [
+      "no_connection",
+      "server_error",
+      "bad_request",
+      "records_changed",
+    ])
       assert.deepEqual(askFailure(error), { state: "unverified" });
   });
 });
@@ -292,7 +297,6 @@ describe("one Ask Hum conversation", () => {
       scope: line3,
       names: ["Line 3"],
       turns: [],
-      asking: null,
     });
   });
 
@@ -313,20 +317,36 @@ describe("one Ask Hum conversation", () => {
     assert.equal(sent.length, 4);
   });
 
-  it("keeps the thread readable while a follow-up waits, one at a time", async () => {
+  it("withholds the thread while a follow-up waits, one at a time", async () => {
     const { talk, sent, last, open, ready, shown } = setup();
     await open(line3, "Line 3", jobs("1"));
     assert.equal(talk.ask("  "), false);
-    assert.equal(talk.ask("show P1"), true);
-    assert.equal(talk.ask("show P2"), false);
     assert.match(shown(), /WO-1/);
-    assert.partialDeepStrictEqual(talk.read(), { asking: "show P1" });
+    const drawn: unknown[] = [];
+    talk.subscribe(() => drawn.push(talk.read()));
+    assert.equal(talk.ask("show P1"), true);
+    assert.deepEqual(drawn, [{ kind: "checking", view: "open" }]);
+    assert.equal(talk.ask("show P2"), false);
     assert.equal(sent.length, 3);
     assert.equal(last().access, "stamp-1");
     assert.deepEqual(last().questions, ["show jobs", "show P1"]);
     await last().answer(ready(["Line 3"], jobs("1"), jobs("2")));
-    assert.match(shown(), /WO-2/);
+    assert.match(shown(), /WO-1.*WO-2/);
   });
+
+  for (const state of ["changed", "ai_off", "no_access"] as const)
+    it(`never redraws old names or answers when a follow-up finds ${state}`, async () => {
+      const { talk, last, open } = setup();
+      await open(line3, "Line 3", jobs("1"));
+      const drawn: unknown[] = [];
+      talk.subscribe(() => drawn.push(talk.read()));
+      talk.ask("show P1");
+      await last().answer({ state });
+      assert.deepEqual(drawn, [
+        { kind: "checking", view: "open" },
+        { kind: "closed", ended: state },
+      ]);
+    });
 
   it("follows a citation, then restores the original scope", async () => {
     const { talk, last, open, ready, shown } = setup();

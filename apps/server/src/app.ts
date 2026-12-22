@@ -3730,7 +3730,9 @@ export function createApp({
             ? 403
             : result.error === "not_found"
               ? 404
-              : 400,
+              : result.error === "records_changed"
+                ? 409
+                : 400,
         );
       return c.json(result);
     };

@@ -35,8 +35,17 @@ export type AskService = ReturnType<typeof createAskService>;
 
 type Refused =
   | { error: "not_found" }
-  | { error: "bad_request"; field: "ask"; problem: "not_allowed" };
+  | { error: "bad_request"; field: "ask"; problem: "not_allowed" }
+  | { error: "records_changed" };
 
+/** A reply not yet delivered, with the records it shows as they were read. */
+interface Unchecked {
+  reply: Extract<AskReply, { state: "ready" }>;
+  shown: string[];
+  sources: string;
+}
+
+const MAX_ATTEMPTS = 3;
 const NOT_FOUND = { error: "not_found" } as const;
 const BAD_REQUEST = {
   error: "bad_request",
@@ -62,24 +71,61 @@ function requestOf(body: unknown): AskRequest | null {
 }
 
 /**
- * Stands for this person's access to this site and its AI settings. Versions
- * only go up, so access taken away and given back still reads as a change.
+ * `access` stands for this person's access to this site and its AI settings,
+ * and `sources` for the `shown` records and the site's crews. Versions only go
+ * up, so access taken away and given back still reads as a change. One
+ * statement reads it all at one moment. Null once the site is gone.
  */
-async function accessStamp(
-  db: PoolClient,
+async function stampOf(
+  db: Pool | PoolClient,
   person: string,
   site: string,
-): Promise<string | null> {
-  const { rows } = await db.query<{ stamp: string }>(
+  shown: readonly string[],
+): Promise<{ access: string; sources: string } | null> {
+  const { rows } = await db.query<{ access: string; sources: string }>(
     `SELECT encode(sha256(convert_to(concat_ws('|', p.id::text, $2::uuid::text, p.version::text,
        (SELECT string_agg(m.id::text || ':' || m.version::text, ',' ORDER BY m.id) FROM site_member m
          WHERE m.site_id = $2::uuid AND m.person_id = p.id::text),
        (SELECT string_agg(a.id::text || ':' || a.version::text, ',' ORDER BY a.id) FROM site_ai_setting a
-         WHERE a.site_id = $2::uuid)), 'UTF8')), 'hex') AS stamp
-     FROM person p WHERE p.id = $1::uuid`,
-    [person, site],
+         WHERE a.site_id = $2::uuid)), 'UTF8')), 'hex') AS access,
+       (SELECT coalesce(string_agg(r.id::text || ':' || r.version::text, ',' ORDER BY r.id), '') FROM (
+         SELECT id, version FROM work_order WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+         UNION ALL
+         SELECT id, version FROM asset WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+         UNION ALL
+         SELECT id, version FROM location WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+         UNION ALL
+         SELECT id, version FROM site_crew WHERE site_id = $2::uuid
+         UNION ALL
+         SELECT id, version FROM person WHERE id = ANY($3::uuid[])) r) AS sources
+     FROM person p JOIN site s ON s.id = $2::uuid AND s.deleted_at IS NULL
+     WHERE p.id = $1::uuid`,
+    [person, site, shown],
   );
-  return rows[0]?.stamp ?? null;
+  return rows[0] ?? null;
+}
+
+/** Every record a reply names or cites, or that decides its scope. */
+function shownBy(
+  scope: AskScope,
+  job: JobRow | null,
+  orders: readonly BacklogOrder[],
+): string[] {
+  const scoped =
+    "filters" in scope
+      ? [scope.filters.asset, scope.filters.location, scope.filters.assignee]
+      : [scope.id, job?.asset_id ?? null];
+  return [
+    ...new Set([
+      ...scoped.filter((id): id is string => id !== null),
+      ...orders.flatMap(({ id, asset, locations, assigned }) => [
+        id,
+        ...(asset ? [asset.id] : []),
+        ...locations.map((place) => place.id),
+        ...assigned.map((each) => each.id),
+      ]),
+    ]),
+  ];
 }
 
 async function assetName(
@@ -183,103 +229,142 @@ export function createAskService({
   gateway?: AiGateway;
   now?: () => number;
 }) {
+  function answer(
+    person: string,
+    site: string,
+    body: unknown,
+  ): Promise<Exclude<AskReply, { state: "ready" }> | Refused | Unchecked> {
+    const clock = now();
+    return readSnapshot(pool, async (client) => {
+      const held = await readablePmSite(client, person, site);
+      const limits = held && (await limitsOf(client, site));
+      if (!held || !limits) return NOT_FOUND;
+      const request = requestOf(body);
+      if (!request) return BAD_REQUEST;
+      const { scope, questions } = request;
+      const asked = "filters" in scope ? scope.from : null;
+      const from = asked === null ? null : instantOf(asked, clock);
+      if (asked !== null && from === null) return BAD_REQUEST;
+
+      if (!(await gateway?.ready(site, FEATURE, client)))
+        return { state: "ai_off" as const };
+      const access = (await stampOf(client, person, site, []))?.access;
+      if (access === undefined) return NOT_FOUND;
+      if (request.access !== null && request.access !== access)
+        return { state: "changed" as const };
+
+      const read = { site, limits, clock, history: "required" } as const;
+      const ordersAt = async (at: Date | null) => {
+        const backlog = await answerAt(client, read, at);
+        return backlog.state === "available" ? backlog.orders : null;
+      };
+      let reading: Promise<BacklogOrder[] | null> | undefined;
+      const current = () => {
+        reading ??= ordersAt(null);
+        return reading;
+      };
+      const job =
+        scope.source === "work_order"
+          ? await jobAt(client, site, scope.id)
+          : null;
+      const names = await namesOf(client, site, scope, job, current);
+      if (!names) return NOT_FOUND;
+
+      const wanted = questions.map((question) =>
+        readAskQuestion(question, scope),
+      );
+      const wantsJobs = wanted.some((each) => each?.kind === "jobs");
+      const orders = wantsJobs ? await current() : null;
+      const earlier = wantsJobs && from ? await ordersAt(from) : null;
+
+      const answers = wanted.map((each): AskAnswer => {
+        if (!each) return { kind: "unsupported" };
+        if (each.kind === "draft") {
+          if (!job) return { kind: "unsupported" };
+          if (!mayDo(held, "planWorkOrders")) return { kind: "not_allowed" };
+          const { id, code, title, asset_id, location_id } = job;
+          return {
+            kind: "draft",
+            draft: {
+              source: { id, code, title },
+              title: each.title,
+              asset_id,
+              location_id: asset_id === null ? location_id : null,
+            },
+          };
+        }
+        const { subject, levels } = each;
+        const asset = subject === "asset" ? (job?.asset_id ?? null) : null;
+        if (subject === "asset" && asset === null)
+          return { kind: "unsupported" };
+        if (!orders) return { kind: "unavailable" };
+        const matching = (all: readonly BacklogOrder[]) =>
+          (asset === null ? inScope(all, scope) : onAsset(all, asset)).filter(
+            ({ priority }) => levels === null || levels.includes(priority),
+          );
+        return {
+          kind: "jobs",
+          levels,
+          orders: matching(orders),
+          before: from && {
+            as_of: from.toISOString(),
+            count: earlier && matching(earlier).length,
+          },
+        };
+      });
+
+      const assignee = "filters" in scope ? scope.filters.assignee : null;
+      const naming =
+        assignee === null
+          ? []
+          : filtered((await current()) ?? [], {
+              ...openingBacklogView.filters,
+              assignee,
+            });
+      const shown = shownBy(scope, job, [
+        ...naming,
+        ...answers.flatMap((each) => (each.kind === "jobs" ? each.orders : [])),
+      ]);
+      const stamp = await stampOf(client, person, site, shown);
+      if (!stamp) return NOT_FOUND;
+      return {
+        reply: {
+          state: "ready" as const,
+          access,
+          names,
+          as_of: new Date(clock).toISOString(),
+          answers,
+        },
+        shown,
+        sources: stamp.sources,
+      };
+    });
+  }
+
   return {
     /**
      * Checks access, then answers the whole thread from the records as they
      * are now. Reads only: a draft is the person's to save, and nothing is
      * sent to the provider.
+     *
+     * The snapshot can't see a change made while it is read, so the stamp is
+     * read again outside it. Any difference starts over under the new rights,
+     * settings and records, and a reply that never settles is not delivered.
      */
     async ask(
       person: string,
       site: string,
       body: unknown,
     ): Promise<AskReply | Refused> {
-      const clock = now();
-      return readSnapshot<AskReply | Refused>(pool, async (client) => {
-        const held = await readablePmSite(client, person, site);
-        const limits = held && (await limitsOf(client, site));
-        if (!held || !limits) return NOT_FOUND;
-        const request = requestOf(body);
-        if (!request) return BAD_REQUEST;
-        const { scope, questions } = request;
-        const asked = "filters" in scope ? scope.from : null;
-        const from = asked === null ? null : instantOf(asked, clock);
-        if (asked !== null && from === null) return BAD_REQUEST;
-
-        if (!(await gateway?.ready(site, FEATURE, client)))
-          return { state: "ai_off" };
-        const access = await accessStamp(client, person, site);
-        if (access === null) return NOT_FOUND;
-        if (request.access !== null && request.access !== access)
-          return { state: "changed" };
-
-        const read = { site, limits, clock, history: "required" } as const;
-        const ordersAt = async (at: Date | null) => {
-          const answer = await answerAt(client, read, at);
-          return answer.state === "available" ? answer.orders : null;
-        };
-        let reading: Promise<BacklogOrder[] | null> | undefined;
-        const current = () => {
-          reading ??= ordersAt(null);
-          return reading;
-        };
-        const job =
-          scope.source === "work_order"
-            ? await jobAt(client, site, scope.id)
-            : null;
-        const names = await namesOf(client, site, scope, job, current);
-        if (!names) return NOT_FOUND;
-
-        const wanted = questions.map((question) =>
-          readAskQuestion(question, scope),
-        );
-        const wantsJobs = wanted.some((each) => each?.kind === "jobs");
-        const orders = wantsJobs ? await current() : null;
-        const earlier = wantsJobs && from ? await ordersAt(from) : null;
-
-        const answers = wanted.map((each): AskAnswer => {
-          if (!each) return { kind: "unsupported" };
-          if (each.kind === "draft") {
-            if (!job) return { kind: "unsupported" };
-            if (!mayDo(held, "planWorkOrders")) return { kind: "not_allowed" };
-            const { id, code, title, asset_id, location_id } = job;
-            return {
-              kind: "draft",
-              draft: {
-                source: { id, code, title },
-                title: each.title,
-                asset_id,
-                location_id: asset_id === null ? location_id : null,
-              },
-            };
-          }
-          const { subject, levels } = each;
-          const asset = subject === "asset" ? (job?.asset_id ?? null) : null;
-          if (subject === "asset" && asset === null)
-            return { kind: "unsupported" };
-          if (!orders) return { kind: "unavailable" };
-          const matching = (all: readonly BacklogOrder[]) =>
-            (asset === null ? inScope(all, scope) : onAsset(all, asset)).filter(
-              ({ priority }) => levels === null || levels.includes(priority),
-            );
-          return {
-            kind: "jobs",
-            levels,
-            orders: matching(orders),
-            before: from && {
-              as_of: from.toISOString(),
-              count: earlier && matching(earlier).length,
-            },
-          };
-        });
-        return {
-          state: "ready",
-          access,
-          names,
-          as_of: new Date(clock).toISOString(),
-          answers,
-        };
-      });
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+        const found = await answer(person, site, body);
+        if (!("reply" in found)) return found;
+        const { reply, shown, sources } = found;
+        const fresh = await stampOf(pool, person, site, shown);
+        if (fresh?.access === reply.access && fresh.sources === sources)
+          return reply;
+      }
+      return { error: "records_changed" };
     },
   };
 }
