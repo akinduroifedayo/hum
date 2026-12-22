@@ -8,7 +8,9 @@ import {
   type ReportRecordField,
   type ReportRefusal,
   type ReportRunSource,
+  reportDefinitionRecords,
   reportRecordFilters,
+  resolveReportDefinition,
   type SavedReport,
   type SavedReportTemplate,
   type SavedReportView,
@@ -72,14 +74,14 @@ const RECORDS_HERE: Record<ReportRecordField, string> = {
                         OR w.assignee_ids @> to_jsonb(p.id::text))))`,
 };
 
-/** Whether every record the charts filter by is this site's own. */
+/** Whether every record a report filters by is this site's own. */
 async function recordsHere(
   db: Db,
   site: string,
-  charts: readonly Parameters<typeof reportRecordFilters>[0][],
+  records: ReturnType<typeof reportRecordFilters>,
 ): Promise<boolean> {
   const wanted = new Map<ReportRecordField, Set<string>>();
-  for (const { field, id } of charts.flatMap((c) => reportRecordFilters(c)))
+  for (const { field, id } of records)
     wanted.set(field, (wanted.get(field) ?? new Set<string>()).add(id));
   for (const [field, ids] of wanted) {
     const found = await db.query(RECORDS_HERE[field], [[...ids], site]);
@@ -116,14 +118,14 @@ export async function reportToRun(
     return {
       report_id: null,
       name: source.name,
-      definition: source.definition,
+      definition: resolveReportDefinition(source.definition),
     };
   const report = await ownReport(db, person, site, source.report_id);
   if (!report) return NOT_FOUND;
   const run = {
     report_id: report.id,
     name: report.name,
-    definition: report.definition,
+    definition: resolveReportDefinition(report.definition),
   };
   if (source.view_id === null) return run;
   const { rows } = await db.query<Row>(
@@ -133,7 +135,7 @@ export async function reportToRun(
   );
   if (!rows[0]) return NOT_FOUND;
   const view = parseSavedReportView(fieldsOf(rows[0]));
-  const definition = applyReportView(report.definition, view.definition);
+  const definition = applyReportView(run.definition, view.definition);
   return definition ? { ...run, definition } : { error: "view_outdated" };
 }
 
@@ -229,7 +231,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         read: parseSavedReport,
         scope: async () => ({ site_id: site }),
         problem: async ({ client }) =>
-          (await recordsHere(client, site, input.definition.charts))
+          (await recordsHere(
+            client,
+            site,
+            reportDefinitionRecords(input.definition),
+          ))
             ? null
             : { error: "record_not_here" },
       }),
@@ -274,7 +280,11 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
             !applyReportView(original.definition, input.definition)
           )
             return { error: "view_outdated" };
-          return (await recordsHere(client, site, input.definition.charts))
+          return (await recordsHere(
+            client,
+            site,
+            input.definition.charts.flatMap((c) => reportRecordFilters(c)),
+          ))
             ? null
             : { error: "record_not_here" };
         },

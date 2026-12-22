@@ -19,7 +19,6 @@ import {
   backlogSortFields,
 } from "./backlog-sort.ts";
 import {
-  type BacklogViewField,
   BacklogViewProblem,
   parseBacklogViewSettings,
 } from "./backlog-view.ts";
@@ -37,14 +36,37 @@ import {
   type PmComplianceCyclesAnswer,
   parsePmComplianceCyclesAnswer,
 } from "./pm-compliance-view.ts";
+import {
+  blankReportPages,
+  copyReportPages,
+  parseReportPages,
+  type ReportFilterField,
+  type ReportPages,
+} from "./report-pages.ts";
+import {
+  exactly,
+  listOf,
+  NO_CREW,
+  nameOf,
+  oneOf,
+  ReportProblem,
+  unique,
+  uuidOf,
+  uuidOrNull,
+} from "./report-parse.ts";
 import { isDay } from "./schedule.ts";
 import {
   workOrderStatuses,
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 
+export {
+  MAX_REPORT_NAME,
+  type ReportField,
+  ReportProblem,
+} from "./report-parse.ts";
+
 export const MAX_REPORT_CHARTS = 20;
-export const MAX_REPORT_NAME = 80;
 
 const backlogCapability = {
   source: "backlog",
@@ -132,6 +154,8 @@ export type ReportChart = ReportBacklogChart | ReportComplianceChart;
 /** What a report shows: settings only, never the records or their figures. */
 export interface ReportDefinition {
   readonly charts: readonly ReportChart[];
+  /** Left out until someone arranges the report. */
+  readonly pages?: ReportPages;
 }
 
 /** A record the template's reader picks at their own site. */
@@ -176,91 +200,6 @@ export interface ReportRefusal {
     /** The report no longer has a chart the view changes. */
     | "view_outdated"
     | "run_active";
-}
-
-export type ReportField =
-  | BacklogViewField
-  | "id"
-  | "definition"
-  | "charts"
-  | "group"
-  | "dates"
-  | "choose"
-  | "source";
-
-/** A definition Hum can't keep whole: refused, never repaired. */
-export class ReportProblem extends SessionViewError {
-  readonly field: ReportField;
-  constructor(field: ReportField) {
-    super(field);
-    this.field = field;
-  }
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NO_CREW = "none";
-
-function exactly<K extends string>(
-  value: unknown,
-  keys: readonly K[],
-  field: ReportField,
-): Record<K, unknown> {
-  if (
-    !isObject(value) ||
-    Object.keys(value).length !== keys.length ||
-    !keys.every((key) => Object.hasOwn(value, key))
-  )
-    throw new ReportProblem(field);
-  return value as Record<K, unknown>;
-}
-
-function oneOf<T extends string | number>(
-  value: unknown,
-  known: readonly T[],
-  field: ReportField,
-): T {
-  const found = known.find((each) => each === value);
-  if (found === undefined) throw new ReportProblem(field);
-  return found;
-}
-
-function listOf<T>(
-  value: unknown,
-  read: (each: unknown) => T,
-  field: ReportField,
-): T[] {
-  if (!Array.isArray(value)) throw new ReportProblem(field);
-  return value.map(read);
-}
-
-function uuidOf(value: unknown, field: ReportField): string {
-  if (typeof value !== "string" || !UUID.test(value))
-    throw new ReportProblem(field);
-  return value.toLowerCase();
-}
-
-const uuidOrNull = (value: unknown, field: ReportField) =>
-  value === null ? null : uuidOf(value, field);
-
-function nameOf(value: unknown, field: ReportField): string {
-  const name = typeof value === "string" ? value.trim() : "";
-  if (
-    name.length === 0 ||
-    name.length > MAX_REPORT_NAME ||
-    /[\p{Cc}\p{Cs}]/u.test(name)
-  )
-    throw new ReportProblem(field);
-  return name;
-}
-
-function unique<T>(
-  values: T[],
-  key: (value: T) => unknown,
-  field: ReportField,
-): T[] {
-  if (new Set(values.map(key)).size !== values.length)
-    throw new ReportProblem(field);
-  return values;
 }
 
 function datesOf(value: unknown): ReportDates {
@@ -396,15 +335,27 @@ function chartsOf(value: unknown): ReportChart[] {
   return charts;
 }
 
-export const parseReportDefinition = (value: unknown): ReportDefinition => ({
-  charts: chartsOf(exactly(value, ["charts"], "definition").charts),
-});
+export function parseReportDefinition(value: unknown): ReportDefinition {
+  if (!isObject(value) || !Object.hasOwn(value, "pages"))
+    return {
+      charts: chartsOf(exactly(value, ["charts"], "definition").charts),
+    };
+  const given = exactly(value, ["charts", "pages"], "definition");
+  const charts = chartsOf(given.charts);
+  return { charts, pages: parseReportPages(given.pages, charts) };
+}
 
 export function parseReportTemplateDefinition(
   value: unknown,
 ): ReportTemplateDefinition {
-  const given = exactly(value, ["charts", "choose"], "definition");
-  const charts = chartsOf(given.charts);
+  if (!isObject(value)) throw new ReportProblem("definition");
+  const { choose: asked, ...rest } = value;
+  const { charts, pages } = parseReportDefinition(rest);
+  if (
+    pages &&
+    JSON.stringify(pages) !== JSON.stringify(blankReportPages(pages))
+  )
+    throw new ReportProblem("pages");
   if (
     charts.some(
       (chart) => chart.title !== null || reportRecordFilters(chart).length > 0,
@@ -412,7 +363,7 @@ export function parseReportTemplateDefinition(
   )
     throw new ReportProblem("charts");
   const choose = listOf(
-    given.choose,
+    asked,
     (each): ReportTemplateChoice => {
       const choice = exactly(each, ["chart", "field"], "choose");
       const chart = charts.find(({ id }) => id === choice.chart);
@@ -425,6 +376,7 @@ export function parseReportTemplateDefinition(
   );
   return {
     charts,
+    ...(pages && { pages }),
     choose: unique(choose, (each) => `${each.chart}:${each.field}`, "choose"),
   };
 }
@@ -566,7 +518,7 @@ export const showReportChartAs = (
   presentation: oneOf(presentation, reportPresentations(chart), "presentation"),
 });
 
-type RecordFilters = Partial<Record<ReportRecordField, string | null>>;
+type ChartFilters = Partial<Record<ReportFilterField, string | null>>;
 type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
 
 const recordFields = ({
@@ -575,7 +527,7 @@ const recordFields = ({
   REPORT_MEASURES[measure].records;
 
 function filterAt(chart: Filtered, field: ReportRecordField): string | null {
-  const filters: RecordFilters = chart.filters;
+  const filters: ChartFilters = chart.filters;
   return filters[field] ?? null;
 }
 
@@ -588,37 +540,94 @@ export const reportRecordFilters = (
     return id === null || id === NO_CREW ? [] : [{ field, id }];
   });
 
-const withFilters = (
+/** Changes the filters the chart's measure has and ignores any other. */
+export function filterReportChart(
   chart: ReportChart,
-  changes: RecordFilters,
-): ReportChart =>
-  chart.measure === "pm_compliance"
-    ? { ...chart, filters: { ...chart.filters, ...changes } }
-    : { ...chart, filters: { ...chart.filters, ...changes } };
+  changes: ChartFilters,
+): ReportChart {
+  const own: ChartFilters = Object.fromEntries(
+    Object.entries(changes).filter(([field]) =>
+      Object.hasOwn(chart.filters, field),
+    ),
+  );
+  return chart.measure === "pm_compliance"
+    ? { ...chart, filters: { ...chart.filters, ...own } }
+    : { ...chart, filters: { ...chart.filters, ...own } };
+}
 
-export const duplicateReport = (
-  { charts }: ReportDefinition,
+/**
+ * The report with its shared filters set on the charts they reach, as a run
+ * needs it. A named view goes on top of this, so its own filters win.
+ */
+export function resolveReportDefinition(
+  definition: ReportDefinition,
+): ReportDefinition {
+  const { charts, pages } = definition;
+  if (!pages || pages.filters.length === 0) return definition;
+  return {
+    charts: charts.map((chart) =>
+      filterReportChart(
+        chart,
+        Object.fromEntries(
+          pages.filters
+            .filter(({ except }) => !except.includes(chart.id))
+            .map(({ field, value }) => [field, value]),
+        ),
+      ),
+    ),
+    pages: { ...pages, filters: [] },
+  };
+}
+
+/** Every record the report's charts and shared filters name. */
+export const reportDefinitionRecords = ({
+  charts,
+  pages,
+}: ReportDefinition): { field: ReportRecordField; id: string }[] => [
+  ...charts.flatMap((chart) => reportRecordFilters(chart)),
+  ...(pages?.filters ?? []).flatMap(({ field, value }) =>
+    field === "priority" || value === NO_CREW ? [] : [{ field, id: value }],
+  ),
+];
+
+/** Gives copied charts new ids, and the pages that place them the same ones. */
+export function duplicateReport(
+  { charts, pages }: ReportDefinition,
   newId: () => string,
-): ReportDefinition => ({
-  charts: charts.map((chart) => ({ ...chart, id: newId() })),
-});
+): ReportDefinition {
+  const ids = new Map(charts.map(({ id }) => [id, newId()]));
+  return {
+    charts: charts.map((chart) => ({
+      ...chart,
+      id: ids.get(chart.id) ?? newId(),
+    })),
+    ...(pages && { pages: copyReportPages(pages, ids, newId) }),
+  };
+}
 
-/** Drops every record, chart title and chart identity the report had. */
+/**
+ * Drops every record, title, written block, link and chart identity the
+ * report had. A shared record filter is asked for again on each chart.
+ */
 export function reportTemplateOf(
-  { charts }: ReportDefinition,
+  definition: ReportDefinition,
   newId: () => string,
 ): ReportTemplateDefinition {
+  const { charts, pages } = duplicateReport(
+    resolveReportDefinition(definition),
+    newId,
+  );
   const choose: ReportTemplateChoice[] = [];
   return {
     charts: charts.map((chart) => {
-      const id = newId();
       const fields = reportRecordFilters(chart).map(({ field }) => field);
-      choose.push(...fields.map((field) => ({ chart: id, field })));
-      return withFilters(
-        { ...chart, id, title: null },
+      choose.push(...fields.map((field) => ({ chart: chart.id, field })));
+      return filterReportChart(
+        { ...chart, title: null },
         Object.fromEntries(fields.map((field) => [field, null])),
       );
     }),
+    ...(pages && { pages: blankReportPages(pages) }),
     choose,
   };
 }
@@ -642,19 +651,24 @@ export function reportFromTemplate(
     choice ? [] : [wanted],
   );
   if (missing.length > 0) return { missing };
+  const { choose: _, ...definition } = template;
   return {
-    definition: {
-      charts: template.charts.map((chart) =>
-        withFilters(
-          { ...chart, id: newId() },
-          Object.fromEntries(
-            chosen.flatMap(({ choice }) =>
-              choice?.chart === chart.id ? [[choice.field, choice.id]] : [],
+    definition: duplicateReport(
+      {
+        ...definition,
+        charts: template.charts.map((chart) =>
+          filterReportChart(
+            chart,
+            Object.fromEntries(
+              chosen.flatMap(({ choice }) =>
+                choice?.chart === chart.id ? [[choice.field, choice.id]] : [],
+              ),
             ),
           ),
         ),
-      ),
-    },
+      },
+      newId,
+    ),
   };
 }
 
@@ -674,18 +688,18 @@ function viewedChart(
 
 /** The report as the view shows it; null once the view no longer fits it. */
 export function applyReportView(
-  { charts }: ReportDefinition,
+  definition: ReportDefinition,
   view: ReportViewDefinition,
 ): ReportDefinition | null {
   const seen: ReportChart[] = [];
-  for (const chart of charts) {
+  for (const chart of definition.charts) {
     const own = view.charts.find(({ id }) => id === chart.id);
     const shown = own ? viewedChart(chart, own) : chart;
     if (!shown) return null;
     seen.push(shown);
   }
   return view.charts.every(({ id }) => seen.some((chart) => chart.id === id))
-    ? { charts: seen }
+    ? { ...definition, charts: seen }
     : null;
 }
 
