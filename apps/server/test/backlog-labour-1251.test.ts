@@ -55,6 +55,7 @@ async function setUp() {
       status: res.status,
       body: (await res.json()) as {
         work_order: WorkOrder;
+        steps?: Array<{ id: string }>;
         error?: string;
         field?: string;
       },
@@ -232,6 +233,108 @@ test("a phone plans labour offline; a clash waits in the Conflict Inbox and a ba
   techPhone.store.update("work_order", id, { planned_headcount: 9 });
   await techPhone.engine.syncUntilDrained();
   assert.equal(techPhone.store.notApplied()[0]?.reason, "not_allowed");
+});
+
+test("a technician's offline follow-up is refused with planned labour and created without it", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { id: source } = (await s.create()).body.work_order;
+  const assigned = await s.call(
+    "planner",
+    "PATCH",
+    `/api/work-orders/${source}`,
+    { lead_id: s.tech },
+  );
+  assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
+  const built = await s.call(
+    "planner",
+    "POST",
+    `/api/work-orders/${source}/checklist/steps`,
+    { kind: "pass_fail", required: true, title: "Guard in place" },
+  );
+  assert.equal(built.status, 201, JSON.stringify(built.body));
+  const step = built.body.steps?.[0]?.id;
+  assert.ok(step);
+
+  let offline = false;
+  const phone = await s.h.device(
+    s.tech,
+    "tech-follow-up-phone",
+    undefined,
+    undefined,
+    () => offline,
+  );
+  await phone.engine.syncUntilDrained();
+  offline = true;
+  const followUp = (labour: Record<string, Json>) =>
+    phone.store.create(
+      "work_order",
+      s.site.id,
+      s.synced({
+        title: "Failed: Guard in place",
+        follow_up_of: source,
+        follow_up_step_id: step,
+        ...labour,
+      }),
+    );
+  const refused = [
+    followUp({ planned_headcount: 2 }),
+    followUp({ labour_hours_override: 6.5 }),
+    followUp({ planned_headcount: 2, labour_hours_override: 6.5 }),
+  ];
+  const created = [
+    followUp({}),
+    followUp({ planned_headcount: null, labour_hours_override: null }),
+  ];
+  offline = false;
+  await phone.engine.syncUntilDrained();
+
+  assert.deepEqual(
+    phone.store.notApplied().map(({ change, reason }) => ({
+      change_id: change.change_id,
+      made_offline: change.made_offline,
+      reason,
+    })),
+    refused.map(({ change_id }) => ({
+      change_id,
+      made_offline: true,
+      reason: "not_allowed",
+    })),
+  );
+
+  const createdIds = created.map((c) => c.record_id).sort();
+  const stored = await s.h.pool.query(
+    `SELECT id, created_by, follow_up_step_id, planned_headcount,
+            labour_hours_override
+     FROM work_order WHERE follow_up_of = $1 ORDER BY id`,
+    [source],
+  );
+  assert.deepEqual(
+    stored.rows,
+    createdIds.map((id) => ({
+      id,
+      created_by: s.tech,
+      follow_up_step_id: step,
+      planned_headcount: null,
+      labour_hours_override: null,
+    })),
+  );
+
+  const plannerPhone = await s.h.device(s.planner, "planner-read-back-phone");
+  await plannerPhone.engine.syncUntilDrained();
+  for (const { store } of [phone, plannerPhone])
+    assert.deepEqual(
+      store
+        .confirmedRecords("work_order")
+        .filter((r) => r.data.follow_up_of === source)
+        .map((r) => ({
+          id: r.id,
+          step: r.data.follow_up_step_id,
+          headcount: r.data.planned_headcount,
+          labour: r.data.labour_hours_override,
+        })),
+      createdIds.map((id) => ({ id, step, headcount: null, labour: null })),
+    );
 });
 
 test("a cancelled work order keeps its labour", async (t) => {
