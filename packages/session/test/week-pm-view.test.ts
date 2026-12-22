@@ -139,6 +139,10 @@ describe("the week's PM answer (#533)", () => {
       },
       { work_order_id: "wo-2", reason: { kind: "no_shared_window" } },
       { work_order_id: "wo-3", reason: { kind: "outside_window" } },
+      { work_order_id: "wo-4", reason: { kind: "late" } },
+      { work_order_id: "wo-5", reason: { kind: "needs_planning" } },
+      { work_order_id: "wo-6", reason: { kind: "no_estimate" } },
+      { work_order_id: "wo-7", reason: { kind: "no_open_slot" } },
     ];
     assert.deepEqual(heldPmsOf(held), held);
     assert.deepEqual(heldPmsOf([]), []);
@@ -148,7 +152,7 @@ describe("the week's PM answer (#533)", () => {
       null,
     );
     assert.equal(
-      heldPmsOf([{ work_order_id: "wo-1", reason: { kind: "late" } }]),
+      heldPmsOf([{ work_order_id: "wo-1", reason: { kind: "unknown" } }]),
       null,
     );
     assert.equal(heldPmsOf([{ reason: { kind: "outside_window" } }]), null);
