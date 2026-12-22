@@ -1,6 +1,7 @@
 import {
   type AddHomePin,
   type HomePin,
+  type HomePinFilterChanges,
   parseHomePin,
   parseHomePins,
 } from "@hum/session";
@@ -13,6 +14,11 @@ import {
 export interface HomePinsApi {
   list(): Promise<Answer<HomePin[], HomePinError>>;
   add(id: string, pin: AddHomePin): Promise<Answer<HomePin, HomePinError>>;
+  setFilters(
+    id: string,
+    filters: HomePinFilterChanges,
+  ): Promise<Answer<HomePin, HomePinError>>;
+  /** Takes a pin or a standalone widget off Home. */
   remove(id: string): Promise<Answer<undefined, HomePinError>>;
 }
 
@@ -32,6 +38,12 @@ export function homePinsApi(
       call(
         one(id),
         { method: "PUT", secret: true, token, body: pin },
+        parseHomePin,
+      ),
+    setFilters: (id, filters) =>
+      call(
+        `${one(id)}/filters`,
+        { method: "PATCH", secret: true, token, body: { filters } },
         parseHomePin,
       ),
     remove: (id) =>

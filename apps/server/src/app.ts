@@ -189,10 +189,16 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import type { HomeFiltersService } from "./home-filters.ts";
 import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
 import type { HomeLayoutsService } from "./home-layouts.ts";
 import { mountHomePinRoutes } from "./home-pin-routes.ts";
 import type { HomePinsService } from "./home-pins.ts";
+import {
+  mountHomeFilterRoutes,
+  mountHomeWidgetRoutes,
+} from "./home-widget-routes.ts";
+import type { HomeWidgetsService } from "./home-widgets.ts";
 import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
@@ -1089,6 +1095,8 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     homePins?: HomePinsService;
+    homeFilters?: HomeFiltersService;
+    homeWidgets?: HomeWidgetsService;
     homeLayouts?: HomeLayoutsService;
     ask?: AskService;
     reportBuilder?: ReportBuilderService;
@@ -1169,6 +1177,8 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    homeFilters,
+    homeWidgets,
     homeLayouts,
     ask,
     reportBuilder,
@@ -3817,6 +3827,8 @@ export function createApp({
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
+  if (homeFilters) mountHomeFilterRoutes(gate.routes, homeFilters);
+  if (homeWidgets) mountHomeWidgetRoutes(gate.routes, homeWidgets);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
 
   if (ask) {

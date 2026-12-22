@@ -7,6 +7,7 @@ import {
 } from "@hum/db";
 import {
   applyReportView,
+  MAX_REPORT_NAME,
   parseSavedReport,
   parseSavedReportDraft,
   parseSavedReportTemplate,
@@ -15,11 +16,11 @@ import {
   type ReportDefinition,
   type ReportGrant,
   type ReportGrantAccess,
-  type ReportRecordField,
   type ReportRefusal,
   type ReportRunSource,
   reportDefinitionRecords,
   reportRecordFilters,
+  resolveHomeWidget,
   resolveReportDefinition,
   type SavedReport,
   type SavedReportDraft,
@@ -33,7 +34,10 @@ import {
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
+import { homeFiltersOf } from "./home-filters.ts";
+import { homeWidgetsOf } from "./home-widgets.ts";
 import { pmShared } from "./pms.ts";
+import { recordsHere } from "./site-records.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -100,45 +104,6 @@ function refusalOf(err: unknown, table: string): ReportRefusal {
   throw err;
 }
 
-const SITE_RECORDS_INCLUDING_REMOVED: Record<ReportRecordField, string> = {
-  asset: "SELECT id FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2",
-  location:
-    "SELECT id FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2",
-  crew: "SELECT id FROM site_crew WHERE id = ANY($1::uuid[]) AND site_id = $2",
-  storeroom:
-    "SELECT id FROM storeroom WHERE id = ANY($1::uuid[]) AND site_id = $2",
-  part: `SELECT p.id FROM part p JOIN site s ON s.id = $2
-     WHERE p.id = ANY($1::uuid[]) AND p.organisation_id = s.organisation_id
-       AND (p.site_id IS NULL OR p.site_id = s.id)`,
-  assignee: `SELECT p.id FROM person p JOIN site s ON s.id = $2
-     WHERE p.id = ANY($1::uuid[]) AND p.organisation_id = s.organisation_id
-       AND (p.company_role IS NOT NULL
-         OR EXISTS (SELECT 1 FROM site_member m
-                    WHERE m.site_id = s.id AND m.person_id = p.id::text)
-         OR EXISTS (SELECT 1 FROM work_order w
-                    WHERE w.site_id = s.id
-                      AND (w.lead_id::text = p.id::text
-                        OR w.assignee_ids @> to_jsonb(p.id::text))))`,
-};
-
-async function recordsHere(
-  db: Db,
-  site: string,
-  records: ReturnType<typeof reportRecordFilters>,
-): Promise<boolean> {
-  const wanted = new Map<ReportRecordField, Set<string>>();
-  for (const { field, id } of records)
-    wanted.set(field, (wanted.get(field) ?? new Set<string>()).add(id));
-  for (const [field, ids] of wanted) {
-    const found = await db.query(SITE_RECORDS_INCLUDING_REMOVED[field], [
-      [...ids],
-      site,
-    ]);
-    if (found.rowCount !== ids.size) return false;
-  }
-  return true;
-}
-
 /** The report as published, if it is the person's own or shared with them now. */
 async function openReport(
   db: Db,
@@ -186,7 +151,32 @@ async function editable(
   return taken.rowCount ? NOT_FOUND : { report: null };
 }
 
-/** What a run prepares: an unsaved definition, the person's draft, or a report open to them as one of their views shows it. */
+/** The widgets as Home shows them now, named after as many as fit in a run's name. */
+async function homePlan(
+  db: PoolClient,
+  person: string,
+  site: string,
+  ids: readonly string[],
+): Promise<RunPlan | ReportRefusal> {
+  const mine = await homeWidgetsOf(db, person, site);
+  const widgets = ids.flatMap((id) => mine.filter((each) => each.id === id));
+  if (widgets.length !== ids.length) return NOT_FOUND;
+  const home = await homeFiltersOf(db, person, site);
+  return {
+    report_id: null,
+    name: widgets
+      .map(({ chart }) => chart.title)
+      .reduce((name, title) => {
+        const longer = `${name}, ${title}`;
+        return longer.length <= MAX_REPORT_NAME ? longer : name;
+      }),
+    definition: {
+      charts: widgets.map((widget) => resolveHomeWidget(widget, home)),
+    },
+  };
+}
+
+/** What a run prepares: an unsaved definition, the person's Home widgets or draft, or a report open to them as one of their views shows it. */
 export async function reportToRun(
   db: PoolClient,
   person: string,
@@ -213,6 +203,7 @@ async function planOf(
       name: source.name,
       definition: resolveReportDefinition(source.definition),
     };
+  if (source.kind === "home") return homePlan(db, person, site, source.widgets);
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
       `SELECT id, version, name, definition, report_id, base_revision

@@ -39,8 +39,10 @@ import { createConflictsService } from "../src/conflicts.ts";
 import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
+import { createHomeFiltersService } from "../src/home-filters.ts";
 import { createHomeLayoutsService } from "../src/home-layouts.ts";
 import { createHomePinsService } from "../src/home-pins.ts";
+import { createHomeWidgetsService } from "../src/home-widgets.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
@@ -216,6 +218,8 @@ export function services(
     backlog,
     backlogViews: createBacklogViewsService({ pool }),
     homePins: createHomePinsService({ pool, now }),
+    homeFilters: createHomeFiltersService({ pool }),
+    homeWidgets: createHomeWidgetsService({ pool }),
     homeLayouts: createHomeLayoutsService({ pool }),
     ask: createAskService({
       pool,

@@ -172,7 +172,10 @@ function tabOf(value: unknown): ReportTab {
   };
 }
 
-function filterValueOf(field: ReportFilterField, value: unknown): string {
+export function reportFilterValue(
+  field: ReportFilterField,
+  value: unknown,
+): string {
   if (field === "priority")
     return oneOf(value, priorities.map(String), "pages");
   return field === "crew" && value === NO_CREW
@@ -219,7 +222,7 @@ export function parseReportPages(
       const field = oneOf(filter.field, reportFilterFields, "pages");
       return {
         field,
-        value: filterValueOf(field, filter.value),
+        value: reportFilterValue(field, filter.value),
         except: unique(
           listOf(filter.except, (id) => chartAt(id).id, "pages"),
           (id) => id,

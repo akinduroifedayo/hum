@@ -544,7 +544,7 @@ function withDetails(
   return read;
 }
 
-function chartOf(value: unknown): ReportChart {
+export function parseReportChart(value: unknown): ReportChart {
   const given = exactly(
     value,
     [
@@ -621,7 +621,7 @@ function chartOf(value: unknown): ReportChart {
 
 function chartsOf(value: unknown): ReportChart[] {
   const charts = unique(
-    listOf(value, chartOf, "charts"),
+    listOf(value, parseReportChart, "charts"),
     ({ id }) => id,
     "charts",
   );
@@ -1919,7 +1919,7 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
 
 function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
-  const chart = chartOf(value.chart);
+  const chart = parseReportChart(value.chart);
   if (value.source === "unavailable")
     return {
       source: "unavailable",
@@ -1999,12 +1999,13 @@ export interface ReportRun {
 }
 
 /**
- * An unsaved definition to preview, a draft, or a saved report and maybe one
- * view of it. Preview changes to a saved report from its draft: only then do
- * the results go when access to the report does.
+ * An unsaved definition to preview, the person's own Home widgets, a draft, or
+ * a saved report and maybe one view of it. Preview changes to a saved report
+ * from its draft: only then do the results go when access to the report does.
  */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
+  | { kind: "home"; widgets: readonly string[] }
   | { kind: "draft"; draft_id: string }
   | { kind: "report"; report_id: string; view_id: string | null };
 
@@ -2025,6 +2026,17 @@ function runSourceOf(value: unknown): ReportRunSource {
   if (isObject(value) && value.kind === "draft") {
     const { draft_id } = exactly(value, ["kind", "draft_id"], "source");
     return { kind: "draft", draft_id: uuidOf(draft_id, "source") };
+  }
+  if (isObject(value) && value.kind === "home") {
+    const given = exactly(value, ["kind", "widgets"], "source");
+    const widgets = unique(
+      listOf(given.widgets, (id) => uuidOf(id, "source"), "source"),
+      (id) => id,
+      "source",
+    );
+    if (widgets.length === 0 || widgets.length > MAX_REPORT_CHARTS)
+      throw new ReportProblem("source");
+    return { kind: "home", widgets };
   }
   const given = exactly(value, ["kind", "name", "definition"], "source");
   return {

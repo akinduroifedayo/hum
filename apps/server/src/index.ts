@@ -32,8 +32,10 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeFiltersService } from "./home-filters.ts";
 import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
+import { createHomeWidgetsService } from "./home-widgets.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
@@ -339,6 +341,8 @@ const services = databaseUrl
       backlog,
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
+      homeFilters: createHomeFiltersService({ pool }),
+      homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
       ask: createAskService({
         pool,
