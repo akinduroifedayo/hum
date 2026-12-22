@@ -631,6 +631,43 @@ describe("the location an author names", () => {
       assert.equal(placeOf(asking(words)), "unclear", words);
   });
 
+  it("refuses an unknown name with a number, wherever it stands", () => {
+    for (const words of [
+      "show dockside 2 backlog",
+      "show dockSide2 backlog",
+      "show dockside 2 and 3 backlog",
+      "show dockside 2 current backlog",
+      "dockside 2 by backlog",
+      "show dockside2 by backlog",
+      "show backlog dockside 2",
+      "show backlog dockside2 by priority",
+      "show backlog dockside 2b by priority",
+      "show backlog dockside 2 as a table",
+      "show backlog dockside 2 last 30 days",
+      "show backlog for dockside 2",
+    ])
+      assert.equal(placeOf(asking(words)), "unclear", words);
+  });
+
+  it("keeps numbers in durations, dates, priorities and counts", () => {
+    for (const words of [
+      "show backlog by priority",
+      "show last 30 days backlog",
+      "show backlog over 30 days",
+      "show backlog over 1.5 hours",
+      "show backlog over 30d",
+      "show backlog ending 31 december",
+      "show backlog ending 2nd october 2026",
+      "show backlog trending 2026",
+      "show backlog from 2026-10-01 to 2026-10-31",
+      "show q3 2026 backlog",
+      "show priority 1 backlog",
+      "show backlog for priority p1",
+      "show top 5 backlog",
+    ])
+      assert.equal(placeOf(asking(words)), null, words);
+  });
+
   it("finds one place among thousands, and refuses one the site lacks", () => {
     const areas = Array.from({ length: 10_000 }, (_, i) => ({
       ...place(i + 1, `Area ${i + 1}`),
@@ -649,6 +686,10 @@ describe("the location an author names", () => {
     assert.equal(inAreas("Area 10001 backlog"), "missing");
     assert.equal(inAreas("Backlog at AR-10001"), "missing");
     assert.equal(inAreas("Area 1 and Area 2 backlog"), "unclear");
+    for (const words of ["Dockside 2", "dockside 2", "dockSide 2", "dockside2"])
+      assert.equal(inAreas(`Show ${words} backlog`), "unclear", words);
+    assert.equal(inAreas("show bottling hall backlog"), "unclear");
+    assert.equal(inAreas("show backlog by priority"), null);
     const turns = Array.from({ length: 19 }, () => "Show it as a table");
     assert.equal(inAreas("By priority", turns), null);
     assert.equal(

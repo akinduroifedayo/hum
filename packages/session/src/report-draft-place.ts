@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/session";
 import { plainQuoteText } from "./pm-ai-draft.ts";
+import { formatLocale } from "./pm-interval-proposal.ts";
 
 /** A location at the site, as an author may name it. */
 export interface DraftLocation {
@@ -220,10 +221,37 @@ function tokensOf(text: string, claims: readonly Span[]): Token[] {
   return tokens;
 }
 
+/** The units and months that make a number a length of time or a date. */
+function timeWords(): ReadonlySet<string> {
+  const locale = formatLocale();
+  const units = ["minute", "hour", "day", "week", "month", "year"].flatMap(
+    (unit) =>
+      (["long", "short", "narrow"] as const).flatMap((unitDisplay) => {
+        const format = new Intl.NumberFormat(locale, {
+          style: "unit",
+          unit,
+          unitDisplay,
+        });
+        return [format.format(1), format.format(2)];
+      }),
+  );
+  const months = (["long", "short"] as const).flatMap((month) => {
+    const format = new Intl.DateTimeFormat(locale, { month, timeZone: "UTC" });
+    return Array.from({ length: 12 }, (_, i) =>
+      format.format(Date.UTC(2026, i, 1)),
+    );
+  });
+  return new Set(
+    [...units, ...months].flatMap(
+      (text) => text.toLowerCase().match(/\p{L}+/gu) ?? [],
+    ),
+  );
+}
+
 /**
  * Reads the words where a location can stand: after "in" or "for", before a
  * measure or "instead", beside a named place, after "except", or as a name with
- * a capital. Each must be a name Hum knows or a plain request word, or the
+ * a capital or a number. Each must be a name Hum knows or a plain request word, or the
  * scope is `unclear`: an unknown place there never reads as no place.
  */
 function scopeWords(
@@ -267,14 +295,38 @@ function scopeWords(
     !isIn(whole, i) &&
     !isIn(chart, i + 1) &&
     !isIn(groupedBy, i - 1);
-  const isKnown = (i: number) => {
+  /** A number is only as known as the word it follows: "dockside 2" isn't. */
+  const isKnown = (i: number): boolean => {
     const token = tokens[i];
     if (!token || token.claim) return true;
     if (isBareNoun(i) || isLetterName(token)) return false;
-    return (
-      /^\d+(?:st|nd|rd|th)?$/.test(token.word) ||
-      requestWords.some((words) => words.has(token.word))
-    );
+    if (/^\d+(?:st|nd|rd|th)?$/.test(token.word))
+      return token.first || isKnown(i - 1);
+    return requestWords.some((words) => words.has(token.word));
+  };
+  const startsWithDigit = (i: number) => /^\d/.test(tokens[i]?.word ?? "");
+  let times: ReadonlySet<string> | undefined;
+  const isTime = (word: string) => {
+    times ??= timeWords();
+    return times.has(word);
+  };
+  /** "dockside2" or "dockside 2", but not "over 30 days" or "trend 2026". */
+  const isNumberedName = (i: number) => {
+    const token = tokens[i];
+    if (!token || token.claim) return false;
+    const { word, first } = token;
+    if (/\p{L}\d/u.test(word)) {
+      const isCode = /^\p{L}\d+$/u.test(word) && isIn(plain, i - 1);
+      return !isKnown(i) && !isCode;
+    }
+    if (!startsWithDigit(i) || startsWithDigit(i - 1)) return false;
+    if (first || isKnown(i - 1) || /^(?:19|20)\d\d$/.test(word)) return false;
+    let at = i + 1;
+    while (startsWithDigit(at)) at += 1;
+    const next = tokens[at];
+    const unit = word.replace(/^\d+(?:st|nd|rd|th)?/, "") || next?.word;
+    if (unit !== undefined && isTime(unit)) return false;
+    return !tokens[i - 1]?.first || isKnown(at);
   };
   const nextOf = (i: number): number | null => {
     for (let at = i + 1; ; at += 1) {
@@ -306,6 +358,7 @@ function scopeWords(
       everywhere = true;
     } else if (
       isBareNoun(i) ||
+      isNumberedName(i) ||
       (isIn(filter, i) && !isNamed(i - 1) && !isNamed(nextOf(i))) ||
       (isIn(leads, i) && !knownAfter(i)) ||
       (isIn(swap, i) && !knownBefore) ||
