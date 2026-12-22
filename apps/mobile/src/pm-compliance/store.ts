@@ -1,6 +1,7 @@
 import type {
   PmComplianceAnswer,
   PmComplianceCyclesAnswer,
+  PmRecoveryAnswer,
 } from "@hum/session";
 import type { Saved } from "../asset-types/cache.ts";
 import type { Answer } from "../auth/api.ts";
@@ -31,6 +32,8 @@ export interface ComplianceStore {
     range: PmComplianceRange,
     scope: PmComplianceScope,
   ): Promise<LoadStatus>;
+  recovery(): Slot<PmRecoveryAnswer>;
+  loadRecovery(): Promise<LoadStatus>;
   subscribe(listener: () => void): () => void;
   version(): number;
   close(): void;
@@ -123,9 +126,18 @@ export function complianceStore({
     slot(cyclesKey(range, scope), () =>
       cache.cycles(rangeKey(range), scopeKey(scope)),
     );
+  const recovery = () => slot<PmRecoveryAnswer>("recovery", () => null);
   return {
     summary,
     cycles,
+    recovery,
+    loadRecovery: () =>
+      load(
+        "recovery",
+        recovery,
+        () => api.recovery(),
+        () => {},
+      ),
     loadSummary: (range) =>
       load(
         summaryKey(range),
