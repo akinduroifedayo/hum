@@ -1784,7 +1784,6 @@ function RecoveryRow({
   onOrder,
 }: {
   row: PmRecoveryRow;
-  /** Null when this person can't change the work from here. */
   picked: boolean | null;
   onPick: (on: boolean) => void;
   onOpen: (() => void) | null;

@@ -67,7 +67,6 @@ export function useWeekControls({
     draftRequest.current = null;
     dispatch({ type: "stop" });
   };
-  /** The recovery plan the open Proposal came from; null for Draft week (#1265). */
   const [recovery, setRecovery] = useState<ReturnType<
     typeof recoveryDraftOf
   > | null>(null);

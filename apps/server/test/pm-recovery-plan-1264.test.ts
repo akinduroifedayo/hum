@@ -25,15 +25,10 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// Recovery by hand (#1264): the Planner reviews, then confirms all or none,
-// and late work placed after its window still counts as late. No AI service
-// is set up here.
-
 const ZONE = "Pacific/Kiritimati";
 const HOUR = 3_600_000;
 const date = (n: number) => new Date(Date.UTC(2025, 9, 1 + n, 12) - 14 * HOUR);
 const on = (n: number) => addDays("2025-10-01", n);
-/** Wednesday 15 October 2025: every PM below closed its window on the 12th. */
 const TODAY = 14;
 const WEEK = weekStartOf(on(TODAY));
 
@@ -169,7 +164,6 @@ async function addSite(name: string) {
   return { id, line: at };
 }
 
-/** A PM due on day 11 whose work order is open, Approved and late today. */
 async function lateOrder(title: string, at = { site, line }): Promise<string> {
   const asset = await withActor(h.appPool, h.admin, (tx) =>
     createRecord(tx, "asset", {
@@ -539,7 +533,6 @@ describe("work that can't take the change", () => {
   it("keeps the shift, crew and lead rules", async () => {
     const [id = ""] = orders;
     await save([id], { kind: "plan" });
-    // Saturday 18 October: both shifts are off.
     const [off] = problems(await review([id], place(TODAY + 3)));
     assert.match(off ?? "", /Day shift/);
     const wrongCrew: PmRecoveryChange = {
@@ -692,7 +685,6 @@ describe("late work and locked weeks", () => {
     for (const change of touching)
       assert.equal((await review([id], change)).rows[0]?.needs_reason, true);
     await save([id], place(TODAY + 7), "Moved to the shutdown");
-    // The next week isn't locked, so nothing there needs a reason.
     assert.equal(
       (await review([id], { kind: "edit", crew_id: crewA })).rows[0]
         ?.needs_reason,

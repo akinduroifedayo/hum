@@ -87,8 +87,7 @@ interface Standing {
   pm: WeekPm | null;
   status: PmRecoveryStatus | null;
   hold: WeekPmHold | null;
-  /** The days left this week that are on time, a group's shared ones. */
-  days: string[];
+  onTimeDays: string[];
 }
 
 const closesOn = (pm: WeekPm | null) =>
@@ -103,7 +102,15 @@ function isLate(row: PmRecoveryRow, pm: WeekPm | null, today: string) {
   );
 }
 
-function firstHold(
+function meterForecastHold(pm: WeekPm): WeekPmHold | null {
+  if (pm.no_forecast !== null)
+    return { kind: "no_forecast", reason: pm.no_forecast };
+  if (pm.forecast?.kind === "no_forecast")
+    return { kind: "no_forecast", reason: pm.forecast.reason };
+  return null;
+}
+
+function initialRecoveryHold(
   order: WorkOrder,
   pm: WeekPm | null,
   late: boolean,
@@ -111,11 +118,8 @@ function firstHold(
   if (late) return { kind: "late" };
   if (order.status !== "planned") return { kind: "needs_planning" };
   if (!pm) return { kind: "outside_window" };
-  if (pm.no_forecast !== null)
-    return { kind: "no_forecast", reason: pm.no_forecast };
-  // The meter could come due before the date does, and nothing shows when.
-  if (pm.forecast?.kind === "no_forecast")
-    return { kind: "no_forecast", reason: pm.forecast.reason };
+  const missingForecast = meterForecastHold(pm);
+  if (missingForecast) return missingForecast;
   if (!order.estimated_hours) return { kind: "no_estimate" };
   return null;
 }
@@ -137,8 +141,8 @@ function standingsOf(input: RecoveryPlanInput): Standing[] {
         order,
         pm,
         status: late ? "late" : row.status,
-        hold: firstHold(order, pm, late),
-        days: [],
+        hold: initialRecoveryHold(order, pm, late),
+        onTimeDays: [],
       },
     ];
   });
@@ -156,10 +160,11 @@ function standingsOf(input: RecoveryPlanInput): Standing[] {
       standing.hold = { kind: "no_shared_window" };
       continue;
     }
-    standing.days = left.filter(
+    standing.onTimeDays = left.filter(
       (day) => pmPlacementReading({ window }, day) === "on_time",
     );
-    if (standing.days.length === 0) standing.hold = { kind: "outside_window" };
+    if (standing.onTimeDays.length === 0)
+      standing.hold = { kind: "outside_window" };
   }
   return standings;
 }
@@ -167,8 +172,7 @@ function standingsOf(input: RecoveryPlanInput): Standing[] {
 const STATUS_RANK = { late: 0, at_risk: 1, upcoming: 3 };
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Late, then open windows; within each, criticality (none is C), then the time left. */
-function ranked(
+function rankedByRecoveryPriority(
   standings: readonly Standing[],
   criticality: RecoveryPlanInput["criticality"],
 ): Standing[] {
@@ -190,7 +194,6 @@ function ranked(
 
 const FINISHED: readonly string[] = ["complete", "closed", "cancelled"];
 
-/** The hours left after `members` take the slot, or null when they can't be shown to fit. */
 function spareAfter(
   input: RecoveryPlanInput,
   orders: readonly WorkOrder[],
@@ -279,7 +282,10 @@ const withPlaced = (
 
 /** The week's open PM work in priority order, each with an on-time slot or why it has none. */
 export function pmRecoveryPlan(input: RecoveryPlanInput): RecoveryPlanJob[] {
-  const standings = ranked(standingsOf(input), input.criticality);
+  const standings = rankedByRecoveryPriority(
+    standingsOf(input),
+    input.criticality,
+  );
   const slots = new Map<string, Slot>();
   const tried = new Set<string>();
   let orders = input.orders;
@@ -290,7 +296,7 @@ export function pmRecoveryPlan(input: RecoveryPlanInput): RecoveryPlanJob[] {
       input,
       orders,
       [first.order, ...rest.map((s) => s.order)],
-      first.days,
+      first.onTimeDays,
     );
     if (!slot) return false;
     const ids = new Set(members.map((s) => s.order.id));
@@ -345,7 +351,7 @@ export function recoveryPlacementProblems(
     const standing = standings.get(work_order_id);
     if (!standing) return refuse({ kind: "not_open" });
     if (standing.hold) return refuse({ kind: "held", reason: standing.hold });
-    if (!standing.days.includes(placement.day))
+    if (!standing.onTimeDays.includes(placement.day))
       return refuse({ kind: "held", reason: { kind: "outside_window" } });
     if (spareAfter(input, orders, [standing.order], placement) === null)
       return refuse({ kind: "taken" });

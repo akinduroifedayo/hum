@@ -8,8 +8,6 @@ import { recoveryCopy } from "../src/pm-compliance/copy.ts";
 import type { WeekError } from "../src/work-orders/week-api.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 
-// The suggested plan on a phone (#1265): who may review it, and what late work offers.
-
 const slot: RecoveryPlanJob = {
   work_order_id: "wo-1",
   code: "WO-101",

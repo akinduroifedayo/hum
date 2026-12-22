@@ -28,7 +28,6 @@ import { createWeekApi } from "../week-api.ts";
 
 const api = createWeekApi();
 
-/** An on-time slot for each open PM job, or why it has none (#1265). It changes nothing itself. */
 export function RecoveryPlanPlate({
   siteId,
   changes,

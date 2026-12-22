@@ -14,7 +14,6 @@ import {
 } from "./schedule.ts";
 import { workOrderStatusLabels } from "./work-order-lifecycle.ts";
 
-/** The words of recovering PM work by hand, the same on web and phone. */
 export const pmRecoveryPlanCopy = perLanguage(() => ({
   choose: t("session.pm-recovery-plan.choose"),
   chooseAll: t("session.pm-recovery-plan.chooseAll"),
@@ -88,7 +87,6 @@ export const pmRecoveryLeaveOutText = (count: number) =>
 export const pmRecoveryPlanFirstText = (count: number) =>
   t("session.pm-recovery-plan.planFirst", { count });
 
-/** The site's shifts, crews and people, to name what a plan holds. */
 export interface PmRecoveryNames {
   shifts: readonly SiteShift[];
   crews: readonly SiteCrew[];

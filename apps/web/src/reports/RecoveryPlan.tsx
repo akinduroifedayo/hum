@@ -35,7 +35,6 @@ import type { ScheduleApi } from "../schedule-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
 
-/** What a Planner needs to change PM work from the recovery list. */
 export interface RecoveryPlanning {
   siteId: string;
   schedule: Pick<ScheduleApi, "setup">;

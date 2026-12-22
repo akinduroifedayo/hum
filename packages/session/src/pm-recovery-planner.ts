@@ -52,7 +52,6 @@ export function pmRecoveryShifts(
   return isDay(form.day) ? shiftsWorkingOn(shifts, form.day) : [];
 }
 
-/** The shift kept, or else the crew's own, when it works on the form's day. */
 function shiftFor(form: PmRecoveryForm, { shifts, crews }: Rota): string {
   const open = pmRecoveryShifts(form, shifts).map((shift) => shift.id);
   const own = crews.find((crew) => crew.id === form.crew)?.shift_id ?? "";
@@ -167,7 +166,6 @@ const REFUSED_NOTICE: Partial<Record<string, PmRecoveryNotice>> = {
   reason_required: "reason_required",
 };
 
-/** The change to come back to once its Approved work is Planned. */
 interface WaitingChange {
   ids: readonly string[];
   change: PmRecoveryChange;

@@ -21,7 +21,6 @@ import type { WeekApi } from "../work-orders/week-api.ts";
 import { recoveryCopy } from "./copy.ts";
 import { LoadFailed, OfflineLines } from "./PmComplianceScreens";
 
-/** An on-time slot for each open PM job, or why it has none (#1265). It changes nothing itself. */
 export function RecoveryPlanSection({
   api,
   changes,

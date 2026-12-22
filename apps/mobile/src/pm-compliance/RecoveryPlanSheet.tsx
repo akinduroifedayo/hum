@@ -46,7 +46,6 @@ import { ReasonField } from "../work-orders/WeekLockSheets";
 import { dayText } from "./copy.ts";
 import { calendarDay } from "./model.ts";
 
-/** What a Planner needs to change PM work from the recovery list. */
 export interface RecoveryPlanning {
   api: PmRecoveryPlanApi;
   schedule: PmRecoveryNames;

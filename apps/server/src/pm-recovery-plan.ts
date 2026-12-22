@@ -61,7 +61,6 @@ interface Facts {
   shifts: readonly SiteShift[];
   crews: readonly SiteCrew[];
   workers: ReadonlySet<string>;
-  /** Each locked week's planned work orders, by its Monday. */
   locked: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
@@ -155,7 +154,6 @@ function placeProblem(
   );
 }
 
-/** Whether the work still waits for its shift, so its crew must be on it. */
 function shiftToCome(order: WorkOrder, shifts: readonly SiteShift[]) {
   return order.status === "planned" || order.status === "scheduled"
     ? (shifts.find((shift) => shift.id === order.scheduled_shift_id) ?? null)
@@ -189,7 +187,6 @@ function problemOf(
     : null;
 }
 
-/** A warning only: late work may be placed, and it still counts as late. */
 function pastWindow(
   row: PmRecoveryRow | undefined,
   place: PmRecoveryPlace | undefined,

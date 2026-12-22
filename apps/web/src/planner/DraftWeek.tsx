@@ -58,7 +58,6 @@ export function useDraftWeek({
   onHandOff: (why: "recovery_taken" | "reason_required") => void;
 }) {
   const [state, dispatch] = useReducer(draftReducer, idleDraft);
-  /** The recovery plan the open Proposal came from; null for Draft week. */
   const [recovery, setRecovery] = useState<ReturnType<
     typeof recoveryDraftOf
   > | null>(null);

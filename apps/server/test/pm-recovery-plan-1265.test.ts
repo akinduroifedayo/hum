@@ -145,7 +145,6 @@ const confirmByHand = (seen: PmRecoveryReview, change: PmRecoveryChange) =>
     reason: null,
   });
 
-/** A PM due Wed 16 Dec, on time Tue 15 to Thu 17, with its order's estimate set. */
 async function makeJob(name: string, hours: number | null = 5, plan = true) {
   const asset = await withActor(h.appPool, h.admin, async (tx) => {
     const location = await createRecord(tx, "location", {
@@ -196,7 +195,6 @@ async function makeJob(name: string, hours: number | null = 5, plan = true) {
   return id;
 }
 
-/** Waits until a confirm is queued behind the week's lock. */
 async function untilWaiting() {
   for (let i = 0; i < 200; i++) {
     const { rows } = await h.pool.query<{ n: number }>(
@@ -210,7 +208,6 @@ async function untilWaiting() {
   assert.fail("the confirm never waited for the week's lock");
 }
 
-/** Runs `inside` in one open transaction, `during` while it is open, then commits it. */
 async function whileOpen<T>(
   inside: Parameters<typeof withActor<void>>[2],
   during: () => Promise<T>,
@@ -246,7 +243,6 @@ before(async () => {
 after(() => h?.close());
 
 beforeEach(async () => {
-  // Noon on Sun 13 Dec in UTC is 2 am on Mon 14 Dec at the site.
   clock = new Date("2026-12-13T12:00:00.000Z");
   site = (await h.createSite(`Example Plan ${++sites}`, [], ["Viewer"], ZONE))
     .id;

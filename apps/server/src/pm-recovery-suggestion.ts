@@ -75,7 +75,7 @@ async function lockedWeeksAt(db: PoolClient, site: string): Promise<string[]> {
  * as an ordinary placement does. The plan's own week is held alone, so
  * everything read after this is what is saved.
  */
-async function holdStill(
+async function lockRecoveryOrdersThenWeeks(
   db: PoolClient,
   site: string,
   weekStart: string,
@@ -200,7 +200,7 @@ export async function confirmPmRecoverySuggestion(
       };
       const before = await refused();
       if (before) return before;
-      await holdStill(
+      await lockRecoveryOrdersThenWeeks(
         db,
         site,
         weekStart,
