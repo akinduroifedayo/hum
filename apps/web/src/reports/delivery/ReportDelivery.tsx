@@ -81,11 +81,16 @@ export function useReportDelivery({
   person: ReportPerson;
   timeZone: string;
   online: boolean;
-  notify: (text: string, done?: boolean, action?: ToastAction) => void;
+  notify: (
+    text: string,
+    done?: boolean,
+    action?: ToastAction,
+    siteId?: string,
+  ) => void;
   onSignedOut: () => void;
 }) {
-  const latest = useRef({ notify, onSignedOut });
-  latest.current = { notify, onSignedOut };
+  const latest = useRef({ site, notify, onSignedOut });
+  latest.current = { site, notify, onSignedOut };
   const [view, setView] = useState<DeliveryView | null>(null);
 
   const sessions = useMemo(() => {
@@ -98,6 +103,7 @@ export function useReportDelivery({
       save: saveFile,
       onSignedOut: signedOut,
       announce: (outcome, ask) => {
+        if (latest.current.site !== site) return;
         const format = formatName(ask.format);
         if (outcome === "failed") {
           latest.current.notify(t("web.report-delivery.failedToast"));
@@ -120,6 +126,7 @@ export function useReportDelivery({
                     void files.show();
                   },
                 },
+          site,
         );
       },
     });

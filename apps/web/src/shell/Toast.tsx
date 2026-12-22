@@ -14,10 +14,22 @@ export interface ToastAction {
 export interface ToastMessage {
   id: number;
   text: string;
+  /** The site that owns this message and its action, when site-scoped. */
+  siteId?: string;
   /** Something finished (first run's set-up toast): shows the check. */
   done?: boolean;
   /** A cobalt action; the dismiss becomes `×`. */
   action?: ToastAction;
+}
+
+/** Withhold the message and its action as soon as another site draws. */
+export function toastAtSite(
+  message: ToastMessage | null,
+  siteId: string,
+): ToastMessage | null {
+  return message?.siteId === undefined || message.siteId === siteId
+    ? message
+    : null;
 }
 
 const visibleMs = 4000;

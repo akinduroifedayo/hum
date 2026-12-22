@@ -286,7 +286,12 @@ import { ProfileProvider } from "./Profile.tsx";
 import { Rail } from "./Rail.tsx";
 import { EmptyView } from "./States.tsx";
 import { StatusBar } from "./StatusBar.tsx";
-import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
+import {
+  Toast,
+  type ToastAction,
+  type ToastMessage,
+  toastAtSite,
+} from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
 
@@ -630,8 +635,14 @@ export function Shell({
   const drawerId = useId();
 
   const notify = useCallback(
-    (text: string, done = false, action?: ToastAction) => {
-      setToast((last) => ({ id: (last?.id ?? 0) + 1, text, done, action }));
+    (text: string, done = false, action?: ToastAction, siteId?: string) => {
+      setToast((last) => ({
+        id: (last?.id ?? 0) + 1,
+        text,
+        done,
+        action,
+        ...(siteId !== undefined && { siteId }),
+      }));
     },
     [],
   );
@@ -1719,6 +1730,7 @@ export function Shell({
   useEffect(() => {
     if (requestSiteRef.current === site.id) return;
     requestSiteRef.current = site.id;
+    setToast((current) => toastAtSite(current, site.id));
     setTransferOpening(null);
     // An email link may just have opened a report at the new site.
     setReportPlace((was) => (was?.siteId === site.id ? was : null));
@@ -4327,7 +4339,7 @@ export function Shell({
               }
             />
           ) : null}
-          <Toast message={toast} onDone={clearToast} />
+          <Toast message={toastAtSite(toast, site.id)} onDone={clearToast} />
         </div>
       </ShellContexts>
     </AuditContext.Provider>

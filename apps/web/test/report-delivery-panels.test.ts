@@ -58,6 +58,7 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+const { Toast, toastAtSite } = await import("../src/shell/Toast.tsx");
 const { DeliveryStatus } = await import(
   "../src/reports/delivery/DeliveryStatus.tsx"
 );
@@ -348,6 +349,54 @@ describe("the report header", () => {
     ) ?? [""];
     assert.deepEqual(buttons(head), ["Export CSV"]);
     assert.match(head, /aria-haspopup="dialog"/);
+  });
+
+  it("hides the previous site's ready action without bringing it back on return", () => {
+    const from = id(1);
+    const elsewhere = id(2);
+    const action = { label: "Open preview", run: () => {} };
+    const scoped = { id: 1, text: "PDF ready", siteId: from, action };
+    const global = { id: 2, text: "Settings saved" };
+    const render = (message: Parameters<typeof toastAtSite>[0], site: string) =>
+      renderToStaticMarkup(
+        createElement(Toast, {
+          message: toastAtSite(message, site),
+          onDone: () => {},
+        }),
+      );
+
+    const ready = render(scoped, from);
+    assert.match(ready, /PDF ready/);
+    assert.match(ready, /<button[^>]*>Open preview<\/button>/);
+    assert.match(ready, /aria-label="Dismiss"/);
+    assert.doesNotMatch(render(scoped, elsewhere), /PDF ready|Open preview/);
+    const cleared = toastAtSite(scoped, elsewhere);
+    assert.equal(cleared, null);
+    assert.doesNotMatch(render(cleared, from), /PDF ready|Open preview/);
+    assert.equal(toastAtSite(global, elsewhere), global);
+  });
+
+  it("scopes the ready export toast in the parent shell and clears it on a site change", () => {
+    const shell = readFileSync(new URL("shell/Shell.tsx", src), "utf8");
+    const auth = readFileSync(new URL("auth/AuthApp.tsx", src), "utf8");
+    const delivery = readFileSync(
+      new URL("reports/delivery/ReportDelivery.tsx", src),
+      "utf8",
+    );
+    assert.match(auth, /<Shell\s+session=\{session\}\s+sites=\{sites\}/);
+    assert.match(delivery, /if \(latest\.current\.site !== site\) return;/);
+    assert.match(
+      delivery,
+      /t\("web.report-delivery.ready", \{ format \}\)[\s\S]*?\n\s+site,\s+\);/,
+    );
+    assert.match(
+      shell,
+      /setToast\(\(current\) => toastAtSite\(current, site\.id\)\);/,
+    );
+    assert.match(
+      shell,
+      /<Toast message=\{toastAtSite\(toast, site\.id\)\} onDone=\{clearToast\}/,
+    );
   });
 
   it("lands a report's notification on its run, and an export's on its file", () => {
