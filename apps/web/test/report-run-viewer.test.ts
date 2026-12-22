@@ -8,6 +8,7 @@ import {
   type ReportRun,
   type ReportRunSource,
   reportBacklogResult,
+  reportEvidencePage,
   startReportPages,
 } from "@hum/session";
 import {
@@ -89,7 +90,14 @@ function setUp(state: ReportRun["state"] = "ready") {
       runs.set(id, runOf(id, "cancelled"));
       return read(id);
     },
-    evidence: async () => no(server.error ?? "server_error"),
+    evidence: async (_site, id, chartId, ask) => {
+      const answer = read(id);
+      if (!answer.ok) return answer;
+      const result = answer.value.results?.find(
+        (each) => each.chart.id === chartId,
+      );
+      return result ? ok(reportEvidencePage(result, ask)) : no("not_found");
+    },
   };
   const viewer = createRunViewer({
     site: SITE,
@@ -173,6 +181,35 @@ describe("access to a run", () => {
       assert.deepEqual(viewer.current(), { kind: "gone" }, again);
       assert.equal(viewer.records.current(), null, again);
     }
+  });
+
+  it("shows no records it already holds once access ends", async () => {
+    const { viewer, server } = setUp();
+    await viewer.open(RUN);
+    let shown = 0;
+    viewer.records.subscribe(() => {
+      shown += viewer.records.current()?.pages.length ?? 0;
+    });
+    server.error = "not_found";
+    await viewer.records.open({ chart: CHART, group: null });
+    await settled();
+    assert.equal(shown, 0);
+    assert.equal(viewer.records.current(), null);
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+  });
+
+  it("shows no records while offline, then reads them on Try again", async () => {
+    const { viewer, open, server } = setUp();
+    await viewer.open(RUN);
+    const before = open();
+    server.error = "no_connection";
+    await viewer.records.open({ chart: CHART, group: null });
+    assert.equal(viewer.records.current()?.problem, "offline");
+    assert.deepEqual(viewer.records.current()?.pages, []);
+    assert.deepEqual(open(), before);
+    server.error = null;
+    await viewer.records.more();
+    assert.equal(viewer.records.current()?.pages.length, 1);
   });
 
   it("comes back to the same run, page and records", async () => {

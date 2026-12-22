@@ -2,9 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   connectReportCharts,
   projectReportChart,
-  type ReportEvidencePage,
   type ReportSnapshot,
-  reportEvidencePage,
   startReportPages,
 } from "@hum/session";
 import {
@@ -20,16 +18,12 @@ import { usePmRead } from "../../pms/usePms.ts";
 import { createReportSnapshotsApi } from "../../report-snapshots-api.ts";
 import { LoadFailed, SkeletonLines } from "../../shell/States.tsx";
 import { chartName } from "../builder/builder-words.ts";
-import type { Answer } from "../delivery/follow.ts";
 import { isSignedOut } from "../library/report-library-model.ts";
 import { RecordsSheet } from "./RecordsSheet.tsx";
 import { ReportBody } from "./ReportBody.tsx";
 import { BackButton } from "./ReportPage.tsx";
-import {
-  createRecordsReader,
-  isRefused,
-  type RecordsAsk,
-} from "./records-reader.ts";
+import { isRefused, type RecordsAsk } from "./records-reader.ts";
+import { createSnapshotRecords } from "./snapshot-records.ts";
 
 const snapshots = createReportSnapshotsApi();
 
@@ -164,20 +158,14 @@ function OpenSnapshot({
       startReportPages(definition.charts, () => crypto.randomUUID()),
   );
   const [tab, setTab] = useState(place.tab ?? pages.tabs[0]?.id ?? null);
-  const latest = useRef({ results, onRefused, onSignedOut });
-  latest.current = { results, onRefused, onSignedOut };
+  const latest = useRef({ onRefused, onSignedOut });
+  latest.current = { onRefused, onSignedOut };
   const records = useMemo(
     () =>
-      createRecordsReader({
-        read: async (chart, ask): Answer<ReportEvidencePage> => {
-          const result = latest.current.results.find(
-            (each) => each.chart.id === chart,
-          );
-          if (!result) return { ok: false, error: { error: "not_found" } };
-          return result.source === "unavailable" || !result.page
-            ? { ok: true, value: reportEvidencePage(result, ask) }
-            : snapshots.evidence(site, snapshot.id, chart, ask);
-        },
+      createSnapshotRecords({
+        site,
+        snapshot: snapshot.id,
+        evidence: snapshots.evidence,
         refused: (error) =>
           isSignedOut(error)
             ? latest.current.onSignedOut()

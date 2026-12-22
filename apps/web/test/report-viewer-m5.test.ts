@@ -135,7 +135,7 @@ function setUp({ first }: { first?: number } = {}) {
   const cancelled: string[] = [];
   const evidence: unknown[] = [];
   const told: string[] = [];
-  const hold = { running: false, outdated: false };
+  const hold = { running: false, outdated: false, offline: false };
   let clock = 0;
   let ids = 1000;
 
@@ -170,6 +170,7 @@ function setUp({ first }: { first?: number } = {}) {
       return { ok: true, value: run };
     },
     run: async (_site, id) => {
+      if (hold.offline) return refusal("no_connection");
       const run = runs.get(id);
       return run && reports.has(REPORT)
         ? { ok: true, value: run }
@@ -185,6 +186,7 @@ function setUp({ first }: { first?: number } = {}) {
     },
     evidence: async (_site, run, chart, ask) => {
       evidence.push(ask);
+      if (hold.offline) return refusal("no_connection");
       const given = runs
         .get(run)
         ?.results?.find((item) => item.chart.id === chart)?.chart;
@@ -398,6 +400,94 @@ describe("access that ends", () => {
     await viewer.openRecords({ chart: CHART, group: null });
     await settled();
     assert.deepEqual(viewer.current(), { kind: "gone" });
+  });
+
+  for (const { name, picked } of [
+    { name: "a whole chart", picked: false },
+    { name: "a chart another one filters", picked: true },
+  ]) {
+    it(`never shows the first records of ${name} it already holds`, async () => {
+      const { viewer, open, reports } = setUp();
+      await viewer.open(REPORT);
+      if (picked) await viewer.select(CHART, { key: "1" });
+      assert.ok(
+        open().results?.every(
+          (result) => result.source === "backlog" && !result.page,
+        ),
+      );
+      let shown = 0;
+      viewer.records.subscribe(() => {
+        shown += viewer.records.current()?.pages.length ?? 0;
+      });
+      reports.delete(REPORT);
+      await viewer.openRecords({ chart: TABLE, group: null });
+      await settled();
+      assert.equal(shown, 0);
+      assert.equal(viewer.records.current(), null);
+      assert.deepEqual(viewer.current(), { kind: "gone" });
+    });
+
+    it(`shows no records of ${name} offline, and keeps the reader's place`, async () => {
+      const { viewer, open, sources, hold } = setUp();
+      await viewer.open(REPORT);
+      await viewer.change((chart) =>
+        chart.id === TABLE ? filterReportChart(chart, { priority: "1" }) : null,
+      );
+      if (picked) await viewer.select(CHART, { key: "1" });
+      viewer.showTab(uuid(21));
+      const before = open();
+      const started = sources.length;
+      hold.offline = true;
+      await viewer.openRecords({ chart: TABLE, group: null });
+      assert.equal(viewer.records.current()?.problem, "offline");
+      assert.deepEqual(viewer.records.current()?.pages, []);
+      assert.deepEqual(open(), before);
+
+      hold.offline = false;
+      await viewer.records.more();
+      const [page] = viewer.records.current()?.pages ?? [];
+      assert.equal(page?.rows.length, 2);
+      assert.deepEqual(open(), before);
+      assert.equal(sources.length, started);
+    });
+  }
+
+  it("asks again each time records are opened", async () => {
+    const { viewer, reports } = setUp();
+    await viewer.open(REPORT);
+    await viewer.openRecords({ chart: CHART, group: null });
+    assert.equal(viewer.records.current()?.pages[0]?.rows.length, 3);
+    viewer.records.close();
+    reports.delete(REPORT);
+    await viewer.openRecords({ chart: CHART, group: null });
+    await settled();
+    assert.deepEqual(viewer.current(), { kind: "gone" });
+  });
+
+  it("filters the rows the reader may see now, not the ones it holds", async () => {
+    const { viewer, open, runs } = setUp();
+    await viewer.open(REPORT);
+    await viewer.select(CHART, { key: "1" });
+    const { run } = open();
+    assert.ok(run?.results);
+    runs.set(run.id, {
+      ...run,
+      results: run.results.map((result) =>
+        result.source === "backlog"
+          ? {
+              ...result,
+              backlog: { ...result.backlog, orders: orders.slice(1) },
+            }
+          : result,
+      ),
+    });
+    await viewer.openRecords({ chart: TABLE, group: null });
+    const [page] = viewer.records.current()?.pages ?? [];
+    assert.ok(page);
+    assert.deepEqual(
+      recordRows(page, "UTC").map(({ orders: [first] }) => first?.code),
+      ["WO-2"],
+    );
   });
 
   it("closes its report when a download from it is refused", () => {

@@ -2,7 +2,6 @@ import {
   type ReportDefinition,
   type ReportPages,
   type ReportRun,
-  reportEvidencePage,
   startReportPages,
 } from "@hum/session";
 import type { createReportBuilderApi } from "../../report-builder-api.ts";
@@ -111,17 +110,10 @@ export function createRunViewer({
   }
 
   const records = createRecordsReader({
-    read: async (chart, ask) => {
-      const result =
-        state.kind === "open"
-          ? state.run.results?.find((each) => each.chart.id === chart)
-          : undefined;
-      if (state.kind !== "open" || !result)
-        return { ok: false, error: { error: "not_found" } };
-      return result.source === "unavailable" || !result.page
-        ? { ok: true, value: reportEvidencePage(result, ask) }
-        : api.evidence(site, state.run.id, chart, ask);
-    },
+    read: async (chart, ask) =>
+      state.kind === "open"
+        ? api.evidence(site, state.run.id, chart, ask)
+        : { ok: false, error: { error: "not_found" } },
     refused: (error) => {
       if (isSignedOut(error)) onSignedOut();
       else void recheck();

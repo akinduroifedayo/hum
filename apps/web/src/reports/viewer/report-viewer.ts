@@ -8,6 +8,8 @@ import {
   openLinkedReport,
   type ReportChart,
   type ReportDefinition,
+  type ReportEvidenceAsk,
+  type ReportEvidencePage,
   type ReportPages,
   type ReportPick,
   type ReportReaderFilters,
@@ -27,6 +29,7 @@ import {
 import type { createReportBuilderApi } from "../../report-builder-api.ts";
 import type { DeliverableReport } from "../delivery/delivery-session.ts";
 import {
+  type Answer,
   createFollower,
   followRun,
   type RunApi,
@@ -118,6 +121,8 @@ const IDLE = {
   cancelling: false,
   offline: false,
 } as const;
+
+const refusal = (error: string) => ({ ok: false, error: { error } }) as const;
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -305,16 +310,40 @@ export function createReportViewer({
     if (state.kind === "open") set({ ...state, ...change });
   }
 
+  /** The server can't narrow a chart to another's group, so its rows are read again first. */
+  async function pickedRecords(
+    run: string,
+    chart: string,
+    { field, key }: ReportPick,
+    ask: ReportEvidenceAsk,
+  ): Answer<ReportEvidencePage> {
+    const read = await api.run(site, run);
+    if (!read.ok) return read;
+    const result = read.value.results?.find((each) => each.chart.id === chart);
+    if (!result) return refusal("not_found");
+    const whole = await completeReportResult(result, async (page) => {
+      const answer = await api.evidence(site, run, chart, page);
+      return answer.ok ? answer.value : { error: answer.error.error };
+    }).catch(() => ({ error: "server_error" }));
+    if ("error" in whole) return refusal(whole.error);
+    const [part] = connectReportCharts({ connections: [] }, [whole], {
+      field,
+      key,
+    });
+    return part?.effect === "filter"
+      ? { ok: true, value: reportEvidencePage(part.result, ask) }
+      : refusal("server_error");
+  }
+
   const records = createRecordsReader({
     read: async (chart, ask) => {
-      const gone = { ok: false, error: { error: "not_found" } } as const;
-      if (state.kind !== "open" || !state.run) return gone;
+      if (state.kind !== "open" || !state.run) return refusal("not_found");
       const shown = viewerCharts(state).find(
         ({ result }) => result.chart.id === chart,
       );
-      if (!shown) return gone;
-      return shown.result.source === "unavailable" || !shown.result.page
-        ? { ok: true, value: reportEvidencePage(shown.result, ask) }
+      const pick = state.selection ?? state.arrived;
+      return shown?.effect === "filter" && pick
+        ? pickedRecords(state.run.id, chart, pick, ask)
         : api.evidence(site, state.run.id, chart, ask);
     },
     refused: (error) => {
