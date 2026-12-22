@@ -15,6 +15,7 @@ import {
   backlogPriorityText,
   backlogReportCopy,
   backlogTargetLine,
+  type DowntimeRecords,
   dayIn,
   daysBetween,
   downtimeCauseText,
@@ -48,6 +49,7 @@ import {
   type ReportReliabilityChart,
   type ReportResult,
   type ReportUncheckedText,
+  reportDowntimeRecords,
   reportEvidence,
   sitePhotoTime,
   workOrderStatusLabels,
@@ -623,9 +625,21 @@ const detailColumns = [
   "note",
   "asOf",
   "cause",
+  "shift",
+  "shiftDay",
+  "exactFrom",
+  "exactTo",
   "period",
 ] as const;
-type DetailRow = Partial<Record<(typeof detailColumns)[number], ReportCell>>;
+type DetailColumn = (typeof detailColumns)[number];
+type DetailRow = Partial<Record<DetailColumn, ReportCell>>;
+
+const shiftColumns: ReadonlySet<DetailColumn> = new Set([
+  "shift",
+  "shiftDay",
+  "exactFrom",
+  "exactTo",
+]);
 
 const yesNo = (yes: boolean) =>
   yes ? t("server.report-export.yes") : t("server.report-export.no");
@@ -731,24 +745,97 @@ const eventCauses = (
     ),
   ].join(", ");
 
-function eventRows(
-  result: Extract<ReportResult, { source: "asset_stops" }>,
-  timeZone: string,
-): DetailRow[] {
+type StopsResult = Extract<ReportResult, { source: "asset_stops" }>;
+type StopPieces = ReadonlyMap<string, DowntimeRecords["pieces"]>;
+
+interface EventPart {
+  event: ReliabilityEvent;
+  shift: DetailRow;
+}
+
+function splitsByShift(result: ReportResult): boolean {
+  if (result.source !== "asset_stops") return false;
+  const { chart, reliability, page } = result;
+  const { measure, options, pivot } = chart;
+  return (
+    measure === "downtime" &&
+    !page &&
+    reliability.calendar !== undefined &&
+    (options?.view === "heatmap" ||
+      (pivot !== undefined &&
+        [...pivot.rows, ...pivot.columns].some((field) => field === "shift")))
+  );
+}
+
+function stopPieces(result: StopsResult): StopPieces {
+  const pieces = new Map<string, DowntimeRecords["pieces"][number][]>();
+  for (const piece of reportDowntimeRecords(result).pieces) {
+    const own = pieces.get(piece.stop.id);
+    if (own) own.push(piece);
+    else pieces.set(piece.stop.id, [piece]);
+  }
+  for (const own of pieces.values()) own.sort((a, b) => a.from - b.from);
+  return pieces;
+}
+
+const shiftParts = (
+  whole: ReliabilityEvent,
+  asOf: string,
+  pieces: StopPieces,
+): EventPart[] =>
+  stopEvents(whole, asOf).flatMap((event) =>
+    event.stops.flatMap(({ id }) =>
+      (pieces.get(id) ?? []).map((piece) => {
+        const from = new Date(piece.from).toISOString();
+        const to = new Date(piece.to).toISOString();
+        const ongoing =
+          whole.ongoing && event.ongoing && piece.to === Date.parse(whole.to);
+        return {
+          event: { ...event, from, to, ongoing },
+          shift: {
+            shift: reportGroupText("shift", piece.shift),
+            shiftDay: piece.day,
+            exactFrom: from,
+            exactTo: to,
+          },
+        };
+      }),
+    ),
+  );
+
+function eventRows(result: StopsResult, timeZone: string): DetailRow[] {
   const { measure, options, pivot } = result.chart;
+  const { as_of } = result.reliability;
   const byStop =
     pivot !== undefined ||
     options?.view === "pareto" ||
     options?.view === "heatmap";
-  const shown = reportEvidence(result).flatMap((event) => {
-    const own = byStop ? stopEvents(event, result.reliability.as_of) : [event];
-    return own.map((each) => ({
-      event: each,
-      overlaps: own.some((other) => other !== each && shareTime(other, each)),
-    }));
+  const pieces = splitsByShift(result) ? stopPieces(result) : null;
+  const partsOf = (event: ReliabilityEvent): EventPart[] =>
+    pieces
+      ? shiftParts(event, as_of, pieces)
+      : (byStop ? stopEvents(event, as_of) : [event]).map((each) => ({
+          event: each,
+          shift: {},
+        }));
+  const shown = reportEvidence(result).flatMap((whole) => {
+    const parts = partsOf(whole);
+    return parts.map((part) => {
+      const shared = parts.filter(
+        (other) => other !== part && shareTime(other.event, part.event),
+      );
+      const ownStop = ({ event }: EventPart) =>
+        event.stops[0]?.id === part.event.stops[0]?.id;
+      return {
+        ...part,
+        overlaps: shared.some((other) => !ownStop(other)),
+        shiftOverlaps: shared.some(ownStop),
+      };
+    });
   });
   const names = causeNames(shown.map(({ event }) => event));
-  return shown.map(({ event, overlaps }) => ({
+  return shown.map(({ event, shift, overlaps, shiftOverlaps }) => ({
+    ...shift,
     workOrder: eventOrders(event),
     asset: backlogAssetText(event.asset),
     from: sitePhotoTime(event.from, timeZone),
@@ -759,6 +846,7 @@ function eventRows(
     note: [
       ...(event.ongoing ? [t("server.report-export.stillStopped")] : []),
       ...(overlaps ? [t("server.report-export.stopOverlaps")] : []),
+      ...(shiftOverlaps ? [t("server.report-export.shiftOverlaps")] : []),
     ].join("; "),
   }));
 }
@@ -835,15 +923,21 @@ function recordRows(
 
 /**
  * Every record behind the chosen charts, those left out of a figure too. A
- * record in both periods a chart compares has a row for each.
+ * record in both periods a chart compares has a row for each. A chart split by
+ * shift has a row for each part of a stop inside a shift run or outside them
+ * all, and only then are there shift columns.
  */
 export function reportDetailCsv(input: ReportExportInput): string {
   const { timeZone } = input;
   const compared = comparesPeriods(input);
+  const readings = input.results.flatMap(readingsOf);
+  const byShift = readings.some(({ result }) => splitsByShift(result));
   const columns = detailColumns.filter(
-    (column) => compared || column !== "period",
+    (column) =>
+      (compared || column !== "period") &&
+      (byShift || !shiftColumns.has(column)),
   );
-  const heads: Record<(typeof detailColumns)[number], string> = {
+  const heads: Record<DetailColumn, string> = {
     ...words.cycleColumns,
     chart: t("server.report-export.column.chart"),
     measure: t("server.report-export.column.measure"),
@@ -871,9 +965,13 @@ export function reportDetailCsv(input: ReportExportInput): string {
     note: t("server.report-export.column.note"),
     asOf: t("server.report-export.column.asOf", { timeZone }),
     cause: t("server.report-export.column.cause"),
+    shift: t("server.report-export.column.shift"),
+    shiftDay: t("server.report-export.column.shiftDay"),
+    exactFrom: t("server.report-export.column.exactFrom"),
+    exactTo: t("server.report-export.column.exactTo"),
     period: t("server.report-export.column.period"),
   };
-  const rows = input.results.flatMap(readingsOf).flatMap((reading) => {
+  const rows = readings.flatMap((reading) => {
     const { result } = reading;
     const facts = chartFacts(input, reading);
     const { title: chart, measure, asOf, gaps } = facts;

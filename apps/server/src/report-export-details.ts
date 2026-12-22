@@ -32,6 +32,7 @@ import {
   type ReportPivotField,
   type ReportPivotFigure,
   type ReportResult,
+  type ReportTrend,
   reportChartDetails,
   reportChartProblemText,
   reportDowntimeRecords,
@@ -70,6 +71,7 @@ interface Details {
 }
 
 const WIDEST_TABLE = 7;
+const FITTED_DECIMALS = 1;
 const NOTHING: Details = { blocks: [], figures: [] };
 
 const line = (text: string): ReportPdfBlock => ({ kind: "text", text });
@@ -644,6 +646,52 @@ function drawingDetails(
   }
 }
 
+function trendDetails(
+  { trend, unit }: ReportDrawnSeries,
+  name: string,
+  placeTexts: readonly string[],
+  { precision }: ReportChartOptions,
+): Details {
+  if (trend === null) return NOTHING;
+  const title = [t("server.report-export.trendline"), name].join(" · ");
+  const measure = [t("server.report-export.drawn"), title].join(" · ");
+  const said = (text: string) => line([title, text].join(" · "));
+  if (trend === "too_few_points") {
+    const why = t("server.report-export.trendlineTooFew");
+    return {
+      blocks: [said(why)],
+      figures: [figureRow(measure, "", { exclusions: why })],
+    };
+  }
+  const endOf = ({ place, value }: ReportTrend["from"]) => ({
+    dates: placeTexts[place] ?? "",
+    value: Number(value.toFixed(precision ?? FITTED_DECIMALS)) || 0,
+  });
+  const first = endOf(trend.from);
+  const last = endOf(trend.to);
+  const meaning = t("server.report-export.trendlineMeaning");
+  return {
+    blocks: [
+      said(
+        t("server.report-export.trendlineEnds", {
+          first: shownText(unit, first.value),
+          firstDates: first.dates,
+          last: shownText(unit, last.value),
+          lastDates: last.dates,
+        }),
+      ),
+      line(meaning),
+    ],
+    figures: [first, last].map(({ dates, value }) =>
+      figureRow(measure, dates, {
+        value,
+        unit: reportUnitText(unit),
+        calculation: meaning,
+      }),
+    ),
+  };
+}
+
 function seriesDetails(
   { places, series }: Extract<ReportDrawing, { state: "drawn" }>,
   chart: ReportChart,
@@ -663,6 +711,9 @@ function seriesDetails(
   }));
   const unit = series.at(-1)?.unit ?? REPORT_MEASURES[chart.measure].unit;
   const references = "references" in options ? options.references : [];
+  const trends = named.map((each) =>
+    trendDetails(each, each.name, placeTexts, options),
+  );
   return {
     blocks: [
       heading(title),
@@ -680,6 +731,7 @@ function seriesDetails(
             ]),
           )
         : [line(t("server.report-export.noRecords"))]),
+      ...trends.flatMap(({ blocks }) => blocks),
       ...references.map((reference) =>
         line(
           [
@@ -700,6 +752,7 @@ function seriesDetails(
           }),
         ),
       ),
+      ...trends.flatMap(({ figures }) => figures),
       ...references.map((reference) =>
         figureRow([title, reportReferenceText(reference)].join(" · "), "", {
           value: reference.value,

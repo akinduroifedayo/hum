@@ -1174,6 +1174,13 @@ export const server = {
   },
   "server.report-export.drawn": "Chart figures",
   "server.report-export.dueCycles": "Due cycles",
+  "server.report-export.trendline": "Trendline",
+  "server.report-export.trendlineEnds":
+    "{first} for {firstDates}, {last} for {lastDates}",
+  "server.report-export.trendlineMeaning":
+    "A straight line fitted to every period that has data",
+  "server.report-export.trendlineTooFew":
+    "No trendline: fewer than 3 periods have data",
   "server.report-export.formula": "Formula: {formula}",
   "server.report-export.change": "Change",
   "server.report-export.changeIs": "Change: {change}",
@@ -1199,8 +1206,13 @@ export const server = {
     "Some shifts overlap, so the days add up to {hours} h more than the totals they are part of",
   "server.report-export.stopOverlaps":
     "Overlaps another stop of this asset, so their shared time counts once in the total",
+  "server.report-export.shiftOverlaps":
+    "Overlaps another shift of this stop, so their shared time counts once in the total",
   "server.report-export.column.cause": "Cause",
   "server.report-export.column.shift": "Shift",
+  "server.report-export.column.shiftDay": "Shift day",
+  "server.report-export.column.exactFrom": "Exact start (UTC)",
+  "server.report-export.column.exactTo": "Exact end (UTC)",
   "server.report-export.column.dates": "Dates",
   "server.report-export.column.across": "Across",
   "server.report-export.column.fromTime": "From ({timeZone})",

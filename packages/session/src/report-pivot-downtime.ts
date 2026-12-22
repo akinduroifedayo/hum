@@ -81,7 +81,7 @@ export interface DowntimeRecords {
   readonly recorded_from: number;
   /** Whether any of the period was recorded: without it, no stops isn't zero. */
   readonly recorded: boolean;
-  /** Ids of stops still open, counted up to now or the period's end. */
+  /** Ids of stops still open at `now`, counted up to it or the period's end. */
   readonly ongoing: readonly string[];
 }
 
@@ -148,15 +148,16 @@ export function downtimeRecords({
   const pieces: DowntimePiece[] = [];
   const ongoing: string[] = [];
   for (const stop of stops) {
+    const restarted =
+      stop.restarted_at === null
+        ? Number.POSITIVE_INFINITY
+        : Date.parse(stop.restarted_at);
     const stopped = overlapOf(
       { from: whole.from, to: Math.min(whole.to, now) },
-      {
-        from: Date.parse(stop.stopped_at),
-        to: stop.restarted_at === null ? now : Date.parse(stop.restarted_at),
-      },
+      { from: Date.parse(stop.stopped_at), to: restarted },
     );
     if (!lasts(stopped)) continue;
-    if (stop.restarted_at === null) ongoing.push(stop.id);
+    if (restarted > now) ongoing.push(stop.id);
     const onShift = runs
       .filter((run) => meets(stopped, run))
       .map((run) => ({ ...run, ...overlapOf(stopped, run) }));

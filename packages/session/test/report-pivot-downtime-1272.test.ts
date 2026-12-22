@@ -244,6 +244,19 @@ describe("stop records in a period", () => {
     assert.deepEqual(records.ongoing, ["open"]);
   });
 
+  it("keeps a stop open when it restarted after the as-of time, not at it", () => {
+    const asOf = downtimeRecords({
+      ...facts,
+      stops: [
+        stop("restarted-later", FILLER, JAM, "22T08:00", "22T11:00"),
+        stop("restarted-then", CAPPER, JAM, "22T08:00", "22T10:00"),
+        stop("stopped-later", FILLER, WEAR, "22T10:30", "22T11:00"),
+      ],
+    });
+    assert.deepEqual(asOf.ongoing, ["restarted-later"]);
+    assert.equal(downtimePareto(asOf).total.value, 4);
+  });
+
   it("uses the site's own day, 25 hours when the clocks go back", () => {
     const long = downtimeRecords({
       stops: [
