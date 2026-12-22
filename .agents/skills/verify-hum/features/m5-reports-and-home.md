@@ -92,7 +92,7 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 2. **Downgrade.** With Mei signed in, have Ada replace Manager with Technician in another session. Reload Mei's Home. **Site performance** is gone and saved layouts don't bring it back. Without a reload the web shell keeps the old roles, but the server must refuse the Manager figures. Record both. Restore the role.
 3. **Site switch.** With a second site where the person has another role, switch sites. No card, count or open report from the first site remains.
 4. **Layouts.** Press **Customize**, move and resize a widget, then **Finish later**. Reload and choose **Resume editing**. **Save**, then reload again. Also check **Reset**, **Discard**, **New layout** and **Open this first**. Save from two windows: the second must offer **Load the latest** and not overwrite the first.
-5. **Drills.** Set a widget to **Follow Home filters** and check that only such widgets change. **Open in Reports** keeps the card's filters, and **Back to Home** returns.
+5. **Drills.** Set a widget to **Follow Home filters** and check that only such widgets change. **Open in Reports** keeps the card's filters, and from a recorded change its dates and jobs view too. **Back to Home** returns. As Luis, press **Receive** on a combined order, then **Back**: Home shows the same row with focus, or the nearest one once it is received.
 
 ### Phone
 
