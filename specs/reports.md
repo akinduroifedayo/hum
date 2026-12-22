@@ -1,5 +1,5 @@
 # Hum M5 | Reports and Home
-Product scope approved 20 December 2026
+Product scope approved 20 December 2026. Home defaults incorporate the 21 December interview. Planning only.
 
 ## Outcome
 
@@ -13,7 +13,7 @@ A supervisor opens Home, sees a change, checks which jobs explain it and shares 
 - Reuse the Reports, AI and metric target rules in [Hum v1](hum-v1.md). Respect plan, tenant, site and field limits. Recheck on every read, action and delivery. Invalidate revoked access across pins, links, caches, history, snapshots and AI context. Do not expose hidden inputs via totals, differences, labels or counts. A downloaded file cannot be recalled.
 - Every figure explains units, dates, definition, exclusions, current filters, freshness and permitted evidence. Sum before computing ratios. Distinguish missing, restricted and zero. Use site calendars including shifts, production days, working weeks and fiscal periods. Preserve existing cross-site limits. No combined target. Show per-site results only where authorized.
 - Use current targets on live reports and captured targets in snapshots. Only unmodified official measures covering the whole site qualify, including saved custom headlines. No target for parts, schedule compliance, a personal formula or a subset. Apply the existing direction, rounding, tie order and cost visibility rules. Scale downtime by calendar days and cost by each month’s covered fraction. Admin changes are audited. Each dashboard delivers settings for its own measures. Use whole counts, one decimal for hours and percentages and currency minor units for money. Round halves up once on both sides. PM targets are 1–100%, others positive. No defaults. Check No target set before No data, then On target or Off target. Rank by proportional displayed gap, scaled zero first, then metric rule 2 order for ties. Backlog has two independent upper limits.
-- Ask Hum uses the current site, record, period and filters. Label generated text, cite permitted sources, separate observed changes from hypotheses and decline unsupported claims. Recheck scope after a context change. Respect provider, site and feature settings, no training on customer data and existing safety rules. Never generate or paraphrase safety steps. A proposal must explain why. Recheck rights and inputs before human confirmation, retain normal approvals, audit acceptance, edits or rejection with actor and AI fields, and make unchanged acceptance rates visible to managers. No automatic operational writes. With AI off or unavailable keep manual paths usable.
+- A new conversation starts with the current site, record, period and filters. Every follow-up in a restored thread uses its displayed original scope until the person explicitly switches. Label generated text, cite permitted sources, separate observed changes from hypotheses and decline unsupported claims. Recheck scope after a context change. Respect provider, site and feature settings, no training on customer data and existing safety rules. Never generate or paraphrase safety steps. A proposal must explain why. Recheck rights and inputs before human confirmation, retain normal approvals, audit acceptance, edits or rejection with actor and AI fields, and make unchanged acceptance rates visible to managers. No automatic operational writes. With AI off or unavailable keep manual paths usable.
 - Offer Explain and optional Insights on backlog, PM and builder charts. Keep dismissible insights separate from required warnings. Record audit events when a user acts.
 
 ## Backlog and Ask Hum
@@ -50,13 +50,24 @@ Verify both measures on Reports and Home with matching target states across web 
 
 Resize and reorder two pins, reload and confirm persistence. Adapt web layout to phone. A phone override leaves web unchanged. Verify that rearranging cannot hide mandatory warnings.
 
+Show **Customize** on web and **Edit** on phones. Expose move and resize controls only in the editor. Keep unfinished changes in a personal draft. Leaving the editor keeps the saved Home intact. On reentry, offer to resume or discard the draft. Only Save applies changes. Check access again before preview, resume and save.
+
 ### Explain a backlog change
 
 Offer a dismissible observation and Explain on the first dashboard. Reproduce the 18-to-24 example above. Test an asset moving from Line 3 without a membership change. Use the grouping as of each date or withhold the attribution. Suppress duplicate insights. Let users hide Insights independently and keep mandatory warnings and manual evidence available. Follow up by priority in text with links to the matching jobs. Verify missing history, no access and AI off.
 
+State what changed, where and over which period. For example, show the dated Line 3 change separately from any possible explanation. Offer **View jobs** and **Ask Hum** for the backlog example. Dismissing one observation suppresses repeats for that person across web, iOS and Android until a material change. A refresh or a rewrite alone cannot bring it back. Other people and the evidence remain unaffected.
+
 ### Ask from anywhere or from a record
 
 On all three platforms, open Ask Hum globally, on an asset and on a work order. Ask which backlog jobs concern this asset, follow a citation and return. Switch assets and verify no stale answer crosses over. Allow a supported draft action for review, such as a linked follow-up work order. Reject it without creating anything.
+
+Use one Ask Hum pop-up across Home, Reports, assets and work orders. Keep direct shortcuts on charts and records. Identify the source when someone starts there. Start a question about a different asset with that asset's context only.
+
+- **Web.** A movable floating button opens a movable, expandable window in the lower right. Home stays usable in place. Keep warnings visible and let people move the control clear of work.
+- **iOS and Android.** A compact header button opens a partial-height sheet from the bottom. Expand it for typing or long answers and shrink it again. Keep Scan available and the lower corner free for Add.
+- **Follow a citation.** Opening a linked job minimizes the conversation. Label the restore control with the original context. One tap restores the thread with its scope above the question box, for example "Line 3 · Backlog". Reading the repair does not change the question. Offer **Ask about this job** to switch explicitly.
+- **Recheck access.** Before showing even a minimized label, restoring an answer, following a link or sending a follow-up, check the original account, site, sources, fields and AI settings. On any site, account or permission change, clear prior values, counts, links, accessible names and the minimized conversation and restore label before drawing the next view, even if the old site remains readable. After access loss, clear protected text, counts, citations and cached context. Never reuse the answer in another account, site or scope. If access cannot be verified, withhold protected content.
 
 ## Preventive maintenance
 
@@ -144,17 +155,48 @@ Build from a template, combine records, compare a rate, publish and pin. Check a
 
 ## Personalized Home
 
+### What people need at the start of a shift
+
+A person covering two duties can miss their own active job while checking the crew. Someone checking a target can lose the list that explains it. The starting layout puts the next decision beside its evidence. These defaults reflect the December Home interview and the existing [Phone Today rules](../DESIGN.md). They describe intended behavior, without claiming a usability test.
+
+Open directly into the eligible layout with its name and normal controls. Skip the tour. Use the role defaults below when no personal or published choice applies. Web and phone prioritize the same permitted information differently. Mark urgency in place. Keep sections stable, even on a quiet day. Keep navigation and mandatory warnings available in every layout.
+
+### Starting layouts by role
+
+1. **Technician.** I can find my next job without losing held work. On phones lead with active work or one clear next job, followed by the remaining queue. Show held jobs and reasons. On web show shift assignments beside the selected job's details.
+2. **Team lead.** I see my active or next job and a compact list of blocked jobs for the crew I actually lead. Put the list alongside on web and below on phones.
+3. **Supervisor.** I can check the crew and decide what needs attention first. Show the crew beside a prioritized attention list on web. Expand compact rows for permitted elapsed time, location, upcoming work and blockers. Show Free only when confirmed. Missing status reads "Status unavailable".
+4. **Working supervisor.** I can keep My Work and crew duties in view. On phones my active job leads. When idle, My Work contracts in place to a summary so the crew takes priority. Keep both positions stable.
+5. **Manager.** I can examine a missed target while keeping approvals in view. On web put site performance beside pending approvals. Show value, eligible target and change for PM compliance, Time to repair, Time between stops, Backlog, Downtime and Cost. Label the comparison period and distinguish missing history from no change. Highlight the largest eligible relative miss once. Selecting it opens its breakdown on Home on web. Within the Manager group on phones keep the six measures before approvals and open pending items in review. Exclude hidden labour from Cost and suppress its inclusive target, judgement and rank.
+6. **Planner.** I can find room for a job. On web keep the week beside jobs needing attention. Show booked and available hours for every crew on every shift, including spare capacity. Selecting a day keeps the week visible and lists that day's jobs on Home, unready first. Open the selected day in Planner's Week for changes.
+7. **Storekeeper.** I can see which shortages affect today's work. On web put stockouts and low stock beside today's kits to pick and deliveries to receive. Show quantities, the count of distinct permitted jobs affected and the next expected delivery when known. Expand for permitted job and order details. Open the exact pick list or receipt with existing checks and scanning. Return to the same place.
+8. **Requester only.** Signed in, I see only My requests and a clear way to report a problem. On web put my history beside the selected conversation, decision and permitted linked work order status. On both platforms keep newest first, mark unread updates and offer an unread count and filter. Never expose private notes, another person's requests or a work order link. Accountless access stays limited to the current request link.
+9. **Viewer.** I can inspect a read-only site snapshot, exceptions and permitted jobs behind unusual results. Offer no operational writes.
+10. **Admin only.** I can start with issues awaiting review, reach people, roles and site settings, and see a compact operational summary. Admin alone cannot view or approve purchases.
+
+### Actions and evidence
+
+Apply effective permissions at the current site, including for combined duties. Show each eligible group once. For combined duties on phones follow [Phone Today by role](../DESIGN.md#phone-today-by-role-861). A running personal job leads, with the crew directly below when applicable. Otherwise follow the usual order of site summary, crew, week, stores, personal requests and remaining queues. Give only one item top emphasis. A running job takes precedence over a target miss.
+
+A layout never grants access. Keep guests limited to assigned work. Where permitted, offer assignment, reassignment, review and approval from Home through existing checks. Among built-in roles only Planner can assign or reassign work orders. Supervisor alone cannot. Purchase decisions require an eligible Manager in the existing review. Keep complex planning and edits in their dedicated screens.
+
+For people with Inbox access show its unread count and a link. Keep message history in Inbox and reviews in their existing section. Keep the request update count separate.
+
+When AI is enabled and a useful observation exists, place optional Insights immediately after the role's main work by default. Respect hiding and dismissal. Keep required warnings visible. **View jobs** opens the permitted matching jobs on Home, alongside on web or full screen on phones. Preserve the observed site, dates, grouping and filters. Offer **Open in Reports** for deeper analysis and keep the return position. Apply the same scope to **Ask Hum**.
+
 ### Customize Home layouts
 
 Create, name, switch and select a preferred layout. Drag, resize and group widgets on a responsive grid. In Customize Home, adjust titles, chart colors, spacing and display density within Hum’s design system. Add tabs, headings and collapsible sections. Restore the selected dashboard, tab, filters and layout on return and recalculate rolling dates. Test quick switching and keep warnings visible across tab changes and collapsed sections.
 
+Select the layout name at the top of Home to switch. Keep the current view on return during the day. Start a fresh session with the preferred layout unless the person explicitly changes that preference. Apply the same draft and save rules as for pins.
+
 ### Personalize mobile Home
 
-Start with automatic mobile layout. After mobile edits, preview new desktop widgets under Add to mobile and choose placement. Verify neither device overwrites the other’s arrangement.
+Share one preferred starting layout across platforms by default. Allow an explicit separate mobile starting layout. Moving widgets never selects a different starting layout. Start with automatic mobile layout. After mobile edits, preview new desktop widgets under Add to mobile and choose placement. Verify neither device overwrites the other’s arrangement.
 
 ### Publish defaults
 
-Publish by team, role and site. Exercise personal preference, fallback order and ties. Notify affected users when defaults change. Preview, adopt or restore a default without silently overwriting personal changes. Personal preference wins, then team, role and site. Ask only about ties at the highest matching level.
+Admins publish by team, role and site. Exercise personal preference, fallback order and ties. Notify affected users when defaults change. Preview, adopt or restore a default without silently overwriting personal changes. Personal preference wins, then team, role and site. Ask only about ties at the highest matching level. Show eligible names, short summaries and a preview option before selection.
 
 ### Reuse personal widgets
 
@@ -175,6 +217,10 @@ Expand details, start and stop permitted timers and confirm consistency with the
 ### Check the daily workflow
 
 Verify attended presentation and daily monitoring directly and through the job detail view. Verify team default to personal phone layout, widget copy, shortcut, timer and return. Include attended full-screen presentation with large type, refresh and visible stale state. End with the user session.
+
+Check each starting layout on web, iOS and Android. A person can find their next task or exception without setup, inspect its permitted evidence and return without losing position. Test a quiet shift, unknown crew status, a held job, mixed duties and withdrawal of a role mid-task. A hidden job contributes no label or count. Compare draft, saved and discarded layouts after reopening.
+
+Test a long site name, large text, sync warning, Scan and Add with Ask Hum present on phones. On web move the button and window clear of work and warnings. Follow a Line 3 citation, restore the original scope, then switch explicitly to the job. Repeat after revocation. Check dismissal across devices and verify the workflow manually with AI off.
 
 ## Report management
 
@@ -231,6 +277,8 @@ Before saving, preview recipients, next run in site time and the optional AI sum
 ### Verify the supervisor journey
 
 Run the opening example through inspection, comparison, pinning, draft recovery and handover. Test target and formula snapshot immutability, linked pin revocation and authorized role changes. Verify live downtime heatmap, Pareto and pump results, per-recipient cost summaries, role changes and delivery audit search. Compare each standard dashboard against its custom equivalent, Home, Ask Hum, PDF and CSV. Test revocation between scheduling and sending, offline recovery, AI off and a changed slot. Include web, iOS and Android with web-only authoring. Record any platform gaps.
+
+With all six measures available, verify Manager values, targets, changes, ranking and drill-down against the same source records on all platforms. Include a tied miss, missing history and restricted labour. Earlier checks use available measures and controlled examples for the remaining states.
 
 ## Reliability calculations
 

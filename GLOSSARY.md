@@ -185,6 +185,15 @@ An asset state that pauses its PMs until the asset returns to In service. In sto
 
 ### Reports and targets
 
+**Home layout**:
+A named arrangement of widgets on Home. The starting layout is the one a person opens with. Choosing a different starting layout is separate from arranging widgets for a phone.
+
+**Insight**:
+An optional observation about a change in permitted data. Dismissing it leaves the records and mandatory warnings visible.
+
+**Ask Hum**:
+The conversation a person opens to ask about Hum data. Its scope identifies the site, source, period and filters the question covers.
+
 **Target**:
 One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. A downtime or cost target is entered as a rate, hours a week or an amount a month. A target belongs to the whole site's number, so a number for part of the site, such as one line or one asset, shows none. Say "metric target" where it could be mistaken for a priority's target finish time.
 _Avoid_: Goal, KPI, threshold, benchmark
