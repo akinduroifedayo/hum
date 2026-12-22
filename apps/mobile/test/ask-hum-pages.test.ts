@@ -159,8 +159,15 @@ describe("Ask Hum on the PM screens", () => {
       const drawn = mount(world, "pms/PmsScreen.tsx", "PmList", {
         ...session,
         pmCopy,
-        // The list fills the screen, so its bar is as wide as the phone.
-        StyleSheet: { absoluteFill: { width: world.width } },
+        StyleSheet: {
+          absoluteFill: {
+            position: "absolute",
+            left: 0,
+            width: world.width,
+            top: 0,
+            height: 800,
+          },
+        },
         fabHeight: 56,
         useBack: noop,
         useBackground: () => "#fff",
