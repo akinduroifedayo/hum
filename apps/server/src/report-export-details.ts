@@ -20,10 +20,14 @@ import {
   type ReportChart,
   type ReportChartOptions,
   type ReportDrawing,
+  type ReportDrawnFigure,
   type ReportDrawnSeries,
-  type ReportGroup,
+  type ReportHeatmap,
+  type ReportHeatmapCell,
   type ReportMeasure,
+  type ReportPareto,
   type ReportPivot,
+  type ReportPivotField,
   type ReportPivotFigure,
   type ReportResult,
   reportChartDetails,
@@ -258,7 +262,7 @@ function calculationDetails(
 /** Names each header by its whole path: `Line 3 › Filler`. */
 function headerTexts(
   headers: readonly PivotHeader[],
-  fields: readonly ReportGroup[],
+  fields: readonly ReportPivotField[],
 ): string[] {
   const own = new Map(
     headers.map(({ path, label }) => [
@@ -388,21 +392,190 @@ function seriesText(
   }
 }
 
+const shownText = (unit: ReportDrawnSeries["unit"], value: number | null) =>
+  unit === "hours" && value !== null
+    ? t("server.report-export.hours", { hours: String(value) })
+    : reportAmountText(unit, { value });
+
+const drawnCells = ({
+  shown,
+  records,
+  counted,
+}: ReportDrawnFigure): Partial<ReportDetailFigure> => ({
+  value: reportNumberCell(shown),
+  unit: reportUnitText("hours"),
+  records,
+  counted,
+  exclusions: shown === null ? t("server.report-export.noData") : "",
+});
+
+const labelled = (label: string, { shown }: ReportDrawnFigure) =>
+  line([label, shownText("hours", shown)].join(" · "));
+
+function overlapHours(ms: number): string | null {
+  const hours = Math.round(ms / 36_000) / 100;
+  return hours > 0 ? String(hours) : null;
+}
+
+const cellText = (cell: ReportHeatmapCell) =>
+  cell.state === "measured"
+    ? shownText("hours", cell.figure.shown)
+    : words.emptyCells[cell.state];
+
+function heatmapDetails({
+  days,
+  shifts,
+  cells,
+  total,
+}: ReportHeatmap): Details {
+  const title = t("server.report-export.drawn");
+  const measure = [title, words.measures.downtime].join(" · ");
+  const shiftTexts = new Map(
+    shifts.map((shift) => [shift.key, reportGroupText("shift", shift)]),
+  );
+  const shiftOf = ({ shift }: ReportHeatmapCell) => shiftTexts.get(shift) ?? "";
+  const hours = overlapHours(
+    cells.reduce((sum, { figure }) => sum + (figure?.numerator ?? 0), 0) -
+      total.numerator,
+  );
+  const overlap = hours && t("server.report-export.shiftsOverlap", { hours });
+  const date = t("server.report-export.column.date");
+  const table =
+    shifts.length < WIDEST_TABLE
+      ? tableOf(
+          [date, ...shiftTexts.values()],
+          days.map((day) => [
+            day,
+            ...cells.filter((cell) => cell.day === day).map(cellText),
+          ]),
+        )
+      : tableOf(
+          [
+            date,
+            t("server.report-export.column.shift"),
+            t("server.report-export.column.value"),
+          ],
+          cells.map((cell) => [cell.day, shiftOf(cell), cellText(cell)]),
+        );
+  return {
+    blocks: [
+      heading(title),
+      labelled(totalText(), total),
+      ...(overlap ? [line(overlap)] : []),
+      ...(cells.length > 0 ? table : []),
+    ],
+    figures: [
+      figureRow(measure, totalText(), {
+        ...drawnCells(total),
+        calculation: overlap ?? "",
+      }),
+      ...cells.map((cell) =>
+        figureRow(
+          measure,
+          [cell.day, shiftOf(cell)].join(" × "),
+          cell.state === "measured"
+            ? drawnCells(cell.figure)
+            : { exclusions: words.emptyCells[cell.state] },
+        ),
+      ),
+    ],
+  };
+}
+
+function paretoDetails({
+  bars,
+  total,
+  overlap: shared,
+  omitted,
+}: ReportPareto): Details {
+  const title = t("server.report-export.drawn");
+  const downtime = words.measures.downtime;
+  const measure = [title, downtime].join(" · ");
+  const share = t("server.report-export.shareOfDowntime");
+  const cumulative = t("server.report-export.cumulativeShare");
+  const hours = overlapHours(shared);
+  const overlap = hours && t("server.report-export.causesOverlap", { hours });
+  const left = omitted && {
+    text: t("server.report-export.pivotOmitted", { count: omitted.groups }),
+    figure: omitted.figure,
+  };
+  const named = bars.map((bar) => ({
+    ...bar,
+    cause: reportGroupText("cause", bar),
+  }));
+  const shareRow = (name: string, cause: string, value: number) =>
+    figureRow([title, name].join(" · "), cause, {
+      value,
+      unit: reportUnitText("share"),
+    });
+  return {
+    blocks: [
+      heading(title),
+      labelled(totalText(), total),
+      ...(left ? [labelled(left.text, left.figure)] : []),
+      ...(overlap ? [line(overlap)] : []),
+      ...(named.length > 0
+        ? tableOf(
+            [
+              t("server.report-export.column.cause"),
+              downtime,
+              share,
+              cumulative,
+            ],
+            named.map((bar) => [
+              bar.cause,
+              shownText("hours", bar.figure.shown),
+              shownText("share", bar.share),
+              shownText("share", bar.cumulative.value),
+            ]),
+          )
+        : []),
+    ],
+    figures: [
+      figureRow(measure, totalText(), {
+        ...drawnCells(total),
+        calculation: overlap ?? "",
+      }),
+      ...named.flatMap((bar) => [
+        figureRow(measure, bar.cause, drawnCells(bar.figure)),
+        shareRow(share, bar.cause, bar.share),
+        shareRow(cumulative, bar.cause, bar.cumulative.value),
+      ]),
+      ...(left ? [figureRow(measure, left.text, drawnCells(left.figure))] : []),
+    ],
+  };
+}
+
 /** The figures a drawn view shows, as a table: a PDF has no drawing of it. */
 function drawingDetails(
   drawing: ReportDrawing,
   chart: ReportChart,
   options: ReportChartOptions,
 ): Details {
-  const title = t("server.report-export.drawn");
-  if (drawing.state === "incompatible") {
-    const said = drawing.problems.map(reportChartProblemText);
-    return {
-      blocks: [heading(title), ...said.map(line)],
-      figures: [figureRow(title, "", { exclusions: said.join(" ") })],
-    };
+  switch (drawing.state) {
+    case "heatmap":
+      return heatmapDetails(drawing);
+    case "pareto":
+      return paretoDetails(drawing);
+    case "drawn":
+      return seriesDetails(drawing, chart, options);
+    case "incompatible": {
+      const title = t("server.report-export.drawn");
+      const said = drawing.problems.map(reportChartProblemText);
+      return {
+        blocks: [heading(title), ...said.map(line)],
+        figures: [figureRow(title, "", { exclusions: said.join(" ") })],
+      };
+    }
   }
-  const { places, series } = drawing;
+}
+
+function seriesDetails(
+  { places, series }: Extract<ReportDrawing, { state: "drawn" }>,
+  chart: ReportChart,
+  options: ReportChartOptions,
+): Details {
+  const title = t("server.report-export.drawn");
   const placeTexts = places.map((place) =>
     place.period
       ? daysText(place.period)
@@ -414,10 +587,6 @@ function drawingDetails(
     ...each,
     name: seriesText(each, chart, options),
   }));
-  const shownText = (unit: ReportDrawnSeries["unit"], value: number | null) =>
-    unit === "hours" && value !== null
-      ? t("server.report-export.hours", { hours: String(value) })
-      : reportAmountText(unit, { value });
   const unit = series.at(-1)?.unit ?? REPORT_MEASURES[chart.measure].unit;
   const references = "references" in options ? options.references : [];
   return {

@@ -6,7 +6,9 @@ import {
   type ReportChartUnit,
   type ReportFigure,
   type ReportGroup,
+  type ReportHeatmapCell,
   type ReportMeasure,
+  type ReportPivotField,
 } from "@hum/session";
 
 export const reportExportWords = perLanguage(() => ({
@@ -58,22 +60,41 @@ export const reportExportWords = perLanguage(() => ({
     paused: t("server.pm.paused"),
     switched_off: t("server.pm.switched_off"),
   } satisfies Record<PmComplianceCycle["outcome"], string>,
+  emptyCells: {
+    no_run_in_period: t("server.report-export.cell.no_run_in_period"),
+    not_reached: t("server.report-export.cell.not_reached"),
+    not_recorded: t("server.report-export.cell.not_recorded"),
+  } satisfies Record<Exclude<ReportHeatmapCell["state"], "measured">, string>,
 }));
 
 /** A group's own label, or what having nothing in this grouping is called. */
 export function reportGroupText(
-  group: ReportGroup | null,
+  group: ReportPivotField | null,
   { label }: { label: string | null },
 ): string {
   if (label !== null) return label;
   switch (group) {
+    case "cause":
+      return t("server.report-export.noCause");
+    case "shift":
+      return t("server.report-export.noShift");
     case "crew":
       return t("server.report-export.noCrew");
     case "location":
       return t("server.report-export.noLocation");
     case "cost_centre":
       return t("server.report-export.noCostCentre");
-    default:
+    case "asset":
+    case "day":
+    case "kind":
+    case "month":
+    case "part":
+    case "part_storeroom":
+    case "plan":
+    case "priority":
+    case "status":
+    case "storeroom":
+    case null:
       return t("server.report-export.noAsset");
   }
 }
