@@ -1,0 +1,460 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import { describe, it } from "node:test";
+import {
+  type Backlog,
+  type BacklogOrder,
+  type HomeLayout,
+  type HomeLayoutContent,
+  type HomeLayoutDraft,
+  plainHomeDesign,
+  type Role,
+  type SaveHomeLayout,
+  type Session,
+  sampleSession,
+  withRole,
+} from "@hum/session";
+import ts from "typescript";
+import {
+  createHomeEditor,
+  type HomeEditorApi,
+} from "../src/home/home-editor.ts";
+import {
+  ageBar,
+  agedBacklog,
+  barAfterKey,
+  dropOnHome,
+  homeLift,
+  homeSections,
+  pmTiles,
+  splitBacklog,
+} from "../src/home/home-model.ts";
+
+const src = new URL("../src/", import.meta.url);
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@hum/web-jsx/"))
+      return next(
+        new URL(`jsx/${specifier.slice("@hum/web-jsx/".length)}.ts`, src).href,
+        context,
+      );
+    if (specifier.startsWith("@/"))
+      return next(new URL(`ui/${specifier.slice(2)}`, src).href, context);
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (/\.(css|png|svg|jpg|webp)(\?.*)?$/.test(url))
+      return {
+        format: "module",
+        source: "export default '';",
+        shortCircuit: true,
+      };
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(url), "utf8"),
+      {
+        fileName: url,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: "@hum/web-jsx",
+        },
+      },
+    );
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+
+const { createElement } = createRequire(import.meta.url)("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { BacklogAges } = await import("../src/home/HomeBacklog.tsx");
+
+const NOW = new Date("2026-12-21T15:00:00.000Z");
+const ZONE = "America/Chicago";
+
+const order = (id: string, priority: 1 | 2 | 3 | 4): BacklogOrder => ({
+  id,
+  code: `WO-${id}`,
+  title: `Job ${id}`,
+  status: "approved",
+  priority,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: 1,
+  planned_headcount: 1,
+  labour_hours_override: null,
+  asset: { id: "as-1", code: "AST-0001", name: "Filler F-1" },
+  locations: [],
+  assigned: [],
+});
+const began = (id: string, target_from: string) => ({ id, target_from });
+
+const holding = (...held: Role[]): Session => ({
+  ...sampleSession,
+  rolesAt: { ...sampleSession.rolesAt, D02: held },
+});
+
+describe("the sections a role gets", () => {
+  const cases: [Role, string[]][] = [
+    ["Requester", ["requests"]],
+    ["Technician", ["my_shift"]],
+    ["Team lead", ["crew"]],
+    ["Supervisor", ["crew", "pm", "backlog"]],
+    ["Planner", ["planner", "pm", "backlog"]],
+    ["Storekeeper", ["shortages"]],
+    ["Manager", ["site"]],
+    ["Viewer", ["site", "site_work"]],
+    ["Admin", ["admin"]],
+  ];
+  for (const [role, sections] of cases)
+    it(`gives a ${role} their own`, () => {
+      assert.deepEqual(homeSections(withRole(sampleSession, role)), sections);
+    });
+
+  it("joins the sections of two roles without repeating one", () => {
+    assert.deepEqual(homeSections(holding("Planner", "Supervisor")), [
+      "crew",
+      "planner",
+      "pm",
+      "backlog",
+    ]);
+    assert.deepEqual(homeSections(holding("Manager", "Planner")), [
+      "planner",
+      "site",
+    ]);
+  });
+
+  it("gives nothing to someone with no role at the site", () => {
+    assert.deepEqual(homeSections(holding()), []);
+  });
+});
+
+describe("backlog ages", () => {
+  it("counts whole days at the site, and keeps a job with no known start apart", () => {
+    const { aged, unknown } = agedBacklog(
+      [order("new", 1), order("old", 3), order("lost", 2)],
+      [
+        // 23:30 on 20 December in Chicago, already the 21st in UTC.
+        began("new", "2026-12-21T05:30:00.000Z"),
+        began("old", "2026-09-01T15:00:00.000Z"),
+      ],
+      ZONE,
+      NOW,
+    );
+    assert.deepEqual(
+      aged.map((each) => [each.order.id, each.days]),
+      [
+        ["old", 111],
+        ["new", 1],
+      ],
+    );
+    assert.deepEqual(
+      unknown.map(({ id }) => id),
+      ["lost"],
+    );
+  });
+
+  it("scales each bar to the oldest job and keeps a new one visible", () => {
+    assert.deepEqual(
+      [100, 50, 1, 0].map((days) => ageBar(days, 100)),
+      [1, 0.5, 0.08, 0.08],
+    );
+    assert.equal(ageBar(0, 0), 0.08);
+  });
+
+  it("moves between bars with the keyboard and stops at each end", () => {
+    assert.equal(barAfterKey("ArrowRight", 1, 3), 2);
+    assert.equal(barAfterKey("ArrowRight", 2, 3), 2);
+    assert.equal(barAfterKey("ArrowLeft", 0, 3), 0);
+    assert.equal(barAfterKey("Home", 2, 3), 0);
+    assert.equal(barAfterKey("End", 0, 3), 2);
+    assert.equal(barAfterKey("Enter", 0, 3), null);
+  });
+
+  it("splits priorities 1 and 2 from the rest", () => {
+    const orders = [order("a", 1), order("b", 2), order("c", 3)];
+    assert.equal(splitBacklog(orders, "all").length, 3);
+    assert.equal(splitBacklog(orders, "high").length, 2);
+    assert.equal(splitBacklog(orders, "other").length, 1);
+  });
+
+  const draw = (records: unknown) => {
+    const backlog: Backlog = {
+      state: "available",
+      site_id: "site-1",
+      as_of: NOW.toISOString(),
+      definition: "Definition words.",
+      orders: [order("1", 1), order("2", 3)],
+      limits: { count: null, hours: null },
+    };
+    return renderToStaticMarkup(
+      createElement(BacklogAges, {
+        backlog,
+        change: null,
+        records,
+        context: {
+          siteId: "site-1",
+          timeZone: ZONE,
+          online: true,
+          now: NOW,
+          openOrder: undefined,
+        },
+        onReport: undefined,
+        onAsk: undefined,
+      }),
+    );
+  };
+
+  it("draws one named bar for each job, oldest first, with one Tab stop", () => {
+    const html = draw([
+      began("1", "2026-12-20T15:00:00.000Z"),
+      began("2", "2026-08-01T15:00:00.000Z"),
+    ]);
+    const bars = /<fieldset class="home-bars"[\s\S]*?<\/fieldset>/.exec(html);
+    const [drawn = ""] = bars ?? [];
+    assert.deepEqual(
+      [...drawn.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(
+        ([, name]) => name,
+      ),
+      [
+        "WO-2, Job 2, priority 3, open 142 days",
+        "WO-1, Job 1, priority 1, open 1 day",
+      ],
+    );
+    assert.equal(drawn.match(/tabindex="0"/gi)?.length, 1);
+    assert.equal(drawn.match(/data-high/g)?.length, 1);
+    assert.match(html, /142 days open[\s\S]*1 day open/);
+  });
+
+  it("draws no bar for a job whose age isn't known", () => {
+    const html = draw([began("1", "2026-12-20T15:00:00.000Z")]);
+    assert.doesNotMatch(html, /WO-2, Job 2, priority 3, open/);
+    assert.match(html, /1 work order has no known age/);
+  });
+
+  it("guesses no age while work orders are unread", () => {
+    const html = draw(null);
+    assert.match(html, /Ages show once work orders load\./);
+    assert.doesNotMatch(html, /home-bars/);
+    assert.match(html, /Job 1/);
+  });
+});
+
+describe("PM tiles and the lifted card", () => {
+  it("draws one tile for each PM, then shares that never hide a miss", () => {
+    assert.deepEqual(pmTiles(9, 12), { on: 9, off: 3, each: "pm" });
+    assert.deepEqual(pmTiles(199, 200), { on: 19, off: 1, each: "share" });
+  });
+
+  it("lifts one thing, a running job first", () => {
+    const site = ["approval", "offTarget"] as const;
+    assert.equal(homeLift({ running: true, reviews: 2, site }), "job");
+    assert.equal(homeLift({ running: false, reviews: 2, site }), "review");
+    assert.equal(homeLift({ running: false, reviews: 0, site }), "target");
+    assert.equal(homeLift({ running: false, reviews: 0, site: [] }), null);
+  });
+});
+
+const content = (...ids: string[]): HomeLayoutContent => ({
+  placements: ids.map((pin_id) => ({ pin_id, size: "medium" })),
+  design: plainHomeDesign,
+});
+const idsOf = ({ placements }: HomeLayoutContent) =>
+  placements.map(({ pin_id }) => pin_id);
+
+describe("dropping a widget", () => {
+  it("takes the target's place and section, and ignores one not on Home", () => {
+    const start: HomeLayoutContent = {
+      ...content("a", "b", "c"),
+      design: {
+        ...plainHomeDesign,
+        widgets: [
+          { pin_id: "a", title: null, color: "teal", section_id: "s-1" },
+        ],
+      },
+    };
+    const moved = dropOnHome(start, "c", "a");
+    assert.deepEqual(idsOf(moved), ["c", "a", "b"]);
+    assert.equal(
+      moved.design.widgets.find(({ pin_id }) => pin_id === "c")?.section_id,
+      "s-1",
+    );
+    assert.equal(dropOnHome(start, "gone", "a"), start);
+    assert.equal(dropOnHome(start, "a", "a"), start);
+  });
+});
+
+describe("customizing Home", () => {
+  const pins = [{ id: "a" }, { id: "b" }];
+
+  /** A server keeping one layout, its draft and one revision for both. */
+  function server() {
+    let revision = 1;
+    let saved = content("a", "b");
+    let draft: HomeLayoutContent | null = null;
+    const failing = new Map<string, "no_connection" | "not_allowed">();
+    const calls: string[] = [];
+    const place = { surface: "web", layout_id: null, to_add: [] } as const;
+    const layout = (): HomeLayout => ({
+      ...place,
+      to_add: [],
+      ...saved,
+      revision,
+      inherited: false,
+      has_draft: draft !== null,
+    });
+    const drafted = (): HomeLayoutDraft => ({
+      ...place,
+      to_add: [],
+      ...(draft ?? saved),
+      revision,
+    });
+    const answer = <T>(name: string, over: number | null, work: () => T) => {
+      calls.push(name);
+      const error = failing.get(name);
+      if (error) return { ok: false as const, error: { error } };
+      if (over !== null && over !== revision)
+        return {
+          ok: false as const,
+          error: { error: "home_layout_changed" as const },
+        };
+      if (over !== null) revision += 1;
+      return { ok: true as const, value: work() };
+    };
+    const wanted = (body: SaveHomeLayout): HomeLayoutContent => ({
+      placements: body.placements,
+      design: body.design ?? saved.design,
+    });
+    const api = {
+      read: async () => answer("read", null, layout),
+      draft: async () => answer("draft", null, drafted),
+      saveDraft: async (_site: string, body: SaveHomeLayout) =>
+        answer("saveDraft", body.revision, () => {
+          draft = wanted(body);
+          return drafted();
+        }),
+      save: async (_site: string, body: SaveHomeLayout) =>
+        answer("save", body.revision, () => {
+          saved = wanted(body);
+          draft = null;
+          return layout();
+        }),
+      discardDraft: async (_site: string, over: number) =>
+        answer("discardDraft", over, () => {
+          draft = null;
+          return layout();
+        }),
+    } as unknown as HomeEditorApi;
+    return {
+      api,
+      calls,
+      failing,
+      saved: () => idsOf(saved),
+      draft: () => draft && idsOf(draft),
+      elsewhere: () => {
+        revision += 1;
+      },
+    };
+  }
+  const settle = () => new Promise((done) => setImmediate(done));
+  const open = async () => {
+    const home = server();
+    const editor = createHomeEditor({
+      api: home.api,
+      site: "site-1",
+      layoutId: null,
+    });
+    await editor.load();
+    editor.start(pins);
+    return { home, editor };
+  };
+  const swap = (now: HomeLayoutContent) => dropOnHome(now, "b", "a");
+
+  it("keeps Home as saved while previewing, then saves the preview", async () => {
+    const { home, editor } = await open();
+    editor.change(swap);
+    await settle();
+    assert.deepEqual(home.draft(), ["b", "a"]);
+    assert.deepEqual(home.saved(), ["a", "b"]);
+    assert.equal(await editor.save(), true);
+    assert.deepEqual(home.saved(), ["b", "a"]);
+    assert.equal(editor.current().editing, null);
+  });
+
+  it("sends quick changes in turn and saves the last one", async () => {
+    const { home, editor } = await open();
+    editor.change(swap);
+    editor.change((now) => dropOnHome(now, "a", "b"));
+    editor.change(swap);
+    assert.equal(await editor.save(), true);
+    assert.deepEqual(home.saved(), ["b", "a"]);
+    assert.equal(editor.current().problem, null);
+  });
+
+  it("discards the draft and leaves Home alone", async () => {
+    const { home, editor } = await open();
+    editor.change(swap);
+    await settle();
+    assert.equal(await editor.discard(), true);
+    assert.equal(home.draft(), null);
+    assert.deepEqual(home.saved(), ["a", "b"]);
+    assert.equal(editor.current().editing, null);
+  });
+
+  it("says when a discard failed and keeps the preview", async () => {
+    const { home, editor } = await open();
+    editor.change(swap);
+    await settle();
+    home.failing.set("discardDraft", "no_connection");
+    assert.equal(await editor.discard(), false);
+    assert.equal(editor.current().problem, "discard");
+    assert.notEqual(editor.current().editing, null);
+  });
+
+  it("resumes the draft left last time, with widgets pinned since", async () => {
+    const { editor } = await open();
+    editor.change(swap);
+    await settle();
+    editor.leave();
+    assert.equal(editor.current().editing, null);
+    assert.equal(editor.current().layout?.has_draft, true);
+    await editor.resume([...pins, { id: "c" }]);
+    const { editing } = editor.current();
+    assert.deepEqual(editing && idsOf(editing), ["b", "a", "c"]);
+  });
+
+  it("overwrites nothing when Home changed elsewhere", async () => {
+    const { home, editor } = await open();
+    home.elsewhere();
+    editor.change(swap);
+    await settle();
+    assert.equal(editor.current().problem, "changed");
+    assert.equal(await editor.save(), false);
+    assert.equal(home.calls.includes("save"), false);
+    await editor.load();
+    assert.equal(editor.current().problem, null);
+  });
+
+  it("keeps the preview when a save fails, so it can be tried again", async () => {
+    const { home, editor } = await open();
+    editor.change(swap);
+    await settle();
+    home.failing.set("save", "no_connection");
+    assert.equal(await editor.save(), false);
+    assert.equal(editor.current().problem, "save");
+    home.failing.clear();
+    assert.equal(await editor.save(), true);
+    assert.deepEqual(home.saved(), ["b", "a"]);
+  });
+
+  it("drops everything once access ends", async () => {
+    const { home, editor } = await open();
+    home.failing.set("saveDraft", "not_allowed");
+    editor.change(swap);
+    await settle();
+    const { lost, layout, editing } = editor.current();
+    assert.deepEqual([lost, layout, editing], [true, null, null]);
+  });
+});

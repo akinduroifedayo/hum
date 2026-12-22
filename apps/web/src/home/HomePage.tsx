@@ -1,0 +1,759 @@
+import { t } from "@hum/i18n/web";
+import {
+  createHomeShortcuts,
+  crewHomeView,
+  currentSite,
+  dayWithYear,
+  type HoldReason,
+  type HomeDestinations,
+  homeSummary,
+  type MonitorContext,
+  mayHere,
+  monitorContext,
+  monitorWidgets,
+  openHomeLayout,
+  openingBacklogView,
+  type RequestReadMarks,
+  type Session,
+  siteToday,
+  type TimeCategory,
+} from "@hum/session";
+import type { SiteApproval } from "@hum/session/site-home";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { createBacklogApi } from "../backlog-api.ts";
+import type { RequestsApi } from "../requests-api.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { SkeletonLines, TryAgain } from "../shell/States.tsx";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { BacklogAges, PmCard } from "./HomeBacklog.tsx";
+import {
+  ChooseHome,
+  HomeFilterBar,
+  LayoutMenu,
+  NoHome,
+  PublishedHome,
+  Shortcuts,
+} from "./HomeBar.tsx";
+import {
+  AdminSummary,
+  PlannerSections,
+  ShortageSections,
+  SiteSections,
+  SiteWork,
+} from "./HomeDuties.tsx";
+import { HomeInsight, HomeWarnings } from "./HomeInsight.tsx";
+import {
+  HomeCard,
+  type HomeContext,
+  Quiet,
+  SlotBody,
+  WidgetFailed,
+} from "./HomeParts.tsx";
+import { PinBoard } from "./HomePins.tsx";
+import { RequestsHome } from "./HomeRequests.tsx";
+import {
+  CrewSections,
+  GuestWork,
+  type HomeWorks,
+  recordsOf,
+  ShiftSections,
+} from "./HomeWork.tsx";
+import type { HomeEditorProblem } from "./home-editor.ts";
+import {
+  type HomeSectionId,
+  homeSections,
+  isRunning,
+  splitAttention,
+} from "./home-model.ts";
+import {
+  type HomeVisit,
+  useHomeEditor,
+  useHomeFilters,
+  useHomeLayouts,
+  useHomeMonitor,
+  useMinute,
+  useStore,
+} from "./useHome.ts";
+import "./home.css";
+
+/** What Home needs from the shell. An opener left out hides its link. */
+export interface HomePageProps {
+  session: Session;
+  personId: string;
+  online: boolean;
+  /** The site's work orders, read while Home is open. Null where the person has none. */
+  works: HomeWorks | null;
+  workOrdersApi: Pick<WorkOrdersApi, "timeCategories" | "holdReasons">;
+  requestsApi: RequestsApi;
+  marks: RequestReadMarks;
+  /** Kept by the shell for one person at one site, so coming back finds the same Home. */
+  visit: HomeVisit;
+  destinations: HomeDestinations;
+  onOpenOrder?: ((id: string) => void) | undefined;
+  onReports?: (() => void) | undefined;
+  /** Null opens Backlog as it stands, with no change to explain. */
+  onBacklogReport?: ((from: MonitorContext | null) => void) | undefined;
+  onPmReport?: (() => void) | undefined;
+  onApproval?: ((approval: SiteApproval) => void) | undefined;
+  onPickList?: ((workOrderId: string) => void) | undefined;
+  onReceipt?: ((orderId: string, allocated: boolean) => void) | undefined;
+  onDay?: ((day: string) => void) | undefined;
+  onAsk?: ((from: MonitorContext | null) => void) | undefined;
+}
+
+function useJobWords(
+  api: HomePageProps["workOrdersApi"],
+  siteId: string,
+  wanted: boolean,
+  now: Date,
+) {
+  const [categories, setCategories] = useState<readonly TimeCategory[]>([]);
+  const [reasons, setReasons] = useState<readonly HoldReason[] | null>(null);
+  const missing = wanted && (categories.length === 0 || reasons === null);
+  // A failed read is tried again each minute until both are in.
+  const attempt = missing ? now : null;
+  useEffect(() => {
+    if (!attempt) return;
+    let live = true;
+    void api.timeCategories(siteId).then((res) => {
+      if (live && res.ok) setCategories(res.value);
+    });
+    void api.holdReasons(siteId).then((res) => {
+      if (live && res.ok) setReasons(res.value.reasons);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, siteId, attempt]);
+  return { categories, reasons: reasons ?? [] };
+}
+
+/** Full-screen presentation for a shared display that someone is watching. */
+function usePresent(target: RefObject<HTMLElement | null>) {
+  const [presenting, setPresenting] = useState(false);
+  useEffect(() => {
+    const changed = () =>
+      setPresenting(document.fullscreenElement === target.current);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, [target]);
+  const toggle = () => {
+    const done = presenting
+      ? document.exitFullscreen()
+      : target.current?.requestFullscreen();
+    void done?.catch(() => setPresenting(false));
+  };
+  return { presenting, toggle };
+}
+
+function problemText(problem: HomeEditorProblem): string {
+  switch (problem) {
+    case "load":
+      return t("web.home.problem.load");
+    case "draft":
+      return t("web.home.problem.draft");
+    case "save":
+      return t("web.home.problem.save");
+    case "discard":
+      return t("web.home.problem.discard");
+    case "changed":
+      return t("web.home.problem.changed");
+  }
+}
+
+function PageHead({
+  session,
+  now,
+  children,
+}: {
+  session: Session;
+  now: Date;
+  children?: ReactNode;
+}) {
+  const site = currentSite(session);
+  return (
+    <header className="home-head">
+      <div>
+        <h1 className="hum-type-title-page" tabIndex={-1}>
+          {t("web.home.title")}
+        </h1>
+        <p>
+          {t("web.home.where", {
+            site: site.name,
+            day: dayWithYear(siteToday(now, site.time_zone)),
+          })}
+        </p>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** Home for the person signed in, at the current site. Give it a key per person and site. */
+export function HomePage(props: HomePageProps) {
+  const { session, personId, online, works, visit, onOpenOrder } = props;
+  const now = useMinute();
+  const site = currentSite(session);
+  const sections = homeSections(session);
+  const context: HomeContext = {
+    siteId: site.id,
+    timeZone: site.time_zone,
+    online,
+    now,
+    openOrder:
+      onOpenOrder && (session.guest || mayHere(session, "readSiteRecords"))
+        ? onOpenOrder
+        : undefined,
+  };
+  const [first] = sections;
+  if (first && first !== "guest" && first !== "requests")
+    return <Workspace {...props} context={context} sections={sections} />;
+  return (
+    <main className="shell-sheet is-washed home-sheet">
+      <div className="home-body">
+        <PageHead session={session} now={now} />
+        <div className="home-grid">
+          {first === "guest" ? (
+            <GuestWork personId={personId} works={works} context={context} />
+          ) : first === "requests" ? (
+            <RequestsHome
+              api={props.requestsApi}
+              marks={props.marks}
+              visit={visit}
+              context={context}
+            />
+          ) : (
+            <NoHome />
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Workspace({
+  session,
+  personId,
+  online,
+  works,
+  workOrdersApi,
+  visit,
+  destinations,
+  onOpenOrder,
+  onReports,
+  onBacklogReport,
+  onPmReport,
+  onApproval,
+  onPickList,
+  onReceipt,
+  onDay,
+  onAsk,
+  context,
+  sections,
+}: HomePageProps & {
+  context: HomeContext;
+  sections: readonly HomeSectionId[];
+}) {
+  const { siteId, now } = context;
+  const has = (id: HomeSectionId) => sections.includes(id);
+  const quiet = useRef(false);
+  const monitor = useHomeMonitor(siteId, visit, quiet);
+  const state = useStore(monitor, () => monitor?.current() ?? null);
+  const layouts = useHomeLayouts(siteId, visit);
+  const { opened, shown } = layouts;
+  const layoutId = shown?.kind === "own" ? shown.view.layout_id : null;
+  const editor = useHomeEditor(siteId, layoutId);
+  const edit = useStore(editor, () => editor?.current() ?? null);
+  const filters = useHomeFilters(siteId, (next) => monitor?.setFilters(next));
+  const words = useJobWords(workOrdersApi, siteId, has("my_shift"), now);
+  const [asking, setAsking] = useState<{ layout: string | null } | null>(null);
+  const resuming = asking !== null && asking.layout === layoutId;
+  const [said, setSaid] = useState("");
+
+  const sheet = useRef<HTMLElement>(null);
+  const { presenting, toggle: present } = usePresent(sheet);
+  const customizeButton = useRef<HTMLButtonElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const editing = edit?.editing ?? null;
+  const isEditing = editing !== null;
+  quiet.current = isEditing;
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    // The pressed button leaves the page, so focus follows to its counterpart.
+    if (isEditing) saveButton.current?.focus();
+    else if (wasEditing.current) customizeButton.current?.focus();
+    wasEditing.current = isEditing;
+  }, [isEditing]);
+
+  const ready =
+    shown !== null && state !== null && state.widgets.pins.value !== null;
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!ready || restored.current) return;
+    restored.current = true;
+    if (sheet.current) sheet.current.scrollTop = visit.offset;
+  }, [ready, visit]);
+  const offset = useCallback(() => sheet.current?.scrollTop ?? 0, []);
+
+  const homeState = () => ({
+    filters: state?.filters ?? openingBacklogView.filters,
+    follows: monitorWidgets.filter((id) => state?.following[id].follows),
+    position: { section: "assigned_work" as const, offset: offset() },
+  });
+  const access = {
+    person_id: personId,
+    session,
+    destinations,
+    openJob: onOpenOrder,
+  };
+  const latest = useRef(access);
+  latest.current = access;
+  const [shortcuts] = useState(() =>
+    createHomeShortcuts({ read: () => latest.current }),
+  );
+
+  // A named layout the person removed elsewhere also reads as lost; the site isn't.
+  const layoutGone = edit?.lost === true && layoutId !== null;
+  if ((state && state.lost !== null) || (edit?.lost && !layoutGone))
+    return (
+      <main ref={sheet} className="shell-sheet is-washed home-sheet">
+        <div className="home-body">
+          <PageHead session={session} now={now} />
+          <Quiet>{t("web.home.lost")}</Quiet>
+        </div>
+      </main>
+    );
+
+  const pins = state?.pins ?? [];
+  const answer = state?.widgets.backlog.value?.data ?? null;
+  const backlog = answer?.after ?? null;
+  const change = state?.view.evidence ?? null;
+  const insight = state?.view.insight ?? null;
+  const ai = answer?.insight.ai === true;
+  const position = () => ({ section: "backlog" as const, offset: offset() });
+
+  const crewView =
+    state && crewHomeView({ session, monitor: state, surface: "web", now });
+  const waiting =
+    crewView?.state === "ready"
+      ? crewView.groups.flatMap((group) =>
+          group.kind === "attention" ? group.rows : [],
+        )
+      : [];
+  const busyWithJob =
+    (crewView?.state === "ready" &&
+      (isRunning(crewView.groups) ||
+        splitAttention(waiting, mayHere(session, "closeWorkOrders")).reviews
+          .length > 0)) ||
+    (has("my_shift") &&
+      (recordsOf(works) ?? []).some(
+        ({ status, lead_id }) =>
+          status === "in_progress" && lead_id === personId,
+      ));
+
+  const customize = async () => {
+    if (!editor) return;
+    await editor.load();
+    const { layout } = editor.current();
+    if (!layout) return;
+    if (layout.has_draft) setAsking({ layout: layout.layout_id });
+    else editor.start(monitor?.current().pins ?? []);
+  };
+  const finish = async (work: () => Promise<boolean>, done: string) => {
+    if (await work()) {
+      setAsking(null);
+      setSaid(done);
+    }
+  };
+  const summary = has("admin") && state ? homeSummary(session, state) : null;
+  const besidePm = has("crew") && has("pm");
+  const pmCard = has("pm") ? (
+    <PmCard context={context} onReport={onPmReport} />
+  ) : null;
+
+  return (
+    <main
+      ref={sheet}
+      className="shell-sheet is-washed home-sheet"
+      data-present={presenting || undefined}
+      onScroll={(event) => {
+        if (ready) visit.offset = event.currentTarget.scrollTop;
+      }}
+    >
+      <p className="sr-only" role="status">
+        {said}
+      </p>
+      <div className="home-body">
+        <PageHead session={session} now={now}>
+          <div className="home-actions">
+            {isEditing && editor ? (
+              <>
+                <button
+                  type="button"
+                  className="home-link"
+                  disabled={edit?.busy}
+                  onClick={() => {
+                    editor.reset();
+                    setSaid(t("web.home.edit.wasReset"));
+                  }}
+                >
+                  {t("web.home.edit.reset")}
+                </button>
+                <button
+                  type="button"
+                  className="home-link"
+                  disabled={edit?.busy}
+                  onClick={() => {
+                    editor.leave();
+                    setSaid(t("web.home.edit.left"));
+                  }}
+                >
+                  {t("web.home.edit.leave")}
+                </button>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={edit?.busy}
+                  onClick={() =>
+                    void finish(editor.discard, t("web.home.edit.wasDiscarded"))
+                  }
+                >
+                  {t("web.home.edit.discard")}
+                </button>
+                <button
+                  ref={saveButton}
+                  type="button"
+                  className="hum-btn"
+                  aria-disabled={
+                    edit?.busy || edit?.problem === "changed" || undefined
+                  }
+                  aria-busy={edit?.busy || undefined}
+                  onClick={() =>
+                    void finish(editor.save, t("web.home.edit.wasSaved"))
+                  }
+                >
+                  {t("web.home.edit.save")}
+                </button>
+              </>
+            ) : (
+              <>
+                <LayoutMenu layouts={layouts} online={online} onSay={setSaid} />
+                {document.fullscreenEnabled ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={present}
+                  >
+                    <Icon id={presenting ? "shrink" : "expand"} size={14} />
+                    {presenting
+                      ? t("web.home.present.stop")
+                      : t("web.home.present.start")}
+                  </button>
+                ) : null}
+                {shown?.kind === "default" ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() =>
+                      layouts.show({ kind: "own", view: openHomeLayout(null) })
+                    }
+                  >
+                    {t("web.home.layouts.openOwn")}
+                  </button>
+                ) : (
+                  <button
+                    ref={customizeButton}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    disabled={
+                      !online ||
+                      !ready ||
+                      shown?.kind !== "own" ||
+                      edit?.busy ||
+                      resuming
+                    }
+                    onClick={() => void customize()}
+                  >
+                    <Icon id="gear" size={14} />
+                    {t("web.home.edit.customize")}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </PageHead>
+
+        <HomeWarnings backlog={backlog} />
+        {edit?.problem && shown?.kind === "own" ? (
+          <div className="home-problem" role="alert">
+            <p>{problemText(edit.problem)}</p>
+            {edit.problem === "load" || edit.problem === "changed" ? (
+              <TryAgain
+                label={
+                  edit.problem === "changed"
+                    ? t("web.home.problem.reload")
+                    : undefined
+                }
+                busy={edit.busy}
+                onClick={() => void editor?.load()}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        {resuming && editor && !isEditing ? (
+          <section
+            className="home-resume"
+            aria-label={t("web.home.resume.title")}
+          >
+            <p>{t("web.home.resume.body")}</p>
+            <div className="home-actions">
+              <button
+                type="button"
+                className="hum-btn"
+                disabled={edit?.busy}
+                onClick={() =>
+                  void editor
+                    .resume(monitor?.current().pins ?? [])
+                    .then(() => setAsking(null))
+                }
+              >
+                {t("web.home.resume.resume")}
+              </button>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={edit?.busy}
+                onClick={() =>
+                  void finish(editor.discard, t("web.home.edit.wasDiscarded"))
+                }
+              >
+                {t("web.home.edit.discard")}
+              </button>
+              <button
+                type="button"
+                className="home-link"
+                onClick={() => setAsking(null)}
+              >
+                {t("web.home.resume.later")}
+              </button>
+            </div>
+          </section>
+        ) : null}
+        {isEditing ? (
+          <p className="home-sub">{t("web.home.edit.hint")}</p>
+        ) : null}
+
+        <div className="home-grid" inert={isEditing}>
+          {monitor && state ? (
+            <>
+              {has("my_shift") ? (
+                <ShiftSections
+                  session={session}
+                  personId={personId}
+                  works={works}
+                  holdReasons={words.reasons}
+                  categories={words.categories}
+                  visit={visit}
+                  context={context}
+                />
+              ) : null}
+              {has("crew") ? (
+                <CrewSections
+                  session={session}
+                  monitor={monitor}
+                  state={state}
+                  works={works}
+                  beside={pmCard}
+                  context={context}
+                />
+              ) : null}
+              {has("site") ? (
+                <SiteSections
+                  session={session}
+                  personId={personId}
+                  jobRunning={busyWithJob}
+                  context={context}
+                  onApproval={onApproval}
+                />
+              ) : null}
+              {has("planner") ? (
+                <PlannerSections
+                  session={session}
+                  personId={personId}
+                  visit={visit}
+                  context={context}
+                  onDay={onDay}
+                />
+              ) : null}
+              {has("shortages") ? (
+                <ShortageSections
+                  session={session}
+                  personId={personId}
+                  context={context}
+                  onPickList={onPickList}
+                  onReceipt={onReceipt}
+                />
+              ) : null}
+              {has("site_work") ? (
+                <SiteWork monitor={monitor} state={state} context={context} />
+              ) : null}
+              {summary ? <AdminSummary summary={summary} /> : null}
+              {insight ? (
+                <HomeInsight
+                  change={insight}
+                  monitor={monitor}
+                  offset={offset}
+                  context={context}
+                  onReport={onBacklogReport}
+                  onAsk={ai ? onAsk : undefined}
+                />
+              ) : null}
+              {besidePm ? null : pmCard}
+              {has("backlog") ? (
+                <HomeCard
+                  title={t("web.home.backlog.title")}
+                  span={has("pm") && !besidePm ? "wide" : "full"}
+                >
+                  <SlotBody
+                    slot={state.widgets.backlog}
+                    name={t("web.home.backlog.title")}
+                    context={context}
+                    onRefresh={() => void monitor.retry("backlog")}
+                  >
+                    {({ after }) => (
+                      <BacklogAges
+                        backlog={after}
+                        change={change}
+                        records={recordsOf(works)}
+                        context={context}
+                        onReport={
+                          onBacklogReport &&
+                          (() =>
+                            onBacklogReport(
+                              change &&
+                                monitorContext(change, "jobs", position()),
+                            ))
+                        }
+                        onAsk={
+                          ai && onAsk
+                            ? () =>
+                                onAsk(
+                                  change &&
+                                    monitorContext(change, "ask", position()),
+                                )
+                            : undefined
+                        }
+                      />
+                    )}
+                  </SlotBody>
+                </HomeCard>
+              ) : null}
+            </>
+          ) : (
+            <SkeletonLines
+              label={t("web.home.loading", { name: t("web.home.title") })}
+            />
+          )}
+        </div>
+
+        {isEditing ? null : (
+          <>
+            <Shortcuts
+              list={shortcuts.list()}
+              onOpen={(id) => shortcuts.open(id, homeState())}
+            />
+            <HomeFilterBar
+              filters={filters.filters}
+              failed={filters.failed}
+              backlog={backlog}
+              online={online}
+              onChange={(next) => void filters.save(next)}
+            />
+            {ai && answer?.insight.hidden && monitor ? (
+              <button
+                type="button"
+                className="home-link"
+                disabled={!online}
+                onClick={() =>
+                  void createBacklogApi()
+                    .setInsights(siteId, false)
+                    .then(() => monitor.retry("backlog"))
+                }
+              >
+                {t("web.home.insight.show")}
+              </button>
+            ) : null}
+          </>
+        )}
+
+        {layouts.failed && !opened ? (
+          <WidgetFailed
+            online={online}
+            busy={false}
+            onRetry={() => void layouts.load()}
+          />
+        ) : null}
+        {layoutGone ? (
+          <div className="home-failed" role="status">
+            <p>{t("web.home.layouts.gone")}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => {
+                visit.view = null;
+                void layouts.load();
+              }}
+            >
+              {t("web.home.layouts.openOwn")}
+            </button>
+          </div>
+        ) : null}
+        {shown?.kind === "choose" && opened?.start.start.kind === "choose" ? (
+          <ChooseHome
+            options={opened.start.start.options}
+            layouts={layouts}
+            backlog={backlog}
+            context={context}
+          />
+        ) : null}
+        {shown?.kind === "default" ? (
+          <PublishedHome
+            key={shown.id}
+            id={shown.id}
+            backlog={backlog}
+            context={context}
+          />
+        ) : null}
+        {shown?.kind === "own" && editor && edit?.layout && monitor && state ? (
+          state.widgets.pins.value ? (
+            <PinBoard
+              editor={editor}
+              layout={edit.layout}
+              editing={editing}
+              view={shown.view}
+              onView={(view) => layouts.show({ kind: "own", view })}
+              monitor={monitor}
+              pins={pins}
+              context={context}
+              onReports={onReports}
+            />
+          ) : state.widgets.pins.failure || state.widgets.pins.expired ? (
+            <WidgetFailed
+              online={online}
+              busy={state.widgets.pins.refreshing}
+              expired={state.widgets.pins.expired}
+              onRetry={() => void monitor.retry("pins")}
+            />
+          ) : null
+        ) : null}
+      </div>
+    </main>
+  );
+}

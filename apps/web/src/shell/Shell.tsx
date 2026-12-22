@@ -16,11 +16,13 @@ import {
   type Flag,
   type LabelKind,
   type LabelRecord,
+  type MonitorContext,
   mayHere,
   type ProposalTarget,
   type Session,
   type Site,
 } from "@hum/session";
+import type { SiteApproval } from "@hum/session/site-home";
 import {
   type ContextType,
   type KeyboardEvent,
@@ -82,7 +84,11 @@ import { AssetCostSection } from "../cost/AssetCostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
 import { DeliveryLogPage } from "../delivery-log/DeliveryLogPage.tsx";
 import type { DeliveryRecordTarget } from "../delivery-log-api.ts";
-import { deviceId, type KeyValueStore } from "../device.ts";
+import {
+  deviceId,
+  type KeyValueStore,
+  webRequestReadMarks,
+} from "../device.ts";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
@@ -103,6 +109,9 @@ import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { pageHeading, returnTarget } from "../focus-return.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
+import { HomeScreen } from "../home/HomeScreen.tsx";
+import { createHomeVisits } from "../home/useHome.ts";
+import { webHomeDestinations } from "../home-shortcuts.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
@@ -330,6 +339,7 @@ export function Shell({
   sync,
   toast: announced = null,
   entering = false,
+  onAsk,
   onSignOut,
 }: {
   session: Session;
@@ -370,6 +380,8 @@ export function Shell({
   toast?: ToastMessage | null;
   /** The signed-in moment: dock icons stagger in, the work sheet fades in. */
   entering?: boolean;
+  /** Opens Ask Hum from Home, with the change on show. Home hides its links without it. */
+  onAsk?: ((from: MonitorContext | null) => void) | undefined;
   onSignOut: () => void;
 }) {
   const layout = useLayout();
@@ -394,7 +406,9 @@ export function Shell({
     }),
     [assetsApi, documents, mayAddAssetDocuments],
   );
-  const [page, setPageState] = useState<ShellPage>("assets");
+  // The role preview has no work orders, so it has no Home to open.
+  const firstPage: ShellPage = workOrders ? "home" : "assets";
+  const [page, setPageState] = useState<ShellPage>(firstPage);
   const mayPurchase = mayHere(session, "readPurchases");
   const [purchaseInitial, setPurchaseInitial] = useState<{
     siteId: string;
@@ -455,8 +469,16 @@ export function Shell({
   const fromAsset =
     assetWorkSource?.siteId === site.id ? assetWorkSource : null;
   const [reportView, setReportView] = useState<ReportView>("pm-compliance");
+  /** What Home opened, by the name the tab's history gives it. */
+  const [homeSource, setHomeSource] = useState<{
+    siteId: string;
+    opened: string;
+    stamped: boolean;
+  } | null>(null);
+  const fromHome = homeSource?.siteId === site.id ? homeSource : null;
+  const [homeVisitOf] = useState(createHomeVisits);
   const [reportSource, setReportSource] = useState<
-    | ({ orderId: string; siteId: string } & (
+    | ({ orderId: string; siteId: string; fromHome: boolean } & (
         | { view: "backlog" }
         | {
             view: "pm-compliance";
@@ -477,6 +499,7 @@ export function Shell({
     partActivitySource?.siteId === site.id ? partActivitySource : null;
   const setPage = useCallback((next: ShellPage) => {
     setAssetWorkSource(null);
+    setHomeSource(null);
     setReportSource(null);
     setPartActivitySource(null);
     setTrayOpen(false);
@@ -620,22 +643,19 @@ export function Shell({
     proposalCount !== null;
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
+  const commandGates = useMemo(
+    () => ({
+      workOrders: workOrders !== undefined,
+      triage: workOrders?.triage !== undefined,
+      notifications: notifications.inbox,
+      conflictInbox: mayInbox,
+      notificationSettings: mayNotificationSettings,
+    }),
+    [workOrders, notifications.inbox, mayInbox, mayNotificationSettings],
+  );
   const commands = useMemo(
-    () =>
-      commandsFor(session, {
-        workOrders: workOrders !== undefined,
-        triage: workOrders?.triage !== undefined,
-        notifications: notifications.inbox,
-        conflictInbox: mayInbox,
-        notificationSettings: mayNotificationSettings,
-      }),
-    [
-      session,
-      workOrders,
-      notifications.inbox,
-      mayInbox,
-      mayNotificationSettings,
-    ],
+    () => commandsFor(session, commandGates),
+    [session, commandGates],
   );
   const mayNotificationDefaults =
     notificationsProp !== undefined &&
@@ -746,6 +766,15 @@ export function Shell({
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
   const costApi = useMemo(() => createCostApi(), []);
   const requestsApi = useMemo(() => createRequestsApi(), []);
+  const requestMarks = useMemo(
+    () =>
+      webRequestReadMarks(
+        assetTypes.store,
+        window.location.origin,
+        assetTypes.identity.personId,
+      ),
+    [assetTypes.store, assetTypes.identity.personId],
+  );
   const mayRequestLinks = mayHere(session, "editSites");
   const lostRequestLinks = page === "request-links" && !mayRequestLinks;
   const requestLinksSiteWas = useRef(site.id);
@@ -840,7 +869,7 @@ export function Shell({
     ? ("request" as const)
     : page === "purchases" && !mayPurchase
       ? "parts"
-      : page === "work-orders" && !workOrders
+      : (page === "home" || page === "work-orders") && !workOrders
         ? "assets"
         : page === "people" && !mayPeople
           ? "sites"
@@ -987,10 +1016,10 @@ export function Shell({
           siteId: site.id,
           orderId,
           view: "backlog",
+          fromHome: fromHome !== null,
         });
       }
     : undefined;
-  const reportViews = <ReportViews view={reportView} onView={setReportView} />;
   const openPmVersion = (
     id: string,
     number: number,
@@ -1036,9 +1065,9 @@ export function Shell({
   };
   // Notifications (#413): the sidebar bell, its panel and the full list.
   const [notificationsBack, setNotificationsBack] =
-    useState<ShellPage>("assets");
+    useState<ShellPage>(firstPage);
   const [notificationSettingsBack, setNotificationSettingsBack] =
-    useState<ShellPage>("assets");
+    useState<ShellPage>(firstPage);
   const bellRef = useRef<HTMLButtonElement>(null);
   const [openDocument, setOpenDocument] = useState<string | null>(null);
   const [requestsOpening, setRequestsOpening] = useState<boolean | string>(
@@ -1275,6 +1304,8 @@ export function Shell({
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
       )
         setAssetWorkSource(fromAsset);
+      if (fromHome && (shows === "home" || shows === fromHome.opened))
+        setHomeSource(fromHome);
     },
     showRequest: (requestId, source, arrival) =>
       setRequestView({
@@ -1302,6 +1333,28 @@ export function Shell({
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
   });
   const { opened: openedFromActivity } = activityHistory;
+  /** Opens a record or Reports from Home, so its Back and the browser's both return. */
+  const openFromHome = (opened: string, open: () => void) => {
+    const stamped = activityHistory.openedScreens("home", opened);
+    open();
+    setHomeSource({ siteId: site.id, opened, stamped });
+  };
+  const openHomeReport = (view: ReportView) =>
+    openFromHome("reports", () => {
+      setPage("reports");
+      setReportView(view);
+    });
+  const returnHome = () => {
+    if (fromHome?.stamped) history.back();
+    else guard(() => leavePage(() => setPage("home")));
+  };
+  const reportViews = (
+    <ReportViews
+      view={reportView}
+      onView={setReportView}
+      onHome={fromHome?.opened === "reports" ? returnHome : undefined}
+    />
+  );
   const openAssetRef = useRef(assets.openAsset);
   openAssetRef.current = assets.openAsset;
   const reopenedRef = useRef(assets.reopened);
@@ -1467,6 +1520,23 @@ export function Shell({
     notifications: openNotificationsPage,
     "conflict-inbox": () => guard(() => leavePage(() => openInbox(null))),
     "notification-settings": openNotificationSettings,
+  };
+  const homeDestinations = webHomeDestinations({
+    session,
+    online: sites.online,
+    gates: commandGates,
+    runs: commandRuns,
+    openBoard,
+    settings: settingsLinks,
+    unread: notifications.unread,
+  });
+  const openHomeApproval = ({ kind, id, request_id }: SiteApproval) => {
+    if (kind === "allocation") {
+      openCostPurchaseOrder(id, true);
+      return;
+    }
+    setPage("purchases");
+    setPurchaseInitial({ siteId: site.id, id: request_id ?? id });
   };
   const closeCommandMenu = () => {
     const opener = commandMenu?.opener ?? null;
@@ -2467,6 +2537,28 @@ export function Shell({
               onOpenMySite={() => setPage("assets")}
               onOpenOrder={openWorkOrder}
             />
+          ) : settings === "home" && workOrders ? (
+            <HomeScreen
+              key={`${assetTypes.identity.personId}:${site.id}`}
+              session={session}
+              personId={assetTypes.identity.personId}
+              online={sites.online}
+              api={workOrders.api}
+              requestsApi={requestsApi}
+              marks={requestMarks}
+              visit={homeVisitOf(assetTypes.identity.personId, site.id)}
+              destinations={homeDestinations}
+              onOpenOrder={(id) =>
+                openFromHome(`work_order:${id}`, () => openWorkOrder(id))
+              }
+              onReports={() => openHomeReport(reportView)}
+              onBacklogReport={() => openHomeReport("backlog")}
+              onPmReport={() => openHomeReport("pm-compliance")}
+              onApproval={mayPurchase ? openHomeApproval : undefined}
+              onReceipt={mayPurchase ? openCostPurchaseOrder : undefined}
+              onDay={(weekDay) => openBoard({ weekDay })}
+              onAsk={onAsk}
+            />
           ) : settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
               key={workOrdersKey(site.id, workOrderReplays)}
@@ -2520,6 +2612,12 @@ export function Shell({
                           leavePage(() => {
                             setPage("reports");
                             setReportView(reportSource.view);
+                            if (reportSource.fromHome)
+                              setHomeSource({
+                                siteId: site.id,
+                                opened: "reports",
+                                stamped: false,
+                              });
                             if (
                               reportSource.view === "pm-compliance" &&
                               reportSource.sheet
@@ -2555,15 +2653,23 @@ export function Shell({
                               );
                           },
                         }
-                      : pms.may.read &&
-                          pms.intervalEvidenceReturn?.siteId === site.id
+                      : fromHome?.opened.startsWith("work_order:")
                         ? {
-                            orderId: pms.intervalEvidenceReturn.orderId,
-                            label: t("web.pms.backToProposal"),
-                            onBack: () =>
-                              guard(() => leavePage(() => setPage("pms"))),
+                            orderId: fromHome.opened.slice(
+                              "work_order:".length,
+                            ),
+                            label: t("web.home.back"),
+                            onBack: returnHome,
                           }
-                        : undefined
+                        : pms.may.read &&
+                            pms.intervalEvidenceReturn?.siteId === site.id
+                          ? {
+                              orderId: pms.intervalEvidenceReturn.orderId,
+                              label: t("web.pms.backToProposal"),
+                              onBack: () =>
+                                guard(() => leavePage(() => setPage("pms"))),
+                            }
+                          : undefined
               }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
@@ -2723,6 +2829,7 @@ export function Shell({
                         sheet: from
                           ? { scope: from.scope, count: from.count }
                           : null,
+                        fromHome: fromHome !== null,
                       });
                     }
                   : undefined
