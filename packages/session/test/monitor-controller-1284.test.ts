@@ -596,6 +596,7 @@ it("tells a lost session from lost access and from a failure", () => {
     ["guest_access_ended", { kind: "lost", loss: "session" }],
     ["not_found", { kind: "lost", loss: "access" }],
     ["role_refused", { kind: "lost", loss: "access" }],
+    ["not_allowed", { kind: "lost", loss: "access" }],
     ["no_connection", { kind: "failed", reason: "no_connection" }],
     ["server_error", { kind: "failed", reason: "failed" }],
   ] as const)

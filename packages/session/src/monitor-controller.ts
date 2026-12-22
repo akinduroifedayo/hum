@@ -70,6 +70,7 @@ export function monitorRefusal(code: string): MonitorRefusal {
       return { kind: "lost", loss: "session" };
     case "not_found":
     case "role_refused":
+    case "not_allowed":
       return { kind: "lost", loss: "access" };
     case "no_connection":
       return { kind: "failed", reason: "no_connection" };
