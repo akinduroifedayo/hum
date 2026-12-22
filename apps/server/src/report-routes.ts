@@ -24,6 +24,7 @@ const STATUS = {
   record_not_here: 409,
   view_outdated: 409,
   run_active: 409,
+  run_not_ready: 409,
   access_refused: 403,
   publish_draft: 409,
   person_not_here: 409,
@@ -32,16 +33,20 @@ const STATUS = {
 const isRefusal = (result: object): result is ReportRefusal =>
   "error" in result;
 
-function answer(c: Context, result: object, status: 200 | 202 = 200): Response {
+export function answer(
+  c: Context,
+  result: object,
+  status: 200 | 202 = 200,
+): Response {
   c.header("Cache-Control", "no-store");
   return isRefusal(result)
     ? c.json({ error: result.error }, STATUS[result.error])
     : c.json(result, status);
 }
 
-const notFound = (c: Context) => answer(c, { error: "not_found" });
+export const notFound = (c: Context) => answer(c, { error: "not_found" });
 
-const idAt = (
+export const idAt = (
   c: Context,
   name: "id" | "viewId" | "personId",
 ): string | null => {
@@ -59,7 +64,7 @@ const limitAt = (c: Context): number | null => {
     : null;
 };
 
-async function withBody<T>(
+export async function withBody<T>(
   c: Context,
   parse: (body: unknown) => T,
   use: (input: T) => Promise<Response>,

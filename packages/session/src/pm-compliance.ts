@@ -627,7 +627,10 @@ export function pmComplianceTotals(
   };
 }
 
-function stateOf(t: PmComplianceTotals, target: number | null) {
+export function pmComplianceState(
+  t: Pick<PmComplianceTotals, "rate">,
+  target: number | null,
+): PmComplianceState {
   if (target === null) return "no_target_set";
   if (t.rate === null) return "no_data";
   return t.rate >= target ? "on_target" : "below_target";
@@ -702,7 +705,7 @@ export function pmComplianceReport(
     );
 
   const site = pmComplianceTotals(cycles);
-  const state = stateOf(site, target);
+  const state = pmComplianceState(site, target);
 
   const crewRows = byRate(
     [...groups(cycles, (c) => c.crew?.id ?? null).values()].map((rows) => ({

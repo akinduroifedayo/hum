@@ -252,6 +252,8 @@ import {
   pushLogStatuses,
 } from "./push.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportExportRoutes } from "./report-export-routes.ts";
+import type { ReportExportsService } from "./report-exports.ts";
 import {
   mountReportBuilderRoutes,
   mountReportRunRoutes,
@@ -1080,6 +1082,7 @@ export function createApp({
     backlogViews?: BacklogViewsService;
     reportBuilder?: ReportBuilderService;
     reportRuns?: ReportRunsService;
+    reportExports?: ReportExportsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1155,6 +1158,7 @@ export function createApp({
     backlogViews,
     reportBuilder,
     reportRuns,
+    reportExports,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3753,6 +3757,7 @@ export function createApp({
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
+  if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
 
   if (pmCompliance) {
     app.get(

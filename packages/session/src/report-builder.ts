@@ -66,6 +66,7 @@ import { isPriority } from "./work-order-priority.ts";
 
 export {
   MAX_REPORT_NAME,
+  NO_CREW,
   type ReportField,
   ReportProblem,
 } from "./report-parse.ts";
@@ -227,6 +228,8 @@ export interface ReportRefusal {
     | "record_not_here"
     | "view_outdated"
     | "run_active"
+    /** Only a finished run whose results are still kept can be exported. */
+    | "run_not_ready"
     /** The reader sees the report but may not change this about it. */
     | "access_refused"
     /** A shared report changes only by publishing a draft. */

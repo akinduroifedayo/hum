@@ -130,6 +130,7 @@ describe("schema contract", () => {
         "push_wake",
         "report",
         "report_draft",
+        "report_export",
         "report_grant",
         "report_run",
         "report_template",
