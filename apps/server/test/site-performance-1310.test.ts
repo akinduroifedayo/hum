@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import { dayIn } from "@hum/session";
 import {
   parseSiteBreakdown,
@@ -40,6 +45,7 @@ let leaver = "";
 let requester = "";
 let outsider = "";
 let job = "";
+let jobCode = "";
 let labourOnly = "";
 const tokens = new Map<string, string>();
 
@@ -81,24 +87,21 @@ before(async () => {
       location_id: line.id,
       name: "Example Filler",
     });
-    const order = async (code: string, title: string) =>
-      (
-        await createRecord(tx, "work_order", {
-          site_id: site,
-          asset_id: asset.id,
-          code,
-          title,
-          status: "approved",
-          work_type: "corrective",
-          lead_id: worker,
-          urgency: "normal",
-          priority: 3,
-          target_from: at(8),
-          finish_by: at(18),
-        })
-      ).id;
-    job = await order("WO-1310", "Example Seal Change");
-    labourOnly = await order("WO-1311", "Example Alignment");
+    const order = (title: string) =>
+      createRecord<RecordFields & { code: string }>(tx, "work_order", {
+        site_id: site,
+        asset_id: asset.id,
+        title,
+        status: "approved",
+        work_type: "corrective",
+        lead_id: worker,
+        urgency: "normal",
+        priority: 3,
+        target_from: at(8),
+        finish_by: at(18),
+      });
+    ({ id: job, code: jobCode } = await order("Example Seal Change"));
+    labourOnly = (await order("Example Alignment")).id;
     await createRecord(tx, "asset_downtime", {
       site_id: site,
       asset_id: asset.id,
@@ -145,7 +148,13 @@ after(() => h?.close());
 const path = (measure = "") =>
   `/api/sites/${site}/performance${measure && `/${measure}`}`;
 const ask = (person: string, to: string, method = "GET") =>
-  h.app.request(to, { method, headers: h.bearer(tokens.get(person) ?? "") });
+  h.app.request(to, {
+    method,
+    headers: {
+      ...h.bearer(tokens.get(person) ?? ""),
+      "content-type": "application/json",
+    },
+  });
 async function read(person: string) {
   const res = await ask(person, path());
   assert.equal(res.status, 200);
@@ -287,7 +296,7 @@ it("opens the figures, their parts and the jobs behind them", async () => {
     [2],
   );
   assert.deepEqual(downtime.jobs, [
-    { id: job, code: "WO-1310", title: "Example Seal Change" },
+    { id: job, code: jobCode, title: "Example Seal Change" },
   ]);
   const compliance = await open(viewer, "pm_compliance");
   assert.deepEqual([compliance.groups, compliance.jobs], [[], []]);
@@ -310,6 +319,7 @@ it("writes nothing and offers no write", async () => {
   for (const method of ["POST", "PUT", "PATCH", "DELETE"])
     for (const to of [path(), path("backlog")])
       assert.equal((await ask(viewer, to, method)).status, 404);
+  assert.equal(await entries(), recorded);
 });
 
 it("fails one source without the others, and never as zero", async () => {
