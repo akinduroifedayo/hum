@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  connectReportCharts,
   firstReportPage,
   groupReportChart,
   newReportChart,
@@ -118,6 +119,44 @@ describe("the target a result was prepared with", () => {
     const part = pmChart({ filters: { asset: FILLER, crew: null } });
     assert.equal(reportResultTarget(pm(75, part)), null);
     assert.equal(reportResultTarget(backlog), null);
+  });
+
+  it("leaves the site's target out of any part of the site", () => {
+    const sentence = "Target: at least 75%.";
+    const site = answer(75);
+    const stated = {
+      ...site,
+      definition: { ...site.definition, target: sentence },
+    };
+    const whole = reportComplianceResult(pmChart(), AT, stated);
+    assert.equal(whole.compliance.target, 75);
+    assert.equal(whole.compliance.definition.target, sentence);
+
+    const byAsset = connectReportCharts({ connections: [] }, [whole], {
+      field: "asset",
+      key: FILLER,
+    })[0];
+    assert.ok(byAsset);
+    assert.equal(byAsset.effect, "filter");
+    for (const part of [
+      reportComplianceResult(
+        pmChart({ filters: { asset: FILLER, crew: null } }),
+        AT,
+        stated,
+      ),
+      reportComplianceResult(
+        pmChart({ filters: { asset: null, crew: "none" } }),
+        AT,
+        stated,
+      ),
+      byAsset.result,
+    ]) {
+      assert.ok(part.source === "pm_compliance");
+      assert.equal(part.compliance.cycles.length, 4);
+      assert.ok(!("target" in part.compliance));
+      assert.deepEqual(part.compliance.definition, site.definition);
+      assert.equal(reportResultTarget(part), null);
+    }
   });
 
   it("is unknown, not unset, on an answer made before Hum sent it", () => {

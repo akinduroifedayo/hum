@@ -23,6 +23,7 @@ import {
   reportEvidence,
   resolveReportDefinition,
   type SavedReport,
+  withoutSiteTarget,
 } from "./report-builder.ts";
 import type { ReportPages } from "./report-pages.ts";
 
@@ -142,7 +143,7 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
     return {
       ...result,
       compliance: {
-        ...result.compliance,
+        ...withoutSiteTarget(result.compliance),
         cycles: reportEvidence({ ...result, chart }, pick),
       },
     };

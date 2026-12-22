@@ -241,7 +241,7 @@ export function createReportSnapshotsService({
       return result ? reportEvidencePage(result, ask) : NOT_FOUND;
     },
 
-    /** Keeps the results of the person's finished run. A repeat answers with the snapshot it made. */
+    /** Keeps the results of the person's finished run of a published report. A repeat answers with the snapshot it made. */
     async capture(
       person: string,
       site: string,
@@ -262,14 +262,17 @@ export function createReportSnapshotsService({
           if (taken.rowCount) return repeated(client, person, site, id, asked);
 
           const mine = [asked.run_id, site, person];
-          const source = await client.query<{ report_id: string | null }>(
-            `SELECT report_id FROM report_run
+          const source = await client.query<{
+            report_id: string | null;
+            published: boolean;
+          }>(
+            `SELECT report_id, published FROM report_run
              WHERE id = $1 AND site_id = $2 AND person_id = $3`,
             mine,
           );
           if (!source.rows[0]) return NOT_FOUND;
-          const { report_id } = source.rows[0];
-          if (report_id === null) return NOTHING;
+          const { report_id, published } = source.rows[0];
+          if (report_id === null || !published) return NOTHING;
           await shareReport(client, report_id);
           const { rows } = await client.query<{
             definition: unknown;
@@ -292,12 +295,6 @@ export function createReportSnapshotsService({
             definition: run.definition,
             results: run.results,
           });
-          const targetUnknown = results.some(
-            (result) =>
-              result.source === "pm_compliance" &&
-              result.compliance.target === undefined,
-          );
-          if (targetUnknown) return NOTHING;
           await createRecord(tx, "report_snapshot", {
             id,
             site_id: site,

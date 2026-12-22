@@ -876,6 +876,15 @@ function compareNullsLast(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
   );
 }
 
+/** The answer for a part of the site: its target is the whole site's alone. */
+export function withoutSiteTarget({
+  target: _,
+  definition,
+  ...rest
+}: PmComplianceCyclesAnswer): PmComplianceCyclesAnswer {
+  return { ...rest, definition: { ...definition, target: null } };
+}
+
 export function reportComplianceResult(
   chart: ReportComplianceChart,
   at: string,
@@ -887,12 +896,13 @@ export function reportComplianceResult(
   if (crew !== null) filter.crew = crew === NO_CREW ? null : crew;
   const key = cycleKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
+  const wholeSite = asset === null && crew === null;
   return {
     source: "pm_compliance",
     chart,
     as_of: at,
     compliance: {
-      ...compliance,
+      ...(wholeSite ? compliance : withoutSiteTarget(compliance)),
       cycles: pmComplianceCycles(compliance, filter).sort((a, b) =>
         compareNullsLast(key(a), key(b), sign),
       ),

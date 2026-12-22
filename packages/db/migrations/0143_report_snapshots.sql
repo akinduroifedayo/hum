@@ -3,6 +3,14 @@
 -- It opens to its captor and the readers they name, each only while they can
 -- also read the site and the report. The report's own grants name nobody
 -- here. Private like 0131's tables, so both stay out of SYNC_REGISTRY.
+
+-- Set when a run starts from the report as published. Drafts, previews and
+-- runs from before this column stay false, so none of them can be captured.
+ALTER TABLE report_run
+  ADD COLUMN published boolean NOT NULL DEFAULT false,
+  ADD CONSTRAINT report_run_published
+    CHECK (NOT published OR report_id IS NOT NULL);
+
 CREATE TABLE report_snapshot (
   id uuid PRIMARY KEY,
   site_id uuid NOT NULL REFERENCES site (id),
@@ -33,6 +41,22 @@ CREATE TRIGGER hum_add_only_stamp BEFORE INSERT ON report_snapshot
   FOR EACH ROW EXECUTE FUNCTION hum_add_only_stamp();
 CREATE TRIGGER hum_a_report_rules BEFORE INSERT ON report_snapshot
   FOR EACH ROW EXECUTE FUNCTION hum_report_rules();
+
+CREATE FUNCTION hum_report_snapshot_rules() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM report_run r
+    WHERE r.id = NEW.run_id AND r.published AND r.site_id = NEW.site_id
+      AND r.person_id = NEW.person_id AND r.report_id = NEW.report_id
+  ) THEN
+    RAISE EXCEPTION 'report_snapshot_unpublished';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER hum_a_report_snapshot_rules BEFORE INSERT ON report_snapshot
+  FOR EACH ROW EXECUTE FUNCTION hum_report_snapshot_rules();
 
 CREATE TABLE report_snapshot_reader (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

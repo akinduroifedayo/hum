@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  filterReportChart,
+  groupReportChart,
   newReportChart,
   parseReportEvidencePage,
   parseReportRun,
@@ -10,6 +12,7 @@ import {
   parseReportSnapshotReaders,
   parseReportSnapshots,
   parseSavedReport,
+  parseSavedReportDraft,
   projectReportChart,
   type ReportDefinition,
   type ReportResult,
@@ -118,11 +121,15 @@ async function newReport(definition = definitionOf(filler)) {
   assert.equal(made.status, 200, JSON.stringify(made.body));
   return { ...parseSavedReport(made.body), definition };
 }
-const share = async (report: string, person = people.reader) =>
+const share = async (
+  report: string,
+  person = people.reader,
+  access: "viewer" | "editor" = "viewer",
+) =>
   assert.equal(
     (
       await call("owner", "PUT", `reports/${report}/grants/${person}`, {
-        access: "viewer",
+        access,
       })
     ).status,
     200,
@@ -415,6 +422,155 @@ it("captures only the person's own finished run of a saved report", async () => 
   answers(await capture("owner", run.id, id, "Another name"), 409, "changed");
   const theirs = await finishedRun("reader", ofReport(report.id));
   answers(await capture("reader", theirs.id, id), 404, "not_found");
+});
+
+it("captures what was published, never an editor's draft preview", async () => {
+  const report = await newReport();
+  await share(report.id, people.other, "editor");
+  await share(report.id);
+  const saved = await call("other", "PUT", `report-drafts/${randomUUID()}`, {
+    report_id: report.id,
+    base: 1,
+    revision: 0,
+    name: report.name,
+    definition: {
+      charts: report.definition.charts.map((chart) => ({
+        ...chart,
+        title: "Unpublished idea",
+      })),
+    },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const draft = parseSavedReportDraft(saved.body);
+  const preview = await finishedRun("other", {
+    kind: "draft",
+    draft_id: draft.id,
+  });
+  assert.equal(preview.report_id, report.id);
+  assert.match(JSON.stringify(preview.results), /Unpublished idea/);
+
+  const refused = async () => {
+    const id = randomUUID();
+    const res = await capture("other", preview.id, id);
+    answers(res, 409, "nothing_to_capture");
+    answers(await name(id, people.reader, "other"), 404, "not_found");
+    answers(await open("reader", id), 404, "not_found");
+  };
+  await refused();
+  await assert.rejects(
+    withActor(h.appPool, people.other, (tx) =>
+      createRecord(tx, "report_snapshot", {
+        id: randomUUID(),
+        site_id: north,
+        person_id: people.other,
+        report_id: report.id,
+        run_id: preview.id,
+        name: "Around the service",
+        prepared_at: new Date(),
+        definition: "{}",
+        results: "[]",
+      }),
+    ),
+    /report_snapshot_unpublished/,
+  );
+  assert.deepEqual(await listed("other", report.id), []);
+
+  const { snapshot } = await captured(report.id, "other");
+  assert.equal((await name(snapshot.id, people.reader, "other")).status, 200);
+  const shown = await open("reader", snapshot.id);
+  assert.equal(shown.status, 200);
+  assert.doesNotMatch(JSON.stringify(shown.body), /Unpublished idea/);
+
+  const published = await call(
+    "other",
+    "POST",
+    `report-drafts/${draft.id}/publish`,
+    { revision: draft.revision },
+  );
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  await refused();
+  const next = await captured(report.id, "other");
+  assert.match(JSON.stringify(next.snapshot.content), /Unpublished idea/);
+});
+
+it("captures a published report through the person's own view", async () => {
+  const report = await newReport();
+  await share(report.id);
+  const view = randomUUID();
+  const [chart] = report.definition.charts;
+  assert.ok(chart?.measure === "backlog_count");
+  const { id, measure, filters, dates, sort, columns } = chart;
+  const saved = await call(
+    "reader",
+    "PUT",
+    `reports/${report.id}/views/${view}`,
+    {
+      name: "Whole site",
+      revision: 0,
+      definition: {
+        charts: [
+          {
+            id,
+            measure,
+            filters: { ...filters, asset: null },
+            dates,
+            sort,
+            columns,
+          },
+        ],
+      },
+    },
+  );
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const run = await finishedRun("reader", {
+    ...ofReport(report.id),
+    view_id: view,
+  });
+  const made = await capture("reader", run.id);
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const { content } = parseReportSnapshot(made.body);
+  assert.deepEqual(content?.results, run.results);
+});
+
+it("sends the site's target with whole-site PM charts only", async () => {
+  await setTarget(87);
+  const pm = () => newReportChart(randomUUID(), "pm_compliance");
+  const report = await newReport({
+    charts: [
+      pm(),
+      groupReportChart(pm(), "asset"),
+      filterReportChart(pm(), { asset: filler }),
+      filterReportChart(pm(), { crew: "none" }),
+    ],
+  });
+  await share(report.id);
+  const { run, snapshot } = await captured(report.id);
+  assert.equal((await name(snapshot.id, people.reader)).status, 200);
+
+  const sentence = "Target: at least 87%.";
+  const targets = (results: ReportResult[] | null | undefined) =>
+    results?.map((result) => {
+      assert.ok(result.source === "pm_compliance");
+      const { target, definition } = result.compliance;
+      return [target, definition.target];
+    });
+  const expected = [
+    [87, sentence],
+    [87, sentence],
+    [undefined, null],
+    [undefined, null],
+  ];
+  const live = await call("owner", "GET", `report-runs/${run.id}`);
+  assert.deepEqual(targets(parseReportRun(live.body).results), expected);
+  const kept = await open("reader", snapshot.id);
+  const { content } = parseReportSnapshot(kept.body);
+  assert.deepEqual(targets(content?.results), expected);
+  for (const { body } of [live, kept])
+    assert.equal(JSON.stringify(body).split(sentence).length - 1, 2);
+  assert.deepEqual(
+    content?.results.map((result) => reportResultTarget(result)?.percent),
+    [87, 87, undefined, undefined],
+  );
 });
 
 it("makes one snapshot when a capture is sent twice at once", async () => {

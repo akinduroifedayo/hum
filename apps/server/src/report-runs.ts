@@ -327,6 +327,7 @@ export function createReportRuns({
             site_id: site,
             person_id: person,
             report_id: plan.report_id,
+            published: plan.published,
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

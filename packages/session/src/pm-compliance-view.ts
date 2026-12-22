@@ -17,7 +17,7 @@ import type { PmCycleOutcome } from "./pm-schedule.ts";
 /** The API's own sentences for `How this is counted`, shown as they come. */
 export interface PmComplianceDefinition {
   metric: string;
-  /** Null when the site has no target. */
+  /** Null when the site has no target, or for a part of the site. */
   target: string | null;
   route: string;
 }
@@ -34,7 +34,7 @@ export type PmComplianceAnswer = Omit<PmComplianceReport, "cycles"> & {
 export interface PmComplianceCyclesAnswer {
   range: PmComplianceReport["range"];
   definition: PmComplianceDefinition;
-  /** The site's target when these were read; older cached answers lack it. */
+  /** The site's target when these were read; a part of the site, or an older cached answer, lacks it. */
   target?: number | null;
   cycles: PmComplianceCycle[];
 }
