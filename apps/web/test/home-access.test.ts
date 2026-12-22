@@ -9,6 +9,7 @@ import {
 } from "@hum/session";
 import { createAuthApi, type Result } from "../src/auth-api.ts";
 import {
+  type AuthEvent,
   type AuthState,
   authReducer,
   initialAuthState,
@@ -51,8 +52,8 @@ function signedIn(...held: Role[]) {
     session: ok(viewWith(...held)),
     defaults: { timeZone: "America/Chicago", currency: "USD" },
   });
-  const reread = createSessionReread((result) => {
-    state = authReducer(state, { type: "session_reread", result });
+  const reread = createSessionReread(state.signInId, (event) => {
+    state = authReducer(state, event);
   });
   let refused = false;
   let checked = Promise.resolve(true);
@@ -204,7 +205,7 @@ describe("answers about the session that cross", () => {
   function crossing() {
     const answers: Array<(result: Result<SessionView>) => void> = [];
     const taken: Result<SessionView>[] = [];
-    const reread = createSessionReread((result) => taken.push(result));
+    const reread = createSessionReread(1, (event) => taken.push(event.result));
     const ask = () =>
       reread(() => new Promise((resolve) => answers.push(resolve)));
     return { answers, taken, ask };
@@ -234,6 +235,122 @@ describe("answers about the session that cross", () => {
     answers[0]?.(current);
     assert.deepEqual(await Promise.all(asked), [true, false]);
     assert.deepEqual(taken, [failed, current]);
+  });
+});
+
+describe("an answer that outlives the sign-in that asked for it", () => {
+  const sample = (person: string, sites: string[], role: Role) => {
+    const base = viewWith(role);
+    return {
+      ...base,
+      person: { ...base.person, id: person },
+      sites: base.sites.flatMap((site) =>
+        sites.map((id) => ({ ...site, id, code: id.toUpperCase() })),
+      ),
+    };
+  };
+  const manager = sample("sample-one", ["s1", "s2"], "Manager");
+  const technician = sample("sample-two", ["s1"], "Technician");
+  const sameTechnician = sample("sample-one", ["s1"], "Technician");
+  const signedOut: Result<SessionView> = {
+    ok: false,
+    error: { error: "signed_out" },
+  };
+
+  function browser(first: SessionView) {
+    let state = initialAuthState(null, "s1");
+    const send = (event: AuthEvent) => {
+      state = authReducer(state, event);
+    };
+    send({
+      type: "booted",
+      setup: { ok: true, value: "ready" },
+      session: ok(first),
+      defaults: { timeZone: "America/Chicago", currency: "USD" },
+    });
+    const openReread = () => {
+      const reread = createSessionReread(state.signInId, send);
+      return () => {
+        let answer: (result: Result<SessionView>) => void = () => {};
+        const done = reread(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        );
+        return async (result: Result<SessionView>) => {
+          answer(result);
+          return done;
+        };
+      };
+    };
+    return {
+      send,
+      openReread,
+      state: () => state,
+      screen: () => {
+        assert.equal(state.screen.kind, "signed_in");
+        return state.screen as Extract<
+          AuthState["screen"],
+          { kind: "signed_in" }
+        >;
+      },
+      signOut: () =>
+        send({ type: "sign_out_answered", result: { ok: true, value: null } }),
+      signIn: (view: SessionView) => {
+        send({ type: "sign_in_sent" });
+        send({ type: "sign_in_answered", result: ok(view) });
+      },
+    };
+  }
+
+  for (const [who, next] of [
+    ["another person", technician],
+    ["the same person", sameTechnician],
+  ] as const)
+    for (const [what, late] of [
+      ["success", ok(manager)],
+      ["failure", signedOut],
+    ] as const)
+      it(`leaves ${who}'s new sign-in alone on a late ${what}`, async () => {
+        const app = browser(manager);
+        const askOld = app.openReread();
+        const beforeConfirmed = askOld();
+        const afterConfirmed = askOld();
+        app.signOut();
+        app.signIn(next);
+        const before = app.state();
+        const answerNew = app.openReread()();
+
+        await beforeConfirmed(late);
+        assert.equal(app.state(), before);
+
+        const promoted = { ...next, company_role: "Admin" as const };
+        await answerNew(ok(promoted));
+        assert.deepEqual(app.screen().view, promoted);
+
+        await afterConfirmed(late);
+        assert.deepEqual(app.screen().view, promoted);
+      });
+
+  it("doesn't bring a signed-out person back", async () => {
+    const app = browser(manager);
+    const answer = app.openReread()();
+    app.signOut();
+    const before = app.state();
+    await answer(ok(manager));
+    assert.equal(app.state(), before);
+  });
+
+  it("still takes an answer asked for before a site switch, on the new site", async () => {
+    const app = browser(manager);
+    const answer = app.openReread()();
+    app.send({ type: "site_opened", site: "s2" });
+    const demoted = sample("sample-one", ["s1", "s2"], "Technician");
+    await answer(ok(demoted));
+    assert.deepEqual(app.screen().view, demoted);
+    assert.equal(app.screen().site, "s2");
+    assert.equal(app.state().lastSite, "s2");
   });
 });
 

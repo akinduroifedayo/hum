@@ -181,7 +181,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   const [apiReachable, setApiReachable] = useState(true);
   const connected = online && apiReachable;
-  const { screen } = state;
+  const { screen, signInId } = state;
 
   const locale = useMemo(() => usableLocale(navigator.language), []);
   const defaults = useMemo(
@@ -339,11 +339,8 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   }, [api]);
 
   const reread = useMemo(
-    () =>
-      createSessionReread((result) =>
-        dispatch({ type: "session_reread", result }),
-      ),
-    [],
+    () => createSessionReread(signInId, dispatch),
+    [signInId],
   );
   const onSitesChanged = useCallback(() => {
     void reread(api.session);
@@ -371,6 +368,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
       onLost: (loss) =>
         dispatch({
           type: "session_reread",
+          signInId,
           result: {
             ok: false,
             error:
@@ -396,7 +394,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", observer.wake);
     };
-  }, [personId]);
+  }, [personId, signInId]);
   const openSite = screen.kind === "signed_in" ? screen.site : null;
   const anySession = useMemo(
     () => (view ? sessionFromView(view) : null),
