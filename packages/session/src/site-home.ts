@@ -282,11 +282,24 @@ export function createSiteHome() {
       };
     },
 
-    /** Another key clears what was shown before anything loads. */
-    async open(next: SiteHomeScope | null): Promise<void> {
+    /**
+     * Another key clears what was shown before anything loads. `measure` is the
+     * breakdown to start with, read afresh; an unchanged key keeps its own.
+     */
+    async open(
+      next: SiteHomeScope | null,
+      measure: SiteMeasure | null = null,
+    ): Promise<void> {
       const same = next !== null && next.key === scope?.key;
       scope = next;
-      if (!same || state.performance.status === "lost") clear(empty(next));
+      if (!same || state.performance.status === "lost")
+        clear({
+          ...empty(next),
+          breakdown:
+            next && measure
+              ? { measure, value: null, status: "loading" }
+              : null,
+        });
       await refresh();
     },
 

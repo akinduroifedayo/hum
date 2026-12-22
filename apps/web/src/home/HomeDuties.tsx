@@ -51,6 +51,7 @@ import {
   WidgetFailed,
 } from "./HomeParts.tsx";
 import { homeLift } from "./home-model.ts";
+import { siteVisitKey, startSiteVisit } from "./site-visit.ts";
 import { type HomeVisit, useController, useStore } from "./useHome.ts";
 
 export function figureName(id: SiteFigureId): string {
@@ -155,7 +156,8 @@ function Figure({ figure }: { figure: SiteFigure }) {
   );
 }
 
-function Breakdown({
+/** The groups and jobs behind one figure, with their own age and refresh. */
+export function Breakdown({
   view,
   context,
   onClose,
@@ -245,6 +247,15 @@ function Breakdown({
           ) : (
             <Quiet>{t("web.home.breakdown.noJobs")}</Quiet>
           )}
+          <Freshness
+            asOf={value.as_of}
+            stale={false}
+            failed={status === "failed"}
+            refreshing={status === "loading"}
+            timeZone={context.timeZone}
+            name={value.figures.map(({ id }) => figureName(id)).join(", ")}
+            onRefresh={onRetry}
+          />
         </>
       )}
     </div>
@@ -255,31 +266,27 @@ interface SiteSectionsProps {
   session: Session;
   personId: string;
   jobRunning: boolean;
+  visit: HomeVisit;
   context: HomeContext;
   onApproval: ((approval: SiteApproval) => void) | undefined;
 }
 
 /** Six site measures beside the purchases waiting for this person. */
 export function SiteSections(props: SiteSectionsProps) {
-  const { session, personId, context } = props;
-  const roles = session.rolesAt[session.currentSiteCode] ?? [];
   // A role change must discard the old controller before rendering its values.
-  const scope = JSON.stringify([
-    personId,
-    context.siteId,
-    [...roles].sort(),
-    session.companyRole,
-  ]);
-  return <SiteSectionsForScope key={scope} {...props} />;
+  const scope = siteVisitKey(props.session, props.personId);
+  return <SiteSectionsForScope key={scope} scope={scope} {...props} />;
 }
 
 function SiteSectionsForScope({
+  scope,
   session,
   personId,
   jobRunning,
+  visit,
   context,
   onApproval,
-}: SiteSectionsProps) {
+}: SiteSectionsProps & { scope: string }) {
   const { siteId } = context;
   const store = useController(() => ({
     ...createSiteHome(),
@@ -290,15 +297,22 @@ function SiteSectionsForScope({
   latest.current = session;
   useEffect(() => {
     if (!store) return;
-    void store.open(
-      siteHomeScope(latest.current, personId, createSiteHomeReads(siteId)),
-    );
+    const leave = startSiteVisit({
+      store,
+      scope: siteHomeScope(
+        latest.current,
+        personId,
+        createSiteHomeReads(siteId),
+      ),
+      key: scope,
+      visit,
+    });
     const timer = setInterval(() => void store.refresh(), 60_000);
     return () => {
       clearInterval(timer);
-      void store.open(null);
+      leave();
     };
-  }, [store, siteId, personId]);
+  }, [store, siteId, personId, scope, visit]);
   const buttons = useRef(new Map<SiteMeasure, HTMLButtonElement>());
   const view = state && siteHomeView(state);
   const back = view?.breakdown ? null : (view?.returnTo ?? null);

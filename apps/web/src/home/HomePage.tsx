@@ -585,6 +585,7 @@ function Workspace({
                   session={session}
                   personId={personId}
                   jobRunning={busyWithJob}
+                  visit={visit}
                   context={context}
                   onApproval={onApproval}
                 />

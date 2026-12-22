@@ -16,6 +16,7 @@ import {
   openHomeLayout,
   openingBacklogView,
 } from "@hum/session";
+import type { SiteMeasure } from "@hum/session/site-performance";
 import {
   useCallback,
   useEffect,
@@ -39,6 +40,8 @@ export interface HomeVisit {
   request: { filter: "all" | "unread"; selected: string | null };
   /** Widgets the person set to follow Home's filters. */
   follows: readonly MonitorWidget[];
+  /** The site measure left open, and whose Home it was open on. */
+  breakdown: { scope: string; measure: SiteMeasure } | null;
   offset: number;
 }
 
@@ -48,6 +51,7 @@ export const createHomeVisit = (): HomeVisit => ({
   day: undefined,
   request: { filter: "all", selected: null },
   follows: [],
+  breakdown: null,
   offset: 0,
 });
 

@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
-import { homeReportPinFrom, newReportChart } from "@hum/session";
+import {
+  homeReportPinFrom,
+  newReportChart,
+  type Session,
+  sampleSession,
+  siteDayTime,
+  withRole,
+} from "@hum/session";
 import ts from "typescript";
+import { createHomeVisit } from "../src/home/useHome.ts";
 
 const src = new URL("../src/", import.meta.url);
 registerHooks({
@@ -43,7 +51,9 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { SiteWork } = await import("../src/home/HomeDuties.tsx");
+const { Breakdown, SiteSections, SiteWork } = await import(
+  "../src/home/HomeDuties.tsx"
+);
 const { PinCard } = await import("../src/home/HomePins.tsx");
 const { ReportNotOpen } = await import("../src/reports/viewer/ReportPage.tsx");
 
@@ -242,6 +252,78 @@ describe("Back to Home on a report", () => {
       );
       assert.doesNotMatch(draw(kind), /Back to Home/);
     }
+  });
+});
+
+describe("site performance on Home", () => {
+  it("replaces the section, and all it holds, when the person, site or role changes", () => {
+    const visit = createHomeVisit();
+    const keyOf = (session: Session, personId = "person") =>
+      SiteSections({
+        session,
+        personId,
+        jobRunning: false,
+        visit,
+        context,
+        onApproval: undefined,
+      }).key;
+    const manager = withRole(sampleSession, "Manager");
+    const elsewhere = manager.sites.find(
+      ({ code }) => code !== manager.currentSiteCode,
+    );
+    assert.ok(elsewhere);
+    const keys = [
+      keyOf(manager),
+      keyOf(withRole(sampleSession, "Viewer")),
+      keyOf(manager, "someone else"),
+      keyOf(
+        withRole({ ...manager, currentSiteCode: elsewhere.code }, "Manager"),
+      ),
+    ];
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(keyOf({ ...manager }), keys[0]);
+  });
+
+  it("says when an old breakdown was read and offers its own refresh", () => {
+    const as_of = "2026-12-21T14:00:00.000Z";
+    const draw = (status: "ready" | "failed") =>
+      renderToStaticMarkup(
+        createElement(Breakdown, {
+          view: {
+            measure: "downtime",
+            status,
+            value: {
+              site_id: "site-1",
+              as_of,
+              range: { from: "2026-11-22", to: "2026-12-21" },
+              comparison: { from: "2026-10-23", to: "2026-11-21" },
+              measure: "downtime",
+              figures: [
+                {
+                  id: "downtime",
+                  state: "read",
+                  value: 5,
+                  target: { state: "no_target_set" },
+                  change: { state: "no_data" },
+                  left_out: 0,
+                  definition: [],
+                  money: null,
+                },
+              ],
+              groups: [],
+              jobs: [],
+            },
+          },
+          context,
+          onClose: () => {},
+          onRetry: () => {},
+        }),
+      );
+    const at = siteDayTime(as_of, context.timeZone);
+    assert.ok(draw("ready").includes(`Updated ${at}`));
+    const old = draw("failed");
+    assert.ok(old.includes(`Couldn’t refresh. Last updated ${at}`));
+    assert.match(old, /<button[^>]*aria-label="Refresh [^"]+"/);
   });
 });
 

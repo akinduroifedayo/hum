@@ -363,6 +363,60 @@ describe("the breakdown on Home", () => {
     assert.equal(home.state().breakdown?.value?.measure, "backlog");
   });
 
+  it("keeps an old breakdown's own time when only the summary refreshes, until a retry", async () => {
+    const later = "2026-12-22T12:05:00.000Z";
+    let as_of = scope.as_of;
+    let fail = false;
+    const home = await opened("Manager", {
+      performance: async () => ok({ ...performance("cost"), as_of }),
+      breakdown: async (measure) =>
+        fail ? FAILED : ok({ ...breakdown(measure), as_of }),
+    });
+    await home.openBreakdown("cost");
+    as_of = later;
+    fail = true;
+    await home.refresh();
+    const old = siteHomeView(home.state());
+    assert.equal(old.status, "ready");
+    assert.equal(old.as_of, later);
+    assert.equal(old.breakdown?.status, "failed");
+    assert.equal(old.breakdown?.value?.as_of, scope.as_of);
+    fail = false;
+    await home.openBreakdown("cost");
+    const { breakdown: retried } = siteHomeView(home.state());
+    assert.equal(retried?.status, "ready");
+    assert.equal(retried?.value?.as_of, later);
+  });
+
+  it("clears the summary too when a refresh is refused the breakdown", async () => {
+    let lost = false;
+    const home = await opened("Manager", {
+      breakdown: async (measure) => (lost ? LOST : ok(breakdown(measure))),
+    });
+    await home.openBreakdown("cost");
+    lost = true;
+    await home.refresh();
+    const view = siteHomeView(home.state());
+    assert.equal(view.status, "lost");
+    assert.equal(view.as_of, null);
+    assert.equal(view.approvals, null);
+    assert.equal(view.breakdown, null);
+  });
+
+  it("starts with a measure picked earlier, read afresh", async () => {
+    const home = createSiteHome();
+    const opening = home.open(scopeFor("Manager"), "cost");
+    assert.deepEqual(home.state().breakdown, {
+      measure: "cost",
+      value: null,
+      status: "loading",
+    });
+    await opening;
+    assert.equal(home.state().breakdown?.value?.measure, "cost");
+    await home.open(null, "cost");
+    assert.equal(home.state().breakdown, null);
+  });
+
   it("keeps Home when only the breakdown fails", async () => {
     const home = await opened("Manager", { breakdown: async () => FAILED });
     await home.openBreakdown("cost");
