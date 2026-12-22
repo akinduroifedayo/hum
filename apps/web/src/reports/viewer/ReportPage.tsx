@@ -3,6 +3,7 @@ import {
   type ConnectedReportChart,
   connectReportCharts,
   projectReportChart,
+  reportChartChoice,
   resolveReportDefinition,
   startReportPages,
 } from "@hum/session";
@@ -302,11 +303,8 @@ function OpenReport({
     const own = state.selection?.chart === id ? state.selection : null;
     const at = own ? groups.findIndex(({ key }) => key === own.key) : -1;
     const linked = pages.links.some(({ from }) => from === id);
-    const explained =
-      run !== null &&
-      chart.effect !== "filter" &&
-      chart.effect !== "incomplete";
-    const scope = chartAskScope("reports", whole, own);
+    const choice = reportChartChoice(chart.effect, state);
+    const scope = chartAskScope("reports", chart.result, choice ?? own);
     const row = (
       <div className="rvw-row">
         {group !== null && groups.length > 0 ? (
@@ -356,11 +354,12 @@ function OpenReport({
     return (
       <>
         {row}
-        {explained ? (
+        {run && choice !== undefined ? (
           <RunChartInsight
             site={site}
             run={run.id}
             chart={id}
+            choice={choice}
             name={name}
             timeZone={timeZone}
             online={online}

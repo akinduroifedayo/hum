@@ -3505,7 +3505,10 @@ export function Shell({
                   onOpenOrder={openBacklogOrder}
                   onAsk={
                     ask.enabled
-                      ? (dates) => ask.open(backlogChangeScope(dates))
+                      ? (dates) =>
+                          ask.open(
+                            backlogChangeScope(dates, backlog.view.filters),
+                          )
                       : undefined
                   }
                 />

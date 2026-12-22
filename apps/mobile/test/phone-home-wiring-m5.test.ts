@@ -514,7 +514,10 @@ describe("Home in the shell", () => {
       shell,
       /const askBacklog = ask\s*\? \(dates: BacklogRange \| null\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(askWholeSite\("backlog", dates\)\);/,
     );
-    assert.match(shell, /onAskHum=\{askBacklog\}/);
+    assert.match(
+      shell,
+      /onAskHum=\{\s*ask\s*\? \(dates\) => \{\s*ask\.setTyped\(""\);\s*ask\.session\.start\(\s*askBacklogChange\(dates, backlog\.view\(\)\.filters\),?\s*\);/,
+    );
     assert.match(
       shell,
       /<HomeInsight\s[\s\S]*?onAsk=\{status\.connection === "online" \? askBacklog : undefined\}/,

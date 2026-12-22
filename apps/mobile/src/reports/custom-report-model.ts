@@ -8,6 +8,7 @@ import {
   chartExplanationFacts,
   dayLabel,
   dayWithYear,
+  type ExplainedChoice,
   explainFormula,
   explainReportChart,
   type FormulaBaseUnit,
@@ -633,6 +634,7 @@ export function headlineOf(result: ReportResult): Headline {
 export function explanationOf(
   result: ReportResult,
   timeZone: string,
+  choice: ExplainedChoice | null = null,
 ): string[] {
   const { calculation } = reportChartDetails(result);
   const inputs = reportFormulaInputs(result.chart.measure);
@@ -641,7 +643,7 @@ export function explanationOf(
       ...(calculation && inputs
         ? explainFormula(calculation.total, inputs)
         : []),
-      ...chartExplanationFacts(explainReportChart(result), timeZone),
+      ...chartExplanationFacts(explainReportChart(result, choice), timeZone),
     ]),
   ];
 }
@@ -656,11 +658,16 @@ export function effectText(chart: ConnectedReportChart): string | null {
     case "incomplete":
       return t("mobile.customReport.incomplete");
     case "highlight":
-      return chart.share?.percent == null
-        ? null
-        : t("mobile.customReport.share", {
-            percent: Math.round(chart.share.percent),
-          });
+      return [
+        ...(chart.share
+          ? [
+              t("mobile.customReport.share", {
+                percent: Math.round(chart.share.percent),
+              }),
+            ]
+          : []),
+        t("mobile.customReport.wholeChart"),
+      ].join(" ");
   }
 }
 

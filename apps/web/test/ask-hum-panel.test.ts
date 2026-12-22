@@ -480,9 +480,16 @@ describe("what the page on screen asks about", () => {
     to: "2026-12-22T15:00:00.000Z",
   };
 
-  it("asks about the whole-site Backlog change on its own dates", () => {
-    assert.deepEqual(backlogChangeScope(DATES), {
+  it("asks about the Backlog as filtered, on the dates its change shows", () => {
+    const { filters } = openingBacklogView;
+    assert.deepEqual(backlogChangeScope(DATES, filters), {
       ...wholeSiteScope("backlog"),
+      ...DATES,
+    });
+    const narrowed = { ...filters, asset: ASSET, priority: "1" };
+    assert.deepEqual(backlogChangeScope(DATES, narrowed), {
+      source: "backlog",
+      filters: narrowed,
       ...DATES,
     });
   });
@@ -674,6 +681,39 @@ describe("one panel behind every shortcut", () => {
     talk.end();
     openAsk(talk, page(line3), page(line3), start);
     assert.deepEqual(started, [page(jobScope), page(line3)]);
+  });
+
+  it("starts the Backlog change over once a filter changes, with no earlier answer", async () => {
+    const { talk, sent, settle, open } = setup();
+    const dates = {
+      from: "2026-12-15T15:00:00.000Z",
+      to: "2026-12-22T15:00:00.000Z",
+    };
+    const { filters } = openingBacklogView;
+    const whole = backlogChangeScope(dates, filters);
+    const narrowed = backlogChangeScope(dates, {
+      ...filters,
+      asset: ASSET,
+      priority: "1",
+    });
+    await open(whole, jobs("1"));
+    openAsk(talk, page(whole), page(narrowed), ({ scope }) =>
+      talk.start(scope),
+    );
+    await settle();
+    assert.deepEqual(sent.at(-1), {
+      scope: narrowed,
+      access: null,
+      questions: [],
+    });
+    assert.partialDeepStrictEqual(talk.read(), {
+      kind: "ready",
+      scope: narrowed,
+      turns: [],
+    });
+    openAsk(talk, page(narrowed), page(structuredClone(narrowed)), () =>
+      assert.fail("started again"),
+    );
   });
 });
 
@@ -1180,7 +1220,10 @@ describe("the ways into Ask Hum", () => {
       read("work-orders/WorkOrdersPage.tsx"),
       /useLayoutEffect\(\(\) => onBoard\?\.\(boardShown\), \[boardShown, onBoard\]\);/,
     );
-    assert.match(shell, /ask\.open\(backlogChangeScope\(dates\)\)/);
+    assert.match(
+      shell,
+      /ask\.open\(\s*backlogChangeScope\(dates, backlog\.view\.filters\),?\s*\)/,
+    );
     assert.match(shell, /\.\.\.backlogAskDates\(backlogChange\)/);
     assert.match(shell, /ask\.open\(ask\.context\)/);
     assert.equal(shell.match(/<AskHumPanel\b/g)?.length, 1);

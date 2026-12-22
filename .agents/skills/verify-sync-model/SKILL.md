@@ -41,6 +41,7 @@ Close calls left out, so a change there needs no run:
 | Left out | Why |
 | --- | --- |
 | `apps/server/src/permissions.ts` | Which role may call an endpoint, and a person's roles. The models check when the role is read (`sync.ts`), not the policy. The one role rule they hold, who marks a file Missing, is in `packages/session/src/media.ts`. |
+| Home and Reports background reads | Idle time, role-specific cards and when a read signs out the browser are outside the model. Check them with verify-hum. In `SignedIn.tsx`, review changes to the sync lane, device store or sign-out cleanup against the model even when Home initiates them. |
 | `apps/server/src/app.ts`, `mcp.ts` | Route requests to the covered functions, `mcp.ts` as an outside agent's calls to the same API; the ended-access checks are in `auth.ts` and `sync.ts`. |
 | `apps/server/src/route-gate.ts` | Checks a route's `ROUTE_RULES` entry before its handler, with the roles `access.ts` reads: policy, like `permissions.ts`. For `POST /api/sync/ended-guest` it calls `auth.endedGuest` through `app.ts` and passes the answer on. |
 | `apps/server/src/asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. None of those fields is in a model. |
@@ -186,7 +187,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `d6f478591b322e3b81ff7fff83dcca390c75c65d`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
+Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |

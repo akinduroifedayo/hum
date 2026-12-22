@@ -338,6 +338,96 @@ export function connectReportCharts(
   });
 }
 
+/** The chart a link was followed from, in the run that showed it. */
+export interface ReportOrigin {
+  readonly chart: string;
+  readonly run: string;
+}
+
+/** What narrowed a chart, for the server to work out again. */
+export interface ReportChartChoice extends ReportSelection {
+  /** The run `chart` is in; null for the narrowed chart's own run. */
+  readonly run: string | null;
+}
+
+/** A choice with the words its own chart gives it, null when it has none. */
+export interface ExplainedChoice extends ReportPick {
+  readonly label: string | null;
+}
+
+/** A finished run as its reader may see it now, with every row. */
+export interface ReportRunContent {
+  report_id: string | null;
+  definition: ReportDefinition;
+  results: readonly ReportResult[];
+}
+
+/**
+ * The choice a chart's explanation must name. Null when the chart shows all of
+ * itself; undefined while what it shows can't be explained.
+ */
+export function reportChartChoice(
+  effect: ConnectedReportChart["effect"],
+  {
+    selection,
+    arrived,
+    origin,
+  }: {
+    readonly selection: ReportSelection | null;
+    readonly arrived: ReportPick | null;
+    readonly origin: ReportOrigin | null;
+  },
+): ReportChartChoice | null | undefined {
+  if (effect === "incomplete") return undefined;
+  if (effect !== "filter") return null;
+  if (selection) return { ...selection, run: null };
+  return arrived && origin ? { ...arrived, ...origin } : undefined;
+}
+
+export function explainedChoice(
+  results: readonly ReportResult[],
+  { chart, field, key }: ReportSelection,
+): ExplainedChoice {
+  const source = results.find((each) => each.chart.id === chart);
+  const group =
+    source &&
+    projectReportChart(source).groups.find((each) => each.key === key);
+  return { field, key, label: group?.label ?? null };
+}
+
+/**
+ * The part of a chart a choice leaves, worked out from whole results alone.
+ * `origin` is the run a link was followed from. Null unless the choice's chart
+ * still shows that group and a saved connection or link takes it to this chart.
+ */
+export function chosenReportChart(
+  { report_id, definition, results }: ReportRunContent,
+  chart: string,
+  choice: ReportChartChoice,
+  origin: ReportRunContent | null = null,
+): { result: ReportResult; choice: ExplainedChoice } | null {
+  const linked = choice.run !== null;
+  const from = linked ? origin : { definition, results };
+  const source = from?.results.find((each) => each.chart.id === choice.chart);
+  const selection = source && selectReportGroup(source, choice.key);
+  if (!from || !selection || selection.field !== choice.field) return null;
+  if (
+    linked &&
+    !from.definition.pages?.links.some(
+      (link) => link.from === choice.chart && link.report === report_id,
+    )
+  )
+    return null;
+  const shown = connectReportCharts(
+    { connections: definition.pages?.connections ?? [] },
+    results,
+    linked ? { field: choice.field, key: choice.key } : selection,
+  ).find(({ result }) => result.chart.id === chart);
+  return shown?.effect === "filter"
+    ? { result: shown.result, choice: explainedChoice(from.results, selection) }
+    : null;
+}
+
 export const clearReportSelection = (place: ReportPlace): ReportPlace => ({
   ...place,
   selection: null,

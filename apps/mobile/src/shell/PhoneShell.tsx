@@ -74,6 +74,7 @@ import {
 } from "../ask/chart-scope.ts";
 import { askPmFilters, askPmNote } from "../ask/pm-scope.ts";
 import {
+  askBacklogChange,
   askReviewStands,
   askScopeHere,
   askWholeSite,
@@ -2514,7 +2515,16 @@ function Frame({
               {...backlogReading}
               store={backlogChange}
               onOpenOrder={onOpenOrder}
-              onAskHum={askBacklog}
+              onAskHum={
+                ask
+                  ? (dates) => {
+                      ask.setTyped("");
+                      ask.session.start(
+                        askBacklogChange(dates, backlog.view().filters),
+                      );
+                    }
+                  : undefined
+              }
             />
           ) : null,
         };
