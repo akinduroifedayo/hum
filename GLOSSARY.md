@@ -200,6 +200,9 @@ An optional observation about a change in permitted data. Dismissing it leaves t
 **Ask Hum**:
 The conversation a person opens to ask about Hum data. Its scope identifies the site, source, period and filters the question covers.
 
+**Handover**:
+One person's private summary of a report for the next shift. Its summary lines each show a figure from the report, checked again every time it opens. Its commentary and any note beside a line are the person's own words, which Hum doesn't check against the report.
+
 **Target**:
 One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. A downtime or cost target is entered as a rate, hours a week or an amount a month. A target belongs to the whole site's number, so a number for part of the site, such as one line or one asset, shows none. Say "metric target" where it could be mistaken for a priority's target finish time.
 _Avoid_: Goal, KPI, threshold, benchmark

@@ -426,7 +426,7 @@ export interface ReportRefusal {
     /** The person can't open the replacement, or it can't take the link. */
     | "replacement_refused"
     | "schedule_paused"
-    /** The delivery didn't fail, or its email may have arrived. */
+    /** It didn't fail, may have arrived, or its person may no longer get it. */
     | "not_retryable";
 }
 

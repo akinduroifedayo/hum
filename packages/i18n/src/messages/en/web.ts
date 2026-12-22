@@ -5815,6 +5815,7 @@ export const web = {
   "web.deliveryLog.channel.email": "Email",
   "web.deliveryLog.event.invite": "Invite",
   "web.deliveryLog.event.passwordReset": "Password reset",
+  "web.deliveryLog.event.scheduledReport": "Scheduled report",
   "web.deliveryLog.event.requesterUpdate":
     "My request decided, or a message on it",
   "web.deliveryLog.outsideHum": "Requester (outside Hum)",

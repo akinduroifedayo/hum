@@ -78,6 +78,7 @@ import { createReportBuilderService } from "./report-builder.ts";
 import { createReportDraftAsks } from "./report-draft-asks.ts";
 import { createReportExports } from "./report-exports.ts";
 import { createReportFormulasService } from "./report-formulas.ts";
+import { createReportHandovers } from "./report-handover.ts";
 import { createReportLibraryService } from "./report-library.ts";
 import { createReportOwnershipService } from "./report-ownership.ts";
 import { createReportRuns } from "./report-runs.ts";
@@ -275,8 +276,8 @@ const backlog = createBacklogService({
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
 });
 const pmCompliance = createPmComplianceService({ pool });
-const reportBuilder = createReportBuilderService({ pool });
 const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
+const reportBuilder = createReportBuilderService({ pool });
 
 const services = databaseUrl
   ? {
@@ -385,6 +386,11 @@ const services = databaseUrl
       reportLibrary: createReportLibraryService({ pool }),
       reportOwnership: createReportOwnershipService({ pool }),
       reportRuns,
+      reportHandovers: createReportHandovers({
+        pool,
+        runs: reportRuns,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
       reportExports: createReportExports({ pool, fonts: labelFonts }),
       reportSharing: createReportSharingService({ pool }),
       reportSnapshots: createReportSnapshotsService({ pool }),

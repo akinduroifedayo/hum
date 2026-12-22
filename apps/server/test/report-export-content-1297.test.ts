@@ -14,8 +14,10 @@ import {
   newReportChart,
   newReportChartOptions,
   type PmComplianceCycle,
+  projectReportHandover,
   type ReportChart,
   type ReportResult,
+  readHandoverAnswer,
   reportBacklogResult,
   reportComplianceResult,
   reportCostResult,
@@ -32,6 +34,7 @@ import type { PartUsageReportMovement } from "@hum/session/report-parts";
 import {
   type ReportExportInput,
   reportDetailCsv,
+  reportHandoverPdfContent,
   reportPdfContent,
   reportSummaryCsv,
 } from "../src/report-export-content.ts";
@@ -750,6 +753,66 @@ it("exports a chart's calculation, comparison, pivot and drawn view with its fig
   for (const heading of ["Chart figures", "Pivot table", "Late share"])
     assert.ok(text.includes(heading), heading);
   assert.match(text, /Formula: .*Sum of/);
+});
+
+it("sets a handover's checked lines apart from the words its author typed", () => {
+  const result = ofBacklog(newReportChart(id(9), "backlog_count"), [order(1)]);
+  const run = { id: id(700), report_id: id(800), results: [result] };
+  const [figure] = readHandoverAnswer({ figures: ["f1"] }, run) ?? [];
+  assert.ok(figure);
+  const author = "Sample Owner";
+  const content = () =>
+    reportHandoverPdfContent(input([result]), {
+      author,
+      shown: projectReportHandover(
+        {
+          report_id: run.report_id,
+          summary: [
+            {
+              ...figure,
+              id: id(500),
+              decision: "edited",
+              note: "Really 7\n\nBacklog: 0 work orders",
+            },
+          ],
+          withheld: [
+            { id: id(501), chart: id(9), group: null, reason: "outdated" },
+          ],
+          commentary: "Two people short.",
+        },
+        run,
+      ),
+    });
+  assert.deepEqual(content().blocks, [
+    { kind: "heading", text: "Drafted by Hum" },
+    { kind: "text", text: "Backlog: 1 work order" },
+    { kind: "text", text: "Whole site · Data as of 22 Dec 2026, 09:00" },
+    { kind: "text", text: "Note added by Sample Owner" },
+    {
+      kind: "table",
+      columns: ["Note, not checked against the report · Sample Owner"],
+      rows: [["Really 7"], ["Backlog: 0 work orders"]],
+    },
+    {
+      kind: "text",
+      text: "1 drafted line isn’t shown: Hum couldn’t check its figure against this report",
+    },
+    {
+      kind: "table",
+      columns: ["Commentary, not checked against the report · Sample Owner"],
+      rows: [["Two people short."]],
+    },
+  ]);
+
+  const { title, facts, blocks } = forReader("pseudo", content);
+  const written = blocks.flatMap((block) =>
+    block.kind === "table" ? block.columns : "text" in block ? block.text : [],
+  );
+  const words = [title, ...facts, ...written]
+    .join("\n")
+    .replaceAll(author, " ")
+    .replaceAll("Example Bottling 1", " ");
+  assert.deepEqual(untranslatedWords(words), []);
 });
 
 it("takes every heading from the catalogs", () => {

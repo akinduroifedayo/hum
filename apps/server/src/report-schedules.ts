@@ -232,12 +232,26 @@ const messageOf = (
     aiSummary,
   });
 
+const MAY_STILL_SEND = `NOT m.may_have_left
+  AND s.paused IS NULL AND s.deleted_at IS NULL
+  AND r.deleted_at IS NULL AND r.person_id = s.sender_id
+  AND hum_reads_site(s.site_id, s.sender_id)
+  AND d.person_id = ANY(s.recipient_ids)
+  AND hum_reads_site(s.site_id, d.person_id)
+  AND hum_report_access(r.id, d.person_id) IS NOT NULL
+  AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = d.person_id
+    AND l.deleted_at IS NULL AND l.email = m.recipient_address)`;
+
 /**
- * Asked just before each send: the schedule still runs for its owner, and this
- * person is still on it, may still open the report and signs in with the
- * address it was queued for. An email that may have arrived never goes again.
+ * Asked before a retry and just before each send: the schedule still runs for
+ * its owner, and this person is still on it, may still open the report and
+ * signs in with the address it was queued for. An email that may have arrived
+ * never goes again.
  */
-export async function reportMailLive(db: Db, mail: DueMail): Promise<boolean> {
+export async function reportMailLive(
+  db: Db,
+  mail: Pick<DueMail, "id" | "record_id">,
+): Promise<boolean> {
   await db.query(
     `SELECT 1 FROM report r JOIN report_schedule s ON s.report_id = r.id
      WHERE s.id = $1 FOR SHARE OF r`,
@@ -245,18 +259,11 @@ export async function reportMailLive(db: Db, mail: DueMail): Promise<boolean> {
   );
   const live = await db.query(
     `SELECT 1 FROM report_delivery d
-     JOIN mail_delivery m ON m.id = d.id AND NOT m.may_have_left
+     JOIN mail_delivery m ON m.id = d.id
      JOIN report_schedule s ON s.id = d.schedule_id
      JOIN report r ON r.id = s.report_id
-     JOIN login l ON l.person_id = d.person_id AND l.deleted_at IS NULL
-     WHERE d.id = $1 AND l.email = $2
-       AND s.paused IS NULL AND s.deleted_at IS NULL
-       AND r.deleted_at IS NULL AND r.person_id = s.sender_id
-       AND hum_reads_site(s.site_id, s.sender_id)
-       AND d.person_id = ANY(s.recipient_ids)
-       AND hum_reads_site(s.site_id, d.person_id)
-       AND hum_report_access(r.id, d.person_id) IS NOT NULL`,
-    [mail.id, mail.recipient_address],
+     WHERE d.id = $1 AND ${MAY_STILL_SEND}`,
+    [mail.id],
   );
   return (live.rowCount ?? 0) > 0;
 }
@@ -393,12 +400,14 @@ export function createReportSchedules({
       }
     >(
       `SELECT d.id, d.person_id, p.name, d.run_at, m.last_attempt_at, d.skipped,
-         coalesce(m.outcome = 'failed' AND NOT m.may_have_left, false) AS retryable,
+         coalesce(m.outcome = 'failed' AND ${MAY_STILL_SEND}, false) AS retryable,
          CASE WHEN m.outcome = 'delivered' THEN 'delivered'
               WHEN m.outcome IN ('failed', 'not_sent') THEN 'failed'
               WHEN m.outcome = 'sent' OR q.next_attempt_at IS NOT NULL THEN 'waiting'
               ELSE 'skipped' END AS state
        FROM report_delivery d
+       JOIN report_schedule s ON s.id = d.schedule_id
+       JOIN report r ON r.id = s.report_id
        JOIN person p ON p.id = d.person_id
        LEFT JOIN mail_delivery m ON m.id = d.id
        LEFT JOIN mail_queue q ON q.delivery_id = d.id
@@ -635,7 +644,10 @@ export function createReportSchedules({
           : NOT_FOUND;
       }),
 
-    /** Sends one failed email again, unless it may already have arrived. */
+    /**
+     * Sends one failed email again, unless it may already have arrived or its
+     * person may no longer get it.
+     */
     retry: (
       person: string,
       site: string,
@@ -654,6 +666,8 @@ export function createReportSchedules({
         if (schedule?.report_id !== report || !letter || !known.rowCount)
           return NOT_FOUND;
         if (schedule.paused) return PAUSED;
+        if (!(await reportMailLive(client, { id: delivery, record_id: id })))
+          return NOT_RETRYABLE;
         const queued =
           mail &&
           (await requeueFailedMail(client, mail.secretKey, {

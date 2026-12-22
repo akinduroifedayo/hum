@@ -234,8 +234,9 @@ export function reportCalculationFigures(
   };
 }
 
-function periodOf(
-  { dates }: ReportChart,
+/** The period a chart asks for, its report's shared one if it follows that; null when live. */
+export function reportChartPeriod(
+  { dates }: Pick<ReportChart, "dates">,
   dashboard: ReportDates | null,
 ): ReportPeriod | null {
   switch (dates?.kind) {
@@ -256,7 +257,7 @@ export function reportCalculationDates(
 ): ReportEffectiveDates | null {
   const { calculation } = chart;
   if (!calculation || calculation.comparison.kind === "none") return null;
-  const period = periodOf(chart, dashboard);
+  const period = reportChartPeriod(chart, dashboard);
   return (
     period &&
     resolveReportDates({ period, comparison: calculation.comparison }, clock)

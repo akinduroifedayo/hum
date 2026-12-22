@@ -17,15 +17,37 @@ export type ReportExportFormat = (typeof formats)[number];
 const handoffs = ["preview", "download"] as const;
 export type ReportExportHandoff = (typeof handoffs)[number];
 
-/** One file to make from a ready run: the charts to include, in any order. */
-export interface StartReportExport {
+interface ExportHead {
   readonly id: string;
-  readonly format: ReportExportFormat;
   readonly handoff: ReportExportHandoff;
+}
+/** The charts to include, in any order. */
+export interface StartChartsExport extends ExportHead {
+  readonly format: ReportExportFormat;
   readonly charts: readonly string[];
 }
+/** The person's own handover, by id, as the run supports it. */
+export interface StartHandoverExport extends ExportHead {
+  readonly format: "pdf";
+  readonly handover: string;
+}
+/** One file to make from a ready run. */
+export type StartReportExport = StartChartsExport | StartHandoverExport;
 
 export function parseStartReportExport(body: unknown): StartReportExport {
+  if (isObject(body) && Object.hasOwn(body, "handover")) {
+    const given = exactly(
+      body,
+      ["id", "format", "handoff", "handover"],
+      "format",
+    );
+    return {
+      id: uuidOf(given.id, "id"),
+      format: oneOf(given.format, ["pdf"], "format"),
+      handoff: oneOf(given.handoff, handoffs, "handoff"),
+      handover: uuidOf(given.handover, "handover"),
+    };
+  }
   const given = exactly(body, ["id", "format", "handoff", "charts"], "format");
   const charts = unique(
     listOf(given.charts, (each) => uuidOf(each, "charts"), "charts"),

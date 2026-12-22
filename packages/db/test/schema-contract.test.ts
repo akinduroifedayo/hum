@@ -148,6 +148,8 @@ describe("schema contract", () => {
         "report_folder_share",
         "report_formula",
         "report_grant",
+        "report_handover",
+        "report_handover_line",
         "report_library_entry",
         "report_run",
         "report_schedule",
@@ -222,7 +224,15 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
     assert.deepEqual(await redacted("report_run"), ["content"]);
     assert.deepEqual(await redacted("report_draft"), ["name", "definition"]);
-    assert.deepEqual(await redacted("report_export"), ["content"]);
+    assert.deepEqual(await redacted("report_handover"), ["commentary"]);
+    assert.deepEqual(await redacted("report_handover_line"), [
+      "figure",
+      "note",
+    ]);
+    assert.deepEqual(await redacted("report_export"), [
+      "content",
+      "handover_digest",
+    ]);
   });
 
   describe("a new table", () => {

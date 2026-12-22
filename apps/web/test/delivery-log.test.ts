@@ -59,6 +59,7 @@ function email(over: Partial<EmailDeliveryEntry> = {}): EmailDeliveryEntry {
     recipient: { id: PERSON, name: "Dana Reyes", address: "dana@example.com" },
     outcome: "delivered",
     failure: null,
+    stopped: false,
     attempt_count: 1,
     record: null,
     ...over,
@@ -309,6 +310,27 @@ describe("delivery log rows", () => {
       outcomeView(parsed).detail,
       "Hum stopped before the server answered. Hum didn’t hear whether it left, and tries again while mail service is on.",
     );
+  });
+
+  it("names a scheduled report, and never blames the mail service for one Hum stopped (#1300)", () => {
+    const [row] = parseDeliveryLogPage({
+      entries: [
+        {
+          ...email(),
+          event: "report_schedule",
+          outcome: "not_sent",
+          attempt_count: 0,
+          stopped: true,
+        },
+      ],
+      total: 1,
+      matched: 1,
+      next: null,
+    }).entries;
+    assert.ok(row);
+    assert.equal(eventText(row), "Scheduled report");
+    const { word, detail } = outcomeView(row);
+    assert.deepEqual([word, detail], ["Not sent", null]);
   });
 
   it("marks retries, placeholders and Sealed text", () => {

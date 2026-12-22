@@ -280,6 +280,8 @@ import { mountReportExportRoutes } from "./report-export-routes.ts";
 import type { ReportExportsService } from "./report-exports.ts";
 import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
 import type { ReportFormulasService } from "./report-formulas.ts";
+import type { ReportHandoversService } from "./report-handover.ts";
+import { mountReportHandoverRoutes } from "./report-handover-routes.ts";
 import type { ReportLibraryService } from "./report-library.ts";
 import { mountReportLibraryRoutes } from "./report-library-routes.ts";
 import type { ReportOwnershipService } from "./report-ownership.ts";
@@ -1139,6 +1141,7 @@ export function createApp({
     reportOwnership?: ReportOwnershipService;
     reportRuns?: ReportRunsService;
     sitePerformance?: SitePerformanceService;
+    reportHandovers?: ReportHandoversService;
     reportExports?: ReportExportsService;
     reportSchedules?: ReportSchedulesService;
     reportSharing?: ReportSharingService;
@@ -1233,6 +1236,7 @@ export function createApp({
     reportOwnership,
     reportRuns,
     sitePerformance,
+    reportHandovers,
     reportExports,
     reportSchedules,
     reportSharing,
@@ -3921,6 +3925,7 @@ export function createApp({
   if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (sitePerformance) mountSitePerformanceRoutes(gate.routes, sitePerformance);
+  if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
   if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);

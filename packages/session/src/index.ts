@@ -133,6 +133,7 @@ export * from "./report-export.ts";
 export * from "./report-formula.ts";
 export * from "./report-formula-library.ts";
 export * from "./report-formula-text.ts";
+export * from "./report-handover.ts";
 export * from "./report-library.ts";
 export * from "./report-ownership.ts";
 export * from "./report-pages.ts";

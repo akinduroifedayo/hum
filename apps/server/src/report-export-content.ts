@@ -30,11 +30,14 @@ import {
   type ReportFigure,
   type ReportFilterField,
   type ReportGap,
+  type ReportHandoverLine,
+  type ReportHandoverProjection,
   type ReportPartsChart,
   type ReportProjection,
   type ReportRecordField,
   type ReportReliabilityChart,
   type ReportResult,
+  type ReportUncheckedText,
   reportEvidence,
   sitePhotoTime,
   workOrderStatusLabels,
@@ -889,11 +892,19 @@ function chartBlocks(
   ];
 }
 
+const exportedText = ({ at, timeZone }: ReportExportInput) =>
+  t("server.report-export.exported", {
+    at: sitePhotoTime(at, timeZone),
+    timeZone,
+  });
+const pageText = (page: number, count: number) =>
+  t("server.report-export.page", { page, pages: count });
+
 /** The report as its author arranged it: every written block, and the chosen charts. */
 export function reportPdfContent(
   input: ReportExportInput,
 ): Omit<ReportPdfInput, "fonts"> {
-  const { pages, results, timeZone } = input;
+  const { pages, results } = input;
   const titled = (title: string | null, blocks: ReportPdfBlock[]) =>
     title === null || blocks.length === 0
       ? blocks
@@ -906,13 +917,7 @@ export function reportPdfContent(
   return {
     organisation: input.organisation,
     title: input.name,
-    facts: [
-      input.site,
-      t("server.report-export.exported", {
-        at: sitePhotoTime(input.at, timeZone),
-        timeZone,
-      }),
-    ],
+    facts: [input.site, exportedText(input)],
     blocks: pages
       ? pages.tabs.flatMap((tab) =>
           titled(
@@ -923,7 +928,96 @@ export function reportPdfContent(
           ),
         )
       : results.flatMap((result) => chartBlocks(input, result)),
-    pageText: (page, count) =>
-      t("server.report-export.page", { page, pages: count }),
+    pageText,
+  };
+}
+
+/** A handover its author exports, checked against the run it is made from. */
+export interface ReportHandoverExport {
+  author: string;
+  shown: ReportHandoverProjection;
+}
+
+/**
+ * A person's words in a ruled box under their label, one row per paragraph,
+ * so no line break in them can pass for a line Hum wrote.
+ */
+const personWords = (
+  { label, text }: ReportUncheckedText,
+  name: string | null,
+): ReportPdfBlock => ({
+  kind: "table",
+  columns: [
+    name === null
+      ? label
+      : t("server.report-handover.writtenBy", { label, name }),
+  ],
+  rows: text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => [line]),
+});
+
+function decisionText(
+  decision: ReportHandoverLine["decision"],
+  name: string,
+): string {
+  switch (decision) {
+    case "drafted":
+      return t("server.report-handover.decision.drafted");
+    case "confirmed":
+      return t("server.report-handover.decision.confirmed", { name });
+    case "edited":
+      return t("server.report-handover.decision.edited", { name });
+  }
+}
+
+/**
+ * The checked lines, each with what its figure covers, then the person's
+ * words apart. The report's own written blocks stay out: nobody checked them.
+ */
+export function reportHandoverPdfContent(
+  input: ReportExportInput,
+  { author, shown }: ReportHandoverExport,
+): Omit<ReportPdfInput, "fonts"> {
+  const line = (text: string): ReportPdfBlock => ({ kind: "text", text });
+  const covers = (chart: string): ReportPdfBlock[] => {
+    const result = input.results.find((each) => each.chart.id === chart);
+    if (!result) return [];
+    const { scope, filters, asOf } = chartFacts(input, result);
+    const dated = t("server.report-export.asOf", { at: asOf });
+    return [line([scope, ...filters, dated].join(" · "))];
+  };
+  const { summary, withheld, commentary } = shown;
+  const blocks: ReportPdfBlock[] = [
+    ...(summary
+      ? [
+          { kind: "heading" as const, text: summary.label },
+          ...summary.statements.flatMap((each) => [
+            line(each.checked.text),
+            ...covers(each.chart),
+            line(decisionText(each.decision, author)),
+            ...(each.chart_title ? [personWords(each.chart_title, null)] : []),
+            ...(each.note ? [personWords(each.note, author)] : []),
+          ]),
+        ]
+      : []),
+    ...(withheld.length > 0
+      ? [line(t("server.report-handover.withheld", { count: withheld.length }))]
+      : []),
+    ...(commentary ? [personWords(commentary, author)] : []),
+  ];
+  return {
+    organisation: input.organisation,
+    title: t("server.report-handover.title"),
+    facts: [
+      input.site,
+      t("server.report-handover.report", { name: input.name }),
+      t("server.report-handover.author", { name: author }),
+      exportedText(input),
+    ],
+    blocks:
+      blocks.length > 0 ? blocks : [line(t("server.report-handover.empty"))],
+    pageText,
   };
 }

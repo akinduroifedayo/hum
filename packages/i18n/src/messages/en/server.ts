@@ -1212,6 +1212,19 @@ export const server = {
   "server.report-export.column.reason": "Reason",
   "server.report-export.column.counted": "Counted in the figure",
   "server.report-export.column.note": "Note",
+  "server.report-handover.title": "Report handover",
+  "server.report-handover.report": "Report: {name}",
+  "server.report-handover.author": "Handover by {name}",
+  "server.report-handover.decision.drafted": "Not reviewed by a person yet",
+  "server.report-handover.decision.confirmed": "Confirmed by {name}",
+  "server.report-handover.decision.edited": "Note added by {name}",
+  "server.report-handover.writtenBy": "{label} · {name}",
+  "server.report-handover.withheld": {
+    one: "{count} drafted line isn’t shown: Hum couldn’t check its figure against this report",
+    other:
+      "{count} drafted lines aren’t shown: Hum couldn’t check their figures against this report",
+  },
+  "server.report-handover.empty": "This handover has no lines or commentary",
   "server.mailService.testSubject": "Hum mail service test",
   "server.mailService.testBody":
     "This test email was requested from Mail service in Hum.",

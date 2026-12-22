@@ -24,6 +24,23 @@ it("reads which charts to export, and how", () => {
     assert.equal(parseStartReportExport({ ...asked, format }).format, format);
 });
 
+it("reads a handover to export, as a PDF and without charts of its own", () => {
+  const { charts, ...head } = asked;
+  const handover = { ...head, handover: id(7) };
+  assert.deepEqual(parseStartReportExport(handover), handover);
+  for (const [change, field] of [
+    [{ format: "summary_csv" }, "format"],
+    [{ format: "detail_csv" }, "format"],
+    [{ handover: "first" }, "handover"],
+    [{ handover: null }, "handover"],
+    [{ charts }, "format"],
+  ] as const)
+    assert.throws(
+      () => parseStartReportExport({ ...handover, ...change }),
+      (err) => err instanceof ReportProblem && err.field === field,
+    );
+});
+
 it("reads how an export is going, and refuses one that contradicts itself", () => {
   const at = "2026-12-22T08:00:00.000Z";
   const going = {

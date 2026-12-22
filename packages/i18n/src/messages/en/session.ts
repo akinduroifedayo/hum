@@ -1034,6 +1034,24 @@ export const session = {
   "session.backlog.noneMissing": "Every work order has an estimate",
   "session.backlog.noneMissingSubset":
     "Every matching work order has an estimate",
+  "session.report-handover.draftedByHum": "Drafted by Hum",
+  "session.report-handover.commentary":
+    "Commentary, not checked against the report",
+  "session.report-handover.note": "Note, not checked against the report",
+  "session.report-handover.chartTitle":
+    "Chart title, not checked against the report",
+  "session.report-handover.backlogCount": "Backlog",
+  "session.report-handover.backlogHours": "Backlog labour hours",
+  "session.report-handover.pmCompliance": "PM compliance",
+  "session.report-handover.filtered": "{name} (filtered)",
+  "session.report-handover.period": "{name}, {from} to {to}",
+  "session.report-handover.noGroup": "Not set",
+  "session.report-handover.statement": "{name}: {figure}",
+  "session.report-handover.partialHours": "{hours}, {missing}",
+  "session.report-handover.onTime": {
+    one: "{percent}% of {count} due cycle on time",
+    other: "{percent}% of {count} due cycles on time",
+  },
   "session.reportChart.personalReference": "Personal reference: {label}",
   "session.reportChart.problem.notOffered":
     "This measure can’t be drawn this way yet. Show it as a number, bars or a table.",

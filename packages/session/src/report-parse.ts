@@ -23,6 +23,7 @@ export type ReportField =
   | "source"
   | "access"
   | "request"
+  | "handover"
   | "audience"
   | "favorite"
   | "tags"

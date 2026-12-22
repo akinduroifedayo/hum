@@ -69,8 +69,12 @@ export interface EmailFailure {
   server: string | null;
 }
 
-/** Account emails from the mail service are sends with their own event. */
-export type EmailEvent = NotificationKind | "invite" | "password_reset";
+/** Account emails and scheduled reports are sends with their own event. */
+export type EmailEvent =
+  | NotificationKind
+  | "invite"
+  | "password_reset"
+  | "report_schedule";
 
 interface DeliverySend {
   id: string;
@@ -96,6 +100,8 @@ export interface EmailDeliveryEntry extends DeliverySend {
   recipient: { id: string | null; name: string | null; address: string | null };
   outcome: DeliveryOutcome;
   failure: EmailFailure | null;
+  /** Hum's check before the first attempt stopped it, not the mail service being off. */
+  stopped: boolean;
 }
 
 export type DeliveryEntry = PushDeliveryEntry | EmailDeliveryEntry;
@@ -221,7 +227,8 @@ export function parseEmailFailure(
 }
 
 function parseEmailEvent(v: unknown): EmailEvent | null {
-  if (v === "invite" || v === "password_reset") return v;
+  if (v === "invite" || v === "password_reset" || v === "report_schedule")
+    return v;
   return isNotificationKind(v) ? v : null;
 }
 
@@ -274,6 +281,7 @@ function parseEmail(
     },
     outcome: v.outcome,
     failure: v.outcome === "failed" ? parseEmailFailure(v) : null,
+    stopped: v.stopped === true,
   };
 }
 
