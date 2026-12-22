@@ -242,6 +242,9 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/report-drafts/:id/publish": read,
   "GET /api/sites/:siteId/report-templates": read,
   "PUT /api/sites/:siteId/report-templates/:id": read,
+  // A person's own formulas, held to them by `report-formulas.ts`.
+  "GET /api/sites/:siteId/report-formulas": read,
+  "PUT /api/sites/:siteId/report-formulas/:id": read,
   "POST /api/sites/:siteId/report-runs": read,
   "GET /api/sites/:siteId/report-runs/:id": read,
   "GET /api/sites/:siteId/report-runs/:id/evidence": read,
