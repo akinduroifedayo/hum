@@ -281,6 +281,31 @@
   margin: 0;
 }
 
+.pmc-change {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-2xl);
+}
+.pmc-change + .pmc-change {
+  border-top: 1px solid var(--border-hairline);
+}
+.pmc-change :is(h3, p, ul) {
+  margin: 0;
+}
+.pmc-change ul {
+  padding-inline-start: var(--space-xl);
+}
+.pmc-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.pmc-change-actions > .hum-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .pmc-band {
   display: flex;
   align-items: baseline;
@@ -850,6 +875,7 @@ details.pmc-cycles-note {
   .pmc-card,
   .pmc-plate-head,
   .pmc-plate-foot,
+  .pmc-change,
   .pmc-off-row {
     padding-inline: var(--space-lg);
   }
@@ -888,6 +914,7 @@ details.pmc-cycles-note {
   .pmc-dates-fields {
     grid-template-columns: 1fr;
   }
+  .pmc-change-actions > .hum-input,
   .pmc-dates-fields .hum-input {
     min-height: 44px;
   }

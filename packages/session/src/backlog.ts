@@ -51,9 +51,9 @@ export interface BacklogOrder
   planned_headcount: number | null;
   labour_hours_override: number | null;
   asset: BacklogPlace | null;
-  /** The site's top location first, down to where the work is. */
+  /** The site's top location first, down to where the work is. Empty only in a comparison, when it wasn't recorded. */
   locations: BacklogPlace[];
-  /** The lead, the others and the crew's members, each person once. */
+  /** The lead, the others and the crew's members, each person once. A comparison leaves out those it has no record of. */
   assigned: BacklogPerson[];
 }
 
@@ -180,6 +180,22 @@ export function parseBacklog(body: unknown): Backlog {
     definition: str(body.definition, "definition"),
     orders,
     limits: parseBacklogLimits(body.limits),
+  };
+}
+
+export function parseBacklogAnswer(body: unknown): BacklogAnswer {
+  if (!isObject(body) || body.state !== "unavailable")
+    return parseBacklog(body);
+  const { reason } = body;
+  if (reason !== "before_history" && reason !== "incomplete_history")
+    throw new SessionViewError("reason is not a reason");
+  return {
+    state: "unavailable",
+    site_id: str(body.site_id, "site_id"),
+    as_of: str(body.as_of, "as_of"),
+    definition: str(body.definition, "definition"),
+    reason,
+    recorded_from: strOrNull(body.recorded_from, "recorded_from"),
   };
 }
 
