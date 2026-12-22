@@ -310,8 +310,12 @@ export interface WorkOrderChoices {
   scroll: { list: number; queue: number };
 }
 
-/** The board to open once: the queue, the week, or the week with its recovery plan (#1265). */
-export type WorkOrdersOpening = boolean | "week" | { recoveryWeek: string };
+/** The board to open once: the queue, its new work order form (#1285), the week, or the week with its recovery plan (#1265). */
+export type WorkOrdersOpening =
+  | boolean
+  | "new"
+  | "week"
+  | { recoveryWeek: string };
 
 export interface WorkOrdersPageProps {
   reservationClient?: ReservationClient;
@@ -605,9 +609,11 @@ export function WorkOrdersPage({
         ? workOrdersOpening.recoveryWeek
         : null;
     setRecovery(week === null ? null : { week, started: false });
-    setBoard(workOrdersOpening === true ? "work_orders" : "week");
+    const creating = workOrdersOpening === "new";
+    setBoard(workOrdersOpening === true || creating ? "work_orders" : "week");
+    if (creating && online && may("planWorkOrders")) setDialog({ kind: "new" });
     onWorkOrdersOpened?.();
-  }, [workOrdersOpening, onWorkOrdersOpened]);
+  }, [workOrdersOpening, onWorkOrdersOpened, online, may]);
 
   useEffect(() => {
     setPopover(false);

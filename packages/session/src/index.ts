@@ -38,6 +38,7 @@ export * from "./flags.ts";
 export * from "./guests.ts";
 export * from "./home-layout.ts";
 export * from "./home-pin.ts";
+export * from "./home-shortcuts.ts";
 export * from "./hum-mark.ts";
 export * from "./labels.ts";
 export * from "./labour-cost.ts";
