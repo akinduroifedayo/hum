@@ -47,7 +47,7 @@ it("saves, recovers, publishes and discards a draft", async () => {
     value: published,
   });
   const discarding = api(204, null);
-  assert.deepEqual(await discarding.reports.discardDraft("s 1", id), {
+  assert.deepEqual(await discarding.reports.discardDraft("s 1", id, 1), {
     ok: true,
     value: undefined,
   });
@@ -63,9 +63,17 @@ it("saves, recovers, publishes and discards a draft", async () => {
       ["PUT", one, asked],
       ["GET", "/api/sites/s%201/report-drafts", null],
       ["POST", `${one}/publish`, { revision: 1 }],
-      ["DELETE", one, {}],
+      ["DELETE", `${one}?revision=1`, {}],
     ],
   );
+});
+
+it("says when a newer draft kept a discard from landing", async () => {
+  const { reports } = api(409, { error: "changed" });
+  assert.deepEqual(await reports.discardDraft("s1", id, 1), {
+    ok: false,
+    error: { error: "changed" },
+  });
 });
 
 it("lists, gives and takes back one person's access", async () => {

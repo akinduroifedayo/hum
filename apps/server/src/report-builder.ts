@@ -637,10 +637,12 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         (base, published) => base === published,
       ),
 
+    /** Removes this revision of the draft, never a newer one. A repeat is safe. */
     discardDraft: (
       person: string,
       site: string,
       id: string,
+      revision: number,
     ): Promise<{ removed: true } | ReportRefusal> =>
       withActor(pool, person, async (tx) => {
         const { client } = tx;
@@ -648,9 +650,10 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         if (!held) return NOT_FOUND;
         const { rows } = await client.query<{
           report_id: string;
+          version: number;
           removed: boolean;
         }>(
-          `SELECT report_id, deleted_at IS NOT NULL AS removed
+          `SELECT report_id, version, deleted_at IS NOT NULL AS removed
            FROM report_draft
            WHERE id = $1 AND site_id = $2 AND person_id = $3 FOR UPDATE`,
           [id, site, person],
@@ -660,6 +663,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         const target = await editable(client, person, site, row.report_id);
         if ("error" in target) return target;
         if (!row.removed) {
+          if (row.version !== revision) return CHANGED;
           await actAs(tx, held, "readSiteRecords");
           await removeRecord(tx, "report_draft", id);
         }

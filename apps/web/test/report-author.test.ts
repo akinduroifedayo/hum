@@ -5,6 +5,7 @@ import {
   type ReportRun,
   type SavedReport,
   type SavedReportDraft,
+  sameReportContent,
 } from "@hum/session";
 import { renameReport } from "../src/reports/builder/builder-edits.ts";
 import {
@@ -51,6 +52,8 @@ function server(start: {
     runs: [] as string[],
     cancelled: [] as string[],
     offline: false,
+    /** The next save lands, but its answer is lost. */
+    loseAnswer: false,
     finish: true,
   };
   const api: ReportAuthorApi = {
@@ -62,14 +65,23 @@ function server(start: {
     async saveDraft(_site, draft, content) {
       if (state.offline) return refused("no_connection");
       const before = state.drafts.find((each) => each.id === draft);
+      if (before?.base === content.base && sameReportContent(before, content))
+        return okay(before);
       if ((before?.revision ?? 0) !== content.revision)
         return refused("changed");
       const saved = { ...content, id: draft, revision: content.revision + 1 };
       state.drafts = [saved];
       state.saves += 1;
+      if (state.loseAnswer) {
+        state.loseAnswer = false;
+        return refused("no_connection");
+      }
       return okay(saved);
     },
-    async discardDraft(_site, draft) {
+    async discardDraft(_site, draft, revision) {
+      if (state.offline) return refused("no_connection");
+      const before = state.drafts.find((each) => each.id === draft);
+      if (before && before.revision !== revision) return refused("changed");
       state.drafts = state.drafts.filter((each) => each.id !== draft);
       return okay(undefined);
     },
@@ -111,8 +123,15 @@ async function edit(
   target: ReportAuthorTarget,
   start: Parameters<typeof server>[0],
 ) {
-  const { api, state } = server(start);
-  let n = 100;
+  return openOn(server(start), target);
+}
+
+async function openOn(
+  { api, state }: ReturnType<typeof server>,
+  target: ReportAuthorTarget,
+  firstId = 100,
+) {
+  let n = firstId;
   const newId = () => id(n++);
   const opened = await openReportAuthor({ site: "s1", target, api, newId });
   assert.ok(opened.ok);
@@ -224,6 +243,136 @@ describe("editing a report", () => {
     assert.equal(state.saves, 0);
     assert.equal(author.current().incomplete, "needs_chart");
     assert.equal(await author.publish(), null);
+  });
+});
+
+const firstDraft: SavedReportDraft = {
+  id: id(9),
+  report_id: REPORT,
+  base: 3,
+  revision: 1,
+  name: "First",
+  definition,
+};
+
+describe("one draft open in two tabs", () => {
+  const twoTabs = async () => {
+    const shared = server({ report: published, drafts: [firstDraft] });
+    const here = await openOn(shared, theReport, 100);
+    const there = await openOn(shared, theReport, 200);
+    return { state: shared.state, here, there };
+  };
+
+  it("keeps the newer save when the older tab discards", async () => {
+    const { state, here, there } = await twoTabs();
+    there.rename("Second");
+    assert.equal(await there.author.finish(), true);
+    assert.equal(state.drafts[0]?.revision, 2);
+
+    assert.equal(await here.author.discard(), true);
+    assert.equal(here.author.current().problem, "changed");
+    assert.equal(here.author.current().saving, false);
+    assert.equal(state.drafts[0]?.name, "Second");
+
+    assert.equal(await here.author.settle("theirs"), true);
+    assert.equal(here.author.session.current().edits.present.name, "Second");
+    assert.equal(await here.author.discard(), true);
+    assert.deepEqual(state.drafts, []);
+    await settled();
+  });
+
+  it("keeps a newer save when the author picks the published version", async () => {
+    const { state, here, there } = await twoTabs();
+    state.report = { ...published, name: "Theirs", revision: 4 };
+    assert.equal(await here.author.publish(), null);
+    assert.equal(here.author.current().problem, "published_since");
+    there.rename("Second");
+    assert.equal(await there.author.finish(), true);
+
+    assert.equal(await here.author.settle("theirs"), false);
+    assert.equal(here.author.current().problem, "changed");
+    assert.equal(state.drafts[0]?.name, "Second");
+  });
+});
+
+describe("discarding when answers go missing", () => {
+  it("discards its own save that landed without an answer", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    state.loseAnswer = true;
+    rename("Landed");
+    assert.equal(await author.finish(), false);
+    assert.equal(state.drafts[0]?.revision, 1);
+
+    assert.equal(await author.discard(), true);
+    assert.equal(author.current().problem, null);
+    assert.deepEqual(state.drafts, []);
+    assert.equal(author.session.current().edits.present.name, "Open work");
+    await settled();
+  });
+
+  it("keeps the draft and the words on screen when a discard fails", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Kept");
+    assert.equal(await author.finish(), true);
+    state.offline = true;
+    assert.equal(await author.discard(), true);
+    assert.equal(author.current().problem, "no_connection");
+    assert.equal(author.session.current().edits.present.name, "Kept");
+    assert.equal(state.drafts[0]?.name, "Kept");
+  });
+});
+
+describe("leaving a report", () => {
+  it("says a change would be lost until its save lands", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    assert.equal(author.unsaved(), false);
+    state.offline = true;
+    rename("Offline");
+    assert.equal(author.unsaved(), true);
+    assert.equal(await author.finish(), false);
+    state.offline = false;
+    assert.equal(await author.finish(), true);
+    assert.equal(author.unsaved(), false);
+    assert.equal(state.drafts[0]?.name, "Offline");
+  });
+
+  it("saves a change made while an older one is saving", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Older");
+    const finishing = author.finish();
+    await Promise.resolve();
+    rename("Latest");
+    assert.equal(await finishing, true);
+    assert.equal(state.drafts[0]?.name, "Latest");
+  });
+
+  it("reports a change lost with the screen, unless the person agreed", async () => {
+    for (const agreed of [false, true]) {
+      const { author, state, rename } = await edit(theReport, {
+        report: published,
+      });
+      state.offline = true;
+      rename("Lost");
+      if (agreed) author.forgo();
+      assert.equal(await author.leave(), agreed);
+    }
+  });
+
+  it("doesn't hold a new report nobody has changed", async () => {
+    const { author } = await edit(
+      { kind: "new", name: "Blank", definition: { charts: [] } },
+      {},
+    );
+    assert.equal(author.unsaved(), false);
+    assert.equal(await author.leave(), true);
   });
 });
 

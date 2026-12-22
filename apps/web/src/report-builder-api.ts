@@ -88,9 +88,11 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
         { method: "PUT", body: draft },
         parseSavedReportDraft,
       ),
-    discardDraft: (site: string, id: string) =>
+    /** Discards only this revision; `changed` means a newer one was kept. */
+    discardDraft: (site: string, id: string, revision: number) =>
       call(
-        at(site, "report-drafts", id),
+        // i18n-ignore: an API path
+        `${at(site, "report-drafts", id)}?revision=${revision}`,
         { method: "DELETE" },
         () => undefined,
       ),

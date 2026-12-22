@@ -246,6 +246,7 @@ export function createReportAuthor({
   let seen = session.current().edits.present;
   let edits = 0;
   let disposed = false;
+  let forgone = false;
   let queue: Promise<unknown> = Promise.resolve();
 
   let wanted = 0;
@@ -266,6 +267,11 @@ export function createReportAuthor({
 
   const present = () => session.current().edits.present;
   const closed = () => session.current().closed;
+  const unsaved = (): boolean => {
+    if (closed()) return false;
+    if (kept === null) return session.current().edits.past.length > 0;
+    return unanswered !== null || !sameReportContent(kept, present());
+  };
 
   function build(): ReportAuthorState {
     const current = session.current();
@@ -308,6 +314,7 @@ export function createReportAuthor({
     const next = present();
     if (next !== seen) {
       seen = next;
+      forgone = false;
       saveSoon();
     }
     set();
@@ -394,6 +401,22 @@ export function createReportAuthor({
     own.problem === "published_since" ||
     own.problem === "access_refused";
 
+  async function sendDraft(content: ReportContent) {
+    const answer = await api.saveDraft(site, draft.id, {
+      ...contentOf(content),
+      report_id: start.report_id,
+      base,
+      revision: draft.revision,
+    });
+    if (closed()) return answer;
+    if (answer.ok) {
+      unanswered = null;
+      draft = { id: draft.id, revision: answer.value.revision };
+      kept = content;
+    } else if (mayHaveLanded(answer.error.error)) unanswered = content;
+    return answer;
+  }
+
   /** True once the draft or the published report holds everything on screen. */
   async function saveAll(): Promise<boolean> {
     if (closed() || stopped()) return false;
@@ -410,20 +433,9 @@ export function createReportAuthor({
         return false;
       }
       set({ saving: true, problem: null });
-      const answer = await api.saveDraft(site, draft.id, {
-        ...contentOf(content),
-        report_id: start.report_id,
-        base,
-        revision: draft.revision,
-      });
+      const answer = await sendDraft(content);
       if (closed()) return false;
-      if (!answer.ok) {
-        if (mayHaveLanded(answer.error.error)) unanswered = content;
-        return refuseWrite(answer.error.error);
-      }
-      unanswered = null;
-      draft = { id: draft.id, revision: answer.value.revision };
-      kept = content;
+      if (!answer.ok) return refuseWrite(answer.error.error);
     }
     set({ saving: false, problem: null });
     return true;
@@ -476,14 +488,23 @@ export function createReportAuthor({
     preview();
   }
 
-  /** Back to what readers see. False when nothing was ever published, and the session ends. */
+  /**
+   * Back to what readers see. False when nothing was ever published, and the
+   * session ends. A newer draft saved elsewhere stays, as a `changed` problem.
+   * A save with no answer goes again first, to learn the revision it made.
+   */
   async function discardNow(): Promise<boolean> {
     if (closed()) return false;
     edits += 1;
     const onServer = draft.revision > 0 || unanswered !== null;
     if (onServer) {
       set({ saving: true });
-      const gone = await api.discardDraft(site, draft.id);
+      const resent = unanswered && (await sendDraft(unanswered));
+      if (closed()) return false;
+      const gone =
+        resent && !resent.ok
+          ? resent
+          : await api.discardDraft(site, draft.id, draft.revision);
       if (closed()) return false;
       if (!gone.ok && gone.error.error !== "not_found") {
         refuse(gone.error.error);
@@ -525,6 +546,10 @@ export function createReportAuthor({
       return refuse(opened.error.error);
     const report = opened.ok ? opened.value : null;
     if (report?.access === "viewer") return refuse("access_refused");
+    const newer =
+      other !== null &&
+      (other.id !== draft.id || other.revision !== draft.revision);
+    if (published_since && newer) return refuse("changed");
 
     unanswered = null;
     publishUnanswered = null;
@@ -552,7 +577,7 @@ export function createReportAuthor({
       return false;
     }
     if (other) {
-      const gone = await api.discardDraft(site, other.id);
+      const gone = await api.discardDraft(site, other.id, other.revision);
       if (closed()) return false;
       if (!gone.ok && gone.error.error !== "not_found")
         return refuse(gone.error.error);
@@ -723,11 +748,29 @@ export function createReportAuthor({
       await session.previewFormula();
     },
 
-    /** Leaves the screen: the last change is still saved, and no run is left going. */
+    /** Whether leaving now would lose a change. */
+    unsaved,
+
+    /** Saves the latest change, and stays open. False when leaving would lose it. */
+    async finish(): Promise<boolean> {
+      await flush();
+      return !unsaved();
+    },
+
+    /** The person agreed to lose what couldn't be saved. A new change takes it back. */
+    forgo() {
+      forgone = true;
+    },
+
+    /**
+     * Leaves the screen: the last change is still saved, and no run is left
+     * going. False when a change was lost that the person didn't agree to lose.
+     */
     async leave(): Promise<boolean> {
       edits += 1;
       disposed = true;
-      return flush();
+      await flush();
+      return forgone || !unsaved();
     },
 
     /** Forgets everything, for a sign-out or a change of site. */

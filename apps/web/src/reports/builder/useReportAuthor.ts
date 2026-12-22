@@ -8,6 +8,7 @@ import {
   type ReportAuthorState,
   type ReportAuthorTarget,
 } from "./report-author.ts";
+import { commitTyping } from "./report-leave.ts";
 
 export interface OpenReportAuthor {
   state: "open";
@@ -38,21 +39,24 @@ export const editorOf =
 /**
  * One editing session for a screen. It opens the report or its recovered draft,
  * runs a first preview and saves the last change when the screen goes away.
- * Null opens nothing.
+ * Null opens nothing. `useReportLeave` holds a move away until that save lands;
+ * `onUnsaved` hears of a screen that went away without it and lost a change.
  */
 export function useReportAuthor({
   site,
   target,
   api,
+  onUnsaved,
 }: {
   site: string;
   target: ReportAuthorTarget | null;
   api: ReportAuthorApi;
+  onUnsaved?: () => void;
 }): ReportAuthorView | null {
   const [held, setHeld] = useState<Held>({ state: "opening" });
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef({ target, api });
-  latest.current = { target, api };
+  const latest = useRef({ target, api, onUnsaved });
+  latest.current = { target, api, onUnsaved };
   const wanted = target && JSON.stringify([site, target, attempt]);
 
   useEffect(() => {
@@ -85,12 +89,13 @@ export function useReportAuthor({
     );
     return () => {
       gone = true;
-      void author?.leave();
+      void author?.leave().then((safe) => {
+        if (!safe) latest.current.onUnsaved?.();
+      });
     };
   }, [site, wanted]);
 
   const author = held.state === "open" ? held.author : null;
-  const unsaved = held.state === "open" && held.now.changed && !held.now.saved;
 
   useEffect(() => {
     if (!author) return;
@@ -100,11 +105,14 @@ export function useReportAuthor({
   }, [author]);
 
   useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    if (!author) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      commitTyping();
+      if (author.unsaved()) event.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  }, [author]);
 
   const edit = useCallback<ReportEdit>(
     (change) => {

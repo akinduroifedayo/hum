@@ -114,6 +114,8 @@ async function drafted(who: Who, report: Report, over: object = {}) {
   assert.equal(res.status, 200, JSON.stringify(res.body));
   return parseSavedReportDraft(res.body);
 }
+const discard = (who: Who, id: string, revision = 1) =>
+  call(who, "DELETE", `report-drafts/${id}?revision=${revision}`);
 const publish = (who: Who, id: string, revision = 1) =>
   call(who, "POST", `report-drafts/${id}/publish`, { revision });
 const open = (who: Who, id: string) => call(who, "GET", `reports/${id}`);
@@ -164,11 +166,7 @@ it("recovers an autosaved draft that only its author sees", async () => {
   for (const who of ["reader", "admin"] as const) {
     assert.deepEqual(await draftsOf(who, report.id), []);
     answers(await publish(who, draft.id, 2), 404, "not_found");
-    answers(
-      await call(who, "DELETE", `report-drafts/${draft.id}`),
-      404,
-      "not_found",
-    );
+    answers(await discard(who, draft.id, 2), 404, "not_found");
   }
   const audited = await h.pool.query<{ name: string; definition: string }>(
     `SELECT after_value ->> 'name' AS name,
@@ -195,15 +193,58 @@ it("repeats an autosave safely and never overwrites a newer one", async () => {
   const ahead = await saveDraft("owner", await newReport(), { base: 2 });
   answers(ahead, 409, "changed");
 
-  const gone = () => call("owner", "DELETE", `report-drafts/${draft.id}`);
-  assert.equal((await gone()).status, 204);
-  assert.equal((await gone()).status, 204);
+  assert.equal((await discard("owner", draft.id)).status, 204);
+  assert.equal((await discard("owner", draft.id)).status, 204);
   assert.deepEqual(await draftsOf("owner", report.id), []);
   answers(
     await saveDraft("owner", report, { revision: 1 }, draft.id),
     404,
     "not_found",
   );
+});
+
+it("never discards a draft revision the person hasn't seen", async () => {
+  const report = await newReport();
+  const draft = await drafted("owner", report);
+  const over = { name: "Saved elsewhere", revision: 1 };
+  const elsewhere = await saveDraft("owner", report, over, draft.id);
+  const newer = parseSavedReportDraft(elsewhere.body);
+  answers(await discard("owner", draft.id, 1), 409, "changed");
+  answers(await discard("owner", draft.id, 3), 409, "changed");
+  assert.deepEqual(await draftsOf("owner", report.id), [newer]);
+
+  for (const query of ["", "?revision=", "?revision=0", "?revision=two"]) {
+    const res = await call(
+      "owner",
+      "DELETE",
+      `report-drafts/${draft.id}${query}`,
+    );
+    assert.deepEqual(
+      [res.status, res.body],
+      [400, { error: "bad_request", field: "revision" }],
+    );
+  }
+  assert.deepEqual(await draftsOf("owner", report.id), [newer]);
+  assert.equal((await discard("owner", draft.id, 2)).status, 204);
+  assert.deepEqual(await draftsOf("owner", report.id), []);
+});
+
+it("lets one of a save and a discard of the same revision win", async () => {
+  const report = await newReport();
+  const draft = await drafted("owner", report);
+  const [saved, gone] = await Promise.all([
+    saveDraft("owner", report, { name: "Racing", revision: 1 }, draft.id),
+    discard("owner", draft.id, 1),
+  ]);
+  const left = await draftsOf("owner", report.id);
+  if (saved.status === 200) {
+    answers(gone, 409, "changed");
+    assert.deepEqual(left, [parseSavedReportDraft(saved.body)]);
+  } else {
+    answers(saved, 404, "not_found");
+    assert.equal(gone.status, 204);
+    assert.deepEqual(left, []);
+  }
 });
 
 it("shows viewers the prior version until it is published", async () => {
@@ -438,7 +479,7 @@ it("cuts off a revoked person at once: reads, writes, runs and past results", as
     await saveView(),
     await saveDraft("reader", report, {}, draft.id),
     await publish("reader", draft.id),
-    await call("reader", "DELETE", `report-drafts/${draft.id}`),
+    await discard("reader", draft.id),
     await call("reader", "GET", `report-runs/${done.id}`),
     await call("reader", "GET", `report-runs/${preview.id}`),
     await evidence(done.id),

@@ -50,6 +50,7 @@ import {
   type ReportAuthorView,
   useReportAuthor,
 } from "./useReportAuthor.ts";
+import { type ReportLeaveGuard, useReportLeave } from "./useReportLeave.ts";
 
 export type ReportBuilderApi = ReportAuthorApi &
   Pick<ReturnType<typeof createReportBuilderApi>, "list">;
@@ -66,6 +67,8 @@ interface BuilderProps {
   onClose: () => void;
   /** Opens the report just published. */
   onOpenReport?: (report: SavedReport) => void;
+  /** Filled while a report is open, so the Shell's own moves wait for its save. */
+  leaveGuard?: ReportLeaveGuard;
 }
 
 function Workspace({
@@ -76,6 +79,7 @@ function Workspace({
   timeZone,
   onClose,
   onOpenReport,
+  leaveGuard,
 }: BuilderProps & {
   open: OpenReportAuthor;
   api: ReportBuilderApi;
@@ -92,7 +96,10 @@ function Workspace({
   );
   const [tabId, setTabId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("chart");
-  const [asking, setAsking] = useState<DiscardOf | null>(null);
+  const [asking, setAsking] = useState<Exclude<DiscardOf, "leave"> | null>(
+    null,
+  );
+  const leaving = useReportLeave(author, leaveGuard);
   const [done, setDone] = useState<SavedReport | null>(null);
   const records = useReportRecords(site, loaders);
   const targets = useLinkTargets(site, now.published?.id ?? null, api.list);
@@ -141,21 +148,16 @@ function Workspace({
     setAsking(null);
     if (!(await author.discard())) onClose();
   };
-  const leave = () => {
-    const { saved, problem, incomplete, draft } = author.current();
-    const lost =
-      !saved &&
-      draft.edits.past.length > 0 &&
-      (problem !== null || incomplete !== null);
-    if (lost) setAsking("leave");
-    else onClose();
-  };
   const nothingToDiscard = !now.changed && now.published !== null;
 
   return (
     <div className="rb-builder">
       <header className="rb-builder-head">
-        <button type="button" className="rb-text-btn" onClick={leave}>
+        <button
+          type="button"
+          className="rb-text-btn"
+          onClick={() => leaving.leave(onClose)}
+        >
           {t("web.report-builder.back")}
         </button>
         <h1 className="sr-only">
@@ -223,7 +225,7 @@ function Workspace({
             <button
               type="button"
               className="rb-text-btn"
-              onClick={() => onOpenReport(done)}
+              onClick={() => leaving.leave(() => onOpenReport(done))}
             >
               {t("web.report-builder.published.open")}
             </button>
@@ -395,14 +397,17 @@ function Workspace({
           )}
         </aside>
       </div>
-      {asking ? (
+      {leaving.asking ? (
+        <DiscardDialog
+          about="leave"
+          onKeep={leaving.keep}
+          onDiscard={leaving.discard}
+        />
+      ) : asking ? (
         <DiscardDialog
           about={asking}
           onKeep={() => setAsking(null)}
-          onDiscard={() => {
-            if (asking === "leave") onClose();
-            else void discard();
-          }}
+          onDiscard={() => void discard()}
         />
       ) : null}
     </div>
@@ -466,14 +471,17 @@ export function ReportBuilder({
   target,
   api: given,
   loaders,
+  onUnsaved,
   ...props
 }: BuilderProps & {
   target: ReportAuthorTarget;
   api?: ReportBuilderApi;
   loaders?: RecordLoaders;
+  /** The builder went away before its last change could be saved, and it is lost. */
+  onUnsaved?: () => void;
 }) {
   const api = useMemo(() => given ?? createReportBuilderApi(), [given]);
-  const view = useReportAuthor({ site: props.site, target, api });
+  const view = useReportAuthor({ site: props.site, target, api, onUnsaved });
   return view ? (
     <ReportBuilderView {...props} view={view} api={api} loaders={loaders} />
   ) : null;
