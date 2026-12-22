@@ -2649,6 +2649,7 @@ function Frame({
         <SiteLeadCard
           site={phoneHome.site}
           lifted={lifted}
+          timeZone={site.time_zone}
           onOpenWorkOrder={openHomeOrder}
         />
       ) : null,

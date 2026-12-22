@@ -701,6 +701,93 @@ describe("a figure that changed since Home was read", () => {
     assert.deepEqual(home.state().performance.value?.range, nextDays.range);
   });
 
+  it("withholds evidence while midnight falls between the two answers, until a retry", async () => {
+    for (const summaryFirst of [true, false])
+      for (const summaryNewer of [true, false]) {
+        const label = `summary first: ${summaryFirst}, newer: ${summaryNewer}`;
+        const summaries = held<SitePerformance>();
+        const parts = held<SiteBreakdown>();
+        let nextDay = false;
+        const day = () => (nextDay ? nextDays : {});
+        const home = await opened("Manager", {
+          performance: async () =>
+            ok({ ...summaryOf(nextDay ? 8 : 7, nextDay ? 7 : 0), ...day() }),
+          breakdown: async () =>
+            ok({ ...behind(nextDay ? 8 : 7, nextDay ? 6 : 0), ...day() }),
+        });
+        await home.openBreakdown("backlog");
+        home.subscribe(() => {
+          const { performance: slot, breakdown: open } = home.state();
+          if (slot.value && open?.value)
+            assert.deepEqual(open.value.range, slot.value.range, label);
+        });
+        const refreshing = home.refresh({
+          ...reads(),
+          performance: summaries.read,
+          breakdown: parts.read,
+        });
+        const answers = [
+          () =>
+            summaries.answers[0]?.(
+              ok(
+                summaryNewer
+                  ? { ...summaryOf(8, 5), ...nextDays }
+                  : summaryOf(7, 4),
+              ),
+            ),
+          () =>
+            parts.answers[0]?.(
+              ok(
+                summaryNewer ? behind(7, 4) : { ...behind(8, 5), ...nextDays },
+              ),
+            ),
+        ];
+        for (const answer of summaryFirst ? answers : answers.reverse()) {
+          answer();
+          await settled();
+        }
+        await refreshing;
+        assert.deepEqual(
+          siteHomeView(home.state()).breakdown,
+          { measure: "backlog", value: null, status: "failed" },
+          label,
+        );
+        assert.equal(shown(home), summaryNewer ? 8 : 7, label);
+
+        nextDay = true;
+        await home.openBreakdown("backlog");
+        const view = siteHomeView(home.state());
+        assert.equal(view.breakdown?.status, "ready", label);
+        assert.equal(view.breakdown?.value?.jobs.length, 8, label);
+        assert.deepEqual(view.range, nextDays.range, label);
+        assert.equal(shown(home), 8, label);
+      }
+  });
+
+  it("shows evidence again once a later summary reaches its days", async () => {
+    const home = await opened("Manager", {
+      performance: async () => ok(summaryOf(7, 0)),
+      breakdown: async () => ok({ ...behind(8, 5), ...nextDays }),
+    });
+    await home.openBreakdown("backlog");
+    assert.partialDeepStrictEqual(home.state().breakdown, {
+      value: null,
+      status: "failed",
+    });
+    const late = held<SiteBreakdown>();
+    const refreshing = home.refresh({
+      ...reads(),
+      performance: async () => ok({ ...summaryOf(8, 6), ...nextDays }),
+      breakdown: late.read,
+    });
+    await settled();
+    assert.equal(home.state().breakdown?.value?.jobs.length, 8);
+    late.answers[0]?.(FAILED);
+    await refreshing;
+    assert.equal(home.state().breakdown?.status, "failed");
+    assert.equal(home.state().breakdown?.value?.as_of, at(5));
+  });
+
   it("clears everything when the second summary read is refused", async () => {
     let lost = false;
     const home = await opened("Manager", {

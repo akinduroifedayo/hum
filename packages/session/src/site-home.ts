@@ -216,6 +216,8 @@ export function createSiteHome() {
   const evidence = new Map<SiteMeasure, SiteBreakdown>();
   /** The last breakdown read, until a refresh of it fails. */
   let current: SiteBreakdown | null = null;
+  /** The open breakdown as read; `state` withholds it while its days differ. */
+  let opened: SiteHomeState["breakdown"] = null;
   const turns = { performance: 0, approvals: 0, breakdown: 0 };
   const listeners = new Set<() => void>();
 
@@ -269,15 +271,32 @@ export function createSiteHome() {
     );
   }
 
+  /** Withholds evidence for other days than the summary's, until both agree. */
+  function matching(
+    summaryStatus: SiteHomeState["performance"]["status"],
+  ): SiteHomeState["breakdown"] {
+    if (!opened?.value || !summary || sameDays(opened.value, summary))
+      return opened;
+    const loading = opened.status === "loading" || summaryStatus === "loading";
+    return {
+      measure: opened.measure,
+      value: null,
+      status: loading ? "loading" : "failed",
+    };
+  }
+
   function show(next: SiteHomeState) {
-    const breakdown = permitted(next.breakdown);
+    opened = permitted(next.breakdown);
     state = {
       ...next,
-      performance: { ...next.performance, value: headline(breakdown) },
-      breakdown,
+      performance: { ...next.performance, value: headline(opened) },
+      breakdown: matching(next.performance.status),
     };
     for (const listener of listeners) listener();
   }
+
+  const update = (change: Partial<SiteHomeState>) =>
+    show({ ...state, breakdown: opened, ...change });
 
   /** Stops every answer still on its way, then drops what was shown. */
   function clear(next: SiteHomeState) {
@@ -330,7 +349,7 @@ export function createSiteHome() {
       reads.performance,
       (slot) => {
         summary = slot.value;
-        show({ ...state, performance: slot });
+        update({ performance: slot });
       },
       lose,
     );
@@ -338,15 +357,14 @@ export function createSiteHome() {
   const loadBreakdown = (reads: SiteHomeReads, measure: SiteMeasure) =>
     load(
       "breakdown",
-      () =>
-        state.breakdown?.measure === measure ? state.breakdown.value : null,
+      () => (opened?.measure === measure ? opened.value : null),
       () => reads.breakdown(measure),
       (slot) => {
         if (slot.status === "ready" && slot.value) {
           evidence.set(measure, slot.value);
           current = slot.value;
         } else if (slot.status === "failed") current = null;
-        show({ ...state, breakdown: { ...slot, measure } });
+        update({ breakdown: { ...slot, measure } });
       },
       lose,
     );
@@ -362,8 +380,8 @@ export function createSiteHome() {
           "approvals",
           () => state.approvals?.value ?? null,
           reads.approvals,
-          (slot) => show({ ...state, approvals: slot }),
-          () => show({ ...state, approvals: null }),
+          (slot) => update({ approvals: slot }),
+          () => update({ approvals: null }),
         ),
       breakdown && loadBreakdown(reads, breakdown.measure),
     ]);
@@ -414,7 +432,7 @@ export function createSiteHome() {
     closeBreakdown() {
       if (!state.breakdown) return;
       turns.breakdown += 1;
-      show({ ...state, breakdown: null, returnTo: state.breakdown.measure });
+      update({ breakdown: null, returnTo: state.breakdown.measure });
     },
   };
 }
