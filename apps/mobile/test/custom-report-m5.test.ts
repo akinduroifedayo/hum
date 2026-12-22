@@ -27,6 +27,11 @@ import {
   type SavedReport,
   showReportChartAs,
 } from "@hum/session";
+import {
+  type MaintenanceCost,
+  type MaintenanceCostPosting,
+  withoutLabourCost,
+} from "@hum/session/report-cost";
 import { isCompact } from "../src/home/arrange.ts";
 import { widgetFace } from "../src/home/figures.ts";
 import { readStatus } from "../src/pms/contents.ts";
@@ -123,10 +128,9 @@ const saved = (over: Partial<SavedReport> = {}): SavedReport => ({
   ...over,
 });
 
-function resultOf(chart: ReportChart, first?: number): ReportBacklogResult {
+function resultOf(chart: ReportChart): ReportBacklogResult {
   assert.ok(chart.measure === "backlog_count");
-  const whole = session.reportBacklogResult(chart, backlog);
-  return first === undefined ? whole : firstReportPage(whole, first);
+  return session.reportBacklogResult(chart, backlog);
 }
 
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
@@ -138,9 +142,20 @@ const settled = async () => {
     await new Promise((resolve) => setImmediate(resolve));
 };
 
-function setUp({ first }: { first?: number } = {}) {
+function setUp({
+  first,
+  published = definition,
+  read = resultOf,
+}: {
+  first?: number;
+  published?: ReportDefinition;
+  /** A chart's whole result, as this person may see it now. */
+  read?: (chart: ReportChart) => session.ReportResult;
+} = {}) {
+  const sent = (chart: ReportChart) =>
+    first === undefined ? read(chart) : firstReportPage(read(chart), first);
   const reports = new Map([
-    [REPORT, saved()],
+    [REPORT, saved({ definition: published })],
     [OTHER, saved({ id: OTHER, name: "Sample linked report" })],
   ]);
   const runs = new Map<string, ReportRun>();
@@ -175,11 +190,11 @@ function setUp({ first }: { first?: number } = {}) {
       sources.push(source);
       if (net.outdated && source.kind === "filtered")
         return refused("view_outdated");
-      const published = resolveReportDefinition(definition);
+      const resolved = resolveReportDefinition(published);
       const shown =
         source.kind === "filtered"
-          ? applyReaderFilters(published, source.filters)
-          : published;
+          ? applyReaderFilters(resolved, source.filters)
+          : resolved;
       assert.ok(shown);
       const run: ReportRun = {
         id,
@@ -189,9 +204,7 @@ function setUp({ first }: { first?: number } = {}) {
         progress: { done: 0, total: 2 },
         started_at: AT,
         finished_at: net.running ? null : AT,
-        results: net.running
-          ? null
-          : shown.charts.map((chart) => resultOf(chart, first)),
+        results: net.running ? null : shown.charts.map(sent),
       };
       runs.set(id, run);
       return ok(run);
@@ -212,12 +225,11 @@ function setUp({ first }: { first?: number } = {}) {
     },
     evidence: async (_run, chart, ask) => {
       evidence.push(ask);
+      const given = published.charts.find(({ id }) => id === chart);
+      const page = given && reportEvidencePage(read(given), ask);
       await net.held;
       if (net.down || net.evidenceDown) return unreachable;
-      const given = definition.charts.find(({ id }) => id === chart);
-      return given && reports.has(REPORT)
-        ? ok(reportEvidencePage(resultOf(given), ask))
-        : refused("not_found");
+      return page && reports.has(REPORT) ? ok(page) : refused("not_found");
     },
   };
   const placed = (
@@ -253,7 +265,7 @@ function setUp({ first }: { first?: number } = {}) {
         ...run,
         state: "ready",
         finished_at: AT,
-        results: definition.charts.map((chart) => resultOf(chart)),
+        results: published.charts.map(sent),
       });
   };
   return {
@@ -668,6 +680,220 @@ describe("records and linked reports", () => {
   });
 });
 
+describe("coming back from a job opened in Records", () => {
+  const atJob = async () => {
+    const page = setUp();
+    await page.store.open(REPORT);
+    await page.store.select(CHART, { key: "1" });
+    await page.store.openRecords({ chart: TABLE, group: null });
+    assert.deepEqual(codes(page.store.records()?.pages ?? []), [
+      "WO-1",
+      "WO-2",
+    ]);
+    page.store.cover(true);
+    return page;
+  };
+
+  it("hides the rows until Hum allows them, then restores the place", async () => {
+    const { store, open } = await atJob();
+    assert.deepEqual(store.records()?.pages, []);
+    const checking = store.recheck();
+    assert.deepEqual(store.records()?.pages, []);
+    assert.equal(store.records()?.loading, true);
+    await checking;
+    assert.equal(open().selection?.key, "1");
+    assert.equal(store.records()?.ask.chart, TABLE);
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-1", "WO-2"]);
+  });
+
+  it("shows no row once access ended while the job was open", async () => {
+    const { store, reports } = await atJob();
+    const seen: string[] = [];
+    store.subscribe(() => seen.push(...codes(store.records()?.pages ?? [])));
+    reports.delete(REPORT);
+    await store.recheck();
+    assert.deepEqual(seen, []);
+    assert.equal(store.records(), null);
+    assert.deepEqual(store.state(), { kind: "gone" });
+  });
+
+  it("shows no row offline, and restores the place once back online", async () => {
+    const { store, open, net } = await atJob();
+    net.down = true;
+    store.cover(false);
+    assert.equal(store.records()?.problem, "offline");
+    await store.recheck();
+    assert.deepEqual(store.records()?.pages, []);
+    assert.equal(store.records()?.problem, "offline");
+    assert.equal(open().unchecked, true);
+    assert.equal(open().results?.length, 2);
+
+    net.down = false;
+    await store.recheck();
+    assert.equal(open().unchecked, false);
+    assert.equal(open().selection?.key, "1");
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-1", "WO-2"]);
+  });
+
+  it("lets a check overtaken by the job show nothing", async () => {
+    const { store, net } = await atJob();
+    let answer = () => {};
+    net.held = new Promise<void>((done) => {
+      answer = done;
+    });
+    const checking = store.recheck();
+    await settled();
+    store.cover(false);
+    answer();
+    await checking;
+    assert.deepEqual(store.records()?.pages, []);
+    assert.equal(store.records()?.problem, "offline");
+  });
+});
+
+describe("labour cost hidden while a cost report is open", () => {
+  const WORKER = "Sample Fitter";
+  const charge = (
+    n: number,
+    over: Pick<
+      MaintenanceCostPosting,
+      "source" | "kind" | "at" | "amount" | "name"
+    >,
+  ): MaintenanceCostPosting => ({
+    id: uuid(400 + n),
+    no_cost: false,
+    work_order: { id: uuid(100 + n), code: `WO-${n}` },
+    assets: [],
+    locations: [],
+    cost_centre: null,
+    ...over,
+  });
+  const whole: MaintenanceCost = {
+    site_id: SITE,
+    as_of: AT,
+    definition: "Cost of maintenance.",
+    currency: "USD",
+    time_zone: "UTC",
+    range: { from: "2026-11-21", to: "2026-12-20", today: "2026-12-20" },
+    excludes_labour: false,
+    monthly_target: "777",
+    postings: [
+      charge(1, {
+        source: "time",
+        kind: "labour",
+        at: "2026-12-19T10:00:00.000Z",
+        amount: "40.00",
+        name: WORKER,
+      }),
+      charge(2, {
+        source: "stock",
+        kind: "parts",
+        at: "2026-12-18T10:00:00.000Z",
+        amount: "10.00",
+        name: "Sample bearing",
+      }),
+    ],
+  };
+  const costs: ReportDefinition = {
+    ...definition,
+    charts: [
+      groupReportChart(newReportChart(CHART, "cost_total"), "kind"),
+      newReportChart(TABLE, "cost_total"),
+    ],
+  };
+  const opened = async (first?: number) => {
+    let cost = whole;
+    const page = setUp({
+      first,
+      published: costs,
+      read: (chart) => {
+        assert.ok(session.isReportCostChart(chart));
+        return session.reportCostResult(chart, cost);
+      },
+    });
+    await page.store.open(REPORT);
+    const holdsLabour = () =>
+      /Sample Fitter|"labour"|"777"/.test(
+        JSON.stringify([page.store.state(), page.store.records()]),
+      );
+    return {
+      ...page,
+      holdsLabour,
+      hideLabour: () => {
+        cost = withoutLabourCost(whole);
+        page.finish();
+      },
+    };
+  };
+  const totals = (state: OpenReport) =>
+    shownCharts(state).map(({ shown }) => shown.total.value);
+
+  it("replaces the run, its figures and its rows on the next check", async () => {
+    const { store, open, hideLabour, holdsLabour, sources } = await opened();
+    await store.openRecords({ chart: TABLE, group: null });
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-1", "WO-2"]);
+    assert.deepEqual(totals(open()), [50, 50]);
+    assert.equal(holdsLabour(), true);
+
+    hideLabour();
+    await store.recheck();
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-2"]);
+    assert.deepEqual(totals(open()), [10, 10]);
+    assert.equal(holdsLabour(), false);
+    assert.equal(sources.length, 1);
+  });
+
+  it("replaces them when Records opens, before any check", async () => {
+    const { store, open, hideLabour, holdsLabour } = await opened();
+    hideLabour();
+    await store.openRecords({ chart: TABLE, group: null });
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-2"]);
+    assert.deepEqual(totals(open()), [10, 10]);
+    assert.equal(holdsLabour(), false);
+  });
+
+  it("keeps a choice the report still has", async () => {
+    const { store, open, hideLabour, holdsLabour } = await opened();
+    await store.select(CHART, { key: "parts" });
+    await store.openRecords({ chart: CHART, group: { key: "parts" } });
+    hideLabour();
+    await store.recheck();
+    assert.equal(open().selection?.key, "parts");
+    assert.deepEqual(store.records()?.ask.group, { key: "parts" });
+    assert.deepEqual(codes(store.records()?.pages ?? []), ["WO-2"]);
+    assert.equal(holdsLabour(), false);
+  });
+
+  it("drops a choice of labour and closes its records", async () => {
+    const { store, open, hideLabour, holdsLabour } = await opened();
+    await store.select(CHART, { key: "labour" });
+    await store.openRecords({ chart: CHART, group: { key: "labour" } });
+    hideLabour();
+    await store.recheck();
+    assert.equal(open().selection, null);
+    assert.equal(store.records(), null);
+    assert.equal(holdsLabour(), false);
+  });
+
+  it("ignores rows of the earlier reading that arrive after the check", async () => {
+    const { store, open, net, hideLabour, holdsLabour } = await opened(1);
+    let answer = () => {};
+    net.held = new Promise<void>((done) => {
+      answer = done;
+    });
+    const selecting = store.select(CHART, { key: "parts" });
+    net.held = Promise.resolve();
+    hideLabour();
+    await store.recheck();
+    assert.equal(holdsLabour(), false);
+    answer();
+    await selecting;
+    assert.equal(holdsLabour(), false);
+    assert.equal(open().selection?.key, "parts");
+    assert.deepEqual(totals(open()), [10, 10]);
+  });
+});
+
 describe("a long run", () => {
   it("goes on after the person leaves, then says it is ready once", async () => {
     const { store, open, net, finish, sources } = setUp();
@@ -1052,6 +1278,14 @@ describe("custom reports in the signed-in app", () => {
       source("home/HomePanels.tsx"),
       /<HomeWidgets[\s\S]*?onOpenReport=\{onOpenReport\}/,
     );
+  });
+
+  it("hide their record rows while a job or PM covers them", () => {
+    assert.match(
+      shell,
+      /const customCovered =\s*customOpen && \(pmTrail\.length > 0 \|\| workOrderOpen !== null\);/,
+    );
+    assert.match(shell, /if \(customCovered\) reader\?\.cover\(connected\);/);
   });
 
   it("belong to one person, site and access, and stop with them", () => {

@@ -2212,6 +2212,12 @@ function Frame({
       },
     });
   }, [readyReport]);
+  const customCovered =
+    customOpen && (pmTrail.length > 0 || workOrderOpen !== null);
+  const connected = status.connection === "online";
+  useEffect(() => {
+    if (customCovered) reader?.cover(connected);
+  }, [reader, customCovered, connected]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 

@@ -147,6 +147,8 @@ export interface CustomReportStore {
   openRecords(ask: RecordsAsk): Promise<void>;
   moreRecords(): Promise<void>;
   closeRecords(): void;
+  /** Hides record rows while another page covers the report, until `recheck`. */
+  cover(online: boolean): void;
   followLink(): Promise<void>;
   goBack(): Promise<void>;
   loadViews(): Promise<void>;
@@ -260,6 +262,15 @@ const tabOf = ({ tabs }: ReportPages, chart: string) =>
     ),
   );
 
+const hasGroup = (
+  results: readonly ReportResult[] | null,
+  chart: string,
+  key: string | null,
+): boolean => {
+  const result = results?.find((each) => each.chart.id === chart);
+  return result !== undefined && selectReportGroup(result, key) !== null;
+};
+
 function opening(
   report: SavedReport,
   view: SavedReportView | null,
@@ -371,6 +382,18 @@ export function customReportStore({
     recordsTurn += 1;
     setRecords(null);
   }
+  /** Keeps what was asked for but none of its rows. */
+  function hideRecords(problem: RecordsState["problem"]) {
+    recordsTurn += 1;
+    if (records)
+      setRecords({
+        ask: records.ask,
+        pages: [],
+        next: 0,
+        loading: problem === null,
+        problem,
+      });
+  }
   /** Drops all that was read, so nothing outlives the access to it. */
   function drop(next: ReaderState) {
     follower.stop();
@@ -458,6 +481,21 @@ export function customReportStore({
     await run();
   }
 
+  /** Replaces the figures, and drops a choice they no longer have. */
+  function show(run: ReportRun, results: readonly ReportResult[]) {
+    if (state.kind !== "open") return;
+    const { selection } = state;
+    patch({
+      ...IDLE,
+      run,
+      results,
+      selection:
+        selection && hasGroup(results, selection.chart, selection.key)
+          ? selection
+          : null,
+    });
+  }
+
   /** Shows a run already made, if Hum still lets the person read it. */
   async function showAgain(mine: number, id: string): Promise<boolean> {
     const answer = await api.run(id);
@@ -469,7 +507,7 @@ export function customReportStore({
       !answer.value.results
     )
       return false;
-    patch({ ...IDLE, run: answer.value, results: answer.value.results });
+    show(answer.value, answer.value.results);
     await complete();
     return true;
   }
@@ -565,19 +603,20 @@ export function customReportStore({
 
   /** Reads the rest of any chart the selection reaches but only starts to show. */
   async function complete(): Promise<void> {
-    if (state.kind !== "open" || !state.run) return;
-    const { id: runId } = state.run;
-    const { selection } = state;
+    if (state.kind !== "open") return;
+    const { run, selection } = state;
+    if (!run) return;
     const short = shownCharts(state).filter(
       ({ effect }) => effect === "incomplete",
     );
     for (const { result } of short) {
       const { id } = result.chart;
-      const whole = await readWhole(runId, result);
+      const whole = await readWhole(run.id, result);
       const open: ReaderState = state;
+      // The same run read again may hold less, so its id alone isn't enough.
       if (
         open.kind !== "open" ||
-        open.run?.id !== runId ||
+        open.run !== run ||
         !same(open.selection, selection)
       )
         return;
@@ -598,21 +637,28 @@ export function customReportStore({
     }
   }
 
+  function uncheck(problem: "offline" | "server") {
+    hideRecords(problem);
+    patch({ unchecked: true });
+  }
+
   /**
    * Keeps the page up while Hum answers, so coming back from a record doesn't
-   * lose the reader's place. A run still going checks access itself.
+   * lose the reader's place. Record rows stay hidden until Hum allows them
+   * again. A run still going checks access itself.
    */
   async function recheck(): Promise<void> {
     if (state.kind !== "open" || state.running) return;
     const held = state;
     const mine = follower.begin();
+    hideRecords(null);
     const answer = await api.open(held.report.id);
     if (!follower.live(mine)) return;
-    if (answer.kind === "unreachable") return patch({ unchecked: true });
+    if (answer.kind === "unreachable") return uncheck("offline");
     if (answer.kind === "refused") {
       const { error } = answer.error;
       if (isLost(error) || isRefused(error)) return refuse(error);
-      return patch({ unchecked: true });
+      return uncheck("server");
     }
     const shown: ReaderState = state;
     if (shown.kind !== "open") return;
@@ -623,28 +669,50 @@ export function customReportStore({
     if (!held.run) return patch({ unchecked: false });
     const again = await api.run(held.run.id);
     if (!follower.live(mine)) return;
-    if (again.kind === "unreachable") return patch({ unchecked: true });
-    if (again.kind === "refused" && lost(again.error.error)) return;
-    if (again.kind === "ok" && again.value.state === "ready")
-      return patch({ unchecked: false });
-    await run();
+    if (again.kind === "unreachable") return uncheck("offline");
+    if (again.kind === "refused") {
+      if (lost(again.error.error)) return;
+      if (!isRefused(again.error.error)) return uncheck("server");
+    }
+    if (
+      again.kind !== "ok" ||
+      again.value.state !== "ready" ||
+      !again.value.results
+    )
+      return run();
+    const before: ReaderState = state;
+    if (before.kind !== "open") return;
+    show(again.value, again.value.results);
+    await complete();
+    if (follower.live(mine)) await restoreRecords(before);
+  }
+
+  /** Reads the hidden rows again, unless what they were asked for is gone. */
+  async function restoreRecords(before: OpenReport): Promise<void> {
+    if (!records || state.kind !== "open") return;
+    const { ask } = records;
+    const { results, selection, arrived } = state;
+    const stands =
+      same(selection, before.selection) &&
+      same(arrived, before.arrived) &&
+      (ask.group === null || hasGroup(results, ask.chart, ask.group.key));
+    if (stands) await startRecords(ask);
+    else closeRecords();
   }
 
   async function readNarrowed(
     open: OpenReport,
-    runId: string,
+    run: ReportRun,
     chart: string,
     page: ReportEvidenceAsk,
   ): Promise<Answer<ReportEvidencePage, { error: string }>> {
-    const run = await api.run(runId);
-    if (run.kind !== "ok") return run;
     const missing = {
       kind: "refused",
       error: { error: "not_found" },
     } as const;
-    const first = run.value.results?.find((each) => each.chart.id === chart);
+    const first = run.results?.find((each) => each.chart.id === chart);
     if (!first) return missing;
-    const whole = await readWhole(runId, first);
+    const whole = await readWhole(run.id, first);
     if ("error" in whole)
       return whole.error === "unreachable"
         ? { kind: "unreachable" }
@@ -658,6 +726,12 @@ export function customReportStore({
     return shown
       ? { kind: "ok", value: reportEvidencePage(shown.result, page) }
       : missing;
+  }
+
+  async function startRecords(ask: RecordsAsk): Promise<void> {
+    recordsTurn += 1;
+    setRecords({ ask, pages: [], next: 0, loading: false, problem: null });
+    await readRecords();
   }
 
   async function readRecords(): Promise<void> {
@@ -678,10 +752,19 @@ export function customReportStore({
       limit: REPORT_PAGE_ROWS,
       ...(ask.group && { group: ask.group }),
     };
-    const answer =
+    const evidence =
       shown.effect === "filter"
-        ? await readNarrowed(open, open.run.id, ask.chart, page)
-        : await api.evidence(open.run.id, ask.chart, page);
+        ? null
+        : api.evidence(open.run.id, ask.chart, page);
+    const run = await api.run(open.run.id);
+    if (mine !== recordsTurn) return;
+    // The person may see less now, so the figures and earlier pages go too.
+    if (run.kind === "ok" && !same(run.value.results, open.run.results))
+      return recheck();
+    const answer =
+      run.kind === "ok"
+        ? await (evidence ?? readNarrowed(open, run.value, ask.chart, page))
+        : run;
     if (mine !== recordsTurn) return;
     if (answer.kind === "ok")
       return setRecords({
@@ -797,13 +880,15 @@ export function customReportStore({
       await complete();
     },
     openRecords: async (ask) => {
-      if (state.kind !== "open" || !state.run) return;
-      recordsTurn += 1;
-      setRecords({ ask, pages: [], next: 0, loading: false, problem: null });
-      await readRecords();
+      if (state.kind === "open" && state.run) await startRecords(ask);
     },
     moreRecords: readRecords,
     closeRecords,
+    cover: (online) => {
+      if (!records) return;
+      follower.stop();
+      hideRecords(online ? null : "offline");
+    },
     followLink: async () => {
       if (state.kind !== "open" || !state.selection) return;
       const from = state;
