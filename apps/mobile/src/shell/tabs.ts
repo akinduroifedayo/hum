@@ -64,7 +64,7 @@ const ways: Record<Exclude<TabId, "home" | "more">, readonly Way[]> = {
   ],
   // Notifications rule 1: no guest feed, as shipped.
   inbox: [{ may: (w) => !w.guest && hasInbox(w.held), built: true }],
-  reports: [{ may: (w) => any(w, "readSiteRecords"), built: false }],
+  reports: [{ may: (w) => !w.guest && any(w, "readSiteRecords"), built: true }],
   assets: [{ may: (w) => !w.guest && any(w, "readSiteRecords"), built: true }],
 };
 
