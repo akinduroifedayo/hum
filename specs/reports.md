@@ -220,7 +220,7 @@ Verify attended presentation and daily monitoring directly and through the job d
 
 Check each starting layout on web, iOS and Android. A person can find their next task or exception without setup, inspect its permitted evidence and return without losing position. Test a quiet shift, unknown crew status, a held job, mixed duties and withdrawal of a role mid-task. A hidden job contributes no label or count. Compare draft, saved and discarded layouts after reopening.
 
-Test a long site name, large text, sync warning, Scan and Add with Ask Hum present on phones. On web move the button and window clear of work and warnings. Follow a Line 3 citation, restore the original scope, then switch explicitly to the job. Repeat after revocation. Check dismissal across devices and verify the workflow manually with AI off.
+Test a long site name, large text, sync warning, Scan and Add with Ask Hum present on phones. On web move and resize the window clear of work and warnings. Follow a Line 3 citation, restore the original scope, then switch explicitly to the job. Repeat after revocation. Check dismissal across devices and verify the workflow manually with AI off.
 
 ## Report management
 
