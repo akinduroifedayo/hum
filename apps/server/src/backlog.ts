@@ -291,7 +291,11 @@ export async function answerAt(
     : { state: "available", ...scope, orders, limits };
 }
 
-async function hidesInsights(db: PoolClient, person: string): Promise<boolean> {
+/** Whether the person turned Insights off, for every chart at every site. */
+export async function hidesInsights(
+  db: PoolClient,
+  person: string,
+): Promise<boolean> {
   const { rows } = await db.query<{ hidden: boolean }>(
     "SELECT hidden FROM person_insight_setting WHERE person_id = $1",
     [person],
@@ -354,7 +358,8 @@ const fieldsOf = (body: unknown) =>
     unknown
   >;
 
-const lockInsights = (db: PoolClient, person: string) =>
+/** Takes one person's Insights writes one at a time, until the transaction ends. */
+export const lockInsights = (db: PoolClient, person: string) =>
   db.query(
     "SELECT pg_advisory_xact_lock(hashtextextended('insight:' || $1::text, 0))",
     [person],

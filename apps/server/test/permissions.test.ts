@@ -66,6 +66,7 @@ const everyService: Record<keyof Services, never> = {
   reportLibrary: unused,
   reportOwnership: unused,
   reportRuns: unused,
+  chartInsights: unused,
   sitePerformance: unused,
   reportHandovers: unused,
   reportExports: unused,

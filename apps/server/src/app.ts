@@ -168,6 +168,10 @@ import type { AuthService, Identity } from "./auth.ts";
 import type { BacklogService } from "./backlog.ts";
 import { mountBacklogViewRoutes } from "./backlog-view-routes.ts";
 import type { BacklogViewsService } from "./backlog-views.ts";
+import {
+  type ChartInsightsService,
+  mountChartInsightRoutes,
+} from "./chart-insights.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import {
@@ -1140,6 +1144,7 @@ export function createApp({
     reportLibrary?: ReportLibraryService;
     reportOwnership?: ReportOwnershipService;
     reportRuns?: ReportRunsService;
+    chartInsights?: ChartInsightsService;
     sitePerformance?: SitePerformanceService;
     reportHandovers?: ReportHandoversService;
     reportExports?: ReportExportsService;
@@ -1235,6 +1240,7 @@ export function createApp({
     reportLibrary,
     reportOwnership,
     reportRuns,
+    chartInsights,
     sitePerformance,
     reportHandovers,
     reportExports,
@@ -3930,6 +3936,7 @@ export function createApp({
   if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
   if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
+  if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
   if (sitePerformance) mountSitePerformanceRoutes(gate.routes, sitePerformance);
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);

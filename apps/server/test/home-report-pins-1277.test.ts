@@ -17,6 +17,8 @@ import {
   parseSavedReport,
   parseSavedReportDraft,
   type ReportChart,
+  type ReportDefinition,
+  type Role,
 } from "@hum/session";
 import { createBacklogService } from "../src/backlog.ts";
 import { createMonitorService } from "../src/monitor.ts";
@@ -95,14 +97,19 @@ const chartOf = (over: Partial<ReportChart> = {}) =>
     ...newReportChart(randomUUID(), "backlog_count"),
     ...over,
   }) as ReportChart;
-async function newReport(chart = chartOf(), of = site) {
+async function newReport(
+  chart = chartOf(),
+  of = site,
+  dates?: ReportDefinition["dates"],
+) {
   const id = randomUUID();
   const report = { id, name: `Report ${id}`, chart };
+  const definition = { charts: [chart], ...(dates && { dates }) };
   const saved = await call(
     "owner",
     "PUT",
     `reports/${id}`,
-    { name: report.name, revision: 0, definition: { charts: [chart] } },
+    { name: report.name, revision: 0, definition },
     of,
   );
   ok(saved);
@@ -116,7 +123,12 @@ const share = async (report: Report) =>
 const revoke = async (report: Report) =>
   ok(await call("owner", "DELETE", grantPath(report)));
 
-async function draft(report: Report, charts: ReportChart[], name: string) {
+async function draft(
+  report: Report,
+  charts: ReportChart[],
+  name: string,
+  dates?: ReportDefinition["dates"],
+) {
   const { revision } = parseSavedReport(
     ok(await call("owner", "GET", `reports/${report.id}`)),
   );
@@ -127,7 +139,7 @@ async function draft(report: Report, charts: ReportChart[], name: string) {
         base: revision,
         revision: 0,
         name,
-        definition: { charts },
+        definition: { charts, ...(dates && { dates }) },
       }),
     ),
   );
@@ -136,8 +148,9 @@ async function publish(
   report: Report,
   charts: ReportChart[],
   name = report.name,
+  dates?: ReportDefinition["dates"],
 ) {
-  const { id, revision } = await draft(report, charts, name);
+  const { id, revision } = await draft(report, charts, name, dates);
   ok(await call("owner", "POST", `report-drafts/${id}/publish`, { revision }));
 }
 
@@ -312,52 +325,115 @@ it("clears a revoked pin on Monitor, title and figures, and leaves the others", 
   assert.equal(monitorPinCard(await monitored(pin.id)).state, "shown");
 });
 
+/** Reads the pin on Monitor, with `meanwhile` after its figures are read and before they go out. */
+async function readWhile(
+  id: string,
+  meanwhile: () => Promise<unknown>,
+  fails = false,
+) {
+  const { backlog, homePins, pmCompliance, reportRuns } = services(h.appPool);
+  const monitor = createMonitorService({
+    pool: h.appPool,
+    backlog,
+    homePins,
+    pmCompliance,
+    reportRuns: {
+      async standaloneChart(...asked) {
+        const result = await reportRuns.standaloneChart(...asked);
+        assert.ok(result);
+        await meanwhile();
+        return fails ? null : result;
+      },
+    },
+  });
+  const answer = await monitor.pin(people.reader, site, id);
+  if ("error" in answer) return answer;
+  const body: unknown = JSON.parse(JSON.stringify(answer));
+  const { data } = parseMonitorPinAnswer(body, { site, id });
+  assert.ok("result" in data);
+  return [monitorPinCard(data).state, data.result] as const;
+}
+
+async function setRoles(roles: Role[]) {
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+    [site, people.reader],
+  );
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles }),
+  );
+}
+
 it("withholds Monitor figures when access or the publication changes while they are read", async () => {
   const report = await newReport();
   await share(report);
-  const pin = await pinned(report);
-  const { backlog, homePins, pmCompliance, reportRuns } = services(h.appPool);
-  const readWhile = async (
-    meanwhile: () => Promise<unknown>,
-    fails = false,
-  ) => {
-    const monitor = createMonitorService({
-      pool: h.appPool,
-      backlog,
-      homePins,
-      pmCompliance,
-      reportRuns: {
-        async chart(...asked) {
-          const result = await reportRuns.chart(...asked);
-          assert.ok(result);
-          await meanwhile();
-          return fails ? null : result;
-        },
-      },
-    });
-    const answer = await monitor.pin(people.reader, site, pin.id);
-    if ("error" in answer) return answer;
-    const body: unknown = JSON.parse(JSON.stringify(answer));
-    const { data } = parseMonitorPinAnswer(body, { site, id: pin.id });
-    assert.ok("result" in data);
-    return [monitorPinCard(data).state, data.result];
-  };
+  const { id } = await pinned(report);
 
-  assert.deepEqual(await readWhile(async () => {}, true), {
+  assert.deepEqual(await readWhile(id, async () => {}, true), {
     error: "read_failed",
   });
   const bars = groupReportChart(report.chart, "priority");
-  assert.deepEqual(await readWhile(() => publish(report, [bars])), [
+  assert.deepEqual(await readWhile(id, () => publish(report, [bars])), [
     "unread",
     null,
   ]);
-  assert.deepEqual(await readWhile(() => revoke(report)), [
+  assert.deepEqual(await readWhile(id, () => revoke(report)), [
     "unavailable",
     null,
   ]);
   await share(report);
-  const remove = () => call("reader", "DELETE", `home-pins/${pin.id}`);
-  assert.deepEqual(await readWhile(remove), { error: "not_found" });
+  const remove = () => call("reader", "DELETE", `home-pins/${id}`);
+  assert.deepEqual(await readWhile(id, remove), { error: "not_found" });
+});
+
+it("withholds labour cost, then the whole pin, from a reader whose role changes while Monitor reads", async () => {
+  const report = await newReport(newReportChart(randomUUID(), "cost_labour"));
+  await share(report);
+  const { id } = await pinned(report);
+  const labourLeftOut = async (meanwhile: () => Promise<unknown>) => {
+    const read = await readWhile(id, meanwhile);
+    assert.ok(!("error" in read));
+    const [state, result] = read;
+    assert.equal(state, "shown");
+    assert.ok(result?.source === "maintenance_cost");
+    return result.cost.excludes_labour;
+  };
+  await setRoles(["Manager"]);
+  try {
+    assert.equal(await labourLeftOut(async () => {}), false);
+    assert.equal(await labourLeftOut(() => setRoles(["Viewer"])), true);
+    assert.deepEqual(await readWhile(id, () => setRoles(["Requester"])), {
+      error: "not_found",
+    });
+  } finally {
+    await setRoles(["Viewer"]);
+  }
+});
+
+it("reads a pin on its report's shared dates, and withholds figures read on earlier ones", async () => {
+  const shared = (unit: "month" | "week") =>
+    ({
+      period: { kind: "to_date", unit },
+      comparison: { kind: "none" },
+    }) as const;
+  const report = await newReport(chartOf(), site, shared("month"));
+  await share(report);
+  const { id } = await pinned(report);
+  const readsOn = async (unit: "month" | "week") => {
+    const read = await readWhile(id, async () => {});
+    assert.ok(!("error" in read));
+    const [state, result] = read;
+    assert.equal(state, "shown");
+    assert.ok(result?.source === "backlog");
+    assert.deepEqual(result.chart.dates, { kind: "own", dates: shared(unit) });
+    assert.equal(result.period?.dates.state, "dated");
+  };
+
+  await readsOn("month");
+  const republish = () =>
+    publish(report, [report.chart], report.name, shared("week"));
+  assert.deepEqual(await readWhile(id, republish), ["unread", null]);
+  await readsOn("week");
 });
 
 it("runs two pins of one chart apart, with their own filters", async () => {
@@ -600,14 +676,6 @@ it("checks the person's site access on every call", async () => {
   const report = await newReport();
   await share(report);
   const pin = await pinned(report);
-  const member = await h.pool.query<{ id: string }>(
-    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
-    [site, people.reader],
-  );
-  const setRoles = (roles: string[]) =>
-    withActor(h.pool, h.admin, (tx) =>
-      updateRecord(tx, "site_member", member.rows[0]?.id ?? "", { roles }),
-    );
   await setRoles(["Requester"]);
   try {
     for (const res of [

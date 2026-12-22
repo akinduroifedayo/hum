@@ -54,6 +54,7 @@ describe("schema contract", () => {
         "available_part_serial",
         "backlog_insight_dismissal",
         "backlog_view",
+        "chart_insight_dismissal",
         "checklist_result",
         "checklist_signoff",
         "checklist_step",
@@ -232,6 +233,9 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("report_export"), [
       "content",
       "handover_digest",
+    ]);
+    assert.deepEqual(await redacted("chart_insight_dismissal"), [
+      "observation",
     ]);
   });
 

@@ -495,18 +495,27 @@ export function createReportRuns({
     },
 
     /**
-     * One standalone chart as the person may see it now, read as a run reads
-     * it but without keeping one. The caller checks the chart is theirs to
-     * see. Null when it can't be read.
+     * One standalone chart's whole result, read as a run reads it but without
+     * keeping one. Before showing it, the caller checks the chart is still the
+     * person's to see and applies `reportResultsNow`. Null when it can't be read.
      */
-    async chart(
+    standaloneChart: (
       person: string,
       site: string,
       chart: ReportChart,
+    ): Promise<ReportResult | null> => chartReader({ person, site }, {})(chart),
+
+    /** One chart's whole result as the person may see it on `db`; null when it isn't open to them. */
+    async chart(
+      db: PoolClient,
+      person: string,
+      site: string,
+      id: string,
+      chart: string,
     ): Promise<ReportResult | null> {
-      const result = await chartReader({ person, site }, {})(chart);
-      const seen = result && (await reportResultsNow(pool, person, site, [result]));
-      return seen?.results[0] ? firstReportPage(seen.results[0], REPORT_PAGE_ROWS) : null;
+      if (!(await readablePmSite(db, person, site))) return null;
+      const row = await ownRow(db, person, site, id);
+      return row?.content?.find((each) => each.chart.id === chart) ?? null;
     },
 
     async evidence(

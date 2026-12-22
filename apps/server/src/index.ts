@@ -19,6 +19,7 @@ import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
 import { createBacklogService } from "./backlog.ts";
 import { createBacklogViewsService } from "./backlog-views.ts";
+import { createChartInsights } from "./chart-insights.ts";
 import { createCloseOutDrafts } from "./close-out-draft.ts";
 import { createCommentsService } from "./comments.ts";
 import { createConflictsService } from "./conflicts.ts";
@@ -386,6 +387,12 @@ const services = databaseUrl
       reportLibrary: createReportLibraryService({ pool }),
       reportOwnership: createReportOwnershipService({ pool }),
       reportRuns,
+      chartInsights: createChartInsights({
+        pool,
+        gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+        runs: reportRuns,
+        pmCompliance,
+      }),
       reportHandovers: createReportHandovers({
         pool,
         runs: reportRuns,

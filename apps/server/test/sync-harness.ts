@@ -33,6 +33,7 @@ import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createBacklogService } from "../src/backlog.ts";
 import { createBacklogViewsService } from "../src/backlog-views.ts";
+import { createChartInsights } from "../src/chart-insights.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createCommentsService } from "../src/comments.ts";
 import { createConflictsService } from "../src/conflicts.ts";
@@ -252,6 +253,13 @@ export function services(
     reportLibrary: createReportLibraryService({ pool }),
     reportOwnership: createReportOwnershipService({ pool }),
     reportRuns,
+    chartInsights: createChartInsights({
+      pool,
+      runs: reportRuns,
+      pmCompliance,
+      now,
+      ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+    }),
     reportExports: createReportExports({ pool, fonts: nodeLabelFonts, now }),
     reportSchedules: createReportSchedules({
       pool,

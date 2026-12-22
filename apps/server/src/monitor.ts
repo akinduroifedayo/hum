@@ -1,5 +1,6 @@
 import {
   type BacklogFilters,
+  firstReportPage,
   type HomeWidgetSettings,
   hasAssignment,
   homePinSettings,
@@ -18,6 +19,7 @@ import {
   parseHomePinFilters,
   parseHomeWidget,
   pmComplianceSummaryQuery,
+  REPORT_PAGE_ROWS,
   type ReportChart,
   reportRecordFilters,
   resolveHomeReportPin,
@@ -34,6 +36,7 @@ import type { HomePinsService } from "./home-pins.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
 import { openReport } from "./report-access.ts";
+import { reportResultsNow } from "./report-cost.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import { crewsOf } from "./schedule.ts";
 import { recordsHere } from "./site-records.ts";
@@ -251,7 +254,7 @@ export function createMonitorService({
   backlog: BacklogService;
   homePins: HomePinsService;
   pmCompliance: PmComplianceService;
-  reportRuns: Pick<ReportRunsService, "chart">;
+  reportRuns: Pick<ReportRunsService, "standaloneChart">;
   /** Hum stores no designation yet. Without one, nobody leads a crew. */
   crewLeads?: ReadCrewLeads;
 }) {
@@ -343,22 +346,32 @@ export function createMonitorService({
   }
 
   /**
-   * Checks the pin again once its figures are read, so access withdrawn or a
-   * publication made meanwhile never goes out with the earlier figures.
+   * Checks the pin and the person's labour view together once its figures are
+   * read, so access withdrawn or a publication made meanwhile never goes out
+   * with the earlier figures.
    */
   async function chartPin(person: string, site: string, id: string) {
-    const pinNow = () =>
-      reading(person, site, (db) => chartPinNow(db, person, site, id));
-    const asked = await pinNow();
+    const asked = await reading(person, site, (db) =>
+      chartPinNow(db, person, site, id),
+    );
     if ("error" in asked) return asked;
     if (!asked.chart) return { ...asked.shown, result: null };
-    const result = await reportRuns.chart(person, site, asked.chart);
-    const now = await pinNow();
+    const result = await reportRuns.standaloneChart(person, site, asked.chart);
+    const checked = await reading(person, site, async (db) => ({
+      now: await chartPinNow(db, person, site, id),
+      seen: result && (await reportResultsNow(db, person, site, [result])),
+    }));
+    if ("error" in checked) return checked;
+    const { now, seen } = checked;
     if ("error" in now) return now;
     if (!now.chart) return { ...now.shown, result: null };
-    if (!result) return READ_FAILED;
+    const shown = seen?.results[0];
+    if (!shown) return READ_FAILED;
     const same = JSON.stringify(now.chart) === JSON.stringify(asked.chart);
-    return { ...now.shown, result: same ? result : null };
+    return {
+      ...now.shown,
+      result: same ? firstReportPage(shown, REPORT_PAGE_ROWS) : null,
+    };
   }
 
   async function pinData(person: string, site: string, id: string) {

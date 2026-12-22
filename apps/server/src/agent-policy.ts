@@ -14,9 +14,9 @@
  *   endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
- *   reports and their formulas, their own requests, links, guests and
- *   requesters, managing people and agents, deciding a proposal, and what a
- *   person always does (AI rule 5): choosing or marking readiness checks,
+ *   reports and their formulas, chart Insights, their own requests, links,
+ *   guests and requesters, managing people and agents, deciding a proposal,
+ *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
  *   the method or role.
  * - `not_yet`: every other write. A new write route is refused until it is
@@ -71,6 +71,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];
 
