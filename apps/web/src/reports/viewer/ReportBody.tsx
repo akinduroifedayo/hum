@@ -68,12 +68,17 @@ export function ReportBody({
               <p className="pmc-note">{t("web.report-viewer.filtered")}</p>
             ) : shown.effect === "incomplete" ? (
               <p className="pmc-note">{t("web.report-viewer.incomplete")}</p>
-            ) : shown.effect === "highlight" && shown.share ? (
-              <p className="pmc-note">
-                {t("web.report-viewer.share", {
-                  percent: shown.share.percent,
-                })}
-              </p>
+            ) : shown.effect === "highlight" ? (
+              <>
+                {shown.share ? (
+                  <p className="pmc-note">
+                    {t("web.report-viewer.share", {
+                      percent: shown.share.percent,
+                    })}
+                  </p>
+                ) : null}
+                <p className="pmc-note">{t("web.report-viewer.wholeChart")}</p>
+              </>
             ) : null}
             {actions(shown, name)}
           </>

@@ -6224,6 +6224,8 @@ export const mobile = {
   "mobile.customReport.noGroup": "Not recorded",
   "mobile.customReport.filtered": "Shows only your choice.",
   "mobile.customReport.share": "Your choice is {percent}% of this.",
+  "mobile.customReport.wholeChart":
+    "The figures and explanation cover the whole chart, not only your choice.",
   "mobile.customReport.incomplete": "Reading every record for your choice",
   "mobile.customReport.clearChoice": "Clear choice",
   "mobile.customReport.openLink": "Open linked report",

@@ -12,18 +12,17 @@ export type ShownInsight =
     };
 
 /**
- * What a chart may say now. `live` is false offline, unchecked or covered. An
- * insight is about the whole chart, so one narrowed by a choice shows none.
+ * What a chart may say now. `live` is false offline, unchecked or covered.
+ * `read` is about what the chart shows, so there is none until all of it is here.
  */
 export function shownInsight(
   { effect }: Pick<ConnectedReportChart, "effect">,
   read: InsightState | null,
   live: boolean,
 ): ShownInsight | null {
-  if (!live || !read) return null;
+  if (!live || !read || effect === "incomplete") return null;
   if (read.status === "failed") return { kind: "failed" };
-  if (!read.answer || effect === "filter" || effect === "incomplete")
-    return null;
+  if (!read.answer) return null;
   const { explanation, insight } = read.answer;
   const { observation } = insight;
   if (!insight.ai || insight.hidden || !observation) return null;

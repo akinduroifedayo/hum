@@ -2,6 +2,7 @@ import type {
   ChartInsightAnswer,
   ChartObservation,
   PmComplianceViewSettings,
+  ReportChartChoice,
 } from "@hum/session";
 import type { ChartInsightsApi } from "../chart-insights-api.ts";
 import { type Answer, isSignedOut } from "./delivery/follow.ts";
@@ -167,9 +168,10 @@ export const runInsight = (
   site: string,
   run: string,
   chart: string,
+  choice: ReportChartChoice | null = null,
 ): InsightSource => ({
-  explain: () => api.explainRun(site, run, chart),
-  dismiss: () => api.dismissRun(site, run, chart),
+  explain: () => api.explainRun(site, run, chart, choice),
+  dismiss: () => api.dismissRun(site, run, chart, choice),
 });
 
 export const pmInsight = (

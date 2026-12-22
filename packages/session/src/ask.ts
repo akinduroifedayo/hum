@@ -208,20 +208,20 @@ export function askDatesOf(result: ReportResult): AskDates {
   };
 }
 
-/** A chart's chosen group as the Backlog filter that means the same, if any. */
-export function askGroupFilter({
-  field,
-  key,
-}: ReportPick): { asset: string } | { priority: string } | null {
-  if (key === null) return null;
-  switch (field) {
-    case "asset":
-      return { asset: key };
-    case "priority":
-      return { priority: key };
-    default:
-      return null;
-  }
+/**
+ * A chart's chosen group as the Backlog filter that means the same, if any.
+ * One the chart already filters another way has none: it would replace `held`.
+ */
+export function askGroupFilter(
+  { field, key }: ReportPick,
+  held: {
+    readonly asset?: string | null | undefined;
+    readonly priority?: string | null | undefined;
+  },
+): { asset: string } | { priority: string } | null {
+  if (key === null || (field !== "asset" && field !== "priority")) return null;
+  if ((held[field] ?? key) !== key) return null;
+  return field === "asset" ? { asset: key } : { priority: key };
 }
 
 /** Whether a reply is as of the scope's own time. A server that predates `to` answers as of now. */

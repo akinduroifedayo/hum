@@ -192,6 +192,7 @@ describe("asking about one chart", () => {
     for (const choice of [
       { field: "status", key: "approved" },
       { field: "asset", key: null },
+      { field: "asset", key: uuid(29) },
     ] as const) {
       const { scope, note } = asking(choice);
       assert.ok("filters" in scope);

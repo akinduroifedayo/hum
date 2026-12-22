@@ -5,6 +5,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type ChartInsightAnswer,
   type ChartObservation,
+  chartInsightQuery,
   filterReportChart,
   groupReportChart,
   newReportChart,
@@ -13,7 +14,9 @@ import {
   parseReportChart,
   parseReportRun,
   type ReportChart,
+  type ReportChartChoice,
   type Role,
+  startReportPages,
 } from "@hum/session";
 import { parseAiConfig } from "../src/ai.ts";
 import { createChartInsights } from "../src/chart-insights.ts";
@@ -96,7 +99,7 @@ async function newSite(name: string) {
   });
 }
 
-const makeOrders = (site: string, asset: string, count: number) =>
+const makeOrders = (site: string, asset: string, count: number, priority = 3) =>
   withActor(h.appPool, h.admin, async (tx) => {
     for (let n = 0; n < count; n += 1)
       await createRecord(tx, "work_order", {
@@ -106,7 +109,7 @@ const makeOrders = (site: string, asset: string, count: number) =>
         title: "Replace sample seal",
         work_type: "corrective",
         urgency: "normal",
-        priority: 3,
+        priority,
         target_from: "2026-12-01T00:00:00Z",
         finish_by: "2026-12-31T00:00:00Z",
       });
@@ -467,6 +470,199 @@ it("restricts labour cost in a finished run once its reader's role no longer see
   assert.deepEqual(await restricted(), [{ kind: "excludes_labour" }]);
 });
 
+const byPriority = () =>
+  groupReportChart(newReportChart(randomUUID(), "backlog_count"), "priority");
+const changed = { status: 409, body: { error: "changed" } };
+
+const explainChosen = (
+  site: string,
+  run: string,
+  chart: string,
+  choice: ReportChartChoice,
+) =>
+  call(
+    "reader",
+    "GET",
+    `${site}/report-runs/${run}/explanation?${chartInsightQuery(chart, choice)}`,
+  );
+const dismissChosen = (
+  site: string,
+  run: string,
+  chart: string,
+  choice: ReportChartChoice,
+) =>
+  call("reader", "PUT", `${site}/report-runs/${run}/dismissal`, {
+    chart,
+    choice,
+  });
+async function chosen(...asked: Parameters<typeof explainChosen>) {
+  const res = await explainChosen(...asked);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return parseChartInsightAnswer(res.body);
+}
+
+it("explains and dismisses only what a choice in a connected chart leaves", async () => {
+  const { site, line3, line4 } = await newSite("Example Insight 11");
+  await makeOrders(site, line3, 3, 2);
+  await makeOrders(site, line3, 1);
+  await makeOrders(site, line4, 6);
+  const source = byAsset();
+  const target = byPriority();
+  const marked = byPriority();
+  const charts = [source, target, marked];
+  const run = await runOf("reader", site, {
+    kind: "definition",
+    name: "Sample",
+    definition: {
+      charts,
+      pages: {
+        ...startReportPages(charts, randomUUID),
+        connections: [
+          { from: source.id, to: target.id, effect: "filter" },
+          { from: source.id, to: marked.id, effect: "highlight" },
+        ],
+      },
+    },
+  });
+  const pick = (key: string): ReportChartChoice => ({
+    chart: source.id,
+    run: null,
+    field: "asset",
+    key,
+  });
+
+  const whole = await explain("reader", site, run, target.id);
+  assert.equal(whole.explanation.total.value, 10);
+  assert.partialDeepStrictEqual(whole.insight.observation, { key: "3" });
+  const part = await chosen(site, run, target.id, pick(line3));
+  assert.equal(part.explanation.total.value, 4);
+  assert.partialDeepStrictEqual(part.explanation.choice, {
+    field: "asset",
+    key: line3,
+  });
+  assert.partialDeepStrictEqual(part.insight.observation, {
+    kind: "share",
+    key: "2",
+    value: 3,
+    total: 4,
+  });
+
+  assert.deepEqual(await dismissChosen(site, run, target.id, pick(line3)), {
+    status: 200,
+    body: { saved: true },
+  });
+  assert.equal(
+    (await chosen(site, run, target.id, pick(line3))).insight.observation,
+    null,
+  );
+  assert.ok(
+    (await explain("reader", site, run, target.id)).insight.observation,
+  );
+
+  for (const [chart, choice] of [
+    [target.id, pick(randomUUID())],
+    [target.id, { ...pick(line3), chart: marked.id }],
+    [target.id, { ...pick(line3), run }],
+    [marked.id, pick(line3)],
+  ] as const) {
+    assert.deepEqual(await explainChosen(site, run, chart, choice), changed);
+    assert.deepEqual(await dismissChosen(site, run, chart, choice), changed);
+  }
+  assert.deepEqual(
+    await call("reader", "GET", `${pathOf(site, run, target.id)}&field=asset`),
+    { status: 400, body: { error: "bad_request", field: "source" } },
+  );
+
+  await withActor(h.appPool, h.admin, (tx) =>
+    createRecord(tx, "site_ai_setting", { site_id: site, mode: "off" }),
+  );
+  const off = await chosen(site, run, target.id, pick(line3));
+  assert.deepEqual(off.explanation, part.explanation);
+  assert.deepEqual(off.insight, {
+    ai: false,
+    hidden: false,
+    observation: null,
+  });
+  assert.equal(providerCalls, 0);
+
+  await setReaderRoles(site, ["Requester"]);
+  assert.deepEqual(
+    await explainChosen(site, run, target.id, pick(line3)),
+    missing,
+  );
+  assert.deepEqual(
+    await dismissChosen(site, run, target.id, pick(line3)),
+    missing,
+  );
+});
+
+it("explains a linked choice only while both reports are open to the reader", async () => {
+  const { site, line3, line4 } = await newSite("Example Insight 12");
+  await makeOrders(site, line3, 3, 2);
+  await makeOrders(site, line3, 1);
+  await makeOrders(site, line4, 6);
+  const target = byPriority();
+  const source = byAsset();
+  const destination = randomUUID();
+  const origin = randomUUID();
+  const grant = (report: string) =>
+    `${site}/reports/${report}/grants/${people.reader}`;
+  const share = async (report: string, definition: object) => {
+    const saved = await call("owner", "PUT", `${site}/reports/${report}`, {
+      name: `Sample ${report.slice(0, 8)}`,
+      revision: 0,
+      definition,
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const shared = await call("owner", "PUT", grant(report), {
+      access: "viewer",
+    });
+    assert.equal(shared.status, 200);
+  };
+  await share(destination, { charts: [target] });
+  await share(origin, {
+    charts: [source],
+    pages: {
+      ...startReportPages([source], randomUUID),
+      links: [
+        {
+          from: source.id,
+          report: destination,
+          pass: { dates: false, filters: [] },
+        },
+      ],
+    },
+  });
+  const open = (who: Who, report_id: string) =>
+    runOf(who, site, { kind: "report", report_id, view_id: null });
+  const from = await open("reader", origin);
+  const run = await open("reader", destination);
+  const choice: ReportChartChoice = {
+    chart: source.id,
+    run: from,
+    field: "asset",
+    key: line3,
+  };
+  const part = await chosen(site, run, target.id, choice);
+  assert.equal(part.explanation.total.value, 4);
+  assert.partialDeepStrictEqual(part.insight.observation, { key: "2" });
+
+  const others = { ...choice, run: await open("owner", origin) };
+  assert.deepEqual(await explainChosen(site, run, target.id, others), changed);
+
+  assert.equal((await call("owner", "DELETE", grant(origin))).status, 200);
+  assert.deepEqual(await explainChosen(site, run, target.id, choice), changed);
+  assert.deepEqual(await dismissChosen(site, run, target.id, choice), changed);
+  assert.equal(
+    (await explain("reader", site, run, target.id)).explanation.total.value,
+    10,
+  );
+
+  assert.equal((await call("owner", "DELETE", grant(destination))).status, 200);
+  assert.deepEqual(await explainChosen(site, run, target.id, choice), missing);
+  assert.deepEqual(await dismissChosen(site, run, target.id, choice), missing);
+});
+
 it("explains the PM page's dates and filters, and refuses ones it can't read", async () => {
   const { site, line3 } = await newSite("Example Insight 6");
   const base = `${site}/pm-compliance/explanation`;
@@ -506,7 +702,7 @@ it("dismisses the PM change a person saw, never one that has since moved", async
   const insights = createChartInsights({
     pool: h.appPool,
     gateway: { ready: async () => true },
-    runs: { chart: async () => null },
+    runs: { chart: async () => null, content: async () => null },
     pmCompliance: {
       summary: async () => ({
         ...page,
