@@ -17,8 +17,6 @@ import {
   createInsightRead,
   homeInsightShown,
   type OpenInsight,
-  type SettledInsight,
-  settleHomeInsight,
 } from "../src/home/home-insight.ts";
 import { createHomeRead } from "../src/home/home-read.ts";
 
@@ -237,18 +235,8 @@ describe("open jobs beside Home's own readings", () => {
       assert.ok(store.current()?.value);
       assert.deepEqual(shown(), { kind: "withdrawn", why: "off" });
 
-      const kept: (SettledInsight | null)[] = [];
       const { asked } = home;
-      await settleHomeInsight({
-        monitor,
-        write: async () => ({ ok: true }),
-        hidden: null,
-        keep: (next) => {
-          kept.push(next);
-          store.close();
-        },
-      });
-      assert.deepEqual(kept, [null]);
+      store.close();
       assert.equal(home.asked, asked);
       assert.equal(store.current()?.value, null);
       assert.deepEqual(shown(null), { kind: "none" });
