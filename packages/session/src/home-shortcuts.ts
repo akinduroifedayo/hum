@@ -7,6 +7,7 @@ import type {
 } from "./monitor-controller.ts";
 import type { Action } from "./roles.ts";
 import { currentSite, mayHere, type Session } from "./sample-session.ts";
+import { isDay } from "./schedule.ts";
 
 /** In Home's order. Null leaves the right to the platform's own destination. */
 const rules = {
@@ -36,6 +37,7 @@ export interface UnreadCount {
 /** An existing screen or form, which makes its own checks once open. */
 export interface HomeDestination {
   open: () => void;
+  openDay?: ((day: string) => void) | undefined;
   unread?: UnreadCount;
 }
 
@@ -64,6 +66,7 @@ export interface HomeState {
   position: MonitorPosition;
   /** The job on show, if any. */
   job?: string;
+  planner_day?: string;
 }
 
 function destinationOf(
@@ -113,6 +116,17 @@ export function createHomeShortcuts({ read }: { read: () => HomeAccess }) {
         return false;
       visit = { visitor: visitorOf(access), home: { ...home, job } };
       openJob(job);
+      return true;
+    },
+    openDay(day: string, home: HomeState): boolean {
+      const access = read();
+      const openDay = destinationOf(access, "assign_work")?.openDay;
+      if (!openDay || !isDay(day)) return false;
+      visit = {
+        visitor: visitorOf(access),
+        home: { ...home, planner_day: day },
+      };
+      openDay(day);
       return true;
     },
     /** The Home to return to, once. Null after the person, site or access changes. */

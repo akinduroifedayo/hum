@@ -50,6 +50,13 @@ export function isWorkOrderStatus(value: unknown): value is WorkOrderStatus {
   return (workOrderStatuses as readonly unknown[]).includes(value);
 }
 
+/** Work not yet started, where readiness and lateness still matter. */
+export const notStartedStatuses: ReadonlySet<WorkOrderStatus> = new Set([
+  "approved",
+  "planned",
+  "scheduled",
+]);
+
 export function isLocked(status: WorkOrderStatus): boolean {
   return status === "closed" || status === "cancelled";
 }
