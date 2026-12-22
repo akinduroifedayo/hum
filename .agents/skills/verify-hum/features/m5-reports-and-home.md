@@ -81,7 +81,7 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 **Export CSV** on Overview downloads the open records tab at once. On Backlog, PM compliance and custom reports it opens **Export report**.
 
 1. **Export.** Download the summary CSV, the detail CSV and the PDF. Compare dates, filters, totals and order codes with the screen.
-2. **Handover.** Write commentary, save and reopen it. It is private. Edit it in two windows to see "This handover changed on another screen". With AI off, expect "Drafting is off at this site. You can still write commentary."
+2. **Handover.** Filter Backlog by priority, write commentary, save and reopen it. Change the priority and check that the earlier commentary stays with its original filters. Repeat with a filtered PM compliance report. It is private. Edit it in two windows to see "This handover changed on another screen". With AI off, expect "Drafting is off at this site. You can still write commentary."
 3. **Schedule.** Only the owner can schedule, and only a published report. **Save schedule** waits for **Preview**. Without mail, expect "Email isn’t set up for this site, so nothing will be delivered yet." Try **Pause** and **Resume**. With a test mail service, check **Delivery log** and **Send again**.
 
 ## Home
@@ -98,12 +98,12 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 
 1. Repeat the role check. Then downgrade the signed-in person, background the app and return. The old role's cards and figures go once the new roles arrive. Repeat with a site switch.
 2. Press **Edit**. Move a widget, change **Compact** or **Full**, and add one from "New on desktop". Leave and return: "You have unsaved changes to Home" offers **Resume**. **Save**, then check that web's layout is unchanged. Offline, expect "Connect to Hum to edit Home." After an edit on another device, expect **Load latest**.
-3. On **Your backlog**, filter by priority, open an order and return. An order not synced yet says "This work order isn’t on this phone yet."
+3. On **Your backlog**, filter by priority, open an order and return. For a permitted job missing from the phone, check that the next sync opens it and Back returns to Home. Offline or after 12 seconds, expect **Try again**. Leave Home or switch sites while waiting. A late response must never open the job.
 
 ### My requests on phone Home
 
 1. As Owen, open **My requests** or a request row. Check the seeded Sent, Approved, Merged and Rejected requests against `GET /api/sites/:siteId/my-requests`.
-2. As Priya, make a visible update in Requests triage. Background Owen's app and return. The row shows an unread marker and announces it. Open the request and return: the marker clears.
+2. As Priya, make a visible update in Requests triage. Background Owen's app and return. The row shows an unread marker and announces it. Choose **Unread** on Home and in **My requests**. Open the request and return. Its marker clears, the unread count falls and **All** still lists the request.
 3. Only the permitted work-order status shows. Private notes and other people's requests are absent.
 
 Wiring: [role-today.ts](../../../../apps/mobile/src/home/role-today.ts), [MyRequests.tsx](../../../../apps/mobile/src/requests/MyRequests.tsx).
@@ -113,7 +113,7 @@ Wiring: [role-today.ts](../../../../apps/mobile/src/home/role-today.ts), [MyRequ
 Open **Reports** from the tab bar or **More**. It opens on the overview.
 
 1. Compare **Open backlog**, **Top priority (P1)**, **PM compliance** and **Labour to clear** with web, using the same weeks and filters. Step **Backlog trend** with **Earlier date** and **Later date**.
-2. Open an order from **Open work** and go back with **Reports**. Press **Open Backlog**, open an order and go back with **Backlog**. Open and leave **Open PM compliance**.
+2. Open an order from **Open work** and go back with **Reports**. Press **Open Backlog**, open an order and go back with **Backlog**. With the PM fixture, select an asset, a location and four weeks. Check that **PMs due** lists the cycles behind the compliance figure, including finished work. Change the period and verify the old results disappear. Open and leave **Open PM compliance**.
 3. **Edit report** reorders sections on this phone only. **Views** has **Save current view** and delete, with no rename or pin. The phone has no custom reports, snapshots, handovers or schedules, so record those as web only.
 4. **Export CSV**: choose **Summary** or **Records**, try **Cancel export**, then finish one with **Share CSV**.
 5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."
