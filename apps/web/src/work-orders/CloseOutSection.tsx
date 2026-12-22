@@ -59,6 +59,7 @@ import {
   confirmForError,
   draftOfCloseOut,
   firstName,
+  isCloseOutDirty,
   lateCloseOutLines,
   pickChoices,
   recordedLine,
@@ -73,6 +74,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { OfflineNote, TryAgain } from "../shell/States.tsx";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import type { WorkOrdersFailure } from "../work-orders-api.ts";
 import { codeOf, refusalReloads, refusalText } from "../work-orders-model.ts";
 import { CloseOutProposal } from "./CloseOutProposal.tsx";
@@ -199,6 +201,10 @@ export function CloseOutEditor({
   const [typing, setTyping] = useState("");
   const [edits, setEdits] = useState<DraftEdits>({});
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
+  useUnsavedDraft(
+    "close-out",
+    isCloseOutDirty(detail.closeout, draft) || Object.keys(edits).length > 0,
+  );
   const busy = saving || draftBusy === "confirm" || draftBusy === "dismiss";
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
@@ -898,6 +904,10 @@ export function CloseOutSummary({
   const [edits, setEdits] = useState<DraftEdits>({});
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   const [omittedFollowUp, setOmittedFollowUp] = useState<string | null>(null);
+  useUnsavedDraft(
+    "close-out",
+    Object.keys(edits).length > 0 || (panel && note.trim() !== ""),
+  );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLHeadingElement>(null);
   const technician = draftRole === "edit" && !isLocked(order.status);

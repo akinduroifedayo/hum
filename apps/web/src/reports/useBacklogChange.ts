@@ -1,10 +1,7 @@
-import {
-  type BacklogCauseAnswer,
-  type BacklogChangeView,
-  type BacklogFollowUp,
-  type BacklogInsight,
-  compareBacklog,
-  hasSameBacklogOrderRecords,
+import type {
+  BacklogCauseAnswer,
+  BacklogChangeView,
+  BacklogInsight,
 } from "@hum/session";
 import { useCallback, useMemo, useState } from "react";
 import { createBacklogApi } from "../backlog-api.ts";
@@ -40,7 +37,6 @@ export function useBacklogChange({
     key: string;
     answer: BacklogCauseAnswer;
   } | null>(null);
-  const [followed, setFollowed] = useState<BacklogFollowUp | null>(null);
 
   const answer = read.saved?.value ?? null;
   const key = answer
@@ -76,17 +72,6 @@ export function useBacklogChange({
     show: (view: BacklogChangeView | null) => setShown({ siteId, view }),
     work: work?.siteId === siteId ? work.state : null,
     causes: asked?.key === key ? asked.answer : null,
-    followUp:
-      followed && answer && hasSameBacklogOrderRecords(followed.about, answer)
-        ? followed
-        : null,
-    askFollowUp: async (question: string) => {
-      if (answer?.before.state !== "available") return;
-      const about = compareBacklog(answer.before, answer.after);
-      setFollowed(null);
-      const result = await run(() => api.followUp(siteId, question));
-      if (result) setFollowed({ about, answer: result.value });
-    },
     dismiss: async () =>
       answer !== null &&
       save(() => api.dismiss(siteId, answer.after.as_of), { offered: false }),

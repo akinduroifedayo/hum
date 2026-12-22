@@ -1,13 +1,14 @@
 import { type AskScope, askConversation, type Session } from "@hum/session";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { createAskApi } from "../ask-api.ts";
-import { askReader, pressAsk, putAway, sameScope } from "./ask-model.ts";
+import { askGate, askReader, openAsk, pressAsk, putAway } from "./ask-model.ts";
 
 /**
  * The one Ask Hum conversation, kept by the shell across its pages. Another
@@ -18,6 +19,7 @@ export function useAskHum({
   personId,
   enabled,
   online,
+  place,
   context,
   onSignedOut,
 }: {
@@ -26,6 +28,8 @@ export function useAskHum({
   /** Whether this person may read the site's work here. */
   enabled: boolean;
   online: boolean;
+  /** The page, board and record on screen (`askPlace`); a change checks again. */
+  place: string;
   /** What the page on screen is about; it never changes an open conversation. */
   context: AskScope;
   onSignedOut: () => void;
@@ -48,28 +52,23 @@ export function useAskHum({
   }, [talk, enabled, key, siteId]);
   useSyncExternalStore(talk.subscribe, talk.version, talk.version);
 
-  const checked = useRef(session);
-  useEffect(() => {
-    if (checked.current === session) return;
-    checked.current = session;
-    talk.recheck();
-  }, [session, talk]);
-  const wasOnline = useRef(online);
-  useEffect(() => {
-    const back = online && !wasOnline.current;
-    wasOnline.current = online;
-    if (back) talk.recheck();
-  }, [online, talk]);
+  const gate = useMemo(() => askGate(talk), [talk]);
+  useLayoutEffect(
+    () => gate.arrive({ session, place, online }),
+    [gate, session, place, online],
+  );
 
   const [thread, setThread] = useState(0);
+  const about = useRef<AskScope | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const start = (scope: AskScope) => {
+    about.current = scope;
     setThread((n) => n + 1);
     talk.start(scope);
   };
   return {
     talk,
-    state: talk.read(),
+    state: gate.read({ session, place, online }),
     enabled,
     online,
     context,
@@ -78,12 +77,7 @@ export function useAskHum({
     triggerRef,
     start,
     /** A chart's or record's own shortcut: its scope, restored if already open. */
-    open(scope: AskScope) {
-      const now = talk.read();
-      if (now.kind === "ready" && sameScope(now.scope, scope)) {
-        if (now.view === "minimized") talk.restore();
-      } else start(scope);
-    },
+    open: (scope: AskScope) => openAsk(talk, about.current, scope, start),
     press: () => pressAsk(talk, () => start(context)),
     putAway: () => putAway(talk),
   };
