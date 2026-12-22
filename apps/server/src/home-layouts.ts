@@ -45,7 +45,6 @@ interface Row extends RecordFields {
   draft_design: unknown;
 }
 
-/** One surface of one of a person's layouts, as they may see it now. */
 interface Home {
   person: string;
   site: string;
@@ -55,7 +54,6 @@ interface Home {
   held: HeldRoles;
   pins: { id: string }[];
   own: Row | undefined;
-  /** What a phone follows until it has its own. */
   web: Row | undefined;
 }
 

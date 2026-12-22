@@ -41,7 +41,6 @@ import type { WorkOrder } from "./work-orders.ts";
 export interface RecoveryPlanInput {
   weekStart: string;
   now: Date;
-  /** The site's. */
   timeZone: string;
   recovery: readonly PmRecoveryRow[];
   orders: readonly WorkOrder[];
@@ -98,7 +97,6 @@ interface Standing {
   status: PmRecoveryStatus | null;
   hold: WeekPmHold | null;
   onTimeDays: string[];
-  /** The last day of its window, or of its group's shared one. Null with no known end. */
   lastOnTimeDay: string | null;
 }
 
@@ -210,7 +208,6 @@ const FINISHED: readonly string[] = ["complete", "closed", "cancelled"];
 
 type OpenSlot = Extract<PlacementPreview, { ok: true }> & { run: Stretch };
 
-/** The slot with `members` in it, or null when its shift has begun or its crew can't take them. */
 function openSlot(
   input: RecoveryPlanInput,
   orders: readonly WorkOrder[],
@@ -255,13 +252,7 @@ function openSlot(
 
 const HOUR = 3_600_000;
 
-/**
- * Whether the work ends within both its shift and its window, in elapsed
- * hours, so a night when the clocks change has the hours it really has. The
- * crew's other work in the shift counts as done first. A window ends when its
- * last day does at the site.
- */
-function finishesOnTime(
+function fitsShiftAndWindow(
   { day, shift, run, members, afterPlanned }: OpenSlot,
   lastOnTimeDay: string | null,
   timeZone: string,
@@ -304,7 +295,7 @@ function bestSlot(
         crew_id: cell.crewId,
       };
       const open = openSlot(input, orders, members, slot);
-      return open && finishesOnTime(open, lastOnTimeDay, input.timeZone)
+      return open && fitsShiftAndWindow(open, lastOnTimeDay, input.timeZone)
         ? [{ slot, spare: open.availableHours - open.afterPlanned }]
         : [];
     })
@@ -411,7 +402,7 @@ export function recoveryPlacementProblems(
     const order = { ...standing.order, scheduled_start_time };
     const open = openSlot(input, orders, [order], placement);
     if (!open) return refuse({ kind: "taken" });
-    if (!finishesOnTime(open, standing.lastOnTimeDay, input.timeZone))
+    if (!fitsShiftAndWindow(open, standing.lastOnTimeDay, input.timeZone))
       return refuse({ kind: "held", reason: { kind: "no_open_slot" } });
     orders = withPlaced(orders, new Set([work_order_id]), placement);
     return [];

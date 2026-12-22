@@ -42,7 +42,6 @@ CREATE TRIGGER hum_a_pm_compliance_view_rules
 
 SELECT hum_attach_record_table('pm_compliance_view');
 
--- Which source a pin has says its kind.
 ALTER TABLE home_pin
   ALTER COLUMN backlog_view_id DROP NOT NULL,
   ADD COLUMN pm_compliance_view_id uuid REFERENCES pm_compliance_view (id),
