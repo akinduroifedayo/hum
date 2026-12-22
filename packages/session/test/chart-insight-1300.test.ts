@@ -14,7 +14,6 @@ import {
   groupReportChart,
   isReportBacklogChart,
   isReportCostChart,
-  type MaintenanceCost,
   newReportChart,
   type PmComplianceAnswer,
   parseChartInsightAnswer,
@@ -26,8 +25,8 @@ import {
   reportBacklogResult,
   reportCostResult,
   sameChartObservation,
-  withoutLabourCost,
 } from "../src/index.ts";
+import { type MaintenanceCost, withoutLabourCost } from "../src/report-cost.ts";
 
 const CHART = "10000000-0000-4000-8000-000000000001";
 const LINE_3 = "10000000-0000-4000-8000-000000000003";
