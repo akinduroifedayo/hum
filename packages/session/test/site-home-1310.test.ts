@@ -997,6 +997,199 @@ describe("a figure that changed since Home was read", () => {
     home.closeBreakdown();
     assertRestricted(home, "after the second summary");
   });
+
+  describe("an answer to a read since closed or replaced", () => {
+    const leaves: [
+      string,
+      (home: ReturnType<typeof createSiteHome>) => unknown,
+      SiteMeasure | undefined,
+    ][] = [
+      ["closed", (home) => home.closeBreakdown(), undefined],
+      ["switched", (home) => home.openBreakdown("backlog"), "backlog"],
+    ];
+    async function leftBehind(
+      leave: (home: ReturnType<typeof createSiteHome>) => unknown,
+      over: Partial<SiteHomeReads> = {},
+    ) {
+      const late = held<SiteBreakdown>();
+      const home = await opened("Manager", {
+        performance: async () => ok(costSummary(true, 0)),
+        breakdown: (measure) =>
+          measure === "cost"
+            ? late.read()
+            : Promise.resolve(ok(breakdown(measure))),
+        ...over,
+      });
+      const opening = home.openBreakdown("cost");
+      await leave(home);
+      const answer = async (read: SiteRead<SiteBreakdown>) => {
+        late.answers[0]?.(read);
+        await opening;
+      };
+      return { home, answer };
+    }
+
+    it("hides the inclusive cost without opening again, until a later read", async () => {
+      for (const [label, leave, open] of leaves) {
+        const { home, answer } = await leftBehind(leave);
+        assert.equal(shown(home, "cost"), 20, label);
+        await answer(ok(costBehind(false, 5)));
+        assert.equal(shown(home, "cost"), "failed", label);
+        assert.equal(siteHomeView(home.state()).lead, null, label);
+        assert.equal(home.state().breakdown?.value?.measure, open, label);
+        await home.refresh({ ...reads(), performance: async () => FAILED });
+        assert.equal(shown(home, "cost"), "failed", label);
+        await home.refresh();
+        assert.equal(shown(home, "cost"), 20, label);
+      }
+    });
+
+    it("clears everything when it says access is gone", async () => {
+      for (const [label, leave] of leaves) {
+        const { home, answer } = await leftBehind(leave);
+        await answer(LOST);
+        const { performance: slot, breakdown: open, approvals } = home.state();
+        assert.deepEqual(slot, { value: null, status: "lost" }, label);
+        assert.equal(open, null, label);
+        assert.equal(approvals, null, label);
+      }
+    });
+
+    it("changes nothing when it hides nothing", async () => {
+      for (const [label, leave] of leaves)
+        for (const read of [ok(costBehind(true, 5)), FAILED]) {
+          const { home, answer } = await leftBehind(leave);
+          const before = home.state();
+          await answer(read);
+          assert.equal(home.state(), before, label);
+        }
+    });
+
+    it("keeps an inclusive summary asked for before it from showing the cost", async () => {
+      const { home, answer } = await leftBehind((each) =>
+        each.closeBreakdown(),
+      );
+      const summaries = held<SitePerformance>();
+      const refreshing = home.refresh({
+        ...reads(),
+        performance: summaries.read,
+      });
+      await answer(ok(costBehind(false, 5)));
+      summaries.answers[0]?.(ok(costSummary(true, 6)));
+      await refreshing;
+      assert.equal(shown(home, "cost"), "failed");
+      await home.refresh();
+      assert.equal(shown(home, "cost"), 20);
+    });
+
+    it("hides the same measure opened again, whichever answers first", async () => {
+      for (const lateFirst of [true, false]) {
+        const label = `late first: ${lateFirst}`;
+        const parts = held<SiteBreakdown>();
+        const home = await opened("Manager", {
+          performance: async () => ok(costSummary(true, 0)),
+          breakdown: parts.read,
+        });
+        const first = home.openBreakdown("cost");
+        home.closeBreakdown();
+        const second = home.openBreakdown("cost");
+        const answers = [
+          () => parts.answers[0]?.(ok(costBehind(false, 5))),
+          () => parts.answers[1]?.(ok(costBehind(true, 0))),
+        ];
+        for (const answer of lateFirst ? answers : answers.reverse()) {
+          answer();
+          await settled();
+        }
+        await Promise.all([first, second]);
+        assert.deepEqual(
+          home.state().breakdown,
+          { measure: "cost", value: null, status: "failed" },
+          label,
+        );
+        const third = home.openBreakdown("cost");
+        parts.answers[2]?.(ok(costBehind(true, 7)));
+        await third;
+        assert.equal(home.state().breakdown?.value?.as_of, at(7), label);
+        assert.equal(shown(home, "cost"), 20, label);
+      }
+    });
+
+    it("never puts its own figures over a fresher restricted read", async () => {
+      const { home, answer } = await leftBehind((each) =>
+        each.closeBreakdown(),
+      );
+      await home.refresh({
+        ...reads(),
+        performance: async () => ok(costSummary(false, 6)),
+      });
+      await answer(
+        ok({ ...costBehind(false, 5), figures: [costOf(4, false)] }),
+      );
+      assertRestricted(home, "the fresher read");
+      assert.equal(home.state().performance.value?.as_of, at(6));
+    });
+
+    it("hides through a replaced summary, and drops the evidence behind it", async () => {
+      const late = held<SitePerformance>();
+      const home = await opened("Manager", {
+        performance: async () => ok(costSummary(true, 0)),
+        breakdown: async () => ok(costBehind(true, 0)),
+      });
+      await home.openBreakdown("cost");
+      const replaced = home.refresh({ ...reads(), performance: late.read });
+      await home.refresh();
+      late.answers[0]?.(ok(costSummary(false, 5)));
+      await replaced;
+      assert.equal(shown(home, "cost"), "failed");
+      assert.deepEqual(home.state().breakdown, {
+        measure: "cost",
+        value: null,
+        status: "failed",
+      });
+    });
+
+    it("drops approvals when a replaced read of them is refused, and a copy still on its way", async () => {
+      const queues = held<SiteApprovals>();
+      const home = await opened("Manager");
+      const both = { ...reads(), approvals: queues.read };
+      const first = home.refresh(both);
+      const second = home.refresh(both);
+      queues.answers[0]?.(LOST);
+      await first;
+      assert.equal(home.state().approvals, null);
+      queues.answers[1]?.(ok(waiting));
+      await second;
+      assert.equal(home.state().approvals, null);
+      assert.equal(home.state().performance.status, "ready");
+    });
+
+    it("never touches Home after signing out, another site, or coming back", async () => {
+      const other = siteHomeScope(
+        {
+          ...session("Manager"),
+          currentSiteCode: "T01",
+          rolesAt: { T01: ["Manager"] },
+        },
+        "person",
+        reads({ performance: async () => ok(costSummary(true, 0)) }),
+      );
+      assert.ok(other);
+      const back = scopeFor("Manager", {
+        performance: async () => ok(costSummary(true, 0)),
+      });
+      for (const path of [[null], [other], [null, back], [other, back]])
+        for (const read of [LOST, ok(costBehind(false, 5))]) {
+          const { home, answer } = await leftBehind((each) =>
+            each.closeBreakdown(),
+          );
+          for (const next of path) await home.open(next);
+          const before = home.state();
+          await answer(read);
+          assert.equal(home.state(), before);
+        }
+    });
+  });
 });
 
 const terms = {

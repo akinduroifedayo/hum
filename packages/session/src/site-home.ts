@@ -190,20 +190,31 @@ const sameDays = ({ range: a }: Dated, { range: b }: Dated) =>
 const figuresOf = ({ figures }: SitePerformance, measure: SiteMeasure) =>
   figures.filter(({ id }) => SITE_FIGURES[id].measure === measure);
 
+type Fact = `${SiteFigureId}:${"target" | "labour"}`;
+
+/** The targets and labour these figures withhold, or the ones they show. */
+const factsOf = (
+  figures: readonly SiteFigure[],
+  which: "hidden" | "shown",
+): Fact[] =>
+  figures.flatMap((figure) => {
+    if (figure.state !== "read") return [];
+    const { id, target, money } = figure;
+    const hidden = which === "hidden";
+    const facts: Fact[] = [];
+    if ((target === null) === hidden) facts.push(`${id}:target`);
+    if (money?.excludes_labour === hidden) facts.push(`${id}:labour`);
+    return facts;
+  });
+
 /** Whether `now` withholds labour or a target that `before` showed. */
-const hidesMore = (
+function hidesMore(
   now: readonly SiteFigure[],
   before: readonly SiteFigure[],
-): boolean =>
-  now.some((figure) => {
-    const old = before.find(({ id }) => id === figure.id);
-    if (figure.state !== "read" || old?.state !== "read") return false;
-    return (
-      (figure.target === null && old.target !== null) ||
-      (figure.money?.excludes_labour === true &&
-        old.money?.excludes_labour === false)
-    );
-  });
+): boolean {
+  const shown = new Set(factsOf(before, "shown"));
+  return factsOf(now, "hidden").some((fact) => shown.has(fact));
+}
 
 export type SiteHome = ReturnType<typeof createSiteHome>;
 
@@ -220,16 +231,25 @@ export function createSiteHome() {
   let opened: SiteHomeState["breakdown"] = null;
   const turns = { performance: 0, approvals: 0, breakdown: 0 };
   const listeners = new Set<() => void>();
+  /** Changes whenever everything is cleared, so no earlier answer counts after. */
+  let generation = 0;
   let arrivals = 0;
-  let summaryArrival = 0;
-  const evidenceArrivals = new Map<SiteMeasure, number>();
+  /** The arrival that last hid each fact; only a read asked for since may show it. */
+  const hiddenAt = new Map<Fact, number>();
   const withheld = new Set<SiteMeasure>();
 
   function dropEvidence(measure: SiteMeasure) {
     if (current?.measure === measure) current = null;
     evidence.delete(measure);
-    evidenceArrivals.delete(measure);
   }
+
+  function recordHidden(figures: readonly SiteFigure[]) {
+    arrivals += 1;
+    for (const fact of factsOf(figures, "hidden")) hiddenAt.set(fact, arrivals);
+  }
+
+  const showsHidden = (figures: readonly SiteFigure[], asked: number) =>
+    factsOf(figures, "shown").some((fact) => asked < (hiddenAt.get(fact) ?? 0));
 
   function withholdSummary(from: SitePerformance, measure: SiteMeasure) {
     withheld.add(measure);
@@ -245,34 +265,48 @@ export function createSiteHome() {
   }
 
   function acceptSummary(answer: SitePerformance, asked: number) {
-    arrivals += 1;
-    summaryArrival = arrivals;
+    recordHidden(answer.figures);
     withheld.clear();
     summary = answer;
-    for (const [measure, found] of evidence) {
+    for (const measure of SITE_MEASURES) {
       const figures = figuresOf(answer, measure);
-      if (hidesMore(figures, found.figures)) dropEvidence(measure);
-      else if (
-        asked < (evidenceArrivals.get(measure) ?? 0) &&
-        hidesMore(found.figures, figures)
-      )
+      const found = evidence.get(measure);
+      if (found && hidesMore(figures, found.figures)) dropEvidence(measure);
+      if (showsHidden(figures, asked))
         summary = withholdSummary(summary, measure);
     }
   }
 
   function acceptBreakdown(answer: SiteBreakdown, asked: number) {
-    const { measure } = answer;
-    const figures = summary ? figuresOf(summary, measure) : [];
-    arrivals += 1;
-    if (asked < summaryArrival && hidesMore(figures, answer.figures)) {
+    const { measure, figures } = answer;
+    recordHidden(figures);
+    if (summary && hidesMore(figures, figuresOf(summary, measure)))
+      summary = withholdSummary(summary, measure);
+    if (showsHidden(figures, asked)) {
       dropEvidence(measure);
       return;
     }
-    if (summary && hidesMore(answer.figures, figures))
-      summary = withholdSummary(summary, measure);
     evidence.set(measure, answer);
-    evidenceArrivals.set(measure, arrivals);
     current = answer;
+  }
+
+  /** A replaced read's answer is never shown, but what it hides stays hidden. */
+  function heedReplaced(figures: readonly SiteFigure[]) {
+    if (factsOf(figures, "hidden").length === 0) return;
+    recordHidden(figures);
+    for (const measure of SITE_MEASURES) {
+      const found = evidence.get(measure);
+      const hides =
+        summary !== null && hidesMore(figures, figuresOf(summary, measure));
+      if (summary && hides) summary = withholdSummary(summary, measure);
+      if (
+        found &&
+        (hidesMore(figures, found.figures) ||
+          (hides && opened?.value !== found))
+      )
+        dropEvidence(measure);
+    }
+    update({});
   }
 
   function permitted(
@@ -349,11 +383,11 @@ export function createSiteHome() {
     turns.performance += 1;
     turns.approvals += 1;
     turns.breakdown += 1;
+    generation += 1;
     summary = null;
-    summaryArrival = 0;
     current = null;
     evidence.clear();
-    evidenceArrivals.clear();
+    hiddenAt.clear();
     withheld.clear();
     show(next);
   }
@@ -367,16 +401,21 @@ export function createSiteHome() {
     });
   }
 
-  /** Resolves to whether this read's answer is now the one shown. */
+  /**
+   * Resolves to whether this read's answer is now the one shown. A read
+   * replaced by a later one can still lose access, or hide through `replaced`.
+   */
   async function load<T>(
     name: keyof typeof turns,
     last: () => T | null,
     read: () => Promise<SiteRead<T>>,
     put: (slot: SiteSlot<T>, asked: number) => void,
     lost: () => void,
+    replaced?: (value: T) => void,
   ): Promise<boolean> {
     turns[name] += 1;
     const turn = turns[name];
+    const started = generation;
     const asked = arrivals;
     put({ value: last(), status: "loading" }, asked);
     let answer: SiteRead<T>;
@@ -385,9 +424,12 @@ export function createSiteHome() {
     } catch {
       answer = { kind: "failed" };
     }
-    if (turn !== turns[name]) return false;
+    if (started !== generation) return false;
     if (answer.kind === "lost") lost();
-    else if (answer.kind === "failed")
+    else if (turn !== turns[name]) {
+      if (answer.kind === "ok") replaced?.(answer.value);
+      return false;
+    } else if (answer.kind === "failed")
       put({ value: last(), status: "failed" }, asked);
     else put({ value: answer.value, status: "ready" }, asked);
     return answer.kind === "ok";
@@ -404,6 +446,7 @@ export function createSiteHome() {
         update({ performance: slot });
       },
       lose,
+      ({ figures }) => heedReplaced(figures),
     );
 
   const loadBreakdown = (reads: SiteHomeReads, measure: SiteMeasure) =>
@@ -418,6 +461,7 @@ export function createSiteHome() {
         update({ breakdown: { ...slot, measure } });
       },
       lose,
+      ({ figures }) => heedReplaced(figures),
     );
 
   async function refresh(from?: SiteHomeReads): Promise<void> {
@@ -432,7 +476,10 @@ export function createSiteHome() {
           () => state.approvals?.value ?? null,
           reads.approvals,
           (slot) => update({ approvals: slot }),
-          () => update({ approvals: null }),
+          () => {
+            turns.approvals += 1;
+            update({ approvals: null });
+          },
         ),
       breakdown && loadBreakdown(reads, breakdown.measure),
     ]);
