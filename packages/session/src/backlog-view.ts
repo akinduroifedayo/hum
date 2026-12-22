@@ -112,7 +112,7 @@ function columnsOf(value: unknown): BacklogColumn[] {
   return columns;
 }
 
-function settingsOf(value: unknown): BacklogViewSettings {
+export function parseBacklogViewSettings(value: unknown): BacklogViewSettings {
   const given = exactly(
     value,
     ["measure", "presentation", "filters", "sort", "columns"],
@@ -147,7 +147,11 @@ export function parseSaveBacklogView(body: unknown): SaveBacklogView {
     revision < 0
   )
     throw new BacklogViewProblem("revision");
-  return { name, revision, settings: settingsOf(given.settings) };
+  return {
+    name,
+    revision,
+    settings: parseBacklogViewSettings(given.settings),
+  };
 }
 
 export function parseSavedBacklogView(value: unknown): SavedBacklogView {

@@ -128,6 +128,10 @@ describe("schema contract", () => {
         "purchase_terms",
         "push_device",
         "push_wake",
+        "report",
+        "report_run",
+        "report_template",
+        "report_view",
         "request",
         "request_email",
         "request_suggestion",
@@ -193,6 +197,7 @@ describe("schema contract", () => {
     ]);
     assert.deepEqual(await redacted("request_email"), ["address"]);
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
+    assert.deepEqual(await redacted("report_run"), ["content"]);
   });
 
   describe("a new table", () => {

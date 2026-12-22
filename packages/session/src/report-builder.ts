@@ -1,0 +1,1123 @@
+import {
+  type Backlog,
+  type BacklogOrder,
+  backlogAssetText,
+  backlogPriorityText,
+  parseBacklog,
+} from "./backlog.ts";
+import {
+  type BacklogFilters,
+  backlogFilterFields,
+  backlogReport,
+  openingBacklogView,
+} from "./backlog-report.ts";
+import {
+  type BacklogColumn,
+  type BacklogSort,
+  backlogColumns,
+  backlogSortDirections,
+  backlogSortFields,
+} from "./backlog-sort.ts";
+import {
+  type BacklogViewField,
+  BacklogViewProblem,
+  parseBacklogViewSettings,
+} from "./backlog-view.ts";
+import { labourTotal } from "./labour-estimate.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
+import {
+  PM_COMPLIANCE_DAYS,
+  PM_OUTCOMES,
+  type PmComplianceCycle,
+  type PmComplianceFilter,
+  pmComplianceCycles,
+  pmComplianceTotals,
+} from "./pm-compliance.ts";
+import {
+  type PmComplianceCyclesAnswer,
+  parsePmComplianceCyclesAnswer,
+} from "./pm-compliance-view.ts";
+import { isDay } from "./schedule.ts";
+import {
+  workOrderStatuses,
+  workOrderStatusLabels,
+} from "./work-order-lifecycle.ts";
+
+export const MAX_REPORT_CHARTS = 20;
+export const MAX_REPORT_NAME = 80;
+
+const backlogCapability = {
+  source: "backlog",
+  dated: false,
+  groups: ["priority", "status", "asset", "location"],
+  filters: backlogFilterFields,
+  /** The filters that name a record, so a template asks for them again. */
+  records: ["asset", "location", "assignee"],
+  columns: backlogColumns,
+  sorts: backlogSortFields,
+} as const;
+
+/** What each measure a report may use can filter, group, list and sort by. */
+export const REPORT_MEASURES = {
+  backlog_count: { ...backlogCapability, unit: "work_orders" },
+  backlog_hours: { ...backlogCapability, unit: "hours" },
+  pm_compliance: {
+    source: "pm_compliance",
+    dated: true,
+    groups: ["crew", "asset", "plan"],
+    filters: ["asset", "crew"],
+    records: ["asset", "crew"],
+    columns: ["plan", "asset", "crew", "date", "outcome", "workOrder"],
+    sorts: ["plan", "asset", "crew", "date", "outcome"],
+    unit: "percent",
+  },
+} as const;
+
+export type ReportMeasure = keyof typeof REPORT_MEASURES;
+export type ReportUnit = (typeof REPORT_MEASURES)[ReportMeasure]["unit"];
+export type ReportGroup =
+  (typeof REPORT_MEASURES)[ReportMeasure]["groups"][number];
+export type ReportRecordField =
+  (typeof REPORT_MEASURES)[ReportMeasure]["records"][number];
+export type ReportPresentation = "headline" | "bar" | "table";
+
+type BacklogMeasures = Exclude<ReportMeasure, "pm_compliance">;
+type BacklogGroupField = (typeof backlogCapability)["groups"][number];
+type PmCapability = (typeof REPORT_MEASURES)["pm_compliance"];
+type PmGroupField = PmCapability["groups"][number];
+
+/** The last days up to today, or two fixed days, on the site's calendar. */
+export type ReportDates =
+  | { kind: "days"; days: (typeof PM_COMPLIANCE_DAYS)[number] }
+  | { kind: "fixed"; from: string; to: string };
+
+interface BacklogChartSettings {
+  readonly measure: BacklogMeasures;
+  readonly filters: BacklogFilters;
+  readonly dates: null;
+  readonly sort: BacklogSort;
+  readonly columns: readonly BacklogColumn[];
+}
+
+interface ComplianceChartSettings {
+  readonly measure: "pm_compliance";
+  /** `crew` is a crew's id, or `none` for cycles with no crew. */
+  readonly filters: {
+    readonly asset: string | null;
+    readonly crew: string | null;
+  };
+  readonly dates: ReportDates;
+  readonly sort: {
+    readonly field: PmCapability["sorts"][number];
+    readonly direction: BacklogSort["direction"];
+  };
+  readonly columns: readonly PmCapability["columns"][number][];
+}
+
+type ReportChartSettings = BacklogChartSettings | ComplianceChartSettings;
+
+interface ChartHead<Group> {
+  readonly id: string;
+  readonly title: string | null;
+  readonly presentation: ReportPresentation;
+  readonly group: Group | null;
+}
+
+export type ReportBacklogChart = ChartHead<BacklogGroupField> &
+  BacklogChartSettings;
+export type ReportComplianceChart = ChartHead<PmGroupField> &
+  ComplianceChartSettings;
+export type ReportChart = ReportBacklogChart | ReportComplianceChart;
+
+/** What a report shows: settings only, never the records or their figures. */
+export interface ReportDefinition {
+  readonly charts: readonly ReportChart[];
+}
+
+/** A record the template's reader picks at their own site. */
+export interface ReportTemplateChoice {
+  readonly chart: string;
+  readonly field: ReportRecordField;
+}
+
+export interface ReportTemplateDefinition extends ReportDefinition {
+  readonly choose: readonly ReportTemplateChoice[];
+}
+
+/** A named view's own settings for some of its report's charts. */
+export interface ReportViewDefinition {
+  readonly charts: readonly ({ readonly id: string } & ReportChartSettings)[];
+}
+
+interface Saved<Definition> {
+  id: string;
+  /** Goes up with each saved change. */
+  revision: number;
+  name: string;
+  definition: Definition;
+}
+/** What to save over the revision last read; 0 makes it. */
+type Save<Definition> = Omit<Saved<Definition>, "id">;
+
+export type SavedReport = Saved<ReportDefinition>;
+export type SaveReport = Save<ReportDefinition>;
+export type SavedReportTemplate = Saved<ReportTemplateDefinition>;
+export type SaveReportTemplate = Save<ReportTemplateDefinition>;
+export type SavedReportView = Saved<ReportViewDefinition>;
+export type SaveReportView = Save<ReportViewDefinition>;
+
+export interface ReportRefusal {
+  error:
+    | "not_found"
+    | "changed"
+    | "name_taken"
+    /** A filter names a record this site doesn't have. */
+    | "record_not_here"
+    /** The report no longer has a chart the view changes. */
+    | "view_outdated"
+    | "run_active";
+}
+
+export type ReportField =
+  | BacklogViewField
+  | "id"
+  | "definition"
+  | "charts"
+  | "group"
+  | "dates"
+  | "choose"
+  | "source";
+
+/** A definition Hum can't keep whole: refused, never repaired. */
+export class ReportProblem extends SessionViewError {
+  readonly field: ReportField;
+  constructor(field: ReportField) {
+    super(field);
+    this.field = field;
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_CREW = "none";
+
+function exactly<K extends string>(
+  value: unknown,
+  keys: readonly K[],
+  field: ReportField,
+): Record<K, unknown> {
+  if (
+    !isObject(value) ||
+    Object.keys(value).length !== keys.length ||
+    !keys.every((key) => Object.hasOwn(value, key))
+  )
+    throw new ReportProblem(field);
+  return value as Record<K, unknown>;
+}
+
+function oneOf<T extends string | number>(
+  value: unknown,
+  known: readonly T[],
+  field: ReportField,
+): T {
+  const found = known.find((each) => each === value);
+  if (found === undefined) throw new ReportProblem(field);
+  return found;
+}
+
+function listOf<T>(
+  value: unknown,
+  read: (each: unknown) => T,
+  field: ReportField,
+): T[] {
+  if (!Array.isArray(value)) throw new ReportProblem(field);
+  return value.map(read);
+}
+
+function uuidOf(value: unknown, field: ReportField): string {
+  if (typeof value !== "string" || !UUID.test(value))
+    throw new ReportProblem(field);
+  return value.toLowerCase();
+}
+
+const uuidOrNull = (value: unknown, field: ReportField) =>
+  value === null ? null : uuidOf(value, field);
+
+function nameOf(value: unknown, field: ReportField): string {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (
+    name.length === 0 ||
+    name.length > MAX_REPORT_NAME ||
+    /[\p{Cc}\p{Cs}]/u.test(name)
+  )
+    throw new ReportProblem(field);
+  return name;
+}
+
+function unique<T>(
+  values: T[],
+  key: (value: T) => unknown,
+  field: ReportField,
+): T[] {
+  if (new Set(values.map(key)).size !== values.length)
+    throw new ReportProblem(field);
+  return values;
+}
+
+function datesOf(value: unknown): ReportDates {
+  if (isObject(value) && value.kind === "days") {
+    const { days } = exactly(value, ["kind", "days"], "dates");
+    return { kind: "days", days: oneOf(days, PM_COMPLIANCE_DAYS, "dates") };
+  }
+  const { kind, from, to } = exactly(value, ["kind", "from", "to"], "dates");
+  if (
+    kind !== "fixed" ||
+    typeof from !== "string" ||
+    typeof to !== "string" ||
+    !isDay(from) ||
+    !isDay(to) ||
+    from > to
+  )
+    throw new ReportProblem("dates");
+  return { kind, from, to };
+}
+
+const settingKeys = ["measure", "filters", "dates", "sort", "columns"] as const;
+
+function backlogSettings(
+  measure: BacklogMeasures,
+  { filters, dates, sort, columns }: Record<string, unknown>,
+): BacklogChartSettings {
+  if (dates !== null) throw new ReportProblem("dates");
+  try {
+    const read = parseBacklogViewSettings({
+      measure: openingBacklogView.measure,
+      presentation: openingBacklogView.presentation,
+      filters,
+      sort,
+      columns,
+    });
+    return {
+      measure,
+      filters: read.filters,
+      dates,
+      sort: read.sort,
+      columns: read.columns,
+    };
+  } catch (err) {
+    if (err instanceof BacklogViewProblem) throw new ReportProblem(err.field);
+    throw err;
+  }
+}
+
+function complianceSettings(
+  given: Record<string, unknown>,
+): ComplianceChartSettings {
+  const { sorts, columns } = REPORT_MEASURES.pm_compliance;
+  const filters = exactly(given.filters, ["asset", "crew"], "filters");
+  const sort = exactly(given.sort, ["field", "direction"], "sort");
+  return {
+    measure: "pm_compliance",
+    filters: {
+      asset: uuidOrNull(filters.asset, "filters"),
+      crew:
+        filters.crew === NO_CREW
+          ? NO_CREW
+          : uuidOrNull(filters.crew, "filters"),
+    },
+    dates: datesOf(given.dates),
+    sort: {
+      field: oneOf(sort.field, sorts, "sort"),
+      direction: oneOf(sort.direction, backlogSortDirections, "sort"),
+    },
+    columns: unique(
+      listOf(
+        given.columns,
+        (each) => oneOf(each, columns, "columns"),
+        "columns",
+      ),
+      (each) => each,
+      "columns",
+    ),
+  };
+}
+
+const measures = Object.keys(REPORT_MEASURES) as ReportMeasure[];
+
+function settingsOf(given: Record<string, unknown>): ReportChartSettings {
+  const measure = oneOf(given.measure, measures, "measure");
+  return measure === "pm_compliance"
+    ? complianceSettings(given)
+    : backlogSettings(measure, given);
+}
+
+type Presentations = readonly [ReportPresentation, ...ReportPresentation[]];
+const presentationsFor = (group: ReportGroup | null): Presentations =>
+  group === null ? ["headline", "table"] : ["bar", "table", "headline"];
+
+/** The ways this chart can show, the recommended one first. */
+export const reportPresentations = ({
+  group,
+}: Pick<ReportChart, "group">): Presentations => presentationsFor(group);
+
+const groupOf = <T extends ReportGroup>(
+  value: unknown,
+  groups: readonly T[],
+): T | null => (value === null ? null : oneOf(value, groups, "group"));
+
+function chartOf(value: unknown): ReportChart {
+  const given = exactly(
+    value,
+    ["id", "title", "presentation", "group", ...settingKeys],
+    "charts",
+  );
+  const settings = settingsOf(given);
+  const head = {
+    id: uuidOf(given.id, "charts"),
+    title: given.title === null ? null : nameOf(given.title, "charts"),
+  };
+  const shown = (group: ReportGroup | null) =>
+    oneOf(given.presentation, presentationsFor(group), "presentation");
+  if (settings.measure === "pm_compliance") {
+    const group = groupOf(given.group, REPORT_MEASURES.pm_compliance.groups);
+    return { ...head, presentation: shown(group), group, ...settings };
+  }
+  const group = groupOf(given.group, backlogCapability.groups);
+  return { ...head, presentation: shown(group), group, ...settings };
+}
+
+function chartsOf(value: unknown): ReportChart[] {
+  const charts = unique(
+    listOf(value, chartOf, "charts"),
+    ({ id }) => id,
+    "charts",
+  );
+  if (charts.length === 0 || charts.length > MAX_REPORT_CHARTS)
+    throw new ReportProblem("charts");
+  return charts;
+}
+
+export const parseReportDefinition = (value: unknown): ReportDefinition => ({
+  charts: chartsOf(exactly(value, ["charts"], "definition").charts),
+});
+
+export function parseReportTemplateDefinition(
+  value: unknown,
+): ReportTemplateDefinition {
+  const given = exactly(value, ["charts", "choose"], "definition");
+  const charts = chartsOf(given.charts);
+  if (
+    charts.some(
+      (chart) => chart.title !== null || reportRecordFilters(chart).length > 0,
+    )
+  )
+    throw new ReportProblem("charts");
+  const choose = listOf(
+    given.choose,
+    (each): ReportTemplateChoice => {
+      const choice = exactly(each, ["chart", "field"], "choose");
+      const chart = charts.find(({ id }) => id === choice.chart);
+      if (!chart) throw new ReportProblem("choose");
+      const field = oneOf(choice.field, recordFields(chart), "choose");
+      if (filterAt(chart, field) !== null) throw new ReportProblem("choose");
+      return { chart: chart.id, field };
+    },
+    "choose",
+  );
+  return {
+    charts,
+    choose: unique(choose, (each) => `${each.chart}:${each.field}`, "choose"),
+  };
+}
+
+export function parseReportViewDefinition(
+  value: unknown,
+): ReportViewDefinition {
+  const { charts } = exactly(value, ["charts"], "definition");
+  return {
+    charts: unique(
+      listOf(
+        charts,
+        (each) => {
+          const given = exactly(each, ["id", ...settingKeys], "charts");
+          return { id: uuidOf(given.id, "charts"), ...settingsOf(given) };
+        },
+        "charts",
+      ),
+      ({ id }) => id,
+      "charts",
+    ),
+  };
+}
+
+function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {
+  const given = exactly(body, ["name", "revision", "definition"], "definition");
+  const { revision } = given;
+  if (
+    typeof revision !== "number" ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0
+  )
+    throw new ReportProblem("revision");
+  return {
+    name: nameOf(given.name, "name"),
+    revision,
+    definition: read(given.definition),
+  };
+}
+
+function savedOf<D>(value: unknown, read: (value: unknown) => D): Saved<D> {
+  if (!isObject(value)) throw new ReportProblem("definition");
+  const { id, ...rest } = value;
+  const saved = saveOf(rest, read);
+  if (saved.revision === 0) throw new ReportProblem("revision");
+  return { id: uuidOf(id, "id"), ...saved };
+}
+
+function savedList<T extends { id: string }>(
+  body: unknown,
+  key: "reports" | "templates" | "views",
+  read: (value: unknown) => T,
+): T[] {
+  if (!isObject(body)) throw new ReportProblem("definition");
+  return unique(
+    listOf(body[key], read, "definition"),
+    ({ id }) => id,
+    "definition",
+  );
+}
+
+export const parseSaveReport = (body: unknown): SaveReport =>
+  saveOf(body, parseReportDefinition);
+export const parseSavedReport = (value: unknown): SavedReport =>
+  savedOf(value, parseReportDefinition);
+export const parseSavedReports = (body: unknown): SavedReport[] =>
+  savedList(body, "reports", parseSavedReport);
+
+export const parseSaveReportTemplate = (body: unknown): SaveReportTemplate =>
+  saveOf(body, parseReportTemplateDefinition);
+export const parseSavedReportTemplate = (value: unknown): SavedReportTemplate =>
+  savedOf(value, parseReportTemplateDefinition);
+export const parseSavedReportTemplates = (
+  body: unknown,
+): SavedReportTemplate[] =>
+  savedList(body, "templates", parseSavedReportTemplate);
+
+export const parseSaveReportView = (body: unknown): SaveReportView =>
+  saveOf(body, parseReportViewDefinition);
+export const parseSavedReportView = (value: unknown): SavedReportView =>
+  savedOf(value, parseReportViewDefinition);
+export const parseSavedReportViews = (body: unknown): SavedReportView[] =>
+  savedList(body, "views", parseSavedReportView);
+
+/** A blank chart of one measure, shown the recommended way. */
+export function newReportChart(
+  id: string,
+  measure: ReportMeasure,
+): ReportChart {
+  const head = {
+    id,
+    title: null,
+    presentation: presentationsFor(null)[0],
+    group: null,
+  };
+  if (measure !== "pm_compliance")
+    return {
+      ...head,
+      measure,
+      filters: openingBacklogView.filters,
+      dates: null,
+      sort: openingBacklogView.sort,
+      columns: openingBacklogView.columns,
+    };
+  return {
+    ...head,
+    measure,
+    filters: { asset: null, crew: null },
+    dates: { kind: "days", days: 30 },
+    sort: { field: "date", direction: "desc" },
+    columns: REPORT_MEASURES.pm_compliance.columns,
+  };
+}
+
+/** Groups the chart and shows it the way recommended for that grouping. */
+export function groupReportChart(
+  chart: ReportChart,
+  group: ReportGroup | null,
+): ReportChart {
+  const [presentation] = presentationsFor(group);
+  return chart.measure === "pm_compliance"
+    ? {
+        ...chart,
+        presentation,
+        group: groupOf(group, REPORT_MEASURES.pm_compliance.groups),
+      }
+    : {
+        ...chart,
+        presentation,
+        group: groupOf(group, backlogCapability.groups),
+      };
+}
+
+export const showReportChartAs = (
+  chart: ReportChart,
+  presentation: ReportPresentation,
+): ReportChart => ({
+  ...chart,
+  presentation: oneOf(presentation, reportPresentations(chart), "presentation"),
+});
+
+type RecordFilters = Partial<Record<ReportRecordField, string | null>>;
+type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
+
+const recordFields = ({
+  measure,
+}: Pick<Filtered, "measure">): readonly ReportRecordField[] =>
+  REPORT_MEASURES[measure].records;
+
+function filterAt(chart: Filtered, field: ReportRecordField): string | null {
+  const filters: RecordFilters = chart.filters;
+  return filters[field] ?? null;
+}
+
+/** The records a chart's filters name; `No crew` names none. */
+export const reportRecordFilters = (
+  chart: Filtered,
+): { field: ReportRecordField; id: string }[] =>
+  recordFields(chart).flatMap((field) => {
+    const id = filterAt(chart, field);
+    return id === null || id === NO_CREW ? [] : [{ field, id }];
+  });
+
+const withFilters = (
+  chart: ReportChart,
+  changes: RecordFilters,
+): ReportChart =>
+  chart.measure === "pm_compliance"
+    ? { ...chart, filters: { ...chart.filters, ...changes } }
+    : { ...chart, filters: { ...chart.filters, ...changes } };
+
+export const duplicateReport = (
+  { charts }: ReportDefinition,
+  newId: () => string,
+): ReportDefinition => ({
+  charts: charts.map((chart) => ({ ...chart, id: newId() })),
+});
+
+/** Drops every record, chart title and chart identity the report had. */
+export function reportTemplateOf(
+  { charts }: ReportDefinition,
+  newId: () => string,
+): ReportTemplateDefinition {
+  const choose: ReportTemplateChoice[] = [];
+  return {
+    charts: charts.map((chart) => {
+      const id = newId();
+      const fields = reportRecordFilters(chart).map(({ field }) => field);
+      choose.push(...fields.map((field) => ({ chart: id, field })));
+      return withFilters(
+        { ...chart, id, title: null },
+        Object.fromEntries(fields.map((field) => [field, null])),
+      );
+    }),
+    choose,
+  };
+}
+
+/**
+ * A report from a template and the reader's own records. A null id means
+ * every record; a choice left out comes back as missing, never as every one.
+ */
+export function reportFromTemplate(
+  template: ReportTemplateDefinition,
+  choices: readonly (ReportTemplateChoice & { readonly id: string | null })[],
+  newId: () => string,
+): { definition: ReportDefinition } | { missing: ReportTemplateChoice[] } {
+  const chosen = template.choose.map((wanted) => ({
+    wanted,
+    choice: choices.find(
+      ({ chart, field }) => chart === wanted.chart && field === wanted.field,
+    ),
+  }));
+  const missing = chosen.flatMap(({ wanted, choice }) =>
+    choice ? [] : [wanted],
+  );
+  if (missing.length > 0) return { missing };
+  return {
+    definition: {
+      charts: template.charts.map((chart) =>
+        withFilters(
+          { ...chart, id: newId() },
+          Object.fromEntries(
+            chosen.flatMap(({ choice }) =>
+              choice?.chart === chart.id ? [[choice.field, choice.id]] : [],
+            ),
+          ),
+        ),
+      ),
+    },
+  };
+}
+
+function viewedChart(
+  chart: ReportChart,
+  view: ReportChartSettings,
+): ReportChart | null {
+  if (chart.measure === "pm_compliance") {
+    if (view.measure !== "pm_compliance") return null;
+    const { filters, dates, sort, columns } = view;
+    return { ...chart, filters, dates, sort, columns };
+  }
+  if (view.measure === "pm_compliance") return null;
+  const { filters, dates, sort, columns } = view;
+  return { ...chart, filters, dates, sort, columns };
+}
+
+/** The report as the view shows it; null once the view no longer fits it. */
+export function applyReportView(
+  { charts }: ReportDefinition,
+  view: ReportViewDefinition,
+): ReportDefinition | null {
+  const seen: ReportChart[] = [];
+  for (const chart of charts) {
+    const own = view.charts.find(({ id }) => id === chart.id);
+    const shown = own ? viewedChart(chart, own) : chart;
+    if (!shown) return null;
+    seen.push(shown);
+  }
+  return view.charts.every(({ id }) => seen.some((chart) => chart.id === id))
+    ? { charts: seen }
+    : null;
+}
+
+/** Every figure comes from these rows: none has a field to disagree with. */
+export interface ReportBacklogResult {
+  source: "backlog";
+  chart: ReportBacklogChart;
+  backlog: Backlog;
+}
+export interface ReportComplianceResult {
+  source: "pm_compliance";
+  chart: ReportComplianceChart;
+  as_of: string;
+  compliance: PmComplianceCyclesAnswer;
+}
+export type ReportUnavailableReason =
+  | "before_history"
+  | "incomplete_history"
+  | "dates_not_reached";
+export interface ReportUnavailableResult {
+  source: "unavailable";
+  chart: ReportChart;
+  as_of: string;
+  reason: ReportUnavailableReason;
+}
+export type ReportResult =
+  | ReportBacklogResult
+  | ReportComplianceResult
+  | ReportUnavailableResult;
+
+export const reportBacklogResult = (
+  chart: ReportBacklogChart,
+  backlog: Backlog,
+): ReportBacklogResult => ({
+  source: "backlog",
+  chart,
+  backlog: {
+    ...backlog,
+    orders: [
+      ...backlogReport(backlog.orders, {
+        ...openingBacklogView,
+        filters: chart.filters,
+        sort: chart.sort,
+      }).orders,
+    ],
+  },
+});
+
+const cycleKeys: Record<
+  ComplianceChartSettings["sort"]["field"],
+  (cycle: PmComplianceCycle) => string | number | null
+> = {
+  plan: ({ pm }) => pm.number,
+  asset: ({ asset }) => asset.name,
+  crew: ({ crew }) => crew?.name ?? null,
+  date: ({ on }) => on,
+  outcome: ({ outcome }) => PM_OUTCOMES.indexOf(outcome),
+};
+
+type Rank = string | number | null;
+
+/** A missing value comes last either way. */
+function compareRanks(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
+  if (a === null || b === null) return Number(a === null) - Number(b === null);
+  return (
+    sign *
+    (typeof a === "number" && typeof b === "number"
+      ? a - b
+      : String(a).localeCompare(String(b)))
+  );
+}
+
+export function reportComplianceResult(
+  chart: ReportComplianceChart,
+  at: string,
+  compliance: PmComplianceCyclesAnswer,
+): ReportComplianceResult {
+  const { asset, crew } = chart.filters;
+  const filter: PmComplianceFilter = {};
+  if (asset !== null) filter.asset = asset;
+  if (crew !== null) filter.crew = crew === NO_CREW ? null : crew;
+  const key = cycleKeys[chart.sort.field];
+  const sign = chart.sort.direction === "asc" ? 1 : -1;
+  return {
+    source: "pm_compliance",
+    chart,
+    as_of: at,
+    compliance: {
+      ...compliance,
+      cycles: pmComplianceCycles(compliance, filter).sort((a, b) =>
+        compareRanks(key(a), key(b), sign),
+      ),
+    },
+  };
+}
+
+/** Null values are unknown, never zero. */
+export interface ReportFigure {
+  value: number | null;
+  /** The records behind it, and how many of them the value counts. */
+  records: number | null;
+  counted: number | null;
+}
+
+export interface ReportGroupFigure extends ReportFigure {
+  /** Null for records with nothing in this grouping, such as no asset. */
+  key: string | null;
+  label: string | null;
+}
+
+export type ReportGap =
+  | { kind: "missing_estimates" | "left_out"; count: number }
+  | { kind: "nothing_due" }
+  | { kind: "unavailable"; reason: ReportUnavailableReason };
+
+export interface ReportProjection {
+  unit: ReportUnit;
+  /** How the value is worked out; null when there is none. */
+  calculation: string | null;
+  scope: "site" | "subset";
+  total: ReportFigure;
+  groups: ReportGroupFigure[];
+  gaps: ReportGap[];
+}
+
+interface GroupPlace {
+  key: string | null;
+  label: string | null;
+  rank: Rank;
+}
+type GroupBy<T> = (row: T) => GroupPlace;
+
+const NO_GROUP: GroupPlace = { key: null, label: null, rank: null };
+
+const backlogGroups: Record<BacklogGroupField, GroupBy<BacklogOrder>> = {
+  priority: ({ priority }) => ({
+    key: String(priority),
+    label: backlogPriorityText(priority),
+    rank: priority,
+  }),
+  status: ({ status }) => ({
+    key: status,
+    label: workOrderStatusLabels[status],
+    rank: workOrderStatuses.indexOf(status),
+  }),
+  asset: ({ asset }) =>
+    asset
+      ? { key: asset.id, label: backlogAssetText(asset), rank: asset.name }
+      : NO_GROUP,
+  location: ({ locations }) => {
+    const place = locations.at(-1);
+    return place
+      ? { key: place.id, label: place.name, rank: place.name }
+      : NO_GROUP;
+  },
+};
+
+const complianceGroups: Record<PmGroupField, GroupBy<PmComplianceCycle>> = {
+  crew: ({ crew }) =>
+    crew ? { key: crew.id, label: crew.name, rank: crew.name } : NO_GROUP,
+  asset: ({ asset }) => ({
+    key: asset.id,
+    label: backlogAssetText(asset),
+    rank: asset.name,
+  }),
+  plan: ({ pm }) => ({
+    key: pm.id,
+    label: `${pm.number} ${pm.name}`,
+    rank: pm.number,
+  }),
+};
+
+function groupFigures<T>(
+  rows: readonly T[],
+  by: GroupBy<T> | null,
+  figure: (rows: readonly T[]) => ReportFigure,
+): ReportGroupFigure[] {
+  if (!by) return [];
+  const found = new Map<string | null, { place: GroupPlace; rows: T[] }>();
+  for (const row of rows) {
+    const place = by(row);
+    const group = found.get(place.key);
+    if (group) group.rows.push(row);
+    else found.set(place.key, { place, rows: [row] });
+  }
+  return [...found.values()]
+    .sort(
+      (a, b) =>
+        compareRanks(a.place.rank, b.place.rank) ||
+        compareRanks(a.place.key, b.place.key),
+    )
+    .map(({ place: { key, label }, rows: own }) => ({
+      key,
+      label,
+      ...figure(own),
+    }));
+}
+
+const backlogFigure =
+  (measure: BacklogMeasures) =>
+  (orders: readonly BacklogOrder[]): ReportFigure => {
+    const records = orders.length;
+    if (measure === "backlog_count")
+      return { value: records, records, counted: records };
+    const { hours, missing } = labourTotal(orders);
+    return {
+      value: missing > 0 && missing === records ? null : hours,
+      records,
+      counted: records - missing,
+    };
+  };
+
+function complianceFigure(cycles: readonly PmComplianceCycle[]): ReportFigure {
+  const { rate, due } = pmComplianceTotals(cycles);
+  return { value: rate, records: cycles.length, counted: due };
+}
+
+const backlogBy = ({ group }: ReportBacklogChart) =>
+  group === null ? null : backlogGroups[group];
+const complianceBy = ({ group }: ReportComplianceChart) =>
+  group === null ? null : complianceGroups[group];
+
+/** The numbers of a headline, bar or table, all from the result's own rows. */
+export function projectReportChart(result: ReportResult): ReportProjection {
+  const { chart } = result;
+  const head = {
+    unit: REPORT_MEASURES[chart.measure].unit,
+    scope: Object.values(chart.filters).some((value) => value !== null)
+      ? ("subset" as const)
+      : ("site" as const),
+  };
+  if (result.source === "unavailable")
+    return {
+      ...head,
+      calculation: null,
+      total: { value: null, records: null, counted: null },
+      groups: [],
+      gaps: [{ kind: "unavailable", reason: result.reason }],
+    };
+  const gaps: ReportGap[] = [];
+  if (result.source === "backlog") {
+    const { orders, definition } = result.backlog;
+    const figure = backlogFigure(result.chart.measure);
+    const { missing } = labourTotal(orders);
+    if (result.chart.measure === "backlog_hours" && missing > 0)
+      gaps.push({ kind: "missing_estimates", count: missing });
+    return {
+      ...head,
+      calculation: definition,
+      total: figure(orders),
+      groups: groupFigures(orders, backlogBy(result.chart), figure),
+      gaps,
+    };
+  }
+  const { cycles, definition } = result.compliance;
+  const { left_out, due } = pmComplianceTotals(cycles);
+  if (left_out > 0) gaps.push({ kind: "left_out", count: left_out });
+  if (due === 0) gaps.push({ kind: "nothing_due" });
+  return {
+    ...head,
+    calculation: definition.metric,
+    total: complianceFigure(cycles),
+    groups: groupFigures(cycles, complianceBy(result.chart), complianceFigure),
+    gaps,
+  };
+}
+
+const rowsBehind = <T>(
+  rows: readonly T[],
+  by: GroupBy<T> | null,
+  group: { key: string | null } | undefined,
+): T[] =>
+  group === undefined
+    ? [...rows]
+    : by
+      ? rows.filter((row) => by(row).key === group.key)
+      : [];
+
+/** The records behind the whole chart, or behind one of its groups. */
+export function reportEvidence(
+  result: ReportBacklogResult,
+  group?: { key: string | null },
+): BacklogOrder[];
+export function reportEvidence(
+  result: ReportComplianceResult,
+  group?: { key: string | null },
+): PmComplianceCycle[];
+export function reportEvidence(
+  result: ReportResult,
+  group?: { key: string | null },
+): BacklogOrder[] | PmComplianceCycle[];
+export function reportEvidence(
+  result: ReportResult,
+  group?: { key: string | null },
+): BacklogOrder[] | PmComplianceCycle[] {
+  switch (result.source) {
+    case "backlog":
+      return rowsBehind(result.backlog.orders, backlogBy(result.chart), group);
+    case "pm_compliance":
+      return rowsBehind(
+        result.compliance.cycles,
+        complianceBy(result.chart),
+        group,
+      );
+    case "unavailable":
+      return [];
+  }
+}
+
+function timeOf(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
+}
+
+function parseReportResult(value: unknown): ReportResult {
+  if (!isObject(value)) throw new SessionViewError("result is not an object");
+  const chart = chartOf(value.chart);
+  if (value.source === "unavailable")
+    return {
+      source: "unavailable",
+      chart,
+      as_of: timeOf(value.as_of, "result.as_of"),
+      reason: oneOf(
+        value.reason,
+        ["before_history", "incomplete_history", "dates_not_reached"],
+        "source",
+      ),
+    };
+  if (value.source !== REPORT_MEASURES[chart.measure].source)
+    throw new SessionViewError("result is not from its chart's source");
+  return chart.measure === "pm_compliance"
+    ? {
+        source: "pm_compliance",
+        chart,
+        as_of: timeOf(value.as_of, "result.as_of"),
+        compliance: parsePmComplianceCyclesAnswer(value.compliance),
+      }
+    : { source: "backlog", chart, backlog: parseBacklog(value.backlog) };
+}
+
+const runStates = [
+  "running",
+  "ready",
+  "failed",
+  "cancelled",
+  "expired",
+] as const;
+export type ReportRunState = (typeof runStates)[number];
+
+/** One preparation of a report's results, as they were when it ran. */
+export interface ReportRun {
+  id: string;
+  report_id: string | null;
+  name: string;
+  state: ReportRunState;
+  /** Charts prepared, out of all of them. */
+  progress: { done: number; total: number };
+  started_at: string;
+  finished_at: string | null;
+  /** Null in every state but `ready`. */
+  results: ReportResult[] | null;
+}
+
+/** An unsaved definition to preview, or a saved report and maybe one view of it. */
+export type ReportRunSource =
+  | { kind: "definition"; name: string; definition: ReportDefinition }
+  | { kind: "report"; report_id: string; view_id: string | null };
+
+export interface StartReportRun {
+  id: string;
+  source: ReportRunSource;
+}
+
+function runSourceOf(value: unknown): ReportRunSource {
+  if (isObject(value) && value.kind === "report") {
+    const given = exactly(value, ["kind", "report_id", "view_id"], "source");
+    return {
+      kind: "report",
+      report_id: uuidOf(given.report_id, "source"),
+      view_id: uuidOrNull(given.view_id, "source"),
+    };
+  }
+  const given = exactly(value, ["kind", "name", "definition"], "source");
+  return {
+    kind: oneOf(given.kind, ["definition"], "source"),
+    name: nameOf(given.name, "name"),
+    definition: parseReportDefinition(given.definition),
+  };
+}
+
+export function parseStartReportRun(body: unknown): StartReportRun {
+  const given = exactly(body, ["id", "source"], "source");
+  return { id: uuidOf(given.id, "id"), source: runSourceOf(given.source) };
+}
+
+function countOf(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
+}
+
+export function parseReportRun(body: unknown): ReportRun {
+  if (!isObject(body) || !isObject(body.progress))
+    throw new SessionViewError("run is not an object");
+  const state = oneOf(body.state, runStates, "source");
+  const results =
+    body.results === null
+      ? null
+      : listOf(body.results, parseReportResult, "source");
+  const finished_at =
+    body.finished_at === null
+      ? null
+      : timeOf(body.finished_at, "run.finished_at");
+  if (
+    (state === "ready") !== (results !== null) ||
+    (state === "running") !== (finished_at === null)
+  )
+    throw new SessionViewError("run does not match its state");
+  return {
+    id: str(body.id, "run.id"),
+    report_id:
+      body.report_id === null ? null : str(body.report_id, "run.report_id"),
+    name: str(body.name, "run.name"),
+    state,
+    progress: {
+      done: countOf(body.progress.done, "run.progress.done"),
+      total: countOf(body.progress.total, "run.progress.total"),
+    },
+    started_at: timeOf(body.started_at, "run.started_at"),
+    finished_at,
+    results,
+  };
+}

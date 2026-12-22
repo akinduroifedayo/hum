@@ -599,7 +599,9 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
   return rows;
 }
 
-function totals(rows: readonly PmComplianceCycle[]): PmComplianceTotals {
+export function pmComplianceTotals(
+  rows: readonly Pick<PmComplianceCycle, "outcome">[],
+): PmComplianceTotals {
   const c = tally(rows.map((r) => r.outcome));
   const share = (n: number) => pmComplianceShare(n, c.due);
   return {
@@ -699,19 +701,19 @@ export function pmComplianceReport(
         a.asset.id.localeCompare(b.asset.id),
     );
 
-  const site = totals(cycles);
+  const site = pmComplianceTotals(cycles);
   const state = stateOf(site, target);
 
   const crewRows = byRate(
     [...groups(cycles, (c) => c.crew?.id ?? null).values()].map((rows) => ({
-      ...totals(rows),
+      ...pmComplianceTotals(rows),
       crew: rows[0]?.crew ?? null,
     })),
     (r) => r.crew,
   );
   const assetRows = byRate(
     [...groups(cycles, (c) => c.asset.id).values()].flatMap((rows) =>
-      rows[0] ? [{ ...totals(rows), asset: rows[0].asset }] : [],
+      rows[0] ? [{ ...pmComplianceTotals(rows), asset: rows[0].asset }] : [],
     ),
     (r) => r.asset,
   );

@@ -251,6 +251,12 @@ import {
   type PushService,
   pushLogStatuses,
 } from "./push.ts";
+import type { ReportBuilderService } from "./report-builder.ts";
+import {
+  mountReportBuilderRoutes,
+  mountReportRunRoutes,
+} from "./report-routes.ts";
+import type { ReportRunsService } from "./report-runs.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -1072,6 +1078,8 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    reportBuilder?: ReportBuilderService;
+    reportRuns?: ReportRunsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1145,6 +1153,8 @@ export function createApp({
     weekPms,
     backlog,
     backlogViews,
+    reportBuilder,
+    reportRuns,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3741,6 +3751,8 @@ export function createApp({
     );
 
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
+  if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
 
   if (pmCompliance) {
     app.get(

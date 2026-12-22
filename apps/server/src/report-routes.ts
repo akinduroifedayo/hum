@@ -1,0 +1,141 @@
+import {
+  parseSaveReport,
+  parseSaveReportTemplate,
+  parseSaveReportView,
+  parseStartReportRun,
+  ReportProblem,
+  type ReportRefusal,
+} from "@hum/session";
+import type { Context } from "hono";
+import type { ReportBuilderService } from "./report-builder.ts";
+import type { ReportRunsService } from "./report-runs.ts";
+import type { RouteGate } from "./route-gate.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const STATUS = {
+  not_found: 404,
+  changed: 409,
+  name_taken: 409,
+  record_not_here: 409,
+  view_outdated: 409,
+  run_active: 409,
+} as const satisfies Record<ReportRefusal["error"], number>;
+
+const isRefusal = (result: object): result is ReportRefusal =>
+  "error" in result;
+
+function answer(c: Context, result: object, status: 200 | 202 = 200): Response {
+  c.header("Cache-Control", "no-store");
+  return isRefusal(result)
+    ? c.json({ error: result.error }, STATUS[result.error])
+    : c.json(result, status);
+}
+
+const notFound = (c: Context) => answer(c, { error: "not_found" });
+
+const idAt = (c: Context, name: "id" | "viewId"): string | null => {
+  const id = c.req.param(name) ?? "";
+  return UUID.test(id) ? id.toLowerCase() : null;
+};
+
+/** Hands on a body that parses; anything else is a 400 naming the field. */
+async function withBody<T>(
+  c: Context,
+  parse: (body: unknown) => T,
+  use: (input: T) => Promise<Response>,
+): Promise<Response> {
+  let input: T;
+  try {
+    input = parse(await c.req.json().catch(() => null));
+  } catch (err) {
+    if (!(err instanceof ReportProblem)) throw err;
+    return c.json({ error: "bad_request", field: err.field }, 400);
+  }
+  return use(input);
+}
+
+export function mountReportBuilderRoutes(
+  gate: RouteGate,
+  reports: ReportBuilderService,
+) {
+  gate.get("/api/sites/:siteId/reports", async (c, { actor, siteId }) =>
+    answer(c, await reports.list(actor, siteId)),
+  );
+
+  gate.get("/api/sites/:siteId/reports/:id", async (c, { actor, siteId }) => {
+    const id = idAt(c, "id");
+    return id ? answer(c, await reports.open(actor, siteId, id)) : notFound(c);
+  });
+
+  gate.put("/api/sites/:siteId/reports/:id", async (c, { actor, siteId }) => {
+    const id = idAt(c, "id");
+    if (!id) return notFound(c);
+    return withBody(c, parseSaveReport, async (input) =>
+      answer(c, await reports.save(actor, siteId, id, input)),
+    );
+  });
+
+  gate.get(
+    "/api/sites/:siteId/reports/:id/views",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await reports.views(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.put(
+    "/api/sites/:siteId/reports/:id/views/:viewId",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      const view = idAt(c, "viewId");
+      if (!id || !view) return notFound(c);
+      return withBody(c, parseSaveReportView, async (input) =>
+        answer(c, await reports.saveView(actor, siteId, id, view, input)),
+      );
+    },
+  );
+
+  gate.get(
+    "/api/sites/:siteId/report-templates",
+    async (c, { actor, siteId }) =>
+      answer(c, await reports.templates(actor, siteId)),
+  );
+
+  gate.put(
+    "/api/sites/:siteId/report-templates/:id",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseSaveReportTemplate, async (input) =>
+        answer(c, await reports.saveTemplate(actor, siteId, id, input)),
+      );
+    },
+  );
+}
+
+export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
+  gate.post("/api/sites/:siteId/report-runs", (c, { actor, siteId }) =>
+    withBody(c, parseStartReportRun, async ({ id, source }) =>
+      answer(c, await runs.start(actor, siteId, id, source), 202),
+    ),
+  );
+
+  gate.get(
+    "/api/sites/:siteId/report-runs/:id",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id ? answer(c, await runs.read(actor, siteId, id)) : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/report-runs/:id/cancel",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id ? answer(c, await runs.cancel(actor, siteId, id)) : notFound(c);
+    },
+  );
+}

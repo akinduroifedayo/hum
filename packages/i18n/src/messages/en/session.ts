@@ -1852,6 +1852,8 @@ export const session = {
   "session.notifications.what.workPartsPicked":
     "Reserved parts picked to staging",
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
+  "session.notifications.what.reportReady": "Your report is ready",
+  "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
