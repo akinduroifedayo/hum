@@ -52,6 +52,8 @@ import {
   nameOf,
   oneOf,
   ReportProblem,
+  revisionOf,
+  timeOf,
   unique,
   uuidOf,
   uuidOrNull,
@@ -232,7 +234,9 @@ export interface ReportRefusal {
     /** A shared report changes only by publishing a draft. */
     | "publish_draft"
     /** Nobody else with that id can read this site. */
-    | "person_not_here";
+    | "person_not_here"
+    /** The person can't open the replacement, or it can't take the link. */
+    | "replacement_refused";
 }
 
 function datesOf(value: unknown): ReportDates {
@@ -432,12 +436,6 @@ export function parseReportViewDefinition(
       "charts",
     ),
   };
-}
-
-function revisionOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new ReportProblem("revision");
-  return value;
 }
 
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {
@@ -1174,13 +1172,6 @@ export function reportEvidencePage(
     case "unavailable":
       return { source: "unavailable", rows: [], next: null };
   }
-}
-
-function timeOf(value: unknown, path: string): string {
-  const at = str(value, path);
-  if (Number.isNaN(Date.parse(at)))
-    throw new SessionViewError(`${path} is not a time`);
-  return at;
 }
 
 function countOf(value: unknown, path: string): number {

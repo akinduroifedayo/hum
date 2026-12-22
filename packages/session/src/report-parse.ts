@@ -1,5 +1,5 @@
 import type { BacklogViewField } from "./backlog-view.ts";
-import { isObject, SessionViewError } from "./parse.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
 
 export const MAX_REPORT_NAME = 80;
 
@@ -16,7 +16,8 @@ export type ReportField =
   | "dates"
   | "choose"
   | "source"
-  | "access";
+  | "access"
+  | "choices";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -80,6 +81,19 @@ export function nameOf(value: unknown, field: ReportField): string {
   )
     throw new ReportProblem(field);
   return name;
+}
+
+export function revisionOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new ReportProblem("revision");
+  return value;
+}
+
+export function timeOf(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
 }
 
 export function unique<T>(

@@ -37,16 +37,16 @@ import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
 
-type Db = Pool | PoolClient;
+export type Db = Pool | PoolClient;
 type Saved =
   | SavedReport
   | SavedReportDraft
   | SavedReportTemplate
   | SavedReportView;
 
-const NOT_FOUND: ReportRefusal = { error: "not_found" };
-const CHANGED: ReportRefusal = { error: "changed" };
-const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
+export const NOT_FOUND: ReportRefusal = { error: "not_found" };
+export const CHANGED: ReportRefusal = { error: "changed" };
+export const ACCESS_REFUSED:ReportRefusal = { error: "access_refused" };
 
 export type ReportBuilderService = ReturnType<
   typeof createReportBuilderService
@@ -66,10 +66,10 @@ const fieldsOf = ({ id, version, name, definition }: Row) => ({
   definition,
 });
 
-interface ReportRow extends Row {
+export interface ReportRow extends Row {
   access: ReportAccess;
 }
-const reportOf = (row: ReportRow): SavedReport =>
+export const reportOf= (row: ReportRow): SavedReport =>
   parseSavedReport({ ...fieldsOf(row), access: row.access });
 
 interface DraftRow extends Row {
@@ -89,7 +89,7 @@ export const brokenConstraint = (err: unknown) =>
     : undefined;
 
 /** What a save that lost a race or took a name is told; any other error is thrown on. */
-function refusalOf(err: unknown, table: string): ReportRefusal {
+export function refusalOf(err: unknown, table: string): ReportRefusal {
   switch (brokenConstraint(err)) {
     case `${table}_name_once`:
       return { error: "name_taken" };
@@ -135,7 +135,7 @@ async function recordsHere(
 }
 
 /** The report as published, if it is the person's own or shared with them now. */
-async function openReport(
+export async function openReport(
   db: Db,
   person: string,
   site: string,
@@ -161,8 +161,19 @@ interface RunPlan {
  * ends. Read the person's access after it: a read in the same statement
  * could miss a revocation it waited for.
  */
-const lockReport = (client: PoolClient, id: string) =>
+export const lockReport = (client: PoolClient, id: string) =>
   client.query("SELECT 1 FROM report WHERE id = $1 FOR UPDATE", [id]);
+
+/** The report's revision when its name or content last changed: deleting and restoring it change neither. */
+async function contentRevision(db: Db, id: string): Promise<number> {
+  const { rows } = await db.query<{ revision: number }>(
+    `SELECT greatest(1, (field_versions ->> 'name')::int,
+       (field_versions ->> 'definition')::int) AS revision
+     FROM report WHERE id = $1`,
+    [id],
+  );
+  return rows[0]?.revision ?? 0;
+}
 
 /** As `lockReport`, but runs of one report may start together. */
 const shareReport = (client: PoolClient, id: string) =>
@@ -552,7 +563,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const draft = draftOf(row);
           if (
             draft.revision !== revision ||
-            draft.base !== (report?.revision ?? 0)
+            draft.base < (await contentRevision(client, draft.report_id))
           )
             return CHANGED;
           const { name, definition } = draft;

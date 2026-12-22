@@ -24,7 +24,7 @@ import {
   resolveReportDefinition,
   type SavedReport,
 } from "./report-builder.ts";
-import type { ReportPages } from "./report-pages.ts";
+import type { ReportLink, ReportPages } from "./report-pages.ts";
 
 /** One group's value, null for records with nothing in that grouping. */
 export interface ReportPick {
@@ -260,6 +260,41 @@ export interface OpenedReport {
   arrived: ReportPick;
 }
 
+const passedBy = (chart: ReportChart, { pass }: ReportLink) => ({
+  dates: pass.dates ? chart.dates : null,
+  filters: Object.entries(chart.filters).filter(
+    ([name, value]) =>
+      value !== null && pass.filters.some((each) => each === name),
+  ),
+});
+
+/** Whether a report has a chart for everything passed; a null field passes no selection. */
+const takes = (
+  { charts }: ReportDefinition,
+  field: ReportGroup | null,
+  { dates, filters }: ReturnType<typeof passedBy>,
+): boolean =>
+  (field === null || charts.some((each) => groupsBy(each, field))) &&
+  (dates === null || charts.some((each) => each.dates !== null)) &&
+  filters.every(([name]) =>
+    charts.some((each) => Object.hasOwn(each.filters, name)),
+  );
+
+/** Whether the destination could take every link the source has to `to`. */
+export function reportLinksFit(
+  source: ReportDefinition,
+  to: string,
+  destination: ReportDefinition,
+): boolean {
+  const { charts } = resolveReportDefinition(source);
+  return (source.pages?.links ?? [])
+    .filter(({ report }) => report === to)
+    .every((link) => {
+      const chart = charts.find(({ id }) => id === link.from);
+      return chart && takes(destination, chart.group, passedBy(chart, link));
+    });
+}
+
 /**
  * Follows a chart's link. `open` reads the destination with the reader's
  * access at that moment, and its refusal is all that comes back. `source` is
@@ -281,18 +316,9 @@ export async function openLinkedReport<E extends string>(
   if ("error" in report) return report;
 
   const saved = resolveReportDefinition(report.definition);
-  const dates = link.pass.dates ? chart.dates : null;
-  const filters = Object.entries(chart.filters).filter(
-    ([name, value]) =>
-      value !== null && link.pass.filters.some((each) => each === name),
-  );
-  const fits =
-    saved.charts.some((each) => groupsBy(each, field)) &&
-    (dates === null || saved.charts.some((each) => each.dates !== null)) &&
-    filters.every(([name]) =>
-      saved.charts.some((each) => Object.hasOwn(each.filters, name)),
-    );
-  if (!fits) return outdated;
+  const passed = passedBy(chart, link);
+  if (!takes(saved, field, passed)) return outdated;
+  const { dates, filters } = passed;
   return {
     report,
     definition: {
