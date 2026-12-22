@@ -15,21 +15,31 @@ import {
   groupReportChart,
   isReportBacklogChart,
   isReportCostChart,
+  isReportPartsChart,
+  isReportReliabilityChart,
   newReportChart,
   type PmComplianceAnswer,
   type PmComplianceCycle,
   parseChartInsightAnswer,
   parseDismissPmInsight,
+  pmDay,
   type ReportBacklogResult,
   type ReportCalculation,
+  type ReportCostResult,
+  type ReportPartsResult,
   ReportProblem,
+  type ReportReliabilityResult,
   type ReportResult,
   reportBacklogResult,
   reportComplianceResult,
   reportCostResult,
+  reportCostResultBefore,
+  reportPartsResult,
+  reportReliabilityResult,
   sameChartObservation,
 } from "../src/index.ts";
 import { type MaintenanceCost, withoutLabourCost } from "../src/report-cost.ts";
+import { reliabilityPeriods } from "../src/report-reliability.ts";
 
 const CHART = "10000000-0000-4000-8000-000000000001";
 const LINE_3 = "10000000-0000-4000-8000-000000000003";
@@ -98,21 +108,20 @@ const period = (from: string, to: string) => ({
   end: `${to}T23:59:59.000Z`,
   ended: true,
 });
+const EARLIER = { from: "2026-12-01", to: "2026-12-07" };
+const COMPARED = {
+  state: "dated" as const,
+  time_zone: "UTC",
+  as_of: AT,
+  current: period("2026-12-08", "2026-12-14"),
+  previous: period(EARLIER.from, EARLIER.to),
+};
 const comparedWith = (
   now: ReportBacklogResult,
   before: ReportBacklogResult,
 ): ReportBacklogResult => ({
   ...now,
-  period: {
-    dates: {
-      state: "dated",
-      time_zone: "UTC",
-      as_of: AT,
-      current: period("2026-12-08", "2026-12-14"),
-      previous: period("2026-12-01", "2026-12-07"),
-    },
-    previous: before,
-  },
+  period: { dates: COMPARED, previous: before },
 });
 
 const observed = (result: ReportResult) =>
@@ -226,6 +235,285 @@ function cost(measure: "cost_total" | "cost_labour" | "cost_parts") {
   };
   return { chart, answer };
 }
+
+function comparedCost(
+  measure: "cost_total" | "cost_labour",
+  {
+    now: seenNow = (answer) => answer,
+    before: seenBefore = (answer) => answer,
+  }: {
+    now?: (answer: MaintenanceCost) => MaintenanceCost;
+    before?: (answer: MaintenanceCost) => MaintenanceCost;
+  } = {},
+): ReportCostResult {
+  const { chart, answer } = cost(measure);
+  const earlier: MaintenanceCost = {
+    ...answer,
+    range: { ...EARLIER, today: "2026-12-20" },
+    postings: answer.postings.map((posting) => ({
+      ...posting,
+      at: "2026-12-02T10:00:00.000Z",
+      amount: posting.kind === "labour" ? "50.00" : posting.amount,
+    })),
+  };
+  return {
+    ...reportCostResult(chart, seenNow(answer)),
+    period: {
+      dates: COMPARED,
+      previous: reportCostResultBefore(
+        chart,
+        seenBefore(earlier),
+        COMPARED.previous.end,
+      ),
+    },
+  };
+}
+
+function issued(quantities: string[], stock_unit = "each"): ReportPartsResult {
+  const chart = newReportChart(CHART, "parts_issued");
+  assert.ok(isReportPartsChart(chart));
+  return reportPartsResult(chart, {
+    as_of: AT,
+    range: { from: "2026-12-08", to: "2026-12-14", today: "2026-12-20" },
+    movements: quantities.map((quantity, n) => ({
+      id: `m${n}`,
+      kind: "issue",
+      made_at: "2026-12-10T10:00:00.000000Z",
+      quantity,
+      part: { id: "p1", code: "PRT-1", name: "Sample seal", stock_unit },
+      storeroom: { id: "s1", name: "Main store" },
+      bin: { id: "b1", name: "A1" },
+      original_issue: null,
+      work_order: null,
+      asset: null,
+      cost_centre: "Sample outage",
+      pending: false,
+    })),
+  });
+}
+const comparedParts = (
+  now: ReportPartsResult,
+  before: ReportPartsResult,
+): ReportPartsResult => ({
+  ...now,
+  period: { dates: COMPARED, previous: before },
+});
+
+function stopsOver(
+  measure: "downtime" | "time_to_repair",
+  { from, to }: { from: string; to: string },
+  stops: [day: string, hours: number][],
+): ReportReliabilityResult {
+  const chart = newReportChart(CHART, measure);
+  assert.ok(isReportReliabilityChart(chart));
+  const recorded_from = "2026-01-01T00:00:00.000Z";
+  const definition = { metric: "How stops are counted.", target: null };
+  return reportReliabilityResult(chart, {
+    site_id: SITE,
+    as_of: AT,
+    recorded_from,
+    ...reliabilityPeriods(
+      { from: pmDay(from), to: pmDay(to) },
+      new Date(AT),
+      "UTC",
+    ),
+    targets: { downtime: null, time_to_repair: null, time_between_stops: null },
+    definition: {
+      downtime: definition,
+      time_to_repair: definition,
+      time_between_stops: definition,
+    },
+    assets: [
+      { id: "a1", code: "AST-1", name: "Filler", recorded_from, retired: [] },
+    ],
+    stops: stops.map(([day, hours], n) => ({
+      id: `stop${n}`,
+      asset_id: "a1",
+      work_order: { id: `w${n}`, code: `WO-${n}` },
+      stopped_at: `${day}T08:00:00.000Z`,
+      restarted_at: `${day}T${String(8 + hours).padStart(2, "0")}:00:00.000Z`,
+    })),
+  });
+}
+
+it("compares cost with the run's earlier period", () => {
+  const result = comparedCost("cost_total");
+  const explanation = explainReportChart(result);
+  const euros = { kind: "money", currency: "EUR" };
+  assert.deepEqual(explanation.change, {
+    state: "known",
+    previous: EARLIER,
+    now: { value: "100", unit: euros },
+    before: { value: "60", unit: euros },
+    change: { value: "40", unit: euros },
+  });
+  const observation = observed(result);
+  assert.ok(observation);
+  assert.equal(
+    chartObservationText(explanation, observation, "en-GB"),
+    "Went from €60.00 to €100.00.",
+  );
+  assert.deepEqual(explainReportChart(firstReportPage(result, 1)), explanation);
+  const answer = {
+    explanation,
+    insight: { ai: true, hidden: false, observation },
+  };
+  assert.deepEqual(
+    parseChartInsightAnswer(JSON.parse(JSON.stringify(answer))),
+    answer,
+  );
+});
+
+it("compares only cost the reader may see, and nothing of what is hidden", () => {
+  const hidden = { now: withoutLabourCost, before: withoutLabourCost };
+  const total = comparedCost("cost_total", hidden);
+  const seen = explainReportChart(total);
+  assert.partialDeepStrictEqual(seen.change, {
+    state: "known",
+    now: { value: "10" },
+    before: { value: "10" },
+    change: { value: "0" },
+  });
+  assert.deepEqual(seen.restricted, [{ kind: "excludes_labour" }]);
+  assert.equal(observed(total), null);
+  assert.doesNotMatch(
+    JSON.stringify([seen, factsOf(seen)]),
+    /Technician|90|50|100|60/,
+  );
+
+  for (const result of [
+    comparedCost("cost_labour", hidden),
+    comparedCost("cost_total", { now: withoutLabourCost }),
+    comparedCost("cost_total", { before: withoutLabourCost }),
+  ]) {
+    const { change } = explainReportChart(result);
+    assert.deepEqual(change, { state: "restricted" });
+    assert.equal(observed(result), null);
+  }
+});
+
+it("compares no cost with a missing price or another currency", () => {
+  for (const before of [
+    (answer: MaintenanceCost) => ({ ...answer, currency: "USD" }),
+    (answer: MaintenanceCost) => ({
+      ...answer,
+      postings: answer.postings.map((each) => ({ ...each, no_cost: true })),
+    }),
+  ]) {
+    const result = comparedCost("cost_total", { before });
+    assert.deepEqual(explainReportChart(result).change, {
+      state: "missing",
+      reason: "incomplete_figure",
+    });
+  }
+});
+
+it("compares parts in one stock unit, to the thousandth", () => {
+  const result = comparedParts(issued(["1.125", "1.000"]), issued(["1.000"]));
+  const explanation = explainReportChart(result);
+  assert.partialDeepStrictEqual(explanation.change, {
+    state: "known",
+    previous: EARLIER,
+    now: { value: "2.125" },
+    before: { value: "1" },
+    change: { value: "1.125" },
+  });
+  const observation = observed(result);
+  assert.ok(observation);
+  assert.equal(
+    chartObservationText(explanation, observation, "en-GB"),
+    "Went from 1 each to 2.125 each.",
+  );
+  assert.deepEqual(explainReportChart(firstReportPage(result, 1)), explanation);
+
+  const none = comparedParts(issued(["2.000"]), issued([]));
+  assert.partialDeepStrictEqual(explainReportChart(none).change, {
+    state: "known",
+    before: { value: "0" },
+  });
+  const units = comparedParts(issued(["2.000"]), issued(["1.000"], "metre"));
+  assert.deepEqual(explainReportChart(units).change, {
+    state: "missing",
+    reason: "incomplete_figure",
+  });
+  assert.equal(observed(units), null);
+});
+
+it("compares stops with the run's chosen period, never the days just before", () => {
+  const current = { from: "2026-12-08", to: "2026-12-14" };
+  const chosen = { from: "2026-11-01", to: "2026-11-07" };
+  const comparedStops = (
+    measure: "downtime" | "time_to_repair",
+    before: [day: string, hours: number][],
+  ): ReportReliabilityResult => ({
+    ...stopsOver(measure, current, [
+      ["2026-12-02", 1],
+      ["2026-12-09", 5],
+    ]),
+    period: {
+      dates: { ...COMPARED, previous: period(chosen.from, chosen.to) },
+      previous: stopsOver(measure, chosen, before),
+    },
+  });
+  const result = comparedStops("downtime", [["2026-11-02", 3]]);
+  assert.partialDeepStrictEqual(result.comparison, {
+    ...EARLIER,
+    previous: { value: 1 },
+  });
+  assert.deepEqual(explainReportChart(result).change, {
+    state: "known",
+    previous: chosen,
+    now: { value: "5", unit: { kind: "hours" } },
+    before: { value: "3", unit: { kind: "hours" } },
+    change: { value: "2", unit: { kind: "hours" } },
+  });
+  assert.partialDeepStrictEqual(observed(result), {
+    kind: "change",
+    before: { value: "3" },
+  });
+
+  const { period: _, ...alone } = result;
+  assert.deepEqual(explainReportChart(alone).change, { state: "not_compared" });
+  assert.partialDeepStrictEqual(
+    explainReportChart(comparedStops("downtime", [])).change,
+    { state: "known", before: { value: "0" } },
+  );
+  assert.deepEqual(
+    explainReportChart(comparedStops("time_to_repair", [])).change,
+    { state: "missing", reason: "incomplete_figure" },
+  );
+});
+
+it("says why there is no earlier figure, even before its dates start", () => {
+  const dates = { ...COMPARED, previous: null };
+  for (const result of [
+    backlog(orders(3, 1)),
+    comparedCost("cost_total"),
+    issued(["1.000"]),
+    stopsOver("downtime", EARLIER, [["2026-12-02", 1]]),
+  ]) {
+    const { chart } = result;
+    const unread = (reason: "before_history" | "dates_not_reached") => ({
+      source: "unavailable" as const,
+      chart,
+      as_of: AT,
+      reason,
+    });
+    const changeWith = (period: NonNullable<ReportBacklogResult["period"]>) =>
+      explainReportChart({ ...result, period } as ReportResult).change;
+    assert.deepEqual(
+      changeWith({ dates, previous: unread("dates_not_reached") }),
+      { state: "missing", reason: "dates_not_reached" },
+    );
+    assert.deepEqual(
+      changeWith({ dates: COMPARED, previous: unread("before_history") }),
+      { state: "missing", reason: "before_history" },
+    );
+    assert.deepEqual(changeWith({ dates: COMPARED, previous: null }), {
+      state: "not_compared",
+    });
+  }
+});
 
 it("explains the filtered figure, and the same from a cut page", () => {
   const whole = backlog(orders(5, 4), { location: LINE_3 });

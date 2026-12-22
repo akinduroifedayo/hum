@@ -12,7 +12,6 @@ import {
   parseReportGap,
   projectReportChart,
   REPORT_MEASURES,
-  type ReportBacklogResult,
   type ReportChart,
   type ReportFigure,
   type ReportGap,
@@ -211,19 +210,41 @@ const knownChange = (
   previous: ChartDays,
   now: FormulaFigure,
   before: FormulaFigure,
+  change = formulaChange(now, before),
 ): ChartChange => ({
   state: "known",
   previous: daysOf(previous),
   now,
   before,
-  change: formulaChange(now, before),
+  change,
 });
 
 const calculatedFigures = (result: ReportResult) =>
   reportChartDetails(result).calculation ?? null;
 
-function backlogFigure(
-  result: ReportBacklogResult,
+type PeriodResult = Exclude<
+  ReportResult,
+  { source: "pm_compliance" | "unavailable" }
+>;
+
+function periodUnit(result: PeriodResult): FormulaUnit {
+  switch (result.source) {
+    case "backlog":
+      return { kind: REPORT_MEASURES[result.chart.measure].unit };
+    case "asset_stops":
+      return { kind: "hours" };
+    case "maintenance_cost":
+      return { kind: "money", currency: result.cost.currency };
+    case "part_usage":
+      return { kind: "number" };
+  }
+}
+
+const isWithheld = (result: PeriodResult) =>
+  gapsIn(projectReportChart(result).gaps).restricted.length > 0;
+
+function periodFigure(
+  result: PeriodResult,
   calculated: boolean,
 ): FormulaFigure | "missing" | "restricted" {
   if (calculated) {
@@ -234,27 +255,49 @@ function backlogFigure(
       : "missing";
   }
   const { total, gaps } = projectReportChart(result);
-  return total.value === null || gapsIn(gaps).missing.length > 0
+  if (total.value === null)
+    return isWithheld(result) ? "restricted" : "missing";
+  return gapsIn(gaps).missing.length > 0
     ? "missing"
-    : figureOf(total.value, {
-        kind: REPORT_MEASURES[result.chart.measure].unit,
-      });
+    : figureOf(total.value, periodUnit(result));
 }
 
-function backlogChange(result: ReportBacklogResult): ChartChange {
+function sameStockUnit(result: PeriodResult, previous: PeriodResult): boolean {
+  const now = projectReportChart(result).total.stock_unit ?? null;
+  const before = projectReportChart(previous).total.stock_unit ?? null;
+  return now === null || before === null || now === before;
+}
+
+function periodChange(result: PeriodResult): ChartChange {
   if (!result.period) return NOT_COMPARED;
   const { dates, previous } = result.period;
   if (dates.state === "not_started") return missing("dates_not_reached");
+  if (previous?.source === "unavailable") return missing(previous.reason);
   if (!dates.previous || !previous) return NOT_COMPARED;
-  if (previous.source === "unavailable") return missing(previous.reason);
   const calculated = result.chart.calculation !== undefined;
-  const now = backlogFigure(result, calculated);
-  const before = backlogFigure(previous, calculated);
-  if (now === "restricted" || before === "restricted")
+  const now = periodFigure(result, calculated);
+  const before = periodFigure(previous, calculated);
+  if (
+    now === "restricted" ||
+    before === "restricted" ||
+    isWithheld(result) !== isWithheld(previous)
+  )
     return { state: "restricted" };
-  if (now === "missing" || before === "missing")
+  if (
+    now === "missing" ||
+    before === "missing" ||
+    JSON.stringify(now.unit) !== JSON.stringify(before.unit) ||
+    !sameStockUnit(result, previous)
+  )
     return missing("incomplete_figure");
-  return knownChange(dates.previous, now, before);
+  return result.source === "part_usage"
+    ? knownChange(
+        dates.previous,
+        now,
+        before,
+        figureOf(Number(now.value) - Number(before.value), now.unit),
+      )
+    : knownChange(dates.previous, now, before);
 }
 
 function calculationChange(
@@ -296,7 +339,7 @@ function readingOf(
         ...plain,
         as_of: result.backlog.as_of,
         dates: periodDays(result.period),
-        change: backlogChange(result),
+        change: periodChange(result),
       };
     case "pm_compliance":
       return {
@@ -310,6 +353,7 @@ function readingOf(
         ...plain,
         as_of: result.reliability.as_of,
         dates: daysOf(result.reliability.period),
+        change: periodChange(result),
       };
     case "maintenance_cost":
       return {
@@ -317,12 +361,14 @@ function readingOf(
         as_of: result.cost.as_of,
         dates: daysOf(result.cost.range),
         currency: result.cost.currency,
+        change: periodChange(result),
       };
     case "part_usage":
       return {
         ...plain,
         as_of: result.usage.as_of,
         dates: daysOf(result.usage.range),
+        change: periodChange(result),
       };
     case "unavailable":
       return {
@@ -813,11 +859,15 @@ const daysText = ({ from, to }: ChartDays) =>
         to: dayWithYear(to),
       });
 
+const withStockUnit = ({ total }: ChartExplanation, amount: string) =>
+  total.stock_unit ? `${amount} ${total.stock_unit}` : amount;
+
 function amountText(
-  { measure, currency, total }: ChartExplanation,
+  explanation: ChartExplanation,
   value: number,
   locale?: string,
 ): string {
+  const { measure, currency } = explanation;
   const { unit } = REPORT_MEASURES[measure];
   const show = (as: FormulaUnit) =>
     formulaAmountText({ state: "known", ...figureOf(value, as) }, locale);
@@ -826,10 +876,8 @@ function amountText(
       return show(
         currency === null ? { kind: "number" } : { kind: "money", currency },
       );
-    case "stock_units": {
-      const amount = show({ kind: "number" });
-      return total.stock_unit ? `${amount} ${total.stock_unit}` : amount;
-    }
+    case "stock_units":
+      return withStockUnit(explanation, show({ kind: "number" }));
     default:
       return show({ kind: unit });
   }
@@ -866,7 +914,18 @@ function gapText(gap: ReportGap, timeZone: string): string {
   }
 }
 
-function changeText(change: ChartChange, locale?: string): string[] {
+const comparedText = (
+  explanation: ChartExplanation,
+  figure: FormulaFigure,
+  locale?: string,
+) =>
+  withStockUnit(
+    explanation,
+    formulaAmountText({ state: "known", ...figure }, locale),
+  );
+
+function changeText(explanation: ChartExplanation, locale?: string): string[] {
+  const { change } = explanation;
   switch (change.state) {
     case "not_compared":
       return [];
@@ -877,10 +936,7 @@ function changeText(change: ChartChange, locale?: string): string[] {
     case "known":
       return [
         t("session.chart-insight.change.known", {
-          before: formulaAmountText(
-            { state: "known", ...change.before },
-            locale,
-          ),
+          before: comparedText(explanation, change.before, locale),
           dates: daysText(change.previous),
           change: calculationChangeText(change.change, locale),
         }),
@@ -946,7 +1002,7 @@ export function chartExplanationFacts(
       at: sitePhotoTime(explanation.as_of, timeZone),
     }),
     ...(definition === null ? [] : [definition]),
-    ...changeText(explanation.change, locale),
+    ...changeText(explanation, locale),
     ...[
       ...explanation.restricted,
       ...explanation.missing,
@@ -962,11 +1018,8 @@ export function chartObservationText(
 ): string {
   if (observation.kind === "change")
     return t("session.chart-insight.observed.change", {
-      before: formulaAmountText(
-        { state: "known", ...observation.before },
-        locale,
-      ),
-      now: formulaAmountText({ state: "known", ...observation.now }, locale),
+      before: comparedText(explanation, observation.before, locale),
+      now: comparedText(explanation, observation.now, locale),
     });
   const { unit } = observation;
   const amount = (value: number) =>

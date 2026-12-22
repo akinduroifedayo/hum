@@ -209,7 +209,7 @@ export function reportDowntimeRecords({
       to: period.to,
       time_zone: calendar.time_zone,
     },
-    now: new Date(as_of),
+    now: new Date(Math.min(Date.parse(as_of), Date.parse(period.ends_at))),
     recorded_from: recorded_from === null ? null : new Date(recorded_from),
   });
 }

@@ -349,6 +349,36 @@ it("says labour cost is restricted, not missing", async () => {
   });
 });
 
+it("explains a run's own earlier period for cost, parts and stops", async () => {
+  const { site } = await newSite("Example Insight 10");
+  const charts = (["cost_total", "parts_issued", "downtime"] as const).map(
+    (measure) => ({
+      ...newReportChart(randomUUID(), measure),
+      dates: { kind: "inherit" },
+    }),
+  );
+  const run = await runOf("reader", site, {
+    kind: "definition",
+    name: "Sample",
+    definition: {
+      charts,
+      dates: {
+        period: { kind: "to_date", unit: "month" },
+        comparison: { kind: "full_previous" },
+      },
+    },
+  });
+  for (const { id, measure } of charts) {
+    const { explanation, insight } = await explain("reader", site, run, id);
+    assert.deepEqual(
+      explanation.change,
+      { state: "missing", reason: "before_history" },
+      measure,
+    );
+    assert.equal(insight.observation, null, measure);
+  }
+});
+
 it("stops explaining a shared report once the grant or the site is gone", async () => {
   const { site, line3 } = await newSite("Example Insight 5");
   await makeOrders(site, line3, 3);

@@ -295,8 +295,36 @@ describe("stops, cost and parts beside an earlier period", () => {
 
   it("shares no earlier period with a report's recipients", () => {
     for (const { whole } of cases()) {
-      const [shared] = sharedReportResults([whole], [whole]);
-      assert.ok(shared && !("period" in shared));
+      const { period: _, ...current } = whole;
+      const unavailable: ReportResult = {
+        source: "unavailable",
+        chart: whole.chart,
+        as_of: AS_OF,
+        reason: "before_history",
+      };
+      const withoutHistory: ReportResult = {
+        ...whole,
+        period: { dates, previous: unavailable },
+      };
+      const expected = sharedReportResults([current], [current]);
+      assert.equal(expected.length, 1, whole.source);
+      for (const [mine, theirs] of [
+        [whole, whole],
+        [whole, current],
+        [current, whole],
+        [whole, withoutHistory],
+        [withoutHistory, whole],
+      ] as const) {
+        const shared = sharedReportResults([mine], [theirs]);
+        assert.deepEqual(shared, expected, whole.source);
+        assert.doesNotMatch(JSON.stringify(shared), /2026-11/, whole.source);
+        for (const result of shared) {
+          assert.equal(reportEvidence(result).length, 2, whole.source);
+          for (const key of ["period", "comparison", "target"])
+            assert.ok(!(key in result), `${whole.source} ${key}`);
+          assert.ok(!("target" in projectReportChart(result)), whole.source);
+        }
+      }
     }
   });
 });
