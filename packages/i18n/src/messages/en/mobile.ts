@@ -5234,6 +5234,8 @@ export const mobile = {
   "mobile.pm-recovery.failed": "Couldn’t load PM work needing attention",
   "mobile.pm-recovery.failedBody": "Nothing was changed.",
   "mobile.pm-recovery.offlineBody": "Connect to Hum to load this list.",
+  "mobile.pm-recovery-plan.edit": "Edit PM",
+  "mobile.pm-recovery-plan.reviewTitle": "Review",
   "mobile.pm-recovery-plan.title": "Suggested plan",
   "mobile.pm-recovery-plan.note":
     "Open PM work by priority. Nothing changes until a Planner confirms.",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import type {
   PmRecoveryConfirm,
   PmRecoveryPlanApi,
@@ -83,6 +84,7 @@ function sheet(api: PmRecoveryPlanApi, online = true) {
     "RecoveryPlanSheet",
     {
       ...session,
+      t,
       words,
       dayText,
       calendarDay,
@@ -168,6 +170,7 @@ describe("changing PM work from the phone's recovery list (#1264)", () => {
     ]);
     assert.equal(confirmed.length, 0);
     const text = said(reviewed);
+    assert.ok(text.includes(session.pmRecoveryTitle(1)));
     assert.ok(text.includes("Crew: No crew → Crew A"));
     assert.ok(text.includes(words.afterWindow));
     assert.ok(text.includes(words.scoreNote));
