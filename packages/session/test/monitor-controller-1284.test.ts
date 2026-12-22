@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
 import {
   type BacklogFilters,
+  createCrewHome,
   createMonitor,
   MONITOR_EXPIRES_MS,
   MONITOR_READ_MS,
@@ -14,6 +15,8 @@ import {
   type MonitorWidget,
   monitorRefusal,
   openingBacklogView,
+  sampleSession,
+  withRole,
 } from "../src/index.ts";
 
 const NONE = openingBacklogView.filters;
@@ -50,6 +53,14 @@ function example(): MonitorData {
       insight: { ai: false, hidden: false, offered: false },
     },
     pins: [],
+    crew: {
+      today: "2026-12-22",
+      mine: null,
+      led: [],
+      supervised: [],
+      attention: [],
+      orders: [],
+    },
   };
 }
 
@@ -258,6 +269,72 @@ it("ages what it shows by the clock while timers are suspended, keeping one obje
   });
   assert.notEqual(m.slot("low_stock").value, null);
   assert.equal(m.monitor.current().pins.length, 1);
+});
+
+it("stops saying who is Free once stale, withholds the crew once expired, and clears it on lost access", async (t) => {
+  const m = open(t);
+  await settle();
+  m.data.crew = {
+    ...m.data.crew,
+    supervised: [
+      {
+        id: "crew-1",
+        name: "Crew 1",
+        members: [
+          {
+            person_id: "person-2",
+            name: "Sample tess",
+            status: { kind: "free" },
+            upcoming: [],
+            blocked: [],
+          },
+        ],
+      },
+    ],
+  };
+  await m.monitor.refresh();
+  const session = {
+    ...withRole(sampleSession, "Supervisor"),
+    sites: sampleSession.sites.map((site) => ({ ...site, id: "site-1" })),
+  };
+  const home = createCrewHome({
+    read: () => ({
+      person_id: "person-1",
+      session,
+      monitor: m.monitor.current(),
+      surface: "web",
+      now: new Date(),
+      openOrder: () => {},
+    }),
+  });
+  const statuses = () => {
+    const view = home.view();
+    assert.ok(view.state === "ready");
+    return view.groups.flatMap((group) =>
+      group.kind === "crew"
+        ? group.crews.flatMap(({ members }) =>
+            members.map(({ status }) => status.kind),
+          )
+        : [],
+    );
+  };
+  const age = (ms: number) => t.mock.timers.setTime(Date.parse(AT) + ms);
+
+  assert.deepEqual(statuses(), ["free"]);
+  age(MONITOR_STALE_MS);
+  assert.deepEqual(statuses(), ["unknown"]);
+  age(MONITOR_EXPIRES_MS);
+  assert.deepEqual(home.view(), {
+    state: "expired",
+    failure: null,
+    refreshing: false,
+  });
+  await m.monitor.refresh();
+  assert.deepEqual(statuses(), ["free"]);
+
+  m.answers.set("crew", { kind: "lost", loss: "access" });
+  await m.monitor.retry("crew");
+  assert.deepEqual(home.view(), { state: "none" });
 });
 
 it("dates access from when a read was asked, however late its answer lands", async (t) => {

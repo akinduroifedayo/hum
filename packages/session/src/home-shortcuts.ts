@@ -79,16 +79,34 @@ function destinationOf(
   return destinations[id] ?? null;
 }
 
-const visitorOf = ({ person_id, session }: HomeAccess) =>
+type HomeVisitor = Pick<HomeAccess, "person_id" | "session">;
+
+const visitorOf = ({ person_id, session }: HomeVisitor) =>
   JSON.stringify([
     person_id,
     session.currentSiteCode,
     mayHere(session, "readSiteRecords"),
   ]);
 
+/** Remembers the Home someone left for another screen. */
+export function createHomeReturn(read: () => HomeVisitor) {
+  let visit: { visitor: string; home: HomeState } | null = null;
+  return {
+    leave(home: HomeState): void {
+      visit = { visitor: visitorOf(read()), home };
+    },
+    /** The Home to return to, once. Null after the person, site or access changes. */
+    back(): HomeState | null {
+      const from = visit;
+      visit = null;
+      return from?.visitor === visitorOf(read()) ? from.home : null;
+    },
+  };
+}
+
 /** `read` answers with current rights, so each press is checked again. */
 export function createHomeShortcuts({ read }: { read: () => HomeAccess }) {
-  let visit: { visitor: string; home: HomeState } | null = null;
+  const visit = createHomeReturn(read);
   return {
     list(): HomeShortcut[] {
       const access = read();
@@ -104,37 +122,27 @@ export function createHomeShortcuts({ read }: { read: () => HomeAccess }) {
       const access = read();
       const destination = destinationOf(access, id);
       if (!destination) return false;
-      visit = { visitor: visitorOf(access), home };
+      visit.leave(home);
       destination.open();
       return true;
     },
     /** As `open`, for a job's full record. Home comes back with that job. */
     openJob(job: string, home: HomeState): boolean {
-      const access = read();
-      const { session, openJob } = access;
+      const { session, openJob } = read();
       if (!openJob || !(session.guest || mayHere(session, "readSiteRecords")))
         return false;
-      visit = { visitor: visitorOf(access), home: { ...home, job } };
+      visit.leave({ ...home, job });
       openJob(job);
       return true;
     },
     openDay(day: string, home: HomeState): boolean {
-      const access = read();
-      const openDay = destinationOf(access, "assign_work")?.openDay;
+      const openDay = destinationOf(read(), "assign_work")?.openDay;
       if (!openDay || !isDay(day)) return false;
-      visit = {
-        visitor: visitorOf(access),
-        home: { ...home, planner_day: day },
-      };
+      visit.leave({ ...home, planner_day: day });
       openDay(day);
       return true;
     },
-    /** The Home to return to, once. Null after the person, site or access changes. */
-    back(): HomeState | null {
-      const from = visit;
-      visit = null;
-      return from?.visitor === visitorOf(read()) ? from.home : null;
-    },
+    back: visit.back,
   };
 }
 

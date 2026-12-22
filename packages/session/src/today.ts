@@ -28,6 +28,10 @@ export const todaySections = [
 ] as const;
 export type TodaySection = (typeof todaySections)[number];
 
+/** Whether the roles a person holds give them their own list of work. */
+export const holdsPersonalWork = (roles: readonly Role[]): boolean =>
+  roles.some((role) => role === "Technician" || role === "Team lead");
+
 export type TodayOrder = Pick<
   WorkOrder,
   | "id"
@@ -320,7 +324,6 @@ export function hasPersonalList({
   ];
   return (
     guest ||
-    (workRoles.some((role) => role === "Technician" || role === "Team lead") &&
-      mayHere(shown, "startAndCompleteWork"))
+    (holdsPersonalWork(workRoles) && mayHere(shown, "startAndCompleteWork"))
   );
 }

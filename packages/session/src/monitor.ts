@@ -20,6 +20,13 @@ import {
   openingBacklogView,
 } from "./backlog-report.ts";
 import { parseBacklogFilters } from "./backlog-view.ts";
+import type {
+  CrewHomeData,
+  CrewMemberStatus,
+  CrewMemberWork,
+  CrewOrder,
+  MyWork,
+} from "./crew-home.ts";
 import {
   type BacklogPinCard,
   backlogPinCard,
@@ -38,6 +45,7 @@ import { type PmRecoveryAnswer, parsePmRecoveryAnswer } from "./pm-recovery.ts";
 import { SavedViewProblem } from "./saved-view.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
+import { isReadinessCheck } from "./work-order-readiness.ts";
 import {
   type WorkOrder,
   type WorkOrderEvent,
@@ -46,8 +54,8 @@ import {
 
 /**
  * Each widget with the Home filters it can apply truthfully. Stock has no
- * asset or place, pins keep their own filters, and Backlog's warnings judge
- * the whole site.
+ * asset or place, pins keep their own filters, Backlog's warnings judge the
+ * whole site, and a filtered crew would show someone at work as having none.
  */
 const filterFields = {
   assigned_work: ["asset", "location", "priority", "assignee"],
@@ -56,6 +64,7 @@ const filterFields = {
   recent_activity: ["asset", "location", "priority"],
   backlog: [],
   pins: [],
+  crew: [],
 } as const satisfies Record<string, readonly BacklogFilterField[]>;
 
 export type MonitorWidget = keyof typeof filterFields;
@@ -167,6 +176,7 @@ export interface MonitorData {
   recent_activity: { events: MonitorActivity[] };
   backlog: BacklogChangeAnswer;
   pins: HomePin[];
+  crew: CrewHomeData;
 }
 
 /** A pin with the report it shows; both are null when neither could be read. */
@@ -254,6 +264,105 @@ function parseActivity(value: unknown): MonitorActivity {
   };
 }
 
+const texts = (value: unknown, path: string) =>
+  list(value, path).map((each) => str(each, path));
+function instant(value: unknown, path: string): string {
+  const at = str(value, path);
+  return Number.isNaN(Date.parse(at)) ? fail(path) : at;
+}
+
+function parseCrewOrder(value: unknown): CrewOrder {
+  const order = object(value, "order");
+  const hold = order.hold === null ? null : object(order.hold, "order.hold");
+  return {
+    ...parseOrder(order),
+    asset: strOrNull(order.asset, "order.asset"),
+    location: strOrNull(order.location, "order.location"),
+    scheduled_start_time: strOrNull(
+      order.scheduled_start_time,
+      "order.scheduled_start_time",
+    ),
+    hold: hold && {
+      reason: str(hold.reason, "hold.reason"),
+      since: instant(hold.since, "hold.since"),
+    },
+    unmet: list(order.unmet, "order.unmet").map((check) =>
+      isReadinessCheck(check) ? check : fail("order.unmet"),
+    ),
+  };
+}
+
+function parseMemberStatus(value: unknown): CrewMemberStatus {
+  const status = object(value, "member.status");
+  switch (status.kind) {
+    case "free":
+    case "unknown":
+      return { kind: status.kind };
+    case "working":
+      return {
+        kind: "working",
+        order_id: str(status.order_id, "status.order_id"),
+        since: instant(status.since, "status.since"),
+      };
+    default:
+      return fail("member.status");
+  }
+}
+
+function parseMember(value: unknown): CrewMemberWork {
+  const member = object(value, "member");
+  return {
+    person_id: str(member.person_id, "member.person_id"),
+    name: str(member.name, "member.name"),
+    status: parseMemberStatus(member.status),
+    upcoming: texts(member.upcoming, "member.upcoming"),
+    blocked: texts(member.blocked, "member.blocked"),
+  };
+}
+
+function parseMyWork(value: unknown): MyWork {
+  const mine = object(value, "mine");
+  switch (mine.kind) {
+    case "idle":
+      return { kind: "idle" };
+    case "next":
+      return { kind: "next", order_id: str(mine.order_id, "mine.order_id") };
+    case "active":
+      return {
+        kind: "active",
+        order_id: str(mine.order_id, "mine.order_id"),
+        since: mine.since === null ? null : instant(mine.since, "mine.since"),
+      };
+    default:
+      return fail("mine");
+  }
+}
+
+function parseCrew(value: unknown) {
+  const crew = object(value, "crew");
+  const id = str(crew.id, "crew.id");
+  return { crew, id, name: str(crew.name, "crew.name") };
+}
+
+function parseCrewHome(value: unknown): CrewHomeData {
+  const home = object(value, "home");
+  return {
+    today: str(home.today, "home.today"),
+    mine: home.mine === null ? null : parseMyWork(home.mine),
+    led: list(home.led, "home.led").map((each) => {
+      const { crew, id, name } = parseCrew(each);
+      return { id, name, blocked: texts(crew.blocked, "crew.blocked") };
+    }),
+    supervised: list(home.supervised, "home.supervised").map((each) => {
+      const { crew, id, name } = parseCrew(each);
+      const members = list(crew.members, "crew.members").map(parseMember);
+      return { id, name, members };
+    }),
+    attention: texts(home.attention, "home.attention"),
+    orders: list(home.orders, "home.orders").map(parseCrewOrder),
+  };
+}
+
 const parsers: { [W in MonitorWidget]: (data: unknown) => MonitorData[W] } = {
   assigned_work: parseWork,
   maintenance: parsePmRecoveryAnswer,
@@ -265,6 +374,7 @@ const parsers: { [W in MonitorWidget]: (data: unknown) => MonitorData[W] } = {
   }),
   backlog: parseBacklogChange,
   pins: parseHomePins,
+  crew: parseCrewHome,
 };
 
 function parseReading<T>(
