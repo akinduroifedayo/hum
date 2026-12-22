@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/web";
 import {
-  type AskScope,
   createHomeShortcuts,
   crewHomeView,
   currentSite,
@@ -28,6 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { AskedChart } from "../ask/ask-model.ts";
 import { createBacklogApi } from "../backlog-api.ts";
 import type { NewReport } from "../reports/library/report-library-model.ts";
 import type { RequestsApi } from "../requests-api.ts";
@@ -136,7 +136,7 @@ export interface HomePageProps {
   onDay?: ((day: string) => void) | undefined;
   onAsk?: ((from: MonitorContext | null) => void) | undefined;
   /** Opens Ask Hum on the jobs behind one pin. */
-  onAskPin?: ((scope: AskScope) => void) | undefined;
+  onAskPin?: ((asked: AskedChart) => void) | undefined;
 }
 
 function useJobWords(

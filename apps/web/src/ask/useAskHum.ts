@@ -8,7 +8,18 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createAskApi } from "../ask-api.ts";
-import { askGate, askReader, openAsk, pressAsk, putAway } from "./ask-model.ts";
+import { createMonitorApi } from "../monitor-api.ts";
+import { createReportBuilderApi } from "../report-builder-api.ts";
+import {
+  type AskedChart,
+  type AskStart,
+  askGate,
+  askReader,
+  openAsk,
+  pressAsk,
+  putAway,
+} from "./ask-model.ts";
+import { chartSource } from "./chart-source.ts";
 
 /**
  * The one Ask Hum conversation, kept by the shell across its pages. Another
@@ -58,14 +69,22 @@ export function useAskHum({
     [gate, session, place, online],
   );
 
-  const [thread, setThread] = useState(0);
-  const about = useRef<AskScope | null>(null);
+  const charts = useMemo(
+    () => ({ ...createReportBuilderApi(), ...createMonitorApi(siteId) }),
+    [siteId],
+  );
+  const [thread, setThread] = useState({ count: 0, chart: false });
+  const about = useRef<AskStart | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const start = (scope: AskScope) => {
-    about.current = scope;
-    setThread((n) => n + 1);
-    talk.start(scope);
+  const startFrom = (next: AskStart) => {
+    const { origin, scope } = next;
+    about.current = next;
+    setThread(({ count }) => ({ count: count + 1, chart: origin !== null }));
+    talk.start(scope, origin && chartSource(charts, siteId, origin));
   };
+  const start = (scope: AskScope) => startFrom({ origin: null, scope });
+  const openFrom = (next: AskStart) =>
+    openAsk(talk, about.current, next, startFrom);
   return {
     talk,
     state: gate.read({ session, place, online }),
@@ -73,11 +92,15 @@ export function useAskHum({
     online,
     context,
     /** Counts conversations, so one's unsent words never reach the next. */
-    thread,
+    thread: thread.count,
+    /** Whether it started from one chart, which is never the whole page. */
+    aboutChart: thread.chart,
     triggerRef,
     start,
-    /** A chart's or record's own shortcut: its scope, restored if already open. */
-    open: (scope: AskScope) => openAsk(talk, about.current, scope, start),
+    /** A page's or record's own shortcut: its scope, restored if already open. */
+    open: (scope: AskScope) => openFrom({ origin: null, scope }),
+    /** The same for one chart; another chart always starts over. */
+    openChart: (asked: AskedChart) => openFrom(asked),
     press: () => pressAsk(talk, () => start(context)),
     putAway: () => putAway(talk),
   };

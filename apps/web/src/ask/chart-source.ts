@@ -1,0 +1,85 @@
+import {
+  type AskRefusal,
+  type AskSource,
+  askFailure,
+  isReportBacklogChart,
+  MONITOR_READ_MS,
+  type MonitorPin,
+  type MonitorReads,
+  monitorPinCard,
+  type ReportDefinition,
+} from "@hum/session";
+import type { createReportBuilderApi } from "../report-builder-api.ts";
+import { chartName } from "../reports/builder/builder-words.ts";
+import { isRefused } from "../reports/viewer/records-reader.ts";
+import type { ChartOrigin } from "./ask-model.ts";
+
+export type ChartSourceApi = Pick<
+  ReturnType<typeof createReportBuilderApi>,
+  "open" | "opened"
+> &
+  Pick<MonitorReads, "pin">;
+
+type Source = Awaited<ReturnType<AskSource>>;
+
+const GONE = { state: "no_access" } as const;
+
+const refusal = (error: string): AskRefusal =>
+  isRefused(error) ? GONE : askFailure(error);
+
+const named = (...names: string[]): Source => ({
+  state: "open",
+  names: [...new Set(names)],
+});
+
+function chartIn(name: string, { charts }: ReportDefinition, id: string) {
+  const chart = charts.find((each) => each.id === id);
+  return chart && isReportBacklogChart(chart) && !chart.calculation
+    ? named(name, chartName(chart))
+    : GONE;
+}
+
+function pinNames(data: MonitorPin, title: string | null): Source {
+  const card = monitorPinCard(data);
+  if (!("name" in card)) return GONE;
+  const report =
+    "report_pin" in data && data.report_pin.state === "available"
+      ? [data.report_pin.report_name]
+      : [];
+  return named(...report, title ?? card.name);
+}
+
+/** Reads the chart's report, run or pin again as the person may open it now. */
+export function chartSource(
+  api: ChartSourceApi,
+  site: string,
+  origin: ChartOrigin,
+): AskSource {
+  return async () => {
+    switch (origin.kind) {
+      case "report": {
+        const read = await api.open(site, origin.report);
+        return read.ok
+          ? chartIn(read.value.name, read.value.definition, origin.chart)
+          : refusal(read.error.error);
+      }
+      case "run": {
+        const read = await api.opened(site, origin.run);
+        return read.ok
+          ? chartIn(read.value.run.name, read.value.definition, origin.chart)
+          : refusal(read.error.error);
+      }
+      case "pin": {
+        const read = await api.pin(
+          origin.pin,
+          AbortSignal.timeout(MONITOR_READ_MS),
+        );
+        if (read.kind === "ok") return pinNames(read.value.data, origin.title);
+        if (read.kind === "failed") return { state: "unverified" };
+        return read.loss === "access"
+          ? GONE
+          : { state: "signed_out", error: "signed_out" };
+      }
+    }
+  };
+}

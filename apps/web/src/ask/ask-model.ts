@@ -93,6 +93,23 @@ export function chartAskScope(
   return { source, filters: result.chart.filters, ...askDatesOf(result) };
 }
 
+/** Where the chart was on show when the person asked. */
+export type ChartOrigin =
+  | { kind: "report"; report: string; chart: string }
+  | { kind: "run"; run: string; chart: string }
+  /** `title` is the person's own name for the pin, when they gave it one. */
+  | { kind: "pin"; pin: string; title: string | null };
+
+/** What a conversation started from: one chart, or a page or record without. */
+export interface AskStart {
+  origin: ChartOrigin | null;
+  scope: AskScope;
+}
+
+export interface AskedChart extends AskStart {
+  origin: ChartOrigin;
+}
+
 /** What is on screen as Ask Hum tells pages, boards and records apart. */
 export function askPlace({
   page,
@@ -191,6 +208,11 @@ export function sameScope(a: AskScope, b: AskScope): boolean {
     );
   return !("filters" in b) && a.source === b.source && a.id === b.id;
 }
+
+/** Two charts with the same filters and dates are still two subjects. */
+export const sameStart = (a: AskStart, b: AskStart): boolean =>
+  JSON.stringify(a.origin) === JSON.stringify(b.origin) &&
+  sameScope(a.scope, b.scope);
 
 export function switchScopeText(scope: AskScope): string {
   if (scope.source === "work_order") return t("web.ask.switchJob");
@@ -361,18 +383,18 @@ export function pressAsk(talk: AskConversation, start: () => void): void {
 }
 
 /**
- * A page's own shortcut. `about` is the scope the conversation started with,
- * known even while a check withholds it, so a shortcut never drops a thread
- * about the same thing.
+ * A page's own shortcut. `about` is what the conversation started from, known
+ * even while a check withholds it, so a shortcut never drops a thread about
+ * the same thing.
  */
 export function openAsk(
   talk: AskConversation,
-  about: AskScope | null,
-  scope: AskScope,
-  start: (scope: AskScope) => void,
+  about: AskStart | null,
+  next: AskStart,
+  start: (next: AskStart) => void,
 ): void {
   const now = talk.read();
-  if (now.kind === "closed" || !about || !sameScope(about, scope)) start(scope);
+  if (now.kind === "closed" || !about || !sameStart(about, next)) start(next);
   else if (now.view === "minimized") talk.restore();
 }
 

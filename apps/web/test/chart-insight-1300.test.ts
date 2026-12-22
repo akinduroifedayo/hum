@@ -890,10 +890,11 @@ describe("the Shell", () => {
   const shell = readFileSync(new URL("shell/Shell.tsx", src), "utf8");
 
   it("gives Home's pins and both report pages the one conversation", () => {
-    assert.match(shell, /onAskPin=\{ask\.enabled \? ask\.open : undefined\}/);
-    assert.equal(
-      shell.match(/onAsk=\{ask\.enabled \? ask\.open : undefined\}/g)?.length,
-      2,
+    assert.match(
+      shell,
+      /onAskPin=\{ask\.enabled \? ask\.openChart : undefined\}/,
     );
+    const pages = /onAsk=\{ask\.enabled \? ask\.openChart : undefined\}/g;
+    assert.equal(shell.match(pages)?.length, 2);
   });
 });

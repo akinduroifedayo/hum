@@ -20,6 +20,7 @@ import { type AskLeaving, askLeave } from "../src/ask/ask-leave.ts";
 import {
   type Asked,
   type AskNow,
+  type AskStart,
   askContext,
   askedRefusal,
   askedStillStands,
@@ -390,6 +391,16 @@ describe("what the panel draws", () => {
     assert.match(panel, /Ask about this job/);
   });
 
+  it("tells a chart from its own page, even with the page's filters", async () => {
+    const { open, draw } = setup("Weekly report · Open jobs");
+    const reports = wholeSiteScope("reports");
+    await open(reports, jobs("1"));
+    assert.doesNotMatch(draw({}, reports).panel, /Ask about this page/);
+    const { panel } = draw({ aboutChart: true }, reports);
+    assert.match(panel, /About Weekly report · Open jobs · Reports/);
+    assert.match(panel, /Ask about this page/);
+  });
+
   it("minimizes to a restore button named after the original scope", async () => {
     const { talk, settle, open, draw } = setup();
     await open(line3, jobs("1"));
@@ -637,6 +648,8 @@ describe("showing only what was checked for this moment", () => {
 });
 
 describe("one panel behind every shortcut", () => {
+  const page = (scope: AskScope): AskStart => ({ origin: null, scope });
+
   it("brings back a thread about the same thing, even while it can't be shown", async () => {
     const { talk, sent, settle, open, refuse } = setup();
     await open(line3, jobs("1"));
@@ -644,7 +657,7 @@ describe("one panel behind every shortcut", () => {
     talk.minimize();
     await settle();
     refuse(null);
-    openAsk(talk, line3, structuredClone(line3), () =>
+    openAsk(talk, page(line3), page(structuredClone(line3)), () =>
       assert.fail("started again"),
     );
     await settle();
@@ -654,13 +667,13 @@ describe("one panel behind every shortcut", () => {
 
   it("starts over for another scope, or after the last one ended", async () => {
     const { talk, open } = setup();
-    const started: AskScope[] = [];
-    const start = (scope: AskScope) => started.push(scope);
+    const started: AskStart[] = [];
+    const start = (next: AskStart) => started.push(next);
     await open(line3, jobs("1"));
-    openAsk(talk, line3, jobScope, start);
+    openAsk(talk, page(line3), page(jobScope), start);
     talk.end();
-    openAsk(talk, line3, line3, start);
-    assert.deepEqual(started, [jobScope, line3]);
+    openAsk(talk, page(line3), page(line3), start);
+    assert.deepEqual(started, [page(jobScope), page(line3)]);
   });
 });
 

@@ -75,6 +75,16 @@ export type AskOutcome =
   | { state: "unverified" }
   | { state: "signed_out"; error: "signed_out" | "session_ended" };
 
+export type AskRefusal = Exclude<AskOutcome, { state: "ready" }>;
+
+/**
+ * Reads again what a conversation was started from, such as a chart in a
+ * shared report: its names as they are now, or why the person can't open it.
+ */
+export type AskSource = () => Promise<
+  { state: "open"; names: string[] } | AskRefusal
+>;
+
 export type AskQuestion =
   | {
       kind: "jobs";
@@ -286,7 +296,7 @@ export function parseAskReply(body: unknown): AskReply {
 }
 
 /** What a refused or failed call says about the conversation, on every client. */
-export function askFailure(error: string): AskOutcome {
+export function askFailure(error: string): AskRefusal {
   if (error === "signed_out" || error === "session_ended")
     return { state: "signed_out", error };
   return {

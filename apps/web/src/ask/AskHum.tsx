@@ -152,7 +152,8 @@ function Conversation({
   const ready = state.kind === "ready" ? state : null;
   const last = ready?.turns.at(-1);
   const scope = ready ? askScopeText(ready.scope, ready.names) : null;
-  const elsewhere = ready !== null && !sameScope(ready.scope, ask.context);
+  const elsewhere =
+    ready !== null && (ask.aboutChart || !sameScope(ready.scope, ask.context));
   const sendable = ready !== null && online && draft.trim() !== "";
 
   const send = (question: string): boolean => {

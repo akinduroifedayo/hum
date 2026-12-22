@@ -1,4 +1,5 @@
-import type { AskScope, MonitorPinCard } from "@hum/session";
+import type { MonitorPinCard } from "@hum/session";
+import type { AskedChart } from "../ask/ask-model.ts";
 import { createChartInsightsApi } from "../chart-insights-api.ts";
 import { createReportBuilderApi } from "../report-builder-api.ts";
 import { ChartInsight } from "../reports/ChartInsight.tsx";
@@ -14,6 +15,7 @@ export function PinInsight({
   card,
   asOf,
   name,
+  title,
   context: { siteId, timeZone, online },
   onAsk,
   onRefused,
@@ -22,9 +24,11 @@ export function PinInsight({
   /** When the server read what the card shows. */
   asOf: string;
   name: string;
+  /** The name the person gave the pin on Home, if any. */
+  title: string | null;
   context: HomeContext;
   /** Given only while the site's AI is on. */
-  onAsk: ((scope: AskScope) => void) | undefined;
+  onAsk: ((asked: AskedChart) => void) | undefined;
   onRefused: () => void;
 }) {
   const explained = pinExplained(card, asOf);
@@ -38,7 +42,15 @@ export function PinInsight({
       timeZone={timeZone}
       online={online}
       aiOn
-      onAsk={onAsk && ask ? () => onAsk(ask) : undefined}
+      onAsk={
+        onAsk && ask
+          ? () =>
+              onAsk({
+                origin: { kind: "pin", pin: card.id, title },
+                scope: ask,
+              })
+          : undefined
+      }
       onRefused={onRefused}
       source={() =>
         from.kind === "pm"
