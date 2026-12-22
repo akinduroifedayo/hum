@@ -612,14 +612,7 @@ export function Dock({
     go: () => {
       const message = moduleMessage(m);
       if (message) notify(message);
-      else if (
-        m.id === "work-orders" ||
-        m.id === "assets" ||
-        m.id === "parts" ||
-        m.id === "pms" ||
-        m.id === "reports"
-      )
-        onPage(m.id);
+      else onPage(m.id);
     },
   });
   const inboxAt: Destination | null = inbox

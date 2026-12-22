@@ -13,7 +13,8 @@ import {
 
 const pages = Object.keys(pageSection) as ShellPage[];
 
-test("work, assets, inbox and notifications pages keep their own section", () => {
+test("home, work, assets, inbox and notifications pages keep their own section", () => {
+  assert.equal(pageSection.home, "home");
   assert.equal(pageSection["work-orders"], "work-orders");
   assert.equal(pageSection.assets, "assets");
   assert.equal(pageSection.conflicts, "conflicts");

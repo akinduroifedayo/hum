@@ -25,6 +25,7 @@ import {
   dropDraft,
   dropSavedDraft,
   fitRect,
+  homeChangeScope,
   movePlace,
   openAsk,
   openingPlace,
@@ -461,6 +462,17 @@ describe("what the page on screen asks about", () => {
       ...wholeSiteScope("backlog"),
       from,
     });
+  });
+
+  it("compares Home with the change it shows, else asks about Home as it stands", () => {
+    const from = "2026-12-15T15:00:00.000Z";
+    const { filters } = openingBacklogView;
+    assert.deepEqual(homeChangeScope({ filters, from }), {
+      source: "home",
+      filters,
+      from,
+    });
+    assert.deepEqual(homeChangeScope(null), at("home"));
   });
 
   it("takes the open record, and only on its own page", () => {

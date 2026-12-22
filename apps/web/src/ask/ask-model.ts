@@ -8,6 +8,7 @@ import {
   type AskState,
   type BacklogFilters,
   currentSite,
+  type MonitorContext,
   openingBacklogView,
   type Session,
 } from "@hum/session";
@@ -41,6 +42,14 @@ export const backlogChangeScope = (from: string): AskScope => ({
   filters: openingBacklogView.filters,
   from,
 });
+
+/** Home as it stands, compared with the date of the change it shows, if any. */
+export const homeChangeScope = (
+  change: Pick<MonitorContext, "filters" | "from"> | null,
+): AskScope =>
+  change
+    ? { source: "home", filters: change.filters, from: change.from }
+    : wholeSiteScope("home");
 
 /** What is on screen as Ask Hum tells pages, boards and records apart. */
 export function askPlace({

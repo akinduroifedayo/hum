@@ -860,8 +860,9 @@ describe("the Shell", () => {
   });
 
   it("returns from a work order to the overview", () => {
+    assert.match(page, /guard\(\(\) => openOverviewOrder\(orderId\)\)/);
     assert.match(
-      page,
+      shell,
       /openWorkOrder\(orderId\);\s*setReportSource\(\{\s*siteId: site\.id,\s*orderId,\s*view: "overview",/,
     );
   });

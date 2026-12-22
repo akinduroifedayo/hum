@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { screenOf } from "../src/activity-return.ts";
+import { createHomeVisits } from "../src/home/useHome.ts";
+import { modules, pageSection } from "../src/shell-model.ts";
+
+const read = (path: string) =>
+  readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+const shell = read("shell/Shell.tsx");
+const between = (from: string, to: string) => {
+  const start = shell.indexOf(from);
+  assert.ok(start >= 0, `Shell has ${from}`);
+  const end = shell.indexOf(to, start);
+  assert.ok(end > start, `Shell has ${to} after ${from}`);
+  return shell.slice(start, end);
+};
+
+describe("Home as the first page", () => {
+  it("opens first, and the preview without work orders keeps Assets", () => {
+    assert.match(
+      shell,
+      /firstPage: ShellPage = workOrders \? "home" : "assets";\s+const \[page, setPageState\] = useState<ShellPage>\(firstPage\);/,
+    );
+    assert.match(
+      shell,
+      /\(page === "home" \|\| page === "work-orders"\) && !workOrders/,
+    );
+  });
+
+  it("gives every module a page the dock can select", () => {
+    for (const { id } of modules) assert.equal(pageSection[id], id);
+  });
+
+  it("is a page the browser's Back can show again", () => {
+    assert.deepEqual(screenOf("home"), { kind: "page", page: "home" });
+  });
+
+  it("takes the whole width beside the sidebar", () => {
+    assert.match(
+      read("home/home.css"),
+      /\.shell:not\(\.is-compact\):has\(> \.home-sheet\) \{\s+grid-template-columns: var\(--dock-width\) minmax\(0, 1fr\);/,
+    );
+  });
+});
+
+describe("coming back to Home", () => {
+  it("keeps one visit for each person at each site", () => {
+    const visitOf = createHomeVisits();
+    const mine = visitOf("p-1", "site-1");
+    mine.offset = 480;
+    mine.job = "wo-1";
+    assert.equal(visitOf("p-1", "site-1"), mine);
+    assert.equal(visitOf("p-1", "site-2").offset, 0);
+    assert.equal(visitOf("p-2", "site-1").job, null);
+  });
+
+  const screen = between("<HomeScreen", "/>");
+
+  it("stamps the tab's history for a work order and for each report", () => {
+    assert.match(
+      shell,
+      /openFromHome\(`work_order:\$\{id\}`, \(\) => openWorkOrder\(id\)\)/,
+    );
+    assert.match(screen, /onOpenOrder=\{openHomeOrder\}/);
+    assert.match(screen, /openHomeReport\("backlog"\)/);
+    assert.match(screen, /openHomeReport\("pm-compliance"\)/);
+    // Opening the page clears every source, so Home's is set after it.
+    assert.match(
+      between("const openFromHome = ", "\n  };"),
+      /openedScreens\("home", opened\);\s+open\(\);\s+setHomeSource\(/,
+    );
+  });
+
+  it("returns through the browser's history, or the leave checks without it", () => {
+    assert.match(
+      between("const returnHome = ", "\n  };"),
+      /if \(fromHome\?\.stamped\) history\.back\(\);\s+else guard\(\(\) => leavePage\(\(\) => setPage\("home"\)\)\);/,
+    );
+    assert.match(shell, /onHome=\{fromHome\?\.opened === "reports"/);
+    assert.match(
+      between("<WorkOrdersPage", "kept={{"),
+      /label: t\("web\.home\.back"\),\s+onBack: returnHome,/,
+    );
+  });
+
+  it("still offers Home after a work order opened from that report", () => {
+    // From the overview, Backlog and PM compliance.
+    assert.equal(shell.match(/fromHome: fromHome !== null,/g)?.length, 3);
+    assert.match(
+      shell,
+      /if \(reportSource\.fromHome\)\s+setHomeSource\(\{\s+siteId: site\.id,\s+opened: "reports",/,
+    );
+  });
+
+  it("opens each report on the records behind Home's own count", () => {
+    assert.match(
+      screen,
+      /if \(from\)\s+backlog\.show\(\{\s+\.\.\.backlog\.view,\s+filters: from\.filters,\s+listed: null,/,
+    );
+    assert.match(
+      screen,
+      /pmCompliance\.openView\(\{\s+\.\.\.openingPmComplianceView,/,
+    );
+  });
+
+  it("asks in the shell's one conversation, about the change on show", () => {
+    assert.match(
+      screen,
+      /onAsk=\{\s+ask\.enabled\s+\? \(from\) => ask\.open\(homeChangeScope\(from\)\)\s+: undefined/,
+    );
+    assert.match(
+      read("home/HomePage.tsx"),
+      /const askHere = ai && !presenting \? onAsk : undefined;/,
+    );
+  });
+
+  it("keeps the way back for a job Ask Hum cites", () => {
+    const cited = between("const showAskedOrder = ", "\n  };");
+    assert.match(cited, /askPage === "home"\) openHomeOrder\(orderId\);/);
+    assert.match(
+      cited,
+      /reportView === "overview" &&\s+openOverviewOrder\s+\)\s+openOverviewOrder\(orderId\);/,
+    );
+  });
+});

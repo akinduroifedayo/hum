@@ -34,6 +34,7 @@ function drawn(id: string): Shape[] {
 
 describe("web nav icons (#678)", () => {
   const brand = {
+    home: "today",
     "work-orders": "work-order",
     pms: "pm-schedule",
     assets: "asset",

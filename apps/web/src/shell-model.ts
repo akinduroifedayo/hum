@@ -125,13 +125,19 @@ export type IconId =
   | "no-forecast";
 
 export interface ShellModule {
-  id: "work-orders" | "pms" | "assets" | "parts" | "reports";
+  id: "home" | "work-orders" | "pms" | "assets" | "parts" | "reports";
   label: string;
   icon: IconId;
   built: boolean;
 }
 
 export const modules: readonly ShellModule[] = [
+  {
+    id: "home",
+    label: t("web.shell-model.modules.home"),
+    icon: "today",
+    built: true,
+  },
   {
     id: "work-orders",
     label: t("web.shell-model.modules.label"),
@@ -164,8 +170,8 @@ export const modules: readonly ShellModule[] = [
   },
 ];
 
-export const barModules = modules.slice(0, 3);
-export const moreModules = modules.slice(3);
+export const barModules = modules.slice(0, 4);
+export const moreModules = modules.slice(4);
 
 export interface Tooltip {
   title: string;
@@ -355,6 +361,7 @@ export function sheetFor(width: number, rootFontPx: number): boolean {
 }
 
 export type ShellPage =
+  | "home"
   | "purchases"
   | "work-orders"
   | "pms"
@@ -384,6 +391,7 @@ export type ShellPage =
 
 /** The nav item a page keeps selected. */
 export type NavSection =
+  | "home"
   | "purchases"
   | "work-orders"
   | "pms"
@@ -401,6 +409,7 @@ export type NavSection =
  * the narrow header shows the page's own title. Every new page must pick one.
  */
 export const pageSection: Record<ShellPage, NavSection | null> = {
+  home: "home",
   "work-orders": "work-orders",
   pms: "pms",
   assets: "assets",
