@@ -8,8 +8,15 @@ import {
   parsePmRecoveryAnswer,
   parsePmRecoveryRefusal,
   parsePmRecoveryReview,
+  parseWorkOrderDetail,
   type Role,
+  readPmRow,
+  readPmRowOpenOrder,
+  siteCrewOf,
+  siteShiftOf,
   type WorkOrder,
+  weekBaselineOf,
+  weekScheduleChangeOf,
   weekStartOf,
 } from "@hum/session";
 import {
@@ -51,18 +58,34 @@ const MEMBERS: Role[] = [
   "Viewer",
   "Requester",
 ];
+const EVERYONE: Who[] = [...MEMBERS, "Outsider"];
 const people = new Map<Who, { id: string; token: string }>();
 const person = (who: Who) => people.get(who)?.id ?? "";
 
-// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
-type Body = any;
+function required<T>(value: T | null | undefined, what: string): T {
+  assert.ok(value, `the answer holds ${what}`);
+  return value;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function objectOf(body: unknown): Record<string, unknown> {
+  assert.ok(isObject(body), `not an object: ${JSON.stringify(body)}`);
+  return body;
+}
+
+const refusalOf = (body: unknown) =>
+  required(parsePmRecoveryRefusal(body), "a refusal");
+const freshReviewOf = (body: unknown) =>
+  required(refusalOf(body).review, "a fresh review");
 
 async function call(
   who: Who,
   method: string,
   path: string,
   body?: unknown,
-): Promise<{ status: number; body: Body }> {
+): Promise<{ status: number; body: unknown }> {
   const res = await h.app.request(path, {
     method,
     headers: {
@@ -85,7 +108,10 @@ async function ok(who: Who, method: string, path: string, body?: unknown) {
 
 const recovery = (at = site) => `/api/sites/${at}/pm-compliance/recovery`;
 const read = async (id: string): Promise<WorkOrder> =>
-  (await ok("Viewer", "GET", `/api/work-orders/${id}`)).work_order;
+  required(
+    parseWorkOrderDetail(await ok("Viewer", "GET", `/api/work-orders/${id}`)),
+    "a work order",
+  ).work_order;
 const review = async (
   ids: string[],
   change: PmRecoveryChange,
@@ -154,21 +180,24 @@ async function lateOrder(title: string, at = { site, line }): Promise<string> {
   );
   const now = clock;
   clock = date(8);
-  const made = await ok("Planner", "POST", `/api/sites/${at.site}/pms`, {
-    asset_id: asset.id,
-    title,
-    interval_days: 11,
-    start_on: on(0),
-    lead_days: 4,
-  });
-  const detail = await ok(
-    "Viewer",
-    "GET",
-    `/api/sites/${at.site}/pms/${made.pm.id}`,
+  const saved = objectOf(
+    await ok("Planner", "POST", `/api/sites/${at.site}/pms`, {
+      asset_id: asset.id,
+      title,
+      interval_days: 11,
+      start_on: on(0),
+      lead_days: 4,
+    }),
+  );
+  const pm = required(readPmRow(saved.pm), "a PM");
+  const detail = objectOf(
+    await ok("Viewer", "GET", `/api/sites/${at.site}/pms/${pm.id}`),
   );
   clock = now;
-  assert.ok(detail.open_work_order?.id, "the PM has an open work order");
-  return detail.open_work_order.id;
+  return required(
+    readPmRowOpenOrder(detail.open_work_order),
+    "the PM's open work order",
+  ).id;
 }
 
 const everything = async () =>
@@ -183,7 +212,7 @@ const everything = async () =>
 
 before(async () => {
   h = await startSyncHarness({ now: () => clock.getTime() });
-  for (const who of [...MEMBERS, "Outsider"] as Who[]) {
+  for (const who of EVERYONE) {
     const id = await h.person(`Sample ${who}`);
     people.set(who, { id, token: (await h.signIn(id)).token });
   }
@@ -196,26 +225,32 @@ beforeEach(async () => {
   clock = date(TODAY);
   ({ id: site, line } = await addSite(`Example Recovery Plan ${made}`));
   const shift = async (name: string, start: string, end: string) =>
-    (
-      await ok("Planner", "POST", `/api/sites/${site}/shifts`, {
-        name,
-        start_time: start,
-        end_time: end,
-        rotation_kind: "weekly",
-        days_of_week: [1, 2, 3, 4, 5],
-        effective_on: "2025-09-01",
-      })
-    ).id as string;
+    required(
+      siteShiftOf(
+        await ok("Planner", "POST", `/api/sites/${site}/shifts`, {
+          name,
+          start_time: start,
+          end_time: end,
+          rotation_kind: "weekly",
+          days_of_week: [1, 2, 3, 4, 5],
+          effective_on: "2025-09-01",
+        }),
+      ),
+      "a shift",
+    ).id;
   day = await shift("Day shift", "06:00", "14:00");
   night = await shift("Night shift", "22:00", "06:00");
   const crew = async (name: string, shift_id: string) =>
-    (
-      await ok("Planner", "POST", `/api/sites/${site}/crews`, {
-        name,
-        shift_id,
-        member_ids: [person("Technician")],
-      })
-    ).id as string;
+    required(
+      siteCrewOf(
+        await ok("Planner", "POST", `/api/sites/${site}/crews`, {
+          name,
+          shift_id,
+          member_ids: [person("Technician")],
+        }),
+      ),
+      "a crew",
+    ).id;
   crewA = await crew("Crew A", day);
   crewB = await crew("Crew B", night);
   orders = [await lateOrder("Inspect seals"), await lateOrder("Check torque")];
@@ -471,7 +506,7 @@ describe("work that can't take the change", () => {
     assert.deepEqual(problems(seen), ["Plan it first", null]);
     const res = await confirm(seen, change);
     assert.equal(res.status, 409);
-    assert.equal(res.body.error, "recovery_invalid");
+    assert.equal(refusalOf(res.body).error, "recovery_invalid");
     assert.equal((await read(second)).scheduled_day, null);
     assert.deepEqual(problems(await review([second], { kind: "plan" })), [
       "Already past Approved",
@@ -507,7 +542,11 @@ describe("work that can't take the change", () => {
     // Saturday 18 October: both shifts are off.
     const [off] = problems(await review([id], place(TODAY + 3)));
     assert.match(off ?? "", /Day shift/);
-    const wrongCrew = { ...place(TODAY), crew_id: crewB } as never;
+    const wrongCrew: PmRecoveryChange = {
+      kind: "edit",
+      crew_id: crewB,
+      place: { day: on(TODAY), shift_id: day, start_time: null },
+    };
     assert.deepEqual(problems(await review([id], wrongCrew)), [
       "Crew B isn’t on Day shift",
     ]);
@@ -537,7 +576,7 @@ describe("work that can't take the change", () => {
     });
     const res = await confirm(seen, change);
     assert.equal(res.status, 409);
-    assert.deepEqual(problems(parsePmRecoveryReview(res.body.review)), [
+    assert.deepEqual(problems(freshReviewOf(res.body)), [
       "No longer open PM work",
     ]);
   });
@@ -576,7 +615,13 @@ describe("late work and locked weeks", () => {
     await save(orders, { kind: "plan" });
     await save([first], place(TODAY));
     await lock();
-    const { baseline } = await ok("Viewer", "GET", week());
+    const { baseline } = objectOf(await ok("Viewer", "GET", week()));
+    assert.deepEqual(
+      required(weekBaselineOf(baseline), "a baseline").entries.map(
+        (entry) => entry.work_order_id,
+      ),
+      [first],
+    );
     const change = place(TODAY + 1);
     const seen = await review(orders, change);
     assert.deepEqual(
@@ -590,7 +635,7 @@ describe("late work and locked weeks", () => {
     for (const reason of [null, "   "]) {
       const none = await confirm(seen, change, reason);
       assert.deepEqual(
-        [none.status, none.body.error],
+        [none.status, refusalOf(none.body).error],
         [409, "reason_required"],
       );
     }
@@ -600,11 +645,15 @@ describe("late work and locked weeks", () => {
       (await confirm(seen, change, "  Bearing arrived late ")).status,
       200,
     );
-    const locked = await ok("Viewer", "GET", week());
+    const locked = objectOf(await ok("Viewer", "GET", week()));
     assert.deepEqual(locked.baseline, baseline);
+    assert.ok(Array.isArray(locked.changes));
     assert.deepEqual(
       locked.changes
-        .map((c: Body) => [c.work_order_id, c.from_day, c.to_day, c.reason])
+        .map((row: unknown) => {
+          const c = required(weekScheduleChangeOf(row), "a week change");
+          return [c.work_order_id, c.from_day, c.to_day, c.reason];
+        })
         .sort(),
       [
         [first, on(TODAY), on(TODAY + 1), "Bearing arrived late"],
@@ -621,9 +670,12 @@ describe("late work and locked weeks", () => {
     assert.equal(seen.rows[0]?.needs_reason, false);
     await lock();
     const res = await confirm(seen, change);
-    assert.deepEqual([res.status, res.body.error], [409, "reason_required"]);
+    assert.deepEqual(
+      [res.status, refusalOf(res.body).error],
+      [409, "reason_required"],
+    );
     assert.equal((await read(id)).status, "planned");
-    const fresh = parsePmRecoveryReview(res.body.review);
+    const fresh = freshReviewOf(res.body);
     assert.equal(fresh.rows[0]?.needs_reason, true);
     assert.equal((await confirm(fresh, change, "Added late")).status, 200);
   });
@@ -633,10 +685,11 @@ describe("late work and locked weeks", () => {
     await save([id], { kind: "plan" });
     await save([id], place(TODAY));
     await lock();
-    for (const change of [
+    const touching: PmRecoveryChange[] = [
       place(TODAY + 7),
       { kind: "edit", lead_id: person("Technician") },
-    ] as PmRecoveryChange[])
+    ];
+    for (const change of touching)
       assert.equal((await review([id], change)).rows[0]?.needs_reason, true);
     await save([id], place(TODAY + 7), "Moved to the shutdown");
     // The next week isn't locked, so nothing there needs a reason.

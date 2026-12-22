@@ -12,6 +12,7 @@ import {
   type PmRecoveryReviewRow,
   type PmRecoveryRow,
   type PmRecoverySaved,
+  placementFields,
   placementProblem,
   planOf,
   planProblem,
@@ -206,21 +207,13 @@ function pastWindow(
   return pmPlacementReading({ window: days }, place.day) === "late";
 }
 
-/** The fields `hum_planner_week_change` records when they change in a locked week. */
-const WEEK_FIELDS = [
-  "scheduled_day",
-  "scheduled_shift_id",
-  "crew_id",
-  "lead_id",
-] as const;
-
 function touchesLockedWeek(
   before: PmRecoveryPlan,
   after: PmRecoveryPlan,
   locked: Facts["locked"],
 ): boolean {
   return (
-    WEEK_FIELDS.some((field) => before[field] !== after[field]) &&
+    placementFields.some((field) => before[field] !== after[field]) &&
     [before.scheduled_day, after.scheduled_day].some(
       (day) => day !== null && locked.has(weekStartOf(day)),
     )
@@ -371,8 +364,7 @@ class RowRefused extends Error {
   }
 }
 
-/** Holds the work orders, then their weeks, so neither changes before the save. */
-async function holdStill(
+async function lockOrdersThenWeeks(
   tx: ActorTx,
   site: string,
   ids: readonly string[],
@@ -439,7 +431,7 @@ async function saveRow(
 
 /**
  * Saves the reviewed change to every work order, or to none: the same checks
- * run again on the work orders held still, and each must be the version the
+ * run again on the locked work orders, and each must be the version the
  * Planner saw.
  */
 export async function confirmPmRecovery(
@@ -457,7 +449,7 @@ export async function confirmPmRecovery(
       if (refused) return refused;
       if (!request) return { error: "bad_request" as const };
       const { change, reason } = request;
-      await holdStill(tx, site, ids, placeOf(change));
+      await lockOrdersThenWeeks(tx, site, ids, placeOf(change));
       const since = await plannerRefusal(tx.client, person, site);
       if (since) return since;
       const review = await evaluate(tx.client, site, ids, change, now);
