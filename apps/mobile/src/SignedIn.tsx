@@ -137,6 +137,7 @@ import {
   raiseFlag,
 } from "./flags/store.ts";
 import { phoneFlagTip } from "./flags/tip-storage.ts";
+import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
 import {
   clashesOf,
   decisionFields,
@@ -872,7 +873,20 @@ export function SignedIn({
     refreshed: sessionRead,
     onSignedOut: (error) => callbacks.current.onLost(error),
   });
-  const homeShowsReports = held.includes("Manager");
+  const homeOpeners = useRef<HomeOpeners>({});
+  const phoneHome = usePhoneHome({
+    server,
+    token,
+    personId,
+    siteId,
+    session: __DEV__ && role && session ? previewAs(role, session) : session,
+    online: connection === "online" && !networkDown,
+    onLost: (error) => callbacks.current.onLost(error),
+    dataChanged: humWrites.subscribe,
+    openers: homeOpeners,
+  });
+  const homeShowsReports =
+    held.includes("Manager") || held.includes("Supervisor");
   useEffect(() => {
     if (!homeShowsReports || !compliance) return;
     if (connection !== "online" || networkDown) return;
@@ -2702,6 +2716,8 @@ export function SignedIn({
             backlog={backlog}
             backlogChange={backlogChange}
             ask={askHum}
+            phoneHome={phoneHome}
+            homeOpeners={homeOpeners}
             purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,

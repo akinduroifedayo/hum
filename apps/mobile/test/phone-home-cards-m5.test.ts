@@ -1,0 +1,294 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import * as session from "@hum/session";
+import { isCompact } from "../src/home/arrange.ts";
+import * as ages from "../src/home/backlog-ages.ts";
+import type { WidgetFace } from "../src/home/figures.ts";
+import type { ReviewRow } from "../src/home/role-today.ts";
+import { unbroken } from "../src/work-orders/model.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
+
+const stub = (name: string) =>
+  ({
+    [name]: (props: Record<string, unknown>) =>
+      h("View", { children: props.children ?? [] }),
+  })[name];
+const world = (platform: World["platform"], fontScale = 1): World => ({
+  platform,
+  fontScale,
+  width: 360,
+  sync: { kind: "synced" } as never,
+});
+const shared = {
+  ...session,
+  ...ages,
+  t,
+  unbroken,
+  isCompact,
+  BAR_AREA: 112,
+  TILES_ACROSS: 10,
+  Segments: stub("Segments"),
+  StateLine: stub("StateLine"),
+  ScrollView: stub("ScrollView"),
+  TextButton: stub("TextButton"),
+};
+const last = (frames: Drawn[]): Drawn => {
+  const drawn = frames.at(-1);
+  assert.ok(drawn);
+  return drawn;
+};
+const presses = (drawn: Drawn) =>
+  drawn.parts.filter(({ type }) => type === "Press");
+const press = (drawn: Drawn, label: RegExp) => {
+  const found = presses(drawn).find(({ props }) =>
+    label.test(String(props.label)),
+  );
+  assert.ok(found, `no button ${label}`);
+  return found;
+};
+const said = (drawn: Drawn) =>
+  drawn.parts
+    .filter(({ type }) => type === "HumText")
+    .map(({ props }) => String(props.children));
+const run = (value: unknown) => {
+  assert.ok(typeof value === "function");
+  value();
+};
+const targets = { ios: 44, android: 48 } as const;
+
+const row: ReviewRow = {
+  id: "wo-1",
+  code: "WO-1",
+  title: "Replace guide rail",
+  reason: "Complete",
+  label: "WO-1, Replace guide rail, Complete",
+  place: "Filler F-1",
+  owner: "Rowan Pike",
+  priority: 2,
+  estimatedHours: 1.5,
+};
+const order = (id: string): session.BacklogOrder => ({
+  id,
+  code: `WO-${id}`,
+  title: `Job ${id}`,
+  status: "approved",
+  priority: id === "1" ? 1 : 3,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  estimated_hours: 1,
+  planned_headcount: 1,
+  labour_hours_override: null,
+  asset: null,
+  locations: [],
+  assigned: [],
+});
+const orders = ["1", "2", "3", "4", "5", "6"].map(order);
+const answer: session.Backlog = {
+  state: "available",
+  site_id: "s1",
+  as_of: "2026-12-03T18:00:00.000Z",
+  definition: "Definition words.",
+  orders,
+  limits: { count: 2, hours: 100 },
+};
+const dated: ages.BacklogAges = {
+  jobs: orders.map(({ id, code, title, priority }, index) => ({
+    id,
+    code: String(code),
+    title,
+    priority,
+    asset: null,
+    days: 30 - index,
+  })),
+  unknown: 0,
+};
+
+for (const platform of ["ios", "android"] as const) {
+  describe(`${platform} Home cards`, () => {
+    it("opens the work order from its review row", () => {
+      const opened: string[] = [];
+      const drawn = last(
+        mount(world(platform), "home/HomeCards.tsx", "ReviewCard", shared).show(
+          () => ({
+            rows: [row],
+            lifted: false,
+            onOpen: (id: string) => opened.push(id),
+          }),
+        ),
+      );
+      const button = press(drawn, /^Review WO-1/);
+      assert.match(String(button.props.label), /Rowan Pike.*1\.5 h/);
+      assert.ok(frame(button.node).height >= targets[platform]);
+      run(button.props.onPress);
+      assert.deepEqual(opened, ["wo-1"]);
+    });
+
+    it("picks an age bar, then opens that job, at full target size", () => {
+      const opened: string[] = [];
+      const mounted = mount(
+        world(platform),
+        "home/HomeCards.tsx",
+        "BacklogCard",
+        shared,
+      );
+      const show = () =>
+        last(
+          mounted.show(() => ({
+            answer,
+            ages: dated,
+            before: 4,
+            onOpenWorkOrder: (id: string) => opened.push(id),
+            onOpenBacklog: () => opened.push("backlog"),
+            notes: null,
+          })),
+        );
+      const first = show();
+      assert.ok(said(first).some((text) => /up from 4/.test(text)));
+      assert.ok(said(first).some((text) => /Over target/.test(text)));
+      const bar = press(first, /^WO-2, Job 2.*29 days open$/);
+      const box = frame(bar.node);
+      assert.ok(box.width >= targets[platform]);
+      assert.ok(box.height >= targets[platform]);
+      run(bar.props.onPress);
+      assert.deepEqual(opened, []);
+      const readout = press(show(), /^Open WO-2/);
+      assert.ok(frame(readout.node).height >= targets[platform]);
+      run(readout.props.onPress);
+      run(press(show(), /^Open Backlog$/).props.onPress);
+      assert.deepEqual(opened, ["2", "backlog"]);
+    });
+
+    it("asks about the backlog only where Ask Hum is offered", () => {
+      let asked = 0;
+      const show = (onAsk?: () => void) =>
+        last(
+          mount(
+            world(platform),
+            "home/HomeCards.tsx",
+            "BacklogCard",
+            shared,
+          ).show(() => ({
+            answer,
+            ages: dated,
+            onOpenWorkOrder: () => assert.fail("opened a job"),
+            onOpenBacklog: () => assert.fail("opened Backlog"),
+            onAsk,
+            notes: null,
+          })),
+        );
+      const drawn = show(() => asked++);
+      const ask = press(drawn, /^Ask about this backlog$/);
+      assert.ok(frame(ask.node).height >= targets[platform]);
+      run(ask.props.onPress);
+      assert.equal(asked, 1);
+      assert.equal(
+        presses(show()).some(({ props }) =>
+          /^Ask about/.test(String(props.label)),
+        ),
+        false,
+      );
+    });
+
+    it("lists every job at large text, where the chart would not fit", () => {
+      const mounted = mount(
+        world(platform, 2),
+        "home/HomeCards.tsx",
+        "BacklogCard",
+        shared,
+      );
+      const show = () =>
+        last(
+          mounted.show(() => ({
+            answer,
+            ages: dated,
+            onOpenWorkOrder: () => {},
+            onOpenBacklog: () => {},
+            notes: null,
+          })),
+        );
+      const before = show();
+      assert.equal(
+        presses(before).some(({ props }) =>
+          /days open$/.test(String(props.label)),
+        ),
+        false,
+      );
+      run(press(before, /^Show all 6$/).props.onPress);
+      const after = show();
+      for (const { id } of orders) press(after, new RegExp(`^WO-${id},`));
+      press(after, /^Show fewer$/);
+    });
+
+    it("moves by labelled buttons and turns off the one with nowhere to go", () => {
+      const moved: string[] = [];
+      const drawn = last(
+        mount(
+          world(platform),
+          "home/HomeWidgets.tsx",
+          "WidgetTools",
+          shared,
+        ).show(() => ({
+          face: { name: "Line backlog" },
+          size: "medium",
+          place: { position: 1, count: 2, earlier: false, later: true },
+          busy: false,
+          onMove: (to: string) => moved.push(to),
+          onResize: () => {},
+        })),
+      );
+      const up = press(drawn, /^Move Line backlog up$/);
+      const down = press(drawn, /^Move Line backlog down$/);
+      assert.equal(up.props.onPress, undefined);
+      run(down.props.onPress);
+      assert.deepEqual(moved, ["later"]);
+      for (const { node } of [up, down]) {
+        assert.ok(frame(node).width >= targets[platform]);
+        assert.ok(frame(node).height >= targets[platform]);
+      }
+    });
+  });
+}
+
+describe("a compact widget", () => {
+  const face: WidgetFace = {
+    id: "pin-1",
+    name: "Line backlog",
+    state: "shown",
+    opens: "backlog",
+    value: "6 work orders",
+    detail: "Labour hours: 6.0 h",
+    lines: [{ key: "count", text: "Over target", tone: "amber" }],
+    bars: [{ key: "a", label: "Line 1", value: "6", share: 1 }],
+    more: null,
+    notes: [],
+    warning: "Over target",
+    as_of: "2026-12-03T18:00:00.000Z",
+    stale: false,
+  };
+  const show = (compact: boolean) =>
+    said(
+      last(
+        mount(world("ios"), "home/HomeWidgets.tsx", "WidgetCard", shared, [
+          "home/HomeCards.tsx",
+        ]).show(() => ({
+          face,
+          compact,
+          timeZone: "America/Chicago",
+          link: null,
+          onRetry: null,
+          tools: null,
+        })),
+      ),
+    );
+
+  it("drops the detail and chart but never the warning", () => {
+    assert.ok(show(false).includes("Line 1"));
+    const small = show(true);
+    assert.ok(!small.includes("Line 1"));
+    assert.ok(!small.includes("Labour hours: 6.0 h"));
+    assert.ok(small.includes("6 work orders"));
+    assert.ok(small.includes("Over target"));
+  });
+});

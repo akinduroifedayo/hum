@@ -698,7 +698,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     );
   });
 
-  it("is held for every site reader but loads unopened only for a Manager", () => {
+  it("is held for every site reader but loads unopened only for a Manager or Supervisor", () => {
     const signedIn = source("SignedIn.tsx");
     assert.match(
       signedIn,
@@ -707,7 +707,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     assert.match(signedIn, /access: backlogFor,/);
     assert.match(
       signedIn,
-      /homeShowsReports = held\.includes\("Manager"\);\s*useEffect\(\(\) => \{\s*if \(!homeShowsReports \|\| !compliance\) return;/,
+      /homeShowsReports =\s*held\.includes\("Manager"\) \|\| held\.includes\("Supervisor"\);\s*useEffect\(\(\) => \{\s*if \(!homeShowsReports \|\| !compliance\) return;/,
     );
     assert.equal(signedIn.match(/\.loadSummary\(/g)?.length, 1);
   });
