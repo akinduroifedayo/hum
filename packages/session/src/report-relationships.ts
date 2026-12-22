@@ -156,10 +156,11 @@ export type ReportFieldProblem =
   | "needs_ranges"
   | "not_a_number";
 
+const categoricalUses = ["filter", "group"] as const;
 const usesOf: Record<FieldKind, readonly ReportFieldUse[]> = {
-  text: ["filter", "group"],
-  choice: ["filter", "group"],
-  boolean: ["filter", "group"],
+  text: categoricalUses,
+  choice: categoricalUses,
+  boolean: categoricalUses,
   date: ["filter", "range", "group"],
   number: ["filter", "range", "calculate"],
 };
