@@ -14,7 +14,7 @@ const capability = {
   dated: true,
   groups: ["asset"],
   filters: ["asset"],
-  records: ["asset"],
+  records: ["asset", "asset_type"],
   columns: ["asset", "from", "to", "hours", "workOrder"],
   sorts: ["date", "asset", "hours"],
   unit: "hours",
@@ -70,8 +70,17 @@ export interface ReliabilityAnswer {
 
 export interface ReliabilityChart {
   readonly measure: ReliabilityMeasure;
-  readonly filters: { readonly asset: string | null };
+  readonly filters: {
+    readonly asset: string | null;
+    /** Left out until chosen. An answer read for it holds only its assets. */
+    readonly asset_type?: string | null;
+  };
   readonly group: "asset" | null;
+  /** Sorting by hours orders the groups too; any other sort keeps their names in order. */
+  readonly sort?: {
+    readonly field: (typeof capability)["sorts"][number];
+    readonly direction: "asc" | "desc";
+  };
 }
 
 export interface ReliabilityEvent {
@@ -234,6 +243,9 @@ export function reliabilityStopsNeeded(
   });
 }
 
+const wholeSite = ({ filters }: Pick<ReliabilityChart, "filters">) =>
+  filters.asset === null && (filters.asset_type ?? null) === null;
+
 const covered = (asset: ReliabilityAsset, from: number, to: number) =>
   Date.parse(asset.recorded_from) <= from &&
   !asset.retired.some(
@@ -365,7 +377,7 @@ function targetOf(
   { measure, filters }: ReliabilityChart,
   value: number | null,
 ): ReliabilityTargetView {
-  if (filters.asset !== null) return { state: "whole_site_only" };
+  if (!wholeSite({ filters })) return { state: "whole_site_only" };
   const entered = targets[measure];
   if (entered === null) return { state: "no_target_set" };
   const { target: direction, target_per } = RELIABILITY_MEASURES[measure];
@@ -390,11 +402,12 @@ function targetOf(
 function groupsOf(
   measure: ReliabilityMeasure,
   events: readonly ReliabilityEvent[],
+  sort: ReliabilityChart["sort"],
 ): ReportGroupFigure[] {
   const assets = [
     ...new Map(events.map(({ asset }) => [asset.id, asset])).values(),
   ].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  return assets.map((asset) => ({
+  const groups = assets.map((asset) => ({
     key: asset.id,
     label: backlogAssetText(asset),
     ...figureOf(
@@ -403,6 +416,13 @@ function groupsOf(
       true,
     ),
   }));
+  if (sort?.field !== "hours") return groups;
+  const sign = sort.direction === "asc" ? 1 : -1;
+  return groups.sort((a, b) =>
+    a.value === null || b.value === null
+      ? Number(a.value === null) - Number(b.value === null)
+      : sign * (a.value - b.value),
+  );
 }
 
 const startOfRecords = (recorded_from: string | null) =>
@@ -422,7 +442,11 @@ export const reliabilityReading = (
 /** The figures of a reading, all from its own events. */
 export function projectReliabilityReading(
   { events, period, recorded_from }: ReliabilityReading,
-  { measure, group }: Pick<ReliabilityChart, "measure" | "group">,
+  {
+    measure,
+    group,
+    sort,
+  }: Pick<ReliabilityChart, "measure" | "group" | "sort">,
 ): Pick<ReliabilityProjection, "total" | "groups" | "gaps"> {
   const starts = startOfRecords(recorded_from);
   const total = figureOf(measure, events, starts < Date.parse(period.ends_at));
@@ -436,7 +460,7 @@ export function projectReliabilityReading(
   if (total.value === null) gaps.push({ kind: "no_events" });
   return {
     total,
-    groups: group === null ? [] : groupsOf(measure, events),
+    groups: group === null ? [] : groupsOf(measure, events, sort),
     gaps,
   };
 }
@@ -461,7 +485,7 @@ export function projectReliabilityChart(
   return {
     unit: RELIABILITY_MEASURES[measure].unit,
     calculation: reading.calculation,
-    scope: chart.filters.asset === null ? "site" : "subset",
+    scope: wholeSite(chart) ? "site" : "subset",
     so_far: period.so_far,
     ...figures,
     target: targetOf(answer, chart, total.value),

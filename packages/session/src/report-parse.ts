@@ -21,7 +21,8 @@ export type ReportField =
   | "calculation"
   | "choose"
   | "source"
-  | "access";
+  | "access"
+  | "request";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {

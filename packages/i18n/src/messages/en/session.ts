@@ -604,6 +604,15 @@ export const session = {
   "session.ai.AI_FEATURES.nameplate_reading.sends.label": "nameplate photo",
   "session.ai.AI_FEATURES.nameplate_reading.sends.label.2":
     "asset type names and their fields",
+  "session.ai.reportDrafts.label": "Report drafts",
+  "session.ai.reportDrafts.request": "the words typed for the chart",
+  "session.ai.reportDrafts.earlier": "what was asked earlier about it",
+  "session.ai.reportDrafts.chart": "the chart’s settings",
+  "session.ai.reportDrafts.picked": "answers to Hum’s questions",
+  "session.ai.reportDrafts.measures": "the measures Hum offers",
+  "session.ai.reportDrafts.equipmentTypes":
+    "names of the site’s equipment types",
+  "session.ai.reportDrafts.language": "the site’s language",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -1011,6 +1020,64 @@ export const session = {
   },
   "session.report-formula.stepKnown": "The known values come to {amount}",
   "session.report-formula.classIs": "{name}: {range}",
+  "session.report-draft.measure.backlog_count": "Work orders in the backlog",
+  "session.report-draft.measure.backlog_hours": "Labour hours in the backlog",
+  "session.report-draft.measure.downtime": "Downtime",
+  "session.report-draft.measure.time_to_repair": "Time to repair",
+  "session.report-draft.measure.time_between_stops": "Time between stops",
+  "session.report-draft.measure.cost_total": "Maintenance cost",
+  "session.report-draft.measure.cost_labour": "Labour cost",
+  "session.report-draft.measure.cost_parts": "Parts cost",
+  "session.report-draft.measure.cost_services": "Services cost",
+  "session.report-draft.measure.cost_other": "Other cost",
+  "session.report-draft.measure.parts_issued": "Parts issued",
+  "session.report-draft.measure.parts_returned": "Parts returned",
+  "session.report-draft.measure.parts_net_used": "Parts used",
+  "session.report-draft.measure.pm_compliance": "PM compliance",
+  "session.report-draft.words.backlog_count":
+    "backlog,open work,open work orders",
+  "session.report-draft.words.backlog_hours":
+    "backlog,backlog hours,hours of work,labour hours",
+  "session.report-draft.words.downtime":
+    "downtime,down time,hours stopped,hours down,time stopped",
+  "session.report-draft.words.time_to_repair":
+    "time to repair,repair time,repair times,mttr,how long repairs take",
+  "session.report-draft.words.time_between_stops":
+    "time between stops,time between failures,mtbf,how often they stop",
+  "session.report-draft.words.cost_total": "cost,costs,spend,spending,spent",
+  "session.report-draft.words.cost_labour":
+    "labour cost,labour costs,labor cost,labor costs,cost of labour",
+  "session.report-draft.words.cost_parts":
+    "parts cost,parts costs,part costs,cost of parts",
+  "session.report-draft.words.cost_services":
+    "services cost,service cost,service costs,cost of services,contractor cost,contractor costs",
+  "session.report-draft.words.cost_other": "other cost,other costs",
+  "session.report-draft.words.parts_issued":
+    "parts issued,issued parts,parts issues",
+  "session.report-draft.words.parts_returned":
+    "parts returned,returned parts,parts returns",
+  "session.report-draft.words.parts_net_used":
+    "parts used,part usage,parts usage,used parts,net used",
+  "session.report-draft.words.pm_compliance":
+    "compliance,pms on time,on-time pms,overdue pms,late pms",
+  "session.report-draft.assumed.measure": "Measured by {measure}.",
+  "session.report-draft.assumed.dates":
+    "From {from} to {to}. These dates stay fixed.",
+  "session.report-draft.assumed.days": {
+    one: "The last {count} day.",
+    other: "The last {count} days.",
+  },
+  "session.report-draft.assumed.usualDays": {
+    one: "You gave no dates, so Hum used the last {count} day.",
+    other: "You gave no dates, so Hum used the last {count} days.",
+  },
+  "session.report-draft.assumed.now": "The backlog as it is now.",
+  "session.report-draft.assumed.equipment":
+    "Only assets whose type is {name} now.",
+  "session.report-draft.assumed.mostFirst": "Most hours first.",
+  "session.report-draft.assumed.leastFirst": "Fewest hours first.",
+  "session.report-draft.assumed.dropped":
+    "The chart’s old title, options or formula no longer fit, so Hum left them out.",
   "session.report-calculation.dates": "{from} to {to}",
   "session.report-calculation.soFar": "{dates}, so far",
   "session.report-calculation.noTimeWhy": "No time has passed in these dates.",

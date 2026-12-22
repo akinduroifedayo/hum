@@ -112,6 +112,7 @@ import {
   projectReliabilityReading,
   RELIABILITY_MEASURES,
   type ReliabilityAnswer,
+  type ReliabilityChart,
   type ReliabilityEvent,
   type ReliabilityMeasure,
   type ReliabilityReading,
@@ -232,7 +233,8 @@ interface DatedChartSettings<M extends DatedMeasure> {
   readonly columns: readonly Capability<M>["columns"][number][];
 }
 type ComplianceChartSettings = DatedChartSettings<"pm_compliance">;
-type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure>;
+type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure> &
+  Pick<ReliabilityChart, "filters">;
 type CostChartSettings = DatedChartSettings<MaintenanceCostMeasure>;
 type PartsChartSettings = DatedChartSettings<PartUsageMeasure>;
 
@@ -455,10 +457,19 @@ function reliabilitySettings(
   measure: ReliabilityMeasure,
   given: Record<string, unknown>,
 ): ReliabilityChartSettings {
-  const { asset } = exactly(given.filters, ["asset"], "filters");
+  const { filters } = given;
+  const typed = isObject(filters) && Object.hasOwn(filters, "asset_type");
+  const { asset, asset_type } = exactly<"asset" | "asset_type">(
+    filters,
+    typed ? ["asset", "asset_type"] : ["asset"],
+    "filters",
+  );
   return {
     measure,
-    filters: { asset: uuidOrNull(asset, "filters") },
+    filters: {
+      asset: uuidOrNull(asset, "filters"),
+      ...(typed && { asset_type: uuidOrNull(asset_type, "filters") }),
+    },
     ...datedParts(given, RELIABILITY_MEASURES[measure]),
   };
 }
@@ -948,7 +959,9 @@ export const showReportChartAs = (
   presentation: oneOf(presentation, reportPresentations(chart), "presentation"),
 });
 
-type ChartFilters = Partial<Record<ReportFilterField, string | null>>;
+type ChartFilters = Partial<
+  Record<ReportFilterField | ReportRecordField, string | null>
+>;
 type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
 
 const recordFields = ({
@@ -976,8 +989,10 @@ export function filterReportChart(
   changes: ChartFilters,
 ): ReportChart {
   const own: ChartFilters = Object.fromEntries(
-    Object.entries(changes).filter(([field]) =>
-      Object.hasOwn(chart.filters, field),
+    Object.entries(changes).filter(
+      ([field]) =>
+        Object.hasOwn(chart.filters, field) ||
+        recordFields(chart).some((known) => known === field),
     ),
   );
   if (isReportReliabilityChart(chart))
