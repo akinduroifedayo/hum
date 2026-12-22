@@ -23,10 +23,13 @@ import {
   backlogRefreshedText,
   backlogReport,
   backlogReportCopy,
+  backlogSelectionDefinition,
+  backlogTargetLines,
   backlogTargetText,
   clearBacklogFilters,
   filterBacklog,
   isBacklogClear,
+  judgeBacklogSelection,
   measureBacklogBy,
   openBacklogGroup,
   type Priority,
@@ -53,6 +56,7 @@ import {
 } from "../pm-compliance/PmComplianceScreens";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
+import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -175,6 +179,7 @@ function Population({
 }: Pick<BacklogProps, "store" | "timeZone" | "openable" | "onOpenOrder"> & {
   backlog: Backlog;
 }) {
+  const { colors } = useShell();
   const pad = usePad();
   const view = store.view();
   const { show } = store;
@@ -182,6 +187,7 @@ function Population({
   const { open, evidence } = shown;
   const { title, action } = backlogListHead(view, shown);
   const [first, second] = backlogMeasureTexts(shown, view.measure);
+  const judgement = judgeBacklogSelection(shown, backlog.limits);
   const clear = {
     label: backlogReportCopy.clearFilters,
     onPress: () => show(clearBacklogFilters(view)),
@@ -202,17 +208,36 @@ function Population({
           stackLarge
         />
       </View>
-      <Section foot={backlog.definition}>
+      <Section foot={backlogSelectionDefinition(backlog, shown.scope)}>
         <InfoRow
           plain
           label={first}
           detail={[
             second,
             backlogMissingText(shown.orders),
-            backlogTargetText(shown.scope),
+            ...(judgement ? [] : [backlogReportCopy.targetSubset]),
             backlogRefreshedText(backlog, timeZone),
           ].join(" · ")}
         />
+        {(judgement ? backlogTargetLines(judgement) : []).map((line) => (
+          <InfoRow
+            key={line.measure}
+            plain
+            label={line.label}
+            detail={backlogTargetText(line)}
+            trailing={
+              line.tone ? (
+                <Icon
+                  name={line.tone === "amber" ? "warning" : "check"}
+                  size={16}
+                  color={
+                    line.tone === "amber" ? colors.amberText : colors.clearText
+                  }
+                />
+              ) : undefined
+            }
+          />
+        ))}
       </Section>
       {isBacklogClear(shown) ? (
         <View style={pad}>
@@ -256,7 +281,7 @@ function Population({
               {view.presentation === "bars" ? (
                 <Section
                   title={backlogReportCopy.byPriority}
-                  foot={backlogTargetText("subset")}
+                  foot={backlogReportCopy.targetSubset}
                 >
                   {shown.groups.map((group) => (
                     <PriorityBar

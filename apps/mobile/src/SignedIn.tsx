@@ -2941,6 +2941,7 @@ export function SignedIn({
                     return { ...p, view: next.view, siteCode: next.openCode };
                   });
                 refresh.current();
+                backlog?.settingSaved();
               }}
               onLost={onLost}
               onClose={() => setScreen(null)}

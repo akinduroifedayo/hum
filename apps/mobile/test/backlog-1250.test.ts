@@ -44,6 +44,7 @@ const backlog = (orders: session.BacklogOrder[]): Backlog => ({
   as_of: "2026-12-21T15:00:00.000Z",
   definition: "Definition words.",
   orders,
+  limits: { count: null, hours: null },
 });
 const two = backlog([order("1", "Inspect belt"), order("2", "Fix guard")]);
 const ok = (value: Backlog): Reply => ({ kind: "ok", value });
@@ -297,7 +298,7 @@ describe("the phone's Backlog page", () => {
     assert.equal(count?.label, "2 work orders");
     assert.equal(
       count?.detail,
-      "Labour hours: 6.0 h · 0 missing estimates · No target set · Last refreshed 21 Dec 2026, 09:00",
+      "Labour hours: 6.0 h · 0 missing estimates · Last refreshed 21 Dec 2026, 09:00",
     );
     assert.equal(
       named(drawn, "Section").find((s) => s.foot)?.foot,
@@ -514,7 +515,7 @@ describe("the phone's Backlog filters and presentations", () => {
     assert.equal(summary(emptied)?.label, "0 work orders");
     assert.match(
       String(summary(emptied)?.detail),
-      /^Targets apply to the whole site · /,
+      /^Labour hours: 0\.0 h · 0 missing estimates · Targets apply to the whole site · /,
     );
     assert.equal(filterRow(emptied, "Asset")?.detail, "Not in Backlog now");
     assert.equal(
@@ -534,7 +535,19 @@ describe("the phone's Backlog filters and presentations", () => {
     await refresh(backlog([]));
     const removed = await pick("");
     assert.deepEqual(clearText(removed), ["Backlog is clear"]);
-    assert.match(String(summary(removed)?.detail), /^No target set · /);
+    assert.match(
+      String(summary(removed)?.detail),
+      /^Labour hours: 0\.0 h · 0 missing estimates · Last refreshed /,
+    );
+    assert.deepEqual(
+      named(removed, "InfoRow")
+        .slice(1)
+        .map((row) => [row.label, row.detail]),
+      [
+        ["Work orders", "No target set"],
+        ["Labour hours", "No target set"],
+      ],
+    );
     assert.equal(filterRow(removed, "Asset"), undefined);
     assert.equal(named(removed, "SearchEmpty").length, 0);
 
