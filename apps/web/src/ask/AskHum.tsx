@@ -43,6 +43,7 @@ import {
 import type { AskHum } from "./useAskHum.ts";
 
 const FIRST_RECORDS = 4;
+const QUESTION_KEYBOARD = { enterKeyHint: "send" } as const;
 
 export interface AskHumPanelProps {
   ask: AskHum;
@@ -318,7 +319,7 @@ function Conversation({
               aria-label={t("web.ask.question")}
               aria-describedby={noteId}
               placeholder={t("web.ask.placeholder")}
-              enterKeyHint="send"
+              {...QUESTION_KEYBOARD}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (

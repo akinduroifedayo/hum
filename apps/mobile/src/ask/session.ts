@@ -19,10 +19,13 @@ import { chip, largeTextScale } from "../shell/layout.ts";
 const CLOSED: AskState = { kind: "closed", ended: null };
 
 /** The whole site as seen from Home, Reports or Backlog. */
-export const askWholeSite = (source: AskFilterSource): AskScope => ({
+export const askWholeSite = (
+  source: AskFilterSource,
+  from: string | null = null,
+): AskScope => ({
   source,
   filters: openingBacklogView.filters,
-  from: null,
+  from,
 });
 
 /** What the page on top is about: a job covers a report, which covers a tab. */

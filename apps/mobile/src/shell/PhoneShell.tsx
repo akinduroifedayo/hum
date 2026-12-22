@@ -2213,7 +2213,7 @@ function Frame({
                 ask
                   ? (from) => {
                       ask.setTyped("");
-                      ask.session.start({ ...askWholeSite("backlog"), from });
+                      ask.session.start(askWholeSite("backlog", from));
                     }
                   : undefined
               }
