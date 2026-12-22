@@ -407,6 +407,62 @@ describe("the phone's Backlog filters and presentations", () => {
     assert.equal(titles(await page.show()).length, 2);
   });
 
+  it("keeps a chosen filter when a refresh empties Backlog, until it's removed", async () => {
+    const { store, answers } = phone(ok(mixed));
+    const page = screen(store);
+    const refresh = async (next: Backlog) => {
+      await page.show({ covered: true });
+      answers.next = ok(next);
+      return page.show();
+    };
+    const pick = async (id: string) => {
+      call(filterRow(await page.show(), "Asset")?.onPress);
+      call(named(await page.show(), "OptionSheet")[0]?.onPick, id);
+      return page.show();
+    };
+    const summary = (drawn: Drawn) => named(drawn, "InfoRow")[0];
+    const clearText = (drawn: Drawn) =>
+      named(drawn, "QuietLine").map((line) => line.text);
+
+    await pick("as-1");
+    const emptied = await refresh(backlog([]));
+    assert.equal(summary(emptied)?.label, "0 work orders");
+    assert.match(
+      String(summary(emptied)?.detail),
+      /^Targets apply to the whole site · /,
+    );
+    assert.equal(filterRow(emptied, "Asset")?.detail, "Not in Backlog now");
+    assert.equal(
+      named(emptied, "SearchEmpty")[0]?.title,
+      "No work orders match these filters",
+    );
+    assert.deepEqual(clearText(emptied), []);
+
+    const other = order("3", "Grease capper", {
+      asset: { id: "as-2", code: "AST-0002", name: "Capper C-1" },
+    });
+    const returned = await refresh(
+      backlog([order("4", "Replace seal"), other]),
+    );
+    assert.deepEqual(titles(returned), ["Replace seal"]);
+
+    await refresh(backlog([]));
+    const removed = await pick("");
+    assert.deepEqual(clearText(removed), ["Backlog is clear"]);
+    assert.match(String(summary(removed)?.detail), /^No target set · /);
+    assert.equal(filterRow(removed, "Asset"), undefined);
+    assert.equal(named(removed, "SearchEmpty").length, 0);
+
+    await refresh(mixed);
+    await pick("as-1");
+    const again = await refresh(backlog([]));
+    const reset = named(again, "SearchEmpty")[0]?.reset as
+      | { onPress: () => void }
+      | undefined;
+    call(reset?.onPress);
+    assert.deepEqual(clearText(await page.show()), ["Backlog is clear"]);
+  });
+
   it("keeps one count across presentations and opens a bar's records", async () => {
     const page = screen(phone(ok(mixed)).store);
     for (const as of session.backlogPresentations) {
