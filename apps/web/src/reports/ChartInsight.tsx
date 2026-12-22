@@ -3,6 +3,7 @@ import {
   backlogChangeCopy,
   chartExplanationFacts,
   chartObservationText,
+  type ReportChartChoice,
 } from "@hum/session";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { createChartInsightsApi } from "../chart-insights-api.ts";
@@ -78,19 +79,22 @@ export function RunChartInsight({
   site,
   run,
   chart,
+  choice = null,
   ...shown
 }: Omit<Shown, "aiOn"> & {
   site: string;
   run: string;
   chart: string;
+  /** The reader's choice in another chart, when it narrows this one. */
+  choice?: ReportChartChoice | null;
   onRefused: () => void;
 }) {
   return (
     <ChartInsight
-      key={`${run}:${chart}`}
+      key={JSON.stringify([run, chart, choice])}
       {...shown}
       auto
-      source={() => runInsight(insights, site, run, chart)}
+      source={() => runInsight(insights, site, run, chart, choice)}
     />
   );
 }

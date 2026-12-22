@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type ConnectedReportChart,
+  type ExplainedChoice,
   pivotPathId,
   type ReportResult,
   spokenText,
@@ -37,11 +38,14 @@ const FIRST_ROWS = 10;
 export function CustomReportChart({
   chart,
   timeZone,
+  choice = null,
   insight = null,
   children,
 }: {
   chart: ConnectedReportChart;
   timeZone: string;
+  /** The reader's choice elsewhere, when it narrows this chart. */
+  choice?: ExplainedChoice | null;
   /** An optional observation, after the chart and its actions. */
   insight?: ReactNode;
   /** What the reader can do with it. */
@@ -57,7 +61,8 @@ export function CustomReportChart({
   const effect = effectText(chart);
   const { now, note, tone } = headlineOf(result);
   const unavailable = result.source === "unavailable";
-  const facts = unavailable || how ? explanationOf(result, timeZone) : [];
+  const facts =
+    unavailable || how ? explanationOf(result, timeZone, choice) : [];
   return (
     <ReportCard title={chartName(result.chart)}>
       <View style={styles.body}>

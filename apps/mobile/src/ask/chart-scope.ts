@@ -95,7 +95,7 @@ export function askAboutChart(
   },
 ): AskedChart {
   const { filters: held, dates } = explainReportChart(result);
-  const chosen = choice && askGroupFilter(choice);
+  const chosen = choice && askGroupFilter(choice, held);
   const all: ChartFilters = { ...held, ...chosen };
   const filters: BacklogFilters = {
     asset: named(all.asset),

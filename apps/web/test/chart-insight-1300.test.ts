@@ -746,6 +746,18 @@ describe("a chart's Ask Hum scope", () => {
       assert.equal(chartAskScope("reports", live, choice), null);
   });
 
+  it("offers none for a choice the chart's own filter rules out", () => {
+    const live = resultAt(AT);
+    const filters = { ...live.chart.filters, priority: "2" };
+    const urgent = { ...live, chart: { ...live.chart, filters } };
+    const choice = (key: string) => ({ field: "priority", key }) as const;
+    assert.equal(chartAskScope("reports", urgent, choice("1")), null);
+    assert.partialDeepStrictEqual(
+      chartAskScope("reports", urgent, choice("2")),
+      { filters: { priority: "2" } },
+    );
+  });
+
   it("offers none for a formula or another measure", () => {
     const live = resultAt(AT);
     const formula = { ...live.chart, calculation: {} } as typeof live.chart;
@@ -778,6 +790,14 @@ describe("the chart insight routes", () => {
       yes(answerWith(seen)),
     );
     await api.dismissRun("s 1", uuid(9), PIN);
+    const choice = {
+      chart: uuid(8),
+      run: uuid(7),
+      field: "priority",
+      key: "1",
+    } as const;
+    await api.explainRun("s 1", uuid(9), PIN, choice);
+    await api.dismissRun("s 1", uuid(9), PIN, choice);
     await api.explainPm("s1", range, line3);
     await api.dismissPm("s1", range, line3, seen);
     const run = `/api/sites/s%201/report-runs/${uuid(9)}`;
@@ -786,6 +806,12 @@ describe("the chart insight routes", () => {
     assert.deepEqual(calls, [
       ["GET", `${run}/explanation?chart=${PIN}`, null],
       ["PUT", `${run}/dismissal`, { chart: PIN }],
+      [
+        "GET",
+        `${run}/explanation?chart=${PIN}&from=${uuid(8)}&from_run=${uuid(7)}&field=priority&key=1`,
+        null,
+      ],
+      ["PUT", `${run}/dismissal`, { chart: PIN, choice }],
       ["GET", `${pm}/explanation?${query}`, null],
       ["PUT", `${pm}/dismissal?${query}`, { observation: seen }],
     ]);

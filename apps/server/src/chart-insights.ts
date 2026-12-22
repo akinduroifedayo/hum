@@ -6,13 +6,17 @@ import {
   type ChartObservation,
   chartInsightSubject,
   chartObservation,
+  chosenReportChart,
+  type ExplainedChoice,
   explainPmCompliance,
   explainReportChart,
+  parseChartChoiceQuery,
   parseChartObservation,
   parseDismissPmInsight,
   parseDismissReportInsight,
   pmInsightFilters,
   pmInsightSubject,
+  type ReportChartChoice,
   type ReportMeasure,
   type ReportRefusal,
   type ReportResult,
@@ -29,7 +33,13 @@ import {
 } from "./backlog.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
-import { answer, idAt, notFound, withBody } from "./report-routes.ts";
+import {
+  answer,
+  idAt,
+  notFound,
+  withBody,
+  withParsed,
+} from "./report-routes.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import type { RouteGate } from "./route-gate.ts";
 
@@ -61,10 +71,13 @@ interface Dismissal {
 const digest = (subject: string) =>
   createHash("sha256").update(subject).digest("hex");
 
-function runReading(result: ReportResult): Reading {
-  const explanation = explainReportChart(result);
+function runReading(
+  result: ReportResult,
+  choice: ExplainedChoice | null = null,
+): Reading {
+  const explanation = explainReportChart(result, choice);
   return {
-    subject: digest(chartInsightSubject(result.chart)),
+    subject: digest(chartInsightSubject(result.chart, choice)),
     explanation,
     observation: chartObservation(explanation, result),
   };
@@ -113,7 +126,7 @@ export function createChartInsights({
   pool: Pool;
   /** Without it, Insights are off. Explanations don't need it. */
   gateway?: Pick<AiGateway, "ready">;
-  runs: Pick<ReportRunsService, "chart">;
+  runs: Pick<ReportRunsService, "chart" | "content">;
   pmCompliance: Pick<PmComplianceService, "summary">;
   now?: () => number;
 }) {
@@ -145,14 +158,15 @@ export function createChartInsights({
   function dismiss(
     person: string,
     site: string,
-    read: (client: PoolClient) => Promise<Reading | null>,
+    read: (client: PoolClient) => Promise<Reading | ReportRefusal>,
     seen?: ChartObservation,
   ): Promise<Saved | ReportRefusal> {
     return withActor(pool, person, async (tx) => {
       const { client } = tx;
       const held = await readablePmSite(client, person, site);
-      const reading = held && (await read(client));
-      if (!held || !reading) return NOT_FOUND;
+      if (!held) return NOT_FOUND;
+      const reading = await read(client);
+      if ("error" in reading) return reading;
       const { subject, explanation, observation } = reading;
       if (
         !observation ||
@@ -176,6 +190,33 @@ export function createChartInsights({
         });
       return SAVED;
     });
+  }
+
+  /**
+   * One chart of the person's run, or the part of it their choice leaves. A
+   * choice that no longer holds is refused, never answered with the whole chart.
+   */
+  async function chartReading(
+    client: PoolClient,
+    person: string,
+    site: string,
+    run: string,
+    chart: string,
+    choice: ReportChartChoice | null,
+  ): Promise<Reading | ReportRefusal> {
+    if (!choice) {
+      const result = await runs.chart(client, person, site, run, chart);
+      return result ? runReading(result) : NOT_FOUND;
+    }
+    const here = await runs.content(client, person, site, run);
+    if (!here?.results.some((each) => each.chart.id === chart))
+      return NOT_FOUND;
+    const origin =
+      choice.run === null
+        ? null
+        : await runs.content(client, person, site, choice.run);
+    const part = chosenReportChart(here, chart, choice, origin);
+    return part ? runReading(part.result, part.choice) : CHANGED;
   }
 
   /** The page's figure now, from the same answer the page itself gets. */
@@ -208,14 +249,22 @@ export function createChartInsights({
       site: string,
       run: string,
       chart: string,
+      choice: ReportChartChoice | null = null,
     ): Promise<ChartInsightAnswer | ReportRefusal> {
       return readSnapshot<ChartInsightAnswer | ReportRefusal>(
         pool,
         async (client) => {
-          const result = await runs.chart(client, person, site, run, chart);
-          return result
-            ? answerFor(client, person, site, runReading(result))
-            : NOT_FOUND;
+          const reading = await chartReading(
+            client,
+            person,
+            site,
+            run,
+            chart,
+            choice,
+          );
+          return "error" in reading
+            ? reading
+            : answerFor(client, person, site, reading);
         },
       );
     },
@@ -225,11 +274,11 @@ export function createChartInsights({
       site: string,
       run: string,
       chart: string,
+      choice: ReportChartChoice | null = null,
     ): Promise<Saved | ReportRefusal> {
-      return dismiss(person, site, async (client) => {
-        const result = await runs.chart(client, person, site, run, chart);
-        return result && runReading(result);
-      });
+      return dismiss(person, site, (client) =>
+        chartReading(client, person, site, run, chart, choice),
+      );
     },
 
     async explainPm(
@@ -273,9 +322,20 @@ export function mountChartInsightRoutes(
       const chart = c.req.query("chart") ?? "";
       if (!UUID.test(chart))
         return c.json({ error: "bad_request", field: "chart" }, 400);
-      return answer(
+      return withParsed(
         c,
-        await insights.explainRun(actor, siteId, id, chart.toLowerCase()),
+        () => parseChartChoiceQuery(c.req.query()),
+        async (choice) =>
+          answer(
+            c,
+            await insights.explainRun(
+              actor,
+              siteId,
+              id,
+              chart.toLowerCase(),
+              choice,
+            ),
+          ),
       );
     },
   );
@@ -285,8 +345,8 @@ export function mountChartInsightRoutes(
     async (c, { actor, siteId }) => {
       const id = idAt(c, "id");
       if (!id) return notFound(c);
-      return withBody(c, parseDismissReportInsight, async ({ chart }) =>
-        answer(c, await insights.dismissRun(actor, siteId, id, chart)),
+      return withBody(c, parseDismissReportInsight, async ({ chart, choice }) =>
+        answer(c, await insights.dismissRun(actor, siteId, id, chart, choice)),
       );
     },
   );

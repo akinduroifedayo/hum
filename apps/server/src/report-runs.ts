@@ -25,6 +25,7 @@ import {
   type ReportResult,
   type ReportResultPeriod,
   type ReportRun,
+  type ReportRunContent,
   type ReportRunSource,
   type ReportRunState,
   type ReportUnavailableReason,
@@ -642,6 +643,29 @@ export function createReportRuns({
       if (!(await readablePmSite(db, person, site))) return null;
       const row = await ownRow(db, person, site, id);
       return row?.content?.find((each) => each.chart.id === chart) ?? null;
+    },
+
+    /** A ready run's settings and whole results as the person may see them on `db`; null when it isn't open to them. */
+    async content(
+      db: PoolClient,
+      person: string,
+      site: string,
+      id: string,
+    ): Promise<ReportRunContent | null> {
+      if (!(await readablePmSite(db, person, site))) return null;
+      const row = await ownRow(db, person, site, id);
+      if (!row?.content) return null;
+      const { rows } = await db.query<{ definition: unknown }>(
+        "SELECT definition FROM report_run WHERE id = $1",
+        [id],
+      );
+      return rows[0]
+        ? {
+            report_id: row.report_id,
+            definition: parseReportDefinition(rows[0].definition),
+            results: row.content,
+          }
+        : null;
     },
 
     async evidence(

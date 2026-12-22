@@ -93,7 +93,7 @@ export function chartAskScope(
 ): AskScope | null {
   if (result.source !== "backlog" || result.chart.calculation) return null;
   if (result.period && result.period.dates.state !== "dated") return null;
-  const chosen = choice && askGroupFilter(choice);
+  const chosen = choice && askGroupFilter(choice, result.chart.filters);
   if (choice && !chosen) return null;
   return {
     source,

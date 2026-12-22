@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type ConnectedReportChart,
+  explainedChoice,
   projectReportChart,
   type ReportBlock,
+  reportChartChoice,
   sitePhotoTime,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -484,16 +486,26 @@ function OpenChart({
   const { result } = chart;
   const { id } = result.chart;
   const { run } = state;
+  const insightKey = store.insightKey(id);
   useEffect(() => {
-    if (live && run) void store.loadInsight(id);
-  }, [store, id, run, live]);
+    if (live && run && insightKey !== null) void store.loadInsight(id);
+  }, [store, id, run, live, insightKey]);
   const read = store.insight(id);
   const insight = shownInsight(chart, read, live);
   const name = chartName(result.chart);
+  const choice = reportChartChoice(chart.effect, state);
   return (
     <CustomReportChart
       chart={chart}
       timeZone={timeZone}
+      choice={
+        choice
+          ? explainedChoice(
+              choice.run === null ? (state.results ?? []) : [],
+              choice,
+            )
+          : null
+      }
       insight={
         insight ? (
           <ChartInsight

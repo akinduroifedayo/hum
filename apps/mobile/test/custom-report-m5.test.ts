@@ -46,6 +46,8 @@ import {
 } from "../src/reports/custom-report-api.ts";
 import {
   amountText,
+  effectText,
+  explanationOf,
   lineRates,
   type PlotPicture,
   pictureOf,
@@ -140,8 +142,9 @@ function resultOf(chart: ReportChart): ReportBacklogResult {
 
 const ok = <T>(value: T) => ({ kind: "ok", value }) as const;
 const unreachable = { kind: "unreachable" } as const;
-const refused = (error: "not_found" | "signed_out" | "view_outdated") =>
-  ({ kind: "refused", error: { error } }) as const;
+const refused = (
+  error: "not_found" | "signed_out" | "view_outdated" | "changed",
+) => ({ kind: "refused", error: { error } }) as const;
 const homePin = (
   id: string,
   pin: { report_id: string; chart_id: string },
@@ -201,6 +204,16 @@ function setUp({
   };
   let clock = 0;
   let ids = 1000;
+  const contentOf = (id: string): session.ReportRunContent | null => {
+    const run = runs.get(id);
+    return run?.results
+      ? {
+          report_id: run.report_id,
+          definition: published,
+          results: run.results,
+        }
+      : null;
+  };
 
   const api: CustomReportApi = {
     open: async (id) => {
@@ -257,16 +270,20 @@ function setUp({
       if (net.down || net.evidenceDown) return unreachable;
       return page && reports.has(REPORT) ? ok(page) : refused("not_found");
     },
-    explanation: async (id, chart) => {
+    explanation: async (id, chart, choice) => {
       explained.push(chart);
-      const result = runs
-        .get(id)
-        ?.results?.find((each) => each.chart.id === chart);
+      const here = contentOf(id);
+      const origin = choice?.run ? contentOf(choice.run) : null;
       await net.insightHeld;
       if (net.down || net.insightsDown) return unreachable;
-      if (!result || net.insightsGone || !reports.has(REPORT))
+      const whole = here?.results.find((each) => each.chart.id === chart);
+      if (!here || !whole || net.insightsGone || !reports.has(REPORT))
         return refused("not_found");
-      const explanation = session.explainReportChart(result);
+      const part =
+        choice && session.chosenReportChart(here, chart, choice, origin);
+      if (choice && !part) return refused("changed");
+      const result = part?.result ?? whole;
+      const explanation = session.explainReportChart(result, part?.choice);
       const offered = net.ai && !dismissed.has(chart);
       return ok({
         explanation,
@@ -375,8 +392,16 @@ describe("the custom report requests", () => {
       limit: 100,
       group: { key: null },
     });
-    await api.explanation(uuid(70), CHART);
-    await api.dismissInsight(uuid(70), CHART);
+    const choice = {
+      chart: CHART,
+      run: null,
+      field: "priority",
+      key: "1",
+    } as const;
+    await api.explanation(uuid(70), CHART, null);
+    await api.dismissInsight(uuid(70), CHART, null);
+    await api.explanation(uuid(70), TABLE, choice);
+    await api.dismissInsight(uuid(70), TABLE, choice);
     const fields = [
       "asset",
       "location",
@@ -401,6 +426,16 @@ describe("the custom report requests", () => {
         null,
       ],
       ["PUT", `${site}/report-runs/${uuid(70)}/dismissal`, { chart: CHART }],
+      [
+        "GET",
+        `${site}/report-runs/${uuid(70)}/explanation?chart=${TABLE}&from=${CHART}&field=priority&key=1`,
+        null,
+      ],
+      [
+        "PUT",
+        `${site}/report-runs/${uuid(70)}/dismissal`,
+        { chart: TABLE, choice },
+      ],
       ...[
         "assets",
         "locations",
@@ -991,13 +1026,101 @@ describe("Insights on a report's charts", () => {
     assert.equal(mayAskAboutChart(page.store.insight(CHART), true), true);
   });
 
-  it("offers nothing offline, or once a choice narrows the chart", async () => {
+  const totalOf = (
+    { store }: Awaited<ReturnType<typeof opened>>,
+    chart = TABLE,
+  ) => store.insight(chart)?.answer?.explanation.total.value;
+
+  it("explains only what a choice leaves, and forgets it with the choice", async () => {
+    const page = await opened();
+    const { store } = page;
+    await store.loadInsight(TABLE);
+    assert.equal(totalOf(page), 4);
+    const whole = store.insightKey(TABLE);
+
+    await store.select(CHART, { key: "1" });
+    assert.equal(store.insight(TABLE), null);
+    assert.notEqual(store.insightKey(TABLE), whole);
+    await store.loadInsight(TABLE);
+    assert.equal(totalOf(page), 3);
+    assert.partialDeepStrictEqual(
+      store.insight(TABLE)?.answer?.explanation.choice,
+      { field: "priority", key: "1" },
+    );
+
+    await store.select(CHART, { key: "2" });
+    assert.equal(store.insight(TABLE), null);
+    await store.loadInsight(TABLE);
+    assert.equal(totalOf(page), 1);
+
+    await store.select(CHART, null);
+    assert.equal(store.insightKey(TABLE), whole);
+    assert.equal(totalOf(page), 4);
+  });
+
+  it("drops an answer that arrives after its choice was left", async () => {
+    const page = await opened();
+    const { store } = page;
+    const late = gate();
+    await store.select(CHART, { key: "1" });
+    page.net.insightHeld = late.held;
+    const reading = store.loadInsight(TABLE);
+    await store.select(CHART, { key: "2" });
+    await store.select(CHART, { key: "1" });
+    late.open();
+    await reading;
+    assert.equal(store.insight(TABLE), null);
+  });
+
+  it("explains a linked choice from the run it was made in, or not at all", async () => {
+    const page = await opened();
+    const { store, open, runs } = page;
+    const from = open().run?.id;
+    assert.ok(from);
+    await store.select(CHART, { key: "1" });
+    await store.followLink();
+    assert.deepEqual(open().origin, { chart: CHART, run: from });
+    await store.loadInsight(TABLE);
+    assert.equal(totalOf(page), 3);
+
+    runs.delete(from);
+    await store.loadInsight(CHART);
+    assert.deepEqual(shown(page), { kind: "failed" });
+    assert.equal(open().report.id, OTHER);
+    assert.ok(open().results);
+  });
+
+  it("says a marked chart, and what explains it, still covers everything", () => {
+    const results = definition.charts.map(read);
+    const connected = (effect: "filter" | "highlight") => {
+      const chart = session
+        .connectReportCharts(
+          { connections: [{ from: CHART, to: TABLE, effect }] },
+          results,
+          { chart: CHART, field: "priority", key: "1" },
+        )
+        .find(({ result }) => result.chart.id === TABLE);
+      assert.ok(chart);
+      return chart;
+    };
+    const whole = t("mobile.customReport.wholeChart");
+    assert.ok(effectText(connected("highlight"))?.includes(whole));
+    assert.ok(!effectText(connected("filter"))?.includes(whole));
+
+    const choice = { field: "priority", key: "1", label: "P1" } as const;
+    const facts = explanationOf(connected("filter").result, "UTC", choice);
+    assert.ok(facts.includes("Covers only your choice: P1."));
+    assert.ok(!facts.includes("Covers the whole site."));
+  });
+
+  it("offers nothing offline, or until every record of a choice is read", async () => {
     const page = await opened();
     await page.store.loadInsight(CHART);
     assert.equal(shown(page, false), null);
     assert.equal(mayAskAboutChart(page.store.insight(CHART), false), false);
     const insight = page.store.insight(CHART);
-    assert.equal(shownInsight({ effect: "filter" }, insight, true), null);
+    assert.equal(shownInsight({ effect: "incomplete" }, insight, true), null);
+    assert.ok(shownInsight({ effect: "filter" }, insight, true));
     assert.ok(shownInsight({ effect: "highlight" }, insight, true));
   });
 

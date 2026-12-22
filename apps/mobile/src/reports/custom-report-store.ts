@@ -10,9 +10,11 @@ import {
   openLinkedReport,
   REPORT_PAGE_ROWS,
   type ReportChart,
+  type ReportChartChoice,
   type ReportDefinition,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
+  type ReportOrigin,
   type ReportPages,
   type ReportPick,
   type ReportReaderFilters,
@@ -21,6 +23,7 @@ import {
   type ReportRunSource,
   type ReportSelection,
   type ReportViewDefinition,
+  reportChartChoice,
   reportEvidencePage,
   resolveReportDefinition,
   returnToReport,
@@ -72,6 +75,8 @@ export interface OpenReport {
   /** Opened from another report's chart, with what that link passed. */
   readonly linked: boolean;
   readonly arrived: ReportPick | null;
+  /** The chart that link was in. */
+  readonly origin: ReportOrigin | null;
   readonly tab: string | null;
   readonly selection: ReportSelection | null;
   readonly run: ReportRun | null;
@@ -136,6 +141,11 @@ export interface CustomReportStore {
   pin(chart: string): PinState;
   /** Null until it is read for these figures, and again after each check. */
   insight(chart: string): InsightState | null;
+  /**
+   * Names the part of the chart on show, so another choice is read afresh.
+   * Null while it can't be explained.
+   */
+  insightKey(chart: string): string | null;
   /** A report whose long run is ready, until `told`. */
   ready(): string | null;
   told(): void;
@@ -174,6 +184,13 @@ export interface CustomReportStore {
   subscribe(listener: () => void): () => void;
   version(): number;
   close(): void;
+}
+
+/** What one chart shows now, and the choice Hum needs to explain just that. */
+interface InsightAsk {
+  readonly key: string;
+  readonly result: ReportResult;
+  readonly choice: ReportChartChoice | null;
 }
 
 interface Wanted {
@@ -333,6 +350,7 @@ function opening(
     pages,
     linked: false,
     arrived: null,
+    origin: null,
     tab: tab?.id ?? null,
     selection: null,
     run: null,
@@ -369,7 +387,11 @@ export function customReportStore({
   const options = new Map<RecordField, Listed<RecordOption>>();
   const pinIds = new Map<string, string>();
   const pinSaves = new Map<string, "saving" | "failed">();
+  /** By `InsightAsk.key`. */
   const insights = new Map<string, InsightState>();
+  /** `shownCharts` of one state, which every chart on the page asks for. */
+  let connected: { open: OpenReport; charts: ConnectedReportChart[] } | null =
+    null;
   /** The reading `insights` are about: the same run read again is another. */
   let insightRun: ReportRun | null = null;
   /** Charts whose refusal already led to a check, so none can loop. */
@@ -439,6 +461,7 @@ export function customReportStore({
     options.clear();
     insights.clear();
     insightRun = null;
+    connected = null;
     insightChecks.clear();
     trail = [];
     wanted = null;
@@ -666,6 +689,7 @@ export function customReportStore({
         return patch({
           selection: null,
           arrived: null,
+          origin: null,
           notice: "selection_failed",
         });
       }
@@ -884,58 +908,104 @@ export function customReportStore({
   const readsInsightsOf = (run: ReportRun) =>
     !closed && insightRun === run && state.kind === "open" && state.run === run;
 
-  const insightOf = (chart: string): InsightState | null =>
-    insightRun !== null && readsInsightsOf(insightRun)
-      ? (insights.get(chart) ?? null)
+  function insightAsk(chart: string): InsightAsk | null {
+    if (state.kind !== "open") return null;
+    if (connected?.open !== state)
+      connected = { open: state, charts: shownCharts(state) };
+    const shown = connected.charts.find(
+      ({ result }) => result.chart.id === chart,
+    );
+    const choice = shown && reportChartChoice(shown.effect, state);
+    return shown && choice !== undefined
+      ? {
+          key: choice ? JSON.stringify([chart, choice]) : chart,
+          result: shown.result,
+          choice,
+        }
       : null;
+  }
 
-  function setInsight(chart: string, next: InsightState) {
-    insights.set(chart, next);
+  function insightOf(chart: string): InsightState | null {
+    if (insightRun === null || !readsInsightsOf(insightRun)) return null;
+    const ask = insightAsk(chart);
+    return (ask && insights.get(ask.key)) ?? null;
+  }
+
+  function setInsight(key: string, next: InsightState) {
+    insights.set(key, next);
     changed();
+  }
+
+  /** Forgets what was read, or is on its way, for the choice being left. */
+  function dropNarrowed() {
+    const whole = new Set(
+      state.kind === "open" ? state.definition.charts.map(({ id }) => id) : [],
+    );
+    for (const key of insights.keys())
+      if (!whole.has(key)) insights.delete(key);
   }
 
   async function loadInsight(chart: string): Promise<void> {
     if (closed || state.kind !== "open" || state.unchecked) return;
-    const { run, results } = state;
-    const result = results?.find((each) => each.chart.id === chart);
-    if (!run || !result) return;
+    const { run } = state;
+    const ask = insightAsk(chart);
+    if (!run || !ask) return;
+    const { key, result, choice } = ask;
     if (insightRun !== run) {
       insights.clear();
       insightRun = run;
     }
-    const had = insights.get(chart);
+    const had = insights.get(key);
     if (had && had.status !== "failed") return;
-    setInsight(chart, { status: "loading", answer: null, dismissal: null });
-    const answer = await api.explanation(run.id, chart);
+    const loading: InsightState = {
+      status: "loading",
+      answer: null,
+      dismissal: null,
+    };
+    setInsight(key, loading);
+    const answer = await api.explanation(run.id, chart, choice);
     if (!readsInsightsOf(run)) return;
     if (answer.kind === "refused" && lost(answer.error.error)) return;
+    if (insights.get(key) !== loading) return;
     if (answer.kind === "ok" && sameReading(answer.value, result))
-      return setInsight(chart, {
+      return setInsight(key, {
         status: "ready",
         answer: answer.value,
         dismissal: null,
       });
-    setInsight(chart, { status: "failed", answer: null, dismissal: null });
+    setInsight(key, { status: "failed", answer: null, dismissal: null });
     const accessMoved =
       answer.kind === "ok" ||
       (answer.kind === "refused" && isRefused(answer.error.error));
-    const key = `${run.id}/${chart}`;
-    if (!accessMoved || insightChecks.has(key)) return;
-    insightChecks.add(key);
+    const check = `${run.id}/${key}`;
+    if (!accessMoved || insightChecks.has(check)) return;
+    insightChecks.add(check);
     await recheck();
   }
 
   async function dismissInsight(chart: string): Promise<void> {
     const run = insightRun;
+    const ask = insightAsk(chart);
     const had = insightOf(chart);
-    if (!run || !had?.answer?.insight.observation || had.dismissal === "saving")
+    if (
+      !run ||
+      !ask ||
+      !had?.answer?.insight.observation ||
+      had.dismissal === "saving"
+    )
       return;
+    const { key, choice } = ask;
     const answer = had.answer;
-    setInsight(chart, { ...had, dismissal: "saving" });
-    const saved = await api.dismissInsight(run.id, chart);
+    const saving: InsightState = { ...had, dismissal: "saving" };
+    setInsight(key, saving);
+    const saved = await api.dismissInsight(run.id, chart, choice);
     if (!readsInsightsOf(run)) return;
+    if (insights.get(key) !== saving) {
+      if (saved.kind === "refused") lost(saved.error.error);
+      return;
+    }
     if (saved.kind === "ok")
-      return setInsight(chart, {
+      return setInsight(key, {
         ...had,
         dismissal: null,
         answer: {
@@ -947,15 +1017,15 @@ export function customReportStore({
       const { error } = saved.error;
       if (lost(error)) return;
       if (error === "changed") {
-        insights.delete(chart);
+        insights.delete(key);
         return loadInsight(chart);
       }
       if (isRefused(error)) {
-        setInsight(chart, { status: "failed", answer: null, dismissal: null });
+        setInsight(key, { status: "failed", answer: null, dismissal: null });
         return recheck();
       }
     }
-    setInsight(chart, { ...had, dismissal: "failed" });
+    setInsight(key, { ...had, dismissal: "failed" });
   }
 
   return {
@@ -965,6 +1035,7 @@ export function customReportStore({
     options: (field) => options.get(field) ?? LOADING,
     pin: pinOf,
     insight: insightOf,
+    insightKey: (chart) => insightAsk(chart)?.key ?? null,
     loadInsight,
     dismissInsight,
     ready: () => ready,
@@ -1016,7 +1087,8 @@ export function customReportStore({
       const result = state.results?.find((each) => each.chart.id === chart);
       const selection =
         group && result ? selectReportGroup(result, group.key) : null;
-      patch({ selection, arrived: null, notice: null });
+      if (state.arrived || !same(selection, state.selection)) dropNarrowed();
+      patch({ selection, arrived: null, origin: null, notice: null });
       await complete();
     },
     openRecords: async (ask) => {
@@ -1068,6 +1140,7 @@ export function customReportStore({
         definition: next.definition,
         linked: true,
         arrived: next.arrived,
+        origin: from.run && { chart: selection.chart, run: from.run.id },
         back: from.report.name,
       });
       void loadPins(next.report.id);
