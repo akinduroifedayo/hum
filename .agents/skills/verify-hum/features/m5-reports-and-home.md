@@ -124,8 +124,9 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 3. **Closing.** Open **Edit widget** and close it unchanged: Hum doesn't ask. Change the title, then try `Esc`, **×** and **Cancel** in turn. Each asks "Discard your changes?" in the panel. **Keep editing** and `Esc` keep the change and return focus. **Discard** closes and the card is unchanged. Repeat with a formula changed in the editor but not used: Hum asks too.
 4. **Home filters.** In **Edit widget**, tick **Priority** under **Home filters** and save. Change Home's priority: this card follows and a second widget that doesn't follow stays.
 5. **Copy.** Press **Copy to a report**. The builder opens a new report with that chart, its formula and the filters Home showed. Publish it, then edit the widget: the report doesn't change. Use the browser's Back to return to Home. Also remove the widget with **Remove from Home**: the report stays.
-6. **Conflict.** Edit one widget in two windows. The second save says it "changed somewhere else" and overwrites nothing.
-7. **Arranging and full screen.** **Edit widget** and **Copy to a report** are absent under **Customize** and in **Full screen**.
+6. **Duplicate.** Press **Duplicate widget**. **New widget** opens with the same settings, titled "Copy of Priority work". **Cancel** adds nothing. Open it again and press **Add to Home**: `GET /api/sites/:siteId/home-widgets` lists both under different ids. Change one, then remove it: the other stays as it was. Open **Duplicate widget** once more, remove the person's site access in another session and press **Add to Home**: the panel says the widget "isn’t available to you any more", its figures go and no copy is saved.
+7. **Conflict.** Edit one widget in two windows. The second save says it "changed somewhere else" and overwrites nothing.
+8. **Arranging and full screen.** **Edit widget**, **Duplicate widget** and **Copy to a report** are absent under **Customize** and in **Full screen**.
 
 #### A published report's chart, filtered from Home
 
