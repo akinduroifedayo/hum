@@ -282,10 +282,19 @@ const QUESTION_WORDS = new Set([
 ]);
 
 /**
- * The priorities a typed question asks for, or null when any word asks for
- * something else: `P1 on Line 3` is refused, not answered as `P1`.
+ * The priorities a typed question asks for, or null when it names none or any
+ * word asks for something else: `P1 on Line 3` is refused, not answered as `P1`.
  */
 export function readBacklogQuestion(question: string): Priority[] | null {
+  const levels = readPriorityWords(question);
+  return levels && levels.length > 0 ? levels : null;
+}
+
+/** The priorities named, none when there are none, or null at a word outside Backlog's and `more`. */
+export function readPriorityWords(
+  question: string,
+  more: ReadonlySet<string> = new Set(),
+): Priority[] | null {
   const asked = question
     .trim()
     .toLowerCase()
@@ -306,15 +315,16 @@ export function readBacklogQuestion(question: string): Priority[] | null {
       /^p(\d+)$/.exec(word)?.[1] ??
       (byPriority && /^\d+$/.test(word) ? word : undefined);
     if (digits === undefined) {
-      if (!QUESTION_WORDS.has(word)) return null;
+      if (!QUESTION_WORDS.has(word) && !more.has(word)) return null;
       continue;
     }
     const level = Number(digits);
     if (!isPriority(level)) return null;
     levels.add(level);
   }
-  if (levels.size > 0) return priorities.filter((level) => levels.has(level));
-  return byPriority ? [...priorities] : null;
+  return priorities.filter((level) =>
+    levels.size > 0 ? levels.has(level) : byPriority,
+  );
 }
 
 export function parseBacklogFollowUpAnswer(

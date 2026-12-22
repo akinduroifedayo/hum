@@ -152,6 +152,7 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
   readAssetTypePatch,
@@ -1072,6 +1073,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    ask?: AskService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
@@ -1145,6 +1147,7 @@ export function createApp({
     weekPms,
     backlog,
     backlogViews,
+    ask,
     pmCompliance,
     pmDrafts,
     pmIntervalProposals,
@@ -3782,6 +3785,15 @@ export function createApp({
   }
 
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
+
+  if (ask) {
+    app.post(
+      "/api/sites/:siteId/ask",
+      reportRoute(async (person, site, c) =>
+        ask.ask(person, site, await readBody(c)),
+      ),
+    );
+  }
 
   if (pmCompliance) {
     app.get(

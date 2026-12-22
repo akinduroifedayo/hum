@@ -27,6 +27,7 @@ import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { type AiConfig, createAiGateway } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
+import { createAskService } from "../src/ask.ts";
 import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
@@ -206,6 +207,11 @@ export function services(
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
     backlogViews: createBacklogViewsService({ pool }),
+    ask: createAskService({
+      pool,
+      now,
+      ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+    }),
     pmCompliance: createPmComplianceService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),

@@ -1,0 +1,344 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
+import {
+  type BacklogOrder,
+  type BacklogPlace,
+  parseBacklogOrder,
+} from "./backlog.ts";
+import { readPriorityWords } from "./backlog-change.ts";
+import type { BacklogFilters } from "./backlog-report.ts";
+import { parseBacklogFilters } from "./backlog-view.ts";
+import { isObject, SessionViewError, str } from "./parse.ts";
+import { sitePhotoTime } from "./sites.ts";
+import { isPriority, type Priority } from "./work-order-priority.ts";
+import { titleProblem } from "./work-orders.ts";
+
+export const askFilterSources = ["home", "reports", "backlog"] as const;
+export type AskFilterSource = (typeof askFilterSources)[number];
+
+/** What a conversation is about, from where it started. It never changes in place. */
+export type AskScope =
+  | {
+      source: AskFilterSource;
+      filters: BacklogFilters;
+      /** The date the source compares with, or null. */
+      from: string | null;
+    }
+  | { source: "asset"; id: string }
+  | { source: "work_order"; id: string };
+
+export interface AskRequest {
+  scope: AskScope;
+  /** The stamp of the first reply, so any later change of access shows. */
+  access: string | null;
+  /** The whole thread, oldest first: every answer is worked out again. */
+  questions: string[];
+}
+
+export interface AskDraft {
+  source: { id: string; code: string; title: string };
+  title: string;
+  asset_id: string | null;
+  location_id: string | null;
+}
+
+export type AskAnswer =
+  | {
+      kind: "jobs";
+      levels: Priority[] | null;
+      orders: BacklogOrder[];
+      /** Null `count`: the records then are incomplete, which isn't zero. */
+      before: { as_of: string; count: number | null } | null;
+    }
+  | { kind: "draft"; draft: AskDraft }
+  | { kind: "unsupported" | "not_allowed" | "unavailable" };
+
+export type AskReply =
+  | {
+      state: "ready";
+      access: string;
+      /** The scope's records by name, read now. */
+      names: string[];
+      as_of: string;
+      answers: AskAnswer[];
+    }
+  | { state: "changed" | "ai_off" };
+
+/** A reply, or why there is none. `unverified` proves nothing about access. */
+export type AskOutcome =
+  | AskReply
+  | { state: "no_access" }
+  | { state: "unverified" }
+  | { state: "signed_out"; error: "signed_out" | "session_ended" };
+
+export type AskQuestion =
+  | {
+      kind: "jobs";
+      /** `asset` when a work order's conversation asks about its asset. */
+      subject: "scope" | "asset";
+      levels: Priority[] | null;
+    }
+  | { kind: "draft"; title: string };
+
+export const MAX_ASK_QUESTIONS = 10;
+export const MAX_ASK_QUESTION_LENGTH = 300;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DRAFT = /^draft (?:a )?follow[- ]?up(?: work order| job)?\s*:(.*)$/is;
+const SUBJECT = /\bthis (asset|location|site|job|work order)\b/gi;
+const NAMES_JOBS = /\b(?:backlog|jobs?|orders?)\b/i;
+
+// i18n-ignore: words matched in what a person types, never shown
+const SCOPE_WORDS = new Set([
+  "about",
+  "at",
+  "concern",
+  "concerns",
+  "for",
+  "here",
+  "on",
+]);
+
+function subjectOf(scope: AskScope, named: string): "scope" | "asset" | null {
+  if (scope.source === "work_order")
+    return named === "asset"
+      ? "asset"
+      : named === "job" || named === "work order"
+        ? "scope"
+        : null;
+  if (scope.source === "asset") return named === "asset" ? "scope" : null;
+  const { filters } = scope;
+  const matches =
+    named === "site"
+      ? Object.values(filters).every((chosen) => chosen === null)
+      : (named === "asset" && filters.asset !== null) ||
+        (named === "location" && filters.location !== null);
+  return matches ? "scope" : null;
+}
+
+/** What a typed question asks of its scope, or null rather than a guess. */
+export function readAskQuestion(
+  question: string,
+  scope: AskScope,
+): AskQuestion | null {
+  const asked = question.trim();
+  if (asked.length > MAX_ASK_QUESTION_LENGTH) return null;
+  const drafted = DRAFT.exec(asked)?.[1];
+  if (drafted !== undefined) {
+    const title = drafted.trim().replace(/\s+/g, " ");
+    return scope.source === "work_order" && titleProblem(title) === null
+      ? { kind: "draft", title }
+      : null;
+  }
+  const named = [...asked.matchAll(SUBJECT)].map((match) =>
+    (match[1] ?? "").toLowerCase(),
+  );
+  if (named.length > 1) return null;
+  const [name] = named;
+  const subject = name === undefined ? "scope" : subjectOf(scope, name);
+  const levels = readPriorityWords(asked.replace(SUBJECT, " "), SCOPE_WORDS);
+  if (subject === null || levels === null) return null;
+  if (levels.length === 0 && named.length === 0 && !NAMES_JOBS.test(asked))
+    return null;
+  return {
+    kind: "jobs",
+    subject,
+    levels: levels.length > 0 ? levels : null,
+  };
+}
+
+function textOrNull(value: unknown, path: string): string | null {
+  return value === null ? null : str(value, path);
+}
+
+function list(value: unknown, path: string): unknown[] {
+  if (!Array.isArray(value))
+    throw new SessionViewError(`${path} is not a list`);
+  return value;
+}
+
+function time(value: unknown, path: string): string {
+  const at = str(value, path);
+  if (Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
+}
+
+function parseScope(value: unknown): AskScope {
+  if (!isObject(value)) throw new SessionViewError("scope is not a scope");
+  const { source } = value;
+  if (source === "asset" || source === "work_order") {
+    const id = str(value.id, "scope.id");
+    if (!UUID.test(id)) throw new SessionViewError("scope.id is not an id");
+    return { source, id: id.toLowerCase() };
+  }
+  const known = askFilterSources.find((each) => each === source);
+  if (!known) throw new SessionViewError("scope.source is not a source");
+  return {
+    source: known,
+    filters: parseBacklogFilters(value.filters),
+    from: textOrNull(value.from, "scope.from"),
+  };
+}
+
+export function parseAskRequest(body: unknown): AskRequest {
+  if (!isObject(body)) throw new SessionViewError("ask is not a request");
+  const questions = list(body.questions, "questions").map((question) =>
+    str(question, "question"),
+  );
+  if (
+    questions.length > MAX_ASK_QUESTIONS ||
+    questions.some((question) => question.length > MAX_ASK_QUESTION_LENGTH)
+  )
+    throw new SessionViewError("questions are too long");
+  return {
+    scope: parseScope(body.scope),
+    access: textOrNull(body.access, "access"),
+    questions,
+  };
+}
+
+function parseLevels(value: unknown): Priority[] | null {
+  if (value === null) return null;
+  const levels = list(value, "levels");
+  if (levels.length === 0 || !levels.every(isPriority))
+    throw new SessionViewError("levels is not priorities");
+  return levels;
+}
+
+function parseBefore(value: unknown): { as_of: string; count: number | null } {
+  if (!isObject(value)) throw new SessionViewError("before is not a count");
+  const { count } = value;
+  if (count !== null && (typeof count !== "number" || !Number.isInteger(count)))
+    throw new SessionViewError("before.count is not a count");
+  return { as_of: time(value.as_of, "before.as_of"), count };
+}
+
+function parseDraft(value: unknown): AskDraft {
+  if (!isObject(value) || !isObject(value.source))
+    throw new SessionViewError("draft is not a draft");
+  const { source } = value;
+  return {
+    source: {
+      id: str(source.id, "draft.source.id"),
+      code: str(source.code, "draft.source.code"),
+      title: str(source.title, "draft.source.title"),
+    },
+    title: str(value.title, "draft.title"),
+    asset_id: textOrNull(value.asset_id, "draft.asset_id"),
+    location_id: textOrNull(value.location_id, "draft.location_id"),
+  };
+}
+
+function parseAnswer(value: unknown): AskAnswer {
+  if (!isObject(value)) throw new SessionViewError("answer is not an answer");
+  const { kind } = value;
+  if (
+    kind === "unsupported" ||
+    kind === "not_allowed" ||
+    kind === "unavailable"
+  )
+    return { kind };
+  if (kind === "draft") return { kind, draft: parseDraft(value.draft) };
+  if (kind !== "jobs") throw new SessionViewError("answer has no kind");
+  return {
+    kind,
+    levels: parseLevels(value.levels),
+    orders: list(value.orders, "orders").map(parseBacklogOrder),
+    before: value.before === null ? null : parseBefore(value.before),
+  };
+}
+
+export function parseAskReply(body: unknown): AskReply {
+  if (!isObject(body)) throw new SessionViewError("ask is not a reply");
+  const { state } = body;
+  if (state === "changed" || state === "ai_off") return { state };
+  if (state !== "ready") throw new SessionViewError("ask has no state");
+  return {
+    state,
+    access: str(body.access, "access"),
+    names: list(body.names, "names").map((name) => str(name, "name")),
+    as_of: time(body.as_of, "as_of"),
+    answers: list(body.answers, "answers").map(parseAnswer),
+  };
+}
+
+/** What a refused or failed call says about the conversation, on every client. */
+export function askFailure(error: string): AskOutcome {
+  if (error === "signed_out" || error === "session_ended")
+    return { state: "signed_out", error };
+  return {
+    state:
+      error === "not_found" || error === "role_refused"
+        ? "no_access"
+        : "unverified",
+  };
+}
+
+const askSources: Record<AskFilterSource, string> = perLanguage(() => ({
+  home: t("session.ask.source.home"),
+  reports: t("session.ask.source.reports"),
+  backlog: t("session.ask.source.backlog"),
+}));
+
+export const askCopy = perLanguage(() => ({
+  draftHelp: t("session.ask.draftHelp"),
+  unverified: t("session.ask.unverified"),
+  ended: {
+    changed: t("session.ask.ended.changed"),
+    ai_off: t("session.ask.ended.ai_off"),
+    no_access: t("session.ask.ended.no_access"),
+    signed_out: t("session.ask.ended.signed_out"),
+  },
+}));
+
+/** The conversation's label: `Line 3 · Backlog`, or the record it is about. */
+export const askScopeText = (
+  scope: AskScope,
+  names: readonly string[],
+): string =>
+  [...names, ...("filters" in scope ? [askSources[scope.source]] : [])].join(
+    " · ",
+  );
+
+export const askRecordText = ({
+  code,
+  name,
+}: Pick<BacklogPlace, "code" | "name">): string =>
+  [code, name].filter(Boolean).join(" · ");
+
+export function askAnswerText(
+  answer: AskAnswer,
+  as_of: string,
+  timeZone: string,
+): string {
+  switch (answer.kind) {
+    case "unsupported":
+      return t("session.ask.unsupported");
+    case "not_allowed":
+      return t("session.ask.notAllowed");
+    case "unavailable":
+      return t("session.ask.unavailable");
+    case "draft": {
+      const { code, title } = answer.draft.source;
+      return t("session.ask.draft", {
+        source: askRecordText({ code, name: title }),
+      });
+    }
+    case "jobs": {
+      const found = t("session.ask.jobs", {
+        count: answer.orders.length,
+        at: sitePhotoTime(as_of, timeZone),
+      });
+      if (answer.before === null) return found;
+      const at = sitePhotoTime(answer.before.as_of, timeZone);
+      const { count } = answer.before;
+      return [
+        found,
+        count === null
+          ? t("session.ask.noHistory", { at })
+          : t("session.ask.before", { count, at }),
+      ].join(" ");
+    }
+  }
+}

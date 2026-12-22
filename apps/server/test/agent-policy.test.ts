@@ -36,6 +36,7 @@ const SERVICES = [
   "weekPms",
   "backlog",
   "backlogViews",
+  "ask",
   "pmCompliance",
   "pmDrafts",
   "pmIntervalProposals",

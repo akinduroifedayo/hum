@@ -631,6 +631,34 @@ export const session = {
   "session.ai-overview.native.pl": "Polski",
   "session.ai-overview.native.pt": "Português",
   "session.ai-overview.languageOption": "{native} ({english})",
+  "session.ask.source.home": "Home",
+  "session.ask.source.reports": "Reports",
+  "session.ask.source.backlog": "Backlog",
+  "session.ask.jobs": {
+    one: "{count} matching work order in Backlog on {at}.",
+    other: "{count} matching work orders in Backlog on {at}.",
+  },
+  "session.ask.before": "It was {count} on {at}.",
+  "session.ask.noHistory":
+    "Hum has no complete record for {at}, so it can’t compare.",
+  "session.ask.draft":
+    "You asked for a follow-up to {source}. Nothing is created until you review and save it.",
+  "session.ask.draftHelp":
+    "To draft a follow-up, type “draft a follow-up:” and its title.",
+  "session.ask.unsupported":
+    "Hum can’t answer that from these jobs. Ask which jobs match, or about priority, such as “show P1”.",
+  "session.ask.notAllowed": "Only a Planner can draft a follow-up work order.",
+  "session.ask.unavailable":
+    "Hum’s records for these jobs are incomplete, so it can’t answer.",
+  "session.ask.unverified":
+    "Hum couldn’t check your access, so this conversation is hidden. Try again.",
+  "session.ask.ended.changed":
+    "Your access or this site’s AI settings changed, so this conversation was cleared.",
+  "session.ask.ended.ai_off":
+    "Ask Hum is off at this site. Your records are still here.",
+  "session.ask.ended.no_access":
+    "You can’t open what this conversation was about, so it was cleared.",
+  "session.ask.ended.signed_out": "Sign in again to ask Hum.",
   "session.asset-criticality.criticalityText":
     "Crit {criticalityLevel}: {join}",
   "session.asset-lifecycle.assetChildrenDescription.children": {
