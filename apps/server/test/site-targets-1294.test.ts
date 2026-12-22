@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
 import {
+  type ActorTx,
   createRecord,
   type RecordFields,
   updateRecord,
@@ -96,14 +97,54 @@ async function targetsFor(person: string) {
   assert.equal(res.cache, "no-store");
   return parseSiteTargets(res.data);
 }
-async function setRole(person: string, role: Role) {
+async function memberId(person: string) {
   const { rows } = await h.pool.query<{ id: string }>(
     "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
     [site, person],
   );
+  return rows[0]?.id ?? "";
+}
+async function setRole(person: string, role: Role) {
+  const id = await memberId(person);
   await withActor(h.pool, h.admin, (tx) =>
-    updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles: [role] }),
+    updateRecord(tx, "site_member", id, { roles: [role] }),
   );
+}
+const useCurrency = (currency: string) =>
+  withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site", site, { currency }),
+  );
+const lockRow = (tx: ActorTx, table: "site" | "person", id: string) =>
+  tx.client.query(`SELECT 1 FROM ${table} WHERE id = $1 FOR NO KEY UPDATE`, [
+    id,
+  ]);
+async function saveQueuedBehind(
+  hold: (tx: ActorTx) => Promise<unknown>,
+  body: unknown,
+  person = h.admin,
+  whileQueued = async () => {},
+) {
+  const { queued } = await withActor(h.pool, h.admin, async (tx) => {
+    await hold(tx);
+    const { rows } = await tx.client.query<{ pid: number }>(
+      "SELECT pg_backend_pid() AS pid",
+    );
+    const queued = save(body, person);
+    let waiting = false;
+    for (let tries = 0; tries < 200 && !waiting; tries += 1) {
+      const blocked = await h.pool.query(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
+        [rows[0]?.pid],
+      );
+      waiting = blocked.rowCount !== 0;
+      if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(waiting, "the save waits for the change before it");
+    await whileQueued();
+    return { queued };
+  });
+  return queued;
 }
 
 before(async () => {
@@ -314,6 +355,69 @@ it("lets only an Admin change targets, and shows the cost target only with labou
   assert.equal((await targetsFor(manager)).cost, "777.00");
   const { cost: _, ...others } = NONE;
   assert.deepEqual(await targetsFor(viewer), { ...others, downtime: 8 });
+});
+
+it("refuses an Admin who loses the role while their save waits for the site", async () => {
+  await set({ downtime: 8, cost: "900.00" });
+  await setRole(leaver, "Admin");
+  try {
+    const res = await saveQueuedBehind(
+      (tx) => lockRow(tx, "site", site),
+      { downtime: 5, cost: "100.00" },
+      leaver,
+      () => setRole(leaver, "Manager"),
+    );
+    assert.deepEqual([res.status, res.data], [403, { error: "role_refused" }]);
+  } finally {
+    await setRole(leaver, "Manager");
+  }
+  assert.deepEqual(await targetsFor(h.admin), {
+    ...NONE,
+    downtime: 8,
+    cost: "900.00",
+  });
+});
+
+it("waits for a role change already under way, then refuses the save", async () => {
+  await set({ downtime: 8 });
+  await setRole(leaver, "Admin");
+  try {
+    const res = await saveQueuedBehind(
+      async (tx) => {
+        await lockRow(tx, "person", leaver);
+        await updateRecord(tx, "site_member", await memberId(leaver), {
+          roles: ["Manager"],
+        });
+      },
+      { downtime: 5 },
+      leaver,
+    );
+    assert.deepEqual([res.status, res.data], [403, { error: "role_refused" }]);
+  } finally {
+    await setRole(leaver, "Manager");
+  }
+  assert.deepEqual(await targetsFor(h.admin), { ...NONE, downtime: 8 });
+});
+
+it("reads a waiting cost target in the currency the site has by then", async () => {
+  try {
+    const res = await saveQueuedBehind(
+      (tx) => updateRecord(tx, "site", site, { currency: "JPY" }),
+      { downtime: 5, cost: "900.50" },
+    );
+    assert.deepEqual(
+      [res.status, res.data],
+      [400, { error: "bad_request", field: "cost", problem: "too_precise" }],
+    );
+    assert.deepEqual(await targetsFor(h.admin), { ...NONE, currency: "JPY" });
+    assert.deepEqual(await set({ cost: "900" }), {
+      ...NONE,
+      currency: "JPY",
+      cost: "900",
+    });
+  } finally {
+    await useCurrency("EUR");
+  }
 });
 
 it("audits each change, and hides cost amounts from readers without labour cost", async () => {
@@ -627,10 +731,6 @@ it("keeps a snapshot's targets and limits while exports follow the site's own no
     const res = await call(h.admin, "PATCH", "backlog-limits", { count });
     assert.equal(res.status, 200, res.text);
   };
-  const useCurrency = (currency: string) =>
-    withActor(h.pool, h.admin, (tx) =>
-      updateRecord(tx, "site", site, { currency }),
-    );
   const charts = (["downtime", "cost_total", "backlog_count"] as const).map(
     (measure) => newReportChart(randomUUID(), measure),
   );
@@ -666,14 +766,16 @@ it("keeps a snapshot's targets and limits while exports follow the site's own no
     const { results } = (await readRun(manager, later)).run;
     assert.deepEqual(heldIn(results ?? []), ["on_target", "on_target", 9]);
 
-    await useCurrency("USD");
-    assert.equal((await snapshot(manager, path)).text, before.text);
-    const other = await file(
-      manager,
-      await exportSummary(manager, ran, charts),
-    );
-    assert.match(other.text, /"80","EUR"/);
-    assert.doesNotMatch(other.text, /a month,|9,000/);
+    for (const currency of ["USD", "JPY"]) {
+      await useCurrency(currency);
+      assert.equal((await snapshot(manager, path)).text, before.text);
+      const other = await file(
+        manager,
+        await exportSummary(manager, ran, charts),
+      );
+      assert.match(other.text, /"80","EUR"/);
+      assert.doesNotMatch(other.text, /a month,|9,000/);
+    }
   } finally {
     await useCurrency("EUR");
     await limitTo(null);
