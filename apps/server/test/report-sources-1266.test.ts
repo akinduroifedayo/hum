@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  type Site,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import {
   dayIn,
@@ -46,6 +52,7 @@ let supervisorMember = "";
 let asManager = "";
 let asSupervisor = "";
 let filler = "";
+let orderCode = "";
 let northPart = "";
 let northRoom = "";
 let southPart = "";
@@ -136,19 +143,23 @@ before(async () => {
       location_id: line.id,
       name: "Example Filler",
     });
-    const order = await createRecord(tx, "work_order", {
-      site_id: north,
-      asset_id: asset.id,
-      code: "WO-1266",
-      title: "Example Seal Change",
-      status: "approved",
-      work_type: "corrective",
-      lead_id: worker,
-      urgency: "normal",
-      priority: 3,
-      target_from: at(8),
-      finish_by: at(18),
-    });
+    const order = await createRecord<RecordFields & { code: string }>(
+      tx,
+      "work_order",
+      {
+        site_id: north,
+        asset_id: asset.id,
+        code: "WO-1266",
+        title: "Example Seal Change",
+        status: "approved",
+        work_type: "corrective",
+        lead_id: worker,
+        urgency: "normal",
+        priority: 3,
+        target_from: at(8),
+        finish_by: at(18),
+      },
+    );
     for (const [from, to] of [
       [2, 4],
       [6, 7],
@@ -165,10 +176,12 @@ before(async () => {
       line: line.id,
       asset: asset.id,
       order: order.id,
+      orderCode: order.code,
     };
   });
   supervisorMember = made.supervisor;
   filler = made.asset;
+  orderCode = made.orderCode;
 
   const rated = await createLabourService({ pool: h.appPool }).setRate(
     h.admin,
@@ -480,7 +493,7 @@ it("exports each source with its own site's records", async () => {
     asManager,
     await exported(asManager, run.id, charts),
   );
-  for (const each of ["WO-1266", WORKER, "Example Seal Kit", "Example Filler"])
+  for (const each of [orderCode, WORKER, "Example Seal Kit", "Example Filler"])
     assert.ok(records.includes(each), each);
   const summary = await fileText(
     asManager,

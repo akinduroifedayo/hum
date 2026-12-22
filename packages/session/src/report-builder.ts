@@ -91,6 +91,7 @@ import {
   oneOf,
   type ReportGrantAccess,
   ReportProblem,
+  revisionOf,
   timeOf,
   unique,
   uuidOf,
@@ -404,7 +405,9 @@ export interface ReportRefusal {
     | "person_blocked"
     | "owner_active"
     /** The site has no such crew in use, or the role can't read it. */
-    | "audience_not_here";
+    | "audience_not_here"
+    /** The person can't open the replacement, or it can't take the link. */
+    | "replacement_refused";
 }
 
 function datesOf(value: unknown): ReportDates {
@@ -836,12 +839,6 @@ export function parseReportViewDefinition(
       "charts",
     ),
   };
-}
-
-function revisionOf(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new ReportProblem("revision");
-  return value;
 }
 
 function saveOf<D>(body: unknown, read: (value: unknown) => D): Save<D> {

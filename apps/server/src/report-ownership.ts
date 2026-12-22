@@ -159,7 +159,8 @@ export function createReportOwnershipService({ pool }: { pool: Pool }) {
            END AS by,
            r.id AS report_id,
            CASE WHEN hum_report_access(r.id, $2) IS NOT NULL
-                  OR NOT hum_person_reads_site(r.person_id, r.site_id)
+                  OR (r.deleted_at IS NULL
+                    AND NOT hum_person_reads_site(r.person_id, r.site_id))
              THEN r.name END AS name,
            jsonb_build_object('event', a.event) || CASE
              WHEN a.event = 'transferred' THEN jsonb_build_object(

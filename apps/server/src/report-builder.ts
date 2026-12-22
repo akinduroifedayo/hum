@@ -38,16 +38,16 @@ import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
 
-type Db = Pool | PoolClient;
+export type Db = Pool | PoolClient;
 type Saved =
   | SavedReport
   | SavedReportDraft
   | SavedReportTemplate
   | SavedReportView;
 
-const NOT_FOUND: ReportRefusal = { error: "not_found" };
-const CHANGED: ReportRefusal = { error: "changed" };
-const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
+export const NOT_FOUND: ReportRefusal = { error: "not_found" };
+export const CHANGED: ReportRefusal = { error: "changed" };
+export const ACCESS_REFUSED: ReportRefusal = { error: "access_refused" };
 const CHART_UNRESOLVED: ReportRefusal = { error: "chart_unresolved" };
 
 export type ReportBuilderService = ReturnType<
@@ -68,10 +68,10 @@ const fieldsOf = ({ id, version, name, definition }: Row) => ({
   definition,
 });
 
-interface ReportRow extends Row {
+export interface ReportRow extends Row {
   access: ReportAccess;
 }
-const reportOf = (row: ReportRow): SavedReport =>
+export const reportOf = (row: ReportRow): SavedReport =>
   parseSavedReport({ ...fieldsOf(row), access: row.access });
 
 interface DraftRow extends Row {
@@ -91,7 +91,7 @@ export const brokenConstraint = (err: unknown) =>
     : undefined;
 
 /** What a save that lost a race or took a name is told; any other error is thrown on. */
-function refusalOf(err: unknown, table: string): ReportRefusal {
+export function refusalOf(err: unknown, table: string): ReportRefusal {
   // An editor left the crew or role that let them publish, or the owner left, after it was checked.
   if (err instanceof pg.DatabaseError && err.message === "report_not_owner")
     return ACCESS_REFUSED;
@@ -187,6 +187,17 @@ export async function lockReport(
      ORDER BY id FOR SHARE`,
     [id, people],
   );
+}
+
+/** The report's revision when its name or content last changed: deleting and restoring it change neither. */
+async function contentRevision(db: Db, id: string): Promise<number> {
+  const { rows } = await db.query<{ revision: number }>(
+    `SELECT greatest(1, (field_versions ->> 'name')::int,
+       (field_versions ->> 'definition')::int) AS revision
+     FROM report WHERE id = $1`,
+    [id],
+  );
+  return rows[0]?.revision ?? 0;
 }
 
 /** As `lockReport`, but runs of one report may start together. */
@@ -641,7 +652,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const draft = draftOf(row);
           if (
             draft.revision !== revision ||
-            draft.base !== (report?.revision ?? 0)
+            draft.base < (await contentRevision(client, draft.report_id))
           )
             return CHANGED;
           const { name } = draft;

@@ -1,4 +1,5 @@
 import {
+  parseReportDeletion,
   parseReportEvidencePage,
   parseReportGrants,
   parseReportRun,
@@ -12,6 +13,8 @@ import {
   parseSavedReportTemplates,
   parseSavedReportView,
   parseSavedReportViews,
+  parseTrashedReport,
+  parseTrashedReports,
   type ReportEvidenceAsk,
   type ReportGrantAccess,
   type ReportRunSource,
@@ -20,6 +23,7 @@ import {
   type SaveReportDraft,
   type SaveReportTemplate,
   type SaveReportView,
+  type TrashReport,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
@@ -37,6 +41,28 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       call(
         at(site, "reports", id),
         { method: "PUT", body: report },
+        parseSavedReport,
+      ),
+    /** What deleting the report affects, to show before `trash`. */
+    dependents: (site: string, id: string) =>
+      call(
+        at(site, "reports", id, "dependents"),
+        { method: "GET" },
+        parseReportDeletion,
+      ),
+    /** Needs a choice for every dependent; `changed` means show them again. */
+    trash: (site: string, id: string, confirmed: TrashReport) =>
+      call(
+        at(site, "reports", id, "trash"),
+        { method: "POST", body: confirmed },
+        parseTrashedReport,
+      ),
+    trashed: (site: string) =>
+      call(at(site, "report-trash"), { method: "GET" }, parseTrashedReports),
+    restoreTrashed: (site: string, id: string) =>
+      call(
+        at(site, "report-trash", id, "restore"),
+        { method: "POST" },
         parseSavedReport,
       ),
     /** Unpublished changes to recover, on any device. */

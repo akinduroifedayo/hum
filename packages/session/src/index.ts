@@ -111,6 +111,7 @@ export * from "./report-pivot.ts";
 export * from "./report-relationships.ts";
 export * from "./report-sharing.ts";
 export * from "./report-snapshot.ts";
+export * from "./report-trash.ts";
 export * from "./report-versions.ts";
 export * from "./request-suggestions.ts";
 export * from "./requests.ts";

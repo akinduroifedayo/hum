@@ -8,6 +8,7 @@ import {
   parseSaveReportTemplate,
   parseSaveReportView,
   parseStartReportRun,
+  parseTrashReport,
   REPORT_PAGE_ROWS,
   type ReportEvidenceAsk,
   ReportProblem,
@@ -17,6 +18,7 @@ import type { Context } from "hono";
 import type { ReportBuilderService } from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import type { ReportSharingService } from "./report-sharing.ts";
+import type { ReportTrashService } from "./report-trash.ts";
 import type { ReportVersionsService } from "./report-versions.ts";
 import type { RouteGate } from "./route-gate.ts";
 
@@ -40,6 +42,7 @@ const STATUS = {
   person_blocked: 409,
   owner_active: 409,
   audience_not_here: 409,
+  replacement_refused: 409,
 } as const satisfies Record<ReportRefusal["error"], number>;
 
 export const isRefusal = (result: object): result is ReportRefusal =>
@@ -339,6 +342,46 @@ export function mountReportVersionRoutes(
       return withBody(c, parseRestoreReport, async (input) =>
         answer(c, await versions.restore(actor, siteId, id, revision, input)),
       );
+    },
+  );
+}
+
+export function mountReportTrashRoutes(
+  gate: RouteGate,
+  trash: ReportTrashService,
+) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/dependents",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await trash.preview(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
+  gate.post(
+    "/api/sites/:siteId/reports/:id/trash",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      if (!id) return notFound(c);
+      return withBody(c, parseTrashReport, async (input) =>
+        answer(c, await trash.trash(actor, siteId, id, input)),
+      );
+    },
+  );
+
+  gate.get("/api/sites/:siteId/report-trash", async (c, { actor, siteId }) =>
+    answer(c, await trash.list(actor, siteId)),
+  );
+
+  gate.post(
+    "/api/sites/:siteId/report-trash/:id/restore",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await trash.restore(actor, siteId, id))
+        : notFound(c);
     },
   );
 }

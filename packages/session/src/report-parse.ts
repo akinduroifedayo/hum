@@ -32,7 +32,8 @@ export type ReportField =
   | "event"
   | "cursor"
   | "format"
-  | "handoff";
+  | "handoff"
+  | "choices";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {
@@ -124,6 +125,12 @@ export function nameOf(value: unknown, field: ReportField): string {
   )
     throw new ReportProblem(field);
   return name;
+}
+
+export function revisionOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new ReportProblem("revision");
+  return value;
 }
 
 export function timeOf(value: unknown, path: string): string {
