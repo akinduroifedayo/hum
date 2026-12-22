@@ -31,6 +31,7 @@ import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createBacklogService } from "../src/backlog.ts";
+import { createBacklogViewsService } from "../src/backlog-views.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createCommentsService } from "../src/comments.ts";
 import { createConflictsService } from "../src/conflicts.ts";
@@ -200,6 +201,7 @@ export function services(
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
     backlog: createBacklogService({ pool, now }),
+    backlogViews: createBacklogViewsService({ pool }),
     pmCompliance: createPmComplianceService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),

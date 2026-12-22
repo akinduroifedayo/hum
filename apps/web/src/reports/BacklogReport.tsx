@@ -6,7 +6,6 @@ import {
   type BacklogPresentation,
   type BacklogView,
   backlogChoices,
-  backlogColumns,
   backlogColumnText,
   backlogCopy,
   backlogFilterFields,
@@ -371,7 +370,11 @@ function Population({
                 {evidence.orders.length === 0 ? (
                   <QuietLine text={backlogNoneMissingText(shown.scope)} />
                 ) : view.presentation === "table" ? (
-                  <BacklogTable orders={evidence.orders} onOpen={onOpenOrder} />
+                  <BacklogTable
+                    orders={evidence.orders}
+                    columns={view.columns}
+                    onOpen={onOpenOrder}
+                  />
                 ) : (
                   <ul className="pmc-rows">
                     {evidence.orders.map((order) => (
@@ -477,9 +480,11 @@ export function PriorityBar({
 
 function BacklogTable({
   orders,
+  columns,
   onOpen,
 }: {
   orders: readonly BacklogOrder[];
+  columns: BacklogView["columns"];
   onOpen: OpenOrder;
 }) {
   return (
@@ -491,7 +496,7 @@ function BacklogTable({
             <th scope="col" className="pmc-name">
               {backlogReportCopy.workOrder}
             </th>
-            {backlogColumns.map((column) => (
+            {columns.map((column) => (
               <th key={column} scope="col">
                 {backlogColumnText(column)}
               </th>
@@ -521,7 +526,7 @@ function BacklogTable({
                     name
                   )}
                 </th>
-                {backlogOrderCells(order).map(({ column, text }) => (
+                {backlogOrderCells(order, columns).map(({ column, text }) => (
                   <td key={column}>{text}</td>
                 ))}
               </tr>

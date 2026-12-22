@@ -17,6 +17,7 @@ import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
 import { createBacklogService } from "./backlog.ts";
+import { createBacklogViewsService } from "./backlog-views.ts";
 import { createCloseOutDrafts } from "./close-out-draft.ts";
 import { createCommentsService } from "./comments.ts";
 import { createConflictsService } from "./conflicts.ts";
@@ -324,6 +325,7 @@ const services = databaseUrl
       }),
       weekPms: createWeekPmsService({ pool }),
       backlog: createBacklogService({ pool }),
+      backlogViews: createBacklogViewsService({ pool }),
       pmCompliance: createPmComplianceService({ pool }),
       nameplate: createNameplateService({
         pool,
