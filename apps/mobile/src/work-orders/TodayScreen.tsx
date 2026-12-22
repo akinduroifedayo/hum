@@ -92,6 +92,7 @@ import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 export function TodayScreen({
   underTitle,
   underPlate,
+  contractIdle,
   data,
   source,
   onOpen,
@@ -106,6 +107,8 @@ export function TodayScreen({
   underTitle?: ReactNode;
   /** A duty's own groups, between the Now plate and Later today (#861). */
   underPlate?: (plateInProgress: boolean) => ReactNode;
+  /** `contractsIdlePlate`: a next job shows as a summary in the same place. */
+  contractIdle: boolean;
   data: PhoneWorkOrders;
   source: NonNullable<PhoneWorkOrders["today"]>;
   onOpen: (id: string, action?: "hold" | { checklistStep: string }) => void;
@@ -268,6 +271,7 @@ export function TodayScreen({
                 row={featured}
                 data={data}
                 inProgress={home.featured?.inProgress ?? false}
+                contractIdle={contractIdle}
                 onOpen={onOpen}
                 onStart={start}
               />
@@ -286,6 +290,7 @@ export function TodayScreen({
                 row={handOff.leaving.row}
                 data={data}
                 inProgress={handOff.leaving.inProgress}
+                contractIdle={contractIdle}
                 onOpen={() => {}}
                 onStart={() => {}}
               />
@@ -545,18 +550,22 @@ function timerWords({ timer, my_time_ms }: TodayRow): string {
 /**
  * The Now plate: meta row, title, place, readout strip, not-ready line and
  * buttons. Lifted only while its job is in progress, never animated; a tap
- * anywhere outside the buttons opens the work order.
+ * anywhere outside the buttons opens the work order. Contracted, a next job
+ * keeps its warnings and buttons, takes a row's title and has no readout; its
+ * priority joins the place, as in `Later today`.
  */
 function NowPlate({
   row,
   data,
   inProgress,
+  contractIdle,
   onOpen,
   onStart,
 }: {
   row: TodayRow;
   data: PhoneWorkOrders;
   inProgress: boolean;
+  contractIdle: boolean;
   onOpen: (id: string, action?: "hold" | { checklistStep: string }) => void;
   onStart: (id: string) => void;
 }) {
@@ -569,13 +578,27 @@ function NowPlate({
     inProgress && checklist?.known && !data.route?.read(order, checklist)
       ? firstUnrecordedStep(checklist.state)
       : null;
-  const cells = plateReadoutOf({
-    inProgress,
-    myTimeMs: row.my_time_ms,
-    steps: checklist?.known ? checklist.state : null,
-    priority: order.priority,
-    estimatedHours: order.estimated_hours,
-  });
+  const compact = contractIdle && !inProgress;
+  const cells = compact
+    ? []
+    : plateReadoutOf({
+        inProgress,
+        myTimeMs: row.my_time_ms,
+        steps: checklist?.known ? checklist.state : null,
+        priority: order.priority,
+        estimatedHours: order.estimated_hours,
+      });
+  const place = metaLine(
+    compact && order.priority !== null
+      ? [
+          ...facts.place,
+          t("mobile.work-orders.TodayScreen.TodayCard.meta.2", {
+            priority: order.priority,
+          }),
+        ]
+      : facts.place,
+    false,
+  );
   const actions = plateActionsOf({
     inProgress,
     start: row.start,
@@ -593,7 +616,7 @@ function NowPlate({
     order.scheduled_start_time,
     facts.title,
     workOrderStatusLabels[order.status],
-    metaLine(facts.place, false),
+    place,
     ...cells.map((cell) => `${readoutWords[cell.kind]} ${cell.value}`),
     facts.carried,
     facts.unmet,
@@ -607,6 +630,7 @@ function NowPlate({
     <View
       style={[
         styles.plate,
+        compact && styles.plateCompact,
         actions.lifted
           ? [nativeLift(platform, scheme), styles.lifted]
           : // A plain group: the sheet surface and its normal shadow.
@@ -637,16 +661,16 @@ function NowPlate({
           )}
         </View>
         <HumText
-          type="body-large"
+          type={compact ? "row-title" : "body-large"}
           color={colors.textPrimary}
-          style={styles.plateTitle}
+          style={compact ? undefined : styles.plateTitle}
         >
           {facts.title}
         </HumText>
         <View style={styles.notice}>
           <Icon name="asset" size={16} color={colors.textSecondary} />
           <HumText type="meta" color={colors.textSecondary} style={styles.flex}>
-            {metaLine(facts.place, false)}
+            {place}
           </HumText>
         </View>
         {cells.length > 0 ? <Readout cells={cells} large={large} /> : null}
@@ -710,7 +734,13 @@ function NowPlate({
           <Icon name="chevron-right" size={18} color={colors.textSecondary} />
         </Press>
       ) : null}
-      <View style={[styles.actions, large && styles.actionsStacked]}>
+      <View
+        style={[
+          styles.actions,
+          compact && styles.actionsCompact,
+          large && styles.actionsStacked,
+        ]}
+      >
         {actions.primary ? (
           <PlateButton
             kind="primary"
@@ -1123,6 +1153,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xl,
   },
+  plateCompact: { paddingBottom: spacing.md },
   lifted: { borderWidth: 0 },
   resume: {
     flexDirection: "row",
@@ -1176,6 +1207,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingTop: spacing.lg,
   },
+  actionsCompact: { paddingTop: spacing.md },
   actionsStacked: { flexDirection: "column" },
   button: {
     alignItems: "center",

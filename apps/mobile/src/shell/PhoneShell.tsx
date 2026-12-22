@@ -109,6 +109,7 @@ import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
 import { backlogAskDates, type PhoneHome } from "../home/phone-home.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
 import {
+  contractsIdlePlate,
   insightPlace,
   type RoleSection,
   type RoleTodayInput,
@@ -3348,6 +3349,9 @@ function Frame({
                           />
                         ) : null;
                       }}
+                      contractIdle={
+                        roleInput !== null && contractsIdlePlate(roleInput)
+                      }
                       data={workOrders}
                       source={todaySource}
                       starting={startingAtSite === site.id}

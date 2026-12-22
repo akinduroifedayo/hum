@@ -259,6 +259,21 @@ export function insightPlace(
     : null;
 }
 
+/**
+ * Whether a job not in progress shows as a summary in the plate's place, so
+ * a working Supervisor's crew takes priority (specs/reports.md, starting
+ * layout 4). Read from the roles held now, so it never waits for the crew.
+ */
+export function contractsIdlePlate({
+  shown,
+  guest,
+}: Pick<RoleTodayInput, "shown" | "guest">): boolean {
+  const held = shown.rolesAt[shown.currentSiteCode] ?? [];
+  return (
+    !guest && held.includes("Supervisor") && hasPersonalList({ guest, shown })
+  );
+}
+
 /** DESIGN.md *One lift at most*, first first. */
 export type LiftKind = "personalWork" | "offTarget" | "stockout" | "approval";
 const liftOrder: readonly LiftKind[] = [

@@ -9,6 +9,7 @@ import {
 } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
+import type { StartOffer } from "../src/work-orders/today.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame, stylesOf } from "./yoga-style.ts";
 
@@ -43,6 +44,19 @@ function draw(
   platform: World["platform"],
   fontScale: number,
   inProgress: boolean,
+  {
+    contractIdle = false,
+    start = inProgress ? "start_timer" : "start_work",
+    unmet = [],
+    opened = [],
+    started = [],
+  }: {
+    contractIdle?: boolean;
+    start?: StartOffer;
+    unmet?: string[];
+    opened?: string[];
+    started?: string[];
+  } = {},
 ) {
   const world: World = {
     platform,
@@ -60,7 +74,7 @@ function draw(
     }),
     t: (key: string) => WORDS[key] ?? key,
     openHold: () => null,
-    readinessCheckLabels: {},
+    checkList: (checks: string[]) => checks.join(", "),
     siteDayTime: () => "",
     dayLabel: () => "",
     workOrderStatusLabels: { in_progress: "In progress", scheduled: "Ready" },
@@ -91,10 +105,10 @@ function draw(
       row: {
         order: { ...order, status: inProgress ? "in_progress" : "scheduled" },
         section: inProgress ? "active" : "up_next",
-        readiness: { kind: "ready" },
+        readiness: unmet.length ? { kind: "warn", unmet } : { kind: "ready" },
         timer: { state: inProgress ? "stopped" : "none" },
         my_time_ms: 95 * 60_000,
-        start: inProgress ? "start_timer" : "start_work",
+        start,
         carried_from: null,
         completed_at: null,
         sync: null,
@@ -110,8 +124,9 @@ function draw(
         schedule: { crews: [] },
       },
       inProgress,
-      onOpen: () => {},
-      onStart: () => {},
+      contractIdle,
+      onOpen: (id: string) => opened.push(id),
+      onStart: (id: string) => started.push(id),
     }))
     .at(-1) as Drawn;
 }
@@ -198,6 +213,72 @@ describe("the Now plate's buttons (#820)", () => {
       assert.ok(hold.y >= start.y + start.height, "hold under the primary");
       assert.equal(start.width, hold.width);
     });
+});
+
+describe("a working Supervisor's plate (specs/reports.md, starting layout 4)", () => {
+  const height = (d: Drawn) => {
+    const plate = parts(d).at(-1);
+    assert.ok(plate);
+    return frame(plate.node).height;
+  };
+  const said = (d: Drawn) =>
+    parts(d)
+      .filter((p) => p.type === "HumText")
+      .map((p) => String(p.props.children));
+  const press = (d: Drawn, label: RegExp) => {
+    const found = parts(d).find(
+      (p) => p.type === "Press" && label.test(String(p.props.label)),
+    );
+    assert.ok(typeof found?.props.onPress === "function", String(label));
+    found.props.onPress();
+  };
+
+  for (const platform of ["ios", "android"] as const)
+    for (const fontScale of [1, 2])
+      it(`${platform} at ${fontScale}x: a next job is a shorter summary that still starts and opens`, () => {
+        const opened: string[] = [];
+        const started: string[] = [];
+        const summary = draw(platform, fontScale, false, {
+          contractIdle: true,
+          opened,
+          started,
+        });
+        assert.ok(height(summary) < height(draw(platform, fontScale, false)));
+        assert.ok(said(summary).includes(order.title));
+        assert.ok(!said(summary).includes("estimate"), "no readout");
+        press(summary, /^Start work$/);
+        press(summary, /^More$/);
+        press(summary, /^WO-2048, /);
+        assert.deepEqual([started, opened], [["wo-1"], ["wo-1", "wo-1"]]);
+        const least = platform === "ios" ? 50 : 48;
+        assert.ok(button(summary, "Start work").height >= least);
+      });
+
+  it("keeps the not-ready warning on the summary, and offers no start the person lacks", () => {
+    const d = draw("ios", 1, false, {
+      contractIdle: true,
+      start: null,
+      unmet: ["parts_kitted"],
+    });
+    assert.ok(
+      said(d).includes("mobile.work-orders.TodayScreen.TodayCard.unmet"),
+    );
+    assert.ok(
+      !parts(d).some(
+        (p) => p.type === "Press" && p.props.label === "Start work",
+      ),
+    );
+  });
+
+  it("draws a job in progress as the full, lifted plate", () => {
+    const active = draw("ios", 1, true, { contractIdle: true });
+    assert.equal(height(active), height(draw("ios", 1, true)));
+    assert.ok(said(active).includes("my time"));
+    assert.equal(
+      plateStyle(active).boxShadow,
+      nativeLift("ios", "light").boxShadow,
+    );
+  });
 });
 
 describe("the Now plate at the largest sizes (#820)", () => {
