@@ -2,6 +2,8 @@ import { parseAuthError } from "./auth.ts";
 import type { GuestEndReason } from "./guests.ts";
 
 export const SESSION_STATUS_PATH = "/api/session/status";
+/** Answers with the session's current roles, and like the status isn't activity. */
+export const SESSION_ACCESS_PATH = `${SESSION_STATUS_PATH}?view=1`;
 export const SESSION_CHECK_MS = 5_000;
 
 /** A guest's access ended (#176), and why; it carries no record content. */

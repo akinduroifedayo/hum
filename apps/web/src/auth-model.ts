@@ -543,6 +543,7 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
             : state;
         }
         const view = result.value;
+        if (JSON.stringify(view) === JSON.stringify(screen.view)) return state;
         const site =
           screen.site === null ? null : siteToOpen(view, screen.site);
         return {

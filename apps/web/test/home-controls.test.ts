@@ -65,7 +65,10 @@ const { Breakdown, SiteSections, SiteWork } = await import(
 const { HomeInsight, HomeWarnings } = await import(
   "../src/home/HomeInsight.tsx"
 );
-const { HomeDutyGroups } = await import("../src/home/HomeParts.tsx");
+const { Freshness, HomeDutyGroups, WidgetFailed } = await import(
+  "../src/home/HomeParts.tsx"
+);
+const { HomeAccessContext } = await import("../src/home/home-access.ts");
 const { BacklogAges } = await import("../src/home/HomeBacklog.tsx");
 const { PinCard } = await import("../src/home/HomePins.tsx");
 const { ReportNotOpen } = await import("../src/reports/viewer/ReportPage.tsx");
@@ -549,6 +552,65 @@ describe("site performance on Home", () => {
     const old = draw("failed");
     assert.ok(old.includes(`Couldn’t refresh. Last updated ${at}`));
     assert.match(old, /<button[^>]*aria-label="Refresh [^"]+"/);
+  });
+});
+
+describe("refreshing a card by hand", () => {
+  interface Drawn {
+    props?: { onClick?: () => void; children?: unknown };
+  }
+  const pressOf = (node: unknown): (() => void) | undefined => {
+    if (Array.isArray(node)) {
+      for (const each of node) {
+        const press = pressOf(each);
+        if (press) return press;
+      }
+      return undefined;
+    }
+    if (typeof node !== "object" || node === null) return undefined;
+    const { props } = node as Drawn;
+    return props?.onClick ?? pressOf(props?.children);
+  };
+
+  it("reads the card and checks the person's roles again", () => {
+    const calls: string[] = [];
+    const again = () => {
+      calls.push("card");
+    };
+    const cards = [
+      () =>
+        Freshness({
+          asOf: "2026-12-21T15:00:00.000Z",
+          stale: false,
+          failed: false,
+          refreshing: false,
+          timeZone: context.timeZone,
+          name: "Crew",
+          onRefresh: again,
+        }),
+      () => WidgetFailed({ online: true, busy: false, onRetry: again }),
+    ];
+    for (const card of cards) {
+      calls.length = 0;
+      let press: (() => void) | undefined;
+      const Probe = () => {
+        const drawn = card();
+        press = pressOf(drawn);
+        return drawn;
+      };
+      renderToStaticMarkup(
+        createElement(
+          HomeAccessContext.Provider,
+          {
+            value: { refreshed: () => calls.push("roles"), lost: () => {} },
+          },
+          createElement(Probe),
+        ),
+      );
+      assert.ok(press);
+      press();
+      assert.deepEqual(calls, ["card", "roles"]);
+    }
   });
 });
 

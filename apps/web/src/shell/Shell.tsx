@@ -367,6 +367,8 @@ export type ShellSites = Omit<
   | "onPurchasing"
 > & {
   onSwitchSite: (siteId: string) => void;
+  /** Reads the person's roles again. True once the server has confirmed them. */
+  confirmAccess: () => Promise<boolean>;
 };
 
 export interface ShellPeople {
@@ -3100,6 +3102,7 @@ export function Shell({
               marks={requestMarks}
               visit={homeVisitOf(assetTypes.identity.personId, site.id)}
               destinations={homeDestinations}
+              confirmAccess={sites.confirmAccess}
               onOpenOrder={openHomeOrder}
               onReports={() => openHomeReport(reportView)}
               onStartReport={
