@@ -6,9 +6,12 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  applyReaderFilters,
   applyReportView,
   homeReportPinName,
   MAX_REPORT_NAME,
+  parseReportDefinition,
+  parseReportReaderFilters,
   parseSavedReport,
   parseSavedReportDraft,
   parseSavedReportTemplate,
@@ -17,6 +20,7 @@ import {
   type ReportDefinition,
   type ReportGrant,
   type ReportGrantAccess,
+  type ReportReaderFilters,
   type ReportRefusal,
   type ReportRunSource,
   reportDefinitionRecords,
@@ -79,6 +83,8 @@ const draftOf = (row: DraftRow): SavedReportDraft =>
     report_id: row.report_id,
     base: row.base_revision,
   });
+const publishedDraftRevision = (tombstoneVersion: number): number =>
+  tombstoneVersion - 1;
 
 export const brokenConstraint = (err: unknown) =>
   err instanceof pg.DatabaseError && err.code === "23505"
@@ -106,8 +112,12 @@ export interface RunPlan {
   home_report_ids?: readonly string[];
   name: string;
   definition: ReportDefinition;
+  /** The reader's unsaved changes, already in `definition`. */
+  reader_filters?: ReportReaderFilters;
   /** Whether it shows the report as published now, not a draft, a preview or a past version. */
   published: boolean;
+  /** What a repeated run keeps of the first, so the same loss of access ends both. */
+  repeats?: { from_home: boolean; editors_only: boolean };
 }
 
 /**
@@ -228,6 +238,52 @@ async function homePlan(
   };
 }
 
+/** The settings an earlier run of the person's was prepared from, while it is open to them. */
+async function repeatPlan(
+  db: PoolClient,
+  person: string,
+  site: string,
+  id: string,
+): Promise<RunPlan | ReportRefusal> {
+  const { rows } = await db.query<{
+    report_id: string | null;
+    home_report_ids: string[];
+    name: string;
+    definition: unknown;
+    from_home: boolean;
+    editors_only: boolean;
+    reader_filters: unknown;
+  }>(
+    `SELECT report_id, home_report_ids, name, definition, from_home,
+       editors_only, reader_filters
+     FROM report_run WHERE id = $1 AND site_id = $2 AND person_id = $3`,
+    [id, site, person],
+  );
+  const row = rows[0];
+  if (!row) return NOT_FOUND;
+  const { report_id, home_report_ids, name, from_home, editors_only } = row;
+  await shareReports(
+    db,
+    report_id ? [report_id, ...home_report_ids] : home_report_ids,
+  );
+  const open = await db.query<{ open: boolean }>(
+    "SELECT hum_report_run_open($1, $2) AS open",
+    [id, person],
+  );
+  if (!open.rows[0]?.open) return NOT_FOUND;
+  return {
+    report_id,
+    home_report_ids,
+    name,
+    definition: parseReportDefinition(row.definition),
+    ...(row.reader_filters !== null && {
+      reader_filters: parseReportReaderFilters(row.reader_filters),
+    }),
+    published: false,
+    repeats: { from_home, editors_only },
+  };
+}
+
 type PlannedSource = Exclude<ReportRunSource, { kind: "version" }>;
 
 /** The plan, unless it names a record this site doesn't have. */
@@ -242,7 +298,7 @@ export async function planHere(
     : { error: "record_not_here" };
 }
 
-/** What a run prepares: an unsaved definition, the person's Home charts or draft, or a report open to them as one of their views shows it. */
+/** What a run prepares: an unsaved definition, the person's Home charts or draft, an earlier run of theirs, or a report open to them as one of their views or their unsaved filters show it. */
 export async function reportToRun(
   db: PoolClient,
   person: string,
@@ -267,6 +323,7 @@ async function planOf(
       published: false,
     };
   if (source.kind === "home") return homePlan(db, person, site, source.widgets);
+  if (source.kind === "run") return repeatPlan(db, person, site, source.run_id);
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
       `SELECT id, version, name, definition, report_id, base_revision
@@ -298,6 +355,13 @@ async function planOf(
     definition: resolveReportDefinition(report.definition),
     published: true,
   };
+  if (source.kind === "filtered") {
+    const { filters } = source;
+    const definition = applyReaderFilters(run.definition, filters);
+    return definition
+      ? { ...run, definition, reader_filters: filters, published: false }
+      : { error: "view_outdated" };
+  }
   if (source.view_id === null) return run;
   const { rows } = await db.query<SavedRow>(
     `SELECT id, version, name, definition FROM report_view
@@ -312,14 +376,15 @@ async function planOf(
 
 /**
  * What a run of this report could prepare for the person now: the report as
- * published, as each of their views shows it, or as their own draft of this
- * revision changes it. None when it isn't open to them.
+ * published, as each of their views or the run's own `filters` show it, or as
+ * their own draft of this revision changes it. None when it isn't open to them.
  */
 export async function currentReportDefinitions(
   db: Db,
   person: string,
   site: string,
   id: string,
+  filters: ReportReaderFilters | null,
 ): Promise<ReportDefinition[]> {
   const report = await openReport(db, person, site, id);
   if (!report) return [];
@@ -333,6 +398,8 @@ export async function currentReportDefinitions(
     const { definition } = parseSavedReportView(fieldsOf(row));
     return applyReportView(published, definition) ?? [];
   });
+  const filtered = filters && applyReaderFilters(published, filters);
+  if (filtered) viewed.push(filtered);
   if (report.access === "viewer") return [published, ...viewed];
   const drafts = await db.query<DraftRow>(
     `SELECT id, version, name, definition, report_id, base_revision
@@ -637,10 +704,12 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         (base, published) => base === published,
       ),
 
+    /** Removes this revision of the draft, never a newer one. A repeat is safe. */
     discardDraft: (
       person: string,
       site: string,
       id: string,
+      revision: number,
     ): Promise<{ removed: true } | ReportRefusal> =>
       withActor(pool, person, async (tx) => {
         const { client } = tx;
@@ -648,9 +717,10 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         if (!held) return NOT_FOUND;
         const { rows } = await client.query<{
           report_id: string;
+          version: number;
           removed: boolean;
         }>(
-          `SELECT report_id, deleted_at IS NOT NULL AS removed
+          `SELECT report_id, version, deleted_at IS NOT NULL AS removed
            FROM report_draft
            WHERE id = $1 AND site_id = $2 AND person_id = $3 FOR UPDATE`,
           [id, site, person],
@@ -660,6 +730,7 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
         const target = await editable(client, person, site, row.report_id);
         if ("error" in target) return target;
         if (!row.removed) {
+          if (row.version !== revision) return CHANGED;
           await actAs(tx, held, "readSiteRecords");
           await removeRecord(tx, "report_draft", id);
         }
@@ -668,7 +739,8 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
 
     /**
      * Makes this revision of the person's draft what every reader sees. A
-     * repeat of one that already landed answers with the report as it is.
+     * repeat of this same revision answers with the report while what it
+     * published is still live; any other is refused as `changed`.
      */
     async publish(
       person: string,
@@ -682,11 +754,10 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const held = await readablePmSite(client, person, site);
           if (!held) return NOT_FOUND;
           const { rows } = await client.query<
-            DraftRow & { published: boolean; removed: boolean }
+            DraftRow & { published_revision: number | null; removed: boolean }
           >(
             `SELECT id, version, name, definition, report_id, base_revision,
-               published_revision IS NOT NULL AS published,
-               deleted_at IS NOT NULL AS removed
+               published_revision, deleted_at IS NOT NULL AS removed
              FROM report_draft
              WHERE id = $1 AND site_id = $2 AND person_id = $3 FOR UPDATE`,
             [id, site, person],
@@ -697,7 +768,13 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const target = await editable(client, person, site, row.report_id);
           if ("error" in target) return target;
           const { report } = target;
-          if (row.published && report) return report;
+          if (row.published_revision !== null && report) {
+            return publishedDraftRevision(row.version) === revision &&
+              (await contentRevision(client, report.id)) <=
+                row.published_revision
+              ? report
+              : CHANGED;
+          }
           if (row.removed) return NOT_FOUND;
           const draft = draftOf(row);
           if (

@@ -189,6 +189,25 @@ it("compares 18 with 24 and names Line 3 from 5 to 10, without asking the provid
   assert.deepEqual(provider.sent, []);
 });
 
+it("compares exactly the two dates asked for, whatever joined since", async () => {
+  const { site, line3, from } = await grown("Example Change 15");
+  const to = await instantBetweenWrites();
+  await makeOrders(site, line3.asset, 4);
+  const res = await call(
+    "Viewer",
+    "GET",
+    `${base(site)}/change?${new URLSearchParams({ from, to })}`,
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  const change = compared(parseBacklogChange(res.data));
+  assert.deepEqual([change.before.as_of, change.after.as_of], [from, to]);
+  assert.deepEqual(lines(change), { "Line 3": [5, 10], "Line 4": [13, 14] });
+  assert.equal(
+    compared(await read("Viewer", site, from)).after.orders.length,
+    28,
+  );
+});
+
 it("shows an asset moving off Line 3 under each date's own line", async () => {
   const { site, line3, line4 } = await newSite("Example Change 2");
   await makeOrders(site, line3.asset, 3);
@@ -447,6 +466,7 @@ it("refuses everyone who can't read the site, and dates it can't use", async () 
   const to = (await read("Viewer", site, from)).after.as_of;
   const calls = [
     ["GET", "/change", undefined],
+    ["GET", `/change?${new URLSearchParams({ from, to })}`, undefined],
     ["PUT", "/dismissal", { as_of: to }],
     ["PUT", "/insights", { hidden: true }],
     ["POST", "/causes", { from, to }],
@@ -460,6 +480,12 @@ it("refuses everyone who can't read the site, and dates it can't use", async () 
       });
   for (const [method, path, body] of [
     ["GET", "/change?from=yesterday", undefined],
+    ["GET", "/change?to=2999-01-01T00:00:00Z", undefined],
+    [
+      "GET",
+      `/change?${new URLSearchParams({ from: to, to: from })}`,
+      undefined,
+    ],
     ["PUT", "/dismissal", { as_of: "2999-01-01T00:00:00Z" }],
     ["PUT", "/insights", { hidden: "yes" }],
     ["POST", "/causes", { from }],

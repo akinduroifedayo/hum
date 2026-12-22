@@ -205,6 +205,7 @@ test("a site Admin can only see the selected site's sends, counts, recipients an
     matched: 0,
     next: null,
     email_available: false,
+    schedules: [],
   });
   for (const invalid of [
     "outcome=pending",

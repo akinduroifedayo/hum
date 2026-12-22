@@ -12,23 +12,14 @@ import {
   spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { Children, type ReactNode, useState } from "react";
+import { Children, Fragment, type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { SecondaryAction } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
-import {
-  complianceCopy,
-  homeDetail,
-  rateText,
-  stateText,
-  targetText,
-} from "../pm-compliance/copy.ts";
-import {
-  NumberCard,
-  OfflineLines,
-  StateLine,
-} from "../pm-compliance/PmComplianceScreens";
-import { UnreadDot } from "../requests/MyRequests";
+import { complianceCopy } from "../pm-compliance/copy.ts";
+import { OfflineLines } from "../pm-compliance/PmComplianceScreens";
+import type { RequestFilterControl } from "../requests/filter.ts";
+import { RequestFilterSegments, UnreadDot } from "../requests/MyRequests";
+import { tabLabels } from "../shell/copy.ts";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
@@ -44,9 +35,12 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import { formatPhoneDuration } from "../work-orders/hold-model.ts";
 import { MetaLine } from "../work-orders/MetaLine";
 import { unbroken } from "../work-orders/model.ts";
+import { BacklogCard, ComplianceCard, HomeLink, ReviewCard } from "./HomeCards";
 import {
+  type CrewMember,
   type CrewStrip,
   pendingText,
   type RequestRow,
@@ -65,18 +59,30 @@ export interface RoleTodayActions {
   onOpenWorkOrder: (id: string) => void;
   onOpenWeek: () => void;
   onOpenRequest: (id: string) => void;
+  /** The filter `roleTodayOf` was given for the requests group. */
+  requestFilter?: RequestFilterControl | undefined;
   onRetry: () => void;
   /** PM compliance's report, from its group (#523). */
   onOpenCompliance: () => void;
   onRetryCompliance: () => void;
   onOpenBacklog: () => void;
   onRetryBacklog: () => void;
+  /** Reads the crew's time and jobs again. */
+  onRetryCrew?: (() => void) | undefined;
+  /** `SiteLeadCard`, where the site's measures are read. */
+  siteLead?: ((lifted: boolean) => ReactNode) | undefined;
   /** Today's Home content, for a duty with no data on the phone yet. */
   existing: ReactNode;
+  /** `HomePanels`: before the existing content, or after the last group. */
+  panels?: ReactNode;
+  /** Opens Ask Hum on Backlog, where AI is on. */
+  onAskBacklog?: (() => void) | undefined;
+  /** The Backlog count Hum recorded for the date it compares with. */
+  backlogBefore?: number | null | undefined;
 }
 
 const words = {
-  title: t("mobile.work-orders.TodayScreen.TodayScreen"),
+  title: tabLabels.home,
   retry: t("mobile.work-orders.TodayScreen.TodayScreen.label"),
   saved: (savedAt: string | null) =>
     t("mobile.home.roleToday.saved", {
@@ -94,11 +100,14 @@ export function RoleTodayScreen({
   syncedAt,
   timeZone,
   entry,
+  edit = null,
   ...actions
 }: {
   today: RoleToday;
   syncedAt: number | null;
   timeZone: string;
+  /** `HomeEditButton`, at the title's end. */
+  edit?: ReactNode;
   /** The My requests entry, under the title as on every Home (#821). */
   entry: ReactNode;
 } & RoleTodayActions) {
@@ -110,11 +119,14 @@ export function RoleTodayScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.title}>
-        <LargeTitle
-          text={words.title}
-          kind="root"
-          maxScale={rootTitleMaxScale}
-        />
+        <View style={styles.titleLine}>
+          <LargeTitle
+            text={words.title}
+            kind="root"
+            maxScale={rootTitleMaxScale}
+          />
+          {edit}
+        </View>
         <MetaLine
           parts={today.facts}
           type="meta"
@@ -169,16 +181,16 @@ export function RoleSections({
   sections: readonly RoleSection[];
   timeZone: string;
 } & RoleTodayActions) {
+  const { panels = null } = actions;
   return (
     <View style={styles.stack}>
       {sections.map((section) => (
-        <SectionView
-          key={section.kind}
-          section={section}
-          timeZone={timeZone}
-          {...actions}
-        />
+        <Fragment key={section.kind}>
+          {section.kind === "existing" ? panels : null}
+          <SectionView section={section} timeZone={timeZone} {...actions} />
+        </Fragment>
       ))}
+      {sections.some(({ kind }) => kind === "existing") ? null : panels}
     </View>
   );
 }
@@ -198,11 +210,36 @@ function SectionView({
         />
       );
     case "backlog":
-      return (
+      return section.answer && section.ages ? (
+        <BacklogCard
+          answer={section.answer}
+          ages={section.ages}
+          before={
+            section.note === null ? (actions.backlogBefore ?? null) : null
+          }
+          lifted={section.lifted}
+          neutral={section.neutral}
+          onOpenWorkOrder={actions.onOpenWorkOrder}
+          onOpenBacklog={actions.onOpenBacklog}
+          onAsk={actions.onAskBacklog}
+          notes={
+            <KeptNote
+              section={section}
+              timeZone={timeZone}
+              failed={backlogCopy.loadFailed}
+              onRetry={actions.onRetryBacklog}
+            />
+          }
+        />
+      ) : (
         <BacklogGroup section={section} actions={actions} timeZone={timeZone} />
       );
+    case "siteLead":
+      return <>{actions.siteLead?.(section.lifted)}</>;
     case "crew":
-      return <CrewGroup section={section} actions={actions} />;
+      return (
+        <CrewGroup section={section} actions={actions} timeZone={timeZone} />
+      );
     case "week":
       return <WeekGroup section={section} actions={actions} />;
     case "requests":
@@ -231,7 +268,7 @@ function Pending({
   rows,
   onRetry,
 }: {
-  kind: Exclude<RoleSection["kind"], "existing">;
+  kind: Exclude<RoleSection["kind"], "existing" | "siteLead">;
   state: SectionState;
   rows: number;
   onRetry: () => void;
@@ -328,7 +365,12 @@ function Card({ children }: { children: ReactNode }) {
   );
 }
 
-function CrewGroup({ section, actions }: GroupProps<"crew">) {
+function CrewGroup({
+  section,
+  actions,
+  timeZone,
+}: GroupProps<"crew"> & { timeZone: string }) {
+  const { colors } = useShell();
   return (
     <>
       {section.crews.map((crew) => (
@@ -345,6 +387,31 @@ function CrewGroup({ section, actions }: GroupProps<"crew">) {
             ) : (
               <CrewMembers crew={crew} onOpen={actions.onOpenWorkOrder} />
             )}
+            {pending(section.state) ? null : section.detailState ===
+              "failed" ? (
+              <View style={styles.pending}>
+                <HumText type="body" color={colors.textSecondary}>
+                  {t("mobile.home.m5.blocked.failed")}
+                </HumText>
+                {actions.onRetryCrew ? (
+                  <TextButton
+                    label={words.retry}
+                    onPress={actions.onRetryCrew}
+                    align="start"
+                  />
+                ) : null}
+              </View>
+            ) : section.detailState === "loading" ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {t("mobile.home.m5.widgets.loading")}
+              </HumText>
+            ) : section.staleSince !== null ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {t("mobile.home.m5.couldNotRefresh", {
+                  time: siteClock(section.staleSince, timeZone),
+                })}
+              </HumText>
+            ) : null}
           </Card>
         </View>
       ))}
@@ -352,12 +419,7 @@ function CrewGroup({ section, actions }: GroupProps<"crew">) {
   );
 }
 
-/**
- * The crew in one card: each member a centred column of initial, name and
- * then work order, Free or Status unavailable, flowing to further rows; at
- * large type one full-width row each. Each member reads as one element, and
- * only a working member's is a button.
- */
+/** One full-width row for each member, so their time, place and jobs fit. */
 function CrewMembers({
   crew,
   onOpen,
@@ -365,76 +427,127 @@ function CrewMembers({
   crew: CrewStrip;
   onOpen: (id: string) => void;
 }) {
-  const { colors, fontScale, platform } = useShell();
-  const large = fontScale >= largeTextScale;
-  const target = touchTarget[platform].size;
+  const { colors } = useShell();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   return (
-    <View style={large ? undefined : styles.memberColumns}>
-      {crew.members.map((member, i) => {
-        const { status } = member;
-        const working = status.kind === "working";
-        const body = (
-          <>
-            <View
-              style={[
-                styles.initial,
-                { backgroundColor: colors.surfaceSubtle },
-              ]}
-            >
-              {/* One letter in a fixed circle: it stops growing at large type to stay inside. */}
-              <HumText
-                type="row-title"
-                color={colors.textPrimary}
-                maxScale={largeTextScale}
-              >
-                {member.initial}
-              </HumText>
-            </View>
-            <View style={large ? styles.fill : styles.memberText}>
-              <HumText
-                type="row-title"
-                color={colors.textPrimary}
-                style={!large && styles.centred}
-              >
-                {member.name}
-              </HumText>
-              <HumText
-                type="meta"
-                color={working ? colors.textPrimary : colors.textSecondary}
-                mono={working}
-                style={!large && styles.centred}
-              >
-                {member.statusText}
-              </HumText>
-            </View>
-          </>
-        );
-        const look = [
-          large ? styles.memberRow : styles.memberColumn,
-          large && i > 0 && styles.divided,
-          { minHeight: target, minWidth: target, borderColor: colors.hairline },
-        ];
-        // Only a running, readable work order opens; Free and unknown don't.
-        return working ? (
-          <Press
-            key={member.id}
-            label={member.label}
-            onPress={() => onOpen(status.orderId)}
-            style={look}
-          >
-            {body}
-          </Press>
-        ) : (
-          <View
-            key={member.id}
-            accessible
-            accessibilityLabel={spokenText(member.label)}
-            style={look}
-          >
-            {body}
-          </View>
-        );
-      })}
+    <View>
+      {crew.members.map((member, i) => (
+        <View
+          key={member.id}
+          style={[i > 0 && styles.divided, { borderColor: colors.hairline }]}
+        >
+          <MemberRow member={member} now={now} onOpen={onOpen} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A member's initial, name, then work order, Free or Status unavailable,
+ * with how long and where under it. The row reads as one element and only a
+ * working member's is a button. Their jobs fold open below it.
+ */
+function MemberRow({
+  member,
+  now,
+  onOpen,
+}: {
+  member: CrewMember;
+  now: number;
+  onOpen: (id: string) => void;
+}) {
+  const { colors, platform } = useShell();
+  const [open, setOpen] = useState(false);
+  const { status, blocked, upcoming } = member;
+  const working = status.kind === "working";
+  const facts = [
+    member.startedAt === null
+      ? null
+      : formatPhoneDuration(now - member.startedAt),
+    member.place,
+  ].filter((fact): fact is string => Boolean(fact));
+  const label = [member.label, ...facts].join(", ");
+  const jobs = [
+    blocked.length > 0
+      ? t("mobile.home.m5.crew.blocked", { count: blocked.length })
+      : null,
+    upcoming.length > 0
+      ? t("mobile.home.m5.crew.next", { count: upcoming.length })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const look = [styles.memberRow, { minHeight: touchTarget[platform].size }];
+  const body = (
+    <>
+      <View style={[styles.initial, { backgroundColor: colors.surfaceSubtle }]}>
+        {/* One letter in a fixed circle: it stops growing at large type to stay inside. */}
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          maxScale={largeTextScale}
+        >
+          {member.initial}
+        </HumText>
+      </View>
+      <View style={styles.rowText}>
+        <HumText type="row-title" color={colors.textPrimary}>
+          {member.name}
+        </HumText>
+        <HumText
+          type="meta"
+          color={working ? colors.textPrimary : colors.textSecondary}
+          mono={working}
+        >
+          {member.statusText}
+        </HumText>
+        {facts.length > 0 ? (
+          <MetaLine parts={facts} type="meta" color={colors.textSecondary} />
+        ) : null}
+      </View>
+    </>
+  );
+  return (
+    <View>
+      {/* Only a running, readable work order opens; Free and unknown don't. */}
+      {working ? (
+        <Press
+          label={label}
+          onPress={() => onOpen(status.orderId)}
+          style={look}
+        >
+          {body}
+          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+        </Press>
+      ) : (
+        <View accessible accessibilityLabel={spokenText(label)} style={look}>
+          {body}
+        </View>
+      )}
+      {jobs ? (
+        <HomeLink
+          label={jobs}
+          spoken={`${member.name}, ${jobs}`}
+          icon={blocked.length > 0 ? "warning" : undefined}
+          expanded={open}
+          onPress={() => setOpen(!open)}
+        />
+      ) : null}
+      {open
+        ? [...blocked, ...upcoming].map((row, i) => (
+            <WorkOrderRow
+              key={row.id}
+              row={row}
+              first={i === 0}
+              onOpen={onOpen}
+            />
+          ))
+        : null}
     </View>
   );
 }
@@ -785,14 +898,24 @@ function RequestsGroup({ section, actions }: GroupProps<"requests">) {
         </Card>
       </View>
     );
+  const { requestFilter } = actions;
+  const empty =
+    requestFilter?.value === "unread" && section.groups.length === 0
+      ? t("mobile.requests.mine.noUnread")
+      : section.firstUse;
   return (
     <View style={styles.section}>
       {section.quiet ? (
         <QuietLine text={section.quiet} spaceAbove={spacing.sm} />
       ) : null}
-      {section.firstUse ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {section.firstUse}
+      {requestFilter ? <RequestFilterSegments filter={requestFilter} /> : null}
+      {empty ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {empty}
         </HumText>
       ) : null}
       {section.groups.map((group) => (
@@ -879,19 +1002,11 @@ function ReviewGroup({ section, actions }: GroupProps<"review">) {
   if (section.quiet)
     return <QuietLine text={section.quiet} spaceAbove={spacing.lg} />;
   return (
-    <View style={styles.section}>
-      <Heading text={section.title} />
-      <Group>
-        {section.rows.map((row, i) => (
-          <WorkOrderRow
-            key={row.id}
-            row={{ ...row, meta: [row.reason] }}
-            first={i === 0}
-            onOpen={actions.onOpenWorkOrder}
-          />
-        ))}
-      </Group>
-    </View>
+    <ReviewCard
+      rows={section.rows}
+      lifted={section.lifted}
+      onOpen={actions.onOpenWorkOrder}
+    />
   );
 }
 
@@ -982,9 +1097,11 @@ function BacklogGroup({
                     name={line.tone === "amber" ? "warning" : "check"}
                     size={16}
                     color={
-                      line.tone === "amber"
-                        ? colors.amberText
-                        : colors.clearText
+                      line.tone !== "amber"
+                        ? colors.clearText
+                        : section.neutral
+                          ? colors.textSecondary
+                          : colors.amberText
                     }
                   />
                 ) : null}
@@ -1051,78 +1168,16 @@ function ComplianceGroup({
         />
       </Card>
     );
-  const { site } = answer;
-  if (section.lifted)
-    return (
-      <View style={styles.section}>
-        <NumberCard
-          site={site}
-          tone={section.tone}
-          lifted
-          sentence={homeDetail(site)}
-          more={null}
-        >
-          <SecondaryAction
-            label={complianceCopy.openReport}
-            onPress={actions.onOpenCompliance}
-          />
-        </NumberCard>
-        {notes}
-      </View>
-    );
-  const detail =
-    site.rate === null ? complianceCopy.nothingDue : homeDetail(site);
-  const target = site.target === null ? null : targetText(site.target);
   return (
-    <View style={styles.section}>
-      <Group>
-        <Press
-          label={[
-            complianceCopy.title,
-            section.period,
-            detail,
-            site.rate === null ? null : rateText(site.rate),
-            target,
-            stateText(site.state),
-          ]
-            .filter(Boolean)
-            .join(", ")}
-          onPress={actions.onOpenCompliance}
-          style={styles.row}
-        >
-          <View style={styles.rowText}>
-            <HumText type="row-title" color={colors.textPrimary}>
-              {complianceCopy.title}
-            </HumText>
-            {section.period ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {section.period}
-              </HumText>
-            ) : null}
-            <HumText type="body" color={colors.textSecondary}>
-              {detail}
-            </HumText>
-            {target ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {target}
-              </HumText>
-            ) : null}
-            <StateLine state={site.state} tone={section.tone} />
-          </View>
-          {site.rate === null ? null : (
-            <HumText
-              type="title-section"
-              color={colors.textPrimary}
-              style={styles.tabular}
-            >
-              {rateText(site.rate)}
-            </HumText>
-          )}
-          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
-        </Press>
-      </Group>
-      {notes}
-    </View>
+    <ComplianceCard
+      site={answer.site}
+      definition={answer.definition}
+      period={section.period}
+      tone={section.tone}
+      lifted={section.lifted}
+      onOpen={actions.onOpenCompliance}
+      notes={notes}
+    />
   );
 }
 
@@ -1131,6 +1186,13 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.lg },
   section: { gap: spacing.md },
   title: { gap: spacing.unit },
+  titleLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   tabular: { fontVariant: ["tabular-nums"] },
@@ -1169,27 +1231,12 @@ const styles = StyleSheet.create({
   },
   divided: { borderTopWidth: StyleSheet.hairlineWidth },
   rowText: { flex: 1, gap: 2 },
-  memberColumns: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    rowGap: spacing.md,
-    columnGap: spacing.sm,
-  },
-  // Four 72-wide columns fit a 375pt phone's card; names wrap inside one.
-  memberColumn: {
-    width: 72,
-    alignItems: "center",
-    gap: spacing.unit,
-    borderRadius: radius.md,
-  },
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
     paddingVertical: spacing.sm,
   },
-  memberText: { alignSelf: "stretch", gap: 2 },
-  centred: { textAlign: "center" },
   initial: {
     width: 40,
     height: 40,

@@ -12,6 +12,7 @@ import {
 } from "./report-builder.ts";
 import type { ReportContent } from "./report-edits.ts";
 import { fitReportPages } from "./report-pages.ts";
+import { settled } from "./settled.ts";
 
 const chartSettings = [
   "measure",
@@ -44,6 +45,8 @@ export interface ReportChanges {
   pages_changed?: true;
   /** Set when the period the charts share, or its comparison, differs. */
   dates_changed?: true;
+  /** Set when the combined records differ. */
+  combined_changed?: true;
 }
 
 /** One publication of a report: who made it, when, and what it changed. */
@@ -66,16 +69,6 @@ export interface ReportVersions {
   /** Ask for the ones before this revision; null at the end. */
   next: number | null;
 }
-
-/** The same text for the same value, whatever order its keys were stored in. */
-const settled = (value: unknown): string | undefined =>
-  JSON.stringify(value, (_key, each: unknown) =>
-    isObject(each)
-      ? Object.fromEntries(
-          Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)),
-        )
-      : each,
-  );
 
 function changedSettings(
   before: ReportDraftChart,
@@ -117,12 +110,15 @@ export function compareReportContent(
     settled(before.definition.pages) !== settled(after.definition.pages);
   const redated =
     settled(before.definition.dates) !== settled(after.definition.dates);
+  const recombined =
+    settled(before.definition.combined) !== settled(after.definition.combined);
   return {
     renamed_from: before.name === after.name ? null : before.name,
     rearranged: kept(was.keys()) !== kept(now.keys()),
     charts,
     ...(repaged && { pages_changed: true as const }),
     ...(redated && { dates_changed: true as const }),
+    ...(recombined && { combined_changed: true as const }),
   };
 }
 
@@ -148,7 +144,7 @@ export function suggestReportReplacements({
 
 /** Puts `chart` where the chart with its id was; its link passes only what it has. */
 export function replaceReportChart(
-  { charts, pages, dates }: ReportDraftDefinition,
+  { charts, pages, dates, combined }: ReportDraftDefinition,
   chart: ReportChart,
 ): ReportDraftDefinition {
   const next = charts.map((each) => (each.id === chart.id ? chart : each));
@@ -156,6 +152,7 @@ export function replaceReportChart(
     charts: next,
     ...(pages && { pages: fitReportPages(pages, next.map(placedReportChart)) }),
     ...(dates && { dates }),
+    ...(combined && { combined }),
   };
 }
 
@@ -215,6 +212,10 @@ function changesOf(value: unknown): ReportChanges | null {
     ...(value.dates_changed !== undefined &&
       bool(value.dates_changed, "changes.dates_changed") && {
         dates_changed: true as const,
+      }),
+    ...(value.combined_changed !== undefined &&
+      bool(value.combined_changed, "changes.combined_changed") && {
+        combined_changed: true as const,
       }),
   };
 }

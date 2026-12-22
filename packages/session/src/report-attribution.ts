@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/session";
 import {
   loggedTime,
+  type ReportAnswer,
   type ReportLabour,
   type ReportOrder,
 } from "./report-relationships.ts";
@@ -108,3 +109,18 @@ export function creditWork(
     ),
   };
 }
+
+/**
+ * Credits a report's work orders. Credit by time covers the same work orders
+ * and labour as its hours, so a route's time, which stays with its location,
+ * earns nothing in a report on some of its assets.
+ */
+export const creditReport = (
+  { work_orders, time }: Extract<ReportAnswer, { state: "available" }>,
+  method: CreditMethod,
+): WorkCredit =>
+  creditWork(
+    method === "logged" || method === "hours" ? time.work_orders : work_orders,
+    time.labour,
+    method,
+  );

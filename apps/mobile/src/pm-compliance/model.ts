@@ -1,4 +1,5 @@
 import {
+  openingPmComplianceView,
   type PmComplianceFilters,
   type PmComplianceRange,
   type PmComplianceScope,
@@ -52,6 +53,19 @@ export function summaryKey(
 ): string {
   const part = filters ? pmComplianceFiltersQuery(filters) : "";
   return part ? `${rangeKey(range)}?${part}` : rangeKey(range);
+}
+
+export const wholeSiteFilters = openingPmComplianceView.filters;
+
+export const partOfSite = (filters: PmComplianceFilters): boolean =>
+  pmComplianceFiltersQuery(filters) !== "";
+
+/** The filters a number was counted with. A row's own group names its field once. */
+export function cyclesFilters(
+  { group }: PmComplianceScope,
+  filters: PmComplianceFilters = wholeSiteFilters,
+): PmComplianceFilters {
+  return group.kind === "site" ? filters : { ...filters, [group.kind]: null };
 }
 
 export function opens(count: number): boolean {
@@ -108,6 +122,9 @@ export const startPick: RangePick = {
   asked: null,
   failed: null,
 };
+
+export const pickFrom = (range?: PmComplianceRange): RangePick =>
+  range ? { ...startPick, shown: range } : startPick;
 
 export function pickRange(
   pick: RangePick,

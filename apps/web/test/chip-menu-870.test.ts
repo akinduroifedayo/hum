@@ -56,7 +56,7 @@ describe("filter chip menu call sites", () => {
   it("each chip says whether it is a single or a multiple choice", () => {
     const sites: Record<string, { single: number; multiple: number }> = {
       "audit/AuditTrailPage.tsx": { single: 4, multiple: 1 },
-      "delivery-log/DeliveryLogPage.tsx": { single: 2, multiple: 1 },
+      "delivery-log/DeliveryLogPage.tsx": { single: 4, multiple: 1 },
       "conflicts/ReviewQueue.tsx": { single: 1, multiple: 0 },
       "work-orders/WorkOrdersPage.tsx": { single: 0, multiple: 1 },
     };

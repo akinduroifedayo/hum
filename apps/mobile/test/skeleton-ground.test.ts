@@ -99,6 +99,13 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
+    file: "ask/AskHum.tsx",
+    name: "Ask Hum",
+    proof:
+      /backgroundColor: colors\.canvas \}\]\}>(?:(?!backgroundColor:)[\s\S])*<SkeletonBars\b/,
+    ground: () => ["canvas"],
+  },
+  {
     file: "work-orders/PlannerWeekScreen.tsx",
     name: "Planner's week",
     proof: workOrderPage,

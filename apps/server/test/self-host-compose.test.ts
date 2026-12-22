@@ -110,6 +110,47 @@ test("self-host compose defines internal postgres and hum behind Caddy with runt
   assert.match(compose, /^volumes:\n[\s\S]*^\s+postgres_data:/m);
 });
 
+/** Fills in `${NAME:-other}` and `${NAME:+other}` as Compose does. */
+const filledIn = (text: string, env: Readonly<Record<string, string>>) =>
+  text.replace(
+    /\$\{(\w+):([-+])([^}]*)\}/g,
+    (_, name: string, kind: string, other: string) => {
+      const value = env[name] ?? "";
+      return kind === "-" ? value || other : value && other;
+    },
+  );
+
+const logoMount = (source: string) =>
+  [
+    "    volumes:",
+    "      - type: bind",
+    `        source: ${source}`,
+    "        target: /organisation-logos",
+    "        read_only: true",
+    "        bind:",
+    "          create_host_path: false",
+    "",
+  ].join("\n");
+
+test("self-host logos are off by default, on a host path that always exists", async () => {
+  const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
+  const off: Record<string, string>[] = [{}, { HUM_ORGANISATION_LOGO_DIR: "" }];
+  for (const env of off) {
+    const hum = filledIn(serviceBlock(compose, "hum"), env);
+    assert.match(hum, /^ {6}HUM_ORGANISATION_LOGO_DIR: *$/m);
+    assert.ok(hum.includes(logoMount("/dev/null")), hum);
+  }
+});
+
+test("self-host logos mount the chosen folder read-only and never create it", async () => {
+  const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
+  const hum = filledIn(serviceBlock(compose, "hum"), {
+    HUM_ORGANISATION_LOGO_DIR: "/srv/hum/logos",
+  });
+  assert.match(hum, /^ {6}HUM_ORGANISATION_LOGO_DIR: \/organisation-logos$/m);
+  assert.ok(hum.includes(logoMount("/srv/hum/logos")), hum);
+});
+
 test("self-host .env.example, .dockerignore, and README match", async () => {
   const envExample = await readFile(
     path.join(selfHostDir, ".env.example"),
@@ -120,6 +161,7 @@ test("self-host .env.example, .dockerignore, and README match", async () => {
   assert.match(envExample, /^HUM_OWNER_PASSWORD=$/m);
   assert.match(envExample, /^HUM_APP_PASSWORD=$/m);
   assert.match(envExample, /^HUM_SITE_ADDRESS=:80$/m);
+  assert.match(envExample, /^HUM_ORGANISATION_LOGO_DIR=$/m);
 
   const dockerignore = await readFile(
     path.join(repoRoot, ".dockerignore"),

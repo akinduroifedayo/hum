@@ -152,6 +152,7 @@ describe("schema contract", () => {
         "report_handover",
         "report_handover_line",
         "report_library_entry",
+        "report_overview_view",
         "report_run",
         "report_schedule",
         "report_snapshot",

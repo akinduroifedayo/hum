@@ -6,6 +6,8 @@ import {
   isReportCostChart,
   isReportPartsChart,
   isReportReliabilityChart,
+  type OpenedReportRun,
+  parseReportDefinition,
   previousReportResult,
   REPORT_PAGE_ROWS,
   type ReportChart,
@@ -584,6 +586,24 @@ export function createReportRuns({
   return {
     read,
 
+    /** The run and its settings, to show it as it was or prepare it again. */
+    async opened(
+      person: string,
+      site: string,
+      id: string,
+    ): Promise<OpenedReportRun | ReportRefusal> {
+      const run = await read(person, site, id);
+      if ("error" in run) return run;
+      const { rows } = await pool.query<{ definition: unknown }>(
+        `SELECT definition FROM report_run
+         WHERE id = $1 AND site_id = $2 AND hum_report_run_open(id, $3)`,
+        [id, site, person],
+      );
+      return rows[0]
+        ? { run, definition: parseReportDefinition(rows[0].definition) }
+        : NOT_FOUND;
+    },
+
     /** What the definition shows this person now, kept nowhere; null when they can't read it. */
     async live(
       person: string,
@@ -672,10 +692,15 @@ export function createReportRuns({
             site_id: site,
             person_id: person,
             report_id: plan.report_id,
-            from_home: source.kind === "home",
+            from_home: plan.repeats?.from_home ?? source.kind === "home",
             home_report_ids: plan.home_report_ids ?? [],
-            editors_only: source.kind === "draft" || source.kind === "version",
+            editors_only:
+              plan.repeats?.editors_only ??
+              (source.kind === "draft" || source.kind === "version"),
             published: plan.published,
+            reader_filters: plan.reader_filters
+              ? JSON.stringify(plan.reader_filters)
+              : null,
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

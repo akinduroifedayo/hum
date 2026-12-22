@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  filterRequests,
   type LabelRef,
   requestDescriptionProblem,
   type SiteRequest,
@@ -15,7 +16,8 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { WideButton } from "../asset-types/ui";
+import type { AskParts } from "../ask/AskHum";
+import { Segments, WideButton } from "../asset-types/ui";
 import { noSite } from "../auth/copy.ts";
 import { TextButton } from "../auth/ui";
 import { PhoneRequesterMessages } from "../comments/Thread";
@@ -40,6 +42,7 @@ import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { deleteFile } from "../work-orders/media-files.ts";
+import type { RequestFilterControl } from "./filter.ts";
 import { shownLinkedStatus } from "./linked.ts";
 import { discardQueuedRequest, type QueuedRequest } from "./offline.ts";
 import {
@@ -159,6 +162,31 @@ export function MyRequestsEntry({
   );
 }
 
+/** `All | Unread · 2`, on a Requester's Home and My requests. */
+export function RequestFilterSegments({
+  filter,
+}: {
+  filter: RequestFilterControl;
+}) {
+  return (
+    <Segments
+      label={t("mobile.requests.mine.filterLabel")}
+      choices={[
+        { value: "all", label: t("mobile.requests.mine.filterAll") },
+        {
+          value: "unread",
+          label: t("mobile.requests.mine.filterUnread", {
+            count: filter.unread.size,
+          }),
+        },
+      ]}
+      value={filter.value}
+      onChange={filter.onChange}
+      stackLarge
+    />
+  );
+}
+
 /** My requests as the Requests tab's root (#857), not a page over Home. */
 export interface RequestsRoot {
   /** The shell's pinned bar, drawn while the list shows. */
@@ -180,8 +208,12 @@ export function MyRequests({
   onClose,
   scanFab,
   root,
+  ask,
+  filter,
 }: {
   data: PhoneMyRequests;
+  ask?: AskParts | null;
+  filter?: RequestFilterControl | undefined;
   /** The request a Today row opened the page on (#861): Back from it leaves. */
   initial?: string;
   /** Leaves the page; a tab root has nothing to leave to. */
@@ -217,6 +249,14 @@ export function MyRequests({
     })),
   ].sort((a, b) => b.time.localeCompare(a.time));
   const active = rows.find(({ request }) => request.id === opened);
+  const shown = filter
+    ? filterRequests(
+        rows.map((row) => ({ id: row.request.id, row })),
+        filter.value,
+        filter.unread,
+        opened,
+      ).map(({ row }) => row)
+    : rows;
   const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
   const leaves = active !== undefined && active.request.id === initial;
   const back = () => (active && !leaves ? setOpened(null) : onClose?.());
@@ -227,25 +267,29 @@ export function MyRequests({
       {root && !active ? (
         root.bar
       ) : (
-        <ScreenBar
-          kind="screen"
-          title={
-            titleInBody
-              ? null
-              : active
-                ? (active.place?.name ?? words.thisLabel)
-                : words.title
-          }
-          back={{
-            label:
-              active && !leaves
-                ? words.title
-                : siteId === null
-                  ? noSite.title
-                  : tabLabels.home,
-            onPress: back,
-          }}
-        />
+        <>
+          <ScreenBar
+            kind="screen"
+            title={
+              titleInBody
+                ? null
+                : active
+                  ? (active.place?.name ?? words.thisLabel)
+                  : words.title
+            }
+            back={{
+              label:
+                active && !leaves
+                  ? words.title
+                  : siteId === null
+                    ? noSite.title
+                    : tabLabels.home,
+              onPress: back,
+            }}
+            trailing={ask?.trigger(true)}
+          />
+          {ask?.strip}
+        </>
       )}
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -278,13 +322,24 @@ export function MyRequests({
             {words.title}
           </HumText>
         ) : null}
-        {rows.length === 0 ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {words.empty}
+        {filter ? (
+          <View style={styles.filter}>
+            <RequestFilterSegments filter={filter} />
+          </View>
+        ) : null}
+        {shown.length === 0 ? (
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            accessibilityLiveRegion="polite"
+          >
+            {filter?.value === "unread"
+              ? t("mobile.requests.mine.noUnread")
+              : words.empty}
           </HumText>
         ) : (
           <LocalList
-            rows={rows}
+            rows={shown}
             key={siteId}
             name={words.title}
             text={(row) => [row.request.description, row.place?.name].join(" ")}
@@ -913,6 +968,7 @@ const styles = StyleSheet.create({
   hidden: { display: "none" },
   body: { paddingHorizontal: screenMargin, paddingTop: spacing.lg },
   listTitle: { marginBottom: spacing.md },
+  filter: { marginBottom: spacing.md },
   rootBody: { paddingTop: 0 },
   row: {
     alignItems: "center",

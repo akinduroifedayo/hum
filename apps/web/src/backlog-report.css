@@ -80,6 +80,26 @@ button.blg-row {
     background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   }
 }
+.blg-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  margin: 0 var(--space-lg) var(--space-sm);
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--tab-current-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .blg-ask:hover {
+    background: var(--tab-current-bg);
+  }
+}
 
 .blg-table th,
 .blg-table td {
@@ -114,6 +134,9 @@ button.blg-row {
   }
   .blg-row {
     padding-inline: var(--space-lg);
+  }
+  .blg-ask {
+    margin-inline: var(--space-sm);
   }
   .blg-plot .hum-chart,
   .blg-plain {

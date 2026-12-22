@@ -1,4 +1,5 @@
 import {
+  parseOpenedReportRun,
   parseReportDeletion,
   parseReportDraftReply,
   parseReportEvidencePage,
@@ -88,9 +89,11 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
         { method: "PUT", body: draft },
         parseSavedReportDraft,
       ),
-    discardDraft: (site: string, id: string) =>
+    /** Discards only this revision; `changed` means a newer one was kept. */
+    discardDraft: (site: string, id: string, revision: number) =>
       call(
-        at(site, "report-drafts", id),
+        // i18n-ignore: an API path
+        `${at(site, "report-drafts", id)}?revision=${revision}`,
         { method: "DELETE" },
         () => undefined,
       ),
@@ -189,6 +192,13 @@ export function createReportBuilderApi(fetchImpl: Fetch = humFetch) {
       ),
     run: (site: string, id: string) =>
       call(at(site, "report-runs", id), { method: "GET" }, parseReportRun),
+    /** A run with its settings, to show it without the report it came from. */
+    opened: (site: string, id: string) =>
+      call(
+        at(site, "report-runs", id, "opened"),
+        { method: "GET" },
+        parseOpenedReportRun,
+      ),
     evidence: (
       site: string,
       id: string,

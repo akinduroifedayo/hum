@@ -1,0 +1,76 @@
+/* Combined records in a report (DESIGN.md "M5 · Reports, Home and Ask Hum"). */
+.rc-section,
+.rc-card,
+.rc-result,
+.rc-plots,
+.rc-credit,
+.rc-scope {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.rc-section > h2,
+.rc-card :is(h3, h4) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rc-card {
+  box-sizing: border-box;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  background: var(--bg-sheet);
+}
+.rc-card.is-selected {
+  border-color: var(--signal-focus);
+}
+.rc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.rc-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+  gap: var(--space-md);
+  margin: 0;
+}
+.rc-totals dt,
+.rc-totals span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.rc-totals dd {
+  display: grid;
+  margin: 0;
+}
+.rc-totals strong {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.rc-table td {
+  font-variant-numeric: tabular-nums;
+}
+.rc-records {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-records > li {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+.rc-value {
+  display: grid;
+  gap: var(--space-sm);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .rc-records > li,
+  .rc-card .rb-text-btn {
+    min-height: 44px;
+  }
+}

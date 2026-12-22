@@ -7,6 +7,7 @@ import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import {
   newReportChart,
   parseReportExport,
+  parseReportExportEntries,
   parseReportRun,
   type ReportDefinition,
   startReportPages,
@@ -430,6 +431,111 @@ it("checks access again at each retrieval, and clears the files of a run that en
     [run],
   );
   assert.deepEqual(stored.rows, [{ state: "expired", content: null }]);
+});
+
+const listed = async (who: Who, run: string) => {
+  const res = await send(who, "GET", `${north}/report-runs/${run}/exports`);
+  assert.equal(res.status, 200);
+  return parseReportExportEntries(await res.json());
+};
+const idIn = (path: string) => path.split("/").at(-1) ?? "";
+
+it("lists a run's files for its person from any browser, without cancelled ones", async () => {
+  const definition = twoCharts();
+  const run = await ready("owner", preview(definition));
+  const charts = chartIds(definition);
+  assert.deepEqual(await listed("owner", run), []);
+  const summary = idIn(await made("owner", run, charts));
+  const { exports, drawing, release } = heldExports();
+  const dropped = pdfOf(charts);
+  await exports.start(owner, north, run, dropped);
+  await drawing;
+  await exports.cancel(owner, north, run, dropped.id);
+  release();
+  await exports.idle();
+  const detail = idIn(
+    await made("owner", run, charts.slice(0, 1), { format: "detail_csv" }),
+  );
+
+  const entry = { handoff: "download", handover: null };
+  assert.deepEqual(await listed("owner", run), [
+    {
+      id: detail,
+      format: "detail_csv",
+      ...entry,
+      left_out: charts.slice(1),
+    },
+    { id: summary, format: "summary_csv", ...entry, left_out: [] },
+  ]);
+  const at = `report-runs/${run}/exports`;
+  await refused(
+    await send("reader", "GET", `${north}/${at}`),
+    404,
+    "not_found",
+  );
+  await refused(await send("admin", "GET", `${north}/${at}`), 404, "not_found");
+  await refused(await send("owner", "GET", `${south}/${at}`), 404, "not_found");
+});
+
+it("lists no files once the report is lost, and says they expired if it returns", async () => {
+  const { grant, source, charts } = await sharedReport();
+  const run = await ready("reader", source);
+  const path = await made("reader", run, charts);
+  const at = `${north}/report-runs/${run}/exports`;
+  assert.equal((await send("owner", "DELETE", grant)).status, 200);
+  await refused(await send("reader", "GET", at), 404, "not_found");
+
+  await send("owner", "PUT", grant, { access: "viewer" });
+  assert.deepEqual(
+    (await listed("reader", run)).map(({ id }) => id),
+    [idIn(path)],
+  );
+  const old = parseReportExport(
+    await (await send("reader", "GET", path)).json(),
+  );
+  assert.equal(old.state, "expired");
+});
+
+it("keeps a repeated run tied to the report it came from", async () => {
+  const { id, grant, source, charts } = await sharedReport();
+  const first = await ready("reader", source);
+  const again = await ready("reader", { kind: "run", run_id: first });
+  const kept = await h.pool.query<{ report_id: string; published: boolean }>(
+    "SELECT report_id, published FROM report_run WHERE id = $1",
+    [again],
+  );
+  assert.deepEqual(kept.rows, [{ report_id: id, published: false }]);
+  const path = await made("reader", again, charts);
+
+  assert.equal((await send("owner", "DELETE", grant)).status, 200);
+  await refused(await fileAt("reader", path), 404, "not_found");
+  for (const run_id of [first, again]) {
+    const repeated = await send("reader", "POST", `${north}/report-runs`, {
+      id: randomUUID(),
+      source: { kind: "run", run_id },
+    });
+    await refused(repeated, 404, "not_found");
+  }
+});
+
+it("keeps a repeated draft run from an editor who became a viewer", async () => {
+  const report = await sharedReport("editor");
+  const draft = randomUUID();
+  await send("reader", "PUT", `${north}/report-drafts/${draft}`, {
+    report_id: report.id,
+    base: 1,
+    revision: 0,
+    name: "Unpublished repeat",
+    definition: report.definition,
+  });
+  const first = await ready("reader", { kind: "draft", draft_id: draft });
+  const again = await ready("reader", { kind: "run", run_id: first });
+  await send("owner", "PUT", report.grant, { access: "viewer" });
+  await refused(
+    await send("reader", "GET", `${north}/report-runs/${again}/opened`),
+    404,
+    "not_found",
+  );
 });
 
 it("drops a file whose reader lost the report while it was made", async () => {

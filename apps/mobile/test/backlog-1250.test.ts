@@ -271,8 +271,20 @@ function screen(
   });
   return {
     opened,
-    async show({ online = true, covered = false } = {}) {
+    async show({
+      online = true,
+      covered = false,
+      backLabel,
+      ask,
+    }: {
+      online?: boolean;
+      covered?: boolean;
+      backLabel?: string;
+      ask?: { trigger: () => unknown; strip: unknown };
+    } = {}) {
       const props = {
+        backLabel,
+        ask,
         store,
         siteName: "Example Bottling",
         timeZone: "America/Chicago",
@@ -395,19 +407,43 @@ describe("the phone's Backlog page", () => {
     );
   });
 
-  it("labels the work order's way back Backlog, from Home's page and the Reports tab", () => {
+  it("names the tab it opened over on its own way back", async () => {
+    const page = screen(phone().store);
+    const label = async (backLabel?: string) => {
+      const [pushed] = named(await page.show({ backLabel }), "PushedPage");
+      assert.ok(pushed);
+      return (pushed.back as { label: string }).label;
+    };
+    assert.equal(await label(), "Home");
+    assert.equal(await label("Reports"), "Reports");
+  });
+
+  it("keeps Ask Hum on its bar over either tab", async () => {
+    const page = screen(phone().store);
+    const ask = { trigger: () => "Ask Hum", strip: "Minimized" };
+    for (const backLabel of ["Home", "Reports"]) {
+      const pages = named(await page.show({ backLabel, ask }), "PushedPage");
+      assert.equal(pages.length, 1);
+      assert.partialDeepStrictEqual(pages[0], {
+        back: { label: backLabel },
+        trailing: "Ask Hum",
+        underBar: "Minimized",
+      });
+    }
+  });
+
+  it("labels the work order's way back Backlog, or Reports from the overview", () => {
     const shell = readFileSync(
       new URL("../src/shell/PhoneShell.tsx", import.meta.url),
       "utf8",
     );
     assert.match(
       shell,
-      /const backlogView = [\s\S]*?setWorkOrderOpen\(\{\s*kind: "page",\s*id,\s*returnLabel: backlogCopy\.title,\s*\}\)/,
+      /const backlogView = [\s\S]*?setWorkOrderOpen\(\{\s*kind: "page",\s*id,\s*returnLabel: backlogOpen \? backlogCopy\.title : tabLabels\.reports,\s*\}\)/,
     );
-    assert.match(shell, /<BacklogScreen[^>]*\{\.\.\.backlogView\}/);
     assert.match(
       shell,
-      /tab === "reports" \? \(\s*backlogView \? \([\s\S]{0,120}<BacklogBody \{\.\.\.backlogView\} \/>/,
+      /<BacklogScreen[^>]*\{\.\.\.backlogView\}[^>]*backLabel=\{tabLabels\[tab\]\}/,
     );
   });
 });

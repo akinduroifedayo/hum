@@ -27,8 +27,11 @@ import {
   reportEvidencePage,
   reportFromTemplate,
   reportPresentations,
+  reportRecordFilters,
   reportTemplateOf,
+  resolveReportDefinition,
   showReportChartAs,
+  startReportPages,
 } from "../src/index.ts";
 
 const id = (n: number) =>
@@ -302,6 +305,129 @@ describe("projecting a chart", () => {
     );
     assert.equal(nothing.total.value, null);
     assert.deepEqual(nothing.gaps, [{ kind: "nothing_due" }]);
+  });
+
+  it("keeps a PM chart to its location and plan, in the figure and its evidence", () => {
+    const placed = (
+      n: number,
+      outcome: PmComplianceCycle["outcome"],
+      location: { id: string; name: string } | null,
+    ): PmComplianceCycle => {
+      const made = cycle(n, outcome, null);
+      return { ...made, asset: { ...made.asset, location } };
+    };
+    const line = { id: LINE_3, name: "Line 3" };
+    const answer = {
+      ...compliance([
+        placed(1, "on_time", line),
+        placed(2, "late", line),
+        placed(3, "on_time", null),
+      ]),
+      target: 90,
+    };
+    const shown = (filters: object) => {
+      const chart = pmChart({
+        filters: { asset: null, crew: null, ...filters },
+      });
+      const result = reportComplianceResult(
+        chart,
+        "2026-12-22T08:00:00.000Z",
+        answer,
+      );
+      const { scope, total } = projectReportChart(result);
+      return [
+        reportEvidence(result).map(({ pm }) => pm.number),
+        total.value,
+        scope,
+        result.compliance.target,
+      ];
+    };
+    assert.deepEqual(shown({}), [["PM-1", "PM-2", "PM-3"], 67, "site", 90]);
+    assert.deepEqual(shown({ location: LINE_3 }), [
+      ["PM-1", "PM-2"],
+      50,
+      "subset",
+      undefined,
+    ]);
+    assert.deepEqual(shown({ location: "none" }), [
+      ["PM-3"],
+      100,
+      "subset",
+      undefined,
+    ]);
+    assert.deepEqual(shown({ plan: id(202) }), [
+      ["PM-2"],
+      0,
+      "subset",
+      undefined,
+    ]);
+    assert.deepEqual(shown({ location: "none", plan: id(202) }), [
+      [],
+      null,
+      "subset",
+      undefined,
+    ]);
+  });
+});
+
+describe("a PM chart's location and plan", () => {
+  const plain = pmChart({ id: id(1) });
+  const chosen = {
+    ...plain,
+    filters: { ...plain.filters, location: LINE_3, plan: id(201) },
+  };
+
+  it("reads whole, and refuses what isn't a record", () => {
+    for (const filters of [
+      plain.filters,
+      chosen.filters,
+      { ...plain.filters, location: "none" },
+      { ...plain.filters, plan: null },
+    ]) {
+      const definition = { charts: [{ ...plain, filters }] };
+      assert.deepEqual(parseReportDefinition(definition), definition);
+    }
+    for (const change of [
+      { plan: "none" },
+      { plan: "PM-1" },
+      { location: "Line 3" },
+      { storeroom: null },
+    ])
+      refuses(
+        () =>
+          parseReportDefinition({
+            charts: [{ ...plain, filters: { ...plain.filters, ...change } }],
+          }),
+        "filters",
+      );
+  });
+
+  it("are records the site must have, and a template asks for them again", () => {
+    assert.deepEqual(reportRecordFilters(chosen), [
+      { field: "location", id: LINE_3 },
+      { field: "plan", id: id(201) },
+    ]);
+    const template = reportTemplateOf({ charts: [chosen] }, randomUUID);
+    assert.deepEqual(parseReportTemplateDefinition(template), template);
+    assert.deepEqual(
+      template.choose.map(({ field }) => field),
+      ["location", "plan"],
+    );
+  });
+
+  it("leave a chart saved without them alone when a report shares a location", () => {
+    const charts = [plain, backlogChart("backlog_count")];
+    const shared = resolveReportDefinition({
+      charts,
+      pages: {
+        ...startReportPages(charts, randomUUID),
+        filters: [{ field: "location", value: LINE_3, except: [] }],
+      },
+    });
+    assert.deepEqual(shared.charts[0], plain);
+    assert.partialDeepStrictEqual(shared.charts[1], {
+      filters: { location: LINE_3 },
+    });
   });
 });
 

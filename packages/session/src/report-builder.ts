@@ -30,6 +30,7 @@ import {
   pmComplianceCycleId,
   pmComplianceCycles,
   pmComplianceTotals,
+  pmComplianceWholeSite,
 } from "./pm-compliance.ts";
 import {
   type PmComplianceCyclesAnswer,
@@ -55,6 +56,11 @@ import {
   reportChartProblems,
   reportTemplateChartOptions,
 } from "./report-chart-options.ts";
+import {
+  isPortableCombination,
+  parseReportCombinations,
+  type ReportCombination,
+} from "./report-combination.ts";
 import {
   MAINTENANCE_COST_MEASURES,
   type MaintenanceCost,
@@ -200,8 +206,15 @@ export type ReportGroup =
   (typeof REPORT_MEASURES)[ReportMeasure]["groups"][number];
 /** What a pivot may group by: downtime also splits by day, shift and cause. */
 export type ReportPivotField = ReportGroup | DowntimeField;
+const complianceOwnFilters = ["location", "plan"] as const;
+type ComplianceOwnFilter = (typeof complianceOwnFilters)[number];
+/**
+ * A record a chart's filter can name. A PM compliance chart has `location` and
+ * `plan` only when it was made with them, so a shared filter reaches no other.
+ */
 export type ReportRecordField =
-  (typeof REPORT_MEASURES)[ReportMeasure]["records"][number];
+  | (typeof REPORT_MEASURES)[ReportMeasure]["records"][number]
+  | ComplianceOwnFilter;
 export type ReportPresentation = "headline" | "bar" | "table";
 
 type BacklogMeasures = keyof typeof BACKLOG_MEASURES;
@@ -254,7 +267,7 @@ interface BacklogChartSettings {
 
 interface DatedChartSettings<M extends DatedMeasure> {
   readonly measure: M;
-  /** Record ids; `crew` may also be `none`, for cycles with no crew. */
+  /** Record ids; a PM chart's `crew` and `location` may also be `none`, for cycles without one. */
   readonly filters: {
     readonly [Field in Capability<M>["filters"][number]]: string | null;
   };
@@ -265,7 +278,9 @@ interface DatedChartSettings<M extends DatedMeasure> {
   };
   readonly columns: readonly Capability<M>["columns"][number][];
 }
-type ComplianceChartSettings = DatedChartSettings<"pm_compliance">;
+type ComplianceChartSettings = DatedChartSettings<"pm_compliance"> & {
+  readonly filters: { readonly [Field in ComplianceOwnFilter]?: string | null };
+};
 type ReliabilityChartSettings = DatedChartSettings<ReliabilityMeasure> &
   Pick<ReliabilityChart, "filters">;
 type CostChartSettings = DatedChartSettings<MaintenanceCostMeasure>;
@@ -329,6 +344,8 @@ export interface ReportDefinition {
   readonly pages?: ReportPages;
   /** The period its charts share and what to compare it with, once chosen. */
   readonly dates?: ReportDashboardDates;
+  /** Combined records, each with its own dates and filters. Left out when none. */
+  readonly combined?: readonly ReportCombination[];
 }
 
 /**
@@ -351,6 +368,7 @@ export interface ReportDraftDefinition {
   readonly charts: readonly ReportDraftChart[];
   readonly pages?: ReportPages;
   readonly dates?: ReportDashboardDates;
+  readonly combined?: readonly ReportCombination[];
 }
 
 /** A record the template's reader picks at their own site. */
@@ -366,6 +384,13 @@ export interface ReportTemplateDefinition extends ReportDefinition {
 /** A named view's own settings for some of its report's charts. */
 export interface ReportViewDefinition {
   readonly charts: readonly ({ readonly id: string } & ReportChartSettings)[];
+}
+
+/** A reader's own unsaved changes to a published report. */
+export interface ReportReaderFilters {
+  readonly view: ReportViewDefinition;
+  /** Shared dates in place of the report's own; null keeps them. */
+  readonly dates: ReportDashboardDates | null;
 }
 
 interface Saved<Definition> {
@@ -533,15 +558,25 @@ function datedParts<Sort extends string, Column extends string>(
 function complianceSettings(
   given: Record<string, unknown>,
 ): ComplianceChartSettings {
-  const filters = exactly(given.filters, ["asset", "crew"], "filters");
+  const own = complianceOwnFilters.filter(
+    (field) => isObject(given.filters) && Object.hasOwn(given.filters, field),
+  );
+  const filters = exactly<"asset" | "crew" | ComplianceOwnFilter>(
+    given.filters,
+    ["asset", "crew", ...own],
+    "filters",
+  );
+  const idOrNone = (value: unknown) =>
+    value === NO_CREW ? NO_CREW : uuidOrNull(value, "filters");
   return {
     measure: "pm_compliance",
     filters: {
       asset: uuidOrNull(filters.asset, "filters"),
-      crew:
-        filters.crew === NO_CREW
-          ? NO_CREW
-          : uuidOrNull(filters.crew, "filters"),
+      crew: idOrNone(filters.crew),
+      ...(own.includes("location") && { location: idOrNone(filters.location) }),
+      ...(own.includes("plan") && {
+        plan: uuidOrNull(filters.plan, "filters"),
+      }),
     },
     ...datedParts(given, REPORT_MEASURES.pm_compliance),
   };
@@ -815,12 +850,17 @@ const lacksDates = ({ charts, dates }: ReportDraftDefinition): boolean =>
 function definitionOf<T extends ReportDraftChart>(
   value: unknown,
   read: (each: unknown) => T,
-): { charts: T[]; pages?: ReportPages; dates?: ReportDashboardDates } {
-  const has = (key: "pages" | "dates") =>
+): {
+  charts: T[];
+  pages?: ReportPages;
+  dates?: ReportDashboardDates;
+  combined?: ReportCombination[];
+} {
+  const has = (key: "pages" | "dates" | "combined") =>
     isObject(value) && Object.hasOwn(value, key);
   const given = exactly(
     value,
-    ["charts", ...(["pages", "dates"] as const).filter(has)],
+    ["charts", ...(["pages", "dates", "combined"] as const).filter(has)],
     "definition",
   );
   const charts = chartsOf(given.charts, read);
@@ -831,6 +871,9 @@ function definitionOf<T extends ReportDraftChart>(
     }),
     ...(has("dates") && {
       dates: inField("dates", () => parseReportDates(given.dates)),
+    }),
+    ...(has("combined") && {
+      combined: parseReportCombinations(given.combined),
     }),
   };
   if (lacksDates(definition)) throw new ReportProblem("dates");
@@ -854,6 +897,7 @@ export function resolvedReportDefinition({
   charts,
   pages,
   dates,
+  combined,
 }: ReportDraftDefinition): ReportDefinition | null {
   const resolved = charts.flatMap((chart) =>
     isUnresolvedReportChart(chart) ? [] : [chart],
@@ -863,6 +907,7 @@ export function resolvedReportDefinition({
         charts: resolved,
         ...(pages && { pages }),
         ...(dates && { dates }),
+        ...(combined && { combined }),
       }
     : null;
 }
@@ -882,7 +927,13 @@ export function parseReportTemplateDefinition(
 ): ReportTemplateDefinition {
   if (!isObject(value)) throw new ReportProblem("definition");
   const { choose: asked, ...rest } = value;
-  const { charts, pages, dates } = parseReportDefinition(rest);
+  const { charts, pages, dates, combined } = parseReportDefinition(rest);
+  if (
+    combined?.some(
+      (each) => each.title !== null || !isPortableCombination(each),
+    )
+  )
+    throw new ReportProblem("combined");
   if (
     pages &&
     JSON.stringify(pages) !== JSON.stringify(blankReportPages(pages))
@@ -912,6 +963,7 @@ export function parseReportTemplateDefinition(
     charts,
     ...(pages && { pages }),
     ...(dates && { dates }),
+    ...(combined && { combined }),
     choose: unique(choose, (each) => `${each.chart}:${each.field}`, "choose"),
   };
 }
@@ -933,6 +985,16 @@ export function parseReportViewDefinition(
       ({ id }) => id,
       "charts",
     ),
+  };
+}
+
+export function parseReportReaderFilters(value: unknown): ReportReaderFilters {
+  const given = exactly(value, ["view", "dates"], "source");
+  const { dates } = given;
+  return {
+    view: parseReportViewDefinition(given.view),
+    dates:
+      dates === null ? null : inField("dates", () => parseReportDates(dates)),
   };
 }
 
@@ -1176,15 +1238,23 @@ type Filtered = Pick<ReportChartSettings, "measure" | "filters">;
 
 const recordFields = ({
   measure,
-}: Pick<Filtered, "measure">): readonly ReportRecordField[] =>
-  REPORT_MEASURES[measure].records;
+  filters,
+}: Filtered): readonly ReportRecordField[] =>
+  measure === "pm_compliance"
+    ? [
+        ...REPORT_MEASURES.pm_compliance.records,
+        ...complianceOwnFilters.filter((field) =>
+          Object.hasOwn(filters, field),
+        ),
+      ]
+    : REPORT_MEASURES[measure].records;
 
 function filterAt(chart: Filtered, field: ReportRecordField): string | null {
   const filters: ChartFilters = chart.filters;
   return filters[field] ?? null;
 }
 
-/** The records a chart's filters name; `No crew` names none. */
+/** The records a chart's filters name; `No crew` and `No location` name none. */
 export const reportRecordFilters = (
   chart: Filtered,
 ): { field: ReportRecordField; id: string }[] =>
@@ -1269,7 +1339,7 @@ export const reportDefinitionRecords = ({
 
 /** Gives copied charts new ids, and the pages that place them the same ones. */
 export function duplicateReport(
-  { charts, pages, dates }: ReportDefinition,
+  { charts, pages, dates, combined }: ReportDefinition,
   newId: () => string,
 ): ReportDefinition {
   const ids = new Map(charts.map(({ id }) => [id, newId()]));
@@ -1280,21 +1350,29 @@ export function duplicateReport(
     })),
     ...(pages && { pages: copyReportPages(pages, ids, newId) }),
     ...(dates && { dates }),
+    ...(combined && {
+      combined: combined.map((each) => ({ ...each, id: newId() })),
+    }),
   };
 }
 
 /**
  * Drops every record, title, written block, link and chart identity the
  * report had. A shared record filter is asked for again on each chart.
+ * Combined records that use one site's own fields stay behind: without those
+ * fields they would answer a wider question.
  */
 export function reportTemplateOf(
   definition: ReportDefinition,
   newId: () => string,
 ): ReportTemplateDefinition {
-  const { charts, pages, dates } = duplicateReport(
+  const { charts, pages, dates, combined } = duplicateReport(
     resolveReportDefinition(definition),
     newId,
   );
+  const portable = (combined ?? [])
+    .filter(isPortableCombination)
+    .map((each) => ({ ...each, title: null }));
   const choose: ReportTemplateChoice[] = [];
   return {
     charts: charts.map((chart) => {
@@ -1307,6 +1385,7 @@ export function reportTemplateOf(
     }),
     ...(pages && { pages: blankReportPages(pages) }),
     ...(dates && { dates }),
+    ...(portable.length > 0 && { combined: portable }),
     choose,
   };
 }
@@ -1392,6 +1471,13 @@ export function applyReportView(
     ? viewed
     : null;
 }
+
+/** The report as its reader's changes show it; null once they no longer fit it. */
+export const applyReaderFilters = (
+  definition: ReportDefinition,
+  { view, dates }: ReportReaderFilters,
+): ReportDefinition | null =>
+  applyReportView(dates ? { ...definition, dates } : definition, view);
 
 /** Set when a result holds only its chart's first rows. */
 export interface ReportPage {
@@ -1544,13 +1630,16 @@ export function reportComplianceResult(
   at: string,
   compliance: PmComplianceCyclesAnswer,
 ): ReportComplianceResult {
-  const { asset, crew } = chart.filters;
+  const { asset, crew, location = null, plan = null } = chart.filters;
   const filter: PmComplianceFilter = {};
   if (asset !== null) filter.asset = asset;
   if (crew !== null) filter.crew = crew === NO_CREW ? null : crew;
+  if (location !== null)
+    filter.location = location === NO_CREW ? null : location;
+  if (plan !== null) filter.plan = plan;
   const key = cycleKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
-  const wholeSite = asset === null && crew === null;
+  const wholeSite = pmComplianceWholeSite(filter);
   return {
     source: "pm_compliance",
     chart,
@@ -2474,18 +2563,27 @@ export interface ReportRun {
   results: ReportResult[] | null;
 }
 
+/** A run with the settings it was prepared from. */
+export interface OpenedReportRun {
+  run: ReportRun;
+  definition: ReportDefinition;
+}
+
 /**
  * An unsaved definition to preview, the person's own Home widgets and report
- * pins by id, a draft, a past version, or a saved report and maybe one view of
- * it. Preview changes to a saved report from its draft: only then do the
- * results go when the right to edit the report does.
+ * pins by id, a draft, a past version, an earlier run of theirs to repeat, or
+ * a saved report, maybe with one view of it or its reader's unsaved filters.
+ * Preview changes to a saved report from its draft: only then do the results
+ * go when the right to edit the report does.
  */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
   | { kind: "home"; widgets: readonly string[] }
   | { kind: "draft"; draft_id: string }
   | { kind: "version"; report_id: string; revision: number }
-  | { kind: "report"; report_id: string; view_id: string | null };
+  | { kind: "run"; run_id: string }
+  | { kind: "report"; report_id: string; view_id: string | null }
+  | { kind: "filtered"; report_id: string; filters: ReportReaderFilters };
 
 export interface StartReportRun {
   id: string;
@@ -2501,9 +2599,21 @@ function runSourceOf(value: unknown): ReportRunSource {
       view_id: uuidOrNull(given.view_id, "source"),
     };
   }
+  if (isObject(value) && value.kind === "filtered") {
+    const given = exactly(value, ["kind", "report_id", "filters"], "source");
+    return {
+      kind: "filtered",
+      report_id: uuidOf(given.report_id, "source"),
+      filters: parseReportReaderFilters(given.filters),
+    };
+  }
   if (isObject(value) && value.kind === "draft") {
     const { draft_id } = exactly(value, ["kind", "draft_id"], "source");
     return { kind: "draft", draft_id: uuidOf(draft_id, "source") };
+  }
+  if (isObject(value) && value.kind === "run") {
+    const { run_id } = exactly(value, ["kind", "run_id"], "source");
+    return { kind: "run", run_id: uuidOf(run_id, "source") };
   }
   if (isObject(value) && value.kind === "home") {
     const given = exactly(value, ["kind", "widgets"], "source");
@@ -2567,5 +2677,13 @@ export function parseReportRun(body: unknown): ReportRun {
     started_at: timeOf(body.started_at, "run.started_at"),
     finished_at,
     results,
+  };
+}
+
+export function parseOpenedReportRun(body: unknown): OpenedReportRun {
+  if (!isObject(body)) throw new SessionViewError("run is not an object");
+  return {
+    run: parseReportRun(body.run),
+    definition: parseReportDefinition(body.definition),
   };
 }

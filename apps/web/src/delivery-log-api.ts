@@ -1,4 +1,9 @@
-import { isNotificationKind, type NotificationKind } from "@hum/session";
+import {
+  isNotificationKind,
+  type NotificationKind,
+  parseReportCadence,
+  type ReportCadence,
+} from "@hum/session";
 import * as api from "./api-call.ts";
 
 /**
@@ -29,7 +34,7 @@ export const deliveryRecordKinds = [
 export type DeliveryRecordKind = (typeof deliveryRecordKinds)[number];
 
 export interface DeliveryRecordTarget {
-  kind: DeliveryRecordKind;
+  kind: DeliveryRecordKind | "report";
   id: string;
 }
 
@@ -102,9 +107,21 @@ export interface EmailDeliveryEntry extends DeliverySend {
   failure: EmailFailure | null;
   /** Hum's check before the first attempt stopped it, not the mail service being off. */
   stopped: boolean;
+  /** One of the page's `schedules`; null when the Admin can't open its report. */
+  schedule_id: string | null;
 }
 
 export type DeliveryEntry = PushDeliveryEntry | EmailDeliveryEntry;
+
+/** A report schedule with emails in the log, for a report the Admin can open. */
+export interface DeliverySchedule {
+  id: string;
+  report_id: string;
+  report_name: string;
+  cadence: ReportCadence;
+  /** `HH:MM` on the site's clock. */
+  time: string;
+}
 
 export interface DeliveryLogPage {
   entries: DeliveryEntry[];
@@ -115,6 +132,8 @@ export interface DeliveryLogPage {
   /** Pass as `before` for the next page; null on the last. */
   next: string | null;
   email_available?: boolean;
+  /** Whatever the filters, so they can offer every choice. */
+  schedules: DeliverySchedule[];
 }
 
 export type DeliveryRecipient =
@@ -126,12 +145,17 @@ export interface DeliveryFilters {
   /** Empty means every outcome. */
   outcomes: DeliveryOutcome[];
   recipient: DeliveryRecipient | null;
+  /** Ids only: a name shows only while the server still lists its schedule. */
+  reportId: string | null;
+  scheduleId: string | null;
 }
 
 export const NO_DELIVERY_FILTERS: DeliveryFilters = {
   channel: null,
   outcomes: [],
   recipient: null,
+  reportId: null,
+  scheduleId: null,
 };
 
 export type DeliveryLogError = {
@@ -282,6 +306,18 @@ function parseEmail(
     outcome: v.outcome,
     failure: v.outcome === "failed" ? parseEmailFailure(v) : null,
     stopped: v.stopped === true,
+    schedule_id: textOrNull(v.schedule_id),
+  };
+}
+
+function parseSchedule(v: unknown): DeliverySchedule {
+  if (!isObject(v)) throw new Error("bad delivery schedule");
+  return {
+    id: text(v.id),
+    report_id: text(v.report_id),
+    report_name: text(v.report_name),
+    cadence: parseReportCadence(v.cadence),
+    time: text(v.time),
   };
 }
 
@@ -312,6 +348,7 @@ export function parseDeliveryLogPage(v: unknown): DeliveryLogPage {
     total: count(v.total),
     matched: count(v.matched),
     next: textOrNull(v.next),
+    schedules: Array.isArray(v.schedules) ? v.schedules.map(parseSchedule) : [],
     ...(typeof v.email_available === "boolean"
       ? { email_available: v.email_available }
       : {}),
@@ -355,7 +392,8 @@ function parseError(body: unknown): DeliveryLogError | null {
 /**
  * The query the server reads: `channel`, `outcome` (comma-separated, in a
  * fixed order so one filter is one URL), `person_id` for someone in Hum or
- * `recipient=outside` for every requester outside it, and the opaque `before`.
+ * `recipient=outside` for every requester outside it, `report_id` and
+ * `schedule_id` for scheduled reports, and the opaque `before`.
  */
 export function deliveryLogQuery(
   filters: DeliveryFilters,
@@ -368,6 +406,8 @@ export function deliveryLogQuery(
   const who = filters.recipient;
   if (who?.kind === "person") query.set("person_id", who.id);
   else if (who?.kind === "outside") query.set("recipient", "outside");
+  if (filters.reportId) query.set("report_id", filters.reportId);
+  if (filters.scheduleId) query.set("schedule_id", filters.scheduleId);
   if (before !== null) query.set("before", before);
   return query;
 }

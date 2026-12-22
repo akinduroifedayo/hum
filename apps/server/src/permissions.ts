@@ -228,6 +228,7 @@ export const ROUTE_RULES = {
     action: "editSites",
   },
   "GET /api/sites/:siteId/backlog": read,
+  "POST /api/sites/:siteId/backlog/history": read,
   "GET /api/sites/:siteId/backlog-limits": read,
   "PATCH /api/sites/:siteId/backlog-limits": siteSettings,
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
@@ -245,6 +246,9 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance-views": read,
   "PUT /api/sites/:siteId/pm-compliance-views/:id": read,
   "DELETE /api/sites/:siteId/pm-compliance-views/:id": read,
+  "GET /api/sites/:siteId/report-overview-views": read,
+  "PUT /api/sites/:siteId/report-overview-views/:id": read,
+  "DELETE /api/sites/:siteId/report-overview-views/:id": read,
   "GET /api/sites/:siteId/home-pins": read,
   "PUT /api/sites/:siteId/home-pins/:id": read,
   "DELETE /api/sites/:siteId/home-pins/:id": read,
@@ -320,8 +324,12 @@ export const ROUTE_RULES = {
   // A person's own formulas, held to them by `report-formulas.ts`.
   "GET /api/sites/:siteId/report-formulas": read,
   "PUT /api/sites/:siteId/report-formulas/:id": read,
+  // Reads records only; `report-relationships.ts` checks access again each time.
+  "GET /api/sites/:siteId/report-combinations/fields": read,
+  "POST /api/sites/:siteId/report-combinations": read,
   "POST /api/sites/:siteId/report-runs": read,
   "GET /api/sites/:siteId/report-runs/:id": read,
+  "GET /api/sites/:siteId/report-runs/:id/opened": read,
   "GET /api/sites/:siteId/report-runs/:id/evidence": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
   "GET /api/sites/:siteId/report-handovers": read,
@@ -329,6 +337,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/report-handovers/:id": read,
   "DELETE /api/sites/:siteId/report-handovers/:id": read,
   "POST /api/sites/:siteId/report-handovers/:id/summary": read,
+  "GET /api/sites/:siteId/report-runs/:id/exports": read,
   "POST /api/sites/:siteId/report-runs/:id/exports": read,
   "GET /api/sites/:siteId/report-runs/:id/exports/:exportId": read,
   "POST /api/sites/:siteId/report-runs/:id/exports/:exportId/cancel": read,

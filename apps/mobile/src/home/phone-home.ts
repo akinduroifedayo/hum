@@ -1,0 +1,163 @@
+import {
+  createMonitor,
+  createShortageBoard,
+  type HomeDestinations,
+  type MonitorRead,
+  type MonitorReads,
+  type MonitorState,
+  mayHere,
+  mayReadShortages,
+  openingBacklogView,
+  type Session,
+  type ShortageAccess,
+  type ShortageBoard,
+} from "@hum/session";
+import {
+  createSiteHome,
+  type SiteHomeReads,
+  type SiteHomeState,
+  siteHomeScope,
+  siteHomeView,
+} from "@hum/session/site-home";
+import type { SiteMeasure } from "@hum/session/site-performance";
+import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
+import type { HomeLayoutApi } from "./layout-api.ts";
+
+export interface PhoneHomeReads {
+  monitor: MonitorReads;
+  layout: HomeLayoutApi;
+  site: SiteHomeReads;
+  shortages: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
+}
+
+/** The person as they are now, asked again before anything opens. */
+export type PhoneHomeAccess = ShortageAccess;
+
+export const mayOpenPhoneHome = (session: Session): boolean =>
+  !session.guest && mayHere(session, "readSiteRecords");
+
+/** Changes with the person, the site and the roles held there. */
+export const phoneHomeKey = (
+  session: Session | null,
+  personId: string,
+): string | null =>
+  session && mayOpenPhoneHome(session)
+    ? JSON.stringify([
+        personId,
+        session.currentSiteCode,
+        [...(session.rolesAt[session.currentSiteCode] ?? [])].sort(),
+      ])
+    : null;
+
+/** What Home reads beyond the synced records. Close it when its key changes. */
+export function openPhoneHome({
+  reads,
+  access,
+  onLost,
+  dataChanged,
+}: {
+  reads: PhoneHomeReads;
+  access: () => PhoneHomeAccess;
+  onLost: (error: ArrangeLoss) => void;
+  /** Announces a change made on this phone. */
+  dataChanged?: (listener: () => void) => () => void;
+}) {
+  const { person_id, session } = access();
+  let ended = false;
+  const lose = (error: ArrangeLoss) => {
+    if (ended) return;
+    ended = true;
+    onLost(error);
+  };
+  const changes = dataChanged ? { dataChanged } : {};
+  const monitor = createMonitor({
+    reads: reads.monitor,
+    filters: openingBacklogView.filters,
+    ...changes,
+  });
+  const arrange = createHomeArrange({ api: reads.layout, onLost: lose });
+  const scope = siteHomeScope(session, person_id, reads.site);
+  const site = scope && createSiteHome();
+  const shortages = mayReadShortages(session)
+    ? createShortageBoard({ read: reads.shortages, access, ...changes })
+    : null;
+  const watch = (current: () => { lost: string | null }) => () => {
+    if (current().lost === "session") lose("session_ended");
+  };
+  const unwatch = [
+    monitor.subscribe(watch(monitor.current)),
+    shortages?.subscribe(watch(shortages.current)),
+  ];
+  void arrange.load();
+  if (site) void site.open(scope);
+  return {
+    monitor,
+    arrange,
+    site,
+    shortages,
+    /** As when a person pulls down or the app comes back. */
+    async refresh(): Promise<void> {
+      await Promise.all([
+        monitor.refresh(),
+        arrange.load(),
+        site?.refresh(),
+        shortages?.refresh(),
+      ]);
+    },
+    close(): void {
+      ended = true;
+      for (const stop of unwatch) stop?.();
+      monitor.close();
+      arrange.close();
+      if (site) void site.open(null);
+      shortages?.close();
+    },
+  };
+}
+
+export type PhoneHome = ReturnType<typeof openPhoneHome>;
+
+/** The Manager's one ranking over all six site measures. */
+export interface SiteRank {
+  /** The largest miss, kept in place while a refresh runs or fails. */
+  lead: SiteMeasure | null;
+  /** Only a current miss may ask for Home's one lift. */
+  lifts: boolean;
+}
+
+/** Undefined for anyone whose Home ranks no site measures. */
+export function siteRank(state: SiteHomeState): SiteRank | undefined {
+  const { duty, status, lead, lifts } = siteHomeView(state);
+  return duty === "manager" && status !== "lost"
+    ? { lead: lead?.measure ?? null, lifts: lifts.includes("offTarget") }
+    : undefined;
+}
+
+/** Null without a recorded count to compare with, or while it is out of date. */
+export function backlogBefore({ widgets }: MonitorState): number | null {
+  const { value, stale } = widgets.backlog;
+  const before = value?.data.before;
+  return !stale && before?.state === "available" ? before.orders.length : null;
+}
+
+/**
+ * The date a Backlog question compares with, null without a current one.
+ * Undefined where Hum hasn't said Ask Hum would answer at this site.
+ */
+export function backlogAskFrom({
+  value,
+  stale,
+}: MonitorState["widgets"]["backlog"]): string | null | undefined {
+  if (!value?.data.insight.ai) return undefined;
+  const { before } = value.data;
+  return !stale && before.state === "available" ? before.as_of : null;
+}
+
+export const adminLinks = [
+  "request_triage",
+  "conflict_review",
+  "people",
+  "site_settings",
+  "inbox",
+] as const satisfies readonly (keyof HomeDestinations)[];
+export type AdminLink = (typeof adminLinks)[number];

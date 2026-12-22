@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  applyReaderFilters,
   changeReport,
   groupReportChart,
   newReportChart,
@@ -14,6 +15,7 @@ import {
   type ReportContent,
   ReportProblem,
   redoReport,
+  sameReportContent,
   startReportEdits,
   undoReport,
 } from "../src/index.ts";
@@ -25,11 +27,21 @@ const opened: ReportContent = {
   name: "Backlog",
   definition: { charts: [chart] },
 };
-const grouped: ReportContent = {
+const grouped = {
   ...opened,
   definition: { charts: [groupReportChart(chart, "priority")] },
 };
 const renamed: ReportContent = { ...grouped, name: "Backlog by priority" };
+
+const keysReversed = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(keysReversed);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .reverse()
+      .map(([key, each]) => [key, keysReversed(each)]),
+  );
+};
 
 describe("undoing and redoing changes to a report", () => {
   it("steps back and forward with the same chart identities", () => {
@@ -63,6 +75,31 @@ describe("undoing and redoing changes to a report", () => {
     const back = undoReport(changeReport(startReportEdits(opened), grouped));
     const same = changeReport(back, structuredClone(opened));
     assert.deepEqual(redoReport(same).present, grouped);
+  });
+
+  it("compares content by value, whatever order its keys are in", () => {
+    const other = newReportChart(id(2), "backlog_hours");
+    const both = { name: "Backlog", definition: { charts: [chart, other] } };
+    const reordered = { ...both, definition: keysReversed(both.definition) };
+    assert.notEqual(
+      JSON.stringify(reordered.definition),
+      JSON.stringify(both.definition),
+    );
+    assert.ok(sameReportContent(both, reordered));
+    assert.ok(
+      sameReportContent(both, {
+        ...both,
+        definition: { ...both.definition, dates: undefined },
+      }),
+    );
+    assert.ok(
+      !sameReportContent(both, {
+        ...both,
+        definition: { charts: [other, chart] },
+      }),
+    );
+    assert.ok(!sameReportContent(opened, grouped));
+    assert.ok(!sameReportContent(grouped, renamed));
   });
 });
 
@@ -112,5 +149,57 @@ describe("reading drafts, grants and access", () => {
   it("runs a draft by its own id", () => {
     const start = { id: id(6), source: { kind: "draft", draft_id: id(3) } };
     assert.deepEqual(parseStartReportRun(start), start);
+  });
+
+  it("runs a saved report with its reader's own filters, and takes no content from them", () => {
+    const { measure, filters, dates, sort, columns } = chart;
+    const own = {
+      id: chart.id,
+      measure,
+      filters: { ...filters, priority: "1" },
+      dates,
+      sort,
+      columns,
+    };
+    const shared = {
+      period: { kind: "rolling", days: 7 },
+      comparison: { kind: "none" },
+    };
+    const source = {
+      kind: "filtered",
+      report_id: id(2),
+      filters: { view: { charts: [own] }, dates: shared },
+    };
+    const start = { id: id(6), source };
+    const read = parseStartReportRun(start);
+    assert.deepEqual(read, start);
+    for (const more of [{ name: "Mine" }, { definition: opened.definition }])
+      refuses(
+        () => parseStartReportRun({ ...start, source: { ...source, ...more } }),
+        "source",
+      );
+    refuses(
+      () =>
+        parseStartReportRun({
+          ...start,
+          source: { ...source, filters: { view: { charts: [own] } } },
+        }),
+      "source",
+    );
+
+    assert.ok(read.source.kind === "filtered");
+    const shown = applyReaderFilters(grouped.definition, read.source.filters);
+    const [seen] = shown?.charts ?? [];
+    assert.deepEqual(
+      [seen?.group, seen?.filters, shown?.dates],
+      ["priority", own.filters, shared],
+    );
+    assert.equal(
+      applyReaderFilters(
+        { charts: [newReportChart(id(9), "backlog_count")] },
+        read.source.filters,
+      ),
+      null,
+    );
   });
 });

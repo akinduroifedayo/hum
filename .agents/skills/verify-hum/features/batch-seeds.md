@@ -1,6 +1,6 @@
 # Batch device check seeds
 
-Extra synthetic records for checks the base fixture can't reach (Batch 10b). They live in [dev-fixture-batch.mjs](../../../../scripts/dev-fixture-batch.mjs) and use the same password as the base fixture.
+Extra synthetic records for checks the base fixture can't reach (Batch 10b). They live in [dev-fixture-batch.mjs](../../../../scripts/dev-fixture-batch.mjs) and use the same synthetic password as the base fixture. For report periods and access changes use the [M5 server test fixtures](m5-reports-and-home.md#local-server-checks).
 
 ## Start
 

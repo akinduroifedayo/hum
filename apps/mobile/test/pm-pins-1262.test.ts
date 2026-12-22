@@ -110,6 +110,39 @@ it("reads a PM compliance pin, and asks for its numbers by its own settings", as
   );
 });
 
+it("asks for the cycles behind a number inside the view's filters", async () => {
+  const asset = "10000000-0000-4000-8000-000000000002";
+  const { options, calls } = server(404, { error: "not_found" });
+  const api = complianceApi(SERVER, "token", "s1", options);
+  const both = { ...dayCrew, asset };
+  await api.cycles(
+    PM_COMPLIANCE_START,
+    { number: "late", group: { kind: "site", part: true } },
+    both,
+  );
+  await api.cycles(
+    PM_COMPLIANCE_START,
+    {
+      number: "due",
+      group: { kind: "asset", asset: { id: asset, name: "CS-3", code: null } },
+    },
+    both,
+  );
+  await api.cycles(PM_COMPLIANCE_START, {
+    number: "due",
+    group: { kind: "site" },
+  });
+  const path = `${SERVER}/api/sites/s1/pm-compliance/cycles?days=30`;
+  assert.deepEqual(
+    calls.map(([, url]) => url),
+    [
+      `${path}&outcome=late&crew=${crew}&asset=${asset}`,
+      `${path}&asset=${asset}&crew=${crew}`,
+      path,
+    ],
+  );
+});
+
 function answer(due: number, part = false): PmComplianceAnswer {
   const none = { early: 0, late: 0, overdue: 0, skipped: 0 };
   return parsePmComplianceAnswer({
@@ -203,6 +236,37 @@ describe("PM compliance pins from the phone's report store", () => {
     const site = later.card(whole);
     assert.ok(site.state === "shown");
     assert.equal(site.answer.site.due, 120);
+  });
+
+  it("keeps a filtered view's cycles apart from the whole site's", async () => {
+    const cache = files();
+    const store = complianceStore({
+      api: {
+        summary: async () => ({ kind: "unreachable" }),
+        recovery: async () => ({ kind: "unreachable" }),
+        cycles: async (_range, _scope, filters) => {
+          const { range, definition } = answer(1);
+          const target = filters?.crew ? null : 95;
+          return {
+            kind: "ok",
+            value: { range, definition, target, cycles: [] },
+          };
+        },
+      },
+      cache,
+      now: () => 42,
+      onLost: () => assert.fail("signed out"),
+    });
+    const scope = { number: "due", group: { kind: "site" } } as const;
+    await store.loadCycles(PM_COMPLIANCE_START, scope);
+    await store.loadCycles(PM_COMPLIANCE_START, scope, dayCrew);
+    const later = open(cache).store;
+    for (const each of [store, later]) {
+      const read = (filters?: PmComplianceFilters) =>
+        each.cycles(PM_COMPLIANCE_START, scope, filters).saved?.value.target;
+      assert.equal(read(), 95);
+      assert.equal(read(dayCrew), null);
+    }
   });
 
   it("drops every pin's copy when Hum refuses one read", async () => {

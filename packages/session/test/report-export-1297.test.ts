@@ -3,7 +3,9 @@ import { it } from "node:test";
 import {
   MAX_REPORT_CHARTS,
   parseReportExport,
+  parseReportExportEntries,
   parseStartReportExport,
+  parseStartReportRun,
   pmComplianceState,
   ReportProblem,
   SessionViewError,
@@ -64,6 +66,45 @@ it("reads how an export is going, and refuses one that contradicts itself", () =
     null,
   ])
     assert.throws(() => parseReportExport(wrong), SessionViewError);
+});
+
+it("reads the list of a run's exports, and refuses one it can't open", () => {
+  const entry = {
+    id: id(9),
+    format: "pdf",
+    handoff: "preview",
+    handover: null,
+    left_out: [id(2)],
+  };
+  const exports = [
+    entry,
+    { ...entry, id: id(8), handover: id(7), left_out: [] },
+  ];
+  assert.deepEqual(parseReportExportEntries({ exports }), exports);
+  for (const wrong of [
+    { ...entry, id: "first" },
+    { ...entry, format: "xlsx" },
+    { ...entry, handover: "first" },
+    { ...entry, left_out: ["first"] },
+    { ...entry, left_out: undefined },
+    null,
+  ])
+    assert.throws(() => parseReportExportEntries({ exports: [wrong] }));
+  assert.throws(() => parseReportExportEntries(null), SessionViewError);
+});
+
+it("reads an earlier run to prepare again, by its id alone", () => {
+  const start = { id: id(9), source: { kind: "run", run_id: id(8) } };
+  assert.deepEqual(parseStartReportRun(start), start);
+  for (const source of [
+    { kind: "run", run_id: "first" },
+    { kind: "run" },
+    { kind: "run", run_id: id(8), name: "Another name" },
+  ])
+    assert.throws(
+      () => parseStartReportRun({ id: id(9), source }),
+      ReportProblem,
+    );
 });
 
 it("refuses an export it can't make whole", () => {

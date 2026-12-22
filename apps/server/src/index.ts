@@ -60,6 +60,10 @@ import {
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createOpeningBalancesService } from "./opening-balances.ts";
+import {
+  createOrganisationLogos,
+  type OrganisationLogos,
+} from "./organisation-logos.ts";
 import { createPartMovementsService } from "./part-movements.ts";
 import { createPartTransfersService } from "./part-transfers.ts";
 import { createPartsService } from "./parts.ts";
@@ -81,7 +85,9 @@ import { createReportExports } from "./report-exports.ts";
 import { createReportFormulasService } from "./report-formulas.ts";
 import { createReportHandovers } from "./report-handover.ts";
 import { createReportLibraryService } from "./report-library.ts";
+import { createReportOverviewViewsService } from "./report-overview-views.ts";
 import { createReportOwnershipService } from "./report-ownership.ts";
+import { createReportRelationshipsService } from "./report-relationships.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createReportSchedules } from "./report-schedules.ts";
 import { createReportSharingService } from "./report-sharing.ts";
@@ -174,6 +180,17 @@ const labelFonts = () => {
   fontsRead ??= nodeLabelFonts();
   return fontsRead;
 };
+const logoDirectory = process.env.HUM_ORGANISATION_LOGO_DIR?.trim();
+let logoOf: OrganisationLogos | undefined;
+try {
+  logoOf = logoDirectory ? createOrganisationLogos(logoDirectory) : undefined;
+} catch (err) {
+  console.error(
+    `HUM_ORGANISATION_LOGO_DIR: ${err instanceof Error ? err.message : err}`,
+  );
+  await pool.end();
+  process.exit(1);
+}
 const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
 // Close-out drafts start when a recording is verified (#165).
 const closeOutDrafts = createCloseOutDrafts({
@@ -385,7 +402,9 @@ const services = databaseUrl
       }),
       reportFormulas: createReportFormulasService({ pool }),
       reportLibrary: createReportLibraryService({ pool }),
+      reportOverviewViews: createReportOverviewViewsService({ pool }),
       reportOwnership: createReportOwnershipService({ pool }),
+      reportRelationships: createReportRelationshipsService({ pool }),
       reportRuns,
       chartInsights: createChartInsights({
         pool,
@@ -398,7 +417,7 @@ const services = databaseUrl
         runs: reportRuns,
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
-      reportExports: createReportExports({ pool, fonts: labelFonts }),
+      reportExports: createReportExports({ pool, fonts: labelFonts, logoOf }),
       reportSharing: createReportSharingService({ pool }),
       reportSnapshots: createReportSnapshotsService({ pool }),
       reportTrash: createReportTrash({ pool }),

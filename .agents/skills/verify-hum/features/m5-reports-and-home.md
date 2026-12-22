@@ -1,0 +1,233 @@
+# Milestone 5 checks for Reports and Home
+
+Launch a scratch checkout, wait for `HUM_VERIFY_READY` and pass `doctor` as [SKILL.md](../SKILL.md) describes, then use the [fixture accounts](README.md) at D02. Record the revision, surface, starting state, action, result and signed-in readback for each run. These are steps to run, not results. A path you didn't drive is unverified.
+
+| Need | Setup |
+| --- | --- |
+| Manager, Requester | Base fixture: `mei.tanaka@example.test`, `owen.clarke@example.test` |
+| Viewer, seeded PMs | Start the launcher with `HUM_FIXTURE=pms`. It adds `hana.kowalczyk@example.test` ([dev-fixture-pms.mjs](../../../../scripts/dev-fixture-pms.mjs)). |
+| Dated Backlog history | A fresh fixture has one observed date. Check the missing-history state there, and earlier periods in the [server tests](#local-server-checks). |
+| Ask Hum answers, AI drafts | A site with a working AI provider. `HUM_DEV_FAKE_AI=1` doesn't cover them. Otherwise check only the AI-off states. |
+| Report email | A test mail service. Never send to a real address. |
+
+## Who sees what
+
+| Person | Expect |
+| --- | --- |
+| Any D02 role except Requester | Reports, custom reports shared with them, and Ask Hum |
+| Requester only | No Reports. Home shows My requests. |
+| Planner | Also PM recovery planning and Ask Hum follow-up drafts |
+| Company Admin | Also **Reports without an owner** and **Report activity** in **Views** |
+| Report owner | Rename, **Sharing**, schedules and **Delete report** |
+| Report editor | Edit, publish and **Versions**, but no rename |
+| Report viewer | No **Edit report** |
+
+## Web Reports
+
+Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM compliance** and **Backlog**. **Back to Home** shows only when Reports was opened from Home.
+
+1. **Overview.** Record **Open backlog**, **Priority 1**, **PM compliance** and **Labour to clear**. Change the weeks and the priority, and check that the charts and the **Open work** and **PM cycles due** records follow. Open a row, then press **Reports** to go back. The same row, position and focus return.
+2. **Missing history.** On a fresh fixture, expect "Backlog records start on {date}. Earlier dates are left blank, not counted as zero." A blank must not read as zero or as no change.
+3. **Edit the overview.** Press **Edit report**, change a chart and leave Reports. Hum asks first. **Save changes** says "Layout saved" and survives a reload. The layout belongs to one person at one site, so Sam's is unchanged. Save from two windows: the second says the layout "was saved somewhere else", and saving again replaces it.
+4. **Backlog.** Use **Filter Backlog**, then **Headline**, **Priority bars** and **Table**. Check the count, known hours and **Show missing estimates** against the readback. With a filter on, the site judgement gives way to "Targets apply to the whole site". Set limits with the [Sites recipe](sites.md). Open an order and return with **Backlog**.
+5. **PM compliance.** Change the range, including **Choose dates**, and use **Filter PM compliance**. Check on-time and due counts, then open a row's cycles. Open an order from the cycles sheet and go back: the sheet reopens. With nothing due, expect "No PM cycles fell due", not 0%.
+6. **Offline.** Loaded figures stay with their time. With nothing loaded, expect "Connect to Hum to load Backlog." or "Connect to Hum to load PM compliance."
+
+Read back `GET /api/sites/:siteId/backlog`, `/backlog/change` or `/pm-compliance` with the same filters and dates. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
+
+## Custom reports on web
+
+### Build, publish and drill
+
+1. As Priya: **Reports** > **Edit report** > **Build a custom report** > **Add chart**. Fill in **Report name** with "Shift backlog". Wait for "Draft saved, not published".
+2. Press **Publish**, then **Open report** in the "Readers now see this version" notice.
+3. Press **View records**. In **Records**, press **Open WO-0002**. On the order, press **Shift backlog**. The report returns with **Records** open.
+4. Change the chart's group and filters. **Undo my changes** restores the published setup.
+5. Press **Edit report**, change a chart and **Save changes**, which publishes. **More settings** opens the full builder on the same draft.
+
+### Personal formulas
+
+1. As Priya, open "Shift backlog" in the builder and select its chart. Open **Formula** and press **Add formula**. Under **Start from a formula**, choose one from **Built in** and press **Open in editor**. Name it "Open jobs", then press **Save to my formulas**. Expect "Saved to your formulas." The chart hasn't changed yet. Press **Use formula**: the figures follow.
+2. On another chart with the same measure, choose "Open jobs" under **My formulas**, press **Open in editor**, then **Use formula**. Change it and press **Update my formula**. Expect "Your formula is updated. Reports keep the copy they had." The first chart keeps its own copy.
+3. **Make a copy** saves "Copy of Open jobs". Saving a second formula named "Open jobs" says the name is taken. Update the same formula from two windows: the second says it "changed in another window" and overwrites nothing.
+4. Sign in as Sam. **My formulas** doesn't list Priya's. Read back `GET /api/sites/:siteId/report-formulas` as each person.
+
+Retest: `report-formula-library-1275.test.ts` in `apps/web/test` and `report-formulas-1275.test.ts` in `apps/server/test`.
+
+### Combined records
+
+Combined records are live reads, separate from the report's run. Use a second site, and a second reader you can remove from this one.
+
+1. **Build.** As Priya, open "Shift backlog" in the builder and press **Combine records**. Set **Break down by** to **Status (work order)**, add a priority filter and choose who gets credit. Publish and open the report. Under **Combined records**, the card lists "Work orders raised {from} to {to}", its filter and "Records read {time}". Compare its totals with `POST /api/sites/:siteId/report-combinations`, sending the card's settings.
+2. **Own scope.** Change the report's period and filters. The charts follow. The card's dates and filter stay, as the line under the heading says. Remove the card's filter in the builder: it says "No filters".
+3. **Changed settings.** Slow the network and change the card's dates in the builder. The old figures go at once and "Working out the figures…" shows. Go offline and change them again: "No connection." shows with no figures.
+4. **Long lists.** Open **Records behind these figures** on a card with more than 10 work orders. **Work orders: show {count} more** adds up to 10 rows and moves focus to the first new one. The server sends at most 100 rows for everything and 25 for a group or person. Past that, expect "{count} more can’t be listed here."
+5. **What leaves it out.** Press **Export CSV** and check **Export**, **Handover** and **Schedule**: each says the card isn't included. Download a file and confirm it. **Snapshots** says so above **Keep snapshot**.
+6. **Templates.** Under **Manage Shift backlog**, open the section with **Save as a template**. A card that uses only Hum's own fields gives no warning and is in a report started from the template, without its title. Add a second card that filters on an asset-type field and publish: the warning counts one card, and the template leaves that one out.
+7. **Site and access.** Switch sites with the report open: no card or figure from the first site remains. Then keep a two-card report open in the reader's window and remove their access to the site. Press **Refresh**: the report and both cards go.
+
+Retest: `report-combined-1270.test.ts`, `report-builder-ui.test.ts`, `report-delivery-panels.test.ts`, `report-library-m5.test.ts` and `report-viewer-m5.test.ts` in `apps/web/test`, and `report-relationships-1270.test.ts` in `apps/server/test`.
+
+### Saved drafts and leaving
+
+1. Edit the published report without publishing, wait for the draft to save, and reload. Reopen it from **Views** under "Your unpublished changes" with **Keep editing**. Expect "These are changes you left unpublished." A second reader still sees the published version.
+2. Press **Discard** and confirm. The published version stays.
+3. Go back while a change can't be saved. Expect "Leave without saving?" **Keep editing** loses nothing.
+4. Remove the name or the only chart. Hum asks for it and doesn't save the draft.
+
+### Retry races
+
+Use two windows, or block the named request with browser network controls.
+
+| Setup | Expect |
+| --- | --- |
+| Go offline and edit | "No connection. Keep this page open, and Hum saves when it’s back." It saves on reconnect, or with **Try again**. |
+| Same draft edited in two windows | "This draft also changed in another window or device." **Keep mine** and **Use the other draft** each keep only the named copy. Neither publishes. |
+| Another editor publishes first | "Someone published this report after you began." Choose **Keep mine** or **Use the published version**, then publish separately. |
+| The other copy moves again before the choice saves | "It changed again before your choice was saved. Choose again." |
+| The answer to a publish is lost, then you edit and retry | One new version, holding the exact draft that was sent. The later edit stays unpublished. |
+| The draft changes elsewhere after **Discard** opens | The newer draft survives. |
+
+After each race, reload both windows and compare them with `GET /api/sites/:siteId/reports/:id/versions`. Retest: `report-author.test.ts`, `report-author-revision-recovery.test.ts` and `report-draft-session-1278.test.ts` in `apps/web/test`, and `report-author-revisions.test.ts` in `apps/server/test`.
+
+### Views, sharing and snapshots
+
+1. **My views.** From Backlog or PM compliance, open **Views** and **Save view**. Change the filters, reopen the view, then try **Update to the current view** and **Pin to Home**. Overview offers no save.
+2. **Reports.** Check **Mine**, **Shared with me**, **Favorites only** and search. As the owner, share through **Manage Shift backlog** > **Sharing**. Sign in as the reader and open it. Remove access: the reader's next open says "Report not available".
+3. **Versions.** **Restore as draft** changes nothing for readers until it is published. An existing draft needs **Replace my draft**.
+4. **Snapshots.** Open the report and wait for its results. Then **Views** > **Manage Shift backlog** > **Snapshots** > **Keep snapshot**, named "Tuesday shift". Press **Open Tuesday shift**. Change an order that the report counts: the live report moves and the snapshot doesn't. An order opened from it returns with **Snapshot**. Without finished results, Hum asks you to open the report first.
+5. **Lost access.** A snapshot whose records the reader can no longer see says "Hum can’t show this snapshot to you safely now".
+6. **Delete.** Use **Delete report** and **Move to trash** on a report made for this run. Check its Home pins first, then restore it from **Trash**.
+
+### Export, handover and schedule
+
+**Export CSV** on Overview downloads the open records tab at once. On Backlog, PM compliance and custom reports it opens **Export report**.
+
+1. **Export.** Download the summary CSV, the detail CSV and the PDF. Compare dates, filters, totals and order codes with the screen.
+2. **Handover.** Filter Backlog by priority, write commentary, save and reopen it. Change the priority and check that the earlier commentary stays with its original filters. Repeat with a filtered PM compliance report. It is private. Edit it in two windows to see "This handover changed on another screen". With AI off, expect "Drafting is off at this site. You can still write commentary."
+3. **Schedule.** Only the owner can schedule, and only a published report. **Save schedule** waits for **Preview**. Without mail, expect "Email isn’t set up for this site, so nothing will be delivered yet." Try **Pause** and **Resume**. With a test mail service, check **Delivery log** and **Send again**.
+
+## Home
+
+### Web
+
+1. **Roles.** Open **Home** as Priya, Sam, Dana, Luis, Mei and Owen. The role cards follow [home-model.ts](../../../../apps/web/src/home/home-model.ts): Mei gets **Site performance**, Owen gets only their own requests, Sam gets their crew's work, Dana gets their own shift, and Priya gets planning, PM compliance and Backlog.
+2. **Downgrade.** With Mei signed in, have Ada replace Manager with Technician in another session. Reload Mei's Home. **Site performance** is gone and saved layouts don't bring it back. Without a reload the web shell keeps the old roles, but the server must refuse the Manager figures. Record both. Restore the role.
+3. **Site switch.** With a second site where the person has another role, switch sites. No card, count or open report from the first site remains.
+4. **Layouts.** Press **Customize**, move and resize a widget, then **Finish later**. Reload and choose **Resume editing**. **Save**, then reload again. Also check **Reset**, **Discard**, **New layout** and **Open this first**. Save from two windows: the second must offer **Load the latest** and not overwrite the first.
+5. **Drills.** Set a widget to **Follow Home filters** and check that only such widgets change. **Open in Reports** keeps the card's filters, and from a recorded change its dates and jobs view too. **Back to Home** returns. As Luis, press **Receive** on a combined order, then **Back**: Home shows the same row with focus, or the nearest one once it is received.
+
+#### Standalone widgets
+
+1. **Create.** As Priya, on **My Home**, press **Add widget**. Set **Chart title** to "Priority work", choose a backlog measure and wait for the preview. Press **Add to Home**. Expect the "Priority work" card on the first tab, and the same card after a reload. Read back `GET /api/sites/:siteId/home-widgets`.
+2. **Formula.** Press **Edit widget** on the card. Under **Formula**, use "Open jobs" from **My formulas**, then **Save changes**. Update the personal formula later: the widget keeps its own copy.
+3. **Closing.** Open **Edit widget** and close it unchanged: Hum doesn't ask. Change the title, then try `Esc`, **×** and **Cancel** in turn. Each asks "Discard your changes?" in the panel. **Keep editing** and `Esc` keep the change and return focus. **Discard** closes and the card is unchanged. Repeat with a formula changed in the editor but not used: Hum asks too.
+4. **Home filters.** In **Edit widget**, tick **Priority** under **Home filters** and save. Change Home's priority: this card follows and a second widget that doesn't follow stays.
+5. **Copy.** Press **Copy to a report**. The builder opens a new report with that chart, its formula and the filters Home showed. Publish it, then edit the widget: the report doesn't change. Use the browser's Back to return to Home. Also remove the widget with **Remove from Home**: the report stays.
+6. **Duplicate.** Press **Duplicate widget**. **New widget** opens with the same settings, titled "Copy of Priority work". **Cancel** adds nothing. Open it again and press **Add to Home**: `GET /api/sites/:siteId/home-widgets` lists both under different ids. Change one, then remove it: the other stays as it was. Open **Duplicate widget** once more, remove the person's site access in another session and press **Add to Home**: the panel says the widget "isn’t available to you any more", its figures go and no copy is saved.
+7. **Conflict.** Edit one widget in two windows. The second save says it "changed somewhere else" and overwrites nothing.
+8. **Arranging and full screen.** **Edit widget**, **Duplicate widget** and **Copy to a report** are absent under **Customize** and in **Full screen**.
+
+#### A published report's chart, filtered from Home
+
+1. As Priya, open published "Shift backlog". In **Views** > **Manage Shift backlog**, use **Pin a chart to Home** to choose its chart, then press **Pin to Home**.
+2. On Home, tick **Follow Home filters** on that card and set **Priority** in **Home filters**. Record the card's figure.
+3. Press **Open in Reports**. Expect "Shift backlog" with that chart on the same priority and the same figure. Its other charts keep their published filters.
+4. Open **View records** and an order, then go back to the report with **Records** open. Press **Back to Home**: the same layout, filter and scroll position return.
+5. Untick **Follow Home filters** and open it again: the published filters apply. Compare with `GET /api/sites/:siteId/home-report-pins`.
+6. As a reader whose access was removed, the pinned card shows no figures and no **Open in Reports**.
+
+Retest: `home-widget-editor-1276.test.ts`, `home-pin-report.test.ts`, `home-controls.test.ts` and `home-shell.test.ts` in `apps/web/test`, and `home-widgets-1276.test.ts` in `apps/server/test`.
+
+### Phone
+
+1. Repeat the role check. Then downgrade the signed-in person, background the app and return. The old role's cards and figures go once the new roles arrive. Repeat with a site switch.
+2. Press **Edit**. Move a widget, change **Compact** or **Full**, and add one from "New on desktop". Leave and return: "You have unsaved changes to Home" offers **Resume**. **Save**, then check that web's layout is unchanged. Offline, expect "Connect to Hum to edit Home." After an edit on another device, expect **Load latest**.
+3. On **Your backlog**, filter by priority, open an order and return. For a permitted job missing from the phone, check that the next sync opens it and Back returns to Home. Offline or after 12 seconds, expect **Try again**. Leave Home or switch sites while waiting. A late response must never open the job.
+
+### My requests on phone Home
+
+1. As Owen, open **My requests** or a request row. Check the seeded Sent, Approved, Merged and Rejected requests against `GET /api/sites/:siteId/my-requests`.
+2. As Priya, make a visible update in Requests triage. Background Owen's app and return. The row shows an unread marker and announces it. Choose **Unread** on Home and in **My requests**. Open the request and return. Its marker clears, the unread count falls and **All** still lists the request.
+3. Only the permitted work-order status shows. Private notes and other people's requests are absent.
+
+Wiring: [role-today.ts](../../../../apps/mobile/src/home/role-today.ts), [MyRequests.tsx](../../../../apps/mobile/src/requests/MyRequests.tsx).
+
+## Phone Reports
+
+Open **Reports** from the tab bar or **More**. It opens on the overview.
+
+1. Compare **Open backlog**, **Top priority (P1)**, **PM compliance** and **Labour to clear** with web, using the same weeks and filters. Step **Backlog trend** with **Earlier date** and **Later date**.
+2. Open an order from **Open work** and go back with **Reports**. Press **Open Backlog**, open an order and go back with **Backlog**. With the PM fixture, select an asset, a location and four weeks. Check that **PMs due** lists the cycles behind the compliance figure, including finished work. Change the period and verify the old results disappear. Open and leave **Open PM compliance**.
+3. **Edit report** reorders sections on this phone only.
+4. **Export CSV**: choose **Summary** or **Records**, try **Cancel export**, then finish one with **Share CSV**.
+5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."
+6. Remove site access while an export runs. Figures and export go: "You can’t export reports at this site."
+
+### Saved views and Home pins on the phone
+
+Backlog views are saved from **Views**, and PM compliance views from the PM compliance report. No view can be renamed here.
+
+1. Filter the overview and press **Views**. The sheet is titled **Views and reports**. Under **Custom reports** are the **Backlog** and **PM compliance** views. Fill in **View name** and press **Save current Backlog view**.
+2. Press **Open PM compliance**. Change the range, a filter and **Show first**, then press **Save this view**. Leave **View name** empty and press **Save view**: expect "Give the view a name." Name it and save. Expect "Saved “{name}”. Open it from Views in Reports." A name already used gives "You already have a view with this name." Offline, **Save this view** isn't offered.
+3. Clear the overview's filters, then open the saved Backlog view from **Views**. The filters return. Open the PM compliance view. The report opens with its saved range, filters and **Show first** choice. Leave it and press **Open PM compliance**: it opens without them.
+4. Press **Actions for {name}** on each view and choose **Pin to Home**, then **Pin a copy**. Expect "Pinned to Home." and the pins under **On Home**. If this phone's Home is already arranged, a new pin waits under "New on desktop" until **Edit** adds it.
+5. On **Home**, press **Open Backlog** and **Open PM compliance** on the pins. Each opens with the pin's own filters. Back from Backlog, open **Reports**: the overview's earlier filters are back.
+6. **Remove from Home** asks first and keeps the saved view. **Delete view** on a view with a linked pin leaves "The saved view behind this widget was removed" on Home.
+
+### Custom reports on the phone
+
+Publish the reports on web first. They are written there only. Use one report with a grouped chart, two pages, a chart connection and a link to a second report, and share both with the phone's reader.
+
+1. Press **Views**. Under **Custom reports**, try **Find a report** and **All**, **Favorites**, **Shared with you** and **Yours**. Open the report. The header gives the site and "Figures from {time}".
+2. Under **Period and filters**, change **Period**, **Compare with** and a filter. Expect "Only you see these changes." **Undo my changes** restores the published setup. **Refresh** reads new figures. A view saved for this report on web is under **Saved views**, with **As published** to leave it.
+3. Under a grouped chart, press **All groups** and choose one. A connected chart says "Shows only your choice." or gives its share. Press **View records** and compare the rows with web. Open a work order this phone holds and go back: **Records** is still open. **Clear choice** ends the choice.
+4. Choose a group again and press **Open linked report**. Back returns to the first report with the same page and choice.
+5. Press **Pin to Home** on a chart. Expect **Pinned to Home**. Close the report and check the chart on **Home**, adding it from "New on desktop" if Home is arranged. It shows the chart as published, without the reader's own filters. Press **Open report** on it: the same report opens, and Back returns to Home.
+6. Start a long report and press **Cancel**. Expect "Cancelled. No figures were prepared." Press **Try again**, then go back while it runs. A message says "{report} is ready", with **Open report**.
+7. Go offline with the report open. It says "Hum couldn’t check this report again. It shows as last read." Refresh Home offline: the pinned chart keeps its last figures and time, without **Open report**. Reconnect and refresh: **Open report** returns.
+8. Go offline again with the report open and press **View records**. Expect "Connect to Hum to load the records." and no rows, even for a chart whose figures are on screen. Reconnect and press **Try again**: the rows load.
+9. Open the report as a Viewer it is shared with, and leave it open. Remove their access on web. Without refreshing or leaving the app, press **View records**. No row shows, and the report gives way to "Report not available". Share it again and repeat on a connected chart after choosing a group.
+10. Share it again and open it. Remove the reader's access on web, then background the app and return. The open report gives way to "Report not available". On Home the pin says "You can’t open this chart any more", with no figures and no **Open report**.
+11. Open **Reports** > **Views**. Under **On Home** the pin from step 10 reads **Unavailable chart**. Share the report again and reopen **Views**: it shows the chart's title, or the report's name if it has none, and "Chart from {report}". Choose **Remove from Home**. **Cancel** keeps it. Confirm, and expect "Removed from Home." The saved views and the report are still listed. On **Home** the chart is gone without a pull to refresh. Compare with `GET /api/sites/:siteId/home-report-pins`.
+12. Choose a group, press **View records** and open a work order this phone holds. Go offline, then go back. **Records** shows "Connect to Hum to load the records." and no rows. Reconnect: the rows return for the same chart and choice. Open the work order again, remove the reader's access on web, then go back. No row shows, and the report gives way to "Report not available".
+13. Use a site with labour and parts charges, and turn on "Open labour cost to everyone who can read this site". On web, publish a report of total cost grouped by kind, and share it with a reader who is not a Manager or Admin. On the phone, choose the parts group and open its records. Turn the setting off, leaving the reader's role alone. Background the app and return. The total drops by the labour amount, no labour row or worker's name shows, and the choice and its records are still open. Turn the setting on, press **Refresh**, choose the labour group and open its records. Turn it off and return: the choice is cleared and **Records** is closed. Compare with `GET /api/sites/:siteId/report-runs/:id`.
+
+Snapshots, handovers, schedules, sharing and custom report exports are web only.
+
+Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOverview.tsx), [ViewsSheet.tsx](../../../../apps/mobile/src/reports/ViewsSheet.tsx), [CustomReportScreen.tsx](../../../../apps/mobile/src/reports/CustomReportScreen.tsx), [HomeWidgets.tsx](../../../../apps/mobile/src/home/HomeWidgets.tsx), [PhoneShell.tsx](../../../../apps/mobile/src/shell/PhoneShell.tsx). Retest: `custom-report-m5.test.ts`, `home-pin-open-m5.test.ts`, `pm-view-save.test.ts` and `reports-overview.test.ts` in `apps/mobile/test`.
+
+## Ask Hum
+
+- **AI off, web and phone.** The header's **Ask Hum** may still show. Asking gives "Ask Hum is off at this site. Your records are still here." In the report builder's **Ask Hum** panel, expect "AI is off at this site. Every setting still works by hand."
+- **AI on.** Ask "Which jobs are in the backlog?" from Backlog. Check the cited orders against the Backlog readback. Open one: the conversation minimizes and can be restored with its original scope. As Priya, ask for a follow-up. **Reject draft** creates nothing, and **Review draft** creates nothing until it is saved. Dana gets no draft.
+- **Clearing.** Switch site or account: the next conversation is empty. Change the site's AI setting or the person's access: the conversation clears and says why.
+- **Offline.** The web panel says "Connect to Hum to ask a question."
+
+## Local server checks
+
+These tests are server evidence for states the fixture can't reach. Run them from the checkout root with `DATABASE_URL` unset, so the test harness owns its PostgreSQL cluster. Record the files and results.
+
+| Check | Route and test |
+| --- | --- |
+| Runs and earlier periods | `POST /api/sites/:siteId/report-runs`, `GET /api/sites/:siteId/report-runs/:id/evidence`. Prior-period access and expiry: [report-previous-access-1269](../../../../apps/server/test/report-previous-access-1269.test.ts). Dated Backlog: [backlog-history](../../../../apps/server/test/backlog-history.test.ts). |
+| Library and sharing | `GET /api/sites/:siteId/report-library`: [report-sharing-1289](../../../../apps/server/test/report-sharing-1289.test.ts). |
+| Snapshots | `/api/sites/:siteId/report-snapshots/:id`: [report-snapshots-1292](../../../../apps/server/test/report-snapshots-1292.test.ts). |
+| Exports | [Export routes](../../../../apps/server/src/report-export-routes.ts) under `/api/sites/:siteId/report-runs/:id/exports`. Compare each period's records and dates, including downtime clipped at the previous period's cutoff: [report-export-source-periods-1269](../../../../apps/server/test/report-export-source-periods-1269.test.ts). Shifts that share a name keep consistent labels in CSV and PDF: [report-export-shifts-1297](../../../../apps/server/test/report-export-shifts-1297.test.ts). |
+| Home report pins | `GET /api/sites/:siteId/home-report-pins`. Deletion preview, stale revision refusal, replacement and access loss: [report-integration-1277-1299](../../../../apps/server/test/report-integration-1277-1299.test.ts). |
+| Handover and delivery | [Handover routes](../../../../apps/server/src/report-handover-routes.ts). Match the report figure with the handover PDF and the recipient's summary, then revoke access between queueing and sending and read the Admin delivery log: [report-supervisor-journey-1300](../../../../apps/server/test/report-supervisor-journey-1300.test.ts). Keep delivery in the injected test sender. |
+| My requests | [my-requests-1309](../../../../apps/server/test/my-requests-1309.test.ts). |
+
+```sh
+env -u DATABASE_URL node --test --test-concurrency=1 \
+  apps/server/test/report-previous-access-1269.test.ts \
+  apps/server/test/backlog-history.test.ts \
+  apps/server/test/report-sharing-1289.test.ts \
+  apps/server/test/report-snapshots-1292.test.ts \
+  apps/server/test/report-author-revisions.test.ts \
+  apps/server/test/report-export-source-periods-1269.test.ts \
+  apps/server/test/report-export-shifts-1297.test.ts \
+  apps/server/test/report-integration-1277-1299.test.ts \
+  apps/server/test/report-supervisor-journey-1300.test.ts \
+  apps/server/test/my-requests-1309.test.ts
+```

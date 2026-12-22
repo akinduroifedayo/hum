@@ -6,10 +6,12 @@ import {
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
   parsePmRecoveryAnswer,
+  pmComplianceFiltersQuery,
   pmComplianceSummaryQuery,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
+  cyclesFilters,
   type PmComplianceRange,
   type PmComplianceScope,
   rangeQuery,
@@ -25,6 +27,7 @@ export interface ComplianceApi {
   cycles(
     range: PmComplianceRange,
     scope: PmComplianceScope,
+    filters?: PmComplianceFilters,
   ): Promise<Answer<PmComplianceCyclesAnswer, ComplianceError>>;
   recovery(): Promise<Answer<PmRecoveryAnswer, ComplianceError>>;
 }
@@ -50,10 +53,15 @@ export function complianceApi(
         { method: "GET", secret: true, token },
         parsePmComplianceAnswer,
       ),
-    cycles: (range, scope) =>
+    cycles: (range, scope, filters) =>
       call(
         // i18n-ignore: an API path
-        `${path}/cycles?${rangeQuery(range, scope)}`,
+        `${path}/cycles?${[
+          rangeQuery(range, scope),
+          pmComplianceFiltersQuery(cyclesFilters(scope, filters)),
+        ]
+          .filter(Boolean)
+          .join("&")}`,
         { method: "GET", secret: true, token },
         parsePmComplianceCyclesAnswer,
       ),

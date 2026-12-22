@@ -85,11 +85,14 @@ export function askConversation({
     changed();
   };
 
-  async function check(current: Thread): Promise<boolean> {
-    if (!reader) return false;
+  async function check(
+    current: Thread,
+    asking = current.view === "open" ? current.questions : [],
+  ): Promise<AskTurn[] | null> {
+    if (!reader) return null;
     generation += 1;
     const mine = generation;
-    const questions = current.view === "open" ? [...current.questions] : [];
+    const questions = [...asking];
     current.verified = null;
     current.busy = true;
     changed();
@@ -103,7 +106,7 @@ export function askConversation({
     } catch {
       outcome = { state: "unverified" };
     }
-    if (mine !== generation) return false;
+    if (mine !== generation) return null;
     current.busy = false;
     if (outcome.state === "ready") {
       const { access, names, as_of, answers } = outcome;
@@ -113,21 +116,25 @@ export function askConversation({
       });
       const whole =
         turns.length === questions.length && answers.length === turns.length;
-      current.verified = whole ? { names, as_of, turns } : null;
+      const kept = current.view === "open" ? turns : [];
+      current.verified = whole ? { names, as_of, turns: kept } : null;
       if (whole) current.access = access;
       changed();
-      return whole;
+      return whole ? turns : null;
     }
     if (outcome.state === "unverified") {
       changed();
-      return false;
+      return null;
     }
     clear(outcome.state);
     if (outcome.state === "signed_out") onSignedOut(outcome.error);
-    return false;
+    return null;
   }
 
-  const checkAs = (current: Thread, view: AskView): Promise<boolean> => {
+  const checkAs = (
+    current: Thread,
+    view: AskView,
+  ): Promise<AskTurn[] | null> => {
     current.view = view;
     return check(current);
   };
@@ -217,6 +224,21 @@ export function askConversation({
       current.verified = { ...verified, turns: [] };
       changed();
       return true;
+    },
+
+    /**
+     * Asks the server again whether an answer still supports what a prompt held
+     * back. The view stays as it is, so a minimized thread shows nothing more.
+     */
+    async confirm(supports: (answer: AskAnswer) => boolean): Promise<boolean> {
+      const current = thread;
+      if (!current) return false;
+      const turns = await check(current, current.questions);
+      return (
+        thread === current &&
+        turns !== null &&
+        turns.some(({ answer }) => supports(answer))
+      );
     },
 
     /** The draft to fill the normal create form with, checked again, or null. */

@@ -5,11 +5,9 @@ import { describe, it } from "node:test";
 import {
   type Backlog,
   type BacklogChangeAnswer,
-  type BacklogFollowUpAnswer,
   type BacklogOrder,
   type BacklogView,
   clearBacklogFilters,
-  compareBacklog,
   filterBacklog,
   openingBacklogView,
 } from "@hum/session";
@@ -94,7 +92,10 @@ const answer = (
   insight: { ai: true, hidden: false, offered: true, ...insight },
 });
 
-const panel = (over: Record<string, unknown> = {}) =>
+const panel = (
+  over: Record<string, unknown> = {},
+  onAsk: ((from: string) => void) | null = () => {},
+) =>
   createElement(BacklogChangePanel, {
     change: {
       online: true,
@@ -110,12 +111,11 @@ const panel = (over: Record<string, unknown> = {}) =>
       dismiss: async () => true,
       setHidden: async () => true,
       findCauses: async () => {},
-      followUp: null,
-      askFollowUp: async () => {},
       ...over,
     },
     timeZone: "America/Chicago",
     onOpenOrder: () => {},
+    ...(onAsk ? { onAsk } : {}),
   });
 const draw = (over: Record<string, unknown> = {}) =>
   renderToStaticMarkup(panel(over));
@@ -274,49 +274,23 @@ describe("the Backlog change", () => {
     );
   });
 
-  it("takes a typed question and links the jobs that match", () => {
-    const { before, after } = answer();
-    assert.equal(before.state, "available");
-    if (before.state !== "available") return;
-    const about = compareBacklog(before, after);
-    const asked = (reply: BacklogFollowUpAnswer) =>
-      draw({ view: "ask", followUp: { about, answer: reply } });
-
-    const empty = draw({ view: "ask" });
-    assert.match(empty, /<label[^>]*for="backlog-question">Your question</);
-    assert.match(empty, /<input[^>]*id="backlog-question"/);
-    assert.match(empty, /<button type="submit"[^>]*>Ask</);
-
-    const found = asked({ state: "answered", levels: [3] });
-    assert.match(
-      found,
-      /role="status">24 matching work orders on 22 Dec 2026, 09:00, compared with 15 Dec 2026, 09:00\./,
-    );
-    assert.match(found, /P3 went from 18 to 24\./);
-    assert.match(found, /<button[^>]*pmc-group-row[\s\S]*?Job 1</);
-
-    const none = asked({ state: "answered", levels: [1] });
-    assert.match(none, /role="status">0 matching work orders/);
-    assert.doesNotMatch(none, /pmc-group-row/);
-
-    const unsupported = asked({ state: "unsupported" });
-    assert.match(unsupported, /only answer about priority here/);
-    assert.doesNotMatch(unsupported, /pmc-group-row/);
-    for (const label of ["View jobs", "By priority", "Dismiss"])
-      assert.match(unsupported, new RegExp(`>${label}<`));
-  });
-
-  it("offers Ask Hum with Insights hidden, and not with AI off", () => {
+  it("offers the shell's Ask Hum with Insights hidden, and not with AI off", () => {
     const seen = (insight: Partial<BacklogChangeAnswer["insight"]>) =>
-      draw({ view: "ask", answer: answer({ offered: false, ...insight }) });
-    assert.match(seen({ hidden: true }), />Ask Hum<[\s\S]*backlog-question/);
+      draw({ answer: answer({ offered: false, ...insight }) });
+    assert.match(seen({ hidden: true }), />Ask Hum</);
     const off = seen({ ai: false });
-    assert.doesNotMatch(off, /Ask Hum|backlog-question/);
+    assert.doesNotMatch(off, /Ask Hum/);
     assert.match(off, />By priority</);
     assert.match(
-      draw({ view: "ask", online: false }),
-      /<button type="submit"[^>]*disabled=""/,
+      draw({ online: false }),
+      /<button[^>]*disabled=""[^>]*>Ask Hum</,
     );
+    assert.doesNotMatch(renderToStaticMarkup(panel({}, null)), /Ask Hum/);
+  });
+
+  it("has no question box of its own", () => {
+    for (const view of [null, "ask", "explain", "jobs"])
+      assert.doesNotMatch(draw({ view }), /<form|<input|<textarea/);
   });
 
   it("dates a missing past instead of comparing with zero", () => {
@@ -354,7 +328,30 @@ describe("the Backlog change", () => {
   });
 });
 
-it("sends the dates a person saw and the question they typed", async () => {
+it("reads the exact dates Home showed, and the last 7 days without any", async () => {
+  const paths: string[] = [];
+  const api = createBacklogApi(async (path) => {
+    paths.push(String(path));
+    return Response.json(answer());
+  });
+  const { before, after } = answer();
+  const read = await api.change("site-1", {
+    from: before.as_of,
+    to: after.as_of,
+  });
+  await api.change("site-1");
+  assert.equal(read.ok, true);
+  const [dated = "", live] = paths;
+  const url = new URL(dated, "https://hum.example.test");
+  assert.equal(url.pathname, "/api/sites/site-1/backlog/change");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    from: before.as_of,
+    to: after.as_of,
+  });
+  assert.equal(live, "/api/sites/site-1/backlog/change");
+});
+
+it("sends the dates a person saw", async () => {
   const sent: unknown[] = [];
   const api = createBacklogApi(async (path, init) => {
     sent.push([init?.method, path, JSON.parse(String(init?.body))]);
@@ -363,7 +360,6 @@ it("sends the dates a person saw and the question they typed", async () => {
   await api.dismiss("site-1", "2026-12-22T15:00:00.000Z");
   await api.setInsights("site-1", true);
   await api.causes("site-1", "a", "b");
-  await api.followUp("site-1", "show P1");
   assert.deepEqual(sent, [
     [
       "PUT",
@@ -372,6 +368,5 @@ it("sends the dates a person saw and the question they typed", async () => {
     ],
     ["PUT", "/api/sites/site-1/backlog/insights", { hidden: true }],
     ["POST", "/api/sites/site-1/backlog/causes", { from: "a", to: "b" }],
-    ["POST", "/api/sites/site-1/backlog/follow-up", { question: "show P1" }],
   ]);
 });

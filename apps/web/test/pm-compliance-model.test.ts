@@ -20,6 +20,7 @@ import {
   pmComplianceSheetNext,
   pmComplianceShown,
 } from "../src/pm-compliance-model.ts";
+import { savedPmRead } from "../src/pms/usePms.ts";
 
 const packaging = { id: "crew-pack", name: "Packaging crew" };
 const sealer = { id: "asset-cs3", name: "Case Sealer CS-3", code: "CS-3" };
@@ -332,4 +333,45 @@ it("opens one interval without sharing cached cycles with the full site or anoth
     pmComplianceScopeKey(first),
     pmComplianceScopeKey({ ...scope, period: { ...period, to: "2026-12-18" } }),
   );
+});
+
+it("withholds previously loaded cycle evidence on reopening the same online sheet", () => {
+  const cache = {};
+  const first = { cache };
+  const next = { cache };
+  const earlier = {
+    value: ["Pump inspection"],
+    at: "2026-12-21",
+    access: first,
+  };
+  assert.equal(savedPmRead(earlier, first, true), earlier);
+
+  assert.equal(savedPmRead(earlier, next, true), undefined);
+  // A late response to the first opening is still tagged with its old check.
+  const late = { ...earlier, value: ["Late response to the first opening"] };
+  assert.equal(savedPmRead(late, next, true), undefined);
+  const checked = { ...earlier, access: next };
+  assert.equal(savedPmRead(checked, next, true), checked);
+});
+
+it("keeps an offline cycle copy only under the same site and permission scope", () => {
+  const cache = {};
+  const from = {
+    value: ["Pump inspection"],
+    at: "2026-12-21",
+    access: { cache },
+  };
+  assert.equal(savedPmRead(from, { cache }, false), from);
+  assert.equal(savedPmRead(from, { cache }, true), undefined);
+
+  const changedAccess = { cache: {} };
+  assert.equal(savedPmRead(from, changedAccess, false), undefined);
+  assert.equal(savedPmRead(from, changedAccess, true), undefined);
+  assert.equal(savedPmRead(undefined, { cache }, false), undefined);
+});
+
+it("keeps the ordinary PM summary cache behavior", () => {
+  const saved = { value: { due: 5 }, at: "2026-12-21" };
+  assert.equal(savedPmRead(saved, undefined, true), saved);
+  assert.equal(savedPmRead(saved, undefined, false), saved);
 });

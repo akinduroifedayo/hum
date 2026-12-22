@@ -6,10 +6,10 @@ import {
   pmComplianceSummaryQuery,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
-import {
-  type PmComplianceRange,
-  type PmComplianceScope,
-  pmComplianceQuery,
+import { pmComplianceCyclesQuery } from "./pm-compliance-filters.ts";
+import type {
+  PmComplianceRange,
+  PmComplianceScope,
 } from "./pm-compliance-model.ts";
 import type { PmError } from "./pms-api.ts";
 
@@ -40,10 +40,11 @@ export function createPmComplianceApi(fetchImpl: Fetch = humFetch) {
       site: string,
       range: PmComplianceRange,
       scope: PmComplianceScope,
+      filters?: PmComplianceFilters,
     ) =>
       call(
         // i18n-ignore: an API path
-        `${base(site)}/cycles?${pmComplianceQuery(range, scope)}`,
+        `${base(site)}/cycles?${pmComplianceCyclesQuery(range, scope, filters)}`,
         { method: "GET" },
         parsePmComplianceCyclesAnswer,
       ),

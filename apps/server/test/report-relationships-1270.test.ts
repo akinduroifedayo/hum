@@ -7,9 +7,17 @@ import {
   type CreditMethod,
   creditMethods,
   dayIn,
+  newReportChart,
+  parseCombinedReportFields,
+  parseReportCombinationAnswer,
+  parseSavedReport,
+  parseSavedReportDraft,
   type ReportAnswer,
+  type ReportCombination,
+  type ReportDefinition,
   type Role,
 } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
 import { createAssetTypesService } from "../src/asset-types.ts";
 import {
   type CombinedReportAnswer,
@@ -34,6 +42,8 @@ let site = "";
 let elsewhere = "";
 let power = "";
 let pressType = "";
+let conveyorType = "";
+let conveyor = "";
 let shared = "";
 let unlogged = "";
 let viewerMembership = "";
@@ -49,17 +59,19 @@ const staff: Record<string, Role[]> = {
   Requester: ["Requester"],
 };
 
-const logTime = (who: string, order: string, hours: number) =>
-  withActor(h.appPool, id(who), (tx) =>
+const logTime = (who: string, order: string, hours: number) => {
+  const ended = Date.now();
+  return withActor(h.appPool, id(who), (tx) =>
     createRecord(tx, "work_order_time", {
       site_id: site,
       work_order_id: order,
       person_id: id(who),
       kind: "manual",
-      started_at: new Date(Date.now() - hours * HOUR).toISOString(),
-      ended_at: new Date().toISOString(),
+      started_at: new Date(ended - hours * HOUR).toISOString(),
+      ended_at: new Date(ended).toISOString(),
     }),
   );
+};
 
 before(async () => {
   h = await startSyncHarness();
@@ -87,6 +99,12 @@ before(async () => {
   assert.ok("type" in changed, JSON.stringify(changed));
   pressType = changed.type.id;
   power = changed.type.fields[0]?.id ?? "";
+  const second = await types.create(h.admin, site, {
+    name: "Sample conveyor",
+    drawing: null,
+  });
+  assert.ok("type" in second, JSON.stringify(second));
+  conveyorType = second.type.id;
 
   const { line, assets } = await withActor(h.appPool, h.admin, async (tx) => {
     for (const [name, roles] of Object.entries(staff)) {
@@ -115,6 +133,7 @@ before(async () => {
                   field_values: JSON.stringify({ [power]: n === 0 ? 10 : 5 }),
                 }
               : {}),
+            ...(n === 68 ? { asset_type_id: conveyorType } : {}),
           })
         ).id,
       );
@@ -147,6 +166,7 @@ before(async () => {
     return { line: line.id, assets };
   });
 
+  conveyor = assets[68] ?? "";
   const route = await h.app.request(`/api/sites/${site}/routes`, {
     method: "POST",
     headers: {
@@ -382,6 +402,137 @@ it("credits the shared work order four ways", async () => {
   });
 });
 
+async function send(who: string, method: string, path: string, body?: unknown) {
+  const { token } = await h.signIn(id(who));
+  const res = await h.app.request(path, {
+    method,
+    headers: { ...h.bearer(token), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, headers: res.headers, body: await res.json() };
+}
+const combinations = (at = site) => `/api/sites/${at}/report-combinations`;
+const combination = (
+  over: Partial<ReportCombination> = {},
+): ReportCombination => ({
+  id: randomUUID(),
+  title: null,
+  chart: "table",
+  dates: { kind: "days", days: 7 },
+  report: { ...pressReport(), group: "asset.type" },
+  credit: "hours",
+  ...over,
+});
+
+it("serves the site's fields and a combination's real totals over HTTP", async () => {
+  const offered = await send("Viewer", "GET", `${combinations()}/fields`);
+  assert.equal(offered.status, 200);
+  assert.ok(
+    parseCombinedReportFields(offered.body).some((field) => field.id === power),
+  );
+
+  const res = await send("Viewer", "POST", combinations(), combination());
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const answer = parseReportCombinationAnswer(res.body);
+  assert.deepEqual(answer.period, { from: daysAway(-6), to: today() });
+  assert.ok(answer.figures.state === "available");
+  assert.deepEqual(
+    answer.figures.totals.map((figure) => figure.value),
+    [2, 3, 4, 5, 3, 2400],
+  );
+  assert.deepEqual(
+    answer.figures.groups.map((group) => group.label),
+    ["Sample press"],
+  );
+  assert.deepEqual(
+    answer.credit?.people.map(({ name, credit }) => [name, credit]),
+    [
+      ["Sample Dana", 0.75],
+      ["Sample Marco", 0.25],
+    ],
+  );
+  assert.deepEqual(
+    answer.credit?.uncredited.rows.map((row) => row.id),
+    [unlogged],
+  );
+});
+
+it("gives nothing over HTTP to someone who can't read the site's records", async () => {
+  for (const [who, at] of [
+    ["Requester", site],
+    ["Outsider", site],
+    ["Viewer", elsewhere],
+  ] as const) {
+    const asked = await send(who, "POST", combinations(at), combination());
+    assert.ok([403, 404].includes(asked.status), `${who} ${asked.status}`);
+    assert.ok(asked.body && typeof asked.body === "object");
+    assert.equal("figures" in asked.body, false);
+    const offered = await send(who, "GET", `${combinations(at)}/fields`);
+    assert.ok([403, 404].includes(offered.status), `${who} ${offered.status}`);
+    assert.ok(offered.body && typeof offered.body === "object");
+    assert.equal("fields" in offered.body, false);
+  }
+});
+
+it("names the setting it refuses", async () => {
+  const refusal = async (body: unknown) => {
+    const res = await send("Viewer", "POST", combinations(), body);
+    assert.equal(res.status, 400);
+    return res.body;
+  };
+  assert.deepEqual(await refusal({ ...combination(), extra: 1 }), {
+    error: "bad_request",
+    field: "combined",
+  });
+  assert.deepEqual(
+    await refusal(combination({ report: { ...pressReport(), group: power } })),
+    { error: "bad_request", field: power, problem: "needs_ranges" },
+  );
+  assert.deepEqual(
+    await refusal(
+      combination({
+        dates: { kind: "fixed", from: daysAway(2), to: daysAway(3) },
+      }),
+    ),
+    { error: "bad_request", field: "period" },
+  );
+});
+
+it("keeps combined records in a report from draft to published", async () => {
+  const at = `/api/sites/${site}/report-drafts/${randomUUID()}`;
+  const definition: ReportDefinition = {
+    charts: [newReportChart(randomUUID(), "backlog_count")],
+    combined: [combination({ title: "Sample presses" })],
+  };
+  const draft = await send("Viewer", "PUT", at, {
+    name: "Sample combined report",
+    revision: 0,
+    definition,
+    report_id: randomUUID(),
+    base: 0,
+  });
+  assert.equal(draft.status, 200, JSON.stringify(draft.body));
+  assert.deepEqual(
+    parseSavedReportDraft(draft.body).definition.combined,
+    definition.combined,
+  );
+  const published = await send("Viewer", "POST", `${at}/publish`, {
+    revision: parseSavedReportDraft(draft.body).revision,
+  });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  const saved = parseSavedReport(published.body);
+  const opened = await send(
+    "Viewer",
+    "GET",
+    `/api/sites/${site}/reports/${saved.id}`,
+  );
+  assert.deepEqual(
+    parseSavedReport(opened.body).definition.combined,
+    definition.combined,
+  );
+});
+
 it("holds unlogged work apart, then credits it once time and lead are corrected", async () => {
   const first = await credited("hours");
   assert.equal(first.work_orders, 2);
@@ -404,12 +555,115 @@ it("holds unlogged work apart, then credits it once time and lead are corrected"
   });
 });
 
+it("credits a route's time only where the report counts its hours", async () => {
+  const { rows } = await h.pool.query<{ work_order_id: string }>(
+    "SELECT work_order_id FROM work_order_checkpoint WHERE asset_id = $1",
+    [conveyor],
+  );
+  const route = rows[0]?.work_order_id ?? "";
+  await logTime("Marco", route, 2);
+
+  const settings = report({
+    filters: [{ field: "asset.type", is: [conveyorType] }],
+    measures: [
+      { kind: "count", record: "work_order" },
+      { kind: "hours_worked" },
+    ],
+  });
+  for (const credit of ["logged", "hours"] as const) {
+    const answer = await answered(settings, { credit });
+    assert.deepEqual(
+      answer.report.totals.map((figure) => figure.value),
+      [1, 0],
+    );
+    assert.deepEqual(answer.report.left_out, { labour: 1, parts: 0 });
+    assert.deepEqual(answer.credit?.people, []);
+    assert.deepEqual(answer.credit?.uncredited, []);
+    assert.deepEqual(answer.people, []);
+  }
+
+  const lead = await answered(settings, { credit: "lead" });
+  assert.deepEqual(lead.credit?.uncredited, [route]);
+
+  const whole = await answered(
+    report({ measures: [{ kind: "hours_worked" }] }),
+    { credit: "hours" },
+  );
+  assert.ok(
+    whole.credit?.people.some(
+      (person) =>
+        person.person_id === id("Marco") && person.work_orders.includes(route),
+    ),
+  );
+});
+
+const viewerRoles = (roles: Role[]) =>
+  withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", viewerMembership, { roles }),
+  );
+
+/** The app's pool, running `change` once, right after a query containing `text`. */
+function changedAfter(text: string, change: () => Promise<unknown>): Pool {
+  let waiting = true;
+  const watch = <T extends Pool | PoolClient>(db: T): T =>
+    new Proxy(db, {
+      get(target, key) {
+        if (key === "query")
+          return async (sql: string, values?: unknown[]) => {
+            const result = await target.query(sql, values);
+            if (waiting && sql.includes(text)) {
+              waiting = false;
+              await change();
+            }
+            return result;
+          };
+        if (key === "connect")
+          return async () => watch(await (target as Pool).connect());
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  return watch(h.appPool);
+}
+
+it("gives nothing when the reader's role is taken away during the read", async () => {
+  const period = { from: today(), to: today() };
+  const reading: [
+    text: string,
+    read: (service: ReportRelationshipsService) => Promise<object>,
+  ][] = [
+    ["FROM asset_type t", (service) => service.fields(id("Viewer"), site)],
+    [
+      "FROM work_order w",
+      (service) =>
+        service.combine(id("Viewer"), site, {
+          period,
+          report: pressReport(),
+          credit: "hours",
+        }),
+    ],
+    [
+      "FROM work_order w",
+      (service) => service.answer(id("Viewer"), site, combination()),
+    ],
+  ];
+  for (const [text, read] of reading) {
+    let revoked = false;
+    const service = createReportRelationshipsService({
+      pool: changedAfter(text, async () => {
+        await viewerRoles(["Requester"]);
+        revoked = true;
+      }),
+    });
+    const found = await read(service);
+    assert.ok(revoked, "the role was taken away during the read");
+    assert.deepEqual(found, { error: "not_found" });
+    await viewerRoles(["Viewer"]);
+  }
+});
+
 it("stops answering as soon as the reader's role is taken away", async () => {
   assert.ok("report" in (await ask(report())));
-  await withActor(h.appPool, h.admin, (tx) =>
-    updateRecord(tx, "site_member", viewerMembership, {
-      roles: ["Requester"],
-    }),
-  );
+  await viewerRoles(["Requester"]);
   assert.deepEqual(await ask(report()), { error: "not_found" });
 });

@@ -192,6 +192,7 @@ const parts = [
   "PushedPage",
   "SecondaryAction",
   "Section",
+  "Segments",
   "SkeletonBars",
   "SkeletonRows",
 ];
@@ -256,6 +257,9 @@ function opened(
   planning: ComplianceReportProps["planning"] = null,
   back = { label: "Home", onPress: () => {} },
   recoveryPlan: ComplianceReportProps["recoveryPlan"] = undefined,
+  ask: ComplianceReportProps["ask"] = null,
+  opening: ComplianceReportProps["opening"] = null,
+  over: Partial<ComplianceReportProps> = {},
 ) {
   const m = mount(
     { ...world, platform },
@@ -275,6 +279,9 @@ function opened(
     orderLinks,
     planning,
     recoveryPlan,
+    ask,
+    opening,
+    ...over,
   };
   return async (now = online) => {
     props.online = now;
@@ -301,6 +308,37 @@ const openCrew = (drawn: Drawn) => {
 };
 
 describe("the PM compliance report on a phone", () => {
+  it("offers Ask Hum once on the report and on every page over it", async () => {
+    const openRecovery = (drawn: Drawn) => {
+      const row = named(drawn, "InfoRow").find(
+        (p) => p.label === copy.recoveryCopy.title,
+      );
+      assert.ok(row);
+      (row.onPress as () => void)();
+    };
+    for (const open of [openDue, openCrew, openRecovery]) {
+      const show = opened(
+        phone().store,
+        true,
+        "ios",
+        {},
+        undefined,
+        null,
+        null,
+        undefined,
+        undefined,
+        { trigger: () => "Ask Hum", strip: "Minimized", panel: null },
+      );
+      open(await show());
+      const pages = named(await show(), "PushedPage");
+      assert.equal(pages.length, 2);
+      for (const page of pages) {
+        assert.equal(page.trailing, "Ask Hum", String(page.title));
+        assert.equal(page.underBar, "Minimized", String(page.title));
+      }
+    }
+  });
+
   it("opens only the due cycles from Due cycles, as many as its count", async () => {
     const { store } = phone();
     const show = opened(store);
@@ -426,6 +464,36 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(named(drawn, "CycleRow").length, 0);
     assert.equal(saved.size, 0);
     assert.equal(store.summary(PM_COMPLIANCE_START).status, "gone");
+  });
+
+  it("withholds saved cycles while Hum checks again, and keeps them offline", async () => {
+    const { store, replies } = phone();
+    const scope = { number: "due", group: { kind: "site" } } as const;
+    await store.loadCycles(PM_COMPLIANCE_START, scope);
+    let answer = (_: Reply<PmComplianceCyclesAnswer>) => {};
+    replies.cycles = new Promise<Reply<PmComplianceCyclesAnswer>>((done) => {
+      answer = done;
+    }) as never;
+    const show = opened(store);
+    openDue(await show());
+    const page = async (online = true) =>
+      within(await show(online), "CyclesPage");
+    const waiting = await page();
+    assert.equal(named(waiting, "CycleRow").length, 0);
+    assert.equal(named(waiting, "SkeletonRows").length, 1);
+    assert.equal(named(waiting, "PushedPage")[0]?.detail, undefined);
+    assert.equal(named(await page(false), "CycleRow").length, 3);
+    assert.equal(named(await page(), "CycleRow").length, 0);
+
+    answer({ kind: "unreachable" });
+    const failed = await page();
+    assert.equal(named(failed, "CycleRow").length, 3);
+    replies.cycles = refused;
+    failedLoad(failed).retry();
+    const ended = await page();
+    assert.equal(named(ended, "CycleRow").length, 0);
+    assert.equal(named(ended, "AccessEnded").length, 1);
+    assert.equal(named(await page(false), "CycleRow").length, 0);
   });
 
   it("hides the report and crew details on a cycle refusal alone", async () => {
@@ -642,28 +710,252 @@ const openRecovery = (drawn: Drawn) => {
   (row.onPress as () => void)();
 };
 
+describe("a saved PM compliance view reopened on a phone", () => {
+  const opening = {
+    range: { kind: "days", days: 90 },
+    filters: {
+      ...session.openingPmComplianceView.filters,
+      crew: "c1",
+      asset: "gone",
+    },
+    presentation: "timeline",
+  } as const;
+  function filtered(
+    over: Partial<ComplianceReportProps> = {},
+    more: Record<string, unknown> = {},
+  ) {
+    const asked: [string, model.PmComplianceRange, unknown][] = [];
+    const store = complianceStore({
+      api: {
+        summary: async (range, filters) => {
+          asked.push(["summary", range, filters]);
+          return {
+            kind: "ok",
+            value: filters?.crew ? { ...report, scope: "subset" } : report,
+          };
+        },
+        cycles: async (range, _scope, filters) => {
+          asked.push(["cycles", range, filters]);
+          return { kind: "ok", value: everyCycle };
+        },
+        recovery: async () => ({ kind: "ok", value: recovery }),
+      },
+      cache: complianceCache(
+        { get: () => null, set: () => {}, clear: () => {} },
+        { server: "https://hum.example.test", personId: "p1", siteId: "s1" },
+      ),
+      now: () => 1,
+      onLost: () => assert.fail("no session ends here"),
+    });
+    const show = opened(
+      store,
+      true,
+      "ios",
+      more,
+      undefined,
+      null,
+      null,
+      undefined,
+      undefined,
+      null,
+      opening,
+      over,
+    );
+    return { asked, show };
+  }
+  const title = (drawn: Drawn) => named(drawn, "PushedPage")[0]?.detail;
+
+  it("asks with the view's range and filters, shows them, and judges no target", async () => {
+    const { asked, show } = filtered();
+    const drawn = await show();
+    assert.deepEqual(asked, [["summary", opening.range, opening.filters]]);
+    assert.equal(title(drawn), "Dallas Plant 02 · Part of the site");
+    assert.deepEqual(
+      named(drawn, "InfoRow")
+        .filter((row) => ["Crew", "Asset"].includes(String(row.label)))
+        .map((row) => row.detail),
+      ["Packaging crew", "Not in these dates"],
+    );
+    const words = said(within(drawn, "NumberCard"));
+    assert.ok(words.includes("Targets apply to the whole site"));
+    assert.ok(!words.includes("No target set"));
+  });
+
+  it("opens the cycles behind its number inside the same filters", async () => {
+    const { asked, show } = filtered();
+    openDue(await show());
+    const page = named(await show(), "PushedPage").at(-1);
+    assert.deepEqual(asked.at(-1), ["cycles", opening.range, opening.filters]);
+    assert.match(String(page?.detail), /part of the site/);
+  });
+
+  it("shows the whole site once its filters are cleared, in the same range", async () => {
+    const { asked, show } = filtered();
+    const section = named(await show(), "Section").find(
+      (part) => part.title === copy.complianceCopy.filters,
+    );
+    assert.ok(section);
+    (section.action as { onPress: () => void }).onPress();
+    const drawn = await show();
+    assert.deepEqual(asked.at(-1), [
+      "summary",
+      opening.range,
+      model.wholeSiteFilters,
+    ]);
+    assert.equal(title(drawn), "Dallas Plant 02 · Whole site");
+    assert.ok(said(drawn).includes("No target set"));
+  });
+
+  it("shows first the part the view was saved with", async () => {
+    const { store, replies } = phone();
+    const due = { from: "2026-11-13", to: "2026-12-12", due: 3, on_time: 2 };
+    const before = { from: "2026-10-14", to: "2026-11-12", due: 4, on_time: 3 };
+    replies.summary = {
+      kind: "ok",
+      value: session.parsePmComplianceAnswer({
+        ...report,
+        periods: [due],
+        comparison: {
+          previous: { ...before, left_out: 0 },
+          recorded_from: "2025-01-01",
+          trend: { current: [], previous: [] },
+        },
+      }),
+    };
+    const order = async (presentation: session.PmCompliancePresentation) => {
+      const drawn = await opened(
+        store,
+        true,
+        "ios",
+        { CycleTimeline: stub("CycleTimeline") },
+        undefined,
+        null,
+        null,
+        undefined,
+        undefined,
+        null,
+        { ...session.openingPmComplianceView, presentation },
+      )();
+      assert.equal(named(drawn, "Segments")[0]?.value, presentation);
+      const drawnAs = (name: string) =>
+        drawn.parts.findIndex(
+          (p) => typeof p.type === "function" && p.type.name === name,
+        );
+      const places: [string, number][] = [
+        [
+          "rate",
+          drawn.parts.findIndex(
+            (p) => p.type === "HumText" && p.props.children === "67%",
+          ),
+        ],
+        ["timeline", drawnAs("CycleTimeline")],
+        ["comparison", drawnAs("PeriodComparison")],
+      ];
+      assert.ok(places.every(([, at]) => at >= 0));
+      return places.sort((a, b) => a[1] - b[1]).map(([name]) => name);
+    };
+    assert.deepEqual(await order("headline"), [
+      "rate",
+      "timeline",
+      "comparison",
+    ]);
+    assert.deepEqual(await order("timeline"), [
+      "timeline",
+      "rate",
+      "comparison",
+    ]);
+    assert.equal((await order("comparison"))[0], "comparison");
+  });
+
+  const pressRow = (drawn: Drawn, label: string) => {
+    const row = named(drawn, "InfoRow").find((part) => part.label === label);
+    assert.ok(typeof row?.onPress === "function", label);
+    row.onPress();
+  };
+
+  it("offers the whole site's groups, keeps one that is gone, and tells the shell", async () => {
+    const heard: session.PmComplianceFilters[] = [];
+    const { asked, show } = filtered({
+      onFilters: (filters) => heard.push(filters),
+    });
+    const ids = async () => {
+      const sheet = named(await show(), "OptionSheet")[0];
+      assert.ok(sheet);
+      return (sheet.options as { id: string }[]).map(({ id }) => id);
+    };
+    pressRow(await show(), "Asset");
+    assert.deepEqual(await ids(), ["", "gone"]);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(asked[1], ["summary", opening.range, undefined]);
+    const assets = named(await show(), "OptionSheet")[0];
+    assert.ok(typeof assets?.onClose === "function");
+    assets.onClose();
+
+    pressRow(await show(), "Crew");
+    assert.deepEqual(await ids(), ["", "c1"]);
+    const crews = named(await show(), "OptionSheet")[0];
+    assert.ok(typeof crews?.onPick === "function");
+    crews.onPick("");
+    const drawn = await show();
+    const next = { ...opening.filters, crew: null };
+    assert.deepEqual(asked.at(-1), ["summary", opening.range, next]);
+    assert.deepEqual(heard, [opening.filters, next]);
+    assert.equal(named(drawn, "OptionSheet").length, 0);
+    assert.equal(
+      named(drawn, "InfoRow").find((row) => row.label === "Crew")?.detail,
+      "All crews",
+    );
+  });
+
+  it("saves the range, filters and part on screen, only with a connection", async () => {
+    const views = {
+      api: { save: async () => assert.fail("the sheet saves, not the page") },
+      onSaved: () => {},
+      onLost: () => {},
+    };
+    const { show } = filtered(
+      { views },
+      { SaveViewSheet: stub("SaveViewSheet") },
+    );
+    const segments = named(await show(), "Segments")[0];
+    assert.ok(typeof segments?.onChange === "function");
+    segments.onChange("comparison");
+    const button = named(await show(), "SecondaryAction").find(
+      (part) => part.label === copy.complianceCopy.saveView,
+    );
+    assert.ok(typeof button?.onPress === "function");
+    button.onPress();
+    assert.deepEqual(named(await show(), "SaveViewSheet")[0]?.settings, {
+      ...opening,
+      presentation: "comparison",
+    });
+
+    await show(false);
+    const offline = await show(false);
+    assert.equal(named(offline, "SaveViewSheet").length, 0);
+    assert.ok(
+      named(offline, "SecondaryAction").every(
+        (part) => part.label !== copy.complianceCopy.saveView,
+      ),
+    );
+    const rows = named(offline, "InfoRow").filter((row) =>
+      ["Crew", "Asset", "Location", "PM"].includes(String(row.label)),
+    );
+    assert.deepEqual(
+      rows.map(({ label, plain }) => [label, plain]),
+      [
+        ["Crew", true],
+        ["Asset", true],
+      ],
+    );
+  });
+});
+
 describe("PM compliance from the Reports tab (#1263)", () => {
   const source = (file: string) =>
     readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
-  it("opens from its row, and Back names the tab it returns to", async () => {
-    const onOpen = mock.fn();
-    const entry = mount(
-      world,
-      "pm-compliance/PmComplianceScreens.tsx",
-      "PmComplianceEntry",
-      extra,
-    )
-      .show(() => ({ onOpen }))
-      .at(-1);
-    assert.ok(entry);
-    const [row] = named(entry, "InfoRow");
-    assert.ok(row);
-    assert.equal(row.label, "PM compliance");
-    assert.ok(typeof row.onPress === "function");
-    row.onPress();
-    assert.equal(onOpen.mock.callCount(), 1);
-
+  it("names on Back the tab it returns to", async () => {
     const onPress = mock.fn();
     const back = { label: "Reports", onPress };
     const show = opened(phone().store, true, "ios", {}, null, null, null, back);
@@ -673,13 +965,12 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     assert.equal(onPress.mock.callCount(), 1);
   });
 
-  it("sits above Backlog, which rests while the report covers it", () => {
+  it("opens over the overview, which rests while the report covers it", () => {
     const shell = source("shell/PhoneShell.tsx");
-    const entry = shell.search(
-      /\{tab === "reports" && compliance \? \([\s\S]{0,120}<PmComplianceEntry\s+onOpen=\{\(\) => setComplianceSite\(site\.id\)\}/,
+    assert.match(
+      shell,
+      /<ReportsOverview\s[\s\S]*?onOpenCompliance=\{\(\) => setComplianceSite\(site\.id\)\}/,
     );
-    assert.ok(entry > 0);
-    assert.ok(entry < shell.indexOf("<BacklogBody {...backlogView} />"));
     assert.match(
       shell,
       /const backlogReading = \{[^}]*covered:\s*complianceOpen \|\|/,
@@ -698,7 +989,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     );
   });
 
-  it("is held for every site reader but loads unopened only for a Manager", () => {
+  it("is held for every site reader but loads unopened only for a Manager or Supervisor", () => {
     const signedIn = source("SignedIn.tsx");
     assert.match(
       signedIn,
@@ -707,7 +998,7 @@ describe("PM compliance from the Reports tab (#1263)", () => {
     assert.match(signedIn, /access: backlogFor,/);
     assert.match(
       signedIn,
-      /homeShowsReports = held\.includes\("Manager"\);\s*useEffect\(\(\) => \{\s*if \(!homeShowsReports \|\| !compliance\) return;/,
+      /homeShowsReports =\s*held\.includes\("Manager"\) \|\| held\.includes\("Supervisor"\);\s*useEffect\(\(\) => \{\s*if \(!homeShowsReports \|\| !compliance\) return;/,
     );
     assert.equal(signedIn.match(/\.loadSummary\(/g)?.length, 1);
   });

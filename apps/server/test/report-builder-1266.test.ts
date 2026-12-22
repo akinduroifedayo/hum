@@ -7,6 +7,7 @@ import {
   can,
   newReportChart,
   parseBacklog,
+  parseOpenedReportRun,
   parseReportEvidencePage,
   parseReportRun,
   parseSavedReport,
@@ -708,6 +709,68 @@ it("drops a result once it expires", async () => {
     [id],
   );
   assert.deepEqual(stored.rows, [{ state: "expired", content: null }]);
+});
+
+it("opens a failed run with its settings, and prepares it again for its person only", async () => {
+  const broken = heldRuns({
+    step: async () => {
+      throw new Error("sample failure");
+    },
+  });
+  const failed = randomUUID();
+  const asked = twoCharts();
+  await broken.runs.start(owner, north, failed, asked);
+  await broken.runs.idle();
+
+  const path = at(north, `report-runs/${failed}/opened`);
+  const res = await call(mine, "GET", path);
+  assert.equal(res.status, 200);
+  const opened = parseOpenedReportRun(res.body);
+  assert.deepEqual([opened.run.id, opened.run.state], [failed, "failed"]);
+  assert.deepEqual(
+    opened.definition.charts.map(({ id }) => id),
+    asked.definition.charts.map(({ id }) => id),
+  );
+
+  const source = { kind: "run", run_id: failed };
+  for (const [token, site] of [
+    [colleague, north],
+    [admin, north],
+    [mine, south],
+  ] as const)
+    for (const refused of [
+      await call(token, "GET", at(site, `report-runs/${failed}/opened`)),
+      await call(token, "POST", at(site, "report-runs"), {
+        id: randomUUID(),
+        source,
+      }),
+    ])
+      assert.deepEqual(
+        [refused.status, refused.body],
+        [404, { error: "not_found" }],
+      );
+
+  assert.equal((await runNow(source))?.length, 2);
+});
+
+it("prepares an expired run again with today's records", async () => {
+  let now = Date.now();
+  const { runs } = heldRuns({ step: undefined, lifeMs: 1000, now: () => now });
+  const old = randomUUID();
+  await runs.start(owner, north, old, twoCharts());
+  await runs.idle();
+  now += 2000;
+  const opened = await runs.opened(owner, north, old);
+  assert.ok(!("error" in opened));
+  assert.deepEqual([opened.run.state, opened.run.results], ["expired", null]);
+  assert.equal(opened.definition.charts.length, 2);
+
+  const again = randomUUID();
+  await runs.start(owner, north, again, { kind: "run", run_id: old });
+  await runs.idle();
+  const read = await runs.read(owner, north, again);
+  assert.ok(!("error" in read));
+  assert.deepEqual([read.state, read.name], ["ready", "Large sample"]);
 });
 
 async function memberId() {

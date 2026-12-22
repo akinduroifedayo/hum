@@ -22,6 +22,7 @@ import {
   type DeliveryLogApi,
   type DeliveryRecipient,
   type DeliveryRecordTarget,
+  type DeliverySchedule,
   deliveryOutcomes,
   NO_DELIVERY_FILTERS,
 } from "../delivery-log-api.ts";
@@ -35,6 +36,7 @@ import {
   clockText,
   countText,
   deliveryDays,
+  entryRecordView,
   eventText,
   logFooter,
   logView,
@@ -44,11 +46,17 @@ import {
   outcomeChipLabel,
   outcomeView,
   personChipLabel,
+  pickReport,
   type RecordView,
   recipientView,
-  recordView,
+  reportChipLabel,
+  reportChoices,
   sameRecipient,
+  scheduleChipLabel,
+  scheduleChoices,
+  scheduleText,
   showsChannelFilter,
+  showsReportFilters,
   toggleOutcome,
 } from "./model.ts";
 import { useDeliveryLog } from "./useDeliveryLog.ts";
@@ -232,6 +240,7 @@ export function DeliveryLogPage({
             online={online}
             narrow={narrow}
             showChannel={showChannel}
+            schedules={state.schedules}
             filtered={filtered}
             matchCount={
               filtered && state.status === "loaded" ? matchText(state) : null
@@ -291,6 +300,7 @@ export function DeliveryLogPage({
             ) : narrow ? (
               <StackedList
                 days={days}
+                schedules={state.schedules}
                 siteName={siteName}
                 timeZone={timeZone}
                 onOpenRecord={onOpenRecord}
@@ -298,6 +308,7 @@ export function DeliveryLogPage({
             ) : (
               <Ledger
                 days={days}
+                schedules={state.schedules}
                 siteName={siteName}
                 timeZone={timeZone}
                 onOpenRecord={onOpenRecord}
@@ -352,6 +363,7 @@ function Filters({
   online,
   narrow,
   showChannel,
+  schedules,
   filtered,
   matchCount,
   onSet,
@@ -363,6 +375,7 @@ function Filters({
   online: boolean;
   narrow: boolean;
   showChannel: boolean;
+  schedules: readonly DeliverySchedule[];
   filtered: boolean;
   matchCount: string | null;
   onSet: (patch: Partial<DeliveryFilters>) => void;
@@ -446,10 +459,68 @@ function Filters({
       />
     </ChipMenu>
   );
+  const report = (
+    <ChipMenu
+      key="report"
+      label={reportChipLabel(filters.reportId, schedules)}
+      name={words.filter.report()}
+      active={filters.reportId !== null}
+      onClear={() => onSet({ reportId: null })}
+      choice="single"
+    >
+      <ChipMenuRows selected={[filters.reportId ?? ANY]}>
+        <MenuOption
+          id={ANY}
+          label={words.filter.allReports()}
+          onPick={() => onSet({ reportId: null })}
+        />
+        {reportChoices(schedules).map(({ id, name }) => (
+          <MenuOption
+            key={id}
+            id={id}
+            label={name}
+            onPick={() => onSet(pickReport(filters, schedules, id))}
+          />
+        ))}
+      </ChipMenuRows>
+    </ChipMenu>
+  );
+  const schedule = (
+    <ChipMenu
+      key="schedule"
+      label={scheduleChipLabel(filters.scheduleId, schedules)}
+      name={words.filter.schedule()}
+      active={filters.scheduleId !== null}
+      onClear={() => onSet({ scheduleId: null })}
+      choice="single"
+    >
+      <ChipMenuRows selected={[filters.scheduleId ?? ANY]}>
+        <MenuOption
+          id={ANY}
+          label={words.filter.allSchedules()}
+          onPick={() => onSet({ scheduleId: null })}
+        />
+        {scheduleChoices(schedules, filters.reportId).map((s) => (
+          <MenuOption
+            key={s.id}
+            id={s.id}
+            label={scheduleText(s)}
+            onPick={() => onSet({ scheduleId: s.id })}
+          />
+        ))}
+      </ChipMenuRows>
+    </ChipMenu>
+  );
   const chips = [
     { chip: outcome, active: filters.outcomes.length > 0 },
     ...(channel ? [{ chip: channel, active: filters.channel !== null }] : []),
     { chip: person, active: filters.recipient !== null },
+    ...(showsReportFilters(filters, schedules)
+      ? [
+          { chip: report, active: filters.reportId !== null },
+          { chip: schedule, active: filters.scheduleId !== null },
+        ]
+      : []),
   ];
   // Narrow web keeps the active chips and folds the rest under More filters.
   const folded = narrow && !expanded;
@@ -695,12 +766,19 @@ function RecipientCell({ entry }: { entry: DeliveryEntry }) {
 
 interface ListProps {
   days: ReturnType<typeof deliveryDays>;
+  schedules: readonly DeliverySchedule[];
   siteName: string;
   timeZone: string;
   onOpenRecord: ((target: DeliveryRecordTarget) => void) | undefined;
 }
 
-function Ledger({ days, siteName, timeZone, onOpenRecord }: ListProps) {
+function Ledger({
+  days,
+  schedules,
+  siteName,
+  timeZone,
+  onOpenRecord,
+}: ListProps) {
   let index = 0;
   return (
     <table
@@ -777,7 +855,7 @@ function Ledger({ days, siteName, timeZone, onOpenRecord }: ListProps) {
                 </td>
                 <td>
                   <RecordCell
-                    record={recordView(entry.record)}
+                    record={entryRecordView(entry, schedules)}
                     onOpenRecord={onOpenRecord}
                   />
                 </td>
@@ -793,7 +871,13 @@ function Ledger({ days, siteName, timeZone, onOpenRecord }: ListProps) {
   );
 }
 
-function StackedList({ days, siteName, timeZone, onOpenRecord }: ListProps) {
+function StackedList({
+  days,
+  schedules,
+  siteName,
+  timeZone,
+  onOpenRecord,
+}: ListProps) {
   let index = 0;
   return (
     <section className="dlog-stacked" aria-label={words.ledgerLabel(siteName)}>
@@ -828,7 +912,7 @@ function StackedList({ days, siteName, timeZone, onOpenRecord }: ListProps) {
                   </span>
                   <RecipientCell entry={entry} />
                   <RecordCell
-                    record={recordView(entry.record)}
+                    record={entryRecordView(entry, schedules)}
                     onOpenRecord={onOpenRecord}
                   />
                 </li>

@@ -55,6 +55,12 @@ export interface BacklogOrder
   locations: BacklogPlace[];
   /** The lead, the others and the crew's members, each person once. A comparison leaves out those it has no record of. */
   assigned: BacklogPerson[];
+  /**
+   * When it was last opened, by the reading's date: its latest reopen, or else
+   * its creation, by the device's clock when earlier. Null when neither is on
+   * record; absent from an answer saved before Hum sent it.
+   */
+  opened_at?: string | null;
 }
 
 interface BacklogScope {
@@ -79,6 +85,14 @@ export interface BacklogUnavailable extends BacklogScope {
 
 export type BacklogAnswer = Backlog | BacklogUnavailable;
 
+/** The most instants one Backlog history request may ask for. */
+export const MAX_BACKLOG_HISTORY_INSTANTS = 24;
+
+/** Backlog at each instant asked, in the order asked. */
+export interface BacklogHistory {
+  readings: BacklogAnswer[];
+}
+
 const strOrNull = (value: unknown, path: string) =>
   value === null ? null : str(value, path);
 
@@ -91,6 +105,13 @@ function numberOrNull(
   if (typeof value !== "number" || problem(value))
     throw new SessionViewError(`${path} is not a usable number`);
   return value;
+}
+
+function timeOrNull(value: unknown, path: string): string | null {
+  const at = strOrNull(value, path);
+  if (at !== null && Number.isNaN(Date.parse(at)))
+    throw new SessionViewError(`${path} is not a time`);
+  return at;
 }
 
 function list(value: unknown, path: string): unknown[] {
@@ -155,6 +176,9 @@ export function parseBacklogOrder(value: unknown): BacklogOrder {
       place(l, "order.locations"),
     ),
     assigned: list(value.assigned, "order.assigned").map(person),
+    ...(value.opened_at !== undefined && {
+      opened_at: timeOrNull(value.opened_at, "order.opened_at"),
+    }),
   };
   if (!isBacklogOrder(read))
     throw new SessionViewError("order is not in Backlog");
@@ -197,6 +221,26 @@ export function parseBacklogAnswer(body: unknown): BacklogAnswer {
     reason,
     recorded_from: strOrNull(body.recorded_from, "recorded_from"),
   };
+}
+
+/** Throws unless every instant asked has its own reading, in the order asked. */
+export function parseBacklogHistory(
+  body: unknown,
+  instants: readonly string[],
+): BacklogHistory {
+  if (!isObject(body)) throw new SessionViewError("history is not an object");
+  const readings = list(body.readings, "readings").map(parseBacklogAnswer);
+  if (
+    readings.length !== instants.length ||
+    readings.some(
+      ({ as_of }, index) =>
+        Date.parse(as_of) !== Date.parse(instants[index] ?? ""),
+    )
+  )
+    throw new SessionViewError("readings do not match the instants asked");
+  if (new Set(readings.map(({ site_id }) => site_id)).size > 1)
+    throw new SessionViewError("readings are not of one site");
+  return { readings };
 }
 
 export const backlogCopy = perLanguage(() => ({

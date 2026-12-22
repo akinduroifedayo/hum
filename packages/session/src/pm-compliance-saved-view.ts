@@ -1,6 +1,7 @@
 import { isObject, isUuid } from "./parse.ts";
 import { PM_COMPLIANCE_DAYS } from "./pm-compliance.ts";
 import {
+  type PmComplianceAnswer,
   type PmComplianceRange,
   pmComplianceQuery,
 } from "./pm-compliance-view.ts";
@@ -49,6 +50,23 @@ export const openingPmComplianceView: PmComplianceViewSettings = {
   filters: { crew: null, asset: null, location: null, plan: null },
   presentation: "headline",
 };
+
+/** What the report opens with. A part with nothing to draw gives way to the headline. */
+export function pmComplianceLead(
+  presentation: PmCompliancePresentation,
+  value: Pick<PmComplianceAnswer, "site" | "periods" | "comparison">,
+): PmCompliancePresentation {
+  switch (presentation) {
+    case "timeline":
+      return value.periods?.length && value.site.due > 0
+        ? "timeline"
+        : "headline";
+    case "comparison":
+      return value.comparison ? "comparison" : "headline";
+    case "headline":
+      return "headline";
+  }
+}
 
 export type SavedPmComplianceView = SavedView<PmComplianceViewSettings>;
 export type SavePmComplianceView = SaveView<PmComplianceViewSettings>;

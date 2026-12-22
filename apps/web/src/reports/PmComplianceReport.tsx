@@ -1,9 +1,11 @@
 import { t } from "@hum/i18n/web";
 import {
+  judgePmCompliance,
   PM_COUNTED_OUTCOMES,
   type PmComplianceAnswer,
   type PmComplianceBreakdownKind,
   type PmCompliancePeriod,
+  type PmCompliancePresentation,
   type PmComplianceTotals,
   type PmCycleOutcome,
   pmComplianceBreakdown,
@@ -36,6 +38,11 @@ import {
   pmComplianceSpokenCard,
 } from "../pm-compliance-copy.ts";
 import {
+  pmComplianceAskKey,
+  pmComplianceFiltered,
+  pmComplianceLead,
+} from "../pm-compliance-filters.ts";
+import {
   PM_COMPLIANCE_ASSETS_SHOWN,
   PM_COMPLIANCE_LEFT_OUT,
   PM_COMPLIANCE_MENU,
@@ -47,7 +54,6 @@ import {
   pmComplianceLook,
   pmComplianceOffPlace,
   pmComplianceOpens,
-  pmComplianceRangeKey,
   pmComplianceRateOpens,
   pmComplianceShown,
 } from "../pm-compliance-model.ts";
@@ -68,6 +74,7 @@ import { CountedRows } from "./CountedRows.tsx";
 import { CyclesSheet } from "./CyclesSheet.tsx";
 import { CycleTimeline } from "./CycleTimeline.tsx";
 import { PmComparison } from "./PmComparison.tsx";
+import { PmComplianceControls } from "./PmComplianceControls.tsx";
 import { PmComplianceLoading } from "./PmComplianceLoading.tsx";
 import type { RecoveryPlanning } from "./RecoveryPlan.tsx";
 import { RecoveryPlate } from "./RecoveryPlate.tsx";
@@ -76,6 +83,10 @@ import "../pm-compliance.css";
 
 const COLUMNS = [...PM_COUNTED_OUTCOMES, ...PM_COMPLIANCE_LEFT_OUT];
 const SITE: PmComplianceGroup = { kind: "site" };
+const PART: PmComplianceGroup = { kind: "site", part: true };
+/** Everything the shown report counts: the whole site, or the part filters keep. */
+const allOf = ({ scope }: Pick<PmComplianceAnswer, "scope">) =>
+  scope === "subset" ? PART : SITE;
 
 type Open = (
   number: PmCycleOutcome | "due",
@@ -91,6 +102,7 @@ export function PmComplianceReport({
   layout,
   narrow,
   views,
+  exportAction,
   planning,
   recoveryPlan,
   onOpenOrder,
@@ -105,6 +117,7 @@ export function PmComplianceReport({
   /** Under 768px: the phone's order and rows. */
   narrow: boolean;
   views: ReactNode;
+  exportAction?: ReactNode;
   /** The suggested plan, under the work needing attention (#1265), given how many changes were made there by hand. */
   recoveryPlan: (changes: number) => ReactNode;
   onOpenOrder?: ((id: string) => void) | undefined;
@@ -120,7 +133,9 @@ export function PmComplianceReport({
   const today = shown?.value.range.today ?? siteToday(new Date(), timeZone);
   const facts = [
     siteName,
-    t("web.pm-compliance.wholeSite"),
+    pmComplianceGroupText(
+      shown ? allOf(shown.value) : pmc.filtered ? PART : SITE,
+    ),
     ...(shown && !narrow
       ? [pmComplianceDatesText(shown.value.range.from, shown.value.range.to)]
       : []),
@@ -129,7 +144,7 @@ export function PmComplianceReport({
     pmc.openSheet({ number, group, period }, count);
   const state = pmComplianceShown({
     online: pmc.online,
-    rangeFailed: pmc.rangeFailed !== null,
+    rangeFailed: pmc.askFailed !== null,
     refreshFailed: pmc.refreshFailed !== null,
   });
   const chooseRange = {
@@ -158,7 +173,7 @@ export function PmComplianceReport({
           <p className="pmc-facts">{facts}</p>
           {views}
         </div>
-
+        {exportAction}
         <SectionMenu scope=".pmc-sheet" headings=".pmc-body h2" />
         {pmc.online ? (
           <RangeMenu
@@ -180,6 +195,7 @@ export function PmComplianceReport({
         {pmc.announced}
       </p>
       <div className="pmc-body">
+        {shown || pmc.filtered ? <PmComplianceControls pmc={pmc} /> : null}
         {state.failure && shown ? (
           <div className="pmc-range-failed wash-card" role="alert">
             <LoadFailedPill />
@@ -187,15 +203,19 @@ export function PmComplianceReport({
               {t("web.pm-compliance.loadFailed")}
             </p>
             <p className="hum-type-body">
-              {pmComplianceErrorBody(shown.range)}
+              {pmComplianceFiltered(shown.filters) ||
+              (pmc.askFailed && pmComplianceFiltered(pmc.askFailed.filters))
+                ? t("web.pm-compliance.filter.failed")
+                : pmComplianceErrorBody(shown.range)}
             </p>
             <TryAgain onClick={pmc.retry} busy={pmc.loading} />
           </div>
         ) : null}
         {shown ? (
           <Report
-            key={pmComplianceRangeKey(shown.range)}
+            key={pmComplianceAskKey(shown)}
             value={shown.value}
+            presentation={pmc.settings.presentation}
             range={shown.range}
             loadedAt={pmc.online ? null : shown.at}
             fresh={state.fresh}
@@ -349,6 +369,7 @@ function RangeMenu({
 
 function Report({
   value,
+  presentation,
   range,
   loadedAt,
   fresh,
@@ -360,6 +381,7 @@ function Report({
   changeRange,
 }: {
   value: PmComplianceAnswer;
+  presentation: PmCompliancePresentation;
   range: PmComplianceRange;
   /** Set when offline. */
   loadedAt: string | null;
@@ -387,14 +409,25 @@ function Report({
       changeRange={changeRange}
     />
   );
-  const brief =
+  const all = allOf(value);
+  const lead = pmComplianceLead(presentation, value);
+  const timeline =
     value.periods?.length && value.site.due > 0 ? (
+      <CycleTimeline
+        periods={value.periods}
+        open={(period) => open("due", all, period.due, period)}
+      />
+    ) : null;
+  const brief =
+    timeline && lead === "timeline" ? (
+      <div className="pmc-brief is-timeline wash-card">
+        {timeline}
+        {card}
+      </div>
+    ) : timeline ? (
       <div className="pmc-brief wash-card">
         {card}
-        <CycleTimeline
-          periods={value.periods}
-          open={(period) => open("due", SITE, period.due, period)}
-        />
+        {timeline}
       </div>
     ) : (
       card
@@ -403,9 +436,11 @@ function Report({
     <PmComparison
       value={value}
       comparison={value.comparison}
-      open={(period) => open("due", SITE, period.due, period)}
+      open={(period) => open("due", all, period.due, period)}
     />
   ) : null;
+  const comparedFirst = lead === "comparison" ? compared : null;
+  const comparedAfter = lead === "comparison" ? null : compared;
   const how = <HowCounted value={value} narrow={narrow} />;
   const list = (
     <CountedList
@@ -442,23 +477,25 @@ function Report({
   if (wide)
     return (
       <div className="pmc-grid is-wide">
+        {comparedFirst}
         <div className="pmc-overview">{brief}</div>
         {list}
         <div className="pmc-off-slot">
           {how}
           {off}
         </div>
-        {compared}
+        {comparedAfter}
         {crews}
         {breakdowns}
       </div>
     );
   return (
     <div className="pmc-grid">
+      {comparedFirst}
       {brief}
       {list}
       {how}
-      {compared}
+      {comparedAfter}
       {crews}
       {breakdowns}
       {off}
@@ -489,7 +526,11 @@ function Card({
   const [highlight, setHighlight] = useState<PmCycleOutcome | null>(null);
   const site = value.site;
   const look = pmComplianceLook(site.state, fresh);
-  const judgement = pmComplianceJudgement(site.target, site.state);
+  const all = allOf(value);
+  const judged = judgePmCompliance(value);
+  const judgement = judged
+    ? pmComplianceJudgement(judged.target, judged.state)
+    : { target: t("web.pm-compliance.part.target"), state: null };
   const offline = loadedAt ? (
     <p className="pmc-offline" role="status">
       <Icon id="wifi-off" size={14} />
@@ -499,12 +540,15 @@ function Card({
   const eyebrow = narrow ? null : (
     <p className="pmc-eyebrow">
       {range.kind === "days"
-        ? pmComplianceEyebrow(range)
-        : pmComplianceEyebrow({
-            kind: "dates",
-            from: value.range.from,
-            to: value.range.to,
-          })}
+        ? pmComplianceEyebrow(range, !judged)
+        : pmComplianceEyebrow(
+            {
+              kind: "dates",
+              from: value.range.from,
+              to: value.range.to,
+            },
+            !judged,
+          )}
     </p>
   );
   if (site.rate === null)
@@ -544,7 +588,9 @@ function Card({
         eyebrow
       )}
       <p className="sr-only">
-        {pmComplianceSpokenCard(site.rate, site.target, site.state)}
+        {judged
+          ? pmComplianceSpokenCard(site.rate, judged.target, judged.state)
+          : t("web.pm-compliance.part.spoken", { rate: site.rate })}
       </p>
       <div className="pmc-card-main" aria-hidden="true">
         <span className="pmc-number">{pmComplianceRateText(site.rate)}</span>
@@ -587,14 +633,14 @@ function Card({
                   <button
                     type="button"
                     key={o}
-                    aria-label={pmComplianceNumberName(o, site.counts[o], SITE)}
+                    aria-label={pmComplianceNumberName(o, site.counts[o], all)}
                     onPointerEnter={(e) => {
                       if (e.pointerType === "mouse") setHighlight(o);
                     }}
                     onPointerLeave={() => setHighlight(null)}
                     onFocus={() => setHighlight(o)}
                     onBlur={() => setHighlight(null)}
-                    onClick={() => open(o, SITE, site.counts[o])}
+                    onClick={() => open(o, all, site.counts[o])}
                   >
                     <span data-outcome={o} aria-hidden="true" />
                     {outcomeText(o)} <strong>{site.counts[o]}</strong>
@@ -667,10 +713,10 @@ function CountedList({
       )}
       <CountedRows
         totals={site}
-        group={SITE}
+        group={allOf(value)}
         narrow={narrow}
         offPlace={offPlace}
-        onOpen={(outcome, count) => open(outcome, SITE, count)}
+        onOpen={(outcome, count) => open(outcome, allOf(value), count)}
       />
     </section>
   );
@@ -974,9 +1020,15 @@ function CrewTable({ value, open }: { value: PmComplianceAnswer; open: Open }) {
             })}
             <tr className="is-total">
               <th scope="row" className="pmc-name">
-                {t("web.pm-compliance.siteTotal")}
+                {value.scope === "subset"
+                  ? t("web.pm-compliance.part.total")
+                  : t("web.pm-compliance.siteTotal")}
               </th>
-              <TotalsCells totals={value.site} group={SITE} open={open} />
+              <TotalsCells
+                totals={value.site}
+                group={allOf(value)}
+                open={open}
+              />
             </tr>
           </tbody>
         </table>

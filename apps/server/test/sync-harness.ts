@@ -72,7 +72,9 @@ import { createReportBuilderService } from "../src/report-builder.ts";
 import { createReportExports } from "../src/report-exports.ts";
 import { createReportFormulasService } from "../src/report-formulas.ts";
 import { createReportLibraryService } from "../src/report-library.ts";
+import { createReportOverviewViewsService } from "../src/report-overview-views.ts";
 import { createReportOwnershipService } from "../src/report-ownership.ts";
+import { createReportRelationshipsService } from "../src/report-relationships.ts";
 import { createReportRuns } from "../src/report-runs.ts";
 import { createReportSchedules } from "../src/report-schedules.ts";
 import { createReportSharingService } from "../src/report-sharing.ts";
@@ -251,7 +253,9 @@ export function services(
     reportBuilder,
     reportFormulas: createReportFormulasService({ pool }),
     reportLibrary: createReportLibraryService({ pool }),
+    reportOverviewViews: createReportOverviewViewsService({ pool }),
     reportOwnership: createReportOwnershipService({ pool }),
+    reportRelationships: createReportRelationshipsService({ pool, now }),
     reportRuns,
     chartInsights: createChartInsights({
       pool,

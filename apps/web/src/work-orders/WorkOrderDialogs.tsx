@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type AskDraft,
   type AssetDowntime,
   type ChecklistFollowUp,
   type CriticalityAnswers,
@@ -185,6 +186,7 @@ export function WorkOrderDialogs({
         order={null}
         source={dialog.source}
         stepFollowUp={dialog.stepFollowUp}
+        asked={dialog.draft}
         subTypes={subTypes}
         assets={assets}
         places={places}
@@ -372,6 +374,7 @@ function FormDialog({
   order,
   source,
   stepFollowUp,
+  asked,
   subTypes,
   assets,
   places,
@@ -384,6 +387,8 @@ function FormDialog({
   order: WorkOrder | null;
   source?: WorkOrder;
   stepFollowUp?: ChecklistFollowUp;
+  /** Ask Hum's draft, which carries the job it follows. */
+  asked?: AskDraft;
   subTypes: readonly WorkSubType[];
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
@@ -393,13 +398,18 @@ function FormDialog({
   onCreated: (id: string) => void;
 }) {
   const editing = order !== null;
+  /** The job this one follows. */
+  const origin =
+    source ?? (asked && { ...asked.source, asset_id: asked.asset_id });
   const [form, setForm] = useState<WorkOrderForm>(() => {
     if (order) return draftOf(order);
+    const place = source ?? asked;
     const draft = emptyDraft(
-      source && {
-        on: source.asset_id ? "asset" : "location",
-        asset_id: source.asset_id,
-        location_id: source.location_id,
+      place && {
+        on: place.asset_id ? "asset" : "location",
+        asset_id: place.asset_id,
+        location_id: place.location_id,
+        ...(asked ? { title: asked.title } : {}),
       },
     );
     if (!stepFollowUp) return draft;
@@ -466,7 +476,7 @@ function FormDialog({
         () =>
           shared.works.create({
             ...createInput(form, id, given),
-            ...(source ? { follow_up_of: source.id } : {}),
+            ...(origin ? { follow_up_of: origin.id } : {}),
             ...(stepFollowUp
               ? { follow_up_step_id: stepFollowUp.follow_up_step_id }
               : {}),
@@ -484,15 +494,15 @@ function FormDialog({
       title={
         order
           ? words.editTitle(codeOf(order))
-          : source
+          : origin
             ? words.followUpTitle
             : words.newTitle
       }
       intro={
         order
           ? words.editIntro
-          : source
-            ? words.followUpOf(codeOf(source), source.title)
+          : origin
+            ? words.followUpOf(codeOf(origin), origin.title)
             : words.newIntro
       }
       busy={busy}
@@ -540,8 +550,8 @@ function FormDialog({
                           {critChip(chosenAsset.criticality).text}
                         </span>
                         {paths.get(chosenAsset.location_id)}
-                        {source?.asset_id && source.asset_id === form.asset_id
-                          ? words.followUpAsset(codeOf(source))
+                        {origin?.asset_id && origin.asset_id === form.asset_id
+                          ? words.followUpAsset(codeOf(origin))
                           : null}
                       </span>
                     ) : undefined
@@ -713,7 +723,7 @@ function FormDialog({
         (shared.online
           ? editing
             ? words.editIntro
-            : source
+            : origin
               ? words.followUpLinks
               : words.startsApproved
           : words.noConnectionNote)
@@ -737,7 +747,7 @@ function FormDialog({
               ? words.saving
               : editing
                 ? words.saveChanges
-                : source
+                : origin
                   ? words.raiseFollowUp
                   : words.createWorkOrder}
           </button>
@@ -1468,6 +1478,7 @@ export function MoreMenu({
   onAssign,
   onFollowUp,
   onChangePriority,
+  onAsk,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1476,6 +1487,7 @@ export function MoreMenu({
   onAssign?: () => void;
   onFollowUp?: () => void;
   onChangePriority?: () => void;
+  onAsk?: () => void;
 }) {
   return (
     <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
@@ -1505,6 +1517,11 @@ export function MoreMenu({
         {onChangePriority ? (
           <MenuItem id="priority" onAction={onChangePriority}>
             {words.changePriorityAction}
+          </MenuItem>
+        ) : null}
+        {onAsk ? (
+          <MenuItem id="ask" onAction={onAsk}>
+            {t("web.ask.switchJob")}
           </MenuItem>
         ) : null}
       </Menu>

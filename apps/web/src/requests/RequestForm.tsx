@@ -33,6 +33,7 @@ import {
   textProblem,
 } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { isReportDirty, useUnsavedDraft } from "../unsaved-draft.ts";
 import { Frame, PlaceCard } from "./Frame.tsx";
 import { preparePhoto } from "./photo.ts";
 
@@ -92,6 +93,7 @@ export function ReportForm({
   const emails = via === "link" && info.emails;
   const formRef = useRef(form);
   formRef.current = form;
+  useUnsavedDraft("report", isReportDirty(form));
   const update = useCallback((event: FormEvent) => {
     setForm((was) => formReducer(was, event));
   }, []);

@@ -598,6 +598,196 @@ it("takes a run of the author's own view or draft until that changes", async () 
   }
 });
 
+/** A saved report with its reader's own unsaved filters. */
+const filteredSource = (report_id: string, asset: string | null) => ({
+  kind: "filtered",
+  report_id,
+  filters: {
+    view: {
+      charts: definition(asset).charts.map(
+        ({ id, measure, filters, dates, sort, columns }) => ({
+          id,
+          measure,
+          filters,
+          dates,
+          sort,
+          columns,
+        }),
+      ),
+    },
+    dates: null,
+  },
+});
+
+it("checks a saved report's handover again under its reader's own filters", async () => {
+  const report = await sharedReport();
+  const about = { report_id: report.id, commentary: "Two short." };
+  const whole = await finished("colleague", report.source);
+  const { id } = await started(about, "colleague");
+  const first = (await drafted("colleague", id, whole.id)).summary[0]?.id;
+
+  const narrowed = await finished(
+    "colleague",
+    filteredSource(report.id, conveyor),
+  );
+  assert.equal(narrowed.report_id, report.id);
+  const now = savedFrom(await open("colleague", id, narrowed.id));
+  assert.deepEqual(
+    [now.summary, reasons(now), now.commentary],
+    [[], ["outdated"], "Two short."],
+  );
+  const over = { ...about, run: narrowed.id, revision: 1 };
+  answers(
+    await save("colleague", id, { ...over, ...decide(first, "confirmed") }),
+    409,
+    "unsupported_figure",
+  );
+  savedFrom(
+    await save("colleague", id, { ...over, ...decide(first, "rejected") }),
+  );
+
+  const redone = await drafted("colleague", id, narrowed.id);
+  const filtered = ["Backlog (filtered): 2 work orders"];
+  assert.deepEqual(texts(redone, narrowed), filtered);
+  const confirmed = savedFrom(
+    await save("colleague", id, {
+      ...over,
+      revision: redone.revision,
+      ...decide(redone.summary[0]?.id, "confirmed"),
+    }),
+  );
+  assert.equal(confirmed.summary[0]?.decision, "confirmed");
+  const again = await finished(
+    "colleague",
+    filteredSource(report.id, conveyor),
+  );
+  const same = savedFrom(await open("colleague", id, again.id));
+  assert.deepEqual(texts(same, again), filtered);
+  const unfiltered = savedFrom(await open("colleague", id, whole.id));
+  assert.deepEqual(
+    [unfiltered.summary, reasons(unfiltered)],
+    [[], ["outdated"]],
+  );
+
+  await publish(
+    report.id,
+    { charts: [newReportChart(randomUUID(), "backlog_count")] },
+    `Report ${report.id}`,
+  );
+  const behind = savedFrom(await open("colleague", id, narrowed.id));
+  assert.deepEqual([behind.summary, reasons(behind)], [[], ["outdated"]]);
+  answers(
+    await call("colleague", "POST", "report-runs", {
+      id: randomUUID(),
+      source: filteredSource(report.id, conveyor),
+    }),
+    409,
+    "view_outdated",
+  );
+});
+
+it("takes a filtered run's report from Hum, never from the request", async () => {
+  const mine = randomUUID();
+  await saveReport(mine);
+  const start = (who: Who, source: object, at = site) =>
+    call(who, "POST", "report-runs", { id: randomUUID(), source }, at);
+  answers(
+    await start("colleague", filteredSource(mine, null)),
+    404,
+    "not_found",
+  );
+  answers(
+    await start("owner", filteredSource(randomUUID(), null)),
+    404,
+    "not_found",
+  );
+  answers(
+    await start("owner", filteredSource(mine, null), south),
+    404,
+    "not_found",
+  );
+  answers(
+    await start("owner", filteredSource(mine, randomUUID())),
+    409,
+    "record_not_here",
+  );
+  for (const claimed of [
+    { name: "Another report" },
+    { definition: definition() },
+  ])
+    assert.equal(
+      (await start("owner", { ...filteredSource(mine, null), ...claimed }))
+        .status,
+      400,
+    );
+
+  const { id } = await finished("owner", filteredSource(mine, conveyor));
+  const { rows } = await h.pool.query(
+    `SELECT report_id, name, published, editors_only FROM report_run
+     WHERE id = $1`,
+    [id],
+  );
+  assert.deepEqual(rows, [
+    {
+      report_id: mine,
+      name: `Report ${mine}`,
+      published: false,
+      editors_only: false,
+    },
+  ]);
+});
+
+it("keeps a handover's lines when its filtered run is prepared again", async () => {
+  const report = await sharedReport();
+  const first = await finished(
+    "colleague",
+    filteredSource(report.id, conveyor),
+  );
+  const { id } = await started({ report_id: report.id }, "colleague");
+  await drafted("colleague", id, first.id);
+
+  const again = await finished("colleague", { kind: "run", run_id: first.id });
+  assert.equal(again.report_id, report.id);
+  const twice = await finished("colleague", { kind: "run", run_id: again.id });
+  for (const repeated of [again, twice]) {
+    const shown = savedFrom(await open("colleague", id, repeated.id));
+    assert.deepEqual(texts(shown, repeated), [
+      "Backlog (filtered): 2 work orders",
+    ]);
+    assert.deepEqual(reasons(shown), []);
+  }
+
+  assert.equal((await report.revoke()).status, 200);
+  answers(
+    await call("colleague", "POST", "report-runs", {
+      id: randomUUID(),
+      source: { kind: "run", run_id: again.id },
+    }),
+    404,
+    "not_found",
+  );
+});
+
+it("closes a filtered run and its handover when the report's grant goes", async () => {
+  const report = await sharedReport();
+  const mine = await finished("colleague", filteredSource(report.id, conveyor));
+  const { id } = await started({ report_id: report.id }, "colleague");
+  await drafted("colleague", id, mine.id);
+  assert.equal((await report.revoke()).status, 200);
+  for (const res of [
+    await open("colleague", id, mine.id),
+    await call("colleague", "GET", `report-runs/${mine.id}`),
+    await call(
+      "colleague",
+      "GET",
+      `report-runs/${mine.id}/evidence?chart=${CHART}&from=0&limit=10`,
+    ),
+  ])
+    answers(res, 404, "not_found");
+  await report.share();
+  answers(await open("colleague", id, mine.id), 409, "run_not_ready");
+});
+
 it("withholds a line once the report's shared dates change, not its comparison", async () => {
   const report_id = randomUUID();
   const saveDates = async (revision: number, days: number, kind: string) => {

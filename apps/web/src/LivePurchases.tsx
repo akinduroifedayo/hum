@@ -69,6 +69,7 @@ export function LivePurchases({
   stockAlert,
   onStockAlertUnavailable,
   onReturnToInbox,
+  onHome,
   onOpenRequest,
   onOpenJob,
 }: {
@@ -84,6 +85,8 @@ export function LivePurchases({
   stockAlert?: string | undefined;
   onStockAlertUnavailable?: (unavailable: boolean) => void;
   onReturnToInbox?: () => void;
+  /** Back from the order Home opened, until another is opened here. */
+  onHome?: (() => void) | undefined;
   onOpenRequest?: (id: string) => void;
   onOpenJob?: (id: string) => void;
 }) {
@@ -855,6 +858,10 @@ export function LivePurchases({
             id={allocated}
             online={online}
             close={() => {
+              if (onHome && allocated === allocatedId && !opener.current) {
+                onHome();
+                return;
+              }
               openAllocated(undefined);
               returnFocus();
             }}

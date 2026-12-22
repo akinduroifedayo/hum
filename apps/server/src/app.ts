@@ -276,6 +276,7 @@ import {
   pushLogStatuses,
 } from "./push.ts";
 import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportCombinationRoutes } from "./report-combination-routes.ts";
 import {
   mountReportDraftAskRoutes,
   type ReportDraftAsks,
@@ -288,8 +289,11 @@ import type { ReportHandoversService } from "./report-handover.ts";
 import { mountReportHandoverRoutes } from "./report-handover-routes.ts";
 import type { ReportLibraryService } from "./report-library.ts";
 import { mountReportLibraryRoutes } from "./report-library-routes.ts";
+import { mountReportOverviewViewRoutes } from "./report-overview-view-routes.ts";
+import type { ReportOverviewViewsService } from "./report-overview-views.ts";
 import type { ReportOwnershipService } from "./report-ownership.ts";
 import { mountReportOwnershipRoutes } from "./report-ownership-routes.ts";
+import type { ReportRelationshipsService } from "./report-relationships.ts";
 import {
   mountReportBuilderRoutes,
   mountReportRunRoutes,
@@ -1144,7 +1148,9 @@ export function createApp({
     reportDraftAsks?: ReportDraftAsks;
     reportFormulas?: ReportFormulasService;
     reportLibrary?: ReportLibraryService;
+    reportOverviewViews?: ReportOverviewViewsService;
     reportOwnership?: ReportOwnershipService;
+    reportRelationships?: ReportRelationshipsService;
     reportRuns?: ReportRunsService;
     chartInsights?: ChartInsightsService;
     sitePerformance?: SitePerformanceService;
@@ -1240,7 +1246,9 @@ export function createApp({
     reportDraftAsks,
     reportFormulas,
     reportLibrary,
+    reportOverviewViews,
     reportOwnership,
+    reportRelationships,
     reportRuns,
     chartInsights,
     sitePerformance,
@@ -3855,6 +3863,12 @@ export function createApp({
         backlog.read(person, site, c.req.query("at")),
       ),
     );
+    app.post(
+      "/api/sites/:siteId/backlog/history",
+      reportRoute(async (person, site, c) =>
+        backlog.history(person, site, await readBody(c)),
+      ),
+    );
     app.get(
       "/api/sites/:siteId/backlog-limits",
       reportRoute((person, site) => backlog.limits(person, site)),
@@ -3868,7 +3882,7 @@ export function createApp({
     app.get(
       "/api/sites/:siteId/backlog/change",
       reportRoute((person, site, c) =>
-        backlog.change(person, site, c.req.query("from")),
+        backlog.change(person, site, c.req.query("from"), c.req.query("to")),
       ),
     );
     app.put(
@@ -3900,6 +3914,8 @@ export function createApp({
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
+  if (reportOverviewViews)
+    mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
   if (homeReportPins) mountHomeReportPinRoutes(gate.routes, homeReportPins);
   if (homeFilters) mountHomeFilterRoutes(gate.routes, homeFilters);
@@ -3937,6 +3953,8 @@ export function createApp({
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
   if (reportLibrary) mountReportLibraryRoutes(gate.routes, reportLibrary);
   if (reportOwnership) mountReportOwnershipRoutes(gate.routes, reportOwnership);
+  if (reportRelationships)
+    mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
   if (sitePerformance) {

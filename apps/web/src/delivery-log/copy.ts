@@ -38,6 +38,8 @@ export const deliveryLogCopy = {
   requesterUpdate: () => t("web.deliveryLog.event.requesterUpdate"),
   outsideHum: () => t("web.deliveryLog.outsideHum"),
   request: () => t("web.deliveryLog.request"),
+  reportSchedule: (report: string, schedule: string) =>
+    t("web.deliveryLog.reportSchedule", { report, schedule }),
   noRecord: () => t("web.deliveryLog.noRecord"),
   noEvent: () => t("web.deliveryLog.noEvent"),
   dayToday: (day: string) => t("web.deliveryLog.dayToday", { day }),
@@ -100,6 +102,11 @@ export const deliveryLogCopy = {
     outcome: () => t("web.deliveryLog.filter.outcome"),
     channel: () => t("web.deliveryLog.filter.channel"),
     person: () => t("web.deliveryLog.filter.person"),
+    report: () => t("web.deliveryLog.filter.report"),
+    schedule: () => t("web.deliveryLog.filter.schedule"),
+    allReports: () => t("web.deliveryLog.filter.allReports"),
+    allSchedules: () => t("web.deliveryLog.filter.allSchedules"),
+    unavailable: () => t("web.deliveryLog.filter.unavailable"),
     chip: (label: string, value: string) =>
       t("web.deliveryLog.filter.chip", { label, value }),
     all: () => t("web.deliveryLog.filter.all"),

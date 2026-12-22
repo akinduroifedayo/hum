@@ -14,10 +14,22 @@ export interface ToastAction {
 export interface ToastMessage {
   id: number;
   text: string;
+  /** The person, site and roles this message and its action are for (`siteVisitKey`), when they are private. */
+  access?: string;
   /** Something finished (first run's set-up toast): shows the check. */
   done?: boolean;
   /** A cobalt action; the dismiss becomes `×`. */
   action?: ToastAction;
+}
+
+/** Withhold the message and its action as soon as another site or role draws. */
+export function toastFor(
+  message: ToastMessage | null,
+  access: string,
+): ToastMessage | null {
+  return message?.access === undefined || message.access === access
+    ? message
+    : null;
 }
 
 const visibleMs = 4000;
