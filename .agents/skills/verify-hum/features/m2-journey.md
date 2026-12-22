@@ -38,7 +38,7 @@ The password is `password` in [dev-fixture.mjs](../../../../scripts/dev-fixture.
 
 Run them in order; each one signs in its own person. Don't reload tab A between stages 1 and 3: the watcher lives in the page. Measuring by script call times instead adds the agent's own delay between calls (about 8 s in the dry run).
 
-Dry run, 2026-12-10, fresh demo install at `aa5fa320` (scripts as fixed in this commit): all 8 stages passed. Stage 2 `ms` 13 159, stage 3 `seenMs` 2 479, stage 6 `guestCloseOutMs` 2 933, stage 7 `closeOutMs` 3 799. Readback matched every line below.
+Historical dry run, 2026-12-10, fresh demo install at `aa5fa320` (scripts as fixed in that commit): all 8 stages passed. Stage 2 `ms` 13 159, stage 3 `seenMs` 2 479, stage 6 `guestCloseOutMs` 2 933, stage 7 `closeOutMs` 3 799. Readback matched every line below.
 
 ## Readback
 
@@ -58,7 +58,7 @@ With a token from `POST /api/auth/sign-in` (`{email, password, client:"phone", d
 - Only the planner (or anyone with `buildChecklists`) can add template steps. A technician sees the checklist only once it has steps.
 - The guest invite sits in the work order's `Assign and schedule…` dialog. The answer carries the link, so no mail is needed.
 - Web close-out needs time logged first. Log it with `Add time` before `Complete`; with the close-out form open the time section is hidden.
-- The nav `Work orders` button opens the Requests view, and an open work order has its own `Work orders` button. The scripts click the first one, then the list tab (`Work orders , N`).
+- Open `Work orders` in the navigation, then choose `Requests` for triage or the `Work orders` list tab for orders. Confirm the selected view before continuing. The historical scripts use the list tab’s count in its accessible name (`Work orders , N`).
 - The checklist reading field shows `Reading · °C`, but the browser reports its name as `Reading, °C`; stage 7 finds the input through its label's text instead of either name.
 - Work-order numbers depend on the run; the scripts and the readback find orders by title.
 - Status changes are in `Change status`. Its items are `menuitem`s that the snapshot leaves out; click them by their description text.
