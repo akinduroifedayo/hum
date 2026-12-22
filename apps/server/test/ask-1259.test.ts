@@ -438,6 +438,118 @@ it("answers from sources changed while it was read, not the old ones", async () 
   assert.deepEqual(cited((answer as Ready).answers[0]), []);
 });
 
+it("includes a job made in scope while the answer is read", async () => {
+  const { site, line3 } = await newSite("Example Ask 19");
+  const first = await makeOrder(site, line3.asset);
+  for (const [scope, question] of [
+    [over({ location: line3.location }), "show jobs"],
+    [{ source: "asset", id: line3.asset }, "show jobs"],
+    [{ source: "work_order", id: first }, "which jobs concern this asset?"],
+  ] satisfies [AskScope, string][]) {
+    const { answers } = await ask("Viewer", site, scope, question);
+    const before = cited(answers[0]);
+    let joined = "";
+    const { answer, attempts } = await askDuring(
+      "Viewer",
+      site,
+      { scope, questions: [question] },
+      once(async () => {
+        joined = await makeOrder(site, line3.asset);
+      }),
+    );
+    assert.equal(attempts, 2, scope.source);
+    assert.deepEqual(
+      cited((answer as Ready).answers[0]),
+      [...before, joined].sort(),
+    );
+  }
+});
+
+it("includes an existing job that starts to match while the answer is read", async () => {
+  const { site, line3, line4 } = await newSite("Example Ask 20");
+  const planner = person("Planner");
+  const change = (table: string, id: string, fields: Record<string, unknown>) =>
+    withActor(h.appPool, h.admin, async (tx) => {
+      await tx.client.query(
+        "SELECT set_config('hum.reason', 'Sample reason', true)",
+      );
+      await updateRecord(tx, table, id, fields);
+    });
+  const crew = await withActor(h.appPool, h.admin, (tx) =>
+    createRecord(tx, "site_crew", {
+      site_id: site,
+      name: "Sample crew",
+      member_ids: JSON.stringify([planner]),
+    }),
+  );
+  const raised = await makeOrder(site, line3.asset);
+  const asked = await makeOrder(site, line3.asset);
+  const led = await makeOrder(site, line3.asset);
+  const crewed = await makeOrder(site, line3.asset);
+  const elsewhere = await makeOrder(site, line4.asset);
+
+  const joins = async (
+    scope: AskScope,
+    question: string,
+    job: string,
+    race: () => Promise<unknown>,
+  ) => {
+    const { answers } = await ask("Viewer", site, scope, question);
+    const before = cited(answers[0]);
+    assert.ok(!before.includes(job));
+    const { answer, attempts } = await askDuring(
+      "Viewer",
+      site,
+      { scope, questions: [question] },
+      once(race),
+    );
+    assert.equal(attempts, 2);
+    assert.deepEqual(
+      cited((answer as Ready).answers[0]),
+      [...before, job].sort(),
+    );
+  };
+
+  await joins(over({ priority: "1" }), "show jobs", raised, () =>
+    change("work_order", raised, { priority: 1 }),
+  );
+  await joins(over(), "show P2", asked, () =>
+    change("work_order", asked, { priority: 2 }),
+  );
+  await joins(over({ assignee: planner }), "show jobs", led, () =>
+    change("work_order", led, { lead_id: planner }),
+  );
+  await joins(over({ assignee: planner }), "show jobs", crewed, () =>
+    change("work_order", crewed, { crew_id: crew.id }),
+  );
+  const onLine3 = over({ location: line3.location });
+  await joins(onLine3, "show jobs", elsewhere, () =>
+    change("location", line4.location, { parent_id: line3.location }),
+  );
+  await change("location", line4.location, { parent_id: null });
+  await joins(onLine3, "show jobs", elsewhere, () =>
+    change("asset", line4.asset, { location_id: line3.location }),
+  );
+});
+
+it("doesn't start over for a job made outside what was asked", async () => {
+  const { site, line3, line4 } = await newSite("Example Ask 21");
+  const other = await newSite("Example Ask 22");
+  const p1 = await makeOrder(site, line3.asset, 1);
+  const { answer, attempts } = await askDuring(
+    "Viewer",
+    site,
+    { scope: over({ location: line3.location }), questions: ["show P1"] },
+    once(async () => {
+      await makeOrder(site, line4.asset, 1);
+      await makeOrder(site, line3.asset, 3);
+      await makeOrder(other.site, other.line3.asset, 1);
+    }),
+  );
+  assert.equal(attempts, 1);
+  assert.deepEqual(cited((answer as Ready).answers[0]), [p1]);
+});
+
 it("delivers no part of an answer whose sources never settle", async () => {
   const { site, line3 } = await newSite("Example Ask 18");
   const { answer } = await askDuring(

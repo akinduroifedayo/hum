@@ -1,6 +1,7 @@
 import { recordText } from "@hum/i18n/session";
 import {
   type AskAnswer,
+  type AskQuestion,
   type AskReply,
   type AskRequest,
   type AskScope,
@@ -12,6 +13,7 @@ import {
   backlogPriorityText,
   backlogReport,
   openingBacklogView,
+  type Priority,
   parseAskRequest,
   priorities,
   readAskQuestion,
@@ -38,9 +40,16 @@ type Refused =
   | { error: "bad_request"; field: "ask"; problem: "not_allowed" }
   | { error: "records_changed" };
 
+/** The Backlog jobs a thread's answers list; null `levels` is every priority. */
+interface Listed {
+  filters: BacklogFilters;
+  levels: Priority[] | null;
+}
+
 interface Unchecked {
   reply: Extract<AskReply, { state: "ready" }>;
   shown: string[];
+  listed: Listed | null;
   sources: string;
 }
 
@@ -69,20 +78,51 @@ function requestOf(body: unknown): AskRequest | null {
   }
 }
 
+function listedBy(
+  scope: AskScope,
+  job: JobRow | null,
+  wanted: readonly (AskQuestion | null)[],
+): Listed | null {
+  // A work order's own row is always shown, so only its asset's jobs can join.
+  const levels = wanted.flatMap((each) =>
+    each?.kind === "jobs" &&
+    (scope.source !== "work_order" || each.subject === "asset")
+      ? [each.levels]
+      : [],
+  );
+  if (levels.length === 0) return null;
+  const all = levels.includes(null)
+    ? null
+    : [...new Set(levels.flatMap((each) => each ?? []))];
+  if ("filters" in scope) return { filters: scope.filters, levels: all };
+  const asset = scope.source === "asset" ? scope.id : (job?.asset_id ?? null);
+  return asset === null
+    ? null
+    : { filters: { ...openingBacklogView.filters, asset }, levels: all };
+}
+
 /**
  * `access` stands for this person's access to this site and its AI settings,
- * and `sources` for the `shown` records and the site's crews. Versions only go
- * up, so access taken away and given back still reads as a change. One
- * statement reads it all at one moment. Null once the site is gone.
+ * and `sources` for the `shown` records, the Backlog jobs `listed` matches at
+ * that moment and the site's crews. Versions only go up, so access taken away
+ * and given back still reads as a change. One statement reads it all at one
+ * moment. Null once the site is gone.
  */
 async function stampOf(
   db: Pool | PoolClient,
   person: string,
   site: string,
   shown: readonly string[],
+  listed: Listed | null,
 ): Promise<{ access: string; sources: string } | null> {
+  const filters = listed?.filters ?? openingBacklogView.filters;
   const { rows } = await db.query<{ access: string; sources: string }>(
-    `SELECT encode(sha256(convert_to(concat_ws('|', p.id::text, $2::uuid::text, p.version::text,
+    `WITH RECURSIVE place AS (
+       SELECT id FROM location WHERE site_id = $2::uuid AND id = $6::uuid
+       UNION
+       SELECT l.id FROM location l JOIN place ON l.parent_id = place.id
+       WHERE l.site_id = $2::uuid)
+     SELECT encode(sha256(convert_to(concat_ws('|', p.id::text, $2::uuid::text, p.version::text,
        (SELECT string_agg(m.id::text || ':' || m.version::text, ',' ORDER BY m.id) FROM site_member m
          WHERE m.site_id = $2::uuid AND m.person_id = p.id::text),
        (SELECT string_agg(a.id::text || ':' || a.version::text, ',' ORDER BY a.id) FROM site_ai_setting a
@@ -96,10 +136,32 @@ async function stampOf(
          UNION ALL
          SELECT id, version FROM site_crew WHERE site_id = $2::uuid
          UNION ALL
-         SELECT id, version FROM person WHERE id = ANY($3::uuid[])) r) AS sources
+         SELECT id, version FROM person WHERE id = ANY($3::uuid[])
+         UNION ALL
+         SELECT w.id, w.version FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
+         WHERE $4::boolean AND w.site_id = $2::uuid
+           AND (w.status IN ('approved', 'planned') OR (w.status = 'scheduled'
+             AND (w.scheduled_day IS NULL OR w.scheduled_shift_id IS NULL)))
+           AND ($5::uuid IS NULL OR w.asset_id = $5::uuid)
+           AND ($6::uuid IS NULL OR coalesce(a.location_id, w.location_id) IN (SELECT id FROM place))
+           AND ($7::uuid IS NULL OR w.lead_id = $7::uuid OR w.assignee_ids ? $7::uuid::text
+             OR EXISTS (SELECT 1 FROM site_crew c
+               WHERE c.id = w.crew_id AND c.site_id = $2::uuid AND c.member_ids ? $7::uuid::text))
+           AND ($8::text IS NULL OR w.priority::text = $8::text)
+           AND ($9::int[] IS NULL OR w.priority = ANY($9::int[]))) r) AS sources
      FROM person p JOIN site s ON s.id = $2::uuid AND s.deleted_at IS NULL
      WHERE p.id = $1::uuid`,
-    [person, site, shown],
+    [
+      person,
+      site,
+      shown,
+      listed !== null,
+      filters.asset,
+      filters.location,
+      filters.assignee,
+      filters.priority,
+      listed?.levels ?? null,
+    ],
   );
   return rows[0] ?? null;
 }
@@ -245,7 +307,7 @@ export function createAskService({
 
       if (!(await gateway?.ready(site, FEATURE, client)))
         return { state: "ai_off" as const };
-      const access = (await stampOf(client, person, site, []))?.access;
+      const access = (await stampOf(client, person, site, [], null))?.access;
       if (access === undefined) return NOT_FOUND;
       if (request.access !== null && request.access !== access)
         return { state: "changed" as const };
@@ -322,7 +384,8 @@ export function createAskService({
         ...naming,
         ...answers.flatMap((each) => (each.kind === "jobs" ? each.orders : [])),
       ]);
-      const stamp = await stampOf(client, person, site, shown);
+      const listed = listedBy(scope, job, wanted);
+      const stamp = await stampOf(client, person, site, shown, listed);
       if (!stamp) return NOT_FOUND;
       return {
         reply: {
@@ -333,6 +396,7 @@ export function createAskService({
           answers,
         },
         shown,
+        listed,
         sources: stamp.sources,
       };
     });
@@ -356,8 +420,8 @@ export function createAskService({
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
         const found = await answer(person, site, body);
         if (!("reply" in found)) return found;
-        const { reply, shown, sources } = found;
-        const fresh = await stampOf(pool, person, site, shown);
+        const { reply, shown, listed, sources } = found;
+        const fresh = await stampOf(pool, person, site, shown, listed);
         if (fresh?.access === reply.access && fresh.sources === sources)
           return reply;
       }
