@@ -3,6 +3,8 @@ import { isObject } from "./parse.ts";
 import { intervalDay } from "./pm-interval-proposal.ts";
 import {
   projectReportChart,
+  type ReportChart,
+  type ReportDefinition,
   type ReportFigure,
   type ReportMeasure,
   type ReportResult,
@@ -320,17 +322,52 @@ export function readHandoverAnswer(
 const sameFigure = (a: ReportFigureRef, b: ReportFigureRef) =>
   a.chart === b.chart && a.group?.key === b.group?.key;
 
+type Filters = ReportFigureEvidence["filters"];
+function sameFilters(a: Filters, b: Filters) {
+  const fields = Object.keys(a);
+  return (
+    fields.length === Object.keys(b).length &&
+    fields.every((field) => Object.hasOwn(b, field) && a[field] === b[field])
+  );
+}
+
+function sameDates(a: ReportChart["dates"], b: ReportChart["dates"]) {
+  if (a === null || b === null) return a === b;
+  return a.kind === "days"
+    ? b.kind === "days" && a.days === b.days
+    : b.kind === "fixed" && a.from === b.from && a.to === b.to;
+}
+
+/** Whether two charts ask for the same figures, however they show them. */
+const sameFigures = (a: ReportChart, b: ReportChart) =>
+  a.id === b.id &&
+  a.measure === b.measure &&
+  a.group === b.group &&
+  sameFilters({ ...a.filters }, { ...b.filters }) &&
+  sameDates(a.dates, b.dates);
+
+/**
+ * The run without the charts its report no longer asks for. `definitions` are
+ * what the report shows its reader now, shared filters set on each chart.
+ */
+export const currentHandoverRun = (
+  run: ReportHandoverRun,
+  definitions: readonly ReportDefinition[],
+): ReportHandoverRun => ({
+  ...run,
+  results:
+    run.results?.filter(({ chart }) =>
+      definitions.some(({ charts }) =>
+        charts.some((each) => sameFigures(each, chart)),
+      ),
+    ) ?? null,
+});
+
 function sameEvidence(a: ReportFigureEvidence, b: ReportFigureEvidence) {
-  const filters = Object.keys(a.filters);
   return (
     a.measure === b.measure &&
     a.grouping === b.grouping &&
-    filters.length === Object.keys(b.filters).length &&
-    filters.every(
-      (field) =>
-        Object.hasOwn(b.filters, field) &&
-        a.filters[field] === b.filters[field],
-    ) &&
+    sameFilters(a.filters, b.filters) &&
     a.range?.from === b.range?.from &&
     a.range?.to === b.range?.to &&
     a.figure.value === b.figure.value &&

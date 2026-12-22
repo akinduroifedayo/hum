@@ -401,20 +401,127 @@ it("refuses a saved report's line once the report's filter changes", async () =>
   const line = (await drafted("owner", id, whole.id)).summary[0]?.id;
   await saveReport(report_id, 1, conveyor);
   const filtered = await reportRun(report_id);
-  const now = savedFrom(await open("owner", id, filtered.id));
-  assert.deepEqual([now.summary, reasons(now)], [[], ["outdated"]]);
-  const over = { report_id, run: filtered.id, revision: 1 };
-  for (const decision of [
-    decide(line, "confirmed"),
-    decide(line, "edited", "Looks right"),
+  for (const { id: which } of [whole, filtered]) {
+    const now = savedFrom(await open("owner", id, which));
+    assert.deepEqual([now.summary, reasons(now)], [[], ["outdated"]]);
+    const over = { report_id, run: which, revision: 1 };
+    for (const decision of [
+      decide(line, "confirmed"),
+      decide(line, "edited", "Looks right"),
+    ])
+      answers(
+        await save("owner", id, { ...over, ...decision }),
+        409,
+        "unsupported_figure",
+      );
+  }
+
+  await saveReport(report_id, 2);
+  const back = savedFrom(await open("owner", id, whole.id));
+  assert.deepEqual(texts(back, whole), ["Backlog: 3 work orders"]);
+  await saveReport(report_id, 3, conveyor);
+  const rejected = { report_id, revision: 1, ...decide(line, "rejected") };
+  assert.equal((await save("owner", id, rejected)).status, 200);
+});
+
+it("withholds a confirmed line from every answer once the filter changes", async () => {
+  const report_id = randomUUID();
+  await saveReport(report_id);
+  const { id } = await started({ report_id });
+  const { id: which } = await reportRun(report_id);
+  const line = (await drafted("owner", id, which)).summary[0]?.id;
+  const over = { report_id, run: which };
+  const confirm = { ...over, revision: 1, ...decide(line, "confirmed") };
+  const confirmed = savedFrom(await save("owner", id, confirm));
+  assert.equal(confirmed.summary[0]?.decision, "confirmed");
+  await saveReport(report_id, 1, conveyor);
+
+  const { revision } = confirmed;
+  const asked = sends.length;
+  for (const handover of [
+    savedFrom(await open("owner", id, which)),
+    savedFrom(await save("owner", id, confirm)),
+    await drafted("owner", id, which),
+    savedFrom(
+      await save("owner", id, { ...over, revision, commentary: "Two short." }),
+    ),
   ])
+    assert.deepEqual([handover.summary, reasons(handover)], [[], ["outdated"]]);
+  assert.equal(sends.length, asked);
+});
+
+it("drafts nothing from a run whose report has a new filter", async () => {
+  const report_id = randomUUID();
+  await saveReport(report_id);
+  const { id } = await started({ report_id });
+  const { id: which } = await reportRun(report_id);
+  const nothing = { handover: null, reason: "no_figures" };
+  reply = async () => {
+    await saveReport(report_id, 1, conveyor);
+    return cites("f1");
+  };
+  assert.deepEqual((await draft("owner", id, which)).body, nothing);
+  assert.equal(sends.length, 1);
+  assert.deepEqual((await draft("owner", id, which)).body, nothing);
+  assert.equal(sends.length, 1);
+  const kept = savedFrom(await open("owner", id, which));
+  assert.deepEqual([kept.summary, kept.withheld], [[], []]);
+});
+
+it("takes a run of the author's own view or draft until that changes", async () => {
+  const report_id = randomUUID();
+  await saveReport(report_id);
+  const view_id = randomUUID();
+  const draft_id = randomUUID();
+  const saveView = (revision: number, asset: string | null) => {
+    const charts = definition(asset).charts.map(
+      ({ id, measure, filters, dates, sort, columns }) => ({
+        id,
+        measure,
+        filters,
+        dates,
+        sort,
+        columns,
+      }),
+    );
+    return call("owner", "PUT", `reports/${report_id}/views/${view_id}`, {
+      name: "Conveyor only",
+      revision,
+      definition: { charts },
+    });
+  };
+  const saveDraft = (revision: number, asset: string | null) =>
+    call("owner", "PUT", `report-drafts/${draft_id}`, {
+      report_id,
+      base: 1,
+      name: `Report ${report_id}`,
+      revision,
+      definition: definition(asset),
+    });
+  for (const [change, source] of [
+    [saveView, { kind: "report", report_id, view_id }],
+    [saveDraft, { kind: "draft", draft_id }],
+  ] as const) {
+    const made = await change(0, conveyor);
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const { id } = await started({ report_id });
+    const which = await finished("owner", source);
+    const line = (await drafted("owner", id, which.id)).summary[0]?.id;
+    const shown = savedFrom(await open("owner", id, which.id));
+    assert.deepEqual(texts(shown, which), [
+      "Backlog (filtered): 2 work orders",
+    ]);
+
+    assert.equal((await change(1, null)).status, 200);
+    const now = savedFrom(await open("owner", id, which.id));
+    assert.deepEqual([now.summary, reasons(now)], [[], ["outdated"]]);
+    const over = { report_id, run: which.id, revision: 1 };
     answers(
-      await save("owner", id, { ...over, ...decision }),
+      await save("owner", id, { ...over, ...decide(line, "confirmed") }),
       409,
       "unsupported_figure",
     );
-  const rejected = { report_id, revision: 1, ...decide(line, "rejected") };
-  assert.equal((await save("owner", id, rejected)).status, 200);
+  }
 });
 
 it("refuses a run past its expiry before the sweep clears it", async () => {

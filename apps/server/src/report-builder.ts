@@ -247,6 +247,43 @@ async function planOf(
   return definition ? { ...run, definition } : { error: "view_outdated" };
 }
 
+/**
+ * What a run of this report could prepare for the person now: the report as
+ * published, as each of their views shows it, or as their own draft of this
+ * revision changes it. None when it isn't open to them.
+ */
+export async function currentReportDefinitions(
+  db: Db,
+  person: string,
+  site: string,
+  id: string,
+): Promise<ReportDefinition[]> {
+  const report = await openReport(db, person, site, id);
+  if (!report) return [];
+  const published = resolveReportDefinition(report.definition);
+  const views = await db.query<Row>(
+    `SELECT id, version, name, definition FROM report_view
+     WHERE report_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
+    [id, person],
+  );
+  const viewed = views.rows.flatMap((row) => {
+    const { definition } = parseSavedReportView(fieldsOf(row));
+    return applyReportView(published, definition) ?? [];
+  });
+  if (report.access === "viewer") return [published, ...viewed];
+  const drafts = await db.query<DraftRow>(
+    `SELECT id, version, name, definition, report_id, base_revision
+     FROM report_draft
+     WHERE report_id = $1 AND person_id = $2 AND base_revision = $3
+       AND deleted_at IS NULL`,
+    [id, person, report.revision],
+  );
+  const drafted = drafts.rows.map((row) =>
+    resolveReportDefinition(draftOf(row).definition),
+  );
+  return [published, ...viewed, ...drafted];
+}
+
 interface Grants {
   grants: ReportGrant[];
 }

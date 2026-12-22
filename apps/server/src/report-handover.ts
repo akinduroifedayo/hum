@@ -8,6 +8,7 @@ import {
 import {
   askForHandover,
   checkReportHandover,
+  currentHandoverRun,
   parseSavedReportHandover,
   type ReportHandoverDecision,
   type ReportHandoverDraft,
@@ -15,7 +16,6 @@ import {
   type ReportHandoverFigure,
   type ReportHandoverRun,
   type ReportHandoverStatement,
-  type ReportResult,
   readHandoverAnswer,
   type SavedReportHandover,
   type SaveReportHandover,
@@ -24,7 +24,11 @@ import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles } from "./access.ts";
 import type { AiGateway, AiSendResult } from "./ai.ts";
 import { pmShared } from "./pms.ts";
-import { brokenConstraint, shareReport } from "./report-builder.ts";
+import {
+  brokenConstraint,
+  currentReportDefinitions,
+  shareReport,
+} from "./report-builder.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 
 const { readablePmSite } = pmShared;
@@ -158,6 +162,21 @@ const savedOf = (
     ),
   });
 
+/** The run as evidence for the report as it is now; one never saved has only its run. */
+const asReportNow = async (
+  db: Db,
+  person: string,
+  site: string,
+  report: string | null,
+  run: ReportHandoverRun,
+): Promise<ReportHandoverRun> =>
+  report === null
+    ? run
+    : currentHandoverRun(
+        run,
+        await currentReportDefinitions(db, person, site, report),
+      );
+
 /** Holds the person's run as it is until this transaction ends, if its results are still theirs to use. */
 async function holdRun(
   client: PoolClient,
@@ -193,9 +212,7 @@ export function createReportHandovers({
     person: string,
     site: string,
     id: string,
-  ): Promise<
-    (ReportHandoverRun & { results: ReportResult[] }) | ReportHandoverRefusal
-  > {
+  ): Promise<ReportHandoverRun | ReportHandoverRefusal> {
     const read = await runs.read(person, site, id, 1);
     if ("error" in read) return NOT_FOUND;
     const { report_id, results } = read;
@@ -224,7 +241,11 @@ export function createReportHandovers({
     const row = await ownRow(pool, person, site, id);
     if (!row || row.removed || row.report_id !== run.report_id)
       return NOT_FOUND;
-    return { row, lines: await linesOf(pool, id), run };
+    return {
+      row,
+      lines: await linesOf(pool, id),
+      run: await asReportNow(pool, person, site, row.report_id, run),
+    };
   }
 
   /** Changes the person's handover, holding it and its report's access. */
@@ -292,9 +313,11 @@ export function createReportHandovers({
       if ("error" in checked) return checked;
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
       const row = await ownRow(pool, person, site, id);
-      return row && !row.removed
-        ? savedOf(row, await linesOf(pool, id), checked.run)
-        : NOT_FOUND;
+      if (!row || row.removed) return NOT_FOUND;
+      const run =
+        checked.run &&
+        (await asReportNow(pool, person, site, row.report_id, checked.run));
+      return savedOf(row, await linesOf(pool, id), run);
     },
 
     /** Saves commentary and decisions; a repeat that already landed answers the same. */
@@ -306,7 +329,6 @@ export function createReportHandovers({
     ): Promise<SavedReportHandover | ReportHandoverRefusal> {
       const checked = await checkedAgainst(person, site, input.run);
       if ("error" in checked) return checked;
-      const { run } = checked;
       const { report_id, revision, commentary } = input;
       try {
         return await change<SavedReportHandover>(
@@ -320,6 +342,9 @@ export function createReportHandovers({
               return NOT_FOUND;
             if (!row && !(await reportOpen(client, person, site, report_id)))
               return NOT_FOUND;
+            const run =
+              checked.run &&
+              (await asReportNow(client, person, site, report_id, checked.run));
             const lines = row ? await linesOf(client, id) : [];
             const pending: ReportHandoverDecision[] = [];
             for (const made of input.decisions) {
@@ -421,14 +446,14 @@ export function createReportHandovers({
       if (statementsOf(asked.lines).length > 0)
         return { handover: savedOf(asked.row, asked.lines, asked.run) };
       if (!(await gateway.ready(site, FEATURE))) return none("ai_off");
-      const ask = askForHandover(asked.run.results);
+      const ask = askForHandover(asked.run.results ?? []);
       if (!ask) return none("no_figures");
       const answer = await gateway.send(site, FEATURE, ask);
       // The person may have lost the site or the report while the AI answered.
       const current = await draftable(person, site, id, which);
       if ("error" in current) return current;
-      const { run } = current;
-      const chosen = chosenFrom(answer, run);
+      // Refs number the figures that were sent, whatever the report asks now.
+      const chosen = chosenFrom(answer, asked.run);
       if ("handover" in chosen) return chosen;
       return change<ReportHandoverDraft>(
         person,
@@ -437,13 +462,24 @@ export function createReportHandovers({
         undefined,
         async (tx, held, row) => {
           if (!row || row.removed) return NOT_FOUND;
+          const run = await asReportNow(
+            tx.client,
+            person,
+            site,
+            row.report_id,
+            current.run,
+          );
           const lines = await linesOf(tx.client, id);
           if (statementsOf(lines).length === 0) {
+            const still = chosen.filter((figure) =>
+              run.results?.some(({ chart }) => chart.id === figure.chart),
+            );
+            if (still.length === 0) return none("no_figures");
             if (!(await holdRun(tx.client, person, site, run.id)))
               return RUN_NOT_READY;
             await actAs(tx, held, "readSiteRecords");
             const last = lines.at(-1)?.place ?? 0;
-            for (const [at, { run: run_id, ...figure }] of chosen.entries())
+            for (const [at, { run: run_id, ...figure }] of still.entries())
               await createRecord(tx, "report_handover_line", {
                 site_id: site,
                 person_id: person,

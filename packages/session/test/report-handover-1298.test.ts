@@ -6,6 +6,7 @@ import {
   type Backlog,
   type BacklogOrder,
   checkReportHandover,
+  currentHandoverRun,
   discardHandoverSummary,
   firstReportPage,
   groupReportChart,
@@ -16,6 +17,7 @@ import {
   parseSavedReportHandover,
   parseSaveReportHandover,
   projectReportHandover,
+  type ReportChart,
   type ReportHandoverRun,
   type ReportHandoverStatement,
   ReportProblem,
@@ -397,6 +399,32 @@ describe("checking again after the report changes", () => {
     const own = runOf(before, { report_id: null });
     assert.deepEqual(reasonsFor(null, own), []);
     assert.deepEqual(reasonsFor(null, { ...own, ...later }), ["other_report"]);
+  });
+
+  it("keeps from a run only the charts its report still asks for", () => {
+    const run = runOf([...before, pmResult([cycle(1, "on_time")])]);
+    const [count, pm] = run.results?.map(({ chart }) => chart) ?? [];
+    assert.ok(count?.measure === "backlog_count");
+    assert.ok(pm?.measure === "pm_compliance");
+    const left = (...charts: ReportChart[]) =>
+      currentHandoverRun(run, [{ charts }]).results?.map(
+        ({ chart }) => chart.id,
+      );
+    assert.deepEqual(left(count, pm), [COUNT, PM]);
+    assert.deepEqual(left({ ...count, title: "Renamed" }, pm), [COUNT, PM]);
+    for (const changed of [
+      { ...count, filters: { ...count.filters, asset: FILLER } },
+      { ...count, measure: "backlog_hours" as const },
+      groupReportChart(count, null),
+      { ...count, id: HOURS },
+    ])
+      assert.deepEqual(left(changed, pm), [PM]);
+    for (const dates of [
+      { kind: "days", days: 90 },
+      { kind: "fixed", from: "2026-11-23", to: "2026-12-22" },
+    ] as const)
+      assert.deepEqual(left(count, { ...pm, dates }), [COUNT]);
+    assert.deepEqual(currentHandoverRun(run, []).results, []);
   });
 
   it("withholds a line when any part of its evidence differs", () => {
