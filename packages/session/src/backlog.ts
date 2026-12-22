@@ -17,6 +17,11 @@ export interface BacklogPlace {
   name: string;
 }
 
+export interface BacklogPerson {
+  id: string;
+  name: string;
+}
+
 export interface BacklogOrder
   extends Pick<
     WorkOrder,
@@ -31,6 +36,8 @@ export interface BacklogOrder
   asset: BacklogPlace | null;
   /** The site's top location first, down to where the work is. */
   locations: BacklogPlace[];
+  /** The lead, the others and the crew's members, each person once. */
+  assigned: BacklogPerson[];
 }
 
 interface BacklogScope {
@@ -71,6 +78,15 @@ function place(value: unknown, path: string): BacklogPlace {
   };
 }
 
+function person(value: unknown): BacklogPerson {
+  if (!isObject(value))
+    throw new SessionViewError("order.assigned is not a person");
+  return {
+    id: str(value.id, "order.assigned.id"),
+    name: str(value.name, "order.assigned.name"),
+  };
+}
+
 function order(value: unknown): BacklogOrder {
   if (!isObject(value)) throw new SessionViewError("order is not an object");
   const { status, priority } = value;
@@ -93,9 +109,12 @@ function order(value: unknown): BacklogOrder {
     locations: list(value.locations, "order.locations").map((l) =>
       place(l, "order.locations"),
     ),
+    assigned: list(value.assigned, "order.assigned").map(person),
   };
   if (!isBacklogOrder(read))
     throw new SessionViewError("order is not in Backlog");
+  if (new Set(read.assigned.map((p) => p.id)).size !== read.assigned.length)
+    throw new SessionViewError("order.assigned lists a person twice");
   return read;
 }
 
@@ -133,8 +152,20 @@ export const backlogCopy = perLanguage(() => ({
   accessBody: t("session.backlog.accessBody"),
 }));
 
-export const backlogCountText = (backlog: Backlog): string =>
-  t("session.backlog.count", { count: backlog.orders.length });
+export const backlogCountText = ({
+  orders,
+}: {
+  orders: readonly BacklogOrder[];
+}): string => t("session.backlog.count", { count: orders.length });
+
+export const backlogPriorityText = (level: BacklogOrder["priority"]): string =>
+  t("session.backlog.priority", { level });
+
+export const backlogAssetText = ({ code, name }: BacklogPlace): string =>
+  [code, name].filter(Boolean).join(" ");
+
+export const backlogLocationText = (path: readonly BacklogPlace[]): string =>
+  path.map((location) => location.name).join(" › ");
 
 export const backlogRefreshedText = (
   backlog: Backlog,
@@ -146,12 +177,10 @@ export const backlogRefreshedText = (
 
 export function backlogOrderFacts(order: BacklogOrder): string[] {
   return [
-    t("session.backlog.priority", { level: order.priority }),
+    backlogPriorityText(order.priority),
     workOrderStatusLabels[order.status],
     needsDayAndShift(order) ? NEEDS_DAY_AND_SHIFT : null,
-    order.asset
-      ? [order.asset.code, order.asset.name].filter(Boolean).join(" ")
-      : null,
-    order.locations.map((location) => location.name).join(" › "),
+    order.asset ? backlogAssetText(order.asset) : null,
+    backlogLocationText(order.locations),
   ].filter((part): part is string => Boolean(part));
 }

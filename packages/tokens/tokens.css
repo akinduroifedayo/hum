@@ -69,6 +69,8 @@
   --hum-crimson-900: #4A1A1D;
   --hum-crimson-200: #FBD5D0;
   --hum-crimson-100: #FDECEA;
+  --hum-iris-600: #5B45C2;
+  --hum-iris-300: #9C88F2;
   --bg-ground: var(--hum-register-paper);
   --bg-dock: var(--hum-violet-25);
   --bg-tray: var(--hum-register-paper);
@@ -114,6 +116,7 @@
   --interlock-blocked-border: rgba(152, 87, 4, 0.35);
   --capacity-over-a: var(--hum-crimson-200);
   --capacity-over-b: var(--hum-crimson-100);
+  --data-series-1: var(--hum-iris-600);
   --font-display: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-sans: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -289,6 +292,7 @@
     --interlock-blocked-border: rgba(254, 182, 116, 0.42);
     --capacity-over-a: var(--hum-crimson-900);
     --capacity-over-b: var(--hum-crimson-950);
+    --data-series-1: var(--hum-iris-300);
     --shadow-sheet: 0 0 0 1px rgba(255, 255, 255, 0.08);
     --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
     --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
@@ -338,6 +342,7 @@
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900);
   --capacity-over-b: var(--hum-crimson-950);
+  --data-series-1: var(--hum-iris-300);
   --shadow-sheet: 0 0 0 1px rgba(255, 255, 255, 0.08);
   --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);

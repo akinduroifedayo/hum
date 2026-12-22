@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type BacklogOrder,
+  type BacklogView,
+  backlogChoices,
+  backlogOrderCells,
+  backlogReport,
+  backlogTargetText,
+  clearBacklogFilters,
+  filterBacklog,
+  openBacklogGroup,
+  openingBacklogView,
+  type Priority,
+  parseBacklog,
+  showBacklogAs,
+} from "../src/index.ts";
+
+const packaging = { id: "loc-1", code: "LOC-0001", name: "Packaging" };
+const line3 = { id: "loc-2", code: "LOC-0002", name: "Line 3" };
+const line4 = { id: "loc-3", code: "LOC-0003", name: "Line 4" };
+const filler = { id: "as-1", code: "AST-0001", name: "Filler F-1" };
+const capper = { id: "as-2", code: "AST-0002", name: "Capper C-1" };
+const dana = { id: "p-1", name: "Dana Reyes" };
+const marco = { id: "p-2", name: "Marco Velez" };
+const ines = { id: "p-3", name: "Ines Duarte" };
+
+const order = (
+  id: string,
+  priority: Priority,
+  over: Partial<BacklogOrder> = {},
+): BacklogOrder => ({
+  id,
+  code: `WO-${id}`,
+  title: `Work ${id}`,
+  status: "approved",
+  priority,
+  scheduled_day: null,
+  scheduled_shift_id: null,
+  asset: filler,
+  locations: [packaging, line3],
+  assigned: [],
+  ...over,
+});
+
+const orders = [
+  order("1", 1, { assigned: [dana] }),
+  order("2", 1, { assigned: [marco, dana, ines] }),
+  order("3", 2, { asset: capper, locations: [packaging, line4] }),
+  order("4", 3, {
+    asset: null,
+    locations: [packaging, line4],
+    assigned: [marco],
+  }),
+];
+const ids = (list: readonly BacklogOrder[]) => list.map((o) => o.id);
+const report = (view: BacklogView) => backlogReport(orders, view);
+const start = openingBacklogView;
+
+describe("Backlog filters", () => {
+  it("starts on the whole site", () => {
+    const whole = report(start);
+    assert.deepEqual(ids(whole.orders), ["1", "2", "3", "4"]);
+    assert.equal(whole.scope, "site");
+  });
+
+  it("filters by asset, location, priority and assignee", () => {
+    for (const [field, id, matches] of [
+      ["asset", capper.id, ["3"]],
+      ["location", line4.id, ["3", "4"]],
+      ["location", packaging.id, ["1", "2", "3", "4"]],
+      ["priority", "1", ["1", "2"]],
+      ["assignee", marco.id, ["2", "4"]],
+    ] as const)
+      assert.deepEqual(
+        ids(report(filterBacklog(start, field, id)).orders),
+        matches,
+        `${field} ${id}`,
+      );
+  });
+
+  it("keeps only the orders every filter matches", () => {
+    let view = filterBacklog(start, "asset", filler.id);
+    view = filterBacklog(view, "location", line3.id);
+    view = filterBacklog(view, "priority", "1");
+    view = filterBacklog(view, "assignee", marco.id);
+    assert.deepEqual(ids(report(view).orders), ["2"]);
+    assert.deepEqual(
+      ids(report(filterBacklog(view, "priority", "3")).orders),
+      [],
+    );
+  });
+
+  it("counts an order with several people once", () => {
+    const shown = report(filterBacklog(start, "assignee", dana.id));
+    assert.deepEqual(ids(shown.orders), ["1", "2"]);
+  });
+
+  it("restores every record on clear, with the presentation kept", () => {
+    let view = showBacklogAs(start, "bars");
+    view = filterBacklog(view, "asset", capper.id);
+    view = openBacklogGroup(view, 2);
+    const cleared = clearBacklogFilters(view);
+    assert.deepEqual(ids(report(cleared).evidence.orders), ids(orders));
+    assert.equal(report(cleared).scope, "site");
+    assert.equal(cleared.presentation, "bars");
+  });
+
+  it("is part of the site under any filter, even one every order matches", () => {
+    const shown = report(filterBacklog(start, "location", packaging.id));
+    assert.equal(shown.orders.length, orders.length);
+    assert.equal(shown.scope, "subset");
+  });
+});
+
+describe("Backlog filter choices", () => {
+  const choices = (view = start) => backlogChoices(orders, view.filters);
+
+  it("lists each asset, place, priority and person once", () => {
+    const { asset, location, priority, assignee } = choices();
+    assert.deepEqual(
+      asset.map((c) => c.name),
+      ["Capper C-1", "Filler F-1"],
+    );
+    assert.deepEqual(
+      location.map((c) => [c.name, c.detail]),
+      [
+        ["Packaging", undefined],
+        ["Line 3", "Packaging › Line 3"],
+        ["Line 4", "Packaging › Line 4"],
+      ],
+    );
+    assert.deepEqual(
+      priority.map((c) => c.name),
+      ["P1", "P2", "P3"],
+    );
+    assert.deepEqual(
+      assignee.map((c) => c.name),
+      ["Dana Reyes", "Ines Duarte", "Marco Velez"],
+    );
+  });
+
+  it("still names a chosen filter whose orders have left Backlog", () => {
+    const { asset } = choices(filterBacklog(start, "asset", "as-gone"));
+    assert.deepEqual(asset.at(-1), {
+      id: "as-gone",
+      name: "Not in Backlog now",
+    });
+  });
+});
+
+describe("Backlog presentations", () => {
+  it("shows one count as a headline, bars or a table", () => {
+    const filtered = filterBacklog(start, "location", line4.id);
+    for (const view of [start, filtered])
+      for (const as of ["headline", "bars", "table"] as const) {
+        const shown = report(showBacklogAs(view, as));
+        assert.deepEqual(ids(shown.orders), ids(report(view).orders));
+        assert.deepEqual(
+          shown.groups.flatMap((group) => ids(group.orders)),
+          ids(shown.orders),
+        );
+      }
+  });
+
+  it("keeps an empty priority, so the bars hold their places", () => {
+    assert.deepEqual(
+      report(start).groups.map((g) => [g.priority, g.orders.length]),
+      [
+        [1, 2],
+        [2, 1],
+        [3, 1],
+        [4, 0],
+      ],
+    );
+  });
+
+  it("opens a bar's own records and leaves the count alone", () => {
+    const view = openBacklogGroup(showBacklogAs(start, "bars"), 1);
+    const shown = report(view);
+    assert.deepEqual(ids(shown.evidence.orders), ["1", "2"]);
+    assert.equal(shown.orders.length, orders.length);
+    const closed = report(openBacklogGroup(view, null));
+    assert.deepEqual(ids(closed.evidence.orders), ids(orders));
+  });
+
+  it("closes a bar that a refresh emptied, or another presentation replaced", () => {
+    const view = openBacklogGroup(showBacklogAs(start, "bars"), 2);
+    const left = orders.filter((o) => o.priority !== 2);
+    assert.equal(backlogReport(left, view).open, null);
+    assert.deepEqual(ids(backlogReport(left, view).evidence.orders), ids(left));
+    assert.equal(report(showBacklogAs(view, "table")).open, null);
+  });
+
+  it("never judges a priority group against a site target", () => {
+    const shown = report(openBacklogGroup(showBacklogAs(start, "bars"), 1));
+    assert.equal(shown.scope, "site");
+    assert.ok(shown.groups.every((group) => group.scope === "subset"));
+    assert.equal(shown.evidence.scope, "subset");
+    assert.equal(backlogTargetText("site"), "No target set");
+    assert.equal(
+      backlogTargetText("subset"),
+      "Targets apply to the whole site",
+    );
+  });
+
+  it("labels each table value, with the full location path", () => {
+    assert.deepEqual(
+      backlogOrderCells(orders[1] as BacklogOrder).map((c) => [
+        c.column,
+        c.text,
+      ]),
+      [
+        ["priority", "P1"],
+        ["status", "Approved"],
+        ["asset", "AST-0001 Filler F-1"],
+        ["location", "Packaging › Line 3"],
+        ["assignee", "Marco Velez, Dana Reyes, Ines Duarte"],
+      ],
+    );
+    assert.deepEqual(
+      backlogOrderCells(order("5", 2, { asset: null }))
+        .filter((c) => c.column === "asset" || c.column === "assignee")
+        .map((c) => c.text),
+      ["No asset", "No one assigned"],
+    );
+  });
+});
+
+describe("reading who is assigned", () => {
+  const answer = (assigned: unknown) => ({
+    state: "available",
+    site_id: "site-1",
+    as_of: "2026-12-21T15:00:00.000Z",
+    definition: "Counts work orders.",
+    orders: [{ ...order("1", 1), assigned }],
+  });
+
+  it("keeps each person", () => {
+    assert.deepEqual(parseBacklog(answer([dana, marco])).orders[0]?.assigned, [
+      dana,
+      marco,
+    ]);
+  });
+
+  it("refuses missing people or the same person twice", () => {
+    for (const assigned of [undefined, null, [{ id: "p-1" }], [dana, dana]])
+      assert.throws(() => parseBacklog(answer(assigned)));
+  });
+});
