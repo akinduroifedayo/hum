@@ -23,10 +23,31 @@ export type SavedViewRefusal<T extends SavedViewTable> =
   | { error: `${T}_changed` }
   | { error: `${T}_name_taken` };
 
+export type SavedViewField =
+  | "name"
+  | "revision"
+  | "settings"
+  | "measure"
+  | "presentation"
+  | "filters"
+  | "sort"
+  | "columns"
+  | "range"
+  | "id"
+  | "kind"
+  | "summary"
+  | "audience"
+  | "widgets"
+  | "default"
+  | "defaults"
+  | "start"
+  | "design"
+  | "to_add";
+
 /** Settings Hum can't keep whole: refused, never repaired by leaving some out. */
 export class SavedViewProblem extends SessionViewError {
-  readonly field: string;
-  constructor(field: string) {
+  readonly field: SavedViewField;
+  constructor(field: SavedViewField) {
     super(field);
     this.field = field;
   }
@@ -35,7 +56,7 @@ export class SavedViewProblem extends SessionViewError {
 export function exactly<K extends string>(
   value: unknown,
   keys: readonly K[],
-  field: string,
+  field: SavedViewField,
 ): Record<K, unknown> {
   if (
     !isObject(value) ||
@@ -49,11 +70,23 @@ export function exactly<K extends string>(
 export function oneOf<T extends string | number>(
   value: unknown,
   known: readonly T[],
-  field: string,
+  field: SavedViewField,
 ): T {
   const found = known.find((each) => each === value);
   if (found === undefined) throw new SavedViewProblem(field);
   return found;
+}
+
+/** A name a person typed, trimmed. */
+export function savedName(value: unknown, field: SavedViewField): string {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (
+    name.length === 0 ||
+    name.length > MAX_SAVED_VIEW_NAME ||
+    /\p{Cc}/u.test(name)
+  )
+    throw new SavedViewProblem(field);
+  return name;
 }
 
 export function parseSaveView<S>(
@@ -61,13 +94,7 @@ export function parseSaveView<S>(
   parseSettings: (value: unknown) => S,
 ): SaveView<S> {
   const given = exactly(body, ["name", "revision", "settings"], "settings");
-  const name = typeof given.name === "string" ? given.name.trim() : "";
-  if (
-    name.length === 0 ||
-    name.length > MAX_SAVED_VIEW_NAME ||
-    /\p{Cc}/u.test(name)
-  )
-    throw new SavedViewProblem("name");
+  const name = savedName(given.name, "name");
   const { revision } = given;
   if (
     typeof revision !== "number" ||

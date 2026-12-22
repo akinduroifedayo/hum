@@ -5,11 +5,14 @@ import {
   type HomePinKind,
   type HomePinRefusal,
   parseHomePin,
+  parsePmComplianceViewSettings,
   type SavedViewTable,
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs } from "./access.ts";
+import { pmViewRangeRefusal } from "./pm-compliance-views.ts";
 import { pmShared } from "./pms.ts";
+import type { SettingsRefusal } from "./saved-views.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -48,7 +51,13 @@ const PINS = `home_pin p
   LEFT JOIN backlog_view b ON b.id = p.backlog_view_id
   LEFT JOIN pm_compliance_view c ON c.id = p.pm_compliance_view_id`;
 
-export function createHomePinsService({ pool }: { pool: Pool }) {
+export function createHomePinsService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
   return {
     async list(
       person: string,
@@ -69,7 +78,7 @@ export function createHomePinsService({ pool }: { pool: Pool }) {
       site: string,
       id: string,
       { kind, view_id, link }: AddHomePin,
-    ): Promise<HomePin | HomePinRefusal> {
+    ): Promise<HomePin | HomePinRefusal | SettingsRefusal> {
       const source = SOURCES[kind];
       try {
         return await withActor(pool, person, async (tx) => {
@@ -98,6 +107,16 @@ export function createHomePinsService({ pool }: { pool: Pool }) {
           );
           const view = views.rows[0];
           if (!view) return NOT_FOUND;
+          if (kind === "pm_compliance") {
+            const { range } = parsePmComplianceViewSettings(view.settings);
+            const refused = await pmViewRangeRefusal(
+              tx.client,
+              site,
+              range,
+              now,
+            );
+            if (refused) return refused;
+          }
           await actAs(tx, held, "readSiteRecords");
           await createRecord(tx, "home_pin", {
             id,

@@ -5,7 +5,9 @@ import {
   createPlannerHome,
   type HomeAccess,
   type HomeState,
+  MONITOR_EXPIRES_MS,
   MONITOR_REFRESH_MS,
+  MONITOR_STALE_MS,
   type MonitorRead,
   openingBacklogView,
   type PlannerCapacityCell,
@@ -309,12 +311,21 @@ function open(t: TestContext, session: Session, day?: string) {
     session,
     reads: 0,
     answer: null as MonitorRead<never> | null,
+    held: null as Promise<void> | null,
+    write: () => {},
   };
   const home = createPlannerHome({
     who: () => now,
     day,
+    dataChanged(listener) {
+      now.write = listener;
+      return () => {
+        now.write = () => {};
+      };
+    },
     read: async () => {
       now.reads++;
+      if (now.held) await now.held;
       return (
         now.answer ?? {
           kind: "ok",
@@ -389,7 +400,101 @@ for (const [what, change] of changes)
     assert.equal(home.select(WED), false);
     Object.assign(now, { person_id, session });
     assert.equal(home.current().kind, "loading");
+    await home.refresh();
+    assert.equal(home.current().kind, "ready");
   });
+
+function hold(now: ReturnType<typeof open>["now"]) {
+  let release = () => {};
+  now.held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => {
+    now.held = null;
+    release();
+  };
+}
+
+it("drops an answer that lands after the account switched, and reads no more for it", async (t) => {
+  const { now, home } = open(t, planner);
+  await settle();
+  const release = hold(now);
+  const reading = home.refresh();
+  await home.refresh();
+  assert.equal(now.reads, 2);
+  now.person_id = "person-2";
+  release();
+  await reading;
+  assert.equal(now.reads, 2);
+  now.person_id = "person-1";
+  assert.equal(home.current().kind, "loading");
+  await home.refresh();
+  assert.equal(home.current().kind, "ready");
+});
+
+it("ages the week by the clock while timers are suspended, and shows it again once read", async (t) => {
+  const { now, home } = open(t, planner, WED);
+  await settle();
+  const at = (age: number) => {
+    t.mock.timers.setTime(Date.parse(AT) + age);
+    const state = home.current();
+    assert.equal(home.current(), state);
+    return state;
+  };
+  const fresh = home.current();
+  assert.equal(at(MONITOR_STALE_MS - 1), fresh);
+  assert.partialDeepStrictEqual(at(MONITOR_STALE_MS), {
+    kind: "ready",
+    as_of: AT,
+    stale: true,
+  });
+  assert.equal(at(MONITOR_EXPIRES_MS - 1).kind, "ready");
+  assert.deepEqual(at(MONITOR_EXPIRES_MS), {
+    kind: "expired",
+    failure: null,
+    refreshing: false,
+  });
+  assert.equal(home.select(TUE), false);
+  assert.equal(now.reads, 1);
+
+  now.answer = { kind: "failed", reason: "no_connection" };
+  await home.refresh();
+  assert.deepEqual(home.current(), {
+    kind: "expired",
+    failure: "no_connection",
+    refreshing: false,
+  });
+  now.answer = null;
+  await home.refresh();
+  assert.partialDeepStrictEqual(home.current(), {
+    kind: "ready",
+    stale: false,
+    failure: null,
+    selected: WED,
+  });
+});
+
+it("keeps nothing once closed, even from an answer that lands later", async (t) => {
+  const { now, home } = open(t, planner);
+  await settle();
+  now.write();
+  await settle();
+  assert.equal(now.reads, 2);
+  let heard = 0;
+  const release = hold(now);
+  const reading = home.refresh();
+  home.subscribe(() => heard++);
+  home.close();
+  assert.deepEqual(home.current(), { kind: "loading" });
+  release();
+  await reading;
+  const { reads } = now;
+  now.write();
+  t.mock.timers.tick(MONITOR_REFRESH_MS * 2);
+  await home.refresh();
+  assert.deepEqual(home.current(), { kind: "loading" });
+  assert.deepEqual([now.reads, heard], [reads, 0]);
+});
 
 it("keeps a dated week when a later read fails, and clears it when access is lost", async (t) => {
   const { now, home } = open(t, planner);

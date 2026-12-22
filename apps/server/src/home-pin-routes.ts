@@ -23,6 +23,7 @@ export function mountHomePinRoutes(gate: RouteGate, pins: HomePinsService) {
     const input = parseAddHomePin(await c.req.json().catch(() => null));
     if ("error" in input) return c.json(input, 400);
     const result = await pins.add(auth.actor, auth.siteId, id, input);
+    if ("problem" in result) return c.json(result, 400);
     return "error" in result ? refuse(c, result.error) : c.json(result);
   });
 

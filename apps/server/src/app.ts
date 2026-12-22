@@ -189,6 +189,8 @@ import {
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
+import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
+import type { HomeDefaultsService } from "./home-defaults.ts";
 import { mountHomeLayoutRoutes } from "./home-layout-routes.ts";
 import type { HomeLayoutsService } from "./home-layouts.ts";
 import { mountHomePinRoutes } from "./home-pin-routes.ts";
@@ -261,6 +263,14 @@ import {
   type PushService,
   pushLogStatuses,
 } from "./push.ts";
+import type { ReportBuilderService } from "./report-builder.ts";
+import { mountReportFormulaRoutes } from "./report-formula-routes.ts";
+import type { ReportFormulasService } from "./report-formulas.ts";
+import {
+  mountReportBuilderRoutes,
+  mountReportRunRoutes,
+} from "./report-routes.ts";
+import type { ReportRunsService } from "./report-runs.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -1084,7 +1094,11 @@ export function createApp({
     backlogViews?: BacklogViewsService;
     homePins?: HomePinsService;
     homeLayouts?: HomeLayoutsService;
+    homeDefaults?: HomeDefaultsService;
     ask?: AskService;
+    reportBuilder?: ReportBuilderService;
+    reportFormulas?: ReportFormulasService;
+    reportRuns?: ReportRunsService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1161,7 +1175,11 @@ export function createApp({
     backlogViews,
     homePins,
     homeLayouts,
+    homeDefaults,
     ask,
+    reportBuilder,
+    reportFormulas,
+    reportRuns,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -3811,6 +3829,7 @@ export function createApp({
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
+  if (homeDefaults) mountHomeDefaultRoutes(gate.routes, homeDefaults);
   if (backlog && homePins && pmCompliance)
     mountMonitorRoutes(
       gate.routes,
@@ -3825,6 +3844,10 @@ export function createApp({
       ),
     );
   }
+
+  if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
+  if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
+  if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
 
   if (pmCompliance) {
     app.get(

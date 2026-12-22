@@ -151,6 +151,11 @@ export type PlannerHomeState =
   | { kind: "loading" }
   | { kind: "failed"; failure: MonitorFailure; refreshing: boolean }
   | {
+      kind: "expired";
+      failure: MonitorFailure | null;
+      refreshing: boolean;
+    }
+  | {
       kind: "ready";
       as_of: string;
       stale: boolean;
@@ -181,12 +186,14 @@ export function createPlannerHome({
   const listeners = new Set<() => void>();
   const slot = createMonitorSlot<PlannerWork>({
     read,
+    live: () => !closed && lost === null,
     changed,
     lost(loss) {
       lost = loss;
       stop();
     },
   });
+  let standing = slot.standing();
   let state = snapshot();
 
   function permitted(): boolean {
@@ -202,7 +209,8 @@ export function createPlannerHome({
 
   function snapshot(): PlannerHomeState {
     if (lost) return { kind: "lost", loss: lost };
-    const { value, failure, refreshing, stale } = slot.current();
+    const { value, failure, refreshing, stale, expired } = slot.current();
+    if (expired) return { kind: "expired", failure, refreshing };
     if (!value)
       return failure
         ? { kind: "failed", failure, refreshing }
@@ -220,26 +228,32 @@ export function createPlannerHome({
     };
   }
 
+  function show() {
+    standing = slot.standing();
+    state = snapshot();
+  }
+
   function changed() {
     if (closed) return;
-    state = snapshot();
+    if (!permitted()) slot.clear();
+    show();
     for (const listener of listeners) listener();
   }
 
   function current(): PlannerHomeState {
-    if (permitted()) return state;
-    slot.clear();
-    state = snapshot();
-    return HIDDEN;
+    if (!permitted()) {
+      slot.clear();
+      show();
+      return HIDDEN;
+    }
+    if (slot.standing() !== standing) show();
+    return state;
   }
 
   async function refresh(): Promise<void> {
     if (closed || lost) return;
     if (permitted()) await slot.refresh();
-    else {
-      slot.clear();
-      changed();
-    }
+    else changed();
   }
 
   const timer = setInterval(() => void refresh(), MONITOR_REFRESH_MS);
@@ -277,6 +291,7 @@ export function createPlannerHome({
       if (closed) return;
       closed = true;
       stop();
+      show();
       listeners.clear();
     },
   };

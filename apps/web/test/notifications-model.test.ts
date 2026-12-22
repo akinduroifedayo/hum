@@ -464,6 +464,10 @@ describe("opening the record", () => {
       for (const table of tables) {
         // The daily PM summary opens nothing new: it lands on the list (#524).
         if (kind === "pm_work_orders_summary") continue;
+        // Web has no Home to open yet, so its default lands there too (#1282).
+        if (kind === "home_default_changed") continue;
+        // No screen shows a report yet, so its row lands on the list (#1266).
+        if (table === "report_run") continue;
         const target = recordTarget(
           row({ kind, record_table: table, record_id: "x1" }),
         );

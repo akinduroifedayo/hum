@@ -334,6 +334,7 @@ const RECORD_TARGETS: {
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
   site: () => ({ kind: "notifications" }),
+  home_default: () => ({ kind: "notifications" }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),
@@ -343,6 +344,7 @@ const RECORD_TARGETS: {
       ? { kind: "part_transfer_site", id: row.record_id, siteId: row.site_id }
       : { kind: "notifications" },
   vendor: () => ({ kind: "notifications" }),
+  report_run: () => ({ kind: "notifications" }),
 };
 
 /**

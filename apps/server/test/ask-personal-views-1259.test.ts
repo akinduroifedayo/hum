@@ -100,7 +100,7 @@ async function call(
 async function pinLine3() {
   const view = randomUUID();
   const saved = await call("PUT", `backlog-views/${view}`, {
-    name: "My private view",
+    name: `My private view ${view}`,
     revision: 0,
     settings: backlogViewSettings(
       filterBacklog(openingBacklogView, "location", line),

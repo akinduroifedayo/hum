@@ -32,6 +32,7 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createLabelsService } from "./labels.ts";
@@ -70,6 +71,9 @@ import { createPmsService, runPmSweep } from "./pms.ts";
 import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
+import { createReportBuilderService } from "./report-builder.ts";
+import { createReportFormulasService } from "./report-formulas.ts";
+import { createReportRuns } from "./report-runs.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
@@ -252,6 +256,11 @@ const push =
   aiConfig.install === "self_host"
     ? createPushService({ pool, notifications, relay })
     : undefined;
+const backlog = createBacklogService({
+  pool,
+  gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+});
+const pmCompliance = createPmComplianceService({ pool });
 
 const services = databaseUrl
   ? {
@@ -328,16 +337,11 @@ const services = databaseUrl
         }),
       }),
       weekPms: createWeekPmsService({ pool }),
-      backlog: createBacklogService({
-        pool,
-        gateway: createAiGateway({
-          pool,
-          ...(devAi ?? { config: aiConfig }),
-        }),
-      }),
+      backlog,
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
+      homeDefaults: createHomeDefaultsService({ pool }),
       ask: createAskService({
         pool,
         gateway: createAiGateway({
@@ -345,7 +349,10 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
-      pmCompliance: createPmComplianceService({ pool }),
+      reportBuilder: createReportBuilderService({ pool }),
+      reportFormulas: createReportFormulasService({ pool }),
+      reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({
         pool,
@@ -409,6 +416,15 @@ const timeSheetExportSweep = services
   ? setInterval(sweepTimeSheetExports, 60 * 1000).unref()
   : undefined;
 void sweepTimeSheetExports();
+
+const sweepReportRuns = () =>
+  services?.reportRuns
+    .sweep()
+    .catch((err) => console.error("could not settle report runs:", err));
+const reportRunSweep = services
+  ? setInterval(sweepReportRuns, 60 * 1000).unref()
+  : undefined;
+void sweepReportRuns();
 
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
@@ -662,6 +678,7 @@ function shutdown() {
   shuttingDown = true;
   clearInterval(auditCleanup);
   clearInterval(timeSheetExportSweep);
+  clearInterval(reportRunSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);

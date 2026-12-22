@@ -39,6 +39,20 @@ export const server = {
   "server.backlog.countLimitValue": "At most {value}",
   "server.backlog.hoursLimit": "Backlog limit, labour hours",
   "server.backlog.hoursLimitValue": "At most {value} h",
+  "server.reliability.downtime":
+    "Downtime adds up the hours each asset was stopped within these dates, from its recorded stop and restart times. Stops that overlap on one asset count once. A stop with no restart yet counts up to now, or to the end of the dates if they are over.",
+  "server.reliability.timeToRepair":
+    "Time to repair (MTTR) is the average full length of the stops that restarted within these dates. Stops that overlap on one asset count as one stop. A stop with no restart yet is left out.",
+  "server.reliability.timeBetweenStops":
+    "Time between stops (MTBF) is the average recorded time from a restart to the next stop on the same asset, when that next stop falls within these dates. It is not verified running time. A gap that Hum could not record in full is left out.",
+  "server.reliability.downtimeTarget": "Target: at most {value} hours a week.",
+  "server.reliability.timeToRepairTarget": "Target: at most {value} hours.",
+  "server.reliability.timeBetweenStopsTarget":
+    "Target: at least {value} hours.",
+  "server.cost.definition":
+    "Cost adds labour, parts, services and other cost. Labour counts on the day the time started, stock parts on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Timers still running don't count yet. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
+  "server.cost.definitionExcludingLabour":
+    "Cost excluding labour adds parts, services and other cost. Stock parts count on the day they were issued or returned, purchases on the day they were received, and other cost on the day it was spent. A return takes away what the issue cost. Each charge counts once, including parts charged straight to an asset or a cost centre. Hum adds the exact amounts, then rounds the total once.",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",
