@@ -276,6 +276,13 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/report-transfers": people,
   "PUT /api/sites/:siteId/report-transfers/:id": people,
   "GET /api/sites/:siteId/report-activity": people,
+  "GET /api/sites/:siteId/reports/:id/snapshots": read,
+  "GET /api/sites/:siteId/report-snapshots/:id": read,
+  "PUT /api/sites/:siteId/report-snapshots/:id": read,
+  "GET /api/sites/:siteId/report-snapshots/:id/evidence": read,
+  "GET /api/sites/:siteId/report-snapshots/:id/readers": read,
+  "PUT /api/sites/:siteId/report-snapshots/:id/readers/:personId": read,
+  "DELETE /api/sites/:siteId/report-snapshots/:id/readers/:personId": read,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {

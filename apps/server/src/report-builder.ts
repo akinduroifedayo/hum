@@ -164,6 +164,8 @@ export interface RunPlan {
   report_id: string | null;
   name: string;
   definition: ReportDefinition;
+  /** Whether it shows the report as published now, not a draft, a preview or a past version. */
+  published: boolean;
 }
 
 /**
@@ -240,6 +242,7 @@ async function planOf(
       report_id: null,
       name: source.name,
       definition: resolveReportDefinition(source.definition),
+      published: false,
     };
   if (source.kind === "draft") {
     const { rows } = await db.query<DraftRow>(
@@ -260,6 +263,7 @@ async function planOf(
       report_id: target.report?.id ?? null,
       name: draft.name,
       definition: resolveReportDefinition(definition),
+      published: false,
     };
   }
   await shareReport(db, source.report_id);
@@ -269,6 +273,7 @@ async function planOf(
     report_id: report.id,
     name: report.name,
     definition: resolveReportDefinition(report.definition),
+    published: true,
   };
   if (source.view_id === null) return run;
   const { rows } = await db.query<Row>(

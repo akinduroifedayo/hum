@@ -66,6 +66,7 @@ import { createReportLibraryService } from "../src/report-library.ts";
 import { createReportOwnershipService } from "../src/report-ownership.ts";
 import { createReportRuns } from "../src/report-runs.ts";
 import { createReportSharingService } from "../src/report-sharing.ts";
+import { createReportSnapshotsService } from "../src/report-snapshots.ts";
 import { createReportVersionsService } from "../src/report-versions.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
@@ -220,6 +221,7 @@ export function services(
     reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
     reportExports: createReportExports({ pool, fonts: nodeLabelFonts, now }),
     reportSharing: createReportSharingService({ pool }),
+    reportSnapshots: createReportSnapshotsService({ pool, now }),
     reportVersions: createReportVersionsService({
       pool,
       reports: reportBuilder,

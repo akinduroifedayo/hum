@@ -467,6 +467,7 @@ export function createReportRuns({
             person_id: person,
             report_id: plan.report_id,
             editors_only: source.kind === "draft" || source.kind === "version",
+            published: plan.published,
             name: plan.name,
             definition: JSON.stringify(plan.definition),
             charts_total: plan.definition.charts.length,

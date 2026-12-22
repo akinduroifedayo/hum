@@ -268,6 +268,8 @@ import {
 } from "./report-routes.ts";
 import type { ReportRunsService } from "./report-runs.ts";
 import type { ReportSharingService } from "./report-sharing.ts";
+import { mountReportSnapshotRoutes } from "./report-snapshot-routes.ts";
+import type { ReportSnapshotsService } from "./report-snapshots.ts";
 import type { ReportVersionsService } from "./report-versions.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
@@ -1097,6 +1099,7 @@ export function createApp({
     reportRuns?: ReportRunsService;
     reportExports?: ReportExportsService;
     reportSharing?: ReportSharingService;
+    reportSnapshots?: ReportSnapshotsService;
     reportVersions?: ReportVersionsService;
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
@@ -1178,6 +1181,7 @@ export function createApp({
     reportRuns,
     reportExports,
     reportSharing,
+    reportSnapshots,
     reportVersions,
     pmCompliance,
     pmDrafts,
@@ -3782,6 +3786,7 @@ export function createApp({
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
+  if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);
   if (reportVersions) mountReportVersionRoutes(gate.routes, reportVersions);
 
   if (pmCompliance) {

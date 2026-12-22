@@ -635,6 +635,7 @@ export function pmComplianceTotals(
   };
 }
 
+/** How the whole site's rate stands against its target (Metric target rule 5). */
 export function pmComplianceState(
   t: Pick<PmComplianceTotals, "rate">,
   target: number | null,

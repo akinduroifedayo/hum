@@ -73,6 +73,7 @@ import { createReportLibraryService } from "./report-library.ts";
 import { createReportOwnershipService } from "./report-ownership.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createReportSharingService } from "./report-sharing.ts";
+import { createReportSnapshotsService } from "./report-snapshots.ts";
 import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
@@ -344,6 +345,7 @@ const services = databaseUrl
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
       reportExports: createReportExports({ pool, fonts: labelFonts }),
       reportSharing: createReportSharingService({ pool }),
+      reportSnapshots: createReportSnapshotsService({ pool }),
       reportVersions: createReportVersionsService({
         pool,
         reports: reportBuilder,

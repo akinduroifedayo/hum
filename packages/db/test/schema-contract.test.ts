@@ -139,6 +139,8 @@ describe("schema contract", () => {
         "report_grant",
         "report_library_entry",
         "report_run",
+        "report_snapshot",
+        "report_snapshot_reader",
         "report_template",
         "report_view",
         "request",

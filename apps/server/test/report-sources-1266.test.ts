@@ -11,6 +11,7 @@ import {
   parseReportEvidencePage,
   parseReportExport,
   parseReportRun,
+  parseReportSnapshot,
   parseSavedReportTemplates,
   projectReportChart,
   type ReportChart,
@@ -601,6 +602,90 @@ it("holds a past version's cost preview to its reader's labour access and editin
     answered(await call(asSupervisor, "GET", evidence)),
     NOT_FOUND,
   );
+});
+
+/** A cost report of the manager's that the supervisor may view. */
+async function sharedCost(): Promise<string> {
+  const id = randomUUID();
+  const report = `sites/${north}/reports/${id}`;
+  const made = await call(asManager, "PUT", report, {
+    name: `Example kept cost ${id}`,
+    revision: 0,
+    definition: {
+      charts: [chartOf("cost_total", "kind"), chartOf("cost_labour")],
+    },
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const granted = await call(
+    asManager,
+    "PUT",
+    `${report}/grants/${supervisor}`,
+    { access: "viewer" },
+  );
+  assert.equal(granted.status, 200, JSON.stringify(granted.body));
+  return id;
+}
+/** Keeps a finished run and answers with the snapshot's path. */
+async function captured(token: string, run_id: string): Promise<string> {
+  const path = `sites/${north}/report-snapshots/${randomUUID()}`;
+  const made = await call(token, "PUT", path, { name: "Example kept", run_id });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  return path;
+}
+async function snapshotTotals(token: string, path: string) {
+  const res = await call(token, "GET", path);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return totalsOf(parseReportSnapshot(res.body).content?.results ?? []);
+}
+
+it("shows a snapshot's labour only to readers who may see labour now", async () => {
+  const run = await runNow(asManager, saved(await sharedCost()));
+  const path = await captured(asManager, run.id);
+  const named = await call(asManager, "PUT", `${path}/readers/${supervisor}`);
+  assert.equal(named.status, 200, JSON.stringify(named.body));
+  const evidence = `${path}/evidence?chart=${run.results[0]?.chart.id}`;
+  for (const open of [true, false]) {
+    await openLabour(open);
+    assert.deepEqual(await snapshotTotals(asManager, path), [70, 50]);
+    assert.deepEqual(
+      await snapshotTotals(asSupervisor, path),
+      open ? [70, 50] : [20, null],
+    );
+    for (const to of [
+      path,
+      `${path}?limit=1`,
+      evidence,
+      `${evidence}&group=labour`,
+    ]) {
+      const res = await call(asSupervisor, "GET", to);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(
+        /"labour"|Source Worker/.test(JSON.stringify(res.body)),
+        open,
+        to,
+      );
+    }
+  }
+});
+
+it("captures no labour its captor may not see, and opening labour later adds none", async () => {
+  const report = await sharedCost();
+  await openLabour(true);
+  const run = await runNow(asSupervisor, saved(report));
+  assert.deepEqual(totalsOf(run.results), [70, 50]);
+
+  await openLabour(false);
+  const path = await captured(asSupervisor, run.id);
+  const before = await call(asSupervisor, "GET", path);
+  await openLabour(true);
+  const after = await call(asSupervisor, "GET", path);
+  await openLabour(false);
+  assert.deepEqual(after, before);
+  assert.deepEqual(
+    totalsOf(parseReportSnapshot(after.body).content?.results ?? []),
+    [20, null],
+  );
+  assert.ok(!JSON.stringify(after.body).includes(WORKER));
 });
 
 it("refuses another site's part or storeroom the way it refuses an unknown one", async () => {

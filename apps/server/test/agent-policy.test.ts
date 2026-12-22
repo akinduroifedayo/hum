@@ -43,6 +43,7 @@ const SERVICES = [
   "reportRuns",
   "reportExports",
   "reportSharing",
+  "reportSnapshots",
   "reportVersions",
   "pmCompliance",
   "pmDrafts",
@@ -158,6 +159,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "DELETE /api/sites/:siteId/report-drafts/:id",
         "DELETE /api/sites/:siteId/report-folders/:id",
         "DELETE /api/sites/:siteId/report-folders/:id/people/:personId",
+        "DELETE /api/sites/:siteId/report-snapshots/:id/readers/:personId",
         "DELETE /api/sites/:siteId/reports/:id/blocks/:personId",
         "DELETE /api/sites/:siteId/reports/:id/grants/:personId",
         "PATCH /api/agents/:id/roles",
@@ -201,6 +203,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/sites/:siteId/report-folders/:id",
         "PUT /api/sites/:siteId/report-folders/:id/people/:personId",
         "PUT /api/sites/:siteId/report-formulas/:id",
+        "PUT /api/sites/:siteId/report-snapshots/:id",
+        "PUT /api/sites/:siteId/report-snapshots/:id/readers/:personId",
         "PUT /api/sites/:siteId/report-templates/:id",
         "PUT /api/sites/:siteId/report-transfers/:id",
         "PUT /api/sites/:siteId/reports/:id",
@@ -268,6 +272,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-runs/:id/exports/:exportId": "person_only",
       "/api/sites/:siteId/report-runs/:id/exports/:exportId/file":
         "person_only",
+      "/api/sites/:siteId/reports/:id/snapshots": "person_only",
+      "/api/sites/:siteId/report-snapshots/:id": "person_only",
+      "/api/sites/:siteId/report-snapshots/:id/evidence": "person_only",
+      "/api/sites/:siteId/report-snapshots/:id/readers": "person_only",
     });
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",

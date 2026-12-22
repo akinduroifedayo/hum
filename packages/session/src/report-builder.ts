@@ -391,6 +391,8 @@ export interface ReportRefusal {
     /** One export at a time: wait for the other, or cancel it. */
     | "export_active"
     | "export_not_ready"
+    /** The run holds no finished results of a report as published. */
+    | "nothing_to_capture"
     /** The reader sees the report but may not change this about it. */
     | "access_refused"
     /** A shared report changes only by publishing a draft. */
@@ -1378,6 +1380,15 @@ function compareNullsLast(a: Rank, b: Rank, sign: 1 | -1 = 1): number {
   );
 }
 
+/** The answer for a part of the site: its target is the whole site's alone. */
+export function withoutSiteTarget({
+  target: _,
+  definition,
+  ...rest
+}: PmComplianceCyclesAnswer): PmComplianceCyclesAnswer {
+  return { ...rest, definition: { ...definition, target: null } };
+}
+
 export function reportComplianceResult(
   chart: ReportComplianceChart,
   at: string,
@@ -1389,12 +1400,13 @@ export function reportComplianceResult(
   if (crew !== null) filter.crew = crew === NO_CREW ? null : crew;
   const key = cycleKeys[chart.sort.field];
   const sign = chart.sort.direction === "asc" ? 1 : -1;
+  const wholeSite = asset === null && crew === null;
   return {
     source: "pm_compliance",
     chart,
     as_of: at,
     compliance: {
-      ...compliance,
+      ...(wholeSite ? compliance : withoutSiteTarget(compliance)),
       cycles: pmComplianceCycles(compliance, filter).sort((a, b) =>
         compareNullsLast(key(a), key(b), sign),
       ),
@@ -2043,7 +2055,7 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
   }
 }
 
-function parseReportResult(value: unknown): ReportResult {
+export function parseReportResult(value: unknown): ReportResult {
   if (!isObject(value)) throw new SessionViewError("result is not an object");
   const chart = chartOf(value.chart);
   if (value.source === "unavailable")

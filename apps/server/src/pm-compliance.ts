@@ -428,6 +428,7 @@ export function createPmComplianceService({
       return {
         range: report.range,
         definition: definition(report.site.target),
+        target: report.site.target,
         cycles: pmComplianceCycles(report, filter),
       };
     },

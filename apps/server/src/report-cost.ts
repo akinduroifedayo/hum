@@ -301,6 +301,7 @@ function seenWith(
   { cost, no_rate }: Pick<LabourAccess, "cost" | "no_rate">,
   kept: MaintenanceCost,
 ): MaintenanceCost {
+  if (kept.excludes_labour) return kept;
   if (!cost)
     return { ...withoutLabourCost(kept), definition: definition(false) };
   return no_rate ? kept : withoutMissingRates(kept);

@@ -117,6 +117,7 @@ export async function reportVersionToRun(
     report_id,
     name: version.name,
     definition: resolveReportDefinition(definition),
+    published: false,
   });
 }
 
