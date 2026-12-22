@@ -366,10 +366,12 @@ const toggleBreakdown = (
 export function SiteLeadCard({
   site,
   lifted,
+  timeZone,
   onOpenWorkOrder,
 }: {
   site: NonNullable<PhoneHome["site"]>;
   lifted: boolean;
+  timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const view = siteHomeView(useSyncExternalStore(site.subscribe, site.state));
@@ -386,6 +388,7 @@ export function SiteLeadCard({
         open={breakdown?.measure === row.measure ? breakdown : null}
         onToggle={() => toggleBreakdown(site, row.measure)}
         onRetry={() => void site.openBreakdown(row.measure)}
+        timeZone={timeZone}
         onOpenWorkOrder={onOpenWorkOrder}
       />
     </HomeCard>
@@ -436,6 +439,7 @@ function SiteCards({
               open={breakdown?.measure === row.measure ? breakdown : null}
               onToggle={() => toggleBreakdown(site, row.measure)}
               onRetry={() => void site.openBreakdown(row.measure)}
+              timeZone={timeZone}
               onOpenWorkOrder={onOpenWorkOrder}
             />
           ))}
@@ -506,6 +510,7 @@ function Measure({
   open,
   onToggle,
   onRetry,
+  timeZone,
   onOpenWorkOrder,
 }: {
   row: MeasureRow;
@@ -515,6 +520,7 @@ function Measure({
   open: Breakdown | null;
   onToggle: () => void;
   onRetry: () => void;
+  timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const { colors, platform } = useShell();
@@ -543,6 +549,7 @@ function Measure({
         <BreakdownBody
           open={open}
           onRetry={onRetry}
+          timeZone={timeZone}
           onOpenWorkOrder={onOpenWorkOrder}
         />
       ) : null}
@@ -599,10 +606,12 @@ function Figure({ figure, titled }: { figure: FigureRow; titled: boolean }) {
 function BreakdownBody({
   open: { value, status },
   onRetry,
+  timeZone,
   onOpenWorkOrder,
 }: {
   open: Breakdown;
   onRetry: () => void;
+  timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const { colors } = useShell();
@@ -641,6 +650,13 @@ function BreakdownBody({
             facts: [],
             onPress: () => onOpenWorkOrder(job.id),
           }))}
+        />
+      ) : null}
+      {value ? (
+        <Updated
+          as_of={value.as_of}
+          stale={status === "failed"}
+          timeZone={timeZone}
         />
       ) : null}
     </View>

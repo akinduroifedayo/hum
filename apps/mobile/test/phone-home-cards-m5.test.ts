@@ -4,7 +4,12 @@ import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { isCompact } from "../src/home/arrange.ts";
 import * as ages from "../src/home/backlog-ages.ts";
-import { GROUPS_SHOWN, type WidgetFace } from "../src/home/figures.ts";
+import {
+  breakdownRows,
+  definitionText,
+  GROUPS_SHOWN,
+  type WidgetFace,
+} from "../src/home/figures.ts";
 import type { CrewMember, ReviewRow } from "../src/home/role-today.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import { unbroken } from "../src/work-orders/model.ts";
@@ -202,6 +207,53 @@ for (const platform of ["ios", "android"] as const) {
       assert.ok(!said(first).includes("Asset 7"));
       run(press(first, /^Show all 8$/).props.onPress);
       assert.ok(said(show()).includes("Asset 7"));
+    });
+
+    it("says when a breakdown was read, and offers only a retry while it is withheld", () => {
+      let retries = 0;
+      const as_of = "2026-12-22T12:00:00.000Z";
+      const value = {
+        site_id: "s1",
+        as_of,
+        range: { from: "2026-11-23", to: "2026-12-22" },
+        comparison: { from: "2026-10-24", to: "2026-11-22" },
+        measure: "downtime",
+        figures: [],
+        groups: [],
+        jobs: [],
+      };
+      const show = (status: "ready" | "failed", read: typeof value | null) =>
+        last(
+          mount(
+            world(platform),
+            "home/HomePanels.tsx",
+            "BreakdownBody",
+            { ...shared, breakdownRows, definitionText },
+            ["home/HomeCards.tsx"],
+          ).show(() => ({
+            open: { measure: "downtime", status, value: read },
+            timeZone: "UTC",
+            onRetry: () => {
+              retries += 1;
+            },
+            onOpenWorkOrder: () => {},
+          })),
+        );
+      const time = session.siteClock(as_of, "UTC");
+      const saved = t("mobile.home.m5.saved", { time });
+      const old = t("mobile.home.m5.couldNotRefresh", { time });
+      assert.ok(said(show("ready", value)).includes(saved));
+      assert.ok(said(show("failed", value)).includes(old));
+      const withheld = show("failed", null);
+      assert.deepEqual(said(withheld), [
+        t("mobile.home.m5.site.breakdownFailed"),
+      ]);
+      const retry = withheld.parts.find(
+        ({ props }) => props.label === t("mobile.home.m5.retry"),
+      );
+      assert.ok(retry);
+      run(retry.props.onPress);
+      assert.equal(retries, 1);
     });
 
     it("opens a crew member's job, then the ones stuck and next", () => {
