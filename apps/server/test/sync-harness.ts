@@ -64,6 +64,9 @@ import { createPurchasingService } from "../src/purchasing.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
+import { createReportBuilderService } from "../src/report-builder.ts";
+import { createReportFormulasService } from "../src/report-formulas.ts";
+import { createReportRuns } from "../src/report-runs.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSerialSpareInspectionService } from "../src/serial-spare-inspection-store.ts";
 import { createSitesService } from "../src/sites.ts";
@@ -145,6 +148,12 @@ export function services(
   const notifications = createNotificationsService({ pool, now });
   const relay = fakeRelay();
   const push = createPushService({ pool, notifications, relay });
+  const backlog = createBacklogService({
+    pool,
+    now,
+    ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+  });
+  const pmCompliance = createPmComplianceService({ pool, now });
   return {
     access: pool,
     closeOutDrafts,
@@ -205,22 +214,21 @@ export function services(
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
-    backlog: createBacklogService({
-      pool,
-      now,
-      ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
-    }),
+    backlog,
     backlogViews: createBacklogViewsService({ pool }),
-    homePins: createHomePinsService({ pool }),
+    homePins: createHomePinsService({ pool, now }),
     homeLayouts: createHomeLayoutsService({ pool }),
-    homeDefaults: createHomeDefaultsService({ pool }),
+    homeDefaults: createHomeDefaultsService({ pool, now }),
     ask: createAskService({
       pool,
       now,
       ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
     }),
-    pmCompliance: createPmComplianceService({ pool, now }),
-    pmComplianceViews: createPmComplianceViewsService({ pool }),
+    reportBuilder: createReportBuilderService({ pool }),
+    reportFormulas: createReportFormulasService({ pool }),
+    reportRuns: createReportRuns({ pool, backlog, pmCompliance, now }),
+    pmCompliance,
+    pmComplianceViews: createPmComplianceViewsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

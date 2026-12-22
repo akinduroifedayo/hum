@@ -44,7 +44,8 @@ export type NotificationEventRecord =
   | "part_stock_alert"
   | "part_transfer_site"
   | "purchase_request"
-  | "purchase_order";
+  | "purchase_order"
+  | "report_run";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -624,6 +625,21 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.workPartsKitReady",
+  },
+  /** #1266: a large report its owner asked for is ready, or couldn't be prepared. */
+  report_ready: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportReady",
+  },
+  report_failed: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportFailed",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

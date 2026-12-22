@@ -4,6 +4,12 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.report-cost.kind.labour": "Labour",
+  "session.report-cost.kind.parts": "Parts",
+  "session.report-cost.kind.services": "Services",
+  "session.report-cost.kind.other": "Other",
+  "session.report-parts.definition":
+    "Issued is the quantity taken out of a storeroom, returned is the quantity brought back, and net used is issued less returned. Each counts on the day it was made. A transfer counts as neither. Quantities in different stock units are never added together.",
   "session.parts.count.find": "Search part, code or bin",
   "session.parts.count.rooms": "Storeroom",
   "session.parts.count.all": "All storerooms",
@@ -1016,6 +1022,181 @@ export const session = {
   "session.backlog.noneMissing": "Every work order has an estimate",
   "session.backlog.noneMissingSubset":
     "Every matching work order has an estimate",
+  "session.reportChart.personalReference": "Personal reference: {label}",
+  "session.reportChart.problem.notOffered":
+    "This measure can’t be drawn this way yet. Show it as a number, bars or a table.",
+  "session.reportChart.problem.needsDates":
+    "This measure has no dated history to draw over time. Choose a view without dates.",
+  "session.reportChart.problem.needsGroup":
+    "This view compares parts. Group the chart first.",
+  "session.reportChart.problem.oneSeries":
+    "This view shows the whole measure. Clear the grouping to use it.",
+  "session.reportChart.problem.timeOrGroup":
+    "Bars can follow dates or groups, not both. Clear one of them.",
+  "session.reportChart.problem.stackNotOffered":
+    "This measure can’t be split that way. Choose another split.",
+  "session.reportChart.problem.sameAsGroup":
+    "The bars already use this grouping. Choose another split.",
+  "session.reportChart.problem.tooPrecise":
+    "This measure isn’t that precise. Show fewer decimals.",
+  "session.reportChart.problem.over100":
+    "A percentage can’t go over 100. Enter 100 or less.",
+  "session.reportChart.problem.scaleOrder":
+    "The scale must end above where it starts.",
+  "session.reportChart.problem.startsAtZero":
+    "Bars and areas start at zero so their sizes compare fairly. Clear the scale’s start.",
+  "session.reportChart.problem.needsMax":
+    "Enter the value where the gauge ends.",
+  "session.reportChart.problem.tooManySeries":
+    "A line chart shows up to {most} groups. Filter the chart or clear the grouping.",
+  "session.reportChart.problem.tooManyParts":
+    "This view shows up to {most} parts. Filter the chart or show a table.",
+  "session.reportChart.problem.tooManyPoints":
+    "This chart shows up to {most} points. Choose a longer interval, shorter dates or a filter.",
+  "session.report-formula.count": "Count",
+  "session.report-formula.count.help": "How many records there are",
+  "session.report-formula.sum": "Sum",
+  "session.report-formula.sum.help": "Add up a value from every record",
+  "session.report-formula.average": "Average",
+  "session.report-formula.average.help":
+    "Add up a value, then divide by the number of records",
+  "session.report-formula.add": "Add",
+  "session.report-formula.add.help": "Two values with the same unit",
+  "session.report-formula.subtract": "Subtract",
+  "session.report-formula.subtract.help":
+    "Take one value from another with the same unit",
+  "session.report-formula.multiply": "Multiply",
+  "session.report-formula.multiply.help":
+    "Multiply a value by a number or a percentage",
+  "session.report-formula.divide": "Divide",
+  "session.report-formula.divide.help":
+    "Divide by a number, or get a rate such as cost per hour",
+  "session.report-formula.percentage": "Percentage",
+  "session.report-formula.percentage.help":
+    "What share one total is of another",
+  "session.report-formula.smallest": "Smallest",
+  "session.report-formula.smallest.help": "The lowest value in any record",
+  "session.report-formula.largest": "Largest",
+  "session.report-formula.largest.help": "The highest value in any record",
+  "session.report-formula.if": "If",
+  "session.report-formula.if.help":
+    "Use one value when a condition is met, and another when it isn’t",
+  "session.report-formula.unit.number": "a plain number",
+  "session.report-formula.unit.percent": "percent",
+  "session.report-formula.unit.hours": "hours",
+  "session.report-formula.unit.work_orders": "work orders",
+  "session.report-formula.unit.records": "records",
+  "session.report-formula.per.hours": "hour",
+  "session.report-formula.per.work_orders": "work order",
+  "session.report-formula.per.records": "record",
+  "session.report-formula.rate": "{amount} per {per}",
+  "session.report-formula.percent": "{value}%",
+  "session.report-formula.records": {
+    one: "{count} record",
+    other: "{count} records",
+  },
+  "session.report-formula.unknown": "Unknown",
+  "session.report-formula.noResult": "No result",
+  "session.report-formula.restricted": "You can’t see this result",
+  "session.report-formula.restrictedWhy":
+    "This uses information you don’t have access to.",
+  "session.report-formula.missingWhy":
+    "This stays unknown until the missing values are recorded.",
+  "session.report-formula.noRecordsWhy":
+    "There are no records to work this out from.",
+  "session.report-formula.divideByZeroWhy":
+    "This would divide by zero, so there is no result.",
+  "session.report-formula.problem.malformed":
+    "Hum can’t read this calculation. Check each part and try again.",
+  "session.report-formula.problem.too_large":
+    "This calculation has too many parts. Use fewer.",
+  "session.report-formula.problem.number":
+    "Enter a number with up to 12 digits and 4 decimal places, like 1000 or 7.5.",
+  "session.report-formula.problem.name": "Give a name of 1 to 40 characters.",
+  "session.report-formula.problem.range":
+    "Give the range a start, an end or both, with the start no higher than the end.",
+  "session.report-formula.problem.classes":
+    "Give each class its own name, and limits that go up from one class to the next.",
+  "session.report-formula.problem.unknown_class":
+    "This rule uses a class that isn’t set up. Choose another one.",
+  "session.report-formula.problem.unknown_field":
+    "This uses a value that isn’t available here. Choose another one.",
+  "session.report-formula.problem.needs_total":
+    "Choose how to combine the records first, such as a sum or an average.",
+  "session.report-formula.problem.nested_total":
+    "This already combines the records. Use the value from each record instead.",
+  "session.report-formula.problem.ratio_per_record":
+    "Total both sides first, then divide one total by the other.",
+  "session.report-formula.problem.units_differ":
+    "These use different units: {left} and {right}. Choose two values with the same unit.",
+  "session.report-formula.problem.units_unsupported":
+    "Hum can’t multiply or divide {left} and {right} together.",
+  "session.report-formula.goneField": "A value no longer available",
+  "session.report-formula.result": "the result",
+  "session.report-formula.countOf": "Number of records",
+  "session.report-formula.sumOf": "Sum of {of}",
+  "session.report-formula.averageOf": "Average of {of}",
+  "session.report-formula.smallestOf": "Smallest {of}",
+  "session.report-formula.largestOf": "Largest {of}",
+  "session.report-formula.percentageOf": "{left} as a percentage of {right}",
+  "session.report-formula.ifOf": "{yes} if {when}, otherwise {no}",
+  "session.report-formula.where": "{value} where {when}",
+  "session.report-formula.compare.lt": "{left} is less than {right}",
+  "session.report-formula.compare.lte": "{left} is at most {right}",
+  "session.report-formula.compare.eq": "{left} is {right}",
+  "session.report-formula.compare.neq": "{left} is not {right}",
+  "session.report-formula.compare.gte": "{left} is at least {right}",
+  "session.report-formula.compare.gt": "{left} is more than {right}",
+  "session.report-formula.range": "{value} is {range}",
+  "session.report-formula.range.atLeast": "at least {value}",
+  "session.report-formula.range.above": "above {value}",
+  "session.report-formula.range.atMost": "at most {value}",
+  "session.report-formula.range.below": "below {value}",
+  "session.report-formula.range.both": "{low} and {high}",
+  "session.report-formula.known": "{value} is recorded",
+  "session.report-formula.class": "the class is {name}",
+  "session.report-formula.and": " and ",
+  "session.report-formula.or": " or ",
+  "session.report-formula.step": "{what}: {amount}",
+  "session.report-formula.stepFrom": {
+    one: "From {count} record",
+    other: "From {count} records",
+  },
+  "session.report-formula.stepMissing": {
+    one: "{count} record is missing a value",
+    other: "{count} records are missing a value",
+  },
+  "session.report-formula.stepKnown": "The known values come to {amount}",
+  "session.report-formula.classIs": "{name}: {range}",
+  "session.report-calculation.dates": "{from} to {to}",
+  "session.report-calculation.soFar": "{dates}, so far",
+  "session.report-calculation.noTimeWhy": "No time has passed in these dates.",
+  "session.report-calculation.beforeHistoryWhy":
+    "Hum has no records from these dates.",
+  "session.report-calculation.incompleteHistoryWhy":
+    "Hum’s records start partway through these dates.",
+  "session.report-calculation.cannotCompare": "Can’t compare",
+  "session.report-calculation.noChange": "No change",
+  "session.report-calculation.up": "Up {amount}",
+  "session.report-calculation.down": "Down {amount}",
+  "session.report-calculation.points": {
+    one: "{value} percentage point",
+    other: "{value} percentage points",
+  },
+  "session.report-calculation.live":
+    "Choose dates to compare this calculation.",
+  "session.report-calculation.periodNotStarted": "These dates start on {day}.",
+  "session.report-calculation.comparisonNotStarted":
+    "The comparison dates start on {day}.",
+  "session.report-calculation.input.estimatedHours": "Estimated hours",
+  "session.report-calculation.input.due": "Due PM cycles",
+  "session.report-calculation.input.onTime": "On-time PM cycles",
+  "session.report-calculation.input.early": "Early PM cycles",
+  "session.report-calculation.input.late": "Late PM cycles",
+  "session.report-calculation.input.overdue": "Overdue PM cycles",
+  "session.report-calculation.input.skipped": "Skipped PM cycles",
+  "session.report-calculation.input.paused": "Paused PM cycles",
+  "session.report-calculation.input.switchedOff": "Switched-off PM cycles",
   "session.labour.crewSize": "Planned crew size",
   "session.labour.crewSizeHelp": "People needed, whoever is assigned",
   "session.labour.crewSizeProblem":
@@ -1035,6 +1216,37 @@ export const session = {
   "session.labour.needsDuration": "Needs a duration",
   "session.labour.needsCrewSize": "Needs a crew size",
   "session.labour.needsBoth": "Needs a duration and crew size",
+  "session.report.field.assetType": "Asset type",
+  "session.report.field.assetState": "Asset state",
+  "session.report.field.status": "Status",
+  "session.report.field.priority": "Priority",
+  "session.report.field.workType": "Work type",
+  "session.report.problem.unknownField":
+    "This field isn’t available any more. Choose another.",
+  "session.report.problem.noOrder":
+    "Only numbers and dates have a range. Choose values instead.",
+  "session.report.problem.needsRanges":
+    "Numbers can’t be groups. Filter by a range instead.",
+  "session.report.problem.notANumber": "Only number fields can be calculated.",
+  "session.report.activity.all": "All",
+  "session.report.activity.with": "With work orders",
+  "session.report.activity.without": "Without work orders",
+  "session.report.coverage.restricted":
+    "Your access doesn’t cover every work order here, so Hum can’t say which assets had none.",
+  "session.report.coverage.noHistory":
+    "Hum has no records here yet, so it can’t say which assets had no work orders.",
+  "session.report.coverage.beforeHistory":
+    "Hum’s records here start on {day}. It can’t say which assets had no work orders before then.",
+  "session.report.notRecorded": "Not recorded",
+  "session.report.noAsset": "No asset",
+  "session.report.noWorkOrder": "No work order",
+  "session.report.credit.lead": "Lead",
+  "session.report.credit.assigned": "Everyone assigned",
+  "session.report.credit.logged": "Everyone who logged time",
+  "session.report.credit.hours": "Share of hours worked",
+  "session.report.uncredited.lead": "No lead",
+  "session.report.uncredited.assigned": "No one assigned",
+  "session.report.uncredited.time": "No time logged",
   "session.backlog-change.titleWholeSite": "Whole-site change over 7 days",
   "session.backlog-change.loading": "Loading the Backlog change",
   "session.backlog-change.loadFailed": "Couldn’t load the Backlog change",
@@ -2084,6 +2296,8 @@ export const session = {
   "session.notifications.what.workPartsPicked":
     "Reserved parts picked to staging",
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
+  "session.notifications.what.reportReady": "Your report is ready",
+  "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

@@ -269,6 +269,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   purchase_request: "purchase_request",
   purchase_order: "purchase_order",
   home_default: "home_default",
+  report_run: "report_run",
 };
 
 function tableOf(table: string): string {
@@ -373,6 +374,17 @@ export async function canRead(
         [recordId, personId, heldList(held)],
       );
       return !!told.rowCount;
+    }
+    case "report_run": {
+      const res = await db.query<{ site_id: string }>(
+        `SELECT r.site_id FROM report_run r JOIN site s ON s.id = r.site_id
+         WHERE r.id = $1 AND r.person_id = $2 AND s.deleted_at IS NULL
+           AND (r.report_id IS NULL
+             OR hum_report_access(r.report_id, $2) IS NOT NULL)`,
+        [recordId, personId],
+      );
+      const run = res.rows[0];
+      return !!run && mayDo(heldAt(person, run.site_id), "readSiteRecords");
     }
     case "part_transfer_site":
       return canReadTransferSnapshot(db, personId, recordId);

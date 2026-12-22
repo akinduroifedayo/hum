@@ -344,6 +344,7 @@ const RECORD_TARGETS: {
       ? { kind: "part_transfer_site", id: row.record_id, siteId: row.site_id }
       : { kind: "notifications" },
   vendor: () => ({ kind: "notifications" }),
+  report_run: () => ({ kind: "notifications" }),
 };
 
 /**

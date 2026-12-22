@@ -3,12 +3,13 @@ import type { Pool, PoolClient } from "pg";
 
 type Db = Pool | PoolClient;
 
-const NOT_RECHARGED = `coalesce(m.recharged_asset_id, i.recharged_asset_id) IS NULL
-  AND (CASE WHEN m.recharged_asset_id IS NOT NULL THEN NULL
-            ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) END) IS NULL`;
+const RECHARGED_CENTRE = `(CASE WHEN m.recharged_asset_id IS NOT NULL THEN NULL
+  ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) END)`;
 
-const DIRECT_TO_ASSET = `(CASE WHEN m.recharged_asset_id IS NOT NULL THEN NULL
-        ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) END) IS NULL
+const NOT_RECHARGED = `coalesce(m.recharged_asset_id, i.recharged_asset_id) IS NULL
+  AND ${RECHARGED_CENTRE} IS NULL`;
+
+const DIRECT_TO_ASSET = `${RECHARGED_CENTRE} IS NULL
   AND (coalesce(m.recharged_asset_id, i.recharged_asset_id) IS NOT NULL
        OR m.work_order_id IS NULL)`;
 
@@ -52,6 +53,59 @@ function toStockLine(row: RawLine): StockPartCostLine {
     amount: row.amount,
     recorded_at: row.recorded_at.toISOString(),
   };
+}
+
+/**
+ * Every stock movement a site made in some of its days, once each, with what
+ * it is charged to now: a live work order, an asset (direct, re-charged or a
+ * route's checkpoint) or a cost centre.
+ */
+export async function siteStockPartRows(
+  db: Db,
+  siteId: string,
+  days: { from: string; to: string },
+  timeZone: string,
+): Promise<
+  {
+    line: StockPartCostLine;
+    no_cost: boolean;
+    work_order_id: string | null;
+    /** Null on a work order's own parts: those go where the order is. */
+    asset_id: string | null;
+    cost_centre: string | null;
+  }[]
+> {
+  const { rows } = await db.query<
+    RawLine & {
+      no_cost: boolean;
+      work_order_id: string | null;
+      asset_id: string | null;
+      cost_centre: string | null;
+    }
+  >(
+    `SELECT ${LINE_COLUMNS}, m.no_cost,
+       CASE WHEN ${NOT_RECHARGED} THEN m.work_order_id END AS work_order_id,
+       CASE WHEN ${DIRECT_TO_ASSET} THEN ${EFFECTIVE_ASSET}
+            WHEN ${NOT_RECHARGED} AND m.checkpoint_id IS NOT NULL THEN m.asset_id
+       END AS asset_id,
+       CASE WHEN ${NOT_RECHARGED} THEN m.cost_centre
+            ELSE ${RECHARGED_CENTRE} END AS cost_centre
+     ${LINE_JOINS}
+     LEFT JOIN work_order w ON w.id = m.work_order_id
+     WHERE m.site_id = $1
+       AND m.made_at >= $2::date::timestamp AT TIME ZONE $4::text
+       AND m.made_at < ($3::date + 1)::timestamp AT TIME ZONE $4::text
+       AND (m.work_order_id IS NULL OR w.deleted_at IS NULL OR NOT (${NOT_RECHARGED}))
+     ORDER BY m.made_at DESC, m.id DESC`,
+    [siteId, days.from, days.to, timeZone],
+  );
+  return rows.map((row) => ({
+    line: toStockLine(row),
+    no_cost: row.no_cost,
+    work_order_id: row.work_order_id,
+    asset_id: row.asset_id,
+    cost_centre: row.cost_centre,
+  }));
 }
 
 /**

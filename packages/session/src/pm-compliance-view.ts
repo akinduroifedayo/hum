@@ -165,7 +165,7 @@ function pm(value: unknown): PmComplianceCycle["pm"] {
   };
 }
 
-function cycle(value: unknown): PmComplianceCycle {
+export function parsePmComplianceCycle(value: unknown): PmComplianceCycle {
   const c = obj(value, "cycle");
   const order = c.work_order === null ? null : obj(c.work_order, "work_order");
   return {
@@ -216,7 +216,7 @@ function period(value: unknown): PmComplianceOffPeriod {
     by: p.by === null ? null : person(p.by),
     reason: optStr(p.reason, "period.reason"),
     imported: bool(p.imported, "period.imported"),
-    cycles: list(p.cycles, "period.cycles").map(cycle),
+    cycles: list(p.cycles, "period.cycles").map(parsePmComplianceCycle),
   };
 }
 
@@ -343,7 +343,7 @@ export function parsePmComplianceCyclesAnswer(
   return {
     range: range(b.range),
     definition: definition(b.definition),
-    cycles: list(b.cycles, "cycles").map(cycle),
+    cycles: list(b.cycles, "cycles").map(parsePmComplianceCycle),
   };
 }
 

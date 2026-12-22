@@ -69,10 +69,13 @@ export function mountHomeDefaultRoutes(
     if (!id) return answer(c, NOT_FOUND);
     const body = await bodyOf(c, parseSaveHomeDefault);
     if ("refusal" in body) return body.refusal;
-    return answer(
-      c,
-      await defaults.publish(auth.actor, auth.siteId, id, body.input),
+    const result = await defaults.publish(
+      auth.actor,
+      auth.siteId,
+      id,
+      body.input,
     );
+    return "problem" in result ? c.json(result, 400) : answer(c, result);
   });
 
   gate.delete("/api/sites/:siteId/home-defaults/:id", async (c, auth) => {

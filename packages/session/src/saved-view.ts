@@ -23,10 +23,21 @@ export type SavedViewRefusal<T extends SavedViewTable> =
   | { error: `${T}_changed` }
   | { error: `${T}_name_taken` };
 
+export type SavedViewField =
+  | "name"
+  | "revision"
+  | "settings"
+  | "measure"
+  | "presentation"
+  | "filters"
+  | "sort"
+  | "columns"
+  | "range";
+
 /** Settings Hum can't keep whole: refused, never repaired by leaving some out. */
 export class SavedViewProblem extends SessionViewError {
-  readonly field: string;
-  constructor(field: string) {
+  readonly field: SavedViewField;
+  constructor(field: SavedViewField) {
     super(field);
     this.field = field;
   }
@@ -35,7 +46,7 @@ export class SavedViewProblem extends SessionViewError {
 export function exactly<K extends string>(
   value: unknown,
   keys: readonly K[],
-  field: string,
+  field: SavedViewField,
 ): Record<K, unknown> {
   if (
     !isObject(value) ||
@@ -49,7 +60,7 @@ export function exactly<K extends string>(
 export function oneOf<T extends string | number>(
   value: unknown,
   known: readonly T[],
-  field: string,
+  field: SavedViewField,
 ): T {
   const found = known.find((each) => each === value);
   if (found === undefined) throw new SavedViewProblem(field);

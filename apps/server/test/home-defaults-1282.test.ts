@@ -6,21 +6,30 @@ import {
   backlogViewSettings,
   type HomeAudience,
   type HomeWidget,
+  newReportChart,
   openingBacklogView,
   openingPmComplianceView,
+  type PmComplianceRange,
   parseHomeDefault,
   parseHomeDefaults,
   parseHomeLayout,
   parseHomePins,
   parseHomeStart,
   parseNotificationPage,
+  pmComplianceSummaryQuery,
   type Role,
   type SaveHomeDefault,
+  siteToday,
 } from "@hum/session";
+import { createBacklogService } from "../src/backlog.ts";
 import { createHomeDefaultsService } from "../src/home-defaults.ts";
 import { dispatchEvents } from "../src/notifications.ts";
+import { createPmComplianceService } from "../src/pm-compliance.ts";
+import { createReportRuns } from "../src/report-runs.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
+const DAY = 86_400_000;
+let clock: number | null = null;
 let h: SyncHarness;
 let admin = "";
 let adminToken = "";
@@ -34,10 +43,11 @@ let days = "";
 let nights = "";
 
 before(async () => {
-  h = await startSyncHarness();
+  h = await startSyncHarness({ now: () => clock ?? Date.now() });
 });
 after(() => h?.close());
 beforeEach(async () => {
+  clock = null;
   const tag = randomUUID().slice(0, 8);
   admin = await h.person(`Sample Admin ${tag}`);
   tech = await h.person(`Sample Technician ${tag}`);
@@ -55,7 +65,11 @@ beforeEach(async () => {
 
 const join = (person: string, roles: Role[]) =>
   withActor(h.pool, h.admin, (tx) =>
-    createRecord(tx, "site_member", { site_id: site, person_id: person, roles }),
+    createRecord(tx, "site_member", {
+      site_id: site,
+      person_id: person,
+      roles,
+    }),
   );
 
 async function crew(name: string, members: string[], at = site) {
@@ -339,11 +353,7 @@ it("answers a repeat, and refuses a stale change or withdrawal", async () => {
   const id = randomUUID();
   const first = await put(id, layout(SITE));
   assert.deepEqual(await put(id, layout(SITE)), first);
-  refused(
-    await put(id, layout(SITE, "Stale")),
-    409,
-    "home_default_changed",
-  );
+  refused(await put(id, layout(SITE, "Stale")), 409, "home_default_changed");
   refused(
     await put(randomUUID(), { ...layout(SITE), revision: 3 }),
     404,
@@ -438,10 +448,117 @@ it("never carries the publisher's pins, views or another site's records", async 
   assert.equal(await opens(), own.id);
 });
 
-const notices = async (token: string) =>
+const datedLayout = (range: PmComplianceRange): SaveHomeDefault => ({
+  ...layout(SITE),
+  widgets: [
+    backlog,
+    { ...compliance, settings: { ...openingPmComplianceView, range } },
+  ],
+});
+const afterToday = {
+  error: "bad_request",
+  field: "range",
+  problem: "after_today",
+};
+const eventsFor = async (id: string) =>
+  (
+    await h.pool.query(
+      "SELECT 1 FROM hum_event WHERE kind = 'home_default_changed' AND record_id = $1",
+      [id],
+    )
+  ).rows.length;
+
+it("publishes PM dates only once the site's own day reaches them, as its live read does", async () => {
+  clock = Date.now();
+  const east = "Pacific/Kiritimati";
+  const day = siteToday(new Date(clock), east);
+  const range = { kind: "dates", from: day, to: day } as const;
+  const input = datedLayout(range);
+  const siteIn = async (zone: string) =>
+    (await h.createSite(`Example ${zone}`, [admin], ["Admin"], zone)).id;
+  const ahead = await siteIn(east);
+  const behind = await siteIn("Etc/GMT+12");
+  const id = randomUUID();
+  const publishAt = (at: string, to = id) =>
+    call(adminToken, "PUT", `${defaults(at)}/${to}`, input);
+  const live = (at: string) =>
+    call(
+      adminToken,
+      "GET",
+      `/api/sites/${at}/pm-compliance?${pmComplianceSummaryQuery(range)}`,
+    );
+
+  ok(await publishAt(ahead, randomUUID()));
+  assert.equal((await live(ahead)).status, 200);
+
+  const early = await publishAt(behind);
+  assert.deepEqual([early.status, early.body], [400, afterToday]);
+  assert.equal(early.cache, "no-store");
+  assert.equal((await live(behind)).status, 400);
+  assert.deepEqual(
+    parseHomeDefaults(ok(await call(adminToken, "GET", defaults(behind)))),
+    [],
+  );
+  assert.equal(await eventsFor(id), 0);
+
+  clock += 2 * DAY;
+  ok(await publishAt(behind));
+  assert.equal((await live(behind)).status, 200);
+  assert.equal(await eventsFor(id), 1);
+});
+
+it("keeps a published default when a change has dates ahead, and checks access first", async () => {
+  const made = await publish(SITE);
+  const input = {
+    ...datedLayout({ kind: "dates", from: "2999-01-01", to: "2999-01-02" }),
+    revision: made.revision,
+  };
+  const early = await put(made.id, input);
+  assert.deepEqual([early.status, early.body], [400, afterToday]);
+  assert.deepEqual(parseHomeDefault(ok(await preview(made.id))), made);
+  assert.equal(await eventsFor(made.id), 1);
+
+  refused(await put(made.id, input, plannerToken), 403, "role_refused");
+  await setRoles(planner, ["Requester"]);
+  refused(await put(made.id, input, plannerToken), 404, "not_found");
+});
+
+const inbox = async (token: string) =>
   parseNotificationPage(
     (await call(token, "GET", `/api/notifications?site=${site}`)).body,
-  ).notifications.filter(({ kind }) => kind === "home_default_changed");
+  ).notifications;
+const notices = async (token: string) =>
+  (await inbox(token)).filter(({ kind }) => kind === "home_default_changed");
+
+it("lists a default's notice beside the person's own finished report", async () => {
+  const made = await publish(SITE);
+  const runs = createReportRuns({
+    pool: h.appPool,
+    backlog: createBacklogService({ pool: h.appPool }),
+    pmCompliance: createPmComplianceService({ pool: h.appPool }),
+    backgroundAbove: -1,
+  });
+  const id = randomUUID();
+  const started = await runs.start(tech, site, id, {
+    kind: "definition",
+    name: "Open work",
+    definition: { charts: [newReportChart(randomUUID(), "backlog_count")] },
+  });
+  assert.ok(!("error" in started), JSON.stringify(started));
+  await runs.idle();
+  await dispatchEvents(h.appPool);
+
+  const seen = async (token: string) =>
+    (await inbox(token))
+      .map(({ kind, record_id, title }) => [kind, record_id, title])
+      .sort();
+  const published = ["home_default_changed", made.id, "Weekday start"];
+  assert.deepEqual(await seen(techToken), [
+    published,
+    ["report_ready", id, "Open work"],
+  ]);
+  assert.deepEqual(await seen(plannerToken), [published]);
+});
 
 it("tells the people a default is for, at its site, inbox only", async () => {
   const outsider = await h.person(`Sample Outsider ${randomUUID()}`);
@@ -488,11 +605,7 @@ it("raises nothing for a repeat or a refused change", async () => {
   ok(await put(made.id, layout(SITE)));
   await put(made.id, layout(SITE, "Stale"));
   await withdraw(made.id, 9);
-  const { rows } = await h.pool.query(
-    "SELECT 1 FROM hum_event WHERE kind = 'home_default_changed' AND record_id = $1",
-    [made.id],
-  );
-  assert.equal(rows.length, 1);
+  assert.equal(await eventsFor(made.id), 1);
 });
 
 it("has the database hold a default to its audience and a choice to its person", async () => {

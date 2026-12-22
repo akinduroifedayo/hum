@@ -6,7 +6,7 @@ import {
   type SavedViewTable,
   type SaveView,
 } from "@hum/session";
-import pg, { type Pool } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import { actAs } from "./access.ts";
 import { pmShared } from "./pms.ts";
 
@@ -17,6 +17,17 @@ const NOT_FOUND = { error: "not_found" } as const;
 export type SavedViewsService<S, T extends SavedViewTable> = ReturnType<
   typeof createSavedViewsService<S, T>
 >;
+
+/** Well-formed settings the site can't take now. */
+export interface SettingsRefusal {
+  error: "bad_request";
+  field: string;
+  problem: string;
+}
+
+type SaveRefusal<T extends SavedViewTable> =
+  | SavedViewRefusal<T>
+  | SettingsRefusal;
 
 interface Row {
   id: string;
@@ -39,10 +50,17 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
   pool,
   table,
   parseSettings,
+  refuseSettings,
 }: {
   pool: Pool;
   table: T;
   parseSettings: (value: unknown) => S;
+  /** Asked on each save, once the person may read the site and owns the view. */
+  refuseSettings?: (
+    db: PoolClient,
+    site: string,
+    settings: S,
+  ) => Promise<SettingsRefusal | typeof NOT_FOUND | null>;
 }) {
   const viewOf = ({ id, version, name, settings }: Row): SavedView<S> =>
     parseSavedView({ id, revision: version, name, settings }, parseSettings);
@@ -72,9 +90,9 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
       site: string,
       id: string,
       input: SaveView<S>,
-    ): Promise<SavedView<S> | SavedViewRefusal<T>> {
+    ): Promise<SavedView<S> | SaveRefusal<T>> {
       try {
-        return await withActor<SavedView<S> | SavedViewRefusal<T>>(
+        return await withActor<SavedView<S> | SaveRefusal<T>>(
           pool,
           person,
           async (tx) => {
@@ -88,6 +106,12 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
             );
             const row = found.rows[0];
             if (row ? !row.mine : input.revision > 0) return NOT_FOUND;
+            const refused = await refuseSettings?.(
+              tx.client,
+              site,
+              input.settings,
+            );
+            if (refused) return refused;
             const current = row ? viewOf(row) : null;
             if (current && sameContent(current, input)) return current;
             if ((current?.revision ?? 0) !== input.revision)

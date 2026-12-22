@@ -21,7 +21,9 @@ import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, type HeldRoles, heldList, mayDo } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { publishedTo } from "./home-audience.ts";
+import { pmViewRangeRefusal } from "./pm-compliance-views.ts";
 import { pmShared } from "./pms.ts";
+import type { SettingsRefusal } from "./saved-views.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -175,7 +177,13 @@ async function startOf(
 }
 
 /** A site's published Home layouts, and which one a person starts with. */
-export function createHomeDefaultsService({ pool }: { pool: Pool }) {
+export function createHomeDefaultsService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
   /** A change by an Admin, checked in the transaction that makes it. */
   const administer = <T>(
     person: string,
@@ -231,9 +239,9 @@ export function createHomeDefaultsService({ pool }: { pool: Pool }) {
       site: string,
       id: string,
       input: SaveHomeDefault,
-    ): Promise<HomeDefault | HomeDefaultRefusal> {
+    ): Promise<HomeDefault | HomeDefaultRefusal | SettingsRefusal> {
       try {
-        return await administer<HomeDefault>(
+        return await administer<HomeDefault | SettingsRefusal>(
           person,
           site,
           id,
@@ -246,6 +254,16 @@ export function createHomeDefaultsService({ pool }: { pool: Pool }) {
               return current;
             if ((current?.revision ?? 0) !== input.revision) return CHANGED;
             if (!(await atSite(tx.client, site, input))) return NOT_AT_SITE;
+            for (const { kind, settings } of input.widgets) {
+              if (kind !== "pm_compliance") continue;
+              const refused = await pmViewRangeRefusal(
+                tx.client,
+                site,
+                settings.range,
+                now,
+              );
+              if (refused) return refused;
+            }
             const fields = {
               name: input.name,
               summary: input.summary,
