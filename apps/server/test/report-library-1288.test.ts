@@ -457,6 +457,15 @@ it("hides a revoked report at once and recovers its place when shared again", as
 it("follows overlapping grants as they are given and taken away", async () => {
   const report = await newReport();
   const folder = await newFolder();
+  const member = await h.pool.query<{ id: string }>(
+    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+    [north, people.reader],
+  );
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", member.rows[0]?.id ?? "", {
+      roles: ["Technician"],
+    }),
+  );
   const crew = await withActor(h.pool, h.admin, (tx) =>
     createRecord(tx, "site_crew", {
       site_id: north,

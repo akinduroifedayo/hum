@@ -30,7 +30,7 @@ export interface ReportAudienceGrant {
 }
 
 /** Someone who can't open the report, whatever grants reach them. */
-export interface ReportBlock {
+export interface ReportAccessBlock {
   person_id: string;
   name: string;
 }
@@ -51,7 +51,7 @@ export interface ReportReader {
 
 export interface ReportSharing {
   audiences: ReportAudienceGrant[];
-  blocks: ReportBlock[];
+  blocks: ReportAccessBlock[];
   readers: ReportReader[];
 }
 
@@ -85,7 +85,7 @@ function audienceGrantOf(value: unknown): ReportAudienceGrant {
   };
 }
 
-function blockOf(value: unknown): ReportBlock {
+function blockOf(value: unknown): ReportAccessBlock {
   const given = exactly(value, ["person_id", "name"], "access");
   return {
     person_id: uuidOf(given.person_id, "id"),

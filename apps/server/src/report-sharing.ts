@@ -3,7 +3,7 @@ import {
   can,
   type ReportAudience,
   type ReportAudienceGrant,
-  type ReportBlock,
+  type ReportAccessBlock,
   type ReportGrantAccess,
   type ReportReader,
   type ReportSharing,
@@ -58,7 +58,7 @@ async function sharingOf(
        lower(coalesce(c.name, a.role)), a.id`,
     [report],
   );
-  const blocks = await client.query<ReportBlock>(
+  const blocks = await client.query<ReportAccessBlock>(
     `SELECT b.person_id, p.name
      FROM report_block b JOIN person p ON p.id = b.person_id
      WHERE b.report_id = $1 AND b.deleted_at IS NULL

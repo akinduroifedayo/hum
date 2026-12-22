@@ -7,8 +7,8 @@ import {
   type ReportGrant,
   type ReportGrantAccess,
   ReportProblem,
-  reportParse,
 } from "./report-builder.ts";
+import { grantAccessOf } from "./report-parse.ts";
 
 export const MAX_REPORT_TAGS = 20;
 export const MAX_REPORT_TAG = 40;
@@ -300,7 +300,7 @@ export function parseReportRights(body: unknown): ReportRights {
   const { people } = objectOf(body, "access");
   if (people === null) return null;
   const accessOf = (value: unknown): ReportGrantAccess | null =>
-    value === null ? null : reportParse.grantAccessOf(value);
+    value === null ? null : grantAccessOf(value);
   return listOf(
     people,
     (each): ReportRightsPerson => {
