@@ -451,8 +451,11 @@ export function Shell({
   const [reportView, setReportView] = useState<ReportView>("pm-compliance");
   const [reportSource, setReportSource] = useState<
     | ({ orderId: string; siteId: string } & (
-        | { view: "backlog" | "recovery" }
-        | { view: "pm-compliance"; scope: PmComplianceScope; count: number }
+        | { view: "backlog" }
+        | {
+            view: "pm-compliance";
+            sheet: { scope: PmComplianceScope; count: number } | null;
+          }
       ))
     | null
   >(null);
@@ -2460,22 +2463,23 @@ export function Shell({
                       label:
                         reportSource.view === "backlog"
                           ? backlogCopy.title
-                          : reportSource.view === "recovery"
+                          : !reportSource.sheet
                             ? t("web.pm-recovery.title")
-                            : pmComplianceSheetTitle(reportSource.scope.number),
+                            : pmComplianceSheetTitle(
+                                reportSource.sheet.scope.number,
+                              ),
                       onBack: () =>
                         guard(() =>
                           leavePage(() => {
                             setPage("reports");
-                            setReportView(
-                              reportSource.view === "backlog"
-                                ? "backlog"
-                                : "pm-compliance",
-                            );
-                            if (reportSource.view === "pm-compliance")
+                            setReportView(reportSource.view);
+                            if (
+                              reportSource.view === "pm-compliance" &&
+                              reportSource.sheet
+                            )
                               pmCompliance.openSheet(
-                                reportSource.scope,
-                                reportSource.count,
+                                reportSource.sheet.scope,
+                                reportSource.sheet.count,
                               );
                           }),
                         ),
@@ -2642,13 +2646,10 @@ export function Shell({
                       setReportSource({
                         siteId: site.id,
                         orderId,
-                        ...(from
-                          ? {
-                              view: "pm-compliance" as const,
-                              scope: from.scope,
-                              count: from.count,
-                            }
-                          : { view: "recovery" as const }),
+                        view: "pm-compliance",
+                        sheet: from
+                          ? { scope: from.scope, count: from.count }
+                          : null,
                       });
                     }
                   : undefined

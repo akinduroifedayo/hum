@@ -113,10 +113,7 @@ export function rangeAnswered(
 }
 
 export type CompliancePage =
-  | { kind: "list"; group: Exclude<PmComplianceGroup, { kind: "site" }> }
-  | { kind: "cycles"; scope: PmComplianceScope }
-  | { kind: "recovery" };
-
+  | { kind: "recovery" }
   | { kind: "list"; group: PmComplianceSubset }
   | { kind: "cycles"; scope: PmComplianceScope };
 
