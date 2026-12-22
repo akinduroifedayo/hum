@@ -29,7 +29,8 @@ export type AiAcceptance = ReturnType<typeof createAiAcceptance>;
  * Each AI feature at a site, whether it is on, and how often its drafts are
  * kept unchanged (AI rule 6), for Managers and Admins. A field counts once
  * its draft is approved, by the last decision on it. Interval proposals count
- * as approved or dismissed (#526).
+ * as approved or dismissed (#526). Ask Hum's are handover lines (#1298), by
+ * the last decision on each, once there is one: numbers only, never whose.
  */
 export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
   return async (
@@ -77,15 +78,29 @@ export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
       [site, DAYS],
     );
     const proposals = decided.rows[0];
+    const handovers = await pool.query<Omit<AiKept, "days">>(
+      `SELECT count(*)::int AS drafted,
+          count(*) FILTER (WHERE decision = 'confirmed')::int AS confirmed,
+          count(*) FILTER (WHERE decision = 'edited')::int AS edited,
+          count(*) FILTER (WHERE decision = 'rejected')::int AS cleared
+        FROM report_handover_line
+        WHERE site_id = $1
+          AND decided_at > now() - make_interval(days => $2)`,
+      [site, DAYS],
+    );
+    const lines = handovers.rows[0];
+    const keptOf = (feature: AiFeature): AiKept | null => {
+      if (feature === "pm_drafts" && drafts) return { days: DAYS, ...drafts };
+      if (feature === "ask_hum" && lines && lines.drafted > 0)
+        return { days: DAYS, ...lines };
+      return null;
+    };
     return {
       features: await Promise.all(
         aiFeatures.map(async (feature) => ({
           feature,
           on: await gateway.ready(site, feature),
-          kept:
-            feature === "pm_drafts" && drafts
-              ? { days: DAYS, ...drafts }
-              : null,
+          kept: keptOf(feature),
           ...(feature === "pm_interval_proposals" &&
             proposals && { proposals: { days: DAYS, ...proposals } }),
         })),

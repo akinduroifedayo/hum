@@ -27,6 +27,7 @@ import {
   type SiteCrew,
   type WorkOrderPlan,
 } from "@hum/session";
+import type { ReportEffectivePeriod } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
@@ -55,13 +56,18 @@ type LocationRow = BacklogPlace & {
   name_message_key: string | null;
 };
 
-const rowsAt = (table: "work_order" | "asset" | "location" | "site_crew") => `(
+type Until = "<=" | "<";
+
+const rowsAt = (
+  table: "work_order" | "asset" | "location" | "site_crew",
+  until: Until,
+) => `(
   SELECT now_row.* FROM ${table} now_row
   WHERE now_row.site_id = $1 AND $2::timestamptz IS NULL
   UNION ALL
   SELECT then_row.* FROM (
     SELECT DISTINCT ON (record_id) after_value FROM audit_entry
-    WHERE site_id = $1 AND table_name = '${table}' AND created_at <= $2
+    WHERE site_id = $1 AND table_name = '${table}' AND created_at ${until} $2
     ORDER BY record_id, id DESC
   ) entry, jsonb_populate_record(NULL::${table}, entry.after_value) then_row
 )`;
@@ -73,6 +79,7 @@ async function ordersAt(
   site: string,
   at: Date | null,
   history: History,
+  until: Until,
 ): Promise<BacklogOrder[] | null> {
   const { rows } = await db.query<OrderRow>(
     `SELECT id, code, title, status, priority,
@@ -81,7 +88,7 @@ async function ordersAt(
        labour_hours_override::float8 AS labour_hours_override,
        asset_id, location_id, lead_id, crew_id,
        coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids
-     FROM ${rowsAt("work_order")} w
+     FROM ${rowsAt("work_order", until)} w
      WHERE status NOT IN ('closed', 'cancelled')`,
     [site, at],
   );
@@ -89,7 +96,7 @@ async function ordersAt(
   const assets = new Map(
     (
       await db.query<AssetRow>(
-        `SELECT id, code, name, location_id FROM ${rowsAt("asset")} a
+        `SELECT id, code, name, location_id FROM ${rowsAt("asset", until)} a
          WHERE id = ANY($3::uuid[])`,
         [site, at, members.map((order) => order.asset_id)],
       )
@@ -99,7 +106,7 @@ async function ordersAt(
     (
       await db.query<LocationRow>(
         `SELECT id, code, name, name_message_key, parent_id
-         FROM ${rowsAt("location")} l`,
+         FROM ${rowsAt("location", until)} l`,
         [site, at],
       )
     ).rows.map((location) => [location.id, location]),
@@ -122,7 +129,7 @@ async function ordersAt(
   const crews = new Map(
     (
       await db.query<Pick<SiteCrew, "id" | "member_ids">>(
-        `SELECT id, member_ids FROM ${rowsAt("site_crew")} c
+        `SELECT id, member_ids FROM ${rowsAt("site_crew", until)} c
          WHERE id = ANY($3::uuid[])`,
         [site, at, members.map((order) => order.crew_id)],
       )
@@ -249,10 +256,12 @@ export async function answerAt(
     history,
   }: { site: string; limits: BacklogLimits; clock: number; history: History },
   at: Date | null,
+  until: Until = "<=",
 ): Promise<BacklogAnswer> {
+  const asOf = at?.getTime() ?? clock;
   const scope = {
     site_id: site,
-    as_of: (at ?? new Date(clock)).toISOString(),
+    as_of: new Date(until === "<" ? asOf - 1 : asOf).toISOString(),
     definition: t("server.backlog.definitionWithHours"),
   };
   const first = await client.query<{ created_at: Date }>(
@@ -261,14 +270,17 @@ export async function answerAt(
   );
   const recorded = first.rows[0]?.created_at ?? null;
   const recorded_from = recorded?.toISOString() ?? null;
-  if (at !== null && (recorded === null || at < recorded))
+  if (
+    at !== null &&
+    (recorded === null || (until === "<" ? at <= recorded : at < recorded))
+  )
     return {
       state: "unavailable",
       ...scope,
       reason: "before_history",
       recorded_from,
     };
-  const orders = await ordersAt(client, site, at, history);
+  const orders = await ordersAt(client, site, at, history, until);
   return orders === null
     ? {
         state: "unavailable",
@@ -279,7 +291,11 @@ export async function answerAt(
     : { state: "available", ...scope, orders, limits };
 }
 
-async function hidesInsights(db: PoolClient, person: string): Promise<boolean> {
+/** Whether the person turned Insights off, for every chart at every site. */
+export async function hidesInsights(
+  db: PoolClient,
+  person: string,
+): Promise<boolean> {
   const { rows } = await db.query<{ hidden: boolean }>(
     "SELECT hidden FROM person_insight_setting WHERE person_id = $1",
     [person],
@@ -324,6 +340,10 @@ export function instantOf(asked: unknown, clock: number): Date | null {
     : null;
 }
 
+export interface EmptyPeriod {
+  state: "empty_period";
+}
+
 type Refused =
   | { error: "not_found" }
   | { error: "bad_request"; field: string; problem: "not_allowed" };
@@ -338,7 +358,8 @@ const fieldsOf = (body: unknown) =>
     unknown
   >;
 
-const lockInsights = (db: PoolClient, person: string) =>
+/** Takes one person's Insights writes one at a time, until the transaction ends. */
+export const lockInsights = (db: PoolClient, person: string) =>
   db.query(
     "SELECT pg_advisory_xact_lock(hashtextextended('insight:' || $1::text, 0))",
     [person],
@@ -388,6 +409,28 @@ export function createBacklogService({
           client,
           { site, limits, clock, history: "required" },
           at,
+        );
+      });
+    },
+
+    async readClose(
+      person: string,
+      site: string,
+      { start, end }: Pick<ReportEffectivePeriod, "start" | "end">,
+    ): Promise<BacklogAnswer | EmptyPeriod | Refused> {
+      const clock = now();
+      return reading<BacklogAnswer | EmptyPeriod | Refused>(async (client) => {
+        const limits = await readableLimits(client, person, site);
+        if (!limits) return NOT_FOUND;
+        const before = instantOf(end, clock);
+        if (before === null) return bad("end");
+        if (Date.parse(start) >= before.getTime())
+          return { state: "empty_period" };
+        return answerAt(
+          client,
+          { site, limits, clock, history: "required" },
+          before,
+          "<",
         );
       });
     },

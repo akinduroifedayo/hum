@@ -1,0 +1,462 @@
+import { t } from "@hum/i18n/server";
+import { recordText } from "@hum/i18n/session";
+import {
+  addDays,
+  type BacklogPlace,
+  dayIn,
+  isReportCostChart,
+  type LabourAccess,
+  type LabourSetting,
+  labourAccess,
+  otherCostLines,
+  type ReportCostResult,
+  type ReportDates,
+  type ReportResult,
+  siteToday,
+  timeSheet,
+  workOrderLabour,
+} from "@hum/session";
+import {
+  type MaintenanceCost,
+  type MaintenanceCostPosting,
+  withoutLabourCost,
+  withoutMissingRates,
+} from "@hum/session/report-cost";
+import type { Pool, PoolClient } from "pg";
+import { heldList } from "./access.ts";
+import { directPurchaseCostRows } from "./direct-purchases.ts";
+import {
+  byOrder,
+  costRows,
+  readLabourSetting,
+  type SiteRow,
+} from "./labour.ts";
+import { otherCostRows } from "./other-cost.ts";
+import { siteStockPartRows } from "./part-cost.ts";
+import { pmShared } from "./pms.ts";
+import { holdsOf, timeOf } from "./work-order-time.ts";
+
+const { readablePmSite } = pmShared;
+const NOT_FOUND = { error: "not_found" } as const;
+
+export type MaintenanceCostReader = ReturnType<
+  typeof createMaintenanceCostReader
+>;
+
+/** One site as one person may read it now. */
+interface Reading {
+  db: PoolClient;
+  siteId: string;
+  site: SiteRow & { cost_target: string | null };
+  setting: LabourSetting;
+  access: LabourAccess;
+}
+
+type Charge = Pick<
+  MaintenanceCostPosting,
+  "work_order" | "assets" | "locations" | "cost_centre"
+>;
+
+interface PlaceRow extends BacklogPlace {
+  parent_id: string | null;
+  deleted_at: Date | null;
+}
+type AssetRow = PlaceRow & { location_id: string | null };
+type LocationRow = PlaceRow & { name_message_key: string | null };
+
+const definition = (labour: boolean) =>
+  labour
+    ? t("server.cost.definition")
+    : t("server.cost.definitionExcludingLabour");
+
+/** A record and what it rolls up to, topmost first; a removed one rolls up no further. */
+function pathTo(
+  rows: ReadonlyMap<string, PlaceRow>,
+  id: string | null,
+): BacklogPlace[] {
+  const path: BacklogPlace[] = [];
+  for (let next = id; next !== null; ) {
+    const row = rows.get(next);
+    if (!row || path.some((place) => place.id === row.id)) break;
+    path.unshift({ id: row.id, code: row.code, name: row.name });
+    next = row.deleted_at === null ? row.parent_id : null;
+  }
+  return path;
+}
+
+async function placesAt({ db, siteId }: Reading) {
+  const assets = await db.query<AssetRow>(
+    `SELECT id, code, name, parent_id, location_id, deleted_at
+     FROM asset WHERE site_id = $1`,
+    [siteId],
+  );
+  const locations = await db.query<LocationRow>(
+    `SELECT id, code, name, name_message_key, parent_id, deleted_at
+     FROM location WHERE site_id = $1`,
+    [siteId],
+  );
+  const assetsById = new Map(assets.rows.map((row) => [row.id, row]));
+  const locationsById = new Map(
+    locations.rows.map((row) => [
+      row.id,
+      { ...row, name: recordText(row.name_message_key, row.name) },
+    ]),
+  );
+  return (assetId: string | null, locationId: string | null) => ({
+    assets: pathTo(assetsById, assetId),
+    locations: pathTo(
+      locationsById,
+      (assetId === null ? null : assetsById.get(assetId)?.location_id) ??
+        locationId,
+    ),
+  });
+}
+
+/** Live work orders with a charge in the range, or named by its stock movements. */
+async function ordersWithin(
+  { db, siteId, site, access }: Reading,
+  range: { from: string; to: string },
+  named: readonly string[],
+) {
+  const { rows } = await db.query<{
+    id: string;
+    code: string;
+    asset_id: string | null;
+    location_id: string | null;
+  }>(
+    `WITH bounds AS (
+       SELECT $2::date::timestamp AT TIME ZONE $4::text AS lo,
+              ($3::date + 1)::timestamp AT TIME ZONE $4::text AS hi)
+     SELECT w.id, w.code, w.asset_id, w.location_id
+     FROM work_order w, bounds
+     WHERE w.site_id = $1 AND w.deleted_at IS NULL
+       AND (w.id = ANY($5::uuid[])
+         OR ($6::boolean AND EXISTS (
+              SELECT 1 FROM work_order_time t WHERE t.work_order_id = w.id
+              AND t.started_at >= bounds.lo AND t.started_at < bounds.hi))
+         OR EXISTS (
+              SELECT 1 FROM work_order_other_cost o WHERE o.work_order_id = w.id
+              AND o.kind = 'added'
+              AND o.recorded_at >= bounds.lo AND o.recorded_at < bounds.hi)
+         OR EXISTS (
+              SELECT 1 FROM purchase_request q
+              JOIN purchase_receipt r ON r.site_id = q.site_id AND r.request_id = q.id
+              WHERE q.site_id = w.site_id AND q.destination_work_order_id = w.id
+                AND q.line_kind IN ('item', 'service') AND r.accepted_units > 0
+                AND r.created_at >= bounds.lo AND r.created_at < bounds.hi))
+     ORDER BY w.id`,
+    [siteId, range.from, range.to, site.time_zone, named, access.cost],
+  );
+  return rows;
+}
+
+async function labourPostings(
+  { db, site, setting, access }: Reading,
+  charges: ReadonlyMap<string, Charge>,
+  now: string,
+): Promise<MaintenanceCostPosting[]> {
+  if (!access.cost) return [];
+  const ids = [...charges.keys()];
+  const timeRows = await timeOf(db, ids);
+  const times = byOrder(timeRows);
+  const holds = byOrder(await holdsOf(db, ids));
+  const costs = byOrder(await costRows(db, ids));
+  const people = await db.query<{ id: string; name: string }>(
+    "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+    [[...new Set(timeRows.map((row) => row.person_id))]],
+  );
+  const names = new Map(people.rows.map(({ id, name }) => [id, name]));
+  return [...charges].flatMap(([id, charge]) =>
+    workOrderLabour({
+      sheet: timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now),
+      costs: costs.get(id) ?? [],
+      names,
+      categories: setting.categories,
+      currency: site.currency,
+      access,
+    }).lines.flatMap((line): MaintenanceCostPosting[] =>
+      line.ended_at === null
+        ? []
+        : [
+            {
+              ...charge,
+              id: line.time_id ?? `${id}:${line.person_id}:${line.started_at}`,
+              source: "time",
+              kind: "labour",
+              at: line.started_at,
+              amount: line.cost ?? "0.00",
+              no_cost: line.cost == null || line.no_rate === true,
+              name: line.person_name,
+            },
+          ],
+    ),
+  );
+}
+
+async function postingsWithin(
+  reading: Reading,
+  range: { from: string; to: string },
+  now: string,
+): Promise<MaintenanceCostPosting[]> {
+  const { db, siteId, site } = reading;
+  const placed = await placesAt(reading);
+  const stock = await siteStockPartRows(db, siteId, range, site.time_zone);
+  const orders = await ordersWithin(
+    reading,
+    range,
+    stock.flatMap(({ work_order_id: id }) => (id === null ? [] : [id])),
+  );
+  const charges = new Map<string, Charge>(
+    orders.map(({ id, code, asset_id, location_id }) => [
+      id,
+      {
+        work_order: { id, code },
+        ...placed(asset_id, location_id),
+        cost_centre: null,
+      },
+    ]),
+  );
+  const chargeOf = (id: string): Charge => {
+    const charge = charges.get(id);
+    if (!charge) throw new Error(`cost names a missing work order: ${id}`);
+    return charge;
+  };
+  const ids = [...charges.keys()];
+  const purchases = await directPurchaseCostRows(db, ids);
+  const other = otherCostLines(await otherCostRows(db, ids));
+  const within = ({ at }: MaintenanceCostPosting) => {
+    const day = dayIn(site.time_zone, new Date(at));
+    return day >= range.from && day <= range.to;
+  };
+  return [
+    ...(await labourPostings(reading, charges, now)),
+    ...purchases.map(
+      (line): MaintenanceCostPosting => ({
+        ...chargeOf(line.work_order_id),
+        id: line.id,
+        source: "purchase",
+        kind: line.kind,
+        at: line.recorded_at,
+        amount: line.amount,
+        no_cost: false,
+        name: line.name,
+      }),
+    ),
+    ...other.map(
+      (line): MaintenanceCostPosting => ({
+        ...chargeOf(line.work_order_id),
+        id: line.id,
+        source: "other_cost",
+        kind: "other",
+        at: line.recorded_at,
+        amount: line.amount,
+        no_cost: false,
+        name: line.description,
+      }),
+    ),
+    ...stock.map(
+      ({
+        line,
+        no_cost,
+        work_order_id,
+        asset_id,
+        cost_centre,
+      }): MaintenanceCostPosting => {
+        const order = work_order_id === null ? null : chargeOf(work_order_id);
+        return {
+          ...(order && asset_id === null ? order : placed(asset_id, null)),
+          work_order: order?.work_order ?? null,
+          cost_centre,
+          id: line.id,
+          source: "stock",
+          kind: "parts",
+          at: line.recorded_at,
+          amount: line.amount,
+          no_cost,
+          name: line.name,
+        };
+      },
+    ),
+  ]
+    .filter(within)
+    .sort(
+      (a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? -1 : 1),
+    );
+}
+
+/** Whether the person reads the site now, and what of its labour they may see. */
+async function accessNow(
+  db: Pool | PoolClient,
+  person: string,
+  siteId: string,
+): Promise<Pick<Reading, "setting" | "access"> | null> {
+  const held = await readablePmSite(db, person, siteId);
+  if (!held) return null;
+  const setting = await readLabourSetting(db, siteId);
+  return {
+    setting,
+    access: labourAccess({ roles: heldList(held) }, setting.labour_cost_open),
+  };
+}
+
+function seenWith(
+  { cost, no_rate }: Pick<LabourAccess, "cost" | "no_rate">,
+  kept: MaintenanceCost,
+): MaintenanceCost {
+  if (kept.excludes_labour) return kept;
+  if (!cost)
+    return { ...withoutLabourCost(kept), definition: definition(false) };
+  return no_rate ? kept : withoutMissingRates(kept);
+}
+
+const LABOUR_VIEWS = ["none", "cost", "missing_rates"] as const;
+
+/** How much of a site's labour cost someone sees, least first. */
+export type LabourView = (typeof LABOUR_VIEWS)[number];
+
+const labourViewOf = ({
+  cost,
+  no_rate,
+}: Pick<LabourAccess, "cost" | "no_rate">): LabourView =>
+  cost ? (no_rate ? "missing_rates" : "cost") : "none";
+
+/** Whether something made with the `kept` view shows more than the person may see now. */
+export async function withholdsLabour(
+  db: Pool | PoolClient,
+  person: string,
+  siteId: string,
+  kept: LabourView | null,
+): Promise<boolean> {
+  if (kept === null) return false;
+  const may = await accessNow(db, person, siteId);
+  return (
+    !may ||
+    LABOUR_VIEWS.indexOf(labourViewOf(may.access)) < LABOUR_VIEWS.indexOf(kept)
+  );
+}
+
+/** A kept cost chart as the person may see it now, and the earlier period it compares with. */
+function costResultNow(
+  access: Pick<LabourAccess, "cost" | "no_rate">,
+  result: ReportCostResult,
+): ReportCostResult {
+  const { period } = result;
+  const previous = period?.previous;
+  return {
+    ...result,
+    cost: seenWith(access, result.cost),
+    ...(period &&
+      previous?.source === "maintenance_cost" && {
+        period: { ...period, previous: costResultNow(access, previous) },
+      }),
+  };
+}
+
+/**
+ * Kept report results as the person may see them now, with the labour view used
+ * (null without a cost chart); null once they can't read the site.
+ */
+export async function reportResultsNow(
+  db: Pool | PoolClient,
+  person: string,
+  siteId: string,
+  results: ReportResult[],
+): Promise<{ results: ReportResult[]; labour: LabourView | null } | null> {
+  if (!results.some(({ chart }) => isReportCostChart(chart)))
+    return { results, labour: null };
+  const may = await accessNow(db, person, siteId);
+  return (
+    may && {
+      results: results.map((result) =>
+        result.source === "maintenance_cost"
+          ? costResultNow(may.access, result)
+          : result,
+      ),
+      labour: labourViewOf(may.access),
+    }
+  );
+}
+
+/** A site's maintenance cost for reports, each read with the reader's access now. */
+export function createMaintenanceCostReader({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
+  async function reading<T>(
+    person: string,
+    siteId: string,
+    work: (reading: Reading) => Promise<T>,
+  ): Promise<T | typeof NOT_FOUND> {
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const may = await accessNow(db, person, siteId);
+      if (!may) return NOT_FOUND;
+      const found = await db.query<Reading["site"]>(
+        `SELECT currency, time_zone, cost_target_monthly::text AS cost_target
+         FROM site WHERE id = $1`,
+        [siteId],
+      );
+      const site = found.rows[0];
+      if (!site) return NOT_FOUND;
+      return await work({ db, siteId, site, ...may });
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
+  }
+
+  return {
+    /** Refuses only a range that starts after the site's today. */
+    read: (
+      person: string,
+      siteId: string,
+      dates: ReportDates,
+    ): Promise<
+      | MaintenanceCost
+      | typeof NOT_FOUND
+      | { error: "bad_request"; field: "dates"; problem: "after_today" }
+    > =>
+      reading(person, siteId, async (found) => {
+        const { site, access } = found;
+        const at = new Date(now());
+        const today = siteToday(at, site.time_zone);
+        const range =
+          dates.kind === "days"
+            ? { from: addDays(today, 1 - dates.days), to: today }
+            : { from: dates.from, to: dates.to };
+        if (range.from > today)
+          return {
+            error: "bad_request" as const,
+            field: "dates" as const,
+            problem: "after_today" as const,
+          };
+        const as_of = at.toISOString();
+        return {
+          site_id: siteId,
+          as_of,
+          definition: definition(access.cost),
+          currency: site.currency,
+          time_zone: site.time_zone,
+          range: { ...range, today },
+          excludes_labour: !access.cost,
+          ...(access.cost && { monthly_target: site.cost_target }),
+          postings: await postingsWithin(found, range, as_of),
+        };
+      }),
+
+    /** A kept answer as this person may see it now; nothing withheld comes back. */
+    recheck: (
+      person: string,
+      siteId: string,
+      kept: MaintenanceCost,
+    ): Promise<MaintenanceCost | typeof NOT_FOUND> =>
+      reading(person, siteId, async ({ access }) => {
+        if (kept.site_id !== siteId) return NOT_FOUND;
+        return seenWith(access, kept);
+      }),
+  };
+}

@@ -26,7 +26,7 @@ if (MAIL_SEND_DEADLINE_MS * 2 > MAIL_CLAIM_LEASE_MS)
 export type DueMail = {
   id: string;
   site_id: string;
-  event: NotificationKind | "invite" | "password_reset";
+  event: NotificationKind | "invite" | "password_reset" | "report_schedule";
   recipient_person_id: string | null;
   recipient_address: string;
   record_table: string | null;
@@ -37,6 +37,7 @@ export function createMailDispatcher({
   pool,
   secretKey,
   maySend,
+  compose,
   send,
   now = () => new Date(),
   sendDeadlineMs = MAIL_SEND_DEADLINE_MS,
@@ -45,6 +46,14 @@ export function createMailDispatcher({
   pool: Pool;
   secretKey: Buffer;
   maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
+  /**
+   * Prepares a message afresh for this attempt; null sends the queued one.
+   * What it returns runs last before the claim, in its transaction. It decides
+   * again whether the email may go: `refused` stops it as `maySend` does.
+   */
+  compose?: (
+    mail: DueMail,
+  ) => Promise<((db: PoolClient) => Promise<MailMessage | "refused">) | null>;
   send: MailSmtpSender;
   now?: () => Date;
   /** Tests shorten this; production keeps it well inside the lease. */
@@ -95,16 +104,20 @@ export function createMailDispatcher({
         [BATCH_SIZE],
       );
       for (const row of rows) {
+        const finish = await compose?.(row);
         // Started before the claim's transaction, whose start is the stamp
         // the lease counts from: lock waits and checks spend the deadline too.
         const signal = startDeadline();
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
-          if (await maySend(row, client, now())) {
+          const allowed = await maySend(row, client, now());
+          const composed = allowed ? await finish?.(client) : "refused";
+          if (composed !== "refused") {
             // Spent waiting or checking: leave it due for the next pass
             // rather than claim a send that has no time left.
             if (signal.aborted) return null;
-            return beginMailAttempt(client, row.site_id, row.id);
+            const attempt = await beginMailAttempt(client, row.site_id, row.id);
+            return attempt && { attempt, composed };
           }
 
           // Keep any previous attempt visible, but clear the private queued message.
@@ -123,13 +136,20 @@ export function createMailDispatcher({
           attempt_count,
           recipient_address,
           ...settings
-        } = claim;
+        } = claim.attempt;
         let failure: Awaited<ReturnType<MailSmtpSender>>;
         let sending = false;
         try {
-          const message: MailMessage = JSON.parse(
-            openMailPayload(secretKey, row.site_id, row.id, payload_ciphertext),
-          );
+          const message: MailMessage =
+            claim.composed ??
+            JSON.parse(
+              openMailPayload(
+                secretKey,
+                row.site_id,
+                row.id,
+                payload_ciphertext,
+              ),
+            );
           const password = password_ciphertext
             ? openMailPassword(secretKey, row.site_id, password_ciphertext)
             : null;

@@ -288,6 +288,14 @@ export interface PmComplianceCycle extends PmComplianceAct {
   days_after_window: number | null;
 }
 
+/** What makes a cycle's row one record: a route's cycle has a row per stop. */
+export const pmComplianceCycleId = ({
+  pm,
+  cycle,
+  asset,
+}: Pick<PmComplianceCycle, "pm" | "cycle" | "asset">): string =>
+  `${pm.id}:${cycle}:${asset.id}`;
+
 export interface PmComplianceTotals {
   due: number;
   left_out: number;
@@ -623,7 +631,9 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
   return rows;
 }
 
-function totals(rows: readonly PmComplianceCycle[]): PmComplianceTotals {
+export function pmComplianceTotals(
+  rows: readonly Pick<PmComplianceCycle, "outcome">[],
+): PmComplianceTotals {
   const c = tally(rows.map((r) => r.outcome));
   const share = (n: number) => pmComplianceShare(n, c.due);
   return {
@@ -649,7 +659,11 @@ function totals(rows: readonly PmComplianceCycle[]): PmComplianceTotals {
   };
 }
 
-function stateOf(t: PmComplianceTotals, target: number | null) {
+/** How the whole site's rate stands against its target (Metric target rule 5). */
+export function pmComplianceState(
+  t: Pick<PmComplianceTotals, "rate">,
+  target: number | null,
+): PmComplianceState {
   if (target === null) return "no_target_set";
   if (t.rate === null) return "no_data";
   return t.rate >= target ? "on_target" : "below_target";
@@ -728,26 +742,26 @@ export function pmComplianceReport(
         a.asset.id.localeCompare(b.asset.id),
     );
 
-  const site = totals(cycles);
-  const state = stateOf(site, target);
+  const site = pmComplianceTotals(cycles);
+  const state = pmComplianceState(site, target);
 
   const crewRows = byRate(
     [...groups(cycles, (c) => c.crew?.id ?? null).values()].map((rows) => ({
-      ...totals(rows),
+      ...pmComplianceTotals(rows),
       crew: rows[0]?.crew ?? null,
     })),
     (r) => r.crew,
   );
   const assetRows = byRate(
     [...groups(cycles, (c) => c.asset.id).values()].flatMap((rows) =>
-      rows[0] ? [{ ...totals(rows), asset: rows[0].asset }] : [],
+      rows[0] ? [{ ...pmComplianceTotals(rows), asset: rows[0].asset }] : [],
     ),
     (r) => r.asset,
   );
   const locationRows = byRate(
     [...groups(cycles, (c) => c.asset.location?.id ?? null).values()].map(
       (rows) => ({
-        ...totals(rows),
+        ...pmComplianceTotals(rows),
         location: rows[0]?.asset.location ?? null,
       }),
     ),
@@ -755,7 +769,7 @@ export function pmComplianceReport(
   );
   const planRows = byRate(
     [...groups(cycles, (c) => c.pm.id).values()].flatMap((rows) =>
-      rows[0] ? [{ ...totals(rows), plan: rows[0].pm }] : [],
+      rows[0] ? [{ ...pmComplianceTotals(rows), plan: rows[0].pm }] : [],
     ),
     (r) => r.plan,
   );

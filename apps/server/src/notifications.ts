@@ -15,6 +15,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import {
   heldAt,
+  heldList,
   mayActOn,
   mayDo,
   mayManagePeople,
@@ -22,10 +23,12 @@ import {
   personRoles,
   rolesOf,
   rolesOnWorkOrder,
+  siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
+import { publishedTo } from "./home-audience.ts";
 import { canReadTransferSnapshot } from "./part-transfer-data.ts";
 import type {
   PurchaseOrderRead,
@@ -265,6 +268,8 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   vendor: "vendor",
   purchase_request: "purchase_request",
   purchase_order: "purchase_order",
+  home_default: "home_default",
+  report_run: "report_run",
 };
 
 function tableOf(table: string): string {
@@ -351,6 +356,34 @@ export async function canRead(
       );
       const asset = res.rows[0];
       return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
+    }
+    case "home_default": {
+      // A withdrawn one still reads to the people it was for: they are told.
+      const res = await db.query<{ site_id: string }>(
+        `SELECT d.site_id FROM home_default d JOIN site s ON s.id = d.site_id
+         WHERE d.id = $2 AND ${siteVisibleTo("$1")}`,
+        [personId, recordId],
+      );
+      const site = res.rows[0]?.site_id;
+      if (!site) return false;
+      const held = heldAt(person, site);
+      if (!mayDo(held, "readSiteRecords")) return false;
+      const told = await db.query(
+        `SELECT 1 FROM home_default d
+         WHERE d.id = $1 AND ${publishedTo("$2", "$3")}`,
+        [recordId, personId, heldList(held)],
+      );
+      return !!told.rowCount;
+    }
+    case "report_run": {
+      const res = await db.query<{ site_id: string }>(
+        `SELECT r.site_id FROM report_run r JOIN site s ON s.id = r.site_id
+         WHERE r.id = $1 AND s.deleted_at IS NULL
+           AND hum_report_run_open(r.id, $2)`,
+        [recordId, personId],
+      );
+      const run = res.rows[0];
+      return !!run && mayDo(heldAt(person, run.site_id), "readSiteRecords");
     }
     case "part_transfer_site":
       return canReadTransferSnapshot(db, personId, recordId);

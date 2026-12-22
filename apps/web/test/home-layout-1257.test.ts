@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { HomeLayout, SaveHomeLayout } from "@hum/session";
+import {
+  type HomeLayout,
+  type HomeLayoutDraft,
+  plainHomeDesign,
+  type SaveHomeLayout,
+} from "@hum/session";
 import { createHomeLayoutApi } from "../src/home-layout-api.ts";
 
 const input: SaveHomeLayout = {
@@ -9,7 +14,13 @@ const input: SaveHomeLayout = {
     { pin_id: "30000000-0000-4000-8000-000000000001", size: "large" },
   ],
 };
-const draft = { surface: "web", ...input } as const;
+const draft = {
+  surface: "web",
+  layout_id: null,
+  ...input,
+  design: plainHomeDesign,
+  to_add: [],
+} satisfies HomeLayoutDraft;
 const layout: HomeLayout = { ...draft, inherited: false, has_draft: true };
 
 function api(status: number, body: unknown) {

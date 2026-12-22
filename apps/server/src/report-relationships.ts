@@ -1,0 +1,308 @@
+import {
+  type AssetState,
+  type AssetValues,
+  assetReportValues,
+  type CombinedRecords,
+  type CombinedReport,
+  type CombinedReportField,
+  type CreditMethod,
+  combinedReportProblem,
+  combineRecords,
+  creditWork,
+  dayIn,
+  type Priority,
+  type ReportAnswer,
+  type ReportCoverage,
+  type ReportFieldProblem,
+  type ReportLabour,
+  type ReportOrder,
+  type ReportPart,
+  type ReportRow,
+  reportFields,
+  timeSheet,
+  type WorkCredit,
+  type WorkOrderPlan,
+  type WorkOrderStatus,
+  type WorkType,
+  workOrderReportValues,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { createAssetTypesService } from "./asset-types.ts";
+import { type CostPeriod, parseCostPeriod } from "./labour.ts";
+import { workOrderStockPartRows } from "./part-cost.ts";
+import { pmShared } from "./pms.ts";
+import { crewsOf } from "./schedule.ts";
+import { holdsOf, timeOf } from "./work-order-time.ts";
+
+const { readablePmSite } = pmShared;
+
+type Refused =
+  | { error: "not_found" }
+  | { error: "bad_request"; field: "period" }
+  | { error: "bad_request"; field: string; problem: ReportFieldProblem };
+
+export interface CombinedReportAnswer {
+  site_id: string;
+  as_of: string;
+  /** Site days, both included. A work order is in the period it was raised in. */
+  period: CostPeriod;
+  report: ReportAnswer;
+  credit: WorkCredit | null;
+  /** The names behind `credit`. */
+  people: { id: string; name: string }[];
+}
+
+type OrderRow = Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id"> & {
+  id: string;
+  code: string;
+  title: string;
+  status: WorkOrderStatus;
+  priority: Priority;
+  work_type: WorkType;
+  asset_id: string | null;
+  stop_ids: string[];
+};
+
+function grouped<T extends { work_order_id: string }>(
+  rows: readonly T[],
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.work_order_id);
+    if (group) group.push(row);
+    else groups.set(row.work_order_id, [row]);
+  }
+  return groups;
+}
+
+async function coverageOf(
+  db: PoolClient,
+  site: string,
+  zone: string,
+  period: CostPeriod,
+): Promise<ReportCoverage> {
+  const { rows } = await db.query<{ created_at: Date }>(
+    "SELECT created_at FROM audit_entry WHERE site_id = $1 ORDER BY id LIMIT 1",
+    [site],
+  );
+  const recorded_from = rows[0] ? dayIn(zone, rows[0].created_at) : null;
+  return recorded_from !== null && period.from >= recorded_from
+    ? { complete: true }
+    : { complete: false, reason: "before_history", recorded_from };
+}
+
+async function assetsOf(db: PoolClient, site: string): Promise<ReportRow[]> {
+  const { rows } = await db.query<{
+    id: string;
+    code: string;
+    name: string;
+    asset_type_id: string | null;
+    state: AssetState;
+    field_values: AssetValues;
+  }>(
+    `SELECT id, code, name, asset_type_id, state, field_values
+     FROM asset WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code`,
+    [site],
+  );
+  return rows.map((asset) => ({
+    id: asset.id,
+    code: asset.code,
+    name: asset.name,
+    values: assetReportValues(asset),
+  }));
+}
+
+/** The work orders raised in the period, by the device's clock when earlier. */
+async function ordersOf(
+  db: PoolClient,
+  site: string,
+  zone: string,
+  { from, to }: CostPeriod,
+): Promise<ReportOrder[]> {
+  const { rows } = await db.query<OrderRow>(
+    `SELECT w.id, w.code, w.title, w.status, w.priority, w.work_type,
+       w.asset_id, w.lead_id, w.assignee_ids, w.crew_id,
+       coalesce((SELECT json_agg(DISTINCT c.asset_id) FROM work_order_checkpoint c
+                 WHERE c.work_order_id = w.id AND c.deleted_at IS NULL),
+                '[]'::json) AS stop_ids
+     FROM work_order w
+     CROSS JOIN LATERAL (
+       SELECT least(w.created_at, (SELECT min(e.made_at) FROM work_order_event e
+         WHERE e.work_order_id = w.id AND e.kind = 'created')) AS at) raised
+     WHERE w.site_id = $1 AND w.deleted_at IS NULL
+       AND raised.at >= ($2::date::timestamp AT TIME ZONE $4)
+       AND raised.at < (($3::date + 1)::timestamp AT TIME ZONE $4)
+     ORDER BY w.code`,
+    [site, from, to, zone],
+  );
+  const crews = new Map(
+    (await crewsOf(db, site)).map((crew) => [crew.id, crew.member_ids]),
+  );
+  return rows.map((order) => ({
+    id: order.id,
+    code: order.code,
+    name: order.title,
+    values: workOrderReportValues(order),
+    asset_id: order.asset_id,
+    asset_ids: [
+      ...new Set([
+        ...(order.asset_id === null ? [] : [order.asset_id]),
+        ...order.stop_ids,
+      ]),
+    ],
+    lead_id: order.lead_id,
+    assigned_ids: [
+      ...new Set([
+        ...(order.lead_id === null ? [] : [order.lead_id]),
+        ...order.assignee_ids,
+        ...(order.crew_id === null ? [] : (crews.get(order.crew_id) ?? [])),
+      ]),
+    ],
+  }));
+}
+
+async function labourOf(
+  db: PoolClient,
+  orders: readonly string[],
+  now: string,
+): Promise<ReportLabour[]> {
+  const holds = grouped(await holdsOf(db, orders));
+  return [...grouped(await timeOf(db, orders))].flatMap(
+    ([work_order_id, entries]) =>
+      timeSheet(entries, holds.get(work_order_id) ?? [], now).people.flatMap(
+        ({ person_id, intervals }) =>
+          intervals.map(({ started_at, ended_at }) => ({
+            work_order_id,
+            person_id,
+            started_at,
+            ms:
+              ended_at === null
+                ? null
+                : Date.parse(ended_at) - Date.parse(started_at),
+          })),
+      ),
+  );
+}
+
+async function partsOf(
+  db: PoolClient,
+  orders: readonly ReportOrder[],
+): Promise<ReportPart[]> {
+  const lines = await workOrderStockPartRows(
+    db,
+    orders.map((order) => order.id),
+  );
+  const { rows } = await db.query<{ id: string; asset_id: string | null }>(
+    "SELECT id, asset_id FROM part_movement WHERE id = ANY($1::uuid[])",
+    [lines.map((line) => line.id)],
+  );
+  const assets = new Map(rows.map((row) => [row.id, row.asset_id]));
+  const own = new Map(orders.map((order) => [order.id, order.asset_id]));
+  return lines.map((line) => ({
+    id: line.id,
+    work_order_id: line.work_order_id,
+    asset_id: assets.get(line.id) ?? own.get(line.work_order_id) ?? null,
+    quantity: line.returned ? -line.quantity : line.quantity,
+    unit: line.unit,
+    amount: line.amount,
+  }));
+}
+
+export type ReportRelationshipsService = ReturnType<
+  typeof createReportRelationshipsService
+>;
+
+/**
+ * Combined records and shared credit for someone who reads the site's records.
+ * Access is checked on every read, in the snapshot the records come from.
+ */
+export function createReportRelationshipsService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
+  const assetTypes = createAssetTypesService({ pool });
+
+  async function fields(
+    person: string,
+    site: string,
+  ): Promise<{ fields: CombinedReportField[] } | { error: "not_found" }> {
+    const found = await assetTypes.list(person, site);
+    return "error" in found
+      ? { error: "not_found" }
+      : { fields: reportFields(found.types) };
+  }
+
+  return {
+    fields,
+
+    async combine(
+      person: string,
+      site: string,
+      asked: {
+        period: { from?: unknown; to?: unknown };
+        report: CombinedReport;
+        credit?: CreditMethod;
+      },
+    ): Promise<CombinedReportAnswer | Refused> {
+      const known = await fields(person, site);
+      if ("error" in known) return known;
+      const period = parseCostPeriod(asked.period);
+      if (!period) return { error: "bad_request", field: "period" };
+      const problem = combinedReportProblem(asked.report, known.fields);
+      if (problem) return { error: "bad_request", ...problem };
+
+      const as_of = new Date(now());
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        if (!(await readablePmSite(client, person, site)))
+          return { error: "not_found" };
+        const found = await client.query<{
+          currency: string;
+          time_zone: string;
+        }>("SELECT currency, time_zone FROM site WHERE id = $1", [site]);
+        const place = found.rows[0];
+        if (!place) return { error: "not_found" };
+        if (period.from > dayIn(place.time_zone, as_of))
+          return { error: "bad_request", field: "period" };
+
+        const orders = await ordersOf(client, site, place.time_zone, period);
+        const records: CombinedRecords = {
+          coverage: await coverageOf(client, site, place.time_zone, period),
+          currency: place.currency,
+          assets: await assetsOf(client, site),
+          orders,
+          labour: await labourOf(
+            client,
+            orders.map((order) => order.id),
+            as_of.toISOString(),
+          ),
+          parts: await partsOf(client, orders),
+        };
+        const report = combineRecords(records, asked.report, known.fields);
+        const credit =
+          asked.credit !== undefined && report.state === "available"
+            ? creditWork(report.work_orders, records.labour, asked.credit)
+            : null;
+        const people = await client.query<{ id: string; name: string }>(
+          "SELECT id, name FROM person WHERE id = ANY($1::uuid[]) ORDER BY name, id",
+          [credit?.people.map((share) => share.person_id) ?? []],
+        );
+        return {
+          site_id: site,
+          as_of: as_of.toISOString(),
+          period,
+          report,
+          credit,
+          people: people.rows,
+        };
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    },
+  };
+}

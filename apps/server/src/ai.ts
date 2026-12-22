@@ -488,6 +488,8 @@ export interface AiGateway {
     siteId: string,
     feature: AiFeature,
     input: Record<string, unknown>,
+    /** Ends the request before the gateway's own time limit. */
+    signal?: AbortSignal,
   ): Promise<AiSendResult>;
 }
 
@@ -514,7 +516,8 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input) {
+    async send(siteId, feature, input, signal) {
+      const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const response = await withActor<Response | AiSendResult>(
         pool,
         "system:ai",
@@ -551,7 +554,7 @@ export function createAiGateway({
                 },
                 body: JSON.stringify({ feature, data: payload.data }),
                 redirect: "error",
-                signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+                signal: signal ? AbortSignal.any([signal, limit]) : limit,
               },
             );
           } catch {

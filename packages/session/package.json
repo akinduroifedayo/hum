@@ -4,7 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./report-period": "./src/report-period.ts",
+    "./report-reliability": "./src/report-reliability.ts",
+    "./report-cost": "./src/report-cost.ts",
+    "./report-parts": "./src/report-parts.ts",
+    "./site-home": "./src/site-home.ts",
+    "./site-performance": "./src/site-performance.ts",
+    "./site-targets": "./src/site-targets.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

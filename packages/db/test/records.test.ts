@@ -139,6 +139,46 @@ describe("records: one write path with an audit entry", () => {
     assert.equal(v3.updated_by, PLANNER);
   });
 
+  it("clears a site's cost target with its currency, in the same audit entry", async () => {
+    type Targets = Site & {
+      cost_target_monthly: string | null;
+      downtime_target_hours: string | null;
+    };
+    const site = await withActor(pool, ADMIN, (tx) =>
+      createRecord<Targets>(tx, "site", {
+        organisation_id: org.id,
+        name: "Target Plant",
+        code: "TP",
+        time_zone: "UTC",
+        currency: "EUR",
+        cost_target_monthly: "4200.50",
+        downtime_target_hours: "8",
+      }),
+    );
+    const change = (changes: Record<string, unknown>) =>
+      withActor(pool, PLANNER, (tx) =>
+        updateRecord<Targets>(tx, "site", site.id, changes),
+      );
+    const kept = await change({ name: "Target Plant A", currency: "EUR" });
+    assert.equal(kept.cost_target_monthly, "4200.50");
+
+    const cleared = await change({ currency: "JPY" });
+    assert.equal(cleared.cost_target_monthly, null);
+    assert.equal(cleared.downtime_target_hours, "8");
+    assert.deepEqual(cleared.field_versions, {
+      name: 2,
+      currency: 3,
+      cost_target_monthly: 3,
+    });
+    const trail = await readAuditTrail(pool, "site", site.id);
+    assert.equal(trail.length, 3);
+    const entry = trail[2];
+    assert.ok(entry);
+    assert.equal(entry.created_by, PLANNER);
+    assert.equal(entry.before_value?.cost_target_monthly, 4200.5);
+    assert.equal(entry.after_value.cost_target_monthly, null);
+  });
+
   it("stamps the writing transaction in sync_txid, and the audit entry too", async () => {
     const { site, txid } = await withActor(pool, ADMIN, async (tx) => {
       const site = await createRecord<Site>(tx, "site", {

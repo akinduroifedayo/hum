@@ -1480,7 +1480,12 @@ function heldForApproval(entry: Record<string, unknown>): boolean {
   });
 }
 
-function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
+function fieldsOf(
+  row: Row,
+  context: ShowContext,
+  emails: boolean,
+  labourCost: boolean,
+) {
   if (
     row.table_name === "part_bin_count" ||
     row.table_name === "part_bin_count_reversal"
@@ -1701,8 +1706,26 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
       continue;
     const column = auditColumn(row.table_name, key);
     if (column === null || column === "hidden") continue;
+    if (
+      row.table_name === "site" &&
+      key === "cost_target_monthly" &&
+      !labourCost
+    ) {
+      // Both sides read the same, so nobody learns if one was set or cleared.
+      if (row.action === "create") continue;
+      const words = t("server.audit-columns.labourHidden");
+      fields.push({ name: column.name, before: words, after: words });
+      continue;
+    }
     const render = (snapshot: Record<string, unknown> | null) => {
-      const words = show(key, snapshot?.[key]);
+      const words = showValue(
+        row.table_name,
+        key,
+        snapshot?.[key],
+        row.table_name === "site" && snapshot
+          ? { ...context, entry: snapshot }
+          : context,
+      );
       if (row.table_name === "location" && key === "name")
         return recordText(snapshot?.name_message_key, words);
       return row.table_name === "work_order_closeout" && words !== null
@@ -3119,7 +3142,7 @@ function toView(
       ? [clashField(row, context)]
       : LABOUR_TABLES.includes(row.table_name)
         ? labourFields(row, context, viewer)
-        : fieldsOf(row, context, viewer.people),
+        : fieldsOf(row, context, viewer.people, viewer.labour.cost),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,

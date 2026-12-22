@@ -1,9 +1,13 @@
-import { createRecord, removeRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AddHomePin,
+  changeHomePinFilters,
   type HomePin,
+  type HomePinFilterChanges,
   type HomePinKind,
   type HomePinRefusal,
+  homeFilterRecords,
+  ownHomeFilters,
   parseHomePin,
   parsePmComplianceViewSettings,
   type SavedViewTable,
@@ -13,6 +17,7 @@ import { actAs } from "./access.ts";
 import { pmViewRangeRefusal } from "./pm-compliance-views.ts";
 import { pmShared } from "./pms.ts";
 import type { SettingsRefusal } from "./saved-views.ts";
+import { recordsHere } from "./site-records.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -26,6 +31,7 @@ interface Row extends AddHomePin {
   state: HomePin["state"];
   name: string;
   settings: unknown;
+  filters: unknown;
 }
 
 const SOURCES: Record<HomePinKind, { table: SavedViewTable; column: string }> =
@@ -46,7 +52,8 @@ const PIN = `p.id,
       AND coalesce(b.deleted_at, c.deleted_at) IS NOT NULL
     THEN 'source_removed' ELSE 'available' END AS state,
   coalesce(p.copied_name, b.name, c.name) AS name,
-  coalesce(p.copied_settings, b.settings, c.settings) AS settings`;
+  coalesce(p.copied_settings, b.settings, c.settings) AS settings,
+  p.filters`;
 const PINS = `home_pin p
   LEFT JOIN backlog_view b ON b.id = p.backlog_view_id
   LEFT JOIN pm_compliance_view c ON c.id = p.pm_compliance_view_id`;
@@ -67,6 +74,7 @@ export function createHomePinsService({
       const { rows } = await pool.query<Row>(
         `SELECT ${PIN} FROM ${PINS}
          WHERE p.site_id = $1 AND p.person_id = $2 AND p.deleted_at IS NULL
+           AND p.widget IS NULL AND p.report_id IS NULL
          ORDER BY p.created_at, p.id`,
         [site, person],
       );
@@ -141,6 +149,49 @@ export function createHomePinsService({
       }
     },
 
+    /** Changes the fields given and leaves the pin's others, its source and every other pin. */
+    setFilters(
+      person: string,
+      site: string,
+      id: string,
+      changes: HomePinFilterChanges,
+    ): Promise<
+      | HomePin
+      | typeof NOT_FOUND
+      | { error: "record_not_here" }
+      | SettingsRefusal
+    > {
+      return withActor(pool, person, async (tx) => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return NOT_FOUND;
+        const { rows } = await tx.client.query<Row>(
+          `SELECT ${PIN} FROM ${PINS}
+           WHERE p.id = $1 AND p.site_id = $2 AND p.person_id = $3
+             AND p.deleted_at IS NULL AND p.widget IS NULL
+             AND p.report_id IS NULL FOR UPDATE OF p`,
+          [id, site, person],
+        );
+        const pin = rows[0] ? parseHomePin(rows[0]) : null;
+        if (pin?.state !== "available") return NOT_FOUND;
+        const next = changeHomePinFilters(pin, changes);
+        if (next?.state !== "available")
+          return {
+            error: "bad_request",
+            field: "filters",
+            problem: "not_compatible",
+          };
+        const records = homeFilterRecords(ownHomeFilters(changes));
+        if (!(await recordsHere(tx.client, site, records)))
+          return { error: "record_not_here" };
+        await actAs(tx, held, "readSiteRecords");
+        await updateRecord(tx, "home_pin", id, {
+          filters: JSON.stringify(next.filters ?? {}),
+        });
+        return next;
+      });
+    },
+
+    /** Takes a pin of any kind or a standalone widget off Home. */
     async remove(
       person: string,
       site: string,

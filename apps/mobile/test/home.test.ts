@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  hasPersonalList,
   type Role,
   type Session,
   type TodayOrder,
   type TodaySection,
   todayLists,
 } from "@hum/session";
-import { type HomeInput, hasPersonalList, homeOf } from "../src/home/home.ts";
+import { type HomeInput, homeOf } from "../src/home/home.ts";
 
 // What's yours now on the phone's Today (#864), as shipped on main: the
 // shared classifier (`todayLists`) sorts the jobs into sections, and

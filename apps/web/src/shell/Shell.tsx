@@ -116,7 +116,7 @@ import {
   leaveIntro,
   markDirty,
 } from "../leave-guard.ts";
-import { emailLink } from "../links.ts";
+import { type EmailLink, emailLink } from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -174,6 +174,8 @@ import {
   LeaveDialog,
   PrioritySettingsPage,
 } from "../priority/PrioritySettingsPage.tsx";
+import { createReportBuilderApi } from "../report-builder-api.ts";
+import { type ReportLanding, reportLanding } from "../report-link.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
@@ -1514,6 +1516,32 @@ export function Shell({
   openNotificationSettingsRef.current = mayNotificationSettings
     ? openNotificationSettings
     : null;
+  const landReport = (landing: ReportLanding) => {
+    if (landing.kind === "stay") {
+      notify(landing.message);
+      return;
+    }
+    guard(() =>
+      leavePage(() => {
+        setPage("reports");
+        setReportView(landing.view);
+        if (landing.siteId !== site.id) sites.onSwitchSite(landing.siteId);
+        notify(landing.message);
+      }),
+    );
+  };
+  const landReportRef = useRef(landReport);
+  landReportRef.current = landReport;
+  const openReportLink = async (
+    link: Extract<EmailLink, { kind: "report" }>,
+  ) => {
+    const startedAt = placeNow.current;
+    const { open } = createReportBuilderApi();
+    const landing = await reportLanding(link, session.sites, open);
+    if (placeNow.current === startedAt) landReportRef.current(landing);
+  };
+  const openReportLinkRef = useRef(openReportLink);
+  openReportLinkRef.current = openReportLink;
   const notificationsApi = notificationsProp?.api;
   // A request's email link keeps its mention for the page (#706), which looks
   // the notification up itself, so Try again and a reconnect repeat the open.
@@ -1525,6 +1553,10 @@ export function Shell({
     window.history.replaceState(null, "", "/");
     if (link.kind === "notification-settings") {
       openNotificationSettingsRef.current?.();
+      return;
+    }
+    if (link.kind === "report") {
+      void openReportLinkRef.current(link);
       return;
     }
     if (link.request && notificationsApi) {

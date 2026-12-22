@@ -19,6 +19,7 @@ import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
 import { createBacklogService } from "./backlog.ts";
 import { createBacklogViewsService } from "./backlog-views.ts";
+import { createChartInsights } from "./chart-insights.ts";
 import { createCloseOutDrafts } from "./close-out-draft.ts";
 import { createCommentsService } from "./comments.ts";
 import { createConflictsService } from "./conflicts.ts";
@@ -32,8 +33,12 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeDefaultsService } from "./home-defaults.ts";
+import { createHomeFiltersService } from "./home-filters.ts";
 import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
+import { createHomeReportPinsService } from "./home-report-pins.ts";
+import { createHomeWidgetsService } from "./home-widgets.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
@@ -70,9 +75,24 @@ import { createPmsService, runPmSweep } from "./pms.ts";
 import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
+import { createReportBuilderService } from "./report-builder.ts";
+import { createReportDraftAsks } from "./report-draft-asks.ts";
+import { createReportExports } from "./report-exports.ts";
+import { createReportFormulasService } from "./report-formulas.ts";
+import { createReportHandovers } from "./report-handover.ts";
+import { createReportLibraryService } from "./report-library.ts";
+import { createReportOwnershipService } from "./report-ownership.ts";
+import { createReportRuns } from "./report-runs.ts";
+import { createReportSchedules } from "./report-schedules.ts";
+import { createReportSharingService } from "./report-sharing.ts";
+import { createReportSnapshotsService } from "./report-snapshots.ts";
+import { createReportSummariser } from "./report-summary.ts";
+import { createReportTrash } from "./report-trash.ts";
+import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { createSitePerformanceService } from "./site-performance.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { sweepStockAlerts } from "./stock-replenishment.ts";
@@ -252,6 +272,13 @@ const push =
   aiConfig.install === "self_host"
     ? createPushService({ pool, notifications, relay })
     : undefined;
+const backlog = createBacklogService({
+  pool,
+  gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+});
+const pmCompliance = createPmComplianceService({ pool });
+const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
+const reportBuilder = createReportBuilderService({ pool });
 
 const services = databaseUrl
   ? {
@@ -328,16 +355,14 @@ const services = databaseUrl
         }),
       }),
       weekPms: createWeekPmsService({ pool }),
-      backlog: createBacklogService({
-        pool,
-        gateway: createAiGateway({
-          pool,
-          ...(devAi ?? { config: aiConfig }),
-        }),
-      }),
+      backlog,
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),
+      homeReportPins: createHomeReportPinsService({ pool }),
+      homeFilters: createHomeFiltersService({ pool }),
+      homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
+      homeDefaults: createHomeDefaultsService({ pool }),
       ask: createAskService({
         pool,
         gateway: createAiGateway({
@@ -345,7 +370,54 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
-      pmCompliance: createPmComplianceService({ pool }),
+      sitePerformance: createSitePerformanceService({
+        pool,
+        backlog,
+        pmCompliance,
+      }),
+      reportBuilder,
+      reportDraftAsks: createReportDraftAsks({
+        pool,
+        gateway: createAiGateway({
+          pool,
+          ...(devAi ?? { config: aiConfig }),
+        }),
+      }),
+      reportFormulas: createReportFormulasService({ pool }),
+      reportLibrary: createReportLibraryService({ pool }),
+      reportOwnership: createReportOwnershipService({ pool }),
+      reportRuns,
+      chartInsights: createChartInsights({
+        pool,
+        gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+        runs: reportRuns,
+        pmCompliance,
+      }),
+      reportHandovers: createReportHandovers({
+        pool,
+        runs: reportRuns,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
+      reportExports: createReportExports({ pool, fonts: labelFonts }),
+      reportSharing: createReportSharingService({ pool }),
+      reportSnapshots: createReportSnapshotsService({ pool }),
+      reportTrash: createReportTrash({ pool }),
+      reportVersions: createReportVersionsService({
+        pool,
+        reports: reportBuilder,
+      }),
+      reportSchedules: createReportSchedules({
+        pool,
+        live: reportRuns.live,
+        mail:
+          mailSecretKey && mailLinkBase
+            ? { secretKey: mailSecretKey, publicUrl: mailLinkBase }
+            : null,
+        summarise: createReportSummariser(
+          createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+        ),
+      }),
+      pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
       nameplate: createNameplateService({
         pool,
@@ -409,6 +481,41 @@ const timeSheetExportSweep = services
   ? setInterval(sweepTimeSheetExports, 60 * 1000).unref()
   : undefined;
 void sweepTimeSheetExports();
+
+const sweepReportRuns = () =>
+  services?.reportRuns
+    .sweep()
+    .catch((err) => console.error("could not settle report runs:", err));
+const reportRunSweep = services
+  ? setInterval(sweepReportRuns, 60 * 1000).unref()
+  : undefined;
+void sweepReportRuns();
+
+const sweepReportExports = () =>
+  services?.reportExports
+    .sweep()
+    .catch((err) => console.error("could not settle report exports:", err));
+const reportExportSweep = services
+  ? setInterval(sweepReportExports, 60 * 1000).unref()
+  : undefined;
+void sweepReportExports();
+
+let sweepingReportSchedules = false;
+const sweepReportSchedules = async () => {
+  if (!services || sweepingReportSchedules) return;
+  sweepingReportSchedules = true;
+  try {
+    await services.reportSchedules.sweep();
+  } catch (err) {
+    console.error("could not run report schedules:", err);
+  } finally {
+    sweepingReportSchedules = false;
+  }
+};
+const reportScheduleSweep = services
+  ? setInterval(sweepReportSchedules, 60 * 1000).unref()
+  : undefined;
+void sweepReportSchedules();
 
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
@@ -605,6 +712,7 @@ const mail =
         pool,
         secretKey: mailSecretKey,
         maySend: mayEmail,
+        compose: services.reportSchedules.compose,
         send: createSmtpSender(mailTarget),
       })
     : null;
@@ -662,6 +770,9 @@ function shutdown() {
   shuttingDown = true;
   clearInterval(auditCleanup);
   clearInterval(timeSheetExportSweep);
+  clearInterval(reportRunSweep);
+  clearInterval(reportExportSweep);
+  clearInterval(reportScheduleSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);

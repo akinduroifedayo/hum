@@ -2,6 +2,7 @@ import {
   type Completion,
   completionsOf,
   dayLabel,
+  isLocked,
   mayLogTime,
   moveFrom,
   type OnTheSpotWork,
@@ -99,6 +100,8 @@ export interface TodayRow {
   completed_at: string | null;
   readiness: StartReadiness;
   start: StartOffer;
+  /** When their running timer started, while they may stop it here. */
+  stop: string | null;
   /** Unstarted work from a past day, at the top of Up next: its own day. */
   carried_from: string | null;
 }
@@ -288,6 +291,10 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
             : order.status === "in_progress" && timer.state !== "running"
               ? "start_timer"
               : null,
+        stop:
+          works && !isLocked(order.status) && timer.state === "running"
+            ? timer.since
+            : null,
         carried_from: lists.carried_from.get(order.id) ?? null,
       };
     };
@@ -384,6 +391,38 @@ export function startFromToday(
     at,
   });
   return { ok: true, moved: row.start === "start_work", paused };
+}
+
+export interface TimerStop {
+  /** The timer the person saw running (`TodayRow.stop`). */
+  since: string;
+  category: string;
+}
+
+export type StopResult = { ok: true } | { ok: false; problem: "not_running" };
+
+/**
+ * Stops the person's timer from today's list, with or without signal. As with
+ * Start, the row is judged again, so a timer that has since stopped or
+ * restarted queues nothing.
+ */
+export function stopFromToday(
+  store: DeviceStore,
+  input: TodayInput,
+  workOrderId: string,
+  { since, category }: TimerStop,
+): StopResult {
+  const row = Object.values(todayOf(store, input).sections)
+    .flat()
+    .find((r) => r.order.id === workOrderId);
+  if (row?.stop !== since) return { ok: false, problem: "not_running" };
+  logTime(store, { id: workOrderId, site_id: input.siteId }, input.actor.id, {
+    kind: "stop",
+    at: input.now.toISOString(),
+    reason: "stopped_by_me",
+    category,
+  });
+  return { ok: true };
 }
 
 export function createAndStartFromToday(

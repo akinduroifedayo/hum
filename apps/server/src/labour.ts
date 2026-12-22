@@ -423,7 +423,7 @@ async function siteLabour(
   };
 }
 
-async function costRows(db: Db, orders: string | readonly string[]) {
+export async function costRows(db: Db, orders: string | readonly string[]) {
   const res = await db.query<
     Omit<TimeCostRow, "worked_at" | "created_at"> & {
       work_order_id: string;
@@ -581,7 +581,7 @@ async function otherCostsOf(
   };
 }
 
-function byOrder<T extends { work_order_id: string }>(
+export function byOrder<T extends { work_order_id: string }>(
   rows: readonly T[],
 ): Map<string, T[]> {
   const grouped = new Map<string, T[]>();

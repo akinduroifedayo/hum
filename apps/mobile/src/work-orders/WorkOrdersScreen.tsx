@@ -351,7 +351,7 @@ import type {
   WorkOrderResult,
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
-import type { StartResult, TodayList } from "./today.ts";
+import type { StartResult, StopResult, TimerStop, TodayList } from "./today.ts";
 import { BreakInPill } from "./WeekParts";
 import {
   useWorkIndex,
@@ -392,6 +392,7 @@ export interface PhoneWorkOrders {
     };
     read: (now: Date) => TodayList;
     start: (id: string, checks?: readonly ReadinessCheckName[]) => StartResult;
+    stop: (id: string, timer: TimerStop) => StopResult;
     lastSyncedAt: number | null;
   } | null;
   orders: readonly WorkOrderNode[];

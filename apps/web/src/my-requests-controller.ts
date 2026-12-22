@@ -1,18 +1,15 @@
 import {
   filterRequests,
+  type MonitorFailure,
+  type MonitorLoss,
+  type MonitorRefusal,
   type MyRequest,
   type MyRequests,
   type RequestFilter,
   type RequestReadMarks,
 } from "@hum/session";
 
-export type MyRequestsLoss = "session" | "access";
-export type MyRequestsFailure = "no_connection" | "failed";
-
-export type MyRequestsRead =
-  | { kind: "ok"; value: MyRequests }
-  | { kind: "lost"; loss: MyRequestsLoss }
-  | { kind: "failed"; reason: MyRequestsFailure };
+export type MyRequestsRead = { kind: "ok"; value: MyRequests } | MonitorRefusal;
 
 /** Where the person was, to come back to. */
 export interface MyRequestsPlace {
@@ -22,11 +19,11 @@ export interface MyRequestsPlace {
 
 export interface MyRequestsState {
   /** The session or the Requester role ended: nothing is kept. */
-  lost: MyRequestsLoss | null;
+  lost: MonitorLoss | null;
   /** False until a read succeeds, so a failure never looks like an empty history. */
   loaded: boolean;
   /** Why the last read failed; the requests are then an earlier answer. */
-  failure: MyRequestsFailure | null;
+  failure: MonitorFailure | null;
   refreshing: boolean;
   mayReport: boolean;
   /** What the filter shows, newest first. */
@@ -56,8 +53,8 @@ export function createMyRequests({
 }) {
   let { filter, selected } = place;
   let value: MyRequests | null = null;
-  let failure: MyRequestsFailure | null = null;
-  let lost: MyRequestsLoss | null = null;
+  let failure: MonitorFailure | null = null;
+  let lost: MonitorLoss | null = null;
   let inFlight: AbortController | null = null;
   let closed = false;
   const listeners = new Set<() => void>();

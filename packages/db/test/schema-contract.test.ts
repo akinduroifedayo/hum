@@ -54,6 +54,7 @@ describe("schema contract", () => {
         "available_part_serial",
         "backlog_insight_dismissal",
         "backlog_view",
+        "chart_insight_dismissal",
         "checklist_result",
         "checklist_signoff",
         "checklist_step",
@@ -69,8 +70,13 @@ describe("schema contract", () => {
         "document_version",
         "equipment_flag",
         "equipment_flag_photo",
+        "home_default",
+        "home_filter",
         "home_layout",
+        "home_layout_name",
         "home_pin",
+        "home_start_choice",
+        "home_starting_layout",
         "hum_event",
         "label_print",
         "labour_rate",
@@ -133,6 +139,25 @@ describe("schema contract", () => {
         "purchase_terms",
         "push_device",
         "push_wake",
+        "report",
+        "report_audience",
+        "report_block",
+        "report_delivery",
+        "report_draft",
+        "report_export",
+        "report_folder",
+        "report_folder_share",
+        "report_formula",
+        "report_grant",
+        "report_handover",
+        "report_handover_line",
+        "report_library_entry",
+        "report_run",
+        "report_schedule",
+        "report_snapshot",
+        "report_snapshot_reader",
+        "report_template",
+        "report_view",
         "request",
         "request_email",
         "request_suggestion",
@@ -198,6 +223,20 @@ describe("schema contract", () => {
     ]);
     assert.deepEqual(await redacted("request_email"), ["address"]);
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
+    assert.deepEqual(await redacted("report_run"), ["content"]);
+    assert.deepEqual(await redacted("report_draft"), ["name", "definition"]);
+    assert.deepEqual(await redacted("report_handover"), ["commentary"]);
+    assert.deepEqual(await redacted("report_handover_line"), [
+      "figure",
+      "note",
+    ]);
+    assert.deepEqual(await redacted("report_export"), [
+      "content",
+      "handover_digest",
+    ]);
+    assert.deepEqual(await redacted("chart_insight_dismissal"), [
+      "observation",
+    ]);
   });
 
   describe("a new table", () => {

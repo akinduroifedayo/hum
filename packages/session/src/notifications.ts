@@ -40,10 +40,12 @@ export type NotificationRecord =
 
 export type NotificationEventRecord =
   | NotificationRecord
+  | "home_default"
   | "part_stock_alert"
   | "part_transfer_site"
   | "purchase_request"
-  | "purchase_order";
+  | "purchase_order"
+  | "report_run";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -321,6 +323,17 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "siteRoles", roles: ["Planner"] },
     what: "session.notifications.what.pmWorkOrdersCreated",
+  },
+  /**
+   * #1282: a Home default was published, changed or withdrawn. The read check
+   * on the record leaves only the people it is for.
+   */
+  home_default_changed: {
+    record: "home_default",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "readSiteRecords" },
+    what: "session.notifications.what.homeDefaultChanged",
   },
   meter_reading_recorded: {
     record: "meter_reading",
@@ -612,6 +625,36 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.workPartsKitReady",
+  },
+  /** #1266: a large report its owner asked for is ready, or couldn't be prepared. */
+  report_ready: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportReady",
+  },
+  report_failed: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportFailed",
+  },
+  /** #1297: a large file its owner asked for from that run is ready, or couldn't be made. */
+  report_export_ready: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportExportReady",
+  },
+  report_export_failed: {
+    record: "report_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.reportExportFailed",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

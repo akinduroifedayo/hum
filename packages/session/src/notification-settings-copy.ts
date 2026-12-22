@@ -87,6 +87,7 @@ const eventLabels: Record<NotificationKind, string> = {
   work_due: t("session.notificationSettings.events.due"),
   pm_work_order_created: t("session.notifications.what.pmWorkOrderCreated"),
   pm_work_orders_summary: t("session.notificationSettings.events.pmSummary"),
+  home_default_changed: t("session.notifications.what.homeDefaultChanged"),
   meter_reading_recorded: t("session.meter.recorded"),
   meter_reading_flagged: t("session.meter.flagged"),
   meter_reading_confirmed: t("session.meter.confirmed"),
@@ -140,6 +141,10 @@ const eventLabels: Record<NotificationKind, string> = {
     "session.notifications.what.part_transfer_rate_recorded",
   ),
   work_parts_kit_ready: t("session.notifications.what.workPartsKitReady"),
+  report_ready: t("session.notifications.what.reportReady"),
+  report_failed: t("session.notifications.what.reportFailed"),
+  report_export_ready: t("session.notifications.what.reportExportReady"),
+  report_export_failed: t("session.notifications.what.reportExportFailed"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {
