@@ -199,7 +199,11 @@ export function services(
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     weekPms: createWeekPmsService({ pool, now }),
-    backlog: createBacklogService({ pool, now }),
+    backlog: createBacklogService({
+      pool,
+      now,
+      ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+    }),
     pmCompliance: createPmComplianceService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),

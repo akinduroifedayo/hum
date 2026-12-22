@@ -78,10 +78,13 @@ export function PushedPage({
   detail,
   back,
   done,
+  hasField = false,
   children,
 }: {
   title: string;
   detail?: string;
+  /** iOS: scrolls a text field on the page clear of the keyboard. */
+  hasField?: boolean;
   back: { label: string; onPress: () => void; disabled?: boolean };
   /** Setup pages: `Done` returns to the draft, as Back does. */
   done?: () => void;
@@ -110,6 +113,7 @@ export function PushedPage({
         }
       />
       <ScrollView
+        automaticallyAdjustKeyboardInsets={hasField}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           ios ? styles.iosBody : styles.androidBody,

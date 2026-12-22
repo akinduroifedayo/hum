@@ -76,6 +76,7 @@ export function BacklogReport({
   timeZone,
   narrow,
   views,
+  change,
   onOpenOrder,
 }: {
   report: BacklogRead;
@@ -83,6 +84,7 @@ export function BacklogReport({
   timeZone: string;
   narrow: boolean;
   views: ReactNode;
+  change?: ReactNode;
   onOpenOrder: OpenOrder;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -143,6 +145,7 @@ export function BacklogReport({
               timeZone={timeZone}
               narrow={narrow}
               pageHeading={heading}
+              change={change}
               onOpenOrder={onOpenOrder}
             />
           </>
@@ -174,6 +177,7 @@ function Population({
   timeZone,
   narrow,
   pageHeading,
+  change,
   onOpenOrder,
 }: {
   backlog: Backlog;
@@ -184,6 +188,7 @@ function Population({
   timeZone: string;
   narrow: boolean;
   pageHeading: RefObject<HTMLHeadingElement | null>;
+  change: ReactNode;
   onOpenOrder: OpenOrder;
 }) {
   const controls = useRef<HTMLHeadingElement>(null);
@@ -234,6 +239,7 @@ function Population({
         </summary>
         <p>{backlogSelectionDefinition(backlog, shown.scope)}</p>
       </details>
+      {change}
       {isBacklogClear(shown) ? (
         <QuietLine text={backlogCopy.clear} />
       ) : (
@@ -478,16 +484,20 @@ function BacklogTable({
 
 export function BacklogRow({
   order,
+  note = null,
   onOpen,
 }: {
   order: BacklogOrder;
+  note?: string | null;
   onOpen: OpenOrder;
 }) {
   const body = (
     <>
       <span className="pmc-group-text">
         <span className="pmc-group-name">{order.title}</span>
-        <span className="pmc-meta">{backlogOrderFacts(order).join(" · ")}</span>
+        <span className="pmc-meta">
+          {[...(note ? [note] : []), ...backlogOrderFacts(order)].join(" · ")}
+        </span>
       </span>
       <span className="pmc-group-rate">{codeOf(order)}</span>
       <span className="pmc-row-go">
