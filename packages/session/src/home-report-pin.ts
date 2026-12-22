@@ -10,7 +10,12 @@ import {
   parseHomePinFilters,
 } from "./home-filter.ts";
 import { homePinFilters } from "./home-pin.ts";
-import { type HomeWidgetCard, homeChartCard } from "./home-widget.ts";
+import {
+  type HomeWidgetCard,
+  type HomeWidgetSettings,
+  homeChartCard,
+  parseSaveHomeWidget,
+} from "./home-widget.ts";
 import { isObject } from "./parse.ts";
 import {
   filterReportChart,
@@ -177,6 +182,73 @@ export const homeReportPinName = ({
   chart,
   report_name,
 }: AvailableHomeReportPin): string => chart.title ?? report_name;
+
+/**
+ * The pin as a widget of its own under the same id, with the filters and
+ * period it shows now. A filter that follows Home still does. Null when its
+ * chart isn't open or can't take the pin's filters.
+ */
+export function homeWidgetFromReportPin(
+  pin: HomeReportPin,
+  title: string,
+): HomeWidgetSettings | null {
+  if (pin.state === "unavailable") return null;
+  const filters = homeReportPinFilters(pin, {});
+  const own = filters.filter(({ from }) => from === "own");
+  const followed = filters.filter(({ from }) => from === "home");
+  const filtered = filterReportChart(
+    pin.chart,
+    Object.fromEntries(own.map(({ field, value }) => [field, value])),
+  );
+  try {
+    const { chart, home } = parseSaveHomeWidget(pin.id, {
+      revision: 0,
+      chart: { ...filtered, id: pin.id, title },
+      home: followed.map(({ field }) => field),
+    });
+    return { chart, home };
+  } catch (err) {
+    if (err instanceof ReportProblem) return null;
+    throw err;
+  }
+}
+
+/**
+ * The pin over another report's chart, with the filters it shows now that
+ * aren't its old report's. Null when that chart isn't there or can't take
+ * them all, or when one would lift a limit the old chart didn't have.
+ */
+export function replaceHomeReportPin(
+  pin: HomeReportPin,
+  report: Pick<SavedReport, "id" | "name" | "definition">,
+  chart_id: string,
+): AvailableHomeReportPin | null {
+  if (pin.state === "unavailable") return null;
+  const target = homeReportPinFrom(
+    { id: pin.id, report_id: report.id, chart_id },
+    report,
+    {},
+  );
+  if (target.state === "unavailable") return null;
+  type Limits = Readonly<Partial<Record<HomeFilterField, string | null>>>;
+  const before: Limits = pin.chart.filters;
+  const after: Limits = target.chart.filters;
+  const carried = homeFilterEntries<HomePinFilterRule>(pin.filters).filter(
+    ([field, rule]) =>
+      Object.hasOwn(before, field) &&
+      (Object.hasOwn(after, field) ||
+        rule.from === "home" ||
+        rule.value !== null),
+  );
+  const widens = carried.some(([field, rule]) => {
+    const limit = after[field] ?? null;
+    const lifts = rule.from === "home" || rule.value === null;
+    return lifts && limit !== null && limit !== before[field];
+  });
+  return widens
+    ? null
+    : changeHomeReportPinFilters(target, Object.fromEntries(carried));
+}
 
 export type HomeReportPinCard =
   | { state: "unavailable"; id: string }

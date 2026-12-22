@@ -70,6 +70,15 @@ it("reads one whole choice for each dependent, or refuses", () => {
     { kind: "link", id: NEW, action: "copy", name: "My copy" },
     { kind: "pin", id: NEW, action: "remove" },
     { kind: "schedule", id: NEW, action: "leave" },
+    { kind: "pin", id: OLD, action: "copy", revision: 2, name: "Mine" },
+    {
+      kind: "pin",
+      id: OTHER,
+      action: "replace",
+      revision: 1,
+      report: NEW,
+      chart: id(10),
+    },
   ];
   const asked = { revision: 3, choices };
   assert.deepEqual(parseTrashReport(asked), asked);
@@ -78,6 +87,10 @@ it("reads one whole choice for each dependent, or refuses", () => {
     [{ kind: "link", id: OLD, action: "replace" }],
     [{ kind: "link", id: OLD, action: "remove", report: NEW }],
     [{ kind: "link", id: OLD, action: "copy", name: " " }],
+    [{ kind: "pin", id: OLD, action: "copy", name: "Mine" }],
+    [{ kind: "pin", id: OLD, action: "replace", revision: 1, report: NEW }],
+    [{ kind: "pin", id: OLD, action: "replace", report: NEW, chart: id(10) }],
+    [{ kind: "link", id: OLD, action: "copy", revision: 1, name: "Mine" }],
     [{ kind: "email", id: OLD, action: "leave" }],
     [{ kind: "link", id: "x", action: "leave" }],
   ])
@@ -92,9 +105,18 @@ it("reads what a deletion affects", () => {
     revision: 2,
     dependents: [
       { kind: "link", id: OLD, name: "Line repairs", actions: ["leave"] },
+      { kind: "pin", id: OLD, name: "Mine", revision: 4, actions: ["copy"] },
     ],
   };
   assert.deepEqual(parseReportDeletion(deletion), deletion);
+  assert.throws(
+    () =>
+      parseReportDeletion({
+        revision: 2,
+        dependents: [{ kind: "pin", id: OLD, name: "Mine", actions: ["copy"] }],
+      }),
+    ReportProblem,
+  );
   assert.throws(() =>
     parseReportDeletion({
       revision: 2,

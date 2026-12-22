@@ -4,11 +4,14 @@ import {
   type AvailableHomeReportPin,
   type Backlog,
   changeHomeReportPinFilters,
+  filterReportChart,
   groupReportChart,
   type HomePinFilters,
+  type HomeReportPin,
   homeReportPinCard,
   homeReportPinFilters,
   homeReportPinFrom,
+  homeWidgetFromReportPin,
   isReportBacklogChart,
   newReportChart,
   parseAddHomeReportPin,
@@ -18,8 +21,10 @@ import {
   type ReportChart,
   type ReportDefinition,
   ReportProblem,
+  replaceHomeReportPin,
   reportBacklogResult,
   resolveHomeReportPin,
+  resolveHomeWidget,
   startReportPages,
 } from "../src/index.ts";
 
@@ -217,6 +222,75 @@ describe("a pin linked to a published report", () => {
       state: "unread",
       name: "Line 3 backlog",
     });
+  });
+
+  it("becomes a widget that shows the same dates and filters", () => {
+    const dates = {
+      period: { kind: "to_date", unit: "month" },
+      comparison: { kind: "none" },
+    } as const;
+    const pin = pinOf(
+      count,
+      {
+        location: own(LINE_3),
+        priority: { from: "home" },
+        part: own(id(7)),
+      },
+      { dates },
+    );
+    const widget = homeWidgetFromReportPin(pin, "Mine");
+    assert.ok(widget);
+    assert.deepEqual(widget.home, ["priority"]);
+    assert.deepEqual(widget.chart.dates, { kind: "own", dates });
+    assert.ok(!Object.hasOwn(widget.chart.filters, "part"));
+    for (const home of [{}, { priority: "1", location: LINE_4 }])
+      assert.deepEqual(resolveHomeWidget(widget, home), {
+        ...resolveHomeReportPin(pin, home),
+        title: "Mine",
+      });
+    const gone = homeReportPinFrom(placed, null, pin.filters);
+    assert.equal(homeWidgetFromReportPin(gone, "Mine"), null);
+  });
+
+  it("follows another chart only when no filter is lost or limit lifted", () => {
+    const on = (chart: ReportChart, location: string) =>
+      filterReportChart(chart, { location });
+    const move = (pin: HomeReportPin, chart: ReportChart) =>
+      replaceHomeReportPin(
+        pin,
+        { id: id(21), name: "Next report", definition: { charts: [chart] } },
+        id(41),
+      );
+    const next = newReportChart(id(41), "backlog_count");
+    const other = newReportChart(id(41), "parts_issued");
+    const line3 = { location: own(LINE_3) };
+    const home = { location: { from: "home" } } as const;
+    const cleared = { location: own(null) };
+
+    assert.deepEqual(move(pinOf(count, line3), next), {
+      id: placed.id,
+      report_id: id(21),
+      chart_id: id(41),
+      state: "available",
+      report_name: "Next report",
+      chart: next,
+      filters: line3,
+    });
+    assert.equal(move(pinOf(count, line3), other), null);
+    assert.equal(move(pinOf(count, home), other), null);
+    assert.deepEqual(move(pinOf(count, cleared), other)?.filters, {});
+    const unused = pinOf(count, { ...line3, part: own(id(7)) });
+    assert.deepEqual(move(unused, next)?.filters, line3);
+
+    for (const filters of [home, cleared]) {
+      assert.equal(move(pinOf(count, filters), on(next, LINE_4)), null);
+      const limited = pinOf(on(count, LINE_3), filters);
+      assert.equal(move(limited, on(next, LINE_4)), null);
+      assert.ok(move(limited, on(next, LINE_3)));
+    }
+    assert.equal(move(pinOf(), count), null);
+    const gone = homeReportPinFrom(placed, null, {});
+    assert.equal(move(gone, next), null);
   });
 
   it("reads back what the server sends, and refuses anything else", () => {
