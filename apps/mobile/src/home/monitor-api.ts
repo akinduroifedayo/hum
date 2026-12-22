@@ -7,18 +7,16 @@ import {
   monitorRefusal,
   parseMonitorAnswer,
   parseMonitorPinAnswer,
+  parseShortageReading,
+  type ShortageBoard,
+  shortagesPath,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
 import { parseError } from "../pm-compliance/api.ts";
 
-export function monitorApi(
-  baseUrl: string,
-  token: string,
-  site: string,
-  options: ApiOptions = {},
-): MonitorReads {
+function reader(baseUrl: string, token: string, options: ApiOptions) {
   const call = apiCaller(baseUrl, parseError, options);
-  async function read<T>(
+  return async function read<T>(
     path: string,
     signal: AbortSignal,
     parse: (body: unknown) => MonitorReading<T>,
@@ -44,7 +42,29 @@ export function monitorApi(
     return monitorRefusal(
       res.kind === "refused" ? res.error.error : "no_connection",
     );
-  }
+  };
+}
+
+export function shortagesRead(
+  baseUrl: string,
+  token: string,
+  site: string,
+  options: ApiOptions = {},
+) {
+  const read = reader(baseUrl, token, options);
+  return (signal: AbortSignal): Promise<MonitorRead<ShortageBoard>> =>
+    read(shortagesPath(site), signal, (body) =>
+      parseShortageReading(body, site),
+    );
+}
+
+export function monitorApi(
+  baseUrl: string,
+  token: string,
+  site: string,
+  options: ApiOptions = {},
+): MonitorReads {
+  const read = reader(baseUrl, token, options);
   return {
     widget: (widget, filters, signal) =>
       read(monitorPath(site, widget, filters), signal, (body) =>

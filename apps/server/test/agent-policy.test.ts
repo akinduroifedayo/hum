@@ -238,6 +238,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/pm-compliance-views": "person_only",
       "/api/sites/:siteId/home-layouts/:surface": "person_only",
       "/api/sites/:siteId/home-layouts/:surface/draft": "person_only",
+      "/api/sites/:siteId/monitor/shortages": "person_only",
       "/api/sites/:siteId/monitor/:widget": "person_only",
       "/api/sites/:siteId/monitor/pins/:id": "person_only",
     });

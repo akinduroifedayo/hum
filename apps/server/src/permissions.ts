@@ -247,6 +247,7 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/home-layouts/:surface/draft": read,
   "PUT /api/sites/:siteId/home-layouts/:surface/draft": read,
   "DELETE /api/sites/:siteId/home-layouts/:surface/draft": read,
+  "GET /api/sites/:siteId/monitor/shortages": kitParts,
   "GET /api/sites/:siteId/monitor/:widget": read,
   "GET /api/sites/:siteId/monitor/pins/:id": read,
   "GET /api/sites/:siteId/pm-compliance": read,

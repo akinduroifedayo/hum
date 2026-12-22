@@ -278,6 +278,8 @@ import {
 } from "./schedule.ts";
 import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-routes.ts";
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { mountShortageRoutes } from "./shortage-routes.ts";
+import { createShortagesService } from "./shortages.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
 import {
@@ -1275,6 +1277,8 @@ export function createApp({
     `GET ${SESSION_STATUS_PATH}`,
     // i18n-ignore: a route
     "GET /api/public/requests/:token/refusals",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/monitor/shortages",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/monitor/:widget",
     // i18n-ignore: a route
@@ -3811,6 +3815,11 @@ export function createApp({
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
+  if (workOrders)
+    mountShortageRoutes(
+      gate.routes,
+      createShortagesService({ pool: access, purchasing }),
+    );
   if (backlog && homePins && pmCompliance)
     mountMonitorRoutes(
       gate.routes,

@@ -95,7 +95,7 @@ async function answerOf<T>(
   }
 }
 
-function createSlot<T>({
+export function createSlot<T>({
   read,
   changed,
   lost,
