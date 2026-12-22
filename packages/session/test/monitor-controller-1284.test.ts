@@ -50,6 +50,14 @@ function example(): MonitorData {
       insight: { ai: false, hidden: false, offered: false },
     },
     pins: [],
+    crew: {
+      today: "2026-12-22",
+      mine: null,
+      led: [],
+      supervised: [],
+      attention: [],
+      orders: [],
+    },
   };
 }
 

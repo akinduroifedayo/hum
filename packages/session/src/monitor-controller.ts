@@ -212,6 +212,7 @@ export function createMonitor({
     recent_activity: slotOf("recent_activity"),
     backlog: slotOf("backlog"),
     pins: slotOf("pins", (listed) => keepPins(listed.map((pin) => pin.id))),
+    crew: slotOf("crew"),
   };
   let state = snapshot();
 
@@ -244,6 +245,7 @@ export function createMonitor({
       recent_activity: slots.recent_activity.current(),
       backlog: slots.backlog.current(),
       pins: slots.pins.current(),
+      crew: slots.crew.current(),
     };
     return {
       lost,

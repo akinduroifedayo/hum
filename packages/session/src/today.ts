@@ -1,3 +1,4 @@
+import type { Role } from "./roles.ts";
 import {
   addDays,
   isAssignedTo,
@@ -25,6 +26,10 @@ export const todaySections = [
   "done",
 ] as const;
 export type TodaySection = (typeof todaySections)[number];
+
+/** Whether the roles a person holds give them their own list of work. */
+export const holdsPersonalWork = (roles: readonly Role[]): boolean =>
+  roles.some((role) => role === "Technician" || role === "Team lead");
 
 export type TodayOrder = Pick<
   WorkOrder,

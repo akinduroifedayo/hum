@@ -15,6 +15,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, mayDo } from "./access.ts";
 import { type BacklogService, readSnapshot } from "./backlog.ts";
+import { crewHome, type ReadCrewLeads } from "./crew-home.ts";
 import type { HomePinsService } from "./home-pins.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
@@ -167,11 +168,14 @@ export function createMonitorService({
   backlog,
   homePins,
   pmCompliance,
+  crewLeads = async () => [],
 }: {
   pool: Pool;
   backlog: BacklogService;
   homePins: HomePinsService;
   pmCompliance: PmComplianceService;
+  /** Hum stores no designation yet. Without one, nobody leads a crew. */
+  crewLeads?: ReadCrewLeads;
 }) {
   const reading = <T>(
     person: string,
@@ -224,6 +228,10 @@ export function createMonitorService({
         return backlog.change(person, site, undefined);
       case "pins":
         return homePins.list(person, site);
+      case "crew":
+        return reading(person, site, (db, held) =>
+          crewHome(db, site, person, held, crewLeads),
+        );
     }
   }
 

@@ -72,16 +72,34 @@ function destinationOf(
   return destinations[id] ?? null;
 }
 
-const visitorOf = ({ person_id, session }: HomeAccess) =>
+type HomeVisitor = Pick<HomeAccess, "person_id" | "session">;
+
+const visitorOf = ({ person_id, session }: HomeVisitor) =>
   JSON.stringify([
     person_id,
     session.currentSiteCode,
     mayHere(session, "readSiteRecords"),
   ]);
 
+/** Remembers the Home someone left for another screen. */
+export function createHomeReturn(read: () => HomeVisitor) {
+  let visit: { visitor: string; home: HomeState } | null = null;
+  return {
+    leave(home: HomeState): void {
+      visit = { visitor: visitorOf(read()), home };
+    },
+    /** The Home to return to, once. Null after the person, site or access changes. */
+    back(): HomeState | null {
+      const from = visit;
+      visit = null;
+      return from?.visitor === visitorOf(read()) ? from.home : null;
+    },
+  };
+}
+
 /** `read` answers with current rights, so each press is checked again. */
 export function createHomeShortcuts({ read }: { read: () => HomeAccess }) {
-  let visit: { visitor: string; home: HomeState } | null = null;
+  const visit = createHomeReturn(read);
   return {
     list(): HomeShortcut[] {
       const access = read();
@@ -97,16 +115,11 @@ export function createHomeShortcuts({ read }: { read: () => HomeAccess }) {
       const access = read();
       const destination = destinationOf(access, id);
       if (!destination) return false;
-      visit = { visitor: visitorOf(access), home };
+      visit.leave(home);
       destination.open();
       return true;
     },
-    /** The Home to return to, once. Null after the person, site or access changes. */
-    back(): HomeState | null {
-      const from = visit;
-      visit = null;
-      return from?.visitor === visitorOf(read()) ? from.home : null;
-    },
+    back: visit.back,
   };
 }
 

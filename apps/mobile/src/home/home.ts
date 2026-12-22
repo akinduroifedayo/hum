@@ -1,4 +1,5 @@
 import {
+  holdsPersonalWork,
   mayHere,
   type Role,
   type Session,
@@ -307,8 +308,7 @@ export function hasPersonalList({
   ];
   return (
     guest ||
-    (workRoles.some((role) => role === "Technician" || role === "Team lead") &&
-      mayHere(shown, "startAndCompleteWork"))
+    (holdsPersonalWork(workRoles) && mayHere(shown, "startAndCompleteWork"))
   );
 }
 
