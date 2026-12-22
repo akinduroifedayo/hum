@@ -109,7 +109,7 @@ function filterOf(value: unknown): ReportFilter {
   if (isObject(value) && Object.hasOwn(value, "is")) {
     const { field, is } = exactly(value, ["field", "is"], "combined");
     const values = unique(
-      listOf(is, valueOf, "combined"),
+      listOf(is, parseFieldValue, "combined"),
       (each) => each,
       "combined",
     );
