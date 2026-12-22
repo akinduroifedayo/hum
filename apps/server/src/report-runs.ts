@@ -23,6 +23,7 @@ import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
 import { brokenConstraint, reportToRun } from "./report-builder.ts";
+import { reportVersionToRun } from "./report-versions.ts";
 
 const { readablePmSite } = pmShared;
 
@@ -277,7 +278,10 @@ export function createReportRuns({
           if (!held) return NOT_FOUND;
           const known = await ownRun(client, person, site, id);
           if (known) return { run: known, definition: null };
-          const plan = await reportToRun(client, person, site, source);
+          const plan =
+            source.kind === "version"
+              ? await reportVersionToRun(client, person, site, source)
+              : await reportToRun(client, person, site, source);
           if ("error" in plan) return plan;
           const active = await client.query(
             "SELECT 1 FROM report_run WHERE person_id = $1 AND state = 'running'",

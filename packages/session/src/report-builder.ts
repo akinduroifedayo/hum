@@ -134,6 +134,26 @@ export interface ReportDefinition {
   readonly charts: readonly ReportChart[];
 }
 
+/**
+ * A chart Hum can't read any more, such as one of a retired measure. Its
+ * settings stay as they were until a person replaces or removes it, and
+ * nothing runs or publishes it.
+ */
+export interface UnresolvedReportChart {
+  readonly id: string;
+  readonly title: string | null;
+  readonly unresolved: {
+    readonly measure: string;
+    readonly [setting: string]: unknown;
+  };
+}
+export type ReportDraftChart = ReportChart | UnresolvedReportChart;
+
+/** What a draft or a past version holds. */
+export interface ReportDraftDefinition {
+  readonly charts: readonly ReportDraftChart[];
+}
+
 /** A record the template's reader picks at their own site. */
 export interface ReportTemplateChoice {
   readonly chart: string;
@@ -172,12 +192,21 @@ export interface SavedReport extends Saved<ReportDefinition> {
 export type SaveReport = Save<ReportDefinition>;
 
 /** One person's unpublished changes to a report, private to them. */
-export interface SavedReportDraft extends Saved<ReportDefinition> {
+export interface SavedReportDraft extends Saved<ReportDraftDefinition> {
   report_id: string;
   /** The report revision it changes; 0 for a report never saved. */
   base: number;
 }
 export type SaveReportDraft = Omit<SavedReportDraft, "id">;
+
+/** Where a past version goes: a new draft, or over a revision of the person's own. */
+export interface RestoreReport {
+  draft_id: string;
+  /** The published revision the person is looking at. */
+  base: number;
+  /** The draft revision to replace; 0 makes the draft. */
+  revision: number;
+}
 
 export interface ReportGrant {
   person_id: string;
@@ -204,6 +233,8 @@ export interface ReportRefusal {
     | "access_refused"
     /** A shared report changes only by publishing a draft. */
     | "publish_draft"
+    /** A chart needs a replacement, or removing, first. */
+    | "chart_unresolved"
     /** Nobody else with that id can read this site. */
     | "person_not_here";
 }
@@ -395,6 +426,9 @@ const groupOf = <T extends ReportGroup>(
   groups: readonly T[],
 ): T | null => (value === null ? null : oneOf(value, groups, "group"));
 
+const titleOf = (value: unknown): string | null =>
+  value === null ? null : nameOf(value, "charts");
+
 function chartOf(value: unknown): ReportChart {
   const given = exactly(
     value,
@@ -404,7 +438,7 @@ function chartOf(value: unknown): ReportChart {
   const settings = settingsOf(given);
   const head = {
     id: uuidOf(given.id, "charts"),
-    title: given.title === null ? null : nameOf(given.title, "charts"),
+    title: titleOf(given.title),
   };
   const shown = (group: ReportGroup | null) =>
     oneOf(given.presentation, presentationsFor(group), "presentation");
@@ -416,9 +450,37 @@ function chartOf(value: unknown): ReportChart {
   return { ...head, presentation: shown(group), group, ...settings };
 }
 
-function chartsOf(value: unknown): ReportChart[] {
+function draftChartOf(value: unknown): ReportDraftChart {
+  if (!isObject(value) || !Object.hasOwn(value, "unresolved"))
+    return chartOf(value);
+  const given = exactly(value, ["id", "title", "unresolved"], "charts");
+  const { unresolved } = given;
+  if (!isObject(unresolved)) throw new ReportProblem("charts");
+  const { measure } = unresolved;
+  if (typeof measure !== "string") throw new ReportProblem("measure");
+  return {
+    id: uuidOf(given.id, "charts"),
+    title: titleOf(given.title),
+    unresolved: { ...unresolved, measure },
+  };
+}
+
+function pastChartOf(value: unknown): ReportDraftChart {
+  try {
+    return chartOf(value);
+  } catch (err) {
+    if (!(err instanceof ReportProblem) || !isObject(value)) throw err;
+    const { id, title, ...unresolved } = value;
+    return draftChartOf({ id, title, unresolved });
+  }
+}
+
+function chartsOf<T extends { readonly id: string }>(
+  value: unknown,
+  read: (each: unknown) => T,
+): T[] {
   const charts = unique(
-    listOf(value, chartOf, "charts"),
+    listOf(value, read, "charts"),
     ({ id }) => id,
     "charts",
   );
@@ -428,14 +490,47 @@ function chartsOf(value: unknown): ReportChart[] {
 }
 
 export const parseReportDefinition = (value: unknown): ReportDefinition => ({
-  charts: chartsOf(exactly(value, ["charts"], "definition").charts),
+  charts: chartsOf(exactly(value, ["charts"], "definition").charts, chartOf),
 });
+
+export const parseReportDraftDefinition = (
+  value: unknown,
+): ReportDraftDefinition => ({
+  charts: chartsOf(
+    exactly(value, ["charts"], "definition").charts,
+    draftChartOf,
+  ),
+});
+
+/** A definition as an earlier Hum published it: what no longer reads is unresolved. */
+export const parsePastReportDefinition = (
+  value: unknown,
+): ReportDraftDefinition => ({
+  charts: chartsOf(
+    exactly(value, ["charts"], "definition").charts,
+    pastChartOf,
+  ),
+});
+
+export const isUnresolvedReportChart = (
+  chart: ReportDraftChart,
+): chart is UnresolvedReportChart => "unresolved" in chart;
+
+/** The definition to run or publish; null while a chart is unresolved. */
+export function resolvedReportDefinition({
+  charts,
+}: ReportDraftDefinition): ReportDefinition | null {
+  const resolved = charts.flatMap((chart) =>
+    isUnresolvedReportChart(chart) ? [] : [chart],
+  );
+  return resolved.length === charts.length ? { charts: resolved } : null;
+}
 
 export function parseReportTemplateDefinition(
   value: unknown,
 ): ReportTemplateDefinition {
   const given = exactly(value, ["charts", "choose"], "definition");
-  const charts = chartsOf(given.charts);
+  const charts = chartsOf(given.charts, chartOf);
   if (
     charts.some(
       (chart) => chart.title !== null || reportRecordFilters(chart).length > 0,
@@ -533,7 +628,7 @@ export function parseSaveReportDraft(body: unknown): SaveReportDraft {
   if (!isObject(body)) throw new ReportProblem("definition");
   const { report_id, base, ...content } = body;
   return {
-    ...saveOf(content, parseReportDefinition),
+    ...saveOf(content, parseReportDraftDefinition),
     report_id: uuidOf(report_id, "id"),
     base: revisionOf(base),
   };
@@ -542,7 +637,7 @@ export function parseSavedReportDraft(value: unknown): SavedReportDraft {
   if (!isObject(value)) throw new ReportProblem("definition");
   const { report_id, base, ...saved } = value;
   return {
-    ...savedOf(saved, parseReportDefinition),
+    ...savedOf(saved, parseReportDraftDefinition),
     report_id: uuidOf(report_id, "id"),
     base: revisionOf(base),
   };
@@ -554,6 +649,15 @@ export const parseSavedReportDrafts = (body: unknown): SavedReportDraft[] =>
 export const parsePublishReport = (body: unknown): { revision: number } => ({
   revision: revisionOf(exactly(body, ["revision"], "revision").revision),
 });
+
+export function parseRestoreReport(body: unknown): RestoreReport {
+  const given = exactly(body, ["draft_id", "base", "revision"], "revision");
+  return {
+    draft_id: uuidOf(given.draft_id, "id"),
+    base: revisionOf(given.base),
+    revision: revisionOf(given.revision),
+  };
+}
 
 export const parseSaveReportGrant = (
   body: unknown,
@@ -1143,13 +1247,14 @@ export interface ReportRun {
 }
 
 /**
- * An unsaved definition to preview, a draft, or a saved report and maybe one
- * view of it. Preview changes to a saved report from its draft: only then do
+ * An unsaved definition to preview, a draft, a past version, or a saved
+ * report and maybe one view of it. Preview changes to a saved report from its draft: only then do
  * the results go when access to the report does.
  */
 export type ReportRunSource =
   | { kind: "definition"; name: string; definition: ReportDefinition }
   | { kind: "draft"; draft_id: string }
+  | { kind: "version"; report_id: string; revision: number }
   | { kind: "report"; report_id: string; view_id: string | null };
 
 export interface StartReportRun {
@@ -1169,6 +1274,14 @@ function runSourceOf(value: unknown): ReportRunSource {
   if (isObject(value) && value.kind === "draft") {
     const { draft_id } = exactly(value, ["kind", "draft_id"], "source");
     return { kind: "draft", draft_id: uuidOf(draft_id, "source") };
+  }
+  if (isObject(value) && value.kind === "version") {
+    const given = exactly(value, ["kind", "report_id", "revision"], "source");
+    return {
+      kind: "version",
+      report_id: uuidOf(given.report_id, "source"),
+      revision: revisionOf(given.revision),
+    };
   }
   const given = exactly(value, ["kind", "name", "definition"], "source");
   return {

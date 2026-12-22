@@ -1,7 +1,7 @@
-import type { SavedReport } from "./report-builder.ts";
+import type { SavedReportDraft } from "./report-builder.ts";
 
 /** What an editor changes, and a draft or publication carries. */
-export type ReportContent = Pick<SavedReport, "name" | "definition">;
+export type ReportContent = Pick<SavedReportDraft, "name" | "definition">;
 
 /** One editing session; undone changes wait in `future`, the next one first. */
 export interface ReportEdits {
