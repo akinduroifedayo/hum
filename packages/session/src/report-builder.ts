@@ -407,7 +407,10 @@ export interface ReportRefusal {
     /** The site has no such crew in use, or the role can't read it. */
     | "audience_not_here"
     /** The person can't open the replacement, or it can't take the link. */
-    | "replacement_refused";
+    | "replacement_refused"
+    | "schedule_paused"
+    /** The delivery didn't fail, or its email may have arrived. */
+    | "not_retryable";
 }
 
 function datesOf(value: unknown): ReportDates {

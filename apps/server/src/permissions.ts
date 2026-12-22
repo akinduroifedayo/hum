@@ -247,6 +247,15 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/reports/:id/trash": read,
   "GET /api/sites/:siteId/report-trash": read,
   "POST /api/sites/:siteId/report-trash/:id/restore": read,
+  // Held to the report's owner by `report-schedules.ts`.
+  "GET /api/sites/:siteId/reports/:id/schedules": read,
+  "POST /api/sites/:siteId/reports/:id/schedules/preview": read,
+  "PUT /api/sites/:siteId/reports/:id/schedules/:scheduleId": read,
+  "POST /api/sites/:siteId/reports/:id/schedules/:scheduleId/pause": read,
+  "POST /api/sites/:siteId/reports/:id/schedules/:scheduleId/resume": read,
+  "GET /api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries": read,
+  "POST /api/sites/:siteId/reports/:id/schedules/:scheduleId/deliveries/:deliveryId/retry":
+    read,
   "GET /api/sites/:siteId/report-drafts": read,
   "PUT /api/sites/:siteId/report-drafts/:id": read,
   "DELETE /api/sites/:siteId/report-drafts/:id": read,

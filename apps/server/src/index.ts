@@ -72,8 +72,10 @@ import { createReportFormulasService } from "./report-formulas.ts";
 import { createReportLibraryService } from "./report-library.ts";
 import { createReportOwnershipService } from "./report-ownership.ts";
 import { createReportRuns } from "./report-runs.ts";
+import { createReportSchedules } from "./report-schedules.ts";
 import { createReportSharingService } from "./report-sharing.ts";
 import { createReportSnapshotsService } from "./report-snapshots.ts";
+import { createReportSummariser } from "./report-summary.ts";
 import { createReportTrash } from "./report-trash.ts";
 import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
@@ -261,6 +263,7 @@ const push =
 const backlog = createBacklogService({ pool });
 const pmCompliance = createPmComplianceService({ pool });
 const reportBuilder = createReportBuilderService({ pool });
+const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
 
 const services = databaseUrl
   ? {
@@ -343,7 +346,7 @@ const services = databaseUrl
       reportFormulas: createReportFormulasService({ pool }),
       reportLibrary: createReportLibraryService({ pool }),
       reportOwnership: createReportOwnershipService({ pool }),
-      reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      reportRuns,
       reportExports: createReportExports({ pool, fonts: labelFonts }),
       reportSharing: createReportSharingService({ pool }),
       reportSnapshots: createReportSnapshotsService({ pool }),
@@ -351,6 +354,17 @@ const services = databaseUrl
       reportVersions: createReportVersionsService({
         pool,
         reports: reportBuilder,
+      }),
+      reportSchedules: createReportSchedules({
+        pool,
+        live: reportRuns.live,
+        mail:
+          mailSecretKey && mailLinkBase
+            ? { secretKey: mailSecretKey, publicUrl: mailLinkBase }
+            : null,
+        summarise: createReportSummariser(
+          createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+        ),
       }),
       pmCompliance,
       nameplate: createNameplateService({
@@ -433,6 +447,23 @@ const reportExportSweep = services
   ? setInterval(sweepReportExports, 60 * 1000).unref()
   : undefined;
 void sweepReportExports();
+
+let sweepingReportSchedules = false;
+const sweepReportSchedules = async () => {
+  if (!services || sweepingReportSchedules) return;
+  sweepingReportSchedules = true;
+  try {
+    await services.reportSchedules.sweep();
+  } catch (err) {
+    console.error("could not run report schedules:", err);
+  } finally {
+    sweepingReportSchedules = false;
+  }
+};
+const reportScheduleSweep = services
+  ? setInterval(sweepReportSchedules, 60 * 1000).unref()
+  : undefined;
+void sweepReportSchedules();
 
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
@@ -629,6 +660,7 @@ const mail =
         pool,
         secretKey: mailSecretKey,
         maySend: mayEmail,
+        compose: services.reportSchedules.compose,
         send: createSmtpSender(mailTarget),
       })
     : null;
@@ -688,6 +720,7 @@ function shutdown() {
   clearInterval(timeSheetExportSweep);
   clearInterval(reportRunSweep);
   clearInterval(reportExportSweep);
+  clearInterval(reportScheduleSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);
