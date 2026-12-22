@@ -6,10 +6,22 @@ import {
   reportMeasureLabel,
   type SavedReportTemplate,
 } from "@hum/session";
-import { useCallback, useId, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePmRead } from "../../pms/usePms.ts";
 import { createReportBuilderApi } from "../../report-builder-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
+import { TryAgain } from "../../shell/States.tsx";
+import {
+  createRecordLoaders,
+  createReportRecords,
+} from "../builder/report-records.ts";
 import {
   ActionNotice,
   Choice,
@@ -24,15 +36,14 @@ import {
   starterName,
   starterReport,
 } from "./report-library-model.ts";
+import {
+  templateRecordChoices,
+  templateRecordKey,
+} from "./template-records.ts";
 import { useLibraryAction } from "./useLibrary.ts";
 
 const reports = createReportBuilderApi();
 const newId = () => crypto.randomUUID();
-
-/** The records a template's reader can pick, by field. */
-export type RecordOptions = Partial<
-  Record<ReportRecordField, readonly { id: string; name: string }[]>
->;
 
 const fieldText = (field: ReportRecordField): string => {
   switch (field) {
@@ -59,13 +70,11 @@ export function ReportTemplates({
   siteId,
   online,
   onSignedOut,
-  records,
   onStart,
 }: {
   siteId: string;
   online: boolean;
   onSignedOut: () => void;
-  records: RecordOptions;
   onStart: (report: NewReport) => void;
 }) {
   const read = usePmRead(
@@ -80,8 +89,9 @@ export function ReportTemplates({
   if (chosen)
     return (
       <FillTemplate
+        siteId={siteId}
+        online={online}
         template={chosen}
-        records={records}
         onBack={() => setChosen(null)}
         onStart={onStart}
       />
@@ -159,36 +169,57 @@ export function ReportTemplates({
   );
 }
 
+const ALL = "all";
+const noSubscription = () => () => {};
+const offlineVersion = () => 0;
+
 export function FillTemplate({
+  siteId,
+  online,
   template,
-  records,
   onBack,
   onStart,
 }: {
+  siteId: string;
+  online: boolean;
   template: SavedReportTemplate;
-  records: RecordOptions;
   onBack: () => void;
   onStart: (report: NewReport) => void;
 }) {
   const [name, setName] = useState(template.name);
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string | null>>({});
   const id = useId();
   const { charts, choose } = template.definition;
+  const records = useMemo(
+    () => (online ? createReportRecords(siteId, createRecordLoaders()) : null),
+    [siteId, online],
+  );
+  const fields = useMemo(
+    () => [...new Set(choose.map(({ field }) => field))],
+    [choose],
+  );
+  const load = useCallback(() => {
+    if (records) fields.forEach(records.load);
+  }, [records, fields]);
+  useEffect(load, [load]);
+  useSyncExternalStore(
+    records?.subscribe ?? noSubscription,
+    records?.version ?? offlineVersion,
+    offlineVersion,
+  );
+  const failed = fields.some(
+    (field) => records?.current(field).state === "failed",
+  );
+  const choices = templateRecordChoices(choose, picked, records);
   return (
     <form
       className="rl-stack"
       onSubmit={(event) => {
         event.preventDefault();
-        const made = reportFromTemplate(
-          template.definition,
-          choose.map(({ chart, field }) => ({
-            chart,
-            field,
-            id: picked[`${chart}:${field}`] || null,
-          })),
-          newId,
-        );
-        if (name.trim() && "definition" in made)
+        const selected = templateRecordChoices(choose, picked, records);
+        if (!name.trim() || selected === null) return;
+        const made = reportFromTemplate(template.definition, selected, newId);
+        if ("definition" in made)
           onStart({ name: name.trim(), definition: made.definition });
       }}
     >
@@ -204,8 +235,18 @@ export function FillTemplate({
           onChange={(event) => setName(event.target.value)}
         />
       </div>
-      {choose.map(({ chart, field }) => {
-        const key = `${chart}:${field}`;
+      {choose.map((choice) => {
+        const { chart, field } = choice;
+        const key = templateRecordKey(choice);
+        const list = records?.current(field);
+        const options = list?.state === "ready" ? list.options : [];
+        const pickedId = picked[key];
+        const value =
+          list?.state !== "ready"
+            ? ""
+            : pickedId === null
+              ? ALL
+              : (options.find(({ id }) => id === pickedId)?.id ?? "");
         const at = charts.findIndex((each) => each.id === chart);
         const measure = charts[at]?.measure;
         return (
@@ -216,13 +257,32 @@ export function FillTemplate({
               number: at + 1,
               chart: measure ? reportMeasureLabel(measure) : "",
             })}
-            value={picked[key] ?? ""}
+            value={value}
+            disabled={list?.state !== "ready"}
             onChange={(record) =>
-              setPicked((was) => ({ ...was, [key]: record }))
+              setPicked((was) => ({
+                ...was,
+                [key]: record === ALL ? null : record,
+              }))
             }
           >
-            <option value="">{t("web.report-library.templates.all")}</option>
-            {(records[field] ?? []).map((record) => (
+            <option value="" disabled>
+              {t(
+                !online
+                  ? "web.report-library.templates.recordsOffline"
+                  : list?.state === "failed"
+                    ? "web.report-library.templates.recordsUnavailable"
+                    : list?.state === "loading"
+                      ? "web.report-library.templates.loadingRecords"
+                      : "web.report-library.templates.chooseRecord",
+              )}
+            </option>
+            {list?.state === "ready" ? (
+              <option value={ALL}>
+                {t("web.report-library.templates.all")}
+              </option>
+            ) : null}
+            {options.map((record) => (
               <option key={record.id} value={record.id}>
                 {record.name}
               </option>
@@ -232,6 +292,7 @@ export function FillTemplate({
       })}
       <p className="rl-help">{t("web.report-library.templates.help")}</p>
       <div className="rl-actions">
+        {failed ? <TryAgain onClick={load} /> : null}
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -242,7 +303,7 @@ export function FillTemplate({
         <button
           type="submit"
           className="hum-btn hum-btn--primary"
-          disabled={!name.trim()}
+          disabled={!name.trim() || choices === null}
         >
           {t("web.report-library.templates.start")}
         </button>

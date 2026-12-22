@@ -4339,6 +4339,7 @@ export function Shell({
           ) : null}
           {libraryAt === site.id && settings === "reports" && pms.may.read ? (
             <ReportLibrary
+              key={`${assetTypes.identity.personId}:${site.id}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`}
               siteId={site.id}
               siteName={site.name}
               timeZone={site.time_zone}

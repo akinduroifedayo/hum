@@ -4,6 +4,7 @@ import { createAssetTypesApi } from "../../asset-types-api.ts";
 import { createAssetsApi } from "../../assets-api.ts";
 import { createLocationsApi } from "../../locations-api.ts";
 import { createPartsApi } from "../../parts-api.ts";
+import { createPmsApi } from "../../pms-api.ts";
 import { createScheduleApi } from "../../schedule-api.ts";
 
 export interface RecordOption {
@@ -13,7 +14,8 @@ export interface RecordOption {
 }
 export type RecordFilterField =
   | Exclude<ReportFilterField, "priority">
-  | "asset_type";
+  | "asset_type"
+  | "plan";
 export type RecordList =
   | { state: "loading" }
   | { state: "failed" }
@@ -23,7 +25,7 @@ type Loaded = Promise<RecordOption[] | null>;
 type Source = "assets" | "types" | "locations" | "people" | "crews" | "parts";
 /** Reads one kind of record; null when Hum couldn't. */
 export type RecordLoaders = Record<
-  Source | "storerooms",
+  Source | "storerooms" | "plans",
   (site: string) => Loaded
 >;
 
@@ -34,6 +36,7 @@ const sourceOf: Record<RecordFilterField, keyof RecordLoaders> = {
   assignee: "people",
   crew: "crews",
   part: "parts",
+  plan: "plans",
   storeroom: "storerooms",
 };
 
@@ -67,6 +70,17 @@ export function createRecordLoaders(): RecordLoaders {
       const answer = await schedule.setup(site);
       return answer.ok ? answer.value.crews.map(optionOf) : null;
     },
+    async plans(site) {
+      const pms = createPmsApi();
+      const [plans, routes] = await Promise.all([
+        pms.list(site),
+        pms.routes(site),
+      ]);
+      if (!plans.ok || !routes.ok) return null;
+      return [...plans.value, ...routes.value].map(({ id, code, title }) =>
+        optionOf({ id, code, name: title }),
+      );
+    },
     async parts(site) {
       const answer = await parts.listParts(site);
       return answer.ok ? answer.value.parts.map(optionOf) : null;
@@ -83,6 +97,7 @@ export interface ReportRecords {
   /** Reads the list once; a failed one is read again. */
   load: (field: RecordFilterField) => void;
   subscribe: (listener: () => void) => () => void;
+  version: () => number;
 }
 
 const LOADING: RecordList = { state: "loading" };
@@ -93,22 +108,27 @@ export function createReportRecords(
 ): ReportRecords {
   const lists = new Map<keyof RecordLoaders, RecordList>();
   const listeners = new Set<() => void>();
+  let version = 0;
   const set = (source: keyof RecordLoaders, list: RecordList) => {
     lists.set(source, list);
+    version += 1;
     for (const listener of listeners) listener();
   };
   return {
+    version: () => version,
     current: (field) => lists.get(sourceOf[field]) ?? LOADING,
     load(field) {
       const source = sourceOf[field];
       const known = lists.get(source);
       if (known && known.state !== "failed") return;
       set(source, LOADING);
-      void loaders[source](site).then((options) =>
-        set(
-          source,
-          options ? { state: "ready", options } : { state: "failed" },
-        ),
+      void loaders[source](site).then(
+        (options) =>
+          set(
+            source,
+            options ? { state: "ready", options } : { state: "failed" },
+          ),
+        () => set(source, { state: "failed" }),
       );
     },
     subscribe(listener) {

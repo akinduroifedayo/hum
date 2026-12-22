@@ -6,7 +6,7 @@ import type {
   SavedReportDraft,
   SavedReportView,
 } from "@hum/session";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -23,13 +23,9 @@ import { Disclosure, Loaded } from "./pieces.tsx";
 import { ReportActivity } from "./ReportActivity.tsx";
 import { ReportDetail } from "./ReportDetail.tsx";
 import { ReportList } from "./ReportList.tsx";
-import { type RecordOptions, ReportTemplates } from "./ReportTemplates.tsx";
+import { ReportTemplates } from "./ReportTemplates.tsx";
 import { ReportTrash } from "./ReportTrash.tsx";
-import {
-  type CurrentReport,
-  type NewReport,
-  peopleToChoose,
-} from "./report-library-model.ts";
+import type { CurrentReport, NewReport } from "./report-library-model.ts";
 import { SavedViews } from "./SavedViews.tsx";
 import "./report-library.css";
 
@@ -52,8 +48,6 @@ export interface ReportLibraryProps {
   current: CurrentReport | null;
   /** The part to open on. */
   tab?: LibraryTab;
-  /** Records a template can be filled with. The site's people and crews are read here. */
-  records?: RecordOptions;
   onOpenBacklogView: (view: BacklogView) => void;
   onOpenPmView: (settings: PmComplianceViewSettings) => void;
   onOpenReport: (reportId: string, view: SavedReportView | null) => void;
@@ -100,7 +94,6 @@ function LibraryDialog({
   onClose,
   current,
   tab: openingTab = "views",
-  records,
   onOpenBacklogView,
   onOpenPmView,
   onOpenReport,
@@ -130,16 +123,6 @@ function LibraryDialog({
   );
   const people = setup.saved?.value.people ?? [];
   const crews = setup.saved?.value.crews ?? [];
-  const options = useMemo<RecordOptions>(
-    () => ({
-      assignee: peopleToChoose(setup.saved?.value.people ?? [], []),
-      crew: (setup.saved?.value.crews ?? []).filter(
-        ({ archived_at }) => archived_at === null,
-      ),
-      ...records,
-    }),
-    [setup.saved, records],
-  );
   const report =
     step.kind === "report"
       ? library.saved?.value.reports.find(
@@ -237,7 +220,6 @@ function LibraryDialog({
                 siteId={siteId}
                 online={online}
                 onSignedOut={onSignedOut}
-                records={options}
                 onStart={leave(onStartReport)}
               />
             ) : (

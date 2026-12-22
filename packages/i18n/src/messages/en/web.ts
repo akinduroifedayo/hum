@@ -7146,6 +7146,12 @@ export const web = {
   "web.report-library.templates.recordFor":
     "{field} for chart {number}, {chart}",
   "web.report-library.templates.all": "All",
+  "web.report-library.templates.chooseRecord": "Choose a record or All",
+  "web.report-library.templates.loadingRecords": "Loading records…",
+  "web.report-library.templates.recordsUnavailable":
+    "Records could not be loaded.",
+  "web.report-library.templates.recordsOffline":
+    "Connect to choose this site's records.",
   "web.report-library.templates.help":
     "The new report is yours alone until you share it. You can change these filters later.",
   "web.report-library.templates.start": "Start report",
