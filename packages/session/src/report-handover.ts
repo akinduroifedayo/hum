@@ -46,7 +46,7 @@ export interface ReportFigureRef {
 /** What a figure showed, and of what, when Hum chose it. */
 export interface ReportFigureEvidence {
   readonly measure: string;
-  /** What the chart's groups are, for one group's figure. */
+  /** What the chart was grouped by, for its whole figure too; null when ungrouped. */
   readonly grouping: string | null;
   readonly filters: Readonly<Record<string, string | null>>;
   readonly range: { readonly from: string; readonly to: string } | null;
@@ -253,7 +253,7 @@ function figuresOf(result: ReportResult): SupportedFigure[] {
         group,
         evidence: {
           measure: chart.measure,
-          grouping: group && chart.group,
+          grouping: chart.group,
           filters: { ...chart.filters },
           range: range && { from: range.from, to: range.to },
           figure,

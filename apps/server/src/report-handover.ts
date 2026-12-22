@@ -132,14 +132,28 @@ async function ownRow(
     : null;
 }
 
-const linesOf = async (db: Db, handover: string): Promise<LineRow[]> =>
-  (
-    await db.query<LineRow>(
-      `SELECT id, place, run_id AS run, figure, decision, note
-       FROM report_handover_line WHERE handover_id = $1 ORDER BY place`,
-      [handover],
-    )
-  ).rows;
+/**
+ * The handover's lines. A whole figure saved before its evidence named the
+ * chart's grouping takes it from the run it was drafted from.
+ */
+async function linesOf(db: Db, handover: string): Promise<LineRow[]> {
+  const { rows } = await db.query<LineRow & { drafted_group: string | null }>(
+    `SELECT l.id, l.place, l.run_id AS run, l.figure, l.decision, l.note,
+       (SELECT c.chart ->> 'group'
+        FROM report_run r,
+          jsonb_array_elements(r.definition -> 'charts') AS c(chart)
+        WHERE r.id = l.run_id AND c.chart ->> 'id' = l.figure ->> 'chart'
+       ) AS drafted_group
+     FROM report_handover_line l WHERE l.handover_id = $1 ORDER BY l.place`,
+    [handover],
+  );
+  return rows.map(({ drafted_group, ...line }) => {
+    const { figure } = line;
+    if (figure.group !== null || figure.evidence.grouping !== null) return line;
+    const evidence = { ...figure.evidence, grouping: drafted_group };
+    return { ...line, figure: { ...figure, evidence } };
+  });
+}
 
 const statementsOf = (lines: readonly LineRow[]): ReportHandoverStatement[] =>
   lines.flatMap(({ id, run, figure, decision, note }) =>

@@ -534,7 +534,8 @@ describe("checking again after the report changes", () => {
     const { figure, filters } = evidence;
     for (const over of [
       { measure: "backlog_hours" },
-      { grouping: "priority" },
+      { grouping: null },
+      { grouping: "asset" },
       { filters: { ...filters, asset: FILLER } },
       { filters: {} },
       { filters: { ...filters, extra: null } },
@@ -554,6 +555,27 @@ describe("checking again after the report changes", () => {
     const reordered = Object.fromEntries(Object.entries(filters).reverse());
     const same = { ...line, evidence: { ...evidence, filters: reordered } };
     assert.deepEqual(linesOf([same], before), ["Backlog: 3 work orders"]);
+  });
+
+  it("withholds a whole figure once its chart's grouping changes, even at the same value", () => {
+    const [grouped] = before;
+    assert.ok(grouped?.source === "backlog");
+    const chart = groupReportChart(grouped.chart, null);
+    assert.ok(isReportBacklogChart(chart));
+    const ungrouped = [reportBacklogResult(chart, grouped.backlog)];
+    assert.equal(picked(before, 1)[0]?.evidence.grouping, "priority");
+    assert.equal(picked(ungrouped, 1)[0]?.evidence.grouping, null);
+    for (const [from, to] of [
+      [ungrouped, before],
+      [before, ungrouped],
+    ] as const) {
+      const line = picked([...from], 1);
+      assert.deepEqual(linesOf(line, [...from]), ["Backlog: 3 work orders"]);
+      assert.deepEqual(
+        projectReportHandover(handoverOf(line), runOf([...to])),
+        outdated,
+      );
+    }
   });
 
   it("withholds a line once its filter changes, even at the same value", () => {

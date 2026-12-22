@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  groupReportChart,
   newReportChart,
   parseHandoverDraft,
   parseReportHandovers,
@@ -10,6 +11,7 @@ import {
   parseSavedReportHandover,
   projectReportHandover,
   type ReportHandoverRun,
+  readHandoverAnswer,
   type SavedReportHandover,
 } from "@hum/session";
 import type { AiGateway, AiSendResult } from "../src/ai.ts";
@@ -423,6 +425,78 @@ it("refuses a saved report's line once the report's filter changes", async () =>
   const rejected = { report_id, revision: 1, ...decide(line, "rejected") };
   assert.equal((await save("owner", id, rejected)).status, 200);
 });
+
+for (const { saved, legacy } of [
+  { saved: "now", legacy: false },
+  { saved: "before evidence named its grouping", legacy: true },
+])
+  for (const [from, to] of [
+    [null, "priority"],
+    ["priority", null],
+  ] as const)
+    it(`refuses a whole figure saved ${saved} once its chart goes from ${from ?? "no"} grouping to ${to ?? "none"}`, async () => {
+      const report_id = randomUUID();
+      const saveGroup = async (revision: number, group: "priority" | null) => {
+        const res = await call("owner", "PUT", `reports/${report_id}`, {
+          name: `Report ${report_id}`,
+          revision,
+          definition: {
+            charts: definition().charts.map((chart) =>
+              groupReportChart(chart, group),
+            ),
+          },
+        });
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+      };
+      await saveGroup(0, from);
+      const first = await reportRun(report_id);
+      const { id } = await started({ report_id });
+      if (legacy) {
+        const [chosen] = readHandoverAnswer({ figures: ["f1"] }, first) ?? [];
+        assert.ok(chosen);
+        const { run: run_id, evidence, ...ref } = chosen;
+        await withActor(h.appPool, people.owner, (tx) =>
+          createRecord(tx, "report_handover_line", {
+            site_id: site,
+            person_id: people.owner,
+            handover_id: id,
+            place: 1,
+            run_id,
+            figure: JSON.stringify({
+              ...ref,
+              evidence: { ...evidence, grouping: null },
+            }),
+          }),
+        );
+      } else await drafted("owner", id, first.id);
+
+      const again = await reportRun(report_id);
+      for (const same of [first, again]) {
+        const shown = savedFrom(await open("owner", id, same.id));
+        assert.deepEqual(texts(shown, same), ["Backlog: 3 work orders"]);
+        assert.equal(shown.summary[0]?.evidence.grouping, from);
+      }
+      const line = savedFrom(await open("owner", id, first.id)).summary[0]?.id;
+
+      await saveGroup(1, to);
+      const regrouped = await reportRun(report_id);
+      const now = savedFrom(await open("owner", id, regrouped.id));
+      assert.deepEqual([now.summary, reasons(now)], [[], ["outdated"]]);
+      for (const decision of [
+        decide(line, "confirmed"),
+        decide(line, "edited", "Looks right"),
+      ])
+        answers(
+          await save("owner", id, {
+            report_id,
+            run: regrouped.id,
+            revision: 1,
+            ...decision,
+          }),
+          409,
+          "unsupported_figure",
+        );
+    });
 
 it("withholds a confirmed line from every answer once the filter changes", async () => {
   const report_id = randomUUID();
