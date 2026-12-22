@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type Role, roles, type Session } from "@hum/session";
+import { hasPersonalList, type Role, roles, type Session } from "@hum/session";
 import {
   type Home,
-  hasPersonalList,
   laterTimeOf,
   laterTodayOf,
   onSpotRowShows,

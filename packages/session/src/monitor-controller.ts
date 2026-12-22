@@ -98,7 +98,7 @@ async function answerOf<T>(
   }
 }
 
-function createSlot<T>({
+export function createMonitorSlot<T>({
   read,
   live,
   changed,
@@ -182,7 +182,7 @@ function createSlot<T>({
   };
 }
 
-type Slot<T> = ReturnType<typeof createSlot<T>>;
+type Slot<T> = ReturnType<typeof createMonitorSlot<T>>;
 
 /** Reads each widget and pin apart, so one failing leaves the others working. */
 export function createMonitor({
@@ -213,7 +213,7 @@ export function createMonitor({
     widget: W,
     took?: (data: MonitorData[W]) => void,
   ) =>
-    createSlot<MonitorData[W]>({
+    createMonitorSlot<MonitorData[W]>({
       read: (signal) =>
         reads.widget(widget, followingOf(widget).filters, signal),
       live,
@@ -252,7 +252,7 @@ export function createMonitor({
     for (const id of added)
       pins.set(
         id,
-        createSlot<MonitorPin>({
+        createMonitorSlot<MonitorPin>({
           read: (signal) => reads.pin(id, signal),
           live,
           changed,

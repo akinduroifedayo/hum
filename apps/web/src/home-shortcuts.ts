@@ -16,7 +16,7 @@ export interface WebDestinations {
   online: boolean;
   gates: CommandGates;
   runs: Record<CommandId, () => void>;
-  openBoard: (board: "new") => void;
+  openBoard: (board: "new" | { weekDay: string }) => void;
   settings: {
     onPeople?: (() => void) | undefined;
     onSites?: (() => void) | undefined;
@@ -37,11 +37,15 @@ export function webHomeDestinations({
   const command = (id: CommandId) =>
     commands.has(id) ? { open: runs[id] } : undefined;
   const to = (open: (() => void) | undefined) => open && { open };
+  const week = command("planner-week");
   const creates =
     online && commands.has("work-orders") && mayHere(session, "planWorkOrders");
   return {
     new_work_order: creates ? { open: () => openBoard("new") } : undefined,
-    assign_work: command("planner-week"),
+    assign_work: week && {
+      ...week,
+      openDay: (weekDay) => openBoard({ weekDay }),
+    },
     request_triage: command("request-triage"),
     work_order_review: command("work-orders"),
     conflict_review: command("conflict-inbox"),

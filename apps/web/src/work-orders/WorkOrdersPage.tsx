@@ -310,11 +310,12 @@ export interface WorkOrderChoices {
   scroll: { list: number; queue: number };
 }
 
-/** The board to open once: the queue, its new work order form (#1285), the week, or the week with its recovery plan (#1265). */
+/** The board to open once: the queue, its new work order form (#1285), the week, one of its days (#1312), or the week with its recovery plan (#1265). */
 export type WorkOrdersOpening =
   | boolean
   | "new"
   | "week"
+  | { weekDay: string }
   | { recoveryWeek: string };
 
 export interface WorkOrdersPageProps {
@@ -424,6 +425,7 @@ export function WorkOrdersPage({
     week: string;
     started: boolean;
   } | null>(null);
+  const [weekDay, setWeekDay] = useState<string | undefined>();
   const works = useWorkOrders({
     api,
     siteId: site.id,
@@ -604,11 +606,13 @@ export function WorkOrdersPage({
     if (!workOrdersOpening) return;
     setRequestOpening(null);
     setSelected(null);
-    const week =
-      typeof workOrdersOpening === "object"
-        ? workOrdersOpening.recoveryWeek
-        : null;
-    setRecovery(week === null ? null : { week, started: false });
+    const at = typeof workOrdersOpening === "object" ? workOrdersOpening : null;
+    setRecovery(
+      at && "recoveryWeek" in at
+        ? { week: at.recoveryWeek, started: false }
+        : null,
+    );
+    setWeekDay(at && "weekDay" in at ? at.weekDay : undefined);
     const creating = workOrdersOpening === "new";
     setBoard(workOrdersOpening === true || creating ? "work_orders" : "week");
     if (creating && online && may("planWorkOrders")) setDialog({ kind: "new" });
@@ -1310,7 +1314,8 @@ export function WorkOrdersPage({
       <>
         {boardBar}
         <PlannerWeekPage
-          key={recovery?.week ?? "week"}
+          key={recovery?.week ?? weekDay ?? "week"}
+          openingDay={weekDay}
           recoveryWeek={recovery?.started ? undefined : recovery?.week}
           onRecoveryStarted={() =>
             setRecovery((was) => was && { ...was, started: true })

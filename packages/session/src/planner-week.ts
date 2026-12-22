@@ -398,6 +398,17 @@ export function byBacklogOrder(
   );
 }
 
+export function byStartTime(
+  a: Pick<WorkOrder, "id" | "code" | "priority" | "scheduled_start_time">,
+  b: Pick<WorkOrder, "id" | "code" | "priority" | "scheduled_start_time">,
+): number {
+  return (
+    (a.scheduled_start_time ?? "99:99").localeCompare(
+      b.scheduled_start_time ?? "99:99",
+    ) || byBacklogOrder(a, b)
+  );
+}
+
 function isScheduledOnWeek(
   order: WorkOrder,
   daySet: ReadonlySet<string>,
@@ -660,14 +671,7 @@ export function buildPlannerWeek({
         working && spec.shift ? shiftDurationHours(spec.shift) : 0;
       const cellOrders = matched
         .filter((o) => o.scheduled_day === day)
-        .sort(
-          (a, b) =>
-            (a.scheduled_start_time ?? "99:99").localeCompare(
-              b.scheduled_start_time ?? "99:99",
-            ) ||
-            a.priority - b.priority ||
-            (a.code ?? a.id).localeCompare(b.code ?? b.id),
-        );
+        .sort(byStartTime);
       const cellPlanned = cellOrders.reduce((sum, o) => sum + orderHours(o), 0);
       const cellExcess = working
         ? Math.max(0, cellPlanned - cellAvailable)

@@ -1,3 +1,5 @@
+import type { Role } from "./roles.ts";
+import { mayHere, type Session } from "./sample-session.ts";
 import {
   addDays,
   isAssignedTo,
@@ -283,4 +285,42 @@ export function todayLists<W extends TodayOrder>(
     (a, b) => doneAt(b).localeCompare(doneAt(a)) || byTodayOrder(a, b),
   );
   return lists;
+}
+
+type OpenSections<R> = Record<Exclude<TodaySection, "done">, readonly R[]>;
+
+/** Today's open work, with every held job together whatever day it was for. */
+export function openToday<R>(
+  { active, up_next, carried_over }: OpenSections<R>,
+  statusOf: (row: R) => WorkOrder["status"],
+): Record<"active" | "to_do" | "on_hold", readonly R[]> {
+  const held = (row: R) => statusOf(row) === "on_hold";
+  return {
+    active,
+    to_do: up_next.filter((row) => !held(row)),
+    on_hold: [...up_next.filter(held), ...carried_over],
+  };
+}
+
+/**
+ * Whether the person gets Today's personal list: a guest, or a Technician or
+ * Team lead (by a site or company role) who may start work at this site.
+ */
+export function hasPersonalList({
+  guest,
+  shown,
+}: {
+  /** The real session's guest, not a previewed role's. */
+  guest: boolean;
+  shown: Session;
+}): boolean {
+  const workRoles: Role[] = [
+    ...(shown.rolesAt[shown.currentSiteCode] ?? []),
+    ...(shown.companyRole ? [shown.companyRole] : []),
+  ];
+  return (
+    guest ||
+    (workRoles.some((role) => role === "Technician" || role === "Team lead") &&
+      mayHere(shown, "startAndCompleteWork"))
+  );
 }
