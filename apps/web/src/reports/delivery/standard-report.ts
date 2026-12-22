@@ -23,26 +23,23 @@ const standard = (
   saved: null,
 });
 
-/**
- * The PM compliance screen's figure and crews, for its dates and filters. Null
- * with a location or plan chosen: a report can't filter by those, and a file
- * of the wider figure would look like the screen's.
- */
-export function complianceReport({
+/** The PM compliance screen's figure and crews, for its dates and filters. */
+export const complianceReport = ({
   range,
   filters: { asset, crew, location, plan },
-}: Pick<
-  PmComplianceViewSettings,
-  "range" | "filters"
->): DeliverableReport | null {
-  if (location !== null || plan !== null) return null;
-  return standard(t("web.pm-compliance.title"), {
+}: Pick<PmComplianceViewSettings, "range" | "filters">): DeliverableReport =>
+  standard(t("web.pm-compliance.title"), {
     id: COMPLIANCE_CHART,
     title: null,
     presentation: "bar",
     group: "crew",
     measure: "pm_compliance",
-    filters: { asset, crew },
+    filters: {
+      asset,
+      crew,
+      ...(location !== null && { location }),
+      ...(plan !== null && { plan }),
+    },
     dates:
       range.kind === "days"
         ? range
@@ -50,7 +47,6 @@ export function complianceReport({
     sort: { field: "date", direction: "desc" },
     columns: REPORT_MEASURES.pm_compliance.columns,
   });
-}
 
 /** The Backlog screen's figure as measured, filtered and sorted on it. */
 export const backlogScreenReport = ({

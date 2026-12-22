@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { pmComplianceChange, type Role } from "@hum/session";
+import { newReportChart, pmComplianceChange, type Role } from "@hum/session";
 import type { Receipt } from "@hum/sync";
 import { columnName } from "../src/audit-columns.ts";
 import { runPmSweep } from "../src/pms.ts";
@@ -737,6 +737,135 @@ it("#1261: traces a route's early, late, skipped and overdue checkpoints by loca
   await move(order, "complete", "in_progress", "Technician");
   assert.deepEqual(await evidence(), expected, "completing it keeps each stop");
   await checked();
+});
+
+async function finished(path: string): Promise<void> {
+  for (let tries = 0; tries < 500; tries += 1) {
+    const { state } = await api("Viewer", "GET", path);
+    if (state === "ready") return;
+    assert.ok(state === "running" || state === "preparing", state);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`${path} never finished`);
+}
+
+function complianceRun(filters: Record<string, string>) {
+  const chart = newReportChart(randomUUID(), "pm_compliance");
+  const id = randomUUID();
+  return {
+    path: `/api/sites/${site}/report-runs`,
+    id,
+    chart: chart.id,
+    body: {
+      id,
+      source: {
+        kind: "definition",
+        name: "PM compliance",
+        definition: {
+          charts: [{ ...chart, filters: { ...chart.filters, ...filters } }],
+        },
+      },
+    },
+  };
+}
+
+async function exportedFiles(filters: Record<string, string>) {
+  const { path, id, chart, body } = complianceRun(filters);
+  await api("Viewer", "POST", path, body, 202);
+  await finished(`${path}/${id}`);
+  const fileOf = async (format: "summary_csv" | "detail_csv") => {
+    const file = randomUUID();
+    const files = `${path}/${id}/exports`;
+    const asked = { id: file, format, handoff: "download", charts: [chart] };
+    await api("Viewer", "POST", files, asked, 202);
+    await finished(`${files}/${file}`);
+    const res = await h.app.request(`${files}/${file}/file`, {
+      headers: h.bearer(people.get("Viewer")?.token ?? ""),
+    });
+    assert.equal(res.status, 200);
+    return (await res.text()).trimEnd().split("\r\n").slice(1);
+  };
+  return {
+    summary: await fileOf("summary_csv"),
+    detail: await fileOf("detail_csv"),
+  };
+}
+
+it("exports the screen's own cycles and totals for a location and a PM, and only this site's to its readers", async () => {
+  await newSite("Example Bottling 13");
+  clock = date(6);
+  const foreign = {
+    location: line,
+    plan: await makePm(await makeAsset("Elsewhere filler")),
+  };
+
+  await newSite("Example Bottling 14");
+  await api("Admin", "PUT", target(), { target_percent: 90 });
+  const bay = await withActor(
+    h.appPool,
+    h.admin,
+    async (tx): Promise<Answer> =>
+      createRecord(tx, "location", {
+        site_id: site,
+        parent_id: line,
+        name: "Filler bay",
+      }),
+  );
+  const pump = await makeAsset("Feed pump");
+  const motor = await makeAsset("Drive motor", bay.id);
+  await makeRoute([pump, motor], { mode: "fixed" });
+  const grease = await makePm(pump, { title: "Grease bearings" });
+  await complete(await orderOf(grease), 10);
+  await sweep(21);
+
+  const cases: [Record<string, string>, RegExp | null][] = [
+    [{}, null],
+    [{ location: line }, /"Location: Line 3"/],
+    [{ location: bay.id }, /"Location: Filler bay"/],
+    [{ location: "none" }, /"Location: No location"/],
+    [{ plan: grease }, /"PM: \S+ Grease bearings"/],
+    [{ location: bay.id, plan: grease }, /"Location: Filler bay; PM: /],
+  ];
+  const counts: number[] = [];
+  for (const [filters, named] of cases) {
+    const said = JSON.stringify(filters);
+    const screen = (await summary(filters)).site;
+    const { summary: figures, detail } = await exportedFiles(filters);
+    const records = screen.due + screen.left_out;
+    counts.push(records);
+    const [total = ""] = figures;
+    assert.ok(
+      total.includes(
+        `"Total","${screen.rate ?? ""}","Percent","${records}","${screen.due}"`,
+      ),
+      `${said}: ${total}`,
+    );
+    assert.equal(/"At least 90%"/.test(total), named === null, said);
+    if (named) assert.match(total, named);
+    assert.equal(detail.length, records || 1, said);
+    if (filters.plan && records > 0)
+      assert.ok(detail.every((row) => row.includes("Grease bearings")));
+    if (filters.location === bay.id && records > 0)
+      assert.ok(detail.every((row) => row.includes("Drive motor")));
+  }
+  assert.deepEqual(counts, [5, 3, 2, 0, 1, 0]);
+
+  for (const filters of [
+    { location: foreign.location },
+    { plan: foreign.plan },
+  ] as Record<string, string>[]) {
+    const { path, body } = complianceRun(filters);
+    assert.deepEqual(await call("Viewer", "POST", path, body), {
+      status: 409,
+      data: { error: "record_not_here" },
+    });
+  }
+  const { path, body } = complianceRun({ location: bay.id });
+  for (const who of ["Requester", "Outsider"] as const)
+    assert.deepEqual(await call(who, "POST", path, body), {
+      status: 404,
+      data: { error: "not_found" },
+    });
 });
 
 it("#1260: compares a range with the same number of site days before it, from the same cycles, and says how far back records go", async () => {

@@ -579,9 +579,7 @@ describe("the standard report screens' export", () => {
   const { range, filters: unfiltered } = openingPmComplianceView;
 
   it("asks for what the screen shows, in a form Hum accepts", () => {
-    const accepted = (report: { source: ReportRunSource } | null) => {
-      assert.ok(report);
-      const { source } = report;
+    const accepted = ({ source }: { source: ReportRunSource }) => {
       const read = parseStartReportRun({ id: id(10), source });
       assert.deepEqual(read.source, source);
       assert.ok(read.source.kind === "definition");
@@ -617,6 +615,18 @@ describe("the standard report screens' export", () => {
         ).filters,
         { asset: id(4), crew },
       );
+    for (const chosen of [
+      { location: id(6) },
+      { location: "none" },
+      { plan: id(7) },
+      { asset: id(4), crew: "none", location: id(6), plan: id(7) },
+    ])
+      assert.deepEqual(
+        accepted(
+          complianceReport({ range, filters: { ...unfiltered, ...chosen } }),
+        ).filters,
+        { asset: null, crew: null, ...chosen },
+      );
     const { measure, filters } = accepted(
       backlogScreenReport(
         filterBacklog(
@@ -633,14 +643,6 @@ describe("the standard report screens' export", () => {
       priority: "1",
       assignee: null,
     });
-  });
-
-  it("offers no PM compliance file wider than the screen", () => {
-    for (const field of ["location", "plan"] as const)
-      assert.equal(
-        complianceReport({ range, filters: { ...unfiltered, [field]: id(6) } }),
-        null,
-      );
   });
 });
 

@@ -7150,6 +7150,7 @@ export const web = {
   "web.report-library.field.location": "Location",
   "web.report-library.field.assignee": "Assigned to",
   "web.report-library.field.crew": "Crew",
+  "web.report-library.field.plan": "PM",
   "web.report-library.field.assetType": "Asset type",
   "web.report-library.field.part": "Part",
   "web.report-library.field.storeroom": "Storeroom",

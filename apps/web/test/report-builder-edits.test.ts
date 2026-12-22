@@ -211,6 +211,13 @@ describe("one chart's settings", () => {
     assert.equal(plain.options, undefined);
   });
 
+  it("keeps a PM chart's location and plan through restored defaults", () => {
+    const compliance = newReportChart(id(3), "pm_compliance");
+    assert.ok(compliance.measure === "pm_compliance");
+    const filters = { asset: null, crew: null, location: id(4), plan: id(5) };
+    assert.deepEqual(restoreChart({ ...compliance, filters }).filters, filters);
+  });
+
   it("asks for new figures only when they could change", () => {
     const before = reportPreviewKey(report(count));
     assert.equal(

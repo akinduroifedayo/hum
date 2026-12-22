@@ -110,6 +110,7 @@ const words = perLanguage(() => ({
   filters: {
     ...backlogReportCopy.fields,
     crew: t("server.report-export.column.crew"),
+    plan: t("server.report-export.column.plan"),
     part: t("server.report-export.column.part"),
     storeroom: t("server.report-export.column.storeroom"),
     asset_type: t("server.report-export.column.assetType"),
@@ -222,7 +223,9 @@ function filterText(
     field === "priority" && isPriority(level)
       ? backlogPriorityText(level)
       : value === NO_CREW
-        ? t("server.report-export.noCrew")
+        ? field === "location"
+          ? t("server.report-export.noLocation")
+          : t("server.report-export.noCrew")
         : (names.get(value) ?? t("server.report-export.unknownRecord"));
   return t("server.report-export.filter", {
     field: words.filters[field],

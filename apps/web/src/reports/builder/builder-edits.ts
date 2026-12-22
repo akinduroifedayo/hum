@@ -356,12 +356,9 @@ export function compareChart(
 
 /** Hum's own way to show the measure. Its title, dates and filters stay. */
 export function restoreChart(chart: ReportChart): ReportChart {
-  const blank = filterReportChart(
-    newReportChart(chart.id, chart.measure),
-    chart.filters,
-  );
+  const { id, measure, title, dates, filters } = chart;
   return (
-    remakeChart(blank, { title: chart.title, dates: chart.dates }) ?? chart
+    remakeChart(newReportChart(id, measure), { title, dates, filters }) ?? chart
   );
 }
 

@@ -44,6 +44,8 @@ const fieldText = (field: ReportRecordField): string => {
       return t("web.report-library.field.assignee");
     case "crew":
       return t("web.report-library.field.crew");
+    case "plan":
+      return t("web.report-library.field.plan");
     case "asset_type":
       return t("web.report-library.field.assetType");
     case "part":

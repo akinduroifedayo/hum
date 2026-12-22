@@ -294,7 +294,7 @@ export function ChartDates({
   );
 }
 
-type AnyFilter = ReportFilterField | ReportRecordField;
+type AnyFilter = ReportFilterField | Exclude<ReportRecordField, "plan">;
 
 export function ChartFilters({
   content,

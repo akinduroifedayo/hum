@@ -566,6 +566,58 @@ it("gives a Backlog chart the days its run covered, and says when they only just
   assert.match(begun?.Exclusions ?? "", /only just started/);
 });
 
+it("exports a PM chart's location and plan, and never as the whole site", () => {
+  const blank = newReportChart(id(9), "pm_compliance");
+  assert.ok(blank.measure === "pm_compliance");
+  const at = (made: PmComplianceCycle, location: string | null) => ({
+    ...made,
+    asset: {
+      ...made.asset,
+      location: location === null ? null : { id: location, name: "Line 3" },
+    },
+  });
+  const cycles = [
+    at(cycle(1, "on_time"), id(3)),
+    at(cycle(2, "late"), id(3)),
+    at(cycle(3, "on_time"), null),
+  ];
+  const names = new Map([
+    [id(3), "Line 3"],
+    [id(202), "PM-2 Sample plan"],
+  ]);
+  const exported = (filters: { location?: string; plan?: string }) => {
+    const chart = { ...blank, filters: { ...blank.filters, ...filters } };
+    const from = input([ofCycles(chart, cycles)], { names, target: 90 });
+    const [total] = rowsOf(reportSummaryCsv(from));
+    return [
+      total?.Filters,
+      total?.Value,
+      total?.Covers,
+      total?.Target,
+      rowsOf(reportDetailCsv(from)).map((row) => row.PM),
+    ];
+  };
+  const subset = ["Filtered", "Targets apply to the whole site"];
+  assert.deepEqual(exported({ location: id(3) }), [
+    "Location: Line 3",
+    "50",
+    ...subset,
+    ["PM-1 Sample plan", "PM-2 Sample plan"],
+  ]);
+  assert.deepEqual(exported({ location: "none" }), [
+    "Location: No location",
+    "100",
+    ...subset,
+    ["PM-3 Sample plan"],
+  ]);
+  assert.deepEqual(exported({ location: id(3), plan: id(202) }), [
+    "Location: Line 3; PM: PM-2 Sample plan",
+    "0",
+    ...subset,
+    ["PM-2 Sample plan"],
+  ]);
+});
+
 it("names the asset type a chart is filtered to", () => {
   const chart = filterReportChart(newReportChart(id(9), "downtime"), {
     asset_type: id(33),
