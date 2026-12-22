@@ -30,13 +30,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { automaticFetch } from "../api-call.ts";
 import type { AskedChart } from "../ask/ask-model.ts";
 import { createBacklogApi } from "../backlog-api.ts";
 import type { NewReport } from "../reports/library/report-library-model.ts";
 import type { RequestsApi } from "../requests-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
-import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { createWorkOrdersApi, type WorkOrdersApi } from "../work-orders-api.ts";
 import { BacklogAges, PmCard } from "./HomeBacklog.tsx";
 import {
   ChooseHome,
@@ -73,6 +74,7 @@ import {
   recordsOf,
   ShiftSections,
 } from "./HomeWork.tsx";
+import { HomeAccessContext, useLostAccess } from "./home-access.ts";
 import { defaultSourceOf } from "./home-default-author.ts";
 import type { HomeEditorProblem } from "./home-editor.ts";
 import {
@@ -101,6 +103,7 @@ import {
 import { siteVisitKey } from "./site-visit.ts";
 import {
   type HomeVisit,
+  useHomeAccess,
   useHomeEditor,
   useHomeFilters,
   useHomeLayouts,
@@ -124,6 +127,8 @@ export interface HomePageProps {
   /** Kept by the shell for one person at one site, so coming back finds the same Home. */
   visit: HomeVisit;
   destinations: HomeDestinations;
+  /** Reads the person's roles again. True once the server has confirmed them. */
+  confirmAccess: () => Promise<boolean>;
   onOpenOrder?: ((id: string) => void) | undefined;
   onReports?: (() => void) | undefined;
   /** Opens the report builder on a copy of a standalone widget. */
@@ -154,13 +159,16 @@ function useJobWords(
   const [reasons, setReasons] = useState<readonly HoldReason[] | null>(null);
   const missing = wanted && (categories.length === 0 || reasons === null);
   const attempt = missing ? now : null;
+  const opened = useRef(false);
   useEffect(() => {
     if (!attempt) return;
+    const from = opened.current ? createWorkOrdersApi(automaticFetch) : api;
+    opened.current = true;
     let live = true;
-    void api.timeCategories(siteId).then((res) => {
+    void from.timeCategories(siteId).then((res) => {
       if (live && res.ok) setCategories(res.value);
     });
-    void api.holdReasons(siteId).then((res) => {
+    void from.holdReasons(siteId).then((res) => {
       if (live && res.ok) setReasons(res.value.reasons);
     });
     return () => {
@@ -235,6 +243,7 @@ function PageHead({
 export function HomePage(props: HomePageProps) {
   const { session, personId, online, works, visit, onOpenOrder } = props;
   const now = useMinute();
+  const { access, refused } = useHomeAccess(props.confirmAccess, now);
   const site = currentSite(session);
   const sections = homeSections(session);
   const context: HomeContext = {
@@ -249,7 +258,16 @@ export function HomePage(props: HomePageProps) {
   };
   const [first] = sections;
   if (first && first !== "guest" && first !== "requests")
-    return <Workspace {...props} context={context} sections={sections} />;
+    return (
+      <HomeAccessContext.Provider value={access}>
+        <Workspace
+          {...props}
+          context={context}
+          sections={sections}
+          refused={refused}
+        />
+      </HomeAccessContext.Provider>
+    );
   return (
     <main className="shell-sheet is-washed home-sheet">
       <div className="home-body">
@@ -297,9 +315,12 @@ function Workspace({
   onAskPin,
   context,
   sections,
+  refused,
 }: HomePageProps & {
   context: HomeContext;
   sections: readonly HomeSectionId[];
+  /** A card was refused and the person's roles aren't confirmed since. */
+  refused: boolean;
 }) {
   const { siteId, now } = context;
   const has = (id: HomeSectionId) => sections.includes(id);
@@ -321,6 +342,7 @@ function Workspace({
   const insightJobs = useOpenInsight(siteId, visit);
   const { show: showInsightJobs } = insightJobs;
   const accessLost = Boolean(state?.lost || (edit?.lost && layoutId === null));
+  useLostAccess(accessLost);
   const insight = homeInsightShown({
     offered: offer?.change ?? null,
     open: insightJobs.open,
@@ -862,7 +884,7 @@ function Workspace({
         {isEditing ? null : (
           <>
             <Shortcuts
-              list={shortcuts.list()}
+              list={refused ? [] : shortcuts.list()}
               onOpen={(id) => shortcuts.open(id, homeState())}
             />
             <HomeFilterBar

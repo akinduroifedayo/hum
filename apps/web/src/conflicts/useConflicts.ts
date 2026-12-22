@@ -45,20 +45,28 @@ export function useConflicts({
 }): Conflicts {
   const [load, setLoad] = useState<ConflictsLoad>({ kind: "loading" });
   const asked = useRef(0);
-  const reload = useCallback(() => {
-    if (!api) return;
-    const ask = ++asked.current;
-    api.list(siteId).then((result) => {
-      if (ask !== asked.current) return;
-      if (result.ok)
-        return setLoad({ kind: "loaded", view: result.value, at: Date.now() });
-      const { error } = result.error;
-      if (error === "signed_out" || error === "session_ended")
-        return onSignedOut();
-      if (error === "no_connection") return;
-      setLoad((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
-    });
-  }, [api, siteId, onSignedOut]);
+  const read = useCallback(
+    (how: "list" | "poll") => {
+      if (!api) return;
+      const ask = ++asked.current;
+      api[how](siteId).then((result) => {
+        if (ask !== asked.current) return;
+        if (result.ok)
+          return setLoad({
+            kind: "loaded",
+            view: result.value,
+            at: Date.now(),
+          });
+        const { error } = result.error;
+        if (error === "signed_out" || error === "session_ended")
+          return onSignedOut();
+        if (error === "no_connection") return;
+        setLoad((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
+      });
+    },
+    [api, siteId, onSignedOut],
+  );
+  const reload = useCallback(() => read("list"), [read]);
 
   useEffect(() => {
     setLoad({ kind: "loading" });
@@ -68,10 +76,10 @@ export function useConflicts({
   useEffect(() => {
     if (!api || !online) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") reload();
+      if (document.visibilityState === "visible") read("poll");
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [api, online, reload]);
+  }, [api, online, read]);
 
   const send = useCallback(
     async (change: InboxChange) => {

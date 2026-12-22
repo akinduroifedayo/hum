@@ -43,7 +43,7 @@ import {
   pmTiles,
   splitBacklog,
 } from "./home-model.ts";
-import { createHomeRead, createPmRead } from "./home-read.ts";
+import { createHomeRead, createPmReads } from "./home-read.ts";
 import { useController, useStore } from "./useHome.ts";
 
 const FIRST_JOBS = 4;
@@ -383,7 +383,7 @@ export function PmCard({
 }) {
   const store = useController(() =>
     createHomeRead({
-      read: createPmRead(context.siteId, openingPmComplianceView),
+      ...createPmReads(context.siteId, openingPmComplianceView),
       dataChanged: writeSignal.subscribe,
     }),
   );

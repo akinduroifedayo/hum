@@ -30,12 +30,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { writeSignal } from "../api-call.ts";
-import type { BacklogRange } from "../backlog-api.ts";
+import { automaticFetch, writeSignal } from "../api-call.ts";
+import { type BacklogRange, createBacklogApi } from "../backlog-api.ts";
 import { createHomeDefaultsApi } from "../home-defaults-api.ts";
 import { createHomeLayoutApi } from "../home-layout-api.ts";
 import { createHomeWidgetsApi } from "../home-widgets-api.ts";
 import { createMonitorApi } from "../monitor-api.ts";
+import { createHomeAccess } from "./home-access.ts";
 import { createHomeEditor, type HomeEditor } from "./home-editor.ts";
 import { createInsightRead, type OpenInsight } from "./home-insight.ts";
 import { createHomeRead } from "./home-read.ts";
@@ -129,6 +130,24 @@ export function useMinute(): Date {
     return () => clearInterval(timer);
   }, []);
   return now;
+}
+
+/** Confirms the person's roles as Home opens and on each of its minutes. */
+export function useHomeAccess(confirm: () => Promise<boolean>, now: Date) {
+  const [refused, setRefused] = useState(false);
+  const latest = useRef(confirm);
+  latest.current = confirm;
+  const [access] = useState(() =>
+    createHomeAccess({
+      confirm: () => latest.current(),
+      refuse: setRefused,
+    }),
+  );
+  useEffect(() => {
+    void now;
+    access.refreshed();
+  }, [access, now]);
+  return { access, refused };
 }
 
 export type HomeShown =
@@ -349,6 +368,7 @@ export function useOpenInsight(
     if (!dates) return;
     const store = createHomeRead({
       read: createInsightRead(siteId, dates),
+      again: createInsightRead(siteId, dates, createBacklogApi(automaticFetch)),
       dataChanged: writeSignal.subscribe,
     });
     setReading({ dates, store });

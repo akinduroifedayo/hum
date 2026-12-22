@@ -1,5 +1,6 @@
 import {
   type InboxAnswer,
+  type InboxReads,
   type InboxTransport,
   type NotificationView,
   parseNotification,
@@ -32,6 +33,8 @@ export interface NotificationsApi {
    * its rows plus rows with no site (DESIGN.md Notifications, design lead).
    */
   transport: InboxTransport;
+  /** The same reads as a timer asks for them, which aren't the person's activity. */
+  automatic: InboxReads;
   /** One notification, as its row in the list: an email's Open in Hum button names it. */
   get(id: string): Promise<NotificationsResult<NotificationView>>;
 }
@@ -48,29 +51,39 @@ function parseError(body: unknown): NotificationsError | null {
     : null;
 }
 
-export function createNotificationsApi(
-  fetchImpl: api.Fetch = api.humFetch,
-): NotificationsApi {
-  const call = api.createCaller(fetchImpl, parseError);
-  const ask = async (path: string, init: api.Request): Promise<InboxAnswer> => {
+const askerWith =
+  (call: ReturnType<typeof api.createCaller<NotificationsError>>) =>
+  async (path: string, init: api.Request): Promise<InboxAnswer> => {
     const result = await call(path, init, (body) => body);
     if (result.ok) return { kind: "ok", body: result.value };
     return result.error.error === "no_connection"
       ? { kind: "unreachable" }
       : { kind: "refused", body: result.error };
   };
+
+const readsWith = (ask: ReturnType<typeof askerWith>): InboxReads => ({
+  list: (site, filter, before) => {
+    const query = new URLSearchParams({ site, filter });
+    if (before !== null) query.set("before", before);
+    return ask(`/api/notifications?${query.toString()}`, { method: "GET" });
+  },
+  waiting: (site) =>
+    ask(
+      `/api/notifications/waiting?${new URLSearchParams({ site }).toString()}`,
+      { method: "GET" },
+    ),
+});
+
+export function createNotificationsApi(
+  fetchImpl: api.Fetch = api.humFetch,
+): NotificationsApi {
+  const call = api.createCaller(fetchImpl, parseError);
+  const callAgain = api.createCaller(api.automaticReads(fetchImpl), parseError);
+  const ask = askerWith(call);
   return {
+    automatic: readsWith(askerWith(callAgain)),
     transport: {
-      list: (site, filter, before) => {
-        const query = new URLSearchParams({ site, filter });
-        if (before !== null) query.set("before", before);
-        return ask(`/api/notifications?${query.toString()}`, { method: "GET" });
-      },
-      waiting: (site) =>
-        ask(
-          `/api/notifications/waiting?${new URLSearchParams({ site }).toString()}`,
-          { method: "GET" },
-        ),
+      ...readsWith(ask),
       markRead: (site, which) =>
         ask("/api/notifications/read", {
           method: "POST",

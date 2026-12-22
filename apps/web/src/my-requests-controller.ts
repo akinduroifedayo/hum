@@ -101,14 +101,14 @@ export function createMyRequests({
         listeners.delete(listener);
       };
     },
-    /** Reads again, checking access again. The newest read wins. */
-    async refresh(): Promise<void> {
+    /** Reads again, checking access again. The newest read wins. A timer passes its own `from`. */
+    async refresh(from = read): Promise<void> {
       if (closed || lost) return;
       inFlight?.abort();
       const request = new AbortController();
       inFlight = request;
       changed();
-      const answer = await read(request.signal).catch(
+      const answer = await from(request.signal).catch(
         (): MyRequestsRead => ({ kind: "failed", reason: "failed" }),
       );
       if (inFlight !== request) return;

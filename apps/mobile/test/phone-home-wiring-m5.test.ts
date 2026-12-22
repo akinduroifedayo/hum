@@ -452,6 +452,17 @@ describe("Home in the shell", () => {
     );
   });
 
+  it("hands the plate whether to contract, by the roles held now", () => {
+    assert.match(
+      shell,
+      /<TodayScreen\s[\s\S]*?contractIdle=\{\s*roleInput !== null && contractsIdlePlate\(roleInput\)\s*\}/,
+    );
+    const plates = source("work-orders/TodayScreen.tsx").match(
+      /<NowPlate\s[^>]*?contractIdle=\{contractIdle\}/g,
+    );
+    assert.equal(plates?.length, 2);
+  });
+
   it("gets a job this phone lacks, so an empty page never covers Home", () => {
     const wait = shell.match(
       /const jobWait = useJobWait<[\s\S]*?\n {2}\}\);/,

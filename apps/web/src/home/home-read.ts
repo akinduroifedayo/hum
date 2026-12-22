@@ -8,14 +8,18 @@ import {
   type PmComplianceAnswer,
   type PmComplianceViewSettings,
 } from "@hum/session";
+import { automaticFetch } from "../api-call.ts";
 import { createPmComplianceApi } from "../pm-compliance-api.ts";
 
 /** One read kept fresh as Home's other widgets are. Its state is null once access is lost. */
 export function createHomeRead<T>({
   read,
+  again,
   dataChanged,
 }: {
   read: (signal: AbortSignal) => Promise<MonitorRead<T>>;
+  /** The same read as the timer asks for it, which isn't the person's activity. */
+  again: (signal: AbortSignal) => Promise<MonitorRead<T>>;
   dataChanged?: (listener: () => void) => () => void;
 }) {
   const listeners = new Set<() => void>();
@@ -23,6 +27,7 @@ export function createHomeRead<T>({
   let closed = false;
   const slot = createMonitorSlot<T>({
     read,
+    again,
     live: () => !closed && !lost,
     changed,
     lost() {
@@ -43,7 +48,7 @@ export function createHomeRead<T>({
     for (const listener of listeners) listener();
   }
 
-  const timer = setInterval(() => void slot.refresh(), MONITOR_REFRESH_MS);
+  const timer = setInterval(() => void slot.refresh(true), MONITOR_REFRESH_MS);
   const unsubscribe = dataChanged?.(() => void slot.refresh());
   void slot.refresh();
 
@@ -69,15 +74,13 @@ export function createHomeRead<T>({
   };
 }
 
-/** The same summary Reports shows for these settings. */
-export const createPmRead =
+type PmSettings = Pick<PmComplianceViewSettings, "range" | "filters">;
+
+const createPmRead =
   (
     site: string,
-    { range, filters }: Pick<PmComplianceViewSettings, "range" | "filters">,
-    api: Pick<
-      ReturnType<typeof createPmComplianceApi>,
-      "summary"
-    > = createPmComplianceApi(),
+    { range, filters }: PmSettings,
+    api: Pick<ReturnType<typeof createPmComplianceApi>, "summary">,
   ) =>
   async (): Promise<MonitorRead<PmComplianceAnswer>> => {
     const res = await api.summary(site, range, filters);
@@ -93,3 +96,9 @@ export const createPmRead =
         }
       : monitorRefusal(res.error.error);
   };
+
+/** The same summary Reports shows for these settings, for a person and for a timer. */
+export const createPmReads = (site: string, settings: PmSettings) => ({
+  read: createPmRead(site, settings, createPmComplianceApi()),
+  again: createPmRead(site, settings, createPmComplianceApi(automaticFetch)),
+});

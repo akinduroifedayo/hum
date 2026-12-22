@@ -426,6 +426,26 @@ describe("the inbox without a shelf (web)", () => {
     assert.deepEqual(inbox.snapshot().unread, { count: 0, more: false });
   });
 
+  it("asks a timer's refresh through the timer's reads", async () => {
+    const answer = () => ok(page([wire()]));
+    const person = memoryTransport(answer);
+    const timer = memoryTransport(answer);
+    const inbox = createNotificationInbox({
+      siteId: SITE,
+      transport: person.transport,
+    });
+    await inbox.refresh("counts", timer.transport);
+    assert.deepEqual(
+      timer.asked.map(({ call }) => call),
+      ["list", "waiting"],
+    );
+    assert.deepEqual(person.asked, []);
+    assert.equal(inbox.snapshot().unread.count, 1);
+    await inbox.refresh("counts");
+    assert.equal(timer.asked.length, 2);
+    assert.equal(person.asked.length, 2);
+  });
+
   it("hears a Requester's no_inbox and an ended session", async () => {
     let error = "no_inbox";
     const { transport } = memoryTransport(() => ({

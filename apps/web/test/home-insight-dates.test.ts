@@ -76,9 +76,8 @@ async function opened(test: TestContext, first: BacklogChangeAnswer) {
     asked.push(String(input));
     return Response.json(await server.body, { status: server.status });
   });
-  const store = createHomeRead({
-    read: createInsightRead("site-1", DATES, api),
-  });
+  const read = createInsightRead("site-1", DATES, api);
+  const store = createHomeRead({ read, again: read });
   test.after(() => store.close());
   while (store.current()?.refreshing) await settle();
   const open: OpenInsight = { dates: DATES, seen };

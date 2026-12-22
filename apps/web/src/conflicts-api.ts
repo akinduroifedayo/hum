@@ -27,6 +27,8 @@ export type ConflictsResult<T> = api.Result<T, ConflictsError>;
 
 export interface ConflictsApi {
   list(siteId: string): Promise<ConflictsResult<ConflictsView>>;
+  /** `list` as a timer asks for it, which isn't the person's activity. */
+  poll(siteId: string): Promise<ConflictsResult<ConflictsView>>;
   /**
    * Sends one choice, undo or OK through `POST /api/sync/push`, the phone's
    * path, so Hum applies it the same way (#76).
@@ -82,13 +84,16 @@ export function createConflictsApi(
   newId: () => string = () => crypto.randomUUID(),
 ): ConflictsApi {
   const call = api.createCaller(fetchImpl, parseError);
+  const callAgain = api.createCaller(api.automaticReads(fetchImpl), parseError);
+  const listWith = (ask: typeof call) => (siteId: string) =>
+    ask(
+      `/api/sites/${encodeURIComponent(siteId)}/conflicts`,
+      { method: "GET" },
+      parseConflictsView,
+    );
   return {
-    list: (siteId) =>
-      call(
-        `/api/sites/${encodeURIComponent(siteId)}/conflicts`,
-        { method: "GET" },
-        parseConflictsView,
-      ),
+    list: listWith(call),
+    poll: listWith(callAgain),
     send: (change) =>
       call(
         "/api/sync/push",

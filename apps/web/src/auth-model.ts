@@ -125,6 +125,8 @@ export type Screen =
 export interface AuthState {
   /** False until the server has said whether it is new and who is signed in. */
   booted: boolean;
+  /** Goes up with each sign-in, the same person's included. */
+  signInId: number;
   remembered: Remembered | null;
   lastSite: string | null;
   screen: Screen;
@@ -153,7 +155,8 @@ export type AuthEvent =
   | { type: "reconnected" }
   | { type: "entered" }
   | { type: "site_opened"; site: string }
-  | { type: "session_reread"; result: Result<SessionView> }
+  /** `signInId` is the sign-in that asked. */
+  | { type: "session_reread"; signInId: number; result: Result<SessionView> }
   | { type: "sign_out_answered"; result: Result<null> }
   | { type: "link_read"; result: LinkResult<LinkInfo> }
   | { type: "link_edited"; field: LinkField; value: string }
@@ -173,7 +176,7 @@ export function initialAuthState(
         step: link.token ? { kind: "reading", note: null } : { kind: "broken" },
       }
     : { kind: "loading" };
-  return { booted: false, remembered, lastSite, screen };
+  return { booted: false, signInId: 0, remembered, lastSite, screen };
 }
 
 export function openableSites(view: SessionView): SessionView["sites"] {
@@ -270,6 +273,7 @@ function signedIn(
       : siteToOpen(view, state.lastSite);
   return {
     booted: true,
+    signInId: state.signInId + 1,
     remembered: rememberedFrom(view),
     lastSite: site ?? state.lastSite,
     screen: {
@@ -519,6 +523,7 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
         };
       }
       case "session_reread": {
+        if (event.signInId !== state.signInId) return state;
         const { result } = event;
         if (!result.ok) {
           const failure = result.error.error;
@@ -543,6 +548,7 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
             : state;
         }
         const view = result.value;
+        if (JSON.stringify(view) === JSON.stringify(screen.view)) return state;
         const site =
           screen.site === null ? null : siteToOpen(view, screen.site);
         return {

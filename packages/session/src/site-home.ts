@@ -235,7 +235,7 @@ export function createSiteHome() {
   }
 
   function loadBreakdown(
-    { reads }: SiteHomeScope,
+    reads: SiteHomeReads,
     measure: SiteMeasure,
   ): Promise<void> {
     const { breakdown } = state;
@@ -248,9 +248,9 @@ export function createSiteHome() {
     );
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(from?: SiteHomeReads): Promise<void> {
     if (!scope || state.performance.status === "lost") return;
-    const { reads } = scope;
+    const reads = from ?? scope.reads;
     const { performance, approvals, breakdown } = state;
     await Promise.all([
       load(
@@ -268,7 +268,7 @@ export function createSiteHome() {
           (slot) => show({ ...state, approvals: slot }),
           () => show({ ...state, approvals: null }),
         ),
-      breakdown && loadBreakdown(scope, breakdown.measure),
+      breakdown && loadBreakdown(reads, breakdown.measure),
     ]);
   }
 
@@ -303,11 +303,12 @@ export function createSiteHome() {
       await refresh();
     },
 
+    /** Reads everything shown again. A timer passes `from`, the same site's automatic reads. */
     refresh,
 
     async openBreakdown(measure: SiteMeasure): Promise<void> {
       if (scope && state.performance.status !== "lost")
-        await loadBreakdown(scope, measure);
+        await loadBreakdown(scope.reads, measure);
     },
 
     closeBreakdown() {

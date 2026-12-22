@@ -8,6 +8,7 @@ import {
   hoursText,
   type Monitor,
   type MonitorState,
+  mayHere,
   movementMoney,
   type PlannerCapacityCell,
   type PlannerJob,
@@ -35,7 +36,7 @@ import {
 } from "@hum/session/site-performance";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Checkbox } from "@/checkbox.tsx";
-import { writeSignal } from "../api-call.ts";
+import { automaticFetch, writeSignal } from "../api-call.ts";
 import { pageHeading } from "../focus-return.ts";
 import { createShortagesRead } from "../monitor-api.ts";
 import { createPlannerHomeRead } from "../planner-home-api.ts";
@@ -52,6 +53,7 @@ import {
   SlotBody,
   WidgetFailed,
 } from "./HomeParts.tsx";
+import { useLostAccess } from "./home-access.ts";
 import { homeLift } from "./home-model.ts";
 import { siteVisitKey, startSiteVisit } from "./site-visit.ts";
 import {
@@ -314,7 +316,8 @@ function SiteSectionsForScope({
       key: scope,
       visit,
     });
-    const timer = setInterval(() => void store.refresh(), 60_000);
+    const automatic = createSiteHomeReads(siteId, automaticFetch);
+    const timer = setInterval(() => void store.refresh(automatic), 60_000);
     return () => {
       clearInterval(timer);
       leave();
@@ -326,6 +329,12 @@ function SiteSectionsForScope({
   useEffect(() => {
     if (back) buttons.current.get(back)?.focus();
   }, [back]);
+  useLostAccess(
+    view?.status === "lost" ||
+      (view?.duty === "manager" &&
+        view.approvals === null &&
+        mayHere(session, "decidePurchases")),
+  );
 
   const name = t("web.home.site.title");
   if (!store || !view || view.status === "lost" || !view.duty) return null;
@@ -555,11 +564,13 @@ export function PlannerSections({
     createPlannerHome({
       who: () => who.current,
       read: createPlannerHomeRead(context.siteId),
+      again: createPlannerHomeRead(context.siteId, automaticFetch),
       day: visit.day,
       dataChanged: writeSignal.subscribe,
     }),
   );
   const state = useStore(store, () => store?.current() ?? null);
+  useLostAccess(state?.kind === "lost");
   const name = t("web.home.planner.title");
   if (!store || !state || state.kind === "hidden" || state.kind === "lost")
     return null;
@@ -824,6 +835,7 @@ export function ShortageSections({
     const back = view && takeShortageReturn(visit, view);
     if (back) landOnRow(back);
   }, [view, visit]);
+  useLostAccess(Boolean(state?.lost));
   const name = t("web.home.stock.title");
   if (!store || !state || state.lost) return null;
   const refresh = () => void store.refresh();

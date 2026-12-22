@@ -242,3 +242,10 @@ env -u DATABASE_URL node --test --test-concurrency=1 \
   apps/server/test/site-performance-1310.test.ts \
   apps/server/test/my-requests-1309.test.ts
 ```
+
+### Home role changes and unattended refresh
+
+1. In a disposable D02 fixture, add Supervisor and Manager to Dana's Technician role. On phones, check that her idle next job is compact and still opens. Start work. Confirm that her active job leads, followed by the crew. Return from the job without losing the running timer.
+2. Keep Home open on web. In a second Admin session remove Manager. Refresh Site performance. Confirm the role label updates and Approve purchases disappears. Remove Supervisor, wait for automatic refresh and check both review shortcuts disappear without reloading. The remaining work must still belong to Dana.
+3. As Supervisor enter Full screen. Block only the crew read. Look for the last successful time, unavailable status and an independent update on another card. Unblock Crew and retry. End the fixture session and confirm a screen with no work details replaces Home.
+4. As Manager leave Home untouched across automatic updates. Confirm these reads do not advance the last activity time. Then check a deliberate action still counts. Use [automatic reads](../../../../apps/server/test/automatic-reads-1310.test.ts) and [Home access](../../../../apps/web/test/home-access.test.ts) for repeatable checks.

@@ -5,11 +5,12 @@ import {
   siteDayTime,
   type WorkOrder,
 } from "@hum/session";
-import { Children, Fragment, type ReactNode, useId } from "react";
+import { Children, Fragment, type ReactNode, useContext, useId } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { HomeAccessContext } from "./home-access.ts";
 
 /** What every section needs from the page. */
 export interface HomeContext {
@@ -96,6 +97,7 @@ export function Freshness({
   name: string;
   onRefresh: () => void;
 }) {
+  const { refreshed } = useContext(HomeAccessContext);
   const at = siteDayTime(asOf, timeZone);
   return (
     <div className="home-fresh" data-old={stale || failed || undefined}>
@@ -112,7 +114,10 @@ export function Freshness({
         className="home-icon"
         aria-label={t("web.home.fresh.refresh", { name })}
         aria-busy={refreshing || undefined}
-        onClick={onRefresh}
+        onClick={() => {
+          onRefresh();
+          refreshed();
+        }}
       >
         <Icon id="refresh" size={14} />
       </button>
@@ -131,6 +136,7 @@ export function WidgetFailed({
   expired?: boolean;
   onRetry: () => void;
 }) {
+  const { refreshed } = useContext(HomeAccessContext);
   return (
     <div className="home-failed" role="status">
       <p>
@@ -140,7 +146,15 @@ export function WidgetFailed({
             ? t("web.home.failed.expired")
             : t("web.home.failed.body")}
       </p>
-      {online ? <TryAgain onClick={onRetry} busy={busy} /> : null}
+      {online ? (
+        <TryAgain
+          onClick={() => {
+            onRetry();
+            refreshed();
+          }}
+          busy={busy}
+        />
+      ) : null}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   type AssetRefusal,
   type AssetTypeDetail,
   type AssetTypeError,
+  AUTOMATIC_READ_HEADER,
   type AuditError,
   type AuthError,
   agentCallReason,
@@ -1365,7 +1366,7 @@ export function createApp({
     return found;
   }
 
-  // Only these look without counting as activity: the phone's session check,
+  // These always look without counting as activity: the phone's session check,
   // a sender's look at their request's refusals, and Monitor's own refresh,
   // which would otherwise keep an unattended screen signed in for good.
   const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
@@ -1380,12 +1381,45 @@ export function createApp({
     // i18n-ignore: a route
     "GET /api/sites/:siteId/monitor/pins/:id",
   ]);
+  // People open these too, so they are activity unless a timer says it asked.
+  const passiveWhenAutomatic: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/performance",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/performance/:measure",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/purchase-requests",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/purchase-allocated-orders/:requestId",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/pm-compliance",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/backlog/change",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/work-orders",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/my-requests",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/time-categories",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/hold-reasons",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/conflicts",
+    // i18n-ignore: a route
+    "GET /api/notifications",
+    // i18n-ignore: a route
+    "GET /api/notifications/waiting",
+  ]);
+  const isPassive = (c: Context, route: GatedRoute) =>
+    passive.has(route) ||
+    (passiveWhenAutomatic.has(route) &&
+      c.req.header(AUTOMATIC_READ_HEADER) === "1");
   const gate = createRouteGate(app, {
     pool: access,
     identify: async (c, route) => {
       const who = await authenticate(
         c,
-        passive.has(route) ? "passive" : "active",
+        isPassive(c, route) ? "passive" : "active",
       );
       return who.ok
         ? { identity: who.identity, agent: agentCallers.has(c.req.raw) }
@@ -1533,7 +1567,10 @@ export function createApp({
   app.get(SESSION_STATUS_PATH, async (c) => {
     c.header("Cache-Control", "no-store");
     const who = await identify(c, "passive");
-    return who.ok ? c.body(null, 204) : deny(c, who.error, 401);
+    if (!who.ok) return deny(c, who.error, 401);
+    return c.req.query("view") === "1"
+      ? c.json(await auth.view(who.identity.person_id))
+      : c.body(null, 204);
   });
 
   const siteAnswer = (

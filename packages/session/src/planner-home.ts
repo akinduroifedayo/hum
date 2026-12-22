@@ -170,11 +170,14 @@ const HIDDEN: PlannerHomeState = { kind: "hidden" };
 export function createPlannerHome({
   who,
   read,
+  again,
   day,
   dataChanged,
 }: {
   who: () => Pick<HomeAccess, "person_id" | "session">;
   read: (signal: AbortSignal) => Promise<MonitorRead<PlannerWork>>;
+  /** The timer's read; `read` without one. */
+  again?: (signal: AbortSignal) => Promise<MonitorRead<PlannerWork>>;
   day?: string | undefined;
   dataChanged?: (listener: () => void) => () => void;
 }) {
@@ -187,6 +190,7 @@ export function createPlannerHome({
   const listeners = new Set<() => void>();
   const slot = createMonitorSlot<PlannerWork>({
     read,
+    again,
     live: () => !closed && lost === null,
     changed,
     lost(loss) {
@@ -251,13 +255,13 @@ export function createPlannerHome({
     return state;
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(automatic = false): Promise<void> {
     if (closed || lost) return;
-    if (permitted()) await slot.refresh();
+    if (permitted()) await slot.refresh(automatic);
     else changed();
   }
 
-  const timer = setInterval(() => void refresh(), MONITOR_REFRESH_MS);
+  const timer = setInterval(() => void refresh(true), MONITOR_REFRESH_MS);
   const unsubscribe = dataChanged?.(() => void refresh());
 
   function stop() {
@@ -276,7 +280,7 @@ export function createPlannerHome({
         listeners.delete(listener);
       };
     },
-    refresh,
+    refresh: () => refresh(),
     select(next: string): boolean {
       const shown = current();
       if (

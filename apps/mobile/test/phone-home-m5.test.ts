@@ -48,6 +48,7 @@ import {
   siteRank,
 } from "../src/home/phone-home.ts";
 import {
+  contractsIdlePlate,
   insightPlace,
   type RoleTodayInput,
   roleTodayOf,
@@ -237,6 +238,23 @@ describe("a Supervisor's Home", () => {
     assert.partialDeepStrictEqual(
       today.sections.find(({ kind }) => kind === "review"),
       { lifted: false },
+    );
+  });
+
+  it("contracts an idle plate only for a Supervisor with their own work", () => {
+    for (const [roles, contracts] of [
+      [["Technician", "Supervisor"], true],
+      [["Team lead", "Supervisor"], true],
+      [["Technician", "Supervisor", "Manager"], true],
+      [["Technician"], false],
+      [["Team lead"], false],
+      [["Technician", "Manager"], false],
+      [["Supervisor"], false],
+    ] as [Role[], boolean][])
+      assert.equal(contractsIdlePlate(input(roles)), contracts, roles.join());
+    assert.equal(
+      contractsIdlePlate(input(["Technician", "Supervisor"], { guest: true })),
+      false,
     );
   });
 

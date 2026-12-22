@@ -84,6 +84,11 @@ const edit = (field: "email" | "password", value: string): AuthEvent => ({
   value,
 });
 
+const reread = (
+  { signInId }: AuthState,
+  result: Result<SessionView>,
+): AuthEvent => ({ type: "session_reread", signInId, result });
+
 describe("opening Hum", () => {
   it("starts on first run when the server is new, with the browser's zone and currency", () => {
     const screen = firstRun(booted(ok("new"), null));
@@ -658,7 +663,7 @@ describe("the open site", () => {
       ...twoSites,
       sites: [dallas, { ...tulsa, code: "T1" }],
     };
-    const state = run(open, { type: "session_reread", result: ok(renamed) });
+    const state = run(open, reread(open, ok(renamed)));
     assert.equal(screenOf(state).site, "s2");
     assert.equal(screenOf(state).view, renamed);
   });
@@ -670,7 +675,7 @@ describe("the open site", () => {
       session: ok(view),
       defaults,
     });
-    const state = run(open, { type: "session_reread", result: ok(twoSites) });
+    const state = run(open, reread(open, ok(twoSites)));
     assert.equal(screenOf(state).site, "s1");
     assert.equal(screenOf(state).view.sites.length, 2);
   });
@@ -682,14 +687,11 @@ describe("the open site", () => {
       session: ok(twoSites),
       defaults,
     });
-    assert.equal(
-      run(open, { type: "session_reread", result: noConnection }),
+    assert.equal(run(open, reread(open, noConnection)), open);
+    const ended = run(
       open,
+      reread(open, { ok: false, error: { error: "session_ended" } }),
     );
-    const ended = run(open, {
-      type: "session_reread",
-      result: { ok: false, error: { error: "session_ended" } },
-    });
     assert.equal(signIn(ended).arrival, "session_ended");
   });
 
@@ -700,13 +702,13 @@ describe("the open site", () => {
       session: ok(twoSites),
       defaults,
     });
-    const ended = run(open, {
-      type: "session_reread",
-      result: {
+    const ended = run(
+      open,
+      reread(open, {
         ok: false,
         error: { error: "guest_access_ended", reason: "last_work_closed" },
-      },
-    });
+      }),
+    );
     const screen = signIn(ended);
     assert.equal(screen.arrival, "guest_ended");
     const text = signInText(screen, remembered);

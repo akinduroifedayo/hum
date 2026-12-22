@@ -102,12 +102,15 @@ async function answerOf<T>(
 
 export function createMonitorSlot<T>({
   read,
+  again = read,
   live,
   changed,
   lost,
   took,
 }: {
   read: Read<T>;
+  /** The read for `refresh(true)`, which a timer calls. */
+  again?: Read<T> | undefined;
   live: () => boolean;
   changed: () => void;
   lost: (loss: MonitorLoss) => void;
@@ -118,6 +121,7 @@ export function createMonitorSlot<T>({
   let failure: MonitorFailure | null = null;
   let inFlight: AbortController | null = null;
   let queued = false;
+  let asked = false;
 
   function standing(): "empty" | "fresh" | "stale" | "expired" {
     if (value === null) return "empty";
@@ -126,8 +130,9 @@ export function createMonitorSlot<T>({
     return failure !== null || age >= MONITOR_STALE_MS ? "stale" : "fresh";
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(automatic = false): Promise<void> {
     if (!live()) return;
+    if (!automatic) asked = true;
     if (inFlight) {
       queued = true;
       return;
@@ -137,7 +142,9 @@ export function createMonitorSlot<T>({
     inFlight = request;
     changed();
     if (inFlight !== request) return;
-    const answer = await answerOf(read, request);
+    const chosen = asked ? read : again;
+    asked = false;
+    const answer = await answerOf(chosen, request);
     if (inFlight !== request) return;
     inFlight = null;
     if (answer.kind === "lost") {
@@ -156,7 +163,7 @@ export function createMonitorSlot<T>({
     changed();
     if (queued) {
       queued = false;
-      await refresh();
+      await refresh(true);
     }
   }
 
@@ -173,6 +180,7 @@ export function createMonitorSlot<T>({
       const request = inFlight;
       inFlight = null;
       queued = false;
+      asked = false;
       value = null;
       failure = null;
       request?.abort();

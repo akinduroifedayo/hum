@@ -61,6 +61,7 @@ import { createPartsApi } from "../parts-api.ts";
 import { createPeopleApi } from "../people-api.ts";
 import { mayManagePeople } from "../people-model.ts";
 import { createScheduleApi } from "../schedule-api.ts";
+import { createSessionReread } from "../session-reread.ts";
 import { Shell, type ShellPeople, type ShellSites } from "../shell/Shell.tsx";
 import { type SiteChoices, siteChoices, usableLocale } from "../site-fields.ts";
 import { createSitesApi } from "../sites-api.ts";
@@ -180,7 +181,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   const [apiReachable, setApiReachable] = useState(true);
   const connected = online && apiReachable;
-  const { screen } = state;
+  const { screen, signInId } = state;
 
   const locale = useMemo(() => usableLocale(navigator.language), []);
   const defaults = useMemo(
@@ -337,11 +338,14 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
       .then((result) => dispatch({ type: "sign_out_answered", result }));
   }, [api]);
 
+  const reread = useMemo(
+    () => createSessionReread(signInId, dispatch),
+    [signInId],
+  );
   const onSitesChanged = useCallback(() => {
-    api
-      .session()
-      .then((result) => dispatch({ type: "session_reread", result }));
-  }, [api]);
+    void reread(api.session);
+  }, [api, reread]);
+  const confirmAccess = useCallback(() => reread(api.access), [api, reread]);
 
   const view =
     screen.kind === "signed_in" && !continueSignedIn ? screen.view : null;
@@ -364,6 +368,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
       onLost: (loss) =>
         dispatch({
           type: "session_reread",
+          signInId,
           result: {
             ok: false,
             error:
@@ -389,7 +394,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", observer.wake);
     };
-  }, [personId]);
+  }, [personId, signInId]);
   const openSite = screen.kind === "signed_in" ? screen.site : null;
   const anySession = useMemo(
     () => (view ? sessionFromView(view) : null),
@@ -411,10 +416,20 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
             locale,
             defaults,
             onSitesChanged,
+            confirmAccess,
             onSwitchSite: (site) => dispatch({ type: "site_opened", site }),
           }
         : null,
-    [view, connected, sitesApi, choices, locale, defaults, onSitesChanged],
+    [
+      view,
+      connected,
+      sitesApi,
+      choices,
+      locale,
+      defaults,
+      onSitesChanged,
+      confirmAccess,
+    ],
   );
 
   const organisationId = view?.organisation.id;
