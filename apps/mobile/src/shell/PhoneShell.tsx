@@ -56,6 +56,15 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
+import {
+  type AskHum,
+  AskHumPanel,
+  AskHumRestore,
+  AskHumTrigger,
+  type AskParts,
+  useAskPage,
+} from "../ask/AskHum";
+import { askReviewStands, askScopeHere, askWholeSite } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
@@ -177,7 +186,12 @@ import {
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
 import { useKeyboardShown } from "./pinned-bar";
-import { closePmAt, openPmFrom, type PmsOpen } from "./pm-trail.ts";
+import {
+  closePmAt,
+  openPmFrom,
+  orderAtRest,
+  type PmsOpen,
+} from "./pm-trail.ts";
 import { IconTile, SheetRows, SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay, ScreenId } from "./sheet.ts";
@@ -367,15 +381,7 @@ interface HeaderProps {
   onOpenSheet: () => void;
   onReview?: () => void;
   onScan: (() => void) | undefined;
-}
-
-function Header(props: HeaderProps) {
-  return (
-    <View style={styles.header}>
-      <HeaderBar {...props} />
-      <HeaderTitle {...props} />
-    </View>
-  );
+  ask?: AskParts | null;
 }
 
 /** The Hum mark, the site chip, the sync pill when it has one and Scan: the row that stays pinned. */
@@ -385,6 +391,7 @@ function HeaderBar({
   onOpenSheet,
   onReview,
   onScan,
+  ask,
 }: Omit<HeaderProps, "title">) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -397,6 +404,7 @@ function HeaderBar({
     windowWidth: width,
     siteCode: site.code,
     pillLabel: sync?.label ?? null,
+    ask: !!ask,
   });
   const target = touchTarget[platform];
   const dark = scheme === "dark";
@@ -446,6 +454,7 @@ function HeaderBar({
         {sync ? (
           <BarPill fit={layout.pill} pill={sync} onReview={onReview} />
         ) : null}
+        {ask?.trigger(sync !== null || !!registerAdd)}
         {onScan ? (
           <Press
             label={header.scan}
@@ -1188,6 +1197,8 @@ export interface PhoneShellProps {
   recoveryPlan?: PmRecoveryPlanApi | null;
   backlog?: BacklogStore | null;
   backlogChange?: BacklogChangeStore | null;
+  /** Ask Hum, for anyone but a guest who reads the site's records. */
+  ask?: AskHum | null;
   purchaseOrder?: PhonePurchases;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
@@ -1240,6 +1251,7 @@ function Frame({
   recoveryPlan = null,
   backlog = null,
   backlogChange = null,
+  ask = null,
   parts = null,
   purchaseOrder,
 }: PhoneShellProps) {
@@ -1412,8 +1424,19 @@ function Frame({
     onRetrySync();
   };
   const assets = useAssets(locations, site);
+  // A draft reviewed from Ask Hum closes with the access it was made under.
+  const reviewed =
+    workOrderOpenIn?.open.kind === "new"
+      ? workOrderOpenIn.open.fromAsk?.review
+      : undefined;
+  const reviewLost = reviewed !== undefined && !askReviewStands(reviewed, ask);
+  useEffect(() => {
+    if (reviewLost) setWorkOrderOpenIn(null);
+  }, [reviewLost]);
   const workOrderOpen =
-    workOrderOpenIn !== null && workOrderOpenIn.siteId === site.id
+    workOrderOpenIn !== null &&
+    workOrderOpenIn.siteId === site.id &&
+    !reviewLost
       ? workOrderOpenIn.open
       : null;
   const weekOpen = workOrders !== undefined && workOrderOpen?.kind === "week";
@@ -2060,7 +2083,63 @@ function Frame({
       requests: undefined,
       now: Date.now(),
     }).some((row) => row.id === "conflicts" && row.count > 0);
+  // The order page is a Modal: Ask Hum shows in it, not behind it.
+  const openOrderId =
+    workData &&
+    workOrderOpen?.kind === "page" &&
+    workData.orders.some((order) => order.id === workOrderOpen.id)
+      ? workOrderOpen.id
+      : null;
+  const askHere = askScopeHere({
+    order: openOrderId,
+    report: backlogOpen ? "backlog" : tab === "reports" ? "reports" : null,
+    filters: backlog?.view().filters,
+    asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
+  });
+  useAskPage(ask, askHere);
+  const orderPage =
+    workOrderOpen?.kind === "page" ? orderAtRest(workOrderOpen) : null;
+  // Over another order, Back still goes where that order's Back went.
+  const openCited = (id: string) =>
+    setWorkOrderOpen(
+      orderPage
+        ? { ...orderPage, id }
+        : {
+            kind: "page",
+            id,
+            returnLabel: backlogOpen
+              ? backlogCopy.title
+              : ((tab === "assets" ? assets.asset?.code : null) ??
+                tabLabels[tab]),
+          },
+    );
+  const askParts: AskParts | null = ask
+    ? {
+        trigger: (crowded) => (
+          <AskHumTrigger ask={ask} here={askHere} crowded={crowded} />
+        ),
+        strip: <AskHumRestore ask={ask} />,
+        panel: (
+          <AskHumPanel
+            ask={ask}
+            here={askHere}
+            timeZone={site.time_zone}
+            hasOrder={(id) =>
+              workOrders?.orders.some((order) => order.id === id) ?? false
+            }
+            onOpenOrder={openCited}
+            onReviewDraft={(review) =>
+              setWorkOrderOpen({
+                kind: "new",
+                fromAsk: { review, back: orderPage },
+              })
+            }
+          />
+        ),
+      }
+    : null;
   const headerProps: HeaderProps = {
+    ask: askParts,
     registerAdd: register ? add : null,
     onReview: canOpenReview
       ? () => {
@@ -2081,7 +2160,14 @@ function Frame({
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
   };
-  const header = <Header {...headerProps} />;
+  const rootBar = (
+    <>
+      <View style={styles.header}>
+        <HeaderBar {...headerProps} />
+      </View>
+      {askParts?.strip}
+    </>
+  );
   const myRequests = ownRequests ? (
     <MyRequestsEntry
       unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
@@ -2123,6 +2209,14 @@ function Frame({
               {...backlogReading}
               store={backlogChange}
               onOpenOrder={onOpenOrder}
+              onAskHum={
+                ask
+                  ? (from) => {
+                      ask.setTyped("");
+                      ask.session.start({ ...askWholeSite("backlog"), from });
+                    }
+                  : undefined
+              }
             />
           ) : null,
         };
@@ -2392,11 +2486,7 @@ function Frame({
                 ? safeBottom + spacing.md
                 : messagesBottom + spacing.md
             }
-            rootBar={
-              <View style={styles.header}>
-                <HeaderBar {...headerProps} />
-              </View>
-            }
+            rootBar={rootBar}
             rootTitle={
               <HeaderTitle {...headerProps} title={purchaseCopy.title} />
             }
@@ -2438,6 +2528,7 @@ function Frame({
             }}
             showAddPart={showAddPart}
             quickAdd={stockRoot ? add : null}
+            ask={askParts}
           />
         ) : tab === "assets" ? (
           <AssetsTab
@@ -2491,11 +2582,8 @@ function Frame({
             onLeadFrame={setLeadReport}
             proposals={inboxProposals}
             mayEdit={mayEdit}
-            rootHeader={
-              <View style={styles.header}>
-                <HeaderBar {...headerProps} />
-              </View>
-            }
+            ask={askParts}
+            rootHeader={rootBar}
             rootTitle={
               <View style={styles.equipmentTitle}>
                 <View
@@ -2614,10 +2702,8 @@ function Frame({
             data={ownRequests}
             root={{
               bar: (
-                <View
-                  style={[styles.header, { paddingTop: topInset + spacing.sm }]}
-                >
-                  <HeaderBar {...headerProps} />
+                <View style={{ paddingTop: topInset + spacing.sm }}>
+                  {rootBar}
                 </View>
               ),
               title: (
@@ -2649,9 +2735,7 @@ function Frame({
                   pill={fetchingPill}
                 />
               ) : (
-                <View style={styles.header}>
-                  <HeaderBar {...headerProps} />
-                </View>
+                rootBar
               )}
             </View>
             <ScrollView
@@ -3020,6 +3104,7 @@ function Frame({
         <BacklogScreen
           key={`backlog:${site.id}`}
           {...backlogView}
+          ask={askParts}
           siteName={site.name}
           onClose={() => setBacklogSite(null)}
         />
@@ -3130,6 +3215,7 @@ function Frame({
           key={`work:${site.id}`}
           data={workData}
           open={workOrderOpen}
+          ask={askParts}
           renderPurchase={
             parts && purchaseOrder
               ? (shortage, close) => (
@@ -3258,6 +3344,7 @@ function Frame({
         onSignOut={onSignOut}
         footer={sheetFooter}
       />
+      {openOrderId === null ? askParts?.panel : null}
     </View>
   );
   const openPurchase =

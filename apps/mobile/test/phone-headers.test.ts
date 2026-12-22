@@ -508,6 +508,7 @@ describe("one phone sheet header (#655)", () => {
         MoreControl,
         Press,
         actions,
+        ask: null,
         step: { kind: "page" },
         t: (key: string) => key,
         showMenu: (...args: unknown[]) => {
@@ -517,7 +518,8 @@ describe("one phone sheet header (#655)", () => {
         setStep: (next: unknown) => steps.push(next),
       }) as Element | undefined;
       assert.ok(shown?.[element], "the bar renders both controls");
-      const [jump, moreButton] = shown.props.children as Element[];
+      // Ask Hum's slot comes first, empty for anyone without it.
+      const [, jump, moreButton] = shown.props.children as Element[];
       assert.ok(jump && moreButton);
       assert.equal(jump.type, Press);
       assert.equal(jump.props.label, "mobile.assetSections.go");

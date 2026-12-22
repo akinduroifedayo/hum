@@ -51,6 +51,7 @@ import type { PhoneProposals } from "./agent-proposals/phone.ts";
 import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
+import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
@@ -857,6 +858,20 @@ export function SignedIn({
     [server, token, siteId, backlogFor],
   );
   useEffect(() => () => backlogChange?.close(), [backlogChange]);
+  // Every sync reads the session again; only a different one checks Ask Hum.
+  const sessionRead = useMemo(
+    () => JSON.stringify(profile.view),
+    [profile.view],
+  );
+  const askHum = useAskHum({
+    server,
+    token,
+    personId,
+    siteId: backlogFor ? siteId : null,
+    held,
+    refreshed: sessionRead,
+    onSignedOut: (error) => callbacks.current.onLost(error),
+  });
   const homeShowsReports = held.includes("Manager");
   useEffect(() => {
     if (!homeShowsReports || !compliance) return;
@@ -2686,6 +2701,7 @@ export function SignedIn({
             recoveryPlan={recoveryPlan}
             backlog={backlog}
             backlogChange={backlogChange}
+            ask={askHum}
             purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,
