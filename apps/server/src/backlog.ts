@@ -635,9 +635,15 @@ export function createBacklogService({
         if (!mayDo(held, "editSites")) return { error: "role_refused" };
         const read = namedLimits(raw);
         if ("error" in read) return read;
-        await actAs(tx, held, "editSites");
         const before = await limitsOf(tx.client, site, true);
         if (!before) return { error: "not_found" };
+        await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+          person,
+        ]);
+        const current = await readablePmSite(tx.client, person, site);
+        if (!current) return { error: "not_found" };
+        if (!mayDo(current, "editSites")) return { error: "role_refused" };
+        await actAs(tx, current, "editSites");
         const after = { ...before, ...read.named };
         const changes: Record<string, number | null> = {};
         for (const measure of BACKLOG_MEASURES)
