@@ -672,7 +672,8 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
 
     /**
      * Makes this revision of the person's draft what every reader sees. A
-     * repeat of one that already landed answers with the report as it is.
+     * repeat of this same revision answers with the report while what it
+     * published is still live; any other is refused as `changed`.
      */
     async publish(
       person: string,
@@ -686,11 +687,10 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const held = await readablePmSite(client, person, site);
           if (!held) return NOT_FOUND;
           const { rows } = await client.query<
-            DraftRow & { published: boolean; removed: boolean }
+            DraftRow & { published_revision: number | null; removed: boolean }
           >(
             `SELECT id, version, name, definition, report_id, base_revision,
-               published_revision IS NOT NULL AS published,
-               deleted_at IS NOT NULL AS removed
+               published_revision, deleted_at IS NOT NULL AS removed
              FROM report_draft
              WHERE id = $1 AND site_id = $2 AND person_id = $3 FOR UPDATE`,
             [id, site, person],
@@ -701,7 +701,15 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
           const target = await editable(client, person, site, row.report_id);
           if ("error" in target) return target;
           const { report } = target;
-          if (row.published && report) return report;
+          if (row.published_revision !== null && report) {
+            // Publishing removes the draft, which moves its version on by one.
+            const publishedDraft = row.version - 1;
+            return publishedDraft === revision &&
+              (await contentRevision(client, report.id)) <=
+                row.published_revision
+              ? report
+              : CHANGED;
+          }
           if (row.removed) return NOT_FOUND;
           const draft = draftOf(row);
           if (

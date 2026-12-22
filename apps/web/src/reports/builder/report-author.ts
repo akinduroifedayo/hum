@@ -95,6 +95,8 @@ export interface ReportAuthorState {
   readonly recovered: boolean;
   readonly incomplete: ReportContentProblem | null;
   readonly problem: ReportSaveProblem | null;
+  /** The other side of a conflict moved on before the author's choice, so it needs making again. */
+  readonly conflict_moved: boolean;
   readonly preview: ReportPreview;
   /** The person can't open the report any more: everything here is gone. */
   readonly closed: boolean;
@@ -102,8 +104,23 @@ export interface ReportAuthorState {
 
 type Own = Pick<
   ReportAuthorState,
-  "published" | "saving" | "publishing" | "recovered" | "problem"
+  | "published"
+  | "saving"
+  | "publishing"
+  | "recovered"
+  | "problem"
+  | "conflict_moved"
 > & { readonly preview: Omit<ReportPreview, "outdated"> };
+
+/** What the server holds for this report now: the person's open draft, and what readers see. */
+interface Rival {
+  draft: SavedReportDraft | null;
+  report: SavedReport | null;
+}
+const sameDraft = (a: Rival, b: Rival) =>
+  a.draft?.id === b.draft?.id && a.draft?.revision === b.draft?.revision;
+const sameReport = (a: Rival, b: Rival) =>
+  a.report?.revision === b.report?.revision;
 
 const SAVE_AFTER_MS = 800;
 const POLL_MS = 500;
@@ -242,6 +259,8 @@ export function createReportAuthor({
   /** Sent, but no answer came back: it goes again before anything newer. */
   let unanswered: ReportContent | null = null;
   let publishUnanswered: ReportContent | null = null;
+  /** What the conflict on screen is about: `Keep mine` replaces this and nothing newer. */
+  let faced: Rival | null = null;
 
   let seen = session.current().edits.present;
   let edits = 0;
@@ -262,6 +281,7 @@ export function createReportAuthor({
     publishing: false,
     recovered: start.draft !== null,
     problem: null,
+    conflict_moved: false,
     preview: NO_PREVIEW,
   };
 
@@ -338,6 +358,7 @@ export function createReportAuthor({
   }
 
   function refuse(error: string): false {
+    faced = null;
     if (error === "not_found") session.close();
     else
       set({
@@ -349,19 +370,52 @@ export function createReportAuthor({
     return false;
   }
 
-  /** `not_found` is a draft finished elsewhere, whose words here are kept, or lost access. */
-  async function refuseWrite(error: string): Promise<false> {
-    if (error !== "not_found") return refuse(error);
+  /** Null when it couldn't be read, or the person may no longer edit it: that is then the problem shown. */
+  async function readRival(): Promise<Rival | null> {
     const listed = await api.drafts(site);
-    if (closed()) return false;
-    if (!listed.ok) return refuse(listed.error.error);
-    if (own.published) {
-      const report = await api.open(site, start.report_id);
-      if (closed()) return false;
-      if (!report.ok) return refuse(report.error.error);
-      if (report.value.access === "viewer") return refuse("access_refused");
+    if (closed()) return null;
+    if (!listed.ok) {
+      refuse(listed.error.error);
+      return null;
     }
-    return refuse("changed");
+    const opened = await api.open(site, start.report_id);
+    if (closed()) return null;
+    if (!opened.ok && (own.published || opened.error.error !== "not_found")) {
+      refuse(opened.error.error);
+      return null;
+    }
+    const report = opened.ok ? opened.value : null;
+    if (report?.access === "viewer") {
+      refuse("access_refused");
+      return null;
+    }
+    return {
+      draft:
+        listed.value.find(({ report_id }) => report_id === start.report_id) ??
+        null,
+      report,
+    };
+  }
+
+  function face(
+    rival: Rival,
+    problem: "changed" | "published_since",
+    conflict_moved = false,
+  ): false {
+    faced = rival;
+    set({ saving: false, publishing: false, problem, conflict_moved });
+    return false;
+  }
+
+  /** `not_found` is a draft finished elsewhere, whose words here are kept, or lost access. */
+  async function refuseWrite(
+    error: string,
+    conflict_moved = false,
+  ): Promise<false> {
+    if (error !== "not_found" && error !== "changed") return refuse(error);
+    kept = null;
+    const rival = await readRival();
+    return rival ? face(rival, "changed", conflict_moved) : false;
   }
 
   function adopt(report: SavedReport, content: ReportContent) {
@@ -380,7 +434,12 @@ export function createReportAuthor({
     });
   }
 
-  /** Whether the publication that got no answer landed. False when Hum can't tell yet. */
+  /**
+   * Settles a publication that got no answer. Its draft being gone doesn't
+   * show it landed, so the server is asked about that exact revision again: a
+   * draft that is gone can't be published anew. False leaves the author's
+   * words unsaved here, with the problem shown.
+   */
   async function settlePublication(content: ReportContent): Promise<boolean> {
     const listed = await api.drafts(site);
     if (closed()) return false;
@@ -389,11 +448,15 @@ export function createReportAuthor({
       publishUnanswered = null;
       return true;
     }
-    const report = await api.open(site, start.report_id);
+    const answer = await api.publish(site, draft.id, draft.revision);
     if (closed()) return false;
-    if (!report.ok) return refuse(report.error.error);
-    adopt(report.value, content);
-    return true;
+    if (answer.ok) {
+      adopt(answer.value, content);
+      return true;
+    }
+    const { error } = answer.error;
+    if (!mayHaveLanded(error)) publishUnanswered = null;
+    return refuseWrite(error);
   }
 
   const stopped = () =>
@@ -468,17 +531,13 @@ export function createReportAuthor({
       await refuseWrite(error);
       return null;
     }
-    const listed = await api.drafts(site);
-    if (closed()) return null;
+    kept = null;
+    const rival = await readRival();
+    if (!rival) return null;
     const same =
-      listed.ok &&
-      listed.value.some(
-        ({ id, revision }) => id === draft.id && revision === draft.revision,
-      );
-    set({
-      publishing: false,
-      problem: same ? "published_since" : "changed",
-    });
+      rival.draft?.id === draft.id && rival.draft.revision === draft.revision;
+    if (same) kept = content;
+    face(rival, same ? "published_since" : "changed");
     return null;
   }
 
@@ -507,7 +566,7 @@ export function createReportAuthor({
           : await api.discardDraft(site, draft.id, draft.revision);
       if (closed()) return false;
       if (!gone.ok && gone.error.error !== "not_found") {
-        refuse(gone.error.error);
+        await refuseWrite(gone.error.error);
         return true;
       }
     }
@@ -534,23 +593,29 @@ export function createReportAuthor({
 
   async function settleConflict(keep: "mine" | "theirs"): Promise<boolean> {
     const published_since = own.problem === "published_since";
-    const listed = await api.drafts(site);
-    if (closed()) return false;
-    if (!listed.ok) return refuse(listed.error.error);
-    const other =
-      listed.value.find(({ report_id }) => report_id === start.report_id) ??
-      null;
-    const opened = await api.open(site, start.report_id);
-    if (closed()) return false;
-    if (!opened.ok && (own.published || opened.error.error !== "not_found"))
-      return refuse(opened.error.error);
-    const report = opened.ok ? opened.value : null;
-    if (report?.access === "viewer") return refuse("access_refused");
-    const newer =
+    const before = faced;
+    const rival = await readRival();
+    if (!rival) return false;
+    const { draft: other, report } = rival;
+    const unseen =
       other !== null &&
       (other.id !== draft.id || other.revision !== draft.revision);
-    if (published_since && newer) return refuse("changed");
+    if (keep === "theirs" && published_since && unseen)
+      return face(rival, "changed", true);
+    if (
+      keep === "mine" &&
+      !(before && sameDraft(before, rival) && sameReport(before, rival))
+    ) {
+      const draftMoved = !before || (other && !sameDraft(before, rival));
+      const reportMoved = before && !sameReport(before, rival);
+      return face(
+        rival,
+        !draftMoved && reportMoved && !unseen ? "published_since" : "changed",
+        true,
+      );
+    }
 
+    faced = null;
     unanswered = null;
     publishUnanswered = null;
     if (keep === "mine") {
@@ -580,7 +645,7 @@ export function createReportAuthor({
       const gone = await api.discardDraft(site, other.id, other.revision);
       if (closed()) return false;
       if (!gone.ok && gone.error.error !== "not_found")
-        return refuse(gone.error.error);
+        return refuseWrite(gone.error.error, true);
     }
     adopt(report, contentOf(report));
     show(contentOf(report));

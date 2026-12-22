@@ -55,6 +55,10 @@ function server(start: {
     /** The next save lands, but its answer is lost. */
     loseAnswer: false,
     finish: true,
+    /** Whether the next publications reach the server without an answer, or never reach it. */
+    publishing: "answered" as "answered" | "lost" | "unsent",
+    /** The draft revision each finished draft was published at, and the report revision it became. */
+    finished: new Map<string, { draft: number; report: number }>(),
   };
   const api: ReportAuthorApi = {
     ask: async () => refused("server_error"),
@@ -86,6 +90,12 @@ function server(start: {
       return okay(undefined);
     },
     async publish(_site, draft, revision) {
+      if (state.publishing === "unsent") return refused("no_connection");
+      const done = state.finished.get(draft);
+      if (done && state.report)
+        return done.draft === revision && done.report === state.report.revision
+          ? okay(state.report)
+          : refused("changed");
       const mine = state.drafts.find((each) => each.id === draft);
       if (!mine) return refused("not_found");
       const behind = mine.base !== (state.report?.revision ?? 0);
@@ -98,7 +108,10 @@ function server(start: {
         access: "owner",
       };
       state.drafts = [];
-      return okay(state.report);
+      state.finished.set(draft, { draft: revision, report: mine.base + 1 });
+      return state.publishing === "lost"
+        ? refused("no_connection")
+        : okay(state.report);
     },
     async start(_site, run) {
       state.runs.push(run);
@@ -207,6 +220,99 @@ describe("editing a report", () => {
     assert.equal((await author.publish())?.name, "Mine");
   });
 
+  it("confirms a publication whose answer was lost", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Mine");
+    await settled();
+    state.publishing = "lost";
+    assert.equal(await author.publish(), null);
+    assert.equal(author.current().problem, "no_connection");
+    state.publishing = "answered";
+    author.retry();
+    await settled();
+    assert.equal(author.current().problem, null);
+    assert.equal(author.current().changed, false);
+    assert.equal(author.current().published?.name, "Mine");
+    assert.equal(state.report?.revision, 4);
+  });
+
+  it("keeps the author's words when another window published instead", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Mine");
+    await settled();
+    const [draft] = state.drafts;
+    assert.ok(draft);
+    state.publishing = "unsent";
+    assert.equal(await author.publish(), null);
+
+    state.publishing = "answered";
+    state.drafts = [];
+    state.report = { ...published, name: "Theirs", revision: 4 };
+    state.finished.set(draft.id, { draft: draft.revision + 1, report: 4 });
+    author.retry();
+    await settled();
+    const now = author.current();
+    assert.equal(now.problem, "changed");
+    assert.equal(now.saved, false);
+    assert.equal(now.changed, true);
+    assert.equal(now.draft.edits.present.name, "Mine");
+    assert.equal(state.report.name, "Theirs");
+
+    assert.equal(await author.settle("mine"), true);
+    assert.equal(state.report.name, "Theirs");
+    assert.partialDeepStrictEqual(state.drafts, [{ name: "Mine", base: 4 }]);
+  });
+
+  it("keeps mine only over the draft the notice was about", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Mine");
+    await settled();
+    const [draft] = state.drafts;
+    assert.ok(draft);
+    state.drafts = [{ ...draft, name: "Theirs", revision: 2 }];
+    rename("Mine again");
+    await settled();
+    assert.equal(author.current().problem, "changed");
+    assert.equal(author.current().conflict_moved, false);
+
+    state.drafts = [{ ...draft, name: "Restored", revision: 3 }];
+    assert.equal(await author.settle("mine"), false);
+    assert.equal(author.current().problem, "changed");
+    assert.equal(author.current().conflict_moved, true);
+    assert.equal(author.current().saved, false);
+    assert.equal(state.drafts[0]?.name, "Restored");
+    assert.equal(author.session.current().edits.present.name, "Mine again");
+
+    assert.equal(await author.settle("mine"), true);
+    assert.equal(author.current().problem, null);
+    assert.partialDeepStrictEqual(state.drafts, [
+      { name: "Mine again", revision: 4 },
+    ]);
+  });
+
+  it("asks again when the report is published before the author chooses", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Mine");
+    await settled();
+    state.report = { ...published, name: "Theirs", revision: 4 };
+    assert.equal(await author.publish(), null);
+    state.report = { ...published, name: "Newer", revision: 5 };
+    assert.equal(await author.settle("mine"), false);
+    assert.equal(author.current().problem, "published_since");
+    assert.equal(author.current().conflict_moved, true);
+    assert.equal(state.drafts[0]?.base, 3);
+    assert.equal(await author.settle("mine"), true);
+    assert.equal(state.drafts[0]?.base, 5);
+  });
+
   it("keeps changes on screen without a connection and saves them on retry", async () => {
     const { author, state, rename } = await edit(theReport, {
       report: published,
@@ -291,7 +397,70 @@ describe("one draft open in two tabs", () => {
 
     assert.equal(await here.author.settle("theirs"), false);
     assert.equal(here.author.current().problem, "changed");
+    assert.equal(here.author.current().conflict_moved, true);
     assert.equal(state.drafts[0]?.name, "Second");
+
+    assert.equal(await here.author.settle("theirs"), true);
+    assert.equal(here.author.session.current().edits.present.name, "Second");
+    assert.equal(state.drafts[0]?.name, "Second");
+    await settled();
+  });
+
+  it("keeps a save that lands while the published version is being picked", async () => {
+    const shared = server({ report: published, drafts: [firstDraft] });
+    const { api, state } = shared;
+    const { author } = await openOn(shared, theReport);
+    state.report = { ...published, name: "Theirs", revision: 4 };
+    assert.equal(await author.publish(), null);
+    assert.equal(author.current().problem, "published_since");
+
+    const { discardDraft } = api;
+    api.discardDraft = async (...asked) => {
+      state.drafts = [{ ...firstDraft, name: "Second", revision: 2 }];
+      return discardDraft(...asked);
+    };
+    assert.equal(await author.settle("theirs"), false);
+    assert.equal(author.current().problem, "changed");
+    assert.equal(author.current().conflict_moved, true);
+    assert.equal(author.session.current().edits.present.name, "First");
+    assert.equal(state.drafts[0]?.name, "Second");
+  });
+
+  it("keeps mine at once after a refused discard, unless the draft moved again", async () => {
+    for (const moved of [false, true]) {
+      const { state, here, there } = await twoTabs();
+      there.rename("Second");
+      assert.equal(await there.author.finish(), true);
+      assert.equal(await here.author.discard(), true);
+      assert.equal(here.author.current().problem, "changed");
+      assert.equal(here.author.current().saved, false);
+      if (moved) {
+        there.rename("Third");
+        assert.equal(await there.author.finish(), true);
+        assert.equal(await here.author.settle("mine"), false);
+        assert.equal(here.author.current().conflict_moved, true);
+        assert.equal(state.drafts[0]?.name, "Third");
+      }
+      assert.equal(await here.author.settle("mine"), true);
+      assert.equal(state.drafts[0]?.name, "First");
+      await settled();
+    }
+  });
+
+  it("still offers the other draft when the report is published too", async () => {
+    const { state, here, there } = await twoTabs();
+    there.rename("Second");
+    assert.equal(await there.author.finish(), true);
+    assert.equal(await here.author.discard(), true);
+    state.report = { ...published, name: "Theirs", revision: 4 };
+
+    assert.equal(await here.author.settle("mine"), false);
+    assert.equal(here.author.current().problem, "changed");
+    assert.equal(here.author.current().conflict_moved, true);
+    assert.equal(await here.author.settle("theirs"), true);
+    assert.equal(here.author.session.current().edits.present.name, "Second");
+    assert.equal(state.drafts[0]?.name, "Second");
+    await settled();
   });
 });
 
@@ -309,6 +478,24 @@ describe("discarding when answers go missing", () => {
     assert.equal(author.current().problem, null);
     assert.deepEqual(state.drafts, []);
     assert.equal(author.session.current().edits.present.name, "Open work");
+    await settled();
+  });
+
+  it("shows the publication that landed without an answer", async () => {
+    const { author, state, rename } = await edit(theReport, {
+      report: published,
+    });
+    rename("Mine");
+    await settled();
+    state.publishing = "lost";
+    assert.equal(await author.publish(), null);
+    assert.equal(author.current().problem, "no_connection");
+
+    assert.equal(await author.discard(), true);
+    assert.equal(author.current().problem, null);
+    assert.equal(author.current().changed, false);
+    assert.equal(author.current().published?.revision, 4);
+    assert.equal(author.session.current().edits.present.name, "Mine");
     await settled();
   });
 

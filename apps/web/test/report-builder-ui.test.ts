@@ -277,6 +277,11 @@ describe("the report builder", () => {
     assert.match(html, /Someone published this report after you began/);
     assert.ok(buttonNamed(html, "Keep mine"));
     assert.ok(buttonNamed(html, "Use the published version"));
+    assert.doesNotMatch(html, /It changed again/);
+    assert.match(
+      builder({ changed: true, problem: "changed", conflict_moved: true }),
+      /It changed again before your choice was saved/,
+    );
   });
 
   it("shows progress that can be stopped", () => {

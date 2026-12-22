@@ -53,7 +53,12 @@ export function SaveNotice({ author, now }: OpenReportAuthor) {
   };
   return (
     <div className="rb-notice is-problem" role="alert">
-      <p>{saveProblemText(problem)}</p>
+      <p>
+        {saveProblemText(problem)}
+        {conflict && now.conflict_moved
+          ? ` ${t("web.report-builder.conflict.moved")}`
+          : ""}
+      </p>
       {conflict ? (
         <div className="rb-actions">
           <button

@@ -7550,6 +7550,8 @@ export const web = {
   "web.report-builder.problem.server_error":
     "Couldn’t save your changes. They’re still on this page.",
   "web.report-builder.conflict.mine": "Keep mine",
+  "web.report-builder.conflict.moved":
+    "It changed again before your choice was saved. Choose again.",
   "web.report-builder.conflict.theirs.changed": "Use the other draft",
   "web.report-builder.conflict.theirs.published_since":
     "Use the published version",

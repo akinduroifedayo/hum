@@ -374,6 +374,44 @@ it("keeps one author's draft when another publishes first", async () => {
   assert.equal(parseSavedReport(settled.body).revision, 3);
 });
 
+it("refuses a publish of an older revision once a newer one is live", async () => {
+  const report = await newReport();
+  const draft = await drafted("owner", report, { name: `First ${report.id}` });
+  const newer = await saveDraft(
+    "owner",
+    report,
+    { name: `Second ${report.id}`, revision: 1 },
+    draft.id,
+  );
+  assert.equal(newer.status, 200);
+  const live = await publish("owner", draft.id, 2);
+  assert.equal(live.status, 200);
+
+  answers(await publish("owner", draft.id, 1), 409, "changed");
+  answers(await publish("owner", draft.id, 3), 409, "changed");
+  assert.deepEqual((await publish("owner", draft.id, 2)).body, live.body);
+  assert.deepEqual((await open("owner", report.id)).body, live.body);
+});
+
+it("confirms a repeated publish only while its content is live", async () => {
+  const report = await newReport();
+  await share(report.id, "editor");
+  const mine = await drafted("owner", report);
+  assert.equal((await publish("owner", mine.id)).status, 200);
+  const theirs = await drafted("reader", report, {
+    base: 2,
+    definition: report.definition,
+  });
+  assert.equal((await publish("reader", theirs.id)).status, 200);
+
+  answers(await publish("owner", mine.id), 409, "changed");
+  assert.equal((await publish("reader", theirs.id)).status, 200);
+  assert.deepEqual(
+    parseSavedReport((await open("owner", report.id)).body).definition,
+    report.definition,
+  );
+});
+
 it("publishes once when two editors publish together", async () => {
   const report = await newReport();
   await share(report.id, "editor");
