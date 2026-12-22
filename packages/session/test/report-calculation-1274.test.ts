@@ -171,6 +171,30 @@ describe("comparing one calculation across matched periods", () => {
     assert.equal(change?.value, "0.01");
   });
 
+  it("keeps every digit of long periods and the change between them", () => {
+    const from = source([
+      record(DEC, { cost: "-999999999999999999.25" }),
+      record(NOV, { cost: "0.5" }),
+    ]);
+    const { current, change } = compare(totalCost, from);
+    assert.equal(
+      calculationPeriodText(current, from, "en-US").figure,
+      "-$999,999,999,999,999,999.25",
+    );
+    assert.equal(change?.value, "-999999999999999999.75");
+    assert.equal(
+      calculationChangeText(change, "en-US"),
+      "Down $999,999,999,999,999,999.75",
+    );
+    assert.equal(
+      calculationChangeText(
+        { value: "999999999998000000000001.5", unit: { kind: "percent" } },
+        "en-US",
+      ),
+      "Up 999,999,999,998,000,000,000,001.5 percentage points",
+    );
+  });
+
   it("shows one period when no comparison was chosen", () => {
     const { current, previous, change } = compare(
       totalCost,

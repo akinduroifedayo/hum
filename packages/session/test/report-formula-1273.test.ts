@@ -12,6 +12,7 @@ import {
   type FormulaRecord,
   type FormulaSource,
   type FormulaUnit,
+  formulaAmountText,
   formulaFields,
   formulaFunctions,
   formulaOutcomeText,
@@ -197,6 +198,65 @@ describe("calculating", () => {
     assert.deepEqual(
       answer({ kind: "number", value: "10.5", unit: yen }, costs()),
       ["11", yen],
+    );
+  });
+});
+
+describe("showing figures too long for a JS number", () => {
+  const LONG = "999999999998000000000001";
+  const GROUPED = "999,999,999,998,000,000,000,001";
+
+  it("keeps every digit of a product, its sign and its working", () => {
+    for (const [left, sign] of [
+      ["999999999999", ""],
+      ["-999999999999", "-"],
+    ] as const) {
+      const outcome = known(
+        evaluateFormula(
+          formula(math("multiply", number(left), number("999999999999"))),
+          costs(),
+        ),
+      );
+      assert.equal(outcome.value, `${sign}${LONG}`);
+      assert.equal(formulaOutcomeText(outcome, "en-US"), `${sign}${GROUPED}`);
+      assert.match(
+        explainFormula(outcome, costs(), "en-US").join(" "),
+        new RegExp(`: ${sign}${GROUPED}$`),
+      );
+    }
+  });
+
+  it("keeps every digit in every unit and language", () => {
+    const shown = (unit: FormulaUnit, value: string, locale = "en-US") =>
+      formulaAmountText({ state: "known", value, unit }, locale);
+    assert.deepEqual(
+      [
+        shown(USD, `-${LONG}.75`),
+        shown({ kind: "rate", over: USD, per: "hours" }, `${LONG}.75`),
+        shown({ kind: "hours" }, `${LONG}.5`),
+        shown({ kind: "percent" }, `-${LONG}.5`),
+        shown({ kind: "work_orders" }, LONG),
+        shown({ kind: "records" }, `-${LONG}`),
+        shown(PLAIN, `-${LONG}.75`, "de-DE"),
+      ],
+      [
+        `-$${GROUPED}.75`,
+        `$${GROUPED}.75 per hour`,
+        `${GROUPED}.5 h`,
+        `-${GROUPED}.5%`,
+        `${LONG} work orders`,
+        `-${LONG} records`,
+        "-999.999.999.998.000.000.000.001,75",
+      ],
+    );
+  });
+
+  it("still counts one of something in the singular", () => {
+    const one = (kind: "work_orders" | "records", value: string) =>
+      formulaAmountText({ state: "known", value, unit: { kind } }, "en-US");
+    assert.deepEqual(
+      [one("work_orders", "1"), one("records", "1"), one("records", "1234.5")],
+      ["1 work order", "1 record", "1234.5 records"],
     );
   });
 });

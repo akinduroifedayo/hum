@@ -492,16 +492,14 @@ function chartFacts(
   };
 }
 
+function reportCsvCell(cell: ReportCell): string {
+  if (typeof cell === "string") return csvCell(cell);
+  return `"${typeof cell === "number" ? cell : cell.decimal}"`;
+}
+
 const csvOf = (rows: readonly (readonly ReportCell[])[]) =>
   `\uFEFF${rows
-    .map(
-      (row) =>
-        `${row
-          .map((cell) =>
-            typeof cell === "number" ? `"${cell}"` : csvCell(cell),
-          )
-          .join(",")}\r\n`,
-    )
+    .map((row) => `${row.map(reportCsvCell).join(",")}\r\n`)
     .join("")}`;
 
 /**

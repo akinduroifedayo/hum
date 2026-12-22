@@ -1123,9 +1123,13 @@ export const session = {
   "session.report-formula.per.records": "record",
   "session.report-formula.rate": "{amount} per {per}",
   "session.report-formula.percent": "{value}%",
-  "session.report-formula.records": {
-    one: "{count} record",
-    other: "{count} records",
+  "session.report-formula.workOrderAmount": {
+    one: "{value} work order",
+    other: "{value} work orders",
+  },
+  "session.report-formula.recordAmount": {
+    one: "{value} record",
+    other: "{value} records",
   },
   "session.report-formula.unknown": "Unknown",
   "session.report-formula.noResult": "No result",

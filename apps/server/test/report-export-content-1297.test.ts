@@ -1002,7 +1002,82 @@ it("exports a chart's calculation, comparison, pivot and drawn view with its fig
   assert.match(text, /Formula: .*Sum of/);
 });
 
-const NOVEMBER_CLOSE = "2026-11-30T22:59:59.999Z";
+it("exports every digit of a long calculation, its periods and its change", () => {
+  const blank = newReportChart(id(9), "pm_compliance");
+  assert.ok(blank.measure === "pm_compliance");
+  const literal = (value: string) =>
+    ({ kind: "number", value, unit: { kind: "number" } }) as const;
+  const made = ofCycles(
+    {
+      ...blank,
+      calculation: {
+        name: "Long product",
+        description: null,
+        formula: {
+          expression: {
+            kind: "multiply",
+            left: literal("-999999999999"),
+            right: literal("999999999999"),
+          },
+          classes: null,
+          formats: [],
+        },
+        comparison: { kind: "full_previous" },
+      },
+    },
+    [cycle(1, "on_time")],
+  );
+  assert.ok(made.source === "pm_compliance");
+  const period = (
+    dates: CalculationPeriod["dates"],
+    value: string,
+  ): CalculationPeriod => ({
+    dates,
+    figure: {
+      state: "known",
+      value,
+      unit: { kind: "number" },
+      class: null,
+      format: null,
+      steps: [],
+    },
+  });
+  const from = input([
+    {
+      ...made,
+      comparison: {
+        ...COMPARED,
+        current: period(DECEMBER, "-999999999998000000000001"),
+        previous: period(NOVEMBER, "999999999998000000000001.25"),
+        change: {
+          value: "-1999999999996000000000002.25",
+          unit: { kind: "number" },
+        },
+      },
+    },
+  ]);
+  assert.deepEqual(
+    rowsOf(reportSummaryCsv(from))
+      .filter((row) => row.Measure === "Long product")
+      .map((row) => row.Value),
+    [
+      "-999999999998000000000001",
+      "-999999999998000000000001",
+      "999999999998000000000001.25",
+      "-1999999999996000000000002.25",
+    ],
+  );
+  const { blocks } = reportPdfContent(from);
+  const digits = JSON.stringify(blocks).replace(/(\d)[^\d"](?=\d)/g, "$1");
+  for (const shown of [
+    "999999999998000000000001",
+    "99999999999800000000000125",
+    "199999999999600000000000225",
+  ])
+    assert.ok(digits.includes(`${shown}"`), shown);
+});
+
+const NOVEMBER_CLOSE ="2026-11-30T22:59:59.999Z";
 const DECEMBER = {
   from: "2026-12-01",
   to: "2026-12-22",

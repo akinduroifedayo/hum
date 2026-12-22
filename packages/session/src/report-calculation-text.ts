@@ -7,6 +7,7 @@ import type { FormulaFigure, FormulaSource } from "./report-formula.ts";
 import {
   explainFormula,
   formulaAmountText,
+  formulaDecimalText,
   formulaOutcomeText,
 } from "./report-formula-text.ts";
 import type { ReportEffectivePeriod } from "./report-period.ts";
@@ -74,7 +75,7 @@ export function calculationChangeText(
     change.unit.kind === "percent"
       ? t("session.report-calculation.points", {
           count: Number(value),
-          value: new Intl.NumberFormat(locale).format(Number(value)),
+          value: formulaDecimalText(value, locale),
         })
       : formulaAmountText({ state: "known", value, unit: change.unit }, locale);
   return down

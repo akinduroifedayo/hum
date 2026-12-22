@@ -48,8 +48,13 @@ import {
   reportExportWords as words,
 } from "./report-export-words.ts";
 
+/** A formula's checked decimal text, kept whole where a JS number would round it. */
+export interface ReportDecimal {
+  readonly decimal: string;
+}
+
 /** Only text can hide a spreadsheet formula, so a number stays one: `-4` too. */
-export type ReportCell = string | number;
+export type ReportCell = string | number | ReportDecimal;
 
 export const reportNumberCell = (value: number | null): ReportCell =>
   value ?? "";
@@ -140,7 +145,7 @@ function outcomeRow(
     group,
     outcome.state === "known"
       ? {
-          value: Number(outcome.value),
+          value: { decimal: outcome.value },
           unit: formulaUnitText(outcome.unit),
           calculation: why,
         }
@@ -160,7 +165,7 @@ function periodRow(
     said.dates,
     figure.state === "known"
       ? {
-          value: Number(figure.value),
+          value: { decimal: figure.value },
           unit: formulaUnitText(figure.unit),
           calculation: why,
         }
@@ -215,7 +220,7 @@ function comparisonDetails(
               t("server.report-export.change"),
               change
                 ? {
-                    value: Number(change.value),
+                    value: { decimal: change.value },
                     unit: formulaUnitText(change.unit),
                   }
                 : { exclusions: calculationChangeText(change) },

@@ -112,28 +112,40 @@ export function formulaUnitText(unit: FormulaUnit): string {
   });
 }
 
+/** Formats decimal text without a JS number, which would round long values. */
+export const formulaDecimalText = (
+  value: string,
+  locale?: string,
+  options: Intl.NumberFormatOptions = { maximumFractionDigits: 4 },
+): string =>
+  new Intl.NumberFormat(locale, options).format(value as `${number}`);
+
 /** Decimal text with its unit, as the reader's language writes numbers. */
 function figureText(value: string, unit: FormulaUnit, locale?: string): string {
-  const amount = Number(value);
+  const counted = () => ({
+    count: Number(value),
+    value: formulaDecimalText(value, locale, {
+      maximumFractionDigits: 4,
+      useGrouping: false,
+    }),
+  });
   switch (unit.kind) {
     case "money":
-      return new Intl.NumberFormat(locale, {
+      return formulaDecimalText(value, locale, {
         style: "currency",
         currency: unit.currency,
-      }).format(amount);
+      });
     case "rate":
       return t("session.report-formula.rate", {
         amount: figureText(value, unit.over, locale),
         per: perWords[unit.per],
       });
     case "work_orders":
-      return t("session.backlog.count", { count: amount });
+      return t("session.report-formula.workOrderAmount", counted());
     case "records":
-      return t("session.report-formula.records", { count: amount });
+      return t("session.report-formula.recordAmount", counted());
   }
-  const plain = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 4,
-  }).format(amount);
+  const plain = formulaDecimalText(value, locale);
   if (unit.kind === "hours")
     return t("session.backlog.hours", { hours: plain });
   return unit.kind === "percent"
