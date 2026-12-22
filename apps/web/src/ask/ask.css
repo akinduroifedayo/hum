@@ -1,0 +1,646 @@
+/* Ask Hum (DESIGN.md, M5 · Reports, Home and Ask Hum). The frame is the room
+   the window may move in: clear of the dock and of the status bar, so sync
+   status is never covered. Toasts (z-index 20) stay above it. */
+.ask-frame {
+  position: fixed;
+  z-index: 18;
+  inset: var(--space-md) var(--space-md)
+    calc(var(--status-height) + var(--space-md))
+    calc(var(--dock-width) + var(--space-md));
+  pointer-events: none;
+}
+.ask-frame.is-sheet {
+  inset: 0 0 var(--status-height) var(--dock-width);
+}
+/* Where the status bar is the bar on top (register.css), the room is below it. */
+@media (min-width: 1024px) and (min-height: 680px) {
+  .shell:has(> .shell-status[data-workspace]) .ask-frame {
+    --status-height: 0px;
+    top: calc(var(--workspace-bar-height) + var(--space-md));
+  }
+  .shell:has(> .shell-status[data-workspace]) .ask-frame.is-sheet {
+    top: var(--workspace-bar-height);
+  }
+}
+.ask-panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: start;
+  pointer-events: auto;
+  transform-origin: bottom right;
+  transition:
+    opacity var(--duration-popover) var(--ease-out),
+    transform var(--duration-popover) var(--ease-out);
+}
+.ask-panel[data-glide] {
+  transition:
+    opacity var(--duration-popover) var(--ease-out),
+    transform var(--duration-popover) var(--ease-out),
+    translate var(--duration-morph) var(--ease-in-out);
+}
+@starting-style {
+  .ask-panel {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.shell .ask-panel:focus-visible,
+.shell .ask-body:focus-visible {
+  outline-offset: -2px;
+}
+.ask-panel :where(h2, h3, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+.ask-panel :where(ul, ol) {
+  list-style: none;
+}
+.ask-frame :where(.shell-icon) {
+  flex: none;
+}
+
+.ask-head {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-sm);
+  border-bottom: 1px solid var(--border-hairline);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.ask-panel[data-dragging] :is(.ask-head, .ask-grip) {
+  cursor: grabbing;
+}
+.ask-heading {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: var(--space-unit);
+}
+.ask-heading h2 {
+  font-size: var(--type-title-section-size);
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: var(--type-title-section-tracking);
+}
+.ask-place {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ask-grip {
+  width: 28px;
+  cursor: grab;
+  touch-action: none;
+}
+.ask-resize {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-start-start-radius: var(--radius-sheet);
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.ask-resize::before {
+  position: absolute;
+  inset: 4px 0 0 4px;
+  border: solid var(--border-control);
+  border-width: 1.5px 0 0 1.5px;
+  border-start-start-radius: var(--radius-lg);
+  content: "";
+}
+.shell .ask-resize:focus-visible {
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .ask-resize {
+    width: 28px;
+    height: 20px;
+  }
+  .ask-resize::before {
+    inset: 4px 12px 4px 4px;
+  }
+}
+
+.ask-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-lg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ask-panel .ask-empty {
+  margin: var(--space-unit) 0 var(--space-md);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.ask-stopped {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+}
+.ask-panel .ask-notice {
+  margin-top: var(--space-lg);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--signal-amber-bg);
+  color: var(--signal-amber-text);
+}
+:is(.ask-starters, .ask-records) li + li {
+  border-top: 1px solid var(--border-hairline);
+}
+:is(.ask-starters, .ask-records) button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: 48px;
+  padding: 10px var(--space-unit);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ask-starters button {
+  font-weight: 500;
+}
+:is(.ask-starters, .ask-records) .shell-icon {
+  color: var(--text-secondary);
+}
+.ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.ask-panel .ask-chips {
+  margin-top: var(--space-xl);
+}
+.ask-chips button {
+  min-height: 34px;
+  padding: 6px var(--space-md);
+  border: 0;
+  border-radius: 17px;
+  background: var(--bg-tray);
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: start;
+  cursor: pointer;
+}
+:is(.ask-starters, .ask-chips) button:disabled {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.ask-turns > li + li {
+  margin-top: var(--space-page);
+}
+.ask-turns > li:last-child {
+  transition:
+    opacity var(--duration-fade) var(--ease-out),
+    transform var(--duration-fade) var(--ease-out);
+}
+@starting-style {
+  .ask-turns > li:last-child {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.ask-panel .ask-question {
+  width: fit-content;
+  max-width: 85%;
+  margin-inline-start: auto;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-action);
+  background: var(--tab-current-bg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ask-answer {
+  margin-top: var(--space-lg);
+  font-variant-numeric: tabular-nums;
+}
+.ask-answer > p {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.ask-panel .ask-records {
+  margin-top: var(--space-md);
+  border-block: 1px solid var(--border-hairline);
+}
+.ask-records button {
+  min-height: 56px;
+}
+.ask-record {
+  flex: 1;
+  min-width: 0;
+}
+.ask-record-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.ask-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.ask-code {
+  color: var(--tab-current-fg);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ask-more {
+  min-height: 36px;
+  margin-top: var(--space-unit);
+  padding: 6px var(--space-unit);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ask-draft {
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-action);
+}
+.ask-draft-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ask-draft-source {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ask-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.ask-form {
+  flex: none;
+  padding: var(--space-sm) var(--space-md) 10px;
+}
+.ask-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-md);
+  padding: 0 var(--space-unit) var(--space-unit);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.ask-scope span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask-scope button {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tab-current-fg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ask-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  padding: 5px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-action);
+  background: var(--bg-sheet);
+}
+.ask-composer textarea {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
+  max-height: 108px;
+  margin: 0;
+  padding: 6px var(--space-unit) 6px var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 22px;
+  resize: none;
+  field-sizing: content;
+}
+.shell .ask-composer textarea:focus-visible {
+  outline-offset: 0;
+}
+.ask-composer textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.ask-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  cursor: pointer;
+}
+.ask-send:disabled {
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+.ask-panel .ask-note {
+  padding: 6px var(--space-unit) 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 16px;
+}
+
+.ask-pill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: min(100%, 360px);
+  padding: var(--space-unit);
+  border-radius: var(--radius-action);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-float);
+  color: var(--text-primary);
+  pointer-events: auto;
+}
+.ask-pill p {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-unit) var(--space-sm);
+}
+.ask-restore {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-unit) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--tab-current-fg);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.ask-restore span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hum-btn.ask-trigger {
+  --btn-bg: var(--tab-current-bg);
+  --btn-fg: var(--tab-current-fg);
+  --btn-border: color-mix(in srgb, var(--tab-current-fg) 28%, transparent);
+  --btn-hover-overlay: var(--border-hairline);
+  flex: none;
+  height: 24px;
+  padding-inline: var(--space-sm);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.hum-btn.ask-trigger[aria-expanded="true"] {
+  --btn-border: var(--tab-current-fg);
+}
+@media (min-width: 1024px) and (min-height: 680px) {
+  .shell-status .hum-btn.ask-trigger {
+    height: 34px;
+    padding-inline: var(--space-md);
+    font-size: 13px;
+  }
+}
+.shell-narrow-head .hum-btn.ask-trigger {
+  height: 44px;
+  font-size: 13px;
+}
+/* The narrow head keeps its title, search, bell and site: the words give way. */
+@media (max-width: 520px) {
+  .shell-narrow-head .hum-btn.ask-trigger {
+    grid-row: 1 / -1;
+    width: 44px;
+    padding: 0;
+  }
+  .shell-narrow-head .ask-trigger-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+
+.ask-frame :is(.ask-icon, .ask-more, .ask-send, .ask-restore),
+:is(.ask-starters, .ask-records, .ask-chips) button {
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-press) ease,
+    color var(--duration-press) ease;
+}
+.ask-frame :is(.ask-icon, .ask-more, .ask-send, .ask-restore):active:enabled,
+:is(.ask-starters, .ask-records, .ask-chips) button:active:enabled {
+  transform: scale(var(--press-scale));
+}
+@media (hover: hover) and (pointer: fine) {
+  .ask-frame :is(.ask-icon, .ask-restore):hover,
+  :is(.ask-starters, .ask-records) button:hover:enabled {
+    background: var(--nav-hover-bg);
+  }
+  .ask-frame .ask-icon:hover {
+    color: var(--text-primary);
+  }
+  .ask-chips button:hover:enabled {
+    background: var(--tab-current-bg);
+  }
+  :is(.ask-more, .ask-scope button):hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* The sheet sits on the tab bar and leaves the page header in view. Its lift
+   is only what the on-screen keyboard covers above that bar. */
+.ask-panel.is-sheet {
+  --ask-lift: max(0px, calc(var(--ask-keyboard, 0px) - var(--status-height)));
+  left: 0;
+  bottom: var(--ask-lift);
+  height: min(500px, 62dvh);
+  max-height: max(200px, calc(100% - 112px - var(--ask-lift)));
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  font-size: 15px;
+  transition:
+    transform var(--duration-drawer) var(--ease-drawer),
+    height var(--duration-drawer-exit) var(--ease-drawer);
+}
+.ask-panel.is-sheet.is-full {
+  height: 100%;
+}
+.ask-panel.is-sheet[data-dragging] {
+  transition: none;
+}
+@starting-style {
+  .ask-panel.is-sheet {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+}
+.is-sheet .ask-head {
+  gap: 0;
+  padding: var(--space-lg) var(--space-sm) var(--space-sm) var(--space-md);
+}
+.is-sheet .ask-head::before {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--border-control);
+  content: "";
+}
+.is-sheet .ask-heading h2 {
+  font-size: 17px;
+  line-height: 22px;
+}
+.is-sheet .ask-place {
+  font-size: 13px;
+  line-height: 18px;
+}
+.is-sheet .ask-icon {
+  width: 44px;
+  height: 44px;
+}
+.is-sheet .ask-record-title {
+  font-size: 15px;
+  line-height: 20px;
+}
+.is-sheet .ask-record-meta {
+  font-size: 13px;
+  line-height: 18px;
+}
+.is-sheet :is(.ask-chips button, .ask-more, .ask-scope button, .hum-btn) {
+  min-height: 44px;
+  font-size: 14px;
+}
+.is-sheet .ask-chips button {
+  border-radius: 22px;
+}
+.is-sheet .ask-composer textarea {
+  min-height: 44px;
+  padding-block: 11px;
+  font-size: 16px;
+}
+.is-sheet .ask-send {
+  width: 44px;
+  height: 44px;
+}
+.is-sheet .ask-note {
+  font-size: 12px;
+}
+.shell:is(.is-narrow, .has-touch-targets) .ask-restore {
+  min-height: 44px;
+}
+.shell:is(.is-narrow, .has-touch-targets) .ask-pill .ask-icon {
+  width: 44px;
+  height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-panel,
+  .ask-panel[data-glide],
+  .ask-panel.is-sheet {
+    transition: opacity var(--duration-morph-exit) ease;
+  }
+  .ask-turns > li:last-child {
+    transition: opacity var(--duration-morph-exit) ease;
+  }
+  .ask-frame :is(.ask-icon, .ask-more, .ask-send, .ask-restore):active:enabled,
+  :is(.ask-starters, .ask-records, .ask-chips) button:active:enabled {
+    transform: none;
+  }
+  @starting-style {
+    .ask-panel,
+    .ask-panel.is-sheet {
+      opacity: 0;
+      transform: none;
+    }
+    .ask-turns > li:last-child {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}

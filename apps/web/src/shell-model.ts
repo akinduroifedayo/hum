@@ -109,6 +109,7 @@ export type IconId =
   | "comment"
   | "mail"
   | "send"
+  | "sparkles"
   // Navigation icons from brand/icons (#678).
   | "pm-schedule"
   | "asset"

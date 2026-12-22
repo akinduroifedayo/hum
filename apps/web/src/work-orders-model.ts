@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type Action,
+  type AskDraft,
   allowedMoves,
   byScheduledDay,
   type ChecklistFollowUp,
@@ -542,7 +543,13 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
 }
 
 export type WorkOrderDialog =
-  | { kind: "new"; source?: WorkOrder; stepFollowUp?: ChecklistFollowUp }
+  | {
+      kind: "new";
+      source?: WorkOrder;
+      stepFollowUp?: ChecklistFollowUp;
+      /** A follow-up Ask Hum drafted, for the person to check and save (M5). */
+      draft?: AskDraft;
+    }
   | { kind: "start"; id: string }
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }

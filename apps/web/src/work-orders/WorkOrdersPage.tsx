@@ -1,4 +1,5 @@
 import type {
+  AskDraft,
   ReservationClient,
   ReservationSource,
   ShortagePurchase,
@@ -370,6 +371,10 @@ export interface WorkOrdersPageProps {
   /** Outside agents' waiting proposals, shown on the record (#572). */
   proposals?: AgentProposalsApi;
   onProposalCountsChanged?: () => void;
+  /** Ask Hum's checked draft, open in the create form until closed or saved (M5). */
+  review?: { draft: AskDraft; saved: () => void; onClose: () => void };
+  /** Asks Hum about the open work order. */
+  onAsk?: (orderId: string) => void;
 }
 
 export function WorkOrdersPage({
@@ -408,6 +413,8 @@ export function WorkOrdersPage({
   documents,
   proposals,
   onProposalCountsChanged,
+  review,
+  onAsk,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -1232,9 +1239,10 @@ export function WorkOrdersPage({
   };
 
   const mayCreate = may("planWorkOrders");
+  const reviewing = dialog === null && mayCreate ? review : undefined;
   const dialogs = (
     <WorkOrderDialogs
-      dialog={dialog}
+      dialog={reviewing ? { kind: "new", draft: reviewing.draft } : dialog}
       detail={detail}
       subTypes={subTypes}
       assets={assets}
@@ -1248,10 +1256,11 @@ export function WorkOrdersPage({
       works={works}
       online={online}
       notify={notify}
-      onClose={closeDialog}
+      onClose={reviewing ? reviewing.onClose : closeDialog}
       onNext={(next) => setDialog(next)}
       onRefused={refused}
       onCreated={(id) => {
+        reviewing?.saved();
         setShown("open");
         setQuery("");
         setOpenedFrom("elsewhere");
@@ -2022,7 +2031,8 @@ export function WorkOrdersPage({
               {mayChangePriority(order, may) ||
               planning ||
               menuEdit ||
-              menuFollowUp ? (
+              menuFollowUp ||
+              onAsk ? (
                 <MoreMenu
                   isOpen={more}
                   onOpenChange={setMore}
@@ -2039,6 +2049,7 @@ export function WorkOrdersPage({
                       ? () => openDialog({ kind: "priority", id: order.id })
                       : undefined
                   }
+                  onAsk={onAsk ? () => onAsk(order.id) : undefined}
                 />
               ) : null}
               {pinned ? null : resumeAction}
