@@ -41,7 +41,7 @@ interface Row {
   by_name: string | null;
 }
 
-/** Each publication of report `$1`: the audit trail keeps every one whole. */
+/** Each publication of report `$1`, so no transfer: the audit trail keeps every one whole. */
 const PUBLISHED = `
   SELECT (after_value ->> 'version')::int AS revision,
     after_value ->> 'name' AS name, after_value -> 'definition' AS definition,
@@ -50,7 +50,9 @@ const PUBLISHED = `
     created_at AS at, actor_name AS by_name
   FROM audit_entry
   WHERE table_name = 'report' AND record_id = $1
-    AND action IN ('create', 'update')`;
+    AND action IN ('create', 'update')
+    AND (before_value IS NULL
+      OR before_value ->> 'person_id' = after_value ->> 'person_id')`;
 
 function versionOf(row: Row): ReportVersion {
   const { revision, name } = row;

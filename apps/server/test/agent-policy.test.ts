@@ -38,6 +38,7 @@ const SERVICES = [
   "backlogViews",
   "reportBuilder",
   "reportLibrary",
+  "reportOwnership",
   "reportRuns",
   "reportSharing",
   "reportVersions",

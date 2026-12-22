@@ -21,7 +21,11 @@ export type ReportField =
   | "favorite"
   | "tags"
   | "folder"
-  | "opened";
+  | "opened"
+  | "report"
+  | "actor"
+  | "event"
+  | "cursor";
 
 /** A definition Hum can't keep whole: refused, never repaired. */
 export class ReportProblem extends SessionViewError {

@@ -95,6 +95,7 @@ export * from "./report-builder.ts";
 export * from "./report-connections.ts";
 export * from "./report-edits.ts";
 export * from "./report-library.ts";
+export * from "./report-ownership.ts";
 export * from "./report-pages.ts";
 export * from "./report-sharing.ts";
 export * from "./report-versions.ts";

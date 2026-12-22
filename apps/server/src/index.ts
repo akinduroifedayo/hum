@@ -68,6 +68,7 @@ import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createReportBuilderService } from "./report-builder.ts";
 import { createReportLibraryService } from "./report-library.ts";
+import { createReportOwnershipService } from "./report-ownership.ts";
 import { createReportRuns } from "./report-runs.ts";
 import { createReportSharingService } from "./report-sharing.ts";
 import { createReportVersionsService } from "./report-versions.ts";
@@ -336,6 +337,7 @@ const services = databaseUrl
       backlogViews: createBacklogViewsService({ pool }),
       reportBuilder,
       reportLibrary: createReportLibraryService({ pool }),
+      reportOwnership: createReportOwnershipService({ pool }),
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
       reportSharing: createReportSharingService({ pool }),
       reportVersions: createReportVersionsService({

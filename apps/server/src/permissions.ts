@@ -264,6 +264,11 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/report-folders/:id/people/:personId": read,
   "DELETE /api/sites/:siteId/report-folders/:id/people/:personId": read,
   "GET /api/sites/:siteId/report-folders/:id/reports/:reportId/rights": read,
+  // An Admin gives a report whose owner left a new one, and searches what
+  // happened to reports and to who may open them (`report-ownership.ts`).
+  "GET /api/sites/:siteId/report-transfers": people,
+  "PUT /api/sites/:siteId/report-transfers/:id": people,
+  "GET /api/sites/:siteId/report-activity": people,
   "GET /api/sites/:siteId/pm-compliance": read,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "PUT /api/sites/:siteId/pm-compliance-target": {
