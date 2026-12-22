@@ -4,6 +4,10 @@ import {
   addDays,
   type Backlog,
   backlogCopy,
+  backlogJudgement,
+  type CrewHomeView,
+  type CrewMemberRow,
+  type CrewOrder,
   dayLabel,
   filterRequests,
   hasPersonalList,
@@ -23,6 +27,7 @@ import {
   weekStartOf,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { SiteMeasure } from "@hum/session/site-performance";
 import { complianceCopy, rangeText } from "../pm-compliance/copy.ts";
 import { look, PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
@@ -33,6 +38,8 @@ import {
 } from "../work-orders/model.ts";
 import type { CrewTime } from "../work-orders/store.ts";
 import { type BacklogAges, backlogAges } from "./backlog-ages.ts";
+import type { SiteRank } from "./phone-home.ts";
+import { blockedText } from "./stores.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
 // which groups a person's Home shows, in what order, in what state, and
@@ -81,7 +88,17 @@ export interface CrewMember {
   /** What the member's chip shows after the name. */
   statusText: string;
   label: string;
+  /** Where their running work is. */
+  place: string | null;
+  /** When their timer started, in epoch milliseconds, once Hum confirms it. */
+  startedAt: number | null;
+  blocked: WorkRow[];
+  /** Their work not started, soonest first, without the blocked jobs. */
+  upcoming: WorkRow[];
 }
+
+/** The read behind each member's time and jobs. `none`: there isn't one here. */
+export type CrewDetailState = "none" | "loading" | "failed" | "ready";
 
 export interface CrewStrip {
   id: string;
@@ -163,7 +180,16 @@ export interface ReviewRow {
 }
 
 export type RoleSection =
-  | { kind: "crew"; state: SectionState; crews: CrewStrip[] }
+  | {
+      kind: "crew";
+      state: SectionState;
+      crews: CrewStrip[];
+      detail: CrewDetailState;
+      /** When the jobs were read, while they can't be refreshed. */
+      staleSince: string | null;
+    }
+  /** The Manager's largest miss, where no group below already draws it. */
+  | { kind: "siteLead"; measure: SiteMeasure; lifted: boolean }
   | { kind: "week"; state: SectionState; week: WeekView | null }
   | {
       kind: "requests";
@@ -200,6 +226,9 @@ export type RoleSection =
       note: "offline" | "failed" | null;
       /** Null when this phone can't date the jobs, so no chart is drawn. */
       ages: BacklogAges | null;
+      lifted: boolean;
+      /** A miss keeps its words but not its amber: something else leads. */
+      neutral: boolean;
     }
   | { kind: "existing" };
 
@@ -249,6 +278,10 @@ export interface RoleTodayInput {
   /** PM compliance at the start range (#523), where the phone reads it. */
   pmCompliance?: Slot<PmComplianceAnswer> | null;
   backlog?: Slot<Backlog> | null;
+  /** The ranking over all six measures, where the phone reads it. */
+  site?: SiteRank | undefined;
+  /** The crew's time and jobs, already judged by the rights held now. */
+  crewWork?: CrewHomeView | null;
   workOrders: {
     orders: readonly WorkOrder[];
     schedule: PhoneSchedule;
@@ -368,7 +401,12 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   if (mine.includes("Supervisor") && work) {
     const crews = crewsOf(input, work);
     if (crews.length > 0) {
-      sections.push({ kind: "crew", state: state ?? stale(input.sync), crews });
+      sections.push({
+        kind: "crew",
+        state: state ?? stale(input.sync),
+        crews,
+        ...crewDetailOf(input),
+      });
       const shiftIds = new Set(
         work.schedule.crews
           .filter((crew) => crews.some((c) => c.id === crew.id))
@@ -423,7 +461,34 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     measured && input.backlog?.status !== "gone"
       ? (input.backlog ?? null)
       : null;
-  // A Supervisor's Home leads with the jobs to review, then the measures (M5).
+  const backlogMisses =
+    backlogSlot?.saved != null &&
+    backlogJudgement(
+      backlogSlot.saved.value.orders,
+      backlogSlot.saved.value.limits,
+      "whole_site",
+    ).lead !== null;
+  const site = measured && mine.includes("Manager") ? input.site : undefined;
+  const led: SiteMeasure | null =
+    site?.lead ??
+    (compliance?.tone === "amber"
+      ? "pm_compliance"
+      : backlogMisses
+        ? "backlog"
+        : null);
+  const drawnBelow =
+    (site?.lead === "pm_compliance" && compliance !== null) ||
+    (site?.lead === "backlog" && backlogSlot !== null);
+  const siteLead = site?.lead && !drawnBelow ? site.lead : null;
+  const leadIsCurrent =
+    siteLead !== null ||
+    (led === "backlog"
+      ? backlogMisses && backlogSlot?.status === "ok"
+      : compliance?.lifted === true);
+  const offTarget = site
+    ? site.lifts && input.sync.online && leadIsCurrent
+    : compliance?.lifted === true;
+  // A Supervisor's jobs to review come before the measures (M5).
   const review = sections.find((section) => section.kind === "review");
   const reviewLeads =
     !mine.includes("Manager") &&
@@ -432,37 +497,52 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   const reviewLifts = reviewLeads && review.rows.length > 0;
   const lift = liftOf([
     ...personal,
-    ...(compliance?.lifted && !reviewLifts ? (["offTarget"] as const) : []),
+    ...(offTarget && !reviewLifts ? (["offTarget"] as const) : []),
     ...(reviewLifts ? (["approval"] as const) : []),
   ]);
   const dated =
     planner || sections.some((s) => s.kind === "crew" || s.kind === "review");
   const period = rangeText(PM_COMPLIANCE_START);
   const measures: RoleSection[] = [];
+  if (siteLead)
+    measures.push({
+      kind: "siteLead",
+      measure: siteLead,
+      lifted: lift === "offTarget",
+    });
   if (compliance)
     measures.push({
       ...compliance,
-      lifted: lift === "offTarget",
-      tone: lift === "personalWork" ? null : compliance.tone,
+      lifted: lift === "offTarget" && led === "pm_compliance",
+      tone:
+        lift === "personalWork" ||
+        (compliance.tone === "amber" && led !== "pm_compliance")
+          ? null
+          : compliance.tone,
       period: dated ? period : null,
     });
-  if (backlogSlot)
-    measures.push(
-      backlogOf(backlogSlot, input.sync.online, (answer) =>
+  if (backlogSlot) {
+    const backlog: RoleSection = {
+      ...backlogOf(backlogSlot, input.sync.online, (answer) =>
         work && input.sync.syncedAt !== null
           ? backlogAges(answer.orders, work.orders, today, input.timeZone)
           : null,
       ),
-    );
-  if (reviewLeads) {
-    sections.splice(sections.indexOf(review), 1);
-    sections.unshift({ ...review, lifted: lift === "approval" }, ...measures);
-  } else
-    sections.splice(
-      plate && sections[0]?.kind === "crew" ? 1 : 0,
-      0,
-      ...measures,
-    );
+      lifted: lift === "offTarget" && led === "backlog",
+      neutral: lift === "personalWork" || led !== "backlog",
+    };
+    if (site?.lead === "backlog") measures.unshift(backlog);
+    else measures.push(backlog);
+  }
+  if (reviewLeads) sections.splice(sections.indexOf(review), 1);
+  const underCrew =
+    sections[0]?.kind === "crew" && (plate || !mine.includes("Manager"));
+  sections.splice(
+    underCrew ? 1 : 0,
+    0,
+    ...(reviewLeads ? [{ ...review, lifted: lift === "approval" }] : []),
+    ...measures,
+  );
 
   const facts = [
     input.siteName,
@@ -521,7 +601,7 @@ function backlogOf(
   { saved, status }: Slot<Backlog>,
   online: boolean,
   agesOf: (answer: Backlog) => BacklogAges | null,
-): Extract<RoleSection, { kind: "backlog" }> {
+): Omit<Extract<RoleSection, { kind: "backlog" }>, "lifted" | "neutral"> {
   const failed = status === "failed";
   if (!saved)
     return {
@@ -596,7 +676,7 @@ export interface PendingText {
  * `Connect to Hum to load {thing}.` Null in any other state.
  */
 export function pendingText(
-  kind: Exclude<RoleSectionKind, "existing">,
+  kind: Exclude<RoleSectionKind, "existing" | "siteLead">,
   state: SectionState,
 ): PendingText | null {
   const thing =
@@ -621,6 +701,47 @@ function stale(sync: RoleTodayInput["sync"]): SectionState {
   return !sync.online || sync.syncError ? "offline-cached" : "ready";
 }
 
+function crewDetailOf({ crewWork, sync }: RoleTodayInput): {
+  detail: CrewDetailState;
+  staleSince: string | null;
+} {
+  if (!crewWork) return { detail: "none", staleSince: null };
+  if (crewWork.state === "ready")
+    return {
+      detail: "ready",
+      staleSince: crewWork.stale || !sync.online ? crewWork.as_of : null,
+    };
+  return {
+    detail: crewWork.state === "expired" ? "failed" : crewWork.state,
+    staleSince: null,
+  };
+}
+
+const placeText = (parts: readonly (string | null | undefined)[]) =>
+  [...new Set(parts.filter(Boolean))].join(" · ") || null;
+
+function memberJobs(
+  row: CrewMemberRow | undefined,
+): Pick<CrewMember, "blocked" | "upcoming"> {
+  const blocked = row?.blocked ?? [];
+  const stuck = new Set(blocked.map(({ order }) => order.id));
+  const place = (order: CrewOrder) => placeText([order.asset, order.location]);
+  return {
+    blocked: blocked.map((each) =>
+      workRow(each.order, [blockedText(each), place(each.order)]),
+    ),
+    upcoming: (row?.upcoming ?? [])
+      .filter(({ id }) => !stuck.has(id))
+      .map((order) =>
+        workRow(
+          order,
+          [order.scheduled_start_time, place(order)],
+          order.scheduled_day ? dayLabel(order.scheduled_day) : undefined,
+        ),
+      ),
+  };
+}
+
 function crewsOf(
   input: RoleTodayInput,
   work: NonNullable<RoleTodayInput["workOrders"]>,
@@ -643,6 +764,15 @@ function crewsOf(
   // hold or Complete, withholds both Free and the work order (#861).
   const running = time?.running ?? null;
   const byId = new Map(orders.map((order) => [order.id, order]));
+  const shared =
+    input.crewWork?.state === "ready"
+      ? input.crewWork.groups.find((group) => group.kind === "crew")
+      : undefined;
+  const rows = new Map(
+    shared?.crews.flatMap(({ members }) =>
+      members.map((member) => [member.person_id, member] as const),
+    ),
+  );
   return crews.map((crew) => ({
     id: crew.id,
     name: crew.name,
@@ -663,6 +793,10 @@ function crewsOf(
           : status.kind === "free"
             ? words.free
             : words.unknown;
+      const row = rows.get(id);
+      const own = row?.status;
+      const timed =
+        own?.kind === "working" && own.order.id === order?.id ? own : null;
       return [
         {
           id,
@@ -671,6 +805,14 @@ function crewsOf(
           status,
           statusText,
           label: `${person.name}, ${statusText}`,
+          place: order
+            ? placeText([
+                work.placeName?.(order) ?? timed?.order.asset,
+                timed?.order.location,
+              ])
+            : null,
+          startedAt: timed ? input.now.getTime() - timed.elapsed_ms : null,
+          ...memberJobs(row),
         },
       ];
     }),
@@ -795,7 +937,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
 }
 
 function workRow(
-  order: WorkOrder,
+  order: Pick<WorkOrder, "id" | "code" | "title">,
   meta: (string | null)[],
   plannedDay?: string,
 ): WorkRow {

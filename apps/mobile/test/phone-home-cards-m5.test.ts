@@ -4,8 +4,9 @@ import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { isCompact } from "../src/home/arrange.ts";
 import * as ages from "../src/home/backlog-ages.ts";
-import type { WidgetFace } from "../src/home/figures.ts";
-import type { ReviewRow } from "../src/home/role-today.ts";
+import { GROUPS_SHOWN, type WidgetFace } from "../src/home/figures.ts";
+import type { CrewMember, ReviewRow } from "../src/home/role-today.ts";
+import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import { unbroken } from "../src/work-orders/model.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -158,6 +159,102 @@ for (const platform of ["ios", "android"] as const) {
       run(readout.props.onPress);
       run(press(show(), /^Open Backlog$/).props.onPress);
       assert.deepEqual(opened, ["2", "backlog"]);
+    });
+
+    it("unfolds how Backlog is counted", () => {
+      const mounted = mount(
+        world(platform),
+        "home/HomeCards.tsx",
+        "BacklogCard",
+        shared,
+      );
+      const show = () =>
+        last(
+          mounted.show(() => ({
+            answer,
+            ages: dated,
+            onOpenWorkOrder: () => {},
+            onOpenBacklog: () => {},
+            notes: null,
+          })),
+        );
+      const folded = show();
+      assert.ok(!said(folded).includes("Definition words."));
+      run(press(folded, /How this is counted$/).props.onPress);
+      assert.ok(said(show()).includes("Definition words."));
+    });
+
+    it("shows every group behind a measure, not only the first six", () => {
+      const groups = Array.from({ length: 8 }, (_, at) => ({
+        key: `g${at}`,
+        label: `Asset ${at}`,
+        values: `${at} h`,
+      }));
+      const mounted = mount(
+        world(platform),
+        "home/HomePanels.tsx",
+        "GroupRows",
+        { ...shared, GROUPS_SHOWN },
+        ["home/HomeCards.tsx"],
+      );
+      const show = () => last(mounted.show(() => ({ groups })));
+      const first = show();
+      assert.ok(!said(first).includes("Asset 7"));
+      run(press(first, /^Show all 8$/).props.onPress);
+      assert.ok(said(show()).includes("Asset 7"));
+    });
+
+    it("opens a crew member's job, then the ones stuck and next", () => {
+      const opened: string[] = [];
+      const jobRow = (id: string) => ({
+        id,
+        code: `WO-${id}`,
+        title: `Job ${id}`,
+        meta: [],
+        label: `WO-${id}, Job ${id}`,
+      });
+      const member: CrewMember = {
+        id: "p1",
+        name: "Ash Moreno",
+        initial: "A",
+        status: { kind: "working", orderId: "1", code: "WO-1" },
+        statusText: "WO-1",
+        label: "Ash Moreno, WO-1",
+        place: "Filler F-1",
+        startedAt: 0,
+        blocked: [jobRow("2")],
+        upcoming: [jobRow("3")],
+      };
+      const mounted = mount(
+        world(platform),
+        "home/RoleTodayScreen.tsx",
+        "MemberRow",
+        {
+          ...shared,
+          formatPhoneDuration,
+          MetaLine: stub("MetaLine"),
+          RecordTag: stub("RecordTag"),
+        },
+        ["home/HomeCards.tsx"],
+      );
+      const show = () =>
+        last(
+          mounted.show(() => ({
+            member,
+            now: 45 * 60_000,
+            onOpen: (id: string) => opened.push(id),
+          })),
+        );
+      const drawn = show();
+      const job = press(drawn, /^Ash Moreno, WO-1, 45 min, Filler F-1$/);
+      assert.ok(frame(job.node).height >= targets[platform]);
+      run(job.props.onPress);
+      const more = press(drawn, /^Ash Moreno, 1 blocked · 1 next$/);
+      assert.ok(frame(more.node).height >= targets[platform]);
+      run(more.props.onPress);
+      run(press(show(), /^WO-2, Job 2$/).props.onPress);
+      run(press(show(), /^WO-3, Job 3$/).props.onPress);
+      assert.deepEqual(opened, ["1", "2", "3"]);
     });
 
     it("asks about the backlog only where Ask Hum is offered", () => {

@@ -4,6 +4,7 @@ import {
   backlogCopy,
   can,
   countUnread,
+  crewHomeView,
   currentSite,
   flagsScope,
   humMarkTiles,
@@ -85,7 +86,7 @@ import {
   type LeadReport,
   leadOn,
 } from "../flags/tip.ts";
-import { HomePanels } from "../home/HomePanels";
+import { HomePanels, SiteLeadCard } from "../home/HomePanels";
 import { HomeEditButton } from "../home/HomeWidgets";
 import { backToHome, type HomeLeft, homeOffset } from "../home/leaving.ts";
 import type { PhoneHome } from "../home/phone-home.ts";
@@ -100,6 +101,8 @@ import {
   type HomeOpeners,
   useBacklogAskFrom,
   useBacklogBefore,
+  useHomeMonitor,
+  useSiteRank,
 } from "../home/usePhoneHome.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
@@ -1377,6 +1380,8 @@ function Frame({
   useComplianceStore(reportsOverview?.exporter ?? null);
   const backlogBefore = useBacklogBefore(phoneHome);
   const backlogAskFrom = useBacklogAskFrom(phoneHome);
+  const homeMonitor = useHomeMonitor(phoneHome);
+  const homeSiteRank = useSiteRank(phoneHome);
   const homeScroll = useRef(0);
   const [homeLeft, setHomeLeft] = useState<HomeLeft | null>(null);
 
@@ -2341,6 +2346,7 @@ function Frame({
     />
   ) : null;
   // Today by role (#861): each duty's groups, from what the phone holds.
+  const homeNow = new Date();
   const roleInput: RoleTodayInput | null =
     tab === "home"
       ? {
@@ -2349,7 +2355,16 @@ function Frame({
           personId: workOrders?.personId ?? "",
           siteName: site.name,
           timeZone: site.time_zone,
-          now: new Date(),
+          now: homeNow,
+          site: homeSiteRank,
+          crewWork:
+            homeMonitor &&
+            crewHomeView({
+              session,
+              monitor: homeMonitor,
+              surface: "phone",
+              now: homeNow,
+            }),
           may: workOrders?.may ?? ((action) => mayHere(session, action)),
           sync: {
             syncedAt,
@@ -2446,6 +2461,17 @@ function Frame({
     onRetryBacklog: () => {
       void backlog?.load();
     },
+    onRetryCrew: phoneHome
+      ? () => void phoneHome.monitor.retry("crew")
+      : undefined,
+    siteLead: (lifted: boolean) =>
+      phoneHome?.site ? (
+        <SiteLeadCard
+          site={phoneHome.site}
+          lifted={lifted}
+          onOpenWorkOrder={openHomeOrder}
+        />
+      ) : null,
   };
   const badges = tabBadges(layout, tabBadge);
   const openScreen = (id: ScreenId) => {

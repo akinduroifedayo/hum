@@ -157,18 +157,48 @@ export function figureRow(figure: SiteFigure, fresh: boolean): FigureRow {
   };
 }
 
-/** The largest miss first, without the measures Home already shows above. */
+/**
+ * The largest miss first, without the measures Home already shows above.
+ * Where one figure leads, it alone is amber.
+ */
 export function measureRows(
   view: Pick<SiteHomeView, "lead" | "measures" | "status">,
   shown: readonly SiteMeasure[],
 ): MeasureRow[] {
-  return [...(view.lead ? [view.lead] : []), ...view.measures]
+  const { lead, measures, status } = view;
+  return [...(lead ? [lead] : []), ...measures]
     .filter(({ measure }) => !shown.includes(measure))
     .map(({ measure, figures }) => ({
       measure,
-      figures: figures.map((each) => figureRow(each, view.status === "ready")),
+      figures: figures.map((each) => {
+        const row = figureRow(each, status === "ready");
+        return lead && lead.leading !== row.id && row.tone === "amber"
+          ? { ...row, tone: null }
+          : row;
+      }),
     }));
 }
+
+/** The leading measure on its own; neutral while something else has the lift. */
+export function leadRow(
+  view: Pick<SiteHomeView, "lead" | "status">,
+  lifted: boolean,
+): MeasureRow | null {
+  const [row] = measureRows({ ...view, measures: [] }, []);
+  if (!row) return null;
+  return lifted
+    ? row
+    : {
+        ...row,
+        figures: row.figures.map((figure) => ({ ...figure, tone: null })),
+      };
+}
+
+/** How a measure is worked out, each sentence once. */
+export const definitionText = ({
+  figures,
+}: Pick<SiteBreakdown, "figures">): string =>
+  [...new Set(figures.flatMap(({ definition }) => definition))].join(" ");
 
 export interface BreakdownRow {
   key: string;

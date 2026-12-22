@@ -23,9 +23,12 @@ import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { codeOf, unbroken } from "../work-orders/model.ts";
 import {
+  type BreakdownRow,
   breakdownRows,
+  definitionText,
   type FigureRow,
   GROUPS_SHOWN,
+  leadRow,
   type MeasureRow,
   measureRows,
 } from "./figures.ts";
@@ -74,13 +77,18 @@ export function HomePanels({
     home.monitor.current,
   );
   const held = session.rolesAt[session.currentSiteCode] ?? [];
-  const above: SiteMeasure[] = sections.flatMap(({ kind }) =>
-    kind === "pmCompliance"
-      ? (["pm_compliance"] as const)
-      : kind === "backlog"
-        ? (["backlog"] as const)
-        : [],
-  );
+  const above = sections.flatMap((section): SiteMeasure[] => {
+    switch (section.kind) {
+      case "pmCompliance":
+        return ["pm_compliance"];
+      case "backlog":
+        return ["backlog"];
+      case "siteLead":
+        return [section.measure];
+      default:
+        return [];
+    }
+  });
   return (
     <View style={styles.stack}>
       {edit}
@@ -294,6 +302,44 @@ function BlockedCards({
   );
 }
 
+const toggleBreakdown = (
+  site: NonNullable<PhoneHome["site"]>,
+  measure: SiteMeasure,
+) =>
+  site.state().breakdown?.measure === measure
+    ? site.closeBreakdown()
+    : void site.openBreakdown(measure);
+
+/** The Manager's largest miss, taken out of the site's group. */
+export function SiteLeadCard({
+  site,
+  lifted,
+  onOpenWorkOrder,
+}: {
+  site: NonNullable<PhoneHome["site"]>;
+  lifted: boolean;
+  onOpenWorkOrder: (id: string) => void;
+}) {
+  const view = siteHomeView(useSyncExternalStore(site.subscribe, site.state));
+  const row = leadRow(view, lifted);
+  const title = row?.figures[0]?.label;
+  if (!row || !title) return null;
+  const { breakdown } = view;
+  return (
+    <HomeCard title={title} lifted={lifted}>
+      <Measure
+        row={row}
+        title={title}
+        first
+        open={breakdown?.measure === row.measure ? breakdown : null}
+        onToggle={() => toggleBreakdown(site, row.measure)}
+        onRetry={() => void site.openBreakdown(row.measure)}
+        onOpenWorkOrder={onOpenWorkOrder}
+      />
+    </HomeCard>
+  );
+}
+
 function SiteCards({
   site,
   above,
@@ -336,11 +382,7 @@ function SiteCards({
               row={row}
               first={index === 0}
               open={breakdown?.measure === row.measure ? breakdown : null}
-              onToggle={() =>
-                breakdown?.measure === row.measure
-                  ? site.closeBreakdown()
-                  : void site.openBreakdown(row.measure)
-              }
+              onToggle={() => toggleBreakdown(site, row.measure)}
               onRetry={() => void site.openBreakdown(row.measure)}
               onOpenWorkOrder={onOpenWorkOrder}
             />
@@ -407,6 +449,7 @@ type Breakdown = NonNullable<ReturnType<typeof siteHomeView>["breakdown"]>;
 
 function Measure({
   row,
+  title,
   first,
   open,
   onToggle,
@@ -414,6 +457,8 @@ function Measure({
   onOpenWorkOrder,
 }: {
   row: MeasureRow;
+  /** The card's title, so its own figure doesn't repeat it. */
+  title?: string;
   first: boolean;
   open: Breakdown | null;
   onToggle: () => void;
@@ -431,7 +476,11 @@ function Measure({
       >
         <View style={styles.rowText}>
           {row.figures.map((figure) => (
-            <Figure key={figure.id} figure={figure} />
+            <Figure
+              key={figure.id}
+              figure={figure}
+              titled={figure.label === title}
+            />
           ))}
         </View>
         <View style={open ? styles.flip : undefined}>
@@ -461,18 +510,24 @@ const figureSpoken = (figure: FigureRow) =>
     .filter(Boolean)
     .join(", ");
 
-function Figure({ figure }: { figure: FigureRow }) {
+function Figure({ figure, titled }: { figure: FigureRow; titled: boolean }) {
   const { colors } = useShell();
   const target = [figure.target, figure.state].filter(Boolean).join(" · ");
   const more = [figure.change, ...figure.notes].filter(Boolean).join(" · ");
   return (
     <View style={styles.figure}>
       <View style={styles.figureTop}>
-        <HumText type="body" color={colors.textSecondary} style={styles.shrink}>
-          {figure.label}
-        </HumText>
+        {titled ? null : (
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {figure.label}
+          </HumText>
+        )}
         <HumText
-          type="title-section"
+          type={titled ? "large-title" : "title-section"}
           color={colors.textPrimary}
           style={styles.tabular}
         >
@@ -500,8 +555,14 @@ function BreakdownBody({
 }) {
   const { colors } = useShell();
   const groups = value ? breakdownRows(value) : [];
+  const definition = value ? definitionText(value) : "";
   return (
     <View style={styles.breakdown}>
+      {definition ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {definition}
+        </HumText>
+      ) : null}
       {value === null && status === "loading" ? (
         <HumText type="body" color={colors.textSecondary}>
           {t("mobile.home.m5.widgets.loading")}
@@ -518,7 +579,28 @@ function BreakdownBody({
           {t("mobile.home.m5.site.noGroups")}
         </HumText>
       ) : null}
-      {groups.slice(0, GROUPS_SHOWN).map((group) => (
+      {groups.length > 0 ? <GroupRows groups={groups} /> : null}
+      {value && value.jobs.length > 0 ? (
+        <PanelRows
+          rows={value.jobs.map((job) => ({
+            key: job.id,
+            code: codeOf(job),
+            title: job.title,
+            facts: [],
+            onPress: () => onOpenWorkOrder(job.id),
+          }))}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function GroupRows({ groups }: { groups: readonly BreakdownRow[] }) {
+  const { colors } = useShell();
+  const [all, setAll] = useState(false);
+  return (
+    <View style={styles.tight}>
+      {(all ? groups : groups.slice(0, GROUPS_SHOWN)).map((group) => (
         <View key={group.key} accessible style={styles.figureTop}>
           <HumText type="body" color={colors.textPrimary} style={styles.shrink}>
             {group.label}
@@ -533,22 +615,14 @@ function BreakdownBody({
         </View>
       ))}
       {groups.length > GROUPS_SHOWN ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.home.m5.showing", {
-            shown: GROUPS_SHOWN,
-            total: groups.length,
-          })}
-        </HumText>
-      ) : null}
-      {value && value.jobs.length > 0 ? (
-        <PanelRows
-          rows={value.jobs.map((job) => ({
-            key: job.id,
-            code: codeOf(job),
-            title: job.title,
-            facts: [],
-            onPress: () => onOpenWorkOrder(job.id),
-          }))}
+        <HomeLink
+          label={
+            all
+              ? t("mobile.home.m5.backlog.fewer")
+              : t("mobile.home.m5.backlog.showAll", { count: groups.length })
+          }
+          expanded={all}
+          onPress={() => setAll(!all)}
         />
       ) : null}
     </View>

@@ -4308,6 +4308,8 @@ export const mobile = {
     other: "{count} short",
   },
   "mobile.home.m5.stores.receipts": "Deliveries to receive",
+  "mobile.home.m5.crew.next": "{count} next",
+  "mobile.home.m5.crew.blocked": "{count} blocked",
   "mobile.home.m5.blocked.title": "{crew}: blocked work",
   "mobile.home.m5.blocked.quiet": "No blocked work orders",
   "mobile.home.m5.blocked.failed": "Couldn’t load blocked work",

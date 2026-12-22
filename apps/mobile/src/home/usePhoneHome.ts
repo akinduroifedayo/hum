@@ -1,4 +1,5 @@
-import type { Session, ShortageAccess } from "@hum/session";
+import type { MonitorState, Session, ShortageAccess } from "@hum/session";
+import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import type { ArrangeLoss } from "./arrange.ts";
@@ -11,6 +12,8 @@ import {
   openPhoneHome,
   type PhoneHome,
   phoneHomeKey,
+  type SiteRank,
+  siteRank,
 } from "./phone-home.ts";
 
 /** The shell's own screens for a Storekeeper's rows. One left out isn't offered. */
@@ -34,7 +37,27 @@ const nothing = {
   subscribe: () => () => {},
   before: () => null,
   askFrom: () => undefined,
+  state: () => null,
 };
+
+/** What Home's monitor holds now, for the crew's jobs. */
+export function useHomeMonitor(home: PhoneHome | null): MonitorState | null {
+  const monitor = home?.monitor;
+  return useSyncExternalStore<MonitorState | null>(
+    monitor?.subscribe ?? nothing.subscribe,
+    monitor?.current ?? nothing.state,
+  );
+}
+
+/** `siteRank`, kept current; undefined where this person has none. */
+export function useSiteRank(home: PhoneHome | null): SiteRank | undefined {
+  const site = home?.site;
+  const state = useSyncExternalStore<SiteHomeState | null>(
+    site?.subscribe ?? nothing.subscribe,
+    site?.state ?? nothing.state,
+  );
+  return state ? siteRank(state) : undefined;
+}
 
 /** The Backlog count Hum recorded for the date it compares with, once read. */
 export function useBacklogBefore(home: PhoneHome | null): number | null {

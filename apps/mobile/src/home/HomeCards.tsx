@@ -3,6 +3,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type Backlog,
+  backlogCopy,
   backlogJudgement,
   backlogLabourText,
   backlogMissingText,
@@ -104,19 +105,22 @@ export function HomeCard({
 
 export function HomeLink({
   label,
+  spoken = label,
   icon,
   expanded,
   onPress,
 }: {
   label: string;
-  icon?: IconName;
+  /** The accessible name, where the words shown need their row's. */
+  spoken?: string;
+  icon?: IconName | undefined;
   expanded?: boolean;
   onPress: () => void;
 }) {
   const { colors, platform } = useShell();
   return (
     <Press
-      label={label}
+      label={spoken}
       state={expanded === undefined ? undefined : { expanded }}
       onPress={onPress}
       style={[styles.link, { minHeight: touchTarget[platform].size }]}
@@ -133,6 +137,26 @@ export function HomeLink({
         <Icon name="chevron-right" size={14} color={colors.focus} />
       )}
     </Press>
+  );
+}
+
+function Definition({ measure, text }: { measure: string; text: string }) {
+  const { colors } = useShell();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <HomeLink
+        label={backlogCopy.howCounted}
+        spoken={`${measure}, ${backlogCopy.howCounted}`}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {text}
+        </HumText>
+      ) : null}
+    </View>
   );
 }
 
@@ -277,6 +301,7 @@ function ReviewItem({
 
 export function ComplianceCard({
   site,
+  definition,
   period,
   tone,
   lifted,
@@ -284,6 +309,7 @@ export function ComplianceCard({
   notes,
 }: {
   site: PmComplianceAnswer["site"];
+  definition: PmComplianceAnswer["definition"];
   period: string | null;
   tone: "amber" | "clear" | null;
   lifted: boolean;
@@ -327,6 +353,12 @@ export function ComplianceCard({
         </HumText>
       )}
       <StateLine state={site.state} tone={tone} />
+      <Definition
+        measure={complianceCopy.title}
+        text={[definition.metric, definition.target, definition.route]
+          .filter(Boolean)
+          .join(" ")}
+      />
       <HomeLink label={complianceCopy.openReport} onPress={onOpen} />
       {notes}
     </HomeCard>
@@ -394,6 +426,8 @@ export function BacklogCard({
   answer,
   ages,
   before = null,
+  lifted = false,
+  neutral = false,
   onOpenWorkOrder,
   onOpenBacklog,
   onAsk,
@@ -403,6 +437,9 @@ export function BacklogCard({
   ages: BacklogAges;
   /** The count Hum recorded for the date it compares with, when it has one. */
   before?: number | null;
+  lifted?: boolean;
+  /** A miss without its amber: something else leads. */
+  neutral?: boolean;
   onOpenWorkOrder: (id: string) => void;
   onOpenBacklog: () => void;
   onAsk?: (() => void) | undefined;
@@ -429,14 +466,18 @@ export function BacklogCard({
           ? t("mobile.home.m5.backlog.up", { before })
           : t("mobile.home.m5.backlog.down", { before });
   return (
-    <HomeCard title={t("mobile.home.m5.backlog.title")}>
+    <HomeCard title={t("mobile.home.m5.backlog.title")} lifted={lifted}>
       <Reading
         value={String(count)}
         text={[t("mobile.home.m5.backlog.open", { count }), change]
           .filter(Boolean)
           .join(", ")}
       />
-      <BacklogLimits orders={orders} limits={limits} />
+      <BacklogLimits orders={orders} limits={limits} neutral={neutral} />
+      <Definition
+        measure={t("mobile.home.m5.backlog.title")}
+        text={answer.definition}
+      />
       {levels.length > 1 ? (
         <Segments
           label={t("mobile.home.m5.backlog.filter")}
@@ -527,7 +568,11 @@ export function BacklogCard({
 }
 
 /** Both limits and their states, whatever is filtered below them. */
-function BacklogLimits({ orders, limits }: Pick<Backlog, "orders" | "limits">) {
+function BacklogLimits({
+  orders,
+  limits,
+  neutral,
+}: Pick<Backlog, "orders" | "limits"> & { neutral: boolean }) {
   const { colors } = useShell();
   const missing = backlogShown(orders, true).length > 0;
   const hours = [
@@ -546,14 +591,20 @@ function BacklogLimits({ orders, limits }: Pick<Backlog, "orders" | "limits">) {
               name={line.tone === "amber" ? "warning" : "check"}
               size={16}
               color={
-                line.tone === "amber" ? colors.amberText : colors.clearText
+                line.tone !== "amber"
+                  ? colors.clearText
+                  : neutral
+                    ? colors.textSecondary
+                    : colors.amberText
               }
             />
           ) : null}
           <HumText
             type="body"
             color={
-              line.tone === "amber" ? colors.amberText : colors.textSecondary
+              line.tone === "amber" && !neutral
+                ? colors.amberText
+                : colors.textSecondary
             }
             style={styles.shrink}
           >

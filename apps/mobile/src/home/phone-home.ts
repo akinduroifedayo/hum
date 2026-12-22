@@ -15,8 +15,11 @@ import {
 import {
   createSiteHome,
   type SiteHomeReads,
+  type SiteHomeState,
   siteHomeScope,
+  siteHomeView,
 } from "@hum/session/site-home";
+import type { SiteMeasure } from "@hum/session/site-performance";
 import { type ArrangeLoss, createHomeArrange } from "./arrange.ts";
 import type { HomeLayoutApi } from "./layout-api.ts";
 
@@ -113,6 +116,22 @@ export function openPhoneHome({
 }
 
 export type PhoneHome = ReturnType<typeof openPhoneHome>;
+
+/** The Manager's one ranking over all six site measures. */
+export interface SiteRank {
+  /** The largest miss, kept in place while a refresh runs or fails. */
+  lead: SiteMeasure | null;
+  /** Only a current miss may ask for Home's one lift. */
+  lifts: boolean;
+}
+
+/** Undefined for anyone whose Home ranks no site measures. */
+export function siteRank(state: SiteHomeState): SiteRank | undefined {
+  const { duty, status, lead, lifts } = siteHomeView(state);
+  return duty === "manager" && status !== "lost"
+    ? { lead: lead?.measure ?? null, lifts: lifts.includes("offTarget") }
+    : undefined;
+}
 
 /** Null without a recorded count to compare with, or while it is out of date. */
 export function backlogBefore({ widgets }: MonitorState): number | null {

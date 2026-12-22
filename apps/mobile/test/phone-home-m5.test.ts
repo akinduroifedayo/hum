@@ -5,11 +5,14 @@ import {
   type Backlog,
   type BacklogChangeAnswer,
   type BacklogOrder,
+  type CrewHomeView,
+  type CrewOrder,
   type CrewRow,
   can,
   type MonitorPin,
   type MonitorSlot,
   openingBacklogView,
+  type PmComplianceAnswer,
   type Role,
   type ShortageRow,
   type ShortageView,
@@ -17,9 +20,12 @@ import {
   type WorkOrder,
   withRole,
 } from "@hum/session";
-import type {
-  ReadSiteFigure,
-  SiteMeasure,
+import type { SiteHomeState } from "@hum/session/site-home";
+import {
+  type ReadSiteFigure,
+  SITE_FIGURE_IDS,
+  type SiteFigureId,
+  type SiteMeasure,
 } from "@hum/session/site-performance";
 import {
   backlogAges,
@@ -28,8 +34,18 @@ import {
   TILES_MAX,
   tileRows,
 } from "../src/home/backlog-ages.ts";
-import { figureRow, measureRows, widgetFace } from "../src/home/figures.ts";
-import { backlogAskFrom, phoneHomeKey } from "../src/home/phone-home.ts";
+import {
+  definitionText,
+  figureRow,
+  leadRow,
+  measureRows,
+  widgetFace,
+} from "../src/home/figures.ts";
+import {
+  backlogAskFrom,
+  phoneHomeKey,
+  siteRank,
+} from "../src/home/phone-home.ts";
 import { type RoleTodayInput, roleTodayOf } from "../src/home/role-today.ts";
 import { blockedText, storeGroups } from "../src/home/stores.ts";
 
@@ -284,6 +300,331 @@ describe("site measures on Home", () => {
       ["downtime", "cost"],
     );
   });
+});
+
+describe("a Supervisor's crew", () => {
+  const ASH = "a0000000-0000-4000-8000-000000000002";
+  const crewOrder = (id: string, over: Partial<CrewOrder> = {}): CrewOrder => ({
+    id,
+    code: `WO-${id}`,
+    title: `Job ${id}`,
+    status: "scheduled",
+    priority: 3,
+    finish_by: NOW.toISOString(),
+    scheduled_day: "2026-12-04",
+    asset: "Filler F-1",
+    location: "Line 3",
+    scheduled_start_time: "07:30",
+    hold: null,
+    unmet: [],
+    ...over,
+  });
+  const held = crewOrder("held", {
+    status: "on_hold",
+    hold: { reason: "Waiting for parts", since: NOW.toISOString() },
+  });
+  const shared = (runs: string): CrewHomeView => ({
+    state: "ready",
+    as_of: NOW.toISOString(),
+    stale: false,
+    failure: null,
+    arrangement: "stacked",
+    groups: [
+      {
+        kind: "crew",
+        crews: [
+          {
+            id: "c1",
+            name: "Line 3 crew",
+            members: [
+              {
+                person_id: ASH,
+                name: "Ash Moreno",
+                status: {
+                  kind: "working",
+                  order: crewOrder(runs),
+                  elapsed_ms: 45 * 60_000,
+                },
+                upcoming: [held, crewOrder("next")],
+                blocked: [{ order: held, reasons: ["on_hold"] }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const crewed = (
+    roles: Role[],
+    over: Partial<RoleTodayInput> = {},
+    runs = "1",
+  ) => {
+    const base = input(roles);
+    assert.ok(base.workOrders);
+    return roleTodayOf({
+      ...base,
+      workOrders: {
+        ...base.workOrders,
+        schedule: {
+          shifts: [],
+          crews: [
+            {
+              id: "c1",
+              site_id: "s1",
+              name: "Line 3 crew",
+              shift_id: null,
+              member_ids: [ME, ASH],
+              archived_at: null,
+              version: 1,
+            },
+          ],
+          people: [
+            { id: ME, name: "Rowan Pike", roles: ["Supervisor"], active: true },
+            {
+              id: ASH,
+              name: "Ash Moreno",
+              roles: ["Technician"],
+              active: true,
+            },
+          ],
+        },
+        crewTime: () => ({
+          running: new Map([[ASH, "1"]]),
+          unsettled: new Set(),
+        }),
+      },
+      crewWork: shared(runs),
+      ...over,
+    });
+  };
+  const ash = (today: ReturnType<typeof roleTodayOf>) => {
+    const crew = today.sections.find(({ kind }) => kind === "crew");
+    assert.ok(crew?.kind === "crew");
+    const member = crew.crews[0]?.members.find(({ id }) => id === ASH);
+    assert.ok(member);
+    return { crew, member };
+  };
+
+  it("sits right under the person's own work, above reviews and measures", () => {
+    for (const roles of [
+      ["Supervisor"],
+      ["Technician", "Supervisor"],
+    ] as Role[][])
+      assert.deepEqual(
+        crewed(roles, { plateInProgress: true }).sections.map(
+          ({ kind }) => kind,
+        ),
+        ["crew", "review", "backlog"],
+      );
+  });
+
+  it("says how long, where, what's stuck and what's next, each job once", () => {
+    const { member, crew } = ash(crewed(["Supervisor"]));
+    assert.equal(member.startedAt, NOW.getTime() - 45 * 60_000);
+    assert.equal(member.place, "Filler F-1 · Line 3");
+    assert.deepEqual(
+      member.blocked.map(({ id, meta }) => [id, meta]),
+      [["held", ["On hold: Waiting for parts", "Filler F-1 · Line 3"]]],
+    );
+    assert.deepEqual(
+      member.upcoming.map(({ id, plannedDay }) => [id, plannedDay]),
+      [["next", "Fri 4 Dec"]],
+    );
+    assert.equal(crew.staleSince, null);
+  });
+
+  it("gives no time for a work order the phone doesn't confirm", () => {
+    const elsewhere = ash(crewed(["Supervisor"], {}, "other"));
+    assert.equal(elsewhere.member.startedAt, null);
+    const { member, crew } = ash(
+      crewed(["Supervisor"], {
+        sync: { syncedAt: NOW.getTime(), online: false, syncError: false },
+      }),
+    );
+    assert.equal(member.status.kind, "unknown");
+    assert.deepEqual([member.startedAt, member.place], [null, null]);
+    assert.equal(crew.staleSince, NOW.toISOString());
+  });
+
+  it("tells unread jobs from none, and drops them all with the permission", () => {
+    const failed = ash(
+      crewed(["Supervisor"], {
+        crewWork: { state: "failed", failure: "failed" },
+      }),
+    );
+    assert.equal(failed.crew.detail, "failed");
+    assert.deepEqual(failed.member.blocked, []);
+    const refused = crewed(["Supervisor"], { may: () => false });
+    assert.doesNotMatch(JSON.stringify(refused), /Job held|Filler|Ash/);
+  });
+});
+
+describe("a Manager's one ranking", () => {
+  const below = {
+    status: "ok" as const,
+    saved: {
+      savedAt: NOW.getTime(),
+      value: { site: { state: "below_target" } } as PmComplianceAnswer,
+    },
+  };
+  const over = {
+    status: "ok" as const,
+    saved: {
+      savedAt: NOW.getTime(),
+      value: backlog([job("1"), job("2")], 1),
+    },
+  };
+  const ranked = (
+    lead: SiteMeasure | null,
+    more: Partial<RoleTodayInput> = {},
+    roles: Role[] = ["Manager"],
+  ) =>
+    roleTodayOf(
+      input(roles, {
+        pmCompliance: below,
+        backlog: over,
+        site: { lead, lifts: lead !== null },
+        ...more,
+      }),
+    );
+  const lifted = (today: ReturnType<typeof roleTodayOf>) =>
+    today.sections.flatMap((section) =>
+      "lifted" in section && section.lifted ? [section.kind] : [],
+    );
+  const amber = (today: ReturnType<typeof roleTodayOf>) =>
+    today.sections.flatMap((section) =>
+      (section.kind === "pmCompliance" && section.tone === "amber") ||
+      (section.kind === "backlog" && !section.neutral)
+        ? [section.kind]
+        : [],
+    );
+
+  it("leads with the largest miss, wherever its card comes from", () => {
+    for (const [lead, first, ambers] of [
+      ["pm_compliance", "pmCompliance", ["pmCompliance"]],
+      ["backlog", "backlog", ["backlog"]],
+      ["downtime", "siteLead", []],
+    ] as const) {
+      const today = ranked(lead);
+      assert.equal(today.sections[0]?.kind, first);
+      assert.equal(today.lift, "offTarget");
+      assert.deepEqual(lifted(today), [first]);
+      assert.deepEqual(amber(today), ambers);
+    }
+  });
+
+  it("gives way to active work, keeping the order", () => {
+    const today = ranked("backlog", { plateInProgress: true }, [
+      "Technician",
+      "Manager",
+    ]);
+    assert.equal(today.lift, "personalWork");
+    assert.equal(today.sections[0]?.kind, "backlog");
+    assert.deepEqual([lifted(today), amber(today)], [[], []]);
+  });
+
+  it("lifts nothing from an old ranking or offline", () => {
+    const old = ranked("downtime", {
+      site: { lead: "downtime", lifts: false },
+    });
+    const offline = ranked("downtime", {
+      sync: { syncedAt: NOW.getTime(), online: false, syncError: false },
+    });
+    for (const today of [old, offline]) {
+      assert.equal(today.lift, null);
+      assert.equal(today.sections[0]?.kind, "siteLead");
+      assert.deepEqual(lifted(today), []);
+    }
+  });
+
+  it("is ignored for someone without the role or the site's records", () => {
+    const kinds = (today: ReturnType<typeof roleTodayOf>) =>
+      today.sections.map(({ kind }) => kind);
+    assert.ok(!kinds(ranked("cost", {}, ["Supervisor"])).includes("siteLead"));
+    assert.deepEqual(kinds(ranked("cost", { may: () => false })), ["existing"]);
+  });
+
+  const state = (
+    duty: "manager" | "viewer",
+    status: SiteHomeState["performance"]["status"],
+    missed: SiteFigureId,
+  ): SiteHomeState => ({
+    duty,
+    performance: {
+      status,
+      value: {
+        site_id: "s1",
+        as_of: NOW.toISOString(),
+        range: { from: "2026-11-04", to: "2026-12-03" },
+        comparison: { from: "2026-10-05", to: "2026-11-03" },
+        figures: SITE_FIGURE_IDS.map((id) =>
+          read({
+            id,
+            target:
+              id === missed
+                ? { state: "off_target", applied: 8, entered: 8 }
+                : { state: "no_target_set" },
+          }),
+        ),
+      },
+    },
+    approvals: null,
+    breakdown: null,
+    returnTo: null,
+  });
+
+  it("keeps its lead in place through a refresh, but lifts only a current one", () => {
+    assert.deepEqual(siteRank(state("manager", "ready", "backlog_hours")), {
+      lead: "backlog",
+      lifts: true,
+    });
+    assert.deepEqual(siteRank(state("manager", "loading", "downtime")), {
+      lead: "downtime",
+      lifts: false,
+    });
+    assert.equal(siteRank(state("viewer", "ready", "downtime")), undefined);
+    assert.equal(siteRank(state("manager", "lost", "downtime")), undefined);
+  });
+});
+
+it("colors only the leading figure, and not while something else is lifted", () => {
+  const lead = {
+    measure: "backlog" as const,
+    leading: "backlog_hours" as const,
+    figures: [read({ id: "backlog_count" }), read({ id: "backlog_hours" })],
+  };
+  const view = {
+    status: "ready" as const,
+    lead,
+    measures: [{ measure: "downtime" as const, figures: [read({})] }],
+  };
+  assert.deepEqual(
+    measureRows(view, []).flatMap(({ figures }) =>
+      figures.map(({ id, tone, state }) => [id, tone, state]),
+    ),
+    [
+      ["backlog_count", null, "Off target"],
+      ["backlog_hours", "amber", "Off target"],
+      ["downtime", null, "Off target"],
+    ],
+  );
+  assert.deepEqual(
+    leadRow(view, false)?.figures.map(({ tone }) => tone),
+    [null, null],
+  );
+  assert.equal(leadRow({ ...view, lead: null }, true), null);
+});
+
+it("says each sentence of a definition once", () => {
+  assert.equal(
+    definitionText({
+      figures: [
+        read({ definition: ["Open work.", "At most 5."] }),
+        read({ definition: ["Open work.", "At most 9 h."] }),
+      ],
+    }),
+    "Open work. At most 5. At most 9 h.",
+  );
 });
 
 const slot = (
