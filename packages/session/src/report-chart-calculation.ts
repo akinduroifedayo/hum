@@ -10,7 +10,7 @@ import {
   projectReportChart,
   REPORT_MEASURES,
   type ReportChart,
-  type ReportComplianceChart,
+  type ReportDatedChart,
   type ReportMeasure,
   type ReportResult,
   reportEvidence,
@@ -267,11 +267,11 @@ export function reportCalculationDates(
 }
 
 /**
- * The periods a PM chart compares: its calculation's, or else those of the
+ * The periods a dated chart compares: its calculation's, or else those of the
  * dates it follows. Null when it compares none.
  */
 export function reportComparedDates(
-  chart: ReportComplianceChart,
+  chart: ReportDatedChart,
   clock: ReportClock,
   dashboard: ReportDates | null = null,
 ): ReportPeriodDates | null {

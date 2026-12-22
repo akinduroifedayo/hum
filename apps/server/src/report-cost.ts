@@ -9,6 +9,7 @@ import {
   type LabourSetting,
   labourAccess,
   otherCostLines,
+  type ReportCostResult,
   type ReportDates,
   type ReportResult,
   siteToday,
@@ -334,6 +335,23 @@ export async function withholdsLabour(
   );
 }
 
+/** A kept cost chart as the person may see it now, and the earlier period it compares with. */
+function costResultNow(
+  access: Pick<LabourAccess, "cost" | "no_rate">,
+  result: ReportCostResult,
+): ReportCostResult {
+  const { period } = result;
+  const previous = period?.previous;
+  return {
+    ...result,
+    cost: seenWith(access, result.cost),
+    ...(period &&
+      previous?.source === "maintenance_cost" && {
+        period: { ...period, previous: costResultNow(access, previous) },
+      }),
+  };
+}
+
 /**
  * Kept report results as the person may see them now, with the labour view used
  * (null without a cost chart); null once they can't read the site.
@@ -351,7 +369,7 @@ export async function reportResultsNow(
     may && {
       results: results.map((result) =>
         result.source === "maintenance_cost"
-          ? { ...result, cost: seenWith(may.access, result.cost) }
+          ? costResultNow(may.access, result)
           : result,
       ),
       labour: labourViewOf(may.access),

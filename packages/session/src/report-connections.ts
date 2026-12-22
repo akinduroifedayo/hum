@@ -209,30 +209,41 @@ function narrowed(result: ReportResult, pick: ReportPick): ReportResult | null {
     };
   }
   if (result.source === "asset_stops" && isReportReliabilityChart(chart)) {
-    const { target: _target, comparison: _wholeChartOnly, ...rest } = result;
+    const {
+      target: _target,
+      comparison: _wholeChartOnly,
+      period,
+      ...rest
+    } = result;
     return {
       ...rest,
       reliability: {
         ...result.reliability,
         events: reportEvidence({ ...result, chart }, pick),
       },
+      ...(period && { period: { ...period, previous: null } }),
     };
   }
   if (result.source === "maintenance_cost" && isReportCostChart(chart)) {
+    const { period, ...rest } = result;
     const { monthly_target: _target, ...cost } = result.cost;
     return {
-      ...result,
+      ...rest,
       cost: { ...cost, postings: reportEvidence({ ...result, chart }, pick) },
+      ...(period && { period: { ...period, previous: null } }),
     };
   }
-  if (result.source === "part_usage" && isReportPartsChart(chart))
+  if (result.source === "part_usage" && isReportPartsChart(chart)) {
+    const { period, ...rest } = result;
     return {
-      ...result,
+      ...rest,
       usage: {
         ...result.usage,
         movements: reportEvidence({ ...result, chart }, pick),
       },
+      ...(period && { period: { ...period, previous: null } }),
     };
+  }
   return null;
 }
 

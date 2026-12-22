@@ -10,30 +10,40 @@ import {
   REPORT_PAGE_ROWS,
   type ReportChart,
   type ReportChartDates,
-  type ReportComplianceReading,
   type ReportComplianceResult,
+  type ReportCostResult,
+  type ReportDatedChart,
   type ReportDates,
   type ReportDefinition,
   type ReportEvidenceAsk,
   type ReportEvidencePage,
+  type ReportPartsResult,
   type ReportRefusal,
+  type ReportReliabilityResult,
   type ReportResult,
+  type ReportResultPeriod,
   type ReportRun,
   type ReportRunSource,
   type ReportRunState,
+  type ReportUnavailableReason,
+  type ReportUnavailableResult,
   reportChartPeriod,
   reportComparedDates,
   reportComplianceResult,
   reportCostResult,
+  reportCostResultBefore,
   reportEvidence,
   reportEvidencePage,
   reportPartsResult,
+  reportPartsResultBefore,
   reportPeriodGap,
   reportReliabilityResult,
+  reportReliabilityResultBefore,
 } from "@hum/session";
 import {
   type ReportClock,
   type ReportEffectivePeriod,
+  type ReportPeriodDates,
   resolveReportDates,
   widgetDatesIn,
 } from "@hum/session/report-period";
@@ -348,6 +358,68 @@ export function createReportRuns({
       return { kind: "fixed", from, to };
     }
 
+    /** What a chart compares with: `read` over the earlier period, or why it has no figure. */
+    async function comparedPeriod<R extends ReportResult>(
+      chart: ReportDatedChart,
+      dates: ReportPeriodDates,
+      clock: ReportClock,
+      as_of: string,
+      read: (before: ReportEffectivePeriod) => Promise<R | null>,
+    ): Promise<ReportResultPeriod<R | ReportUnavailableResult> | null> {
+      const { answer: history } = await siteHistory(null);
+      if (!history) return null;
+      const recorded_from = history.recorded_from?.toISOString() ?? null;
+      const unavailable = (
+        reason: ReportUnavailableReason,
+      ): ReportUnavailableResult => ({
+        source: "unavailable",
+        chart,
+        as_of,
+        reason,
+      });
+      const earlier = async (): Promise<R | ReportUnavailableResult | null> => {
+        const before = dates.state === "dated" ? dates.previous : null;
+        if (!before) return unavailable("dates_not_reached");
+        const gap = reportPeriodGap(before, recorded_from);
+        return gap ? unavailable(gap) : read(before);
+      };
+      const previous = await earlier();
+      if (!previous) return null;
+      const ahead =
+        dates.state === "not_started" && reportChartPeriod(chart, dashboard);
+      return {
+        dates: ahead
+          ? resolveReportDates(
+              { period: ahead, comparison: { kind: "none" } },
+              clock,
+            )
+          : dates,
+        previous,
+      };
+    }
+
+    /** Adds the earlier period a stops, cost or parts chart's dates ask for. */
+    async function besideEarlier<
+      R extends ReportReliabilityResult | ReportCostResult | ReportPartsResult,
+    >(
+      result: R,
+      read: (before: ReportEffectivePeriod) => Promise<R | null>,
+    ): Promise<R | null> {
+      const clock = await siteClock();
+      if (!clock) return null;
+      const dates = reportComparedDates(result.chart, clock, dashboard);
+      if (!dates) return result;
+      const as_of = clock.now.toISOString();
+      const period = await comparedPeriod(
+        result.chart,
+        dates,
+        clock,
+        as_of,
+        read,
+      );
+      return period && { ...result, period };
+    }
+
     /** Adds the comparison, read with the same access and filters as the chart. */
     async function compared(
       result: ReportComplianceResult,
@@ -378,15 +450,14 @@ export function createReportRuns({
         );
       }
 
-      const before = dates.state === "dated" ? dates.previous : null;
-      const gap = before
-        ? reportPeriodGap(before, recorded_from)
-        : "dates_not_reached";
-      const previous: ReportComplianceReading | null = gap
-        ? { source: "unavailable", chart, as_of, reason: gap }
-        : ((before && readings.get(before)) ?? null);
-      const ahead =
-        dates.state === "not_started" && reportChartPeriod(chart, dashboard);
+      const period = await comparedPeriod(
+        chart,
+        dates,
+        clock,
+        as_of,
+        async (before) => readings.get(before) ?? null,
+      );
+      if (!period) return null;
       const { calculation } = chart;
       return {
         ...result,
@@ -397,15 +468,7 @@ export function createReportRuns({
               cycles: (period) => readings.get(period)?.compliance.cycles ?? [],
             }),
           }),
-        period: {
-          dates: ahead
-            ? resolveReportDates(
-                { period: ahead, comparison: { kind: "none" } },
-                clock,
-              )
-            : dates,
-          previous,
-        },
+        period,
       };
     }
 
@@ -426,25 +489,47 @@ export function createReportRuns({
       const dates = await daysOf(chart.dates);
       if (!dates) return null;
       if (isReportReliabilityChart(chart)) {
-        const { as_of, answer } = await stops({
-          dates,
-          asset_type: chart.filters.asset_type ?? null,
-        });
-        return "error" in answer
-          ? refusedChart(chart, as_of, answer)
-          : reportReliabilityResult(chart, answer);
+        const asset_type = chart.filters.asset_type ?? null;
+        const { as_of, answer } = await stops({ dates, asset_type });
+        if ("error" in answer) return refusedChart(chart, as_of, answer);
+        return besideEarlier(
+          reportReliabilityResult(chart, answer),
+          async ({ from, to, end }) => {
+            const before = await stops({
+              dates: { kind: "fixed", from, to },
+              asset_type,
+            });
+            return "error" in before.answer
+              ? null
+              : reportReliabilityResultBefore(chart, before.answer, end);
+          },
+        );
       }
       if (isReportCostChart(chart)) {
         const { as_of, answer } = await costs(dates);
-        return "error" in answer
-          ? refusedChart(chart, as_of, answer)
-          : reportCostResult(chart, answer);
+        if ("error" in answer) return refusedChart(chart, as_of, answer);
+        return besideEarlier(
+          reportCostResult(chart, answer),
+          async ({ from, to, end }) => {
+            const before = await costs({ kind: "fixed", from, to });
+            return "error" in before.answer
+              ? null
+              : reportCostResultBefore(chart, before.answer, end);
+          },
+        );
       }
       if (isReportPartsChart(chart)) {
         const { as_of, answer } = await usage(dates);
-        return "error" in answer
-          ? refusedChart(chart, as_of, answer)
-          : reportPartsResult(chart, answer);
+        if ("error" in answer) return refusedChart(chart, as_of, answer);
+        return besideEarlier(
+          reportPartsResult(chart, answer),
+          async ({ from, to, end }) => {
+            const before = await usage({ kind: "fixed", from, to });
+            return "error" in before.answer
+              ? null
+              : reportPartsResultBefore(chart, before.answer, end);
+          },
+        );
       }
       const { as_of, answer } = await cyclesIn(dates);
       return "error" in answer

@@ -319,6 +319,8 @@ export type ReportChart =
   | ReportReliabilityChart
   | ReportCostChart
   | ReportPartsChart;
+/** A chart that always covers some dates; Backlog may be live. */
+export type ReportDatedChart = Exclude<ReportChart, ReportBacklogChart>;
 
 /** What a report shows: settings only, never the records or their figures. */
 export interface ReportDefinition {
@@ -1456,6 +1458,10 @@ export interface ReportReliabilityResult {
   target?: ReliabilityTargetView;
   /** The whole chart against the days before, as it ran. */
   comparison?: ReliabilityComparison;
+  /** Left out when the dates the chart follows compare nothing. */
+  period?: ReportResultPeriod<
+    ReportReliabilityResult | ReportUnavailableResult
+  >;
   page?: ReportPage;
 }
 /** `cost` names the currency, and says when labour is left out. */
@@ -1463,12 +1469,16 @@ export interface ReportCostResult {
   source: "maintenance_cost";
   chart: ReportCostChart;
   cost: MaintenanceCost;
+  /** Left out when the dates the chart follows compare nothing. */
+  period?: ReportResultPeriod<ReportCostResult | ReportUnavailableResult>;
   page?: ReportPage;
 }
 export interface ReportPartsResult {
   source: "part_usage";
   chart: ReportPartsChart;
   usage: PartUsageReportAnswer;
+  /** Left out when the dates the chart follows compare nothing. */
+  period?: ReportResultPeriod<ReportPartsResult | ReportUnavailableResult>;
   page?: ReportPage;
 }
 export type ReportResult =
@@ -1615,6 +1625,65 @@ export const reportPartsResult = (
     ),
   },
 });
+
+const isBefore = (end: string) => {
+  const limit = Date.parse(end);
+  return (at: string) => Date.parse(at) < limit;
+};
+
+/**
+ * The chart over an earlier period, up to the instant that period ends. A
+ * matched period can end part way through a day, so no target judges it.
+ */
+export function reportReliabilityResultBefore(
+  chart: ReportReliabilityChart,
+  answer: ReliabilityAnswer,
+  end: string,
+): ReportReliabilityResult {
+  const { calendar } = answer;
+  const within = isBefore(end);
+  const {
+    target: _target,
+    comparison: _comparison,
+    ...result
+  } = reportReliabilityResult(chart, {
+    ...answer,
+    period: { ...answer.period, ends_at: end },
+    ...(calendar && {
+      calendar: {
+        ...calendar,
+        shift_runs: calendar.shift_runs.filter(({ from }) => within(from)),
+      },
+    }),
+  });
+  return result;
+}
+
+/** The same for cost. */
+export function reportCostResultBefore(
+  chart: ReportCostChart,
+  { monthly_target: _target, ...cost }: MaintenanceCost,
+  end: string,
+): ReportCostResult {
+  const within = isBefore(end);
+  return reportCostResult(chart, {
+    ...cost,
+    postings: cost.postings.filter(({ at }) => within(at)),
+  });
+}
+
+/** The same for parts. */
+export function reportPartsResultBefore(
+  chart: ReportPartsChart,
+  usage: PartUsageReportAnswer,
+  end: string,
+): ReportPartsResult {
+  const within = isBefore(end);
+  return reportPartsResult(chart, {
+    ...usage,
+    movements: usage.movements.filter(({ made_at }) => within(made_at)),
+  });
+}
 
 /** Null values are unknown, never zero. */
 export interface ReportFigure {
@@ -1931,56 +2000,46 @@ export function reportEvidence(
 /** The chart over the earlier period its result compares with, if it does. */
 export const previousReportResult = (
   result: ReportResult,
-): ReportBacklogReading | ReportComplianceReading | null =>
-  result.source === "backlog" ||
-  result.source === "pm_compliance" ||
-  result.source === "unavailable"
-    ? (result.period?.previous ?? null)
-    : null;
+): ReportResult | null => result.period?.previous ?? null;
 
 /** The result, and the one it compares with, each cut to its first `limit` rows. */
-export function firstReportPage(
-  result: ReportBacklogReading,
+export function firstReportPage<R extends ReportResult>(
+  result: R,
   limit: number,
-): ReportBacklogReading;
-export function firstReportPage(
-  result: ReportComplianceReading,
-  limit: number,
-): ReportComplianceReading;
-export function firstReportPage(
-  result: ReportResult,
-  limit: number,
-): ReportResult;
+): R;
 export function firstReportPage(
   result: ReportResult,
   limit: number,
 ): ReportResult {
   const first = firstRows(result, limit);
-  if (first.source === "pm_compliance") {
-    const { period } = first;
-    return period?.previous
-      ? {
-          ...first,
-          period: {
-            ...period,
-            previous: firstReportPage(period.previous, limit),
-          },
-        }
-      : first;
+  switch (first.source) {
+    case "backlog":
+      return { ...first, ...firstPeriod(first.period, limit) };
+    case "pm_compliance":
+      return { ...first, ...firstPeriod(first.period, limit) };
+    case "asset_stops":
+      return { ...first, ...firstPeriod(first.period, limit) };
+    case "maintenance_cost":
+      return { ...first, ...firstPeriod(first.period, limit) };
+    case "part_usage":
+      return { ...first, ...firstPeriod(first.period, limit) };
+    case "unavailable":
+      return { ...first, ...firstPeriod(first.period, limit) };
   }
-  if (first.source !== "backlog" && first.source !== "unavailable")
-    return first;
-  const { period } = first;
-  return period?.previous
+}
+
+const firstPeriod = <P extends ReportResult>(
+  period: ReportResultPeriod<P> | undefined,
+  limit: number,
+): { period?: ReportResultPeriod<P> } =>
+  period?.previous
     ? {
-        ...first,
         period: {
           ...period,
           previous: firstReportPage(period.previous, limit),
         },
       }
-    : first;
-}
+    : {};
 
 /** A result that fits stays as it is. */
 function firstRows(result: ReportResult, limit: number): ReportResult {
@@ -2295,18 +2354,14 @@ export function parseReportEvidencePage(body: unknown): ReportEvidencePage {
   }
 }
 
-const isBacklogReading = (
-  result: ReportResult,
-): result is ReportBacklogReading =>
-  result.source === "backlog" || result.source === "unavailable";
-const isComplianceReading = (
-  result: ReportResult,
-): result is ReportComplianceReading =>
-  result.source === "pm_compliance" || result.source === "unavailable";
+const readingFrom =
+  <S extends ReportResult["source"]>(source: S) =>
+  (
+    result: ReportResult,
+  ): result is Extract<ReportResult, { source: S | "unavailable" }> =>
+    result.source === source || result.source === "unavailable";
 
-function resultPeriodOf<
-  Previous extends ReportBacklogReading | ReportComplianceReading,
->(
+function resultPeriodOf<Previous extends ReportResult>(
   value: unknown,
   chart: ReportChart,
   isReading: (result: ReportResult) => result is Previous,
@@ -2338,7 +2393,7 @@ export function parseReportResult(value: unknown): ReportResult {
             ? null
             : timeOf(value.recorded_from, "result.recorded_from"),
       }),
-      ...resultPeriodOf(value.period, chart, isBacklogReading),
+      ...resultPeriodOf(value.period, chart, readingFrom("backlog")),
     };
   }
   if (value.source !== REPORT_MEASURES[chart.measure].source)
@@ -2355,6 +2410,7 @@ export function parseReportResult(value: unknown): ReportResult {
       ...(value.comparison !== undefined && {
         comparison: parseReliabilityComparison(value.comparison),
       }),
+      ...resultPeriodOf(value.period, chart, readingFrom("asset_stops")),
       ...page,
     };
   if (isReportCostChart(chart))
@@ -2362,6 +2418,7 @@ export function parseReportResult(value: unknown): ReportResult {
       source: "maintenance_cost",
       chart,
       cost: parseMaintenanceCost(value.cost),
+      ...resultPeriodOf(value.period, chart, readingFrom("maintenance_cost")),
       ...page,
     };
   if (isReportPartsChart(chart))
@@ -2369,6 +2426,7 @@ export function parseReportResult(value: unknown): ReportResult {
       source: "part_usage",
       chart,
       usage: parsePartUsageReport(value.usage),
+      ...resultPeriodOf(value.period, chart, readingFrom("part_usage")),
       ...page,
     };
   if (chart.measure !== "pm_compliance")
@@ -2376,7 +2434,7 @@ export function parseReportResult(value: unknown): ReportResult {
       source: "backlog",
       chart,
       backlog: parseBacklog(value.backlog),
-      ...resultPeriodOf(value.period, chart, isBacklogReading),
+      ...resultPeriodOf(value.period, chart, readingFrom("backlog")),
       ...page,
     };
   const compliance = parsePmComplianceCyclesAnswer(value.compliance);
@@ -2389,7 +2447,7 @@ export function parseReportResult(value: unknown): ReportResult {
     ...(value.comparison !== undefined && {
       comparison: parseCalculationComparison(value.comparison),
     }),
-    ...resultPeriodOf(value.period, chart, isComplianceReading),
+    ...resultPeriodOf(value.period, chart, readingFrom("pm_compliance")),
     ...page,
   };
 }
