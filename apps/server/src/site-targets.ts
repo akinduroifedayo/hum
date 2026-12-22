@@ -137,11 +137,17 @@ export function createSiteTargetsService({ pool }: { pool: Pool }) {
     /** Changes only the targets `raw` names; null clears one. */
     save: (person: string, site: string, raw: unknown): Promise<SavedTargets> =>
       withActor(pool, person, async (tx): Promise<SavedTargets> => {
+        const asked = await readablePmSite(tx.client, person, site);
+        if (!asked) return NOT_FOUND;
+        if (!mayDo(asked, "editSites")) return { error: "role_refused" };
+        const before = await storedTargets(tx.client, site, true);
+        if (!before) return NOT_FOUND;
+        await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+          person,
+        ]);
         const held = await readablePmSite(tx.client, person, site);
         if (!held) return NOT_FOUND;
         if (!mayDo(held, "editSites")) return { error: "role_refused" };
-        const before = await storedTargets(tx.client, site, true);
-        if (!before) return NOT_FOUND;
         const read = namedTargets(raw, before.currency);
         if ("error" in read) return read;
         const seesCost = await seesCostTarget(tx.client, site, held);
