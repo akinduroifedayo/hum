@@ -58,7 +58,7 @@ const content: HomeLayoutContent = {
   placements: [A, B, C, D].map((pin_id) => ({ pin_id, size: "medium" })),
   design,
 };
-const layout = { layout_id: null, ...content };
+const layout = { layout_id: null, ...content, to_add: [] };
 const opened = openHomeLayout(null);
 
 describe("showing a Home layout", () => {
@@ -144,20 +144,21 @@ describe("opening and returning to Home", () => {
   const names: HomeLayoutNames = {
     layouts: [{ id: NIGHTS, revision: 1, name: "Nights" }],
     starting: NIGHTS,
+    phone_starting: null,
   };
 
   it("starts fresh with the starting layout", () => {
-    assert.deepEqual(returnToHome(names, null), openHomeLayout(NIGHTS));
+    assert.deepEqual(returnToHome(names, null, "web"), openHomeLayout(NIGHTS));
   });
 
   it("returns to the layout, tab and sections left open", () => {
     const left = { layout_id: null, tab_id: WEEK, folded: { [CREW]: false } };
-    assert.deepEqual(returnToHome(names, left), left);
+    assert.deepEqual(returnToHome(names, left, "web"), left);
   });
 
   it("goes back to the starting layout when the one left is gone", () => {
     assert.deepEqual(
-      returnToHome(names, openHomeLayout(GONE)),
+      returnToHome(names, openHomeLayout(GONE), "web"),
       openHomeLayout(NIGHTS),
     );
   });
@@ -301,7 +302,13 @@ describe("reading a Home design", () => {
   });
 
   it("needs the server to say which layout and design it answers with", () => {
-    const draft = { surface: "web", layout_id: NIGHTS, ...input, design };
+    const draft = {
+      surface: "web",
+      layout_id: NIGHTS,
+      ...input,
+      design,
+      to_add: [],
+    };
     assert.deepEqual(parseHomeLayoutDraft(draft), draft);
     for (const bad of [
       { ...draft, design: undefined },
@@ -348,13 +355,13 @@ describe("reading Home layout names", () => {
 
   it("refuses a list that starts with a layout it doesn't have", () => {
     const row = { id: NIGHTS, revision: 1, name: "Nights" };
-    const names = { layouts: [row], starting: NIGHTS };
+    const names = { layouts: [row], starting: NIGHTS, phone_starting: null };
     assert.deepEqual(parseHomeLayoutNames(names), names);
     for (const bad of [
-      { layouts: [row], starting: GONE },
-      { layouts: [row, row], starting: null },
-      { layouts: [row] },
-      { layouts: null, starting: null },
+      { ...names, starting: GONE },
+      { ...names, layouts: [row, row], starting: null },
+      { ...names, starting: undefined },
+      { ...names, layouts: null, starting: null },
     ])
       assert.throws(() => parseHomeLayoutNames(bad));
   });

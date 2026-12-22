@@ -190,6 +190,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/sites/:siteId/home-layouts/:surface/draft",
         "PUT /api/sites/:siteId/home-pins/:id",
         "PUT /api/sites/:siteId/home-starting-layout",
+        "PUT /api/sites/:siteId/home-starting-layout/phone",
         "PUT /api/sites/:siteId/pm-compliance-views/:id",
         "PUT /api/work-orders/:id/readiness/:check",
       ],

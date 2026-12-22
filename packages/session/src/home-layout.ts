@@ -1,6 +1,11 @@
-import { type HomeDesign, parseHomeDesign } from "./home-design.ts";
+import {
+  type HomeDesign,
+  type HomeWidget,
+  homeChartColors,
+  parseHomeDesign,
+} from "./home-design.ts";
 import { bool, isObject, isUuid, SessionViewError } from "./parse.ts";
-import { SavedViewProblem } from "./saved-view.ts";
+import { oneOf, SavedViewProblem, savedName } from "./saved-view.ts";
 
 const homeSurfaces = ["web", "phone"] as const;
 export type HomeSurface = (typeof homeSurfaces)[number];
@@ -27,12 +32,17 @@ export interface SaveHomeLayout {
   design?: HomeDesign;
 }
 
+/** A pin an arranged phone hasn't placed yet, as web shows it. */
+export type HomeAddition = HomePlacement & Pick<HomeWidget, "title" | "color">;
+
 /** A person's unfinished changes: Home shows them only once saved. */
 export interface HomeLayoutDraft extends HomeLayoutContent {
   surface: HomeSurface;
   /** The named layout it belongs to; null is the original Home. */
   layout_id: string | null;
   revision: number;
+  /** For Add to mobile, in web's order. Web places every pin, so it has none. */
+  to_add: HomeAddition[];
 }
 
 /** Home as saved. It says a draft exists, never what is in it. */
@@ -124,6 +134,29 @@ export function parseSaveHomeLayout(
   }
 }
 
+function additionsOf(
+  value: unknown,
+  placements: readonly HomePlacement[],
+): HomeAddition[] {
+  const problem = () => new SessionViewError("layout.to_add can't be read");
+  if (!Array.isArray(value)) throw problem();
+  const additions = value.map((each: unknown): HomeAddition => {
+    if (!isObject(each)) throw problem();
+    const { pin_id, size, title, color } = each;
+    const [placement] = placementsOf([{ pin_id, size }]) ?? [];
+    if (!placement) throw problem();
+    return {
+      ...placement,
+      title: title === null ? null : savedName(title, "to_add"),
+      color: oneOf(color, homeChartColors, "to_add"),
+    };
+  });
+  const all = [...placements, ...additions];
+  if (new Set(all.map(({ pin_id }) => pin_id)).size !== all.length)
+    throw problem();
+  return additions;
+}
+
 export function parseHomeLayoutDraft(value: unknown): HomeLayoutDraft {
   if (!isObject(value)) throw new SessionViewError("layout is not an object");
   const surface = homeSurfaceOf(value.surface);
@@ -135,7 +168,8 @@ export function parseHomeLayoutDraft(value: unknown): HomeLayoutDraft {
   if ("error" in saved)
     throw new SessionViewError(`layout.${saved.field} can't be read`);
   const design = parseHomeDesign(value.design);
-  return { surface, layout_id, ...saved, design };
+  const to_add = additionsOf(value.to_add, saved.placements);
+  return { surface, layout_id, ...saved, design, to_add };
 }
 
 export function parseHomeLayout(value: unknown): HomeLayout {

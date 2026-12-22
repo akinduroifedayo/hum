@@ -4,6 +4,7 @@ import type {
   HomeLayoutNameRefusal,
   HomeLayoutNames,
   SaveHomeLayoutName,
+  StartingHomeLayout,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs } from "./access.ts";
@@ -35,31 +36,67 @@ export async function ownsHomeLayout(
   return rows.length > 0;
 }
 
+/** `name_id` is every device's; a separate phone opens `phone_name_id` instead. */
+interface StartChoice {
+  name_id: string | null;
+  phone_separate: boolean;
+  phone_name_id: string | null;
+}
+
+const UNCHOSEN: StartChoice = {
+  name_id: null,
+  phone_separate: false,
+  phone_name_id: null,
+};
+
+async function startOf(
+  db: Pool | PoolClient,
+  person: string,
+  site: string,
+  lock: "" | "FOR UPDATE" = "",
+): Promise<(StartChoice & { id: string }) | undefined> {
+  const { rows } = await db.query<StartChoice & { id: string }>(
+    `SELECT id, name_id, phone_separate, phone_name_id
+     FROM home_starting_layout
+     WHERE site_id = $1 AND person_id = $2 ${lock}`,
+    [site, person],
+  );
+  return rows[0];
+}
+
 async function namesOf(
   db: Pool | PoolClient,
   person: string,
   site: string,
 ): Promise<HomeLayoutNames> {
-  const { rows } = await db.query<HomeLayoutName & { starts: boolean }>(
-    `SELECT n.id, n.version AS revision, n.name, s.id IS NOT NULL AS starts
-     FROM home_layout_name n
-     LEFT JOIN home_starting_layout s ON s.name_id = n.id
-     WHERE n.site_id = $1 AND n.person_id = $2 AND n.deleted_at IS NULL
-     ORDER BY lower(n.name), n.id`,
+  // The choice first: a layout chosen by then is in the list unless it's removed.
+  const chosen = await startOf(db, person, site);
+  const { rows: layouts } = await db.query<HomeLayoutName>(
+    `SELECT id, version AS revision, name FROM home_layout_name
+     WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL
+     ORDER BY lower(name), id`,
     [site, person],
   );
+  const kept = (choice: string | null | undefined) =>
+    layouts.find(({ id }) => id === choice)?.id ?? null;
+  const phone = kept(chosen?.phone_name_id);
+  const separate =
+    chosen?.phone_separate && (phone !== null || chosen.phone_name_id === null);
   return {
-    layouts: rows.map(({ id, revision, name }) => ({ id, revision, name })),
-    starting: rows.find(({ starts }) => starts)?.id ?? null,
+    layouts,
+    starting: kept(chosen?.name_id),
+    phone_starting: separate ? { layout_id: phone } : null,
   };
 }
 
-/** The names of a person's own Home layouts, and the one they start with. */
+/** The names of a person's own Home layouts, and the ones they start with. */
 export function createHomeLayoutNames(pool: Pool) {
-  async function start(
+  /** Changes only the fields in `choice`; `layout` is the one it names. */
+  async function choose(
     person: string,
     site: string,
     layout: string | null,
+    choice: Partial<StartChoice>,
   ): Promise<HomeLayoutNames | typeof NOT_FOUND> {
     try {
       return await withActor(pool, person, async (tx) => {
@@ -70,25 +107,24 @@ export function createHomeLayoutNames(pool: Pool) {
           !(await ownsHomeLayout(tx.client, person, site, layout, "FOR SHARE"))
         )
           return NOT_FOUND;
-        const found = await tx.client.query<{
-          id: string;
-          name_id: string | null;
-        }>(
-          `SELECT id, name_id FROM home_starting_layout
-           WHERE site_id = $1 AND person_id = $2 FOR UPDATE`,
-          [site, person],
-        );
-        const row = found.rows[0];
-        if ((row?.name_id ?? null) !== layout) {
+        const row = await startOf(tx.client, person, site, "FOR UPDATE");
+        const now = row ?? UNCHOSEN;
+        const next = { ...now, ...choice };
+        if (
+          next.name_id !== now.name_id ||
+          next.phone_separate !== now.phone_separate ||
+          next.phone_name_id !== now.phone_name_id
+        ) {
           await actAs(tx, held, "readSiteRecords");
-          const fields = { name_id: layout };
           if (row)
-            await updateRecord(tx, "home_starting_layout", row.id, fields);
+            await updateRecord(tx, "home_starting_layout", row.id, {
+              ...choice,
+            });
           else
             await createRecord(tx, "home_starting_layout", {
               site_id: site,
               person_id: person,
-              ...fields,
+              ...choice,
             });
         }
         return namesOf(tx.client, person, site);
@@ -96,7 +132,7 @@ export function createHomeLayoutNames(pool: Pool) {
     } catch (err) {
       // Another first choice landed; the row is there to change now.
       if (brokenConstraint(err) === "home_starting_layout_once")
-        return start(person, site, layout);
+        return choose(person, site, layout, choice);
       throw err;
     }
   }
@@ -111,7 +147,17 @@ export function createHomeLayoutNames(pool: Pool) {
         : NOT_FOUND;
     },
 
-    start,
+    start: (person: string, site: string, layout: string | null) =>
+      choose(person, site, layout, { name_id: layout }),
+
+    /** Null goes back to the start every device shares. */
+    startPhone(person: string, site: string, own: StartingHomeLayout | null) {
+      const layout = own?.layout_id ?? null;
+      return choose(person, site, layout, {
+        phone_separate: own !== null,
+        phone_name_id: layout,
+      });
+    },
 
     /** A repeat of a save that already landed answers with the name as it is. */
     async saveName(
@@ -162,7 +208,10 @@ export function createHomeLayoutNames(pool: Pool) {
       }
     },
 
-    /** The pins stay. If it was the starting layout, the original Home is again. */
+    /**
+     * The pins stay. If it was the starting layout, the original Home is again;
+     * if it was the phone's own, phones share the starting layout again.
+     */
     async removeName(
       person: string,
       site: string,

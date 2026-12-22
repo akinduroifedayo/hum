@@ -139,7 +139,11 @@ async function setRoles(roles: string[]) {
 }
 
 it("starts with the original Home alone", async () => {
-  assert.deepEqual(await names(), { layouts: [], starting: null });
+  assert.deepEqual(await names(), {
+    layouts: [],
+    starting: null,
+    phone_starting: null,
+  });
   const home = await layout("web", null);
   assert.equal(home.layout_id, null);
   assert.deepEqual(home.design, plainHomeDesign);
@@ -177,6 +181,7 @@ it("keeps each layout's arrangement and design apart, on each surface", async ()
     revision: 1,
     placements: arranged(),
     design,
+    to_add: [],
     inherited: false,
     has_draft: false,
   });
@@ -274,7 +279,11 @@ it("removes a layout, its starting choice and its name's hold, and keeps the ori
   ok(await start(id), parseHomeLayoutNames);
   assert.equal((await removeName(id)).status, 204);
   assert.equal((await removeName(id)).status, 204);
-  assert.deepEqual(await names(), { layouts: [], starting: null });
+  assert.deepEqual(await names(), {
+    layouts: [],
+    starting: null,
+    phone_starting: null,
+  });
   const input = { revision: 0, placements: arranged() };
   for (const res of [
     await call(device, "GET", at("web", id)),
@@ -350,6 +359,7 @@ it("checks access again before each read and change", async () => {
   assert.deepEqual(await names(), {
     layouts: [{ id, revision: 1, name: "Nights" }],
     starting: id,
+    phone_starting: null,
   });
 });
 

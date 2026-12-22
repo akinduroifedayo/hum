@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
   type HomeLayout,
+  type HomeLayoutDraft,
   plainHomeDesign,
   type SaveHomeLayout,
 } from "@hum/session";
@@ -19,7 +20,8 @@ const draft = {
   layout_id: null,
   ...input,
   design: plainHomeDesign,
-} as const;
+  to_add: [],
+} satisfies HomeLayoutDraft;
 const layout: HomeLayout = { ...draft, inherited: true, has_draft: true };
 
 function api(status: number, body: unknown) {

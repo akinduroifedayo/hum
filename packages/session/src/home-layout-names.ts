@@ -17,8 +17,13 @@ export interface StartingHomeLayout {
   layout_id: string | null;
 }
 
+export interface PhoneStartingHomeLayout {
+  /** Null shares the starting layout every device opens with. */
+  phone_starting: StartingHomeLayout | null;
+}
+
 /** A person's own layouts at a site, and the one a fresh session opens with. */
-export interface HomeLayoutNames {
+export interface HomeLayoutNames extends PhoneStartingHomeLayout {
   layouts: HomeLayoutName[];
   starting: StartingHomeLayout["layout_id"];
 }
@@ -70,6 +75,17 @@ export function parseStartingHomeLayout(
     : { error: "bad_request", field: "layout_id" };
 }
 
+export function parsePhoneStartingHomeLayout(
+  body: unknown,
+): PhoneStartingHomeLayout | { error: "bad_request"; field: "phone_starting" } {
+  const given = isObject(body) ? body.phone_starting : undefined;
+  if (given === null) return { phone_starting: null };
+  const phone_starting = parseStartingHomeLayout(given);
+  return "error" in phone_starting
+    ? { error: "bad_request", field: "phone_starting" }
+    : { phone_starting };
+}
+
 export function parseHomeLayoutName(value: unknown): HomeLayoutName {
   if (!isObject(value) || !isUuid(value.id))
     throw new SessionViewError("layout.id is not an id");
@@ -90,5 +106,11 @@ export function parseHomeLayoutNames(body: unknown): HomeLayoutNames {
   const { starting } = body;
   if (starting !== null && !(isUuid(starting) && ids.has(starting)))
     throw new SessionViewError("starting is not one of the layouts");
-  return { layouts, starting };
+  const phone = parsePhoneStartingHomeLayout(body);
+  if ("error" in phone)
+    throw new SessionViewError("phone_starting can't be read");
+  const own = phone.phone_starting?.layout_id ?? null;
+  if (own !== null && !ids.has(own))
+    throw new SessionViewError("phone_starting is not one of the layouts");
+  return { layouts, starting, ...phone };
 }

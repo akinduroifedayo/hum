@@ -5,10 +5,10 @@ import { createHomeLayoutApi } from "../src/home-layout-api.ts";
 
 const ID = "60000000-0000-4000-8000-000000000001";
 const input = { revision: 3, placements: [], design: plainHomeDesign };
-const draft = { surface: "web", layout_id: ID, ...input };
+const draft = { surface: "web", layout_id: ID, ...input, to_add: [] };
 const layout = { ...draft, inherited: false, has_draft: true };
 const name = { id: ID, revision: 1, name: "Nights" };
-const names = { layouts: [name], starting: ID };
+const names = { layouts: [name], starting: ID, phone_starting: null };
 
 function api(status: number, body: unknown) {
   const calls: [method: string, path: string, body: unknown][] = [];

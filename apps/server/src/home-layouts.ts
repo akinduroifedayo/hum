@@ -7,6 +7,7 @@ import {
 } from "@hum/db";
 import {
   arrangeHomePins,
+  type HomeAddition,
   type HomeDesign,
   type HomeLayout,
   type HomeLayoutContent,
@@ -16,6 +17,7 @@ import {
   type HomeSurface,
   parseHomeDesign,
   plainHomeDesign,
+  plainHomeWidget,
   type SaveHomeLayout,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -88,16 +90,22 @@ async function homeOf(
   };
 }
 
-/** What is stored, over the pins there are now. */
+/**
+ * What is stored, over the pins there are now. Web takes in `every` pin; a
+ * phone's own arrangement leaves the ones it hasn't placed to `additionsTo`.
+ */
 function contentOf(
-  { pins }: Home,
+  { pins, surface }: Home,
   placements: readonly HomePlacement[],
   stored: unknown,
+  every = surface === "web",
 ): HomeLayoutContent {
   const design = stored ? parseHomeDesign(stored) : plainHomeDesign;
   const ids = new Set(pins.map(({ id }) => id));
+  const placed = new Set(placements.map(({ pin_id }) => pin_id));
+  const shown = every ? pins : pins.filter(({ id }) => placed.has(id));
   return {
-    placements: arrangeHomePins(pins, placements).map(({ pin, size }) => ({
+    placements: arrangeHomePins(shown, placements).map(({ pin, size }) => ({
       pin_id: pin.id,
       size,
     })),
@@ -108,29 +116,60 @@ function contentOf(
   };
 }
 
+/** The pins an arrangement leaves out, as web's saved Home shows them. */
+function additionsTo(
+  home: Home,
+  { placements }: HomeLayoutContent,
+): HomeAddition[] {
+  const placed = new Set(placements.map(({ pin_id }) => pin_id));
+  const web = contentOf(
+    home,
+    home.web?.placements ?? [],
+    home.web?.design,
+    true,
+  );
+  const looks = new Map(web.design.widgets.map((each) => [each.pin_id, each]));
+  return web.placements
+    .filter(({ pin_id }) => !placed.has(pin_id))
+    .map((placement) => {
+      const { title, color } = looks.get(placement.pin_id) ?? plainHomeWidget;
+      return { ...placement, title, color };
+    });
+}
+
 function layoutOf(home: Home): HomeLayout {
   const { surface, layout, own, web } = home;
   const inherited = surface === "phone" && !own?.placements;
   const saved = inherited ? web : own;
+  const content = contentOf(
+    home,
+    saved?.placements ?? [],
+    saved?.design,
+    inherited || surface === "web",
+  );
   return {
     surface,
     layout_id: layout,
     revision: own?.version ?? 0,
-    ...contentOf(home, saved?.placements ?? [], saved?.design),
+    ...content,
+    to_add: additionsTo(home, content),
     inherited,
     has_draft: Boolean(own?.draft),
   };
 }
 
-const draftOf = (home: Home): HomeLayoutDraft | typeof CHANGED =>
-  home.own?.draft
-    ? {
-        surface: home.surface,
-        layout_id: home.layout,
-        revision: home.own.version,
-        ...contentOf(home, home.own.draft, home.own.draft_design),
-      }
-    : CHANGED;
+function draftOf(home: Home): HomeLayoutDraft | typeof CHANGED {
+  const { surface, layout, own } = home;
+  if (!own?.draft) return CHANGED;
+  const content = contentOf(home, own.draft, own.draft_design);
+  return {
+    surface,
+    layout_id: layout,
+    revision: own.version,
+    ...content,
+    to_add: additionsTo(home, content),
+  };
+}
 
 const samePlacements = (
   a: readonly HomePlacement[],

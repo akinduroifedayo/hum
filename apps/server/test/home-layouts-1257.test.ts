@@ -139,6 +139,7 @@ it("opens with the pins as they were added, and nothing saved", async () => {
     has_draft: false,
     placements: opening(),
     design: plainHomeDesign,
+    to_add: [],
   });
   const none = await call(device, "GET", `${at("web")}/draft`);
   assert.deepEqual([none.status, none.body], [409, CHANGED]);
@@ -161,6 +162,7 @@ it("gives phones the web layout until they save their own, which leaves web alon
     has_draft: false,
     placements: arranged(),
     design: plainHomeDesign,
+    to_add: [],
   });
 
   const own: HomePlacement[] = [
@@ -317,6 +319,7 @@ it("keeps a layout private to its person and site", async () => {
       has_draft: false,
       placements: [],
       design: plainHomeDesign,
+      to_add: [],
     });
     for (const placements of [
       arranged(),

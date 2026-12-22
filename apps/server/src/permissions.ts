@@ -246,6 +246,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/home-layout-names/:id": read,
   "DELETE /api/sites/:siteId/home-layout-names/:id": read,
   "PUT /api/sites/:siteId/home-starting-layout": read,
+  "PUT /api/sites/:siteId/home-starting-layout/phone": read,
   "GET /api/sites/:siteId/home-layouts/:surface": read,
   "PUT /api/sites/:siteId/home-layouts/:surface": read,
   "GET /api/sites/:siteId/home-layouts/:surface/draft": read,

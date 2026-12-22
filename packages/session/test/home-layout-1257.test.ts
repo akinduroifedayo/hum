@@ -169,6 +169,7 @@ describe("reading a Home layout", () => {
       surface: "phone",
       layout_id: null,
       design: plainHomeDesign,
+      to_add: [],
       ...input,
     };
     const layout = { ...draft, inherited: true, has_draft: false };

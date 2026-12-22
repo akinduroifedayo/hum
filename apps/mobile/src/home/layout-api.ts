@@ -10,6 +10,7 @@ import {
   parseHomeLayoutNames,
   type SaveHomeLayout,
   type SaveHomeLayoutName,
+  type StartingHomeLayout,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -27,6 +28,10 @@ export interface HomeLayoutApi {
   removeName(id: string): Promise<Answer<undefined, HomeLayoutError>>;
   start(
     layout: string | null,
+  ): Promise<Answer<HomeLayoutNames, HomeLayoutError>>;
+  /** Null goes back to the start every device shares. */
+  startPhone(
+    own: StartingHomeLayout | null,
   ): Promise<Answer<HomeLayoutNames, HomeLayoutError>>;
   read(layout?: string | null): Promise<Answer<HomeLayout, HomeLayoutError>>;
   save(
@@ -77,6 +82,12 @@ export function homeLayoutApi(
       call(
         `${site}/home-starting-layout`,
         { method: "PUT", secret: true, token, body: { layout_id: layout } },
+        parseHomeLayoutNames,
+      ),
+    startPhone: (own) =>
+      call(
+        `${site}/home-starting-layout/phone`,
+        { method: "PUT", secret: true, token, body: { phone_starting: own } },
         parseHomeLayoutNames,
       ),
     read: (layout = null) =>

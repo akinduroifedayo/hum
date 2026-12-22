@@ -8,6 +8,7 @@ import {
   homeSurfaceOf,
   isHomeLayoutId,
   isHomeLayoutRevision,
+  parsePhoneStartingHomeLayout,
   parseSaveHomeLayout,
   parseSaveHomeLayoutName,
   parseStartingHomeLayout,
@@ -84,6 +85,18 @@ export function mountHomeLayoutRoutes(
     return answer(
       c,
       await layouts.start(auth.actor, auth.siteId, input.layout_id),
+    );
+  });
+
+  gate.put("/api/sites/:siteId/home-starting-layout/phone", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const input = parsePhoneStartingHomeLayout(
+      await c.req.json().catch(() => null),
+    );
+    if ("error" in input) return c.json(input, 400);
+    return answer(
+      c,
+      await layouts.startPhone(auth.actor, auth.siteId, input.phone_starting),
     );
   });
 

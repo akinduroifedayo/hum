@@ -10,6 +10,7 @@ import {
   type HomeLayoutContent,
   type HomeLayoutDraft,
   type HomePinSize,
+  type HomeSurface,
   moveHomePin,
 } from "./home-layout.ts";
 import type { HomeLayoutNames } from "./home-layout-names.ts";
@@ -34,13 +35,14 @@ export const openHomeLayout = (layoutId: string | null): HomeView => ({
 
 /** The view left this session, or the starting layout when there is none to return to. */
 export function returnToHome(
-  { layouts, starting }: HomeLayoutNames,
+  { layouts, starting, phone_starting }: HomeLayoutNames,
   left: HomeView | null,
+  surface: HomeSurface,
 ): HomeView {
   const there = [null, ...layouts.map(({ id }) => id)];
-  return left && there.includes(left.layout_id)
-    ? left
-    : openHomeLayout(starting);
+  if (left && there.includes(left.layout_id)) return left;
+  const own = surface === "phone" ? phone_starting : null;
+  return openHomeLayout(own ? own.layout_id : starting);
 }
 
 export interface HomeScreenWidget<P> {
@@ -62,22 +64,32 @@ export interface HomeScreen<P> {
   tabs: HomeTab[];
   tab_id: string | null;
   groups: HomeScreenGroup<P>[];
-  /** Pins on another tab or folded away: show their required warnings outside the groups. */
+  /** Previews for Add to mobile. */
+  to_add: HomeScreenWidget<P>[];
+  /** Pins on another tab, folded away or still to add: show their required warnings outside the groups. */
   out_of_sight: P[];
 }
 
 /** Null when `layout` answers for a layout the person has since switched away from. */
 export function homeScreen<P extends { id: string }>(
   pins: readonly P[],
-  layout: HomeLayoutContent & Pick<HomeLayoutDraft, "layout_id">,
+  layout: HomeLayoutContent & Pick<HomeLayoutDraft, "layout_id" | "to_add">,
   view: HomeView,
 ): HomeScreen<P> | null {
   if (layout.layout_id !== view.layout_id) return null;
+  const to_add = layout.to_add.flatMap(({ pin_id, size, title, color }) => {
+    const pin = pins.find(({ id }) => id === pin_id);
+    return pin ? [{ pin, size, title, color }] : [];
+  });
+  const waiting = to_add.map(({ pin }) => pin);
   const { tabs, sections, widgets } = layout.design;
   const first = tabs[0]?.id ?? null;
   const tab_id = tabs.find(({ id }) => id === view.tab_id)?.id ?? first;
   const looks = new Map(widgets.map((widget) => [widget.pin_id, widget]));
-  const arranged = arrangeHomePins(pins, layout.placements).map((placed) => ({
+  const arranged = arrangeHomePins(
+    pins.filter((pin) => !waiting.includes(pin)),
+    layout.placements,
+  ).map((placed) => ({
     ...placed,
     look: looks.get(placed.pin.id) ?? plainHomeWidget,
   }));
@@ -114,10 +126,37 @@ export function homeScreen<P extends { id: string }>(
     tabs,
     tab_id,
     groups,
-    out_of_sight: arranged.flatMap(({ pin }) =>
-      seen.has(pin.id) ? [] : [pin],
-    ),
+    to_add,
+    out_of_sight: [
+      ...arranged.flatMap(({ pin }) => (seen.has(pin.id) ? [] : [pin])),
+      ...waiting,
+    ],
   };
+}
+
+/** Puts a waiting widget in a group, at a place counted from 1. */
+export function addHomePin<
+  C extends HomeLayoutContent & Pick<HomeLayoutDraft, "to_add">,
+>(
+  content: C,
+  pinId: string,
+  { section_id, position }: Pick<HomePinPlace, "section_id" | "position">,
+): C {
+  const adding = content.to_add.find(({ pin_id }) => pin_id === pinId);
+  const known =
+    section_id === null ||
+    content.design.sections.some(({ id }) => id === section_id);
+  if (!adding || !known) return content;
+  const { size, title, color } = adding;
+  const added = {
+    ...content,
+    placements: [...content.placements, { pin_id: pinId, size }],
+    design: setHomeWidget(content.design, pinId, { title, color, section_id }),
+    to_add: content.to_add.filter((each) => each !== adding),
+  };
+  const next = groupOf(added, pinId).pins[Math.max(1, position) - 1] ?? pinId;
+  const to = added.placements.findIndex(({ pin_id }) => pin_id === next);
+  return { ...added, placements: moveHomePin(added.placements, pinId, to) };
 }
 
 /** A move a button can make, for people who don't drag. */
