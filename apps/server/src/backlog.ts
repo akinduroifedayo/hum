@@ -33,7 +33,7 @@ import type { AiGateway } from "./ai.ts";
 import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
-const FEATURE = "ask_hum";
+export const FEATURE = "ask_hum";
 const COMPARED_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -188,7 +188,7 @@ const LIMIT_COLUMNS = {
   hours: "backlog_hours_limit",
 } as const satisfies Record<BacklogMeasure, string>;
 
-async function limitsOf(
+export async function limitsOf(
   db: Pool | PoolClient,
   site: string,
   lock = false,
@@ -240,7 +240,7 @@ async function readableLimits(
   return (await readablePmSite(db, person, site)) ? limitsOf(db, site) : null;
 }
 
-async function answerAt(
+export async function answerAt(
   client: PoolClient,
   {
     site,
@@ -316,7 +316,7 @@ function isOffered(
   );
 }
 
-function instantOf(asked: unknown, clock: number): Date | null {
+export function instantOf(asked: unknown, clock: number): Date | null {
   return typeof asked === "string" &&
     INSTANT.test(asked) &&
     Date.parse(asked) <= clock
@@ -344,6 +344,21 @@ const lockInsights = (db: PoolClient, person: string) =>
     [person],
   );
 
+/** Runs `run` on one unchanging, read-only view of the database. */
+export async function readSnapshot<T>(
+  pool: Pool,
+  run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    return await run(client);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
+}
+
 export function createBacklogService({
   pool,
   gateway,
@@ -354,16 +369,8 @@ export function createBacklogService({
   gateway?: AiGateway;
   now?: () => number;
 }) {
-  async function reading<T>(run: (client: PoolClient) => Promise<T>) {
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      return await run(client);
-    } finally {
-      await client.query("ROLLBACK");
-      client.release();
-    }
-  }
+  const reading = <T>(run: (client: PoolClient) => Promise<T>) =>
+    readSnapshot(pool, run);
 
   return {
     async read(

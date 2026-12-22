@@ -149,6 +149,20 @@ describe("the write signal (api-call.ts)", () => {
     );
   });
 
+  it("stays put for a question to Ask Hum (#1259)", async () => {
+    const post = (path: string) =>
+      moved(() =>
+        createCaller(observeWrites(answering(200)), () => null)(
+          path,
+          { method: "POST" },
+          () => null,
+        ),
+      );
+    assert.equal(await post(`/api/sites/${SITE}/ask`), 0);
+    assert.equal(await post(`/api/sites/${SITE}/ask/x`), 1);
+    assert.equal(await post(`/api/sites/${SITE}/work-orders`), 1);
+  });
+
   it("is what every API reaches Hum with when none is given", async () => {
     globalThis.fetch = answering(409, { error: "roles_changed" });
     assert.equal(

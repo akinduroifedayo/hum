@@ -152,6 +152,7 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
   readAssetTypePatch,
@@ -1081,6 +1082,7 @@ export function createApp({
     backlogViews?: BacklogViewsService;
     homePins?: HomePinsService;
     homeLayouts?: HomeLayoutsService;
+    ask?: AskService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
     pmDrafts?: PmDraftsService;
@@ -1157,6 +1159,7 @@ export function createApp({
     backlogViews,
     homePins,
     homeLayouts,
+    ask,
     pmCompliance,
     pmComplianceViews,
     pmDrafts,
@@ -3740,7 +3743,7 @@ export function createApp({
             ? 403
             : result.error === "not_found"
               ? 404
-              : "review" in result
+              : "review" in result || result.error === "records_changed"
                 ? 409
                 : 400,
         );
@@ -3801,6 +3804,15 @@ export function createApp({
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
+
+  if (ask) {
+    app.post(
+      "/api/sites/:siteId/ask",
+      reportRoute(async (person, site, c) =>
+        ask.ask(person, site, await readBody(c)),
+      ),
+    );
+  }
 
   if (pmCompliance) {
     app.get(
