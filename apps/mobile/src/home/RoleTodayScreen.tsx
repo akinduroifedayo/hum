@@ -3,7 +3,10 @@ import {
   backlogCopy,
   backlogCountText,
   backlogJudgement,
-  backlogTargetLine,
+  backlogLabourText,
+  backlogMissingText,
+  backlogShown,
+  backlogTargetLines,
   backlogTargetText,
   siteClock,
   spokenText,
@@ -940,19 +943,29 @@ function BacklogGroup({
         />
       </Card>
     );
-  const target = backlogTargetText(
-    backlogTargetLine(
-      "count",
-      backlogJudgement(answer.orders, answer.limits, "whole_site").count,
-    ),
-  );
+  const { orders, limits } = answer;
+  const hours =
+    backlogShown(orders, true).length > 0
+      ? [backlogLabourText(orders), backlogMissingText(orders)]
+      : [backlogLabourText(orders)];
+  const lines = backlogTargetLines(
+    backlogJudgement(orders, limits, "whole_site"),
+  ).map((line) => ({
+    ...line,
+    text: [
+      ...(line.measure === "hours" ? hours : [line.label]),
+      backlogTargetText(line),
+    ].join(" · "),
+  }));
   return (
     <View style={styles.section}>
       <Group>
         <Press
-          label={[backlogCopy.title, backlogCountText(answer), target].join(
-            ", ",
-          )}
+          label={[
+            backlogCopy.title,
+            backlogCountText(answer),
+            ...lines.map((line) => line.text),
+          ].join(", ")}
           onPress={actions.onOpenBacklog}
           style={styles.row}
         >
@@ -960,16 +973,35 @@ function BacklogGroup({
             <HumText type="row-title" color={colors.textPrimary}>
               {backlogCopy.title}
             </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {target}
-            </HumText>
+            {lines.map((line) => (
+              <View key={line.measure} style={styles.noticeLine}>
+                {line.tone ? (
+                  <Icon
+                    name={line.tone === "amber" ? "warning" : "check"}
+                    size={16}
+                    color={
+                      line.tone === "amber"
+                        ? colors.amberText
+                        : colors.clearText
+                    }
+                  />
+                ) : null}
+                <HumText
+                  type="body"
+                  color={colors.textSecondary}
+                  style={styles.fill}
+                >
+                  {line.text}
+                </HumText>
+              </View>
+            ))}
           </View>
           <HumText
             type="title-section"
             color={colors.textPrimary}
             style={styles.tabular}
           >
-            {String(answer.orders.length)}
+            {String(orders.length)}
           </HumText>
           <Icon name="chevron-right" size={14} color={colors.textSecondary} />
         </Press>
