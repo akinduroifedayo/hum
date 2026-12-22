@@ -68,9 +68,6 @@ export const sectionNames: Record<OverviewSection, string> = {
   records: t("mobile.reportsOverview.records"),
 };
 
-export const asOfText = (site: string, day: string): string =>
-  t("mobile.reportsOverview.asOf", { site, date: dayText(day) });
-
 export const weeksText = (weeks: OverviewWeeks): string =>
   t("mobile.reportsOverview.weeks", { count: Number(weeks) });
 

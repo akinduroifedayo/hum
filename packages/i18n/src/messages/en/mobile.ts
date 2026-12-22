@@ -5954,7 +5954,6 @@ export const mobile = {
   "mobile.assetSections.documents": "Documents & details",
   "mobile.assetSections.downtime": "Downtime",
   "mobile.reportsOverview.name": "Maintenance overview",
-  "mobile.reportsOverview.asOf": "{site}, {date}",
   "mobile.reportsOverview.views": "Views",
   "mobile.reportsOverview.exportCsv": "Export CSV",
   "mobile.reportsOverview.edit": "Edit report",

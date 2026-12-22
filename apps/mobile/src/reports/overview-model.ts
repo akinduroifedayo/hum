@@ -1,5 +1,6 @@
 import {
   addDays,
+  type Backlog,
   type BacklogAnswer,
   type BacklogFilters,
   type BacklogMeasure,
@@ -22,6 +23,11 @@ import {
   siteDayBoundary,
   siteToday,
 } from "@hum/session";
+import {
+  backlogSiteReading,
+  pmSiteReading,
+  siteExceptions,
+} from "@hum/session/site-performance";
 import type { Slot } from "../pm-compliance/store.ts";
 
 export const overviewWeeks = ["4", "8", "12"] as const;
@@ -132,6 +138,27 @@ export function measuredValue(
   if (measure === "count") return orders.length;
   const { hours, missing } = labourTotal(orders);
   return missing > 0 && missing === orders.length ? null : hours;
+}
+
+/** The one figure that may carry amber (Metric target rule 8); null leaves a source out. */
+export function overviewLead(
+  backlog: Backlog | null,
+  pm: PmComplianceAnswer | null,
+): BacklogMeasure | "pm" | null {
+  const [worst] = siteExceptions([
+    ...(pm ? pmSiteReading(pm).figures : []),
+    ...(backlog ? backlogSiteReading(backlog, null).figures : []),
+  ]);
+  switch (worst?.id) {
+    case "pm_compliance":
+      return "pm";
+    case "backlog_count":
+      return "count";
+    case "backlog_hours":
+      return "hours";
+    default:
+      return null;
+  }
 }
 
 export function trendPoints(

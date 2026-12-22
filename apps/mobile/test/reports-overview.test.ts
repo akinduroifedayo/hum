@@ -757,7 +757,6 @@ function screen({
     compliance,
     views: {},
     exporter,
-    siteName: "Example Bottling",
     timeZone: ZONE,
     online: true,
     covered: false,
@@ -835,6 +834,114 @@ describe("the overview on the phone", () => {
       amber: false,
     });
     assert.equal(named(drawn, "TrendChart")[0]?.limit, null);
+  });
+
+  const pmRead = (
+    rate: number | null,
+    target: number | null,
+    scope?: "subset",
+  ): Partial<ComplianceStore> => {
+    const value = {
+      ...(scope ? { scope } : {}),
+      site: {
+        due: rate === null ? 0 : 20,
+        left_out: 0,
+        rate,
+        counts: { on_time: (rate ?? 0) / 5 },
+        target,
+        state:
+          target === null
+            ? "no_target_set"
+            : rate === null
+              ? "no_data"
+              : rate < target
+                ? "below_target"
+                : "on_target",
+      },
+      assets: [],
+      definition: { metric: "Metric words.", target: null, route: "Route." },
+    } as unknown as session.PmComplianceAnswer;
+    return {
+      summary: () => ({ saved: { value, savedAt: NOW }, status: "ok" }),
+      loadSummary: async () => "ok",
+    };
+  };
+  const stateOf = (drawn: Drawn, label: string) =>
+    measure(drawn, label)?.state as { text: string; amber: boolean };
+
+  it("says each target state, with a missing target before missing data", async () => {
+    const bare = [order("1"), order("2", { estimated_hours: null })];
+    const unset = await screen({
+      live: backlog(bare),
+      compliance: pmRead(null, null),
+    }).show();
+    for (const label of ["Open backlog", "PM compliance", "Labour to clear"])
+      assert.deepEqual(stateOf(unset, label), {
+        text: "No target set",
+        amber: false,
+      });
+    const lines = measure(unset, "Labour to clear")?.lines as string[];
+    assert.ok(lines.includes("1 missing estimate"));
+
+    const set = await screen({
+      live: backlog(bare, { count: 2, hours: 5 }),
+      compliance: pmRead(null, 90),
+    }).show();
+    assert.equal(
+      stateOf(set, "Labour to clear").text,
+      "target at most 5.0 h · No data",
+    );
+    assert.equal(stateOf(set, "PM compliance").text, "target at least 90%");
+  });
+
+  it("gives amber to the largest miss for its target, PM first on a tie", async () => {
+    const leads = async (
+      limits: session.BacklogLimits,
+      compliance: Partial<ComplianceStore>,
+    ) => {
+      const drawn = await screen({
+        live: backlog(live.orders, limits),
+        compliance,
+      }).show();
+      return named(drawn, "Measure")
+        .filter((each) => (each.state as { amber: boolean } | undefined)?.amber)
+        .map((each) => each.label);
+    };
+    const pm = ["PM compliance"];
+    const count = { count: 2, hours: null };
+    assert.deepEqual(await leads(count, pmRead(20, 90)), pm);
+    assert.deepEqual(await leads(count, pmRead(50, 100)), pm);
+    assert.deepEqual(await leads(count, pmRead(80, 90)), ["Open backlog"]);
+    assert.deepEqual(await leads({ count: 2, hours: 4 }, pmRead(95, 90)), [
+      "Open backlog",
+    ]);
+    assert.deepEqual(await leads(count, pmRead(20, 90, "subset")), [
+      "Open backlog",
+    ]);
+  });
+
+  it("keeps labour with no estimates to row-size words, scaled with the text", async () => {
+    const none = [order("1", { estimated_hours: null })];
+    for (const fontScale of [1, 2.5]) {
+      const page = screen({ live: backlog(none), fontScale });
+      await page.show();
+      const drawn = await page.show();
+      const labour = measure(drawn, "Labour to clear");
+      assert.equal(labour?.note, undefined);
+      assert.deepEqual(labour?.lines, ["1 missing estimate"]);
+      const value = drawn.parts.find(
+        ({ type, props }) =>
+          type === "HumText" && props.children === "No estimates",
+      );
+      assert.equal(value?.props.type, "row-title");
+      assert.equal(value?.props.maxScale, undefined);
+    }
+  });
+
+  it("opens with the date alone, as the tab's title names the site", async () => {
+    const drawn = await screen({ live }).show();
+    const first = drawn.parts.find(({ type }) => type === "HumText");
+    assert.equal(first?.props.children, complianceText.dayText("2026-12-22"));
   });
 
   it("opens PM compliance on the dates and place its number covers", async () => {

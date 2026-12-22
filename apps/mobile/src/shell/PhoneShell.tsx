@@ -3370,7 +3370,6 @@ function Frame({
                       {...reportsOverview}
                       backlog={backlogView.store}
                       compliance={compliance}
-                      siteName={site.name}
                       timeZone={backlogView.timeZone}
                       online={backlogView.online}
                       covered={backlogView.covered || backlogOpen}
