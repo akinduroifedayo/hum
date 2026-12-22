@@ -7,6 +7,7 @@ import {
   groupReportChart,
   newReportChart,
   parseReportActivity,
+  parseReportExport,
   parseReportLibrary,
   parseReportRights,
   parseReportRun,
@@ -352,6 +353,26 @@ async function finishedRun(who: string, source: ReportRunSource) {
   throw new Error("the run never finished");
 }
 
+/** Makes a CSV of the run's only chart and answers with its path. */
+async function exportedFile(who: string, run: string, { definition }: Report) {
+  const id = randomUUID();
+  const started = await call(who, "POST", `report-runs/${run}/exports`, {
+    id,
+    format: "summary_csv",
+    handoff: "download",
+    charts: definition.charts.map((chart) => chart.id),
+  });
+  assert.equal(started.status, 202, JSON.stringify(started.body));
+  const path = `report-runs/${run}/exports/${id}`;
+  for (let tries = 0; tries < 200; tries += 1) {
+    const { state } = parseReportExport(ok(await call(who, "GET", path)));
+    if (state === "ready") return path;
+    assert.equal(state, "preparing");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the export never finished");
+}
+
 const comebacks: [
   how: string,
   share: (owner: string, id: string) => Promise<unknown>,
@@ -391,10 +412,19 @@ for (const [how, share, lose, regain] of comebacks)
       await finishedRun(editor, { kind: "draft", draft_id: draft.id }),
       await finishedRun(editor, past),
     ];
+    const liveFile = await exportedFile(editor, live, report);
+    const files: string[] = [];
+    for (const id of previews)
+      files.push(await exportedFile(editor, id, report));
 
     await lose(owner);
     for (const id of previews)
       answers(await call(editor, "GET", `report-runs/${id}`), 404, "not_found");
+    for (const path of files)
+      for (const to of [path, `${path}/file`])
+        answers(await call(editor, "GET", to), 404, "not_found");
+    const kept = parseReportExport(ok(await call(editor, "GET", liveFile)));
+    assert.equal(kept.state, "ready");
     answers(await startRun(editor, past), 403, "access_refused");
     assert.equal((await runOf(editor, live)).state, "ready");
 
@@ -403,6 +433,11 @@ for (const [how, share, lose, regain] of comebacks)
     for (const id of previews) {
       const { state, results } = await runOf(editor, id);
       assert.deepEqual([state, results], ["expired", null]);
+    }
+    for (const path of files) {
+      const ended = parseReportExport(ok(await call(editor, "GET", path)));
+      assert.equal(ended.state, "expired");
+      answers(await call(editor, "GET", `${path}/file`), 409, "run_not_ready");
     }
     assert.equal((await runOf(editor, live)).state, "ready");
     await finishedRun(editor, past);

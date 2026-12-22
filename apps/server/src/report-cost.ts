@@ -9,6 +9,7 @@ import {
   labourAccess,
   otherCostLines,
   type ReportDates,
+  type ReportResult,
   siteToday,
   timeSheet,
   workOrderLabour,
@@ -305,6 +306,57 @@ function seenWith(
   return no_rate ? kept : withoutMissingRates(kept);
 }
 
+const LABOUR_VIEWS = ["none", "cost", "missing_rates"] as const;
+
+/** How much of a site's labour cost someone sees, least first. */
+export type LabourView = (typeof LABOUR_VIEWS)[number];
+
+const labourViewOf = ({
+  cost,
+  no_rate,
+}: Pick<LabourAccess, "cost" | "no_rate">): LabourView =>
+  cost ? (no_rate ? "missing_rates" : "cost") : "none";
+
+/** Whether something made with the `kept` view shows more than the person may see now. */
+export async function withholdsLabour(
+  db: Pool | PoolClient,
+  person: string,
+  siteId: string,
+  kept: LabourView | null,
+): Promise<boolean> {
+  if (kept === null) return false;
+  const may = await accessNow(db, person, siteId);
+  return (
+    !may ||
+    LABOUR_VIEWS.indexOf(labourViewOf(may.access)) < LABOUR_VIEWS.indexOf(kept)
+  );
+}
+
+/**
+ * Kept report results as the person may see them now, with the labour view used
+ * (null without a cost chart); null once they can't read the site.
+ */
+export async function reportResultsNow(
+  db: Pool | PoolClient,
+  person: string,
+  siteId: string,
+  results: ReportResult[],
+): Promise<{ results: ReportResult[]; labour: LabourView | null } | null> {
+  if (!results.some(({ source }) => source === "maintenance_cost"))
+    return { results, labour: null };
+  const may = await accessNow(db, person, siteId);
+  return (
+    may && {
+      results: results.map((result) =>
+        result.source === "maintenance_cost"
+          ? { ...result, cost: seenWith(may.access, result.cost) }
+          : result,
+      ),
+      labour: labourViewOf(may.access),
+    }
+  );
+}
+
 /** A site's maintenance cost for reports, each read with the reader's access now. */
 export function createMaintenanceCostReader({
   pool,
@@ -384,18 +436,5 @@ export function createMaintenanceCostReader({
         if (kept.site_id !== siteId) return NOT_FOUND;
         return seenWith(access, kept);
       }),
-
-    /**
-     * How the person may see the site's kept answers now, read inside the
-     * caller's own transaction; null once they can't read the site.
-     */
-    async viewNow(
-      db: Pool | PoolClient,
-      person: string,
-      siteId: string,
-    ): Promise<((kept: MaintenanceCost) => MaintenanceCost) | null> {
-      const may = await accessNow(db, person, siteId);
-      return may && ((kept) => seenWith(may.access, kept));
-    },
   };
 }

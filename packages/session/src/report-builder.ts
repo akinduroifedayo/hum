@@ -91,6 +91,7 @@ import {
   oneOf,
   type ReportGrantAccess,
   ReportProblem,
+  timeOf,
   unique,
   uuidOf,
   uuidOrNull,
@@ -131,6 +132,7 @@ import { isPriority } from "./work-order-priority.ts";
 
 export {
   MAX_REPORT_NAME,
+  NO_CREW,
   type ReportField,
   type ReportGrantAccess,
   ReportProblem,
@@ -384,6 +386,11 @@ export interface ReportRefusal {
     | "record_not_here"
     | "view_outdated"
     | "run_active"
+    /** Only a finished run whose results are still kept can be exported. */
+    | "run_not_ready"
+    /** One export at a time: wait for the other, or cancel it. */
+    | "export_active"
+    | "export_not_ready"
     /** The reader sees the report but may not change this about it. */
     | "access_refused"
     /** A shared report changes only by publishing a draft. */
@@ -1857,13 +1864,6 @@ export function reportEvidencePage(
     case "unavailable":
       return { source: "unavailable", rows: [], next: null };
   }
-}
-
-function timeOf(value: unknown, path: string): string {
-  const at = str(value, path);
-  if (Number.isNaN(Date.parse(at)))
-    throw new SessionViewError(`${path} is not a time`);
-  return at;
 }
 
 const figureOf = (given: Record<string, unknown>): ReportFigure => ({

@@ -28,6 +28,9 @@ const STATUS = {
   record_not_here: 409,
   view_outdated: 409,
   run_active: 409,
+  run_not_ready: 409,
+  export_active: 409,
+  export_not_ready: 409,
   access_refused: 403,
   publish_draft: 409,
   chart_unresolved: 409,
@@ -55,7 +58,7 @@ export const notFound = (c: Context) => answer(c, { error: "not_found" });
 
 export const idAt = (
   c: Context,
-  name: "id" | "viewId" | "personId" | "reportId",
+  name: "id" | "viewId" | "personId" | "reportId" | "exportId",
 ): string | null => {
   const id = c.req.param(name) ?? "";
   return UUID.test(id) ? id.toLowerCase() : null;

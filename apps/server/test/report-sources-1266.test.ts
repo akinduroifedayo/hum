@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
+import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import {
   dayIn,
   filterReportChart,
   groupReportChart,
   newReportChart,
   parseReportEvidencePage,
+  parseReportExport,
   parseReportRun,
   parseSavedReportTemplates,
   projectReportChart,
@@ -22,6 +24,7 @@ import {
   reportTemplateOf,
 } from "@hum/session";
 import { createLabourService } from "../src/labour.ts";
+import { createReportExports } from "../src/report-exports.ts";
 import {
   noCloseOutRequired,
   noonZone,
@@ -428,6 +431,116 @@ it("takes labour out of a finished run once the site closes it", async () => {
   assert.doesNotMatch(JSON.stringify(labour.body), /Source Worker/);
 });
 
+const EXPORT_CHANGED = [409, { error: "changed" }];
+const exportOf = (charts: readonly ReportChart[], over: object = {}) => ({
+  id: randomUUID(),
+  format: "detail_csv" as const,
+  handoff: "download" as const,
+  charts: charts.map(({ id }) => id),
+  ...over,
+});
+/** Makes one file of a finished run and answers with the export's path. */
+async function exported(
+  token: string,
+  run: string,
+  charts: readonly ReportChart[],
+  over: object = {},
+): Promise<string> {
+  const asked = exportOf(charts, over);
+  const all = `sites/${north}/report-runs/${run}/exports`;
+  const begun = await call(token, "POST", all, asked);
+  assert.equal(begun.status, 202, JSON.stringify(begun.body));
+  const path = `${all}/${asked.id}`;
+  for (let tries = 0; tries < 200; tries += 1) {
+    const { state } = parseReportExport((await call(token, "GET", path)).body);
+    if (state === "ready") return path;
+    assert.equal(state, "preparing");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the export never finished");
+}
+async function fileText(token: string, path: string): Promise<string> {
+  const res = await h.app.request(`/api/${path}/file`, {
+    headers: h.bearer(token),
+  });
+  const text = await res.text();
+  assert.equal(res.status, 200, text);
+  return text;
+}
+
+it("exports each source with its own site's records", async () => {
+  const charts = [
+    chartOf("downtime"),
+    chartOf("cost_total"),
+    chartOf("parts_issued", null, { storeroom: northRoom }),
+  ];
+  const run = await runNow(asManager, preview(charts));
+  const records = await fileText(
+    asManager,
+    await exported(asManager, run.id, charts),
+  );
+  for (const each of ["WO-1266", WORKER, "Example Seal Kit", "Example Filler"])
+    assert.ok(records.includes(each), each);
+  const summary = await fileText(
+    asManager,
+    await exported(asManager, run.id, charts, { format: "summary_csv" }),
+  );
+  assert.match(summary, /"3","Hours"/);
+  assert.match(summary, /"70","EUR"/);
+  assert.match(summary, /"3","each"/);
+  assert.match(summary, /"Storeroom: Example Stores"/);
+});
+
+it("takes back a file with labour in it once the site closes labour", async () => {
+  await openLabour(true);
+  const charts = [chartOf("cost_total")];
+  const run = await runNow(asSupervisor, preview(charts));
+  const path = await exported(asSupervisor, run.id, charts);
+  assert.ok((await fileText(asSupervisor, path)).includes(WORKER));
+
+  await openLabour(false);
+  for (const [method, to] of [
+    ["GET", path],
+    ["GET", `${path}/file`],
+    ["POST", `${path}/cancel`],
+  ] as const)
+    assert.deepEqual(
+      answered(await call(asSupervisor, method, to)),
+      EXPORT_CHANGED,
+    );
+  const again = await exported(asSupervisor, run.id, charts);
+  const shown = parseReportExport(
+    (await call(asSupervisor, "GET", again)).body,
+  );
+  assert.equal(shown.record_count, 3);
+  assert.ok(!(await fileText(asSupervisor, again)).includes(WORKER));
+});
+
+it("fails a file whose labour is closed while it is made", async () => {
+  await openLabour(true);
+  const charts = [chartOf("cost_total")];
+  const run = await runNow(asSupervisor, preview(charts));
+  const exports = createReportExports({
+    pool: h.appPool,
+    fonts: async () => {
+      await openLabour(false);
+      return nodeLabelFonts();
+    },
+  });
+  const asked = { ...exportOf(charts), format: "pdf" as const };
+  const begun = await exports.start(supervisor, north, run.id, asked);
+  assert.ok(!("error" in begun));
+  await exports.idle();
+  const stored = await h.pool.query<{ state: string; content: unknown }>(
+    "SELECT state, content FROM report_export WHERE id = $1",
+    [asked.id],
+  );
+  assert.deepEqual(stored.rows, [{ state: "failed", content: null }]);
+  assert.deepEqual(await exports.file(supervisor, north, run.id, asked.id), {
+    error: "changed",
+  });
+});
+
 it("holds a past version's cost preview to its reader's labour access and editing rights now", async () => {
   const id = randomUUID();
   const chart = chartOf("cost_total", "kind");
@@ -456,8 +569,13 @@ it("holds a past version's cost preview to its reader's labour access and editin
   });
   assert.equal(run.results[0]?.chart.group, "kind");
   assert.deepEqual(totalsOf(run.results), [70]);
+  const file = `${await exported(asSupervisor, run.id, [chart])}/file`;
 
   await openLabour(false);
+  assert.deepEqual(
+    answered(await call(asSupervisor, "GET", file)),
+    EXPORT_CHANGED,
+  );
   const path = `sites/${north}/report-runs/${run.id}`;
   const evidence = `${path}/evidence?chart=${chart.id}`;
   const seen = await call(asSupervisor, "GET", path);
@@ -468,9 +586,13 @@ it("holds a past version's cost preview to its reader's labour access and editin
   }
 
   await share("viewer");
-  for (const to of [path, evidence])
+  for (const to of [path, evidence, file])
     assert.deepEqual(answered(await call(asSupervisor, "GET", to)), NOT_FOUND);
   await share("editor");
+  assert.deepEqual(answered(await call(asSupervisor, "GET", file)), [
+    409,
+    { error: "run_not_ready" },
+  ]);
   const { state, results } = parseReportRun(
     (await call(asSupervisor, "GET", path)).body,
   );

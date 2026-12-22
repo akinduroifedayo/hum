@@ -41,6 +41,7 @@ const SERVICES = [
   "reportLibrary",
   "reportOwnership",
   "reportRuns",
+  "reportExports",
   "reportSharing",
   "reportVersions",
   "pmCompliance",
@@ -187,6 +188,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/report-drafts/:id/publish",
         "POST /api/sites/:siteId/report-runs",
         "POST /api/sites/:siteId/report-runs/:id/cancel",
+        "POST /api/sites/:siteId/report-runs/:id/exports",
+        "POST /api/sites/:siteId/report-runs/:id/exports/:exportId/cancel",
         "POST /api/sites/:siteId/reports/:id/versions/:revision/restore",
         "POST /api/sync/ended-guest",
         "POST /api/work-orders/:id/readiness/:check/mark",
@@ -262,6 +265,9 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-templates": "person_only",
       "/api/sites/:siteId/report-runs/:id": "person_only",
       "/api/sites/:siteId/report-runs/:id/evidence": "person_only",
+      "/api/sites/:siteId/report-runs/:id/exports/:exportId": "person_only",
+      "/api/sites/:siteId/report-runs/:id/exports/:exportId/file":
+        "person_only",
     });
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",

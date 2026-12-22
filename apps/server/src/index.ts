@@ -67,6 +67,7 @@ import { createPurchasingService, signedInPurchasing } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createReportBuilderService } from "./report-builder.ts";
+import { createReportExports } from "./report-exports.ts";
 import { createReportFormulasService } from "./report-formulas.ts";
 import { createReportLibraryService } from "./report-library.ts";
 import { createReportOwnershipService } from "./report-ownership.ts";
@@ -341,6 +342,7 @@ const services = databaseUrl
       reportLibrary: createReportLibraryService({ pool }),
       reportOwnership: createReportOwnershipService({ pool }),
       reportRuns: createReportRuns({ pool, backlog, pmCompliance }),
+      reportExports: createReportExports({ pool, fonts: labelFonts }),
       reportSharing: createReportSharingService({ pool }),
       reportVersions: createReportVersionsService({
         pool,
@@ -418,6 +420,15 @@ const reportRunSweep = services
   ? setInterval(sweepReportRuns, 60 * 1000).unref()
   : undefined;
 void sweepReportRuns();
+
+const sweepReportExports = () =>
+  services?.reportExports
+    .sweep()
+    .catch((err) => console.error("could not settle report exports:", err));
+const reportExportSweep = services
+  ? setInterval(sweepReportExports, 60 * 1000).unref()
+  : undefined;
+void sweepReportExports();
 
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
@@ -672,6 +683,7 @@ function shutdown() {
   clearInterval(auditCleanup);
   clearInterval(timeSheetExportSweep);
   clearInterval(reportRunSweep);
+  clearInterval(reportExportSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);

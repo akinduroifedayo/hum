@@ -256,6 +256,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/report-runs/:id": read,
   "GET /api/sites/:siteId/report-runs/:id/evidence": read,
   "POST /api/sites/:siteId/report-runs/:id/cancel": read,
+  "POST /api/sites/:siteId/report-runs/:id/exports": read,
+  "GET /api/sites/:siteId/report-runs/:id/exports/:exportId": read,
+  "POST /api/sites/:siteId/report-runs/:id/exports/:exportId/cancel": read,
+  "GET /api/sites/:siteId/report-runs/:id/exports/:exportId/file": read,
   // How a person organizes the reports open to them, held to them and the
   // site by `report-library.ts`. Only a folder's owner changes or shares it,
   // and sharing it opens no report.

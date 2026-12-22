@@ -2140,6 +2140,9 @@ export const session = {
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
   "session.notifications.what.reportReady": "Your report is ready",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
+  "session.notifications.what.reportExportReady": "Your report file is ready",
+  "session.notifications.what.reportExportFailed":
+    "Your report file couldn't be made",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

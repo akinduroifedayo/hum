@@ -43,6 +43,7 @@ import { brokenConstraint, reportToRun } from "./report-builder.ts";
 import {
   createMaintenanceCostReader,
   type MaintenanceCostReader,
+  reportResultsNow,
 } from "./report-cost.ts";
 import {
   createPartUsageReportService,
@@ -149,7 +150,7 @@ export function createReportRuns({
   backlog: Pick<BacklogService, "read">;
   pmCompliance: Pick<PmComplianceService, "cycles">;
   reliability?: Pick<ReliabilityService, "read">;
-  maintenanceCost?: Pick<MaintenanceCostReader, "read" | "viewNow">;
+  maintenanceCost?: Pick<MaintenanceCostReader, "read">;
   partUsage?: Pick<PartUsageReportService, "read">;
   /** Above this many records the owner is told when the run finishes. */
   backgroundAbove?: number;
@@ -161,26 +162,6 @@ export function createReportRuns({
   step?: (done: number) => Promise<void>;
 }) {
   const running = new Set<Promise<void>>();
-
-  /** Kept results as the person may see them now; null once they can't read the site. */
-  async function seenNow(
-    db: Pool | PoolClient,
-    person: string,
-    site: string,
-    content: ReportResult[],
-  ): Promise<ReportResult[] | null> {
-    if (!content.some(({ source }) => source === "maintenance_cost"))
-      return content;
-    const seen = await maintenanceCost.viewNow(db, person, site);
-    return (
-      seen &&
-      content.map((result) =>
-        result.source === "maintenance_cost"
-          ? { ...result, cost: seen(result.cost) }
-          : result,
-      )
-    );
-  }
 
   /** The person's run, while they may still open what it was prepared from. */
   async function ownRow(
@@ -204,8 +185,8 @@ export function createReportRuns({
       row.expires_at.getTime() <= now();
     if (expired) return { ...row, state: "expired", content: null };
     if (row.content === null) return row;
-    const content = await seenNow(db, person, site, row.content);
-    return content && { ...row, content };
+    const seen = await reportResultsNow(db, person, site, row.content);
+    return seen && { ...row, content: seen.results };
   }
 
   async function ownRun(
