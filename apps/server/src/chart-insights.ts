@@ -13,7 +13,6 @@ import {
   parseDismissReportInsight,
   pmInsightFilters,
   pmInsightSubject,
-  projectReportChart,
   type ReportMeasure,
   type ReportRefusal,
   type ReportResult,
@@ -67,10 +66,7 @@ function runReading(result: ReportResult): Reading {
   return {
     subject: digest(chartInsightSubject(result.chart)),
     explanation,
-    observation: chartObservation(
-      explanation,
-      projectReportChart(result).groups,
-    ),
+    observation: chartObservation(explanation, result),
   };
 }
 

@@ -27,14 +27,23 @@ import {
 } from "./report-builder.ts";
 import type { CalculationComparison } from "./report-calculation.ts";
 import { calculationChangeText } from "./report-calculation-text.ts";
+import { reportFormulaInputs } from "./report-chart-calculation.ts";
+import { reportChartDetails } from "./report-chart-details.ts";
 import { reportMeasureLabel } from "./report-draft.ts";
 import {
+  type FormulaExpression,
   type FormulaFigure,
+  type FormulaOutcome,
   type FormulaUnit,
   formulaChange,
   parseFormulaFigure,
+  parseFormulaOutcome,
 } from "./report-formula.ts";
-import { formulaAmountText } from "./report-formula-text.ts";
+import {
+  explainFormula,
+  formulaAmountText,
+  formulaOutcomeText,
+} from "./report-formula-text.ts";
 import {
   exactly,
   inField,
@@ -91,6 +100,13 @@ export type ChartChange =
   /** Carries nothing else, so nothing about the hidden data can show. */
   | { state: "restricted" };
 
+/** The saved calculation a chart shows, worked out from its permitted records. */
+export interface ChartCalculation {
+  name: string;
+  /** Null when there were no records to read; the explanation's gaps say why. */
+  outcome: FormulaOutcome | null;
+}
+
 /** What a chart's figure is and how it was reached. It never says why. */
 export interface ChartExplanation {
   measure: ReportMeasure;
@@ -99,11 +115,16 @@ export interface ChartExplanation {
   /** Null when the chart is live, or its dates have no figure. */
   dates: ChartDays | null;
   filters: ChartFilters;
-  /** Null when there is no figure to define. */
+  /** What the chart shows when it has a calculation; null when it has none. */
+  calculation: ChartCalculation | null;
+  /** The measure's definition. Null when there is no figure to define. */
   definition: string | null;
   /** On cost figures only. */
   currency: string | null;
-  /** A null value is unknown or withheld, never zero. */
+  /**
+   * The measure's own figure: what the chart shows, or what is behind its
+   * `calculation`. A null value is unknown or withheld, never zero.
+   */
   total: ReportFigure;
   change: ChartChange;
   /** Records Hum doesn't have, or that lack a value the figure needs. */
@@ -124,6 +145,8 @@ export type ChartObservation =
       label: string;
       value: number;
       total: number;
+      /** On a calculation's figures only; others are in their measure's unit. */
+      unit?: FormulaUnit;
     };
 
 export interface ChartInsight extends Pick<BacklogInsight, "ai" | "hidden"> {
@@ -196,26 +219,42 @@ const knownChange = (
   change: formulaChange(now, before),
 });
 
+const calculatedFigures = (result: ReportResult) =>
+  reportChartDetails(result).calculation ?? null;
+
+function backlogFigure(
+  result: ReportBacklogResult,
+  calculated: boolean,
+): FormulaFigure | "missing" | "restricted" {
+  if (calculated) {
+    const outcome = calculatedFigures(result)?.total;
+    if (outcome?.state === "restricted") return "restricted";
+    return outcome?.state === "known"
+      ? { value: outcome.value, unit: outcome.unit }
+      : "missing";
+  }
+  const { total, gaps } = projectReportChart(result);
+  return total.value === null || gapsIn(gaps).missing.length > 0
+    ? "missing"
+    : figureOf(total.value, {
+        kind: REPORT_MEASURES[result.chart.measure].unit,
+      });
+}
+
 function backlogChange(result: ReportBacklogResult): ChartChange {
   if (!result.period) return NOT_COMPARED;
   const { dates, previous } = result.period;
   if (dates.state === "not_started") return missing("dates_not_reached");
   if (!dates.previous || !previous) return NOT_COMPARED;
   if (previous.source === "unavailable") return missing(previous.reason);
-  const [now, before] = [result, previous].map((each) => {
-    const { total, gaps } = projectReportChart(each);
-    return gapsIn(gaps).missing.length > 0 ? null : total.value;
-  });
-  if (typeof now !== "number" || typeof before !== "number")
+  const calculated = result.chart.calculation !== undefined;
+  const now = backlogFigure(result, calculated);
+  const before = backlogFigure(previous, calculated);
+  if (now === "restricted" || before === "restricted")
+    return { state: "restricted" };
+  if (now === "missing" || before === "missing")
     return missing("incomplete_figure");
-  const unit: FormulaUnit = {
-    kind: REPORT_MEASURES[result.chart.measure].unit,
-  };
-  return knownChange(
-    dates.previous,
-    figureOf(now, unit),
-    figureOf(before, unit),
-  );
+  return knownChange(dates.previous, now, before);
 }
 
 function calculationChange(
@@ -296,14 +335,20 @@ function readingOf(
 
 /** Reads only what the result holds, so it can't say more than the chart does. */
 export function explainReportChart(result: ReportResult): ChartExplanation {
-  const { calculation, total, gaps } = projectReportChart(result);
-  const { measure, group, filters } = result.chart;
+  const { calculation: definition, total, gaps } = projectReportChart(result);
+  const { measure, group, filters, calculation } = result.chart;
   return {
     measure,
     group,
     ...readingOf(result),
     filters: filtersIn(filters),
-    definition: calculation,
+    calculation: calculation
+      ? {
+          name: calculation.name,
+          outcome: calculatedFigures(result)?.total ?? null,
+        }
+      : null,
+    definition,
     total,
     ...gapsIn(gaps),
   };
@@ -350,6 +395,7 @@ export function explainPmCompliance(
     as_of: asked.as_of,
     dates: daysOf(range),
     filters: filtersIn(asked.filters),
+    calculation: null,
     definition: definition.metric,
     currency: null,
     total: {
@@ -385,7 +431,8 @@ const figureMoved = (a: FormulaFigure, b: FormulaFigure) =>
   moved(a.unit.kind, Number(a.value), Number(b.value));
 
 /** `sum`: its groups add up. `level`: each group stands alone. */
-const groupsRead: Record<ReportMeasure, "sum" | "level" | null> = {
+type GroupsRead = "sum" | "level" | null;
+const groupsRead: Record<ReportMeasure, GroupsRead> = {
   backlog_count: "sum",
   backlog_hours: "sum",
   downtime: "sum",
@@ -403,32 +450,101 @@ const groupsRead: Record<ReportMeasure, "sum" | "level" | null> = {
   pm_compliance: "level",
 };
 
-const farApart = (unit: ReportUnit, value: number, total: number) =>
+/** The same for a formula. Null for one whose groups can't be set against it. */
+function formulaGroupsRead(from: FormulaExpression): GroupsRead {
+  switch (from.kind) {
+    case "count":
+    case "sum":
+      return "sum";
+    case "average":
+    case "percentage":
+      return "level";
+    case "add":
+      return formulaGroupsRead(from.left) === "sum" &&
+        formulaGroupsRead(from.right) === "sum"
+        ? "sum"
+        : null;
+    case "multiply":
+      if (from.left.kind === "number") return formulaGroupsRead(from.right);
+      return from.right.kind === "number" ? formulaGroupsRead(from.left) : null;
+    case "divide":
+      if (from.right.kind === "number") return formulaGroupsRead(from.left);
+      return formulaGroupsRead(from.left) === "sum" &&
+        formulaGroupsRead(from.right) === "sum"
+        ? "level"
+        : null;
+    default:
+      return null;
+  }
+}
+
+const farApart = (
+  unit: FormulaUnit["kind"] | ReportUnit,
+  value: number,
+  total: number,
+) =>
   unit === "percent"
     ? Math.abs(value - total) >= MIN_POINTS_APART
     : Math.abs(value - total) >= MIN_SHARE_APART * total;
 
+interface ShownFigures {
+  read: GroupsRead;
+  whole: number | null;
+  groups: Pick<ReportGroupFigure, "key" | "label" | "value">[];
+  /** The calculation's own unit; absent for a plain measure. */
+  unit?: FormulaUnit;
+}
+
+/** The figures the chart shows: its calculation's, or else its measure's. */
+function shownFigures(result: ReportResult): ShownFigures | null {
+  const { measure, calculation } = result.chart;
+  if (!calculation) {
+    const { total, groups } = projectReportChart(result);
+    return { read: groupsRead[measure], whole: total.value, groups };
+  }
+  const figures = calculatedFigures(result);
+  const total = figures?.total;
+  if (!figures || total?.state !== "known") return null;
+  const groups = figures.groups.map(({ key, label, outcome }) => ({
+    key,
+    label,
+    value: outcome.state === "known" ? Number(outcome.value) : null,
+  }));
+  const read = formulaGroupsRead(calculation.formula.expression);
+  const negative = groups.some(({ value }) => value !== null && value < 0);
+  return {
+    read: read === "sum" && negative ? null : read,
+    whole: Number(total.value),
+    groups,
+    unit: total.unit,
+  };
+}
+
 /**
  * The one thing to point out, or null. A figure with records missing or
- * withheld gets none: what stands out could be the gap itself.
+ * withheld gets none: what stands out could be the gap itself. Without the
+ * chart's `result` there are no groups to compare.
  */
 export function chartObservation(
-  { measure, total, change, missing, restricted }: ChartExplanation,
-  groups: readonly ReportGroupFigure[] = [],
+  { measure, calculation, change, missing, restricted }: ChartExplanation,
+  result?: ReportResult,
 ): ChartObservation | null {
   if (
     missing.length > 0 ||
     restricted.length > 0 ||
-    change.state === "restricted"
+    change.state === "restricted" ||
+    (calculation && calculation.outcome?.state !== "known")
   )
     return null;
   if (change.state === "known" && figureMoved(change.now, change.before))
     return { kind: "change", now: change.now, before: change.before };
 
-  const { unit } = REPORT_MEASURES[measure];
-  const read = groupsRead[measure];
-  const whole = total.value;
+  const shown = result ? shownFigures(result) : null;
+  if (!shown) return null;
+  const { read, whole, groups } = shown;
   if (!read || whole === null || whole <= 0 || groups.length < 2) return null;
+  const unit = shown.unit?.kind ?? REPORT_MEASURES[measure].unit;
+  const own = shown.unit ? { unit: shown.unit } : {};
   const named = groups.flatMap(({ key, label, value }) =>
     key === null || label === null || value === null
       ? []
@@ -444,11 +560,11 @@ export function chartObservation(
   );
   if (read === "level")
     return farApart(unit, top.value, whole)
-      ? { kind: "apart", ...top, total: whole }
+      ? { kind: "apart", ...top, total: whole, ...own }
       : null;
   return top.value * 2 >= whole &&
     (unit !== "work_orders" || top.value >= MIN_ORDERS)
-    ? { kind: "share", ...top, total: whole }
+    ? { kind: "share", ...top, total: whole, ...own }
     : null;
 }
 
@@ -468,7 +584,12 @@ export function sameChartObservation(
     now.kind !== "change" &&
     now.kind === seen.kind &&
     now.key === seen.key &&
-    !moved(REPORT_MEASURES[measure].unit, seen.value, now.value)
+    JSON.stringify(now.unit) === JSON.stringify(seen.unit) &&
+    !moved(
+      now.unit?.kind ?? REPORT_MEASURES[measure].unit,
+      seen.value,
+      now.value,
+    )
   );
 }
 
@@ -575,6 +696,18 @@ export function parseChartObservation(
     label: reportGroupLabel(group, key, label) ?? label,
     value: numberOf(value.value, "observation.value"),
     total: numberOf(value.total, "observation.total"),
+    ...(value.unit !== undefined && {
+      unit: parseFormulaFigure({ value: "0", unit: value.unit }).unit,
+    }),
+  };
+}
+
+function parseCalculation(value: unknown): ChartCalculation | null {
+  if (value === null) return null;
+  const { name, outcome } = exactly(value, ["name", "outcome"], "calculation");
+  return {
+    name: str(name, "calculation.name"),
+    outcome: outcome === null ? null : parseFormulaOutcome(outcome),
   };
 }
 
@@ -597,6 +730,7 @@ function parseExplanation(value: unknown): ChartExplanation {
         str(id, "explanation.filters"),
       ]),
     ),
+    calculation: parseCalculation(value.calculation),
     definition: strOrNull(value.definition, "explanation.definition"),
     currency: strOrNull(value.currency, "explanation.currency"),
     total: parseReportFigure(value.total),
@@ -754,7 +888,28 @@ function changeText(change: ChartChange, locale?: string): string[] {
   }
 }
 
-/** The explanation in words, in order. None of them gives a cause. */
+function calculationFacts(
+  { measure, calculation }: ChartExplanation,
+  locale?: string,
+): string[] {
+  if (!calculation) return [];
+  const { name, outcome } = calculation;
+  const fields = reportFormulaInputs(measure)?.fields ?? [];
+  return [
+    t("session.chart-insight.figure", {
+      measure: name,
+      amount: outcome
+        ? formulaOutcomeText(outcome, locale)
+        : t("session.report-formula.unknown"),
+    }),
+    ...(outcome ? explainFormula(outcome, { fields }, locale) : []),
+  ];
+}
+
+/**
+ * The explanation in words, in order: a calculation's result and working come
+ * before the measure's own figure. None of them gives a cause.
+ */
 export function chartExplanationFacts(
   explanation: ChartExplanation,
   timeZone: string,
@@ -763,6 +918,7 @@ export function chartExplanationFacts(
   const { measure, total, dates, filters, definition } = explanation;
   const used = filterFields.filter((field) => filters[field] !== undefined);
   return [
+    ...calculationFacts(explanation, locale),
     t("session.chart-insight.figure", {
       measure: reportMeasureLabel(measure),
       amount:
@@ -812,10 +968,15 @@ export function chartObservationText(
       ),
       now: formulaAmountText({ state: "known", ...observation.now }, locale),
     });
+  const { unit } = observation;
+  const amount = (value: number) =>
+    unit
+      ? formulaAmountText({ state: "known", ...figureOf(value, unit) }, locale)
+      : amountText(explanation, value, locale);
   const words = {
     label: observation.label,
-    value: amountText(explanation, observation.value, locale),
-    total: amountText(explanation, observation.total, locale),
+    value: amount(observation.value),
+    total: amount(observation.total),
   };
   return observation.kind === "share"
     ? t("session.chart-insight.observed.share", words)
