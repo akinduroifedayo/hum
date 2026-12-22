@@ -176,10 +176,12 @@ async function limitsOf(
   site: string,
   lock = false,
 ): Promise<BacklogLimits | null> {
+  const query = `SELECT ${LIMIT_COLUMNS.count} AS count, ${LIMIT_COLUMNS.hours}::float8 AS hours
+     FROM site WHERE id = $1`;
   const { rows } = await db.query<BacklogLimits>(
-    `SELECT ${LIMIT_COLUMNS.count} AS count, ${LIMIT_COLUMNS.hours}::float8 AS hours
-     FROM site WHERE id = $1 AND deleted_at IS NULL
-     ${lock ? "FOR NO KEY UPDATE" : ""}`,
+    lock
+      ? `${query} AND deleted_at IS NULL FOR NO KEY UPDATE`
+      : `${query} AND deleted_at IS NULL`,
     [site],
   );
   return rows[0] ?? null;
