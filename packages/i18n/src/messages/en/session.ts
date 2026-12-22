@@ -1046,6 +1046,111 @@ export const session = {
   "session.labour.needsDuration": "Needs a duration",
   "session.labour.needsCrewSize": "Needs a crew size",
   "session.labour.needsBoth": "Needs a duration and crew size",
+  "session.report.field.assetType": "Asset type",
+  "session.report.field.assetState": "Asset state",
+  "session.report.field.status": "Status",
+  "session.report.field.priority": "Priority",
+  "session.report.field.workType": "Work type",
+  "session.report.problem.unknownField":
+    "This field isn’t available any more. Choose another.",
+  "session.report.problem.noOrder":
+    "Only numbers and dates have a range. Choose values instead.",
+  "session.report.problem.needsRanges":
+    "Numbers can’t be groups. Filter by a range instead.",
+  "session.report.problem.notANumber": "Only number fields can be calculated.",
+  "session.report.activity.all": "All",
+  "session.report.activity.with": "With work orders",
+  "session.report.activity.without": "Without work orders",
+  "session.report.coverage.restricted":
+    "Your access doesn’t cover every work order here, so Hum can’t say which assets had none.",
+  "session.report.coverage.noHistory":
+    "Hum has no records here yet, so it can’t say which assets had no work orders.",
+  "session.report.coverage.beforeHistory":
+    "Hum’s records here start on {day}. It can’t say which assets had no work orders before then.",
+  "session.report.notRecorded": "Not recorded",
+  "session.report.noAsset": "No asset",
+  "session.report.noWorkOrder": "No work order",
+  "session.report.credit.lead": "Lead",
+  "session.report.credit.assigned": "Everyone assigned",
+  "session.report.credit.logged": "Everyone who logged time",
+  "session.report.credit.hours": "Share of hours worked",
+  "session.report.uncredited.lead": "No lead",
+  "session.report.uncredited.assigned": "No one assigned",
+  "session.report.uncredited.time": "No time logged",
+  "session.backlog-change.titleWholeSite": "Whole-site change over 7 days",
+  "session.backlog-change.loading": "Loading the Backlog change",
+  "session.backlog-change.loadFailed": "Couldn’t load the Backlog change",
+  "session.backlog-change.explain": "Explain",
+  "session.backlog-change.closeExplain": "Close explanation",
+  "session.backlog-change.viewJobs": "View jobs",
+  "session.backlog-change.closeJobs": "Close jobs",
+  "session.backlog-change.byPriority": "By priority",
+  "session.backlog-change.askHum": "Ask Hum",
+  "session.backlog-change.closeAskHum": "Close Ask Hum",
+  "session.backlog-change.question": "Your question",
+  "session.backlog-change.questionHelp":
+    "Ask about priority, such as “by priority” or “show P1”. Hum answers from the jobs in this comparison.",
+  "session.backlog-change.ask": "Ask",
+  "session.backlog-change.unsupported":
+    "Hum can only answer about priority here. Try “by priority” or “show P1”. View jobs lists every job.",
+  "session.backlog-change.found": {
+    one: "{count} matching work order on {to}, compared with {from}.",
+    other: "{count} matching work orders on {to}, compared with {from}.",
+  },
+  "session.backlog-change.dismiss": "Dismiss",
+  "session.backlog-change.hide": "Hide Insights",
+  "session.backlog-change.show": "Show Insights",
+  "session.backlog-change.facts": "What changed",
+  "session.backlog-change.withheld":
+    "Hum doesn’t know where every job was on both dates, so it can’t say which location changed.",
+  "session.backlog-change.causes": "Possible causes",
+  "session.backlog-change.causesNote":
+    "Picked by AI from the jobs that joined. Not confirmed.",
+  "session.backlog-change.findCauses": "Find possible causes",
+  "session.backlog-change.noCauses":
+    "The records don’t support a possible cause.",
+  "session.backlog-change.causesOff":
+    "Ask Hum is off at this site. The facts and jobs are still here.",
+  "session.backlog-change.causesFailed":
+    "Couldn’t get possible causes. The facts and jobs are still here. Try again.",
+  "session.backlog-change.requestFailed": "That didn’t go through. Try again.",
+  "session.backlog-change.changed":
+    "Backlog went from {before} on {from} to {after} on {to}.",
+  "session.backlog-change.steady": "Backlog was {total} on {from} and on {to}.",
+  "session.backlog-change.went": "{name} went from {before} to {after}.",
+  "session.backlog-change.joinedCount": {
+    one: "{count} work order joined.",
+    other: "{count} work orders joined.",
+  },
+  "session.backlog-change.leftCount": {
+    one: "{count} work order left.",
+    other: "{count} work orders left.",
+  },
+  "session.backlog-change.movedCount": {
+    one: "{count} work order stayed and changed location.",
+    other: "{count} work orders stayed and changed location.",
+  },
+  "session.backlog-change.beforeHistory":
+    "Hum’s records start on {from}, so there is nothing to compare for {at}. The current jobs are listed here.",
+  "session.backlog-change.incomplete":
+    "Hum’s records for {at} are incomplete, so it can’t compare. The current jobs are listed here.",
+  "session.backlog-change.joined": "Joined Backlog",
+  "session.backlog-change.left": "Left Backlog",
+  "session.backlog-change.moved": "Moved from {from} to {to}",
+  "session.backlog-change.dated": {
+    one: "{count} work order on {at}",
+    other: "{count} work orders on {at}",
+  },
+  "session.backlog-change.cause.shared_asset": {
+    one: "{count} job that joined is on {asset}. It may have one problem behind it.",
+    other:
+      "{count} jobs that joined are on {asset}. They may share one problem.",
+  },
+  "session.backlog-change.cause.urgent_work": {
+    one: "{count} job that joined is P1 or P2. Urgent work may have held up other jobs.",
+    other:
+      "{count} jobs that joined are P1 or P2. Urgent work may have held up other jobs.",
+  },
   "session.audit.auditEntryTitle": "Edited · {name}",
   "session.audit.auditEntryTitle.2": "Edited {name}",
   "session.audit.auditEntryTitle.3": "Edited {length} fields",
