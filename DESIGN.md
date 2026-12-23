@@ -204,7 +204,7 @@ The web sidebar expands from 1240 × 660 and can collapse for wider registers. T
 
 Ife approved this direction on 2026-12-22, including that it replaces four earlier picks: the full-page work order, the filled status pill, the shaded report trend and the tiled PM count. It ships behind a switch that is off by default. **Switch off:** nothing in this section applies and every older section stands. **Switch on:** this section wins wherever it differs from an older one. When the switch is removed, move these values into the token blocks and delete the lines they replace.
 
-The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only in its own slice. Work orders is the first slice ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)), on web, iPhone and Android. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
+The switch is `data-look="next"` on `<html>`. Turned on, the shared values and shared parts below apply to every web page, because a navy rail on one page and a light one on the next reads as a fault. A page's layout changes only once this section sets its rules and the page is built to them. Work orders ([#1345](https://github.com/akinduroifedayo/hum/issues/1345)) and Reports have theirs below, for web, iPhone and Android. The phone apps have the same switch as an internal build setting, off by default and never shown in the app (*Phones*, below). Nothing here adds a feature, a field or a permission.
 
 ### Web sizes
 
@@ -269,7 +269,7 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Rail focus ring, its gap | `--focus-ring-on-dock`, `--focus-ring-gap` inside the rail | `#FFFFFF`, `#192239` | `#FFFFFF`, `#0B0F18` |
 | Row, hovered | `--bg-elevated` | `#F8F9FC` | `#1C2433` |
 | Chart: current series | `--data-series-1` | `#304FD3` | `#9CB6FF` |
-| Chart: second series | `--data-last-period` | `#6C86E6` | `#5B78C4` |
+| Chart: earlier period, quieter part | `--data-last-period` | `#6C86E6` | `#5B78C4` |
 | Chart: limit | `--data-limit` (new) | `#B4690E` | `#FEB674` |
 
 A row marked *inside the rail* sets that token for the rail and what it holds, and nowhere else. The top bar, footer and narrow header read some of the same tokens and keep the page's colours and focus ring. A tip or menu opened from the rail is a panel, so it takes the panel colours and the page's focus ring, never the rail's. The rail starts compact. Opening it, its hover labels and its quick access links work as they do today.
@@ -324,7 +324,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 ### Phones
 
-The iPhone and Android apps get the new look in the first slice too, on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look. Home, Reports and the planner's week follow in their own slices. With the switch on, a screen whose slice has not shipped keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home's slice.
+The iPhone and Android apps get the new look on the work list, the work order record and the screens opened from it: checklist, readiness checks, parts, hold, add time and cost, change status, the start warning, assign and schedule, new and edit work order, route checkpoints, activity, close-out and sections. Those without a board take the new colours, type, buttons and cards and keep today's arrangement. An asset, part or purchase opened from a work order keeps its current look. Reports on phones follow *Charts* and *Reports pages*, below. With the switch on, a screen that has not been built to its new-look rules, such as Home or the planner's week, keeps its current look, so nothing is half changed. Home reuses the work list's parts; they stay as they are there until Home is built.
 
 **Which source wins.** The [approved phone boards](https://app.paper.design/file/01MAFTF9FNV9NMFKJJDFFFP6FH) set the arrangement and sizes. *Web sizes* does not apply, and phones do not get denser. Where the boards differ from each other or from this section, this section wins. Colours come from *Colours* above, not from the boards. *Sharp, quiet surfaces* applies, apart from its web radii. The older phone sections still set what each screen does: which action shows in each state, permissions, gestures, sheets, large text and sync. A board that leaves out an action does not remove it.
 
@@ -375,25 +375,142 @@ A third line appears only when there is something to say: the first unmet check 
 
 **Always kept.** Phones save work offline and send it later. Every action that works offline today still does; the web's *Offline* row above is not for phones. Sync problems and `needs review` stay reachable from every work order screen, including those with no tab bar. At the largest text sizes, titles wrap, rows grow and buttons stack.
 
-**Drawn but not in this slice.** Leave out anything on the boards that the app does not have today. That includes numbered lockout steps, stock steppers, the shift-time graphic, the parts arrival timeline, machine line drawings, the `Place`, `People` and `Due` filters, and the `Waiting to send` list. They need new data, a new step or invented art.
+**Drawn but not built.** Leave out anything on the boards that the app does not have today. That includes numbered lockout steps, stock steppers, the shift-time graphic, the parts arrival timeline, machine line drawings, the `Place`, `People` and `Due` filters, and the `Waiting to send` list. They need new data, a new step or invented art.
 
-### Charts, from the second slice
+### Charts
 
-Draw a chart only when its shape tells the reader something the number can't: a trend, a comparison or a limit. This replaces the light fill and the tiled count in *M5 · Reports, Home and Ask Hum* when that slice ships.
+Draw a chart only when its shape tells the reader something the number can't: a trend, a comparison or a limit. With the switch on, this section sets how every chart looks. It replaces the light fill and the tiled count in *M5 · Reports, Home and Ask Hum*, and the data palette and the dashed grey earlier period in *Reports and chart colour*. What a number means, who sees a target and when a state shows stay as the older sections say.
 
-- Lines are `1.75px` with no fill beneath. The earlier period is dashed. A dot marks the last point and the one under the pointer; eight readings or fewer all get dots.
-- Columns and bars have square ends. Gridlines are horizontal and `1px`, with a darker baseline.
-- A limit is a line named where it sits. Its colour is for marks only; its words use the waiting text colour.
-- An unfinished period is dashed and says `so far`. A missing reading is a gap, never zero.
-- The exact figures sit in a table under or beside the chart.
-- No gauges, donuts, dot rows, block grids or segmented pills. Charts do not animate in.
+Hum's own charts are lines, columns and bars, with no gauges, donuts, dot rows, block grids or segmented pills. A report author keeps every chart type the builder has (*Chart types an author chooses*, below).
+
+**Marks**
+
+- Lines are `1.75px` and straight between readings, with no fill beneath. A dot marks the last reading and the one under the pointer or keyboard; eight readings or fewer all get dots. A reading with a gap on each side always gets a dot.
+- Columns and bars have square ends, a `2px` gap between neighbours and a scale that starts at zero. Columns are at most `38px` wide. No tracks, rounded ends, gradients, smoothing or shadows.
+- Three to five horizontal gridlines, `1px`, with a darker baseline. No vertical ones.
+- Axis words are `12/16` in quiet text, with tabular figures. The latest date is bold.
+- Words are always in a text colour, never the colour of the mark beside them. Names on or beside a mark sit clear of it and of each other.
+- Charts do not animate in.
+
+**Colour.** The current series is `--data-series-1`. A quieter column or segment is `--data-last-period`, which reaches 3:1 on the panel, the ground and a table header in both themes. It is for the earlier period, or for the quieter part of a two-part stack. In a chart of one series every finished period keeps `--data-series-1`; the latest one is not set apart by colour. A chart with two series or more has a legend.
+
+**Two periods**
+
+- As lines, the current one is solid and the earlier one is dashed. Past eight readings the current line keeps its last dot, the earlier one has none, and both show one under the pointer.
+- As columns, the earlier one is solid `--data-last-period` on the left and the current one is on the right. The legend names both.
+
+**Unfinished, missing and nothing due**
+
+- Only a period that includes today is unfinished. A line's last stretch is dashed. A column is a `1.5px` dashed outline inside its own edge, each part in its own colour, with no solid fill. `so far` sits beside the date.
+- A count taken at one moment, such as the open work trend, is never unfinished. Label its last point with the count.
+- A missing reading is a gap and says `No record` or `No data`. It is never zero and no line crosses it.
+- With nothing due there is no column, and the figures say so in words. An unfinished period with nothing due yet still says `so far`.
+
+**Target, limit and an author's own line**
+
+| Line | Looks like | Words |
+|---|---|---|
+| Target | `1px` solid in `--text-primary` | `Target 95%`, 600, in text colour |
+| Limit | `1.5px` solid in `--data-limit` | `Limit 40`, 600, in `--signal-amber-text` |
+| A report author's own line | `1px` solid in `--border-control` | Its name and value, in quiet text |
+
+- Each is named on the line, inside the plot. Dashes only ever mean an earlier period or an unfinished one.
+- Draw the target only on a chart of the number it is set for, on that number's scale, for the whole site. On a chart of counts, say it in words. Part of the site shows no target, as today.
+- An author's line never judges a number and is never called a target.
+
+**Over capacity.** Where a column can pass its own capacity, such as hours planned in a day, each column has a short `--text-primary` mark at its capacity. The part above it is in `--data-limit`, with a `2px` gap. The figures give `Planned`, `Available` and `Left`, and say `6 over` in `--signal-amber-text`. A plan is not a reading, so today's column is not `so far`.
+
+**Choosing a group.** The chosen group's name goes bold with a `2px` `--data-series-1` line under it, and its row carries the selected state. The others never fade. A whole column's width takes the pointer, not only the mark. Arrow keys move between groups and `Enter` opens the records.
+
+**Exact figures.** They sit in a table under the chart, always visible, newest first, `13/18` with `32px` rows and numbers aligned right in equal-width digits. The table has no scroll box of its own.
+
+- Over 12 rows, show the newest 12 and `Show all N`, which opens the rest in place.
+- `so far` is on the unfinished row. Nothing due and missing readings are in words, never `0`.
+- Bars that print their exact count need no second table.
+
+**PM compliance history.** On time is `--signal-clear-text`. Missed is `--signal-amber-text` with a hatch, in the column and in the legend, and it keeps the hatch strokes when the period is unfinished. Nothing else is hatched. These colours are the status the chart is about, so with the limit they do not count towards *One amber emphasis per view*. The table's columns are `Period`, `On time`, `Missed`, `Due` and `Rate`. With four periods or fewer that had a cycle due, keep the plain dated list and draw no chart.
+
+**Sizes.** The plot is `240px` high, `360px` when set to tall and `160px` beside a record. The PM compliance comparison is `200px`. In a panel under `560px` wide a standard plot is `220px` and a tall one `320px`.
+
+**Phones and large text.** Sizes are `pt` and `dp`.
+
+- A chart is the full width of its card and about `184` high. Dates are the first, the middle and the last, with top, middle and zero on the scale. At the largest text sizes, show only the first and last dates, and only the top and zero.
+- `Earlier` and `Later` buttons move through the readings, so nobody has to hit a thin mark. They are `44` on iPhone and `48` on Android.
+- Exact figures are rows under the chart, with the date on the left and the figures on the right. At the largest text sizes the figures go under the date.
+- PM compliance shows six periods at a time, opening on the newest, as `--data-series-1` columns of the rate. The target line shows for the whole site only. Each row gives on time, missed and due. Four periods or fewer stay a list.
+- Open work by age is thin square bars with the count beside each.
+- Types an author chose keep today's phone form: lines `160` high, and rows with a name, a figure and a bar.
+
+#### Chart types an author chooses
+
+This is for reports people build. A saved report keeps its type, colours, order and axis settings, and shows its exact figures under the chart. The Reports overview is Hum's own page: its trend picker offers `Line` and `Bars`. An overview trend saved as an area draws as a line, with `Line` shown as selected, and the saved value is kept.
+
+| Role | Token | Light | Dark |
+|---|---|---|---|
+| Author's teal, colour 2 | `--data-series-2` (new) | `#1A93A3` | `#178695` |
+| Author's rose, colour 3 | `--data-series-3` (new) | `#AE3577` | `#EE82B8` |
+
+The author's first colour is `--data-series-1`; the builder keeps its name. All three reach 3:1 on the panel, the ground and a table header, and stay apart for colour-blind readers.
+
+| Type | Looks like |
+|---|---|
+| Area | The line with a flat 10% tint of its colour beneath, down to zero |
+| Stacked bars | Parts from the baseline up in saved order, `2px` between them |
+| Pie, donut | Flat parts in saved order, `2px` between them. The donut is a thin ring with the total inside |
+| Gauge | A half ring `10px` thick with square ends, the figure inside and both ends of the scale named. The author's own lines are said in words beneath |
+| Combined bars and line | Both scales named at the top. The line has a `2px` panel-coloured edge where it crosses a bar |
+| Pareto | Bars in colour 1, largest first, and the running share as a line in colour 2. The figures keep that order: the group, its amount, its running share |
+| Heat map | A real table with a figure in every cell. `--data-series-1` mixed into the panel at 10, 20, 30 and 40%, with a key that gives each step's range. Zero has no shade. `No data` and `None due` are in words |
+
+- **Parts four to six** repeat the three colours in the same order. Each part is named beside it, and the rows underneath give every name, amount and share. The gap, the name and the row tell repeated colours apart.
+- **When names don't fit,** on a narrow screen or a tiny part, number the parts in saved order and put the same number on the part's row. A part too small for its number is named in its row only. No leader lines.
+- **Shares** are whole percents, or one decimal when the whole ones would not add up to 100.
+
+### Reports pages
+
+These are arrangements. What each page shows, who sees it and the actions on it stay as they are today: *Read a report*, *PM compliance (#523)* and *Field review · PM compliance history*. Page names stay `Reports`, `PM compliance` and the names people gave their own reports. No page leads with a written conclusion.
+
+**Overview.** The title, site and date on the left, `Views`, `Export CSV` and `Edit report` on the right. Under it one row holds the period, the comparison and the active filters. Then one panel with up to four figures, `1px` lines between them, each `24/32` 600 with its name above and the change below. Figures have no coloured edge and do not act as tabs. Then the trend beside the breakdown, then the sortable record tabs. Choosing a mark narrows the records; coming back from a record restores the filter, the sort and the position.
+
+**PM compliance.** The order in *PM compliance (#523)* stands. The history stays beside its number, and the comparison with the period before follows the counted list. A saved view that leads with either still puts it first. The number below its target keeps its amber word and icon. Its card has the panel's `1px` line and no lift.
+
+**Backlog and a report people built.** The measure, its figure and how it is counted come first. Filters are one row of controls that wraps, not a stacked card, with `Clear filters` at its end. Then the bars, then the records with the columns the person chose. The primary action, if there is one, is the only filled button.
+
+**Library.** `Views and reports` stays a dialog and becomes a table: `Name`, `Owner`, `Folder` and `Tags`, then `More`. The name opens the report, a favourite has its icon beside the name, and shared reports say who owns them. No thumbnails. Its three tabs, search and filters stay. It is up to `880px` wide.
+
+**Builder.** The canvas keeps its 12 columns, with the settings panel on the right. Changes show on the real chart at its real size.
+
+| Width | Overview, PM compliance, Backlog | Library | Builder and `Edit report` |
+|---|---|---|---|
+| 1280 and up | Four figures across. Trend beside breakdown, about 2 to 1. PM compliance as drawn | Table, `880px` | Panel beside the canvas: `320px` for the builder, `288px` for the overview |
+| 1200 to 1279 | The same. PM compliance is one column | Table, `880px` | The same |
+| 768 to 1199 | Four figures, or two by two when the panel is under `760px`. The charts then stack, trend first. PM compliance is one column | Table. `Tags` goes under `Name` when it does not fit | A drawer on the right for the overview. The builder stacks its panel under the canvas |
+| Below 768 | One column, `16px` sides. Two by two figures. Tables become rows with the name first and the figures beneath | Full screen, one row for each report: name, then owner and folder | Full screen for the overview. The builder keeps one block to a row |
+
+`By crew` on PM compliance is a wide table of records, not a chart's exact figures, so from 768 it may still scroll inside its panel with the crew fixed. The page itself never scrolls sideways.
+
+| State | What shows |
+|---|---|
+| Loading | Still skeletons at the final size of each panel, with the title and controls already usable. A change of period keeps the old figures until the new ones arrive |
+| Nothing to show | One sentence and one action. The panel keeps its header |
+| Nothing matches | `No work orders match`, or the page's own words, and `Clear filters` |
+| One panel fails | That panel says `Couldn’t load` and `Try again`. The rest works |
+| Some readings fail | The chart draws what it has, leaves gaps, and says `Some earlier readings didn’t load.` with `Try again` |
+| One reading | One dot with its value, and no line |
+| Missing reading | A gap, and words in the figures |
+| Unfinished period | Dashed, with `so far` on the chart and in the figures |
+| Nothing due | The words for it, never `0%` |
+| No connection | The last figures stay, with when they loaded. Controls that need the server are disabled |
+| Long names | Wrap in a table, cut on an axis with the full name in the figures |
+
+**Phones.** Reports, PM compliance and Backlog keep today's order and way in. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
 
 ### Done when
 
 - Every action the page has with the switch off is there with it on, under the same permissions.
 - Text reaches 4.5:1. Field outlines and chart marks reach 3:1. Light, dark and the system setting all pass.
 - No sideways scroll at 1440, 1280, 1024, 768 and 390.
-- On iPhone and Android, each first-slice screen is compared with its board, light and dark, at the standard and largest text sizes, online and offline.
+- On iPhone and Android, each new-look screen is compared with its board, light and dark, at the standard and largest text sizes, online and offline.
 - Focus is always visible, and a screen reader hears each status as words.
 - With the switch off, every web page and phone screen matches `main`.
 
@@ -513,6 +630,8 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 **Named exception to "no tinted panels or washes".** The page wash above, and only it: main tabs only, `9%` at most, page background on `--bg-ground` only (never a tray), no muted grey or amber status text in its top `150px`. Tinted panels behind groups stay removed (*What this supersedes from #299*).
 
 ### Reports and chart colour
+
+With the switch on, *Charts* in *New look, behind the switch* replaces the data palette and rule 5 below. The current series is blue, the earlier period is a quieter blue, and teal and rose have new steps. The other rules stand.
 
 **Decision.** Option A, data colour only inside charts (Ife, 2026-12-10, relayed by the product lead, [#859 comment 7609458449](https://github.com/akinduroifedayo/hum/pull/859#issuecomment-7609458449)). He asked for more colour on Reports and dashboards ("Reports and dashboard cannot be flat") and turned down option B, metric-family colour on cards, for "the ai looking box corners". Option C (violet KPI band) is not used. Exploration: `Shared/hum/design/pass2-exploration/round5b/language/colour/`.
 
@@ -1485,7 +1604,7 @@ Hum's web components are built from [BoardUI](https://github.com/BoardUI/boardui
 | Base UI (`@base-ui/react`), `cmdk` | **Withdrawn** (Ife, 2026-12-11). Neither was ever installed | — |
 | Remix Icon, Next | **Refused** (Ife, 2026-12-11) | Copied parts use icons from `brand/icons/` and plain images |
 | `lucide-react`, `@ui-sdk/core`, `@ui-sdk/react`, `class-variance-authority` | Installed today, listed here for accuracy (2026-12-22) | Existing uses only. No approval for a new use is recorded |
-| `@internationalized/date` 3.12.4 | Approved for its step (Ife, 2026-12-22) | Added with the date fields in the forms slice, not before |
+| `@internationalized/date` 3.12.4 | Approved for its step (Ife, 2026-12-22) | Added with the date fields, not before |
 | Radix, Sonner, `@animate-ui/react`, any other package | Not approved | Each needs its own yes |
 
 Merging this section installs nothing. Each package is added in the PR for the first part that needs it. `motion` may be added with the development-only proof page so proposed uses can be shown; a shipped screen imports it only for a use marked Approved below (two are, since 2026-12-11). Anything a copied part imports beyond this table is a new dependency call.
@@ -2676,7 +2795,7 @@ A crew, an asset, or a reader’s part of the site never shows a target or a sta
 | `data-iris` | Series 1 (*Reports and chart colour*) | `#5B45C2` | `#9C88F2` |
 | `data-graphite` | Last period (*Reports and chart colour*) | `#7C8089` | `#656972` |
 
-The light boards draw `amber-fill` as `#FEA247`; the token wins. Report B has no chart, so the two data colours are not used on it.
+The light boards draw `amber-fill` as `#FEA247`; the token wins. Report B has no chart, so the two data colours are not used on it. The comparison and history charts added since take their colours from *Charts* when the switch is on.
 
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the report below target, on target and with no target; every outcome’s cycles, with a late one still open on a fixed and on a floating PM, a late one skipped because its asset is not in service, and a route checkpoint; a range with nothing due; a reader of part of the site; a PM switched off in range; and the loading, error, offline and long text states. Phone `Home` and the report show the same number, target and state for the same site and range, and web `Home` is unchanged. Put every string in the web and phone catalogs.
 
@@ -5143,7 +5262,7 @@ These choices belong to the isolated redesign. They are open for comparison agai
 
 ### Field review · PM compliance history
 
-Show the denominator, target state and missing cycles beside a breakdown of the same due work by date. Count by the existing report day for each cycle or route checkpoint. A blank day has no cycle due. Never draw it as zero percent. Keep the original outcome breakdown, exact definition, exclusion reasons and drill paths. Sparse periods can use dated rows instead of a chart.
+Show the denominator, target state and missing cycles beside a breakdown of the same due work by date. Count by the existing report day for each cycle or route checkpoint. A blank day has no cycle due. Never draw it as zero percent. Keep the original outcome breakdown, exact definition, exclusion reasons and drill paths. Sparse periods can use dated rows instead of a chart; with the switch on, four or fewer periods with a cycle due always do.
 
 Selecting an interval opens only its due cycles. The parent range, filters and current position survive the visit. Give a keyboard or screen reader the same counts and actions, and offer adjacent periods on phones without requiring a precise tap on a bar. Keep the report usable from the existing offline cache, including records saved before the optional period totals arrived.
 
@@ -5162,7 +5281,7 @@ A phone’s scan action sits beside equipment search. Keep flags, labels, search
 
 ## M5 · Reports, Home and Ask Hum
 
-Ife approved the revised Hum Blue designs on 22 December 2026. With the switch on, *New look, behind the switch* replaces the light fill and the tiled count below from its second slice. Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. For these M5 comparisons, the approved blue current series and neutral prior series supersede the default chart palette. Keep established status colours and contrast in both themes. Give chart marks a text equivalent and a keyboard path to the same records.
+Ife approved the revised Hum Blue designs on 22 December 2026. With the switch on, *New look, behind the switch* replaces the light fill and the tiled count below, and sets the chart colours and the report pages' arrangement (*Charts*, *Reports pages*). Use the existing Hum dock, mark, type scale and operational colours. Adapt the BoardUI dashboard components to Hum. Keep labels quiet, line up numeric values and reserve blue for the current selection, primary action and current series. For these M5 comparisons, the approved blue current series and neutral prior series supersede the default chart palette. With the switch on, the prior series is `--data-last-period`. Keep established status colours and contrast in both themes. Give chart marks a text equivalent and a keyboard path to the same records.
 
 ### Read a report
 
