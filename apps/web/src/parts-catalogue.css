@@ -362,8 +362,12 @@
   padding-block: var(--space-sm);
 }
 .parts-detail-pane .stock-transfer > .hum-btn {
-  min-height: var(--height-btn-secondary);
   margin-inline-start: auto;
+}
+@media not all and (pointer: coarse) {
+  .parts-detail-pane .stock-transfer > .hum-btn {
+    min-height: var(--height-btn-secondary);
+  }
 }
 .parts-detail-pane .part-issues {
   grid-template-columns: minmax(0, 1fr) auto;

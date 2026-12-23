@@ -329,6 +329,25 @@ describe("buttons and fields under a finger", () => {
     ({ name, type }) =>
       typedIn.includes(name) && !notTyped.includes(type ?? ""),
   );
+  /** The sizes a page can name, each at its smallest. */
+  const named = new Map<string, number>();
+  const tokens = readFileSync(
+    new URL("../../../packages/tokens/tokens.css", import.meta.url),
+    "utf8",
+  );
+  for (const [name, value] of [...cssRules(tokens), ...rules].flatMap(
+    (rule) => rule.declarations,
+  ))
+    if (/^--/.test(name) && /^[\d.]+px$/.test(value))
+      named.set(
+        name,
+        Math.min(named.get(name) ?? Infinity, Number.parseFloat(value)),
+      );
+  /** A size in pixels. One this can't read counts as none, so it is reported. */
+  const pixels = (value: string) =>
+    /^[\d.]+(px)?$/.test(value)
+      ? Number.parseFloat(value)
+      : (named.get(value.match(/^var\((--[\w-]+)\)$/)?.[1] ?? "") ?? 0);
   const kinds = {
     width: { tag: /^(button|summary)\b/, classes: pressed },
     height: {
@@ -347,9 +366,7 @@ describe("buttons and fields under a finger", () => {
         const value = rule.declarations
           .filter(([name]) => names.includes(name))
           .at(-1)?.[1];
-        return value && /^[\d.]+(px)?$/.test(value)
-          ? Number.parseFloat(value)
-          : Number.NaN;
+        return value === undefined ? Number.NaN : pixels(value);
       };
       const large = written.flatMap(({ selector, rule }, at) =>
         rule.within.join() === coarse && least(rule) >= 44
@@ -382,6 +399,25 @@ describe("buttons and fields under a finger", () => {
         [],
       );
     });
+});
+
+describe("a tick box in a table under a finger", () => {
+  it("has a column as wide as its target", () => {
+    const columns = written.filter(
+      ({ selector, rule }) =>
+        subject(selector).includes(".lbl-choice-cell") &&
+        !rule.within.some((each) =>
+          /not (all and )?\(pointer: coarse\)/.test(each),
+        ),
+    );
+    const widths = columns
+      .filter(({ selector }) => selector.startsWith(".loc-table"))
+      .flatMap(({ rule }) => rule.declarations)
+      .filter(([name]) => name === "width")
+      .map(([, value]) => Number.parseFloat(value));
+    assert.ok(widths.length > 0);
+    assert.ok(Math.min(...widths) >= 44, widths.join());
+  });
 });
 
 describe("links under a finger", () => {

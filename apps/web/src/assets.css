@@ -1004,9 +1004,11 @@
     min-height: 44px;
   }
 }
-@container (width < 600px) {
-  .loc-table :is(th, td).lbl-choice-cell:first-child {
-    width: 38px;
+@media not all and (pointer: coarse) {
+  @container (width < 600px) {
+    .loc-table :is(th, td).lbl-choice-cell:first-child {
+      width: 38px;
+    }
   }
 }
 
