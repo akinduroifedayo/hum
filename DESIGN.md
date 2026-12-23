@@ -623,9 +623,9 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 
 ### Forms and fields
 
-These rules cover every form, dialog and settings section outside work orders, whose own forms change when their ticket takes this up. Each form keeps today’s fields, order, defaults, checks, words, permissions and what it saves. *Field labels (web)* and *Dialogs (web)* still set order, focus, closing and what is read aloud. The sizes and looks below win.
+These rules cover every form, dialog and settings section outside work orders, whose own forms change when their ticket takes this up. Each form keeps today’s fields, order, defaults, validation rules, words, permissions and what it saves. *Field labels (web)* and *Dialogs (web)* still set order, focus on opening, closing and what is read aloud. The sizes and looks below win. On a coarse pointer every field, button and choice is at least `44px` high, as in *Web sizes*.
 
-**Field.** `36px` high, radius `8px`, white, `1px` `--border-control` outline, text `14/20` and `12px` in from the sides. Label `13/18` 600 above it, help and error `12.5/18` beneath, `6px` between them. A placeholder is an example in quiet text, never the label. A field that can’t be changed is plain text with its label, not a greyed box. Hover darkens nothing; focus is the `2px` ring.
+**Field.** `36px` high, radius `8px`, `--bg-sheet`, `1px` `--border-control` outline, text `14/20` and `12px` in from the sides. Label `13/18` 600 above it, help and error `12.5/18` beneath, `6px` between them. A placeholder is an example in quiet text, never the label. A field that can’t be changed is plain text with its label, not a greyed box. Hover darkens nothing; focus is the `2px` ring.
 
 **Layout.** One column, read top to bottom. Short fields that belong together, such as an interval and its lead time, share a row; they stack when either would be under `160px`. `16px` between fields, `24px` between groups, and a group is named by a `14/20` 600 heading. A form on a page is at most `720px` wide, in white panels on the ground. A field is as wide as its answer: numbers, dates and times stay under `240px` on a page, and names and notes take the column.
 
@@ -644,19 +644,19 @@ This is for the look of a choice a form already offers. It doesn’t change whic
 
 **Segmented control.** `36px` in a form, `32px` in a toolbar. The track is `--bg-elevated` with a `1px` line. The chosen part is `--bg-sheet` with a `--border-control` outline and 600 text, and the parts keep their width when the choice moves.
 
-**Choices in a box.** Options with a line of help, and the role grid, share one outlined box split by `1px` lines. The chosen cell fills in `--signal-focus-bg` with its name in 600. The role grid is two columns, and one below `768px`, as today. `Requester` keeps its own row above it, and the lines it shows. Every cell in a row is the same height. A long plain tick list has no fills.
+**Choices in a box.** Options with a line of help, and the role grid, share one outlined box split by `1px` lines. The chosen cell fills in `--signal-focus-bg` with its name in 600. The role grid is two columns, and one below `900px`, as today. `Requester` keeps its own row above it, and the lines it shows. Every cell in a row is the same height. A long plain tick list has no fills.
 
 **Numbers.** The unit sits inside the field on the right in quiet text, and is part of the spoken label. Figures are tabular. Scrolling never changes a number. `−` and `+` appear only on small whole counts, such as parts to issue. A number that is out of range stays as typed, with the limit in the error.
 
 **Notes.** A long answer starts at three lines and grows to eight, then scrolls. A count shows only when it is close to a limit.
 
-**Errors.** A field is checked when the person leaves it and again on save, never while they type. Once wrong, it clears as soon as it is right. The outline turns `--signal-redline-text`, and one sentence under it says what to do, with the alert icon. A save with errors moves focus to the first one. If it is off screen the form scrolls to it, label included. When the server refuses a save, everything typed stays, and the message goes beside the field it names, or in the foot.
+**Errors.** A field is checked when the person leaves it and again on save, never while they type. Once wrong, it clears as soon as it is right. The outline turns `--signal-redline-text`, and one sentence under it says what to do, with the alert icon. A save with errors moves focus to the first one. If it is off screen the form scrolls to it, label included. This replaces the timing and focus in *Close-out rules, admin (#373)*. When the server refuses a save, everything typed stays, and the message goes beside the field it names, or in the foot.
 
 **A save that can’t be pressed** stays readable. In place of `45%` it has a `--bg-elevated` fill, a `--border-strong` outline and quiet text, at the same size and with the same words. The reason sits beside it, or on the field. This is for forms and settings on the web.
 
-**Dialogs.** Widths, the header, the close button, both lines and the button order stay as in *Dialogs (web)*. The buttons are `32px`, and the filled one is blue. Pressed and saving, a button keeps its width.
+**Dialogs.** Widths, the header, the close button, both lines and the button order stay as in *Dialogs (web)*. The buttons are `32px`, and stay `44px` in the *Confirmation sheet*. The filled primary is blue, and a destructive one stays red. Pressed and saving, a button keeps its width.
 
-**Result panel.** Only where Hum already works out the answer today, such as the first dates of a new PM. It sits beside the fields on the ground colour: a `720px` dialog, `448px` for the form and `272px` for the result. It holds a quiet title, the answer in `22/28` 600, then plain rows of words and figures. Below `768px` it goes under the fields it explains. It updates when a field is left or a choice made, and is read out politely. While it works the old answer stays, and with a field missing it says which one. It is never the only place for a warning. The bars, sample emails, lock screens and shift pictures on the boards are left out, and so is the list of what a person can do in `Add person`.
+**Result panel.** Only where Hum already works out the answer today, such as the first dates of a new PM. It sits beside the fields on the ground colour, `272px` wide. In a `720px` dialog that leaves `448px` for the form. On a page, such as PM setup, it is a panel beside the form. It holds a quiet title, the answer in `22/28` 600, then plain rows of words and figures. Where both don’t fit, and always below `768px`, it goes under the fields it explains. It updates when a field is left or a choice made, and is read out politely. While it works the old answer stays, and with a field missing it says which one. If the answer can’t be worked out it says so, with `Try again` as today. It is never the only place for a warning. The bars, sample emails, lock screens and shift pictures on the boards are left out, and so is the list of what a person can do in `Add person`.
 
 **Settings.** One section is one panel, or a few with names. A row is at least `48px`: the name in `14/20` 500 with its help under it on the left, and the control on the right. The help wraps and the control stays level with the name. When the control would leave the words under `240px`, it moves beneath them. A dependent row sits under its parent, indented `24px`, and is absent while the parent is off if that is how it works today. A person who may only look sees the value in words and one line on who can change it.
 
@@ -684,9 +684,9 @@ This is for the look of a choice a form already offers. It doesn’t change whic
 | A picker finds nothing | One line with what was typed, and `Add` only where it is offered today |
 | Long words | Labels, options and help wrap. A closed select cuts its value and shows it in full on hover and focus |
 
-**Phones.** The label sits above its field in `14/18` 600. A field is `52` high on iPhone and `56` on Android, radius `12`, text `16/22`, on white with the `--border-control` outline. Two short numbers may share a row, and stack at large text. One of two or three short words is a row of equal buttons, `48` high, the chosen one with a `2` blue outline and the light blue fill; longer choices open today’s sheet. Settings are rows in grouped cards. A chosen option in a list has a blue tick at the end of its row on iPhone and a blue tick box or radio on Android. Switches are the system’s own, blue when on. Numbers bring up the number keyboard, with the unit in the field. `Next` moves on through the fields and the last one closes the keyboard.
+**Phones.** The label sits above its field in `14/18` 600. A field is `52` high on iPhone and `56` on Android, radius `12`, text `16/22`, on `--bg-sheet` with the `--border-control` outline. Two short numbers may share a row, and stack at large text. One of two or three short words is a row of equal buttons, `48` high, the chosen one with a `2` `--link-fg` outline and the `--signal-focus-bg` fill; longer choices open today’s sheet. Settings are rows in grouped cards. A chosen option in a list has a blue tick at the end of its row on iPhone and a blue tick box or radio on Android. Switches are the system’s own, blue when on. Numbers bring up the number keyboard, with the unit in the field. `Next` moves on through the fields and the last one closes the keyboard.
 
-The one filled button sits in the bottom bar at `56` and rises with the keyboard. The focused field, its label and its error always stay in view above it. While it can’t be pressed it keeps the look it has today. A result, such as the first due date, is a grouped card under the fields. A form that works offline today still does, and says it will send later. Swiping away or going back with something typed asks first where it does today. Who may edit what on a phone doesn’t change, so the Priority table stays view-only.
+The one filled button sits in the bottom bar at `56` and rises with the keyboard. The focused field, its label and its error always stay in view above it. While it can’t be pressed it keeps the look it has today. A result, such as the first due date, is a grouped card under the fields. A form that works offline today still does, and says it will send later. Swiping away or going back with something typed asks first where it does today. Who may edit what on a phone doesn’t change, and the settings that are web only, such as the Priority table, stay web only.
 
 ### Dates and times
 
@@ -702,11 +702,11 @@ The one filled button sits in the bottom bar at `56` and rises with the keyboard
 - **Choosing** a day fills the field, closes the panel and returns focus to the field. There is no `Apply`. `Escape` closes it and changes nothing.
 - **Foot.** `Today` when it is allowed, and `Clear` only on an optional date. With neither, there is no foot.
 
-**Keyboard.** Left and Right move between the parts, Up and Down change one, and digits type it. `Alt` with Down opens the calendar. In it the arrows move by day and week, `Page Up` and `Page Down` by month, with `Shift` by year, `Home` and `End` to the ends of the row, and `Enter` chooses.
+**Keyboard.** Left and Right move between the parts, Up and Down change one, and digits type it. `Alt` with Down opens the calendar. In it the arrows move by day and week, `Page Up` and `Page Down` by month, with `Shift` by year, `Home` and `End` to the first and last day of the month, and `Enter` chooses.
 
 **Two dates.** A range is two date fields side by side, `From` and `To`, stacked under `400px`. When the calendar is open the days between are filled in `--signal-focus-bg`. An end before the start is an error on the end, and neither date is moved for the person. Ready-made ranges, such as those in Reports, stay as they are.
 
-**Time.** A field of the same height, 24-hour as today, typed in place, with Up and Down on each part. It has no clock face and no list. A shift that ends the next day says `next day` beside the end. A date with a time is the two fields in one row under one label.
+**Time.** It stays the browser’s own time input at the same height, typed in place, in the 12 or 24 hour form the person’s browser uses today. Hum adds no clock face and no list. A shift that ends the next day says `next day` beside the end. A date with a time is the two fields in one row under one label.
 
 **Time zone.** When the site’s zone isn’t the person’s own, one quiet line under the field names it, such as `Dallas time`. Where a page already names the zone, that is enough.
 
@@ -4057,7 +4057,7 @@ Scope: [#373](https://github.com/akinduroifedayo/hum/issues/373), WO rules 10, 1
 
   `Discard` + `Save changes` save the whole setting with its `version`. Saves are audited like other settings.
 - **List size:** 8 choices including Other. At 8, `Add` is dimmed, with `A list holds 8 choices, Other included. Retire one to add another.` The API doesn't cap the length, so the editor enforces it.
-- **Errors (Hold-reasons pattern, circle-bang icon):** these apply on Save. The message shows in an alert above `Discard` / `Save changes` and is announced; focus stays where it was (as built at `04adefd`; moving focus to the first error is a follow-up below).
+- **Errors (Hold-reasons pattern, circle-bang icon; with the new look on, *Forms and fields* sets when a field is checked and where focus goes):** these apply on Save. The message shows in an alert above `Discard` / `Save changes` and is announced; focus stays where it was (as built at `04adefd`; moving focus to the first error is a follow-up below).
   - Blank name, over 120 characters, or a duplicate or `Other`: each is named with its work type and list.
   - Name taken on the server (`closeout_entry_name_taken`): `Two choices on one list read the same, or one reads “Other”. Rename one and save again.`
   - Version conflict (`closeout_setting_changed`): `Someone else changed close-out settings while you were editing. Reload to see their changes.` + `Reload settings`.
