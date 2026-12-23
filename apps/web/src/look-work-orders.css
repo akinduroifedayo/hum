@@ -480,7 +480,7 @@
   [data-look="next"] .wo-record-sheet > .wo-head:not(:has(> .nq-back)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-    row-gap: 2px;
+    gap: 2px 8px;
   }
   [data-look="next"] .wo-head:not(:has(> .nq-back)) > .nq-record-title {
     display: contents;
