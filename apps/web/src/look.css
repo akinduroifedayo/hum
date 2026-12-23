@@ -505,6 +505,21 @@
   }
 }
 
+/* A list to choose from shows our arrow, not the browser's. The mid grey reads
+   at 3:1 or better on both themes. */
+[data-look="next"] select.hum-input:not(.pri-select, .has-trailing) {
+  padding-right: 32px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='gray' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+}
+
+/* A dialog's fields keep the dialog's own gap, without a table row's padding. */
+[data-look="next"] .at-dialog-body .at-row-field {
+  padding: 0;
+}
+
 /* Every target a finger uses is at least 44px. */
 @media (pointer: coarse) {
   [data-look="next"] .shell:not(.is-narrow) {
