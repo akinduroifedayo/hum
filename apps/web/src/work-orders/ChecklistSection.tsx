@@ -50,6 +50,7 @@ import {
   stateOf,
   stepAnchor,
   stepChanges,
+  stepDraftChanged,
 } from "../checklist-model.ts";
 import { stepToAnswer, type Weight } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -67,6 +68,9 @@ import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
 type Editing = { kind: "step"; id: string } | { kind: "new" } | null;
 type TemplatePanel = "save" | "use" | null;
+
+/** A step whose kind changed takes a new answer. */
+const answerKey = (step: ChecklistStep) => `${step.id} ${step.kind}`;
 
 /**
  * The work order's checklist (#171; DESIGN "Checklists (#148)", "Quiet Flow
@@ -129,6 +133,26 @@ export function ChecklistSection({
   const [openPanel, setPanel] = useState<TemplatePanel>(null);
   const [announcement, setAnnouncement] = useState("");
   const [answering, setAnswering] = useState<string | null>(null);
+  // Kept here, so opening an editor or a template never drops a typed answer.
+  const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
+  const type = (step: ChecklistStep, text: string) =>
+    setAnswers((was) => ({ ...was, [answerKey(step)]: text }));
+  const unlocked = !isLocked(order.status);
+  const state = record && stateOf(record);
+  const recordResults =
+    record?.may.record === true && unlocked && state?.signoff === null;
+  const stepStates = new Map(
+    (state?.sections ?? []).flatMap((section) =>
+      section.steps.map((step) => [step.step.id, step] as const),
+    ),
+  );
+  useUnsavedDraft(
+    "record",
+    recordResults &&
+      [...stepStates.values()].some(
+        ({ step, counted }) => !counted && answers[answerKey(step)],
+      ),
+  );
   const addRef = useRef<HTMLButtonElement>(null);
 
   const [pending, setPending] = useState(false);
@@ -137,7 +161,7 @@ export function ChecklistSection({
 
   const headingId = `${base}-heading`;
 
-  if (!record) {
+  if (!record || !state) {
     if (load.kind === "loading" && online)
       return (
         <section className="cl-section" aria-labelledby={headingId} aria-busy>
@@ -167,20 +191,12 @@ export function ChecklistSection({
     );
   }
 
-  const state = stateOf(record);
-  const unlocked = !isLocked(order.status);
   const build = record.may.build && unlocked;
-  const recordResults = record.may.record && unlocked && state.signoff === null;
   const canWrite = online && load.kind === "loaded";
   const authoringAvailable = canWrite && !readOnly && !pending;
   const canSaveTemplate = maySaveTemplate && authoringAvailable;
   const canManage = build && authoringAvailable && state.signoff === null;
   const panel = state.signoff && openPanel === "use" ? null : openPanel;
-  const stepStates = new Map(
-    state.sections.flatMap((section) =>
-      section.steps.map((step) => [step.step.id, step] as const),
-    ),
-  );
   // Nothing to show someone who can't build an empty checklist.
   if (state.total === 0 && !build && load.kind === "loaded") return null;
   const summary = checklistSummary(state, timeZone);
@@ -339,6 +355,8 @@ export function ChecklistSection({
             key={step.kind}
             step={step}
             number={row.number}
+            draft={answers[answerKey(step)] ?? ""}
+            onDraft={(text) => type(step, text)}
             disabled={!canWrite || pending}
             onOpen={
               row.id !== answered
@@ -359,6 +377,7 @@ export function ChecklistSection({
               if (
                 await write(() => api.recordChecklistResult(order.id, input))
               ) {
+                type(step, "");
                 focusRow(row.id);
               }
             }}
@@ -752,20 +771,22 @@ function StepRowView({
 function ResultEntry({
   step,
   number,
+  draft,
+  onDraft,
   disabled,
   onOpen,
   onRecord,
 }: {
   step: ChecklistStep;
   number: number;
+  draft: string;
+  onDraft: (text: string) => void;
   disabled: boolean;
   /** Another step is being answered, and this opens this one instead. */
   onOpen: (() => void) | undefined;
   onRecord: (result: ChecklistResultInput & { id: string }) => Promise<void>;
 }) {
   const inputId = useId();
-  const [draft, setDraft] = useState("");
-  useUnsavedDraft("record", draft !== "");
   const [problem, setProblem] = useState<string | null>(null);
   const retry = useRef<{ value: string; id: string } | null>(null);
   const send = (input: ChecklistResultInput) => {
@@ -836,7 +857,7 @@ function ResultEntry({
     onChange: (
       e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => {
-      setDraft(e.target.value);
+      onDraft(e.target.value);
       setProblem(null);
     },
   };
@@ -924,11 +945,9 @@ export function StepEditor({
   submitLabel?: string;
 }) {
   const base = useId();
-  const [draft, setDraft] = useState<StepDraft>(() =>
-    draftOfStep(step, section),
-  );
-  const titleTyped = draft.title !== draftOfStep(step, section).title;
-  useUnsavedDraft("record", !nested && titleTyped);
+  const [opened] = useState<StepDraft>(() => draftOfStep(step, section));
+  const [draft, setDraft] = useState(opened);
+  useUnsavedDraft("record", !nested && stepDraftChanged(opened, draft));
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{
@@ -1222,6 +1241,7 @@ function SaveTemplate({
 }) {
   const base = useId();
   const [name, setName] = useState("");
+  useUnsavedDraft("record", name !== "");
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -1338,6 +1358,7 @@ function UseTemplate({
   const base = useId();
   const [load, setLoad] = useState<TemplatesLoad>({ kind: "loading" });
   const [chosen, setChosen] = useState("");
+  useUnsavedDraft("record", chosen !== "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const selectRef = useRef<HTMLSelectElement>(null);

@@ -207,6 +207,7 @@ import {
   refusalReloads,
   refusalText,
   shownDetail,
+  toggleOrderGroup,
   togglePriority,
   type WorkOrderDialog,
   type WorkOrderView,
@@ -256,12 +257,13 @@ import { onChoice } from "../segments.ts";
 import { OrderTable, useOrderRegister } from "./OrderTable.tsx";
 import {
   OrderColumns,
+  OrderGroupMenu,
   QueueControls,
   QueueLayout,
   UnmetChecks,
 } from "./QueueControls.tsx";
 import { QueuePane } from "./QueuePane.tsx";
-import { GroupedRows } from "./QueueRows.tsx";
+import { GroupedRows, type QueueRowsProps } from "./QueueRows.tsx";
 import { queueList } from "./queue-groups.ts";
 import { filtersBeyondTab } from "./queue-tabs.ts";
 import {
@@ -847,7 +849,6 @@ export function WorkOrdersPage({
     { personId, crews: plan.crews },
   );
   const tabular = recordWidth !== "narrow" && recordWidth !== "phone";
-  const activeDisplay = tabular ? display : defaultOrderDisplay;
   const finishing = queueList(
     listed.rows,
     {
@@ -855,15 +856,25 @@ export function WorkOrdersPage({
       sorted: filters.sort !== null,
       narrowed: filtersBeyondTab(shown, filters, chosen),
       searching: query.trim() !== "",
-      grouped: activeDisplay.group !== null,
+      grouped: display.group !== null,
     },
     new Date(nowIso),
     site.time_zone,
   );
-  const register = useOrderRegister(finishing, activeDisplay, plan);
-  // Folding a group is the table's own; the list beside a record has no folds.
-  const queue = { ...finishing, orders: register.all };
-  const listOrders = listBeside || !tabular ? queue.orders : register.orders;
+  const register = useOrderRegister(finishing, display, plan);
+  const listRows = {
+    sets: register.sets,
+    orders: register.orders,
+    onFold: (id: string) => setDisplay(toggleOrderGroup(display, id)),
+  };
+  const changeFilters = (next: QueueFilters) => {
+    if (next.sort === filters.sort) revealGroups();
+    setFilters(next);
+  };
+  const choosePriorities = (next: Priority[]) => {
+    revealGroups();
+    setChosen(next);
+  };
   const narrowed =
     filters.mine ||
     chosen.length > 0 ||
@@ -875,27 +886,47 @@ export function WorkOrdersPage({
     setChosen([]);
     setFilters({ ...initialQueue, sort: filters.sort });
   };
+  // A held arrow is rows ahead of the record that follows it: leave the list there.
+  const arrowsAhead = arrows.row !== selected;
   useLayoutEffect(() => {
-    if (!selected || !listBeside) return;
+    if (!selected || !listBeside || arrowsAhead) return;
     listRef.current
       ?.querySelector<HTMLElement>('[aria-current="true"].wo-card')
       ?.scrollIntoView({ block: "nearest" });
-  }, [listBeside, selected]);
+  }, [listBeside, selected, arrowsAhead]);
+  /** A move that takes the open record away, held while it has unsaved typing. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leaveRecord = (go: () => void) => {
+    if (selected !== null && unsavedDraft()) setLeaving(() => go);
+    else go();
+  };
+  // Closing or reloading the tab takes it away too.
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      if (unsavedDraft()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, []);
   const open = (id: string, from: OpenedFrom = "elsewhere") => {
     if (selected !== null && from === "list") {
       arrows.open(id);
       return;
     }
-    setOpenedFrom(from);
-    setSelected(id);
+    if (id === selected) return;
+    leaveRecord(() => {
+      setOpenedFrom(from);
+      setSelected(id);
+    });
   };
   const openFromList = (id: string) => open(id, "list");
   const returnOrderId = useRef<string | null>(null);
-  const backToList = () => {
-    returnOrderId.current = selected;
-    pendingScroll.current.list = scrolled.current.list;
-    setSelected(null);
-  };
+  const backToList = () =>
+    leaveRecord(() => {
+      returnOrderId.current = selected;
+      pendingScroll.current.list = scrolled.current.list;
+      setSelected(null);
+    });
   useLayoutEffect(() => {
     const id = returnOrderId.current;
     if (!id || selected || !view || !filterRef.current) return;
@@ -1242,10 +1273,12 @@ export function WorkOrdersPage({
       onRefused={refused}
       onCreated={(id) => {
         reviewing?.saved();
-        setShown("open");
-        setQuery("");
-        setOpenedFrom("elsewhere");
-        setSelected(id);
+        leaveRecord(() => {
+          setShown("open");
+          setQuery("");
+          setOpenedFrom("elsewhere");
+          setSelected(id);
+        });
       }}
     />
   );
@@ -1272,10 +1305,12 @@ export function WorkOrdersPage({
       requests={waiting}
       workOrders={orders.filter((w) => !isLocked(w.status)).length}
       showRequests={triages}
-      onBoard={(next) => {
-        setRequestOpening(null);
-        setBoard(next);
-      }}
+      onBoard={(next) =>
+        leaveRecord(() => {
+          setRequestOpening(null);
+          setBoard(next);
+        })
+      }
     />
   );
 
@@ -1461,7 +1496,7 @@ export function WorkOrdersPage({
               </MenuTrigger>
             );
           }}
-          display={activeDisplay}
+          display={display}
           onDisplay={setDisplay}
           layoutTools={
             <QueueLayout
@@ -1482,23 +1517,17 @@ export function WorkOrdersPage({
           timeZone={site.time_zone}
           list={list}
           rows={listed.rows}
-          queue={queue}
+          listRows={listRows}
           breakIn={breakIn}
           counts={listed}
           shown={shown}
           query={query}
           chosen={chosen}
           filters={filters}
-          change={(next) => {
-            if (next.sort === filters.sort) revealGroups();
-            setFilters(next);
-          }}
+          change={changeFilters}
           narrowed={narrowed}
           clear={clearQueue}
-          onChoose={(next) => {
-            revealGroups();
-            setChosen(next);
-          }}
+          onChoose={choosePriorities}
           subTypes={subTypes}
           online={online}
           filterRef={filterRef}
@@ -1519,7 +1548,7 @@ export function WorkOrdersPage({
     <QueuePane
       list={list}
       rows={{
-        ...queue,
+        ...listRows,
         label: words.queueLabel(site.name),
         selected,
         tabRow: arrows.row,
@@ -1537,9 +1566,9 @@ export function WorkOrdersPage({
       shown={shown}
       onShow={setShown}
       filters={filters}
-      change={setFilters}
+      change={changeFilters}
       chosen={chosen}
-      onChoose={setChosen}
+      onChoose={choosePriorities}
       display={display}
       onDisplay={setDisplay}
       narrowed={narrowed}
@@ -1947,7 +1976,12 @@ export function WorkOrdersPage({
 
   const pager =
     order && recordLayout.pager
-      ? pagerOf(listOrders, order.id, listBeside ? "list" : openedFrom)
+      ? pagerOf(
+          register.orders,
+          order.id,
+          listBeside ? "list" : openedFrom,
+          register.all,
+        )
       : null;
   const menuEdit = inMenu.includes("edit") ? editOrder : undefined;
   const moreMenu =
@@ -2455,11 +2489,15 @@ export function WorkOrdersPage({
         />
       ) : null}
       {dialogs}
-      {arrows.asking ? (
+      {arrows.asking || leaving ? (
         <LeaveDialog
           intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
-          onStay={arrows.stay}
-          onLeave={arrows.leave}
+          onStay={leaving ? () => setLeaving(null) : arrows.stay}
+          onLeave={() => {
+            if (!leaving) return arrows.leave();
+            setLeaving(null);
+            leaving();
+          }}
         />
       ) : null}
       {holdDialogOpen && order && isHoldable(order.status) ? (
@@ -2651,7 +2689,7 @@ function WorkOrderList({
   timeZone,
   list,
   rows,
-  queue,
+  listRows,
   breakIn,
   counts,
   shown,
@@ -2685,8 +2723,7 @@ function WorkOrderList({
   timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: WorkOrder[];
-  /** The order and groups the table and the narrow list show. */
-  queue: ReturnType<typeof queueList>;
+  listRows: Pick<QueueRowsProps, "sets" | "orders" | "onFold">;
   breakIn: ReadonlySet<string>;
   counts: ReturnType<typeof queueOf>;
   filters: QueueFilters;
@@ -2797,12 +2834,16 @@ function WorkOrderList({
           shown={shown}
           change={change}
         />
-        <OrderColumns
-          display={display}
-          onDisplay={onDisplay}
-          filters={filters}
-          change={change}
-        />
+        {tabular ? (
+          <OrderColumns
+            display={display}
+            onDisplay={onDisplay}
+            filters={filters}
+            change={change}
+          />
+        ) : (
+          <OrderGroupMenu display={display} onDisplay={onDisplay} />
+        )}
         {narrowed ? (
           <button
             type="button"
@@ -3044,7 +3085,7 @@ function WorkOrderList({
           ) : (
             <ul className="wo-narrow-rows">
               <GroupedRows
-                {...queue}
+                {...listRows}
                 level={2}
                 row={(w) => {
                   const cells = listPlanCells(w, plan);

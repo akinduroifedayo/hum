@@ -1,18 +1,15 @@
 /**
- * What the checklist asks before it is left, and who may change it
- * (#1345). Renders the real section. A server render runs no effects, so the
- * draft hold is taken while rendering, and `use` fires a control's own
- * handler the first time the control is drawn.
+ * Who may change the checklist (#1345). Renders the real section: each of
+ * `uses` fires a control's own handler the first time the control is drawn.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import type { ChecklistResult, ChecklistStep } from "@hum/session";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import { type UnsavedDraft, unsavedDraft } from "../src/unsaved-draft.ts";
 import { order as workOrder } from "./week-fixtures.ts";
 
 type Props = Record<string, unknown>;
@@ -27,7 +24,6 @@ seam.humDrawn = () => {};
 
 const src = new URL("../src/", import.meta.url);
 const runtime = new URL("jsx/jsx-runtime.ts", src).href;
-const drafts = new URL("unsaved-draft.ts", src).href;
 const module = (source: string) => ({
   format: "module" as const,
   source,
@@ -37,11 +33,6 @@ registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "@hum/web-jsx/jsx-runtime")
       return { url: "hum-test:jsx", shortCircuit: true };
-    if (
-      specifier.endsWith("/unsaved-draft.ts") &&
-      context.parentURL?.endsWith("/ChecklistSection.tsx")
-    )
-      return { url: "hum-test:drafts", shortCircuit: true };
     if (specifier.startsWith("@/"))
       return next(new URL(`ui/${specifier.slice(2)}`, src).href, context);
     return next(specifier, context);
@@ -57,14 +48,6 @@ registerHooks({
         export const Fragment = real.Fragment;
         export const jsx = seen(real.jsx);
         export const jsxs = seen(real.jsxs);`);
-    if (url === "hum-test:drafts")
-      return module(`
-        import { holdDraft } from ${JSON.stringify(drafts)};
-        let release;
-        export const useUnsavedDraft = (draft, dirty) => {
-          release?.();
-          release = dirty ? holdDraft(draft) : undefined;
-        };`);
     if (/\.(css|png|svg|jpg|webp)(\?.*)?$/.test(url))
       return module("export default '';");
     if (!url.endsWith(".tsx")) return next(url, context);
@@ -82,7 +65,7 @@ registerHooks({
   },
 });
 
-const { ChecklistSection, StepEditor } = await import(
+const { ChecklistSection } = await import(
   "../src/work-orders/ChecklistSection.tsx"
 );
 
@@ -135,15 +118,6 @@ function draw(
   assert.equal(left.length, 0, "every control was there to use");
   return { html, items };
 }
-const field =
-  (type: string, id: RegExp): Use["when"] =>
-  (drawn, props) =>
-    drawn === type && id.test(String(props.id ?? ""));
-const type = (when: Use["when"], value: string): Use => ({
-  when,
-  fire: (props) =>
-    (props.onChange as (event: unknown) => void)({ target: { value } }),
-});
 const choose = (name: string): Use => ({
   when: (_, props) =>
     typeof props.onAction === "function" && props.children === name,
@@ -196,56 +170,6 @@ function section(
     uses,
   );
 }
-function editor(nested: boolean, uses: Use[]) {
-  return draw(
-    createElement(StepEditor, {
-      number: 1,
-      step: null,
-      section: "",
-      sections: [],
-      online: true,
-      onCancel: nothing,
-      onSave: async () => null,
-      announce: nothing,
-      nested,
-    }),
-    uses,
-  );
-}
-const held = (): UnsavedDraft | null => unsavedDraft();
-const answer = field("textarea", /./);
-const title = field("input", /-title$/);
-
-describe("leaving the checklist with something typed", () => {
-  // Drawing an untouched editor lets go of the last hold.
-  afterEach(() => void editor(false, []));
-
-  it("asks once an answer has text, and not while it is empty", () => {
-    const record = { may: { build: false, record: true } };
-    section(record);
-    assert.equal(held(), null);
-    const typed = section(record, [type(answer, "Belt is worn")]);
-    assert.match(typed.html, />Belt is worn<\/textarea>/);
-    assert.equal(held(), "record");
-    section(record, [type(answer, "Belt is worn"), type(answer, "")]);
-    assert.equal(held(), null);
-  });
-
-  it("asks once a step's title is typed, and not for an untouched one", () => {
-    editor(false, []);
-    assert.equal(held(), null);
-    const typed = editor(false, [type(title, "Check the guard")]);
-    assert.match(typed.html, /value="Check the guard"/);
-    assert.equal(held(), "record");
-  });
-
-  it("leaves a PM's own setup form to ask for its steps", () => {
-    const typed = editor(true, [type(title, "Check the guard")]);
-    assert.match(typed.html, /value="Check the guard"/);
-    assert.equal(held(), null);
-  });
-});
-
 describe("who may change the checklist", () => {
   const add = />Add step<\/button>/;
   const stepActions = /aria-label="Actions for step 1"/;

@@ -355,14 +355,10 @@ describe("Typing on a record that isn't saved", () => {
     assert.equal(unsavedDraft(), null);
   });
 
-  it("is held for a comment, a checklist answer and a step title", () => {
+  // What each field holds is tested in unsaved-fields-1345.
+  it("is held for a comment", () => {
     assert.match(panels, /useUnsavedDraft\("record", typed\)/);
     assert.match(panels, /onDraftChange=\{setTyped\}/);
-    // What each hold does is tested in checklist-guards-1345.
-    assert.deepEqual(checklist.match(/useUnsavedDraft\([^;]*;/g), [
-      'useUnsavedDraft("record", draft !== "");',
-      'useUnsavedDraft("record", !nested && titleTyped);',
-    ]);
   });
 });
 

@@ -21,22 +21,34 @@ function run(events: FollowEvent[], from: Follow = followStart("a")) {
   return { state, loads };
 }
 const arrow = (id: string): FollowEvent => ({ type: "arrow", id });
+const step: FollowEvent = { type: "step", unsaved: false };
 const release = (unsaved = false): FollowEvent => ({
   type: "release",
   unsaved,
 });
 
 describe("the record follows the arrows (#1345)", () => {
-  it("keeps the last record while a key is held and loads only the last row", () => {
-    const held = run([arrow("b"), arrow("c"), arrow("d")]);
-    assert.equal(held.state.shown, "a");
-    assert.equal(held.state.ring, "d");
-    assert.deepEqual(held.loads, []);
-    assert.equal(mayAct(held.state), true);
+  it("reads one order at a time while a key is held, then the newest row", () => {
+    const first = run([arrow("b"), step, arrow("c"), step, arrow("d"), step]);
+    assert.equal(first.state.shown, "a");
+    assert.equal(first.state.ring, "d");
+    assert.deepEqual(first.loads, ["b"]);
+    assert.equal(mayAct(first.state), false);
 
-    const stopped = run([release()], held.state);
-    assert.deepEqual(stopped.loads, ["d"]);
-    assert.equal(stopped.state.shown, "a");
+    const answered = run([{ type: "settled", id: "b" }, step], first.state);
+    assert.equal(answered.state.shown, "b");
+    assert.deepEqual(answered.loads, []);
+
+    const rested = run([{ type: "rested", id: "b" }, step], answered.state);
+    assert.deepEqual(rested.loads, ["d"]);
+    assert.equal(rested.state.shown, "b");
+  });
+
+  it("ends on the last row when the key comes up during a read", () => {
+    const { state, loads } = run([arrow("b"), step, arrow("c"), release()]);
+    assert.deepEqual(loads, ["b", "c"]);
+    assert.equal(follow(state, { type: "settled", id: "b" }).shown, "a");
+    assert.equal(follow(state, { type: "settled", id: "c" }).shown, "c");
   });
 
   it("stops the old record acting until the new one is on screen", () => {
@@ -47,14 +59,23 @@ describe("the record follows the arrows (#1345)", () => {
     assert.equal(mayAct(shown), true);
   });
 
-  it("drops an answer for an order the person has moved past", () => {
-    const { state } = run([arrow("b"), release(), arrow("c")]);
+  it("keeps the ring where it is when an earlier row's record comes up", () => {
+    const { state } = run([
+      arrow("b"),
+      release(),
+      arrow("c"),
+      { type: "settled", id: "b" },
+    ]);
+    assert.equal(state.shown, "b");
+    assert.equal(state.ring, "c");
     assert.equal(mayAct(state), true);
-    assert.equal(follow(state, { type: "settled", id: "b" }).shown, "a");
   });
 
   it("loads nothing when the ring comes back to the record", () => {
     assert.deepEqual(run([arrow("b"), arrow("a"), release()]).loads, []);
+    const { state } = run([arrow("b"), step, arrow("a"), release()]);
+    assert.equal(mayAct(state), true);
+    assert.equal(follow(state, { type: "settled", id: "b" }).shown, "a");
   });
 
   it("ignores a key that comes up without an arrow", () => {
@@ -96,7 +117,15 @@ describe("the record follows the arrows (#1345)", () => {
   });
 
   it("moves only the ring over unsaved typing, and Enter asks", () => {
-    const moved = run([arrow("b"), release(true), arrow("c"), release(true)]);
+    const typing: FollowEvent = { type: "step", unsaved: true };
+    const moved = run([
+      arrow("b"),
+      typing,
+      release(true),
+      arrow("c"),
+      typing,
+      release(true),
+    ]);
     assert.deepEqual(moved.loads, []);
     assert.equal(moved.state.ring, "c");
     assert.equal(moved.state.shown, "a");

@@ -134,7 +134,7 @@ export function QueuePane({
   };
   const filtering = searching || filtersBeyondTab(shown, filters, chosen);
   const changed = filtering || sort !== null || display.group !== null;
-  const empty = rows.orders.length === 0;
+  const empty = counts.rows.length === 0;
   const first = list.kind === "loading";
   const failed = list.kind === "failed";
   const missing = failed && list.view === null;
@@ -182,7 +182,7 @@ export function QueuePane({
           aria-label={t("web.orderPage.filters")}
           aria-description={
             filtering
-              ? words.filteredCount(rows.orders.length, counts.total)
+              ? words.filteredCount(counts.rows.length, counts.total)
               : undefined
           }
           aria-expanded={tools}
@@ -242,7 +242,7 @@ export function QueuePane({
           </div>
           {filtering ? (
             <p className="nq-tool-count">
-              {words.filteredCount(rows.orders.length, counts.total)}
+              {words.filteredCount(counts.rows.length, counts.total)}
               {empty ? null : (
                 <button type="button" className="nq-link" onClick={clearAll}>
                   {words.clearFilters}
@@ -256,7 +256,7 @@ export function QueuePane({
         {first || missing
           ? null
           : filtering
-            ? words.filteredCount(rows.orders.length, counts.total)
+            ? words.filteredCount(counts.rows.length, counts.total)
             : shown === "open"
               ? words.openCount(counts.open)
               : words.closedCount(counts.closed)}

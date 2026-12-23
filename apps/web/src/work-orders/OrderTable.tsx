@@ -31,7 +31,7 @@ import {
   toggleOrderGroup,
 } from "../work-orders-model.ts";
 import { SortHeading, UnmetChecks } from "./QueueControls.tsx";
-import type { queueList } from "./queue-groups.ts";
+import type { OrderSet, queueList } from "./queue-groups.ts";
 import { useRecordWidth } from "./RecordPage.tsx";
 import { groupWord } from "./row-words.ts";
 
@@ -64,14 +64,11 @@ function groupLabel(group: OrderGroup, first: WorkOrder, plan: Plan) {
   }
 }
 
-/** Orders under one heading of the table, whose ID is what folds. */
-interface OrderSet {
-  id: string;
-  label: string;
-  orders: WorkOrder[];
-}
-
-/** The table's sets are the group someone chose, or else the queue's own by finish time. */
+/**
+ * What the table, the list beside a record and the narrow list all show, and
+ * the one order the pager and arrow keys follow. The sets are the group someone
+ * chose, or else the queue's own by finish time; `orders` leaves out folded ones.
+ */
 export function useOrderRegister(
   queue: ReturnType<typeof queueList>,
   display: OrderDisplay,
@@ -97,24 +94,29 @@ export function useOrderRegister(
   const keys = table
     .getVisibleLeafColumns()
     .map((column) => column.id as Column);
-  const sets: OrderSet[] | null = group
-    ? table.getRowModel().rows.map((row) => ({
-        id: row.id,
-        label: groupLabel(group, row.original, plan),
-        orders: row.subRows.map((item) => item.original),
-      }))
-    : (queue.groups?.map(({ key, rows }) => ({
-        id: key,
-        label: groupWord(key),
-        orders: rows,
-      })) ?? null);
+  const set = (id: string, label: string, orders: WorkOrder[]): OrderSet => ({
+    id,
+    label,
+    open: !folded.includes(id),
+    orders,
+  });
+  const sets = group
+    ? table.getRowModel().rows.map((row) =>
+        set(
+          row.id,
+          groupLabel(group, row.original, plan),
+          row.subRows.map((item) => item.original),
+        ),
+      )
+    : (queue.groups?.map(({ key, rows }) => set(key, groupWord(key), rows)) ??
+      null);
   const ordersOf = (shown: OrderSet[] | null) =>
     shown ? shown.flatMap((set) => set.orders) : queue.orders;
   return {
     keys,
     sets,
     all: ordersOf(sets),
-    orders: ordersOf(sets?.filter((set) => !folded.includes(set.id)) ?? null),
+    orders: ordersOf(sets?.filter((set) => set.open) ?? null),
   };
 }
 
@@ -218,7 +220,6 @@ export function OrderTable({
       </TableHeader>
       {sets ? (
         sets.map((set) => {
-          const expanded = !display.folded.includes(set.id);
           const blocked = set.orders.filter(hasUnmetChecks).length;
           return (
             <TableBody key={set.id}>
@@ -230,11 +231,11 @@ export function OrderTable({
                 >
                   <button
                     type="button"
-                    aria-expanded={expanded}
+                    aria-expanded={set.open}
                     onClick={() => onDisplay(toggleOrderGroup(display, set.id))}
                   >
                     <Icon
-                      id={expanded ? "chevron-down" : "chevron-right"}
+                      id={set.open ? "chevron-down" : "chevron-right"}
                       size={15}
                     />
                     {set.label}
@@ -252,7 +253,7 @@ export function OrderTable({
                   </button>
                 </TableHead>
               </TableRow>
-              {expanded && set.orders.map(line)}
+              {set.open && set.orders.map(line)}
             </TableBody>
           );
         })

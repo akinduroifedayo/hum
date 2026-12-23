@@ -738,6 +738,7 @@ export function RecordActivity({
             <span key={w} className="hum-skeleton" style={{ width: w }} />
           ))}
         </div>
+        {composer}
       </>
     );
   const entriesFailure = entriesFailed ? (

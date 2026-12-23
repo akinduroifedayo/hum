@@ -7,6 +7,7 @@ import {
   follow,
   followStart,
   mayAct,
+  steps,
 } from "./arrow-follow.ts";
 
 const unsaved = () => unsavedDraft() !== null;
@@ -20,11 +21,11 @@ export function useArrowFollow({
 }: {
   selected: string | null;
   details: Readonly<Record<string, DetailState>>;
-  loadDetail: (id: string) => void;
+  loadDetail: (id: string) => Promise<void>;
   onShow: (id: string) => void;
 }) {
   const [state, send] = useReducer(follow, selected, followStart);
-  const { held, wanted } = state;
+  const { held, wanted, reading } = state;
   const ahead = useRef<string | null>(null);
 
   useEffect(() => send({ type: "shown", id: selected }), [selected]);
@@ -44,6 +45,20 @@ export function useArrowFollow({
     };
   }, [held]);
 
+  const settling = selected !== null && details[selected]?.kind === "loading";
+  const stepping = steps(state) && !settling;
+  useEffect(() => {
+    if (stepping) send({ type: "step", unsaved: unsaved() });
+  }, [stepping]);
+  useEffect(() => {
+    if (reading === null) return;
+    ahead.current = reading;
+    const pause = new Promise((done) => setTimeout(done, FOLLOW_WAIT_MS));
+    void Promise.all([loadDetail(reading), pause]).then(() =>
+      send({ type: "rested", id: reading }),
+    );
+  }, [reading, loadDetail]);
+
   const known = wanted === null ? undefined : details[wanted];
   const ready = known !== undefined && known.kind !== "loading";
   useEffect(() => {
@@ -56,13 +71,11 @@ export function useArrowFollow({
       settle();
       return;
     }
-    if (ahead.current !== wanted) {
-      ahead.current = wanted;
-      loadDetail(wanted);
-    }
+    // While the key is down the old record waits, however long the read takes.
+    if (held) return;
     const timer = setTimeout(settle, FOLLOW_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [wanted, ready, loadDetail, onShow]);
+  }, [wanted, ready, held, onShow]);
 
   /** True once for the order this already asked for, so it isn't fetched twice. */
   const loadedAhead = useCallback((id: string) => {

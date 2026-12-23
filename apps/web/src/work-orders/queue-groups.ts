@@ -21,6 +21,14 @@ export interface QueueGroup {
   rows: WorkOrder[];
 }
 
+/** Orders under one heading, whose ID is what folds. */
+export interface OrderSet {
+  id: string;
+  label: string;
+  open: boolean;
+  orders: WorkOrder[];
+}
+
 type Finishing = Pick<WorkOrder, "status" | "finish_by">;
 
 /** Finished work is never late, the rule the due and overdue notices follow. */
@@ -88,10 +96,7 @@ export function groupsByFinish(chosen: QueueChoices): boolean {
   );
 }
 
-/**
- * What the list and the full-width table show, and the one order the pager and
- * arrow keys follow. A search or filter drops the groups but not their order.
- */
+/** Each order once, soonest finish first. A search or filter drops the groups but not their order. */
 export function queueList(
   rows: WorkOrder[],
   chosen: QueueChoices,

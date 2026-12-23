@@ -60,12 +60,6 @@ describe("The list beside the record", () => {
       assert.ok(pane.includes(part), part);
   });
 
-  it("gives the pager and the arrow keys the list's own order", () => {
-    assert.match(page, /const listOrders = listBeside .*\? queue\.orders/);
-    assert.match(page, /pagerOf\(\s*listOrders,/);
-    assert.match(page, /rows=\{\{\s*\.\.\.queue,/);
-  });
-
   it("stops the record on screen acting while another is on its way", () => {
     assert.equal(page.match(/inert=\{arrows\.waiting\}/g)?.length, 3);
   });

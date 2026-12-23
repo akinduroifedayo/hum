@@ -15,7 +15,7 @@
   background: var(--bg-sheet);
 }
 .wo-tray.is-beside .wo-queue {
-  scroll-padding: 30px 0 0;
+  scroll-padding: var(--nq-head) 0 0;
   overscroll-behavior: contain;
   padding: 0;
 }
@@ -109,8 +109,7 @@
   flex-shrink: 0;
 }
 @media (max-width: 767px) {
-  .wo-layout-choices,
-  .wo-display {
+  .wo-layout-choices {
     display: none;
   }
   .wo-list-head > .hum-btn {
@@ -3404,6 +3403,7 @@ td.wo-muted {
   --nq-list: 300px;
   --nq-row: 56px;
   --nq-tile: 32px;
+  --nq-head: 30px;
   --nq-panel-head: 48px;
   --nq-panel-row: 48px;
   --nq-pad: 16px;
@@ -3599,13 +3599,9 @@ td.wo-muted {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   box-sizing: border-box;
-  height: 30px;
+  height: var(--nq-head);
   margin: 0;
-  padding-inline: 16px;
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
@@ -3614,6 +3610,39 @@ td.wo-muted {
 }
 .nq-group > .nq-head.is-late {
   color: var(--signal-redline-text);
+}
+.nq-head > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  height: 100%;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.nq-head > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nq-head > button:hover {
+    background: var(--nav-hover-bg);
+  }
+}
+.nq-head > button:active {
+  background: var(--bg-tray);
+}
+.nq-head-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wo-tray.is-beside .wo-card.nq-row {
   display: grid;
@@ -4586,6 +4615,9 @@ li[data-met="true"] .nq-check-state {
   }
 }
 @media (pointer: coarse) {
+  :root {
+    --nq-head: 44px;
+  }
   :is(.nq-icon-button, .nq-link, .hum-btn.comment-actions-trigger) {
     min-width: 44px;
     height: 44px;

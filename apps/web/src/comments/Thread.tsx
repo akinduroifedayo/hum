@@ -370,14 +370,10 @@ export function CommentComposer({
   label: string;
   edit: CommentView | null;
   closeEdit: () => void;
-  /** Whether words are typed, for a page that says the draft is kept (#706). */
+  /** Whether words or photos would be lost, for a page that keeps or asks about them. */
   onDraftChange?: (typed: boolean) => void;
 }) {
   const [body, setBody] = useState(edit?.body ?? "");
-  const typed = body.trim() !== "";
-  useEffect(() => {
-    onDraftChange?.(typed);
-  }, [typed, onDraftChange]);
   const [mentions, setMentions] = useState(edit?.mentions ?? []);
   const [toRequester, setToRequester] = useState(false);
   const [caret, setCaret] = useState(body.length);
@@ -385,6 +381,13 @@ export function CommentComposer({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const typed =
+    busy ||
+    photos.length > 0 ||
+    (edit ? body !== edit.body : body.trim() !== "");
+  useEffect(() => {
+    onDraftChange?.(typed);
+  }, [typed, onDraftChange]);
   const [id] = useState(() => crypto.randomUUID());
   const fieldId = useId();
   const text = useRef<HTMLTextAreaElement>(null);

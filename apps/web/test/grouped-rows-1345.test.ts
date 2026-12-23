@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { describe, it } from "node:test";
 import type { Priority, WorkOrder } from "@hum/session";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import {
@@ -92,15 +92,24 @@ const none: QueueChoices = {
   searching: false,
   grouped: false,
 };
-const drawn = (chosen: QueueChoices) =>
-  renderToStaticMarkup(
-    createElement(GroupedRows, {
-      ...queueList(orders, chosen, now, "America/New_York"),
+const drawn = (chosen: QueueChoices) => {
+  const List = () => {
+    const { sets, orders: shown } = useOrderRegister(
+      queueList(orders, chosen, now, "America/New_York"),
+      defaultOrderDisplay,
+      { shifts: [], people: [] },
+    );
+    return createElement(GroupedRows, {
+      sets,
+      orders: shown,
+      onFold: () => {},
       level: 2,
       row: ({ id }: WorkOrder) =>
         createElement("li", { key: id, "data-row": id }),
-    }),
-  );
+    });
+  };
+  return renderToStaticMarkup(createElement(List));
+};
 const rowsIn = (html: string) =>
   [...html.matchAll(/data-row="(\w+)"/g)].map(([, id]) => id);
 
@@ -109,12 +118,12 @@ describe("rows under their finish times (#1345)", () => {
     const html = drawn(none);
     assert.deepEqual(
       [...html.matchAll(/<h2 class="([^"]+)">(.*?)<\/h2>/g)].map(
-        ([, name, words]) => [name, words?.replace(/<[^>]+>/g, "|")],
+        ([, name, words]) => [name, words?.replace(/(<[^>]+>)+/g, "|")],
       ),
       [
-        ["nq-head is-late", "Late||2||2 work orders||"],
-        ["nq-head", "Today||1||1 work order||"],
-        ["nq-head", "Later||1||1 work order||"],
+        ["nq-head is-late", "|Late|2|2 work orders|"],
+        ["nq-head", "|Today|1|1 work order|"],
+        ["nq-head", "|Later|1|1 work order|"],
       ],
     );
     assert.deepEqual(rowsIn(html), ["late", "alsoLate", "today", "spring"]);
@@ -126,15 +135,25 @@ describe("rows under their finish times (#1345)", () => {
     assert.deepEqual(rowsIn(html), ["spring", "late", "today", "alsoLate"]);
   });
 
-  it("groups the narrow page's list too, and its pager follows that order", () => {
-    assert.match(
-      page,
-      /<ul className="wo-narrow-rows">\s*<GroupedRows\s*\{\.\.\.queue\}\s*level=\{2\}/,
-    );
-    assert.match(
-      page,
-      /const listOrders = listBeside \|\| !tabular \? queue\.orders : register\.orders;/,
-    );
+  it("folds the group whose heading is pressed", () => {
+    const folded: string[] = [];
+    const heads = GroupedRows({
+      sets: ["late", "priority:2"].map((id) => ({
+        id,
+        label: id,
+        open: true,
+        orders,
+      })),
+      orders,
+      onFold: (id) => folded.push(id),
+      level: 3,
+      row: () => null,
+    }) as ReactElement<{
+      children: [ReactElement<{ children: ReactElement<{ onClick(): void }> }>];
+    }>[];
+    for (const head of heads)
+      head.props.children[0].props.children.props.onClick();
+    assert.deepEqual(folded, ["late", "priority:2"]);
   });
 });
 
@@ -204,7 +223,7 @@ function shownFor({
       people: [],
     });
     found.split = register.orders[0]?.id ?? "";
-    found.list = register.all.map(({ id }) => id);
+    found.list = register.orders.map(({ id }) => id);
     return createElement(OrderTable, {
       register,
       display,
@@ -307,22 +326,17 @@ describe("the full-width table (#1345)", () => {
     assert.deepEqual([headings, table], [[], ["shutLast", "shutFirst"]]);
   });
 
-  it("folds a finish group as it folds a chosen one, for the table alone", () => {
+  it("folds a finish group as it folds a chosen one, for the list and the pager too", () => {
     const { headings, table, list, split } = shownFor({
       display: toggleOrderGroup(defaultOrderDisplay, "late"),
     });
     assert.equal(headings[0], "Late 1 job");
     assert.deepEqual(table, soonest.slice(1));
     assert.equal(split, "noon");
-    assert.deepEqual(list, soonest);
+    assert.deepEqual(list, table);
   });
 
-  it("is wired to the page's one queue, and keeps its clock while nothing is open", () => {
-    assert.match(page, /useOrderRegister\(finishing, activeDisplay, plan\)/);
-    assert.match(
-      page,
-      /const queue = \{ \.\.\.finishing, orders: register\.all \};/,
-    );
+  it("opens its first row from the page, and keeps its clock while nothing is open", () => {
     assert.match(page, /const first = register\.orders\[0\];/);
     assert.match(
       page,

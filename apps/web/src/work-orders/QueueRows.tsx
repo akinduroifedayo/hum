@@ -5,15 +5,17 @@ import { TypeIconSvg } from "../asset-types/Drawing.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
-import { finishMark, type QueueGroup } from "./queue-groups.ts";
+import { finishMark, type OrderSet } from "./queue-groups.ts";
 import { rowState } from "./row-state.ts";
-import { finishWords, groupWord, rowStateWord } from "./row-words.ts";
+import { finishWords, rowStateWord } from "./row-words.ts";
 
 export interface QueueRowsProps {
   label: string;
-  /** Null when a chosen sort, filter, search or group orders the list. */
-  groups: readonly QueueGroup[] | null;
+  /** Null when a chosen sort, filter or search orders the list. */
+  sets: readonly OrderSet[] | null;
+  /** The rows on show, without a folded group's. */
   orders: readonly WorkOrder[];
+  onFold: (id: string) => void;
   selected: string;
   /** The one row Tab lands on. */
   tabRow: string | null;
@@ -28,38 +30,44 @@ export interface QueueRowsProps {
   onOpen: (id: string) => void;
 }
 
-/** Rows under their finish-time headings, or in one run when a choice orders them. */
+/** Rows under headings that fold, as the table's do, or in one run when a choice orders them. */
 export function GroupedRows({
-  groups,
+  sets,
   orders,
+  onFold,
   level,
   row,
-}: Pick<QueueRowsProps, "groups" | "orders"> & {
+}: Pick<QueueRowsProps, "sets" | "orders" | "onFold"> & {
   /** Which heading each group gets. */
   level: 2 | 3;
   row: (order: WorkOrder) => ReactNode;
 }) {
-  if (!groups) return orders.map(row);
+  if (!sets) return orders.map(row);
   const Heading = `h${level}` as const;
-  return groups.map((group) => (
-    <li key={group.key} className="nq-group">
-      <Heading className={`nq-head${group.key === "late" ? " is-late" : ""}`}>
-        {groupWord(group.key)}
-        <span>
-          <span aria-hidden="true">{group.rows.length}</span>
+  return sets.map((set) => (
+    <li key={set.id} className="nq-group">
+      <Heading className={`nq-head${set.id === "late" ? " is-late" : ""}`}>
+        <button
+          type="button"
+          aria-expanded={set.open}
+          onClick={() => onFold(set.id)}
+        >
+          <Icon id={set.open ? "chevron-down" : "chevron-right"} size={15} />
+          <span className="nq-head-label">{set.label}</span>
+          <span aria-hidden="true">{set.orders.length}</span>
           <span className="sr-only">
-            {t("web.orderPage.group.count", { count: group.rows.length })}
+            {t("web.orderPage.group.count", { count: set.orders.length })}
           </span>
-        </span>
+        </button>
       </Heading>
-      <ul>{group.rows.map(row)}</ul>
+      {set.open ? <ul>{set.orders.map(row)}</ul> : null}
     </li>
   ));
 }
 
 /** The list beside a record. Rows are looked up by ID, so refreshed data never moves focus. */
 export function QueueRows(props: QueueRowsProps) {
-  const { groups, orders, label } = props;
+  const { sets, orders, onFold, label } = props;
   const listed = orders.some((order) => order.id === props.tabRow);
   const tabRow = listed ? props.tabRow : (orders[0]?.id ?? null);
 
@@ -111,7 +119,13 @@ export function QueueRows(props: QueueRowsProps) {
 
   return (
     <ul className="wo-queue" aria-label={label}>
-      <GroupedRows groups={groups} orders={orders} level={3} row={row} />
+      <GroupedRows
+        sets={sets}
+        orders={orders}
+        onFold={onFold}
+        level={3}
+        row={row}
+      />
       {cut ? (
         <li
           className="nq-full"

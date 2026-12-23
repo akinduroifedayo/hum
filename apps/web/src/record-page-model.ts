@@ -350,17 +350,24 @@ export function lateSettled(
   return was?.id === now.id && now.open < was.open;
 }
 
+/**
+ * The rows on show either side of a record. `all` is the same list with its
+ * folded rows, so a record in a folded group still has neighbours.
+ */
 export function pagerOf(
   rows: readonly { id: string }[],
   id: string,
   from: OpenedFrom,
+  all: readonly { id: string }[] = rows,
 ): { prev: string | null; next: string | null } | null {
   if (from !== "list") return null;
-  const at = rows.findIndex((row) => row.id === id);
+  const at = all.findIndex((row) => row.id === id);
   if (at < 0) return null;
+  const visible = new Set(rows.map((row) => row.id));
+  const shown = (row: { id: string }) => visible.has(row.id);
   return {
-    prev: rows[at - 1]?.id ?? null,
-    next: rows[at + 1]?.id ?? null,
+    prev: all.slice(0, at).findLast(shown)?.id ?? null,
+    next: all.slice(at + 1).find(shown)?.id ?? null,
   };
 }
 

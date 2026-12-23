@@ -294,6 +294,12 @@ export function draftOfStep(
   };
 }
 
+/** Whether anything in the editor differs from what it opened with. */
+export const stepDraftChanged = (opened: StepDraft, now: StepDraft): boolean =>
+  (Object.keys(opened) as (keyof StepDraft)[]).some(
+    (field) => opened[field] !== now[field],
+  );
+
 const numberOf = (text: string): number | null | "bad" => {
   const t = text.trim();
   if (t === "") return null;

@@ -575,10 +575,17 @@ export function Shell({
   const [askReview, setAskReview] = useState<AskReview | null>(null);
   const [askLeaving, setAskLeaving] = useState<AskLeaving | null>(null);
   const [askPrompt] = useState(() => askLeave(setAskLeaving));
+  /** A move held while the open job has typing nobody saved (#1345). */
+  const [draftLeaving, setDraftLeaving] = useState<{
+    intro: string;
+    go: () => void;
+    stay?: () => void;
+  } | null>(null);
   const setPage = useCallback(
     (next: ShellPage) => {
       setAskReview(null);
       askPrompt.cancel();
+      setDraftLeaving(null);
       setAssetWorkSource(null);
       setHomeSource(null);
       setReportSource(null);
@@ -848,9 +855,15 @@ export function Shell({
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   /** What the open leave dialog's cancel tells a browser move (#768). */
   const leaveStay = useRef<(() => void) | null>(null);
+  /** Typing on the open job that leaving Work orders would lose. */
+  const orderDraft = useCallback(
+    () => (page === "work-orders" ? unsavedDraft() : null),
+    [page],
+  );
   /**
-   * A settings page with unsaved edits asks before anything leaves it (#669).
-   * Returns what calls off a report's own check, if it holds the move.
+   * A settings page with unsaved edits asks before anything leaves it (#669),
+   * and so does a job with unsaved typing (#1345). Returns what calls off a
+   * report's or a job's own check, if it holds the move.
    */
   const guard = useCallback(
     (go: () => void, stay?: () => void) => {
@@ -860,12 +873,17 @@ export function Shell({
           // The control that had focus may have gone with the report.
           setLanding(document.body);
         }, stay);
+      const draft = orderDraft();
+      if (draft) {
+        setDraftLeaving({ intro: draftLeaveIntro(draft), go, stay });
+        return () => setDraftLeaving(null);
+      }
       if (asksBeforeLeaving(page, dirtyPages)) {
         leaveStay.current = stay ?? null;
         setLeaving(() => go);
       } else go();
     },
-    [page, dirtyPages],
+    [page, dirtyPages, orderDraft],
   );
   // Request links (#167) are an Admin's, like AI settings.
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
@@ -1585,6 +1603,7 @@ export function Shell({
     siteId: site.id,
     guarded: () =>
       asksBeforeLeaving(page, dirtyPages) ||
+      orderDraft() !== null ||
       requestLinksLeaveGuard.current !== null ||
       reportLeaveGuard.current !== null,
     ask: (go, stay) => {
@@ -1949,7 +1968,7 @@ export function Shell({
     });
   };
   useEffect(() => {
-    if (!landing || leaving) return;
+    if (!landing || leaving || draftLeaving) return;
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
       if (
@@ -1962,7 +1981,7 @@ export function Shell({
       setLanding(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [landing, leaving]);
+  }, [landing, leaving, draftLeaving]);
   // A menu opened at one site never runs at another.
   useEffect(() => setCommandMenu(null), [site.id]);
   // An email's link (#413, rule 8) opens its notification or the settings
@@ -2355,31 +2374,37 @@ export function Shell({
             timeZone: site.time_zone,
             online: sites.online,
             onSignedOut: sites.onSitesChanged,
-            onOpenTrail: mayTrail ? openTrail : undefined,
+            onOpenTrail: mayTrail
+              ? (record) => guard(() => openTrail(record))
+              : undefined,
             // Always the read-only view, Planners included: every way in is
             // a decided request, and Triage is for waiting ones (#764).
             onOpenRequest: hasRequestView
-              ? (way: RequestWayIn, place?: ActivityPlace) => {
-                  openedFromActivity(way, place);
-                  setRequestView({
-                    key: Date.now(),
-                    open: {
-                      kind: "request",
-                      requestId: way.requestId,
-                      commentId: null,
-                    },
-                    from: pageNow.current,
-                    source: way.source,
-                    label: way.source.label,
-                    ...(place ? { arrival: { kind: "heading" } as const } : {}),
-                  });
-                }
+              ? (way: RequestWayIn, place?: ActivityPlace) =>
+                  guard(() => {
+                    openedFromActivity(way, place);
+                    setRequestView({
+                      key: Date.now(),
+                      open: {
+                        kind: "request",
+                        requestId: way.requestId,
+                        commentId: null,
+                      },
+                      from: pageNow.current,
+                      source: way.source,
+                      label: way.source.label,
+                      ...(place
+                        ? { arrival: { kind: "heading" } as const }
+                        : {}),
+                    });
+                  })
               : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
           }
         : null,
     [
+      guard,
       openedFromActivity,
       activityHistory.returning,
       activityHistory.returned,
@@ -2584,6 +2609,11 @@ export function Shell({
   const openAsked = (asked: Asked): void => {
     if (!mayOpenAsked(asked, askNow)) {
       refuseAsked(asked);
+      return;
+    }
+    // Typing on the open job: its own check asks, unless the job stays open.
+    if (orderDraft()) {
+      askRunsRef.current.safely(asked, false);
       return;
     }
     let heldByPrompt = false;
@@ -3162,16 +3192,21 @@ export function Shell({
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
               onOpenPurchaseOrder={
-                mayPurchase ? openCostPurchaseOrder : undefined
+                mayPurchase
+                  ? (id, allocated) =>
+                      guard(() => openCostPurchaseOrder(id, allocated))
+                  : undefined
               }
-              onOpenPurchaseRequest={(id) => {
-                setPurchaseInitial({
-                  siteId: site.id,
-                  id,
-                  sourceRequest: true,
-                });
-                setPage("purchases");
-              }}
+              onOpenPurchaseRequest={(id) =>
+                guard(() => {
+                  setPurchaseInitial({
+                    siteId: site.id,
+                    id,
+                    sourceRequest: true,
+                  });
+                  setPage("purchases");
+                })
+              }
               triage={workOrders.triage}
               assets={assets.rows}
               assetTypes={assets.assetTypes}
@@ -3301,7 +3336,9 @@ export function Shell({
               workOrdersOpening={workOrdersOpening}
               onWorkOrdersOpened={clearWorkOrdersOpening}
               onDowntimeChanged={assets.reload}
-              onCrews={mayCrews ? () => setPage("crews") : undefined}
+              onCrews={
+                mayCrews ? () => guard(() => setPage("crews")) : undefined
+              }
               {...(documents ? { documents: documents.api } : {})}
               {...(proposalsApi
                 ? {
@@ -3310,13 +3347,19 @@ export function Shell({
                   }
                 : {})}
               {...(pms.may.read
-                ? { onOpenPm: openPm, onOpenPmVersion: openPmVersion }
+                ? {
+                    onOpenPm: (id) => guard(() => openPm(id)),
+                    onOpenPmVersion: (...pm) =>
+                      guard(() => openPmVersion(...pm)),
+                  }
                 : {})}
               onOpenAsset={(id) => {
                 const row = assets.tree.get(id);
                 if (!row) return;
-                setPage("assets");
-                assets.openAsset(row);
+                guard(() => {
+                  setPage("assets");
+                  assets.openAsset(row);
+                });
               }}
             />
           ) : settings === "pms" ? (
@@ -4334,6 +4377,20 @@ export function Shell({
               onLeave={() =>
                 void resumeAsked(askLeaving.intro, askLeaving.asked)
               }
+            />
+          ) : null}
+          {draftLeaving ? (
+            <LeaveDialog
+              intro={draftLeaving.intro}
+              onStay={() => {
+                setDraftLeaving(null);
+                setLanding(null);
+                draftLeaving.stay?.();
+              }}
+              onLeave={() => {
+                setDraftLeaving(null);
+                draftLeaving.go();
+              }}
             />
           ) : null}
           {commandMenu ? (

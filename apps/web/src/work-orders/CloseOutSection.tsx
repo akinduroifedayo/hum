@@ -909,7 +909,12 @@ export function CloseOutSummary({
   const [omittedFollowUp, setOmittedFollowUp] = useState<string | null>(null);
   useUnsavedDraft(
     "close-out",
-    Object.keys(edits).length > 0 || (panel && note.trim() !== ""),
+    Object.keys(edits).length > 0 ||
+      (panel &&
+        (note.trim() !== "" ||
+          (forId !== "" && forId !== candidate?.id) ||
+          reason !== "has_left" ||
+          omittedFollowUp !== null)),
   );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLHeadingElement>(null);
