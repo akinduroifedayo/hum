@@ -5,7 +5,7 @@ import {
   spokenText,
   type TimeCategory,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -23,6 +23,14 @@ import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { TimeCategoryField } from "../work-orders/HoldSection";
+import { Panel } from "../work-orders/next/kit";
+import {
+  Indent,
+  Lane,
+  StepBones,
+  StepInput,
+  StepNote,
+} from "../work-orders/next/steps-kit";
 import { Input } from "../work-orders/WorkOrdersScreen";
 import type { TimeApi, TimeRead, TimeRefusal } from "./time-api.ts";
 import {
@@ -120,15 +128,42 @@ export function TimeEntries({
   // A different work order never inherits a draft.
   useEffect(() => setDraft(null), [api, workOrderId]);
 
+  const { look } = useShell();
+  const next = look === "next";
   if (!api) return null;
   const state = read?.api === api && read.key === key ? read.state : null;
   const entries = state?.status === "ready" ? state.entries : null;
   const live = draft ? currentEntry(entries, draft.entry) : null;
 
+  const rows = entries?.map((entry) => (
+    <EntryRow
+      key={entry.timeId}
+      entry={entry}
+      timeZone={timeZone}
+      onCorrect={
+        mayCorrectTime({
+          may: mayCorrect,
+          online,
+          locked,
+          categories,
+          entry,
+        })
+          ? () =>
+              setDraft({
+                entry,
+                category: "",
+                reason: "",
+              })
+          : null
+      }
+    />
+  ));
   return (
     <View style={styles.list}>
       {!online ? (
         <NoConnectionBanner inset body={t("mobile.cost.time.offline")} />
+      ) : state === null && next ? (
+        <StepBones label={t("mobile.cost.time.loading")} rows={2} />
       ) : state === null ? (
         <SkeletonBars shape="lines" label={t("mobile.cost.time.loading")} />
       ) : state.status === "failed" ? (
@@ -139,30 +174,10 @@ export function TimeEntries({
             onPress: reload,
           }}
         />
+      ) : next && rows?.length ? (
+        <Panel>{rows}</Panel>
       ) : (
-        state.entries.map((entry) => (
-          <EntryRow
-            key={entry.timeId}
-            entry={entry}
-            timeZone={timeZone}
-            onCorrect={
-              mayCorrectTime({
-                may: mayCorrect,
-                online,
-                locked,
-                categories,
-                entry,
-              })
-                ? () =>
-                    setDraft({
-                      entry,
-                      category: "",
-                      reason: "",
-                    })
-                : null
-            }
-          />
-        ))
+        rows
       )}
       {draft ? (
         <CorrectTimeSheet
@@ -207,34 +222,12 @@ function EntryRow({
   timeZone: string;
   onCorrect: (() => void) | null;
 }) {
-  const { colors } = useShell();
+  const { colors, look } = useShell();
+  const next = look === "next";
   const category = categoryCaption(entry.categoryName, entry.multiplier);
   const time = duration(entry.ms);
-  return (
-    <View style={[styles.row, { borderColor: colors.hairline }]}>
-      <View
-        accessible
-        accessibilityLabel={spokenText(
-          [entry.personName, time, category].join(". "),
-        )}
-        style={styles.rowLine}
-      >
-        <Icon
-          name={ICONS.get(entry.categoryKey) ?? "clock"}
-          size={16}
-          color={colors.textSecondary}
-        />
-        <HumText
-          type="row-title"
-          color={colors.textPrimary}
-          style={styles.flex}
-        >
-          {entry.personName}
-        </HumText>
-        <HumText type="body" mono color={colors.textPrimary}>
-          {time}
-        </HumText>
-      </View>
+  const rest = (
+    <>
       <HumText type="meta" color={colors.textSecondary}>
         {category}
       </HumText>
@@ -271,7 +264,8 @@ function EntryRow({
                 {was.amount ? (
                   <HumText
                     type="meta"
-                    mono
+                    mono={!next}
+                    tabular={next}
                     color={colors.textSecondary}
                     style={styles.prior}
                   >
@@ -290,6 +284,47 @@ function EntryRow({
           onPress={onCorrect}
         />
       ) : null}
+    </>
+  );
+  return (
+    <View
+      style={
+        next ? styles.nextRow : [styles.row, { borderColor: colors.hairline }]
+      }
+    >
+      <View
+        accessible
+        accessibilityLabel={spokenText(
+          [entry.personName, time, category].join(". "),
+        )}
+        style={[styles.rowLine, next && styles.nextLine]}
+      >
+        {next ? (
+          <Lane icon={ICONS.get(entry.categoryKey) ?? "clock"} />
+        ) : (
+          <Icon
+            name={ICONS.get(entry.categoryKey) ?? "clock"}
+            size={16}
+            color={colors.textSecondary}
+          />
+        )}
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.flex}
+        >
+          {entry.personName}
+        </HumText>
+        <HumText
+          type={next ? "row-title" : "body"}
+          mono={!next}
+          tabular={next}
+          color={colors.textPrimary}
+        >
+          {time}
+        </HumText>
+      </View>
+      {next ? <Indent>{rest}</Indent> : rest}
     </View>
   );
 }
@@ -317,7 +352,8 @@ function CorrectTimeSheet({
   ) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const { colors, fontScale, platform, reduceMotion, look } = useShell();
+  const next = look === "next";
   const [problem, setProblem] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -350,6 +386,14 @@ function CorrectTimeSheet({
       inFlight.current = false;
       setBusy(false);
     }
+  };
+
+  const reasonField = {
+    label: t("mobile.cost.time.reason"),
+    value: draft.reason,
+    multiline: true,
+    error: reasonError,
+    onChange: (reason: string) => onDraft({ ...draft, reason }),
   };
 
   return (
@@ -414,14 +458,22 @@ function CorrectTimeSheet({
                   current={draft.entry.categoryKey}
                   onChoose={(category) => onDraft({ ...draft, category })}
                 />
-                <Input
-                  label={t("mobile.cost.time.reason")}
-                  value={draft.reason}
-                  multiline
-                  error={reasonError}
-                  onChange={(reason) => onDraft({ ...draft, reason })}
-                />
-                {!online ? (
+                {next ? (
+                  <StepInput {...reasonField} />
+                ) : (
+                  <Input {...reasonField} />
+                )}
+                {!online && next ? (
+                  <StepNote icon="no-connection">
+                    {t("mobile.cost.time.offlineSave")}
+                  </StepNote>
+                ) : null}
+                {note && next ? (
+                  <StepNote icon="alert" color={colors.redlineText}>
+                    {note}
+                  </StepNote>
+                ) : null}
+                {!online && !next ? (
                   <HumText
                     type="meta"
                     color={colors.textSecondary}
@@ -430,7 +482,7 @@ function CorrectTimeSheet({
                     {t("mobile.cost.time.offlineSave")}
                   </HumText>
                 ) : null}
-                {note ? (
+                {note && !next ? (
                   <HumText
                     type="meta"
                     color={colors.textPrimary}
@@ -457,6 +509,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  nextRow: {
+    gap: 2,
+    paddingHorizontal: nextPhoneSizes.panel.padding,
+    paddingVertical: nextPhoneSizes.row.paddingVertical,
+  },
+  nextLine: { alignItems: "flex-start", gap: spacing.md },
   rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   backdrop: {
     flex: 1,

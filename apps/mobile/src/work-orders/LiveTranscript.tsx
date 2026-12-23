@@ -1,5 +1,5 @@
 import { spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { nextPhoneSizes, radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -28,7 +28,8 @@ export function LiveTranscript({
   preview: LivePreview;
   onOpenSettings?: () => void;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, fontScale, look } = useShell();
+  const next = look === "next";
   const [textHeight, setTextHeight] = useState(0);
   if (preview.kind === "hidden") return null;
   const lines = fontScale >= largeTextScale ? 5 : 3;
@@ -36,6 +37,7 @@ export function LiveTranscript({
   const box = [
     styles.area,
     { backgroundColor: colors.surfaceSubtle, borderColor: colors.hairline },
+    next && styles.nextArea,
   ];
 
   if (preview.kind !== "listening") {
@@ -71,7 +73,7 @@ export function LiveTranscript({
         >
           {preview.text}
         </HumText>
-        {textHeight > maxHeight + 1 ? (
+        {!next && textHeight > maxHeight + 1 ? (
           <View
             pointerEvents="none"
             accessible={false}
@@ -122,6 +124,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  nextArea: { borderWidth: 1, borderRadius: nextPhoneSizes.check.buttonRadius },
   // Text taller than the box is pushed up and clipped at the top, so the
   // newest line stays on the bottom; the fade shows only once it overflows.
   words: { justifyContent: "flex-end", overflow: "hidden" },

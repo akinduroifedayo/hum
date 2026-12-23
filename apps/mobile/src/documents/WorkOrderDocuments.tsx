@@ -8,7 +8,7 @@ import {
   technicalFileMatches,
   type WorkOrderDocuments,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, radius, spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useCallback,
@@ -32,6 +32,8 @@ import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, TodayLook, useShell } from "../shell/ui";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
+import { Panel, PanelRow } from "../work-orders/next/kit";
+import { Lane } from "../work-orders/next/steps-kit";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
@@ -115,7 +117,7 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { reduceMotion } = useShell();
+  const { colors, reduceMotion, look } = useShell();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -339,23 +341,53 @@ export function WorkOrderDocumentsEntry({
     return null;
   }
 
+  const detail = list
+    ? `${list.count} ${list.count === 1 ? t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail") : t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail.2")}`
+    : !online
+      ? documentCopy.connection
+      : undefined;
+  const openList = () => {
+    setRoutes([{ kind: "list" }]);
+    void refresh();
+  };
+
   return (
     <>
-      <DocumentRow
-        icon="file"
-        title={copy.entry}
-        detail={
-          list
-            ? `${list.count} ${list.count === 1 ? t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail") : t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail.2")}`
-            : !online
-              ? documentCopy.connection
-              : undefined
-        }
-        onPress={() => {
-          setRoutes([{ kind: "list" }]);
-          void refresh();
-        }}
-      />
+      {look === "next" ? (
+        <Panel>
+          <PanelRow
+            label={[copy.entry, detail].filter(Boolean).join(", ")}
+            onPress={openList}
+          >
+            <Lane icon="document-file" />
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.entryName}
+            >
+              {copy.entry}
+            </HumText>
+            {detail ? (
+              <HumText
+                type="body"
+                tabular
+                color={colors.textSecondary}
+                style={styles.entryDetail}
+              >
+                {detail}
+              </HumText>
+            ) : null}
+            <Lane icon="chevron-right" size={iconSize.small} />
+          </PanelRow>
+        </Panel>
+      ) : (
+        <DocumentRow
+          icon="file"
+          title={copy.entry}
+          detail={detail}
+          onPress={openList}
+        />
+      )}
       {route ? (
         <Modal
           visible
@@ -978,6 +1010,8 @@ function RowScreen({
 }
 
 const styles = StyleSheet.create({
+  entryName: { flexGrow: 1, flexShrink: 1 },
+  entryDetail: { flexShrink: 1 },
   screen: { flex: 1 },
   skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
   empty: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
