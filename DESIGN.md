@@ -518,7 +518,7 @@ These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purc
 
 **Rows in a panel** are at least `42px` and grow with their text. A label column is `84px` in the details beside a record. In a full-width panel it is as wide as the longest label, up to `200px`. A long value wraps. A grid of settings or permissions keeps its first column and header in view, and a row being edited stays white, so its fields keep their outline.
 
-**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents, People and Sites tables and the role grid stay as they are today, in the new surfaces.
+**Left out of the boards.** Sliders for permissions, dotted machine counts, machine drawings, score pips, the free-hours card on Requests, the paper-like shadow on Purchases and the lock-screen preview on Notifications. The Agents and People tables and the role grid keep today’s columns, in the new surfaces.
 
 | Width | List and page |
 |---|---|
@@ -528,7 +528,7 @@ These rules cover People, Agents, Asset types, Sites, Notifications, Parts, Purc
 | 768 to 1023 | List or page, with Back to the list, unless both fit as they do today |
 | Below 768 | One column, `16px` sides. Panels keep their line and radius |
 
-Where a page folds its list away stays as it is today: the Inbox below 1280, for example. Back restores the filter, the search, the scroll and the focus.
+Parts and Purchases keep today’s divider, which drags and answers to the arrow keys. These widths are where it starts, and `Enter` on it returns there. Where a page folds its list away stays as it is today: the Inbox below 1280, for example. Back restores the filter, the search, the scroll and the focus.
 
 | State | What shows |
 |---|---|
@@ -544,22 +544,23 @@ Where a page folds its list away stays as it is today: the Inbox below 1280, for
 
 ### Registers and lists
 
-**Two shapes.** A *register* is a full-width table: Assets, PMs, Sites, labour rates and the audit trail. Its rows are `40px` with one line, its header `32px`. A *list beside a record* has two-line rows of `56px`: Parts, Purchases, Requests and the Inbox. So do routes, late PMs and stock counts. Asset types, People, Agents and the settings menu use one-line rows of `42px`. A heading that folds, such as an asset’s name over its PMs, is a `40px` row; other group headings are `30px`. On a coarse pointer every row is at least `44px`. A row grows when a second fact must stay whole, such as a PM due by date or by meter; it never squeezes two lines into `40px`.
+**Two shapes.** A *register* is a full-width table: Assets, PMs, Sites, labour rates and the audit trail. Its rows are `40px` with one line, its header `32px`. A *list beside a record* has two-line rows of `56px`: Parts, Purchases and the Inbox. So do routes, late PMs and stock counts. A request’s row keeps today’s content and is at least `56px`: place and time, the words on up to two lines, then urgency, a likely duplicate, its photo and `Stopped` as words with icons. Asset types, People, Agents and the settings menu use one-line rows of `42px`. A heading that folds, such as an asset’s name over its PMs, is a `40px` row; other group headings are `30px`. On a coarse pointer every row is at least `44px`. A row grows when a second fact must stay whole, such as a PM due by date or by meter; it never squeezes two lines into `40px`.
 
 **Row.** A picture or type icon, `28px` in a register and a `32px` tile in a two-line row. Then the name, `14/20` 500, and the facts in quiet text. A place sits on the name’s line in quiet text and is the first to be cut. No bars, blocks, dots or drawings in a row, so the bar beside `Open work` goes and the number stays. State is an icon and a word. `Not scored`, `Break-in`, criticality and `Custom` are quiet text with no box. A count of zero is quiet text. The week’s own band and tiles keep their Break-in colour until the week has its rules.
 
 **Numbers.** Quantities, money, dates and intervals align right under a right-aligned header, in Geist with tabular figures. The unit follows the number in quiet text. Codes stay in JetBrains Mono on the left. Money in one column has the same number of decimals. Something missing says so in words, such as `No date`; a dash is only for a value that doesn’t apply.
 
-**Header and edges.** The header stays in view while the rows scroll. It uses the table header colour, with the header rule beneath. The sorted column shows its arrow and is announced. A register fills its panel edge to edge, with text `16px` in from each side. When its columns can’t fit, columns leave in the order below. A table that must keep every column, such as Parts by bin or the role grid, scrolls inside its panel with the first column fixed. The page never scrolls sideways. Columns can’t be resized for now.
+**Header and edges.** The header stays in view while the rows scroll. It uses the table header colour, with the header rule beneath. The sorted column shows its arrow and is announced. A register fills its panel edge to edge, with text `16px` in from each side. When its columns can’t fit, columns leave in the order below. A table that must keep every column, such as Parts by bin or the role grid, scrolls inside its panel with the first column fixed. The page never scrolls sideways. Table columns can’t be resized for now.
 
-| Register | Always there | As it narrows |
+| Table | Always there | As it narrows |
 |---|---|---|
 | Assets | Name, code, state, open work | Type goes first. Open work then moves under the name as words. Criticality goes next. Code moves under the name last |
 | PMs | Title, next due, schedule state | Last outcome goes first, then the interval moves under the title. Below 768 each PM is a stacked row with its due date |
 | Parts | Name, code, available count and unit | Local or Shared goes under the name |
 | Purchases | Vendor, total, status, code | Nothing goes. The vendor’s name is cut first |
 | Requests | Asset or place, the request’s words, time, urgency | Words clamp to two lines, as today |
-| Sites | Code, name | Currency, then time zone move under the name |
+| Sites | Code, name, people | Currency, then time zone, move under the name |
+| Labour rates, audit trail | Today’s columns | As they narrow today |
 
 A column that leaves is still on the record and in the row’s spoken name. The state, a sync warning and a low stock warning never leave.
 
@@ -587,7 +588,7 @@ A column that leaves is still on the record and in the row’s spoken name. The 
 
 What may be decided, by whom, with which words and keys is in *Conflict Inbox (#57)*, *Outside agents* and *Request Triage (#147)*. These rules change how it looks.
 
-**Two values clashed.** The two cards are equal: same width, height, type, line and button. Neither is preselected, tinted or marked as recommended, and neither button is filled. The phone’s value always comes first, then the one already in Hum. The boards that show one chosen in blue, or a filled `Keep`, are not followed. The value is `22/28` 600 and wraps in full. Where it came from, who entered it and when sit under it. The parts of a code that differ are marked in both cards alike. `Neither is right?` and `Enter corrected value` follow as a full-width row. Opening it puts the field under the cards with both values still in view, and `Save corrected value` is then the one filled button.
+**Two values clashed.** The two cards are equal: same width, height, type, line and button. They stack at any width that would leave either under `280px`. Their button words stay as they are today, on web and on phones. Neither is preselected, tinted or marked as recommended, and neither button is filled. The phone’s value always comes first, then the one already in Hum. The boards that show one chosen in blue, or a filled `Keep`, are not followed. The value is `22/28` 600 and wraps in full. Where it came from, who entered it and when sit under it. The parts of a code that differ are marked in both cards alike. `Neither is right?` and `Enter corrected value` follow as a full-width row. Opening it puts the field under the cards with both values still in view, and `Save corrected value` is then the one filled button.
 
 **Why it needs a person** is one sentence under the title, on the ground. `Needs review` is its icon and words in the late colour, with no pill and no dot in the row. `Late entry` is the same in amber. `Settled first by someone else` is quiet text.
 
@@ -606,14 +607,14 @@ What may be decided, by whom, with which words and keys is in *Conflict Inbox (#
 | Width | What shows |
 |---|---|
 | 1280 and up | Queue, item, and the history or help column where the page has one |
-| 768 to 1279 | Inbox: the queue or the item, with Back and `1 of N`. Requests keep their drawer and side sheet. The two cards stay side by side while each is at least `280px` |
+| 768 to 1279 | Inbox: the queue or the item, with Back and `1 of N`. Requests keep their drawer and side sheet |
 | Below 768 | One column. The cards stack, the phone’s value first, at equal height for short values. The actions stay above the bottom navigation |
 
 | State | What shows |
 |---|---|
 | Nothing to review | The calm line in *Quiet and empty states*. No tick tile and no drawing |
 | Item fails to load | The queue stays, and the item says so with `Try again`. No buttons to decide |
-| No connection, web | What was read stays. The decision buttons are disabled with the standard offline note |
+| No connection, web | What was read stays. The offline note shows, and each page hides or disables its decision buttons as it does today |
 | Someone decided first | What was decided, by whom and when. What this person typed can still be copied |
 | Not allowed to decide | The item reads in full, with one line on who can decide |
 | Long value or code | Wraps in full in both cards. The buttons stay level |
@@ -5150,6 +5151,8 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
 ### Outside agents: proposals and agent settings (#229, #554)
 
 Approved by Ife on 2026-12-08: layout B + A, with the small calls recorded in [Ife's decisions on #554](https://github.com/akinduroifedayo/hum/issues/554) (2026-12-08, 14:00 UTC). Agents in People: [#552](https://github.com/akinduroifedayo/hum/issues/552) (Ife, 2026-12-08). Last activity: [#553](https://github.com/akinduroifedayo/hum/issues/553) (Ife, 2026-12-08, “Changes + key last used”). Rules: AI rules 2, 3, 5, 6 and 7, Notifications rule 13, and the map decisions in #550 (service-account keys on `/api` plus a first MCP server), #551 (grants) and #557 (keys), all folded into #229’s acceptance checks. Terms: GLOSSARY *Agent*, *Service account*, *Proposal*, *Confirm*. Boards: `Shared/hum/design/554/` (`554-00` variants to `554-08` states, light and dark), drawn as HTML on the #296 kit because Paper Desktop wasn’t running. Where a board and this text differ, the text wins: `554-07` drew #552 and #553 as open options, and this section records the decisions. No new tokens.
+
+With the new look on, *Inbox and requests to decide* sets how a proposal looks; the behaviour here stands.
 
 An outside agent is an AI program that connects through Hum’s API or MCP server with its own key and a role. By default every change it makes is a **proposal** that a person confirms, the same as Hum’s own AI. An Admin can grant it direct writes, make it read-only, or revoke its key.
 
