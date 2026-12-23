@@ -141,7 +141,7 @@ describe("the new look's token block", () => {
   it("leaves today's web values and the phone theme alone", () => {
     assert.doesNotMatch(
       base,
-      /data-look|--(header-rule|link-fg|rail-|data-limit)/,
+      /data-look|--(header-rule|link-fg|rail-|data-limit|data-series-[23])/,
     );
     for (const scheme of ["light", "dark"] as const) {
       const today = resolvedColors(scheme);
@@ -153,6 +153,45 @@ describe("the new look's token block", () => {
           humTheme[scheme][key as keyof (typeof humTheme)["light"]],
           today[token],
         );
+    }
+  });
+});
+
+describe("the colours an author picks for a chart", () => {
+  const names = ["data-series-2", "data-series-3"] as const;
+
+  it("stay undefined with the switch off, so today's charts keep theirs", () => {
+    for (const system of ["light", "dark"] as const)
+      for (const page of [
+        [":root"],
+        [":root", theme("light")],
+        [":root", theme("dark")],
+      ])
+        for (const name of names)
+          assert.equal(
+            computed([page], { system }).get(`--${name}`),
+            undefined,
+          );
+    for (const scheme of ["light", "dark"] as const)
+      for (const name of names) assert.ok(!(name in resolvedColors(scheme)));
+  });
+
+  it("reach web and phones with the switch on", () => {
+    const want = {
+      light: ["#1A93A3", "#AE3577"],
+      dark: ["#178695", "#EE82B8"],
+    };
+    for (const scheme of ["light", "dark"] as const) {
+      const web = computed([root(theme(scheme))]);
+      const phone = nextResolvedColors(scheme);
+      assert.deepEqual(
+        names.map((name) => web.get(`--${name}`)),
+        want[scheme],
+      );
+      assert.deepEqual(
+        names.map((name) => phone[name]),
+        want[scheme],
+      );
     }
   });
 });
@@ -202,11 +241,12 @@ describe("the new look's themes", () => {
 });
 
 describe("the new look's values", () => {
-  const section = designMd.slice(
-    designMd.indexOf("## New look, behind the switch"),
-    designMd.indexOf("### Work order page"),
-  );
-  const rows = [...section.matchAll(/^\|(.+)\|$/gm)].map((m) =>
+  const between = (from: string, to: string) =>
+    designMd.slice(designMd.indexOf(from), designMd.indexOf(to));
+  const sections =
+    between("## New look, behind the switch", "### Work order page") +
+    between("#### Chart types an author chooses", "### Reports pages");
+  const rows = [...sections.matchAll(/^\|(.+)\|$/gm)].map((m) =>
     (m[1] as string).split("|").map((cell) => cell.trim()),
   );
   const names = (cell: string) =>
@@ -242,7 +282,7 @@ describe("the new look's values", () => {
         });
       });
     }
-    assert.equal(checked, 72);
+    assert.equal(checked, 76);
   });
 
   it("carries the sizes and type DESIGN.md gives", () => {
