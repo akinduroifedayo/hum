@@ -50,10 +50,7 @@ import type { UndoTimer } from "./review-undo.ts";
 import { triageCopy } from "./triage-copy.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
-export {
-  isMonoProposalField as isMonoField,
-  withDecided,
-} from "@hum/session";
+export { withDecided } from "@hum/session";
 
 /**
  * Whether this person reads agent proposals at the open site (#575): never
@@ -74,21 +71,25 @@ export function mayReadProposals(
 }
 
 /** A field as the record shows it, in the record's own words. */
+/** Whether a field holds nothing, so its words say so instead of a value. */
+export function isEmptyValue(value: ProposalValue | null): boolean {
+  const v = value?.value ?? null;
+  if (v === null || (Array.isArray(v) && v.length === 0)) return true;
+  return value?.names.length === 0 && value.parts?.length === 0;
+}
+
 export function valueText(
   field: AgentProposalField,
   value: ProposalValue | null,
 ): string {
   const v = value?.value ?? null;
   const names = value?.names ?? [];
-  if (v === null || (Array.isArray(v) && v.length === 0))
-    return emptyText(field);
+  if (isEmptyValue(value)) return emptyText(field);
   if (names.length > 0) return names.join(", ");
   if (value?.parts)
-    return value.parts.length > 0
-      ? value.parts
-          .map((p) => [p.label, p.value, p.unit].filter(Boolean).join(" "))
-          .join(", ")
-      : emptyText(field);
+    return value.parts
+      .map((p) => [p.label, p.value, p.unit].filter(Boolean).join(" "))
+      .join(", ");
   switch (field) {
     case "decision":
       return triageDecisionLine(v as TriageKind, null);
@@ -421,7 +422,11 @@ export type Refusal =
   | { kind: "reload"; toast: string | null }
   | { kind: "toast"; text: string };
 
-export function refusalOf(failure: ProposalFailure): Refusal {
+/** `rejecting` when the decision was Reject, whose dialog stays open. */
+export function refusalOf(
+  failure: ProposalFailure,
+  rejecting = false,
+): Refusal {
   switch (failure.error) {
     case "proposal_changed":
     case "priority_changed":
@@ -471,7 +476,10 @@ export function refusalOf(failure: ProposalFailure): Refusal {
     case "work_order_lead_twice":
       return { kind: "toast", text: words.refused[failure.error] };
     default:
-      return { kind: "toast", text: conflictsCopy.failed };
+      return {
+        kind: "toast",
+        text: rejecting ? copy.rejectFailed : conflictsCopy.failed,
+      };
   }
 }
 

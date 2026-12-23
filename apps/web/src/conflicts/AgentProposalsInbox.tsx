@@ -58,7 +58,7 @@ import { age } from "../triage-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { type BlockKeys, ProposalBlock } from "./ProposalBlock.tsx";
 import { ProposalUndoToast } from "./ProposalUndoToast.tsx";
-import { SheetHead, SheetTitle } from "./SheetParts.tsx";
+import { RowSecond, SheetHead, SheetTitle } from "./SheetParts.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
 
 const POLL_MS = 15_000;
@@ -127,6 +127,9 @@ export function AgentProposalsInbox({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState<{ id: string; text: string } | null>(
+    null,
+  );
   const [options, setOptions] = useState<WorkOrdersView | null>(null);
   const [pushed, setPushed] = useState(false);
   const blockKeys = useRef<BlockKeys>(null);
@@ -272,14 +275,19 @@ export function AgentProposalsInbox({
     });
   };
 
-  const refused = (shown: AgentProposalView, failure: ProposalFailure) => {
-    const refusal = refusalOf(failure);
+  const refused = (
+    shown: AgentProposalView,
+    failure: ProposalFailure,
+    rejecting: boolean,
+    say: (text: string) => void,
+  ) => {
+    const refusal = refusalOf(failure, rejecting);
     if (refusal.kind === "replace") {
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
       put(withDecided(shown, refusal.state, refusal.decided));
-    else if (refusal.kind === "toast") notify(refusal.text);
+    else if (refusal.kind === "toast") say(refusal.text);
     else {
       if (refusal.toast) notify(refusal.toast);
       loadDetail(shown.id, true);
@@ -296,6 +304,8 @@ export function AgentProposalsInbox({
   ): Promise<boolean> => {
     if (busy || !online) return false;
     setBusy(true);
+    setUnsaved(null);
+    const say = (text: string) => setUnsaved({ id: shown.id, text });
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
@@ -303,8 +313,8 @@ export function AgentProposalsInbox({
     setBusy(false);
     if (!result.ok) {
       if (result.error.error === "no_connection")
-        notify(copy.offline(siteClock(new Date().toISOString(), timeZone)));
-      else refused(shown, result.error);
+        say(copy.offline(siteClock(new Date().toISOString(), timeZone)));
+      else refused(shown, result.error, decision.kind === "reject", say);
       return false;
     }
     const made = madeRecord(result.value);
@@ -349,6 +359,7 @@ export function AgentProposalsInbox({
 
   const move = (step: number) => {
     if (rows.length === 0) return;
+    setUnsaved(null);
     const at = Math.max(0, index);
     const next = rows[(at + step + rows.length) % rows.length];
     if (next) setSelected(next.id);
@@ -377,6 +388,7 @@ export function AgentProposalsInbox({
   }, []);
 
   const open = (id: string) => {
+    setUnsaved(null);
     setSelected(id);
     if (!compact) return;
     listScroll.current = mainRef.current?.scrollTop ?? 0;
@@ -427,7 +439,7 @@ export function AgentProposalsInbox({
       ) : (
         <ul className="inbox-rows">
           {rows.map((r) => {
-            const on = compact ? r.id === selected : r.id === row?.id;
+            const on = !compact && r.id === row?.id;
             return (
               <li key={r.id}>
                 <button
@@ -438,6 +450,7 @@ export function AgentProposalsInbox({
                   onClick={() => open(r.id)}
                 >
                   <span className="inbox-row-line">
+                    <Icon id={RECORD_ICONS[proposalTarget(r.kind)]} size={16} />
                     {r.record ? (
                       <span className="hum-tag-id is-tray">
                         {r.record.code}
@@ -451,13 +464,17 @@ export function AgentProposalsInbox({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{rowTitle(r)}</span>
-                    <span className="inbox-what">
-                      {whatChanges(r.fields, r.kind)}
-                    </span>
-                    <span className="inbox-who ap-who" title={r.agent.name}>
-                      <Icon id="source-agent" size={12} />
-                      <span>{r.agent.name}</span>
-                    </span>
+                    <RowSecond
+                      title={`${whatChanges(r.fields, r.kind)} · ${r.agent.name}`}
+                    >
+                      <span className="inbox-what">
+                        {whatChanges(r.fields, r.kind)}
+                      </span>
+                      <span className="inbox-who ap-who" title={r.agent.name}>
+                        <Icon id="source-agent" size={12} />
+                        <span>{r.agent.name}</span>
+                      </span>
+                    </RowSecond>
                   </span>
                 </button>
               </li>
@@ -491,7 +508,9 @@ export function AgentProposalsInbox({
         title={copy.emptyTitle}
         body={copy.emptyBody}
       />
-    ) : !row || !detail || detail.kind === "loading" ? (
+    ) : compact && queue.kind === "loaded" && !row ? null : !row ||
+      !detail ||
+      detail.kind === "loading" ? (
       <SheetSkeleton />
     ) : detail.kind === "failed" ? (
       <article className="inbox-sheet-body">
@@ -545,6 +564,7 @@ export function AgentProposalsInbox({
           )}
           timeZone={timeZone}
           busy={busy}
+          problem={unsaved?.id === view.id ? unsaved.text : null}
           options={options}
           keys={blockKeys}
           onNeedOptions={needOptions}

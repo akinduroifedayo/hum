@@ -526,8 +526,10 @@
 }
 .tray-foot-count {
   color: var(--text-muted);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--type-meta-size);
+  font-variant-numeric: tabular-nums;
+  word-spacing: normal;
 }
 
 .shell-tray.is-drawer {
@@ -1205,4 +1207,23 @@ button.sync-pill {
 /* A ·-joined line's spoken words (#547) stay out of copied text. */
 .sr-spoken {
   user-select: none;
+}
+
+.shell-tray:not(.inbox-tray-plane) {
+  background: var(--bg-sheet);
+}
+.shell-tray .tray-foot {
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+  height: auto;
+  min-height: 36px;
+  padding-block: var(--space-sm);
+}
+.shell-tray .tray-foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shell-tray .tray-foot > .tray-foot-count {
+  flex-shrink: 0;
+  max-width: 100%;
 }

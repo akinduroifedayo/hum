@@ -460,6 +460,8 @@ export const web = {
     "Reason · required, {agent} gets this back",
   "web.agent-proposals-copy.proposalsCopy.rejectTooLong":
     "Use 500 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.rejectFailed":
+    "Hum couldn’t reject this proposal. Your reason is still here. Try again.",
   "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
   "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
   "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",

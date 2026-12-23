@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { MovementReviewDecision } from "@hum/session";
 import {
-  auditMonoValue,
   type ConflictDetail,
   codeDifference,
   conflictFieldLabel,
@@ -81,8 +80,11 @@ import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import {
+  isCode,
   NeedsReviewPill,
   NoCode,
+  RowSecond,
+  SaveProblem,
   SheetHead,
   SheetTitle,
 } from "./SheetParts.tsx";
@@ -170,6 +172,9 @@ export function ConflictInboxPage({
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [correcting, setCorrecting] = useState(false);
+  const [unsaved, setUnsaved] = useState<{ id: string; text: string } | null>(
+    null,
+  );
   const show = useCallback((v: unknown) => shown(v, nameOf), [nameOf]);
   const queue = useMemo(
     () => (view ? queueOf(view, personId, scope) : null),
@@ -365,6 +370,7 @@ export function ConflictInboxPage({
   const decided = undoable ? null : decisionUndo.decided;
 
   const move = (step: number) => {
+    setUnsaved(null);
     if (reviewing) {
       const list = review.items;
       if (list.length === 0) return;
@@ -380,17 +386,26 @@ export function ConflictInboxPage({
     setCorrecting(false);
   };
 
+  const sayUnsaved = (id: string, text: string) => setUnsaved({ id, text });
+
   const choose = async (clash: Clash, keep: Keep, value?: unknown) => {
     if (busy || !online) return;
     setBusy(true);
+    setUnsaved(null);
     const receipt = await send(settleChange(clash, keep, value));
     setBusy(false);
-    setCorrecting(false);
+    const open =
+      !receipt ||
+      (receipt.outcome === "refused" && receipt.reason !== "settled_first");
+    if (!open) setCorrecting(false);
     if (!receipt)
-      return notify(copy.offline(clock(new Date().toISOString(), timeZone)));
+      return sayUnsaved(
+        clash.id,
+        copy.offline(clock(new Date().toISOString(), timeZone)),
+      );
     if (receipt.outcome === "refused") {
       if (receipt.reason === "settled_first") setSelected(receipt.change_id);
-      else notify(refusalText(receipt.reason, receipt.detail));
+      else sayUnsaved(clash.id, refusalText(receipt.reason, receipt.detail));
       return;
     }
     const kept =
@@ -439,14 +454,19 @@ export function ConflictInboxPage({
   ): Promise<boolean> => {
     if (busy || !online) return false;
     setBusy(true);
+    setUnsaved(null);
     const receipt = await send(decisionChange(late, decision));
     setBusy(false);
+    const say = (text: string) => sayUnsaved(late.entry.id, text);
     if (!receipt) {
-      notify(copy.offline(clock(new Date().toISOString(), timeZone)));
+      say(copy.offline(clock(new Date().toISOString(), timeZone)));
       return false;
     }
     if (receipt.outcome === "refused") {
-      notify(decisionRefusalText(late, receipt.reason, receipt.detail));
+      const text = decisionRefusalText(late, receipt.reason, receipt.detail);
+      // Someone decided first: the entry leaves the queue, so a toast says so.
+      if (receipt.reason === "settled_first") notify(text);
+      else say(text);
       return receipt.reason === "settled_first";
     }
     const author = late.entry.client_name ?? copy.someone;
@@ -487,7 +507,7 @@ export function ConflictInboxPage({
     }
   };
 
-  const actOnRefusal = async (change: InboxChange) => {
+  const actOnRefusal = async (id: string, change: InboxChange) => {
     if (busy || !online) return;
     // A Viewer's last Discard ends their minimal Inbox (#259, #304): say so.
     const lastForViewer =
@@ -495,11 +515,12 @@ export function ConflictInboxPage({
       view?.may_settle_own === false &&
       (view?.refused.length ?? 0) <= 1;
     setBusy(true);
+    setUnsaved(null);
     const receipt = await send(change);
     setBusy(false);
     if (!receipt)
-      notify(copy.offline(clock(new Date().toISOString(), timeZone)));
-    else if (receipt.outcome === "refused") notify(copy.failed);
+      sayUnsaved(id, copy.offline(clock(new Date().toISOString(), timeZone)));
+    else if (receipt.outcome === "refused") sayUnsaved(id, copy.failed);
     else if (lastForViewer) notify(copy.discardedKept);
   };
 
@@ -661,7 +682,7 @@ export function ConflictInboxPage({
           ) : null}
           <ReviewRows
             items={review.items}
-            selected={compact ? reviewSelected : (reviewItem?.entry.id ?? null)}
+            selected={compact ? null : (reviewItem?.entry.id ?? null)}
             why={why}
             record={recordFilter}
             onWhy={(w) => {
@@ -674,6 +695,7 @@ export function ConflictInboxPage({
             }}
             onSelect={(id) => {
               setReviewSelected(id);
+              setUnsaved(null);
               push();
             }}
           />
@@ -681,13 +703,14 @@ export function ConflictInboxPage({
       ) : (
         <InboxRows
           items={items}
-          // Compact marks only a row someone opened; wide marks what the sheet shows.
-          selected={compact ? selected : (item?.id ?? null)}
+          // The fill marks what the sheet shows. Compact shows this list with no sheet.
+          selected={compact ? null : (item?.id ?? null)}
           settled={undoable}
           timeZone={timeZone}
           onSelect={(id) => {
             setSelected(id);
             setCorrecting(false);
+            setUnsaved(null);
             push();
           }}
           onUndo={undo}
@@ -731,6 +754,7 @@ export function ConflictInboxPage({
           path={reviewPath}
           online={online && !busy}
           headless={compact}
+          problem={unsaved?.id === reviewItem.entry.id ? unsaved.text : null}
           show={show}
           onMove={move}
           {...(mayReview && {
@@ -769,7 +793,11 @@ export function ConflictInboxPage({
         online={online && !busy}
         headless={compact}
         correcting={correcting}
-        setCorrecting={setCorrecting}
+        setCorrecting={(on) => {
+          setCorrecting(on);
+          setUnsaved(null);
+        }}
+        unsaved={unsaved?.id === item.id ? unsaved.text : null}
         show={show}
         onMove={move}
         onChoose={(keep, value) => void choose(item, keep, value)}
@@ -785,7 +813,8 @@ export function ConflictInboxPage({
         online={online && !busy}
         headless={compact}
         show={show}
-        onAction={(change) => void actOnRefusal(change)}
+        problem={unsaved?.id === item.id ? unsaved.text : null}
+        onAction={(change) => void actOnRefusal(item.id, change)}
         onOpenRecord={onOpenRecord}
       />
     ) : item?.kind === "settled_first" ? (
@@ -1002,6 +1031,7 @@ function InboxRows({
   const late = items.filter((i) => i.kind === "settled_first");
   const refusals = items.filter((i) => i.kind === "not_applied");
   const row = (i: InboxItem) => {
+    const open = i.kind !== "settled_first";
     const table =
       i.kind === "not_applied" ? i.refusal.table_name : i.conflict.table_name;
     const name =
@@ -1016,8 +1046,16 @@ function InboxRows({
         : i.kind === "settled_first"
           ? copy.settledFirstPill
           : refusalReason(i.refusal);
-    const when =
-      i.kind === "not_applied" ? clock(i.refusal.received_at, timeZone) : null;
+    const who =
+      i.kind === "clash"
+        ? t("web.conflicts.ConflictInboxPage.InboxRows.row", {
+            value: i.conflict.client_name ?? copy.someone,
+            value2: i.conflict.server_steps.at(-1)?.name ?? copy.alreadyInHum,
+            clock: clock(i.conflict.created_at, timeZone),
+          })
+        : i.kind === "not_applied"
+          ? copy.reachedHum(clock(i.refusal.received_at, timeZone))
+          : null;
     return (
       <li key={i.id}>
         <button
@@ -1034,26 +1072,18 @@ function InboxRows({
             ) : (
               <NoCode table={table} />
             )}
-            <span
-              className={`inbox-dot${i.kind === "settled_first" ? " is-neutral" : ""}`}
-              aria-hidden="true"
-            />
           </span>
           <span className="inbox-row-text">
             <span className="inbox-name">{name}</span>
-            <span className="inbox-what">{description}</span>
-            {i.kind === "clash" ? (
-              <span className="inbox-who">
-                {t("web.conflicts.ConflictInboxPage.InboxRows.row", {
-                  value: i.conflict.client_name ?? copy.someone,
-                  value2:
-                    i.conflict.server_steps.at(-1)?.name ?? copy.alreadyInHum,
-                  clock: clock(i.conflict.created_at, timeZone),
-                })}
-              </span>
-            ) : when ? (
-              <span className="inbox-who">{copy.reachedHum(when)}</span>
-            ) : null}
+            <RowSecond
+              title={[open ? copy.needsReview : null, description, who]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              {open ? <NeedsReviewPill /> : null}
+              <span className="inbox-what">{description}</span>
+              {who ? <span className="inbox-who">{who}</span> : null}
+            </RowSecond>
           </span>
         </button>
       </li>
@@ -1117,6 +1147,7 @@ function ClashSheet({
   headless,
   correcting,
   setCorrecting,
+  unsaved,
   show,
   onMove,
   onChoose,
@@ -1133,6 +1164,8 @@ function ClashSheet({
   headless: boolean;
   correcting: boolean;
   setCorrecting: (on: boolean) => void;
+  /** Why the last choice here wasn't saved. */
+  unsaved: string | null;
   show: (v: unknown) => string;
   onMove: (step: number) => void;
   onChoose: (keep: Keep, value?: unknown) => void;
@@ -1144,6 +1177,9 @@ function ClashSheet({
   const last = c.server_steps.at(-1);
   const at = (iso: string) => clock(iso, timeZone);
   const kind = correctionFor(c.table_name, c.field);
+  const codes = [c.client_value, item.record.value].every(
+    (v) => isBlank(v) || isCode(c.field, show(v)),
+  );
   const [text, setText] = useState(
     typeof item.record.value === "string"
       ? item.record.value
@@ -1210,6 +1246,7 @@ function ClashSheet({
         {copy.changedInTwo(field)}
       </SheetTitle>
       <p className="inbox-who-line">{copy.nothingChanges}</p>
+      {online && correcting ? null : <SaveProblem text={unsaved} />}
       <div className="inbox-cards inbox-comparison">
         <section className="inbox-card">
           <p className="inbox-card-head">
@@ -1217,9 +1254,9 @@ function ClashSheet({
             <span className="inbox-tag">{copy.device}</span>
           </p>
           <ShownValue
-            field={field}
             text={show(c.client_value)}
             comparedWith={show(item.record.value)}
+            code={codes && !isBlank(c.client_value)}
           />
           <div className="inbox-source">
             <p className="inbox-meta">
@@ -1249,9 +1286,9 @@ function ClashSheet({
             <span className="inbox-tag">{copy.server}</span>
           </p>
           <ShownValue
-            field={field}
             text={show(item.record.value)}
             comparedWith={show(c.client_value)}
+            code={codes && !isBlank(item.record.value)}
           />
           <div className="inbox-source">
             {last ? (
@@ -1323,6 +1360,7 @@ function ClashSheet({
               <p className="inbox-problem">{copy.correctedProblem}</p>
             ) : null}
             <p className="inbox-meta">{copy.correctedHelp}</p>
+            <SaveProblem text={unsaved} />
             <div className="inbox-actions">
               <button
                 type="button"
@@ -1386,24 +1424,28 @@ function KeepButton({
   );
 }
 
-/** A value card's value: mono for codes, serials and numbers with units. */
+/**
+ * A value card's value: Geist, or mono when both cards hold a code. Two codes
+ * have their differing parts underlined, in both cards or in neither.
+ */
 function ShownValue({
-  field,
   text,
+  code,
   comparedWith,
   struck = false,
 }: {
-  field: string;
   text: string;
+  code: boolean;
   struck?: boolean;
   comparedWith?: string;
 }) {
-  const mono = auditMonoValue(field, text);
   const difference =
-    mono && comparedWith ? codeDifference(text, comparedWith) : null;
+    code && comparedWith && codeDifference(comparedWith, text)
+      ? codeDifference(text, comparedWith)
+      : null;
   return (
     <p
-      className={`inbox-value${mono ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
+      className={`inbox-value${code ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
     >
       {difference ? (
         <>
@@ -1462,6 +1504,9 @@ function LateSheet({
       : item.keep === "corrected"
         ? show(item.value)
         : show(c.server_value);
+  const codes = [show(c.resolved_value), value].every(
+    (v) => v === show(null) || isCode(c.field, v),
+  );
   return (
     <article className="inbox-sheet-body">
       <Badge icon="info" className="pill-start">
@@ -1476,7 +1521,7 @@ function LateSheet({
           <p className="inbox-card-head">
             <span>{copy.kept}</span>
           </p>
-          <ShownValue field={field} text={show(c.resolved_value)} />
+          <ShownValue text={show(c.resolved_value)} code={codes} />
           <p className="inbox-meta">
             {[
               name,
@@ -1492,7 +1537,11 @@ function LateSheet({
             <span>{copy.notApplied}</span>
             <span className="inbox-tag">{choice}</span>
           </p>
-          <ShownValue field={field} text={value} struck />
+          <ShownValue
+            text={value}
+            code={codes && value !== show(null)}
+            struck={value !== show(null)}
+          />
           <p className="inbox-meta">{clock(item.made_at, timeZone)}</p>
         </section>
       </div>
@@ -1575,6 +1624,8 @@ function History({
       offline: c.client_made_offline,
     },
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const valueClass = (value: unknown) =>
+    `inbox-history-value${!isBlank(value) && isCode(c.field, show(value)) ? " is-mono" : ""}`;
   return (
     <div className="inbox-rail-body">
       <h3 className="inbox-rail-title">{copy.history(field)}</h3>
@@ -1597,12 +1648,12 @@ function History({
                 {isBlank(s.was) ? null : (
                   <span>
                     <span>{copy.wasLabel}</span>
-                    <span className="inbox-mono">{show(s.was)}</span>
+                    <span className={valueClass(s.was)}>{show(s.was)}</span>
                   </span>
                 )}
                 <span>
                   <span>{copy.nowLabel}</span>
-                  <strong className="inbox-mono">{show(s.now)}</strong>
+                  <strong className={valueClass(s.now)}>{show(s.now)}</strong>
                 </span>
               </span>
             </span>

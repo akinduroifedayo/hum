@@ -44,7 +44,14 @@ import {
 } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
-import { LateChip, NoCode, SheetHead, SheetTitle } from "./SheetParts.tsx";
+import {
+  LateChip,
+  NoCode,
+  RowSecond,
+  SaveProblem,
+  SheetHead,
+  SheetTitle,
+} from "./SheetParts.tsx";
 
 function recordIcon(table: string): IconId {
   if (table === "document_note") return "doc";
@@ -206,18 +213,17 @@ export function ReviewRows({
                     </span>
                     <span className="inbox-row-text">
                       <span className="inbox-name">{recordName(item)}</span>
-                      <span className="inbox-meta">
-                        {item.entry.table_name === "part_movement"
-                          ? lockedName(item)
-                          : edited(item)}
-                      </span>
-                      <LateChip label={lateLabel(item.entry)} />
-                      <span className="inbox-who">
-                        {copy.rowWhy(
-                          whyLate(item.entry.late_reason),
-                          item.entry.client_name ?? copy.someone,
-                        )}
-                      </span>
+                      <RowSecond
+                        title={[
+                          rowWhat(item),
+                          lateLabel(item.entry),
+                          rowWho(item),
+                        ].join(" · ")}
+                      >
+                        <span className="inbox-meta">{rowWhat(item)}</span>
+                        <LateChip label={lateLabel(item.entry)} />
+                        <span className="inbox-who">{rowWho(item)}</span>
+                      </RowSecond>
                     </span>
                   </button>
                 </li>
@@ -232,6 +238,12 @@ export function ReviewRows({
 
 const lateLabel = (entry: ReviewItem["entry"]) =>
   isApprovalHold(entry) ? copy.awaitingApproval : copy.lateEntry;
+
+const rowWhat = (item: ReviewItem) =>
+  item.entry.table_name === "part_movement" ? lockedName(item) : edited(item);
+
+const rowWho = ({ entry }: ReviewItem) =>
+  copy.rowWhy(whyLate(entry.late_reason), entry.client_name ?? copy.someone);
 
 function edited(item: ReviewItem): string {
   const rows = wasNowOf(item.entry);
@@ -323,7 +335,7 @@ export function ReviewTimeline({
       <ol className="review-timeline">
         {timeline.map(({ at, title, detail }) => (
           <li key={title}>
-            <time dateTime={at} className="inbox-code">
+            <time dateTime={at} className="inbox-time">
               {clock(at, timeZone)}
             </time>
             <strong>{title}</strong>
@@ -354,6 +366,7 @@ export function ReviewSheet({
   path,
   online,
   headless = false,
+  problem,
   show,
   onMove,
   onAccept,
@@ -367,6 +380,8 @@ export function ReviewSheet({
   online: boolean;
   /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
   headless?: boolean;
+  /** Why the last decision wasn't saved. */
+  problem?: string | null;
   show: (value: unknown) => string;
   onMove: (step: number) => void;
   onAccept?: () => void;
@@ -567,10 +582,7 @@ export function ReviewSheet({
           {rows.map((row) => {
             const was =
               showCurrent && field && current ? current[field] : row.was;
-            const mono =
-              /serial|code/i.test(row.field) ||
-              typeof was === "number" ||
-              typeof row.now === "number";
+            const mono = /serial|code/i.test(row.field);
             return (
               <div
                 key={row.field}
@@ -609,6 +621,7 @@ export function ReviewSheet({
           ) : null}
         </section>
       ) : null}
+      <SaveProblem text={rejecting ? null : problem} />
       {online && mayReview ? (
         <div className="review-decisions">
           <section className="inbox-card review-decision">
@@ -664,6 +677,7 @@ export function ReviewSheet({
           intro={[stock && record, stockSummary, unchanged, rejectHelp]
             .filter(Boolean)
             .join(" ")}
+          unsaved={problem}
           onClose={() => setRejecting(false)}
           onReject={onReject}
           stockTargetLabel={stock?.targetLabel}
@@ -683,6 +697,7 @@ function RejectDialog({
   intro,
   movementSite,
   stockTargetLabel,
+  unsaved,
   onClose,
   onReject,
 }: {
@@ -692,12 +707,14 @@ function RejectDialog({
   intro: string;
   movementSite: string | undefined;
   stockTargetLabel?: string;
+  unsaved: string | null | undefined;
   onClose: () => void;
   onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [target, setTarget] = useState<"asset" | "centre" | "">("");
   const [targetName, setTargetName] = useState("");
   const [assets, setAssets] = useState<readonly { id: string; name: string }[]>(
@@ -737,9 +754,11 @@ function RejectDialog({
     setTried(true);
     if (problem || (movementSite && !recharge)) return;
     setBusy(true);
+    setFailed(false);
     const done = await onReject(reason, recharge ?? undefined);
     setBusy(false);
     if (done) onClose();
+    else setFailed(true);
   };
   return (
     <Modal
@@ -845,6 +864,7 @@ function RejectDialog({
               ) : null}
             </>
           )}
+          <SaveProblem text={failed ? unsaved : null} />
         </>
       }
       note={null}
