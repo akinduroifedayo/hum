@@ -202,21 +202,6 @@ export function listedBacklog(
   ];
 }
 
-const MAX_SINGLE_TILES = 60;
-const SHARE_TILES = 20;
-
-/** One tile for each due PM, or twentieths once there are too many to count by eye. */
-export function pmTiles(
-  onTime: number,
-  due: number,
-): { on: number; off: number; each: "pm" | "share" } {
-  if (due <= MAX_SINGLE_TILES)
-    return { on: onTime, off: Math.max(0, due - onTime), each: "pm" };
-  // Rounded down, so any miss leaves a tile open.
-  const on = Math.floor((onTime / due) * SHARE_TILES);
-  return { on, off: SHARE_TILES - on, each: "share" };
-}
-
 /** Attention rows, with those waiting to be reviewed taken out for whoever may close them. */
 export function splitAttention(
   rows: readonly CrewRow[],
