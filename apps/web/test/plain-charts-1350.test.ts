@@ -192,6 +192,19 @@ describe("where names sit", () => {
     );
     assert.equal(shown[0]?.middle, 28);
   });
+  it("never cuts two names to the same words", () => {
+    const code = (n: number) => `AST-000${n} Drive Motor M-30${n}`;
+    const shown = axisNames([1, 2, 3, 4, 5, 6, 7, 8].map(code), -1, 480);
+    const texts = shown.flatMap((name) => (name ? [name.text] : []));
+    assert.ok(texts.length > 2);
+    assert.equal(new Set(texts).size, texts.length);
+    assert.equal(texts[0], "AST-0001…");
+    const lines = ["Packaging line 1", "Packaging line 2", "Packaging line 3"];
+    assert.deepEqual(
+      axisNames(lines, -1, 240).map((name) => name?.text ?? null),
+      ["Packaging line 1", null, "Packaging line 3"],
+    );
+  });
   it("always keeps the chosen name", () => {
     const names = Array(12).fill("Packaging");
     for (const chosen of names.keys()) {
