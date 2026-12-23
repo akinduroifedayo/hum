@@ -162,7 +162,7 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
-import { type Layout } from "../shell-model.ts";
+import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -522,14 +522,27 @@ export function WorkOrdersPage({
     setOpenedFrom("list");
     setSelected(id);
   }, []);
+  const checklist = useChecklist(api, reads ? selected : null, online);
+  const { read: readChecklist } = checklist;
+  // The checklist sits above the plan, so the two arrive together.
+  const readOrder = useCallback(
+    async (id: string) => {
+      await Promise.all([
+        loadDetail(id),
+        reads ? readChecklist(id) : undefined,
+      ]);
+    },
+    [loadDetail, readChecklist, reads],
+  );
   const arrows = useArrowFollow({
     selected,
-    details,
-    loadDetail,
+    has: (id) =>
+      (details[id]?.kind ?? "loading") !== "loading" &&
+      (!reads || checklist.has(id)),
+    read: readOrder,
     onShow: showFromList,
   });
   const { loadedAhead } = arrows;
-  const checklist = useChecklist(api, reads ? selected : null, online);
   const checklistState =
     checklist.load.kind === "loaded"
       ? checklistStateOf(checklist.load.record)
@@ -641,8 +654,8 @@ export function WorkOrdersPage({
     setTimeEntry(null);
     setClosingOut(null);
     setMissingChecklistFor(null);
-    if (selected !== null && !loadedAhead(selected)) loadDetail(selected);
-  }, [selected, loadDetail, loadedAhead]);
+    if (selected !== null && !loadedAhead(selected)) void readOrder(selected);
+  }, [selected, readOrder, loadedAhead]);
 
   // The site's close-out lists and required fields (#162), kept once read.
   const loadCloseOutSetting = useCallback(async () => {
@@ -2023,7 +2036,9 @@ export function WorkOrdersPage({
           {tray}
         </aside>
       ) : null}
-      <main className="shell-sheet wo-sheet wo-record-sheet">
+      <main
+        className={`shell-sheet wo-sheet wo-record-sheet${arrows.held ? " is-following" : ""}`}
+      >
         <header className="sheet-head wo-head">
           {listBeside && !cameFrom ? null : (
             <button

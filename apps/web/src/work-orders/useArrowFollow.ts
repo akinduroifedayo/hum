@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { unsavedDraft } from "../unsaved-draft.ts";
-import type { DetailState } from "../work-orders-model.ts";
 import {
   FOLLOW_WAIT_MS,
   focusesRecord,
@@ -15,13 +14,14 @@ const unsaved = () => unsavedDraft() !== null;
 /** Runs the arrow-follow rules (arrow-follow.ts) against the page's own state. */
 export function useArrowFollow({
   selected,
-  details,
-  loadDetail,
+  has,
+  read,
   onShow,
 }: {
   selected: string | null;
-  details: Readonly<Record<string, DetailState>>;
-  loadDetail: (id: string) => Promise<void>;
+  /** Whether Hum has answered for this order, so its record can show whole. */
+  has: (id: string) => boolean;
+  read: (id: string) => Promise<void>;
   onShow: (id: string) => void;
 }) {
   const [state, send] = useReducer(follow, selected, followStart);
@@ -45,7 +45,7 @@ export function useArrowFollow({
     };
   }, [held]);
 
-  const settling = selected !== null && details[selected]?.kind === "loading";
+  const settling = selected !== null && !has(selected);
   const stepping = steps(state) && !settling;
   useEffect(() => {
     if (stepping) send({ type: "step", unsaved: unsaved() });
@@ -54,13 +54,12 @@ export function useArrowFollow({
     if (reading === null) return;
     ahead.current = reading;
     const pause = new Promise((done) => setTimeout(done, FOLLOW_WAIT_MS));
-    void Promise.all([loadDetail(reading), pause]).then(() =>
+    void Promise.all([read(reading), pause]).then(() =>
       send({ type: "rested", id: reading }),
     );
-  }, [reading, loadDetail]);
+  }, [reading, read]);
 
-  const known = wanted === null ? undefined : details[wanted];
-  const ready = known !== undefined && known.kind !== "loading";
+  const ready = wanted !== null && has(wanted);
   useEffect(() => {
     if (wanted === null) return;
     const settle = () => {
@@ -87,6 +86,8 @@ export function useArrowFollow({
   return {
     /** Where Tab lands in the list: the row the person last moved to. */
     row: state.ring ?? wanted ?? selected,
+    /** An arrow key is down, so records may be passing by. */
+    held,
     waiting: !mayAct(state),
     asking: state.asking !== null,
     entering: focusesRecord(state) && state.shown === selected,

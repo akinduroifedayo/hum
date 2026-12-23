@@ -1,7 +1,6 @@
 import {
   type ChecklistState,
   checkList,
-  isLocked,
   type Readiness,
   readinessCheckLabels,
   type StartReadiness,
@@ -10,7 +9,7 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { recordPageCopy as words } from "./record-page-copy.ts";
-import type { MoveOption, WorkOrderView } from "./work-orders-model.ts";
+import type { MoveOption } from "./work-orders-model.ts";
 
 type RecordKind = "workOrder" | "asset";
 

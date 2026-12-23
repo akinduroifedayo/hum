@@ -3806,6 +3806,10 @@ td.wo-muted {
 .shell-sheet.wo-record-sheet {
   background: var(--bg-ground);
 }
+/* Records pass by while an arrow is held: no loading bars flash between them. */
+.wo-record-sheet.is-following .hum-skeleton {
+  visibility: hidden;
+}
 .wo-head > .nq-record-title {
   flex: 1 1 0;
   min-width: 0;
