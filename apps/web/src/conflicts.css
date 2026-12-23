@@ -994,7 +994,15 @@ kbd {
 }
 @media (1280px <= width < 1440px) {
   .shell:has(.inbox-sheet):has(.dock-toggle[aria-expanded="true"]) {
-    --tray-width: 300px;
+    --tray-width: min(
+      300px,
+      calc(
+        100vw -
+        var(--dock-width) -
+        var(--rail-width) -
+        var(--work-sheet-min)
+      )
+    );
   }
 }
 @media (width >= 1440px) {

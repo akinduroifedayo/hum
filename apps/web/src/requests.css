@@ -761,8 +761,18 @@
 }
 
 @media (width >= 1280px) {
+  /* An open dock leaves less room. The details column gives way first, then
+     the list, so the request keeps its 540px and nothing runs off the window. */
   .shell:has(.triage-body):not(.is-compact, .is-narrow) {
-    --tray-width: 300px;
+    --rail-width: clamp(
+      260px,
+      calc(100vw - var(--dock-width) - 300px - var(--work-sheet-min)),
+      340px
+    );
+    --tray-width: min(
+      300px,
+      calc(100vw - var(--dock-width) - 260px - var(--work-sheet-min))
+    );
   }
 }
 @media (width >= 1296px) {

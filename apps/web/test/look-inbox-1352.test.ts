@@ -241,4 +241,50 @@ describe("the Inbox and requests to decide", () => {
       /\n\.is-compact \.wo-page\.triage-request \{\s*max-width: none;/,
     );
   });
+
+  it("fits the list, the item and the side column in a window from 1280", () => {
+    const css = (name: string) => readFileSync(new URL(name, src), "utf8");
+    const rule = (sheet: string, at: string, name: string) => {
+      const found = sheet
+        .slice(sheet.indexOf(at))
+        .match(new RegExp(`${name}:\\s*([^;]+);`))?.[1];
+      assert.ok(found, `${at} sets ${name}`);
+      return found;
+    };
+    // What a rule comes to in pixels, in a window this wide with the dock open.
+    const px = (value: string, wide: number, rail = 0): number => {
+      const sum = value
+        .replace(/var\(--dock-width\)/g, String(dock(wide)))
+        .replace(/var\(--rail-width\)/g, String(rail))
+        .replace(/var\(--work-sheet-min\)/g, "540")
+        .replace(/100vw/g, String(wide))
+        .replace(/calc/g, "")
+        .replace(/(\d)px/g, "$1")
+        .replace(/min\(/g, "Math.min(");
+      const clamp = (low: number, at: number, high: number) =>
+        Math.min(Math.max(low, at), high);
+      return new Function("clamp", `return ${sum}`)(clamp);
+    };
+    const dock = (wide: number) => Math.min(Math.max(202, wide * 0.154), 234);
+    const inbox = rule(
+      css("conflicts.css"),
+      "@media (1280px <= width < 1440px)",
+      "--tray-width",
+    );
+    const requests = css("requests.css");
+    const at = "/* An open dock leaves less room.";
+    const list = rule(requests, at, "--tray-width");
+    const details = rule(requests, at, "--rail-width");
+    for (let wide = 1280; wide < 1440; wide += 1) {
+      const room = wide - dock(wide) - 540 + 0.01;
+      assert.ok(px(inbox, wide, 260) + 260 <= room, `the Inbox at ${wide}`);
+      assert.ok(
+        px(list, wide) + px(details, wide) <= room,
+        `Requests at ${wide}`,
+      );
+    }
+    assert.equal(px(inbox, 1302, 260), 300);
+    assert.equal(px(details, 1400), 340);
+    assert.equal(px(list, 1400), 300);
+  });
 });
