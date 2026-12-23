@@ -180,10 +180,7 @@ export function DraftWeekSheet({
             </View>
             <PinnedBarScope
               bar={
-                <PinnedActionBar
-                  background={colors.surface}
-                  style={styles.footer}
-                >
+                <PinnedActionBar style={styles.footer}>
                   <PrimaryButton
                     tone="secondary"
                     label={impact.review ?? draftCopy.confirm}
@@ -606,7 +603,7 @@ function EditPlacement({
       </View>
       <PinnedBarScope
         bar={
-          <PinnedActionBar background={colors.surface} style={styles.footer}>
+          <PinnedActionBar style={styles.footer}>
             <PrimaryButton
               tone="secondary"
               label={draftCopy.update}

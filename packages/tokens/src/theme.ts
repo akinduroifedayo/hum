@@ -62,14 +62,30 @@ export const themeKeyToCssToken = {
   railBg: "rail-bg",
 } as const satisfies Record<string, ColorTokenName>;
 
-export type ThemeKey = keyof typeof themeKeyToCssToken;
+/** What sits on the navy `railBg`: the values the web gives its rail. */
+export const railKeyToCssToken = {
+  railText: "text-primary",
+  railTextQuiet: "nav-fg",
+  railSelectedBg: "tab-current-bg",
+  railSelectedText: "tab-current-fg",
+  railLine: "border-hairline",
+  railOutline: "border-strong",
+} as const satisfies Record<string, ColorTokenName>;
+
+export type ThemeKey =
+  | keyof typeof themeKeyToCssToken
+  | keyof typeof railKeyToCssToken;
 export type HumColors = Readonly<Record<ThemeKey, string>>;
 
 function buildColors(scheme: Scheme): HumColors {
-  const css = resolvedColors(scheme);
-  return Object.fromEntries(
-    Object.entries(themeKeyToCssToken).map(([key, token]) => [key, css[token]]),
-  ) as Record<ThemeKey, string>;
+  const pick = (
+    keys: Readonly<Record<string, ColorTokenName>>,
+    css: Readonly<Record<ColorTokenName, string>>,
+  ) => Object.entries(keys).map(([key, token]) => [key, css[token]]);
+  return Object.fromEntries([
+    ...pick(themeKeyToCssToken, resolvedColors(scheme)),
+    ...pick(railKeyToCssToken, resolvedColors(scheme, "rail")),
+  ]) as Record<ThemeKey, string>;
 }
 
 /** Expo / React Native 1:1 token map, generated from the same source as tokens.css. */
@@ -184,3 +200,79 @@ export function nativeTitleMaxScale(
   const { size } = nativeType[platform][role];
   return isDisplay(size) ? displayTitleCap / size : undefined;
 }
+
+/**
+ * The phone record and list sizes of DESIGN.md "Phones": `pt` on iPhone, `dp`
+ * on Android, at the standard text size.
+ */
+export const phoneSizes = {
+  sidePadding: 16,
+  recordBar: { ios: 48, android: 56 },
+  target: { ios: 44, android: 48 },
+  statusIcon: 17,
+  tabs: { height: { ios: 44, android: 48 }, radius: 12 },
+  row: { paddingVertical: 12 },
+  card: { radius: 18 },
+  panel: { radius: 20, padding: 16 },
+  machinePicture: { size: 72, radius: 16, icon: 32 },
+  check: { minHeight: 64, buttonHeight: 48, buttonRadius: 12 },
+  fact: { minHeight: 40, tappable: { ios: 44, android: 48 } },
+  barButton: { height: 56, radius: 14 },
+} as const;
+
+export interface PhoneTextStyle extends NativeTextStyle {
+  lineHeight: number;
+  letterSpacing?: number;
+}
+
+export type PhoneTypeRole =
+  | "listTitle"
+  | "recordTitle"
+  | "status"
+  | "rowTitle"
+  | "rowMeta"
+  | "checkTitle"
+  | "checkReason"
+  | "fact"
+  | "barButton";
+
+function text(
+  fontSize: number,
+  lineHeight: number,
+  fontWeight: NativeTextStyle["fontWeight"],
+  em?: number,
+): PhoneTextStyle {
+  return {
+    fontFamily: nativeFontFamilies.sans,
+    fontSize,
+    lineHeight,
+    fontWeight,
+    // React Native takes points, DESIGN.md gives em.
+    ...(em === undefined ? {} : { letterSpacing: fontSize * em }),
+  };
+}
+
+const sharedType = {
+  status: text(15, 20, "400"),
+  rowTitle: text(16, 22, "600"),
+  rowMeta: text(14, 18, "400"),
+  checkTitle: text(16, 21, "600"),
+  checkReason: text(14, 18, "400"),
+  fact: text(16, 22, "400"),
+  barButton: text(17, 22, "600"),
+};
+
+export const phoneType: Readonly<
+  Record<NativePlatform, Readonly<Record<PhoneTypeRole, PhoneTextStyle>>>
+> = {
+  ios: {
+    ...sharedType,
+    listTitle: text(34, 40, "700", -0.03),
+    recordTitle: text(28, 33, "700", -0.028),
+  },
+  android: {
+    ...sharedType,
+    listTitle: text(26, 33, "700", -0.03),
+    recordTitle: text(26, 33, "700", -0.028),
+  },
+};

@@ -5,7 +5,7 @@ import {
   spokenParts,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import {
   Fragment,
   type ReactNode,
@@ -240,7 +240,7 @@ function LineRow({
       ) : (
         <HumText
           type="body"
-          mono
+          tabular
           color={colors.textPrimary}
           style={{
             fontVariant: ["tabular-nums"],
@@ -472,7 +472,7 @@ export function CostReadout({
           accessibilityState={{ busy: true }}
           style={{ gap: 12 }}
         >
-          <HumText type="readout-total" mono color={colors.textSecondary}>
+          <HumText type="readout-total" tabular color={colors.textSecondary}>
             —
           </HumText>
           <View
@@ -539,7 +539,7 @@ export function CostReadout({
     <View style={{ gap: 12, paddingVertical: 12 }}>
       <CostTitle />
       <View>
-        <HumText type="readout-total" mono color={colors.textPrimary}>
+        <HumText type="readout-total" tabular color={colors.textPrimary}>
           {`${readout.currency} ${readout.total}`}
         </HumText>
         {readout.excludes_labour ? (
@@ -603,7 +603,7 @@ export function CostReadout({
               </View>
               <HumText
                 type="body-large"
-                mono
+                tabular
                 color={cell.zero ? colors.textSecondary : colors.textPrimary}
               >
                 {amount}
@@ -660,13 +660,13 @@ const styles = StyleSheet.create({
   },
   // Matches the inset group of Section in asset-types/ui.
   group: {
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
+    borderRadius: phoneSizes.card.radius,
+    borderWidth: 1,
   },
   row: { flexDirection: "row" },
-  rowLine: { height: StyleSheet.hairlineWidth },
-  cellLine: { width: StyleSheet.hairlineWidth },
+  rowLine: { height: 1 },
+  cellLine: { width: 1 },
   cell: {
     flex: 1,
     minHeight: 48,

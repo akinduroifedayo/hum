@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { phoneType } from "@hum/tokens";
 import { levelHeaderOf } from "../src/locations/record-page.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
 
@@ -28,7 +29,13 @@ const levelTitle = (
     sync: { kind: "synced", ago: "just-now" },
   };
   return mount(world, "locations/AssetsTab.tsx", "LevelTitle", {
-    useShell: () => ({ colors, platform, fontScale: 1, scheme: "light" }),
+    useShell: () => ({
+      colors,
+      platform,
+      fontScale: 1,
+      scheme: "light",
+      type: phoneType[platform],
+    }),
     RowPill: "View",
     locations: {
       codeLater: "Code given when it uploads",

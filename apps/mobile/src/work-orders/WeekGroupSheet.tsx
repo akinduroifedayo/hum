@@ -88,7 +88,7 @@ export function WeekGroupSheet({
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <PinnedBarScope
         bar={
-          <PinnedActionBar background={colors.surface} style={styles.foot}>
+          <PinnedActionBar style={styles.foot}>
             {asking && actions ? (
               <>
                 <PrimaryButton

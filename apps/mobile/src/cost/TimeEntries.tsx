@@ -5,7 +5,7 @@ import {
   spokenText,
   type TimeCategory,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -19,17 +19,24 @@ import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { LoadFailedNote, SkeletonBars } from "../shell/states";
+import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { NoConnectionBanner, SheetHeader } from "../sites/ui";
+import { Panel } from "../work-orders/blocks";
 import { TimeCategoryField } from "../work-orders/HoldSection";
-import { Input } from "../work-orders/WorkOrdersScreen";
+import { formatPhoneDuration } from "../work-orders/hold-model.ts";
+import {
+  Indent,
+  Lane,
+  StepBones,
+  StepInput,
+  StepNote,
+} from "../work-orders/step-blocks";
 import type { TimeApi, TimeRead, TimeRefusal } from "./time-api.ts";
 import {
   categoryCaption,
   correctedFrom,
   currentEntry,
-  durationParts,
   mayCorrectTime,
   type TimeEntry,
   timeCorrectionBody,
@@ -66,8 +73,9 @@ const STALE: readonly TimeRefusal[] = [
   "not_found",
 ];
 
+/** Rounded to the minute, as the entry's cost is. */
 const duration = (ms: number) =>
-  t("mobile.cost.time.duration", durationParts(ms));
+  formatPhoneDuration(Math.round(ms / 60_000) * 60_000);
 
 interface Draft {
   entry: TimeEntry;
@@ -124,13 +132,38 @@ export function TimeEntries({
   const state = read?.api === api && read.key === key ? read.state : null;
   const entries = state?.status === "ready" ? state.entries : null;
   const live = draft ? currentEntry(entries, draft.entry) : null;
+  // An empty list would still take a gap on the page.
+  if (online && !draft && entries?.length === 0) return null;
 
+  const rows = entries?.map((entry) => (
+    <EntryRow
+      key={entry.timeId}
+      entry={entry}
+      timeZone={timeZone}
+      onCorrect={
+        mayCorrectTime({
+          may: mayCorrect,
+          online,
+          locked,
+          categories,
+          entry,
+        })
+          ? () =>
+              setDraft({
+                entry,
+                category: "",
+                reason: "",
+              })
+          : null
+      }
+    />
+  ));
   return (
     <View style={styles.list}>
       {!online ? (
         <NoConnectionBanner inset body={t("mobile.cost.time.offline")} />
       ) : state === null ? (
-        <SkeletonBars shape="lines" label={t("mobile.cost.time.loading")} />
+        <StepBones label={t("mobile.cost.time.loading")} rows={2} />
       ) : state.status === "failed" ? (
         <LoadFailedNote
           title={t("mobile.cost.time.loadFailedTitle")}
@@ -139,30 +172,10 @@ export function TimeEntries({
             onPress: reload,
           }}
         />
+      ) : rows?.length ? (
+        <Panel>{rows}</Panel>
       ) : (
-        state.entries.map((entry) => (
-          <EntryRow
-            key={entry.timeId}
-            entry={entry}
-            timeZone={timeZone}
-            onCorrect={
-              mayCorrectTime({
-                may: mayCorrect,
-                online,
-                locked,
-                categories,
-                entry,
-              })
-                ? () =>
-                    setDraft({
-                      entry,
-                      category: "",
-                      reason: "",
-                    })
-                : null
-            }
-          />
-        ))
+        rows
       )}
       {draft ? (
         <CorrectTimeSheet
@@ -210,31 +223,8 @@ function EntryRow({
   const { colors } = useShell();
   const category = categoryCaption(entry.categoryName, entry.multiplier);
   const time = duration(entry.ms);
-  return (
-    <View style={[styles.row, { borderColor: colors.hairline }]}>
-      <View
-        accessible
-        accessibilityLabel={spokenText(
-          [entry.personName, time, category].join(". "),
-        )}
-        style={styles.rowLine}
-      >
-        <Icon
-          name={ICONS.get(entry.categoryKey) ?? "clock"}
-          size={16}
-          color={colors.textSecondary}
-        />
-        <HumText
-          type="row-title"
-          color={colors.textPrimary}
-          style={styles.flex}
-        >
-          {entry.personName}
-        </HumText>
-        <HumText type="body" mono color={colors.textPrimary}>
-          {time}
-        </HumText>
-      </View>
+  const rest = (
+    <>
       <HumText type="meta" color={colors.textSecondary}>
         {category}
       </HumText>
@@ -271,7 +261,7 @@ function EntryRow({
                 {was.amount ? (
                   <HumText
                     type="meta"
-                    mono
+                    tabular
                     color={colors.textSecondary}
                     style={styles.prior}
                   >
@@ -290,6 +280,30 @@ function EntryRow({
           onPress={onCorrect}
         />
       ) : null}
+    </>
+  );
+  return (
+    <View style={styles.row}>
+      <View
+        accessible
+        accessibilityLabel={spokenText(
+          [entry.personName, time, category].join(". "),
+        )}
+        style={[styles.rowLine, styles.line]}
+      >
+        <Lane icon={ICONS.get(entry.categoryKey) ?? "clock"} />
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.flex}
+        >
+          {entry.personName}
+        </HumText>
+        <HumText type={"row-title"} tabular color={colors.textPrimary}>
+          {time}
+        </HumText>
+      </View>
+      <Indent>{rest}</Indent>
     </View>
   );
 }
@@ -352,6 +366,14 @@ function CorrectTimeSheet({
     }
   };
 
+  const reasonField = {
+    label: t("mobile.cost.time.reason"),
+    value: draft.reason,
+    multiline: true,
+    error: reasonError,
+    onChange: (reason: string) => onDraft({ ...draft, reason }),
+  };
+
   return (
     <Modal
       visible
@@ -368,7 +390,7 @@ function CorrectTimeSheet({
           style={[
             styles.card,
             {
-              backgroundColor: colors.surface,
+              backgroundColor: colors.canvas,
               height: fontScale >= largeTextScale ? "88%" : "72%",
             },
           ]}
@@ -381,7 +403,7 @@ function CorrectTimeSheet({
           <PinnedBarScope
             style={styles.flex}
             bar={
-              <PinnedActionBar background={colors.surface}>
+              <PinnedActionBar>
                 <PrimaryButton
                   label={t("mobile.cost.time.save")}
                   disabled={busy || reading || stale || !online || !body}
@@ -414,30 +436,16 @@ function CorrectTimeSheet({
                   current={draft.entry.categoryKey}
                   onChoose={(category) => onDraft({ ...draft, category })}
                 />
-                <Input
-                  label={t("mobile.cost.time.reason")}
-                  value={draft.reason}
-                  multiline
-                  error={reasonError}
-                  onChange={(reason) => onDraft({ ...draft, reason })}
-                />
+                <StepInput {...reasonField} />
                 {!online ? (
-                  <HumText
-                    type="meta"
-                    color={colors.textSecondary}
-                    accessibilityLiveRegion="polite"
-                  >
+                  <StepNote icon="no-connection">
                     {t("mobile.cost.time.offlineSave")}
-                  </HumText>
+                  </StepNote>
                 ) : null}
                 {note ? (
-                  <HumText
-                    type="meta"
-                    color={colors.textPrimary}
-                    accessibilityLiveRegion="polite"
-                  >
+                  <StepNote icon="alert" color={colors.redlineText}>
                     {note}
-                  </HumText>
+                  </StepNote>
                 ) : null}
               </ScrollView>
             )}
@@ -453,10 +461,11 @@ const styles = StyleSheet.create({
   prior: { textDecorationLine: "line-through" },
   list: { gap: spacing.sm },
   row: {
-    gap: spacing.unit,
-    paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 2,
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingVertical: phoneSizes.row.paddingVertical,
   },
+  line: { alignItems: "flex-start", gap: spacing.md },
   rowLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   backdrop: {
     flex: 1,

@@ -45,6 +45,16 @@ const attr = (el: Jsx, name: string) => {
   if (!value) return "";
   return ts.isStringLiteral(value) ? value.text : value.getText();
 };
+/** The expression an attribute holds, to run. */
+const attrNode = (el: Jsx, name: string): ts.Expression => {
+  const found = opening(el).attributes.properties.find(
+    (a) => ts.isJsxAttribute(a) && a.name.getText() === name,
+  );
+  const value =
+    found && ts.isJsxAttribute(found) ? found.initializer : undefined;
+  assert.ok(value && ts.isJsxExpression(value) && value.expression, name);
+  return value.expression;
+};
 const isJsx = (n: ts.Node): n is Jsx =>
   ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n);
 const jsxIn = (node: ts.Node): Jsx[] => {
@@ -488,53 +498,50 @@ describe("one phone sheet header (#655)", () => {
   });
   it("opens work order sections and the platform's More menu independently", () => {
     const tree = parse("work-orders/WorkOrdersScreen.tsx");
-    const more = jsxIn(tree).filter((el) => tag(el) === "MoreControl");
-    assert.equal(more.length, 1);
-    // The ScreenBar prop that holds it, run for an open order with actions.
-    let slot: ts.Node | undefined = more[0];
-    while (slot && !ts.isJsxAttribute(slot)) slot = slot.parent;
-    assert.ok(slot && ts.isJsxAttribute(slot), "More sits in a bar prop");
-    assert.equal(slot.name.getText(), "trailing");
-    assert.equal(tag(slot.parent.parent as Jsx), "ScreenBar");
-    const value = slot.initializer;
-    assert.ok(value && ts.isJsxExpression(value) && value.expression);
-    const MoreControl = () => null;
-    const Press = () => null;
+    const bars = jsxIn(tree).filter((el) => tag(el) === "RecordBar");
+    assert.equal(bars.length, 1);
+    const bar = bars[0] as Jsx;
     const actions = [{ kind: "edit" }];
-    for (const native of [true, false]) {
-      const menus: unknown[][] = [];
-      const steps: unknown[] = [];
-      const shown = run(value.expression, {
-        MoreControl,
-        Press,
-        actions,
-        ask: null,
-        step: { kind: "page" },
-        t: (key: string) => key,
-        showMenu: (...args: unknown[]) => {
-          menus.push(args);
-          return native; // iOS shows its own menu; Android has none
-        },
-        setStep: (next: unknown) => steps.push(next),
-      }) as Element | undefined;
-      assert.ok(shown?.[element], "the bar renders both controls");
-      // Ask Hum's slot comes first, empty for anyone without it.
-      const [, jump, moreButton] = shown.props.children as Element[];
-      assert.ok(jump && moreButton);
-      assert.equal(jump.type, Press);
-      assert.equal(jump.props.label, "mobile.assetSections.go");
-      (jump.props.onPress as () => void)();
-      assert.deepEqual(steps.splice(0), [{ kind: "sections" }]);
-      assert.equal(menus.length, 0);
-      assert.equal(moreButton.type, MoreControl);
-      const onPress = moreButton.props.onPress;
-      assert.equal(typeof onPress, "function", "More has an onPress");
-      (onPress as () => void)();
-      if (native) {
-        assert.equal(menus.length, 1, "iOS opens the action menu");
-        assert.equal(menus[0]?.[1], actions, "with the order's actions");
-      } else assert.deepEqual(steps, [{ kind: "more" }], "Android opens More");
-    }
+    for (const native of [true, false])
+      for (const some of [true, false]) {
+        const menus: unknown[][] = [];
+        const steps: unknown[] = [];
+        const value = (name: string) =>
+          run(attrNode(bar, name), {
+            actions: some ? actions : [],
+            t: (key: string) => key,
+            showMenu: (...args: unknown[]) => {
+              menus.push(args);
+              return native; // iOS shows its own menu; Android has none
+            },
+            setStep: (next: unknown) => steps.push(next),
+          });
+        (value("onSections") as () => void)();
+        assert.deepEqual(steps.splice(0), [{ kind: "sections" }]);
+        assert.equal(menus.length, 0);
+        const onMore = value("onMore");
+        if (!some) {
+          assert.equal(onMore, null, "no More without an action");
+          continue;
+        }
+        assert.equal(typeof onMore, "function", "More has an onPress");
+        (onMore as () => void)();
+        if (native) {
+          assert.equal(menus.length, 1, "iOS opens the action menu");
+          assert.deepEqual(menus[0]?.[1], actions, "with the order's actions");
+        } else
+          assert.deepEqual(steps, [{ kind: "more" }], "Android opens More");
+      }
+    // The bar draws one of each, wired to its own handler.
+    const owner = source("work-orders/RecordBar.tsx");
+    assert.match(
+      owner,
+      /label=\{t\("mobile\.assetSections\.go"\)\}\s+onPress=\{onSections\}/,
+    );
+    assert.match(
+      owner,
+      /\{onMore \? \(\s*<MoreControl\s+label=\{t\("mobile\.work-orders\.WorkOrdersScreen\.more"\)\}\s+onPress=\{onMore\}/,
+    );
   });
 });
 

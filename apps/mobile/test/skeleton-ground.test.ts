@@ -45,14 +45,14 @@ function barColour(scheme: Scheme, platform: World["platform"]): string {
  */
 // Declaration, then the paint that uses it: changing either goes red.
 const pageGround =
-  /const background =\s*ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated;[\s\S]*\{ backgroundColor: background \}/;
+  /const background = colors\.canvas;[\s\S]*\{ backgroundColor: background \}/;
 // The PM pages' ground: PushedPage paints what useBackground returns.
 const sharedGround =
-  /export function useBackground[\s\S]*?if \(scheme === "dark" \|\| platform === "ios"\) return colors\.canvas;\s*return colors\.surfaceElevated;/;
+  /export function useBackground\(\): string \{\s*return useShell\(\)\.colors\.canvas;/;
 const pushedPage =
   /const background = useBackground\(\);[\s\S]*\{ backgroundColor: background \}/;
-const androidLightElevated = (s: Scheme, p: World["platform"]): ThemeKey[] =>
-  p === "ios" || s === "dark" ? ["canvas"] : ["surfaceElevated"];
+// The tabs sit on one ground on both phones (#1345).
+const shellGround = /styles\.fill,\s*\{\s*backgroundColor: colors\.canvas,?/;
 const workOrderPage = /styles\.fill, \{ backgroundColor: colors\.canvas \}/;
 
 const screens: {
@@ -75,19 +75,19 @@ const screens: {
     file: "labour/LabourSettingsScreen.tsx",
     name: "Labour and cost",
     proof: pageGround,
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "ai/AiSettingsScreen.tsx",
     name: "AI settings",
     proof: pageGround,
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "ai/AiFeaturesScreen.tsx",
     name: "AI settings for a Manager",
     proof: pageGround,
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "inbox/NotificationSettingsScreen.tsx",
@@ -124,62 +124,51 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
-    file: "cost/TimeEntries.tsx",
-    name: "Time entries",
-    groundAt: "work-orders/WorkOrdersScreen.tsx",
-    proof: workOrderPage,
-    chain: [["work-orders/WorkOrdersScreen.tsx", /<TimeEntries\b/]],
-    ground: () => ["canvas"],
-  },
-  {
     file: "meters/MetersGroup.tsx",
     name: "Asset meters",
     groundAt: "shell/PhoneShell.tsx",
-    proof:
-      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*backgroundColor: pageColor/,
+    proof: shellGround,
     chain: [
       ["locations/AssetsTab.tsx", /assetMeters/],
       ["shell/PhoneShell.tsx", /<AssetsTab\b/],
     ],
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "pms/PmTriggerSetup.tsx",
     name: "PM setup meters",
     groundAt: "auth/ui.tsx",
     proof:
-      /function useBackground\(\): string \{[\s\S]*if \(scheme === "dark" \|\| platform === "ios"\) return colors\.canvas;\s*return colors\.surfaceElevated;/,
+      /export function useBackground\(\): string \{\s*return useShell\(\)\.colors\.canvas;/,
     chain: [
       [
         "pms/PmForm.tsx",
         /const background = useBackground\(\);[\s\S]*\{ backgroundColor: background \}[\s\S]*<PmTriggerSetup\b/,
       ],
     ],
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "agent-proposals/ProposalsList.tsx",
     name: "Agent proposals",
     groundAt: "shell/PhoneShell.tsx",
-    proof:
-      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*backgroundColor: pageColor/,
+    proof: shellGround,
     chain: [
       ["inbox/InboxTab.tsx", /<ProposalsList\b/],
       ["shell/PhoneShell.tsx", /<InboxTab\b/],
     ],
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "agent-proposals/CreatePreview.tsx",
     name: "New work order preview",
     groundAt: "shell/PhoneShell.tsx",
-    proof:
-      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*backgroundColor: pageColor/,
+    proof: shellGround,
     chain: [
       ["inbox/InboxTab.tsx", /<CreatePreview\b/],
       ["shell/PhoneShell.tsx", /<InboxTab\b/],
     ],
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "pms/drafts/DraftWithHum.tsx",
@@ -190,7 +179,7 @@ const screens: {
       ["pms/drafts/DraftWithHum.tsx", /<PushedPage\b/],
       ["pms/PmPages.tsx", pushedPage],
     ],
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     file: "pms/drafts/DraftReview.tsx",
@@ -201,7 +190,7 @@ const screens: {
       ["pms/drafts/DraftReview.tsx", /<PushedPage\b/],
       ["pms/PmPages.tsx", pushedPage],
     ],
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
 ];
 
@@ -286,14 +275,14 @@ const handDrawn: {
     file: "work-orders/TodayScreen.tsx",
     name: "Today loading groups",
     fill: /height,\s*backgroundColor: ([^,]+),\s*borderColor/,
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     // Assets first download, on the PhoneShell page ground. Static (Ink, #790).
     file: "locations/AssetsTab.tsx",
     name: "Assets first-download rows",
     fill: /First download:[\s\S]*?const fill = ([^;]+);/,
-    ground: androidLightElevated,
+    ground: () => ["canvas"],
   },
   {
     // A comment photo still downloading: a placeholder tile in the thread,
@@ -308,21 +297,15 @@ const handDrawn: {
     file: "inbox/NotificationFeed.tsx",
     name: "Notification feed skeleton",
     fill: /function FeedSkeleton[\s\S]*?const fill = ([^;]+);/,
-    ground: androidLightElevated,
-  },
-  {
-    // Checklist section on the work order page (canvas) or a card (sheet).
-    file: "work-orders/ChecklistSection.tsx",
-    name: "Checklist loading rows",
-    fill: /styles\.skeleton, \{ backgroundColor: ([^}]+?) \}/,
-    ground: () => ["canvas", "surface"],
-  },
-  {
-    // One checkpoint of a route, on its own canvas page (#522).
-    file: "work-orders/RouteRun.tsx",
-    name: "Checkpoint loading blocks",
-    fill: /styles\.skeleton,\s*\{ backgroundColor: ([^}]+?) \}/,
     ground: () => ["canvas"],
+  },
+  {
+    // The rows a work order's checklist, route, parts, time and activity
+    // draw while they load, on the page (canvas), a panel or a sheet.
+    file: "work-orders/step-blocks.tsx",
+    name: "Work order loading rows",
+    fill: /function StepBones[\s\S]*?const bone = \{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas", "surface"],
   },
   {
     // AI drafting lines sit in the elevated AI card (CloseOutSheet.tsx:2158).
@@ -369,6 +352,18 @@ describe("Hand-drawn skeletons show against their ground (#661, #790)", () => {
             );
           }
         });
+});
+
+describe("Work order screens that load with those rows (#1345)", () => {
+  for (const file of [
+    "audit/ui.tsx",
+    "cost/TimeEntries.tsx",
+    "parts/PartIssues.tsx",
+    "work-orders/ChecklistSection.tsx",
+    "work-orders/PartsRequired.tsx",
+    "work-orders/RouteRun.tsx",
+  ])
+    it(file, () => assert.match(read(file), /<StepBones\b/));
 });
 
 describe("Skeletons are static (DESIGN.md: never pulse; Ink on #790)", () => {

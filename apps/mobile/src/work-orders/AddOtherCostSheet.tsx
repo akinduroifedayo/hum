@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  movementMoney,
   type OtherCostCategory,
   type OtherCostInput,
   spokenText,
@@ -16,21 +17,23 @@ import {
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
-import { useSafeWidth, useTopInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
-import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { useTopInset } from "../shell/frame";
+import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
 import { type PhoneMedia, PhotoCamera } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
+import { TimeTotal } from "./HoldPanel";
 import { deleteFile } from "./media-files.ts";
 import {
   type AddOtherCost,
   type OtherCostOrder,
   otherCostDraftInput,
 } from "./other-cost.ts";
-import { Choice, Input } from "./WorkOrdersScreen";
+import { FieldLabel, StepButton, StepInput, StepNote } from "./step-blocks";
+import { typedCost } from "./step-model.ts";
+import { Choice } from "./WorkOrdersScreen";
 
 export interface PhoneOtherCost {
   currency: string;
@@ -59,10 +62,9 @@ export function AddOtherCostSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const { connection } = useShellStatus();
   const top = useTopInset();
-  const narrow = useSafeWidth() < 340 || fontScale >= largeTextScale;
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<string | null>(null);
@@ -102,7 +104,7 @@ export function AddOtherCostSheet({
     if (!live.current || !mayAdd || submitting.current) return;
     const input = otherCostDraftInput(
       description,
-      amount,
+      spent ?? amount,
       category,
       cost.categories,
     );
@@ -165,11 +167,30 @@ export function AddOtherCostSheet({
     }
   };
 
+  const openCamera = () => {
+    Keyboard.dismiss();
+    setCamera({ open: true });
+  };
   const receiptAction = receipt
     ? t("mobile.work-orders.otherCost.retake")
     : t("mobile.work-orders.otherCost.takePhoto");
   const add = t("mobile.work-orders.otherCost.add");
   const ios = platform === "ios";
+  const spent = typedCost(amount);
+  const wrong = spent === null && amount.trim() !== "";
+  const categoryField = (
+    <Choice
+      label={t("mobile.work-orders.otherCost.category")}
+      placeholder={t("mobile.work-orders.otherCost.choose")}
+      value={category}
+      options={cost.categories.map(({ key, name }) => ({
+        value: key,
+        label: name,
+      }))}
+      onChange={setCategory}
+      disabled={busy}
+    />
+  );
   return (
     <Modal
       animationType={reduceMotion ? "none" : "slide"}
@@ -198,7 +219,13 @@ export function AddOtherCostSheet({
           bar={
             <PinnedActionBar>
               <PrimaryButton
-                label={add}
+                label={
+                  spent === null
+                    ? add
+                    : t("mobile.work-orders.steps.addAmount", {
+                        amount: movementMoney(cost.currency, spent),
+                      })
+                }
                 loading={busy}
                 disabled={!mayAdd}
                 onPress={() => void submit()}
@@ -215,43 +242,36 @@ export function AddOtherCostSheet({
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
             >
-              <Input
+              <TimeTotal
+                total={movementMoney(cost.currency, spent ?? 0)}
+                wrong={wrong}
+              />
+              <StepInput
+                label={t("mobile.work-orders.otherCost.amount", {
+                  currency: cost.currency,
+                })}
+                value={amount}
+                keyboard="decimal-pad"
+                onChange={setAmount}
+                editable={!busy}
+                help={t("mobile.work-orders.steps.amountRule")}
+                error={
+                  wrong ? t("mobile.work-orders.steps.amountRule") : undefined
+                }
+              />
+              <StepInput
                 label={t("mobile.work-orders.otherCost.description")}
                 value={description}
                 onChange={setDescription}
                 editable={!busy}
               />
-              <View style={narrow ? styles.stack : styles.columns}>
-                <View style={styles.fill}>
-                  <Input
-                    label={t("mobile.work-orders.otherCost.amount", {
-                      currency: cost.currency,
-                    })}
-                    value={amount}
-                    keyboard="decimal-pad"
-                    onChange={setAmount}
-                    editable={!busy}
-                  />
-                </View>
-                <View style={styles.fill}>
-                  <Choice
-                    label={t("mobile.work-orders.otherCost.category")}
-                    placeholder={t("mobile.work-orders.otherCost.choose")}
-                    value={category}
-                    options={cost.categories.map(({ key, name }) => ({
-                      value: key,
-                      label: name,
-                    }))}
-                    onChange={setCategory}
-                    disabled={busy}
-                  />
-                </View>
-              </View>
+              {categoryField}
+
               {media || receipt ? (
                 <View style={styles.stack}>
-                  <HumText type="body" color={colors.textSecondary}>
+                  <FieldLabel>
                     {t("mobile.work-orders.otherCost.receipt")}
-                  </HumText>
+                  </FieldLabel>
                   <View style={styles.actions}>
                     {preview ? (
                       <Image
@@ -270,21 +290,11 @@ export function AddOtherCostSheet({
                     ) : (
                       <>
                         {media && mayAdd ? (
-                          <PrimaryButton
+                          <StepButton
                             label={receiptAction}
-                            leading={
-                              <Icon
-                                name="camera"
-                                size={20}
-                                color={colors.textPrimary}
-                              />
-                            }
-                            tone="secondary"
+                            icon="camera"
                             disabled={busy}
-                            onPress={() => {
-                              Keyboard.dismiss();
-                              setCamera({ open: true });
-                            }}
+                            onPress={openCamera}
                           />
                         ) : null}
                         {receipt && !busy ? (
@@ -299,18 +309,16 @@ export function AddOtherCostSheet({
                 </View>
               ) : null}
               {connection === "offline" ? (
-                <HumText type="body" color={colors.textSecondary}>
+                <StepNote icon="no-connection">
                   {t("mobile.work-orders.otherCost.offline")}
-                </HumText>
+                </StepNote>
               ) : null}
               {problem || !mayAdd ? (
-                <View accessibilityLiveRegion="polite">
-                  <HumText type="body" color={colors.redlineText}>
-                    {mayAdd
-                      ? problem
-                      : t("mobile.work-orders.otherCost.unavailable")}
-                  </HumText>
-                </View>
+                <StepNote icon="alert" color={colors.redlineText}>
+                  {mayAdd
+                    ? problem
+                    : t("mobile.work-orders.otherCost.unavailable")}
+                </StepNote>
               ) : null}
             </ScrollView>
           )}
@@ -343,7 +351,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   header: { paddingHorizontal: screenMargin },
   body: { padding: screenMargin, gap: spacing.md },
-  columns: { flexDirection: "row", gap: spacing.sm },
   stack: { gap: spacing.sm },
   actions: {
     flexDirection: "row",

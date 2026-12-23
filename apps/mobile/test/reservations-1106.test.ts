@@ -13,6 +13,16 @@ import { checkReviewedMove } from "../../../packages/session/test/reservation-ht
 import { partsApi } from "../src/parts/api.ts";
 import { h, mount } from "./render-bar.ts";
 
+/** The words themselves: a line may hold a code in its own face. */
+const said = (children: unknown): string =>
+  Array.isArray(children)
+    ? children.map(said).join("")
+    : typeof children === "string" || typeof children === "number"
+      ? String(children)
+      : children && typeof children === "object" && "props" in children
+        ? said((children.props as { children?: unknown }).children)
+        : "";
+
 for (const platform of ["ios", "android"] as const) {
   test(`${platform} renders allocations, expands move menu and hides offline actions`, () => {
     const host = reservationFixture();
@@ -31,8 +41,8 @@ for (const platform of ["ios", "android"] as const) {
     const first = frames();
     const parts = first.at(-1)?.parts ?? [];
     assert.match(
-      parts.map((p) => p.props.children).join(" "),
-      /Covered 2 of 2.*Held.*1.*Picked.*1.*North.*B1/,
+      parts.map((p) => said(p.props.children)).join(" "),
+      /Held.*North · B1.*Covered 2 of 2.*Held 1.*Picked 1/,
     );
     const press = parts.find((p) =>
       String(p.props.label).includes("Actions for"),
@@ -47,7 +57,14 @@ for (const platform of ["ios", "android"] as const) {
     );
     host.online = false;
     const offline = frames();
-    assert.ok(!offline.at(-1)?.parts.some((p) => p.props.label));
+    assert.ok(
+      !offline
+        .at(-1)
+        ?.parts.some(
+          (p) =>
+            p.props.onPress || /Actions for|Move/.test(String(p.props.label)),
+        ),
+    );
     for (const frame of [...first, ...next, ...offline])
       frame.root.freeRecursive();
     tree.unmount();

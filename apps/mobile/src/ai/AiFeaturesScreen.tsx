@@ -44,7 +44,7 @@ export function AiFeaturesScreen({
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, fontScale } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const bottomInset = useBottomInset();
   const api = useMemo(() => aiAcceptanceApi(server, token), [server, token]);
@@ -76,8 +76,7 @@ export function AiFeaturesScreen({
   useEffect(() => (online ? read() : undefined), [online, read]);
   useBack(onClose);
 
-  const background =
-    ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
+  const background = colors.canvas;
   const retry = { label: aiCopy.tryAgain, onPress: () => void read() };
   const offlineBody =
     load.kind === "loaded" ? aiCopy.offlineBody : aiCopy.offlineLoad;

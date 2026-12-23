@@ -8,8 +8,14 @@ import {
   technicalFileMatches,
   type WorkOrderDocuments,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { iconSize, radius, spacing } from "@hum/tokens";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Modal,
@@ -26,6 +32,8 @@ import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
+import { Panel, PanelRow } from "../work-orders/blocks";
+import { Lane } from "../work-orders/step-blocks";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
@@ -333,23 +341,37 @@ export function WorkOrderDocumentsEntry({
     return null;
   }
 
+  const detail = list
+    ? `${list.count} ${list.count === 1 ? t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail") : t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail.2")}`
+    : !online
+      ? documentCopy.connection
+      : undefined;
+  const openList = () => {
+    setRoutes([{ kind: "list" }]);
+    void refresh();
+  };
+
   return (
     <>
-      <DocumentRow
-        icon="file"
-        title={copy.entry}
-        detail={
-          list
-            ? `${list.count} ${list.count === 1 ? t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail") : t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail.2")}`
-            : !online
-              ? documentCopy.connection
-              : undefined
-        }
-        onPress={() => {
-          setRoutes([{ kind: "list" }]);
-          void refresh();
-        }}
-      />
+      <Panel>
+        <PanelRow
+          label={[copy.entry, detail].filter(Boolean).join(", ")}
+          onPress={openList}
+        >
+          <Lane icon="document-file" />
+          <View style={styles.entryWords}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {copy.entry}
+            </HumText>
+            {detail ? (
+              <HumText type="body" tabular color={colors.textSecondary}>
+                {detail}
+              </HumText>
+            ) : null}
+          </View>
+          <Lane icon="chevron-right" size={iconSize.small} />
+        </PanelRow>
+      </Panel>
       {route ? (
         <Modal
           visible
@@ -357,13 +379,10 @@ export function WorkOrderDocumentsEntry({
           onRequestClose={back}
           presentationStyle="fullScreen"
         >
-          <SafeAreaView
-            edges={["bottom", "left", "right"]}
-            style={[styles.screen, { backgroundColor: colors.canvas }]}
-          >
+          <DocumentsPage>
             {/* The pushed-screen standard (#672 #673): back to the screen
-                underneath. The title stays in the content on both
-                platforms; the bar holds Back and the sync pill (#717). */}
+                  underneath. The title stays in the content on both
+                  platforms; the bar holds Back and the sync pill (#717). */}
             <DocumentsBar
               back={{
                 label: routes.length > 1 ? title(routes.at(-2)) : code,
@@ -389,10 +408,22 @@ export function WorkOrderDocumentsEntry({
               </PageTitle>
               {content()}
             </ScrollView>
-          </SafeAreaView>
+          </DocumentsPage>
         </Modal>
       ) : null}
     </>
+  );
+}
+
+function DocumentsPage({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  return (
+    <SafeAreaView
+      edges={["bottom", "left", "right"]}
+      style={[styles.screen, { backgroundColor: colors.canvas }]}
+    >
+      {children}
+    </SafeAreaView>
   );
 }
 
@@ -961,6 +992,7 @@ function RowScreen({
 }
 
 const styles = StyleSheet.create({
+  entryWords: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 2 },
   screen: { flex: 1 },
   skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
   empty: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },

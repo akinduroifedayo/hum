@@ -5,59 +5,38 @@ import {
   type WorkOrderStatus,
   workOrderStatusLabels,
 } from "@hum/session";
-import { iconSize, radius, spacing, workOrderStatusIcon } from "@hum/tokens";
-import { StyleSheet, View } from "react-native";
+import { spacing, workOrderStatusIcon } from "@hum/tokens";
+import { View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { StatusLine } from "./blocks";
 import { workOrderCopy } from "./copy.ts";
+import { statusColor } from "./status-color.ts";
 
-/** The status chip's shape: a 14px icon before the word, 6pt radius. */
+/**
+ * The status chip's shape: a 14px icon before the word, 6pt radius. No pill
+ * and no fill: only the icon and the word.
+ */
 function Chip({
   icon,
   label,
   color,
-  amber = false,
 }: {
   icon: IconName;
   label: string;
   color: string;
-  amber?: boolean;
 }) {
-  const { colors } = useShell();
-  return (
-    <View
-      style={[
-        styles.pill,
-        {
-          backgroundColor: amber ? colors.amberBg : undefined,
-          borderColor: amber ? "transparent" : colors.hairline,
-        },
-      ]}
-    >
-      <Icon name={icon} size={iconSize.compact} color={color} />
-      <HumText type="meta" color={color} style={styles.label}>
-        {label}
-      </HumText>
-    </View>
-  );
+  return <StatusLine size="row" icon={icon} label={label} color={color} />;
 }
 
 export function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
-  const amber = status === "on_hold";
-  const color = amber
-    ? colors.amberText
-    : status === "in_progress"
-      ? colors.textPrimary
-      : status === "cancelled"
-        ? colors.textMuted
-        : colors.textSecondary;
+  const color = statusColor(colors, status);
   return (
     <Chip
       icon={workOrderStatusIcon[status]}
       label={workOrderStatusLabels[status]}
       color={color}
-      amber={amber}
     />
   );
 }
@@ -70,7 +49,6 @@ export function NotReadyChip() {
       icon="warning"
       label={workOrderCopy.notReady}
       color={colors.amberText}
-      amber
     />
   );
 }
@@ -101,28 +79,3 @@ export function ReadinessPreview({ start }: { start: StartReadiness }) {
     </View>
   );
 }
-
-/** A running timer: the `timer` icon marks it (DESIGN.md Icons, Time). */
-export function TimerRunningChip() {
-  const { colors } = useShell();
-  return (
-    <Chip
-      icon="timer"
-      label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.7")}
-      color={colors.textPrimary}
-    />
-  );
-}
-
-const styles = StyleSheet.create({
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: 22,
-    paddingHorizontal: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.status,
-  },
-  label: { fontWeight: "600" },
-});
