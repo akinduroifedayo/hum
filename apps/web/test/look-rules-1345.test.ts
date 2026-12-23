@@ -184,6 +184,8 @@ describe("the new look's field outlines", () => {
     ".pm-mode.is-chosen": "its radio dot has the outline",
     ".purchase-offer": "its radio dot has the outline",
     ".wo-compose .wo-urgency-row": "its radio dot has the outline",
+    '[data-look="next"] .wo-hold-reason-option':
+      "its radio dot has the outline",
     ".wo-card.is-selected": "a selected row",
     ".wo-evidence-preview": "the frame of a photo",
   };
