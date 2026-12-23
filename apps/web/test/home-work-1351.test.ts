@@ -1,0 +1,529 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import { describe, it } from "node:test";
+import {
+  type CrewHomeData,
+  type CrewOrder,
+  createMonitor,
+  currentSite,
+  DEFAULT_HOLD_REASONS,
+  defaultPrioritySetting,
+  type MonitorState,
+  type MyWork,
+  openingBacklogView,
+  type Role,
+  type Session,
+  sampleSession,
+  type WorkOrder,
+  type WorkOrderTime,
+  withRole,
+} from "@hum/session";
+import ts from "typescript";
+import type { DetailState } from "../src/work-orders-model.ts";
+
+const src = new URL("../src/", import.meta.url);
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@hum/web-jsx/"))
+      return next(
+        new URL(`jsx/${specifier.slice("@hum/web-jsx/".length)}.ts`, src).href,
+        context,
+      );
+    if (specifier.startsWith("@/"))
+      return next(new URL(`ui/${specifier.slice(2)}`, src).href, context);
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (/\.(css|png|svg|jpg|webp)(\?.*)?$/.test(url))
+      return {
+        format: "module",
+        source: "export default '';",
+        shortCircuit: true,
+      };
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(
+      readFileSync(new URL(url), "utf8"),
+      {
+        fileName: url,
+        compilerOptions: {
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
+          jsxImportSource: "@hum/web-jsx",
+        },
+      },
+    );
+    return { format: "module", source: outputText, shortCircuit: true };
+  },
+});
+
+const { createElement } = createRequire(import.meta.url)("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { CrewSections, GuestWork, ShiftSections } = await import(
+  "../src/home/HomeWork.tsx"
+);
+
+const NOW = new Date("2026-12-22T15:00:00.000Z");
+const AT = NOW.toISOString();
+const ME = "00000000-0000-4000-8000-000000000101";
+const MATE = "00000000-0000-4000-8000-000000000102";
+const site = currentSite(sampleSession);
+
+const context = {
+  siteId: site.id,
+  timeZone: site.time_zone,
+  online: true,
+  now: NOW,
+  openOrder: () => {},
+};
+
+function order(id: string, over: Partial<WorkOrder> = {}): WorkOrder {
+  return {
+    id,
+    site_id: site.id,
+    code: `WO-${id}`,
+    asset_id: null,
+    location_id: "line-1",
+    title: `Job ${id}`,
+    work_type: "corrective",
+    sub_type_id: null,
+    description: `About ${id}`,
+    estimated_hours: 1,
+    status: "scheduled",
+    status_since: "2026-12-22T08:00:00.000Z",
+    urgency: "normal",
+    priority: 3,
+    priority_overridden: false,
+    target_from: "2026-12-21T08:00:00.000Z",
+    finish_by: "2026-12-30T08:00:00.000Z",
+    lead_id: ME,
+    assignee_ids: [],
+    crew_id: null,
+    scheduled_day: "2026-12-22",
+    scheduled_shift_id: null,
+    scheduled_start_time: null,
+    readiness: [],
+    follow_up_of: null,
+    created_by: MATE,
+    created_at: "2026-12-21T08:00:00.000Z",
+    version: 1,
+    ...over,
+  };
+}
+
+const timing = (work_order_id: string, person_id: string): WorkOrderTime => ({
+  id: "time-1",
+  site_id: site.id,
+  work_order_id,
+  person_id,
+  kind: "start",
+  started_at: "2026-12-22T14:15:00.000Z",
+  ended_at: null,
+  hold_id: null,
+  stop_reason: null,
+  created_by: person_id,
+  created_at: "2026-12-22T14:15:00.000Z",
+});
+
+const loaded = (
+  work_order: WorkOrder,
+  time: WorkOrderTime[] = [],
+): DetailState => ({
+  kind: "loaded",
+  at: AT,
+  detail: {
+    work_order,
+    events: [],
+    media: [],
+    holds: [],
+    time,
+    late_time: [],
+    closeout: null,
+    late_closeout: [],
+  },
+});
+
+const worksOf = (
+  work_orders: WorkOrder[],
+  details: Record<string, DetailState> = {},
+) => ({
+  list: {
+    kind: "loaded" as const,
+    at: AT,
+    view: {
+      work_orders,
+      sub_types: [],
+      priority_setting: defaultPrioritySetting,
+      shifts: [],
+      crews: [],
+      people: [],
+    },
+  },
+  details,
+  loadDetail: () => {},
+  reload: () => {},
+  logTime: async () => ({ ok: true as const }),
+});
+
+/** One card's markup, by its title. */
+const cardOf = (html: string, title: string) => {
+  const card = html
+    .split('<section class="home-card"')
+    .find((part) => new RegExp(`<h2[^>]*>${title}<`).test(part));
+  assert.ok(card, title);
+  return card;
+};
+const isDark = (card: string) =>
+  card.slice(0, card.indexOf(">")).includes("data-lifted");
+const darkCards = (html: string) => html.split("data-lifted").length - 1;
+const filled = (html: string) =>
+  [...html.matchAll(/class="hum-btn"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)/g)].map(
+    ([, words]) => words,
+  );
+/** Each group's heading, its count, and the titles of the rows under it. */
+const groupsOf = (html: string) =>
+  [
+    ...html.matchAll(
+      /<h3 class="home-group-head">([^<]*) <span>(\d+)<\/span><\/h3><ul class="home-rows">(.*?)<\/ul>/g,
+    ),
+  ].map(([, label, count, rows]) => ({
+    label,
+    count: Number(count),
+    titles: [...(rows ?? "").matchAll(/<strong>([^<]*)/g)].map(
+      ([, title]) => title,
+    ),
+  }));
+
+describe("My shift", () => {
+  const shift = (
+    works: ReturnType<typeof worksOf>,
+    {
+      job = null,
+      online = true,
+    }: { job?: string | null; online?: boolean } = {},
+  ) =>
+    renderToStaticMarkup(
+      createElement(ShiftSections, {
+        session: withRole(sampleSession, "Technician"),
+        personId: ME,
+        works,
+        holdReasons: DEFAULT_HOLD_REASONS,
+        categories: [
+          { key: "labour", name: "Labour" },
+          { key: "travel", name: "Travel" },
+        ],
+        visit: { job },
+        context: { ...context, online },
+      }),
+    );
+  const working = order("working", { status: "in_progress" });
+
+  it("groups the rows, and each heading counts the rows under it", () => {
+    const html = shift(
+      worksOf([
+        order("low", { priority: 4, scheduled_start_time: "09:30" }),
+        order("high", { priority: 2 }),
+        order("held", { status: "on_hold" }),
+        working,
+      ]),
+    );
+    assert.deepEqual(groupsOf(html), [
+      { label: "In progress", count: 1, titles: ["Job working"] },
+      { label: "To do", count: 2, titles: ["Job high", "Job low"] },
+      { label: "On hold", count: 1, titles: ["Job held"] },
+    ]);
+    assert.match(html, /My shift<span class="home-count">4</);
+    assert.match(html, /WO-low<\/span>.*?09:30/);
+  });
+
+  it("fills the chosen row and puts its details beside the list", () => {
+    const html = shift(worksOf([working, order("next")]), { job: "next" });
+    assert.equal(html.split('aria-current="true"').length - 1, 1);
+    assert.match(html, /aria-current="true"[^>]*>.*?Job next/);
+    assert.match(cardOf(html, "Job next"), /About next/);
+  });
+
+  it("goes dark only while the person's own timer runs on the chosen job", () => {
+    const mine = shift(
+      worksOf([working], { working: loaded(working, [timing("working", ME)]) }),
+    );
+    assert.ok(isDark(cardOf(mine, "Job working")));
+    assert.equal(darkCards(mine), 1);
+
+    const others: [string, string][] = [
+      [
+        "started, timer stopped",
+        shift(worksOf([working], { working: loaded(working) })),
+      ],
+      [
+        "a mate's timer",
+        shift(
+          worksOf([working], {
+            working: loaded(working, [timing("working", MATE)]),
+          }),
+        ),
+      ],
+      ["not read yet", shift(worksOf([working]))],
+      [
+        "another job chosen",
+        shift(
+          worksOf([working, order("next")], {
+            working: loaded(working, [timing("working", ME)]),
+            next: loaded(order("next")),
+          }),
+          { job: "next" },
+        ),
+      ],
+    ];
+    for (const [why, html] of others) assert.equal(darkCards(html), 0, why);
+  });
+
+  it("puts Time type before Stop timer, and Open work order last", () => {
+    const html = shift(
+      worksOf([working], { working: loaded(working, [timing("working", ME)]) }),
+    );
+    assert.match(
+      cardOf(html, "Job working"),
+      /Time type.*Stop timer.*hum-btn hum-btn--secondary">Open work order<\/button>/,
+    );
+    assert.deepEqual(filled(html), ["Stop timer"]);
+  });
+
+  it("offers Start timer in a white panel, on another job too", () => {
+    const html = shift(
+      worksOf([working, order("next")], {
+        working: loaded(working, [timing("working", ME)]),
+        next: loaded(order("next")),
+      }),
+      { job: "next" },
+    );
+    assert.deepEqual(filled(html), ["Start timer"]);
+  });
+});
+
+describe("a guest's assigned work", () => {
+  const guest = (
+    works: ReturnType<typeof worksOf>,
+    job: string | null = null,
+  ) =>
+    renderToStaticMarkup(
+      createElement(GuestWork, {
+        personId: ME,
+        works,
+        visit: { job },
+        context,
+      }),
+    );
+  const orders = [
+    order("done", { status: "complete" }),
+    order("held", { status: "on_hold" }),
+    order("next"),
+    order("working", { status: "in_progress" }),
+    order("elsewhere", { lead_id: MATE }),
+  ];
+
+  it("groups it by where it stands, with the first job's details beside it", () => {
+    const html = guest(worksOf(orders));
+    assert.deepEqual(groupsOf(html), [
+      { label: "In progress", count: 1, titles: ["Job working"] },
+      { label: "To do", count: 1, titles: ["Job next"] },
+      { label: "On hold", count: 1, titles: ["Job held"] },
+      { label: "Complete", count: 1, titles: ["Job done"] },
+    ]);
+    assert.match(html, /Your assigned work<span class="home-count">4</);
+    assert.match(cardOf(html, "Job working"), /About working.*Open work order/);
+    assert.doesNotMatch(html, /elsewhere/);
+  });
+
+  it("comes back to the job they left, and gains no timer or filled button", () => {
+    const html = guest(worksOf(orders), "held");
+    assert.match(cardOf(html, "Job held"), /On hold.*About held/);
+    assert.doesNotMatch(html, /Start timer|Stop timer/);
+    assert.deepEqual(filled(html), []);
+    assert.equal(darkCards(html), 0);
+  });
+
+  it("says so in one line when nothing is assigned", () => {
+    const html = guest(worksOf([]));
+    assert.match(html, /No work is assigned to you\./);
+    assert.equal(html.split("<section").length - 1, 1);
+  });
+});
+
+describe("a crew's Home", () => {
+  const job = (id: string, over: Partial<CrewOrder> = {}): CrewOrder => ({
+    id,
+    code: `WO-${id}`,
+    title: `Job ${id}`,
+    status: "scheduled",
+    priority: 3,
+    finish_by: AT,
+    scheduled_day: "2026-12-22",
+    scheduled_start_time: null,
+    asset: "Sample filler",
+    location: "Sample line",
+    hold: null,
+    unmet: [],
+    ...over,
+  });
+  const holding = (...held: Role[]): Session => ({
+    ...sampleSession,
+    rolesAt: {
+      ...sampleSession.rolesAt,
+      [sampleSession.currentSiteCode]: held,
+    },
+  });
+  const crew = (
+    session: Session,
+    mine: MyWork | null,
+    over: Partial<CrewHomeData> = {},
+    works: ReturnType<typeof worksOf> | null = null,
+  ) => {
+    const { filters } = openingBacklogView;
+    const noRead = async () => ({ kind: "failed", reason: "failed" }) as const;
+    const monitor = createMonitor({
+      reads: { widget: noRead, pin: noRead },
+      filters,
+    });
+    const initial = monitor.current();
+    monitor.close();
+    const data: CrewHomeData = {
+      today: "2026-12-22",
+      mine,
+      led: [],
+      attention: [],
+      supervised: [],
+      orders: [
+        job("active", { status: "in_progress" }),
+        job("first", { status: "complete" }),
+        job("second", { status: "complete" }),
+        job("held", {
+          status: "on_hold",
+          hold: { reason: "Waiting for a fitting", since: AT },
+        }),
+      ],
+      ...over,
+    };
+    const state: MonitorState = {
+      ...initial,
+      widgets: {
+        ...initial.widgets,
+        crew: {
+          ...initial.widgets.crew,
+          value: { site_id: site.id, as_of: AT, filters, data },
+        },
+      },
+    };
+    return renderToStaticMarkup(
+      createElement(CrewSections, {
+        show: ["my_work", "reviews", "crew"],
+        session,
+        monitor,
+        state,
+        works,
+        beside: null,
+        context,
+      }),
+    );
+  };
+  const lead = holding("Technician", "Supervisor");
+
+  it("shows the dark card only while the person's own timer runs", () => {
+    const running = crew(lead, {
+      kind: "active",
+      order_id: "active",
+      since: "2026-12-22T14:15:00.000Z",
+    });
+    const card = cardOf(running, "My work");
+    assert.ok(isDark(card));
+    assert.equal(darkCards(running), 1);
+    assert.match(card, /Job active.*Sample filler.*Timer running.*45 min/);
+    assert.match(card, /<button[^>]*hum-btn--secondary">Open<\/button>/);
+
+    const white: [MyWork, RegExp][] = [
+      [
+        { kind: "active", order_id: "active", since: null },
+        /Started, timer stopped/,
+      ],
+      [{ kind: "next", order_id: "active" }, /Up next/],
+      [{ kind: "idle" }, /You have no active job\./],
+    ];
+    for (const [mine, words] of white) {
+      const html = crew(lead, mine);
+      assert.equal(darkCards(html), 0, mine.kind);
+      assert.match(cardOf(html, "My work"), words);
+    }
+  });
+
+  it("fills the first Review and outlines the rest, with who did each", () => {
+    const html = crew(
+      lead,
+      null,
+      {
+        attention: ["first", "second"],
+      },
+      worksOf([order("first", { lead_id: MATE })]),
+    );
+    const card = cardOf(html, "Needs your review");
+    assert.deepEqual(filled(html), ["Review"]);
+    assert.match(
+      card,
+      /Job first.*class="hum-btn">Review.*Job second.*class="hum-btn hum-btn--secondary">Review/,
+    );
+  });
+
+  it("gives each person one row, and says unknown in words", () => {
+    const html = crew(lead, null, {
+      supervised: [
+        {
+          id: "crew",
+          name: "Sample crew",
+          members: [
+            {
+              person_id: "a",
+              name: "Sample Worker",
+              status: {
+                kind: "working",
+                order_id: "active",
+                since: "2026-12-22T14:15:00.000Z",
+              },
+              upcoming: ["first", "second"],
+              blocked: ["held"],
+            },
+            {
+              person_id: "b",
+              name: "Second Person",
+              status: { kind: "free" },
+              upcoming: [],
+              blocked: [],
+            },
+            {
+              person_id: "c",
+              name: "Third",
+              status: { kind: "unknown" },
+              upcoming: [],
+              blocked: [],
+            },
+          ],
+        },
+      ],
+    });
+    const card = cardOf(html, "Sample crew");
+    const rows = [
+      ...card.matchAll(
+        /class="home-initials" aria-hidden="true">([^<]*)<\/span><strong>([^<]*)<\/strong><span data-status="[a-z]+">([^<]*)/g,
+      ),
+    ].map(([, ...row]) => row);
+    assert.deepEqual(rows, [
+      ["SW", "Sample Worker", "Job active, 45 min"],
+      ["SP", "Second Person", "Free"],
+      ["T", "Third", "Status unavailable"],
+    ]);
+    assert.match(card, /2 next · 1 blocked/);
+    assert.deepEqual(groupsOf(card), [
+      { label: "Upcoming jobs", count: 2, titles: ["Job first", "Job second"] },
+      { label: "Blocked jobs", count: 1, titles: ["Job held"] },
+    ]);
+  });
+});

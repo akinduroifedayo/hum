@@ -26,11 +26,11 @@ import { Icon } from "../shell/Icon.tsx";
 import {
   HomeCard,
   type HomeContext,
-  JobRow,
   LinkButton,
   Quiet,
   SlotBody,
 } from "./HomeParts.tsx";
+import { WorkRow } from "./HomeRow.tsx";
 import {
   type AgeRow,
   agedBacklog,
@@ -237,14 +237,14 @@ export function BacklogAges({
         ) : (
           <ul className="home-rows">
             {shown.map(({ order, days }) => (
-              <JobRow
+              <WorkRow
                 key={order.id}
                 order={order}
                 facts={[
                   order.asset && backlogAssetText(order.asset),
                   days === null ? null : daysText(days),
                 ]}
-                note={
+                state={
                   days !== null && days > 30 && isHighPriority(order)
                     ? { icon: "clock", text: t("web.home.age.longHigh") }
                     : null
