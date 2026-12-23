@@ -262,8 +262,16 @@ Every value goes into `packages/tokens` before a screen uses it, for the theme c
 | Rail | `--rail-bg` (new) | `#192239` | `#0B0F18` |
 | Rail text, unselected | `--nav-fg` inside the rail | `#B9C4DA` | `#B9C4DA` |
 | Rail item, selected | `--tab-current-bg` inside the rail | `#304A94` | `#263A70` |
+| Rail text, selected, hovered or pressed | `--tab-current-fg`, `--text-primary` inside the rail | `#FFFFFF` | `#FFFFFF` |
+| Rail site code | `--text-secondary` inside the rail | `#B9C4DA` | `#B9C4DA` |
+| Rail item, hovered, pressed | `--nav-hover-bg`, `--nav-press-bg` inside the rail | White at 8%, 14% | White at 8%, 14% |
+| Rail focus ring | `--focus-ring-on-dock` | `#FFFFFF` | `#FFFFFF` |
+| Row, hovered | `--bg-elevated` | `#F8F9FC` | `#1C2433` |
+| Chart: current series | `--data-series-1` | `#304FD3` | `#9CB6FF` |
+| Chart: second series | `--data-last-period` | `#6C86E6` | `#5B78C4` |
+| Chart: limit | `--data-limit` (new) | `#B4690E` | `#FEB674` |
 
-A tip or menu opened from the rail is a panel, so it takes the panel colours. The rail starts compact. Opening it, its hover labels and its quick access links work as they do today.
+A tip or menu opened from the rail is a panel, so it takes the panel colours and the page's focus ring, never the rail's. The rail starts compact. Opening it, its hover labels and its quick access links work as they do today.
 
 ### Work order page
 
@@ -273,7 +281,7 @@ A tip or menu opened from the rail is a panel, so it takes the panel colours. Th
 |---|---|
 | 1280 and up | Rail, list, record, details beside it |
 | 1024 to 1279 | Rail, `300px` list, record. Details become a panel under Parts |
-| 768 to 1023 | Rail, record, `Back to list` |
+| 768 to 1023 | Rail, record with details under Parts, `Back to list` |
 | Below 768 | The phone layout with bottom navigation |
 
 Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layout.
@@ -293,7 +301,7 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 
 **Keyboard.** Tab goes rail, top bar, list, record actions, record, details, in the order they are seen. Up and Down move through the list and the record follows. While an arrow is held the last record stays up, and only the one the person stops on loads. `Enter` moves focus into the record. If the record has unsaved text, Up and Down move the focus ring only, and `Enter` asks what to do with the text. The filled row is always the record on screen, and an action always belongs to that record. `Escape` closes a menu and returns focus to its button.
 
-**Motion.** Press feedback `scale(0.97)` over `120ms` for pointer and touch. Menus open from their button in `160ms` and close in `120ms`; from the keyboard they are instant. When the last check is met, the panel becomes one ready row with a `120ms` fade. Starting work cross-fades over `200ms` at the same height. Reduced motion removes the press effect and turns the rest into a `150ms` fade. Records, tabs and rows do not animate. Never animate width or height.
+**Motion.** Press feedback `scale(0.97)` over `120ms` for pointer and touch. Menus open from their button in `160ms` and close in `120ms`; from the keyboard they are instant. When the last check is met, the panel becomes one ready row with a `120ms` fade. Starting work cross-fades over `200ms` at the same height. Reduced motion removes the press effect and turns the rest into a `150ms` fade; keyboard menus stay instant. Records, tabs and rows do not animate. Never animate width or height.
 
 ### States
 
@@ -310,7 +318,8 @@ Widths are CSS pixels after zoom, so 200% zoom moves a laptop to a smaller layou
 | No permission | The action is absent. If that would confuse, one line says who can do it |
 | Long title | One line in the list, in full on hover and focus. Two lines in the record |
 | Long name or bin | Words are cut, numbers never are |
-| Selected, hovered, focused | Blue fill, grey fill, `2px` blue ring inside the edge |
+| Row selected, hovered, focused | Blue fill, grey fill, `2px` blue ring inside the edge |
+| Button or field focused | `2px` ring outside the edge, with the `--focus-ring-gap` gap between |
 
 **Phones.** The approved phone screens keep their layout, sizes and `14px` radius, and phones keep their offline queue. This section changes nothing on them in the first slice.
 
@@ -320,7 +329,7 @@ Draw a chart only when its shape tells the reader something the number can't: a 
 
 - Lines are `1.75px` with no fill beneath. The earlier period is dashed. A dot marks the last point and the one under the pointer; eight readings or fewer all get dots.
 - Columns and bars have square ends. Gridlines are horizontal and `1px`, with a darker baseline.
-- A limit is a line named where it sits: `#B4690E` light, `#FEB674` dark, for marks only. The second series is `#6C86E6` light, `#5B78C4` dark.
+- A limit is a line named where it sits. Its colour is for marks only; its words use the waiting text colour.
 - An unfinished period is dashed and says `so far`. A missing reading is a gap, never zero.
 - The exact figures sit in a table under or beside the chart.
 - No gauges, donuts, dot rows, block grids or segmented pills. Charts do not animate in.
