@@ -384,7 +384,6 @@
 }
 /* Read-only, one step lighter than an editable field in both themes. */
 .auth-input.is-locked {
-  border-color: var(--border-hairline);
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }
