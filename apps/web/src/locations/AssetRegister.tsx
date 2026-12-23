@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/web";
+import { t as part } from "@hum/i18n/web-ui";
 import { type AssetRow, assetStateLabels, assetStates } from "@hum/session";
 import { useMemo, useState } from "react";
 import { Empty, EmptyContent, EmptyTitle } from "@/empty.tsx";
@@ -79,10 +80,6 @@ export function AssetRegister({
     0,
     visible.findIndex((row) => row.id === focused),
   );
-  const mostOpen = rows.reduce(
-    (max, row) => Math.max(max, row.open_work_count ?? 0),
-    1,
-  );
   const hasWorkCounts = assets.rows.some(
     (row) => row.open_work_count !== undefined,
   );
@@ -103,7 +100,6 @@ export function AssetRegister({
     setFilter(id);
     setPage(0);
   };
-  const selected = filters.find(([id]) => id === filter)?.[1];
   const sortBy = (column: RegisterColumn) => {
     setSort({
       column,
@@ -165,6 +161,25 @@ export function AssetRegister({
     );
   };
   const title = t("web.assets.register");
+  const noMatches = (
+    <Empty>
+      <EmptyTitle>{t("web.assets.empty")}</EmptyTitle>
+      <EmptyContent>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => {
+            setFilter("all");
+            setPage(0);
+            onClear();
+          }}
+        >
+          {t("web.assets.reset")}
+        </button>
+      </EmptyContent>
+    </Empty>
+  );
+
   return (
     <section className="asset-register" aria-label={title}>
       <div className="register-head">
@@ -186,7 +201,7 @@ export function AssetRegister({
         <div className="register-compact">
           <ChipMenu
             name={t("web.assets.filter")}
-            label={`${selected} · ${counts[filter]}`}
+            label={`${t("web.activity.filter")}${filter === "all" ? "" : " · 1"}`}
             active={filter !== "all"}
             onClear={() => apply("all")}
             choice="single"
@@ -205,7 +220,7 @@ export function AssetRegister({
           </ChipMenu>
           <ChipMenu
             name={t("web.assets.sort")}
-            label={columns[sort.column]}
+            label={part("web-ui.gallery.overlays.sort")}
             active={false}
             onClear={() => sortBy("code")}
             choice="single"
@@ -240,81 +255,60 @@ export function AssetRegister({
       <span role="status" className="sr-only">
         {words.count(rows.length)}
       </span>
-      {rows.length ? (
-        <Table className="loc-table asset-table" aria-label={title}>
-          <TableHeader>
-            <TableRow>
-              {selection ? (
-                <TableHead className="lbl-choice-cell">
-                  <SelectAllLabels
-                    label={t("web.assets.chooseVisible")}
-                    selection={selection}
-                    records={visible.map((row) => ({
-                      kind: "asset" as const,
-                      id: row.id,
-                    }))}
-                  />
-                </TableHead>
-              ) : null}
-              {heading("code", words.code, "loc-col-code")}
-              {heading("name", words.name)}
-              <TableHead className="asset-col-type">
-                {words.typeColumn}
+      <Table className="loc-table asset-table" aria-label={title}>
+        <TableHeader>
+          <TableRow>
+            {selection ? (
+              <TableHead className="lbl-choice-cell">
+                <SelectAllLabels
+                  label={t("web.assets.chooseVisible")}
+                  selection={selection}
+                  records={visible.map((row) => ({
+                    kind: "asset" as const,
+                    id: row.id,
+                  }))}
+                />
               </TableHead>
-              {heading("state", words.stateColumn, "asset-col-state")}
-              {heading("criticality", criticalityCopy.column, "asset-col-crit")}
-              {hasWorkCounts
-                ? heading(
-                    "open_work_count",
-                    t("web.assets.openWork"),
-                    "register-work",
-                  )
-                : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.map((row, index) => (
-              <AssetRowView
-                key={row.id}
-                row={row}
-                lane={lane}
-                path={assets.tree
-                  .locationPath(row.id)
-                  .map((p) => p.name)
-                  .join(" › ")}
-                type={assets.assetTypes.get(row.asset_type_id ?? "")}
-                childrenBelow={assets.tree.children(row.id).length}
-                onOpen={() => openRow(row)}
-                register={{
-                  onDirect: () => openRow(row, true),
-                  counts: hasWorkCounts,
-                  mostOpen,
-                  tabIndex: index === focusAt ? 0 : -1,
-                  onFocus: () => setFocused(row.id),
-                }}
-                labelSelection={selection}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <Empty>
-          <EmptyTitle>{t("web.assets.empty")}</EmptyTitle>
-          <EmptyContent>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => {
-                setFilter("all");
-                setPage(0);
-                onClear();
+            ) : null}
+            {heading("code", words.code, "loc-col-code")}
+            {heading("name", words.name)}
+            <TableHead className="asset-col-type">{words.typeColumn}</TableHead>
+            {heading("state", words.stateColumn, "asset-col-state")}
+            {heading("criticality", criticalityCopy.column, "asset-col-crit")}
+            {hasWorkCounts
+              ? heading(
+                  "open_work_count",
+                  t("web.assets.openWork"),
+                  "register-work",
+                )
+              : null}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((row, index) => (
+            <AssetRowView
+              key={row.id}
+              row={row}
+              lane={lane}
+              path={assets.tree
+                .locationPath(row.id)
+                .map((p) => p.name)
+                .join(" › ")}
+              type={assets.assetTypes.get(row.asset_type_id ?? "")}
+              childrenBelow={assets.tree.children(row.id).length}
+              onOpen={() => openRow(row)}
+              register={{
+                onDirect: () => openRow(row, true),
+                counts: hasWorkCounts,
+                tabIndex: index === focusAt ? 0 : -1,
+                onFocus: () => setFocused(row.id),
               }}
-            >
-              {t("web.assets.reset")}
-            </button>
-          </EmptyContent>
-        </Empty>
-      )}
+              labelSelection={selection}
+            />
+          ))}
+        </TableBody>
+      </Table>
+      {rows.length === 0 ? noMatches : null}
       <TablePager page={current} count={rows.length} onPage={setPage} />
     </section>
   );

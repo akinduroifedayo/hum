@@ -36,9 +36,10 @@
 }
 .flg-count {
   margin-left: var(--space-sm);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+  word-spacing: normal;
 }
 .flg-count.is-skeleton {
   display: inline-block;
@@ -433,4 +434,10 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+@media (min-width: 768px) {
+  .flg-table tbody > tr > td {
+    padding-block: var(--space-unit);
+  }
 }

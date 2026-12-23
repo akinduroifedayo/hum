@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-// #674: the amber Not scored chip carries its 14px triangle and question
+// #674: the Not scored chip carries its 14px triangle and question
 // mark (DESIGN.md › Criticality chip). The #678 nav icons shipped in #720
 // and keep their own checks.
 
@@ -33,7 +33,7 @@ describe("Not scored carries its icon (#674)", () => {
     }
   });
 
-  it("the amber chip spaces its icon from the word", () => {
+  it("the chip spaces its icon from the word", () => {
     const css = read("../src/asset-types.css");
     assert.match(css, /\.at-chip\.is-amber \{[^}]*gap: 4px;/);
   });
@@ -47,5 +47,77 @@ describe("Not scored carries its icon (#674)", () => {
       /\.asset-table \.asset-col-crit \{[^}]*width: (\d+)px;/,
     );
     assert.ok(Number(col?.[1] ?? 0) >= 108, "criticality column fits the chip");
+  });
+});
+
+// #1353: a criticality level, or that none is set, is a quiet fact wherever the
+// chip is drawn. Only the asset page's own note asks for a score in amber.
+describe("The criticality chip is quiet everywhere (#1353)", () => {
+  const rules = (css: string) =>
+    [
+      ...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g),
+    ].map(([, selector, body]) => ({
+      selector: (selector ?? "").trim().replace(/\s+/g, " "),
+      body: body ?? "",
+    }));
+  const sheets = readdirSync(new URL("../src/", import.meta.url))
+    .filter((file) => file.endsWith(".css"))
+    .map((file) => ({ file, rules: rules(read(`../src/${file}`)) }));
+
+  it("draws the register and the asset page with the same chip", () => {
+    const page = read("../src/locations/AssetPage.tsx");
+    const start = (name: string) => {
+      const at = page.search(new RegExp(`function ${name}\\(`));
+      assert.notEqual(at, -1, name);
+      const next = page.slice(at + 1).search(/\n(export )?function /);
+      return next < 0 ? page.slice(at) : page.slice(at, at + 1 + next);
+    };
+    for (const part of ["AssetRowView", "AssetPage", "AssetRail"])
+      assert.match(start(part), /<CritChip\b/, part);
+    // Nothing else in the file draws the class by hand.
+    assert.equal(page.match(/`at-chip /g)?.length, 1);
+  });
+
+  it("gives a level and Not scored plain secondary text with no box", () => {
+    const quiet = rules(read("../src/asset-types.css")).filter(
+      (r) => r.selector === ".at-chip.is-mono, .at-chip.is-amber",
+    );
+    assert.equal(quiet.length, 1);
+    const body = quiet[0]?.body ?? "";
+    assert.match(body, /[^-]color: var\(--text-secondary\);/);
+    assert.match(body, /border: 0;/);
+    assert.match(body, /background: transparent;/);
+    assert.match(body, /padding: 0;/);
+  });
+
+  it("has one owning colour rule: no sheet turns it amber on any screen", () => {
+    const coloured = sheets.flatMap(({ file, rules: list }) =>
+      list
+        .filter(
+          (r) =>
+            /\.at-chip(?![\w-])/.test(r.selector) &&
+            !/\.at-chip[^,]*\s(svg|\.)/.test(r.selector) &&
+            /(^|[\s;])(color|background(-color)?|border(-color)?):/.test(
+              r.body,
+            ),
+        )
+        .map((r) => `${file} ${r.selector}`),
+    );
+    assert.deepEqual(coloured, [
+      "asset-types.css .at-chip",
+      "asset-types.css .at-chip.is-mono, .at-chip.is-amber",
+    ]);
+  });
+
+  it("keeps the asset page's Not scored note title amber", () => {
+    const title = rules(read("../src/assets.css")).filter(
+      (r) => r.selector === ".asset-unscored-title",
+    );
+    assert.equal(title.length, 1);
+    assert.match(title[0]?.body ?? "", /color: var\(--signal-amber-text\);/);
+    assert.match(
+      read("../src/locations/AssetPage.tsx"),
+      /className="asset-unscored-title"/,
+    );
   });
 });

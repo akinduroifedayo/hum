@@ -279,7 +279,9 @@ td.lbl-choice-cell .lbl-choice label::after {
   }
 }
 @media (max-width: 420px) {
-  .sheet-head:has(.lbl-header-print) .sheet-tray-button > span,
+  .sheet-head:has(.lbl-header-print):not(:has(.register-site))
+    .sheet-tray-button
+    > span,
   .sheet-head:has(.lbl-header-print) .loc-compact-label {
     display: none;
   }
