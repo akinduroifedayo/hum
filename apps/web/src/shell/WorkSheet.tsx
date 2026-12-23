@@ -54,6 +54,7 @@ import type { Meters } from "../meters/useMeters.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import {
   overflowActions,
+  type RecordLayout,
   recordLayoutOf,
   type Weight,
 } from "../record-page-model.ts";
@@ -224,7 +225,11 @@ export function WorkSheet({
   const reporting = reportAsset !== null;
   if (reportFor !== null && !reporting) setReportFor(null);
   const recordWidth = useRecordWidth();
-  const recordLayout = recordLayoutOf(recordWidth);
+  // The details stand beside the asset from 1280 only (#1354).
+  const recordLayout: RecordLayout = {
+    ...recordLayoutOf(recordWidth),
+    columns: recordWidth === "wide" ? 2 : 1,
+  };
   const inMenu = overflowActions("asset", recordWidth);
   const crumbs = crumbsFor(tree, siteName, selected, assets, reporting);
   const atSite =
@@ -345,12 +350,8 @@ export function WorkSheet({
         <span className="loc-compact-label">{flagWords.flagEquipment}</span>
       </button>
     ) : null;
-  const actionsOwnRow = assetRecord && recordLayout.actionsRow === "own";
   const assetActions = asset ? (
-    <div
-      key="asset-actions"
-      className={`loc-actions asset-header-actions${actionsOwnRow ? " asset-record-actions" : ""}`}
-    >
+    <div className="loc-actions asset-header-actions">
       {inMenu.includes("printLabels") ? null : printButton}
       {flagButton(
         {
@@ -637,11 +638,7 @@ export function WorkSheet({
               {assetWords.backToAsset}
             </button>
           </div>
-        ) : asset ? (
-          actionsOwnRow ? null : (
-            assetActions
-          )
-        ) : !emptySite &&
+        ) : asset ? null : !emptySite &&
           (editable || assets.editable || printButton || onFlag) ? (
           <div
             key="location-actions"
@@ -793,7 +790,7 @@ export function WorkSheet({
             }
             mainPhoto={mainPhoto}
             layout={recordLayout}
-            actions={actionsOwnRow ? assetActions : null}
+            actions={assetActions}
             rail={rail}
             leadOf={report?.leadOf}
             onReport={report ? () => setReportFor(asset.id) : undefined}

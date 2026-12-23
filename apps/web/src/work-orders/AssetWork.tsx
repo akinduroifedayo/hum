@@ -179,11 +179,13 @@ export function AssetWork({
     <>
       {asset.downtime || mayRecord || options.length > 1 ? (
         <section className="asset-section">
-          <h2 className="hum-type-title-section">
-            {stopped
-              ? t("web.work-orders.AssetWork.AssetWork")
-              : t("web.work-orders.AssetWork.AssetWork.2")}
-          </h2>
+          <div className="asset-section-title">
+            <h2 className="hum-type-title-section">
+              {stopped
+                ? t("web.work-orders.AssetWork.AssetWork")
+                : t("web.work-orders.AssetWork.AssetWork.2")}
+            </h2>
+          </div>
           <AssetDowntimePanel
             asset={asset}
             interval={asset.downtime}
@@ -324,24 +326,26 @@ function WorkRow({
         }
         onClick={(event) => onOpen(event.currentTarget)}
       >
+        <span className="wo-row-head">
+          <span className="wo-row-title">{order.title}</span>{" "}
+          {stopped ? <StoppedSignal /> : null}
+        </span>{" "}
+        <StatusPill
+          className="pill-start wo-asset-status"
+          status={order.status}
+        />{" "}
         <span className="wo-code">
           {order.status === "closed" || cancelled ? (
             <Icon id="lock" size={12} />
           ) : null}
           {codeOf(order)}
         </span>{" "}
-        {isLocked(order.status) ? null : (
-          <span className="wo-row-priority">
-            {words.priority(order.priority)}
-          </span>
-        )}{" "}
-        <StatusPill
-          className="pill-start wo-asset-status"
-          status={order.status}
-        />{" "}
-        <span className="wo-asset-row-text">
-          <span className="wo-row-title">{order.title}</span>{" "}
-          {stopped ? <StoppedSignal /> : null}{" "}
+        <span className="wo-row-facts">
+          {isLocked(order.status) ? null : (
+            <span className="wo-row-priority" data-level={order.priority}>
+              {words.priority(order.priority)}
+            </span>
+          )}{" "}
           <span className="wo-row-meta">{meta}</span>{" "}
           <UnmetChecks order={order} compact />
         </span>{" "}

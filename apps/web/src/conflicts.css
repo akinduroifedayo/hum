@@ -723,15 +723,8 @@ kbd {
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
-.asset-values dd:has(> .field-review-mark) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-sm);
-}
-.asset-values dd > .field-review-mark {
+.asset-fact-value > .field-review-mark {
   min-inline-size: 0;
-  margin-inline-start: 0;
 }
 .field-review-dot {
   flex: none;

@@ -32,6 +32,7 @@ import "./states.css";
 import "./parts.css";
 import "./register.css";
 import "./workflows.css";
+import "./asset-record.css";
 import { t } from "@hum/i18n/web";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";

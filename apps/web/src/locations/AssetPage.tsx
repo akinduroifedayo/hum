@@ -518,80 +518,27 @@ export function AssetPage({
   ].filter((fact) => fact !== undefined);
   const two = layout.columns === 2;
   const lead = onReport ? (leadOf?.(row.state === "retired") ?? null) : null;
+  const retired = row.state === "retired";
   const nameplate = (
-    <div className={`wo-record-head${lead ? "" : " is-full"}`}>
-      <div
-        className={`asset-title${row.state === "retired" ? " is-retired" : ""}`}
-      >
-        <div className="asset-title-line">
-          <AssetPicture
-            src={photoSrc(row)}
-            name={row.name}
-            type={type ?? null}
-            slot="header"
-            muted={row.state === "retired"}
-            attempt={attempt}
-            onStatus={setPhoto}
-          />
-          <div>
-            {/* The ID above the title, the facts under it (#821), as the
-                location sheet's title block. */}
-            <p className="loc-eyebrow">
-              <span className="loc-code">{row.code}</span>
-              {mark("code")}
-            </p>
-            <h1 className="hum-type-title-page loc-name">{row.name}</h1>
-            {mark("name")}
-            {facts.length > 0 ? (
-              <p className="asset-meta">{facts.join(" · ")}</p>
-            ) : null}
-            {row.main_photo && photo === "failed" ? (
-              <p className="asset-meta asset-photo-failed" role="status">
-                <Icon id="image" size={14} />
-                {words.photoFailed} ·{" "}
-                <button
-                  type="button"
-                  className="asset-inline-action"
-                  onClick={() => setAttempt((n) => n + 1)}
-                >
-                  {words.retry}
-                </button>
-              </p>
-            ) : null}
-            {mainPhoto && assets.mayEdit && row.state !== "retired" ? (
-              <button
-                ref={pickerTrigger}
-                type="button"
-                className="asset-inline-action asset-photo-pick"
-                onClick={() => setPicking(true)}
-              >
-                <Icon id="image" size={16} />
-                {row.main_photo ? mainPhotoCopy.change : mainPhotoCopy.choose}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        {actions}
-        {picking && mainPhoto ? (
-          <MainPhotoDialog
-            asset={row}
-            timeZone={assets.timeZone}
-            access={mainPhoto}
-            onClose={closePicker}
-            onChanged={(text) => {
-              setAttempt(0);
-              assets.reload();
-              assets.reloadDetail();
-              setPhotoToast((last) => ({
-                id: (last?.id ?? 0) + 1,
-                text,
-                done: true,
-              }));
-            }}
-          />
-        ) : null}
-        <Toast message={photoToast} onDone={clearPhotoToast} />
-        <ul className="at-chips asset-chips">
+    <div className={`asset-record-head${retired ? " is-retired" : ""}`}>
+      <AssetPicture
+        src={photoSrc(row)}
+        name={row.name}
+        type={type ?? null}
+        slot="header"
+        muted={retired}
+        attempt={attempt}
+        onStatus={setPhoto}
+      />
+      <div className="asset-record-title">
+        <h1 className="hum-type-title-page loc-name">{row.name}</h1>
+        {mark("name")}
+        {/* One line under the title: the code, the state, then the quiet facts. */}
+        <ul className="asset-record-line">
+          <li className="loc-code">
+            {row.code}
+            {mark("code")}
+          </li>
           <li>
             <AssetStatePill state={row.state} />
           </li>
@@ -603,8 +550,37 @@ export function AssetPage({
           <li>
             <CritChip answers={row.criticality} />
           </li>
-          {setsLevel ? <li className="at-chip-note">{setsLevel}</li> : null}
+          {setsLevel ? <li>{setsLevel}</li> : null}
+          {facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+          {mainPhoto && assets.mayEdit && !retired ? (
+            <li>
+              <button
+                ref={pickerTrigger}
+                type="button"
+                className="asset-inline-action asset-photo-pick"
+                onClick={() => setPicking(true)}
+              >
+                <Icon id="image" size={16} />
+                {row.main_photo ? mainPhotoCopy.change : mainPhotoCopy.choose}
+              </button>
+            </li>
+          ) : null}
         </ul>
+        {row.main_photo && photo === "failed" ? (
+          <p className="asset-photo-failed" role="status">
+            <Icon id="image" size={14} />
+            {words.photoFailed} ·{" "}
+            <button
+              type="button"
+              className="asset-inline-action"
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              {words.retry}
+            </button>
+          </p>
+        ) : null}
         <AgentMark
           proposed={agentFields}
           granted={grantFields}
@@ -612,15 +588,37 @@ export function AssetPage({
           timeZone={assets.timeZone}
         />
       </div>
-      {lead && onReport ? (
-        <AssetLeadSlot online={assets.online} onReport={onReport} />
+      <div className="asset-record-actions">
+        {actions}
+        {lead && onReport ? (
+          <AssetLeadSlot online={assets.online} onReport={onReport} />
+        ) : null}
+      </div>
+      {picking && mainPhoto ? (
+        <MainPhotoDialog
+          asset={row}
+          timeZone={assets.timeZone}
+          access={mainPhoto}
+          onClose={closePicker}
+          onChanged={(text) => {
+            setAttempt(0);
+            assets.reload();
+            assets.reloadDetail();
+            setPhotoToast((last) => ({
+              id: (last?.id ?? 0) + 1,
+              text,
+              done: true,
+            }));
+          }}
+        />
       ) : null}
+      <Toast message={photoToast} onDone={clearPhotoToast} />
     </div>
   );
   const specification = !detail ? (
     <AssetDetailSkeleton />
   ) : detail.ok ? (
-    <section className="asset-section">
+    <section className="asset-section asset-fields">
       <div className="asset-section-title">
         <h2 className="hum-type-title-section">
           {type ? words.typeFields(type.name) : words.nameplate}
@@ -640,7 +638,7 @@ export function AssetPage({
           </button>
         </div>
       ) : null}
-      <dl className="asset-values">
+      <dl className="asset-facts">
         {nameplateFields.map((field) => {
           const value = detail.value[field];
           return (
@@ -674,7 +672,7 @@ export function AssetPage({
       {fields?.removed.length ? (
         <section className="asset-removed">
           <h3 className="hum-type-title-section">{words.removedFields}</h3>
-          <dl className="asset-values">
+          <dl className="asset-facts">
             {fields.removed.map(({ field, text }) => (
               <Value
                 key={field.id}
@@ -706,9 +704,6 @@ export function AssetPage({
       onRetry={assets.reloadDetail}
     />
   );
-  const switcher = rail ? (
-    <div className={two ? "wo-rail-in-page" : "wo-rail-in-sheet"}>{rail}</div>
-  ) : null;
   const childAssets = (
     <section className="asset-section asset-children">
       <div className="asset-section-title">
@@ -753,16 +748,15 @@ export function AssetPage({
     </section>
   );
   const record = (parts: CostParts | null) => (
-    <article className={`asset-page wo-record${two ? " is-two" : ""}`}>
-      {row.state === "retired" ? (
-        <RetiredBanner asset={row} assets={assets} />
-      ) : null}
+    <article className={`asset-page${two ? " is-two" : ""}`}>
       {nameplate}
+      {retired ? (
+        <RetiredBanner asset={row} assets={assets} />
+      ) : (
+        <ArrivalNote asset={row} assets={assets} />
+      )}
       <ReviewBanner table="asset" id={row.id} />
       {proposals}
-      {row.state !== "retired" ? (
-        <ArrivalNote asset={row} assets={assets} />
-      ) : null}
       <div className="wo-record-body">
         <div className="wo-record-left">
           <Tabs className="asset-panes" defaultValue="work">
@@ -815,7 +809,7 @@ export function AssetPage({
               <TabsPanel className="asset-pane" value="cost">
                 <CostStrip
                   parts={parts}
-                  className="cost-section wo-record-strip asset-record-strip"
+                  className="cost-section asset-section asset-cost-strip"
                 />
                 {parts.ledger ? (
                   <section
@@ -828,14 +822,14 @@ export function AssetPage({
               </TabsPanel>
             ) : null}
           </Tabs>
-          {two ? null : switcher}
+          {two ? null : rail}
           {two || (rail && assets.railTab === "activity")
             ? null
             : specification}
         </div>
         {two ? (
           <div className="wo-record-right">
-            {switcher}
+            {rail}
             {rail && assets.railTab === "activity" ? null : specification}
           </div>
         ) : null}
@@ -846,9 +840,9 @@ export function AssetPage({
 }
 
 /**
- * The asset's lead slot (#905): `Report a problem`, the page's one primary,
- * at the top of the header's right part, or under the nameplate in one
- * column. Offline it is disabled with the standard offline note.
+ * The asset's lead (#905): `Report a problem`, the page's one primary, last
+ * in the row with the other actions. Offline it is disabled, with the
+ * standard offline note on a line of its own under the row.
  */
 function AssetLeadSlot({
   online,
@@ -859,7 +853,7 @@ function AssetLeadSlot({
 }) {
   const noteId = useId();
   return (
-    <div className="asset-lead">
+    <>
       <button
         type="button"
         className="hum-btn hum-btn--primary asset-lead-button"
@@ -870,11 +864,11 @@ function AssetLeadSlot({
         {words.reportProblem}
       </button>
       {online ? null : (
-        <div id={noteId}>
+        <div id={noteId} className="asset-lead-note">
           <OfflineNote body={words.reportOfflineBody} />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -903,6 +897,7 @@ function Value({
   action,
   sub,
   mark,
+  note,
   children,
 }: {
   label: string;
@@ -911,12 +906,19 @@ function Value({
   /** An inline text action, shown only to roles that may use it. */
   action?: { label: string; run: () => void };
   sub?: string;
+  /** A line about the value, the width of the panel. */
+  note?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div>
-      <dt>
-        {label}
+      <dt>{label}</dt>
+      <dd className={mono ? "loc-code" : undefined}>
+        <div className="asset-fact-value">
+          {children}
+          {sub ? <small>{sub}</small> : null}
+          {mark}
+        </div>
         {action ? (
           <button
             type="button"
@@ -926,12 +928,8 @@ function Value({
             {action.label}
           </button>
         ) : null}
-      </dt>
-      <dd className={mono ? "loc-code" : undefined}>
-        {children}
-        {sub ? <small className="asset-rail-sub">{sub}</small> : null}
-        {mark}
       </dd>
+      {note ? <dd className="asset-fact-note">{note}</dd> : null}
     </div>
   );
 }
@@ -978,164 +976,165 @@ export function AssetRail({
     `${asset.code} ${asset.name}`,
   );
   return (
-    <section className="asset-rail" aria-label={words.detailsLabel}>
-      <div className="rail-head">
-        <RailTabs
-          assets={assets}
-          count={
-            record
-              ? record.total
-              : assets.activity?.ok
-                ? assets.activity.value.events.length
-                : null
-          }
-        />
-      </div>
-      <div className="rail-body" key={assets.railTab}>
+    <section className="asset-side" aria-label={words.detailsLabel}>
+      <RailTabs
+        assets={assets}
+        count={
+          record
+            ? record.total
+            : assets.activity?.ok
+              ? assets.activity.value.events.length
+              : null
+        }
+      >
         {assets.railTab === "activity" ? (
-          <OpenClashes table="asset" id={asset.id} />
-        ) : null}
-        {assets.railTab === "activity" && record ? (
-          <RecordActivity activity={record} requestSource={asset.name} />
-        ) : assets.railTab === "activity" ? (
-          <ActivityList
-            activity={assets.activity}
-            place={{ kind: "asset", id: asset.id }}
-            timeZone={assets.timeZone}
-            onRetry={assets.reloadActivity}
-          />
+          <>
+            <OpenClashes table="asset" id={asset.id} />
+            {record ? (
+              <RecordActivity activity={record} requestSource={asset.name} />
+            ) : (
+              <ActivityList
+                activity={assets.activity}
+                place={{ kind: "asset", id: asset.id }}
+                timeZone={assets.timeZone}
+                onRetry={assets.reloadActivity}
+              />
+            )}
+          </>
         ) : (
-          <dl className="asset-rail-items">
-            <Value
-              label={words.state}
-              action={
-                assets.mayMove
-                  ? {
-                      label: lifecycleCopy.change,
-                      run: () => assets.openDialog("state"),
-                    }
-                  : undefined
-              }
-            >
-              <AssetStatePill state={current.state} />
-            </Value>
-            <Value
-              label={criticalityCopy.criticality}
-              action={
-                assets.mayScore && !unscored
-                  ? {
-                      label: criticalityCopy.score,
-                      run: () => assets.openDialog("score"),
-                    }
-                  : undefined
-              }
-              sub={
-                detail
-                  ? (sourcesText(detail, assets.timeZone) ?? undefined)
-                  : undefined
-              }
-            >
-              <span className="asset-rail-criticality">
-                <CritChip answers={answers} />
-                {setBy ? <span>{setBy}</span> : null}
-              </span>
-              {unscored ? (
-                <div className="asset-unscored">
-                  <p>
-                    <span className="asset-unscored-title">
-                      {criticalityCopy.unscoredTitle}
-                    </span>
-                    {" · "}
-                    {criticalityCopy.unscoredBody(current.name)}
-                  </p>
-                  {assets.mayScore ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={() => assets.openDialog("score")}
-                    >
-                      {criticalityCopy.scoreCriticality}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-            </Value>
-            <Value
-              label={words.type}
-              mark={
-                <FieldMark
-                  table="asset"
-                  id={asset.id}
-                  field="asset_type_id"
-                  onOpen={() => assets.setRailTab("activity")}
-                />
-              }
-            >
-              {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
-            </Value>
-            <Value
-              label={words.locationPath}
-              action={
-                assets.mayMove
-                  ? {
-                      label: lifecycleCopy.move,
-                      run: () => assets.openDialog("move"),
-                    }
-                  : undefined
-              }
-              sub={arrival}
-            >
-              <ol className="asset-rail-path">
-                <li>
-                  <button
-                    type="button"
-                    className="loc-crumb"
-                    onClick={() => assets.openLocation(null)}
-                  >
-                    {siteName}
-                  </button>
-                </li>
-                {path.map((location) => (
-                  <li key={location.id}>
-                    <button
-                      type="button"
-                      className="loc-crumb"
-                      onClick={() => assets.openLocation(location.id)}
-                    >
-                      {location.name}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </Value>
-            <Value label={words.assetPath}>
-              <ol className="asset-rail-path">
-                {parents.map((parent) => (
-                  <li key={parent.id}>
-                    <button
-                      type="button"
-                      className="loc-crumb"
-                      onClick={() => assets.openAsset(parent)}
-                    >
-                      {parent.name}
-                    </button>
-                  </li>
-                ))}
-                <li aria-current="page">{asset.name}</li>
-              </ol>
-            </Value>
-            {detail ? (
-              <Value label={words.added}>
-                {dateText(detail.created_at, assets.timeZone)} ·{" "}
-                {detail.created_by}
+          <>
+            <dl className="asset-facts">
+              <Value
+                label={words.state}
+                action={
+                  assets.mayMove
+                    ? {
+                        label: lifecycleCopy.change,
+                        run: () => assets.openDialog("state"),
+                      }
+                    : undefined
+                }
+              >
+                <AssetStatePill state={current.state} />
               </Value>
-            ) : null}
-          </dl>
+              <Value
+                label={criticalityCopy.criticality}
+                action={
+                  assets.mayScore && !unscored
+                    ? {
+                        label: criticalityCopy.score,
+                        run: () => assets.openDialog("score"),
+                      }
+                    : undefined
+                }
+                sub={
+                  detail
+                    ? (sourcesText(detail, assets.timeZone) ?? undefined)
+                    : undefined
+                }
+                note={
+                  unscored ? (
+                    <>
+                      <p>
+                        {criticalityCopy.unscoredTitle}
+                        {" · "}
+                        {criticalityCopy.unscoredBody(current.name)}
+                      </p>
+                      {assets.mayScore ? (
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
+                          onClick={() => assets.openDialog("score")}
+                        >
+                          {criticalityCopy.scoreCriticality}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null
+                }
+              >
+                <CritChip answers={answers} />
+                {setBy ? (
+                  <span className="asset-fact-aside">{setBy}</span>
+                ) : null}
+              </Value>
+              <Value
+                label={words.type}
+                mark={
+                  <FieldMark
+                    table="asset"
+                    id={asset.id}
+                    field="asset_type_id"
+                    onOpen={() => assets.setRailTab("activity")}
+                  />
+                }
+              >
+                {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
+              </Value>
+              <Value
+                label={words.locationPath}
+                action={
+                  assets.mayMove
+                    ? {
+                        label: lifecycleCopy.move,
+                        run: () => assets.openDialog("move"),
+                      }
+                    : undefined
+                }
+                sub={arrival}
+              >
+                <ol className="asset-rail-path">
+                  <li>
+                    <button
+                      type="button"
+                      className="loc-crumb"
+                      onClick={() => assets.openLocation(null)}
+                    >
+                      {siteName}
+                    </button>
+                  </li>
+                  {path.map((location) => (
+                    <li key={location.id}>
+                      <button
+                        type="button"
+                        className="loc-crumb"
+                        onClick={() => assets.openLocation(location.id)}
+                      >
+                        {location.name}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </Value>
+              <Value label={words.assetPath}>
+                <ol className="asset-rail-path">
+                  {parents.map((parent) => (
+                    <li key={parent.id}>
+                      <button
+                        type="button"
+                        className="loc-crumb"
+                        onClick={() => assets.openAsset(parent)}
+                      >
+                        {parent.name}
+                      </button>
+                    </li>
+                  ))}
+                  <li aria-current="page">{asset.name}</li>
+                </ol>
+              </Value>
+              {detail ? (
+                <Value label={words.added}>
+                  {dateText(detail.created_at, assets.timeZone)} ·{" "}
+                  {detail.created_by}
+                </Value>
+              ) : null}
+            </dl>
+            {meters}
+            {qrCard}
+            {flags}
+          </>
         )}
-        {assets.railTab === "activity" ? null : meters}
-        {assets.railTab === "activity" ? null : qrCard}
-        {assets.railTab === "activity" ? null : flags}
-      </div>
+      </RailTabs>
     </section>
   );
 }
