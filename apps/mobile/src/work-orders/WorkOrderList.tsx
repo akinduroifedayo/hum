@@ -742,7 +742,8 @@ const styles = StyleSheet.create({
     minHeight: chip.height,
     maxWidth: "100%",
     paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
+    // A second line at large text stays clear of the corner.
+    borderRadius: chip.height / 2,
   },
   rows: { marginTop: spacing.unit },
   notice: { gap: spacing.lg, marginTop: spacing.xl },

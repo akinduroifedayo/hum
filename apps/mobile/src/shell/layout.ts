@@ -3,6 +3,7 @@ import {
   type NativePlatform,
   type NativeTypeRole,
   nativeType,
+  phoneSizes,
   spacing,
 } from "@hum/tokens";
 
@@ -133,6 +134,12 @@ export const pinnedAction = { height: 56, maxScale: 1.6 };
 
 /** A text's line limit: a count, or `"wrap"` for as many lines as it needs. */
 export type LineLimit = number | "wrap";
+
+/**
+ * An iPhone chip's corner: half of its one-line height, so one line is a full
+ * pill and a second line at large text stays clear of the corner (#1345).
+ */
+export const chipCorner = phoneSizes.target.ios / 2;
 
 /**
  * A clamped text's lines below `largeTextScale` and from it up. Both are

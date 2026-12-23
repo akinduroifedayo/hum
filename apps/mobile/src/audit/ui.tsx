@@ -39,7 +39,7 @@ import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { chipCorner, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumMark } from "../shell/mark";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar } from "../sites/ui";
@@ -785,7 +785,7 @@ export function Chip({
         },
         {
           borderRadius:
-            platform === "ios" ? radius.pill : phoneSizes.check.buttonRadius,
+            platform === "ios" ? chipCorner : phoneSizes.check.buttonRadius,
           backgroundColor: chosen ? colors.focusBg : colors.surface,
           borderColor: chosen ? colors.focus : colors.controlLine,
         },

@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
-import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ActionButton } from "../shell/action-button";
@@ -12,7 +12,7 @@ import {
 } from "../shell/DetentSheet";
 import { SheetInsets } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
+import { chipCorner, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
@@ -52,7 +52,7 @@ function Choice({
         styles.choice,
         {
           minHeight: phoneSizes.target[platform],
-          borderRadius: ios ? radius.pill : phoneSizes.check.buttonRadius,
+          borderRadius: ios ? chipCorner : phoneSizes.check.buttonRadius,
           borderColor: on ? colors.focus : colors.hairlineStrong,
           backgroundColor: on ? colors.focusBg : colors.surface,
         },
