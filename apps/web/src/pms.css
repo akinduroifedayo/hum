@@ -1618,12 +1618,6 @@ button.pm-asset-head:hover .pm-asset-name {
     .pm-table :is(thead th:nth-child(2), .pm-row > .pm-row-interval) {
       display: none;
     }
-    .pm-table .pm-row-open > :is(.pm-row-interval-line, .pm-row-notes) {
-      grid-column: 1 / -1;
-      /* Takes the columns' width without widening them. */
-      width: 0;
-      min-width: 100%;
-    }
     .pm-table .pm-row-interval-line {
       display: block;
       order: 1;

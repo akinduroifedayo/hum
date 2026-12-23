@@ -794,11 +794,22 @@ p.route-none {
     white-space: nowrap;
   }
   @media (max-width: 999px) {
+    /* The name has the first line to itself; the code and the interval share
+       the second. */
     .pm-table .pm-row:not(.route-row) .pm-row-open {
-      display: grid;
-      grid-template-columns: minmax(0, max-content) max-content;
-      justify-content: start;
-      justify-items: stretch;
+      flex-wrap: wrap;
+    }
+    .pm-table
+      .pm-row:not(.route-row)
+      .pm-row-open
+      > :is(.pm-row-title, .pm-row-notes) {
+      flex: 0 0 100%;
+      width: auto;
+    }
+    .pm-table .pm-row:not(.route-row) .pm-row-open > .pm-row-interval-line {
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
     }
     .pm-table .pm-row:not(.route-row) > td {
       padding-block: 5px;
