@@ -210,9 +210,12 @@
 .register .wo-list-tools .audit-chip {
   font-weight: 530;
 }
-.register .wo-list-tools .is-active .audit-chip,
+.register .wo-list-tools .is-active :is(.audit-chip, .audit-chip-clear),
 .register .wo-toggle[data-pressed] {
   color: var(--register-key);
+}
+.register .wo-list-tools .is-active .audit-chip,
+.register .wo-toggle[data-pressed] {
   background: var(--register-tint);
 }
 .register .wo-table td,

@@ -754,6 +754,28 @@ describe("a row of Work Orders", () => {
   });
 });
 
+describe("the cross on a chosen filter", () => {
+  it("takes the colour of the words beside it", () => {
+    // The base chip is dark with a pale cross, a register's is pale with a blue one.
+    const chosen = written
+      .map(({ selector }) => selector)
+      .filter((one) => /\.is-active \.audit-chip$/.test(one));
+    assert.ok(chosen.length > 1);
+    for (const chip of chosen)
+      assert.equal(
+        shown(
+          `${chip.replace(" .is-active", " .audit-chip-wrap.is-active")}-clear`,
+          "color",
+        ),
+        shown(
+          chip.replace(" .is-active", " .audit-chip-wrap.is-active"),
+          "color",
+        ),
+        chip,
+      );
+  });
+});
+
 describe("the label box in the tree of places", () => {
   /** How far a tap reaches past the drawing: top, right, bottom, left. */
   const reach = (within = "") => {
