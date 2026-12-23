@@ -3806,9 +3806,13 @@ td.wo-muted {
 .shell-sheet.wo-record-sheet {
   background: var(--bg-ground);
 }
-/* Records pass by while an arrow is held: no loading bars flash between them. */
+/* Records pass by while an arrow is held: no loading bars flash between them,
+   nor "No comments yet" before the history is in. */
 .wo-record-sheet.is-following .hum-skeleton {
   visibility: hidden;
+}
+.wo-record-sheet.is-following .comment-empty {
+  display: none;
 }
 .wo-head > .nq-record-title {
   flex: 1 1 0;
@@ -4015,6 +4019,10 @@ td.wo-muted {
   margin: 0;
   font-size: 14px;
   line-height: 20px;
+}
+/* As tall as the "None yet" line, so the sections below stay put. */
+.wo-record-left > section > .wo-plan-head + [aria-busy="true"] {
+  min-height: 16px;
 }
 .wo-record-left > section > .wo-plan-head + p.nq-synced {
   margin: 0;
